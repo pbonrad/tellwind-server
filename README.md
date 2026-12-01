@@ -212,3 +212,7 @@ sample data* in the plugin's README, and set the plugin's Server URL to this ser
 
 `CLAUDE.md` has more detail for contributors and coding agents: stack, design decisions and
 constraints.
+
+## License
+
+Copyright 2026 Peter Bonrad. Licensed under the [Apache License, Version 2.0](LICENSE).
