@@ -22,7 +22,7 @@ and settings (boat name, plugin API key, OpenWeatherMap key).
 ## Commands (from the repository root)
 ```sh
 npm install
-npm run db:up            # docker compose: Postgres+PostGIS on 127.0.0.1:5432
+npm run db:up            # dev Postgres+PostGIS on 127.0.0.1:5432 (docker-compose.dev.yml, project tellwind-dev)
 npm test                 # vitest (needs db:up)
 npm run typecheck
 npm run build            # tsc → server/dist
@@ -52,6 +52,19 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> |
 | `server/test/helpers/db.ts` | `testPool()`: creates + migrates the test database; `resetData()` |
 | `server/test/helpers/spec.ts` | `expectSpecResponse()`: status declared in the spec, body/headers match it |
 | `server/test/helpers/server.ts` | Real HTTP server on a random port; `postIngest()` (gzip by default) checks every response against the spec |
+
+## Deployment (README.md has the user-facing guide)
+- `Dockerfile` (repo root context): multi-stage, node:24-alpine, runs `server/dist/main.js` as user
+  `node`, HEALTHCHECK on `/healthz`. Image needs `contract/` (validation) and `server/migrations/`.
+- `docker-compose.yml`: production stack (project `tellwind`): `db` (not published) + `app`
+  (published on `${TELLWIND_BIND:-127.0.0.1}:${TELLWIND_PORT:-3000}`), migrations on start.
+  `POSTGRES_PASSWORD` required in `.env` (URL-safe, it goes into `DATABASE_URL`).
+- `docker-compose.traefik.yml`: override with Traefik labels (`TELLWIND_DOMAIN`, `TRAEFIK_NETWORK`,
+  `TRAEFIK_ENTRYPOINT`, `TRAEFIK_CERTRESOLVER`), removes the published port, sets `TRUST_PROXY`.
+- CLI in production: `docker compose exec app node server/dist/cli.js …`.
+- `/healthz` and `/readyz` are not request-logged.
+- README.md is user-facing (features, self-hosting, operations); keep it in sync when behaviour,
+  configuration or commands change. CONTEXT.md is the owner's private notes: never commit it.
 
 ## Database
 - `boats` (`signalk_id` unique), `api_keys` (`token_hash`, `prefix`, `revoked_at`, `last_used_at`),

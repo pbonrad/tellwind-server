@@ -28,10 +28,10 @@ export function buildApp({ config, pool, logger = true }: AppDeps): FastifyInsta
   registerErrorHandling(app)
 
   /** Liveness: the process is up. */
-  app.get('/healthz', async () => ({ status: 'ok' }))
+  app.get('/healthz', { logLevel: 'silent' }, async () => ({ status: 'ok' }))
 
   /** Readiness: the database is reachable. */
-  app.get('/readyz', async (_req, reply) => {
+  app.get('/readyz', { logLevel: 'silent' }, async (_req, reply) => {
     try {
       await pool.query('SELECT 1')
       return { status: 'ok' }

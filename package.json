@@ -11,8 +11,8 @@
     "typecheck": "npm run typecheck -w server",
     "test": "npm test -w server",
     "check:contract": "node scripts/contract-sync.mjs",
-    "db:up": "docker compose up -d db",
-    "db:down": "docker compose down"
+    "db:up": "docker compose -f docker-compose.dev.yml up -d --wait db",
+    "db:down": "docker compose -f docker-compose.dev.yml down"
   },
   "engines": {
     "node": ">=24.2"

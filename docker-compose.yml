@@ -1,21 +1,42 @@
-# Development database. The app service and production setup follow in phase 2.
+# Tellwind production stack: server + PostgreSQL/PostGIS.
+#   cp .env.example .env   # set POSTGRES_PASSWORD
+#   docker compose up -d --build
+# Behind Traefik:  docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+name: tellwind
+
 services:
   db:
     build: ./db
     image: tellwind-db:17
+    restart: unless-stopped
     environment:
       POSTGRES_USER: tellwind
-      POSTGRES_PASSWORD: tellwind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: tellwind
-    ports:
-      - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U tellwind -d tellwind"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build: .
+    image: tellwind-server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tellwind:${POSTGRES_PASSWORD}@db:5432/tellwind
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      MAX_BODY_BYTES: ${MAX_BODY_BYTES:-2097152}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-600}
+    # Plain HTTP. Put an HTTPS reverse proxy in front (see docker-compose.traefik.yml / README).
+    ports:
+      - "${TELLWIND_BIND:-127.0.0.1}:${TELLWIND_PORT:-3000}:3000"
 
 volumes:
   db-data:

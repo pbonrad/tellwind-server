@@ -1,0 +1,24 @@
+# Override for an existing Traefik (v2/v3) with the Docker provider. HTTPS is terminated by Traefik.
+#   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+# Settings in .env: TELLWIND_DOMAIN (required), TRAEFIK_NETWORK, TRAEFIK_ENTRYPOINT, TRAEFIK_CERTRESOLVER.
+services:
+  app:
+    ports: !reset []
+    environment:
+      TRUST_PROXY: "true"
+    networks:
+      - default
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.http.routers.tellwind.rule: Host(`${TELLWIND_DOMAIN:?set TELLWIND_DOMAIN in .env}`)
+      traefik.http.routers.tellwind.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.tellwind.tls: "true"
+      traefik.http.routers.tellwind.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.services.tellwind.loadbalancer.server.port: "3000"
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}

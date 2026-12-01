@@ -1,0 +1,214 @@
+# Tellwind: follow the boat — server
+
+A self-hosted server that stores and shows data from your boat. The boat side is the
+Signal K plugin **Tellwind Logger** ([`signalk-tellwind`](https://github.com/pbonrad/signalk-tellwind),
+also on [npm](https://www.npmjs.com/package/signalk-tellwind)). Every few minutes the plugin
+takes a snapshot of the boat's data (position, speed, heading, depth, wind, heel, batteries).
+It queues the snapshots on board and uploads them whenever the boat has a connection. This
+server receives the uploads and stores them, and will serve the web app.
+
+```
+ Boat                                         Your server
+┌───────────────────────────┐  HTTPS, gzip   ┌─────────────────┐   ┌──────────────────────┐
+│ Signal K + Tellwind Logger│ ─────────────► │ reverse proxy   │──►│ tellwind-server      │
+│ snapshot every 5 min,     │  POST /api/v1/ │ (Traefik, Caddy,│   │ PostgreSQL + PostGIS │
+│ queued while offline      │  ingest        │  nginx …)       │   └──────────────────────┘
+└───────────────────────────┘                └─────────────────┘
+```
+
+## Status
+
+| Part | State |
+|---|---|
+| Upload endpoint (`POST /api/v1/ingest`), API keys, Docker deployment | ✅ done |
+| Tracks derived from the data, boat status, reverse geocoding | planned |
+| Read API for the web app | planned |
+| Web app (features below) | planned |
+
+## Features (web app, planned)
+
+A responsive web app for phones, tablets and desktops:
+
+- **Dashboard**: the boat's name and status (*Sailing*, *Moored* or *Offline*) and when it was
+  last online. It also shows the current or last track on a map (green pin for the start, blue
+  pin for the end) and the latest wind and water data from the boat's instruments. Weather at
+  the boat's position comes from OpenWeatherMap. You also see the track's duration, distance
+  and average speed, where and when it started and ended, and the current sailing data.
+- **Tracks**: list of tracks by year and month, newest first, each with a mini map, start and
+  destination, date and time, distance (nm), average speed and duration. You can merge tracks
+  (e.g. after waiting at a lock or bridge), delete them, and export them as CSV, TXT, GPX or
+  JSON. A track's detail page has a large map. There you can correct the start and destination
+  names when reverse geocoding picked the wrong place.
+- **Trips**: a trip has a start and end date/time (in the past or the future), a title and a
+  description. All tracks in that time frame belong to the trip. You see them all on one map,
+  with the total distance and number of tracks. You can share a trip with a public link,
+  optionally until a set date, and delete the link at any time.
+- **Statistics**: nautical miles sailed, days travelling and countries visited, per year.
+- **Settings**: boat name, API key for the Signal K plugin, OpenWeatherMap API key.
+- **Users**: single user for now; user management will follow.
+
+## Self-hosting
+
+You need a Linux host (VPS, home server or Raspberry Pi; amd64 and arm64 both work) with
+Docker Engine and Docker Compose v2.24 or newer. You also need a domain name and HTTPS in
+front of the server. The plugin sends its API key with every request, so don't expose plain
+HTTP to the internet.
+
+### 1. Configure
+
+```sh
+git clone https://github.com/pbonrad/tellwind-server.git tellwind
+cd tellwind
+cp .env.example .env
+```
+
+In `.env`, set at least `POSTGRES_PASSWORD`. Use URL-safe characters only, for example the
+output of `openssl rand -hex 24`.
+
+### 2. Start
+
+The server always speaks plain HTTP; HTTPS comes from a reverse proxy in front of it. Pick one
+of the two ways below.
+
+**With Traefik** (v2 or v3, Docker provider). In `.env`, set:
+- `TELLWIND_DOMAIN`, e.g. `tellwind.example.com`.
+- `TRAEFIK_NETWORK`: the external Docker network Traefik is attached to (default `traefik`).
+- `TRAEFIK_ENTRYPOINT`: your HTTPS entrypoint (default `websecure`).
+- `TRAEFIK_CERTRESOLVER`: your certificate resolver (default `letsencrypt`).
+
+Then start the stack:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+```
+
+**With another reverse proxy** (Caddy, nginx, …):
+
+```sh
+docker compose up -d --build
+```
+
+The server then listens on `127.0.0.1:3000`; change this with `TELLWIND_BIND` / `TELLWIND_PORT`.
+Point your proxy at that address and set `TRUST_PROXY=true` in `.env`. Allow request bodies of
+at least 2 MB. nginx's default `client_max_body_size` is 1 MB. With a smaller limit the plugin
+still works, because it halves its batches when it gets a 413, but catching up after time
+offline takes longer.
+
+```
+# Caddyfile
+tellwind.example.com {
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+The database applies its migrations automatically when the server starts. Check that the
+server is up:
+
+```sh
+curl https://tellwind.example.com/healthz     # {"status":"ok"}
+curl https://tellwind.example.com/readyz      # {"status":"ok"} when the database is reachable
+```
+
+### 3. Create an API key for your boat
+
+Keys are bound to the boat's **Signal K self id**, for example `urn:mrn:signalk:uuid:…` or
+`urn:mrn:imo:mmsi:…`. To find it, open `http://<your-signalk>:3000/signalk/v1/api/self` on
+the boat's network; drop the leading `vessels.`.
+
+```sh
+docker compose exec app node server/dist/cli.js key create urn:mrn:signalk:uuid:… --name "My Boat"
+```
+
+The key is printed **once**. Only a hash is stored, so it can't be shown again; if you lose it,
+create a new key and revoke the old one.
+
+### 4. Configure the plugin
+
+In the Signal K admin UI, open *Server → Plugin Config → Tellwind Logger* and set:
+- **Server URL** to `https://tellwind.example.com`.
+- **API key** to the key from step 3.
+
+The plugin's status line shows when it last uploaded. On the server you can follow the uploads:
+
+```sh
+docker compose logs -f app | grep '"msg":"ingest"'
+```
+
+## Operations
+
+| Task | Command |
+|---|---|
+| List boats | `docker compose exec app node server/dist/cli.js boat list` |
+| Create a key | `… cli.js key create <boatId> [--label <text>] [--name <boat name>]` |
+| List keys | `… cli.js key list [<boatId>]` (prefix, created, last used, revoked) |
+| Revoke a key | `… cli.js key revoke <id or prefix>`. The plugin then shows "Server rejected API key". |
+| Update | `git pull && docker compose up -d --build` (with the same `-f` options as at the start). Migrations run automatically. |
+| Logs | `docker compose logs -f app` (JSON lines; API keys are never logged) |
+
+All data lives in the Docker volume `tellwind_db-data`. Nothing is deleted automatically.
+
+### Configuration
+
+Set these in `.env`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `POSTGRES_PASSWORD` | (required) | Database password |
+| `TELLWIND_BIND` / `TELLWIND_PORT` | `127.0.0.1` / `3000` | Published HTTP address (not used with the Traefik override) |
+| `TELLWIND_DOMAIN` | | Domain for the Traefik router |
+| `TRAEFIK_NETWORK` / `TRAEFIK_ENTRYPOINT` / `TRAEFIK_CERTRESOLVER` | `traefik` / `websecure` / `letsencrypt` | Your Traefik setup |
+| `TRUST_PROXY` | `false` (`true` with Traefik) | Read the client IP from `X-Forwarded-For` |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `MAX_BODY_BYTES` | `2097152` | Cap on the decompressed upload size; larger uploads get `413` |
+| `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |
+
+## Upload API
+
+The contract is [`contract/ingest.yaml`](contract/ingest.yaml) (OpenAPI 3.1). It is a copy of
+the plugin's `openapi/ingest.yaml`, and a check keeps the two identical.
+
+- `POST /api/v1/ingest` with `Authorization: Bearer <key>`, optionally `Content-Encoding: gzip`.
+- The body is `{ schemaVersion: 1, boatId, sentAt, records: [{ ts, values }] }`, with 1–1000
+  records per request.
+- Values are raw Signal K SI units, keyed by Signal K path. Unknown paths are stored as well.
+- A record is stored once per `(boatId, ts)`. Resending one is normal and answered with
+  `200 {"accepted": 0, "duplicates": n}`.
+
+| Response | Meaning |
+|---|---|
+| `200` | `{accepted, duplicates}`: every record is now stored |
+| `400` | Bad JSON, bad gzip, or wrong `Content-Type`/`Content-Encoding` |
+| `401` / `403` | Missing or invalid key / key belongs to another boat |
+| `413` | Body too large or more than 1000 records; the plugin halves its batch |
+| `422` | Invalid structure or unknown `schemaVersion`; the message names the field |
+| `429` / `503` | Rate limited / database unavailable, both with `Retry-After` |
+
+## Development
+
+You need Node.js ≥ 24.2 and Docker.
+
+```sh
+npm install
+npm run db:up            # dev PostgreSQL+PostGIS on 127.0.0.1:5432 (docker-compose.dev.yml)
+npm test                 # vitest against a real database (tellwind_test, created automatically)
+npm run typecheck
+npm run check:contract   # contract vs. the plugin's copy (../signalk-tellwind, else GitHub)
+cp .env.example .env && npm run dev -w server   # http://127.0.0.1:3000, restarts on change
+npm run cli -w server -- key create <boatId>
+```
+
+To test end to end without a boat, use Signal K's sample data. See *Testing with Signal K
+sample data* in the plugin's README, and set the plugin's Server URL to this server.
+
+### Layout
+
+| Path | Contents |
+|---|---|
+| `contract/` | Upload contract (OpenAPI), shared with the plugin |
+| `server/` | Server (TypeScript, Fastify, PostgreSQL/PostGIS); `src/`, `migrations/`, `test/` |
+| `db/` | Database image (official PostgreSQL + PostGIS, multi-arch) |
+| `scripts/` | Contract sync check |
+| `web/` | Web app (planned) |
+
+`CLAUDE.md` has more detail for contributors and coding agents: stack, design decisions and
+constraints.
