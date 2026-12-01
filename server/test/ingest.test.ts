@@ -1,4 +1,5 @@
 import { Writable } from 'node:stream'
+import { randomBytes } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createPool, type Pool } from '../src/db.ts'
@@ -282,6 +283,52 @@ describe('POST /api/v1/ingest: size limits', () => {
 
   it('the server keeps working after a 413', async () => {
     await postIngest(url, null, { token, raw: gzipSync(Buffer.alloc(8 * 1024 * 1024, 0x20)) })
+    expect((await postIngest(url, specExample(), { token })).status).toBe(200)
+  })
+})
+
+describe('POST /api/v1/ingest: early answers reach a client that is still sending', () => {
+  // The server answers before reading the whole body; it must drain the rest first, or the
+  // client (Node fetch, like the plugin) fails with EPIPE instead of seeing the status.
+  const ROUNDS = 15
+
+  it('413 for a too large identity body, every time', async () => {
+    const big = Buffer.alloc(3 * 1024 * 1024, 0x20)
+    for (let i = 0; i < ROUNDS; i++) {
+      const res = await postIngest(url, null, { token, encoding: 'identity', raw: big })
+      expect(res.status).toBe(413)
+    }
+  })
+
+  it('413 when the decompressed size passes the limit while the client is still sending, every time', async () => {
+    // incompressible: ~3 MiB on the wire, passes the 2 MiB decompressed limit mid-upload
+    const body = gzipSync(randomBytes(3 * 1024 * 1024))
+    for (let i = 0; i < ROUNDS; i++) {
+      const res = await postIngest(url, null, { token, raw: body })
+      expect(res.status).toBe(413)
+    }
+  })
+
+  it('401 for a wrong key with a large body, every time', async () => {
+    const body = gzipSync(randomBytes(1024 * 1024))
+    for (let i = 0; i < ROUNDS; i++) {
+      const res = await postIngest(url, null, { token: 'tw_wrong', raw: body })
+      expect(res.status).toBe(401)
+    }
+  })
+
+  it('400 for a large body that is not gzip, every time', async () => {
+    const body = randomBytes(1024 * 1024)
+    for (let i = 0; i < ROUNDS; i++) {
+      const res = await postIngest(url, null, { token, raw: body })
+      expect(res.status).toBe(400)
+    }
+  })
+
+  it('keeps working after a body beyond the drain limit (connection closed instead)', async () => {
+    const huge = Buffer.alloc(24 * 1024 * 1024, 0x20)
+    const res = await postIngest(url, null, { token, encoding: 'identity', raw: huge }).catch((err: Error) => err)
+    if (!(res instanceof Error)) expect(res.status).toBe(413)
     expect((await postIngest(url, specExample(), { token })).status).toBe(200)
   })
 })

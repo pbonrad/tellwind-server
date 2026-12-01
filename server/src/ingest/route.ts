@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { pipeline } from 'node:stream'
 import { createGunzip, type Gunzip } from 'node:zlib'
 import type { FastifyInstance } from 'fastify'
 import { describeErrors, MAX_RECORDS, validateIngestRequest } from '../contract.ts'
@@ -71,7 +70,10 @@ export async function ingestRoutes(app: FastifyInstance, opts: IngestOptions): P
         payload.on('data', (chunk: Buffer) => {
           gunzip.receivedEncodedLength += chunk.length
         })
-        pipeline(payload, gunzip, () => {})
+        // Plain pipe, not pipeline(): tearing down the decompressor must not destroy the request,
+        // whose rest is drained before an error is answered (errors.ts, drainRequest).
+        payload.pipe(gunzip)
+        payload.once('error', (err) => gunzip.destroy(err))
         // Stop decompressing once a reply went out (e.g. 413 after the limit was hit).
         reply.raw.once('finish', () => gunzip.destroy())
         return gunzip

@@ -130,6 +130,10 @@ Migrations are append-only: never edit an applied migration, add a new file.
 - API keys: one or more per boat, bound to a `boatId`, stored as SHA-256 of a high-entropy secret,
   shown **once** on creation; revoke/regenerate instead of "show again".
 - Cap the **decompressed** body (gzip bombs) → 413.
+- Error answers sent before the body was read (413, 401, bad gzip …) first drain the rest of the body
+  (`drainRequest` in errors.ts, up to 10 MiB / 15 s; then the connection stays reusable). Otherwise
+  the client gets EPIPE instead of the status, and the plugin only halves its batch on a real 413.
+  Do not use `stream.pipeline()` on the request in preParsing: it destroys the request on teardown.
 - Insert a batch atomically (single transaction).
 - HTTPS is terminated by a reverse proxy (e.g. Traefik); the app speaks plain HTTP.
 - Tests check real requests/responses against the OpenAPI spec.
