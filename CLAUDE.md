@@ -148,6 +148,22 @@ Migrations are append-only: never edit an applied migration, add a new file.
 - Tracks are derived from records; deleting a track deletes the track and **hides** its records.
 - Dates in the UI use the browser's time zone.
 - Reverse geocoding: OpenWeatherMap geocoding API (start and end of each track), key from settings.
+- Permissions: every user has the same rights for now (may change with user management).
+- Share links (phase 5, step 2): for trips **and** single tracks. Public read-only page like the
+  dashboard. Live updates (SSE) only while current: a trip while now is within [start, end] (or no
+  end); a track while the boat is still under way on it. At the end the server sends a final update
+  and closes the stream; old trips/tracks load once and get no stream (server refuses it).
+  Server-side privacy: only data inside the shared time window, never the position before/after;
+  battery/electrical values (`electrical.*`) are never served on shared pages. Expired links = not
+  found; deleting a link ends open streams. Tokens random ≥ 128 bit, rate-limited, stored in plain
+  text so the owner can copy the link again (read-only access to data the owner chose to share).
+- Imports (phase 5, step 5): sources mainly Traccar and Dawarich, but any GPS export. Formats GPX,
+  GeoJSON (Dawarich default), KML and CSV (Traccar positions API), Tellwind JSON; not XLSX. Phone
+  trackers follow the person, not the boat: import only a chosen time range, preview the resulting
+  tracks before storing, each import undoable as a unit. One reader per format converting to Signal K
+  units (Traccar speed is knots). Waiting for sample exports from the owner.
+- Phase 5 order: 1 track editing (merge, delete = hide records, edit places) · 2 trips + share links ·
+  3 settings (boat name, API keys, OpenWeatherMap key in DB) · 4 exports · 5 imports · 6 statistics.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
