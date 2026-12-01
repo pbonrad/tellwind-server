@@ -1,0 +1,38 @@
+import type { Pool } from '../db.ts'
+import { movingFlags, type TrackPoint } from './detect.ts'
+import { OFFLINE_AFTER, type TrackParams } from './params.ts'
+
+export type BoatState = 'sailing' | 'moored' | 'offline'
+
+export interface BoatStatus {
+  state: BoatState
+  /** Last upload received from the boat (null: never). */
+  lastSeenAt: Date | null
+  /** Time of the newest snapshot. */
+  lastRecordAt: Date | null
+}
+
+/**
+ * offline: no upload for more than OFFLINE_AFTER; otherwise sailing when the newest positioned
+ * snapshot is moving (same rule as track detection), else moored.
+ */
+export async function getBoatStatus(pool: Pool, boatId: string, params: TrackParams, now = new Date()): Promise<BoatStatus> {
+  const seen = await pool.query<{ last_seen: Date | null; last_record: Date | null }>(
+    `SELECT (SELECT max(received_at) FROM ingest_batches WHERE boat_id = $1) AS last_seen,
+            (SELECT max(ts) FROM records WHERE boat_id = $1) AS last_record`,
+    [boatId],
+  )
+  const lastSeenAt = seen.rows[0]?.last_seen ?? null
+  const lastRecordAt = seen.rows[0]?.last_record ?? null
+  if (!lastSeenAt || now.getTime() - lastSeenAt.getTime() > OFFLINE_AFTER) {
+    return { state: 'offline', lastSeenAt, lastRecordAt }
+  }
+  const { rows } = await pool.query<{ ts: Date; lat: number; lon: number; sog: number | null }>(
+    `SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog
+       FROM records WHERE boat_id = $1 AND position IS NOT NULL ORDER BY ts DESC LIMIT 2`,
+    [boatId],
+  )
+  const points: TrackPoint[] = rows.reverse().map((r) => ({ ts: r.ts.getTime(), lat: r.lat, lon: r.lon, sog: r.sog }))
+  const moving = movingFlags(points, params)
+  return { state: moving[moving.length - 1] ? 'sailing' : 'moored', lastSeenAt, lastRecordAt }
+}

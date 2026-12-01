@@ -12,6 +12,8 @@ export interface Config {
   maxBodyBytes: number
   /** Ingest requests per minute per API key; 0 disables the limit. */
   rateLimitPerMinute: number
+  /** OpenWeatherMap API key for reverse geocoding (track start/end places). Optional. */
+  openWeatherMapApiKey: string | undefined
 }
 
 export class ConfigError extends Error {}
@@ -42,5 +44,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     migrateOnStart: bool(env.MIGRATE_ON_START, true),
     maxBodyBytes: int('MAX_BODY_BYTES', env.MAX_BODY_BYTES, 2 * 1024 * 1024),
     rateLimitPerMinute: int('RATE_LIMIT_PER_MINUTE', env.RATE_LIMIT_PER_MINUTE, 600),
+    openWeatherMapApiKey: env.OPENWEATHERMAP_API_KEY || undefined,
   }
 }

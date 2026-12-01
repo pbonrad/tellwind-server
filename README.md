@@ -21,7 +21,7 @@ server receives the uploads and stores them, and will serve the web app.
 | Part | State |
 |---|---|
 | Upload endpoint (`POST /api/v1/ingest`), API keys, Docker deployment | ✅ done |
-| Tracks derived from the data, boat status, reverse geocoding | planned |
+| Tracks derived from the data, boat status, reverse geocoding | ✅ done (no UI yet) |
 | Read API for the web app | planned |
 | Web app (features below) | planned |
 
@@ -161,6 +161,27 @@ Set these in `.env`:
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `MAX_BODY_BYTES` | `2097152` | Cap on the decompressed upload size; larger uploads get `413` |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |
+| `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier); used to name the start and end places of tracks. Optional. |
+
+### Tracks
+
+The server builds tracks from the snapshots in the background, after every upload. These are
+the rules:
+
+- A snapshot counts as **moving** when SOG is above 0.5 kn, or the boat moved more than 100 m
+  since the previous snapshot.
+- Moving snapshots up to **30 minutes** apart form one track, so a short wait at a lock or
+  bridge stays inside it. A longer stop, or a longer gap in the data, starts a new track.
+- A track runs from the last snapshot before leaving to the first snapshot after arriving.
+- Movements shorter than 0.25 nm are ignored (GPS jumps, moving to another berth).
+- Snapshots that arrive late, e.g. after time offline, are added to the right tracks. Tracks
+  are recomputed, and merged if the late data fills the gap between them.
+
+The boat's status is **offline** when nothing was uploaded for 30 minutes. Otherwise it is
+**sailing** when the latest snapshot is moving, and **moored** when it isn't.
+
+The start of a track is reverse-geocoded right away; the end is looked up once the track has
+ended. Results are cached, so a track costs at most two OpenWeatherMap calls.
 
 ## Upload API
 

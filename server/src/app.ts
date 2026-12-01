@@ -10,9 +10,11 @@ export interface AppDeps {
   pool: Pool
   /** `false` silences logging (tests); a stream captures it (tests that inspect logs). */
   logger?: boolean | Writable
+  /** Called after each stored ingest batch. */
+  onIngested?: () => void
 }
 
-export function buildApp({ config, pool, logger = true }: AppDeps): FastifyInstance {
+export function buildApp({ config, pool, logger = true, onIngested }: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger
       ? {
@@ -44,6 +46,7 @@ export function buildApp({ config, pool, logger = true }: AppDeps): FastifyInsta
     pool,
     maxBodyBytes: config.maxBodyBytes,
     rateLimitPerMinute: config.rateLimitPerMinute,
+    ...(onIngested ? { onIngested } : {}),
   })
 
   return app

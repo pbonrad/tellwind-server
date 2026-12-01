@@ -46,11 +46,18 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> |
 | `server/src/errors.ts` | `HttpError`, error handler → `{error, message}`; DB unreachable → 503 + `Retry-After: 60` |
 | `server/src/rate-limit.ts` | In-memory fixed-window limiter (429 + `Retry-After`) |
 | `server/src/cli.ts` | Admin CLI (boats, keys) |
+| `server/src/tracks/params.ts` | Thresholds: moving = SOG > 0.5 kn or > 100 m since previous; gap 30 min; min 0.25 nm; offline after 30 min |
+| `server/src/tracks/detect.ts` | Pure detection: moving flags, clusters → tracks (departure/arrival snapshot included) |
+| `server/src/tracks/rebuild.ts` | `rebuildTracks` for a boat after new data in [from, to]: grows the window, updates tracks in place |
+| `server/src/tracks/geocode.ts` | `OpenWeatherMapGeocoder`, `geocodePending` (cache by rounded coordinates) |
+| `server/src/tracks/status.ts` | `getBoatStatus`: sailing / moored / offline |
+| `server/src/tracks/worker.ts` | `TrackWorker`: processes batches with `tracks_processed_at IS NULL`, then geocodes; kicked after each ingest + every 60 s |
 | `server/src/app.ts` | `buildApp({config, pool})`: Fastify instance, routes; `/healthz`, `/readyz` |
 | `server/src/migrate.ts` | Applies `server/migrations/NNNN_name.sql` in order, one transaction each, advisory lock |
 | `server/src/main.ts` | Entry: migrate, listen, graceful shutdown |
 | `server/test/helpers/db.ts` | `testPool()`: creates + migrates the test database; `resetData()` |
 | `server/test/helpers/spec.ts` | `expectSpecResponse()`: status declared in the spec, body/headers match it |
+| `server/test/helpers/voyage.ts` | Synthetic voyages (`stay` / `sail` / `gap` legs) → plugin-like records |
 | `server/test/helpers/server.ts` | Real HTTP server on a random port; `postIngest()` (gzip by default) checks every response against the spec |
 
 ## Deployment (README.md has the user-facing guide)
@@ -71,6 +78,15 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> |
   `ingest_batches` (every accepted request: `sent_at` vs `received_at` = clock skew, counts),
   `records` (PK `(boat_id, ts)`, `schema_version`, `data` jsonb = `values` verbatim, extracted
   `position geography(Point)` and `sog`, `batch_id`).
+- `tracks`: derived, inclusive `[start_ts, end_ts]`, never overlapping per boat (deferred exclusion
+  constraint), `geom` LineString, `distance_m` (PostGIS spheroid), `ended` (an unended track is
+  also finished once `end_ts < now - 30 min`), `start_place`/`end_place` `{name, state?, country}`
+  with `*_place_key` (rounded coords looked up), `locked` (user-edited: detection keeps its range,
+  only refreshes stats; merge/delete in phase 5 will set it).
+- `geocode_cache`: by `round(lat,2),round(lon,2)`; `result` NULL = nothing found.
+- Track rebuild rules: grow the window until it contains every unlocked track it touches and no
+  moving snapshot within 30 min of either edge; match detected tracks to existing ones by overlap
+  (ids stay stable for URLs); delete leftovers. Worker = one transaction per boat with an advisory lock.
 - Error bodies use the mock's codes: `unauthorized`, `forbidden`, `too_large`, `invalid`,
   `bad_json`, `bad_gzip`, `unsupported_encoding`, `unsupported_media_type`, `rate_limited`,
   `unavailable`, `internal`.

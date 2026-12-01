@@ -1,0 +1,176 @@
+import type pg from 'pg'
+import { detectTracks, movingFlags, type TrackPoint } from './detect.ts'
+import type { TrackParams } from './params.ts'
+
+type Client = pg.PoolClient
+
+interface Range {
+  start: number
+  end: number
+}
+
+interface ExistingTrack extends Range {
+  id: string
+  locked: boolean
+}
+
+export interface RebuildResult {
+  created: number
+  updated: number
+  deleted: number
+  /** The window that was recomputed (grown until both ends are quiet). */
+  window: { from: Date; to: Date }
+}
+
+const DAY = 86_400_000
+
+/** Positioned snapshots in [lo, hi], preceded by the last one before lo (context for "moved since"). */
+async function loadPoints(client: Client, boatId: string, lo: number, hi: number) {
+  const { rows } = await client.query<{ ts: Date; lat: number; lon: number; sog: number | null; ctx: boolean }>(
+    `(SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog, true AS ctx
+        FROM records WHERE boat_id = $1 AND position IS NOT NULL AND ts < $2
+       ORDER BY ts DESC LIMIT 1)
+     UNION ALL
+     (SELECT ts, ST_Y(position::geometry), ST_X(position::geometry), sog, false
+        FROM records WHERE boat_id = $1 AND position IS NOT NULL AND ts >= $2 AND ts <= $3)
+     ORDER BY ts`,
+    [boatId, new Date(lo), new Date(hi)],
+  )
+  const points: TrackPoint[] = rows.map((r) => ({ ts: r.ts.getTime(), lat: r.lat, lon: r.lon, sog: r.sog }))
+  return { points, firstIndex: rows[0]?.ctx ? 1 : 0 }
+}
+
+async function loadTracks(client: Client, boatId: string, lo: number, hi: number): Promise<ExistingTrack[]> {
+  const { rows } = await client.query<{ id: string; start_ts: Date; end_ts: Date; locked: boolean }>(
+    `SELECT id::text, start_ts, end_ts, locked FROM tracks
+      WHERE boat_id = $1 AND start_ts <= $3 AND end_ts >= $2 ORDER BY start_ts`,
+    [boatId, new Date(lo), new Date(hi)],
+  )
+  return rows.map((r) => ({ id: r.id, start: r.start_ts.getTime(), end: r.end_ts.getTime(), locked: r.locked }))
+}
+
+/** (Re)computes geometry and statistics of a track from the records in its range. */
+async function writeTrack(
+  client: Client,
+  boatId: string,
+  range: Range,
+  ended: boolean,
+  id?: string,
+): Promise<void> {
+  const agg = `WITH pts AS (
+      SELECT ts, position, sog FROM records
+       WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL
+    ), agg AS (
+      SELECT ST_MakeLine(position::geometry ORDER BY ts)::geography AS geom, count(*)::int AS n, max(sog) AS max_sog,
+             (array_agg(position ORDER BY ts))[1] AS sp, (array_agg(position ORDER BY ts DESC))[1] AS ep
+        FROM pts
+    )`
+  const params = [boatId, new Date(range.start), new Date(range.end), ended]
+  if (id === undefined) {
+    await client.query(
+      `${agg}
+       INSERT INTO tracks (boat_id, start_ts, end_ts, geom, point_count, distance_m, max_sog, start_position, end_position, ended)
+       SELECT $1, $2, $3, geom, n, ST_Length(geom), max_sog, sp, ep, $4 FROM agg`,
+      params,
+    )
+  } else {
+    await client.query(
+      `${agg}
+       UPDATE tracks t SET start_ts = $2, end_ts = $3, geom = agg.geom, point_count = agg.n,
+              distance_m = ST_Length(agg.geom), max_sog = agg.max_sog, start_position = agg.sp,
+              end_position = agg.ep, ended = $4, updated_at = now()
+         FROM agg WHERE t.id = $5`,
+      [...params, id],
+    )
+  }
+}
+
+/**
+ * Recomputes the tracks of one boat after records in [from, to] were added. Must run inside a
+ * transaction. The window grows until it holds every unlocked track it touches and no moving
+ * snapshot lies within `maxGap` of either edge, so tracks touching the new data are always
+ * recomputed whole (also for multi-day passages).
+ * Existing tracks are updated in place where they overlap a detected track (ids stay stable);
+ * locked tracks keep their range and only get their statistics refreshed.
+ */
+export async function rebuildTracks(
+  client: Client,
+  boatId: string,
+  from: Date,
+  to: Date,
+  params: TrackParams,
+  now: Date = new Date(),
+): Promise<RebuildResult> {
+  const { rows: bounds } = await client.query<{ min: Date | null; max: Date | null }>(
+    'SELECT min(ts) AS min, max(ts) AS max FROM records WHERE boat_id = $1 AND position IS NOT NULL',
+    [boatId],
+  )
+  const result: RebuildResult = { created: 0, updated: 0, deleted: 0, window: { from, to } }
+  const minTs = bounds[0]?.min?.getTime()
+  const maxTs = bounds[0]?.max?.getTime()
+  if (minTs === undefined || maxTs === undefined) return result
+
+  // Grow the window until (1) every unlocked track it touches lies wholly inside it and
+  // (2) no moving snapshot lies within maxGap of either edge. Then everything that new data can
+  // influence is inside, and detection over the window gives complete tracks.
+  let growLo = DAY
+  let growHi = DAY
+  let lo = Math.max(from.getTime() - growLo, minTs)
+  let hi = Math.min(to.getTime() + growHi, maxTs)
+  let points: TrackPoint[]
+  let firstIndex: number
+  let tracks: ExistingTrack[]
+  for (;;) {
+    ;({ points, firstIndex } = await loadPoints(client, boatId, lo, hi))
+    tracks = await loadTracks(client, boatId, lo, hi)
+    const unlocked = tracks.filter((t) => !t.locked)
+    const coverLo = Math.min(lo, ...unlocked.map((t) => t.start))
+    const coverHi = Math.max(hi, ...unlocked.map((t) => t.end))
+    if (coverLo < lo || coverHi > hi) {
+      lo = coverLo
+      hi = coverHi
+      continue
+    }
+    // Locked tracks are kept as they are: their snapshots are protected (and split tracks).
+    const locked = tracks.filter((t) => t.locked)
+    for (const p of points) p.protected = locked.some((r) => p.ts >= r.start && p.ts <= r.end)
+
+    const moving = movingFlags(points, params)
+    const movingNear = (a: number, b: number) =>
+      points.some((p, i) => i >= firstIndex && moving[i] && !p.protected && p.ts >= a && p.ts <= b)
+    const quietLo = lo <= minTs || !movingNear(lo, lo + params.maxGap)
+    const quietHi = hi >= maxTs || !movingNear(hi - params.maxGap, hi)
+    if (quietLo && quietHi) break
+    if (!quietLo) lo = Math.max(lo - (growLo *= 2), minTs)
+    if (!quietHi) hi = Math.min(hi + (growHi *= 2), maxTs)
+  }
+  result.window = { from: new Date(lo), to: new Date(hi) }
+
+  const detected = detectTracks(points, params, { firstIndex, isLatest: hi >= maxTs, now: now.getTime() })
+  const candidates = tracks.filter((t) => !t.locked)
+  const used = new Set<string>()
+
+  for (const d of detected) {
+    const range = { start: points[d.start]!.ts, end: points[d.end]!.ts }
+    const match = candidates.find((t) => !used.has(t.id) && t.start <= range.end && t.end >= range.start)
+    if (match) {
+      used.add(match.id)
+      await writeTrack(client, boatId, range, d.ended, match.id)
+      result.updated++
+    } else {
+      await writeTrack(client, boatId, range, d.ended)
+      result.created++
+    }
+  }
+  const stale = candidates.filter((t) => !used.has(t.id)).map((t) => t.id)
+  if (stale.length) {
+    await client.query('DELETE FROM tracks WHERE id = ANY($1::bigint[])', [stale])
+    result.deleted = stale.length
+  }
+
+  // New records inside a locked track: refresh its geometry and statistics, keep its range.
+  for (const t of tracks.filter((x) => x.locked && x.start <= to.getTime() && x.end >= from.getTime())) {
+    await writeTrack(client, boatId, t, true, t.id)
+  }
+  return result
+}

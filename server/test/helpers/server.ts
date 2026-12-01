@@ -20,8 +20,9 @@ export async function startServer(
   pool: Pool,
   config: Partial<AppConfig> = {},
   logger: boolean | Writable = false,
+  onIngested?: () => void,
 ): Promise<{ app: FastifyInstance; url: string }> {
-  const app = buildApp({ config: { ...defaultTestConfig, ...config }, pool, logger })
+  const app = buildApp({ config: { ...defaultTestConfig, ...config }, pool, logger, ...(onIngested ? { onIngested } : {}) })
   const address = await app.listen({ host: '127.0.0.1', port: 0 })
   return { app, url: address }
 }
