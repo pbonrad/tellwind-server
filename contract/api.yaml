@@ -1,0 +1,508 @@
+openapi: 3.1.0
+info:
+  title: Tellwind Read API
+  version: 1.0.0
+  summary: Data for the Tellwind web app (dashboard, tracks, time series, weather, live updates).
+  description: |
+    Owned by this server (unlike `ingest.yaml`, which is shared with the boat plugin).
+
+    ## Authentication
+    `POST /api/v1/session` with username and password sets an HttpOnly session cookie
+    (`tellwind_session`, SameSite=Lax, Secure over HTTPS, 30 days sliding). Every other endpoint
+    requires it and answers `401` without. Requests that change state must not come from another
+    origin (`Origin` header checked).
+
+    ## Conventions
+    - Times are ISO 8601 UTC instants. Ranges are half-open: `from` ≤ t < `to`. The client computes
+      calendar boundaries (days, months) in its own time zone.
+    - Values are raw Signal K SI units, as recorded: m/s, rad, m, K, Pa, V, A, ratio 0–1.
+      Conversion for display happens in the web app.
+    - Geometry is GeoJSON: coordinates are `[longitude, latitude]` in degrees (WGS84).
+    - Ids are strings.
+servers:
+  - url: https://tellwind.example.com
+security:
+  - session: []
+paths:
+  /api/v1/session:
+    post:
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Logged in; sets the session cookie.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      operationId: currentSession
+      responses:
+        '200':
+          description: The logged-in user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      operationId: logout
+      security: []
+      responses:
+        '204':
+          description: Logged out (also when there was no session); clears the cookie.
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/boats:
+    get:
+      operationId: listBoats
+      responses:
+        '200':
+          description: Boats the user can see.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [boats]
+                properties:
+                  boats: { type: array, items: { $ref: '#/components/schemas/Boat' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/boats/{boatId}:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getBoat
+      responses:
+        '200':
+          description: The boat.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Boat' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/dashboard:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getDashboard
+      description: Everything the dashboard shows, in one response. The same sections are pushed by `/events`.
+      responses:
+        '200':
+          description: Dashboard data.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/events:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: dashboardEvents
+      description: |
+        Server-Sent Events stream for a live dashboard. Each event's `data` is JSON:
+
+        | Event | Data | Sent |
+        |---|---|---|
+        | `dashboard` | `Dashboard` | once, right after connecting |
+        | `status` | `Dashboard.status` | when it changes (also when the boat goes offline) |
+        | `latest` | `Dashboard.latest` | when a newer snapshot arrived |
+        | `weather` | `Dashboard.weather` | when a new observation was recorded |
+        | `track` | `Dashboard.track` | when the current/last track changed (extended, new, ended, place found) |
+
+        Comment lines (`: ping`) keep the connection alive. The stream ends when the session ends.
+        After a reconnect the client receives a fresh `dashboard` event.
+      responses:
+        '200':
+          description: Event stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/tracks:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listTracks
+      description: Tracks starting in [from, to), newest first, with simplified geometry for mini maps.
+      parameters:
+        - { $ref: '#/components/parameters/from' }
+        - { $ref: '#/components/parameters/to' }
+      responses:
+        '200':
+          description: Tracks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tracks]
+                properties:
+                  tracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/tracks/months:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listTrackMonths
+      description: Months that have tracks (by start time in the given time zone), newest first.
+      parameters:
+        - name: tz
+          in: query
+          required: true
+          description: IANA time zone of the browser, e.g. `Europe/Berlin`.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Months with track count and total distance.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [months]
+                properties:
+                  months:
+                    type: array
+                    items:
+                      type: object
+                      required: [year, month, count, distance]
+                      properties:
+                        year: { type: integer }
+                        month: { type: integer, minimum: 1, maximum: 12 }
+                        count: { type: integer, minimum: 1 }
+                        distance: { type: number, description: m }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/tracks/{trackId}:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - name: trackId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getTrack
+      responses:
+        '200':
+          description: Track with full geometry and the weather observed during it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrackDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/records:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getSeries
+      description: |
+        Time series of recorded values for charts. If [from, to) holds more snapshots than
+        `maxPoints`, values are averaged into equal time buckets (`bucketSeconds` > 0, `ts` = bucket
+        start); angles (headings, course, wind angles and direction) use the circular mean.
+        Otherwise the snapshots are returned as recorded (`bucketSeconds` = 0).
+      parameters:
+        - { $ref: '#/components/parameters/from' }
+        - { $ref: '#/components/parameters/to' }
+        - name: paths
+          in: query
+          required: true
+          description: Comma-separated Signal K paths with numeric values (1–20), e.g. `navigation.speedOverGround,environment.wind.speedTrue`.
+          schema: { type: string }
+        - name: maxPoints
+          in: query
+          required: false
+          schema: { type: integer, minimum: 10, maximum: 5000, default: 500 }
+      responses:
+        '200':
+          description: Series, column-wise.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Series' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/weather:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listWeather
+      description: Weather observations with snapshot time in [from, to), oldest first (at most 5000).
+      parameters:
+        - { $ref: '#/components/parameters/from' }
+        - { $ref: '#/components/parameters/to' }
+      responses:
+        '200':
+          description: Observations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [observations]
+                properties:
+                  observations: { type: array, items: { $ref: '#/components/schemas/WeatherObservation' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: tellwind_session
+
+  parameters:
+    boatId:
+      name: boatId
+      in: path
+      required: true
+      schema: { type: string }
+    from:
+      name: from
+      in: query
+      required: true
+      schema: { type: string, format: date-time }
+    to:
+      name: to
+      in: query
+      required: true
+      schema: { type: string, format: date-time }
+
+  responses:
+    BadRequest:
+      description: Invalid parameters.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Not logged in, or wrong username/password.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Cross-origin request.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Unknown boat or track.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Too many login attempts.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        message: { type: string }
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username: { type: string, minLength: 1, maxLength: 100 }
+        password: { type: string, minLength: 1, maxLength: 1000 }
+
+    Session:
+      type: object
+      required: [user]
+      properties:
+        user:
+          type: object
+          required: [username]
+          properties:
+            username: { type: string }
+
+    Boat:
+      type: object
+      required: [id, name, signalkId]
+      properties:
+        id: { type: string }
+        name: { type: [string, 'null'] }
+        signalkId: { type: string, description: 'Signal K self id, e.g. urn:mrn:signalk:uuid:…' }
+
+    Position:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+
+    Place:
+      description: Reverse-geocoded place; null while not looked up or nothing found.
+      oneOf:
+        - type: 'null'
+        - type: object
+          required: [name, country]
+          properties:
+            name: { type: string }
+            state: { type: string }
+            country: { type: string, description: ISO 3166-1 alpha-2 }
+
+    Status:
+      type: object
+      required: [state, lastSeenAt, lastRecordAt]
+      properties:
+        state:
+          type: string
+          enum: [sailing, moored, offline]
+          description: offline = no upload for 30 min; sailing = newest snapshot is moving; else moored.
+        lastSeenAt: { type: [string, 'null'], format: date-time, description: Last upload received. }
+        lastRecordAt: { type: [string, 'null'], format: date-time, description: Newest snapshot. }
+
+    Latest:
+      description: Newest snapshot, as recorded; null when the boat has no data.
+      oneOf:
+        - type: 'null'
+        - type: object
+          required: [ts, values, position]
+          properties:
+            ts: { type: string, format: date-time }
+            values:
+              type: object
+              description: Keyed by Signal K path, raw SI units (see ingest.yaml).
+              additionalProperties:
+                oneOf:
+                  - type: number
+                  - type: 'null'
+                  - $ref: '#/components/schemas/Position'
+            position:
+              description: Newest known position (may be older than `ts` when the newest snapshot has none).
+              oneOf:
+                - type: 'null'
+                - type: object
+                  required: [latitude, longitude, ts]
+                  properties:
+                    latitude: { type: number }
+                    longitude: { type: number }
+                    ts: { type: string, format: date-time }
+
+    WeatherObservation:
+      type: object
+      description: |
+        OpenWeatherMap current weather at the boat's position, in Signal K units: K, Pa, ratio 0–1,
+        m/s, rad (direction the wind comes from), m; rain/snow in mm over the last hour.
+      required: [recordTs, observedAt, position, temperature, feelsLike, pressure, humidity, windSpeed,
+                 windDirection, windGust, clouds, visibility, rain1h, snow1h, conditionId, condition,
+                 description, icon]
+      properties:
+        recordTs: { type: string, format: date-time, description: Snapshot the weather was fetched for. }
+        observedAt: { type: string, format: date-time, description: OpenWeatherMap calculation time. }
+        position: { $ref: '#/components/schemas/Position' }
+        temperature: { type: [number, 'null'] }
+        feelsLike: { type: [number, 'null'] }
+        pressure: { type: [number, 'null'] }
+        humidity: { type: [number, 'null'] }
+        windSpeed: { type: [number, 'null'] }
+        windDirection: { type: [number, 'null'] }
+        windGust: { type: [number, 'null'] }
+        clouds: { type: [number, 'null'] }
+        visibility: { type: [number, 'null'] }
+        rain1h: { type: [number, 'null'] }
+        snow1h: { type: [number, 'null'] }
+        conditionId: { type: [integer, 'null'] }
+        condition: { type: [string, 'null'] }
+        description: { type: [string, 'null'] }
+        icon: { type: [string, 'null'], description: 'OpenWeatherMap icon code, e.g. 10d' }
+
+    LineString:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { const: LineString }
+        coordinates:
+          type: array
+          minItems: 2
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items: { type: number }
+
+    TrackEnd:
+      type: object
+      required: [ts, position, place]
+      properties:
+        ts: { type: string, format: date-time }
+        position: { $ref: '#/components/schemas/Position' }
+        place: { $ref: '#/components/schemas/Place' }
+
+    Track:
+      type: object
+      required: [id, start, end, ended, locked, durationSeconds, distance, avgSpeed, maxSpeed, pointCount, geometry]
+      properties:
+        id: { type: string }
+        start: { $ref: '#/components/schemas/TrackEnd' }
+        end: { $ref: '#/components/schemas/TrackEnd' }
+        ended: { type: boolean, description: false while the boat may still be under way on this track. }
+        locked: { type: boolean, description: Edited by the user; automatic detection keeps its range. }
+        durationSeconds: { type: number }
+        distance: { type: number, description: m }
+        avgSpeed: { type: number, description: m/s (distance / duration) }
+        maxSpeed: { type: [number, 'null'], description: m/s (highest SOG) }
+        pointCount: { type: integer }
+        geometry:
+          $ref: '#/components/schemas/LineString'
+          description: Simplified (~50 m) in lists, full in the dashboard and track detail.
+
+    TrackDetail:
+      allOf:
+        - $ref: '#/components/schemas/Track'
+        - type: object
+          required: [weather]
+          properties:
+            weather: { type: array, items: { $ref: '#/components/schemas/WeatherObservation' } }
+
+    Dashboard:
+      type: object
+      required: [boat, status, latest, weather, track]
+      properties:
+        boat: { $ref: '#/components/schemas/Boat' }
+        status: { $ref: '#/components/schemas/Status' }
+        latest: { $ref: '#/components/schemas/Latest' }
+        weather:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/WeatherObservation'
+        track:
+          description: The current track, or the last one (full geometry); null if there is none.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Track'
+
+    Series:
+      type: object
+      required: [from, to, bucketSeconds, ts, values]
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        bucketSeconds: { type: integer, minimum: 0, description: 0 = snapshots as recorded }
+        ts: { type: array, items: { type: string, format: date-time } }
+        values:
+          type: object
+          description: One array per requested path, aligned with `ts`; null = no value.
+          additionalProperties:
+            type: array
+            items: { type: [number, 'null'] }

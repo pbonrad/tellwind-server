@@ -9,52 +9,94 @@ const addFormats = ((addFormatsModule as unknown as { default?: unknown }).defau
   ajv: Ajv2020,
 ) => Ajv2020
 
-export const CONTRACT_PATH = fileURLToPath(new URL('../../contract/ingest.yaml', import.meta.url))
-const CONTRACT_ID = 'tellwind:contract/ingest.yaml'
+export interface OperationObject {
+  parameters?: unknown[]
+  requestBody?: { content: Record<string, { schema: unknown; examples?: Record<string, { value: unknown }> }> }
+  responses: Record<string, ResponseObject | { $ref: string }>
+}
 
-/** The parsed OpenAPI document (`contract/ingest.yaml`), the source of truth for the ingest API. */
-export const ingestSpec = parse(readFileSync(CONTRACT_PATH, 'utf8')) as {
+export interface ResponseObject {
+  content?: Record<string, { schema: unknown }>
+  headers?: Record<string, { schema: unknown }>
+}
+
+export interface OpenApiDoc {
   paths: Record<string, Record<string, OperationObject>>
-  components: { schemas: Record<string, unknown> }
+  components: { schemas: Record<string, unknown>; responses?: Record<string, ResponseObject> }
 }
 
-interface OperationObject {
-  requestBody: { content: Record<string, { schema: unknown; examples?: Record<string, { value: unknown }> }> }
-  responses: Record<
-    string,
-    { content?: Record<string, { schema: unknown }>; headers?: Record<string, { schema: unknown }> }
-  >
+/** An OpenAPI document from `contract/` with an Ajv instance that resolves its `#/components/...` refs. */
+export class Spec {
+  readonly doc: OpenApiDoc
+  readonly #ajv: Ajv2020
+  readonly #id: string
+  readonly #cache = new Map<string, ValidateFunction>()
+
+  constructor(file: string) {
+    const path = fileURLToPath(new URL(`../../contract/${file}`, import.meta.url))
+    this.doc = parse(readFileSync(path, 'utf8')) as OpenApiDoc
+    this.#id = `tellwind:contract/${file}`
+    // OpenAPI 3.1 schemas are JSON Schema 2020-12.
+    this.#ajv = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true })
+    addFormats(this.#ajv)
+    this.#ajv.addKeyword('components')
+    this.#ajv.addSchema({ $id: this.#id, components: this.doc.components }, this.#id)
+  }
+
+  /** Compiles a schema taken from the document (it may `$ref` the document's components). */
+  compile(schema: unknown): ValidateFunction {
+    const ref = (schema as { $ref?: string }).$ref
+    if (ref?.startsWith('#/')) {
+      let fn = this.#cache.get(ref)
+      if (!fn) {
+        fn = this.#ajv.compile({ $ref: `${this.#id}${ref}` })
+        this.#cache.set(ref, fn)
+      }
+      return fn
+    }
+    // An inline schema (e.g. a response wrapper) may $ref the components: point those refs at the document.
+    const absolute = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(absolute)
+      if (v && typeof v === 'object') {
+        return Object.fromEntries(
+          Object.entries(v).map(([k, x]) => [k, k === '$ref' && typeof x === 'string' && x.startsWith('#/') ? `${this.#id}${x}` : absolute(x)]),
+        )
+      }
+      return v
+    }
+    return this.#ajv.compile(absolute(schema) as object)
+  }
+
+  operation(path: string, method: string): OperationObject {
+    const op = this.doc.paths[path]?.[method.toLowerCase()]
+    if (!op) throw new Error(`no operation ${method} ${path}`)
+    return op
+  }
+
+  /** The response object for a status, with a `$ref` to `#/components/responses/...` resolved. */
+  response(op: OperationObject, status: number): ResponseObject | undefined {
+    const r = op.responses[String(status)]
+    if (r && '$ref' in r) {
+      const name = r.$ref.replace('#/components/responses/', '')
+      return this.doc.components.responses?.[name]
+    }
+    return r
+  }
 }
 
-/**
- * Ajv instance holding the contract's component schemas, so `$ref: '#/components/schemas/X'`
- * inside them resolves. OpenAPI 3.1 schemas are JSON Schema 2020-12.
- */
-function createAjv(): Ajv2020 {
-  const ajv = new Ajv2020({ allErrors: true, strict: true })
-  addFormats(ajv)
-  ajv.addKeyword('components')
-  ajv.addSchema({ $id: CONTRACT_ID, components: ingestSpec.components }, CONTRACT_ID)
-  return ajv
-}
+/** The upload contract shared with the plugin. */
+export const ingestSpec = new Spec('ingest.yaml')
+/** The read API for the web app. */
+export const apiSpec = new Spec('api.yaml')
 
-const ajv = createAjv()
+export const ingestOperation = ingestSpec.operation('/api/v1/ingest', 'post')
 
-/** Compiles a schema taken from the spec (it may `$ref` the spec's components). */
-export function compileSpecSchema(schema: unknown): ValidateFunction {
-  const ref = (schema as { $ref?: string }).$ref
-  if (ref?.startsWith('#/')) return ajv.compile({ $ref: `${CONTRACT_ID}${ref}` })
-  return ajv.compile(schema as object)
-}
-
-export const ingestOperation = ingestSpec.paths['/api/v1/ingest']!['post']!
-
-export const validateIngestRequest = compileSpecSchema(
-  ingestOperation.requestBody.content['application/json']!.schema,
+export const validateIngestRequest = ingestSpec.compile(
+  ingestOperation.requestBody!.content['application/json']!.schema,
 )
 
 /** `maxItems` of `records` in the spec. Above it the server answers 413 so the client halves its batch. */
-export const MAX_RECORDS = (ingestSpec.components.schemas['IngestRequest'] as {
+export const MAX_RECORDS = (ingestSpec.doc.components.schemas['IngestRequest'] as {
   properties: { records: { maxItems: number } }
 }).properties.records.maxItems
 

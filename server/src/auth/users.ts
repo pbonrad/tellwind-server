@@ -1,0 +1,47 @@
+import type { Pool } from '../db.ts'
+import { dummyPasswordHash, hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from './password.ts'
+
+export interface User {
+  id: string
+  username: string
+}
+
+export const USERNAME_PATTERN = /^[A-Za-z0-9._@-]{1,100}$/
+
+/** Creates the user or replaces its password. Ends all of the user's sessions. */
+export async function setPassword(pool: Pool, username: string, password: string): Promise<{ created: boolean }> {
+  if (!USERNAME_PATTERN.test(username)) throw new Error('username may contain letters, digits and . _ @ - (max 100)')
+  if (password.length < MIN_PASSWORD_LENGTH) throw new Error(`password must have at least ${MIN_PASSWORD_LENGTH} characters`)
+  const hash = await hashPassword(password)
+  const { rows } = await pool.query<{ id: string; created: boolean }>(
+    `INSERT INTO users (username, password_hash) VALUES ($1, $2)
+     ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, updated_at = now()
+     RETURNING id::text, (xmax = 0) AS created`,
+    [username, hash],
+  )
+  await pool.query('DELETE FROM sessions WHERE user_id = $1', [rows[0]!.id])
+  return { created: rows[0]!.created }
+}
+
+export async function listUsers(pool: Pool): Promise<Array<User & { createdAt: Date }>> {
+  const { rows } = await pool.query<User & { createdAt: Date }>(
+    'SELECT id::text, username, created_at AS "createdAt" FROM users ORDER BY id',
+  )
+  return rows
+}
+
+export async function deleteUser(pool: Pool, username: string): Promise<boolean> {
+  const { rowCount } = await pool.query('DELETE FROM users WHERE username = $1', [username])
+  return (rowCount ?? 0) > 0
+}
+
+/** Checks username and password. Takes about the same time whether or not the user exists. */
+export async function checkLogin(pool: Pool, username: string, password: string): Promise<User | undefined> {
+  const { rows } = await pool.query<User & { password_hash: string }>(
+    'SELECT id::text, username, password_hash FROM users WHERE username = $1',
+    [username],
+  )
+  const row = rows[0]
+  const ok = await verifyPassword(password, row?.password_hash ?? (await dummyPasswordHash()))
+  return row && ok ? { id: row.id, username: row.username } : undefined
+}

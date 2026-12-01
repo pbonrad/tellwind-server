@@ -23,7 +23,7 @@ server receives the uploads and stores them, and will serve the web app.
 | Upload endpoint (`POST /api/v1/ingest`), API keys, Docker deployment | ✅ done |
 | Tracks derived from the data, boat status, reverse geocoding | ✅ done (no UI yet) |
 | Weather recorded at the boat's position | ✅ done (no UI yet) |
-| Read API for the web app | planned |
+| Read API for the web app: login, dashboard, tracks, time series, weather, live updates | ✅ done |
 | Web app (features below) | planned |
 
 ## Features (web app, planned)
@@ -91,7 +91,8 @@ docker compose up -d --build
 
 The server then listens on `127.0.0.1:3000`; change this with `TELLWIND_BIND` / `TELLWIND_PORT`.
 Point your proxy at that address and set `TRUST_PROXY=true` in `.env`. Allow request bodies of
-at least 2 MB. nginx's default `client_max_body_size` is 1 MB. With a smaller limit the plugin
+at least 2 MB, and don't buffer responses, so the live dashboard updates come through. For nginx,
+that means `proxy_buffering off`; the server also sends `X-Accel-Buffering: no`. nginx's default `client_max_body_size` is 1 MB. With a smaller limit the plugin
 still works, because it halves its batches when it gets a 413, but catching up after time
 offline takes longer.
 
@@ -123,7 +124,16 @@ docker compose exec app node server/dist/cli.js key create urn:mrn:signalk:uuid:
 The key is printed **once**. Only a hash is stored, so it can't be shown again; if you lose it,
 create a new key and revoke the old one.
 
-### 4. Configure the plugin
+### 4. Create your login for the web app
+
+```sh
+docker compose exec app node server/dist/cli.js user set-password <username>
+```
+
+You are asked for the password twice. It must have at least 10 characters and is stored only as
+a hash. Run the same command again to change it; this also logs out every session of that user.
+
+### 5. Configure the plugin
 
 In the Signal K admin UI, open *Server → Plugin Config → Tellwind Logger* and set:
 - **Server URL** to `https://tellwind.example.com`.
@@ -143,6 +153,8 @@ docker compose logs -f app | grep '"msg":"ingest"'
 | Create a key | `… cli.js key create <boatId> [--label <text>] [--name <boat name>]` |
 | List keys | `… cli.js key list [<boatId>]` (prefix, created, last used, revoked) |
 | Revoke a key | `… cli.js key revoke <id or prefix>`. The plugin then shows "Server rejected API key". |
+| Set or change a web login | `… cli.js user set-password <username>` (also logs that user out everywhere) |
+| List / delete logins | `… cli.js user list`, `… cli.js user delete <username>` |
 | Update | `git pull && docker compose up -d --build` (with the same `-f` options as at the start). Migrations run automatically. |
 | Logs | `docker compose logs -f app` (JSON lines; API keys are never logged) |
 
@@ -221,6 +233,28 @@ the plugin's `openapi/ingest.yaml`, and a check keeps the two identical.
 | `413` | Body too large or more than 1000 records; the plugin halves its batch |
 | `422` | Invalid structure or unknown `schemaVersion`; the message names the field |
 | `429` / `503` | Rate limited / database unavailable, both with `Retry-After` |
+
+## Read API
+
+The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (OpenAPI 3.1).
+
+- **Login:** `POST /api/v1/session` sets an HttpOnly session cookie that lasts 30 days and is
+  renewed while in use. Every other endpoint needs it.
+- **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / moored /
+  offline), the newest snapshot, the latest weather, and the current or last track.
+- **Live updates:** `GET /api/v1/boats/{id}/events` is a Server-Sent Events stream that pushes
+  each dashboard section when it changes. That covers a new position and values after an
+  upload, a growing track, new weather, and the boat going offline. Updates are as frequent as
+  the plugin uploads: every 5 minutes by default. Set the plugin's interval to 1 minute for a
+  livelier dashboard.
+- **Tracks:** a list per time range (simplified routes for mini maps), months with tracks
+  grouped in the browser's time zone, and track detail (full route plus the weather observed
+  during the track).
+- **Time series for charts:** `GET /api/v1/boats/{id}/records?from&to&paths=…`. Long ranges are
+  averaged; angles use a circular mean.
+- **Weather observations:** listed per time range.
+
+Values are raw Signal K SI units, and routes are GeoJSON (`[longitude, latitude]`).
 
 ## Development
 

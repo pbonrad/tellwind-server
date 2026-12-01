@@ -1,5 +1,5 @@
 import { expect } from 'vitest'
-import { compileSpecSchema, ingestOperation } from '../../src/contract.ts'
+import { apiSpec, ingestOperation, ingestSpec, type Spec } from '../../src/contract.ts'
 
 export interface HttpResult {
   status: number
@@ -7,22 +7,34 @@ export interface HttpResult {
   body: unknown
 }
 
-/** Asserts that a real ingest response is one the contract declares, with a matching body and headers. */
-export function expectSpecResponse(res: HttpResult): void {
-  const declared = ingestOperation.responses[String(res.status)]
-  expect(declared, `status ${res.status} is not declared in contract/ingest.yaml`).toBeDefined()
+/** Asserts that a real response is one the spec declares for the operation, with matching body and headers. */
+export function expectDeclaredResponse(spec: Spec, path: string, method: string, res: HttpResult): void {
+  const op = spec.operation(path, method)
+  const declared = spec.response(op, res.status)
+  expect(declared, `${method} ${path}: status ${res.status} is not declared`).toBeDefined()
   const schema = declared!.content?.['application/json']?.schema
   if (schema) {
-    const validate = compileSpecSchema(schema)
-    expect(validate(res.body), `${res.status} body ${JSON.stringify(res.body)}: ${JSON.stringify(validate.errors)}`).toBe(
-      true,
-    )
+    const validate = spec.compile(schema)
+    expect(
+      validate(res.body),
+      `${method} ${path} ${res.status} body ${JSON.stringify(res.body).slice(0, 500)}: ${JSON.stringify(validate.errors)}`,
+    ).toBe(true)
   }
   for (const [name, header] of Object.entries(declared!.headers ?? {})) {
     const value = res.headers.get(name)
     expect(value, `${res.status} must send ${name}`).not.toBeNull()
     if ((header.schema as { type?: string }).type === 'integer') expect(value).toMatch(/^\d+$/)
   }
+}
+
+/** Ingest responses against `contract/ingest.yaml`. */
+export function expectSpecResponse(res: HttpResult): void {
+  expectDeclaredResponse(ingestSpec, '/api/v1/ingest', 'post', res)
+}
+
+/** Read API responses against `contract/api.yaml`. */
+export function expectApiResponse(path: string, method: string, res: HttpResult): void {
+  expectDeclaredResponse(apiSpec, path, method, res)
 }
 
 /** The `twoSnapshots` request example from the contract. */
@@ -32,6 +44,6 @@ export function specExample(): {
   sentAt: string
   records: Array<{ ts: string; values: Record<string, unknown> }>
 } {
-  const ex = ingestOperation.requestBody.content['application/json']!.examples!['twoSnapshots']!.value
+  const ex = ingestOperation.requestBody!.content['application/json']!.examples!['twoSnapshots']!.value
   return structuredClone(ex) as ReturnType<typeof specExample>
 }

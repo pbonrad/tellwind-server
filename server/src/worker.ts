@@ -17,6 +17,8 @@ export interface BackgroundWorkerOptions {
   intervalMs?: number
   /** Pause after a failed geocoding/weather step before trying that step again (ms). */
   backoffMs?: number
+  /** Called after each run (e.g. to refresh live dashboards). */
+  onRun?: (result: RunResult) => void
 }
 
 export interface RunResult {
@@ -40,6 +42,7 @@ export class BackgroundWorker {
   readonly #weather: WeatherProvider | undefined
   readonly #intervalMs: number
   readonly #backoffMs: number
+  readonly #onRun: BackgroundWorkerOptions['onRun']
   readonly #pausedUntil = new Map<'weather' | 'geocode', number>()
   #timer: NodeJS.Timeout | undefined
   #running: Promise<void> | undefined
@@ -55,6 +58,7 @@ export class BackgroundWorker {
     this.#weather = opts.weather
     this.#intervalMs = opts.intervalMs ?? 60_000
     this.#backoffMs = opts.backoffMs ?? 5 * 60_000
+    this.#onRun = opts.onRun
   }
 
   start(): void {
@@ -120,7 +124,9 @@ export class BackgroundWorker {
           geocodePending(this.#pool, this.#geocoder!, { finishedBefore: new Date(now.getTime() - this.#trackParams.maxGap) }),
         )
       : undefined
-    return { rebuilt, weather, geocoded }
+    const result = { rebuilt, weather, geocoded }
+    this.#onRun?.(result)
+    return result
   }
 
   async #rebuildPendingTracks(now: Date): Promise<RunResult['rebuilt']> {

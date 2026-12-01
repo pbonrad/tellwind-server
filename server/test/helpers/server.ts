@@ -1,7 +1,7 @@
 import { gzipSync } from 'node:zlib'
 import type { Writable } from 'node:stream'
 import type { FastifyInstance } from 'fastify'
-import { buildApp } from '../../src/app.ts'
+import { buildApp, type AppDeps } from '../../src/app.ts'
 import type { Config } from '../../src/config.ts'
 import type { Pool } from '../../src/db.ts'
 import { expectSpecResponse, type HttpResult } from './spec.ts'
@@ -20,9 +20,17 @@ export async function startServer(
   pool: Pool,
   config: Partial<AppConfig> = {},
   logger: boolean | Writable = false,
-  onIngested?: () => void,
+  onIngested?: (boatId: string) => void,
+  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min'> = {},
 ): Promise<{ app: FastifyInstance; url: string }> {
-  const app = buildApp({ config: { ...defaultTestConfig, ...config }, pool, logger, ...(onIngested ? { onIngested } : {}) })
+  const app = buildApp({
+    config: { ...defaultTestConfig, ...config },
+    pool,
+    logger,
+    live: { debounceMs: 20, ...extra.live },
+    ...(extra.loginAttemptsPer5Min ? { loginAttemptsPer5Min: extra.loginAttemptsPer5Min } : {}),
+    ...(onIngested ? { onIngested } : {}),
+  })
   const address = await app.listen({ host: '127.0.0.1', port: 0 })
   return { app, url: address }
 }

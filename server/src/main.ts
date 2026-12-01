@@ -10,11 +10,14 @@ const pool = createPool(config.databaseUrl)
 
 let worker: BackgroundWorker | undefined
 const app = buildApp({ config, pool, onIngested: () => worker?.kick() })
+app.live.start()
 
 const owmKey = config.openWeatherMapApiKey
 worker = new BackgroundWorker({
   pool,
   log: app.log.child({ component: 'worker' }),
+  // tracks, weather and places may have changed: refresh open dashboards
+  onRun: () => app.live.notifyAll(),
   ...(owmKey ? { geocoder: new OpenWeatherMapGeocoder(owmKey), weather: new OpenWeatherMapWeather(owmKey) } : {}),
 })
 if (!owmKey) app.log.warn('OPENWEATHERMAP_API_KEY not set: no weather and no track place names')

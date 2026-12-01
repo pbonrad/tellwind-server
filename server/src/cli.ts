@@ -1,6 +1,8 @@
 import { parseArgs } from 'node:util'
 import { loadConfig } from './config.ts'
 import { createPool, type Pool } from './db.ts'
+import { readSecret as readSecretFromTerminal } from './auth/read-secret.ts'
+import { deleteUser, listUsers, setPassword } from './auth/users.ts'
 import { createKey, listBoats, listKeys, revokeKey, upsertBoat } from './keys.ts'
 import { runMigrations } from './migrate.ts'
 
@@ -11,13 +13,23 @@ const USAGE = `Tellwind admin CLI
   key create <boatId> [--label <text>]   new API key (registers the boat if needed); shown ONCE
   key list [<boatId>]
   key revoke <id|prefix>                  e.g. "key revoke 3" or "key revoke tw_AbC123"
+  user set-password <username>            web app login: create the user or change its password
+                                          (asked twice, hidden; or piped on stdin). Logs out its sessions.
+  user list
+  user delete <username>
 
 Reads DATABASE_URL from the environment.`
 
 type Out = (line: string) => void
 
 /** Runs one CLI command. Returns the process exit code. */
-export async function runCli(argv: string[], pool: Pool, out: Out = console.log, err: Out = console.error): Promise<number> {
+export async function runCli(
+  argv: string[],
+  pool: Pool,
+  out: Out = console.log,
+  err: Out = console.error,
+  readSecret: (prompt: string) => Promise<string> = readSecretFromTerminal,
+): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -62,6 +74,31 @@ export async function runCli(argv: string[], pool: Pool, out: Out = console.log,
       return 0
     }
     err(`no active key ${arg}`)
+    return 1
+  }
+  if (group === 'user' && command === 'set-password' && arg) {
+    const password = await readSecret(`Password for ${arg}: `)
+    if (process.stdin.isTTY) {
+      const again = await readSecret('Repeat password: ')
+      if (again !== password) {
+        err('passwords do not match')
+        return 1
+      }
+    }
+    const { created } = await setPassword(pool, arg, password)
+    out(created ? `user ${arg} created` : `password of ${arg} changed; its sessions were logged out`)
+    return 0
+  }
+  if (group === 'user' && command === 'list') {
+    for (const u of await listUsers(pool)) out(`${u.username}\tcreated ${date(u.createdAt)}`)
+    return 0
+  }
+  if (group === 'user' && command === 'delete' && arg) {
+    if (await deleteUser(pool, arg)) {
+      out(`deleted ${arg}`)
+      return 0
+    }
+    err(`no user ${arg}`)
     return 1
   }
   err(USAGE)

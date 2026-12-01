@@ -2,25 +2,42 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import type { Writable } from 'node:stream'
 import type { Config } from './config.ts'
 import type { Pool } from './db.ts'
+import { apiRoutes } from './api/routes.ts'
+import { getBoat, getDashboard } from './api/queries.ts'
+import { authRoutes, registerOriginCheck } from './auth/routes.ts'
 import { registerErrorHandling } from './errors.ts'
 import { ingestRoutes } from './ingest/route.ts'
+import { LiveHub } from './live/hub.ts'
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** Pushes dashboard changes to open event streams. */
+    live: LiveHub
+  }
+}
 
 export interface AppDeps {
   config: Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'>
   pool: Pool
   /** `false` silences logging (tests); a stream captures it (tests that inspect logs). */
   logger?: boolean | Writable
-  /** Called after each stored ingest batch. */
-  onIngested?: () => void
+  /** Called after each stored ingest batch, with the boat's id. */
+  onIngested?: (boatId: string) => void
+  /** Tuning for tests. */
+  live?: { debounceMs?: number; pingMs?: number }
+  loginAttemptsPer5Min?: number
 }
 
-export function buildApp({ config, pool, logger = true, onIngested }: AppDeps): FastifyInstance {
+export function buildApp({ config, pool, logger = true, onIngested, live, loginAttemptsPer5Min }: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger
       ? {
           level: config.logLevel,
-          // API keys must never reach the logs, whatever a serializer decides to include.
-          redact: { paths: ['req.headers.authorization', 'headers.authorization'], censor: '[redacted]' },
+          // API keys and session cookies must never reach the logs.
+          redact: {
+            paths: ['req.headers.authorization', 'headers.authorization', 'req.headers.cookie', 'headers.cookie'],
+            censor: '[redacted]',
+          },
           ...(logger === true ? {} : { stream: logger }),
         }
       : false,
@@ -28,6 +45,19 @@ export function buildApp({ config, pool, logger = true, onIngested }: AppDeps): 
   })
 
   registerErrorHandling(app)
+  registerOriginCheck(app)
+
+  const hub = new LiveHub({
+    load: async (boatId) => {
+      const boat = await getBoat(pool, boatId)
+      return boat ? getDashboard(pool, boat) : undefined
+    },
+    log: app.log,
+    ...(live?.debounceMs !== undefined ? { debounceMs: live.debounceMs } : {}),
+  })
+  app.decorate('live', hub)
+  // End open event streams first, or closing the server would wait for them forever.
+  app.addHook('preClose', async () => hub.closeAll())
 
   /** Liveness: the process is up. */
   app.get('/healthz', { logLevel: 'silent' }, async () => ({ status: 'ok' }))
@@ -46,8 +76,13 @@ export function buildApp({ config, pool, logger = true, onIngested }: AppDeps): 
     pool,
     maxBodyBytes: config.maxBodyBytes,
     rateLimitPerMinute: config.rateLimitPerMinute,
-    ...(onIngested ? { onIngested } : {}),
+    onIngested: (boatId: string) => {
+      hub.notify(boatId)
+      onIngested?.(boatId)
+    },
   })
+  void app.register(authRoutes, { pool, ...(loginAttemptsPer5Min ? { loginAttemptsPer5Min } : {}) })
+  void app.register(apiRoutes, { pool, hub, ...(live?.pingMs ? { pingMs: live.pingMs } : {}) })
 
   return app
 }

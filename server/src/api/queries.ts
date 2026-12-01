@@ -1,0 +1,284 @@
+import type { Pool } from '../db.ts'
+import type { Place } from '../tracks/geocode.ts'
+import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
+import { getBoatStatus, type BoatState } from '../tracks/status.ts'
+
+/** Response shapes of contract/api.yaml. */
+export interface BoatDto {
+  id: string
+  name: string | null
+  signalkId: string
+}
+
+export interface StatusDto {
+  state: BoatState
+  lastSeenAt: string | null
+  lastRecordAt: string | null
+}
+
+export interface LatestDto {
+  ts: string
+  values: Record<string, unknown>
+  position: { latitude: number; longitude: number; ts: string } | null
+}
+
+export interface WeatherDto {
+  recordTs: string
+  observedAt: string
+  position: { latitude: number; longitude: number }
+  temperature: number | null
+  feelsLike: number | null
+  pressure: number | null
+  humidity: number | null
+  windSpeed: number | null
+  windDirection: number | null
+  windGust: number | null
+  clouds: number | null
+  visibility: number | null
+  rain1h: number | null
+  snow1h: number | null
+  conditionId: number | null
+  condition: string | null
+  description: string | null
+  icon: string | null
+}
+
+export interface TrackDto {
+  id: string
+  start: { ts: string; position: { latitude: number; longitude: number }; place: Place | null }
+  end: { ts: string; position: { latitude: number; longitude: number }; place: Place | null }
+  ended: boolean
+  locked: boolean
+  durationSeconds: number
+  distance: number
+  avgSpeed: number
+  maxSpeed: number | null
+  pointCount: number
+  geometry: { type: 'LineString'; coordinates: number[][] }
+}
+
+export interface DashboardDto {
+  boat: BoatDto
+  status: StatusDto
+  latest: LatestDto | null
+  weather: WeatherDto | null
+  track: TrackDto | null
+}
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null)
+
+export async function getBoat(pool: Pool, boatId: string): Promise<BoatDto | undefined> {
+  if (!/^\d{1,18}$/.test(boatId)) return undefined
+  const { rows } = await pool.query<BoatDto>(
+    'SELECT id::text, name, signalk_id AS "signalkId" FROM boats WHERE id = $1',
+    [boatId],
+  )
+  return rows[0]
+}
+
+export async function listBoats(pool: Pool): Promise<BoatDto[]> {
+  const { rows } = await pool.query<BoatDto>('SELECT id::text, name, signalk_id AS "signalkId" FROM boats ORDER BY id')
+  return rows
+}
+
+export async function getStatus(pool: Pool, boatId: string, now = new Date()): Promise<StatusDto> {
+  const s = await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, now)
+  return { state: s.state, lastSeenAt: iso(s.lastSeenAt), lastRecordAt: iso(s.lastRecordAt) }
+}
+
+export async function getLatest(pool: Pool, boatId: string): Promise<LatestDto | null> {
+  const { rows } = await pool.query<{ ts: Date; data: Record<string, unknown> }>(
+    'SELECT ts, data FROM records WHERE boat_id = $1 ORDER BY ts DESC LIMIT 1',
+    [boatId],
+  )
+  const latest = rows[0]
+  if (!latest) return null
+  const pos = await pool.query<{ ts: Date; lat: number; lon: number }>(
+    `SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon FROM records
+      WHERE boat_id = $1 AND position IS NOT NULL ORDER BY ts DESC LIMIT 1`,
+    [boatId],
+  )
+  const p = pos.rows[0]
+  return {
+    ts: latest.ts.toISOString(),
+    values: latest.data,
+    position: p ? { latitude: p.lat, longitude: p.lon, ts: p.ts.toISOString() } : null,
+  }
+}
+
+const weatherSelect = `SELECT record_ts, observed_at, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon,
+  temperature, feels_like, pressure, humidity, wind_speed, wind_direction, wind_gust, clouds, visibility,
+  rain_1h, snow_1h, condition_id, condition, description, icon FROM weather_observations`
+
+interface WeatherRow {
+  record_ts: Date
+  observed_at: Date
+  lat: number
+  lon: number
+  temperature: number | null
+  feels_like: number | null
+  pressure: number | null
+  humidity: number | null
+  wind_speed: number | null
+  wind_direction: number | null
+  wind_gust: number | null
+  clouds: number | null
+  visibility: number | null
+  rain_1h: number | null
+  snow_1h: number | null
+  condition_id: number | null
+  condition: string | null
+  description: string | null
+  icon: string | null
+}
+
+function weatherDto(r: WeatherRow): WeatherDto {
+  return {
+    recordTs: r.record_ts.toISOString(),
+    observedAt: r.observed_at.toISOString(),
+    position: { latitude: r.lat, longitude: r.lon },
+    temperature: r.temperature,
+    feelsLike: r.feels_like,
+    pressure: r.pressure,
+    humidity: r.humidity,
+    windSpeed: r.wind_speed,
+    windDirection: r.wind_direction,
+    windGust: r.wind_gust,
+    clouds: r.clouds,
+    visibility: r.visibility,
+    rain1h: r.rain_1h,
+    snow1h: r.snow_1h,
+    conditionId: r.condition_id,
+    condition: r.condition,
+    description: r.description,
+    icon: r.icon,
+  }
+}
+
+export async function getLatestWeather(pool: Pool, boatId: string): Promise<WeatherDto | null> {
+  const { rows } = await pool.query<WeatherRow>(`${weatherSelect} WHERE boat_id = $1 ORDER BY record_ts DESC LIMIT 1`, [boatId])
+  return rows[0] ? weatherDto(rows[0]) : null
+}
+
+export async function listWeather(pool: Pool, boatId: string, from: Date, to: Date): Promise<WeatherDto[]> {
+  const { rows } = await pool.query<WeatherRow>(
+    `${weatherSelect} WHERE boat_id = $1 AND record_ts >= $2 AND record_ts < $3 ORDER BY record_ts LIMIT 5000`,
+    [boatId, from, to],
+  )
+  return rows.map(weatherDto)
+}
+
+/** Simplification tolerance for list geometry, in degrees (~50 m). */
+const SIMPLIFY_DEG = 0.0005
+
+function trackSelect(geometry: 'full' | 'simplified'): string {
+  const geom =
+    geometry === 'full'
+      ? 'ST_AsGeoJSON(t.geom::geometry, 7)::json'
+      : `ST_AsGeoJSON(COALESCE(ST_Simplify(t.geom::geometry, ${SIMPLIFY_DEG}, true), t.geom::geometry), 6)::json`
+  return `SELECT t.id::text, t.start_ts, t.end_ts, (t.ended OR t.end_ts < $1) AS ended, t.locked, t.point_count,
+    t.distance_m, t.max_sog, t.start_place, t.end_place,
+    ST_Y(t.start_position::geometry) AS slat, ST_X(t.start_position::geometry) AS slon,
+    ST_Y(t.end_position::geometry) AS elat, ST_X(t.end_position::geometry) AS elon,
+    ${geom} AS geometry
+    FROM tracks t`
+}
+
+interface TrackRow {
+  id: string
+  start_ts: Date
+  end_ts: Date
+  ended: boolean
+  locked: boolean
+  point_count: number
+  distance_m: number
+  max_sog: number | null
+  start_place: Place | null
+  end_place: Place | null
+  slat: number
+  slon: number
+  elat: number
+  elon: number
+  geometry: { type: 'LineString'; coordinates: number[][] }
+}
+
+function trackDto(r: TrackRow): TrackDto {
+  const durationSeconds = (r.end_ts.getTime() - r.start_ts.getTime()) / 1000
+  return {
+    id: r.id,
+    start: { ts: r.start_ts.toISOString(), position: { latitude: r.slat, longitude: r.slon }, place: r.start_place },
+    end: { ts: r.end_ts.toISOString(), position: { latitude: r.elat, longitude: r.elon }, place: r.end_place },
+    ended: r.ended,
+    locked: r.locked,
+    durationSeconds,
+    distance: r.distance_m,
+    avgSpeed: durationSeconds > 0 ? r.distance_m / durationSeconds : 0,
+    maxSpeed: r.max_sog,
+    pointCount: r.point_count,
+    geometry: r.geometry,
+  }
+}
+
+/** A track counts as ended once nothing extended it for this long. */
+const finishedBefore = (now: Date) => new Date(now.getTime() - DEFAULT_TRACK_PARAMS.maxGap)
+
+/** The current track, or else the most recent one (full geometry). */
+export async function getCurrentTrack(pool: Pool, boatId: string, now = new Date()): Promise<TrackDto | null> {
+  const { rows } = await pool.query<TrackRow>(
+    `${trackSelect('full')} WHERE t.boat_id = $2 ORDER BY t.start_ts DESC LIMIT 1`,
+    [finishedBefore(now), boatId],
+  )
+  return rows[0] ? trackDto(rows[0]) : null
+}
+
+export async function listTracks(pool: Pool, boatId: string, from: Date, to: Date, now = new Date()): Promise<TrackDto[]> {
+  const { rows } = await pool.query<TrackRow>(
+    `${trackSelect('simplified')} WHERE t.boat_id = $2 AND t.start_ts >= $3 AND t.start_ts < $4
+      ORDER BY t.start_ts DESC LIMIT 2000`,
+    [finishedBefore(now), boatId, from, to],
+  )
+  return rows.map(trackDto)
+}
+
+export async function getTrack(
+  pool: Pool,
+  boatId: string,
+  trackId: string,
+  now = new Date(),
+): Promise<(TrackDto & { weather: WeatherDto[] }) | undefined> {
+  if (!/^\d{1,18}$/.test(trackId)) return undefined
+  const { rows } = await pool.query<TrackRow>(`${trackSelect('full')} WHERE t.boat_id = $2 AND t.id = $3`, [
+    finishedBefore(now),
+    boatId,
+    trackId,
+  ])
+  const row = rows[0]
+  if (!row) return undefined
+  // Weather during the track: snapshot times within [start, end].
+  const weather = await pool.query<WeatherRow>(
+    `${weatherSelect} WHERE boat_id = $1 AND record_ts >= $2 AND record_ts <= $3 ORDER BY record_ts`,
+    [boatId, row.start_ts, row.end_ts],
+  )
+  return { ...trackDto(row), weather: weather.rows.map(weatherDto) }
+}
+
+export async function listTrackMonths(pool: Pool, boatId: string, timeZone: string) {
+  const { rows } = await pool.query<{ year: number; month: number; count: number; distance: number }>(
+    `SELECT extract(year FROM start_ts AT TIME ZONE $2)::int AS year,
+            extract(month FROM start_ts AT TIME ZONE $2)::int AS month,
+            count(*)::int AS count, sum(distance_m) AS distance
+       FROM tracks WHERE boat_id = $1 GROUP BY 1, 2 ORDER BY 1 DESC, 2 DESC`,
+    [boatId, timeZone],
+  )
+  return rows
+}
+
+export async function getDashboard(pool: Pool, boat: BoatDto, now = new Date()): Promise<DashboardDto> {
+  const [status, latest, weather, track] = await Promise.all([
+    getStatus(pool, boat.id, now),
+    getLatest(pool, boat.id),
+    getLatestWeather(pool, boat.id),
+    getCurrentTrack(pool, boat.id, now),
+  ])
+  return { boat, status, latest, weather, track }
+}

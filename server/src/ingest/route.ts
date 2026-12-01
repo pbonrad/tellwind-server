@@ -15,8 +15,8 @@ export interface IngestOptions {
   maxBodyBytes: number
   /** Requests per minute per API key (or per IP without a key); 0 disables. */
   rateLimitPerMinute: number
-  /** Called after a batch was stored (e.g. to kick the track worker). */
-  onIngested?: () => void
+  /** Called after a batch was stored, with the boat's id (track worker, live dashboards). */
+  onIngested?: (boatId: string) => void
 }
 
 interface IngestBody {
@@ -122,7 +122,7 @@ export async function ingestRoutes(app: FastifyInstance, opts: IngestOptions): P
         },
         'ingest',
       )
-      opts.onIngested?.()
+      opts.onIngested?.(key.boatId)
       return { accepted: result.accepted, duplicates: result.duplicates }
     },
   )
