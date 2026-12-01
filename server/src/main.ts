@@ -2,21 +2,22 @@ import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { createPool } from './db.ts'
 import { runMigrations } from './migrate.ts'
-import { OpenWeatherMapGeocoder } from './tracks/geocode.ts'
-import { TrackWorker } from './tracks/worker.ts'
+import { OpenWeatherMapGeocoder, OpenWeatherMapWeather } from './openweathermap.ts'
+import { BackgroundWorker } from './worker.ts'
 
 const config = loadConfig()
 const pool = createPool(config.databaseUrl)
 
-let worker: TrackWorker | undefined
+let worker: BackgroundWorker | undefined
 const app = buildApp({ config, pool, onIngested: () => worker?.kick() })
 
-worker = new TrackWorker({
+const owmKey = config.openWeatherMapApiKey
+worker = new BackgroundWorker({
   pool,
-  log: app.log.child({ component: 'tracks' }),
-  ...(config.openWeatherMapApiKey ? { geocoder: new OpenWeatherMapGeocoder(config.openWeatherMapApiKey) } : {}),
+  log: app.log.child({ component: 'worker' }),
+  ...(owmKey ? { geocoder: new OpenWeatherMapGeocoder(owmKey), weather: new OpenWeatherMapWeather(owmKey) } : {}),
 })
-if (!config.openWeatherMapApiKey) app.log.warn('OPENWEATHERMAP_API_KEY not set: track places will stay empty')
+if (!owmKey) app.log.warn('OPENWEATHERMAP_API_KEY not set: no weather and no track place names')
 
 if (config.migrateOnStart) {
   const applied = await runMigrations(pool)

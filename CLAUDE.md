@@ -49,9 +49,11 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> |
 | `server/src/tracks/params.ts` | Thresholds: moving = SOG > 0.5 kn or > 100 m since previous; gap 30 min; min 0.25 nm; offline after 30 min |
 | `server/src/tracks/detect.ts` | Pure detection: moving flags, clusters → tracks (departure/arrival snapshot included) |
 | `server/src/tracks/rebuild.ts` | `rebuildTracks` for a boat after new data in [from, to]: grows the window, updates tracks in place |
-| `server/src/tracks/geocode.ts` | `OpenWeatherMapGeocoder`, `geocodePending` (cache by rounded coordinates) |
+| `server/src/tracks/geocode.ts` | `Geocoder` interface, `geocodePending` (cache by rounded coordinates) |
+| `server/src/openweathermap.ts` | OpenWeatherMap clients: `OpenWeatherMapGeocoder`, `OpenWeatherMapWeather` (errors never contain the key/URL) |
+| `server/src/weather/observe.ts` | `recordWeather`: fresh data (≤ 15 min old) → current weather every 15 min or after > 5 km; `extractWeather` → Signal K units |
 | `server/src/tracks/status.ts` | `getBoatStatus`: sailing / moored / offline |
-| `server/src/tracks/worker.ts` | `TrackWorker`: processes batches with `tracks_processed_at IS NULL`, then geocodes; kicked after each ingest + every 60 s |
+| `server/src/worker.ts` | `BackgroundWorker`: tracks for batches with `tracks_processed_at IS NULL`, then weather, then geocoding; kicked after each ingest + every 60 s; external steps back off 5 min after a failure |
 | `server/src/app.ts` | `buildApp({config, pool})`: Fastify instance, routes; `/healthz`, `/readyz` |
 | `server/src/migrate.ts` | Applies `server/migrations/NNNN_name.sql` in order, one transaction each, advisory lock |
 | `server/src/main.ts` | Entry: migrate, listen, graceful shutdown |
@@ -84,6 +86,10 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> |
   with `*_place_key` (rounded coords looked up), `locked` (user-edited: detection keeps its range,
   only refreshes stats; merge/delete in phase 5 will set it).
 - `geocode_cache`: by `round(lat,2),round(lon,2)`; `result` NULL = nothing found.
+- `weather_observations`: one per (boat, `record_ts` = snapshot it was fetched for), `observed_at`
+  (OWM `dt`), `position`, extracted columns in Signal K units (K, Pa, ratio, m/s, rad, m; rain/snow
+  mm per hour), raw response in `data`. Linked to tracks by time only (survives track rebuilds).
+  Only fetched for fresh data: late (catch-up) data can't get weather (free API is current-only).
 - Track rebuild rules: grow the window until it contains every unlocked track it touches and no
   moving snapshot within 30 min of either edge; match detected tracks to existing ones by overlap
   (ids stay stable for URLs); delete leftovers. Worker = one transaction per boat with an advisory lock.

@@ -22,6 +22,7 @@ server receives the uploads and stores them, and will serve the web app.
 |---|---|
 | Upload endpoint (`POST /api/v1/ingest`), API keys, Docker deployment | ✅ done |
 | Tracks derived from the data, boat status, reverse geocoding | ✅ done (no UI yet) |
+| Weather recorded at the boat's position | ✅ done (no UI yet) |
 | Read API for the web app | planned |
 | Web app (features below) | planned |
 
@@ -161,7 +162,7 @@ Set these in `.env`:
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `MAX_BODY_BYTES` | `2097152` | Cap on the decompressed upload size; larger uploads get `413` |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |
-| `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier); used to name the start and end places of tracks. Optional. |
+| `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): records the weather at the boat's position and names the start and end places of tracks. Optional. |
 
 ### Tracks
 
@@ -182,6 +183,23 @@ The boat's status is **offline** when nothing was uploaded for 30 minutes. Other
 
 The start of a track is reverse-geocoded right away; the end is looked up once the track has
 ended. Results are cached, so a track costs at most two OpenWeatherMap calls.
+
+### Weather
+
+While the boat sends fresh data, the server records the current weather at its position from
+OpenWeatherMap:
+- **When:** every 15 minutes, or sooner if the boat moved more than 5 km.
+- **What:** temperature, pressure, humidity, wind, gusts, clouds, visibility, rain or snow, and
+  the condition with its icon.
+- **Stored with:** the time and position of the snapshot it was fetched for.
+
+This way, every track and trip keeps the weather it had. The values are stored in Signal K
+units: K, Pa, ratio, m/s and rad.
+
+OpenWeatherMap's free API only has *current* weather, so data that arrives late gets no weather.
+That covers snapshots older than 15 minutes when they reach the server, e.g. while catching up
+after time offline. A boat uses at most about 100 API calls per day. After a failed call, the
+server waits 5 minutes before trying again.
 
 ## Upload API
 

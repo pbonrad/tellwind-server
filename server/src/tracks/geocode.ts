@@ -12,42 +12,6 @@ export interface Geocoder {
   reverse(lat: number, lon: number): Promise<{ place: Place | null; raw: unknown }>
 }
 
-interface OwmPlace {
-  name: string
-  state?: string
-  country: string
-  local_names?: Record<string, string>
-}
-
-/** OpenWeatherMap Geocoding API (https://openweathermap.org/api/geocoding-api), reverse lookup. */
-export class OpenWeatherMapGeocoder implements Geocoder {
-  readonly #apiKey: string
-  readonly #fetch: typeof fetch
-
-  constructor(apiKey: string, fetchFn: typeof fetch = fetch) {
-    this.#apiKey = apiKey
-    this.#fetch = fetchFn
-  }
-
-  async reverse(lat: number, lon: number): Promise<{ place: Place | null; raw: unknown }> {
-    const url = new URL('https://api.openweathermap.org/geo/1.0/reverse')
-    url.search = new URLSearchParams({ lat: String(lat), lon: String(lon), limit: '1', appid: this.#apiKey }).toString()
-    let res: Response
-    try {
-      res = await this.#fetch(url, { signal: AbortSignal.timeout(10_000) })
-    } catch (err) {
-      // Never pass on the original error: its message could contain the URL with the API key.
-      const cause = (err as { cause?: { code?: string } }).cause?.code ?? (err as Error).name
-      throw new Error(`OpenWeatherMap geocoding request failed (${cause})`)
-    }
-    if (!res.ok) throw new Error(`OpenWeatherMap geocoding failed: HTTP ${res.status}`)
-    const body = (await res.json()) as OwmPlace[]
-    const r = Array.isArray(body) ? body[0] : undefined
-    if (!r?.name || !r.country) return { place: null, raw: null }
-    return { place: { name: r.name, ...(r.state ? { state: r.state } : {}), country: r.country }, raw: r }
-  }
-}
-
 interface PendingLookup {
   id: string
   side: 'start' | 'end'

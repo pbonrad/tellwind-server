@@ -2,10 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
-import { OpenWeatherMapGeocoder, type Geocoder, type Place } from '../src/tracks/geocode.ts'
+import { OpenWeatherMapGeocoder } from '../src/openweathermap.ts'
+import type { Geocoder, Place } from '../src/tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS } from '../src/tracks/params.ts'
 import { getBoatStatus } from '../src/tracks/status.ts'
-import { TrackWorker } from '../src/tracks/worker.ts'
+import { BackgroundWorker as TrackWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { postIngest, startServer } from './helpers/server.ts'
 import { KIEL, voyage, type VoyageRecord } from './helpers/voyage.ts'
@@ -261,7 +262,7 @@ describe('reverse geocoding', () => {
     expect(fake.calls).toHaveLength(2) // start + end, once each
   })
 
-  it('retries after a failure and logs without details', async () => {
+  it('backs off for 5 minutes after a failure, then retries', async () => {
     const fake = fakeGeocoder()
     const l = log()
     const worker = new TrackWorker({ pool, log: l, geocoder: fake.geocoder })
@@ -271,7 +272,10 @@ describe('reverse geocoding', () => {
     expect(l.warn).toHaveBeenCalledOnce()
     expect((await tracks())[0]!.start_place).toBeNull()
     fake.setFail(false)
-    await worker.runOnce(new Date('2026-06-02T00:00:00Z'))
+    const calls = fake.calls.length
+    await worker.runOnce(new Date('2026-06-02T00:04:00Z')) // still backing off: no call
+    expect(fake.calls).toHaveLength(calls)
+    await worker.runOnce(new Date('2026-06-02T00:06:00Z'))
     expect((await tracks()).every((t) => t.start_place && t.end_place)).toBe(true)
   })
 
@@ -295,6 +299,7 @@ describe('reverse geocoding', () => {
     }) as unknown as typeof fetch)
     const err = await down.reverse(1, 2).catch((e: Error) => e)
     expect((err as Error).message).toBe('OpenWeatherMap geocoding request failed (ECONNREFUSED)')
+    expect((err as Error).message).not.toContain('SECRET')
   })
 })
 
