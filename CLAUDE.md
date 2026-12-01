@@ -57,6 +57,7 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> |
 | `server/src/contract.ts` | `Spec` loader (Ajv 2020) for both YAML files; `ingestSpec`, `apiSpec` |
 | `server/src/auth/` | scrypt passwords (`password.ts`), users + CLI helpers (`users.ts`), sessions (`sessions.ts`: cookie `tellwind_session`, SHA-256 of token stored, 30 days sliding), routes + `requireUser` + origin check (`routes.ts`), hidden terminal input (`read-secret.ts`) |
 | `server/src/api/` | Read routes (`routes.ts`), queries → DTOs (`queries.ts`), time series with buckets/circular means (`series.ts`) |
+| `server/src/docs/routes.ts` | `/api/docs`: Swagger UI from `swagger-ui-dist` (served locally, whitelisted files, strict CSP, validator off), both specs as JSON with `servers` = this server; `API_DOCS=false` disables |
 | `server/src/live/hub.ts` | `LiveHub`: SSE subscribers per boat; `notify(boatId)` (debounced) reloads the dashboard and sends changed sections (`status`, `latest`, `weather`, `track`); `notifyAll()` every 30 s for offline |
 | `server/src/worker.ts` | `BackgroundWorker`: tracks for batches with `tracks_processed_at IS NULL`, then weather, then geocoding; kicked after each ingest + every 60 s; external steps back off 5 min after a failure |
 | `server/src/app.ts` | `buildApp({config, pool})`: Fastify instance, routes; `/healthz`, `/readyz` |

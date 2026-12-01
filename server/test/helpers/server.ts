@@ -6,7 +6,7 @@ import type { Config } from '../../src/config.ts'
 import type { Pool } from '../../src/db.ts'
 import { expectSpecResponse, type HttpResult } from './spec.ts'
 
-type AppConfig = Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'>
+type AppConfig = Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'> & Partial<Pick<Config, 'apiDocs'>>
 
 export const defaultTestConfig: AppConfig = {
   logLevel: 'info',

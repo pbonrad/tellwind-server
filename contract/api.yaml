@@ -12,6 +12,9 @@ info:
     requires it and answers `401` without. Requests that change state must not come from another
     origin (`Origin` header checked).
 
+    In the interactive reference at `/api/docs`, run `POST /api/v1/session` with *Try it out* first;
+    the browser then keeps the session cookie for the other calls.
+
     ## Conventions
     - Times are ISO 8601 UTC instants. Ranges are half-open: `from` ≤ t < `to`. The client computes
       calendar boundaries (days, months) in its own time zone.

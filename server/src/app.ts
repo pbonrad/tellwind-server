@@ -5,6 +5,7 @@ import type { Pool } from './db.ts'
 import { apiRoutes } from './api/routes.ts'
 import { getBoat, getDashboard } from './api/queries.ts'
 import { authRoutes, registerOriginCheck } from './auth/routes.ts'
+import { docsRoutes } from './docs/routes.ts'
 import { registerErrorHandling } from './errors.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { LiveHub } from './live/hub.ts'
@@ -17,7 +18,7 @@ declare module 'fastify' {
 }
 
 export interface AppDeps {
-  config: Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'>
+  config: Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'> & Partial<Pick<Config, 'apiDocs'>>
   pool: Pool
   /** `false` silences logging (tests); a stream captures it (tests that inspect logs). */
   logger?: boolean | Writable
@@ -83,6 +84,7 @@ export function buildApp({ config, pool, logger = true, onIngested, live, loginA
   })
   void app.register(authRoutes, { pool, ...(loginAttemptsPer5Min ? { loginAttemptsPer5Min } : {}) })
   void app.register(apiRoutes, { pool, hub, ...(live?.pingMs ? { pingMs: live.pingMs } : {}) })
+  if (config.apiDocs ?? true) void app.register(docsRoutes)
 
   return app
 }

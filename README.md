@@ -174,6 +174,7 @@ Set these in `.env`:
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `MAX_BODY_BYTES` | `2097152` | Cap on the decompressed upload size; larger uploads get `413` |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |
+| `API_DOCS` | `true` | Serve the interactive API reference at `/api/docs` |
 | `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): records the weather at the boat's position and names the start and end places of tracks. Optional. |
 
 ### Tracks
@@ -212,6 +213,20 @@ OpenWeatherMap's free API only has *current* weather, so data that arrives late 
 That covers snapshots older than 15 minutes when they reach the server, e.g. while catching up
 after time offline. A boat uses at most about 100 API calls per day. After a failed call, the
 server waits 5 minutes before trying again.
+
+## API documentation
+
+Open **`https://<your-domain>/api/docs`** for an interactive reference of both APIs: the Read
+API for the web app and the Upload API for the boat plugin. Pick one with *Select a definition*.
+It shows every endpoint with its parameters, responses and units. With *Try it out* you can call
+the endpoints directly: run `POST /api/v1/session` first to log in, and the other calls then use
+that session.
+
+- **Source:** the page is generated from the same OpenAPI files the tests check, so it always
+  matches the server.
+- **Self-contained:** all files come from your server; nothing is loaded from elsewhere.
+- **Off switch:** set `API_DOCS=false` to turn it off. The page only describes the API and
+  contains no data.
 
 ## Upload API
 
