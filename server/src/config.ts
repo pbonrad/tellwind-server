@@ -8,6 +8,10 @@ export interface Config {
   trustProxy: boolean
   /** Apply pending database migrations on startup. */
   migrateOnStart: boolean
+  /** Cap on the decompressed ingest body in bytes (gzip bomb guard); above it → 413. */
+  maxBodyBytes: number
+  /** Ingest requests per minute per API key; 0 disables the limit. */
+  rateLimitPerMinute: number
 }
 
 export class ConfigError extends Error {}
@@ -36,5 +40,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: env.LOG_LEVEL || 'info',
     trustProxy: bool(env.TRUST_PROXY, false),
     migrateOnStart: bool(env.MIGRATE_ON_START, true),
+    maxBodyBytes: int('MAX_BODY_BYTES', env.MAX_BODY_BYTES, 2 * 1024 * 1024),
+    rateLimitPerMinute: int('RATE_LIMIT_PER_MINUTE', env.RATE_LIMIT_PER_MINUTE, 600),
   }
 }

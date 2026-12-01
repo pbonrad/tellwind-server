@@ -3,7 +3,7 @@ import { buildApp } from '../src/app.ts'
 import { createPool } from '../src/db.ts'
 import { testPool } from './helpers/db.ts'
 
-const config = { logLevel: 'silent', trustProxy: false }
+const config = { logLevel: 'silent', trustProxy: false, maxBodyBytes: 2 ** 21, rateLimitPerMinute: 0 }
 
 describe('health endpoints', () => {
   it('GET /healthz answers without a database', async () => {

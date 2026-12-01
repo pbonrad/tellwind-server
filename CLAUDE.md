@@ -25,6 +25,8 @@ npm run build            # tsc → server/dist
 npm run check:contract   # contract vs plugin (local checkout, else GitHub main); --remote / --local
 npm run dev -w server    # watch mode, reads ../.env (copy .env.example)
 npm run migrate -w server
+npm run cli -w server -- key create <boatId> [--label pi] [--name "Blue Haven"]   # token shown once
+npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> | boat list
 ```
 
 ## Layout
@@ -32,11 +34,29 @@ npm run migrate -w server
 |---|---|
 | `contract/ingest.yaml` | Upload contract (OpenAPI 3.1), copy of the plugin's `openapi/ingest.yaml` |
 | `scripts/contract-sync.mjs` | Compares the contract with the plugin's copy (ignores our leading `#` header) |
-| `server/src/config.ts` | Env config (`DATABASE_URL`, `PORT`, `HOST`, `LOG_LEVEL`, `TRUST_PROXY`, `MIGRATE_ON_START`) |
+| `server/src/config.ts` | Env config (`DATABASE_URL`, `PORT`, `HOST`, `LOG_LEVEL`, `TRUST_PROXY`, `MIGRATE_ON_START`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`) |
+| `server/src/contract.ts` | Loads `contract/ingest.yaml`, compiles its schemas with Ajv 2020 (`validateIngestRequest`, `MAX_RECORDS`) |
+| `server/src/ingest/route.ts` | `POST /api/v1/ingest`: rate limit → auth (before the body is read) → Content-Type → gunzip with decompressed cap → schemaVersion → >1000 records = 413 → Ajv (422) → boatId vs key (403) → store |
+| `server/src/ingest/store.ts` | `storeBatch`: one transaction, `INSERT … ON CONFLICT (boat_id, ts) DO NOTHING`, logs the batch |
+| `server/src/keys.ts` | Boats and API keys (`tw_` + 32 random bytes, SHA-256 stored), `authenticate` |
+| `server/src/errors.ts` | `HttpError`, error handler → `{error, message}`; DB unreachable → 503 + `Retry-After: 60` |
+| `server/src/rate-limit.ts` | In-memory fixed-window limiter (429 + `Retry-After`) |
+| `server/src/cli.ts` | Admin CLI (boats, keys) |
 | `server/src/app.ts` | `buildApp({config, pool})`: Fastify instance, routes; `/healthz`, `/readyz` |
 | `server/src/migrate.ts` | Applies `server/migrations/NNNN_name.sql` in order, one transaction each, advisory lock |
 | `server/src/main.ts` | Entry: migrate, listen, graceful shutdown |
-| `server/test/helpers/db.ts` | `testPool()`: creates + migrates the test database |
+| `server/test/helpers/db.ts` | `testPool()`: creates + migrates the test database; `resetData()` |
+| `server/test/helpers/spec.ts` | `expectSpecResponse()`: status declared in the spec, body/headers match it |
+| `server/test/helpers/server.ts` | Real HTTP server on a random port; `postIngest()` (gzip by default) checks every response against the spec |
+
+## Database
+- `boats` (`signalk_id` unique), `api_keys` (`token_hash`, `prefix`, `revoked_at`, `last_used_at`),
+  `ingest_batches` (every accepted request: `sent_at` vs `received_at` = clock skew, counts),
+  `records` (PK `(boat_id, ts)`, `schema_version`, `data` jsonb = `values` verbatim, extracted
+  `position geography(Point)` and `sog`, `batch_id`).
+- Error bodies use the mock's codes: `unauthorized`, `forbidden`, `too_large`, `invalid`,
+  `bad_json`, `bad_gzip`, `unsupported_encoding`, `unsupported_media_type`, `rate_limited`,
+  `unavailable`, `internal`.
 
 Migrations are append-only: never edit an applied migration, add a new file.
 

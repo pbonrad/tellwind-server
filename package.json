@@ -15,6 +15,6 @@
     "db:down": "docker compose down"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24.2"
   }
 }

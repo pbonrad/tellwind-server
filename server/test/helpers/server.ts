@@ -1,0 +1,57 @@
+import { gzipSync } from 'node:zlib'
+import type { Writable } from 'node:stream'
+import type { FastifyInstance } from 'fastify'
+import { buildApp } from '../../src/app.ts'
+import type { Config } from '../../src/config.ts'
+import type { Pool } from '../../src/db.ts'
+import { expectSpecResponse, type HttpResult } from './spec.ts'
+
+type AppConfig = Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'>
+
+export const defaultTestConfig: AppConfig = {
+  logLevel: 'info',
+  trustProxy: false,
+  maxBodyBytes: 2 * 1024 * 1024,
+  rateLimitPerMinute: 0,
+}
+
+/** A real HTTP server on a random port (requests go through the full Node/Fastify stack). */
+export async function startServer(
+  pool: Pool,
+  config: Partial<AppConfig> = {},
+  logger: boolean | Writable = false,
+): Promise<{ app: FastifyInstance; url: string }> {
+  const app = buildApp({ config: { ...defaultTestConfig, ...config }, pool, logger })
+  const address = await app.listen({ host: '127.0.0.1', port: 0 })
+  return { app, url: address }
+}
+
+export interface PostOptions {
+  token?: string
+  /** Default gzip, like the plugin. */
+  encoding?: 'gzip' | 'identity' | string
+  /** Send these exact bytes (already encoded) instead of JSON-encoding `body`. */
+  raw?: Buffer
+  contentType?: string
+  authorization?: string
+}
+
+/** POSTs to /api/v1/ingest and asserts the response matches the contract. */
+export async function postIngest(url: string, body: unknown, opts: PostOptions = {}): Promise<HttpResult> {
+  const encoding = opts.encoding ?? 'gzip'
+  const json = Buffer.from(JSON.stringify(body))
+  const payload = opts.raw ?? (encoding === 'gzip' ? gzipSync(json) : json)
+  const headers: Record<string, string> = { 'content-type': opts.contentType ?? 'application/json' }
+  if (encoding !== 'identity') headers['content-encoding'] = encoding
+  if (opts.authorization !== undefined) headers.authorization = opts.authorization
+  else if (opts.token) headers.authorization = `Bearer ${opts.token}`
+  const res = await fetch(`${url}/api/v1/ingest`, { method: 'POST', headers, body: payload })
+  const text = await res.text()
+  let parsed: unknown = text
+  try {
+    parsed = JSON.parse(text)
+  } catch {}
+  const result = { status: res.status, headers: res.headers, body: parsed }
+  expectSpecResponse(result)
+  return result
+}

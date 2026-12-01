@@ -1,12 +1,15 @@
 import Fastify, { type FastifyInstance } from 'fastify'
+import type { Writable } from 'node:stream'
 import type { Config } from './config.ts'
 import type { Pool } from './db.ts'
+import { registerErrorHandling } from './errors.ts'
+import { ingestRoutes } from './ingest/route.ts'
 
 export interface AppDeps {
-  config: Pick<Config, 'logLevel' | 'trustProxy'>
+  config: Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'>
   pool: Pool
-  /** Pass `false` in tests to silence logging. */
-  logger?: boolean
+  /** `false` silences logging (tests); a stream captures it (tests that inspect logs). */
+  logger?: boolean | Writable
 }
 
 export function buildApp({ config, pool, logger = true }: AppDeps): FastifyInstance {
@@ -16,10 +19,13 @@ export function buildApp({ config, pool, logger = true }: AppDeps): FastifyInsta
           level: config.logLevel,
           // API keys must never reach the logs, whatever a serializer decides to include.
           redact: { paths: ['req.headers.authorization', 'headers.authorization'], censor: '[redacted]' },
+          ...(logger === true ? {} : { stream: logger }),
         }
       : false,
     trustProxy: config.trustProxy,
   })
+
+  registerErrorHandling(app)
 
   /** Liveness: the process is up. */
   app.get('/healthz', async () => ({ status: 'ok' }))
@@ -32,6 +38,12 @@ export function buildApp({ config, pool, logger = true }: AppDeps): FastifyInsta
     } catch {
       return reply.code(503).header('Retry-After', '30').send({ status: 'unavailable', error: 'database' })
     }
+  })
+
+  void app.register(ingestRoutes, {
+    pool,
+    maxBodyBytes: config.maxBodyBytes,
+    rateLimitPerMinute: config.rateLimitPerMinute,
   })
 
   return app

@@ -1,0 +1,346 @@
+import { Writable } from 'node:stream'
+import { gzipSync } from 'node:zlib'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { createPool, type Pool } from '../src/db.ts'
+import { createKey, revokeKey, upsertBoat } from '../src/keys.ts'
+import { resetData, testPool } from './helpers/db.ts'
+import { postIngest, startServer } from './helpers/server.ts'
+import { specExample } from './helpers/spec.ts'
+
+const BOAT = 'urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d' // the spec example's boat
+const OTHER_BOAT = 'urn:mrn:imo:mmsi:211234567'
+
+let pool: Pool
+let url: string
+let close: () => Promise<void>
+let token: string
+
+/** `n` records 5 minutes apart, starting at `start`. */
+function records(n: number, start = Date.UTC(2026, 11, 1, 10, 0)) {
+  return Array.from({ length: n }, (_, i) => ({
+    ts: new Date(start + i * 300_000).toISOString(),
+    values: { 'navigation.speedOverGround': i, 'navigation.position': { latitude: 54.3, longitude: 10.1 + i / 100 } },
+  }))
+}
+
+function batch(recs: ReturnType<typeof records>, boatId = BOAT) {
+  return { schemaVersion: 1, boatId, sentAt: new Date().toISOString(), records: recs }
+}
+
+async function count(sql = 'SELECT count(*)::int AS n FROM records'): Promise<number> {
+  return (await pool.query<{ n: number }>(sql)).rows[0]!.n
+}
+
+beforeAll(async () => {
+  pool = await testPool()
+  const server = await startServer(pool)
+  url = server.url
+  close = () => server.app.close()
+})
+
+afterAll(async () => {
+  await close()
+  await pool.end()
+})
+
+beforeEach(async () => {
+  await resetData(pool)
+  await upsertBoat(pool, BOAT)
+  token = (await createKey(pool, BOAT)).token
+})
+
+describe('POST /api/v1/ingest: storing', () => {
+  it('stores the spec example (gzip) and treats a resend as duplicates', async () => {
+    const first = await postIngest(url, specExample(), { token })
+    expect(first.status).toBe(200)
+    expect(first.body).toEqual({ accepted: 2, duplicates: 0 })
+
+    const again = await postIngest(url, specExample(), { token })
+    expect(again.status).toBe(200)
+    expect(again.body).toEqual({ accepted: 0, duplicates: 2 })
+    expect(await count()).toBe(2)
+  })
+
+  it('stores values verbatim and extracts position and SOG', async () => {
+    const ex = specExample()
+    await postIngest(url, ex, { token, encoding: 'identity' })
+    const { rows } = await pool.query(
+      `SELECT ts, schema_version, data, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog
+         FROM records ORDER BY ts`,
+    )
+    expect(rows).toHaveLength(2)
+    expect(rows[0].ts.toISOString()).toBe(ex.records[0]!.ts)
+    expect(rows[0].schema_version).toBe(1)
+    expect(rows[0].data).toEqual(ex.records[0]!.values)
+    expect(rows[0].lat).toBeCloseTo(54.3233, 6)
+    expect(rows[0].lon).toBeCloseTo(10.1394, 6)
+    expect(rows[0].sog).toBe(3.12)
+    // second example record: depth null stays null in data
+    expect(rows[1].data['environment.depth.belowSurface']).toBeNull()
+  })
+
+  it('stores unknown value keys', async () => {
+    const b = batch(records(1))
+    b.records[0]!.values = { ...b.records[0]!.values, 'environment.water.temperature': 285.4 } as never
+    expect((await postIngest(url, b, { token })).status).toBe(200)
+    const { rows } = await pool.query("SELECT data->'environment.water.temperature' AS t FROM records")
+    expect(rows[0].t).toBe(285.4)
+  })
+
+  it('splits an overlapping batch into accepted and duplicates', async () => {
+    await postIngest(url, batch(records(3)), { token })
+    const res = await postIngest(url, batch(records(5)), { token })
+    expect(res.body).toEqual({ accepted: 2, duplicates: 3 })
+    expect(await count()).toBe(5)
+  })
+
+  it('compares ts as an instant, not as a string', async () => {
+    await postIngest(url, batch([{ ts: '2026-12-01T10:00:00.000Z', values: {} }] as never), { token })
+    const res = await postIngest(
+      url,
+      batch([
+        { ts: '2026-12-01T10:00:00Z', values: {} },
+        { ts: '2026-12-01T11:00:00.000+01:00', values: {} },
+      ] as never),
+      { token },
+    )
+    expect(res.body).toEqual({ accepted: 0, duplicates: 2 })
+  })
+
+  it('counts a repeated ts within one batch as a duplicate', async () => {
+    const r = records(1)
+    const res = await postIngest(url, batch([r[0]!, r[0]!]), { token })
+    expect(res.body).toEqual({ accepted: 1, duplicates: 1 })
+  })
+
+  it('stores each record once under concurrent resends', async () => {
+    const b = batch(records(50))
+    const results = await Promise.all(Array.from({ length: 6 }, () => postIngest(url, b, { token })))
+    expect(results.every((r) => r.status === 200)).toBe(true)
+    const accepted = results.reduce((sum, r) => sum + (r.body as { accepted: number }).accepted, 0)
+    expect(accepted).toBe(50)
+    expect(await count()).toBe(50)
+  })
+
+  it('logs each batch with sentAt and counts, and updates last_used_at', async () => {
+    const sentAt = '2026-12-01T10:05:02.311Z'
+    await postIngest(url, { ...batch(records(2)), sentAt }, { token })
+    const { rows } = await pool.query(
+      'SELECT sent_at, record_count, accepted, duplicates, min_ts, max_ts FROM ingest_batches',
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0].sent_at.toISOString()).toBe(sentAt)
+    expect(rows[0]).toMatchObject({ record_count: 2, accepted: 2, duplicates: 0 })
+    expect(rows[0].max_ts.getTime() - rows[0].min_ts.getTime()).toBe(300_000)
+    expect(await count('SELECT count(*)::int AS n FROM api_keys WHERE last_used_at IS NOT NULL')).toBe(1)
+  })
+
+  it('accepts the maximum of 1000 records', async () => {
+    const res = await postIngest(url, batch(records(1000)), { token })
+    expect(res.body).toEqual({ accepted: 1000, duplicates: 0 })
+  })
+
+  it('stores nothing when the batch fails half-way (atomic)', async () => {
+    const recs = records(3)
+    await pool.query(`CREATE FUNCTION fail_on_ts() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.ts = '${recs[2]!.ts}'::timestamptz THEN RAISE EXCEPTION 'simulated crash'; END IF; RETURN NEW; END $$`)
+    await pool.query('CREATE TRIGGER fail_on_ts BEFORE INSERT ON records FOR EACH ROW EXECUTE FUNCTION fail_on_ts()')
+    try {
+      const res = await postIngest(url, batch(recs), { token })
+      expect(res.status).toBe(500)
+      expect(res.body).toEqual({ error: 'internal', message: 'Internal server error' })
+    } finally {
+      await pool.query('DROP TRIGGER fail_on_ts ON records; DROP FUNCTION fail_on_ts()')
+    }
+    expect(await count()).toBe(0)
+    expect(await count('SELECT count(*)::int AS n FROM ingest_batches')).toBe(0)
+    // and the client's retry then succeeds completely
+    expect((await postIngest(url, batch(recs), { token })).body).toEqual({ accepted: 3, duplicates: 0 })
+  })
+})
+
+describe('POST /api/v1/ingest: auth', () => {
+  it.each([
+    ['no header', undefined],
+    ['unknown key', 'Bearer tw_unknownunknownunknownunknownunknownunknown'],
+    ['wrong scheme', 'Basic dXNlcjpwYXNz'],
+    ['empty bearer', 'Bearer '],
+  ])('401 for %s', async (_name, authorization) => {
+    const res = await postIngest(url, specExample(), { authorization: authorization ?? '' })
+    expect(res.status).toBe(401)
+    expect(res.body).toMatchObject({ error: 'unauthorized' })
+  })
+
+  it('401 for a revoked key', async () => {
+    expect(await revokeKey(pool, token.slice(0, 9))).toBe(true)
+    const res = await postIngest(url, specExample(), { token })
+    expect(res.status).toBe(401)
+  })
+
+  it('401 is checked before the body is read', async () => {
+    const res = await postIngest(url, null, { raw: Buffer.from('not gzip at all') })
+    expect(res.status).toBe(401)
+  })
+
+  it('accepts a lower-case bearer scheme', async () => {
+    const res = await postIngest(url, specExample(), { authorization: `bearer ${token}` })
+    expect(res.status).toBe(200)
+  })
+
+  it('403 when the key belongs to another boat', async () => {
+    await upsertBoat(pool, OTHER_BOAT)
+    const other = (await createKey(pool, OTHER_BOAT)).token
+    const res = await postIngest(url, specExample(), { token: other })
+    expect(res.status).toBe(403)
+    expect(res.body).toMatchObject({ error: 'forbidden' })
+    expect(await count()).toBe(0)
+  })
+})
+
+describe('POST /api/v1/ingest: invalid requests', () => {
+  it.each<[string, (b: ReturnType<typeof specExample>) => unknown]>([
+    ['unknown schemaVersion', (b) => ({ ...b, schemaVersion: 2 })],
+    ['missing schemaVersion', ({ schemaVersion: _, ...b }) => b],
+    ['missing boatId', ({ boatId: _, ...b }) => b],
+    ['missing sentAt', ({ sentAt: _, ...b }) => b],
+    ['empty records', (b) => ({ ...b, records: [] })],
+    ['records not an array', (b) => ({ ...b, records: {} })],
+    ['unknown top-level property', (b) => ({ ...b, extra: true })],
+    ['record without values', (b) => ({ ...b, records: [{ ts: b.records[0]!.ts }] })],
+    ['bad ts', (b) => ({ ...b, records: [{ ...b.records[0]!, ts: 'yesterday' }] })],
+    ['ts before 2000', (b) => ({ ...b, records: [{ ...b.records[0]!, ts: '1970-01-01T00:00:00.000Z' }] })],
+    ['string value', (b) => ({ ...b, records: [{ ...b.records[0]!, values: { 'navigation.state': 'sailing' } }] })],
+    [
+      'latitude out of range',
+      (b) => ({ ...b, records: [{ ...b.records[0]!, values: { 'navigation.position': { latitude: 91, longitude: 0 } } }] }),
+    ],
+    ['body is an array', () => []],
+  ])('422 for %s', async (_name, mutate) => {
+    const res = await postIngest(url, mutate(specExample()), { token })
+    expect(res.status).toBe(422)
+    expect(res.body).toMatchObject({ error: 'invalid' })
+    expect(await count()).toBe(0)
+  })
+
+  it('names the offending field', async () => {
+    const b = specExample()
+    ;(b.records[0]!.values['navigation.position'] as { latitude: number }).latitude = 91
+    const res = await postIngest(url, b, { token })
+    expect((res.body as { message: string }).message).toBe('/records/0/values/navigation.position/latitude: must be <= 90')
+  })
+
+  it('400 for invalid JSON', async () => {
+    const res = await postIngest(url, null, { token, raw: gzipSync('{"schemaVersion": 1,') })
+    expect(res.status).toBe(400)
+    expect(res.body).toMatchObject({ error: 'bad_json' })
+  })
+
+  it('400 for an empty body', async () => {
+    const res = await postIngest(url, null, { token, encoding: 'identity', raw: Buffer.alloc(0) })
+    expect(res.status).toBe(400)
+  })
+
+  it('400 for a body that is not gzip', async () => {
+    const res = await postIngest(url, null, { token, raw: Buffer.from(JSON.stringify(specExample())) })
+    expect(res.status).toBe(400)
+    expect(res.body).toMatchObject({ error: 'bad_gzip' })
+  })
+
+  it('400 for an unsupported Content-Encoding', async () => {
+    const res = await postIngest(url, null, { token, encoding: 'br', raw: Buffer.from('{}') })
+    expect(res.status).toBe(400)
+    expect(res.body).toMatchObject({ error: 'unsupported_encoding' })
+  })
+
+  it('400 for a non-JSON Content-Type', async () => {
+    const res = await postIngest(url, specExample(), { token, contentType: 'text/plain' })
+    expect(res.status).toBe(400)
+  })
+})
+
+describe('POST /api/v1/ingest: size limits', () => {
+  it('413 for a gzip bomb (decompressed size is capped)', async () => {
+    const bomb = gzipSync(Buffer.alloc(64 * 1024 * 1024, 0x20)) // 64 MiB of spaces, ~64 KiB compressed
+    expect(bomb.length).toBeLessThan(200 * 1024)
+    const started = Date.now()
+    const res = await postIngest(url, null, { token, raw: bomb })
+    expect(res.status).toBe(413)
+    expect(Date.now() - started).toBeLessThan(5000)
+  })
+
+  it('413 for a large identity body', async () => {
+    const res = await postIngest(url, null, { token, encoding: 'identity', raw: Buffer.alloc(3 * 1024 * 1024, 0x20) })
+    expect(res.status).toBe(413)
+  })
+
+  it('413 (not 422) for more than 1000 records, so the plugin halves its batch', async () => {
+    const recs = Array.from({ length: 1001 }, (_, i) => ({ ts: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString(), values: {} }))
+    const res = await postIngest(url, batch(recs as never), { token })
+    expect(res.status).toBe(413)
+    expect(await count()).toBe(0)
+  })
+
+  it('the server keeps working after a 413', async () => {
+    await postIngest(url, null, { token, raw: gzipSync(Buffer.alloc(8 * 1024 * 1024, 0x20)) })
+    expect((await postIngest(url, specExample(), { token })).status).toBe(200)
+  })
+})
+
+describe('POST /api/v1/ingest: availability', () => {
+  it('429 with Retry-After above the rate limit', async () => {
+    const server = await startServer(pool, { rateLimitPerMinute: 2 })
+    try {
+      expect((await postIngest(server.url, specExample(), { token })).status).toBe(200)
+      expect((await postIngest(server.url, specExample(), { token })).status).toBe(200)
+      const res = await postIngest(server.url, specExample(), { token })
+      expect(res.status).toBe(429)
+      expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
+    } finally {
+      await server.app.close()
+    }
+  })
+
+  it('503 with Retry-After when the database is down', async () => {
+    const down = createPool('postgres://nobody@127.0.0.1:1/none')
+    const server = await startServer(down)
+    try {
+      const res = await postIngest(server.url, specExample(), { token })
+      expect(res.status).toBe(503)
+      expect(res.body).toMatchObject({ error: 'unavailable' })
+    } finally {
+      await server.app.close()
+      await down.end()
+    }
+  })
+
+  it('404 for unknown paths', async () => {
+    const res = await fetch(`${url}/api/v1/nope`)
+    expect(res.status).toBe(404)
+  })
+})
+
+describe('logging', () => {
+  let logs: string
+  let server: Awaited<ReturnType<typeof startServer>>
+
+  beforeEach(async () => {
+    logs = ''
+    const sink = new Writable({
+      write(chunk, _enc, cb) {
+        logs += chunk.toString()
+        cb()
+      },
+    })
+    server = await startServer(pool, {}, sink)
+  })
+  afterEach(() => server.app.close())
+
+  it('never writes API keys to the log', async () => {
+    await postIngest(server.url, specExample(), { token })
+    await postIngest(server.url, specExample(), { token: token + 'x' })
+    await postIngest(server.url, { ...specExample(), boatId: OTHER_BOAT }, { token })
+    expect(logs).toContain('"msg":"ingest"')
+    expect(logs).not.toContain(token.slice(3))
+    expect(logs.toLowerCase()).not.toContain('bearer')
+  })
+})
