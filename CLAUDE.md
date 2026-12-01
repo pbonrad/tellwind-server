@@ -2,7 +2,11 @@
 
 Self-hosted server for **Tellwind**. It receives snapshot uploads from the boat-side Signal K
 plugin *Tellwind Logger* (`signalk-tellwind`, local checkout `../signalk-tellwind`), stores
-them, and will later serve a web app (maps, charts; see `CONTEXT.md` for its features).
+them, and will later serve a responsive web app: dashboard (boat status Sailing/Moored/Offline,
+current or last track on a map, weather, sailing data), tracks (list by month, merge, delete,
+export CSV/TXT/GPX/JSON, edit start/end place names), trips (date ranges grouping tracks, public
+share links with optional expiry), statistics (miles, days, countries per year), users (later)
+and settings (boat name, plugin API key, OpenWeatherMap key).
 `BRIEF.md` is the original brief.
 
 ## Stack
