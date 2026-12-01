@@ -1,0 +1,21 @@
+# Development database. The app service and production setup follow in phase 2.
+services:
+  db:
+    build: ./db
+    image: tellwind-db:17
+    environment:
+      POSTGRES_USER: tellwind
+      POSTGRES_PASSWORD: tellwind
+      POSTGRES_DB: tellwind
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tellwind -d tellwind"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db-data:

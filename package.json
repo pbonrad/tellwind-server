@@ -1,0 +1,20 @@
+{
+  "name": "tellwind",
+  "private": true,
+  "description": "Tellwind: follow the boat — server and web app",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "server"
+  ],
+  "scripts": {
+    "build": "npm run build -w server",
+    "typecheck": "npm run typecheck -w server",
+    "test": "npm test -w server",
+    "check:contract": "node scripts/contract-sync.mjs",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
