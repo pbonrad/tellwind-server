@@ -3,6 +3,7 @@ import type { Pool } from './db.ts'
 import type { WeatherProvider } from './openweathermap.ts'
 import { geocodePending, type Geocoder } from './tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS, type TrackParams } from './tracks/params.ts'
+import { withTrackLock } from './tracks/lock.ts'
 import { rebuildTracks, type RebuildResult } from './tracks/rebuild.ts'
 import { DEFAULT_WEATHER_PARAMS, recordWeather, type WeatherParams } from './weather/observe.ts'
 
@@ -136,21 +137,13 @@ export class BackgroundWorker {
     )
     const rebuilt: RunResult['rebuilt'] = []
     for (const p of pending) {
-      const client = await this.#pool.connect()
-      try {
-        await client.query('BEGIN')
-        await client.query("SELECT pg_advisory_xact_lock(hashtext('tellwind.tracks'), $1::int)", [p.boat_id])
-        const result = await rebuildTracks(client, p.boat_id, p.from, p.to, this.#trackParams, now)
+      const result = await withTrackLock(this.#pool, p.boat_id, async (client) => {
+        const r = await rebuildTracks(client, p.boat_id, p.from, p.to, this.#trackParams, now)
         await client.query('UPDATE ingest_batches SET tracks_processed_at = now() WHERE id = ANY($1::bigint[])', [p.ids])
-        await client.query('COMMIT')
-        rebuilt.push({ boatId: p.boat_id, ...result })
-        if (result.created || result.deleted) this.#log.info({ boatId: p.boat_id, ...result }, 'tracks rebuilt')
-      } catch (err) {
-        await client.query('ROLLBACK').catch(() => {})
-        throw err
-      } finally {
-        client.release()
-      }
+        return r
+      })
+      rebuilt.push({ boatId: p.boat_id, ...result })
+      if (result.created || result.deleted) this.#log.info({ boatId: p.boat_id, ...result }, 'tracks rebuilt')
     }
     return rebuilt
   }

@@ -35,17 +35,18 @@ export async function geocodePending(
     `round(ST_Y(${col}::geometry)::numeric, 2)::text || ',' || round(ST_X(${col}::geometry)::numeric, 2)::text`
   const { rows } = await pool.query<PendingLookup>(
     `WITH t AS (
-       SELECT id, start_place_key, end_place_key, (ended OR end_ts < $1) AS finished,
+       SELECT id, start_place_key, end_place_key, start_place_edited, end_place_edited,
+              (ended OR end_ts < $1) AS finished,
               ST_Y(start_position::geometry) AS slat, ST_X(start_position::geometry) AS slon,
               ST_Y(end_position::geometry) AS elat, ST_X(end_position::geometry) AS elon,
               ${key('start_position')} AS skey, ${key('end_position')} AS ekey
          FROM tracks
      )
      SELECT id::text, 'start' AS side, slat AS lat, slon AS lon, skey AS key FROM t
-      WHERE start_place_key IS DISTINCT FROM skey
+      WHERE NOT start_place_edited AND start_place_key IS DISTINCT FROM skey
      UNION ALL
      SELECT id::text, 'end', elat, elon, ekey FROM t
-      WHERE finished AND end_place_key IS DISTINCT FROM ekey
+      WHERE NOT end_place_edited AND finished AND end_place_key IS DISTINCT FROM ekey
      LIMIT $2`,
     [opts.finishedBefore, opts.limit ?? 50],
   )

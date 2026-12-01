@@ -50,7 +50,7 @@ export async function getSeries(
   maxPoints: number,
 ): Promise<SeriesDto> {
   const count = await pool.query<{ n: number }>(
-    'SELECT count(*)::int AS n FROM records WHERE boat_id = $1 AND ts >= $2 AND ts < $3',
+    'SELECT count(*)::int AS n FROM records WHERE boat_id = $1 AND ts >= $2 AND ts < $3 AND NOT is_hidden(boat_id, ts)',
     [boatId, from, to],
   )
   const raw = count.rows[0]!.n <= maxPoints
@@ -69,9 +69,11 @@ export async function getSeries(
     return `avg(${num(i)}) AS v${i}`
   })
   const sql = raw
-    ? `SELECT ts, ${columns.join(', ')} FROM records WHERE boat_id = $1 AND ts >= $2 AND ts < $3 ORDER BY ts`
+    ? `SELECT ts, ${columns.join(', ')} FROM records WHERE boat_id = $1 AND ts >= $2 AND ts < $3
+         AND NOT is_hidden(boat_id, ts) ORDER BY ts`
     : `SELECT date_bin(make_interval(secs => ${bucketSeconds}), ts, $2) AS ts, ${columns.join(', ')}
-         FROM records WHERE boat_id = $1 AND ts >= $2 AND ts < $3 GROUP BY 1 ORDER BY 1`
+         FROM records WHERE boat_id = $1 AND ts >= $2 AND ts < $3 AND NOT is_hidden(boat_id, ts)
+        GROUP BY 1 ORDER BY 1`
   const { rows } = await pool.query<Record<string, unknown> & { ts: Date }>(sql, [boatId, from, to, ...paths])
 
   const values: SeriesDto['values'] = {}

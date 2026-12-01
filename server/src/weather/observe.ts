@@ -76,7 +76,7 @@ export async function recordWeather(
        FROM boats b
        CROSS JOIN LATERAL (
          SELECT ts, position FROM records
-          WHERE boat_id = b.id AND position IS NOT NULL ORDER BY ts DESC LIMIT 1
+          WHERE boat_id = b.id AND position IS NOT NULL AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1
        ) r
        LEFT JOIN LATERAL (
          SELECT record_ts, position FROM weather_observations

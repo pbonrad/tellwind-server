@@ -59,6 +59,8 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> |
 | `server/src/api/` | Read routes (`routes.ts`), queries → DTOs (`queries.ts`), time series with buckets/circular means (`series.ts`) |
 | `server/src/docs/routes.ts` | `/api/docs`: Swagger UI from `swagger-ui-dist` (served locally, whitelisted files, strict CSP, validator off), both specs as JSON with `servers` = this server; `API_DOCS=false` disables |
 | `server/src/live/hub.ts` | `LiveHub`: SSE subscribers per boat; `notify(boatId)` (debounced) reloads the dashboard and sends changed sections (`status`, `latest`, `weather`, `track`); `notifyAll()` every 30 s for offline |
+| `server/src/tracks/edit.ts` | `deleteTrack` (→ hidden range), `mergeTracks` (consecutive only, keeps first id, locked), `updatePlaces` (edited flag; null = automatic again) |
+| `server/src/tracks/lock.ts` | `withTrackLock`: transaction + per-boat advisory lock shared by worker rebuilds and user edits |
 | `server/src/worker.ts` | `BackgroundWorker`: tracks for batches with `tracks_processed_at IS NULL`, then weather, then geocoding; kicked after each ingest + every 60 s; external steps back off 5 min after a failure |
 | `server/src/app.ts` | `buildApp({config, pool})`: Fastify instance, routes; `/healthz`, `/readyz` |
 | `server/src/migrate.ts` | Applies `server/migrations/NNNN_name.sql` in order, one transaction each, advisory lock |
@@ -92,6 +94,11 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> |
   also finished once `end_ts < now - 30 min`), `start_place`/`end_place` `{name, state?, country}`
   with `*_place_key` (rounded coords looked up), `locked` (user-edited: detection keeps its range,
   only refreshes stats; merge/delete in phase 5 will set it).
+- `hidden_ranges` + SQL function `is_hidden(boat_id, ts)`: time ranges hidden everywhere (a deleted
+  track's range; late data inside stays hidden). **Every read of `records` or `weather_observations`
+  must filter `NOT is_hidden(...)`**; track detection loads hidden points as protected (they split
+  tracks and never join one). Records stay stored (undo possible later).
+- `tracks.start_place_edited` / `end_place_edited`: user-set names; geocoding skips them.
 - `geocode_cache`: by `round(lat,2),round(lon,2)`; `result` NULL = nothing found.
 - `weather_observations`: one per (boat, `record_ts` = snapshot it was fetched for), `observed_at`
   (OWM `dt`), `position`, extracted columns in Signal K units (K, Pa, ratio, m/s, rad, m; rain/snow

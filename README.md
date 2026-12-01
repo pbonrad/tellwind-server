@@ -24,6 +24,7 @@ server receives the uploads and stores them, and will serve the web app.
 | Tracks derived from the data, boat status, reverse geocoding | ✅ done (no UI yet) |
 | Weather recorded at the boat's position | ✅ done (no UI yet) |
 | Read API for the web app: login, dashboard, tracks, time series, weather, live updates | ✅ done |
+| Track editing: merge, delete, correct place names (API) | ✅ done |
 | Web app (features below) | planned |
 
 ## Features (web app, planned)
@@ -190,6 +191,14 @@ the rules:
 - Movements shorter than 0.25 nm are ignored (GPS jumps, moving to another berth).
 - Snapshots that arrive late, e.g. after time offline, are added to the right tracks. Tracks
   are recomputed, and merged if the late data fills the gap between them.
+
+You can correct what the automatic detection produced:
+- **Merge** consecutive tracks into one, e.g. after waiting at a lock. The merged track is
+  locked, so automatic detection never splits it again.
+- **Delete** a track. Its time range is hidden everywhere (charts, latest values, weather) and
+  never becomes a track again, even if late data for that time arrives. The data itself stays
+  stored.
+- **Correct** the start or end place name. Reverse geocoding then leaves it alone.
 
 The boat's status is **offline** when nothing was uploaded for 30 minutes. Otherwise it is
 **sailing** when the latest snapshot is moving, and **moored** when it isn't.

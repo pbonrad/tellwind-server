@@ -19,7 +19,7 @@ export interface BoatStatus {
 export async function getBoatStatus(pool: Pool, boatId: string, params: TrackParams, now = new Date()): Promise<BoatStatus> {
   const seen = await pool.query<{ last_seen: Date | null; last_record: Date | null }>(
     `SELECT (SELECT max(received_at) FROM ingest_batches WHERE boat_id = $1) AS last_seen,
-            (SELECT max(ts) FROM records WHERE boat_id = $1) AS last_record`,
+            (SELECT ts FROM records WHERE boat_id = $1 AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1) AS last_record`,
     [boatId],
   )
   const lastSeenAt = seen.rows[0]?.last_seen ?? null
@@ -29,7 +29,8 @@ export async function getBoatStatus(pool: Pool, boatId: string, params: TrackPar
   }
   const { rows } = await pool.query<{ ts: Date; lat: number; lon: number; sog: number | null }>(
     `SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog
-       FROM records WHERE boat_id = $1 AND position IS NOT NULL ORDER BY ts DESC LIMIT 2`,
+       FROM records WHERE boat_id = $1 AND position IS NOT NULL AND NOT is_hidden(boat_id, ts)
+      ORDER BY ts DESC LIMIT 2`,
     [boatId],
   )
   const points: TrackPoint[] = rows.reverse().map((r) => ({ ts: r.ts.getTime(), lat: r.lat, lon: r.lon, sog: r.sog }))

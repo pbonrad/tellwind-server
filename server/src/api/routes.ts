@@ -1,7 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { requireUser, sessionStillValid } from '../auth/routes.ts'
 import type { Pool } from '../db.ts'
+import { apiSpec, describeErrors } from '../contract.ts'
 import { HttpError } from '../errors.ts'
+import { deleteTrack, mergeTracks, updatePlaces, type PlaceUpdate } from '../tracks/edit.ts'
 import type { LiveHub } from '../live/hub.ts'
 import {
   getBoat,
@@ -23,6 +25,14 @@ export interface ApiOptions {
 }
 
 type Query = Record<string, string | undefined>
+
+const validateTrackUpdate = apiSpec.compile({ $ref: '#/components/schemas/TrackUpdate' })
+const validateMerge = apiSpec.compile({ $ref: '#/components/schemas/MergeRequest' })
+
+function validBody<T>(validate: ReturnType<typeof apiSpec.compile>, body: unknown): T {
+  if (!validate(body)) throw new HttpError(400, 'bad_request', describeErrors(validate.errors))
+  return body as T
+}
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
 
@@ -94,6 +104,34 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const track = await getTrack(pool, boat.id, (req.params as { trackId: string }).trackId)
     if (!track) throw new HttpError(404, 'not_found', 'Unknown track')
     return track
+  })
+
+  // Track editing. Changes go to open dashboards right away.
+  app.patch('/api/v1/boats/:boatId/tracks/:trackId', auth, async (req) => {
+    const boat = await boatFor(req)
+    const { trackId } = req.params as { trackId: string }
+    const update = validBody<PlaceUpdate>(validateTrackUpdate, req.body)
+    if (!(await updatePlaces(pool, boat.id, trackId, update))) throw new HttpError(404, 'not_found', 'Unknown track')
+    hub.notify(boat.id)
+    return (await getTrack(pool, boat.id, trackId))!
+  })
+
+  app.delete('/api/v1/boats/:boatId/tracks/:trackId', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    const { trackId } = req.params as { trackId: string }
+    if (!(await deleteTrack(pool, boat.id, trackId))) throw new HttpError(404, 'not_found', 'Unknown track')
+    req.log.info({ boatId: boat.id, trackId }, 'track deleted')
+    hub.notify(boat.id)
+    return reply.code(204).send()
+  })
+
+  app.post('/api/v1/boats/:boatId/tracks/merge', auth, async (req) => {
+    const boat = await boatFor(req)
+    const { trackIds } = validBody<{ trackIds: string[] }>(validateMerge, req.body)
+    const id = await mergeTracks(pool, boat.id, trackIds)
+    req.log.info({ boatId: boat.id, trackIds, into: id }, 'tracks merged')
+    hub.notify(boat.id)
+    return (await getTrack(pool, boat.id, id))!
   })
 
   app.get('/api/v1/boats/:boatId/records', auth, async (req) => {

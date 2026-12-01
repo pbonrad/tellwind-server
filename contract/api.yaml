@@ -204,6 +204,65 @@ paths:
               schema: { $ref: '#/components/schemas/TrackDetail' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateTrack
+      description: |
+        Corrects the start and/or end place name (e.g. when reverse geocoding found the wrong town).
+        An edited place is kept: reverse geocoding no longer changes it. `null` returns that end to
+        automatic reverse geocoding.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TrackUpdate' }
+      responses:
+        '200':
+          description: The updated track.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrackDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteTrack
+      description: |
+        Deletes the track and hides its time range: its snapshots and weather no longer appear
+        anywhere (charts, latest values, exports, statistics) and are never made into a track again,
+        also when late data arrives inside the range.
+      responses:
+        '204':
+          description: Deleted.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/tracks/merge:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: mergeTracks
+      description: |
+        Merges two or more consecutive tracks (e.g. split by a wait at a lock or bridge) into one,
+        from the first start to the last end. The result keeps the first track's id and start place
+        and the last track's end place, and is `locked`: automatic track detection no longer splits
+        it. The other tracks are removed. `409` if another track lies between the selected ones.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MergeRequest' }
+      responses:
+        '200':
+          description: The merged track.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrackDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /api/v1/boats/{boatId}/records:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
@@ -295,6 +354,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     Forbidden:
       description: Cross-origin request.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: The request conflicts with the current data.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -446,11 +510,47 @@ components:
 
     TrackEnd:
       type: object
-      required: [ts, position, place]
+      required: [ts, position, place, placeEdited]
       properties:
         ts: { type: string, format: date-time }
         position: { $ref: '#/components/schemas/Position' }
         place: { $ref: '#/components/schemas/Place' }
+        placeEdited: { type: boolean, description: Set by the user; reverse geocoding leaves it alone. }
+
+    PlaceInput:
+      type: object
+      required: [name, country]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        state: { type: string, minLength: 1, maxLength: 200 }
+        country: { type: string, pattern: '^[A-Z]{2}$', description: ISO 3166-1 alpha-2 }
+
+    TrackUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        startPlace:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PlaceInput'
+        endPlace:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PlaceInput'
+
+    MergeRequest:
+      type: object
+      required: [trackIds]
+      additionalProperties: false
+      properties:
+        trackIds:
+          type: array
+          minItems: 2
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string }
 
     Track:
       type: object

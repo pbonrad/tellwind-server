@@ -113,6 +113,10 @@ export function describeErrors(errors: ErrorObject[] | null | undefined): string
   const e = atDepth.find((x) => x.keyword === 'oneOf') ?? atDepth[0]!
   const at = e.instancePath || '/'
   if (e.keyword === 'additionalProperties') return `${at}: unknown property ${String(e.params.additionalProperty)}`
-  if (e.keyword === 'oneOf') return `${at}: must be a number, null or a position object`
+  if (e.keyword === 'oneOf') {
+    // the only oneOf in the ingest contract: record values
+    if (/^\/records\/\d+\/values\//.test(at)) return `${at}: must be a number, null or a position object`
+    return `${at}: has an invalid value`
+  }
   return `${at}: ${e.message ?? 'invalid'}`
 }

@@ -26,18 +26,27 @@ const DAY = 86_400_000
 
 /** Positioned snapshots in [lo, hi], preceded by the last one before lo (context for "moved since"). */
 async function loadPoints(client: Client, boatId: string, lo: number, hi: number) {
-  const { rows } = await client.query<{ ts: Date; lat: number; lon: number; sog: number | null; ctx: boolean }>(
-    `(SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog, true AS ctx
+  const { rows } = await client.query<{
+    ts: Date
+    lat: number
+    lon: number
+    sog: number | null
+    ctx: boolean
+    hidden: boolean
+  }>(
+    `(SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog, true AS ctx,
+             is_hidden(boat_id, ts) AS hidden
         FROM records WHERE boat_id = $1 AND position IS NOT NULL AND ts < $2
        ORDER BY ts DESC LIMIT 1)
      UNION ALL
-     (SELECT ts, ST_Y(position::geometry), ST_X(position::geometry), sog, false
+     (SELECT ts, ST_Y(position::geometry), ST_X(position::geometry), sog, false, is_hidden(boat_id, ts)
         FROM records WHERE boat_id = $1 AND position IS NOT NULL AND ts >= $2 AND ts <= $3)
      ORDER BY ts`,
     [boatId, new Date(lo), new Date(hi)],
   )
   const points: TrackPoint[] = rows.map((r) => ({ ts: r.ts.getTime(), lat: r.lat, lon: r.lon, sog: r.sog }))
-  return { points, firstIndex: rows[0]?.ctx ? 1 : 0 }
+  const hidden = rows.map((r) => r.hidden)
+  return { points, hidden, firstIndex: rows[0]?.ctx ? 1 : 0 }
 }
 
 async function loadTracks(client: Client, boatId: string, lo: number, hi: number): Promise<ExistingTrack[]> {
@@ -49,8 +58,8 @@ async function loadTracks(client: Client, boatId: string, lo: number, hi: number
   return rows.map((r) => ({ id: r.id, start: r.start_ts.getTime(), end: r.end_ts.getTime(), locked: r.locked }))
 }
 
-/** (Re)computes geometry and statistics of a track from the records in its range. */
-async function writeTrack(
+/** (Re)computes geometry and statistics of a track from the (visible) records in its range. */
+export async function writeTrack(
   client: Client,
   boatId: string,
   range: Range,
@@ -59,7 +68,7 @@ async function writeTrack(
 ): Promise<void> {
   const agg = `WITH pts AS (
       SELECT ts, position, sog FROM records
-       WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL
+       WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL AND NOT is_hidden(boat_id, ts)
     ), agg AS (
       SELECT ST_MakeLine(position::geometry ORDER BY ts)::geography AS geom, count(*)::int AS n, max(sog) AS max_sog,
              (array_agg(position ORDER BY ts))[1] AS sp, (array_agg(position ORDER BY ts DESC))[1] AS ep
@@ -118,10 +127,11 @@ export async function rebuildTracks(
   let lo = Math.max(from.getTime() - growLo, minTs)
   let hi = Math.min(to.getTime() + growHi, maxTs)
   let points: TrackPoint[]
+  let hidden: boolean[]
   let firstIndex: number
   let tracks: ExistingTrack[]
   for (;;) {
-    ;({ points, firstIndex } = await loadPoints(client, boatId, lo, hi))
+    ;({ points, hidden, firstIndex } = await loadPoints(client, boatId, lo, hi))
     tracks = await loadTracks(client, boatId, lo, hi)
     const unlocked = tracks.filter((t) => !t.locked)
     const coverLo = Math.min(lo, ...unlocked.map((t) => t.start))
@@ -131,9 +141,12 @@ export async function rebuildTracks(
       hi = coverHi
       continue
     }
-    // Locked tracks are kept as they are: their snapshots are protected (and split tracks).
+    // Locked tracks are kept as they are, hidden snapshots (deleted tracks) never join a track:
+    // both are protected, which also splits tracks around them.
     const locked = tracks.filter((t) => t.locked)
-    for (const p of points) p.protected = locked.some((r) => p.ts >= r.start && p.ts <= r.end)
+    points.forEach((p, i) => {
+      p.protected = hidden[i]! || locked.some((r) => p.ts >= r.start && p.ts <= r.end)
+    })
 
     const moving = movingFlags(points, params)
     const movingNear = (a: number, b: number) =>
