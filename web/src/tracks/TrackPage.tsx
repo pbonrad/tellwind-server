@@ -156,16 +156,9 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
                     update.reset()
                   }}
                   onSave={(place) => save(key, place)}
+                  {...(end.placeEdited ? { onAutomatic: () => save(key, null) } : {})}
                 />
-              ) : (
-                end.placeEdited ? (
-                  <p className="place-actions">
-                    <button type="button" className="link-button" disabled={update.isPending} onClick={() => save(key, null)}>
-                      {t('track.automaticPlace')}
-                    </button>
-                  </p>
-                ) : null
-              )}
+              ) : null}
             </div>
           </li>
         ))}
@@ -180,12 +173,15 @@ function PlaceForm({
   error,
   onSave,
   onCancel,
+  onAutomatic,
 }: {
   initial: TrackEnd['place']
   busy: boolean
   error: string | undefined
   onSave: (place: PlaceInput) => void
   onCancel: () => void
+  /** Only for a corrected name: drop the correction, look the place up again. */
+  onAutomatic?: () => void
 }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [state, setState] = useState(initial?.state ?? '')
@@ -229,6 +225,12 @@ function PlaceForm({
         <button type="button" className="button-quiet" onClick={onCancel}>
           {t('common.cancel')}
         </button>
+        {onAutomatic ? (
+          <button type="button" className="button-quiet form-actions-end" disabled={busy} onClick={onAutomatic}>
+            <Icon name="undo" size={16} />
+            {t('track.automaticPlace')}
+          </button>
+        ) : null}
       </div>
     </form>
   )

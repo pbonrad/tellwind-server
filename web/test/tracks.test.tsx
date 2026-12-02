@@ -183,6 +183,8 @@ describe('track page', () => {
     expect(server.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ startPlace: { name: 'Kiel Seebad', country: 'DE' } })
 
     server.setGeocoded(false) // the server hasn't found it yet
+    expect(screen.queryByRole('button', { name: 'Back to automatic' })).toBeNull() // only in the edit form
+    await userEvent.click(screen.getByRole('button', { name: 'Correct name: Start' }))
     await userEvent.click(screen.getByRole('button', { name: 'Back to automatic' }))
     expect(await within(places).findByText('Looking up the place…')).toBeInTheDocument()
     server.setGeocoded(true)
