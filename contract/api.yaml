@@ -543,11 +543,11 @@ paths:
         CSV with latitude/longitude/time columns (Traccar positions export), and Tellwind's own
         JSON export (version 2, records kept as they are).
 
-        Points become records like the plugin's (schemaVersion 2): inside [from, to] only, grouped
-        into intervals of `interval` seconds aligned to the clock (`ts` = interval end). Per interval
-        the position is the last good fix; speed `{avg, min, max, n}` and course `{mean, spread, n}`
-        are derived from the stretches between consecutive fixes (reported speeds are ignored, their
-        units vary; no speed across gaps over 15 min). GPS glitches are left out. Existing
+        Points become records (schemaVersion 2), one per point at its own time, inside [from, to]
+        only (optionally thinned with `minInterval`). A record covers the stretch from the previous
+        point: speed `{avg, min, max, n}` and course `{mean, spread, n}` are derived from the two
+        positions (reported speeds are ignored, their units vary); the first point and the first
+        after a gap over 15 min have their position only. GPS glitches are left out. Existing
         timestamps are skipped. Tracks, places and live dashboards
         follow automatically. An import can be undone as a whole (`DELETE`).
       parameters: &importParams
@@ -569,11 +569,11 @@ paths:
           in: query
           required: false
           schema: { type: string, format: date-time }
-        - name: interval
+        - name: minInterval
           in: query
           required: false
-          description: Length of the records the points are grouped into, in seconds (the plugin's default is 300).
-          schema: { type: integer, minimum: 60, maximum: 3600, default: 300 }
+          description: At most one point per this many seconds, for dense files (0 = every point).
+          schema: { type: integer, minimum: 0, maximum: 3600, default: 0 }
       requestBody:
         required: true
         content:
@@ -1182,8 +1182,8 @@ components:
             inFile: { type: integer }
             invalid: { type: integer, description: No usable time or position. }
             outsideRange: { type: integer }
-            thinned: { type: integer, description: Points summarised into intervals beyond one per interval. }
-            kept: { type: integer, description: Records (intervals) that would be imported. }
+            thinned: { type: integer, description: Points dropped by minInterval. }
+            kept: { type: integer, description: Records (one per point) that would be imported. }
             outliers: { type: integer, description: 'Positions that look like GPS glitches: left out of the records.' }
             alreadyStored: { type: integer, description: Same timestamps already stored (skipped). }
         existingInRange: { type: integer, description: Other records already stored between from and to. }

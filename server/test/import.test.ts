@@ -107,64 +107,52 @@ describe('reading files', () => {
   })
 })
 
-describe('preparing records (5-minute intervals, schemaVersion 2)', () => {
+describe('preparing records (one per point, schemaVersion 2)', () => {
   const pts = (spec: Array<[number, number, number]>) => spec.map(([sec, lat, lon]) => ({ ts: Date.UTC(2026, 6, 1) + sec * 1000, lat, lon }))
   const KIEL = { lat: 54.3, lon: 10.1 }
 
-  it('one record per interval (ts = its end): last fix, speed and course from the stretches before each fix', () => {
-    const r = prepareImport(pts([[0, 54.3, 10.1], [300, 54.31, 10.1], [600, 54.31, 10.10001]]), 0, {})
+  it('one record per point at its own time; speed and course from the previous point', () => {
+    const r = prepareImport(pts([[0, 54.3, 10.1], [240, 54.31, 10.1], [480, 54.31, 10.10001]]), 0, {})
     expect(r.records.map((x) => [x.ts.slice(11, 19), x.intervalSeconds, x.samples])).toEqual([
-      ['00:00:00', 300, 0], // a fix exactly on a boundary closes that interval
-      ['00:05:00', 300, 300],
-      ['00:10:00', 300, 300],
+      ['00:00:00', 1, 0], // nothing before it
+      ['00:04:00', 240, 240], // covers the stretch from the previous point
+      ['00:08:00', 240, 240],
     ])
     const [a, b, c] = r.records.map((x) => x.values)
-    expect(a!['navigation.speedOverGround']).toBeNull() // nothing before it
-    expect(a!['navigation.position']).toEqual({ latitude: 54.3, longitude: 10.1 })
-    const v = haversine(KIEL, { lat: 54.31, lon: 10.1 }) / 300
-    expect(b!['navigation.speedOverGround']).toEqual({ avg: Number(v.toFixed(3)), min: Number(v.toFixed(3)), max: Number(v.toFixed(3)), n: 300 })
-    expect(b!['navigation.courseOverGroundTrue']).toEqual({ mean: 0, spread: 0, n: 300 }) // due north
+    expect(a).toEqual({ 'navigation.position': { latitude: 54.3, longitude: 10.1 }, 'navigation.speedOverGround': null, 'navigation.courseOverGroundTrue': null })
+    const v = Number((haversine(KIEL, { lat: 54.31, lon: 10.1 }) / 240).toFixed(3))
+    expect(b!['navigation.speedOverGround']).toEqual({ avg: v, min: v, max: v, n: 240 }) // one measurement
+    expect(b!['navigation.courseOverGroundTrue']).toEqual({ mean: 0, spread: 0, n: 240 }) // due north
+    expect(b!['navigation.position']).toEqual({ latitude: 54.31, longitude: 10.1 })
     expect(c!['navigation.courseOverGroundTrue']).toBeNull() // barely moving: no course, like the plugin
   })
 
-  it('filters the time range, invalid points and duplicates; dense points become one record; no speed across long gaps', () => {
+  it('filters the time range, invalid points and duplicates; keeps every point; no speed across long gaps', () => {
     const input = pts([
-      [0, 54.3, 10.1], [10, 54.3001, 10.1], [20, 54.3002, 10.1], [70, 54.3003, 10.1], // dense
+      [0, 54.3, 10.1], [10, 54.3001, 10.1], [20, 54.3002, 10.1], [70, 54.3003, 10.1],
       [70, 54.9, 10.9], // same time again
       [100, 0, 0], [110, 91, 10], // invalid
       [3600, 54.31, 10.1], // after a 59-minute gap
       [9000, 55, 11], // outside the range
     ])
     const r = prepareImport(input, 2, { to: new Date(Date.UTC(2026, 6, 1, 2)) })
-    expect(r.counts).toEqual({ inFile: 11, invalid: 4, outsideRange: 1, thinned: 2, kept: 3, outliers: 0 })
-    expect(r.records.map((x) => x.ts.slice(11, 19))).toEqual(['00:00:00', '00:05:00', '01:00:00'])
-    const sog = r.records[1]!.values['navigation.speedOverGround'] as { avg: number; min: number; max: number; n: number }
-    expect(sog.n).toBe(70) // three stretches: 10 + 10 + 50 seconds
-    expect(sog.min).toBeLessThanOrEqual(sog.avg)
-    expect(sog.avg).toBeLessThanOrEqual(sog.max)
-    expect(r.records[1]!.values['navigation.position']).toEqual({ latitude: 54.3003, longitude: 10.1 }) // the last fix
-    expect(r.records[2]!.values['navigation.speedOverGround']).toBeNull()
-  })
-
-  it('a stretch over an interval boundary counts in both intervals', () => {
-    // 04:40 → 05:20: 20 s before the 05:00 boundary, 20 s after it
-    const r = prepareImport(pts([[280, 54.3, 10.1], [320, 54.3005, 10.1]]), 0, {})
-    expect(r.records.map((x) => [x.ts.slice(11, 19), x.samples])).toEqual([
-      ['00:05:00', 20],
-      ['00:10:00', 20],
-    ])
-    // 04:10 → 04:40 (30 s) and the 20 s up to 05:00 in the first interval, the rest in the second
-    const r2 = prepareImport(pts([[250, 54.3, 10.1], [280, 54.3003, 10.1], [320, 54.3008, 10.1]]), 0, {})
-    expect(r2.records.map((x) => (x.values['navigation.speedOverGround'] as { n: number } | null)?.n ?? null)).toEqual([50, 20])
-  })
-
-  it('the interval length is an option', () => {
-    const r = prepareImport(pts([[0, 54.3, 10.1], [30, 54.3002, 10.1], [90, 54.3006, 10.1]]), 0, { intervalSeconds: 60 })
+    expect(r.counts).toEqual({ inFile: 11, invalid: 4, outsideRange: 1, thinned: 0, kept: 5, outliers: 0 })
     expect(r.records.map((x) => [x.ts.slice(11, 19), x.intervalSeconds])).toEqual([
-      ['00:00:00', 60],
-      ['00:01:00', 60],
-      ['00:02:00', 60],
+      ['00:00:00', 1], ['00:00:10', 10], ['00:00:20', 10], ['00:01:10', 50], ['01:00:00', 1],
     ])
+    expect((r.records[3]!.values['navigation.speedOverGround'] as { n: number }).n).toBe(50)
+    expect(r.records[4]!.values['navigation.speedOverGround']).toBeNull() // tracker was off
+    expect(r.records[4]!.samples).toBe(0)
+  })
+
+  it('thins dense files on request: at most one point per minInterval seconds', () => {
+    const input = pts([[0, 54.3, 10.1], [10, 54.3001, 10.1], [20, 54.3002, 10.1], [70, 54.3003, 10.1], [80, 54.3004, 10.1]])
+    const r = prepareImport(input, 0, { minIntervalSeconds: 60 })
+    expect(r.counts).toMatchObject({ thinned: 3, kept: 2 })
+    expect(r.records.map((x) => [x.ts.slice(11, 19), x.intervalSeconds])).toEqual([['00:00:00', 1], ['00:01:10', 70]])
+    // points less than a second apart still make a record of at least 1 second
+    const close = prepareImport(pts([[0, 54.3, 10.1], [0.4, 54.30001, 10.1]]), 0, {})
+    expect(close.records[1]!.intervalSeconds).toBe(1)
   })
 })
 
@@ -207,12 +195,12 @@ describe('import API', () => {
     const res = await upload('/api/v1/boats/{boatId}/imports/preview', fixture('dawarich.gpx'), { fileName: 'dawarich.gpx' })
     expect(res.status).toBe(200)
     const p = res.body as any
-    // 132 GPS points → 105 records of 5-minute intervals (ts = interval end)
-    expect(p).toMatchObject({ format: 'gpx', from: '2024-02-10T10:35:00.000Z', to: '2024-02-12T12:35:00.000Z', existingInRange: 0 })
-    expect(p.points).toEqual({ inFile: 132, invalid: 0, outsideRange: 0, thinned: 27, kept: 105, outliers: 0, alreadyStored: 0 })
+    // 132 GPS points (every 4 minutes) → 132 records at the points' own times
+    expect(p).toMatchObject({ format: 'gpx', from: '2024-02-10T10:32:19.000Z', to: '2024-02-12T12:34:08.000Z', existingInRange: 0 })
+    expect(p.points).toEqual({ inFile: 132, invalid: 0, outsideRange: 0, thinned: 0, kept: 132, outliers: 0, alreadyStored: 0 })
     expect(p.tracks.map((t: any) => [t.start, Math.round(t.distance / 185.2) / 10])).toEqual([
-      ['2024-02-10T11:05:00.000Z', 16.1],
-      ['2024-02-12T08:55:00.000Z', 15.9],
+      ['2024-02-10T11:08:19.000Z', 16.4],
+      ['2024-02-12T08:54:27.000Z', 15.9],
     ])
     expect(p.warnings.join(' ')).toMatch(/No time range given.*Speeds in the file are not used/)
     expect(await count('SELECT count(*)::int AS n FROM records')).toBe(0)
@@ -221,7 +209,7 @@ describe('import API', () => {
   it('imports a file, builds its tracks, skips duplicates of a second file, can be undone', async () => {
     const first = await upload('/api/v1/boats/{boatId}/imports', fixture('traccar.gpx'), { fileName: 'traccar.gpx' })
     expect(first.status).toBe(201)
-    expect(first.body).toMatchObject({ fileName: 'traccar.gpx', format: 'gpx', points: 105, accepted: 105, duplicates: 0 })
+    expect(first.body).toMatchObject({ fileName: 'traccar.gpx', format: 'gpx', points: 132, accepted: 132, duplicates: 0 })
     await worker.runOnce()
     // stored distances are measured on the ellipsoid (PostGIS), the preview's on a sphere: ~0.5 % apart
     const nm = (await tracks()).map((t) => t.distance / 1852)
@@ -231,7 +219,7 @@ describe('import API', () => {
 
     // the same trip from Dawarich: nothing new
     const second = await upload('/api/v1/boats/{boatId}/imports', fixture('dawarich.json'), { fileName: 'dawarich.json' })
-    expect(second.body).toMatchObject({ format: 'geojson', accepted: 0, duplicates: 105 })
+    expect(second.body).toMatchObject({ format: 'geojson', accepted: 0, duplicates: 132 })
 
     const list = await call(url, '/api/v1/boats/{boatId}/imports', { cookie, params: { boatId } })
     expect((list.body as any).imports.map((i: any) => i.fileName)).toEqual(['dawarich.json', 'traccar.gpx'])
@@ -267,7 +255,7 @@ describe('import API', () => {
       from: '2024-02-12T00:00:00Z',
       to: '2024-02-12T23:59:59Z',
     })
-    expect(res.body).toMatchObject({ points: 46, accepted: 46, from: '2024-02-12T08:50:00.000Z' })
+    expect(res.body).toMatchObject({ points: 58, accepted: 58, from: '2024-02-12T08:46:30.000Z' })
     await worker.runOnce()
     expect(await tracks()).toHaveLength(1)
   })
@@ -305,7 +293,7 @@ describe('import API', () => {
     expect(empty.status).toBe(422)
     expect((await upload('/api/v1/boats/{boatId}/imports', fixture('dawarich.gpx'), {} as never)).status).toBe(400)
     expect((await upload('/api/v1/boats/{boatId}/imports', '', { fileName: 'x.gpx' })).status).toBe(400)
-    expect((await upload('/api/v1/boats/{boatId}/imports', fixture('dawarich.gpx'), { fileName: 'x.gpx', interval: '30' })).status).toBe(400)
+    expect((await upload('/api/v1/boats/{boatId}/imports', fixture('dawarich.gpx'), { fileName: 'x.gpx', minInterval: '-1' })).status).toBe(400)
     expect((await upload('/api/v1/boats/{boatId}/imports', fixture('dawarich.json'), { fileName: 'dawarich.json' })).status).toBe(201) // 279 kB < 300 kB
     const big = await upload('/api/v1/boats/{boatId}/imports', Buffer.alloc(400_000, 0x20), { fileName: 'big.gpx' })
     expect(big.status).toBe(413)
@@ -323,9 +311,9 @@ describe('import API', () => {
     const cli = (...argv: string[]) => runCli(argv, pool, (l) => out.push(l), (l) => out.push(l))
     const file = new URL('./fixtures/import/dawarich.gpx', import.meta.url).pathname
     expect(await cli('import', 'preview', BOAT, file, '--from', '2024-02-12T00:00:00Z')).toBe(0)
-    expect(out.join('\n')).toMatch(/46 record\(s\)[\s\S]*track 2024-02-12T08:55:00.000Z/)
+    expect(out.join('\n')).toMatch(/58 record\(s\)[\s\S]*track 2024-02-12T08:54:27.000Z/)
     expect(await cli('import', 'run', BOAT, file)).toBe(0)
-    expect(out.at(-2)).toMatch(/^import \d+: 105 new, 0 already stored/)
+    expect(out.at(-2)).toMatch(/^import \d+: 132 new, 0 already stored/)
     expect(await cli('import', 'list', BOAT)).toBe(0)
     const id = out.at(-1)!.split('\t')[0]!
     expect(await cli('import', 'delete', BOAT, id)).toBe(0)

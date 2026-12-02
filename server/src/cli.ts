@@ -24,9 +24,9 @@ const USAGE = `Tellwind admin CLI
                                           (asked twice, hidden; or piped on stdin). Logs out its sessions.
   user list
   user delete <username>
-  import preview <boatId> <file> [--from <iso>] [--to <iso>] [--interval <s>]
+  import preview <boatId> <file> [--from <iso>] [--to <iso>] [--min-interval <s>]
                                           what an import would do (nothing is stored)
-  import run <boatId> <file> [--from …] [--to …] [--interval …]
+  import run <boatId> <file> [--from …] [--to …] [--min-interval …]
                                           import GPX / GeoJSON / KML / KMZ / CSV / Tellwind JSON
   import list <boatId>
   import delete <boatId> <importId>       undo an import (its records only)
@@ -51,7 +51,7 @@ export async function runCli(
       label: { type: 'string' },
       from: { type: 'string' },
       to: { type: 'string' },
-      interval: { type: 'string' },
+      'min-interval': { type: 'string' },
       yes: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -168,7 +168,7 @@ export async function runCli(
         fileName: basename(arg2),
         ...(values.from ? { from: new Date(values.from) } : {}),
         ...(values.to ? { to: new Date(values.to) } : {}),
-        ...(values.interval !== undefined ? { intervalSeconds: Number(values.interval) } : {}),
+        ...(values['min-interval'] !== undefined ? { minIntervalSeconds: Number(values['min-interval']) } : {}),
       }
       for (const d of [opts.from, opts.to]) if (d && Number.isNaN(d.getTime())) throw new Error('--from/--to: ISO 8601 date-time')
       const data = await readFile(arg2)

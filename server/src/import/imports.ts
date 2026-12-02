@@ -16,7 +16,8 @@ export interface ImportOptions {
   from?: Date
   to?: Date
   /** Length of the records the points are grouped into (seconds; default 300, like the plugin). */
-  intervalSeconds?: number
+  /** At most one point per this many seconds; 0 / unset = every point. */
+  minIntervalSeconds?: number
   outliers?: OutlierParams
 }
 
@@ -56,7 +57,7 @@ function read(data: Buffer, opts: ImportOptions) {
   const prepared = prepareImport(parsed.points, parsed.skipped, {
     ...(opts.from ? { from: opts.from } : {}),
     ...(opts.to ? { to: opts.to } : {}),
-    ...(opts.intervalSeconds ? { intervalSeconds: opts.intervalSeconds } : {}),
+    ...(opts.minIntervalSeconds ? { minIntervalSeconds: opts.minIntervalSeconds } : {}),
     ...(opts.outliers ? { outliers: opts.outliers } : {}),
   })
   return { parsed, prepared }

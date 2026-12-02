@@ -308,9 +308,9 @@ export type ImportPreview = {
     /** No usable time or position. */
     invalid: number
     outsideRange: number
-    /** Points summarised into intervals beyond one per interval. */
+    /** Points dropped by minInterval. */
     thinned: number
-    /** Records (intervals) that would be imported. */
+    /** Records (one per point) that would be imported. */
     kept: number
     /** Positions that look like GPS glitches: left out of the records. */
     outliers: number
@@ -728,8 +728,8 @@ export interface Operations {
       /** Only points at or after this time (recommended for phone trackers, which also record trips on land). */
       from?: string
       to?: string
-      /** Length of the records the points are grouped into, in seconds (the plugin's default is 300). */
-      interval?: number
+      /** At most one point per this many seconds, for dense files (0 = every point). */
+      minInterval?: number
     }
     body: Blob | ArrayBuffer | string
     response: Import
@@ -748,8 +748,8 @@ export interface Operations {
       /** Only points at or after this time (recommended for phone trackers, which also record trips on land). */
       from?: string
       to?: string
-      /** Length of the records the points are grouped into, in seconds (the plugin's default is 300). */
-      interval?: number
+      /** At most one point per this many seconds, for dense files (0 = every point). */
+      minInterval?: number
     }
     body: Blob | ArrayBuffer | string
     response: ImportPreview

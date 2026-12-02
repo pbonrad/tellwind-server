@@ -1,4 +1,4 @@
-import { COG_MIN_SOG, summariseCircular, summariseLinear, type Weighted } from '../aggregate.ts'
+import { COG_MIN_SOG, summariseCircular, summariseLinear } from '../aggregate.ts'
 import type { IntervalRecord } from '../records.ts'
 import { bearing } from '../sim/voyage.ts'
 import { haversine } from '../tracks/geo.ts'
@@ -8,8 +8,8 @@ import type { ImportPoint } from './parse.ts'
 export interface PrepareOptions {
   from?: Date
   to?: Date
-  /** Length of the records (seconds), aligned like the plugin's; default 300 (5 minutes). */
-  intervalSeconds?: number
+  /** Keep at most one point per this many seconds (thinning dense files); default 0 = every point. */
+  minIntervalSeconds?: number
   now?: Date
   outliers?: OutlierParams
 }
@@ -22,7 +22,7 @@ export interface PreparedImport {
     inFile: number
     invalid: number
     outsideRange: number
-    /** Points summarised into intervals beyond one per interval. */
+    /** Points dropped by `minIntervalSeconds`. */
     thinned: number
     /** Records that would be imported. */
     kept: number
@@ -31,27 +31,26 @@ export interface PreparedImport {
   }
 }
 
-export const DEFAULT_IMPORT_INTERVAL = 300
 /** Speed is derived over gaps up to this long; longer gaps (tracker off) give no speed. */
 const MAX_DERIVE_GAP_MS = 15 * 60_000
 const MIN_TS = Date.UTC(2000, 0, 1)
 
 /**
- * Turns read GPS points into records like the plugin's (schemaVersion 2): points are grouped into
- * intervals of `intervalSeconds`, aligned to the clock (`ts` = interval end, covering (ts − I, ts]).
- * Per interval:
- * - position: the last good fix;
- * - SOG `{avg, min, max, n}` and COG `{mean, spread, n}` from the stretches between consecutive
- *   good fixes, each weighted by its seconds (no speed across gaps > 15 min, no course below
- *   0.15 m/s, like the plugin); n and `samples` = seconds covered by such stretches;
- * - an interval with a single isolated fix has its position only.
+ * Turns read GPS points into records (schemaVersion 2), one per point at the point's own time, so
+ * the file's timestamps and positions stay as they are. A record covers the stretch from the
+ * previous point to its own (`intervalSeconds` = `samples` = the seconds between them):
+ * - position: the point;
+ * - SOG `{avg, min, max, n}` = distance ÷ time from the previous point (one measurement, so
+ *   avg = min = max), COG `{mean, spread: 0, n}` = the bearing from it (none below 0.15 m/s, like
+ *   the plugin);
+ * - the first point, and the first after a gap of more than 15 minutes (tracker off): position
+ *   only, `intervalSeconds` 1, `samples` 0.
  * GPS glitches are left out. Speeds in files are never used (units vary). Tellwind exports already
  * hold records and are taken as they are (inside the time range).
  */
 export function prepareImport(points: ImportPoint[], skipped: number, opts: PrepareOptions): PreparedImport {
   const now = (opts.now ?? new Date()).getTime()
-  const interval = opts.intervalSeconds ?? DEFAULT_IMPORT_INTERVAL
-  const ms = interval * 1000
+  const minGap = (opts.minIntervalSeconds ?? 0) * 1000
   let invalid = skipped
   let outside = 0
   const valid = points.filter((p) => {
@@ -80,62 +79,43 @@ export function prepareImport(points: ImportPoint[], skipped: number, opts: Prep
 
   const glitch = classifyOutliers(unique, opts.outliers ?? DEFAULT_OUTLIER_PARAMS)
   const good = unique.filter((_, i) => !glitch[i])
+  const kept: ImportPoint[] = []
+  for (const p of good) if (!kept.length || p.ts - kept[kept.length - 1]!.ts >= minGap) kept.push(p)
 
-  interface Bucket {
-    end: number
-    last: ImportPoint
-    speed: Weighted[]
-    course: Weighted[]
-    seconds: number
-  }
-  const buckets = new Map<number, Bucket>()
-  const endOf = (t: number) => Math.ceil(t / ms) * ms // the interval (end − I, end] holding t
-  const bucket = (end: number) => {
-    let b = buckets.get(end)
-    if (!b) buckets.set(end, (b = { end, last: undefined as unknown as ImportPoint, speed: [], course: [], seconds: 0 }))
-    return b
-  }
-  let prev: ImportPoint | undefined
-  for (const p of good) {
-    if (prev && p.ts - prev.ts <= MAX_DERIVE_GAP_MS) {
-      // the stretch from the previous fix counts, split over the intervals it crosses
-      const sog = haversine(prev, p) / ((p.ts - prev.ts) / 1000)
-      const cog = (bearing(prev, p) * Math.PI) / 180
-      let from = prev.ts
-      while (from < p.ts) {
-        const end = endOf(from + 1)
-        const to = Math.min(end, p.ts)
-        const seconds = (to - from) / 1000
-        const b = bucket(end)
-        b.speed.push({ value: sog, seconds })
-        if (sog >= COG_MIN_SOG) b.course.push({ value: cog, seconds })
-        b.seconds += seconds
-        from = to
+  const records: PreparedRecord[] = kept.map((p, i) => {
+    const prev = kept[i - 1]
+    const position = { latitude: p.lat, longitude: p.lon }
+    if (!prev || p.ts - prev.ts > MAX_DERIVE_GAP_MS) {
+      return {
+        ts: new Date(p.ts).toISOString(),
+        intervalSeconds: 1,
+        samples: 0,
+        values: { 'navigation.position': position, 'navigation.speedOverGround': null, 'navigation.courseOverGroundTrue': null },
+        outlier: false,
       }
     }
-    bucket(endOf(p.ts)).last = p
-    prev = p
-  }
-
-  // intervals a stretch merely crosses, without a fix of their own, take no record
-  const records: PreparedRecord[] = [...buckets.values()].filter((b) => b.last).sort((a, b) => a.end - b.end).map((b) => ({
-    ts: new Date(b.end).toISOString(),
-    intervalSeconds: interval,
-    samples: Math.min(interval, Math.round(b.seconds)),
-    values: {
-      'navigation.position': { latitude: b.last.lat, longitude: b.last.lon },
-      'navigation.speedOverGround': summariseLinear(b.speed, 3),
-      'navigation.courseOverGroundTrue': summariseCircular(b.course, false),
-    },
-    outlier: false,
-  }))
+    const seconds = Math.max(1, Math.round((p.ts - prev.ts) / 1000))
+    const sog = haversine(prev, p) / ((p.ts - prev.ts) / 1000)
+    const cog = (bearing(prev, p) * Math.PI) / 180
+    return {
+      ts: new Date(p.ts).toISOString(),
+      intervalSeconds: seconds,
+      samples: seconds,
+      values: {
+        'navigation.position': position,
+        'navigation.speedOverGround': summariseLinear([{ value: sog, seconds }], 3),
+        'navigation.courseOverGroundTrue': sog >= COG_MIN_SOG ? summariseCircular([{ value: cog, seconds }], false) : null,
+      },
+      outlier: false,
+    }
+  })
   return {
     records,
     counts: {
       inFile: points.length + skipped,
       invalid,
       outsideRange: outside,
-      thinned: good.length - records.length,
+      thinned: good.length - kept.length,
       kept: records.length,
       outliers: glitch.filter(Boolean).length,
     },
