@@ -384,10 +384,17 @@ a.track-card:hover {
 .place-form .field {
   margin-bottom: var(--space-2);
 }
+.place-form input {
+  width: 100%;
+  min-width: 0; /* inputs have a built-in minimum width (about 20 characters) */
+}
 .place-form-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6rem;
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
   gap: var(--space-2);
+}
+.field-short input {
+  text-transform: uppercase;
 }
 .form-actions {
   display: flex;
