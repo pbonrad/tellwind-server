@@ -2,7 +2,7 @@
  * Map sources, all from OpenFreeMap (vector maps, no key) plus OpenSeaMap seamarks. Two map styles:
  * - nautical: muted base map so tracks stand out, with seamarks (buoys, lights, fairways)
  * - standard: a regular colourful map like openstreetmap.org, without seamarks (for non-sailors)
- * each in a light and a dark variant.
+ * nautical follows light/dark; standard is always the light map.
  *
  * Every host here must be allowed in the server's Content-Security-Policy (`APP_CSP` in
  * server/src/web/routes.ts: img-src and connect-src).
@@ -17,11 +17,16 @@ export const BASE_STYLES: Record<MapStyleKey, Record<'light' | 'dark', string>> 
     light: 'https://tiles.openfreemap.org/styles/positron',
     dark: 'https://tiles.openfreemap.org/styles/dark',
   },
+  // a regular map looks like one day and night (owner's decision): light in both themes
   standard: {
     light: 'https://tiles.openfreemap.org/styles/liberty',
-    dark: 'https://tiles.openfreemap.org/styles/fiord',
+    dark: 'https://tiles.openfreemap.org/styles/liberty',
   },
 }
+
+/** How bright the map itself is: decides the colours of track, pins and boat (not the app theme). */
+export const mapTone = (style: MapStyleKey, scheme: 'light' | 'dark'): 'light' | 'dark' =>
+  style === 'standard' ? 'light' : scheme
 
 /** Seamarks only belong on the nautical map. */
 export const showSeamarks = (style: MapStyleKey) => style === 'nautical'

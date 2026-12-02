@@ -14,7 +14,7 @@ import type { LineString, Position } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { t, type MessageKey } from '../i18n/index.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
-import { BASE_STYLES, MAP_COLORS, MAP_STYLE_KEYS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, showSeamarks, type MapStyleKey, type Scheme } from './mapStyle.ts'
+import { BASE_STYLES, MAP_COLORS, MAP_STYLE_KEYS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, showSeamarks, mapTone, type MapStyleKey, type Scheme } from './mapStyle.ts'
 import { useColorScheme } from '../app/theme.ts'
 
 // The worker is bundled as a file of its own (/assets/…): served by this server like the app.
@@ -149,9 +149,11 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
   boatRef.current = boat
   const fitted = useRef<string | undefined>(undefined)
   const scheme = useColorScheme()
-  const schemeRef = useRef(scheme)
   const mapStyle = useMapStyle(defaultStyle)
-  const mapStyleRef = useRef(mapStyle)
+  /** The base map shown, and how bright it is (colours of our overlay follow the map, not the theme). */
+  const styleUrl = BASE_STYLES[mapStyle][scheme]
+  const tone = mapTone(mapStyle, scheme)
+  const shown = useRef({ url: styleUrl, tone, style: mapStyle })
   const trackRef = useRef(lineFeature(track))
   trackRef.current = lineFeature(track)
   const [ready, setReady] = useState(false)
@@ -161,7 +163,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     if (!container.current) return
     const map = new MapLibreMap({
       container: container.current,
-      style: BASE_STYLES[mapStyleRef.current][schemeRef.current],
+      style: shown.current.url,
       center: [10.15, 54.35],
       zoom: 9,
       attributionControl: { compact: true },
@@ -173,7 +175,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     map.on('style.load', () => {
-      addOverlay(map, schemeRef.current, trackRef.current, showSeamarks(mapStyleRef.current))
+      addOverlay(map, shown.current.tone, trackRef.current, showSeamarks(shown.current.style))
       setReady(true)
     })
     // attribution folded behind its (i) button, so it doesn't cover the map on phones
@@ -208,13 +210,14 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
   // light/dark, nautical/standard: a new base map, our layers are added again on style.load
   useEffect(() => {
     const map = mapRef.current
-    if (!map || (schemeRef.current === scheme && mapStyleRef.current === mapStyle)) return
-    schemeRef.current = scheme
-    mapStyleRef.current = mapStyle
-    map.setStyle(BASE_STYLES[mapStyle][scheme])
+    if (!map) return
+    const before = shown.current
+    shown.current = { url: styleUrl, tone, style: mapStyle }
+    if (before.url === styleUrl && before.tone === tone && before.style === mapStyle) return // e.g. dark mode on the standard map
+    map.setStyle(styleUrl)
     for (const m of Object.values(markers.current)) m?.remove()
     markers.current = {}
-  }, [scheme, mapStyle])
+  }, [styleUrl, tone, mapStyle])
 
   // track line
   useEffect(() => {
@@ -247,12 +250,12 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
           .addTo(map)
       }
     }
-    place('start', start, () => pinElement('start', schemeRef.current))
-    place('end', end, () => pinElement('end', schemeRef.current))
+    place('start', start, () => pinElement('start', shown.current.tone))
+    place('end', end, () => pinElement('end', shown.current.tone))
     const direction = boat?.direction
-    place('boat', boat?.position, () => boatElement(schemeRef.current), direction == null ? 0 : (direction * 180) / Math.PI)
+    place('boat', boat?.position, () => boatElement(shown.current.tone), direction == null ? 0 : (direction * 180) / Math.PI)
     markers.current.boat?.getElement().classList.toggle('no-direction', direction == null)
-  }, [start, end, boat, ready, scheme, mapStyle])
+  }, [start, end, boat, ready, styleUrl, tone])
 
   /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */
   function applyZoomAround(map: MapLibreMap, m: FollowMode) {
