@@ -45,6 +45,8 @@ production stack with the app built from the commit (`docker-compose.build.yml`)
 pushes `ghcr.io/pbonrad/tellwind-server` (`edge` from main; `X.Y.Z`, `X.Y`, `X`, `latest` from tags `vX.Y.Z`).
 `.github/dependabot.yml`: weekly npm, Dockerfile, compose and Actions updates (no Node, @types/node or PostgreSQL majors).
 Releases: bump versions, tag `vX.Y.Z`, push the tag.
+GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite pushed history) and "CI must pass"
+(the test and docker checks before merging a pull request; admins bypass, so direct pushes work).
 
 ## Layout
 | Path | Role |
