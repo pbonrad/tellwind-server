@@ -43,8 +43,7 @@ async function simulatorKey(pool: Pool, boat: string, reset: boolean, out: Out):
       [boat, SIM_KEY_LABEL],
     )
     if (real.rows[0].n > 0) throw new Error(`refusing --reset: ${boat} has API keys that are not simulator keys (a real boat?)`)
-    const { rowCount } = await pool.query('DELETE FROM boats WHERE signalk_id = $1', [boat])
-    if (rowCount) out(`reset: deleted ${boat} and all its data`)
+    if (await clearBoatData(pool, boat)) out(`reset: deleted all data of ${boat} (the boat itself stays: same id and URLs)`)
   }
   await upsertBoat(pool, boat, boat === DEMO_BOAT ? 'Demo Boat' : undefined)
   await pool.query(
@@ -53,6 +52,42 @@ async function simulatorKey(pool: Pool, boat: string, reset: boolean, out: Out):
     [boat, SIM_KEY_LABEL],
   )
   return (await createKey(pool, boat, SIM_KEY_LABEL)).token
+}
+
+/**
+ * Deletes everything recorded for a boat but keeps the boat row, so its id (and every open
+ * dashboard, bookmark or URL using it) stays valid. One transaction.
+ */
+async function clearBoatData(pool: Pool, signalkId: string): Promise<boolean> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const { rows } = await client.query<{ id: string }>('SELECT id FROM boats WHERE signalk_id = $1 FOR UPDATE', [signalkId])
+    const id = rows[0]?.id
+    if (id) {
+      // children first (share links → trips/tracks, records → batches → imports)
+      for (const table of [
+        'share_links',
+        'trips',
+        'weather_observations',
+        'hidden_ranges',
+        'records',
+        'tracks',
+        'ingest_batches',
+        'imports',
+        'api_keys',
+      ]) {
+        await client.query(`DELETE FROM ${table} WHERE boat_id = $1`, [id])
+      }
+    }
+    await client.query('COMMIT')
+    return id !== undefined
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

@@ -179,3 +179,51 @@ describe('app frame', () => {
     expect(router.state.location.search).toBe('?next=%2Fboats%2F1')
   })
 })
+
+describe('a boat that disappears while its dashboard is open', () => {
+  /** Minimal stand-in for the browser's EventSource. */
+  class FakeEventSource {
+    static CONNECTING = 0
+    static OPEN = 1
+    static CLOSED = 2
+    static instances: FakeEventSource[] = []
+    readyState = 0
+    listeners = new Map<string, Array<() => void>>()
+    readonly url: string
+    constructor(url: string) {
+      this.url = url
+      FakeEventSource.instances.push(this)
+    }
+    addEventListener(type: string, fn: () => void) {
+      this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn])
+    }
+    close() {
+      this.readyState = FakeEventSource.CLOSED
+    }
+    refuse() {
+      this.readyState = FakeEventSource.CLOSED
+      for (const fn of this.listeners.get('error') ?? []) fn()
+    }
+  }
+
+  it('refused stream → the boat list is checked → "not found", no more reconnecting', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const boats = [BLUE, DEMO]
+      fakeServer(boats).logIn()
+      renderApp('/boats/2')
+      await screen.findByRole('heading', { name: 'Unnamed boat', level: 1 })
+      expect(FakeEventSource.instances).toHaveLength(1)
+
+      boats.splice(1, 1) // deleted on the server
+      FakeEventSource.instances[0]!.refuse() // the server answers the reconnect with 404
+      expect(await screen.findByText('This page does not exist.')).toBeInTheDocument()
+
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(FakeEventSource.instances).toHaveLength(1) // the page is gone, and so is its reconnecting
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

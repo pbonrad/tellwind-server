@@ -450,7 +450,7 @@ npm run simulate -- lock                  # Kiel Canal with a 40-min wait at the
 npm run simulate -- week                  # a week of harbour hopping Kiel → Denmark → Kiel, with rest days
 npm run simulate -- passage               # Kiel → Oslo, about 3 days non-stop
 npm run simulate -- live --speed 60       # sail now, one snapshot per simulated minute, every second
-npm run simulate -- week --reset          # delete the Demo Boat's data first
+npm run simulate -- week --reset          # delete the Demo Boat's data first (the boat and its URL stay)
 ```
 
 - **Past scenarios** are uploaded in batches, like the plugin catching up after time offline.

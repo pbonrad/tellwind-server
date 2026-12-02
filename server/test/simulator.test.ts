@@ -76,7 +76,7 @@ describe('simulate command', () => {
     lines = []
   })
 
-  const count = async (sql: string) => (await pool.query<{ n: number }>(sql)).rows[0]!.n
+  const count = async (sql: string, params: unknown[] = []) => (await pool.query<{ n: number }>(sql, params)).rows[0]!.n
 
   it('uploads a past scenario for the Demo Boat; the worker turns it into tracks', async () => {
     const code = await runSimulator(['day-trip', '--url', url, '--from', '2026-11-20'], { pool, out })
@@ -96,8 +96,17 @@ describe('simulate command', () => {
 
   it('--reset deletes the boat data first, but never for a boat with real keys', async () => {
     await runSimulator(['lock', '--url', url, '--from', '2026-11-20'], { pool, out })
+    const before = await count('SELECT id::int AS n FROM boats WHERE signalk_id = $1', [DEMO_BOAT])
+    await pool.query(
+      `INSERT INTO trips (boat_id, title, start_ts, end_ts) SELECT id, 'Old', '2026-11-20', '2026-11-21' FROM boats WHERE signalk_id = $1`,
+      [DEMO_BOAT],
+    )
     await runSimulator(['lock', '--url', url, '--from', '2026-11-21', '--reset'], { pool, out })
     expect(await count("SELECT count(*)::int AS n FROM records WHERE ts < '2026-11-21'")).toBe(0)
+    expect(await count('SELECT count(*)::int AS n FROM trips')).toBe(0)
+    expect(await count('SELECT count(*)::int AS n FROM api_keys WHERE revoked_at IS NULL')).toBe(1) // the new simulator key
+    // the boat itself stays: same id, so open dashboards and URLs keep working
+    expect(await count('SELECT id::int AS n FROM boats WHERE signalk_id = $1', [DEMO_BOAT])).toBe(before)
 
     const real = 'urn:mrn:imo:mmsi:211999999'
     await upsertBoat(pool, real)

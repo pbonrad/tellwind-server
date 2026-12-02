@@ -26,8 +26,8 @@ const MAX_RETRY_MS = 60_000
 /**
  * The dashboard of a boat, kept current by the server's event stream (Server-Sent Events).
  * The browser reconnects by itself after network hiccups; when the server refuses the stream
- * (logged out, boat gone) it is reopened with a growing delay, and the session is checked so an
- * ended login leads to the login page.
+ * (logged out, boat gone) it is reopened with a growing delay, and the session and the boat list
+ * are checked: an ended login leads to the login page, a deleted boat to "not found".
  */
 export function useLiveDashboard(boatId: string) {
   const client = useQueryClient()
@@ -77,8 +77,10 @@ export function useLiveDashboard(boatId: string) {
       source.addEventListener('end', reconnectLater)
       source.addEventListener('error', () => {
         if (source?.readyState === EventSource.CLOSED) {
-          // refused (e.g. 401): maybe the session ended; the session query decides
+          // refused: the session may have ended (→ login page) or the boat may be gone (→ the boat
+          // frame shows "not found" and this page, with its reconnecting, goes away)
           void client.invalidateQueries({ queryKey: SESSION_KEY })
+          void client.invalidateQueries({ queryKey: ['boats'] })
           reconnectLater()
         } else {
           setLive('connecting') // the browser retries by itself
