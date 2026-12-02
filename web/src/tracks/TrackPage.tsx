@@ -109,6 +109,17 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
                 <span className="visually-hidden">{label}: </span>
                 {end.place ? endName(end) : <span className="muted">{t('track.noPlace')}</span>}
                 {end.placeEdited ? <span className="badge">{t('track.placeEdited')}</span> : null}
+                {editing !== key ? (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => setEditing(key)}
+                    aria-label={`${t('track.editPlace')}: ${label}`}
+                    title={t('track.editPlace')}
+                  >
+                    <Icon name="pencil" size={16} />
+                  </button>
+                ) : null}
               </p>
               <p className="muted place-meta">
                 {formatDateTime(end.ts)} · {formatPosition(end.position.latitude, end.position.longitude)}
@@ -125,16 +136,13 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
                   onSave={(place) => save(key, place)}
                 />
               ) : (
-                <p className="place-actions">
-                  <button type="button" className="link-button" onClick={() => setEditing(key)}>
-                    {t('track.editPlace')}
-                  </button>
-                  {end.placeEdited ? (
+                end.placeEdited ? (
+                  <p className="place-actions">
                     <button type="button" className="link-button" disabled={update.isPending} onClick={() => save(key, null)}>
                       {t('track.automaticPlace')}
                     </button>
-                  ) : null}
-                </p>
+                  </p>
+                ) : null
               )}
             </div>
           </li>

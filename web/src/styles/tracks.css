@@ -343,7 +343,29 @@ a.track-card:hover {
   margin: 0;
 }
 .place-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
   font-weight: 600;
+}
+.place-name .badge {
+  margin-left: var(--space-1);
+}
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--muted);
+}
+.icon-button:hover,
+.icon-button:focus-visible {
+  background: var(--surface-2);
+  color: var(--primary);
 }
 .place-meta {
   font-size: 0.8rem;
