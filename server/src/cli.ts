@@ -6,6 +6,7 @@ import { deleteUser, listUsers, setPassword } from './auth/users.ts'
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { deleteImport, listImports, previewImport, runImport, type ImportOptions } from './import/imports.ts'
+import { clearBoatData, countBoatData } from './boat-data.ts'
 import { createKey, findBoat, listBoats, listKeys, revokeKey, upsertBoat } from './keys.ts'
 import { runMigrations } from './migrate.ts'
 
@@ -13,6 +14,9 @@ const USAGE = `Tellwind admin CLI
 
   boat add <boatId> [--name <name>]      register a boat (Signal K self id, e.g. urn:mrn:signalk:uuid:…)
   boat list
+  boat clear <boatId> [--yes]            delete all data of a boat (snapshots, tracks, trips, share links,
+                                          weather, imports); keeps the boat and its API keys.
+                                          Without --yes: only shows what would be deleted.
   key create <boatId> [--label <text>]   new API key (registers the boat if needed); shown ONCE
   key list [<boatId>]
   key revoke <id|prefix>                  e.g. "key revoke 3" or "key revoke tw_AbC123"
@@ -48,6 +52,7 @@ export async function runCli(
       from: { type: 'string' },
       to: { type: 'string' },
       'min-interval': { type: 'string' },
+      yes: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -65,6 +70,26 @@ export async function runCli(
   }
   if (group === 'boat' && command === 'list') {
     for (const b of await listBoats(pool)) out(`${b.id}\t${b.signalkId}\t${b.name ?? ''}`)
+    return 0
+  }
+  if (group === 'boat' && command === 'clear' && arg) {
+    // the Signal K id, or the number from `boat list`
+    const boat = /^\d+$/.test(arg) ? (await listBoats(pool)).find((b) => b.id === arg) : await findBoat(pool, arg)
+    if (!boat) {
+      err(`unknown boat ${arg}`)
+      return 1
+    }
+    const title = `boat ${boat.id}: ${boat.signalkId}${boat.name ? ` (${boat.name})` : ''}`
+    if (!values.yes) {
+      out(`${title} has:`)
+      for (const c of await countBoatData(pool, boat.id)) out(`  ${String(c.count).padStart(8)}  ${c.label}`)
+      out('Nothing deleted. Run again with --yes to delete all of it (the boat and its API keys stay).')
+      return 0
+    }
+    const deleted = await clearBoatData(pool, boat.id)
+    out(`${title}: deleted`)
+    for (const c of deleted) out(`  ${String(c.count).padStart(8)}  ${c.label}`)
+    out('The boat and its API keys stay; new uploads start from scratch.')
     return 0
   }
   if (group === 'key' && command === 'create' && arg) {

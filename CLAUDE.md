@@ -36,6 +36,7 @@ npm run dev -w server    # watch mode, reads ../.env (copy .env.example)
 npm run migrate -w server
 npm run cli -w server -- key create <boatId> [--label pi] [--name "Blue Haven"]   # token shown once
 npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> | boat list
+npm run cli -w server -- boat clear <boatId|number> [--yes]   # delete a boat's data, keep boat + keys (dry run without --yes)
 npm run simulate -- list | day-trip | lock | week | passage | live [--speed 60]   # Demo Boat test data
 npm run demo:up [-- --local-plugin ../signalk-tellwind]   # Signal K + plugin in Docker → dev server
 npm run demo:down | demo:reset
@@ -66,6 +67,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `server/src/contract.ts` | Loads `contract/ingest.yaml`, compiles its schemas with Ajv 2020 (`validateIngestRequest`, `MAX_RECORDS`) |
 | `server/src/ingest/route.ts` | `POST /api/v1/ingest`: rate limit → auth (before the body is read) → Content-Type → gunzip with decompressed cap → schemaVersion → >1000 records = 413 → Ajv (422) → boatId vs key (403) → store |
 | `server/src/ingest/store.ts` | `storeBatch`: one transaction, `INSERT … ON CONFLICT (boat_id, ts) DO NOTHING`, logs the batch |
+| `server/src/boat-data.ts` | `BOAT_DATA` (every table with a boat's data, children first), `countBoatData`, `clearBoatData` (one transaction under the track lock; keeps the boat row and, unless `keys`, its API keys). Used by CLI `boat clear` and `simulate --reset`. **A new table with `boat_id` must be added here.** |
 | `server/src/keys.ts` | Boats and API keys (`tw_` + 32 random bytes, SHA-256 stored), `authenticate` |
 | `server/src/errors.ts` | `HttpError`, error handler → `{error, message}`; DB unreachable → 503 + `Retry-After: 60` |
 | `server/src/rate-limit.ts` | In-memory fixed-window limiter (429 + `Retry-After`) |

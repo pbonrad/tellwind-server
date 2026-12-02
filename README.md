@@ -197,6 +197,7 @@ docker compose logs -f app | grep '"msg":"ingest"'
 | Task | Command |
 |---|---|
 | List boats | `docker compose exec app node server/dist/cli.js boat list` |
+| Delete a boat's data | `… cli.js boat clear <boatId>` shows what would go; add `--yes` to delete all snapshots, tracks, trips, share links, weather and imports. The boat and its API keys stay, so the plugin keeps uploading. |
 | Create a key | `… cli.js key create <boatId> [--label <text>] [--name <boat name>]` |
 | List keys | `… cli.js key list [<boatId>]` (prefix, created, last used, revoked) |
 | Revoke a key | `… cli.js key revoke <id or prefix>`. The plugin then shows "Server rejected API key". |

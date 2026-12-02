@@ -1,0 +1,48 @@
+import type { Pool } from './db.ts'
+import { withTrackLock } from './tracks/lock.ts'
+
+/**
+ * Everything recorded or derived for a boat, children first (share links before trips and tracks,
+ * records before their upload batches, batches before their imports). The boat row and its API
+ * keys are not in this list: they are kept unless asked for.
+ */
+export const BOAT_DATA = [
+  { table: 'share_links', label: 'share links' },
+  { table: 'trips', label: 'trips' },
+  { table: 'weather_observations', label: 'weather observations' },
+  { table: 'hidden_ranges', label: 'hidden ranges (deleted tracks)' },
+  { table: 'records', label: 'snapshots' },
+  { table: 'tracks', label: 'tracks' },
+  { table: 'ingest_batches', label: 'uploads' },
+  { table: 'imports', label: 'imports' },
+] as const
+
+export type BoatDataCounts = Array<{ table: string; label: string; count: number }>
+
+/** How much data a boat has, per kind (for a dry run). */
+export async function countBoatData(pool: Pool, boatId: string): Promise<BoatDataCounts> {
+  const counts: BoatDataCounts = []
+  for (const { table, label } of BOAT_DATA) {
+    const { rows } = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE boat_id = $1`, [boatId])
+    counts.push({ table, label, count: rows[0]!.n })
+  }
+  return counts
+}
+
+/**
+ * Deletes all data of a boat in one transaction and keeps the boat row, so its id (URLs, open
+ * dashboards) stays valid. API keys stay too (the plugin keeps uploading) unless `keys` is set.
+ * Returns what was deleted.
+ */
+export async function clearBoatData(pool: Pool, boatId: string, opts: { keys?: boolean } = {}): Promise<BoatDataCounts> {
+  // the track lock: never in the middle of a worker rebuild or a user edit of this boat
+  return withTrackLock(pool, boatId, async (client) => {
+    const deleted: BoatDataCounts = []
+    const tables = [...BOAT_DATA, ...(opts.keys ? [{ table: 'api_keys', label: 'API keys' } as const] : [])]
+    for (const { table, label } of tables) {
+      const { rowCount } = await client.query(`DELETE FROM ${table} WHERE boat_id = $1`, [boatId])
+      deleted.push({ table, label, count: rowCount ?? 0 })
+    }
+    return deleted
+  })
+}
