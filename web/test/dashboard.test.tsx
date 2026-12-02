@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Boat, Dashboard, Track } from '../src/api/schema.gen.ts'
@@ -10,6 +11,13 @@ import { applyDashboardEvent } from '../src/live/useLiveDashboard.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAP_HOSTS } from '../src/map/mapStyle.ts'
+
+// jsdom has no canvas: charts are replaced by a stand-in that shows what they were given.
+vi.mock('../src/charts/TimeChart.tsx', () => ({
+  TimeChart: (p: { series: Array<{ label: string }>; label: string; data: { x: number[] } }) => (
+    <div data-testid="chart" role="img" aria-label={p.label} data-series={p.series.map((s) => s.label).join(',')} data-points={p.data.x.length} />
+  ),
+}))
 
 // jsdom has no WebGL: the map is replaced by a stand-in that shows what it was given.
 vi.mock('../src/map/BoatMap.tsx', () => ({
@@ -107,12 +115,34 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
   ...over,
 })
 
+/** Speed and wind for the history charts: 10 snapshots, 5 minutes apart, no STW. */
+let seriesRequests: URL[] = []
+const SERIES = {
+  from: '2026-06-01T08:30:00Z',
+  to: '2026-06-01T09:35:00Z',
+  bucketSeconds: 0,
+  ts: Array.from({ length: 10 }, (_, i) => new Date(Date.parse('2026-06-01T08:50:00Z') + i * 300_000).toISOString()),
+  values: {
+    'navigation.speedOverGround': Array.from({ length: 10 }, (_, i) => (4 + i * 0.2) * KN),
+    'navigation.speedThroughWater': Array.from({ length: 10 }, () => null),
+    'environment.wind.speedApparent': Array.from({ length: 10 }, () => 14 * KN),
+    'environment.wind.speedTrue': Array.from({ length: 10 }, () => 11 * KN),
+  },
+}
+
 function renderDashboard(data: Dashboard | (() => Response)) {
+  seriesRequests = []
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () =>
-      typeof data === 'function' ? data() : new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } }),
-    ),
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname.endsWith('/records')) {
+        seriesRequests.push(url)
+        return json(SERIES)
+      }
+      return typeof data === 'function' ? data() : json(data)
+    }),
   )
   const router = createMemoryRouter(
     [{ path: '/boats/:boatId', element: <Outlet context={BOAT} />, children: [{ index: true, element: <DashboardPage /> }] }],
@@ -178,6 +208,29 @@ describe('dashboard', () => {
     expect(map).toHaveAttribute('data-points', '3')
     expect(map).toHaveAttribute('data-boat', 'yes')
     expect(map).toHaveAttribute('data-end', 'no') // no end pin while under way
+  })
+
+  it('history: speed and wind charts over the track; series without values are left out', async () => {
+    renderDashboard(dashboard())
+    const history = await screen.findByRole('region', { name: 'History' })
+    const charts = await within(history).findAllByTestId('chart')
+    expect(charts.map((c) => c.dataset.series)).toEqual(['SOG', 'AWS,TWS']) // no STW values → no STW line
+    expect(charts[0]).toHaveAttribute('data-points', '10')
+    expect(charts[0]).toHaveAccessibleName('Speed: SOG average 4.9 kn, highest 5.8 kn')
+    // legend: newest values
+    expect(history).toHaveTextContent('5.8 kn')
+    expect(history).toHaveTextContent('14.0 kn')
+    // the request: the track's window, all four paths, at most 300 points
+    const q = seriesRequests[0]!.searchParams
+    expect(q.get('paths')).toBe('navigation.speedOverGround,navigation.speedThroughWater,environment.wind.speedApparent,environment.wind.speedTrue')
+    expect(q.get('from')).toBe('2026-06-01T08:30:00.000Z')
+    expect(q.get('maxPoints')).toBe('300')
+
+    await userEvent.click(within(history).getByRole('button', { name: '6 h' }))
+    expect(within(history).getByRole('button', { name: '6 h' })).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(seriesRequests.length).toBe(2))
+    const span = Date.parse(seriesRequests[1]!.searchParams.get('to')!) - Date.parse(seriesRequests[1]!.searchParams.get('from')!)
+    expect(span / 3_600_000).toBeCloseTo(6, 1)
   })
 
   it('live: the stream replaces sections as they change', async () => {

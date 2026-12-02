@@ -1,0 +1,168 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import { api } from '../api/client.ts'
+import { hasValues, rangeWindow, toChartData, type ChartData, type RangeKey } from '../charts/series.ts'
+import { TimeChart, type ChartSeries } from '../charts/TimeChart.tsx'
+import { formatDateTime, formatTime } from '../format/time.ts'
+import { convert, formatLocale, measure } from '../format/units.ts'
+import { t, type MessageKey } from '../i18n/index.ts'
+import { PATHS } from './values.ts'
+
+const SPEED: ChartSeries[] = [
+  { key: PATHS.sog, label: 'SOG', colorVar: '--series-1' },
+  { key: PATHS.stw, label: 'STW', colorVar: '--series-2' },
+]
+const WIND: ChartSeries[] = [
+  { key: PATHS.aws, label: 'AWS', colorVar: '--series-2', area: true },
+  { key: PATHS.tws, label: 'TWS', colorVar: '--series-1' },
+]
+const PATH_LIST = [PATHS.sog, PATHS.stw, PATHS.aws, PATHS.tws]
+const RANGES: Array<{ key: RangeKey; label: MessageKey }> = [
+  { key: 'track', label: 'history.track' },
+  { key: '6h', label: 'history.6h' },
+  { key: '24h', label: 'history.24h' },
+]
+
+export interface HistoryChartsProps {
+  boatId: string
+  track: { id: string; start: string; end: string; underway: boolean } | null
+  newest: string | null
+  now: Date
+}
+
+/**
+ * Speed (SOG, STW) and wind (AWS, TWS) over the shown track or the last hours: two charts on
+ * one time axis with a shared crosshair. Refreshed as the dashboard updates (at most every 30 s).
+ */
+export function HistoryCharts({ boatId, track, newest, now }: HistoryChartsProps) {
+  const [chosen, setChosen] = useState<RangeKey>('track')
+  const range: RangeKey = chosen === 'track' && !track ? '6h' : chosen
+  const span = rangeWindow(range, now, newest, track)
+  // whole minutes in the key: refetches as time moves on, not on every render
+  const from = new Date(Math.floor(span.from.getTime() / 60_000) * 60_000).toISOString()
+  const to = new Date(Math.ceil(span.to.getTime() / 60_000) * 60_000).toISOString()
+
+  const series = useQuery({
+    queryKey: ['series', boatId, range, from, to],
+    queryFn: ({ signal }) =>
+      api('getSeries', { params: { boatId }, query: { from, to, paths: PATH_LIST.join(','), maxPoints: 300 }, signal }),
+    placeholderData: keepPreviousData, // a refresh keeps the charts, no flash
+    staleTime: 30_000,
+  })
+  const data = useMemo(() => (series.data ? toChartData(series.data, PATH_LIST, convert.knots) : undefined), [series.data])
+  const [hover, setHover] = useState<number | null>(null)
+
+  const xRange: [number, number] = [Date.parse(from) / 1000, Date.parse(to) / 1000]
+  const multiDay = xRange[1] - xRange[0] > 26 * 3600
+  const formatX = (s: number) => {
+    const d = new Date(s * 1000)
+    return multiDay
+      ? new Intl.DateTimeFormat(formatLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d)
+      : formatTime(d)
+  }
+
+  const speed = SPEED.filter((s) => hasValues(data?.y[s.key]))
+  const wind = WIND.filter((s) => hasValues(data?.y[s.key]))
+  const index = hover !== null && data && hover < data.x.length ? hover : null
+  const when = index !== null && data ? formatDateTime(new Date(data.x[index]! * 1000)) : null
+
+  return (
+    <section className="history" aria-label={t('history.title')}>
+      <div className="history-head">
+        <h2 className="section-label">{t('history.title')}</h2>
+        <div className="segmented" role="group" aria-label={t('history.range')}>
+          {RANGES.map((r) => (
+            <button
+              key={r.key}
+              type="button"
+              aria-pressed={range === r.key}
+              disabled={r.key === 'track' && !track}
+              onClick={() => setChosen(r.key)}
+            >
+              {t(r.label)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="history-when muted" aria-live="polite">
+        {when ?? t('history.latest')}
+      </p>
+      {!data ? (
+        <div className="history-placeholder" />
+      ) : !speed.length && !wind.length ? (
+        <p className="muted history-empty">{t('history.empty')}</p>
+      ) : (
+        <div className={series.isPlaceholderData ? 'history-charts refreshing' : 'history-charts'}>
+          {speed.length ? (
+            <Chart title={t('history.speed')} series={speed} data={data} index={index} range={xRange} formatX={formatX} onHover={setHover} />
+          ) : null}
+          {wind.length ? (
+            <Chart title={t('history.wind')} series={wind} data={data} index={index} range={xRange} formatX={formatX} onHover={setHover} />
+          ) : null}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function lastValue(values: (number | null)[]): number | null {
+  for (let i = values.length - 1; i >= 0; i--) if (values[i] !== null) return values[i]!
+  return null
+}
+
+function summary(values: (number | null)[]): { avg: number; max: number } | null {
+  const v = values.filter((x): x is number => x !== null)
+  if (!v.length) return null
+  return { avg: v.reduce((a, b) => a + b, 0) / v.length, max: Math.max(...v) }
+}
+
+/** Legend with values (at the crosshair, else the newest) above one chart. */
+function Chart({
+  title,
+  series,
+  data,
+  index,
+  range,
+  formatX,
+  onHover,
+}: {
+  title: string
+  series: ChartSeries[]
+  data: ChartData
+  index: number | null
+  range: [number, number]
+  formatX: (s: number) => string
+  onHover: (i: number | null) => void
+}) {
+  const knots = (v: number | null) => measure('speed', v === null ? null : v / convert.knots(1)) // chart values are kn already
+  const label = `${title}: ${series
+    .map((s) => {
+      const sum = summary(data.y[s.key]!)
+      return sum ? t('history.summary', { name: s.label, avg: sum.avg.toFixed(1), max: sum.max.toFixed(1) }) : s.label
+    })
+    .join('; ')}`
+  return (
+    <figure className="history-chart">
+      <figcaption>
+        <span className="history-title">{title}</span>
+        <ul className="history-legend">
+          {series.map((s) => {
+            const v = index !== null ? data.y[s.key]![index] ?? null : lastValue(data.y[s.key]!)
+            const m = knots(v)
+            return (
+              <li key={s.key}>
+                <span className={s.area ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
+                <span className="legend-value">
+                  {m.value}
+                  {m.value !== '—' ? <small> {m.unit}</small> : null}
+                </span>
+                <span className="legend-name">{s.label}</span>
+              </li>
+            )
+          })}
+        </ul>
+      </figcaption>
+      <TimeChart data={data} series={series} range={range} syncKey="history" onHover={onHover} label={label} formatX={formatX} />
+    </figure>
+  )
+}

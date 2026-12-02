@@ -86,6 +86,12 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   await expect(page.getByRole('region', { name: 'Conditions' })).toContainText('9.4 m')
   await expect(page.getByRole('region', { name: 'Current track' })).toContainText('Under way')
 
+  // history charts: speed and wind, drawn on a canvas, newest values in the legend
+  const history = page.getByRole('region', { name: 'History' })
+  await expect(history.locator('canvas')).toHaveCount(2)
+  await expect(history.getByRole('img', { name: /^Speed: SOG average 5\.0 kn/ })).toBeVisible()
+  await expect(history).toContainText('14.0 kn')
+
   // the map really runs: canvas, boat marker, start pin
   await expect(page.locator('.boat-map-canvas canvas')).toBeVisible()
   await expect(page.getByRole('img', { name: 'Boat' })).toBeVisible()

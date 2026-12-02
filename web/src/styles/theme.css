@@ -36,6 +36,10 @@
   --dial-ring: #b8c4d0;
   --dial-boat: #d6dee6;
 
+  /* chart series (validated: blue/green, light and dark) */
+  --series-1: #257de0;
+  --series-2: #008a17;
+
   /* weather icons */
   --wi-sun: #f59e0b;
   --wi-moon: #64748b;
@@ -86,6 +90,9 @@
   --dial-ring: #3a4b5d;
   --dial-boat: #22313f;
 
+  --series-1: #338ced;
+  --series-2: #0aac23;
+
   --wi-sun: #fbbf24;
   --wi-moon: #cbd5e1;
   --wi-cloud: #a8b8c8;
@@ -127,6 +134,9 @@
     --dial-face: #0b141d;
     --dial-ring: #3a4b5d;
     --dial-boat: #22313f;
+
+    --series-1: #338ced;
+    --series-2: #0aac23;
 
     --wi-sun: #fbbf24;
     --wi-moon: #cbd5e1;

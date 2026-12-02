@@ -431,6 +431,122 @@
   letter-spacing: 0.04em;
 }
 
+/* history charts */
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.history-head .section-label {
+  margin: 0;
+}
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  overflow: hidden;
+}
+.segmented button {
+  min-height: 30px;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.segmented button + button {
+  border-left: 1px solid var(--border);
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+}
+.history-when {
+  margin: var(--space-2) 0 0;
+  font-size: 0.75rem;
+  min-height: 1.2em;
+}
+.history-charts {
+  display: grid;
+  gap: var(--space-3);
+  transition: opacity 0.2s;
+}
+.history-charts.refreshing {
+  opacity: 0.6;
+}
+.history-placeholder {
+  height: 320px;
+}
+.history-empty {
+  margin: var(--space-3) 0 0;
+  font-size: 0.875rem;
+}
+.history-chart {
+  margin: 0;
+}
+.history-chart figcaption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1);
+}
+.history-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.history-legend {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+.legend-value {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.legend-value small,
+.legend-name {
+  color: var(--muted);
+  font-weight: 500;
+}
+.legend-key {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--key);
+}
+.legend-area {
+  height: 10px;
+  border-top: 2px solid var(--key);
+  background: color-mix(in srgb, var(--key) 14%, transparent);
+}
+.legend-key[data-color='--series-1'] {
+  --key: var(--series-1);
+}
+.legend-key[data-color='--series-2'] {
+  --key: var(--series-2);
+}
+.time-chart {
+  width: 100%;
+  touch-action: pan-y; /* scrolling the page stays possible on phones */
+}
+.time-chart .u-cursor-x {
+  border-right: 1px solid var(--muted);
+}
+.time-chart .u-cursor-y {
+  display: none;
+}
+
 /* tiles */
 .tiles {
   display: grid;

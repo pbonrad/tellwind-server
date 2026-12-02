@@ -95,6 +95,17 @@ export const en = {
   'tile.houseCurrent': 'House current',
   'tile.starterVoltage': 'Starter battery',
 
+  'history.title': 'History',
+  'history.range': 'Time range',
+  'history.track': 'Track',
+  'history.6h': '6 h',
+  'history.24h': '24 h',
+  'history.latest': 'Newest values · touch or point at a chart for earlier ones',
+  'history.empty': 'No speed or wind values in this time range.',
+  'history.speed': 'Speed',
+  'history.wind': 'Wind',
+  'history.summary': '{name} average {avg} kn, highest {max} kn',
+
   'weather.title': 'Weather',
   'weather.feelsLike': 'Feels like',
   'weather.wind': 'Wind',

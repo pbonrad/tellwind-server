@@ -9,6 +9,7 @@ import { format, formatDistance, formatDuration, formatSpeed, measure, type Quan
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
+import { HistoryCharts } from './HistoryCharts.tsx'
 import { ErrorMessage, Loading } from '../pages/misc.tsx'
 import { endName, firstValue, PATHS, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
@@ -49,6 +50,16 @@ export function DashboardPage() {
             <ConditionsRow d={d} />
             {d.track ? <TrackSummary track={d.track} state={d.status.state} /> : null}
             <Instruments d={d} />
+            <HistoryCharts
+              boatId={boat.id}
+              track={
+                d.track
+                  ? { id: d.track.id, start: d.track.start.ts, end: d.track.end.ts, underway: !d.track.ended }
+                  : null
+              }
+              newest={d.latest?.ts ?? null}
+              now={now}
+            />
             <Tiles d={d} />
             {d.weather ? <WeatherCard weather={d.weather} now={now} /> : null}
           </div>
