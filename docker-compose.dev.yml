@@ -4,8 +4,7 @@ name: tellwind-dev
 
 services:
   db:
-    build: ./db
-    image: tellwind-db:17
+    image: imresamu/postgis:17-3.6 # as in production (docker-compose.yml)
     environment:
       POSTGRES_USER: tellwind
       POSTGRES_PASSWORD: tellwind

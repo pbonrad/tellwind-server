@@ -1,13 +1,16 @@
-# Tellwind production stack: server + PostgreSQL/PostGIS.
+# Tellwind production stack: server + PostgreSQL/PostGIS, both as ready-made images.
 #   cp .env.example .env   # set POSTGRES_PASSWORD
-#   docker compose up -d --build
-# Behind Traefik:  docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+#   docker compose up -d
+# Behind Traefik:     docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+# Update:             docker compose pull && docker compose up -d   (same -f options)
+# Build from source:  add -f docker-compose.build.yml and --build
 name: tellwind
 
 services:
   db:
-    build: ./db
-    image: tellwind-db:17
+    # PostGIS for amd64 and arm64 (the official postgis/postgis image is amd64 only).
+    # Keep the PostgreSQL major version (17): a new one needs a dump and restore.
+    image: imresamu/postgis:17-3.6
     restart: unless-stopped
     environment:
       POSTGRES_USER: tellwind
@@ -22,8 +25,7 @@ services:
       retries: 30
 
   app:
-    build: .
-    image: tellwind-server
+    image: ghcr.io/pbonrad/tellwind-server:${TELLWIND_VERSION:-latest}
     restart: unless-stopped
     depends_on:
       db:

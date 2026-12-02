@@ -14,7 +14,8 @@ and settings (boat name, plugin API key, OpenWeatherMap key).
   so only **erasable** TS syntax (no enums/namespaces/parameter properties) and **`.ts` import
   extensions** (rewritten to `.js` by `tsc` for `dist/`).
 - Fastify 5, `pg`, Ajv (requests validated with schemas loaded from `contract/ingest.yaml`).
-- PostgreSQL 17 + PostGIS (image `db/Dockerfile`: official postgres + PGDG PostGIS, multi-arch).
+- PostgreSQL 17 + PostGIS: image `imresamu/postgis:17-3.6` (multi-arch build by a docker-postgis maintainer;
+  the official `postgis/postgis` is amd64 only). Stay on PG 17 (major upgrade = dump/restore).
   No TimescaleDB; can be added later if ever needed.
 - Tests: vitest, run serially against a real Postgres (`tellwind_test`, created on demand).
 - npm workspaces: `server/` now, `web/` (web app) later in this same repo.
@@ -37,9 +38,13 @@ npm run demo:down | demo:reset
 ```
 
 ## CI
-`.github/workflows/ci.yml` on pushes to main and pull requests: builds `db/Dockerfile` (same PostGIS as
-production) → typecheck, contract check against the plugin's GitHub main, tests, build; second job starts
-the production compose stack and smoke-tests readyz, /api/docs, CLI key creation and a gzip upload.
+`.github/workflows/ci.yml` on pushes to main, tags `v*` and pull requests: test job (PostGIS service as in
+production) → typecheck, contract check against the plugin's GitHub main, tests, build; docker job starts the
+production stack with the app built from the commit (`docker-compose.build.yml`) and smoke-tests readyz,
+/api/docs, CLI key creation and a gzip upload; publish job (pushes only, after both) builds amd64+arm64 and
+pushes `ghcr.io/pbonrad/tellwind-server` (`edge` from main; `X.Y.Z`, `X.Y`, `X`, `latest` from tags `vX.Y.Z`).
+`.github/dependabot.yml`: weekly npm, Dockerfile, compose and Actions updates (no Node/PostgreSQL majors).
+Releases: bump versions, tag `vX.Y.Z`, push the tag.
 
 ## Layout
 | Path | Role |
@@ -90,6 +95,7 @@ the production compose stack and smoke-tests readyz, /api/docs, CLI key creation
 | `server/test/helpers/server.ts` | Real HTTP server on a random port; `postIngest()` (gzip by default) checks every response against the spec |
 
 ## Deployment (README.md has the user-facing guide)
+- `docker-compose.yml` pulls the published images; `docker-compose.build.yml` builds the app from source.
 - `Dockerfile` (repo root context): multi-stage, node:24-alpine, runs `server/dist/main.js` as user
   `node`, HEALTHCHECK on `/healthz`. Image needs `contract/` (validation) and `server/migrations/`.
 - `docker-compose.yml`: production stack (project `tellwind`): `db` (not published) + `app`

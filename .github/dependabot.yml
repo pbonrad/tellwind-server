@@ -1,0 +1,32 @@
+# Update pull requests, tested by CI before merging.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker # Dockerfile: the node base image
+    directory: /
+    schedule: { interval: weekly }
+    ignore:
+      # new Node majors are taken deliberately (LTS releases)
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: docker-compose # PostGIS image in the compose files
+    directory: /
+    schedule: { interval: weekly }
+    ignore:
+      # a new PostgreSQL major version needs a dump and restore: done deliberately
+      - dependency-name: imresamu/postgis
+        versions: ['>= 18']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ['*']

@@ -86,13 +86,13 @@ of the two ways below.
 Then start the stack:
 
 ```sh
-docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 ```
 
 **With another reverse proxy** (Caddy, nginx, …):
 
 ```sh
-docker compose up -d --build
+docker compose up -d
 ```
 
 The server then listens on `127.0.0.1:3000`; change this with `TELLWIND_BIND` / `TELLWIND_PORT`.
@@ -161,7 +161,7 @@ docker compose logs -f app | grep '"msg":"ingest"'
 | Revoke a key | `… cli.js key revoke <id or prefix>`. The plugin then shows "Server rejected API key". |
 | Set or change a web login | `… cli.js user set-password <username>` (also logs that user out everywhere) |
 | List / delete logins | `… cli.js user list`, `… cli.js user delete <username>` |
-| Update | `git pull && docker compose up -d --build` (with the same `-f` options as at the start). Migrations run automatically. |
+| Update | `git pull && docker compose pull && docker compose up -d` (with the same `-f` options as at the start). Migrations run automatically. |
 | Logs | `docker compose logs -f app` (JSON lines; API keys are never logged) |
 
 All data lives in the Docker volume `tellwind_db-data`. Nothing is deleted automatically.
@@ -173,6 +173,7 @@ Set these in `.env`:
 | Variable | Default | Meaning |
 |---|---|---|
 | `POSTGRES_PASSWORD` | (required) | Database password |
+| `TELLWIND_VERSION` | `latest` | Server image version from `ghcr.io/pbonrad/tellwind-server`, e.g. `0.2` to stay on 0.2.x, or `edge` for the newest `main` |
 | `TELLWIND_BIND` / `TELLWIND_PORT` | `127.0.0.1` / `3000` | Published HTTP address (not used with the Traefik override) |
 | `TELLWIND_DOMAIN` | | Domain for the Traefik router |
 | `TRAEFIK_NETWORK` / `TRAEFIK_ENTRYPOINT` / `TRAEFIK_CERTRESOLVER` | `traefik` / `websecure` / `letsencrypt` | Your Traefik setup |
@@ -369,6 +370,23 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
 
 Values are raw Signal K SI units, and routes are GeoJSON (`[longitude, latitude]`).
 
+### Images and updates
+
+Both images are ready-made, for amd64 and arm64:
+- **Server:** `ghcr.io/pbonrad/tellwind-server`, published by CI for every release (`1.2.3`,
+  `1.2`, `1`, `latest`) and for the newest `main` (`edge`).
+- **Database:** `imresamu/postgis:17-3.6`, a multi-arch build of the official PostGIS image,
+  which itself only exists for amd64.
+
+`docker compose pull` gets updates. PostgreSQL stays on major version 17: moving to a new major
+version needs a dump and restore, and will be documented when it's due.
+
+To build the server image from your checkout instead, add the override:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
 ## Development
 
 You need Node.js ≥ 24.2 and Docker.
@@ -454,7 +472,6 @@ such data.
 |---|---|
 | `contract/` | Upload contract (OpenAPI), shared with the plugin |
 | `server/` | Server (TypeScript, Fastify, PostgreSQL/PostGIS); `src/`, `migrations/`, `test/` |
-| `db/` | Database image (official PostgreSQL + PostGIS, multi-arch) |
 | `scripts/` | Contract sync check |
 | `web/` | Web app (planned) |
 
