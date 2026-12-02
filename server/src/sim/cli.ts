@@ -6,6 +6,8 @@ import { runMigrations } from '../migrate.ts'
 import { sendBatch, uploadAll } from './client.ts'
 import { injectGlitches } from './glitches.ts'
 import { liveVoyage, ROUTES, SCENARIOS } from './scenarios.ts'
+import { backfillWeather } from '../weather/observe.ts'
+import { simulatedWeather } from './fake-weather.ts'
 import { avgOf } from '../records.ts'
 
 export const DEMO_BOAT = 'urn:mrn:signalk:uuid:00000000-0000-4000-8000-00000000de00'
@@ -31,8 +33,9 @@ Options:
   --glitches <n>     n GPS glitches: positions 6–15 km off course (to see the outlier detection)
 
 Data goes through the normal upload path: tracks, places and live dashboards follow automatically.
-Weather is only fetched for fresh data, so past scenarios have none; live runs get it (with an
-OpenWeatherMap key).`
+The server only records weather for fresh data (the API has current weather only), so past
+scenarios get simulated weather written by the simulator itself (needs database access, i.e. no
+--key); live runs get the server's weather (OpenWeatherMap key or SIMULATED_WEATHER).`
 
 type Out = (line: string) => void
 
@@ -150,6 +153,19 @@ export async function runSimulator(
     out(`${command}: ${records.length} snapshots ${records[0]!.ts} … ${records.at(-1)!.ts} → ${url} as ${boat}`)
     const r = await uploadAll(url, key, boat, records, { ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}) })
     out(`done: ${r.accepted} new, ${r.duplicates} already stored. Tracks and places follow within seconds.`)
+    if (!values.key) {
+      // past data gets no weather from the server: add simulated weather directly
+      const pool = deps.pool ?? createPool(process.env.DATABASE_URL!)
+      try {
+        const found = await findBoat(pool, boat)
+        if (found) {
+          const w = await backfillWeather(pool, found.id, new Date(records[0]!.ts), new Date(records.at(-1)!.ts), simulatedWeather)
+          out(`weather: ${w.stored} simulated observation(s) added (past data gets none from the server).`)
+        }
+      } finally {
+        if (!deps.pool) await pool.end()
+      }
+    }
     return 0
   }
 

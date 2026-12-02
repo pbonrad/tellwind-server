@@ -215,7 +215,7 @@ describe('dashboard', () => {
     expect(tiles).toHaveTextContent('12°')
     expect(tiles).not.toHaveTextContent('battery') // batteries have their own section
     expect(screen.getByRole('region', { name: 'Batteries' })).toHaveTextContent('House87 %')
-    expect(tiles).toHaveTextContent('6.2 kn') // top speed of the track
+    expect(tiles).not.toHaveTextContent('Top speed') // not on the dashboard (the track page has it)
     expect(tiles).not.toHaveTextContent('Speed through water') // null → no tile
 
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))

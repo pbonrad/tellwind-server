@@ -344,7 +344,6 @@ function Tiles({ d }: { d: Dashboard }) {
     { key: 'stw', icon: 'speed', label: 'tile.stw', quantity: 'speed', si: value(latest, PATHS.stw) },
     { key: 'cog', icon: 'compass', label: 'tile.cog', quantity: 'bearing', si: value(latest, PATHS.cog) },
     { key: 'avg', icon: 'speed', label: 'tile.avgSog', quantity: 'speed', si: d.track?.avgSpeed ?? null },
-    { key: 'max', icon: 'speed', label: 'tile.maxSog', quantity: 'speed', si: d.track?.maxSpeed ?? null },
     { key: 'gust', icon: 'wind', label: 'tile.gusts', quantity: 'speed', si: gust !== null && tws !== null && gust > tws ? gust : null },
     { key: 'twa', icon: 'wind', label: 'tile.twa', quantity: 'angle', si: value(latest, PATHS.twa) },
     { key: 'heel', icon: 'heel', label: 'tile.heel', quantity: 'angle', si: roll === null ? null : Math.abs(roll) },

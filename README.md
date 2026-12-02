@@ -507,8 +507,10 @@ npm run simulate -- week --reset          # delete the Demo Boat's data first (t
 ```
 
 - **Past scenarios** are uploaded in batches, like the plugin catching up after time offline.
-  Tracks and place names follow within seconds. They have **no weather**, because
-  OpenWeatherMap's free API only has current weather.
+  Tracks and place names follow within seconds. The server records no weather for past data,
+  because OpenWeatherMap's free API only has current weather, so the simulator adds
+  **simulated weather** for them itself (every 15 minutes, marked "(simulated)"). That needs
+  database access, i.e. it is skipped with `--key`.
 - **Live mode** sails a route now. Open the dashboard to watch position, track, instruments and
   status update. Weather is recorded too: from OpenWeatherMap if `OPENWEATHERMAP_API_KEY` is set,
   or simulated (below). With `--speed` above 1 the simulated clock runs ahead, so its timestamps

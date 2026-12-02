@@ -96,21 +96,57 @@ export async function recordWeather(
       if (!due && !moved) continue
     }
     const raw = await provider.current(c.lat, c.lon)
-    const w = extractWeather(raw)
-    await pool.query(
-      `INSERT INTO weather_observations
-         (boat_id, record_ts, observed_at, position, temperature, feels_like, pressure, humidity, wind_speed,
-          wind_direction, wind_gust, clouds, visibility, rain_1h, snow_1h, condition_id, condition, description, icon, data)
-       VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint($5, $4), 4326)::geography, $6, $7, $8, $9, $10,
-               $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
-       ON CONFLICT (boat_id, record_ts) DO NOTHING`,
-      [
-        c.boat_id, c.ts, w.observedAt, c.lat, c.lon, w.temperature, w.feelsLike, w.pressure, w.humidity, w.windSpeed,
-        w.windDirection, w.windGust, w.clouds, w.visibility, w.rain1h, w.snow1h, w.conditionId, w.condition,
-        w.description, w.icon, JSON.stringify(raw),
-      ],
-    )
+    await storeObservation(pool, c.boat_id, c.ts, c.lat, c.lon, raw)
     fetched++
   }
   return { fetched }
+}
+
+/** Stores one observation for the record at `recordTs` (at most one per record); false if it had one. */
+export async function storeObservation(pool: Pool, boatId: string, recordTs: Date, lat: number, lon: number, raw: OwmCurrentWeather): Promise<boolean> {
+  const w = extractWeather(raw)
+  const res = await pool.query(
+    `INSERT INTO weather_observations
+       (boat_id, record_ts, observed_at, position, temperature, feels_like, pressure, humidity, wind_speed,
+        wind_direction, wind_gust, clouds, visibility, rain_1h, snow_1h, condition_id, condition, description, icon, data)
+     VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint($5, $4), 4326)::geography, $6, $7, $8, $9, $10,
+             $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+     ON CONFLICT (boat_id, record_ts) DO NOTHING`,
+    [
+      boatId, recordTs, w.observedAt, lat, lon, w.temperature, w.feelsLike, w.pressure, w.humidity, w.windSpeed,
+      w.windDirection, w.windGust, w.clouds, w.visibility, w.rain1h, w.snow1h, w.conditionId, w.condition,
+      w.description, w.icon, JSON.stringify(raw),
+    ],
+  )
+  return (res.rowCount ?? 0) > 0
+}
+
+/**
+ * Weather for past records, for the simulator only: the real API has current weather only, but
+ * simulated weather exists for any time. Same rule as live recording (every `interval`, or after
+ * more than `distance`), over the boat's visible good fixes in [from, to].
+ */
+export async function backfillWeather(
+  pool: Pool,
+  boatId: string,
+  from: Date,
+  to: Date,
+  weatherAt: (lat: number, lon: number, at: Date) => OwmCurrentWeather,
+  params: WeatherParams = DEFAULT_WEATHER_PARAMS,
+): Promise<{ stored: number }> {
+  const { rows } = await pool.query<{ ts: Date; lat: number; lon: number }>(
+    `SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon FROM records
+      WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL AND NOT position_outlier
+        AND NOT is_hidden(boat_id, ts)
+      ORDER BY ts`,
+    [boatId, from, to],
+  )
+  let last: { ts: Date; lat: number; lon: number } | undefined
+  let stored = 0
+  for (const r of rows) {
+    if (last && r.ts.getTime() - last.ts.getTime() < params.interval && haversine(r, last) <= params.distance) continue
+    if (await storeObservation(pool, boatId, r.ts, r.lat, r.lon, weatherAt(r.lat, r.lon, r.ts))) stored++
+    last = r
+  }
+  return { stored }
 }

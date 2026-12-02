@@ -99,7 +99,10 @@ describe('simulate command', () => {
   it('uploads a past scenario for the Demo Boat; the worker turns it into tracks', async () => {
     const code = await runSimulator(['day-trip', '--url', url, '--from', '2026-11-20'], { pool, out })
     expect(code).toBe(0)
-    expect(lines.at(-1)).toMatch(/^done: 169 new, 0 already stored/)
+    expect(lines.at(-2)).toMatch(/^done: 169 new, 0 already stored/)
+    // past data gets no weather from the server: the simulator adds simulated weather, every 15 min
+    expect(lines.at(-1)).toMatch(/^weather: 57 simulated observation/)
+    expect(await count("SELECT count(*)::int AS n FROM weather_observations WHERE (data->>'simulated')::boolean")).toBe(57)
     expect(await count(`SELECT count(*)::int AS n FROM boats WHERE signalk_id = '${DEMO_BOAT}' AND name = 'Demo Boat'`)).toBe(1)
 
     await new BackgroundWorker({ pool, log: quiet }).runOnce()
@@ -108,7 +111,8 @@ describe('simulate command', () => {
 
     // running it again: everything is a duplicate, and the old simulator key is revoked
     await runSimulator(['day-trip', '--url', url, '--from', '2026-11-20'], { pool, out })
-    expect(lines.at(-1)).toMatch(/^done: 0 new, 169 already stored/)
+    expect(lines.at(-2)).toMatch(/^done: 0 new, 169 already stored/)
+    expect(lines.at(-1)).toMatch(/^weather: 0 simulated/) // already there
     expect(await count("SELECT count(*)::int AS n FROM api_keys WHERE revoked_at IS NULL AND label = 'simulator'")).toBe(1)
   })
 
