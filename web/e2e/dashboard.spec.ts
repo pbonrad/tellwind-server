@@ -82,7 +82,7 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   const instruments = page.getByRole('region', { name: 'Instruments' })
   await expect(instruments).toContainText('5.0')
   await expect(instruments).toContainText('002°')
-  await expect(instruments.getByRole('img', { name: 'Apparent wind 40° port, 14 kn' })).toBeVisible()
+  await expect(instruments.getByRole('img', { name: 'Apparent wind 40° port, 14.0 kn' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Conditions' })).toContainText('9.4 m')
   await expect(page.getByRole('region', { name: 'Current track' })).toContainText('Under way')
 

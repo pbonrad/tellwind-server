@@ -172,7 +172,7 @@ describe('dashboard', () => {
 
     const conditions = screen.getByRole('region', { name: 'Conditions' })
     expect(conditions).toHaveTextContent('18.4°C')
-    expect(conditions).toHaveTextContent('11 kn')
+    expect(conditions).toHaveTextContent('11.0 kn')
     expect(conditions).toHaveTextContent('12.3 m')
     expect(within(conditions).getByRole('img', { name: 'Wind from 010°' })).toBeInTheDocument()
     expect(within(conditions).getByRole('img', { name: 'scattered clouds' })).toHaveAttribute('data-kind', 'scattered')
@@ -187,7 +187,7 @@ describe('dashboard', () => {
     const instruments = screen.getByRole('region', { name: 'Instruments' })
     expect(instruments).toHaveTextContent('5.2')
     expect(instruments).toHaveTextContent('045°')
-    expect(within(instruments).getByRole('img', { name: 'Apparent wind 35° port, 14 kn' })).toBeInTheDocument()
+    expect(within(instruments).getByRole('img', { name: 'Apparent wind 35° port, 14.0 kn' })).toBeInTheDocument()
 
     const tiles = screen.getByRole('region', { name: 'Boat values' })
     expect(tiles).toHaveTextContent('Heel')
@@ -202,7 +202,7 @@ describe('dashboard', () => {
     expect(weather).toHaveTextContent('scattered clouds')
     expect(weather.querySelector('svg.weather-icon')).toHaveAttribute('data-kind', 'scattered')
     expect(weather).toHaveTextContent('1,013 hPa')
-    expect(weather).toHaveTextContent('10 kn from 250°')
+    expect(weather).toHaveTextContent('9.7 kn from 250°')
     expect(weather).not.toHaveTextContent('Rain')
     expect(weather).toHaveTextContent('OpenWeatherMap at the boat’s position')
 
@@ -256,7 +256,7 @@ describe('dashboard', () => {
     )
     const instruments = screen.getByRole('region', { name: 'Instruments' })
     await waitFor(() => expect(instruments).toHaveTextContent('7.1'))
-    expect(within(instruments).getByRole('img', { name: 'Apparent wind 50° starboard, 14 kn' })).toBeInTheDocument()
+    expect(within(instruments).getByRole('img', { name: 'Apparent wind 50° starboard, 14.0 kn' })).toBeInTheDocument()
 
     act(() => source.emit('status', { ...d.status, state: 'moored' }))
     expect(await screen.findByText('Moored')).toBeInTheDocument()
