@@ -120,7 +120,7 @@ beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
 
 describe('track list', () => {
-  it('months with their tracks: route, times, numbers; the track under way has a badge; cards link to the track', async () => {
+  it('months with their tracks: route, times, numbers; the track under way has a badge and links to the dashboard, the others to their track', async () => {
     fakeServer()
     renderApp('/boats/1/tracks')
     const month = await screen.findByRole('region', { name: 'June 2026' })
@@ -128,6 +128,9 @@ describe('track list', () => {
     const cards = await within(month).findAllByRole('link')
     expect(cards).toHaveLength(3)
     expect(cards[0]).toHaveTextContent('Laboe, DE→Under way')
+    // under way: the card leads to the live dashboard, finished tracks to their details
+    expect(cards[0]!.closest('a')).toHaveAttribute('href', '/boats/1')
+    expect(cards[1]!.closest('a')).toHaveAttribute('href', '/boats/1/tracks/2')
     expect(cards[1]).toHaveTextContent('Kiel-Holtenau, DE→Rendsburg, DE')
     expect(cards[1]).toHaveTextContent('5.4 nm')
     expect(cards[1]).toHaveTextContent('3 h 00 min')

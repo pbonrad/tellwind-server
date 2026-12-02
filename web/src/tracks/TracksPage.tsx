@@ -227,8 +227,10 @@ function TrackCard({
       </label>
     )
   }
+  // a track still under way is followed live on the dashboard; finished ones open their details
+  const boat = `/boats/${encodeURIComponent(boatId)}`
   return (
-    <Link className="track-card" to={`/boats/${encodeURIComponent(boatId)}/tracks/${encodeURIComponent(track.id)}`}>
+    <Link className="track-card" to={track.ended ? `${boat}/tracks/${encodeURIComponent(track.id)}` : boat}>
       {content}
       <Icon name="chevron" size={18} />
     </Link>
