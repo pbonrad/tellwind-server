@@ -504,7 +504,7 @@
 }
 .dial-value {
   fill: var(--text);
-  font-size: 30px;
+  font-size: 26px;
   font-weight: 700;
 }
 .dial-unit {

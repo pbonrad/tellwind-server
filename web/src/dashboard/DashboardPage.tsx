@@ -198,7 +198,6 @@ function ConditionsRow({ d }: { d: Dashboard }) {
         label={t('dash.trueWind')}
         quantity="speed"
         si={tws}
-        digits={0}
         extra={twd !== null ? <WindArrow direction={twd} /> : null}
       />
       <Big icon="depth" label={t('dash.depth')} quantity="depth" si={depth} />
@@ -432,9 +431,9 @@ function WeatherCard({ weather, now }: { weather: WeatherObservation; now: Date 
       'weather.wind',
       weather.windSpeed === null
         ? '—'
-        : `${format('speed', weather.windSpeed, 0)}${weather.windDirection !== null ? ` ${t('weather.from')} ${format('bearing', weather.windDirection)}` : ''}`,
+        : `${format('speed', weather.windSpeed)}${weather.windDirection !== null ? ` ${t('weather.from')} ${format('bearing', weather.windDirection)}` : ''}`,
     ],
-    ['weather.gusts', format('speed', weather.windGust, 0)],
+    ['weather.gusts', format('speed', weather.windGust)],
     ['weather.pressure', format('pressure', weather.pressure)],
     ['weather.humidity', format('percent', weather.humidity)],
     ['weather.clouds', format('percent', weather.clouds)],
