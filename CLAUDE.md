@@ -32,6 +32,8 @@ npm run migrate -w server
 npm run cli -w server -- key create <boatId> [--label pi] [--name "Blue Haven"]   # token shown once
 npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> | boat list
 npm run simulate -- list | day-trip | lock | week | passage | live [--speed 60]   # Demo Boat test data
+npm run demo:up [-- --local-plugin ../signalk-tellwind]   # Signal K + plugin in Docker → dev server
+npm run demo:down | demo:reset
 ```
 
 ## Layout
@@ -63,6 +65,7 @@ npm run simulate -- list | day-trip | lock | week | passage | live [--speed 60] 
 | `server/src/tracks/edit.ts` | `deleteTrack` (→ hidden range), `mergeTracks` (consecutive only, keeps first id, locked), `updatePlaces` (edited flag; null = automatic again) |
 | `server/src/tracks/lock.ts` | `withTrackLock`: transaction + per-boat advisory lock shared by worker rebuilds and user edits |
 | `server/src/sim/` | Simulator: `voyage.ts` (generator shared with tests: stay/sail/route/gap legs), `instruments.ts` (all plugin values, consistent and seeded), `scenarios.ts` (harbours, routes, scenarios), `client.ts` (plugin-like gzip uploads), `cli.ts` (`npm run simulate`; Demo Boat `…de00`, key label `simulator`, `--reset` refuses boats with non-simulator keys) |
+| `server/src/sim/signalk-demo.ts`, `demo/signalk/entrypoint.sh` | `demo:up`: Signal K (`signalk/signalk-server`, profile `demo` in docker-compose.dev.yml, `--sample-n2k-data`) with the plugin installed into its volume; script reads the self id, creates a key (label `signalk-demo`), writes `plugin-config-data/signalk-tellwind.json`, restarts |
 | `server/src/worker.ts` | `BackgroundWorker`: tracks for batches with `tracks_processed_at IS NULL`, then weather, then geocoding; kicked after each ingest + every 60 s; external steps back off 5 min after a failure |
 | `server/src/app.ts` | `buildApp({config, pool})`: Fastify instance, routes; `/healthz`, `/readyz` |
 | `server/src/migrate.ts` | Applies `server/migrations/NNNN_name.sql` in order, one transaction each, advisory lock |

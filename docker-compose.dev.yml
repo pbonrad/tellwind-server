@@ -1,4 +1,4 @@
-# Development database only (tests, `npm run dev`). Production: docker-compose.yml.
+# Development: database (tests, `npm run dev`) and an optional Signal K demo. Production: docker-compose.yml.
 #   npm run db:up    /    npm run db:down
 name: tellwind-dev
 
@@ -20,5 +20,22 @@ services:
       timeout: 3s
       retries: 20
 
+  # Optional: Signal K with recorded sample data and the Tellwind Logger plugin, uploading to the
+  # dev server on the host. Start with `npm run demo:up` (sets up the key and plugin config).
+  signalk:
+    profiles: [demo]
+    image: signalk/signalk-server:latest
+    entrypoint: ["tini", "-s", "--", "sh", "/demo/entrypoint.sh"]
+    environment:
+      TELLWIND_PLUGIN: ${TELLWIND_PLUGIN:-signalk-tellwind}
+    ports:
+      - "127.0.0.1:3300:3000"
+    volumes:
+      - signalk-data:/home/node/.signalk
+      - ./demo/signalk:/demo:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
 volumes:
   db-data:
+  signalk-data:

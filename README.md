@@ -325,8 +325,38 @@ npm run simulate -- week --reset          # delete the Demo Boat's data first
 The simulator creates its key through `DATABASE_URL` (from `.env`). In the production container,
 run `docker compose exec app node server/dist/sim/cli.js week`.
 
-To test the real plugin end to end, use Signal K's sample data. See *Testing with Signal K
-sample data* in the plugin's README, and set the plugin's Server URL to this server.
+### Testing the real plugin: Signal K demo in Docker
+
+The whole chain without a boat: Signal K replays recorded NMEA 2000 data, the Tellwind Logger
+plugin records and uploads it, and this server receives it.
+
+```sh
+npm run dev -w server        # the server, on the host (port 3000)
+npm run demo:up              # Signal K + plugin in Docker, connected to the dev server
+```
+
+`demo:up` does the setup:
+1. Starts Signal K. On the first start it installs `signalk-tellwind` from npm, which takes a
+   minute.
+2. Reads the demo vessel's id.
+3. Creates an API key for it on the dev server.
+4. Writes the plugin config: upload every minute to `http://host.docker.internal:3000`.
+
+The vessel shows up as **"Signal K Demo"**.
+
+- **Admin UI:** <http://localhost:3300>. Under *Server → Plugin Config → Tellwind Logger* you
+  see the plugin's status line: last snapshot, last upload, records waiting.
+- **Offline behaviour:** stop the dev server for a few minutes. The plugin queues the
+  snapshots and catches up when the server is back.
+- **Your local plugin checkout instead of the npm release:**
+  `npm run demo:up -- --local-plugin ../signalk-tellwind`.
+- **Other options:** `--server-url <url>` and `--interval <minutes>`.
+- **Stop / start over:** `npm run demo:down` stops it. `npm run demo:reset` also deletes its
+  data, and the next start gets a new vessel.
+
+The sample data fills SOG, STW, depth below transducer, heading, COG, position, apparent wind
+and battery `1`. True wind, heel and state of charge stay empty, because the recording has no
+such data.
 
 ### Layout
 
