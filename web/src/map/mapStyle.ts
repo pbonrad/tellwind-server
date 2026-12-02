@@ -1,16 +1,30 @@
 /**
- * Map sources. Vector base maps from OpenFreeMap (no key, no usage limits for reasonable use) in a
- * muted light and a dark style so tracks stand out, plus OpenSeaMap seamarks (buoys, lights).
+ * Map sources, all from OpenFreeMap (vector maps, no key) plus OpenSeaMap seamarks. Two map styles:
+ * - nautical: muted base map so tracks stand out, with seamarks (buoys, lights, fairways)
+ * - standard: a regular colourful map like openstreetmap.org, without seamarks (for non-sailors)
+ * each in a light and a dark variant.
  *
  * Every host here must be allowed in the server's Content-Security-Policy (`APP_CSP` in
  * server/src/web/routes.ts: img-src and connect-src).
  */
 export const MAP_HOSTS = ['https://tiles.openfreemap.org', 'https://tiles.openseamap.org'] as const
 
-export const BASE_STYLES = {
-  light: 'https://tiles.openfreemap.org/styles/positron',
-  dark: 'https://tiles.openfreemap.org/styles/dark',
-} as const
+export type MapStyleKey = 'nautical' | 'standard'
+export const MAP_STYLE_KEYS: readonly MapStyleKey[] = ['nautical', 'standard']
+
+export const BASE_STYLES: Record<MapStyleKey, Record<'light' | 'dark', string>> = {
+  nautical: {
+    light: 'https://tiles.openfreemap.org/styles/positron',
+    dark: 'https://tiles.openfreemap.org/styles/dark',
+  },
+  standard: {
+    light: 'https://tiles.openfreemap.org/styles/liberty',
+    dark: 'https://tiles.openfreemap.org/styles/fiord',
+  },
+}
+
+/** Seamarks only belong on the nautical map. */
+export const showSeamarks = (style: MapStyleKey) => style === 'nautical'
 
 export const SEAMARK_TILES = 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png'
 export const SEAMARK_ATTRIBUTION = '<a href="https://www.openseamap.org" target="_blank" rel="noopener">© OpenSeaMap</a>'

@@ -1,0 +1,46 @@
+import { useSyncExternalStore } from 'react'
+import { MAP_STYLE_KEYS, type MapStyleKey } from './mapStyle.ts'
+
+/**
+ * The map style chosen in this browser (nautical / standard). Until one is chosen, each map uses
+ * its own default: nautical in the owner's app, standard on public share pages (non-sailors).
+ */
+const STORAGE_KEY = 'tellwind.mapStyle'
+const listeners = new Set<() => void>()
+
+function read(): MapStyleKey | null {
+  try {
+    const v = localStorage.getItem(STORAGE_KEY)
+    return (MAP_STYLE_KEYS as readonly string[]).includes(v ?? '') ? (v as MapStyleKey) : null
+  } catch {
+    return null
+  }
+}
+
+let chosen: MapStyleKey | null = read()
+
+export function setMapStyle(style: MapStyleKey): void {
+  chosen = style
+  try {
+    localStorage.setItem(STORAGE_KEY, style)
+  } catch {
+    // storage disabled: lasts until the page is left
+  }
+  for (const l of listeners) l()
+}
+
+/** Re-reads storage (tests). */
+export function reloadMapStyle(): void {
+  chosen = read()
+  for (const l of listeners) l()
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** The style to show: the user's choice, else `fallback`. */
+export function useMapStyle(fallback: MapStyleKey): MapStyleKey {
+  return useSyncExternalStore(subscribe, () => chosen ?? fallback, () => fallback)
+}

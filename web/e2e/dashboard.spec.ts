@@ -122,6 +122,22 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
     expect(Math.abs(boat.y + boat.height / 2 - (box.y + box.height / 2))).toBeLessThan(6)
   }).toPass({ timeout: 3_000 })
 
+  // map style: nautical by default; standard loads OpenFreeMap's Liberty style and is remembered
+  await expect(page.getByRole('button', { name: 'Map style: Nautical' })).toBeVisible()
+  await page.getByRole('button', { name: 'Map style: Nautical' }).click()
+  const liberty = page.waitForRequest((r) => r.url().endsWith('/styles/liberty'))
+  await page.getByRole('button', { name: /^Standard/ }).click()
+  await liberty
+  await expect(page.getByRole('button', { name: 'Map style: Standard' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Boat' })).toBeVisible() // our layers survive the switch
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Map style: Standard' })).toBeVisible()
+  await page.getByRole('button', { name: 'Map style: Standard' }).click()
+  await page.getByRole('button', { name: /^Nautical/ }).click()
+  await expect(page.getByRole('button', { name: 'Map style: Nautical' })).toBeVisible()
+  await page.getByRole('button', { name: 'Follow boat' }).click() // back to following for the update below
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+
   // a new snapshot arrives: the page updates by itself
   await upload(page, [{ ...snapshots(1, now, 7.3)[0]!, values: { ...snapshots(1, now, 7.3)[0]!.values, 'navigation.position': { latitude: 54.36, longitude: 10.15 } } }])
   await expect(instruments).toContainText('7.3', { timeout: 10_000 })

@@ -27,6 +27,8 @@ instruments, history charts and weather as tabs. Light or dark, on desktop and p
 
 ![Dashboard on desktop, dark, with the speed and wind history](docs/screenshots/history-desktop-dark.png)
 
+![Dashboard with the standard map (for non-sailors)](docs/screenshots/standard-map-desktop-light.png)
+
 <p>
   <img src="docs/screenshots/dashboard-phone-light.png" alt="Dashboard on a phone, light" width="260">
   <img src="docs/screenshots/instruments-phone-dark.png" alt="Wind instrument and values on a phone, dark" width="260">
@@ -59,7 +61,9 @@ A responsive web app for phones, tablets and desktops:
 
 - **Dashboard** ✅: the boat's name and status (*Sailing*, *Moored* or *Offline*) and when it was
   last online. A map (OpenFreeMap with OpenSeaMap seamarks) shows the current or last track
-  with a green start pin, an orange end pin and the boat pointing where it heads. It shows the
+  with a green start pin, an orange end pin and the boat pointing where it heads. Two map styles:
+  *Nautical* (calm base map with buoys, lights and fairways) and *Standard* (a regular map with
+  roads, towns and parks, for people who don't sail), each light and dark; the choice is remembered. It shows the
   whole track first; zooming keeps the boat in the centre (*Follow boat*), dragging the map lets
   you look around, and *Follow boat* or *Show all* brings it back. Next to it:
   air temperature, true wind and depth; the track's duration, distance and average speed with

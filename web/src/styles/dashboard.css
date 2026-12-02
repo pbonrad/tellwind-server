@@ -142,6 +142,52 @@
   font-size: 0.85rem;
   box-shadow: var(--shadow);
 }
+.map-style {
+  position: absolute;
+  right: 10px;
+  bottom: 34px;
+  z-index: 2;
+}
+.map-style-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  display: grid;
+  width: 15rem;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.map-style-menu button {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.map-style-menu button:hover {
+  background: var(--surface-2);
+}
+.map-style-menu button[aria-pressed='true'] {
+  background: var(--surface-2);
+}
+.map-style-menu button[aria-pressed='true'] .map-style-option::after {
+  content: ' ✓';
+  color: var(--primary);
+}
+.map-style-option {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.map-style-hint {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
 .map-button[aria-pressed='true'] {
   background: var(--primary);
   border-color: var(--primary);

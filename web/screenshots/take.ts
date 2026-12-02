@@ -111,6 +111,11 @@ async function main() {
       await page.getByRole('tab', { name: 'History' }).click()
       await page.waitForTimeout(1500)
     })
+    await shot('standard-map-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      await page.getByRole('button', { name: /^Map style/ }).click()
+      await page.getByRole('button', { name: /^Standard/ }).click()
+      await page.waitForTimeout(3500)
+    })
     await shot('dashboard-phone-light', { ...phone, colorScheme: 'light' })
     await shot('instruments-phone-dark', { ...phone, colorScheme: 'dark' }, async (page) => {
       await page.getByRole('region', { name: 'Conditions' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))

@@ -130,6 +130,11 @@ export const en = {
   'map.boat': 'Boat',
   'map.showAll': 'Show all',
   'map.follow': 'Follow boat',
+  'map.style.label': 'Map style',
+  'map.style.nautical': 'Nautical',
+  'map.style.nauticalHint': 'Calm base map with buoys, lights and fairways',
+  'map.style.standard': 'Standard',
+  'map.style.standardHint': 'Regular map with roads, towns and parks',
 
   'share.title': 'Shared trip',
   'share.comingSoon': 'Shared pages are not built yet.',

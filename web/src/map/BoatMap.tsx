@@ -9,11 +9,12 @@ import {
 } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { LineString, Position } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
-import { t } from '../i18n/index.ts'
-import { BASE_STYLES, MAP_COLORS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type Scheme } from './mapStyle.ts'
+import { t, type MessageKey } from '../i18n/index.ts'
+import { setMapStyle, useMapStyle } from './mapPreference.ts'
+import { BASE_STYLES, MAP_COLORS, MAP_STYLE_KEYS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, showSeamarks, type MapStyleKey, type Scheme } from './mapStyle.ts'
 import { useColorScheme } from '../app/theme.ts'
 
 // The worker is bundled as a file of its own (/assets/…): served by this server like the app.
@@ -29,6 +30,8 @@ export interface BoatMapProps {
   boat?: { position: Position; direction: number | null } | null
   /** Changes when a different track is shown: the map fits it again. */
   fitKey?: string
+  /** Map style until the user picks one (remembered per browser): nautical in the app, standard on share pages. */
+  defaultStyle?: MapStyleKey
   className?: string
 }
 
@@ -63,9 +66,9 @@ function boundsOf(points: number[][]): LngLatBoundsLike | undefined {
 }
 
 /** Our layers on top of the base map (added again after every style change). */
-function addOverlay(map: MapLibreMap, scheme: Scheme, track: LineFeature) {
+function addOverlay(map: MapLibreMap, scheme: Scheme, track: LineFeature, seamarks: boolean) {
   const colors = MAP_COLORS[scheme]
-  if (!map.getSource('seamarks')) {
+  if (seamarks && !map.getSource('seamarks')) {
     map.addSource('seamarks', { type: 'raster', tiles: [SEAMARK_TILES], tileSize: 256, maxzoom: 18, attribution: SEAMARK_ATTRIBUTION })
     map.addLayer({ id: 'seamarks', type: 'raster', source: 'seamarks', minzoom: 9, paint: { 'raster-opacity': 0.9 } })
   }
@@ -136,7 +139,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapProps) {
+export function BoatMap({ track, start, end, boat, fitKey, className, defaultStyle = 'nautical' }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker }>({})
@@ -147,6 +150,8 @@ export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapP
   const fitted = useRef<string | undefined>(undefined)
   const scheme = useColorScheme()
   const schemeRef = useRef(scheme)
+  const mapStyle = useMapStyle(defaultStyle)
+  const mapStyleRef = useRef(mapStyle)
   const trackRef = useRef(lineFeature(track))
   trackRef.current = lineFeature(track)
   const [ready, setReady] = useState(false)
@@ -156,7 +161,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapP
     if (!container.current) return
     const map = new MapLibreMap({
       container: container.current,
-      style: BASE_STYLES[schemeRef.current],
+      style: BASE_STYLES[mapStyleRef.current][schemeRef.current],
       center: [10.15, 54.35],
       zoom: 9,
       attributionControl: { compact: true },
@@ -168,7 +173,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapP
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     map.on('style.load', () => {
-      addOverlay(map, schemeRef.current, trackRef.current)
+      addOverlay(map, schemeRef.current, trackRef.current, showSeamarks(mapStyleRef.current))
       setReady(true)
     })
     // attribution folded behind its (i) button, so it doesn't cover the map on phones
@@ -200,15 +205,16 @@ export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapP
     }
   }, [])
 
-  // light/dark
+  // light/dark, nautical/standard: a new base map, our layers are added again on style.load
   useEffect(() => {
     const map = mapRef.current
-    if (!map || schemeRef.current === scheme) return
+    if (!map || (schemeRef.current === scheme && mapStyleRef.current === mapStyle)) return
     schemeRef.current = scheme
-    map.setStyle(BASE_STYLES[scheme])
+    mapStyleRef.current = mapStyle
+    map.setStyle(BASE_STYLES[mapStyle][scheme])
     for (const m of Object.values(markers.current)) m?.remove()
     markers.current = {}
-  }, [scheme])
+  }, [scheme, mapStyle])
 
   // track line
   useEffect(() => {
@@ -246,7 +252,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapP
     const direction = boat?.direction
     place('boat', boat?.position, () => boatElement(schemeRef.current), direction == null ? 0 : (direction * 180) / Math.PI)
     markers.current.boat?.getElement().classList.toggle('no-direction', direction == null)
-  }, [start, end, boat, ready, scheme])
+  }, [start, end, boat, ready, scheme, mapStyle])
 
   /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */
   function applyZoomAround(map: MapLibreMap, m: FollowMode) {
@@ -325,6 +331,64 @@ export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapP
             <Icon name="expand" size={16} />
             {t('map.showAll')}
           </button>
+        </div>
+      ) : null}
+      <StyleMenu style={mapStyle} />
+    </div>
+  )
+}
+
+const STYLE_LABEL: Record<MapStyleKey, { name: MessageKey; hint: MessageKey }> = {
+  nautical: { name: 'map.style.nautical', hint: 'map.style.nauticalHint' },
+  standard: { name: 'map.style.standard', hint: 'map.style.standardHint' },
+}
+
+/** "Map" button with the two map styles; the choice is remembered in this browser. */
+function StyleMenu({ style }: { style: MapStyleKey }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const id = useId()
+  useEffect(() => {
+    if (!open) return
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [open])
+  return (
+    <div className="map-style" ref={root}>
+      <button
+        type="button"
+        className="map-button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+        aria-label={`${t('map.style.label')}: ${t(STYLE_LABEL[style].name)}`}
+      >
+        <Icon name="layers" size={16} />
+        <span className="map-style-name">{t(STYLE_LABEL[style].name)}</span>
+      </button>
+      {open ? (
+        <div className="map-style-menu" id={id} role="group" aria-label={t('map.style.label')}>
+          {MAP_STYLE_KEYS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={key === style}
+              onClick={() => {
+                setMapStyle(key)
+                setOpen(false)
+              }}
+            >
+              <span className="map-style-option">{t(STYLE_LABEL[key].name)}</span>
+              <span className="map-style-hint">{t(STYLE_LABEL[key].hint)}</span>
+            </button>
+          ))}
         </div>
       ) : null}
     </div>
