@@ -59,7 +59,7 @@ export function useUpdatePlaces(boatId: string, trackId: string) {
       invalidateTracks(client, boatId)
       // back to automatic: the server looks the name up again in the background (worker, ≤ 1 min)
       if (body.startPlace === null || body.endPlace === null) {
-        for (const ms of [5_000, 20_000, 45_000, 75_000]) setTimeout(() => invalidateTracks(client, boatId), ms)
+        for (const ms of [1_500, 5_000, 20_000, 45_000, 75_000]) setTimeout(() => invalidateTracks(client, boatId), ms)
       }
     },
   })

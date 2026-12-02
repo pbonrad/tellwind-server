@@ -23,6 +23,8 @@ import {
 import { getSeries, parsePaths } from './series.ts'
 
 export interface ApiOptions {
+  /** Background work is due for this boat (e.g. a place name to look up again): kicks the worker. */
+  onWorkDue?: (boatId: string) => void
   pool: Pool
   hub: LiveHub
   /** Keep-alive comment interval of event streams; also how often their session is re-checked. */
@@ -151,6 +153,8 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const update = validBody<PlaceUpdate>(validateTrackUpdate, req.body)
     if (!(await updatePlaces(pool, boat.id, trackId, update))) throw new HttpError(404, 'not_found', 'Unknown track')
     hub.notify(boat.id)
+    // back to automatic: look the name up now, not at the worker's next round
+    if (update.startPlace === null || update.endPlace === null) opts.onWorkDue?.(boat.id)
     return (await trackDetail(req, boat.id, trackId))!
   })
 

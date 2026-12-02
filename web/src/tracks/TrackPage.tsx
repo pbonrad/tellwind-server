@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import type { Boat, PlaceInput, TrackDetail, TrackEnd, WeatherObservation } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
@@ -90,12 +90,26 @@ function Stat({ label, text }: { label: string; text: string }) {
 function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
   const update = useUpdatePlaces(boatId, track.id)
   const [editing, setEditing] = useState<'start' | 'end' | null>(null)
+  // after "back to automatic" the server looks the name up again: say so instead of "no place name"
+  const [lookingUp, setLookingUp] = useState<Partial<Record<'start' | 'end', number>>>({})
+  const isLookingUp = (key: 'start' | 'end', end: TrackEnd) => !end.place && (lookingUp[key] ?? 0) > Date.now()
+  useEffect(() => {
+    const until = Math.max(0, ...Object.values(lookingUp).map((v) => v ?? 0))
+    if (until <= Date.now()) return
+    const timer = setTimeout(() => setLookingUp({}), until - Date.now())
+    return () => clearTimeout(timer)
+  }, [lookingUp])
   const ends: Array<{ key: 'start' | 'end'; end: TrackEnd; label: string }> = [
     { key: 'start', end: track.start, label: t('track.start') },
     ...(track.ended ? [{ key: 'end' as const, end: track.end, label: t('track.end') }] : []),
   ]
   const save = (key: 'start' | 'end', place: PlaceInput | null) =>
-    update.mutate(key === 'start' ? { startPlace: place } : { endPlace: place }, { onSuccess: () => setEditing(null) })
+    update.mutate(key === 'start' ? { startPlace: place } : { endPlace: place }, {
+      onSuccess: () => {
+        setEditing(null)
+        if (place === null) setLookingUp((l) => ({ ...l, [key]: Date.now() + 90_000 }))
+      },
+    })
 
   return (
     <section className="places" aria-label={t('track.places')}>
@@ -107,7 +121,15 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
             <div className="place-main">
               <p className="place-name">
                 <span className="visually-hidden">{label}: </span>
-                {end.place ? endName(end) : <span className="muted">{t('track.noPlace')}</span>}
+                {end.place ? (
+                  endName(end)
+                ) : isLookingUp(key, end) ? (
+                  <span className="muted" role="status">
+                    {t('track.lookingUp')}
+                  </span>
+                ) : (
+                  <span className="muted">{t('track.noPlace')}</span>
+                )}
                 {end.placeEdited ? <span className="badge">{t('track.placeEdited')}</span> : null}
                 {editing !== key ? (
                   <button

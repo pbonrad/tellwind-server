@@ -111,7 +111,12 @@ export function buildApp({
     },
   })
   void app.register(authRoutes, { pool, ...(loginAttemptsPer5Min ? { loginAttemptsPer5Min } : {}) })
-  void app.register(apiRoutes, { pool, hub, ...(live?.pingMs ? { pingMs: live.pingMs } : {}) })
+  void app.register(apiRoutes, {
+    pool,
+    hub,
+    ...(live?.pingMs ? { pingMs: live.pingMs } : {}),
+    onWorkDue: (boatId: string) => onIngested?.(boatId), // the worker
+  })
   void app.register(sharedRoutes, {
     pool,
     hub,

@@ -166,6 +166,7 @@ export const en = {
   'track.start': 'Start',
   'track.end': 'End',
   'track.noPlace': 'No place name',
+  'track.lookingUp': 'Looking up the place…',
   'track.placeEdited': 'corrected',
   'track.editPlace': 'Correct name',
   'track.automaticPlace': 'Back to automatic',
