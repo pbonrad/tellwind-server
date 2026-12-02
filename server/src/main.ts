@@ -3,6 +3,7 @@ import { loadConfig } from './config.ts'
 import { createPool } from './db.ts'
 import { runMigrations } from './migrate.ts'
 import { OpenWeatherMapGeocoder, OpenWeatherMapWeather } from './openweathermap.ts'
+import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
 import { BackgroundWorker } from './worker.ts'
 import { withTrackLock } from './tracks/lock.ts'
 import { checkAllPositions, outlierParams } from './tracks/outliers.ts'
@@ -22,9 +23,15 @@ worker = new BackgroundWorker({
   log: app.log.child({ component: 'worker' }),
   // tracks, weather and places may have changed: refresh open dashboards
   onRun: () => app.live.notifyAll(),
-  ...(owmKey ? { geocoder: new OpenWeatherMapGeocoder(owmKey), weather: new OpenWeatherMapWeather(owmKey) } : {}),
+  ...(owmKey
+    ? { geocoder: new OpenWeatherMapGeocoder(owmKey), weather: new OpenWeatherMapWeather(owmKey) }
+    : config.simulatedWeather
+      ? { geocoder: new SimulatedGeocoder(), weather: new SimulatedWeather() }
+      : {}),
 })
-if (!owmKey) app.log.warn('OPENWEATHERMAP_API_KEY not set: no weather and no track place names')
+if (owmKey && config.simulatedWeather) app.log.warn('SIMULATED_WEATHER ignored: OPENWEATHERMAP_API_KEY is set')
+else if (config.simulatedWeather) app.log.warn('SIMULATED_WEATHER: weather and place names are test data (development only)')
+else if (!owmKey) app.log.warn('OPENWEATHERMAP_API_KEY not set: no weather and no track place names')
 
 if (config.migrateOnStart) {
   const applied = await runMigrations(pool)

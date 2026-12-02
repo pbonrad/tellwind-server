@@ -106,6 +106,7 @@ export const en = {
   'weather.visibility': 'Visibility',
   'weather.rain': 'Rain',
   'weather.source': 'OpenWeatherMap at the boat’s position, {when}',
+  'weather.sourceSimulated': 'Simulated weather (test data from a development server), {when}',
 
   'map.label': 'Map',
   'map.start': 'Start',

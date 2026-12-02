@@ -322,7 +322,9 @@ function WeatherCard({ weather, now }: { weather: WeatherObservation; now: Date 
           ))}
       </dl>
       <p className="weather-source muted">
-        {t('weather.source', { when: formatRelative(weather.observedAt, i18n.language, now) })}
+        {t(weather.simulated ? 'weather.sourceSimulated' : 'weather.source', {
+          when: formatRelative(weather.observedAt, i18n.language, now),
+        })}
       </p>
     </section>
   )

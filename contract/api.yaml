@@ -852,7 +852,7 @@ components:
         m/s, rad (direction the wind comes from), m; rain/snow in mm over the last hour.
       required: [recordTs, observedAt, position, temperature, feelsLike, pressure, humidity, windSpeed,
                  windDirection, windGust, clouds, visibility, rain1h, snow1h, conditionId, condition,
-                 description, icon]
+                 description, icon, simulated]
       properties:
         recordTs: { type: string, format: date-time, description: Snapshot the weather was fetched for. }
         observedAt: { type: string, format: date-time, description: OpenWeatherMap calculation time. }
@@ -872,6 +872,9 @@ components:
         condition: { type: [string, 'null'] }
         description: { type: [string, 'null'] }
         icon: { type: [string, 'null'], description: 'OpenWeatherMap icon code, e.g. 10d' }
+        simulated:
+          type: boolean
+          description: 'Test data from a development server (SIMULATED_WEATHER), not OpenWeatherMap.'
 
     LineString:
       type: object

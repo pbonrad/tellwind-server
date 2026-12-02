@@ -61,7 +61,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 |---|---|
 | `contract/ingest.yaml` | Upload contract (OpenAPI 3.1), copy of the plugin's `openapi/ingest.yaml` |
 | `scripts/contract-sync.mjs` | Compares the contract with the plugin's copy (ignores our leading `#` header) |
-| `server/src/config.ts` | Env config (`DATABASE_URL`, `PORT`, `HOST`, `LOG_LEVEL`, `TRUST_PROXY`, `MIGRATE_ON_START`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`) |
+| `server/src/config.ts` | Env config (`DATABASE_URL`, `PORT`, `HOST`, `LOG_LEVEL`, `TRUST_PROXY`, `MIGRATE_ON_START`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`, `OPENWEATHERMAP_API_KEY`, `API_DOCS`, `IMPORT_MAX_BYTES`, `MAX_SPEED_KN`, `SIMULATED_WEATHER`) |
 | `server/src/contract.ts` | Loads `contract/ingest.yaml`, compiles its schemas with Ajv 2020 (`validateIngestRequest`, `MAX_RECORDS`) |
 | `server/src/ingest/route.ts` | `POST /api/v1/ingest`: rate limit → auth (before the body is read) → Content-Type → gunzip with decompressed cap → schemaVersion → >1000 records = 413 → Ajv (422) → boatId vs key (403) → store |
 | `server/src/ingest/store.ts` | `storeBatch`: one transaction, `INSERT … ON CONFLICT (boat_id, ts) DO NOTHING`, logs the batch |
@@ -93,6 +93,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `server/src/tracks/edit.ts` | `deleteTrack` (→ hidden range), `mergeTracks` (consecutive only, keeps first id, locked), `updatePlaces` (edited flag; null = automatic again) |
 | `server/src/tracks/lock.ts` | `withTrackLock`: transaction + per-boat advisory lock shared by worker rebuilds and user edits |
 | `server/src/sim/` | Simulator: `voyage.ts` (generator shared with tests: stay/sail/route/gap legs), `instruments.ts` (all plugin values, consistent and seeded), `scenarios.ts` (harbours, routes, scenarios), `client.ts` (plugin-like gzip uploads), `cli.ts` (`npm run simulate`; Demo Boat `…de00`, key label `simulator`, `--reset` refuses boats with non-simulator keys) |
+| `server/src/sim/fake-weather.ts` | `SIMULATED_WEATHER=true` (dev only; `loadConfig` refuses it with `NODE_ENV=production`; a real OWM key wins): `SimulatedWeather` (OWM-shaped, smooth in time/place, deterministic, description "(simulated)", raw `simulated: true` → API `WeatherObservation.simulated`) and `SimulatedGeocoder` (nearest simulator harbour ≤ 8 km) plug into the worker in main.ts |
 | `server/src/sim/signalk-demo.ts`, `demo/signalk/entrypoint.sh` | `demo:up`: Signal K (`signalk/signalk-server`, profile `demo` in docker-compose.dev.yml, `--sample-n2k-data`) with the plugin installed into its volume; script reads the self id, creates a key (label `signalk-demo`), writes `plugin-config-data/signalk-tellwind.json`, restarts |
 | `server/src/worker.ts` | `BackgroundWorker`: tracks for batches with `tracks_processed_at IS NULL`, then weather, then geocoding; kicked after each ingest + every 60 s; external steps back off 5 min after a failure |
 | `server/src/app.ts` | `buildApp({config, pool})`: Fastify instance, routes; `/healthz`, `/readyz` |

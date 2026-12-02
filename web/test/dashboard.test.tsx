@@ -101,6 +101,7 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
     condition: 'Clouds',
     description: 'scattered clouds',
     icon: '03d',
+    simulated: false,
   },
   track,
   ...over,
@@ -169,6 +170,7 @@ describe('dashboard', () => {
     expect(weather).toHaveTextContent('1,013 hPa')
     expect(weather).toHaveTextContent('10 kn from 250°')
     expect(weather).not.toHaveTextContent('Rain')
+    expect(weather).toHaveTextContent('OpenWeatherMap at the boat’s position')
 
     const map = screen.getByTestId('map')
     expect(map).toHaveAttribute('data-points', '3')
@@ -209,6 +211,11 @@ describe('dashboard', () => {
     renderDashboard(dashboard({ status: { state: 'offline', lastSeenAt: '2026-06-01T10:00:00Z', lastRecordAt: '2026-06-01T09:35:00Z' } }))
     expect(await screen.findByText('Offline')).toBeInTheDocument()
     expect(screen.getByText(/^The boat is offline\. Values from/)).toBeInTheDocument()
+  })
+
+  it('simulated weather says so', async () => {
+    renderDashboard(dashboard({ weather: { ...dashboard().weather!, simulated: true } }))
+    expect(await screen.findByRole('region', { name: 'Weather' })).toHaveTextContent('Simulated weather (test data from a development server)')
   })
 
   it('without weather (no OpenWeatherMap key): no air temperature, no weather card', async () => {

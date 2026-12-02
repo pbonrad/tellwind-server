@@ -88,6 +88,8 @@ export type WeatherObservation = {
   description: string | null
   /** OpenWeatherMap icon code, e.g. 10d */
   icon: string | null
+  /** Test data from a development server (SIMULATED_WEATHER), not OpenWeatherMap. */
+  simulated: boolean
 }
 
 export type LineString = {

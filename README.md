@@ -456,10 +456,10 @@ npm run simulate -- week --reset          # delete the Demo Boat's data first
 - **Past scenarios** are uploaded in batches, like the plugin catching up after time offline.
   Tracks and place names follow within seconds. They have **no weather**, because
   OpenWeatherMap's free API only has current weather.
-- **Live mode** sails a route now. Open the dashboard's event stream (`/api/v1/boats/{id}/events`)
-  to watch position, track and status update. Weather is recorded too, if
-  `OPENWEATHERMAP_API_KEY` is set. With `--speed` above 1 the simulated clock runs ahead, so its
-  timestamps lie in the future.
+- **Live mode** sails a route now. Open the dashboard to watch position, track, instruments and
+  status update. Weather is recorded too: from OpenWeatherMap if `OPENWEATHERMAP_API_KEY` is set,
+  or simulated (below). With `--speed` above 1 the simulated clock runs ahead, so its timestamps
+  lie in the future.
 - **Other options:** `--from YYYY-MM-DD` (first day), `--url` (server), `--interval` (minutes),
   `--seed`, and `--glitches <n>`, which moves n positions 6–15 km off course so you can watch
   the glitch detection. Against a server whose database you can't reach directly, pass `--key` with a key
@@ -467,6 +467,14 @@ npm run simulate -- week --reset          # delete the Demo Boat's data first
 
 The simulator creates its key through `DATABASE_URL` (from `.env`). In the production container,
 run `docker compose exec app node server/dist/sim/cli.js week`.
+
+**Weather and place names without an OpenWeatherMap key:** set `SIMULATED_WEATHER=true` in
+`.env` and restart the dev server. The server then records test data where it would call
+OpenWeatherMap: a weather that changes smoothly over the day (temperature curve, veering wind,
+pressure, clouds, the odd shower), and the simulator's harbours as track start and end names
+(Kiel, Laboe, Marstal …; none out at sea). It takes the normal path (every 15 minutes for fresh
+data, live on the dashboard), is marked *simulated* in the API and on the dashboard, and is
+refused in production (`NODE_ENV=production`, the Docker image). A real key always wins.
 
 ### Testing the real plugin: Signal K demo in Docker
 

@@ -20,6 +20,11 @@ export interface Config {
   importMaxBytes: number
   /** Fastest plausible speed of the boat (kn); faster position jumps are GPS glitches. */
   maxSpeedKnots: number
+  /**
+   * Development: simulated weather and place names when there is no OpenWeatherMap key
+   * (sim/fake-weather.ts). Refused with NODE_ENV=production (the Docker image).
+   */
+  simulatedWeather: boolean
 }
 
 export class ConfigError extends Error {}
@@ -54,5 +59,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     apiDocs: bool(env.API_DOCS, true),
     importMaxBytes: int('IMPORT_MAX_BYTES', env.IMPORT_MAX_BYTES, 64 * 1024 * 1024),
     maxSpeedKnots: int('MAX_SPEED_KN', env.MAX_SPEED_KN, 25),
+    simulatedWeather: simulatedWeather(env),
   }
+}
+
+function simulatedWeather(env: NodeJS.ProcessEnv): boolean {
+  const on = bool(env.SIMULATED_WEATHER, false)
+  if (on && env.NODE_ENV === 'production') {
+    throw new ConfigError('SIMULATED_WEATHER is test data for development: not allowed with NODE_ENV=production')
+  }
+  return on
 }

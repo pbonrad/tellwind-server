@@ -41,6 +41,8 @@ export interface WeatherDto {
   condition: string | null
   description: string | null
   icon: string | null
+  /** Test data (SIMULATED_WEATHER), not OpenWeatherMap. */
+  simulated: boolean
 }
 
 export interface TrackDto {
@@ -110,7 +112,8 @@ export async function getLatest(pool: Pool, boatId: string): Promise<LatestDto |
 
 const weatherSelect = `SELECT record_ts, observed_at, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon,
   temperature, feels_like, pressure, humidity, wind_speed, wind_direction, wind_gust, clouds, visibility,
-  rain_1h, snow_1h, condition_id, condition, description, icon FROM weather_observations`
+  rain_1h, snow_1h, condition_id, condition, description, icon,
+  coalesce((data->>'simulated')::boolean, false) AS simulated FROM weather_observations`
 
 interface WeatherRow {
   record_ts: Date
@@ -132,6 +135,7 @@ interface WeatherRow {
   condition: string | null
   description: string | null
   icon: string | null
+  simulated: boolean
 }
 
 function weatherDto(r: WeatherRow): WeatherDto {
@@ -154,6 +158,7 @@ function weatherDto(r: WeatherRow): WeatherDto {
     condition: r.condition,
     description: r.description,
     icon: r.icon,
+    simulated: r.simulated,
   }
 }
 
