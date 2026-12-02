@@ -189,8 +189,10 @@ Migrations are append-only: never edit an applied migration, add a new file.
   trackers follow the person, not the boat: import only a chosen time range, preview the resulting
   tracks before storing, each import undoable as a unit. One reader per format converting to Signal K
   units (Traccar speed is knots). Waiting for sample exports from the owner.
-- Phase 5 order: 1 track editing (merge, delete = hide records, edit places) · 2 trips + share links ·
-  3 settings (boat name, API keys, OpenWeatherMap key in DB) · 4 exports · 5 imports · 6 statistics.
+- Phase 5 order: 1 track editing (merge, delete = hide records, edit places) ✅ · 2 trips + share links ✅ ·
+  3 settings: **skipped for now** (owner's decision: configuration stays in `.env`, boat name and plugin
+  API keys via the CLI; a settings API comes with the web app's Settings page) · 4 exports · 5 imports ·
+  6 statistics.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
