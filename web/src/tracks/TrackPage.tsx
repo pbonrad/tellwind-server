@@ -77,8 +77,9 @@ export function TrackPage() {
           </section>
           <Places boatId={boat.id} track={track} />
           <TrackTabs boatId={boat.id} track={track} />
-          <Actions boatId={boat.id} track={track} base={base} />
         </div>
+        {/* outside what scrolls: always at the bottom */}
+        <Actions boatId={boat.id} track={track} base={base} />
       </div>
     </div>
   )

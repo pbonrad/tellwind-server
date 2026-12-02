@@ -438,18 +438,35 @@ a.track-card:hover {
   flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: space-between;
-  padding: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--border);
-  /* always reachable, however long the weather list: stuck to the bottom of what scrolls */
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
   background: var(--bg);
 }
+/* Desktop: the panel is a column; the details scroll, the action bar stays at its bottom. */
+@media (min-width: 900px) {
+  .track-page .dash-panel .track-actions {
+    flex: none;
+  }
+}
+/* Narrower: the page scrolls, so the bar is fixed to the bottom of the window (above the phone tab
+   bar) and the details leave room for it. */
+@media (max-width: 899px) {
+  .track-page .track-actions {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  }
+  .track-page .track-panel {
+    padding-bottom: calc(var(--space-4) + 72px);
+  }
+}
 @media (max-width: 720px) {
-  /* phones: the page scrolls, above the bottom tab bar */
-  .track-actions {
+  .track-page .track-actions {
     bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+    padding-bottom: var(--space-3);
   }
 }
 .track-actions .menu-popover {
