@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import { useLogin, useSession } from '../app/session.ts'
+import { ThemeToggle } from '../components/ThemeToggle.tsx'
 import { t } from '../i18n/index.ts'
 
 /** Only same-app paths: `//evil.example` or `https://…` would leave the app after logging in. */
@@ -38,6 +39,7 @@ export function LoginPage() {
 
   return (
     <main className="login" id="main">
+      <ThemeToggle className="login-theme" />
       <form className="card login-card" onSubmit={submit} noValidate={false}>
         <div className="login-brand">
           <img src="/favicon.svg" alt="" width={48} height={48} />

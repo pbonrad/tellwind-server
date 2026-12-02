@@ -29,6 +29,9 @@ export const en = {
   'login.rateLimited': 'Too many attempts. Please try again in a few minutes.',
   'login.error': 'Logging in did not work: {message}',
 
+  'theme.toDark': 'Switch to dark mode',
+  'theme.toLight': 'Switch to light mode',
+
   'user.menu': 'Account',
   'user.signedInAs': 'Logged in as {username}',
   'user.logout': 'Log out',

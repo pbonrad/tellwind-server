@@ -174,18 +174,16 @@
 .maplibregl-ctrl-group button + button {
   border-top-color: var(--border) !important;
 }
-@media (prefers-color-scheme: dark) {
-  .maplibregl-ctrl button .maplibregl-ctrl-icon {
-    filter: invert(1);
-  }
-  .maplibregl-ctrl-attrib,
-  .maplibregl-ctrl-scale {
-    background: rgb(21 34 48 / 80%) !important;
-    color: var(--muted) !important;
-  }
-  .maplibregl-ctrl-attrib a {
-    color: var(--muted) !important;
-  }
+:root[data-theme='dark'] .maplibregl-ctrl button .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+:root[data-theme='dark'] .maplibregl-ctrl-attrib,
+:root[data-theme='dark'] .maplibregl-ctrl-scale {
+  background: rgb(21 34 48 / 80%) !important;
+  color: var(--muted) !important;
+}
+:root[data-theme='dark'] .maplibregl-ctrl-attrib a {
+  color: var(--muted) !important;
 }
 
 /* ---- panel ---- */

@@ -149,6 +149,15 @@ describe('app frame', () => {
     expect(await screen.findByText('This page does not exist.')).toBeInTheDocument()
   })
 
+  it('the menu bar has the light/dark switch', async () => {
+    fakeServer([BLUE]).logIn()
+    renderApp('/boats/1')
+    await screen.findByRole('heading', { name: 'Blue Haven' })
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to dark mode' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(screen.getByRole('button', { name: 'Switch to light mode' })).toBeInTheDocument()
+  })
+
   it('logout ends the session and returns to the login form', async () => {
     const server = fakeServer([BLUE])
     server.logIn()

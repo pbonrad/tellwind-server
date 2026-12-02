@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { LineString, Position } from '../api/schema.gen.ts'
 import { t } from '../i18n/index.ts'
 import { BASE_STYLES, MAP_COLORS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type Scheme } from './mapStyle.ts'
-import { useColorScheme } from './useColorScheme.ts'
+import { useColorScheme } from '../app/theme.ts'
 
 // The worker is bundled as a file of its own (/assets/…): served by this server like the app.
 setWorkerUrl(workerUrl)

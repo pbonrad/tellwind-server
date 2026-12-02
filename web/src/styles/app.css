@@ -303,8 +303,22 @@ select {
   max-width: 14rem;
 }
 
-.user-menu {
+.topbar-end {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.theme-toggle {
+  padding: 0 var(--space-2);
+}
+.login-theme {
+  position: fixed;
+  top: max(var(--space-3), env(safe-area-inset-top));
+  right: var(--space-3);
+}
+
+.user-menu {
   display: flex;
   align-items: center;
   gap: var(--space-2);

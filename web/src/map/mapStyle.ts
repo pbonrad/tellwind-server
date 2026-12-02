@@ -15,7 +15,8 @@ export const BASE_STYLES = {
 export const SEAMARK_TILES = 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png'
 export const SEAMARK_ATTRIBUTION = '<a href="https://www.openseamap.org" target="_blank" rel="noopener">© OpenSeaMap</a>'
 
-export type Scheme = keyof typeof BASE_STYLES
+export type { Scheme } from '../app/theme.ts'
+import type { Scheme } from '../app/theme.ts'
 
 /** Colours drawn by the map itself (MapLibre paints with values, not CSS variables). */
 export const MAP_COLORS: Record<Scheme, { track: string; casing: string; start: string; end: string; boat: string }> = {

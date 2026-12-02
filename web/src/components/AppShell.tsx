@@ -5,6 +5,7 @@ import { boatName } from '../app/boats.ts'
 import { useLogout, useSession } from '../app/session.ts'
 import { t, type MessageKey } from '../i18n/index.ts'
 import { Icon, type IconName } from './Icon.tsx'
+import { ThemeToggle } from './ThemeToggle.tsx'
 
 const SECTIONS: Array<{ to: string; label: MessageKey; icon: IconName; end?: boolean }> = [
   { to: '', label: 'nav.dashboard', icon: 'dashboard', end: true },
@@ -30,7 +31,10 @@ export function AppShell({ boat, boats = [], children }: { boat?: Boat; boats?: 
         </div>
         {boat ? <BoatSwitcher boat={boat} boats={boats} /> : null}
         {boat ? <SectionNav boatId={boat.id} className="nav-top" /> : null}
-        <UserMenu />
+        <div className="topbar-end">
+          <ThemeToggle />
+          <UserMenu />
+        </div>
       </header>
       <main id="main" className="content" tabIndex={-1}>
         {children}

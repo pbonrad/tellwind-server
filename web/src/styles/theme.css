@@ -1,6 +1,7 @@
 /*
- * Colours, type and spacing. Light and dark follow the device setting; dark is easier on the
- * eyes at night on board. Components use only these variables.
+ * Colours, type and spacing. Light or dark: the device setting until the user picks one with
+ * the switch in the menu bar; dark is easier on the eyes at night on board. Components use only
+ * these variables.
  */
 :root {
   color-scheme: light dark;
@@ -49,8 +50,44 @@
   --tabbar-height: 60px;
 }
 
+/* Dark: chosen with the menu bar switch, or the device setting (app/theme.ts sets data-theme). */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0d1620;
+  --surface: #152230;
+  --surface-2: #1c2b3b;
+  --text: #e4ebf2;
+  --muted: #94a5b6;
+  --border: #2a3b4d;
+  --primary: #5aa9f0;
+  --primary-text: #08131e;
+  --focus: #7dbcf5;
+  --danger: #ff8a80;
+  --danger-bg: #3a1d1d;
+
+  --sailing: #4cc79a;
+  --moored: #5aa9f0;
+  --offline: #8a97a5;
+  --warning: #fbbf24;
+
+  --port: #f97066;
+  --starboard: #4cc79a;
+  --pin-end: #fb923c;
+  --instrument-bg: #101b26;
+  --dial-face: #0b141d;
+  --dial-ring: #3a4b5d;
+  --dial-boat: #22313f;
+
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+/* Before the script has run: follow the device, so dark devices don't flash white. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --bg: #0d1620;
     --surface: #152230;
     --surface-2: #1c2b3b;

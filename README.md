@@ -45,7 +45,9 @@ A responsive web app for phones, tablets and desktops:
   where and when it started and ended; a round apparent-wind instrument between speed and
   heading; tiles for every other value the boat sends (speed through water, course, heel,
   batteries …); and the weather at the boat's position from OpenWeatherMap. Everything updates
-  by itself as the boat uploads (no reload). Light and dark follow the device.
+  by itself as the boat uploads (no reload).
+- **Light and dark**: follows the device, or pick one with the sun/moon switch in the menu bar
+  (remembered in that browser).
 - **Tracks**: list of tracks by year and month, newest first, each with a mini map, start and
   destination, date and time, distance (nm), average speed and duration. You can merge tracks
   (e.g. after waiting at a lock or bridge), delete them, and export them as CSV, TXT, GPX or

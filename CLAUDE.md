@@ -20,7 +20,7 @@ and settings (boat name, plugin API key, OpenWeatherMap key).
 - Tests: vitest, run serially against a real Postgres (`tellwind_test`, created on demand).
 - npm workspaces: `server/` and `web/` (web app) in this same repo.
 - Web app: React 19 + Vite 8, React Router 8 (data router), TanStack Query; plain CSS with theme
-  variables (light/dark by `prefers-color-scheme`), no UI kit. TypeScript 7 for both workspaces
+  variables (light/dark via `<html data-theme>`, see `app/theme.ts`), no UI kit. TypeScript 7 for both workspaces
   (no JS API, hence our own type generator instead of openapi-typescript). Tests: vitest + jsdom +
   Testing Library; Playwright browser tests (`web/e2e/`) against the real server.
 
@@ -108,7 +108,8 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `web/src/app/` | `routes.tsx` (URLs: `/login`, `/share/:token` public, `/boats/:boatId/{,tracks,trips,imports}`; `/` → last-used boat), `session.ts` (query client: any 401 → session `null` → login with `?next=`), `boats.ts` |
 | `web/src/i18n/` | All texts (`en.ts`, `{name}` placeholders, `_one`/`_other` plurals via `tn`); new language = file with the same keys |
 | `web/src/format/` | `units.ts`: the only SI → display conversion (fixed units kn, nm, °, °C, hPa, %, V, A), numbers in the browser locale; `time.ts`: dates in the browser time zone |
-| `web/src/components/AppShell.tsx` | Header (boat switcher, account), section nav: top bar ≥ 720 px, bottom tab bar on phones |
+| `web/src/components/AppShell.tsx` | Header (boat switcher, light/dark switch, account), section nav: top bar ≥ 720 px, bottom tab bar on phones |
+| `web/src/app/theme.ts` | Light/dark: device setting until the user toggles (`ThemeToggle`, also on the login page), choice in localStorage `tellwind.theme`; sets `<html data-theme>`, `color-scheme`, theme-color meta; CSS keys on `[data-theme]` (device media query only as fallback before JS); `useColorScheme` for the map |
 | `web/src/live/useLiveDashboard.ts` | Dashboard query + `EventSource` on `/events` (`applyDashboardEvent`: `dashboard` replaces, sections replace their part); refused stream → session re-checked, retry 2 s … 60 s; `LiveState`; `useNow` |
 | `web/src/map/` | `BoatMap` (MapLibre: track line, start/end pins, boat marker rotated by heading/COG, fits on new `fitKey`, follows until the user pans, "Show all"; light/dark styles swap; tile errors swallowed), `mapStyle.ts` (OpenFreeMap positron/dark, OpenSeaMap seamarks, `MAP_HOSTS` = server `MAP_HOSTS`, a test compares them); worker via `setWorkerUrl(…?url)` |
 | `web/src/dashboard/` | `DashboardPage` (header + status + live badge, map, conditions row, track summary, instruments SOG / `WindDial` / heading, tiles shown only with a value, weather card, offline note, empty state), `values.ts` (Signal K paths) |
@@ -247,7 +248,7 @@ Migrations are append-only: never edit an applied migration, add a new file.
   recommendation taken); MapLibre GL + OpenFreeMap tiles + OpenSeaMap seamarks (hosts in `APP_CSP`); English with all texts in `i18n/` so German can follow; **units fixed** (kn, nm, °C, hPa),
   conversions only in `format/units.ts`. Same origin: served by this server from the same image.
   Dashboard layout inspired by sailserver.com's app (owner's wish): own design, no assets taken; follows the
-  device's light/dark (owner's decision). Sea temperature isn't recorded by the plugin: depth takes its slot.
+  device's light/dark (owner's decision), with a sun/moon switch in the menu bar to override it (owner's wish). Sea temperature isn't recorded by the plugin: depth takes its slot.
   Steps: 1 foundation ✅ · 2 dashboard (live map, status, sailing data, weather; SSE) ✅ · 3 tracks · 4 trips,
   share links, public `/share/:token` page · 5 imports · 6 polish (installable, empty/error/offline
   states, accessibility). Then deploy to blue-haven.de.
