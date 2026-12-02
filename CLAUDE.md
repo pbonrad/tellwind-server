@@ -146,6 +146,8 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
   `ingest_batches` (every accepted request: `sent_at` vs `received_at` = clock skew, counts),
   `records` (PK `(boat_id, ts)`, `schema_version`, `data` jsonb = `values` verbatim, extracted
   `position geography(Point)` and `sog`, `batch_id`).
+- Track DTOs (`trackSelect`/`trackDto` in api/queries.ts) carry `trueWind {min, max}` (TWS m/s over the
+  track's visible snapshots, LATERAL over `records`), null without wind data.
 - `tracks`: derived, inclusive `[start_ts, end_ts]`, never overlapping per boat (deferred exclusion
   constraint), `geom` LineString, `distance_m` (PostGIS spheroid), `ended` (an unended track is
   also finished once `end_ts < now - 30 min`), `start_place`/`end_place` `{name, state?, country}`

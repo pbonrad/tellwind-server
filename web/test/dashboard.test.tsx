@@ -65,6 +65,7 @@ const track: Track = {
   distance: 1852 * 5.4,
   avgSpeed: 4.9 * KN,
   maxSpeed: 6.2 * KN,
+  trueWind: { min: 8 * KN, max: 14 * KN },
   pointCount: 14,
   geometry: { type: 'LineString', coordinates: [[10.1394, 54.3233], [10.18, 54.37], [10.22, 54.42]] },
 }

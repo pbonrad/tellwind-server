@@ -55,6 +55,8 @@ export interface TrackDto {
   distance: number
   avgSpeed: number
   maxSpeed: number | null
+  /** Lowest and highest true wind speed (m/s) during the track; null without wind data. */
+  trueWind: { min: number; max: number } | null
   pointCount: number
   geometry: { type: 'LineString'; coordinates: number[][] }
 }
@@ -182,6 +184,8 @@ export async function listWeather(pool: Pool, boatId: string, from: Date, to: Da
 /** Simplification tolerance for list geometry, in degrees (~50 m). */
 const SIMPLIFY_DEG = 0.0005
 
+const TWS = 'environment.wind.speedTrue'
+
 function trackSelect(geometry: 'full' | 'simplified'): string {
   const geom =
     geometry === 'full'
@@ -191,8 +195,15 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
     t.distance_m, t.max_sog, t.start_place, t.end_place, t.start_place_edited, t.end_place_edited,
     ST_Y(t.start_position::geometry) AS slat, ST_X(t.start_position::geometry) AS slon,
     ST_Y(t.end_position::geometry) AS elat, ST_X(t.end_position::geometry) AS elon,
-    ${geom} AS geometry
-    FROM tracks t`
+    ${geom} AS geometry, w.tws_min, w.tws_max
+    FROM tracks t
+    -- true wind over the track's snapshots (hidden ranges and missing values left out); PK range scan
+    LEFT JOIN LATERAL (
+      SELECT min((r.data->>'${TWS}')::float8) AS tws_min, max((r.data->>'${TWS}')::float8) AS tws_max
+        FROM records r
+       WHERE r.boat_id = t.boat_id AND r.ts BETWEEN t.start_ts AND t.end_ts
+         AND jsonb_typeof(r.data->'${TWS}') = 'number' AND NOT is_hidden(r.boat_id, r.ts)
+    ) w ON true`
 }
 
 interface TrackRow {
@@ -213,6 +224,8 @@ interface TrackRow {
   elat: number
   elon: number
   geometry: { type: 'LineString'; coordinates: number[][] }
+  tws_min: number | null
+  tws_max: number | null
 }
 
 function trackDto(r: TrackRow): TrackDto {
@@ -237,6 +250,7 @@ function trackDto(r: TrackRow): TrackDto {
     distance: r.distance_m,
     avgSpeed: durationSeconds > 0 ? r.distance_m / durationSeconds : 0,
     maxSpeed: r.max_sog,
+    trueWind: r.tws_min === null || r.tws_max === null ? null : { min: r.tws_min, max: r.tws_max },
     pointCount: r.point_count,
     geometry: r.geometry,
   }

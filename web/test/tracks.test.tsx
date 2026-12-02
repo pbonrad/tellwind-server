@@ -27,6 +27,7 @@ function track(id: string, start: string, end: string, from: string | null, to: 
     distance: 1852 * 5.4,
     avgSpeed: 4.9 * KN,
     maxSpeed: 6.1 * KN,
+    trueWind: id === '3' ? null : { min: 8.04 * KN, max: 14.5 * KN },
     pointCount: 12,
     geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.18, 54.36], [10.22, 54.4]] },
     weather: [],
@@ -123,6 +124,8 @@ describe('track list', () => {
     expect(cards[1]).toHaveTextContent('3 h 00 min')
     expect(cards[1]).toHaveTextContent('4.9 kn avg')
     expect(cards[1]).toHaveAttribute('href', '/boats/1/tracks/2')
+    expect(cards[1]).toHaveTextContent('TWS 8.0–14.5 kn')
+    expect(cards[0]).not.toHaveTextContent('TWS') // no wind data
   })
 
   it('select: merge consecutive tracks (oldest first) and open the result; a gap in between is explained', async () => {

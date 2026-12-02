@@ -1184,7 +1184,7 @@ components:
 
     Track:
       type: object
-      required: [id, start, end, ended, locked, durationSeconds, distance, avgSpeed, maxSpeed, pointCount, geometry]
+      required: [id, start, end, ended, locked, durationSeconds, distance, avgSpeed, maxSpeed, trueWind, pointCount, geometry]
       properties:
         id: { type: string }
         start: { $ref: '#/components/schemas/TrackEnd' }
@@ -1195,6 +1195,15 @@ components:
         distance: { type: number, description: m }
         avgSpeed: { type: number, description: m/s (distance / duration) }
         maxSpeed: { type: [number, 'null'], description: m/s (highest SOG) }
+        trueWind:
+          description: Lowest and highest true wind speed (TWS, m/s) recorded during the track; null without wind data.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [min, max]
+              properties:
+                min: { type: number }
+                max: { type: number }
         pointCount: { type: integer }
         geometry:
           $ref: '#/components/schemas/LineString'

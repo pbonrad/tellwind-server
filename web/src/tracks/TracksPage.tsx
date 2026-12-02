@@ -5,12 +5,19 @@ import type { Boat, Track } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { endName } from '../dashboard/values.ts'
 import { formatDate, formatTime } from '../format/time.ts'
-import { formatDistance, formatDuration, formatSpeed } from '../format/units.ts'
+import { formatDistance, formatDuration, formatSpeed, measure } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { ErrorMessage, Loading } from '../pages/misc.tsx'
 import { ExportMenu } from './ExportMenu.tsx'
 import { useMergeTracks, useMonthTracks, useTrackMonths } from './queries.ts'
 import { TrackOutline } from './TrackOutline.tsx'
+
+/** "4.0–8.0 kn" (one value when the wind didn't change). */
+export function windRange(w: { min: number; max: number }): string {
+  const min = measure('speed', w.min)
+  const max = measure('speed', w.max)
+  return min.value === max.value ? `${max.value} ${max.unit}` : `${min.value}–${max.value} ${max.unit}`
+}
 
 /** "June 2026" for a month (in the browser's locale). */
 const monthTitle = (year: number, month: number) =>
@@ -198,6 +205,11 @@ function TrackCard({
           <span>
             {formatSpeed(track.avgSpeed)} <span className="muted">{t('tracks.avg')}</span>
           </span>
+          {track.trueWind ? (
+            <span title={t('tracks.twsHint')}>
+              <span className="muted">{t('tracks.tws')}</span> {windRange(track.trueWind)}
+            </span>
+          ) : null}
         </p>
       </div>
     </>

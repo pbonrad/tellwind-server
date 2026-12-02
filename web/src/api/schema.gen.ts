@@ -324,6 +324,11 @@ export type Track = {
   avgSpeed: number
   /** m/s (highest SOG) */
   maxSpeed: number | null
+  /** Lowest and highest true wind speed (TWS, m/s) recorded during the track; null without wind data. */
+  trueWind: null | {
+    min: number
+    max: number
+  }
   pointCount: number
   /** Simplified (~50 m) in lists, full in the dashboard and track detail. */
   geometry: LineString
