@@ -114,7 +114,7 @@ describe('in the server', () => {
     token = k.token
   })
 
-  const ingest = (records: VoyageRecord[]) => postIngest(url, { schemaVersion: 1, boatId: BOAT, sentAt: new Date().toISOString(), records }, { token })
+  const ingest = (records: VoyageRecord[]) => postIngest(url, { schemaVersion: 2, boatId: BOAT, sentAt: new Date().toISOString(), records }, { token })
   const dashboard = async () => (await call(url, '/api/v1/boats/{boatId}/dashboard', { cookie, params: { boatId } })).body as any
   const tracks = async () =>
     ((await call(url, '/api/v1/boats/{boatId}/tracks', { cookie, params: { boatId }, query: { from: '2020-01-01T00:00:00Z', to: '2030-01-01T00:00:00Z' } })).body as any)
@@ -146,7 +146,7 @@ describe('in the server', () => {
     const clean = voyage('2026-06-01T08:00:00.000Z', [{ stay: 20 }, { sail: 90, knots: 5, bearing: 45 }, { stay: 20 }]).records
     const recs = structuredClone(clean)
     const glitches = injectGlitches(recs, 2, 5)
-    await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), schemaVersion: 1, records: recs })
+    await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records: recs })
     expect(await flagged()).toEqual(glitches.map((i) => recs[i]!.ts))
 
     await new BackgroundWorker({ pool, log: quiet }).runOnce()
@@ -162,8 +162,9 @@ describe('in the server', () => {
     await expect(exp('gpx').then((r) => (r.body as string).includes(`lat="${glitchLat}"`))).resolves.toBe(false)
     const csv = ((await exp('csv')).body as string).split('\r\n')
     const row = csv.find((l) => l.includes(recs[glitches[0]!]!.ts))!
-    expect(row.split(',')[4]).toBe('true')
-    expect(Number(row.split(',')[2])).toBe(glitchLat) // raw data: kept, but marked
+    // columns: track_id, timestamp, interval_seconds, samples, latitude, longitude, position_outlier, …
+    expect(row.split(',')[6]).toBe('true')
+    expect(Number(row.split(',')[4])).toBe(glitchLat) // raw data: kept, but marked
     const json = (await exp('json')).body as any
     expect(json.tracks[0].records.filter((r: any) => r.positionOutlier).map((r: any) => r.ts)).toEqual(glitches.map((i) => recs[i]!.ts))
   })
@@ -182,7 +183,7 @@ describe('in the server', () => {
   it('existing data is checked once per setting, and its tracks rebuilt', async () => {
     const recs = voyage('2026-06-01T08:00:00.000Z', [{ stay: 20 }, { sail: 90, knots: 5, bearing: 45 }, { stay: 20 }]).records
     injectGlitches(recs, 1, 5)
-    await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), schemaVersion: 1, records: recs })
+    await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records: recs })
     // as if stored before the check existed
     await pool.query('UPDATE records SET position_outlier = false')
     await new BackgroundWorker({ pool, log: quiet }).runOnce()
@@ -195,22 +196,23 @@ describe('in the server', () => {
     expect(await checkAllPositions(pool, P, rebuild, withTrackLock)).toBe(0) // done for this setting
   })
 
-  it('imports: glitches are reported, kept out of tracks and of the derived speeds', async () => {
+  it('imports: glitches are reported and left out of the records, the tracks and the derived speeds', async () => {
     const recs = voyage('2026-06-01T08:00:00.000Z', [{ stay: 20 }, { sail: 90, knots: 5, bearing: 45 }, { stay: 20 }]).records
     const [g] = injectGlitches(recs, 1, 5)
     const gpx = `<gpx version="1.1"><trk><trkseg>${recs
       .map((r) => `<trkpt lat="${pos(r).latitude}" lon="${pos(r).longitude}"><time>${r.ts}</time></trkpt>`)
       .join('')}</trkseg></trk></gpx>`
     const upload = (template: string) =>
-      call(url, template, { cookie, method: 'POST', params: { boatId }, query: { fileName: 'g.gpx', minInterval: '0' }, body: gpx, headers: { 'content-type': 'application/octet-stream' } })
+      call(url, template, { cookie, method: 'POST', params: { boatId }, query: { fileName: 'g.gpx' }, body: gpx, headers: { 'content-type': 'application/octet-stream' } })
     const preview = (await upload('/api/v1/boats/{boatId}/imports/preview')).body as any
     expect(preview.points.outliers).toBe(1)
     expect(preview.warnings.join(' ')).toMatch(/1 position\(s\) look like GPS glitches/)
     expect(preview.tracks[0].distance / 1852).toBeCloseTo(7.5, 1)
 
     await upload('/api/v1/boats/{boatId}/imports')
-    expect(await flagged()).toEqual([recs[g!]!.ts])
-    const { rows } = await pool.query("SELECT (data->>'navigation.speedOverGround')::float8 AS sog FROM records WHERE ts = $1", [recs[g! + 1]!.ts])
-    expect(rows[0].sog).toBeCloseTo(5 * (1852 / 3600), 1) // from the last good fix, not from the glitch
+    expect(await flagged()).toEqual([]) // not stored at all: the glitch was its interval's only fix
+    const at = (ts: string) => pool.query("SELECT (data->'navigation.speedOverGround'->>'avg')::float8 AS sog FROM records WHERE ts = $1", [ts])
+    expect((await at(recs[g!]!.ts)).rows).toEqual([])
+    expect((await at(recs[g! + 1]!.ts)).rows[0].sog).toBeCloseTo(5 * (1852 / 3600), 1) // from the last good fix, not from the glitch
   })
 })

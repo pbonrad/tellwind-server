@@ -28,9 +28,11 @@ function trip(start: Date, minutes: number, fromLat: number) {
     const lat = fromLat + Math.max(0, Math.min(i - 5, minutes)) * 0.0014
     return {
       ts: new Date(start.getTime() + i * 60_000).toISOString(),
+      intervalSeconds: 60,
+      samples: 60,
       values: {
         'navigation.position': { latitude: lat, longitude: 10.15 },
-        'navigation.speedOverGround': moving ? 5 * KN : 0,
+        'navigation.speedOverGround': { avg: moving ? 5 * KN : 0, min: moving ? 4.5 * KN : 0, max: moving ? 5.5 * KN : 0, n: 60 },
       },
     }
   })
@@ -39,7 +41,7 @@ function trip(start: Date, minutes: number, fromLat: number) {
 async function upload(page: Page, records: unknown[]) {
   const res = await page.request.post(`http://127.0.0.1:${E2E_PORT}/api/v1/ingest`, {
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    data: { schemaVersion: 1, boatId, sentAt: new Date().toISOString(), records },
+    data: { schemaVersion: 2, boatId, sentAt: new Date().toISOString(), records },
   })
   expect(res.status()).toBe(200)
 }

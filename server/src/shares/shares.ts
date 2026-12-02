@@ -187,6 +187,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
     if (l && inWindow(l.ts)) {
       latest = {
         ts: l.ts,
+        intervalSeconds: l.intervalSeconds,
         values: publicValues(l.values),
         position: l.position && inWindow(l.position.ts) ? l.position : null,
       }

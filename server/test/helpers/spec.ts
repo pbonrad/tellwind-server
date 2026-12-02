@@ -43,13 +43,13 @@ export function expectApiResponse(path: string, method: string, res: HttpResult)
   expectDeclaredResponse(apiSpec, path, method, res)
 }
 
-/** The `twoSnapshots` request example from the contract. */
+/** The `twoIntervals` request example from the contract (schemaVersion 2). */
 export function specExample(): {
   schemaVersion: number
   boatId: string
   sentAt: string
-  records: Array<{ ts: string; values: Record<string, unknown> }>
+  records: Array<{ ts: string; intervalSeconds: number; samples: number; values: Record<string, unknown> }>
 } {
-  const ex = ingestOperation.requestBody!.content['application/json']!.examples!['twoSnapshots']!.value
+  const ex = ingestOperation.requestBody!.content['application/json']!.examples!['twoIntervals']!.value
   return structuredClone(ex) as ReturnType<typeof specExample>
 }

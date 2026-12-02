@@ -6,7 +6,7 @@ import { OpenWeatherMapWeather, type OwmCurrentWeather, type WeatherProvider } f
 import { extractWeather } from '../src/weather/observe.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
-import { voyage, type VoyageRecord } from './helpers/voyage.ts'
+import { rec, voyage, type VoyageRecord } from './helpers/voyage.ts'
 
 const BOAT = 'urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d'
 const MIN = 60_000
@@ -49,7 +49,7 @@ function fakeWeather() {
 const log = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() })
 
 async function upload(records: VoyageRecord[]) {
-  await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), schemaVersion: 1, records })
+  await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records })
 }
 
 async function observations() {
@@ -178,7 +178,7 @@ describe('weather', () => {
   it('ignores boats without positions', async () => {
     const fake = fakeWeather()
     const worker = new BackgroundWorker({ pool, log: log(), weather: fake.provider })
-    await upload([{ ts: '2026-06-01T08:00:00.000Z', values: { 'navigation.speedOverGround': 1 } }])
+    await upload([rec('2026-06-01T08:00:00.000Z', { 'navigation.speedOverGround': 1 })])
     await worker.runOnce(new Date('2026-06-01T08:01:00Z'))
     expect(fake.calls).toEqual([])
   })

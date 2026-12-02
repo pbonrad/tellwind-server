@@ -23,24 +23,30 @@ test.beforeEach(({}, info) => {
   apiKey = /tw_[A-Za-z0-9_-]+/.exec(out)![0]
 })
 
-/** Snapshots as the plugin uploads them: sailing north out of Kiel at 5 kn, one per minute until now. */
+/** Recorded values in the upload contract's shapes (schemaVersion 2), over a 60-second interval. */
+const lin = (avg: number, max = avg, min = avg) => ({ avg, min, max, n: 60 })
+const circ = (mean: number) => ({ mean, spread: 0.01, n: 60 })
+
+/** Records as the plugin uploads them: sailing north out of Kiel at 5 kn, one 1-minute interval each, until now. */
 function snapshots(minutes: number, end: Date, sog = 5) {
   return Array.from({ length: minutes }, (_, i) => {
     const ts = new Date(end.getTime() - (minutes - 1 - i) * 60_000)
     ts.setUTCSeconds(0, 0)
     return {
       ts: ts.toISOString(),
+      intervalSeconds: 60,
+      samples: 60,
       values: {
         'navigation.position': { latitude: 54.33 + i * 0.0014, longitude: 10.15 },
-        'navigation.speedOverGround': sog * KN,
-        'navigation.courseOverGroundTrue': rad(0),
-        'navigation.headingTrue': rad(2),
-        'environment.wind.angleApparent': rad(-40),
-        'environment.wind.speedApparent': 14 * KN,
-        'environment.wind.speedTrue': 11 * KN,
-        'environment.wind.directionTrue': rad(320),
-        'environment.depth.belowSurface': 9.4,
-        'electrical.batteries.house.capacity.stateOfCharge': 0.81,
+        'navigation.speedOverGround': lin(sog * KN, (sog + 0.6) * KN),
+        'navigation.courseOverGroundTrue': circ(rad(0)),
+        'navigation.headingTrue': circ(rad(2)),
+        'environment.wind.angleApparent': circ(rad(-40)),
+        'environment.wind.speedApparent': lin(14 * KN, 17 * KN),
+        'environment.wind.speedTrue': lin(11 * KN, 15.7 * KN, 8 * KN),
+        'environment.wind.directionTrue': circ(rad(320)),
+        'environment.depth.belowSurface': lin(9.4, 9.6, 9.2),
+        'electrical.batteries.house.capacity.stateOfCharge': lin(0.81),
       },
     }
   })
@@ -49,7 +55,7 @@ function snapshots(minutes: number, end: Date, sog = 5) {
 async function upload(page: Page, records: unknown[]) {
   const res = await page.request.post(`http://127.0.0.1:${E2E_PORT}/api/v1/ingest`, {
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    data: { schemaVersion: 1, boatId, sentAt: new Date().toISOString(), records },
+    data: { schemaVersion: 2, boatId, sentAt: new Date().toISOString(), records },
   })
   expect(res.status()).toBe(200)
 }
@@ -84,6 +90,7 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   await expect(instruments).toContainText('002°')
   await expect(instruments.getByRole('img', { name: 'Apparent wind 40° port, 14.0 kn' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Conditions' })).toContainText('9.4 m')
+  await expect(page.getByRole('region', { name: 'Conditions' })).toContainText('Gusts 15.7') // gusts: the interval's highest true wind
   await expect(page.getByRole('region', { name: 'Current track' })).toContainText('Under way')
 
   // history charts: speed and wind, drawn on a canvas, newest values in the legend

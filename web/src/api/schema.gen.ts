@@ -46,11 +46,18 @@ export type Status = {
   lastRecordAt: string | null
 }
 
-/** Newest snapshot, as recorded; null when the boat has no data. */
+/** Newest record, as uploaded (schemaVersion 2); null when the boat has no data. */
 export type Latest = null | {
+  /** End of the interval. */
   ts: string
-  /** Keyed by Signal K path, raw SI units (see ingest.yaml). */
-  values: { [key: string]: number | null | Position }
+  /** The record covers (ts − intervalSeconds, ts]. */
+  intervalSeconds: number
+  /**
+   * Keyed by Signal K path, raw SI units, shapes as in ingest.yaml: linear `{avg, min, max, n}`,
+   * angles `{mean, spread, n}`, `navigation.position` = the fix at the end of the interval;
+   * null = no value in the interval.
+   */
+  values: { [key: string]: null | LinearValue | CircularValue | Position }
   /**
    * Newest known good position (may be older than `ts` when the newest snapshot has none, or
    * its position is a GPS glitch: then `values['navigation.position']` is null too).
@@ -60,6 +67,21 @@ export type Latest = null | {
     longitude: number
     ts: string
   }
+}
+
+/** Summary of a linear value over the interval (see ingest.yaml). */
+export type LinearValue = {
+  avg: number
+  min: number
+  max: number
+  n: number
+}
+
+/** Summary of an angle over the interval, rad (see ingest.yaml). */
+export type CircularValue = {
+  mean: number
+  spread: number
+  n: number
 }
 
 /**
@@ -225,10 +247,10 @@ export type SharedView = {
   weather: WeatherObservation[]
 }
 
-/** Tellwind's export format, version 1. */
+/** Tellwind's export format, version 2 (records as interval summaries, schemaVersion 2). */
 export type ExportDocument = {
   format: "tellwind-export"
-  version: 1
+  version: 2
   exportedAt: string
   boat: {
     name: string | null
@@ -247,9 +269,12 @@ export type ExportDocument = {
     distance: number
     durationSeconds: number
     /** Record format of ingest.yaml. */
-    schemaVersion: 1
+    schemaVersion: 2
     records: {
+      /** End of the interval. */
       ts: string
+      intervalSeconds: number
+      samples: number
       /** As recorded (see ingest.yaml). */
       values: { [key: string]: unknown }
       /** Only present (true) when the position is a GPS glitch. */
@@ -283,16 +308,16 @@ export type ImportPreview = {
     /** No usable time or position. */
     invalid: number
     outsideRange: number
-    /** Dropped by minInterval. */
+    /** Points summarised into intervals beyond one per interval. */
     thinned: number
-    /** Would be imported. */
+    /** Records (intervals) that would be imported. */
     kept: number
-    /** Positions that look like GPS glitches: imported, but left out of tracks. */
+    /** Positions that look like GPS glitches: left out of the records. */
     outliers: number
     /** Same timestamps already stored (skipped). */
     alreadyStored: number
   }
-  /** Other snapshots already stored between from and to. */
+  /** Other records already stored between from and to. */
   existingInRange: number
   /** Tracks the imported points alone would make (geometry thinned to at most 500 points). */
   tracks: {
@@ -324,10 +349,14 @@ export type Track = {
   avgSpeed: number
   /** m/s (highest SOG) */
   maxSpeed: number | null
-  /** Lowest and highest true wind speed (TWS, m/s) recorded during the track; null without wind data. */
+  /**
+   * True wind speed (TWS, m/s) during the track: lowest and highest interval average, and the
+   * highest gust (interval max); null without wind data.
+   */
   trueWind: null | {
     min: number
     max: number
+    gust: number | null
   }
   pointCount: number
   /** Simplified (~50 m) in lists, full in the dashboard and track detail. */
@@ -351,11 +380,18 @@ export type Dashboard = {
 export type Series = {
   from: string
   to: string
-  /** 0 = snapshots as recorded */
+  /** 0 = records as stored (ts = interval end); else bucket start */
   bucketSeconds: number
   ts: string[]
-  /** One array per requested path, aligned with `ts`; null = no value. */
+  /**
+   * One array per requested path, aligned with `ts`; null = no value. Linear values: the
+   * average; angles: the circular mean.
+   */
   values: { [key: string]: (number | null)[] }
+  /** Linear paths only (no angles), aligned with `ts`; the lowest value in each interval or bucket. */
+  min: { [key: string]: (number | null)[] }
+  /** Linear paths only (no angles), aligned with `ts`; the highest value (e.g. gusts) in each interval or bucket. */
+  max: { [key: string]: (number | null)[] }
 }
 
 /** Every operation of the read API, by operationId. */
@@ -692,8 +728,8 @@ export interface Operations {
       /** Only points at or after this time (recommended for phone trackers, which also record trips on land). */
       from?: string
       to?: string
-      /** At most one point per this many seconds (0 = all). */
-      minInterval?: number
+      /** Length of the records the points are grouped into, in seconds (the plugin's default is 300). */
+      interval?: number
     }
     body: Blob | ArrayBuffer | string
     response: Import
@@ -712,8 +748,8 @@ export interface Operations {
       /** Only points at or after this time (recommended for phone trackers, which also record trips on land). */
       from?: string
       to?: string
-      /** At most one point per this many seconds (0 = all). */
-      minInterval?: number
+      /** Length of the records the points are grouped into, in seconds (the plugin's default is 300). */
+      interval?: number
     }
     body: Blob | ArrayBuffer | string
     response: ImportPreview

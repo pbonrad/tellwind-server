@@ -2,12 +2,13 @@ import { XMLParser } from 'fast-xml-parser'
 import { unzipSync, strFromU8 } from 'fflate'
 import { HttpError } from '../errors.ts'
 
-/** A timed position read from a file; `values` only for Tellwind exports (all recorded values). */
+/** A timed position read from a file; `record` only for Tellwind exports (the record as recorded). */
 export interface ImportPoint {
   ts: number // ms since epoch
   lat: number
   lon: number
-  values?: Record<string, unknown>
+  /** Tellwind exports: the record as recorded (schemaVersion 2), imported as it is. */
+  record?: { intervalSeconds: number; samples: number; values: Record<string, unknown> }
 }
 
 export const IMPORT_FORMATS = ['gpx', 'geojson', 'kml', 'kmz', 'csv', 'tellwind'] as const
@@ -231,12 +232,19 @@ function parseJson(text: string): Parsed {
   return { format: 'geojson', points, skipped, hadSpeed }
 }
 
-/** Tellwind's own export: snapshots with every recorded value, imported as they are. */
+/** Tellwind's own export (version 2): records with every recorded value, imported as they are. */
 function parseTellwind(text: string): Parsed {
-  const doc = JSON.parse(text) as { format?: string; version?: number; tracks?: Array<{ records?: Array<{ ts?: unknown; values?: unknown }> }> }
-  if (doc.format !== 'tellwind-export' || doc.version !== 1) throw unprocessable('unsupported Tellwind export version')
+  const doc = JSON.parse(text) as {
+    format?: string
+    version?: number
+    tracks?: Array<{ records?: Array<{ ts?: unknown; intervalSeconds?: unknown; samples?: unknown; values?: unknown }> }>
+  }
+  if (doc.format !== 'tellwind-export' || doc.version !== 2) {
+    throw unprocessable(`unsupported Tellwind export version ${JSON.stringify(doc.version)} (version 2 is supported)`)
+  }
   const points: ImportPoint[] = []
   let skipped = 0
+  const int = (v: unknown, min: number) => (typeof v === 'number' && Number.isInteger(v) && v >= min ? v : undefined)
   for (const t of doc.tracks ?? []) {
     for (const r of t.records ?? []) {
       const values = (r.values ?? {}) as Record<string, unknown>
@@ -244,8 +252,10 @@ function parseTellwind(text: string): Parsed {
       const ts = typeof r.ts === 'string' ? parseTime(r.ts) : undefined
       const lat = toNum(pos?.latitude)
       const lon = toNum(pos?.longitude)
-      if (ts === undefined || lat === undefined || lon === undefined) skipped++
-      else points.push({ ts, lat, lon, values })
+      const intervalSeconds = int(r.intervalSeconds, 1)
+      const samples = int(r.samples, 0)
+      if (ts === undefined || lat === undefined || lon === undefined || intervalSeconds === undefined || samples === undefined) skipped++
+      else points.push({ ts, lat, lon, record: { intervalSeconds, samples, values } })
     }
   }
   return { format: 'tellwind', points, skipped, hadSpeed: false }

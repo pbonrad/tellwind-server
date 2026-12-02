@@ -67,11 +67,12 @@ export async function writeTrack(
   id?: string,
 ): Promise<void> {
   const agg = `WITH pts AS (
-      SELECT ts, position, sog FROM records
+      SELECT ts, position, sog, sog_max FROM records
        WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL AND NOT position_outlier
          AND NOT is_hidden(boat_id, ts)
     ), agg AS (
-      SELECT ST_MakeLine(position::geometry ORDER BY ts)::geography AS geom, count(*)::int AS n, max(sog) AS max_sog,
+      SELECT ST_MakeLine(position::geometry ORDER BY ts)::geography AS geom, count(*)::int AS n,
+             max(coalesce(sog_max, sog)) AS max_sog, -- the highest SOG within the intervals (peak, not average)
              (array_agg(position ORDER BY ts))[1] AS sp, (array_agg(position ORDER BY ts DESC))[1] AS ep
         FROM pts
     )`

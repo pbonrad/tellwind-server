@@ -64,6 +64,8 @@ export const en = {
   'dash.air': 'Air',
   'dash.trueWind': 'True wind',
   'dash.windFrom': 'Wind from {dir}',
+  'dash.gusts': 'Gusts {value}',
+  'dash.gustsHint': 'Gusts: the highest wind speed in the last interval',
   'dash.depth': 'Depth',
   'dash.currentTrack': 'Current track',
   'dash.lastTrack': 'Last track',
@@ -107,6 +109,7 @@ export const en = {
   'history.empty': 'No speed or wind values in this time range.',
   'history.speed': 'Speed',
   'history.wind': 'Wind',
+  'history.maxHint': 'The highest value in the interval (for the wind: gusts)',
   'history.summary': '{name} average {avg} kn, highest {max} kn',
 
   'battery.title': 'Batteries',
@@ -163,6 +166,7 @@ export const en = {
 
   'track.summary': 'Summary',
   'track.maxSpeed': 'Top speed',
+  'track.gustsUpTo': 'gusts up to',
   'track.edited': 'Edited',
   'track.places': 'Start and end',
   'track.start': 'Start',

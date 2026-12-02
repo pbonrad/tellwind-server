@@ -4,7 +4,10 @@ import { listTracksByIds, listTracksWithin, type BoatDto, type TrackDto } from '
 import { getTripRow, type TripRow } from '../trips/trips.ts'
 
 export interface ExportRecord {
+  /** End of the interval. */
   ts: Date
+  intervalSeconds: number
+  samples: number
   values: Record<string, unknown>
   /** The position is a GPS glitch. */
   positionOutlier: boolean
@@ -51,12 +54,27 @@ export async function loadExport(
 
   const withRecords: ExportTrack[] = []
   for (const t of tracks) {
-    const { rows } = await pool.query<{ ts: Date; data: Record<string, unknown>; position_outlier: boolean }>(
-      `SELECT ts, data, position_outlier FROM records
+    const { rows } = await pool.query<{
+      ts: Date
+      interval_seconds: number
+      samples: number
+      data: Record<string, unknown>
+      position_outlier: boolean
+    }>(
+      `SELECT ts, interval_seconds, samples, data, position_outlier FROM records
         WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND NOT is_hidden(boat_id, ts) ORDER BY ts`,
       [boat.id, t.start.ts, t.end.ts],
     )
-    withRecords.push({ ...t, records: rows.map((r) => ({ ts: r.ts, values: r.data, positionOutlier: r.position_outlier })) })
+    withRecords.push({
+      ...t,
+      records: rows.map((r) => ({
+        ts: r.ts,
+        intervalSeconds: r.interval_seconds,
+        samples: r.samples,
+        values: r.data,
+        positionOutlier: r.position_outlier,
+      })),
+    })
   }
   return { boat, trip, tracks: withRecords, exportedAt: now }
 }

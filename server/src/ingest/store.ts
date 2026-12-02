@@ -1,35 +1,38 @@
 import type pg from 'pg'
 import type { Pool } from '../db.ts'
+import { SCHEMA_VERSION, type IntervalRecord } from '../records.ts'
 import { classifyPositions, DEFAULT_OUTLIER_PARAMS, type OutlierParams } from '../tracks/outliers.ts'
 
 /**
  * Inserts records (ts already ISO UTC, values verbatim) of one batch; existing (boat, ts) pairs
- * and repeats are skipped. Returns how many were inserted. Typed columns are extracted from the
- * v1 value shapes; `data` keeps the values as they are.
+ * and repeats are skipped. Returns how many were inserted. Typed columns come from the v2 shapes
+ * (position = the fix at the interval's end, sog / sog_max = SOG avg / max); `data` keeps the
+ * values as they are.
  */
 export async function insertRecords(
   client: pg.PoolClient,
   boatId: string,
-  schemaVersion: number,
   batchId: string,
-  records: Array<{ ts: string; values: Record<string, unknown> }>,
+  records: IntervalRecord[],
 ): Promise<number> {
+  const sog = (part: 'avg' | 'max') =>
+    `CASE WHEN jsonb_typeof(r->'values'->'navigation.speedOverGround'->'${part}') = 'number' THEN
+       (r->'values'->'navigation.speedOverGround'->>'${part}')::float8 END`
   let inserted = 0
   for (let i = 0; i < records.length; i += 5000) {
     const r = await client.query(
-      `INSERT INTO records (boat_id, ts, schema_version, data, position, sog, batch_id)
-       SELECT $1, (r->>'ts')::timestamptz, $2, r->'values',
-              CASE WHEN jsonb_typeof(r->'values'->'navigation.position') = 'object' THEN
+      `INSERT INTO records (boat_id, ts, schema_version, interval_seconds, samples, data, position, sog, sog_max, batch_id)
+       SELECT $1, (r->>'ts')::timestamptz, ${SCHEMA_VERSION}, (r->>'intervalSeconds')::int, (r->>'samples')::int, r->'values',
+              CASE WHEN jsonb_typeof(r->'values'->'navigation.position'->'latitude') = 'number' THEN
                 ST_SetSRID(ST_MakePoint((r->'values'->'navigation.position'->>'longitude')::float8,
                                         (r->'values'->'navigation.position'->>'latitude')::float8), 4326)::geography
               END,
-              CASE WHEN jsonb_typeof(r->'values'->'navigation.speedOverGround') = 'number' THEN
-                (r->'values'->>'navigation.speedOverGround')::float8
-              END,
-              $3
-         FROM jsonb_array_elements($4::jsonb) AS r
+              ${sog('avg')},
+              ${sog('max')},
+              $2
+         FROM jsonb_array_elements($3::jsonb) AS r
        ON CONFLICT (boat_id, ts) DO NOTHING`,
-      [boatId, schemaVersion, batchId, JSON.stringify(records.slice(i, i + 5000))],
+      [boatId, batchId, JSON.stringify(records.slice(i, i + 5000))],
     )
     inserted += r.rowCount ?? 0
   }
@@ -40,9 +43,8 @@ export interface BatchToStore {
   boatId: string
   apiKeyId: string
   sentAt: string
-  schemaVersion: number
   /** `ts` already normalised to ISO 8601 UTC; `values` exactly as received. */
-  records: Array<{ ts: string; values: Record<string, unknown> }>
+  records: IntervalRecord[]
 }
 
 export interface StoreResult {
@@ -75,14 +77,14 @@ export async function storeBatch(
         batch.boatId,
         batch.apiKeyId,
         batch.sentAt,
-        batch.schemaVersion,
+        SCHEMA_VERSION,
         batch.records.length,
         timestamps[0],
         timestamps[timestamps.length - 1],
       ],
     )
     const batchId = rows[0]!.id
-    const accepted = await insertRecords(client, batch.boatId, batch.schemaVersion, batchId, batch.records)
+    const accepted = await insertRecords(client, batch.boatId, batchId, batch.records)
     if (accepted > 0) {
       // GPS glitches are marked right away, so no view ever shows them
       await classifyPositions(client, batch.boatId, new Date(timestamps[0]!), new Date(timestamps.at(-1)!), outliers)

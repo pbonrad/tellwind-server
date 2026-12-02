@@ -375,6 +375,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.big-note {
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .wind-arrow {
   flex: none;
   fill: var(--primary);
@@ -604,6 +609,11 @@
 .legend-value {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+.legend-max {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 .legend-value small,
 .legend-name {

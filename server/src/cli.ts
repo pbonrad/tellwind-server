@@ -14,7 +14,7 @@ const USAGE = `Tellwind admin CLI
 
   boat add <boatId> [--name <name>]      register a boat (Signal K self id, e.g. urn:mrn:signalk:uuid:…)
   boat list
-  boat clear <boatId> [--yes]            delete all data of a boat (snapshots, tracks, trips, share links,
+  boat clear <boatId> [--yes]            delete all data of a boat (records, tracks, trips, share links,
                                           weather, imports); keeps the boat and its API keys.
                                           Without --yes: only shows what would be deleted.
   key create <boatId> [--label <text>]   new API key (registers the boat if needed); shown ONCE
@@ -24,12 +24,12 @@ const USAGE = `Tellwind admin CLI
                                           (asked twice, hidden; or piped on stdin). Logs out its sessions.
   user list
   user delete <username>
-  import preview <boatId> <file> [--from <iso>] [--to <iso>] [--min-interval <s>]
+  import preview <boatId> <file> [--from <iso>] [--to <iso>] [--interval <s>]
                                           what an import would do (nothing is stored)
-  import run <boatId> <file> [--from …] [--to …] [--min-interval …]
+  import run <boatId> <file> [--from …] [--to …] [--interval …]
                                           import GPX / GeoJSON / KML / KMZ / CSV / Tellwind JSON
   import list <boatId>
-  import delete <boatId> <importId>       undo an import (its snapshots only)
+  import delete <boatId> <importId>       undo an import (its records only)
 
 Reads DATABASE_URL from the environment.`
 
@@ -51,7 +51,7 @@ export async function runCli(
       label: { type: 'string' },
       from: { type: 'string' },
       to: { type: 'string' },
-      'min-interval': { type: 'string' },
+      interval: { type: 'string' },
       yes: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -168,13 +168,13 @@ export async function runCli(
         fileName: basename(arg2),
         ...(values.from ? { from: new Date(values.from) } : {}),
         ...(values.to ? { to: new Date(values.to) } : {}),
-        ...(values['min-interval'] !== undefined ? { minIntervalSeconds: Number(values['min-interval']) } : {}),
+        ...(values.interval !== undefined ? { intervalSeconds: Number(values.interval) } : {}),
       }
       for (const d of [opts.from, opts.to]) if (d && Number.isNaN(d.getTime())) throw new Error('--from/--to: ISO 8601 date-time')
       const data = await readFile(arg2)
       if (command === 'preview') {
         const p = await previewImport(pool, boat.id, data, opts)
-        out(`${p.fileName} (${p.format}): ${p.points.kept} snapshot(s) ${p.from ?? ''} … ${p.to ?? ''}`)
+        out(`${p.fileName} (${p.format}): ${p.points.kept} record(s) ${p.from ?? ''} … ${p.to ?? ''}`)
         out(`  in file ${p.points.inFile}, invalid ${p.points.invalid}, outside range ${p.points.outsideRange}, thinned ${p.points.thinned}, already stored ${p.points.alreadyStored}`)
         for (const t of p.tracks) out(`  track ${t.start} … ${t.end}  ${(t.distance / 1852).toFixed(1)} nm`)
         for (const w of p.warnings) out(`  ! ${w}`)

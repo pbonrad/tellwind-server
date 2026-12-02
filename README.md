@@ -4,16 +4,18 @@
 
 A self-hosted server that stores and shows data from your boat. The boat side is the
 Signal K plugin **Tellwind Logger** ([`signalk-tellwind`](https://github.com/pbonrad/signalk-tellwind),
-also on [npm](https://www.npmjs.com/package/signalk-tellwind)). Every few minutes the plugin
-takes a snapshot of the boat's data (position, speed, heading, depth, wind, heel, batteries).
-It queues the snapshots on board and uploads them whenever the boat has a connection. This
-server receives the uploads, stores them and serves the web app.
+also on [npm](https://www.npmjs.com/package/signalk-tellwind), version 0.2.0 or later). The plugin
+reads the boat's data every second (position, speed, heading, depth, wind, heel, batteries) and
+summarises it into one record per interval, 5 minutes by default: averages with their lowest and
+highest values (so gusts are kept), mean directions, and the position at the end. It queues the
+records on board and uploads them whenever the boat has a connection. This server receives the
+uploads, stores them and serves the web app.
 
 ```
  Boat                                         Your server
 ┌───────────────────────────┐  HTTPS, gzip   ┌─────────────────┐   ┌──────────────────────┐
 │ Signal K + Tellwind Logger│ ─────────────► │ reverse proxy   │──►│ tellwind-server      │
-│ snapshot every 5 min,     │  POST /api/v1/ │ (Traefik, Caddy,│   │ PostgreSQL + PostGIS │
+│ record every 5 min,       │  POST /api/v1/ │ (Traefik, Caddy,│   │ PostgreSQL + PostGIS │
 │ queued while offline      │  ingest        │  nginx …)       │   └──────────────────────┘
 └───────────────────────────┘                └─────────────────┘
 ```
@@ -306,9 +308,9 @@ file:
 | Format | Content |
 |---|---|
 | **GPX** | GPX 1.1, one track per `<trk>`, with speed and course (Garmin extension). Opens in OpenCPN, Navionics, Garmin, Google Earth and most map apps. |
-| **CSV** | One row per snapshot, one column per recorded value, raw SI units, UTC times. For spreadsheets and your own analysis. |
-| **TXT** | A readable logbook in nautical units, with a log line every 30 minutes. Times in the zone you pass as `tz` (e.g. `Europe/Berlin`), default UTC. |
-| **JSON** | Tellwind's own format with every snapshot as recorded. It can be imported again. |
+| **CSV** | One row per record (interval), with columns for each value's average, lowest, highest and count (angles: mean and spread), raw SI units, UTC times. For spreadsheets and your own analysis. |
+| **TXT** | A readable logbook in nautical units, with a log line every 30 minutes (averages, wind gusts as `G`). Times in the zone you pass as `tz` (e.g. `Europe/Berlin`), default UTC. |
+| **JSON** | Tellwind's own format (version 2) with every record as stored. It can be imported again. |
 
 Exports include everything recorded, battery values too. Deleted tracks are never exported.
 
@@ -338,9 +340,11 @@ The same is available through the API: `POST /api/v1/boats/{id}/imports/preview`
   would result before anything is stored.
 - **Speed and course are derived** from the positions and times. Speeds in exports are often
   missing or in odd units; Dawarich's are off by a factor of about 3.6.
-- **Dense data is thinned** to one point per minute (`--min-interval`, 0 keeps everything).
-  Snapshots that are already stored are skipped.
-- **Every import can be undone.** That deletes exactly its own snapshots, never the plugin's,
+- **Points become records like the plugin's:** 5-minute intervals (`--interval <seconds>`),
+  each with the last position, and speed and course summarised from the stretches between the
+  points (average, lowest, highest). Records that are already stored are skipped. GPS glitches
+  are left out.
+- **Every import can be undone.** That deletes exactly its own records, never the plugin's,
   and recomputes the tracks.
 - **Imports never mark the boat as online,** and imported data has no weather, because only
   current weather is available.
@@ -382,9 +386,12 @@ The contract is [`contract/ingest.yaml`](contract/ingest.yaml) (OpenAPI 3.1). It
 the plugin's `openapi/ingest.yaml`, and a check keeps the two identical.
 
 - `POST /api/v1/ingest` with `Authorization: Bearer <key>`, optionally `Content-Encoding: gzip`.
-- The body is `{ schemaVersion: 1, boatId, sentAt, records: [{ ts, values }] }`, with 1–1000
-  records per request.
-- Values are raw Signal K SI units, keyed by Signal K path. Unknown paths are stored as well.
+- The body is `{ schemaVersion: 2, boatId, sentAt, records: [{ ts, intervalSeconds, samples, values }] }`,
+  with 1–1000 records per request. A record covers `(ts − intervalSeconds, ts]`. Only
+  `schemaVersion: 2` is accepted (plugin 0.2.0 and later); version 1 of plugin 0.1.0 is withdrawn.
+- Values are raw Signal K SI units, keyed by Signal K path: speeds, depths, heel, pitch and
+  batteries as `{avg, min, max, n}`, angles as `{mean, spread, n}` (circular mean), the position
+  as the fix at the end of the interval. Unknown paths are stored as well.
 - A record is stored once per `(boatId, ts)`. Resending one is normal and answered with
   `200 {"accepted": 0, "duplicates": n}`.
 
@@ -394,7 +401,7 @@ the plugin's `openapi/ingest.yaml`, and a check keeps the two identical.
 | `400` | Bad JSON, bad gzip, or wrong `Content-Type`/`Content-Encoding` |
 | `401` / `403` | Missing or invalid key / key belongs to another boat |
 | `413` | Body too large or more than 1000 records; the plugin halves its batch |
-| `422` | Invalid structure or unknown `schemaVersion`; the message names the field |
+| `422` | Invalid structure, or a `schemaVersion` other than 2; the message names the field |
 | `429` / `503` | Rate limited / database unavailable, both with `Retry-After` |
 
 ## Read API
@@ -489,7 +496,7 @@ npm run simulate -- day-trip              # yesterday: Kiel → lighthouse → l
 npm run simulate -- lock                  # Kiel Canal with a 40-min wait at the Holtenau lock (two tracks to merge)
 npm run simulate -- week                  # a week of harbour hopping Kiel → Denmark → Kiel, with rest days
 npm run simulate -- passage               # Kiel → Oslo, about 3 days non-stop
-npm run simulate -- live --speed 60       # sail now, one snapshot per simulated minute, every second
+npm run simulate -- live --speed 60       # sail now, one 1-minute record per second
 npm run simulate -- week --reset          # delete the Demo Boat's data first (the boat and its URL stay)
 ```
 
@@ -527,8 +534,10 @@ npm run demo:up              # Signal K + plugin in Docker, connected to the dev
 ```
 
 `demo:up` does the setup:
-1. Starts Signal K. On the first start it installs `signalk-tellwind` from npm, which takes a
-   minute.
+1. Starts Signal K. On the first start it installs `signalk-tellwind` (0.2.0 or later) from npm,
+   which takes a minute. Until 0.2.0 is published, `demo:up` stops with a hint to use your local
+   checkout (`--local-plugin`, below): the older release sends a record format this server no
+   longer accepts.
 2. Reads the demo vessel's id.
 3. Creates an API key for it on the dev server.
 4. Writes the plugin config: upload every minute to `http://host.docker.internal:3000`.

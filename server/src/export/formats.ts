@@ -1,3 +1,4 @@
+import { avgOf, isCircular, isLinear, maxOf, meanOf, positionOf, SCHEMA_VERSION } from '../records.ts'
 import type { Place } from '../tracks/geocode.ts'
 import type { ExportData, ExportTrack } from './data.ts'
 
@@ -12,12 +13,14 @@ export type Format = keyof typeof FORMATS
 const KNOT = 1852 / 3600
 const DEG = 180 / Math.PI
 
-const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+const orUndefined = (v: number | null) => (v === null ? undefined : v)
+/** Linear average / circular mean / linear max of a recorded value (schemaVersion 2). */
+const avg = (v: unknown) => orUndefined(avgOf(v))
+const mean = (v: unknown) => orUndefined(meanOf(v))
+const peak = (v: unknown) => orUndefined(maxOf(v))
 const position = (values: Record<string, unknown>) => {
-  const p = values['navigation.position'] as { latitude?: unknown; longitude?: unknown } | null | undefined
-  const lat = num(p?.latitude)
-  const lon = num(p?.longitude)
-  return lat !== undefined && lon !== undefined ? { lat, lon } : undefined
+  const p = positionOf(values['navigation.position'])
+  return p ? { lat: p.latitude, lon: p.longitude } : undefined
 }
 /** "Kiel (DE)", or the position when no place name is known (no geocoding key, open sea). */
 function placeName(end: ExportTrack['start']): string {
@@ -34,8 +37,9 @@ const xml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 
 /**
- * GPX 1.1: one <trk> per track; speed (m/s) and course (degrees true) in Garmin's
- * TrackPointExtension v2, which most apps read.
+ * GPX 1.1: one <trk> per track, one point per record (the fix at the end of its interval); the
+ * interval's average speed (m/s) and mean course (degrees true) in Garmin's TrackPointExtension v2,
+ * which most apps read.
  */
 export function toGpx(d: ExportData): string {
   const out: string[] = [
@@ -57,8 +61,8 @@ export function toGpx(d: ExportData): string {
     for (const r of t.records) {
       const p = r.positionOutlier ? undefined : position(r.values) // GPS glitches stay out
       if (!p) continue
-      const sog = num(r.values['navigation.speedOverGround'])
-      const cog = num(r.values['navigation.courseOverGroundTrue'])
+      const sog = avg(r.values['navigation.speedOverGround'])
+      const cog = mean(r.values['navigation.courseOverGroundTrue'])
       out.push(`      <trkpt lat="${p.lat}" lon="${p.lon}">`, `        <time>${r.ts.toISOString()}</time>`)
       if (sog !== undefined || cog !== undefined) {
         out.push('        <extensions><gpxtpx:TrackPointExtension>')
@@ -82,24 +86,38 @@ const csvField = (v: unknown): string => {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
+const LINEAR_PARTS = ['avg', 'min', 'max', 'n'] as const
+const CIRCULAR_PARTS = ['mean', 'spread', 'n'] as const
+
 /**
- * One row per snapshot: track id, ISO time (UTC), latitude, longitude, position_outlier (the
- * position is a GPS glitch; kept so it can be inspected), then one column per recorded Signal K
- * path (sorted), raw SI units as recorded. Empty = no value.
+ * One row per record (interval): track id, ISO time of the interval's end (UTC), interval_seconds,
+ * samples, latitude, longitude (the fix at the end), position_outlier (a GPS glitch; kept so it can
+ * be inspected), then per recorded Signal K path (sorted) its parts: `<path>.avg/.min/.max/.n` for
+ * linear values, `<path>.mean/.spread/.n` for angles. Raw SI units as recorded; empty = no value.
  */
 export function toCsv(d: ExportData): string {
-  const paths = new Set<string>()
-  for (const t of d.tracks) for (const r of t.records) for (const k of Object.keys(r.values)) if (k !== 'navigation.position') paths.add(k)
-  const columns = [...paths].sort()
-  const lines = [['track_id', 'timestamp', 'latitude', 'longitude', 'position_outlier', ...columns].map(csvField).join(',')]
+  const shapes = new Map<string, readonly string[]>()
+  for (const t of d.tracks) {
+    for (const r of t.records) {
+      for (const [k, v] of Object.entries(r.values)) {
+        if (k === 'navigation.position' || shapes.has(k)) continue
+        if (isLinear(v)) shapes.set(k, LINEAR_PARTS)
+        else if (isCircular(v)) shapes.set(k, CIRCULAR_PARTS)
+      }
+    }
+  }
+  const columns = [...shapes.keys()].sort().flatMap((path) => shapes.get(path)!.map((part) => ({ path, part })))
+  const header = ['track_id', 'timestamp', 'interval_seconds', 'samples', 'latitude', 'longitude', 'position_outlier']
+  const lines = [[...header, ...columns.map((c) => `${c.path}.${c.part}`)].map(csvField).join(',')]
   for (const t of d.tracks) {
     for (const r of t.records) {
       const p = position(r.values)
-      const values = columns.map((c) => {
-        const v = r.values[c]
-        return typeof v === 'object' ? undefined : v // only numbers and null are recorded
+      const values = columns.map(({ path, part }) => {
+        const v = r.values[path] as Record<string, unknown> | null | undefined
+        const x = v && typeof v === 'object' ? v[part] : undefined
+        return typeof x === 'number' ? x : undefined
       })
-      lines.push([t.id, r.ts.toISOString(), p?.lat, p?.lon, r.positionOutlier, ...values].map(csvField).join(','))
+      lines.push([t.id, r.ts.toISOString(), r.intervalSeconds, r.samples, p?.lat, p?.lon, r.positionOutlier, ...values].map(csvField).join(','))
     }
   }
   return lines.join('\r\n') + '\r\n'
@@ -135,7 +153,8 @@ const LOG_EVERY_MS = 30 * 60_000
 
 /**
  * A readable logbook in nautical units: per track the summary, then a log line every 30 minutes
- * (and at departure and arrival). Times in the given IANA time zone.
+ * (and at departure and arrival) with the interval's averages, the true wind's gusts (max) and
+ * mean direction. Times in the given IANA time zone.
  */
 export function toTxt(d: ExportData, timeZone = 'UTC'): string {
   const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -164,7 +183,7 @@ export function toTxt(d: ExportData, timeZone = 'UTC'): string {
       `  Distance  ${(t.distance / 1852).toFixed(1)} nm · ${duration(t.durationSeconds)} · avg ${kn(t.avgSpeed)}` +
         (t.maxSpeed !== null ? ` · max ${kn(t.maxSpeed)}` : ''),
       '',
-      `  ${'Time'.padEnd(16)} ${'Position'.padEnd(26)} ${'SOG'.padStart(8)} ${'COG'.padStart(5)}  ${'Wind (true)'.padEnd(14)} Depth`,
+      `  ${'Time'.padEnd(16)} ${'Position'.padEnd(26)} ${'SOG'.padStart(8)} ${'COG'.padStart(5)}  ${'Wind (true)'.padEnd(22)} Depth`,
     )
     let lastLogged = -Infinity
     t.records.forEach((r, j) => {
@@ -174,16 +193,18 @@ export function toTxt(d: ExportData, timeZone = 'UTC'): string {
       if (!p) return
       lastLogged = r.ts.getTime()
       const v = r.values
-      const tws = num(v['environment.wind.speedTrue'])
-      const twd = num(v['environment.wind.directionTrue'])
-      const wind = tws !== undefined ? `${(tws / KNOT).toFixed(0)} kn ${deg(twd)}`.trim() : ''
-      const depth = num(v['environment.depth.belowSurface']) ?? num(v['environment.depth.belowTransducer'])
-      const sog = num(v['navigation.speedOverGround'])
+      const tws = avg(v['environment.wind.speedTrue'])
+      const gust = peak(v['environment.wind.speedTrue'])
+      const twd = mean(v['environment.wind.directionTrue'])
+      const gusts = gust !== undefined && tws !== undefined && gust / KNOT - tws / KNOT >= 1 ? ` G${(gust / KNOT).toFixed(0)}` : ''
+      const wind = tws !== undefined ? `${(tws / KNOT).toFixed(0)} kn${gusts} ${deg(twd)}`.trim() : ''
+      const depth = avg(v['environment.depth.belowSurface']) ?? avg(v['environment.depth.belowTransducer'])
+      const sog = avg(v['navigation.speedOverGround'])
       // course over ground is noise while (nearly) stopped
-      const cog = sog !== undefined && sog < 0.2 * KNOT ? undefined : num(v['navigation.courseOverGroundTrue'])
+      const cog = sog !== undefined && sog < 0.2 * KNOT ? undefined : mean(v['navigation.courseOverGroundTrue'])
       out.push(
         `  ${when(r.ts).padEnd(16)} ${formatPosition(p.lat, p.lon).padEnd(26)} ${kn(sog).padStart(8)} ` +
-          `${deg(cog).padStart(5)}  ${wind.padEnd(14)} ${depth !== undefined ? `${depth.toFixed(1)} m` : ''}`.trimEnd(),
+          `${deg(cog).padStart(5)}  ${wind.padEnd(22)} ${depth !== undefined ? `${depth.toFixed(1)} m` : ''}`.trimEnd(),
       )
     })
     out.push('')
@@ -194,14 +215,14 @@ export function toTxt(d: ExportData, timeZone = 'UTC'): string {
 // ---- Tellwind JSON -----------------------------------------------------------------------------------
 
 /**
- * Tellwind's own format: tracks with every recorded snapshot as uploaded (schemaVersion 1
- * values, raw SI units). Importable again (round trip / moving servers).
+ * Tellwind's own format, version 2: tracks with every record as uploaded (schemaVersion 2 interval
+ * summaries, raw SI units). Importable again (round trip / moving servers).
  */
 export function toJson(d: ExportData): string {
   return JSON.stringify(
     {
       format: 'tellwind-export',
-      version: 1,
+      version: 2,
       exportedAt: d.exportedAt.toISOString(),
       boat: { name: d.boat.name, signalkId: d.boat.signalkId },
       trip: d.trip
@@ -209,8 +230,14 @@ export function toJson(d: ExportData): string {
         : null,
       tracks: d.tracks.map(({ records, geometry: _geometry, ...t }) => ({
         ...t,
-        schemaVersion: 1,
-        records: records.map((r) => ({ ts: r.ts.toISOString(), values: r.values, ...(r.positionOutlier ? { positionOutlier: true } : {}) })),
+        schemaVersion: SCHEMA_VERSION,
+        records: records.map((r) => ({
+          ts: r.ts.toISOString(),
+          intervalSeconds: r.intervalSeconds,
+          samples: r.samples,
+          values: r.values,
+          ...(r.positionOutlier ? { positionOutlier: true } : {}),
+        })),
       })),
     },
     null,

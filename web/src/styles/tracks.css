@@ -318,6 +318,12 @@ a.track-card:hover {
   font-size: 1.05rem;
   white-space: nowrap;
 }
+.track-wind {
+  margin: var(--space-3) 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
 .track-page .track-summary {
   border-top: 0;
   padding-top: 0;

@@ -8,7 +8,7 @@ import { BackgroundWorker } from '../src/worker.ts'
 import { call, EventStream, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
-import { voyage, type VoyageRecord } from './helpers/voyage.ts'
+import { rec, voyage, type VoyageRecord } from './helpers/voyage.ts'
 
 const BOAT = 'urn:mrn:signalk:uuid:cccccccc-0000-0000-0000-000000000001'
 const NM = 1852
@@ -44,7 +44,7 @@ function threeLegs(): VoyageRecord[] {
 }
 
 async function upload(records: VoyageRecord[]) {
-  await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), schemaVersion: 1, records })
+  await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records })
 }
 
 async function runWorker() {
@@ -115,7 +115,7 @@ describe('delete a track', () => {
     // a resend of everything plus a late snapshot inside the deleted range
     await upload(threeLegs())
     const inside = new Date(Date.parse(second.start.ts) + 7.5 * 60_000).toISOString()
-    await upload([{ ts: inside, values: { 'navigation.position': { latitude: 54.4, longitude: 10.2 }, 'navigation.speedOverGround': 3 } }])
+    await upload([rec(inside, { 'navigation.position': { latitude: 54.4, longitude: 10.2 }, 'navigation.speedOverGround': 3 })])
     await runWorker()
 
     const after = await trackList()

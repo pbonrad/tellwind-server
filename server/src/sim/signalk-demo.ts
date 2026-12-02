@@ -57,6 +57,37 @@ function selfId(): string {
   throw new Error('no vessel uuid or MMSI in Signal K baseDeltas.json')
 }
 
+/** The first plugin release with upload contract 2.0.0 (schemaVersion 2), which this server needs. */
+const MIN_PLUGIN = [0, 2, 0]
+
+/** "0.1.3" older than [0, 2, 0]? Compares major, minor, patch in turn. */
+export function olderThan(version: string, min: number[]): boolean {
+  const v = version.split(/[.-]/).map(Number)
+  for (let i = 0; i < min.length; i++) {
+    const x = Number.isFinite(v[i]) ? v[i]! : 0
+    if (x !== min[i]) return x < min[i]!
+  }
+  return false
+}
+
+/** Without --local-plugin the demo installs the npm release: it must speak schemaVersion 2. */
+async function requirePublishedPlugin(): Promise<void> {
+  let latest: string | undefined
+  try {
+    const res = await fetch('https://registry.npmjs.org/signalk-tellwind/latest', { headers: { Accept: 'application/json' } })
+    latest = res.ok ? ((await res.json()) as { version?: string }).version : undefined
+  } catch {
+    return // offline: let npm in the container decide
+  }
+  if (latest !== undefined && olderThan(latest, MIN_PLUGIN)) {
+    throw new Error(
+      `signalk-tellwind ${latest} on npm sends schemaVersion 1, which this server no longer accepts.\n` +
+        `Until plugin ${MIN_PLUGIN.join('.')} is published, use a local checkout:\n` +
+        '  npm run demo:up -- --local-plugin ../signalk-tellwind',
+    )
+  }
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
@@ -68,6 +99,7 @@ async function main(): Promise<void> {
   const serverUrl = values['server-url'] ?? `http://host.docker.internal:${process.env.PORT || 3000}`
   const interval = Number(values.interval ?? 1)
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL not set (copy .env.example to .env)')
+  if (!values['local-plugin']) await requirePublishedPlugin()
 
   console.log('starting Signal K (first start installs the plugin, which takes a minute) …')
   compose(['up', '-d', 'signalk'])

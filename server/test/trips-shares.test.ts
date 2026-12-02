@@ -28,7 +28,7 @@ const geocoder: Geocoder = { reverse: async (lat) => ({ place: { name: `Place ${
 const quiet = { info() {}, warn() {}, error() {}, debug() {} }
 
 async function upload(records: VoyageRecord[]) {
-  await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), schemaVersion: 1, records })
+  await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records })
 }
 
 /** Three day trips (1–3 June), full instrument set including batteries. */
@@ -316,7 +316,7 @@ describe('shared page (live)', () => {
     expect(v.status.state).toBe('sailing')
     expect(v.latest.ts).toBe(records.at(-1)!.ts)
     expect(Object.keys(v.latest.values).some((k) => k.startsWith('electrical.'))).toBe(false)
-    expect(v.latest.values['navigation.speedOverGround']).toBeGreaterThan(0)
+    expect(v.latest.values['navigation.speedOverGround'].avg).toBeGreaterThan(0)
   })
 
   it('shows no position from before the trip started', async () => {

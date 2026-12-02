@@ -8,6 +8,7 @@ import { SCENARIOS } from '../src/sim/scenarios.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
+import { validateIngestRequest } from '../src/contract.ts'
 
 const validRecord = ingestSpec.compile({ $ref: '#/components/schemas/Record' })
 const quiet = { info() {}, warn() {}, error() {}, debug() {} }
@@ -23,17 +24,34 @@ describe('scenarios', () => {
     expect(build()).toEqual(records)
   })
 
-  it('values stay in physical ranges', () => {
-    for (const r of SCENARIOS['week']!.build(new Date('2026-11-01T00:00:00Z'), { interval: 5, seed: 3 })) {
-      const v = r.values as Record<string, number>
-      expect(v['environment.wind.speedApparent']).toBeGreaterThanOrEqual(0)
-      expect(Math.abs(v['environment.wind.angleApparent']!)).toBeLessThanOrEqual(Math.PI)
-      expect(v['navigation.headingTrue']).toBeGreaterThanOrEqual(0)
-      expect(v['navigation.headingTrue']).toBeLessThan(2 * Math.PI)
-      expect(Math.abs(v['navigation.attitude.roll']!)).toBeLessThanOrEqual(0.45)
-      expect(v['electrical.batteries.house.capacity.stateOfCharge']).toBeGreaterThanOrEqual(0.2)
-      expect(v['electrical.batteries.house.capacity.stateOfCharge']).toBeLessThanOrEqual(1)
-      expect(v['environment.depth.belowTransducer']).toBeLessThan(v['environment.depth.belowSurface']!)
+  it('records are valid against the upload contract (schemaVersion 2) and stay in physical ranges', () => {
+    const records = SCENARIOS['week']!.build(new Date('2026-11-01T00:00:00Z'), { interval: 5, seed: 3 })
+    for (let i = 0; i < records.length; i += 1000) {
+      const body = { schemaVersion: 2, boatId: DEMO_BOAT, sentAt: '2026-11-10T00:00:00.000Z', records: records.slice(i, i + 1000) }
+      expect(validateIngestRequest(body), JSON.stringify(validateIngestRequest.errors?.[0])).toBe(true)
+    }
+    type L = { avg: number; min: number; max: number; n: number }
+    type C = { mean: number; spread: number; n: number }
+    for (const r of records) {
+      expect(r.intervalSeconds).toBe(300)
+      const v = r.values as Record<string, L & C>
+      for (const x of Object.values(v)) {
+        if (x && 'avg' in x) {
+          expect(x.min).toBeLessThanOrEqual(x.avg)
+          expect(x.avg).toBeLessThanOrEqual(x.max)
+          expect(x.n).toBeLessThanOrEqual(r.intervalSeconds)
+        }
+      }
+      expect(v['environment.wind.speedApparent']!.min).toBeGreaterThanOrEqual(0)
+      expect(Math.abs(v['environment.wind.angleApparent']!.mean)).toBeLessThanOrEqual(Math.PI)
+      expect(v['navigation.headingTrue']!.mean).toBeGreaterThanOrEqual(0)
+      expect(v['navigation.headingTrue']!.mean).toBeLessThan(2 * Math.PI)
+      expect(Math.abs(v['navigation.attitude.roll']!.max)).toBeLessThanOrEqual(0.45)
+      expect(v['electrical.batteries.house.capacity.stateOfCharge']!.min).toBeGreaterThanOrEqual(0.2)
+      expect(v['electrical.batteries.house.capacity.stateOfCharge']!.max).toBeLessThanOrEqual(1)
+      expect(v['environment.depth.belowTransducer']!.avg).toBeLessThan(v['environment.depth.belowSurface']!.avg)
+      // moored: no course, like the plugin (COG is noise below 0.15 m/s)
+      if (v['navigation.speedOverGround']!.max < 0.15) expect(v['navigation.courseOverGroundTrue']).toBeNull()
     }
   })
 

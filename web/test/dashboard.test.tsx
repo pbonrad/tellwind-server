@@ -55,6 +55,10 @@ const KN = 1852 / 3600 // m/s per knot
 const rad = (deg: number) => (deg * Math.PI) / 180
 const BOAT: Boat = { id: '7', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:7' }
 
+/** Recorded values in the v2 shapes: a linear summary (avg, up to max), an angle's circular mean. */
+const lin = (avg: number, max = avg, min = avg) => ({ avg, min, max, n: 300 })
+const circ = (mean: number) => ({ mean, spread: 0.02, n: 300 })
+
 const track: Track = {
   id: '42',
   start: { ts: '2026-06-01T08:30:00Z', position: { latitude: 54.3233, longitude: 10.1394 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false },
@@ -65,7 +69,7 @@ const track: Track = {
   distance: 1852 * 5.4,
   avgSpeed: 4.9 * KN,
   maxSpeed: 6.2 * KN,
-  trueWind: { min: 8 * KN, max: 14 * KN },
+  trueWind: { min: 8 * KN, max: 14 * KN, gust: 18 * KN },
   pointCount: 14,
   geometry: { type: 'LineString', coordinates: [[10.1394, 54.3233], [10.18, 54.37], [10.22, 54.42]] },
 }
@@ -75,18 +79,19 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
   status: { state: 'sailing', lastSeenAt: new Date(Date.now() - 2 * 60_000).toISOString(), lastRecordAt: '2026-06-01T09:35:00Z' },
   latest: {
     ts: '2026-06-01T09:35:00Z',
+    intervalSeconds: 300,
     values: {
       'navigation.position': { latitude: 54.42, longitude: 10.22 },
-      'navigation.speedOverGround': 5.2 * KN,
-      'navigation.headingTrue': rad(45),
-      'navigation.courseOverGroundTrue': rad(48),
-      'environment.wind.angleApparent': rad(-35),
-      'environment.wind.speedApparent': 14 * KN,
-      'environment.wind.speedTrue': 11 * KN,
-      'environment.wind.directionTrue': rad(10),
-      'environment.depth.belowSurface': 12.3,
-      'navigation.attitude.roll': rad(-12),
-      'electrical.batteries.house.capacity.stateOfCharge': 0.87,
+      'navigation.speedOverGround': lin(5.2 * KN, 6.1 * KN),
+      'navigation.headingTrue': circ(rad(45)),
+      'navigation.courseOverGroundTrue': circ(rad(48)),
+      'environment.wind.angleApparent': circ(rad(-35)),
+      'environment.wind.speedApparent': lin(14 * KN, 17 * KN),
+      'environment.wind.speedTrue': lin(11 * KN, 15.7 * KN, 8 * KN), // gusts 15.7 kn
+      'environment.wind.directionTrue': circ(rad(10)),
+      'environment.depth.belowSurface': lin(12.3, 12.9, 11.8),
+      'navigation.attitude.roll': lin(rad(-12), rad(-5), rad(-18)),
+      'electrical.batteries.house.capacity.stateOfCharge': lin(0.87),
       'navigation.speedThroughWater': null,
     },
     position: { latitude: 54.42, longitude: 10.22, ts: '2026-06-01T09:35:00Z' },
@@ -128,6 +133,18 @@ const SERIES = {
     'navigation.speedThroughWater': Array.from({ length: 10 }, () => null),
     'environment.wind.speedApparent': Array.from({ length: 10 }, () => 14 * KN),
     'environment.wind.speedTrue': Array.from({ length: 10 }, () => 11 * KN),
+  },
+  min: {
+    'navigation.speedOverGround': Array.from({ length: 10 }, (_, i) => (3.5 + i * 0.2) * KN),
+    'navigation.speedThroughWater': Array.from({ length: 10 }, () => null),
+    'environment.wind.speedApparent': Array.from({ length: 10 }, () => 12 * KN),
+    'environment.wind.speedTrue': Array.from({ length: 10 }, () => 9 * KN),
+  },
+  max: {
+    'navigation.speedOverGround': Array.from({ length: 10 }, (_, i) => (4.5 + i * 0.2) * KN),
+    'navigation.speedThroughWater': Array.from({ length: 10 }, () => null),
+    'environment.wind.speedApparent': Array.from({ length: 10 }, () => 16 * KN),
+    'environment.wind.speedTrue': Array.from({ length: 10 }, () => 15.2 * KN),
   },
 }
 
@@ -176,6 +193,7 @@ describe('dashboard', () => {
     expect(conditions).toHaveTextContent('11.0 kn')
     expect(conditions).toHaveTextContent('12.3 m')
     expect(within(conditions).getByRole('img', { name: 'Wind from 010°' })).toBeInTheDocument()
+    expect(conditions).toHaveTextContent('Gusts 15.7') // gusts: the interval's highest true wind
     expect(within(conditions).getByRole('img', { name: 'scattered clouds' })).toHaveAttribute('data-kind', 'scattered')
 
     const summary = screen.getByRole('region', { name: 'Current track' })
@@ -252,7 +270,7 @@ describe('dashboard', () => {
     act(() =>
       source.emit('latest', {
         ...d.latest!,
-        values: { ...d.latest!.values, 'navigation.speedOverGround': 7.1 * KN, 'environment.wind.angleApparent': rad(50) },
+        values: { ...d.latest!.values, 'navigation.speedOverGround': lin(7.1 * KN), 'environment.wind.angleApparent': circ(rad(50)) },
       }),
     )
     const instruments = screen.getByRole('region', { name: 'Instruments' })
@@ -300,13 +318,13 @@ describe('dashboard', () => {
         ...d.latest!,
         values: {
           ...d.latest!.values,
-          'electrical.batteries.house.capacity.stateOfCharge': 0.22,
-          'electrical.batteries.house.voltage': 12.31,
-          'electrical.batteries.house.current': -6.4,
-          'electrical.batteries.starter.voltage': 12.7,
-          'electrical.batteries.starter.current': 0.03,
-          'electrical.batteries.bow.capacity.stateOfCharge': 0.1,
-          'electrical.batteries.bow.current': 2.5,
+          'electrical.batteries.house.capacity.stateOfCharge': lin(0.22),
+          'electrical.batteries.house.voltage': lin(12.31),
+          'electrical.batteries.house.current': lin(-6.4),
+          'electrical.batteries.starter.voltage': lin(12.7),
+          'electrical.batteries.starter.current': lin(0.03),
+          'electrical.batteries.bow.capacity.stateOfCharge': lin(0.1),
+          'electrical.batteries.bow.current': lin(2.5),
           'electrical.batteries.solar.voltage': null,
         },
       },

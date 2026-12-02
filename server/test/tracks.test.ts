@@ -9,7 +9,7 @@ import { getBoatStatus } from '../src/tracks/status.ts'
 import { BackgroundWorker as TrackWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { postIngest, startServer } from './helpers/server.ts'
-import { KIEL, voyage, type VoyageRecord } from './helpers/voyage.ts'
+import { KIEL, rec, voyage, type VoyageRecord } from './helpers/voyage.ts'
 
 const BOAT = 'urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d'
 const NM = 1852
@@ -29,7 +29,6 @@ async function upload(records: VoyageRecord[], size = 100) {
       boatId,
       apiKeyId: keyId,
       sentAt: new Date().toISOString(),
-      schemaVersion: 1,
       records: records.slice(i, i + size),
     })
   }
@@ -111,7 +110,7 @@ describe('track worker', () => {
     expect(out!.end_ts.toISOString()).toBe('2026-06-01T10:05:00.000Z')
     expect(out!.point_count).toBe(26)
     expect(out!.distance_m / (10 * NM)).toBeCloseTo(1, 2) // PostGIS (spheroid) vs. generator (sphere)
-    expect(out!.max_sog).toBeCloseTo(5 * (NM / 3600), 6)
+    expect(out!.max_sog).toBeCloseTo(5 * (NM / 3600), 3) // the highest SOG max, rounded like the plugin
     expect(out!.slat).toBeCloseTo(KIEL.lat, 6)
     expect(out!.ended).toBe(true)
     expect(back!.elat).toBeCloseTo(KIEL.lat, 3)
@@ -212,7 +211,7 @@ describe('track worker', () => {
 
   it('handles a boat without positions', async () => {
     const worker = new TrackWorker({ pool, log: log() })
-    await upload([{ ts: '2026-06-01T08:00:00.000Z', values: { 'navigation.speedOverGround': 2 } }])
+    await upload([rec('2026-06-01T08:00:00.000Z', { 'navigation.speedOverGround': 2 })])
     await worker.runOnce()
     expect(await tracks()).toEqual([])
   })
@@ -333,7 +332,7 @@ describe('ingest → track worker', () => {
     const worker = new TrackWorker({ pool, log: log() })
     const { app, url } = await startServer(pool, {}, false, () => worker.kick())
     try {
-      const body = { schemaVersion: 1, boatId: BOAT, sentAt: new Date().toISOString(), records: dayTrip().records }
+      const body = { schemaVersion: 2, boatId: BOAT, sentAt: new Date().toISOString(), records: dayTrip().records }
       expect((await postIngest(url, body, { token })).status).toBe(200)
       await worker.idle()
       expect(await tracks()).toHaveLength(2)

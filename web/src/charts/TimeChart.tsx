@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 import { useColorScheme } from '../app/theme.ts'
-import type { ChartData } from './series.ts'
+import { maxKey, minKey, type ChartData } from './series.ts'
 
 export interface ChartSeries {
   key: string
@@ -11,6 +11,8 @@ export interface ChartSeries {
   colorVar: string
   /** Draw as a filled area (a light wash under the line). */
   area?: boolean
+  /** Draw the interval's range (`<key>:min` … `<key>:max` in the data) as a light band around the line. */
+  band?: boolean
 }
 
 export interface TimeChartProps {
@@ -65,14 +67,27 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
   formatRef.current = formatX
   const rangeRef = useRef(range)
   rangeRef.current = range
-  const seriesKey = series.map((s) => `${s.key}:${s.colorVar}:${s.area ? 1 : 0}`).join('|')
+  const seriesKey = series.map((s) => `${s.key}:${s.colorVar}:${s.area ? 1 : 0}:${s.band ? 1 : 0}`).join('|')
 
-  const toAligned = (d: ChartData): uPlot.AlignedData => [d.x, ...series.map((s) => d.y[s.key] ?? d.x.map(() => null))]
+  /** uPlot's columns: x, then per series its line and, with a band, its min and max edges. */
+  const columns = series.flatMap((s) => (s.band ? [s.key, minKey(s.key), maxKey(s.key)] : [s.key]))
+  const toAligned = (d: ChartData): uPlot.AlignedData => [d.x, ...columns.map((k) => d.y[k] ?? d.x.map(() => null))]
 
   // build
   useEffect(() => {
     const el = box.current
     if (!el) return
+    // uPlot series indexes (x = 0) of the band edges, and the bands to fill
+    const edges = new Set<number>()
+    const bands: Array<{ min: number; max: number; colorVar: string }> = []
+    let index = 1
+    for (const s of series) {
+      if (s.band) {
+        bands.push({ min: index + 1, max: index + 2, colorVar: s.colorVar })
+        edges.add(index + 1).add(index + 2)
+        index += 3
+      } else index += 1
+    }
     const text = cssVar('--muted')
     const grid = cssVar('--border')
     const font = `11px ${cssVar('--font') || 'system-ui'}`
@@ -84,7 +99,8 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
       cursor: {
         sync: { key: syncKey },
         drag: { x: false, y: false, setScale: false },
-        points: { size: 8, width: 2 },
+        // dots on the visible lines only, not on the band edges
+        points: { size: (_u, i) => (edges.has(i) ? 0 : 8), width: 2 },
       },
       scales: {
         x: { time: true, range: () => rangeRef.current },
@@ -117,9 +133,9 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
       ],
       series: [
         {},
-        ...series.map((s) => {
+        ...series.flatMap((s) => {
           const color = cssVar(s.colorVar)
-          return {
+          const line = {
             label: s.label,
             stroke: color,
             width: 2,
@@ -127,8 +143,12 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
             points: { show: false },
             spanGaps: false,
           } satisfies uPlot.Series
+          // band edges: drawn invisibly, so the band between them can be filled
+          const edge = { stroke: 'transparent', width: 0, points: { show: false }, spanGaps: false } satisfies uPlot.Series
+          return s.band ? [line, { ...edge, label: `${s.label} min` }, { ...edge, label: `${s.label} max` }] : [line]
         }),
       ],
+      bands: bands.map((b) => ({ series: [b.max, b.min] as [number, number], fill: withAlpha(cssVar(b.colorVar), 0.16) })),
       hooks: {
         setCursor: [(u) => onHoverRef.current?.(u.cursor.idx ?? null)],
       },

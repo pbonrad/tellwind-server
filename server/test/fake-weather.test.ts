@@ -96,7 +96,7 @@ describe('through the worker (as the dev server runs it)', () => {
       from: route.from,
       instruments: { seed: 3 },
     })
-    await storeBatch(pool, { boatId, apiKeyId: key.id, sentAt: new Date(endTs).toISOString(), schemaVersion: 1, records })
+    await storeBatch(pool, { boatId, apiKeyId: key.id, sentAt: new Date(endTs).toISOString(), records })
 
     const now = new Date(endTs + 60_000) // the data is fresh
     const worker = new BackgroundWorker({ pool, log: quiet, weather: new SimulatedWeather(() => now), geocoder: new SimulatedGeocoder() })

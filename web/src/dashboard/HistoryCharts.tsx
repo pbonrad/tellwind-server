@@ -1,20 +1,21 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client.ts'
-import { hasValues, rangeWindow, toChartData, type ChartData, type RangeKey } from '../charts/series.ts'
+import { hasValues, maxKey, rangeWindow, toChartData, type ChartData, type RangeKey } from '../charts/series.ts'
 import { TimeChart, type ChartSeries } from '../charts/TimeChart.tsx'
 import { formatDateTime, formatTime } from '../format/time.ts'
 import { convert, formatLocale, measure } from '../format/units.ts'
 import { t, type MessageKey } from '../i18n/index.ts'
 import { PATHS } from './values.ts'
 
+// every line with its interval range (min–max) as a light band
 const SPEED: ChartSeries[] = [
-  { key: PATHS.sog, label: 'SOG', colorVar: '--series-1' },
-  { key: PATHS.stw, label: 'STW', colorVar: '--series-2' },
+  { key: PATHS.sog, label: 'SOG', colorVar: '--series-1', band: true },
+  { key: PATHS.stw, label: 'STW', colorVar: '--series-2', band: true },
 ]
 const WIND: ChartSeries[] = [
-  { key: PATHS.aws, label: 'AWS', colorVar: '--series-2', area: true },
-  { key: PATHS.tws, label: 'TWS', colorVar: '--series-1' },
+  { key: PATHS.aws, label: 'AWS', colorVar: '--series-2', band: true },
+  { key: PATHS.tws, label: 'TWS', colorVar: '--series-1', band: true },
 ]
 const PATH_LIST = [PATHS.sog, PATHS.stw, PATHS.aws, PATHS.tws]
 const RANGES: Array<{ key: RangeKey; label: MessageKey }> = [
@@ -138,8 +139,8 @@ export function SpeedWindCharts({
   )
 }
 
-function lastValue(values: (number | null)[]): number | null {
-  for (let i = values.length - 1; i >= 0; i--) if (values[i] !== null) return values[i]!
+function lastIndex(values: (number | null)[]): number | null {
+  for (let i = values.length - 1; i >= 0; i--) if (values[i] !== null) return i
   return null
 }
 
@@ -180,15 +181,22 @@ function Chart({
         <span className="history-title">{title}</span>
         <ul className="history-legend">
           {series.map((s) => {
-            const v = index !== null ? data.y[s.key]![index] ?? null : lastValue(data.y[s.key]!)
-            const m = knots(v)
+            // at the crosshair, else the newest interval with a value: its average and its maximum
+            const i = index ?? lastIndex(data.y[s.key]!)
+            const m = knots(i === null ? null : (data.y[s.key]![i] ?? null))
+            const top = i === null ? null : (data.y[maxKey(s.key)]?.[i] ?? null)
             return (
               <li key={s.key}>
-                <span className={s.area ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
+                <span className={s.area || s.band ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
                 <span className="legend-value">
                   {m.value}
                   {m.value !== '—' ? <small> {m.unit}</small> : null}
                 </span>
+                {top !== null && m.value !== '—' && knots(top).value !== m.value ? (
+                  <span className="legend-max" title={t('history.maxHint')}>
+                    ↑{knots(top).value}
+                  </span>
+                ) : null}
                 <span className="legend-name">{s.label}</span>
               </li>
             )

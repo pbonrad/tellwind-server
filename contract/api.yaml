@@ -541,11 +541,14 @@ paths:
         GeoJSON (Dawarich points, LineStrings with `coordTimes`, OwnTracks-like objects),
         KML/KMZ **with times** (`gx:Track`, timestamped points; Traccar's KML has none: use GPX),
         CSV with latitude/longitude/time columns (Traccar positions export), and Tellwind's own
-        JSON export (all values kept).
+        JSON export (version 2, records kept as they are).
 
-        Points become plugin-like snapshots: inside [from, to] only, one per `minInterval`
-        seconds, with speed and course derived from the positions (reported speeds are ignored,
-        their units vary). Existing timestamps are skipped. Tracks, places and live dashboards
+        Points become records like the plugin's (schemaVersion 2): inside [from, to] only, grouped
+        into intervals of `interval` seconds aligned to the clock (`ts` = interval end). Per interval
+        the position is the last good fix; speed `{avg, min, max, n}` and course `{mean, spread, n}`
+        are derived from the stretches between consecutive fixes (reported speeds are ignored, their
+        units vary; no speed across gaps over 15 min). GPS glitches are left out. Existing
+        timestamps are skipped. Tracks, places and live dashboards
         follow automatically. An import can be undone as a whole (`DELETE`).
       parameters: &importParams
         - name: fileName
@@ -566,11 +569,11 @@ paths:
           in: query
           required: false
           schema: { type: string, format: date-time }
-        - name: minInterval
+        - name: interval
           in: query
           required: false
-          description: At most one point per this many seconds (0 = all).
-          schema: { type: integer, minimum: 0, maximum: 3600, default: 60 }
+          description: Length of the records the points are grouped into, in seconds (the plugin's default is 300).
+          schema: { type: integer, minimum: 60, maximum: 3600, default: 300 }
       requestBody:
         required: true
         content:
@@ -631,10 +634,12 @@ paths:
     get:
       operationId: getSeries
       description: |
-        Time series of recorded values for charts. If [from, to) holds more snapshots than
-        `maxPoints`, values are averaged into equal time buckets (`bucketSeconds` > 0, `ts` = bucket
-        start); angles (headings, course, wind angles and direction) use the circular mean.
-        Otherwise the snapshots are returned as recorded (`bucketSeconds` = 0).
+        Time series of recorded values for charts. Records summarise intervals (schemaVersion 2): linear
+        values come as `values` (average) with `min` and `max`; angles (headings, course, wind angles and
+        direction) as their circular mean. If [from, to) holds more records than `maxPoints`, they are
+        combined into equal time buckets (`bucketSeconds` > 0, `ts` = bucket start): average weighted by
+        `n`, lowest min, highest max, angles as the mean of vectors weighted by `n·(1−spread)`.
+        Otherwise the records are returned as stored (`bucketSeconds` = 0, `ts` = interval end).
       parameters:
         - { $ref: '#/components/parameters/from' }
         - { $ref: '#/components/parameters/to' }
@@ -817,20 +822,25 @@ components:
         lastRecordAt: { type: [string, 'null'], format: date-time, description: Newest snapshot. }
 
     Latest:
-      description: Newest snapshot, as recorded; null when the boat has no data.
+      description: Newest record, as uploaded (schemaVersion 2); null when the boat has no data.
       oneOf:
         - type: 'null'
         - type: object
-          required: [ts, values, position]
+          required: [ts, intervalSeconds, values, position]
           properties:
-            ts: { type: string, format: date-time }
+            ts: { type: string, format: date-time, description: End of the interval. }
+            intervalSeconds: { type: integer, minimum: 1, description: 'The record covers (ts − intervalSeconds, ts].' }
             values:
               type: object
-              description: Keyed by Signal K path, raw SI units (see ingest.yaml).
+              description: |
+                Keyed by Signal K path, raw SI units, shapes as in ingest.yaml: linear `{avg, min, max, n}`,
+                angles `{mean, spread, n}`, `navigation.position` = the fix at the end of the interval;
+                null = no value in the interval.
               additionalProperties:
                 oneOf:
-                  - type: number
                   - type: 'null'
+                  - $ref: '#/components/schemas/LinearValue'
+                  - $ref: '#/components/schemas/CircularValue'
                   - $ref: '#/components/schemas/Position'
             position:
               description: |
@@ -844,6 +854,25 @@ components:
                     latitude: { type: number }
                     longitude: { type: number }
                     ts: { type: string, format: date-time }
+
+    LinearValue:
+      type: object
+      description: Summary of a linear value over the interval (see ingest.yaml).
+      required: [avg, min, max, n]
+      properties:
+        avg: { type: number }
+        min: { type: number }
+        max: { type: number }
+        n: { type: integer, minimum: 1 }
+
+    CircularValue:
+      type: object
+      description: Summary of an angle over the interval, rad (see ingest.yaml).
+      required: [mean, spread, n]
+      properties:
+        mean: { type: number }
+        spread: { type: number, minimum: 0, maximum: 1 }
+        n: { type: integer, minimum: 1 }
 
     WeatherObservation:
       type: object
@@ -1077,11 +1106,11 @@ components:
 
     ExportDocument:
       type: object
-      description: Tellwind's export format, version 1.
+      description: Tellwind's export format, version 2 (records as interval summaries, schemaVersion 2).
       required: [format, version, exportedAt, boat, trip, tracks]
       properties:
         format: { const: tellwind-export }
-        version: { const: 1 }
+        version: { const: 2 }
         exportedAt: { type: string, format: date-time }
         boat:
           type: object
@@ -1103,7 +1132,7 @@ components:
           type: array
           items:
             type: object
-            description: The track's summary fields (as in `Track`, without geometry) and its snapshots.
+            description: The track's summary fields (as in `Track`, without geometry) and its records.
             required: [id, start, end, distance, durationSeconds, schemaVersion, records]
             properties:
               id: { type: string }
@@ -1111,14 +1140,16 @@ components:
               end: { $ref: '#/components/schemas/TrackEnd' }
               distance: { type: number }
               durationSeconds: { type: number }
-              schemaVersion: { const: 1, description: Record format of ingest.yaml. }
+              schemaVersion: { const: 2, description: Record format of ingest.yaml. }
               records:
                 type: array
                 items:
                   type: object
-                  required: [ts, values]
+                  required: [ts, intervalSeconds, samples, values]
                   properties:
-                    ts: { type: string, format: date-time }
+                    ts: { type: string, format: date-time, description: End of the interval. }
+                    intervalSeconds: { type: integer, minimum: 1 }
+                    samples: { type: integer, minimum: 0 }
                     values: { type: object, description: As recorded (see ingest.yaml). }
                     positionOutlier: { type: boolean, description: 'Only present (true) when the position is a GPS glitch.' }
 
@@ -1151,11 +1182,11 @@ components:
             inFile: { type: integer }
             invalid: { type: integer, description: No usable time or position. }
             outsideRange: { type: integer }
-            thinned: { type: integer, description: Dropped by minInterval. }
-            kept: { type: integer, description: Would be imported. }
-            outliers: { type: integer, description: 'Positions that look like GPS glitches: imported, but left out of tracks.' }
+            thinned: { type: integer, description: Points summarised into intervals beyond one per interval. }
+            kept: { type: integer, description: Records (intervals) that would be imported. }
+            outliers: { type: integer, description: 'Positions that look like GPS glitches: left out of the records.' }
             alreadyStored: { type: integer, description: Same timestamps already stored (skipped). }
-        existingInRange: { type: integer, description: Other snapshots already stored between from and to. }
+        existingInRange: { type: integer, description: Other records already stored between from and to. }
         tracks:
           type: array
           description: Tracks the imported points alone would make (geometry thinned to at most 500 points).
@@ -1196,14 +1227,17 @@ components:
         avgSpeed: { type: number, description: m/s (distance / duration) }
         maxSpeed: { type: [number, 'null'], description: m/s (highest SOG) }
         trueWind:
-          description: Lowest and highest true wind speed (TWS, m/s) recorded during the track; null without wind data.
+          description: |
+            True wind speed (TWS, m/s) during the track: lowest and highest interval average, and the
+            highest gust (interval max); null without wind data.
           oneOf:
             - type: 'null'
             - type: object
-              required: [min, max]
+              required: [min, max, gust]
               properties:
                 min: { type: number }
                 max: { type: number }
+                gust: { type: [number, 'null'] }
         pointCount: { type: integer }
         geometry:
           $ref: '#/components/schemas/LineString'
@@ -1237,15 +1271,29 @@ components:
 
     Series:
       type: object
-      required: [from, to, bucketSeconds, ts, values]
+      required: [from, to, bucketSeconds, ts, values, min, max]
       properties:
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
-        bucketSeconds: { type: integer, minimum: 0, description: 0 = snapshots as recorded }
+        bucketSeconds: { type: integer, minimum: 0, description: '0 = records as stored (ts = interval end); else bucket start' }
         ts: { type: array, items: { type: string, format: date-time } }
         values:
           type: object
-          description: One array per requested path, aligned with `ts`; null = no value.
+          description: |
+            One array per requested path, aligned with `ts`; null = no value. Linear values: the
+            average; angles: the circular mean.
+          additionalProperties:
+            type: array
+            items: { type: [number, 'null'] }
+        min:
+          type: object
+          description: Linear paths only (no angles), aligned with `ts`; the lowest value in each interval or bucket.
+          additionalProperties:
+            type: array
+            items: { type: [number, 'null'] }
+        max:
+          type: object
+          description: Linear paths only (no angles), aligned with `ts`; the highest value (e.g. gusts) in each interval or bucket.
           additionalProperties:
             type: array
             items: { type: [number, 'null'] }

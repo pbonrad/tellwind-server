@@ -12,6 +12,7 @@ import { t } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { ErrorMessage, Loading } from '../pages/misc.tsx'
 import { ExportMenu } from './ExportMenu.tsx'
+import { windRange } from './TracksPage.tsx'
 import { useDeleteTrack, useTrack, useUpdatePlaces } from './queries.ts'
 
 /** One track: map, summary, places (editable), speed and wind charts, weather, export, delete. */
@@ -61,6 +62,17 @@ export function TrackPage() {
               <Stat label={t('dash.avgSpeed')} text={formatSpeed(track.avgSpeed)} />
               <Stat label={t('track.maxSpeed')} text={formatSpeed(track.maxSpeed)} />
             </div>
+            {track.trueWind ? (
+              <p className="track-wind">
+                <span className="muted">{t('tracks.tws')}</span> {windRange(track.trueWind)}
+                {track.trueWind.gust !== null ? (
+                  <>
+                    {' · '}
+                    <span className="muted">{t('track.gustsUpTo')}</span> {formatSpeed(track.trueWind.gust)}
+                  </>
+                ) : null}
+              </p>
+            ) : null}
           </section>
           <Places boatId={boat.id} track={track} />
           <section className="history" aria-label={t('history.title')}>

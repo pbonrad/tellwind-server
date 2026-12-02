@@ -32,7 +32,11 @@ export interface SeriesDto {
   to: string
   bucketSeconds: number
   ts: string[]
+  /** Linear paths: the interval (or bucket) average; angles: the circular mean. */
   values: Record<string, Array<number | null>>
+  /** Linear paths only: lowest and highest value within each interval (or bucket). */
+  min: Record<string, Array<number | null>>
+  max: Record<string, Array<number | null>>
 }
 
 /** Bucket width giving at most `maxPoints` buckets, rounded up to whole minutes. */
@@ -41,6 +45,11 @@ export function bucketSecondsFor(from: Date, to: Date, maxPoints: number): numbe
   return Math.max(60, Math.ceil(seconds / 60) * 60)
 }
 
+/**
+ * Values of records (schemaVersion 2) over [from, to). As recorded when they fit in `maxPoints`,
+ * else combined into equal time buckets: linear avg weighted by `n`, min of the mins, max of the
+ * maxes; angles as the mean of unit vectors weighted by `n · (1 − spread)`.
+ */
 export async function getSeries(
   pool: Pool,
   boatId: string,
@@ -57,16 +66,32 @@ export async function getSeries(
   const bucketSeconds = raw ? 0 : bucketSecondsFor(from, to, maxPoints)
 
   // Paths are bind parameters ($4, $5, …), never spliced into the SQL.
-  const num = (i: number) => `CASE WHEN jsonb_typeof(data->$${i + 4}) = 'number' THEN (data->>$${i + 4})::float8 END`
-  const columns = paths.map((p, i) => {
-    if (raw) return `${num(i)} AS v${i}`
+  const part = (i: number, key: string) =>
+    `CASE WHEN jsonb_typeof(data->$${i + 4}->'${key}') = 'number' THEN (data->$${i + 4}->>'${key}')::float8 END`
+  const columns: string[] = []
+  paths.forEach((p, i) => {
     const kind = angleKind(p)
     if (kind) {
-      const mean = `atan2(avg(sin(${num(i)})), avg(cos(${num(i)})))`
+      if (raw) {
+        columns.push(`${part(i, 'mean')} AS v${i}`)
+        return
+      }
+      const w = `coalesce(${part(i, 'n')}, 1) * (1 - coalesce(${part(i, 'spread')}, 0))`
+      const mean = `atan2(sum(${w} * sin(${part(i, 'mean')})), sum(${w} * cos(${part(i, 'mean')})))`
       // atan2 gives −π…π; unsigned angles are mapped back to 0…2π
-      return kind === 'signed' ? `${mean} AS v${i}` : `${mean} - 2 * pi() * floor(${mean} / (2 * pi())) AS v${i}`
+      columns.push(kind === 'signed' ? `${mean} AS v${i}` : `${mean} - 2 * pi() * floor(${mean} / (2 * pi())) AS v${i}`)
+      return
     }
-    return `avg(${num(i)}) AS v${i}`
+    if (raw) {
+      columns.push(`${part(i, 'avg')} AS v${i}`, `${part(i, 'min')} AS lo${i}`, `${part(i, 'max')} AS hi${i}`)
+      return
+    }
+    const n = `coalesce(${part(i, 'n')}, 1)`
+    columns.push(
+      `sum(${part(i, 'avg')} * ${n}) / nullif(sum(CASE WHEN ${part(i, 'avg')} IS NOT NULL THEN ${n} END), 0) AS v${i}`,
+      `min(${part(i, 'min')}) AS lo${i}`,
+      `max(${part(i, 'max')}) AS hi${i}`,
+    )
   })
   const sql = raw
     ? `SELECT ts, ${columns.join(', ')} FROM records WHERE boat_id = $1 AND ts >= $2 AND ts < $3
@@ -76,9 +101,16 @@ export async function getSeries(
         GROUP BY 1 ORDER BY 1`
   const { rows } = await pool.query<Record<string, unknown> & { ts: Date }>(sql, [boatId, from, to, ...paths])
 
+  const column = (name: string) => rows.map((r) => (r[name] as number | null) ?? null)
   const values: SeriesDto['values'] = {}
+  const min: SeriesDto['min'] = {}
+  const max: SeriesDto['max'] = {}
   paths.forEach((p, i) => {
-    values[p] = rows.map((r) => (r[`v${i}`] as number | null) ?? null)
+    values[p] = column(`v${i}`)
+    if (!angleKind(p)) {
+      min[p] = column(`lo${i}`)
+      max[p] = column(`hi${i}`)
+    }
   })
-  return { from: from.toISOString(), to: to.toISOString(), bucketSeconds, ts: rows.map((r) => r.ts.toISOString()), values }
+  return { from: from.toISOString(), to: to.toISOString(), bucketSeconds, ts: rows.map((r) => r.ts.toISOString()), values, min, max }
 }

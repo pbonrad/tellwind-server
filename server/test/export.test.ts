@@ -46,7 +46,7 @@ beforeAll(async () => {
     voyage(`2026-06-0${day}T08:00:00.000Z`, [{ stay: 30 }, { sail: 60, knots: 5, bearing: 30 }, { stay: 30 }], { instruments: { seed: day } })
       .records,
   )
-  await storeBatch(pool, { boatId, apiKeyId: key.id, sentAt: new Date().toISOString(), schemaVersion: 1, records })
+  await storeBatch(pool, { boatId, apiKeyId: key.id, sentAt: new Date().toISOString(), records })
   await new BackgroundWorker({ pool, log: quiet, geocoder }).runOnce(new Date('2026-06-10T00:00:00Z'))
   const list = await call(url, '/api/v1/boats/{boatId}/tracks', {
     cookie,
@@ -85,20 +85,22 @@ describe('export formats', () => {
     expect(Number(points[3]['@_lon'])).toBe(p.longitude)
     expect(points[3].time).toBe(r.ts)
     const ext = points[3].extensions['gpxtpx:TrackPointExtension']
-    expect(ext['gpxtpx:speed']).toBe(r.values['navigation.speedOverGround'])
-    expect(ext['gpxtpx:course']).toBeCloseTo(((r.values['navigation.courseOverGroundTrue'] as number) * 180) / Math.PI, 1)
+    expect(ext['gpxtpx:speed']).toBe((r.values['navigation.speedOverGround'] as { avg: number }).avg) // the interval's average
+    expect(ext['gpxtpx:course']).toBeCloseTo(((r.values['navigation.courseOverGroundTrue'] as { mean: number }).mean * 180) / Math.PI, 1)
   })
 
-  it('CSV: header with all paths, one row per snapshot, values as recorded', async () => {
+  it('CSV: interval columns, every path with its parts, one row per record, values as recorded', async () => {
     const res = await get({ format: 'csv', tracks: trackIds[0]! })
     expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8')
     const lines = (res.body as string).trimEnd().split('\r\n')
     const header = lines[0]!.split(',')
-    expect(header.slice(0, 5)).toEqual(['track_id', 'timestamp', 'latitude', 'longitude', 'position_outlier'])
-    expect(header).toContain('environment.wind.speedTrue')
-    expect(header).toContain('electrical.batteries.house.voltage') // owner exports include everything
-    expect(header).not.toContain('navigation.position')
-    expect([...header.slice(5)].sort()).toEqual(header.slice(5))
+    expect(header.slice(0, 7)).toEqual(['track_id', 'timestamp', 'interval_seconds', 'samples', 'latitude', 'longitude', 'position_outlier'])
+    expect(header).toEqual(expect.arrayContaining(['environment.wind.speedTrue.avg', 'environment.wind.speedTrue.max', 'environment.wind.speedTrue.n']))
+    expect(header).toEqual(expect.arrayContaining(['environment.wind.angleApparent.mean', 'environment.wind.angleApparent.spread']))
+    expect(header).toContain('electrical.batteries.house.voltage.avg') // owner exports include everything
+    expect(header.some((h) => h.startsWith('navigation.position'))).toBe(false)
+    const paths = [...new Set(header.slice(7).map((h) => h.slice(0, h.lastIndexOf('.'))))]
+    expect([...paths].sort()).toEqual(paths) // sorted by path
 
     const track = (await call(url, '/api/v1/boats/{boatId}/tracks/{trackId}', { cookie, params: { boatId, trackId: trackIds[0]! } })).body as any
     const expected = recordsOf(track)
@@ -106,9 +108,12 @@ describe('export formats', () => {
     const row = Object.fromEntries(lines[2]!.split(',').map((v, i) => [header[i], v]))
     const r = expected[1]!
     expect(row['timestamp']).toBe(r.ts)
+    expect(row['interval_seconds']).toBe('300')
     expect(Number(row['latitude'])).toBe((r.values['navigation.position'] as any).latitude)
-    expect(Number(row['environment.wind.speedTrue'])).toBe(r.values['environment.wind.speedTrue'])
-    expect(row['electrical.batteries.starter.current']).toBe('') // null
+    const tws = r.values['environment.wind.speedTrue'] as { avg: number; max: number; n: number }
+    expect(Number(row['environment.wind.speedTrue.avg'])).toBe(tws.avg)
+    expect(Number(row['environment.wind.speedTrue.max'])).toBe(tws.max)
+    expect(Number(row['environment.wind.speedTrue.n'])).toBe(tws.n)
   })
 
   it('TXT: a logbook in nautical units and the chosen time zone', async () => {
@@ -120,13 +125,14 @@ describe('export formats', () => {
     expect(text).toContain('From      Kiel (DE), 2026-06-01 10:30') // departure 08:30 UTC = 10:30 CEST
     expect(text).toMatch(/Distance {2}5\.\d nm · 1 h 0\d min · avg 4\.\d kn · max 5\.0 kn/)
     expect(text).toContain("54°19.398'N 010°08.364'E") // departure position
-    expect(text).toMatch(/\d+ kn \d{3}°/) // true wind
+    expect(text).toMatch(/\d+ kn( G\d+)? \d{3}°/) // true wind: average, gusts when stronger, direction
   })
 
   it('JSON: every snapshot as recorded, valid against ExportDocument', async () => {
     const res = await get({ format: 'json', tracks: trackIds.join(',') })
     const doc = res.body as any
-    expect(doc).toMatchObject({ format: 'tellwind-export', version: 1, boat: { name: 'Blue Haven', signalkId: BOAT }, trip: null })
+    expect(doc).toMatchObject({ format: 'tellwind-export', version: 2, boat: { name: 'Blue Haven', signalkId: BOAT }, trip: null })
+    expect(doc.tracks[0].schemaVersion).toBe(2)
     expect(doc.tracks).toHaveLength(2)
     expect(doc.tracks[0].geometry).toBeUndefined()
     const expected = recordsOf(doc.tracks[0])

@@ -25,7 +25,7 @@ const cli = async (...args: string[]) => {
 
 async function fill(id: string, keyId: string, day: string) {
   const { records } = voyage(`${day}T08:00:00.000Z`, [{ stay: 20 }, { sail: 60, knots: 5, bearing: 30 }, { stay: 30 }])
-  await storeBatch(pool, { boatId: id, apiKeyId: keyId, sentAt: new Date().toISOString(), schemaVersion: 1, records })
+  await storeBatch(pool, { boatId: id, apiKeyId: keyId, sentAt: new Date().toISOString(), records })
 }
 
 beforeAll(async () => {

@@ -12,7 +12,7 @@ import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboa
 import { BoatMap } from '../map/BoatMap.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
 import { ErrorMessage, Loading } from '../pages/misc.tsx'
-import { batteries, endName, firstValue, PATHS, value } from './values.ts'
+import { batteries, endName, firstValue, PATHS, peak, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 
 /**
@@ -168,7 +168,10 @@ function DashMap({ d }: { d: Dashboard }) {
 function ConditionsRow({ d }: { d: Dashboard }) {
   const latest = d.latest ?? undefined
   // true wind from the boat's instruments, else the weather report
-  const tws = value(latest, PATHS.tws) ?? d.weather?.windSpeed ?? null
+  const fromBoat = value(latest, PATHS.tws) !== null
+  const tws = fromBoat ? value(latest, PATHS.tws) : (d.weather?.windSpeed ?? null)
+  // gusts: the highest true wind in the interval, else the weather report's gusts
+  const gust = fromBoat ? peak(latest, PATHS.tws) : (d.weather?.windGust ?? null)
   const twd = value(latest, PATHS.twd) ?? d.weather?.windDirection ?? null
   const depth = firstValue(latest, PATHS.depthSurface, PATHS.depthTransducer)
   // air temperature only comes with the weather report (OpenWeatherMap key)
@@ -199,6 +202,11 @@ function ConditionsRow({ d }: { d: Dashboard }) {
         quantity="speed"
         si={tws}
         extra={twd !== null ? <WindArrow direction={twd} /> : null}
+        note={
+          gust !== null && tws !== null && gust > tws ? (
+            <span title={t('dash.gustsHint')}>{t('dash.gusts', { value: measure('speed', gust).value })}</span>
+          ) : null
+        }
       />
       <Big icon="depth" label={t('dash.depth')} quantity="depth" si={depth} />
     </section>
@@ -213,6 +221,7 @@ function Big({
   si,
   digits,
   extra,
+  note,
 }: {
   icon: IconName
   /** Shown instead of the icon, e.g. the weather symbol. */
@@ -222,6 +231,8 @@ function Big({
   si: number | null
   digits?: number
   extra?: ReactNode
+  /** A short third line under the label (e.g. the gusts). */
+  note?: ReactNode
 }) {
   const m = measure(quantity, si, digits)
   return (
@@ -237,6 +248,7 @@ function Big({
           {label}
           {extra}
         </span>
+        {note ? <span className="big-note">{note}</span> : null}
       </span>
     </div>
   )

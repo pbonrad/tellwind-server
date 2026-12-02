@@ -33,16 +33,16 @@ function options(q: Record<string, string | undefined>): ImportOptions {
   const from = time('from')
   const to = time('to')
   if (from && to && !(from < to)) throw new HttpError(400, 'bad_request', 'from must be before to')
-  const minInterval = q.minInterval === undefined ? 60 : Number(q.minInterval)
-  if (!Number.isInteger(minInterval) || minInterval < 0 || minInterval > 3600) {
-    throw new HttpError(400, 'bad_request', 'minInterval: integer 0–3600')
+  const interval = q.interval === undefined ? 300 : Number(q.interval)
+  if (!Number.isInteger(interval) || interval < 60 || interval > 3600) {
+    throw new HttpError(400, 'bad_request', 'interval: integer 60–3600 (seconds)')
   }
   return {
     fileName,
     ...(q.format ? { format: q.format as ImportFormat } : {}),
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
-    minIntervalSeconds: minInterval,
+    intervalSeconds: interval,
   }
 }
 

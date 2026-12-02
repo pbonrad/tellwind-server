@@ -1,10 +1,11 @@
 import { gzipSync } from 'node:zlib'
 import type { VoyageRecord } from './voyage.ts'
+import { SCHEMA_VERSION } from '../records.ts'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
- * Uploads one batch like the Tellwind Logger plugin: gzip, Bearer key, schemaVersion 1. Waits and
+ * Uploads one batch like the Tellwind Logger plugin: gzip, Bearer key, schemaVersion 2. Waits and
  * retries on 429/503 (honouring Retry-After) and on network errors; throws on other errors.
  */
 export async function sendBatch(
@@ -14,7 +15,7 @@ export async function sendBatch(
   records: VoyageRecord[],
   fetchFn: typeof fetch = fetch,
 ): Promise<{ accepted: number; duplicates: number }> {
-  const body = gzipSync(JSON.stringify({ schemaVersion: 1, boatId, sentAt: new Date().toISOString(), records }))
+  const body = gzipSync(JSON.stringify({ schemaVersion: SCHEMA_VERSION, boatId, sentAt: new Date().toISOString(), records }))
   for (let attempt = 1; ; attempt++) {
     let res: Response
     try {

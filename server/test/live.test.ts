@@ -47,7 +47,7 @@ async function open(id = boatId, c: string | undefined = cookie): Promise<EventS
 }
 
 const ingest = (records: VoyageRecord[]) =>
-  postIngest(url, { schemaVersion: 1, boatId: BOAT, sentAt: new Date().toISOString(), records }, { token })
+  postIngest(url, { schemaVersion: 2, boatId: BOAT, sentAt: new Date().toISOString(), records }, { token })
 
 beforeAll(async () => {
   pool = await testPool()

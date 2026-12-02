@@ -31,12 +31,13 @@ export interface Battery {
 const BATTERY = /^electrical\.batteries\.([^.]+)\.(capacity\.stateOfCharge|voltage|current)$/
 const BATTERY_ORDER = ['house', 'starter']
 
-/** Every battery in the newest snapshot that has at least one value; house and starter first. */
+/** Every battery in the newest record that has at least one value (its averages); house and starter first. */
 export function batteries(latest: Latest | undefined): Battery[] {
   const found = new Map<string, Battery>()
-  for (const [path, v] of Object.entries(latest?.values ?? {})) {
+  for (const [path, raw] of Object.entries(latest?.values ?? {})) {
     const m = BATTERY.exec(path)
-    if (!m || typeof v !== 'number' || !Number.isFinite(v)) continue
+    const v = central(raw)
+    if (!m || v === null) continue
     const b = found.get(m[1]!) ?? { id: m[1]!, soc: null, voltage: null, current: null }
     if (m[2] === 'voltage') b.voltage = v
     else if (m[2] === 'current') b.current = v
@@ -47,10 +48,29 @@ export function batteries(latest: Latest | undefined): Battery[] {
   return [...found.values()].sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id))
 }
 
-/** A numeric value of the newest snapshot; null when missing or not a number. */
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+/**
+ * The representative number of a recorded value (schemaVersion 2): a linear value's average over
+ * the interval, an angle's circular mean; null for positions, missing values and anything else.
+ */
+export function central(v: unknown): number | null {
+  if (typeof v !== 'object' || v === null) return null
+  const o = v as Record<string, unknown>
+  if (num(o.avg)) return o.avg
+  if (num(o.mean)) return o.mean
+  return null
+}
+
+/** The newest record's value of a path: average (linear) or circular mean (angles); null without one. */
 export function value(latest: Latest | undefined, path: string): number | null {
-  const v = latest?.values[path]
-  return typeof v === 'number' && Number.isFinite(v) ? v : null
+  return central(latest?.values[path])
+}
+
+/** The highest value of a linear path in the newest record's interval (e.g. gusts); null without one. */
+export function peak(latest: Latest | undefined, path: string): number | null {
+  const v = latest?.values[path] as Record<string, unknown> | null | undefined
+  return v && num(v.max) ? v.max : null
 }
 
 /** First of several paths that has a value (e.g. true heading, else magnetic, else course). */

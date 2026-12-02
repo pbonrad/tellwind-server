@@ -27,7 +27,7 @@ function track(id: string, start: string, end: string, from: string | null, to: 
     distance: 1852 * 5.4,
     avgSpeed: 4.9 * KN,
     maxSpeed: 6.1 * KN,
-    trueWind: id === '3' ? null : { min: 8.04 * KN, max: 14.5 * KN },
+    trueWind: id === '3' ? null : { min: 8.04 * KN, max: 14.5 * KN, gust: 19.2 * KN },
     pointCount: 12,
     geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.18, 54.36], [10.22, 54.4]] },
     weather: [],
@@ -176,6 +176,7 @@ describe('track page', () => {
     const summary = screen.getByRole('region', { name: 'Summary' })
     expect(summary).toHaveTextContent('1 h 30 min')
     expect(summary).toHaveTextContent('6.1 kn') // top speed
+    expect(summary).toHaveTextContent('Wind 8.0–14.5 kn · gusts up to 19.2 kn')
 
     await userEvent.click(screen.getByRole('button', { name: 'Correct name: Start' }))
     await userEvent.clear(screen.getByLabelText('Place'))

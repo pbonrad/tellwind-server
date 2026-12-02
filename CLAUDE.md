@@ -1,6 +1,6 @@
 # Tellwind server — Tellwind: follow the boat
 
-Self-hosted server for **Tellwind**. It receives snapshot uploads from the boat-side Signal K
+Self-hosted server for **Tellwind**. It receives interval records (schemaVersion 2) from the boat-side Signal K
 plugin *Tellwind Logger* (`signalk-tellwind`, local checkout `../signalk-tellwind`), stores
 them, and will later serve a responsive web app: dashboard (boat status Sailing/Moored/Offline,
 current or last track on a map, weather, sailing data), tracks (list by month, merge, delete,
@@ -65,7 +65,9 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `scripts/contract-sync.mjs` | Compares the contract with the plugin's copy (ignores our leading `#` header) |
 | `server/src/config.ts` | Env config (`DATABASE_URL`, `PORT`, `HOST`, `LOG_LEVEL`, `TRUST_PROXY`, `MIGRATE_ON_START`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`, `OPENWEATHERMAP_API_KEY`, `API_DOCS`, `IMPORT_MAX_BYTES`, `MAX_SPEED_KN`, `SIMULATED_WEATHER`) |
 | `server/src/contract.ts` | Loads `contract/ingest.yaml`, compiles its schemas with Ajv 2020 (`validateIngestRequest`, `MAX_RECORDS`) |
-| `server/src/ingest/route.ts` | `POST /api/v1/ingest`: rate limit → auth (before the body is read) → Content-Type → gunzip with decompressed cap → schemaVersion → >1000 records = 413 → Ajv (422) → boatId vs key (403) → store |
+| `server/src/ingest/route.ts` | `POST /api/v1/ingest`: rate limit → auth (before the body is read) → Content-Type → gunzip with decompressed cap → schemaVersion (2 only) → >1000 records = 413 → Ajv (422) → boatId vs key (403) → store |
+| `server/src/records.ts` | v2 record types and readers (`IntervalRecord`, `Linear`, `Circular`, `central`, `avgOf`, `maxOf`, `meanOf`, `positionOf`, `SCHEMA_VERSION`) |
+| `server/src/aggregate.ts` | Summaries like the plugin for server-side producers: `summariseLinear` (weighted avg, min, max, n), `summariseCircular` (circular mean, spread, signed/unsigned), `summariseSamples`, `CIRCULAR_PATHS`, `COG_MIN_SOG` |
 | `server/src/ingest/store.ts` | `storeBatch`: one transaction, `INSERT … ON CONFLICT (boat_id, ts) DO NOTHING`, logs the batch |
 | `server/src/boat-data.ts` | `BOAT_DATA` (every table with a boat's data, children first), `countBoatData`, `clearBoatData` (one transaction under the track lock; keeps the boat row and, unless `keys`, its API keys). Used by CLI `boat clear` and `simulate --reset`. **A new table with `boat_id` must be added here.** |
 | `server/src/keys.ts` | Boats and API keys (`tw_` + 32 random bytes, SHA-256 stored), `authenticate` |
@@ -88,8 +90,8 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `server/src/shares/shares.ts` | Share links (token 128 bit, stored plain), `resolveShare` (unknown/expired → undefined), `sharedView` (privacy rules below) |
 | `server/src/api/shared-routes.ts` | Public `GET /api/v1/shared/{token}` and `/events` (409 when not live), rate-limited per IP |
 | `server/src/api/sse.ts` | `streamFeed`: one SSE implementation for dashboard and shared pages |
-| `server/src/export/` | `data.ts` (`loadExport`: tracks by ids or trip + visible snapshots), `formats.ts` (GPX 1.1 + Garmin TrackPointExtension v2, CSV RFC 4180, TXT logbook in nautical units and a tz, Tellwind JSON `tellwind-export` v1, file names) |
-| `server/src/import/` | `parse.ts` (format detection; GPX, KML/KMZ with times, GeoJSON/OwnTracks-like JSON, CSV by column names, Tellwind JSON), `prepare.ts` (range, validity, thinning, derived SOG/COG), `imports.ts` (preview, run as one transaction + own ingest batch, list, undo = delete its records + rebuild) |
+| `server/src/export/` | `data.ts` (`loadExport`: tracks by ids or trip + visible snapshots), `formats.ts` (GPX 1.1 + Garmin TrackPointExtension v2 with SOG avg / COG mean, CSV RFC 4180 with `interval_seconds`, `samples` and `<path>.avg/.min/.max/.n` / `.mean/.spread/.n` columns, TXT logbook in nautical units and a tz with averages and gusts (`G` = TWS max), Tellwind JSON `tellwind-export` **v2** (records as stored), file names) |
+| `server/src/import/` | `parse.ts` (format detection; GPX, KML/KMZ with times, GeoJSON/OwnTracks-like JSON, CSV by column names, Tellwind JSON v2), `prepare.ts` (range, validity, glitches left out; points → records of `interval` seconds (default 300) aligned like the plugin: position = last good fix, SOG/COG summarised from the stretches between fixes split over interval boundaries, no speed across gaps > 15 min; Tellwind exports kept as they are), `imports.ts` (preview, run as one transaction + own ingest batch, list, undo = delete its records + rebuild) |
 | `server/src/api/import-routes.ts` | Import endpoints; encapsulated raw-body parser, `IMPORT_MAX_BYTES` |
 | `server/src/live/hub.ts` | `LiveHub`: SSE subscribers per boat, each with a `Feed` (dashboard or share link; same key = one load); `notify(boatId)` (debounced) reloads and sends changed sections; a feed loading `undefined` ends its streams; `notifyAll()` every 30 s (offline, trip over, link expired) |
 | `server/src/tracks/outliers.ts` | GPS glitches: `classifyOutliers` (pure), `classifyPositions` (DB, in the storing transaction), `checkAllPositions` (once per MAX_SPEED_KN at start, marker in `maintenance`) |
@@ -144,8 +146,11 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 ## Database
 - `boats` (`signalk_id` unique), `api_keys` (`token_hash`, `prefix`, `revoked_at`, `last_used_at`),
   `ingest_batches` (every accepted request: `sent_at` vs `received_at` = clock skew, counts),
-  `records` (PK `(boat_id, ts)`, `schema_version`, `data` jsonb = `values` verbatim, extracted
-  `position geography(Point)` and `sog`, `batch_id`).
+  `records` (PK `(boat_id, ts)`, `ts` = **end** of the interval, `schema_version` = 2 (CHECK),
+  `interval_seconds`, `samples`, `data` jsonb = `values` verbatim, extracted `position geography(Point)`
+  (the fix at the interval's end), `sog` = SOG **avg**, `sog_max` = SOG max, `batch_id`). Migration 0010
+  wiped all v1 data (owner's decision). Readers of `data` use `src/records.ts` (`central` = avg/mean,
+  `avgOf`, `maxOf`, `meanOf`, `positionOf`); never assume numbers.
 - Track DTOs (`trackSelect`/`trackDto` in api/queries.ts) carry `trueWind {min, max}` (TWS m/s over the
   track's visible snapshots, LATERAL over `records`), null without wind data.
 - `tracks`: derived, inclusive `[start_ts, end_ts]`, never overlapping per boat (deferred exclusion
@@ -184,12 +189,19 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 Migrations are append-only: never edit an applied migration, add a new file.
 
 ## The contract (source of truth: `contract/ingest.yaml`)
-`POST /api/v1/ingest`, `Authorization: Bearer <apiKey>`, optional `Content-Encoding: gzip`
-(accept gzip and identity). Body `{ schemaVersion: 1, boatId, sentAt, records: [{ ts, values }] }`.
+Contract 2.0.0 (plugin commit 1522fcc). `POST /api/v1/ingest`, `Authorization: Bearer <apiKey>`, optional
+`Content-Encoding: gzip` (accept gzip and identity). Body
+`{ schemaVersion: 2, boatId, sentAt, records: [{ ts, intervalSeconds, samples, values }] }`.
+**Only schemaVersion 2**: 1 (withdrawn, plugin 0.1.0) and anything else → 422 `unsupported schemaVersion N`.
 - `boatId` = Signal K self id (`urn:mrn:signalk:uuid:…` / `urn:mrn:imo:mmsi:…`), opaque.
-- `values` keyed by Signal K path, raw SI units, `null` = missing/stale, `navigation.position`
-  = `{latitude, longitude}`. **Store unknown keys; never reject them.** Store raw values;
-  unit conversion is the web app's job.
+- A record summarises `(ts − intervalSeconds, ts]` (plugin default 300 s); `samples` = seconds sampled.
+- `values` keyed by Signal K path, raw SI units: linear `{avg, min, max, n}` (speeds, depths, roll,
+  pitch, batteries), angles `{mean, spread, n}` (headings, COG, AWA/TWA −π…π, TWD; circular mean,
+  spread 0..1), `navigation.position` = latest fix at the boundary `{latitude, longitude}`, `null` = no
+  data. **Store unknown keys** (they must still have one of these shapes, as the schema says). Store raw
+  values; unit conversion is the web app's job.
+- Server-side producers (simulator, imports) summarise like the plugin via `src/aggregate.ts`
+  (`summariseLinear`, `summariseCircular`, `summariseSamples`; COG skipped below 0.15 m/s).
 - **Idempotent on `(boatId, ts)`** (compare `ts` as an instant, not a string): store at most once,
   resends are normal → `200 {accepted, duplicates}`.
 - Status codes and the plugin's reaction: 2xx delete locally · 401/403 plugin stops until
@@ -199,8 +211,8 @@ Migrations are append-only: never edit an applied migration, add a new file.
 - Behavioural reference: `../signalk-tellwind/test/mock/mockIngestServer.ts`.
 - Contract changes are made in the plugin first, then copied here; `npm run check:contract`
   (and a test) must pass.
-- Future `schemaVersion: 2` = aggregates (avg/min/max): storage keeps `schema_version` + raw
-  JSONB so it needs no painful migration. v1 server rejects unknown versions with 422.
+- Rollout: server and plugin 0.2.0 are pushed together (each CI checks the contract against the other
+  repo's main; re-run the first one after the second push).
 
 ## Constraints
 - Never log API keys or `Authorization` headers (logger redacts them; don't log bodies with keys).

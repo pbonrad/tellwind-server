@@ -1,5 +1,7 @@
 import { destination, haversine, type LatLon } from '../tracks/geo.ts'
 import { KNOT } from '../tracks/params.ts'
+import { summariseSamples } from '../aggregate.ts'
+import type { IntervalRecord } from '../records.ts'
 import { instrumentValues } from './instruments.ts'
 
 /**
@@ -15,14 +17,15 @@ export type Leg =
   | { route: LatLon[]; knots: number }
   | { gap: number }
 
-export interface VoyageRecord {
-  ts: string
-  values: Record<string, unknown>
-}
+/** A record as the plugin uploads it (schemaVersion 2): one interval ending at `ts`. */
+export type VoyageRecord = IntervalRecord
+
+/** The boat's state is sampled this often inside an interval (seconds) and summarised. */
+const SAMPLE_SECONDS = 10
 
 export interface VoyageOptions {
   from?: LatLon
-  /** Minutes between snapshots (the plugin's interval). */
+  /** Minutes per record (the plugin's interval). */
   interval?: number
   /**
    * Record every value the plugin records (wind, heel, depth, batteries …), derived
@@ -42,8 +45,9 @@ export function bearing(a: LatLon, b: LatLon): number {
 }
 
 /**
- * Snapshots every `interval` minutes from `start`, as the plugin would record them.
- * Returns the records and the end position and time.
+ * Records every `interval` minutes from `start`, as the plugin would upload them: each one
+ * summarises the interval ending at its `ts` (avg/min/max of the linear values, circular means of
+ * the angles, the position at the end). Returns the records and the end position and time.
  */
 export function voyage(
   start: string,
@@ -56,14 +60,26 @@ export function voyage(
   let cog = 0 // degrees
   let t = Date.parse(start)
   const records: VoyageRecord[] = []
-  const push = (p: LatLon, sog: number, moving: boolean) =>
-    records.push({
-      ts: new Date(t).toISOString(),
-      values: opts.instruments
-        ? instrumentValues({ t, pos: p, sog, cog: (cog * Math.PI) / 180, moving }, opts.instruments.seed)
-        : { 'navigation.position': { latitude: p.lat, longitude: p.lon }, 'navigation.speedOverGround': sog },
-    })
-  push(pos, 0, false)
+  /** One record for the interval ending now (`t`), the boat going from `from` to `to`. */
+  const push = (from: LatLon, to: LatLon, sog: number, moving: boolean) => {
+    const seconds = interval * 60
+    const count = Math.max(1, Math.round(seconds / SAMPLE_SECONDS))
+    const step = seconds / count
+    const samples = []
+    for (let k = 1; k <= count; k++) {
+      const f = k / count
+      const p = { lat: from.lat + (to.lat - from.lat) * f, lon: from.lon + (to.lon - from.lon) * f }
+      const ts = t - (seconds - k * step) * 1000
+      samples.push({
+        seconds: step,
+        values: opts.instruments
+          ? instrumentValues({ t: ts, pos: p, sog, cog: (cog * Math.PI) / 180, moving }, opts.instruments.seed)
+          : { 'navigation.position': { latitude: p.lat, longitude: p.lon }, 'navigation.speedOverGround': sog },
+      })
+    }
+    records.push({ ts: new Date(t).toISOString(), intervalSeconds: seconds, samples: seconds, values: summariseSamples(samples) })
+  }
+  push(pos, pos, 0, false)
   let n = 0
   for (const leg of legs) {
     if ('gap' in leg) {
@@ -75,6 +91,7 @@ export function voyage(
       const waypoints = [...leg.route]
       while (waypoints.length) {
         t += stepMs
+        const from = pos
         let left = speed * interval * 60
         while (left > 0 && waypoints.length) {
           const next = waypoints[0]!
@@ -89,7 +106,7 @@ export function voyage(
             left = 0
           }
         }
-        push(pos, speed, true)
+        push(from, pos, speed, true)
       }
       continue
     }
@@ -100,11 +117,12 @@ export function voyage(
         // deterministic jitter around the anchored position
         const j = leg.jitter ?? 0
         const p = j ? destination(pos, (n++ * 137) % 360, j) : pos
-        push(p, j ? 0.1 : 0, false)
+        push(p, p, j ? 0.1 : 0, false)
       } else {
         cog = leg.bearing
+        const from = pos
         pos = destination(pos, leg.bearing, leg.knots * KNOT * interval * 60)
-        push(pos, leg.knots * KNOT, true)
+        push(from, pos, leg.knots * KNOT, true)
       }
     }
   }

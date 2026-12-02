@@ -1,6 +1,7 @@
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { insertRecords } from '../ingest/store.ts'
+import { avgOf, SCHEMA_VERSION } from '../records.ts'
 import { detectTracks, type TrackPoint } from '../tracks/detect.ts'
 import { withTrackLock } from '../tracks/lock.ts'
 import { classifyPositions, DEFAULT_OUTLIER_PARAMS, type OutlierParams } from '../tracks/outliers.ts'
@@ -14,7 +15,8 @@ export interface ImportOptions {
   format?: ImportFormat
   from?: Date
   to?: Date
-  minIntervalSeconds?: number
+  /** Length of the records the points are grouped into (seconds; default 300, like the plugin). */
+  intervalSeconds?: number
   outliers?: OutlierParams
 }
 
@@ -54,7 +56,7 @@ function read(data: Buffer, opts: ImportOptions) {
   const prepared = prepareImport(parsed.points, parsed.skipped, {
     ...(opts.from ? { from: opts.from } : {}),
     ...(opts.to ? { to: opts.to } : {}),
-    minIntervalSeconds: opts.minIntervalSeconds ?? 60,
+    ...(opts.intervalSeconds ? { intervalSeconds: opts.intervalSeconds } : {}),
     ...(opts.outliers ? { outliers: opts.outliers } : {}),
   })
   return { parsed, prepared }
@@ -85,8 +87,7 @@ export async function previewImport(pool: Pool, boatId: string, data: Buffer, op
   // the preview's tracks leave GPS glitches out, like the stored tracks will
   const points: TrackPoint[] = recs.filter((x) => !x.outlier).map((x) => {
     const p = x.values['navigation.position'] as { latitude: number; longitude: number }
-    const sog = x.values['navigation.speedOverGround']
-    return { ts: Date.parse(x.ts), lat: p.latitude, lon: p.longitude, sog: typeof sog === 'number' ? sog : null }
+    return { ts: Date.parse(x.ts), lat: p.latitude, lon: p.longitude, sog: avgOf(x.values['navigation.speedOverGround']) }
   })
   const tracks = detectTracks(points, DEFAULT_TRACK_PARAMS).map((t) => {
     const pts = points.slice(t.start, t.end + 1)
@@ -174,10 +175,15 @@ export async function runImport(pool: Pool, boatId: string, data: Buffer, opts: 
     const importId = imp.rows[0]!.id
     const batch = await client.query<{ id: string }>(
       `INSERT INTO ingest_batches (boat_id, api_key_id, sent_at, schema_version, record_count, accepted, duplicates, min_ts, max_ts, import_id)
-       VALUES ($1, NULL, now(), 1, $2, 0, 0, $3, $4, $5) RETURNING id::text`,
+       VALUES ($1, NULL, now(), ${SCHEMA_VERSION}, $2, 0, 0, $3, $4, $5) RETURNING id::text`,
       [boatId, recs.length, from, to, importId],
     )
-    const accepted = await insertRecords(client, boatId, 1, batch.rows[0]!.id, recs.map(({ ts, values }) => ({ ts, values })))
+    const accepted = await insertRecords(
+      client,
+      boatId,
+      batch.rows[0]!.id,
+      recs.map(({ outlier: _outlier, ...record }) => record),
+    )
     await classifyPositions(client, boatId, new Date(from), new Date(to), opts.outliers ?? DEFAULT_OUTLIER_PARAMS)
     await client.query('UPDATE ingest_batches SET accepted = $2, duplicates = $3 WHERE id = $1', [
       batch.rows[0]!.id,

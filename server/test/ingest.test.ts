@@ -7,6 +7,7 @@ import { createKey, revokeKey, upsertBoat } from '../src/keys.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { postIngest, startServer } from './helpers/server.ts'
 import { specExample } from './helpers/spec.ts'
+import { rec } from './helpers/voyage.ts'
 
 const BOAT = 'urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d' // the spec example's boat
 const OTHER_BOAT = 'urn:mrn:imo:mmsi:211234567'
@@ -16,16 +17,21 @@ let url: string
 let close: () => Promise<void>
 let token: string
 
-/** `n` records 5 minutes apart, starting at `start`. */
+/** `n` records of 5-minute intervals, the first ending at `start`. */
 function records(n: number, start = Date.UTC(2026, 11, 1, 10, 0)) {
-  return Array.from({ length: n }, (_, i) => ({
-    ts: new Date(start + i * 300_000).toISOString(),
-    values: { 'navigation.speedOverGround': i, 'navigation.position': { latitude: 54.3, longitude: 10.1 + i / 100 } },
-  }))
+  return Array.from({ length: n }, (_, i) =>
+    rec(new Date(start + i * 300_000).toISOString(), {
+      'navigation.speedOverGround': i,
+      'navigation.position': { latitude: 54.3, longitude: 10.1 + i / 100 },
+    }),
+  )
 }
 
+/** An empty record (no values) ending at `ts`. */
+const empty = (ts: string) => ({ ts, intervalSeconds: 300, samples: 300, values: {} })
+
 function batch(recs: ReturnType<typeof records>, boatId = BOAT) {
-  return { schemaVersion: 1, boatId, sentAt: new Date().toISOString(), records: recs }
+  return { schemaVersion: 2, boatId, sentAt: new Date().toISOString(), records: recs }
 }
 
 async function count(sql = 'SELECT count(*)::int AS n FROM records'): Promise<number> {
@@ -62,30 +68,38 @@ describe('POST /api/v1/ingest: storing', () => {
     expect(await count()).toBe(2)
   })
 
-  it('stores values verbatim and extracts position and SOG', async () => {
+  it('stores values verbatim and extracts interval, position and SOG avg/max', async () => {
     const ex = specExample()
     await postIngest(url, ex, { token, encoding: 'identity' })
     const { rows } = await pool.query(
-      `SELECT ts, schema_version, data, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog
+      `SELECT ts, schema_version, interval_seconds, samples, data, ST_Y(position::geometry) AS lat,
+              ST_X(position::geometry) AS lon, sog, sog_max
          FROM records ORDER BY ts`,
     )
     expect(rows).toHaveLength(2)
     expect(rows[0].ts.toISOString()).toBe(ex.records[0]!.ts)
-    expect(rows[0].schema_version).toBe(1)
+    expect(rows[0]).toMatchObject({ schema_version: 2, interval_seconds: 300, samples: 300, sog: 3.12, sog_max: 4.05 })
     expect(rows[0].data).toEqual(ex.records[0]!.values)
     expect(rows[0].lat).toBeCloseTo(54.3233, 6)
     expect(rows[0].lon).toBeCloseTo(10.1394, 6)
-    expect(rows[0].sog).toBe(3.12)
-    // second example record: depth null stays null in data
-    expect(rows[1].data['environment.depth.belowSurface']).toBeNull()
+    // the second record: a sounder that lost the bottom (n = 210), a value that stays null
+    expect(rows[1].data['environment.depth.belowSurface']).toEqual({ avg: 14.2, min: 13.0, max: 15.9, n: 210 })
+    expect(rows[1].data['electrical.batteries.starter.current']).toBeNull()
   })
 
-  it('stores unknown value keys', async () => {
+  it('stores unknown value keys (in one of the contract\'s shapes)', async () => {
     const b = batch(records(1))
-    b.records[0]!.values = { ...b.records[0]!.values, 'environment.water.temperature': 285.4 } as never
+    const water = { avg: 285.4, min: 285.3, max: 285.5, n: 300 }
+    b.records[0]!.values = { ...b.records[0]!.values, 'environment.water.temperature': water }
     expect((await postIngest(url, b, { token })).status).toBe(200)
     const { rows } = await pool.query("SELECT data->'environment.water.temperature' AS t FROM records")
-    expect(rows[0].t).toBe(285.4)
+    expect(rows[0].t).toEqual(water)
+  })
+
+  it('a record without position or SOG is stored with empty typed columns', async () => {
+    await postIngest(url, batch([empty('2026-12-01T10:00:00.000Z')]), { token })
+    const { rows } = await pool.query('SELECT position, sog, sog_max FROM records')
+    expect(rows[0]).toEqual({ position: null, sog: null, sog_max: null })
   })
 
   it('splits an overlapping batch into accepted and duplicates', async () => {
@@ -96,15 +110,8 @@ describe('POST /api/v1/ingest: storing', () => {
   })
 
   it('compares ts as an instant, not as a string', async () => {
-    await postIngest(url, batch([{ ts: '2026-12-01T10:00:00.000Z', values: {} }] as never), { token })
-    const res = await postIngest(
-      url,
-      batch([
-        { ts: '2026-12-01T10:00:00Z', values: {} },
-        { ts: '2026-12-01T11:00:00.000+01:00', values: {} },
-      ] as never),
-      { token },
-    )
+    await postIngest(url, batch([empty('2026-12-01T10:00:00.000Z')]), { token })
+    const res = await postIngest(url, batch([empty('2026-12-01T10:00:00Z'), empty('2026-12-01T11:00:00.000+01:00')]), { token })
     expect(res.body).toEqual({ accepted: 0, duplicates: 2 })
   })
 
@@ -200,14 +207,27 @@ describe('POST /api/v1/ingest: auth', () => {
 
 describe('POST /api/v1/ingest: invalid requests', () => {
   it.each<[string, (b: ReturnType<typeof specExample>) => unknown]>([
-    ['unknown schemaVersion', (b) => ({ ...b, schemaVersion: 2 })],
+    ['withdrawn schemaVersion 1', (b) => ({ ...b, schemaVersion: 1 })],
+    ['unknown schemaVersion 3', (b) => ({ ...b, schemaVersion: 3 })],
     ['missing schemaVersion', ({ schemaVersion: _, ...b }) => b],
     ['missing boatId', ({ boatId: _, ...b }) => b],
     ['missing sentAt', ({ sentAt: _, ...b }) => b],
     ['empty records', (b) => ({ ...b, records: [] })],
     ['records not an array', (b) => ({ ...b, records: {} })],
     ['unknown top-level property', (b) => ({ ...b, extra: true })],
-    ['record without values', (b) => ({ ...b, records: [{ ts: b.records[0]!.ts }] })],
+    ['record without values', (b) => ({ ...b, records: [{ ...b.records[0]!, values: undefined }] })],
+    ['record without intervalSeconds', (b) => ({ ...b, records: [{ ...b.records[0]!, intervalSeconds: undefined }] })],
+    ['record without samples', (b) => ({ ...b, records: [{ ...b.records[0]!, samples: undefined }] })],
+    ['intervalSeconds 0', (b) => ({ ...b, records: [{ ...b.records[0]!, intervalSeconds: 0 }] })],
+    ['a v1 number instead of a summary', (b) => ({ ...b, records: [{ ...b.records[0]!, values: { 'navigation.speedOverGround': 3.1 } }] })],
+    [
+      'linear summary without n',
+      (b) => ({ ...b, records: [{ ...b.records[0]!, values: { 'navigation.speedOverGround': { avg: 1, min: 1, max: 1 } } }] }),
+    ],
+    [
+      'spread above 1',
+      (b) => ({ ...b, records: [{ ...b.records[0]!, values: { 'navigation.headingTrue': { mean: 1, spread: 1.2, n: 300 } } }] }),
+    ],
     ['bad ts', (b) => ({ ...b, records: [{ ...b.records[0]!, ts: 'yesterday' }] })],
     ['ts before 2000', (b) => ({ ...b, records: [{ ...b.records[0]!, ts: '1970-01-01T00:00:00.000Z' }] })],
     ['string value', (b) => ({ ...b, records: [{ ...b.records[0]!, values: { 'navigation.state': 'sailing' } }] })],
@@ -231,7 +251,7 @@ describe('POST /api/v1/ingest: invalid requests', () => {
   })
 
   it('400 for invalid JSON', async () => {
-    const res = await postIngest(url, null, { token, raw: gzipSync('{"schemaVersion": 1,') })
+    const res = await postIngest(url, null, { token, raw: gzipSync('{"schemaVersion": 2,') })
     expect(res.status).toBe(400)
     expect(res.body).toMatchObject({ error: 'bad_json' })
   })
@@ -275,7 +295,7 @@ describe('POST /api/v1/ingest: size limits', () => {
   })
 
   it('413 (not 422) for more than 1000 records, so the plugin halves its batch', async () => {
-    const recs = Array.from({ length: 1001 }, (_, i) => ({ ts: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString(), values: {} }))
+    const recs = Array.from({ length: 1001 }, (_, i) => empty(new Date(Date.UTC(2026, 0, 1) + i * 300_000).toISOString()))
     const res = await postIngest(url, batch(recs as never), { token })
     expect(res.status).toBe(413)
     expect(await count()).toBe(0)

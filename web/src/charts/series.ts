@@ -1,10 +1,16 @@
 import type { Series } from '../api/schema.gen.ts'
 
-/** Chart data: x in Unix seconds, one y array per series (null = no value, the line breaks). */
+/**
+ * Chart data: x in Unix seconds, one y array per series (null = no value, the line breaks). For
+ * linear values also `<path>:min` and `<path>:max` (the interval's range, drawn as a band).
+ */
 export interface ChartData {
   x: number[]
   y: Record<string, (number | null)[]>
 }
+
+export const minKey = (path: string) => `${path}:min`
+export const maxKey = (path: string) => `${path}:max`
 
 /** Pauses longer than this (and longer than 3 time steps) break the line instead of bridging it. */
 export const GAP_SECONDS = 15 * 60
@@ -17,19 +23,26 @@ export const GAP_SECONDS = 15 * 60
 export function toChartData(series: Series, paths: string[], convert: (v: number) => number): ChartData {
   const step = series.bucketSeconds
   const gap = Math.max(GAP_SECONDS, 3 * step)
+  // each output column and where it comes from: the averages, and min/max where the server sent them
+  const sources: Array<[string, Array<number | null> | undefined]> = []
+  for (const p of paths) {
+    sources.push([p, series.values[p]])
+    if (series.min?.[p]) sources.push([minKey(p), series.min[p]])
+    if (series.max?.[p]) sources.push([maxKey(p), series.max[p]])
+  }
   const x: number[] = []
-  const y: Record<string, (number | null)[]> = Object.fromEntries(paths.map((p) => [p, []]))
+  const y: Record<string, (number | null)[]> = Object.fromEntries(sources.map(([k]) => [k, []]))
   let prev: number | undefined
   series.ts.forEach((ts, i) => {
     const t = Date.parse(ts) / 1000
     if (prev !== undefined && t - prev > gap) {
       x.push(prev + 1)
-      for (const p of paths) y[p]!.push(null)
+      for (const [k] of sources) y[k]!.push(null)
     }
     x.push(t)
-    for (const p of paths) {
-      const v = series.values[p]?.[i]
-      y[p]!.push(v === null || v === undefined || !Number.isFinite(v) ? null : convert(v))
+    for (const [k, values] of sources) {
+      const v = values?.[i]
+      y[k]!.push(v === null || v === undefined || !Number.isFinite(v) ? null : convert(v))
     }
     prev = t
   })

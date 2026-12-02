@@ -7,6 +7,7 @@ import { HttpError } from '../errors.ts'
 import { authenticate, bearerToken, type AuthenticatedKey } from '../keys.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { OutlierParams } from '../tracks/outliers.ts'
+import { SCHEMA_VERSION, type IntervalRecord } from '../records.ts'
 import { storeBatch } from './store.ts'
 
 export interface IngestOptions {
@@ -22,10 +23,10 @@ export interface IngestOptions {
 }
 
 interface IngestBody {
-  schemaVersion: 1
+  schemaVersion: typeof SCHEMA_VERSION
   boatId: string
   sentAt: string
-  records: Array<{ ts: string; values: Record<string, unknown> }>
+  records: IntervalRecord[]
 }
 
 // Earliest accepted snapshot time. Older stamps mean a boat clock that was never set.
@@ -89,7 +90,8 @@ export async function ingestRoutes(app: FastifyInstance, opts: IngestOptions): P
       if (typeof body !== 'object' || body === null || Array.isArray(body)) {
         throw new HttpError(422, 'invalid', 'body must be a JSON object')
       }
-      if (body.schemaVersion !== 1) {
+      // only the current contract; withdrawn versions (1) and unknown ones are refused, never guessed
+      if (body.schemaVersion !== SCHEMA_VERSION) {
         throw new HttpError(422, 'invalid', `unsupported schemaVersion ${JSON.stringify(body.schemaVersion)}`)
       }
       if (Array.isArray(body.records) && body.records.length > MAX_RECORDS) {
@@ -106,7 +108,7 @@ export async function ingestRoutes(app: FastifyInstance, opts: IngestOptions): P
       const records = valid.records.map((r, i) => {
         const t = Date.parse(r.ts)
         if (!(t >= MIN_TS)) throw new HttpError(422, 'invalid', `/records/${i}/ts: before 2000-01-01`)
-        return { ts: new Date(t).toISOString(), values: r.values }
+        return { ts: new Date(t).toISOString(), intervalSeconds: r.intervalSeconds, samples: r.samples, values: r.values }
       })
       const sentAt = Date.parse(valid.sentAt)
 
@@ -114,7 +116,6 @@ export async function ingestRoutes(app: FastifyInstance, opts: IngestOptions): P
         boatId: key.boatId,
         apiKeyId: key.keyId,
         sentAt: new Date(sentAt).toISOString(),
-        schemaVersion: valid.schemaVersion,
         records,
       }, opts.outliers)
       req.log.info(

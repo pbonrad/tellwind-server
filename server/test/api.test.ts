@@ -8,7 +8,7 @@ import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
-import { voyage, type VoyageRecord } from './helpers/voyage.ts'
+import { rec, voyage, type VoyageRecord } from './helpers/voyage.ts'
 
 const MIN = 60_000
 const DEG = Math.PI / 180
@@ -38,7 +38,7 @@ async function addBoat(signalkId: string) {
   const boat = await upsertBoat(pool, signalkId, signalkId.slice(-4))
   const { key } = await createKey(pool, signalkId)
   const upload = (records: VoyageRecord[]) =>
-    storeBatch(pool, { boatId: boat.id, apiKeyId: key.id, sentAt: new Date().toISOString(), schemaVersion: 1, records })
+    storeBatch(pool, { boatId: boat.id, apiKeyId: key.id, sentAt: new Date().toISOString(), records })
   return { id: boat.id, upload }
 }
 
@@ -76,14 +76,17 @@ beforeAll(async () => {
   const c = await addBoat('urn:mrn:imo:mmsi:211000003')
   anglesBoatId = c.id
   await c.upload(
-    Array.from({ length: 20 }, (_, i) => ({
-      ts: new Date(Date.UTC(2026, 5, 2, 12, i)).toISOString(),
-      values: {
-        'navigation.headingTrue': (i % 2 ? 10 : 350) * DEG,
-        'environment.wind.angleApparent': (i % 2 ? 170 : -170) * DEG,
-        'navigation.speedOverGround': i % 2 ? 2 : 4,
-      },
-    })),
+    Array.from({ length: 20 }, (_, i) =>
+      rec(
+        new Date(Date.UTC(2026, 5, 2, 12, i)).toISOString(),
+        {
+          'navigation.headingTrue': (i % 2 ? 10 : 350) * DEG,
+          'environment.wind.angleApparent': (i % 2 ? 170 : -170) * DEG,
+          'navigation.speedOverGround': i % 2 ? 2 : 4,
+        },
+        60,
+      ),
+    ),
   )
   await worker.runOnce(new Date('2026-06-03T00:00:00Z'))
 })
@@ -208,7 +211,9 @@ describe('records', () => {
     expect(s.bucketSeconds).toBe(0)
     expect(s.ts.map((t: string) => t.slice(11, 16))).toEqual(['07:55', '08:00', '08:05', '08:10', '08:15'])
     expect(s.values['navigation.speedOverGround'][0]).toBe(0)
-    expect(s.values['navigation.speedOverGround'][2]).toBeCloseTo((5 * 1852) / 3600, 6)
+    expect(s.values['navigation.speedOverGround'][2]).toBeCloseTo((5 * 1852) / 3600, 3) // avg, rounded like the plugin
+    expect(s.min['navigation.speedOverGround']![2]).toBeCloseTo((5 * 1852) / 3600, 3)
+    expect(s.max['navigation.speedOverGround']![2]).toBeCloseTo((5 * 1852) / 3600, 3)
     expect(s.values['environment.depth.belowSurface']).toEqual([null, null, null, null, null])
   })
 
@@ -219,8 +224,11 @@ describe('records', () => {
     expect(s.ts).toHaveLength(10)
     expect(s.ts[0]).toBe('2026-06-01T06:00:00.000Z')
     expect(s.values['navigation.speedOverGround'][0]).toBe(0) // moored
-    expect(s.values['navigation.speedOverGround'][3]).toBeCloseTo((5 * 1852) / 3600, 6) // 09:00–10:00 all under way
-    expect(s.values['navigation.speedOverGround'][2]).toBeCloseTo((11 / 12) * ((5 * 1852) / 3600), 6) // 08:00 still moored
+    expect(s.values['navigation.speedOverGround'][3]).toBeCloseTo((5 * 1852) / 3600, 3) // 09:00–10:00 all under way
+    expect(s.values['navigation.speedOverGround'][2]).toBeCloseTo((11 / 12) * ((5 * 1852) / 3600), 3) // 08:00 still moored
+    // the bucket's range: from moored (0) to under way
+    expect(s.min['navigation.speedOverGround']![2]).toBe(0)
+    expect(s.max['navigation.speedOverGround']![2]).toBeCloseTo((5 * 1852) / 3600, 3)
   })
 
   it('averages angles circularly', async () => {
@@ -233,6 +241,7 @@ describe('records', () => {
     for (const h of s.values['navigation.headingTrue']) expect(Math.min(h, 2 * Math.PI - h)).toBeLessThan(1e-9) // north, not 180°
     for (const a of s.values['environment.wind.angleApparent']) expect(Math.abs(a)).toBeCloseTo(Math.PI, 9) // dead aft
     for (const v of s.values['navigation.speedOverGround']) expect(v).toBe(3)
+    expect(s.min['environment.wind.angleApparent']).toBeUndefined() // angles have no min/max
   })
 
   it.each([

@@ -6,6 +6,7 @@ import { runMigrations } from '../migrate.ts'
 import { sendBatch, uploadAll } from './client.ts'
 import { injectGlitches } from './glitches.ts'
 import { liveVoyage, ROUTES, SCENARIOS } from './scenarios.ts'
+import { avgOf } from '../records.ts'
 
 export const DEMO_BOAT = 'urn:mrn:signalk:uuid:00000000-0000-4000-8000-00000000de00'
 const SIM_KEY_LABEL = 'simulator'
@@ -15,7 +16,7 @@ const USAGE = `Tellwind simulator: sends plugin-like uploads to a Tellwind serve
   simulate list                          scenarios and routes
   simulate <scenario> [--from YYYY-MM-DD] upload a scenario in the past (like a plugin catching up)
   simulate live [--route <name>] [--speed <x>] [--knots <kn>]
-                                          sail a route now; one snapshot per interval of simulated time,
+                                          sail a route now; one record per interval of simulated time,
                                           sent as that time arrives, sped up by --speed (default 60:
                                           a 1-minute snapshot every second). The simulated clock runs ahead
                                           of the real one, so timestamps lie in the future when --speed > 1.
@@ -25,7 +26,7 @@ Options:
   --boat <id>        Signal K self id (default: the Demo Boat ${DEMO_BOAT})
   --key <api key>    use this key; otherwise a simulator key is created through DATABASE_URL
   --reset            delete the boat and all its data first (only boats without real plugin keys)
-  --interval <min>   minutes between snapshots (default 5; live: 1)
+  --interval <min>   minutes per record (default 5, like the plugin; live: 1)
   --seed <n>         seed for instrument values (default 1)
   --glitches <n>     n GPS glitches: positions 6–15 km off course (to see the outlier detection)
 
@@ -169,14 +170,14 @@ export async function runSimulator(
   const glitched = new Set(injectGlitches(records, glitches, seed))
   const t0 = Date.now()
   const wait = deps.sleep ?? sleep
-  out(`live: ${route}, ${records.length} snapshots, one every ${interval} min simulated = every ${((interval * 60) / speed).toFixed(1)} s → ${url}`)
+  out(`live: ${route}, ${records.length} records, one every ${interval} min simulated = every ${((interval * 60) / speed).toFixed(1)} s → ${url}`)
   for (const [i, rec] of records.entries()) {
     const due = t0 + (Date.parse(rec.ts) - start.getTime()) / speed
     const delay = due - Date.now()
     if (delay > 0) await wait(delay)
     await sendBatch(url, key, boat, [rec], deps.fetchFn)
     const pos = rec.values['navigation.position'] as { latitude: number; longitude: number }
-    const sog = (rec.values['navigation.speedOverGround'] as number) / (1852 / 3600)
+    const sog = (avgOf(rec.values['navigation.speedOverGround']) ?? 0) / (1852 / 3600)
     out(
       `${String(i + 1).padStart(4)}/${records.length} ${rec.ts}  ${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)}  ${sog.toFixed(1)} kn` +
         (glitched.has(i) ? '  (GPS glitch)' : ''),

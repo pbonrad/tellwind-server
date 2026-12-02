@@ -17,7 +17,9 @@ export interface StatusDto {
 }
 
 export interface LatestDto {
+  /** End of the interval. */
   ts: string
+  intervalSeconds: number
   values: Record<string, unknown>
   position: { latitude: number; longitude: number; ts: string } | null
 }
@@ -55,8 +57,8 @@ export interface TrackDto {
   distance: number
   avgSpeed: number
   maxSpeed: number | null
-  /** Lowest and highest true wind speed (m/s) during the track; null without wind data. */
-  trueWind: { min: number; max: number } | null
+  /** True wind (m/s) during the track: lowest and highest interval average, highest gust; null without wind data. */
+  trueWind: { min: number; max: number; gust: number | null } | null
   pointCount: number
   geometry: { type: 'LineString'; coordinates: number[][] }
 }
@@ -91,8 +93,9 @@ export async function getStatus(pool: Pool, boatId: string, now = new Date()): P
 }
 
 export async function getLatest(pool: Pool, boatId: string): Promise<LatestDto | null> {
-  const { rows } = await pool.query<{ ts: Date; data: Record<string, unknown>; position_outlier: boolean }>(
-    'SELECT ts, data, position_outlier FROM records WHERE boat_id = $1 AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1',
+  const { rows } = await pool.query<{ ts: Date; interval_seconds: number; data: Record<string, unknown>; position_outlier: boolean }>(
+    `SELECT ts, interval_seconds, data, position_outlier FROM records
+      WHERE boat_id = $1 AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1`,
     [boatId],
   )
   const latest = rows[0]
@@ -106,6 +109,7 @@ export async function getLatest(pool: Pool, boatId: string): Promise<LatestDto |
   const p = pos.rows[0]
   return {
     ts: latest.ts.toISOString(),
+    intervalSeconds: latest.interval_seconds,
     // a GPS glitch in the newest snapshot: its other values are fine, its position is not shown
     values: latest.position_outlier ? { ...latest.data, 'navigation.position': null } : latest.data,
     position: p ? { latitude: p.lat, longitude: p.lon, ts: p.ts.toISOString() } : null,
@@ -195,14 +199,16 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
     t.distance_m, t.max_sog, t.start_place, t.end_place, t.start_place_edited, t.end_place_edited,
     ST_Y(t.start_position::geometry) AS slat, ST_X(t.start_position::geometry) AS slon,
     ST_Y(t.end_position::geometry) AS elat, ST_X(t.end_position::geometry) AS elon,
-    ${geom} AS geometry, w.tws_min, w.tws_max
+    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust
     FROM tracks t
-    -- true wind over the track's snapshots (hidden ranges and missing values left out); PK range scan
+    -- true wind over the track's records (hidden ranges and missing values left out); PK range scan:
+    -- range of the interval averages, and the highest gust (interval max)
     LEFT JOIN LATERAL (
-      SELECT min((r.data->>'${TWS}')::float8) AS tws_min, max((r.data->>'${TWS}')::float8) AS tws_max
+      SELECT min((r.data->'${TWS}'->>'avg')::float8) AS tws_min, max((r.data->'${TWS}'->>'avg')::float8) AS tws_max,
+             max((r.data->'${TWS}'->>'max')::float8) AS tws_gust
         FROM records r
        WHERE r.boat_id = t.boat_id AND r.ts BETWEEN t.start_ts AND t.end_ts
-         AND jsonb_typeof(r.data->'${TWS}') = 'number' AND NOT is_hidden(r.boat_id, r.ts)
+         AND jsonb_typeof(r.data->'${TWS}'->'avg') = 'number' AND NOT is_hidden(r.boat_id, r.ts)
     ) w ON true`
 }
 
@@ -226,6 +232,7 @@ interface TrackRow {
   geometry: { type: 'LineString'; coordinates: number[][] }
   tws_min: number | null
   tws_max: number | null
+  tws_gust: number | null
 }
 
 function trackDto(r: TrackRow): TrackDto {
@@ -250,7 +257,7 @@ function trackDto(r: TrackRow): TrackDto {
     distance: r.distance_m,
     avgSpeed: durationSeconds > 0 ? r.distance_m / durationSeconds : 0,
     maxSpeed: r.max_sog,
-    trueWind: r.tws_min === null || r.tws_max === null ? null : { min: r.tws_min, max: r.tws_max },
+    trueWind: r.tws_min === null || r.tws_max === null ? null : { min: r.tws_min, max: r.tws_max, gust: r.tws_gust },
     pointCount: r.point_count,
     geometry: r.geometry,
   }
