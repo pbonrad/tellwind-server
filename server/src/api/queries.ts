@@ -87,21 +87,23 @@ export async function getStatus(pool: Pool, boatId: string, now = new Date()): P
 }
 
 export async function getLatest(pool: Pool, boatId: string): Promise<LatestDto | null> {
-  const { rows } = await pool.query<{ ts: Date; data: Record<string, unknown> }>(
-    'SELECT ts, data FROM records WHERE boat_id = $1 AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1',
+  const { rows } = await pool.query<{ ts: Date; data: Record<string, unknown>; position_outlier: boolean }>(
+    'SELECT ts, data, position_outlier FROM records WHERE boat_id = $1 AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1',
     [boatId],
   )
   const latest = rows[0]
   if (!latest) return null
   const pos = await pool.query<{ ts: Date; lat: number; lon: number }>(
     `SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon FROM records
-      WHERE boat_id = $1 AND position IS NOT NULL AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1`,
+      WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier AND NOT is_hidden(boat_id, ts)
+      ORDER BY ts DESC LIMIT 1`,
     [boatId],
   )
   const p = pos.rows[0]
   return {
     ts: latest.ts.toISOString(),
-    values: latest.data,
+    // a GPS glitch in the newest snapshot: its other values are fine, its position is not shown
+    values: latest.position_outlier ? { ...latest.data, 'navigation.position': null } : latest.data,
     position: p ? { latitude: p.lat, longitude: p.lon, ts: p.ts.toISOString() } : null,
   }
 }

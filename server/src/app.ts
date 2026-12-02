@@ -10,6 +10,7 @@ import { docsRoutes } from './docs/routes.ts'
 import { registerErrorHandling } from './errors.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { LiveHub } from './live/hub.ts'
+import { outlierParams } from './tracks/outliers.ts'
 
 /** `/api/v1/shared/<token>…` → `/api/v1/shared/***…` */
 export function maskShareTokens(url: string): string {
@@ -25,7 +26,7 @@ declare module 'fastify' {
 
 export interface AppDeps {
   config: Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'> &
-    Partial<Pick<Config, 'apiDocs' | 'importMaxBytes'>>
+    Partial<Pick<Config, 'apiDocs' | 'importMaxBytes' | 'maxSpeedKnots'>>
   pool: Pool
   /** `false` silences logging (tests); a stream captures it (tests that inspect logs). */
   logger?: boolean | Writable
@@ -91,6 +92,7 @@ export function buildApp({ config, pool, logger = true, onIngested, live, loginA
     pool,
     maxBodyBytes: config.maxBodyBytes,
     rateLimitPerMinute: config.rateLimitPerMinute,
+    outliers: outlierParams(config.maxSpeedKnots),
     onIngested: (boatId: string) => {
       hub.notify(boatId)
       onIngested?.(boatId)
@@ -106,6 +108,7 @@ export function buildApp({ config, pool, logger = true, onIngested, live, loginA
   })
   void app.register(importRoutes, {
     pool,
+    outliers: outlierParams(config.maxSpeedKnots),
     maxBytes: config.importMaxBytes ?? 64 * 1024 * 1024,
     onChanged: (boatId: string) => {
       hub.notify(boatId)

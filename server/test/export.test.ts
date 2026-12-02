@@ -94,11 +94,11 @@ describe('export formats', () => {
     expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8')
     const lines = (res.body as string).trimEnd().split('\r\n')
     const header = lines[0]!.split(',')
-    expect(header.slice(0, 4)).toEqual(['track_id', 'timestamp', 'latitude', 'longitude'])
+    expect(header.slice(0, 5)).toEqual(['track_id', 'timestamp', 'latitude', 'longitude', 'position_outlier'])
     expect(header).toContain('environment.wind.speedTrue')
     expect(header).toContain('electrical.batteries.house.voltage') // owner exports include everything
     expect(header).not.toContain('navigation.position')
-    expect([...header.slice(4)].sort()).toEqual(header.slice(4))
+    expect([...header.slice(5)].sort()).toEqual(header.slice(5))
 
     const track = (await call(url, '/api/v1/boats/{boatId}/tracks/{trackId}', { cookie, params: { boatId, trackId: trackIds[0]! } })).body as any
     const expected = recordsOf(track)

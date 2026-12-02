@@ -129,7 +129,7 @@ describe('preparing snapshots', () => {
       [9000, 55, 11], // outside the range
     ])
     const r = prepareImport(input, 2, { minIntervalSeconds: 60, to: new Date(Date.UTC(2026, 6, 1, 2)) })
-    expect(r.counts).toEqual({ inFile: 11, invalid: 4, outsideRange: 1, thinned: 3, kept: 3 })
+    expect(r.counts).toEqual({ inFile: 11, invalid: 4, outsideRange: 1, thinned: 3, kept: 3, outliers: 0 })
     expect(r.records.map((x) => x.ts.slice(11, 19))).toEqual(['00:00:00', '00:01:10', '01:00:00'])
     expect(r.records[2]!.values['navigation.speedOverGround']).toBeNull()
   })
@@ -175,7 +175,7 @@ describe('import API', () => {
     expect(res.status).toBe(200)
     const p = res.body as any
     expect(p).toMatchObject({ format: 'gpx', from: '2024-02-10T10:32:19.000Z', to: '2024-02-12T12:34:08.000Z', existingInRange: 0 })
-    expect(p.points).toEqual({ inFile: 132, invalid: 0, outsideRange: 0, thinned: 0, kept: 132, alreadyStored: 0 })
+    expect(p.points).toEqual({ inFile: 132, invalid: 0, outsideRange: 0, thinned: 0, kept: 132, outliers: 0, alreadyStored: 0 })
     expect(p.tracks.map((t: any) => [t.start, Math.round(t.distance / 185.2) / 10])).toEqual([
       ['2024-02-10T11:08:19.000Z', 16.4],
       ['2024-02-12T08:54:27.000Z', 15.9],

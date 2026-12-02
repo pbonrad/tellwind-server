@@ -3,6 +3,7 @@ import { createPool, type Pool } from '../db.ts'
 import { createKey, upsertBoat } from '../keys.ts'
 import { runMigrations } from '../migrate.ts'
 import { sendBatch, uploadAll } from './client.ts'
+import { injectGlitches } from './glitches.ts'
 import { liveVoyage, ROUTES, SCENARIOS } from './scenarios.ts'
 
 export const DEMO_BOAT = 'urn:mrn:signalk:uuid:00000000-0000-4000-8000-00000000de00'
@@ -25,6 +26,7 @@ Options:
   --reset            delete the boat and all its data first (only boats without real plugin keys)
   --interval <min>   minutes between snapshots (default 5; live: 1)
   --seed <n>         seed for instrument values (default 1)
+  --glitches <n>     n GPS glitches: positions 6–15 km off course (to see the outlier detection)
 
 Data goes through the normal upload path: tracks, places and live dashboards follow automatically.
 Weather is only fetched for fresh data, so past scenarios have none; live runs get it (with an
@@ -74,6 +76,7 @@ export async function runSimulator(
       knots: { type: 'string' },
       interval: { type: 'string' },
       seed: { type: 'string' },
+      glitches: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -123,6 +126,11 @@ export async function runSimulator(
     return 1
   }
 
+  const glitches = Number(values.glitches ?? 0)
+  if (!Number.isInteger(glitches) || glitches < 0) {
+    out('--glitches must be a whole number')
+    return 1
+  }
   const now = deps.now ?? (() => new Date())
   if (!live) {
     const today = new Date(Math.floor(now().getTime() / 86_400_000) * 86_400_000)
@@ -132,6 +140,8 @@ export async function runSimulator(
       return 1
     }
     const records = scenario!.build(first, { interval, seed })
+    const glitched = injectGlitches(records, glitches, seed)
+    if (glitched.length) out(`GPS glitches at: ${glitched.map((i) => records[i]!.ts).join(', ')}`)
     out(`${command}: ${records.length} snapshots ${records[0]!.ts} … ${records.at(-1)!.ts} → ${url} as ${boat}`)
     const r = await uploadAll(url, key, boat, records, { ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}) })
     out(`done: ${r.accepted} new, ${r.duplicates} already stored. Tracks and places follow within seconds.`)
@@ -152,6 +162,7 @@ export async function runSimulator(
   const step = interval * 60_000
   const start = new Date(Math.floor(now().getTime() / step) * step)
   const records = liveVoyage(route, start, { interval, seed, knots })
+  const glitched = new Set(injectGlitches(records, glitches, seed))
   const t0 = Date.now()
   const wait = deps.sleep ?? sleep
   out(`live: ${route}, ${records.length} snapshots, one every ${interval} min simulated = every ${((interval * 60) / speed).toFixed(1)} s → ${url}`)
@@ -162,7 +173,10 @@ export async function runSimulator(
     await sendBatch(url, key, boat, [rec], deps.fetchFn)
     const pos = rec.values['navigation.position'] as { latitude: number; longitude: number }
     const sog = (rec.values['navigation.speedOverGround'] as number) / (1852 / 3600)
-    out(`${String(i + 1).padStart(4)}/${records.length} ${rec.ts}  ${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)}  ${sog.toFixed(1)} kn`)
+    out(
+      `${String(i + 1).padStart(4)}/${records.length} ${rec.ts}  ${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)}  ${sog.toFixed(1)} kn` +
+        (glitched.has(i) ? '  (GPS glitch)' : ''),
+    )
   }
   out('done')
   return 0

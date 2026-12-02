@@ -4,6 +4,10 @@ import { createPool } from './db.ts'
 import { runMigrations } from './migrate.ts'
 import { OpenWeatherMapGeocoder, OpenWeatherMapWeather } from './openweathermap.ts'
 import { BackgroundWorker } from './worker.ts'
+import { withTrackLock } from './tracks/lock.ts'
+import { checkAllPositions, outlierParams } from './tracks/outliers.ts'
+import { DEFAULT_TRACK_PARAMS } from './tracks/params.ts'
+import { rebuildTracks } from './tracks/rebuild.ts'
 
 const config = loadConfig()
 const pool = createPool(config.databaseUrl)
@@ -39,6 +43,15 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.exit(0)
   })
 }
+
+// Existing data is checked for GPS glitches once per MAX_SPEED_KN (after upgrades or a new setting).
+const changed = await checkAllPositions(
+  pool,
+  outlierParams(config.maxSpeedKnots),
+  (client, boatId, from, to) => rebuildTracks(client, boatId, from, to, DEFAULT_TRACK_PARAMS),
+  withTrackLock,
+)
+if (changed) app.log.info({ boats: changed }, 'GPS glitches marked in existing data, tracks rebuilt')
 
 await app.listen({ host: config.host, port: config.port })
 worker.start()

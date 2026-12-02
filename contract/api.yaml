@@ -472,12 +472,13 @@ paths:
       description: |
         Downloads tracks as a file (`Content-Disposition: attachment`). Select either `tracks`
         (comma-separated ids, at most 500) or a `trip` (its tracks). Hidden data (deleted tracks)
-        is never exported.
+        is never exported. Positions marked as GPS glitches are left out of GPX and TXT and marked
+        in CSV and JSON.
 
         | format | Content |
         |---|---|
         | `gpx` | GPX 1.1, one `<trk>` per track; speed (m/s) and course (° true) in Garmin `TrackPointExtension` v2 |
-        | `csv` | One row per snapshot: track id, ISO time (UTC), latitude, longitude, then one column per Signal K path, raw SI units |
+        | `csv` | One row per snapshot: track id, ISO time (UTC), latitude, longitude, `position_outlier`, then one column per Signal K path, raw SI units |
         | `txt` | Readable logbook in nautical units: per track the summary, then a log line every 30 minutes; times in `tz` |
         | `json` | Tellwind's own format (`ExportDocument`): every snapshot as recorded; importable again |
       parameters:
@@ -832,7 +833,9 @@ components:
                   - type: 'null'
                   - $ref: '#/components/schemas/Position'
             position:
-              description: Newest known position (may be older than `ts` when the newest snapshot has none).
+              description: |
+                Newest known good position (may be older than `ts` when the newest snapshot has none, or
+                its position is a GPS glitch: then `values['navigation.position']` is null too).
               oneOf:
                 - type: 'null'
                 - type: object
@@ -1114,6 +1117,7 @@ components:
                   properties:
                     ts: { type: string, format: date-time }
                     values: { type: object, description: As recorded (see ingest.yaml). }
+                    positionOutlier: { type: boolean, description: 'Only present (true) when the position is a GPS glitch.' }
 
     Import:
       type: object
@@ -1139,13 +1143,14 @@ components:
         to: { type: [string, 'null'], format: date-time }
         points:
           type: object
-          required: [inFile, invalid, outsideRange, thinned, kept, alreadyStored]
+          required: [inFile, invalid, outsideRange, thinned, kept, outliers, alreadyStored]
           properties:
             inFile: { type: integer }
             invalid: { type: integer, description: No usable time or position. }
             outsideRange: { type: integer }
             thinned: { type: integer, description: Dropped by minInterval. }
             kept: { type: integer, description: Would be imported. }
+            outliers: { type: integer, description: 'Positions that look like GPS glitches: imported, but left out of tracks.' }
             alreadyStored: { type: integer, description: Same timestamps already stored (skipped). }
         existingInRange: { type: integer, description: Other snapshots already stored between from and to. }
         tracks:

@@ -179,6 +179,7 @@ Set these in `.env`:
 | `MAX_BODY_BYTES` | `2097152` | Cap on the decompressed upload size; larger uploads get `413` |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |
 | `API_DOCS` | `true` | Serve the interactive API reference at `/api/docs` |
+| `MAX_SPEED_KN` | `25` | Fastest plausible speed of the boat; faster position jumps are treated as GPS glitches |
 | `IMPORT_MAX_BYTES` | `67108864` | Largest file accepted by the import API (64 MiB); the CLI has no limit |
 | `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): records the weather at the boat's position and names the start and end places of tracks. Optional. |
 
@@ -203,6 +204,21 @@ You can correct what the automatic detection produced:
   never becomes a track again, even if late data for that time arrives. The data itself stays
   stored.
 - **Correct** the start or end place name. Reverse geocoding then leaves it alone.
+
+**GPS glitches** are detected: a position that jumps away, often onto land, and then comes back.
+- **The rule:** a position counts as a glitch if reaching it would need more than `MAX_SPEED_KN`
+  (default 25 kn), and the following positions contradict it.
+- **Left out everywhere it matters:** such positions are marked and left out of tracks,
+  distances, the dashboard, shared pages, GPX and the logbook. CSV and JSON exports mark them.
+  The data itself stays stored.
+- **The newest position:** an impossible jump is held back until the next positions show
+  whether it was a glitch or a real move, e.g. after the tracker was off. Live views never show
+  the jump.
+- **When it runs:** uploads and imports are checked as they arrive. Existing data is checked
+  once on start, and again when you change `MAX_SPEED_KN`.
+- **Motorboats** may need a higher `MAX_SPEED_KN`.
+
+Small glitches of a few hundred metres look like real movement and are not detected.
 
 The boat's status is **offline** when nothing was uploaded for 30 minutes. Otherwise it is
 **sailing** when the latest snapshot is moving, and **moored** when it isn't.
@@ -390,7 +406,8 @@ npm run simulate -- week --reset          # delete the Demo Boat's data first
   `OPENWEATHERMAP_API_KEY` is set. With `--speed` above 1 the simulated clock runs ahead, so its
   timestamps lie in the future.
 - **Other options:** `--from YYYY-MM-DD` (first day), `--url` (server), `--interval` (minutes),
-  `--seed`. Against a server whose database you can't reach directly, pass `--key` with a key
+  `--seed`, and `--glitches <n>`, which moves n positions 6–15 km off course so you can watch
+  the glitch detection. Against a server whose database you can't reach directly, pass `--key` with a key
   created there.
 
 The simulator creates its key through `DATABASE_URL` (from `.env`). In the production container,

@@ -36,11 +36,11 @@ async function loadPoints(client: Client, boatId: string, lo: number, hi: number
   }>(
     `(SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog, true AS ctx,
              is_hidden(boat_id, ts) AS hidden
-        FROM records WHERE boat_id = $1 AND position IS NOT NULL AND ts < $2
+        FROM records WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier AND ts < $2
        ORDER BY ts DESC LIMIT 1)
      UNION ALL
      (SELECT ts, ST_Y(position::geometry), ST_X(position::geometry), sog, false, is_hidden(boat_id, ts)
-        FROM records WHERE boat_id = $1 AND position IS NOT NULL AND ts >= $2 AND ts <= $3)
+        FROM records WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier AND ts >= $2 AND ts <= $3)
      ORDER BY ts`,
     [boatId, new Date(lo), new Date(hi)],
   )
@@ -68,7 +68,8 @@ export async function writeTrack(
 ): Promise<void> {
   const agg = `WITH pts AS (
       SELECT ts, position, sog FROM records
-       WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL AND NOT is_hidden(boat_id, ts)
+       WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL AND NOT position_outlier
+         AND NOT is_hidden(boat_id, ts)
     ), agg AS (
       SELECT ST_MakeLine(position::geometry ORDER BY ts)::geography AS geom, count(*)::int AS n, max(sog) AS max_sog,
              (array_agg(position ORDER BY ts))[1] AS sp, (array_agg(position ORDER BY ts DESC))[1] AS ep
@@ -111,7 +112,7 @@ export async function rebuildTracks(
   now: Date = new Date(),
 ): Promise<RebuildResult> {
   const { rows: bounds } = await client.query<{ min: Date | null; max: Date | null }>(
-    'SELECT min(ts) AS min, max(ts) AS max FROM records WHERE boat_id = $1 AND position IS NOT NULL',
+    'SELECT min(ts) AS min, max(ts) AS max FROM records WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier',
     [boatId],
   )
   const result: RebuildResult = { created: 0, updated: 0, deleted: 0, window: { from, to } }
@@ -202,7 +203,8 @@ export async function rebuildTracks(
   for (const t of tracks.filter((x) => x.locked && x.start <= to.getTime() && x.end >= from.getTime())) {
     const { rows } = await client.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM records
-        WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL AND NOT is_hidden(boat_id, ts)`,
+        WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL AND NOT position_outlier
+          AND NOT is_hidden(boat_id, ts)`,
       [boatId, new Date(t.start), new Date(t.end)],
     )
     if (rows[0]!.n >= 2) await writeTrack(client, boatId, t, true, t.id)

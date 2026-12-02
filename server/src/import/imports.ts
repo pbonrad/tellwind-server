@@ -3,6 +3,7 @@ import { HttpError } from '../errors.ts'
 import { insertRecords } from '../ingest/store.ts'
 import { detectTracks, type TrackPoint } from '../tracks/detect.ts'
 import { withTrackLock } from '../tracks/lock.ts'
+import { classifyPositions, DEFAULT_OUTLIER_PARAMS, type OutlierParams } from '../tracks/outliers.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { rebuildTracks } from '../tracks/rebuild.ts'
 import { parseImport, type ImportFormat } from './parse.ts'
@@ -14,6 +15,7 @@ export interface ImportOptions {
   from?: Date
   to?: Date
   minIntervalSeconds?: number
+  outliers?: OutlierParams
 }
 
 export interface ImportDto {
@@ -53,6 +55,7 @@ function read(data: Buffer, opts: ImportOptions) {
     ...(opts.from ? { from: opts.from } : {}),
     ...(opts.to ? { to: opts.to } : {}),
     minIntervalSeconds: opts.minIntervalSeconds ?? 60,
+    ...(opts.outliers ? { outliers: opts.outliers } : {}),
   })
   return { parsed, prepared }
 }
@@ -79,7 +82,8 @@ export async function previewImport(pool: Pool, boatId: string, data: Buffer, op
     existingInRange = r.rows[0]!.existing - alreadyStored
   }
 
-  const points: TrackPoint[] = recs.map((x) => {
+  // the preview's tracks leave GPS glitches out, like the stored tracks will
+  const points: TrackPoint[] = recs.filter((x) => !x.outlier).map((x) => {
     const p = x.values['navigation.position'] as { latitude: number; longitude: number }
     const sog = x.values['navigation.speedOverGround']
     return { ts: Date.parse(x.ts), lat: p.latitude, lon: p.longitude, sog: typeof sog === 'number' ? sog : null }
@@ -106,6 +110,9 @@ export async function previewImport(pool: Pool, boatId: string, data: Buffer, op
     warnings.push(`${existingInRange} snapshot(s) are already stored in this time range (plugin or earlier imports); tracks will be built from both.`)
   }
   if (prepared.counts.kept === 0) warnings.push('Nothing to import: no valid points in the chosen time range.')
+  if (prepared.counts.outliers > 0) {
+    warnings.push(`${prepared.counts.outliers} position(s) look like GPS glitches (impossible jumps): stored, but left out of tracks.`)
+  }
 
   return {
     format: parsed.format,
@@ -170,7 +177,8 @@ export async function runImport(pool: Pool, boatId: string, data: Buffer, opts: 
        VALUES ($1, NULL, now(), 1, $2, 0, 0, $3, $4, $5) RETURNING id::text`,
       [boatId, recs.length, from, to, importId],
     )
-    const accepted = await insertRecords(client, boatId, 1, batch.rows[0]!.id, recs)
+    const accepted = await insertRecords(client, boatId, 1, batch.rows[0]!.id, recs.map(({ ts, values }) => ({ ts, values })))
+    await classifyPositions(client, boatId, new Date(from), new Date(to), opts.outliers ?? DEFAULT_OUTLIER_PARAMS)
     await client.query('UPDATE ingest_batches SET accepted = $2, duplicates = $3 WHERE id = $1', [
       batch.rows[0]!.id,
       accepted,

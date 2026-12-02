@@ -4,12 +4,14 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { deleteImport, listImports, previewImport, runImport, type ImportOptions } from '../import/imports.ts'
 import { IMPORT_FORMATS, type ImportFormat } from '../import/parse.ts'
+import type { OutlierParams } from '../tracks/outliers.ts'
 import { getBoat } from './queries.ts'
 
 export interface ImportRouteOptions {
   pool: Pool
   /** Largest accepted file (bytes). */
   maxBytes: number
+  outliers: OutlierParams
   /** After an import or undo: tracks worker, live dashboards. */
   onChanged: (boatId: string) => void
 }
@@ -66,12 +68,12 @@ export async function importRoutes(app: FastifyInstance, opts: ImportRouteOption
 
   app.post('/api/v1/boats/:boatId/imports/preview', auth, async (req) => {
     const boat = await boatFor(req)
-    return previewImport(pool, boat.id, file(req), options(req.query as Record<string, string | undefined>))
+    return previewImport(pool, boat.id, file(req), { ...options(req.query as Record<string, string | undefined>), outliers: opts.outliers })
   })
 
   app.post('/api/v1/boats/:boatId/imports', auth, async (req, reply) => {
     const boat = await boatFor(req)
-    const imported = await runImport(pool, boat.id, file(req), options(req.query as Record<string, string | undefined>))
+    const imported = await runImport(pool, boat.id, file(req), { ...options(req.query as Record<string, string | undefined>), outliers: opts.outliers })
     req.log.info({ boatId: boat.id, import: imported.id, format: imported.format, accepted: imported.accepted }, 'import')
     opts.onChanged(boat.id)
     return reply.code(201).send(imported)

@@ -69,6 +69,7 @@ npm run demo:down | demo:reset
 | `server/src/import/` | `parse.ts` (format detection; GPX, KML/KMZ with times, GeoJSON/OwnTracks-like JSON, CSV by column names, Tellwind JSON), `prepare.ts` (range, validity, thinning, derived SOG/COG), `imports.ts` (preview, run as one transaction + own ingest batch, list, undo = delete its records + rebuild) |
 | `server/src/api/import-routes.ts` | Import endpoints; encapsulated raw-body parser, `IMPORT_MAX_BYTES` |
 | `server/src/live/hub.ts` | `LiveHub`: SSE subscribers per boat, each with a `Feed` (dashboard or share link; same key = one load); `notify(boatId)` (debounced) reloads and sends changed sections; a feed loading `undefined` ends its streams; `notifyAll()` every 30 s (offline, trip over, link expired) |
+| `server/src/tracks/outliers.ts` | GPS glitches: `classifyOutliers` (pure), `classifyPositions` (DB, in the storing transaction), `checkAllPositions` (once per MAX_SPEED_KN at start, marker in `maintenance`) |
 | `server/src/tracks/edit.ts` | `deleteTrack` (→ hidden range), `mergeTracks` (consecutive only, keeps first id, locked), `updatePlaces` (edited flag; null = automatic again) |
 | `server/src/tracks/lock.ts` | `withTrackLock`: transaction + per-boat advisory lock shared by worker rebuilds and user edits |
 | `server/src/sim/` | Simulator: `voyage.ts` (generator shared with tests: stay/sail/route/gap legs), `instruments.ts` (all plugin values, consistent and seeded), `scenarios.ts` (harbours, routes, scenarios), `client.ts` (plugin-like gzip uploads), `cli.ts` (`npm run simulate`; Demo Boat `…de00`, key label `simulator`, `--reset` refuses boats with non-simulator keys) |
@@ -110,6 +111,11 @@ npm run demo:down | demo:reset
   track's range; late data inside stays hidden). **Every read of `records` or `weather_observations`
   must filter `NOT is_hidden(...)`**; track detection loads hidden points as protected (they split
   tracks and never join one). Records stay stored (undo possible later).
+- `records.position_outlier`: GPS glitch (jump > MAX_SPEED_KN + 200 m that a later fix contradicts: reachable
+  from the last good fix but not from the jump; within 5 fixes). Newest fixes: impossible jumps are marked until
+  later fixes decide. **Every reader of positions must filter `NOT position_outlier`** (tracks, status, latest
+  position, weather); getLatest nulls an outlier's `navigation.position`; GPX/TXT skip, CSV/JSON mark. Checked
+  in `storeBatch` and `runImport` (same transaction) over the new range plus the 5 fixes before it.
 - `tracks.start_place_edited` / `end_place_edited`: user-set names; geocoding skips them.
 - `trips` (required start/end, end > start), `share_links` (trip_id XOR track_id, `expires_at` NULL =
   never). Track share links move to the replacing track on merges and automatic rebuilds.

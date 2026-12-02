@@ -1,5 +1,6 @@
 import type pg from 'pg'
 import type { Pool } from '../db.ts'
+import { classifyPositions, DEFAULT_OUTLIER_PARAMS, type OutlierParams } from '../tracks/outliers.ts'
 
 /**
  * Inserts records (ts already ISO UTC, values verbatim) of one batch; existing (boat, ts) pairs
@@ -55,7 +56,11 @@ export interface StoreResult {
  * nothing is. Records whose (boat, ts) already exists, including repeats within the batch, are
  * skipped and counted as duplicates.
  */
-export async function storeBatch(pool: Pool, batch: BatchToStore): Promise<StoreResult> {
+export async function storeBatch(
+  pool: Pool,
+  batch: BatchToStore,
+  outliers: OutlierParams = DEFAULT_OUTLIER_PARAMS,
+): Promise<StoreResult> {
   const timestamps = batch.records.map((r) => r.ts).sort()
   const client = await pool.connect()
   let result: StoreResult
@@ -78,6 +83,10 @@ export async function storeBatch(pool: Pool, batch: BatchToStore): Promise<Store
     )
     const batchId = rows[0]!.id
     const accepted = await insertRecords(client, batch.boatId, batch.schemaVersion, batchId, batch.records)
+    if (accepted > 0) {
+      // GPS glitches are marked right away, so no view ever shows them
+      await classifyPositions(client, batch.boatId, new Date(timestamps[0]!), new Date(timestamps.at(-1)!), outliers)
+    }
     const duplicates = batch.records.length - accepted
     await client.query('UPDATE ingest_batches SET accepted = $2, duplicates = $3 WHERE id = $1', [
       batchId,

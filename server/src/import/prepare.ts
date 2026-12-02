@@ -1,5 +1,6 @@
 import { bearing } from '../sim/voyage.ts'
 import { haversine } from '../tracks/geo.ts'
+import { classifyOutliers, DEFAULT_OUTLIER_PARAMS, type OutlierParams } from '../tracks/outliers.ts'
 import { KNOT } from '../tracks/params.ts'
 import type { ImportPoint } from './parse.ts'
 
@@ -9,11 +10,12 @@ export interface PrepareOptions {
   /** Keep at most one point per this many seconds (0: keep all). Phone trackers record every second. */
   minIntervalSeconds: number
   now?: Date
+  outliers?: OutlierParams
 }
 
 export interface PreparedImport {
-  records: Array<{ ts: string; values: Record<string, unknown> }>
-  counts: { inFile: number; invalid: number; outsideRange: number; thinned: number; kept: number }
+  records: Array<{ ts: string; values: Record<string, unknown>; outlier: boolean }>
+  counts: { inFile: number; invalid: number; outsideRange: number; thinned: number; kept: number; outliers: number }
 }
 
 /** Speed is derived over gaps up to this long; longer gaps (tracker off) give no speed. */
@@ -52,10 +54,23 @@ export function prepareImport(points: ImportPoint[], skipped: number, opts: Prep
     kept.push(p)
   }
 
+  // GPS glitches: kept (marked when stored) but never used to derive speed and course
+  const outlier = classifyOutliers(kept, opts.outliers ?? DEFAULT_OUTLIER_PARAMS)
+  let prev: ImportPoint | undefined
   const records = kept.map((p, i) => {
     const iso = new Date(p.ts).toISOString()
-    if (p.values) return { ts: iso, values: p.values }
-    const prev = kept[i - 1]
+    if (p.values) return { ts: iso, values: p.values, outlier: outlier[i]! }
+    if (outlier[i]) {
+      return {
+        ts: iso,
+        values: {
+          'navigation.position': { latitude: p.lat, longitude: p.lon },
+          'navigation.speedOverGround': null,
+          'navigation.courseOverGroundTrue': null,
+        },
+        outlier: true,
+      }
+    }
     let sog: number | null = null
     let cog: number | null = null
     if (prev && p.ts - prev.ts <= MAX_DERIVE_GAP_MS) {
@@ -64,6 +79,7 @@ export function prepareImport(points: ImportPoint[], skipped: number, opts: Prep
       // course is meaningless when (nearly) stationary
       if (sog >= 0.5 * KNOT) cog = Number(((bearing(prev, p) * Math.PI) / 180).toFixed(4))
     }
+    prev = p
     return {
       ts: iso,
       values: {
@@ -71,10 +87,18 @@ export function prepareImport(points: ImportPoint[], skipped: number, opts: Prep
         'navigation.speedOverGround': sog,
         'navigation.courseOverGroundTrue': cog,
       },
+      outlier: false,
     }
   })
   return {
     records,
-    counts: { inFile: points.length + skipped, invalid, outsideRange: outside, thinned: inRange.length - kept.length, kept: kept.length },
+    counts: {
+      inFile: points.length + skipped,
+      invalid,
+      outsideRange: outside,
+      thinned: inRange.length - kept.length,
+      kept: kept.length,
+      outliers: outlier.filter(Boolean).length,
+    },
   }
 }

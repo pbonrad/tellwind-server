@@ -18,6 +18,8 @@ export interface Config {
   apiDocs: boolean
   /** Largest file accepted by the import endpoints (bytes). */
   importMaxBytes: number
+  /** Fastest plausible speed of the boat (kn); faster position jumps are GPS glitches. */
+  maxSpeedKnots: number
 }
 
 export class ConfigError extends Error {}
@@ -51,5 +53,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     openWeatherMapApiKey: env.OPENWEATHERMAP_API_KEY || undefined,
     apiDocs: bool(env.API_DOCS, true),
     importMaxBytes: int('IMPORT_MAX_BYTES', env.IMPORT_MAX_BYTES, 64 * 1024 * 1024),
+    maxSpeedKnots: int('MAX_SPEED_KN', env.MAX_SPEED_KN, 25),
   }
 }

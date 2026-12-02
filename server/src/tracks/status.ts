@@ -29,7 +29,7 @@ export async function getBoatStatus(pool: Pool, boatId: string, params: TrackPar
   }
   const { rows } = await pool.query<{ ts: Date; lat: number; lon: number; sog: number | null }>(
     `SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog
-       FROM records WHERE boat_id = $1 AND position IS NOT NULL AND NOT is_hidden(boat_id, ts)
+       FROM records WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier AND NOT is_hidden(boat_id, ts)
       ORDER BY ts DESC LIMIT 2`,
     [boatId],
   )

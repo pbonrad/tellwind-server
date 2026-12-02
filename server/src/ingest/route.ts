@@ -6,6 +6,7 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { authenticate, bearerToken, type AuthenticatedKey } from '../keys.ts'
 import { RateLimiter } from '../rate-limit.ts'
+import type { OutlierParams } from '../tracks/outliers.ts'
 import { storeBatch } from './store.ts'
 
 export interface IngestOptions {
@@ -14,6 +15,8 @@ export interface IngestOptions {
   maxBodyBytes: number
   /** Requests per minute per API key (or per IP without a key); 0 disables. */
   rateLimitPerMinute: number
+  /** GPS glitch detection. */
+  outliers: OutlierParams
   /** Called after a batch was stored, with the boat's id (track worker, live dashboards). */
   onIngested?: (boatId: string) => void
 }
@@ -113,7 +116,7 @@ export async function ingestRoutes(app: FastifyInstance, opts: IngestOptions): P
         sentAt: new Date(sentAt).toISOString(),
         schemaVersion: valid.schemaVersion,
         records,
-      })
+      }, opts.outliers)
       req.log.info(
         {
           boat: key.boatSignalkId,

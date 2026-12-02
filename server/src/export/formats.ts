@@ -55,7 +55,7 @@ export function toGpx(d: ExportData): string {
     out.push('  <trk>', `    <name>${xml(trackTitle(t))}</name>`)
     out.push(`    <desc>${(t.distance / 1852).toFixed(1)} nm in ${duration(t.durationSeconds)}</desc>`, '    <trkseg>')
     for (const r of t.records) {
-      const p = position(r.values)
+      const p = r.positionOutlier ? undefined : position(r.values) // GPS glitches stay out
       if (!p) continue
       const sog = num(r.values['navigation.speedOverGround'])
       const cog = num(r.values['navigation.courseOverGroundTrue'])
@@ -83,14 +83,15 @@ const csvField = (v: unknown): string => {
 }
 
 /**
- * One row per snapshot: track id, ISO time (UTC), latitude, longitude, then one column per
- * recorded Signal K path (sorted), raw SI units as recorded. Empty = no value.
+ * One row per snapshot: track id, ISO time (UTC), latitude, longitude, position_outlier (the
+ * position is a GPS glitch; kept so it can be inspected), then one column per recorded Signal K
+ * path (sorted), raw SI units as recorded. Empty = no value.
  */
 export function toCsv(d: ExportData): string {
   const paths = new Set<string>()
   for (const t of d.tracks) for (const r of t.records) for (const k of Object.keys(r.values)) if (k !== 'navigation.position') paths.add(k)
   const columns = [...paths].sort()
-  const lines = [['track_id', 'timestamp', 'latitude', 'longitude', ...columns].map(csvField).join(',')]
+  const lines = [['track_id', 'timestamp', 'latitude', 'longitude', 'position_outlier', ...columns].map(csvField).join(',')]
   for (const t of d.tracks) {
     for (const r of t.records) {
       const p = position(r.values)
@@ -98,7 +99,7 @@ export function toCsv(d: ExportData): string {
         const v = r.values[c]
         return typeof v === 'object' ? undefined : v // only numbers and null are recorded
       })
-      lines.push([t.id, r.ts.toISOString(), p?.lat, p?.lon, ...values].map(csvField).join(','))
+      lines.push([t.id, r.ts.toISOString(), p?.lat, p?.lon, r.positionOutlier, ...values].map(csvField).join(','))
     }
   }
   return lines.join('\r\n') + '\r\n'
@@ -169,7 +170,7 @@ export function toTxt(d: ExportData, timeZone = 'UTC'): string {
     t.records.forEach((r, j) => {
       const last = j === t.records.length - 1
       if (r.ts.getTime() - lastLogged < LOG_EVERY_MS && !last) return
-      const p = position(r.values)
+      const p = r.positionOutlier ? undefined : position(r.values)
       if (!p) return
       lastLogged = r.ts.getTime()
       const v = r.values
@@ -209,7 +210,7 @@ export function toJson(d: ExportData): string {
       tracks: d.tracks.map(({ records, geometry: _geometry, ...t }) => ({
         ...t,
         schemaVersion: 1,
-        records: records.map((r) => ({ ts: r.ts.toISOString(), values: r.values })),
+        records: records.map((r) => ({ ts: r.ts.toISOString(), values: r.values, ...(r.positionOutlier ? { positionOutlier: true } : {}) })),
       })),
     },
     null,
