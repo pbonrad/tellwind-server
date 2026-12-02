@@ -263,6 +263,15 @@ export async function listTracksWithin(
   return rows.map(trackDto)
 }
 
+/** Tracks by id (simplified geometry), oldest first; ids the boat does not have are left out. */
+export async function listTracksByIds(pool: Pool, boatId: string, ids: string[], now = new Date()): Promise<TrackDto[]> {
+  const { rows } = await pool.query<TrackRow>(
+    `${trackSelect('simplified')} WHERE t.boat_id = $2 AND t.id = ANY($3::bigint[]) ORDER BY t.start_ts`,
+    [finishedBefore(now), boatId, ids],
+  )
+  return rows.map(trackDto)
+}
+
 /** One track with full geometry, without weather and shares. */
 export async function getTrackOnly(pool: Pool, boatId: string, trackId: string, now = new Date()): Promise<TrackDto | undefined> {
   if (!/^\d{1,18}$/.test(trackId)) return undefined

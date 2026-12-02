@@ -465,6 +465,57 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /api/v1/boats/{boatId}/export:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: exportTracks
+      description: |
+        Downloads tracks as a file (`Content-Disposition: attachment`). Select either `tracks`
+        (comma-separated ids, at most 500) or a `trip` (its tracks). Hidden data (deleted tracks)
+        is never exported.
+
+        | format | Content |
+        |---|---|
+        | `gpx` | GPX 1.1, one `<trk>` per track; speed (m/s) and course (° true) in Garmin `TrackPointExtension` v2 |
+        | `csv` | One row per snapshot: track id, ISO time (UTC), latitude, longitude, then one column per Signal K path, raw SI units |
+        | `txt` | Readable logbook in nautical units: per track the summary, then a log line every 30 minutes; times in `tz` |
+        | `json` | Tellwind's own format (`ExportDocument`): every snapshot as recorded; importable again |
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [gpx, csv, txt, json] }
+        - name: tracks
+          in: query
+          required: false
+          description: Comma-separated track ids (instead of `trip`).
+          schema: { type: string }
+        - name: trip
+          in: query
+          required: false
+          description: A trip id (instead of `tracks`).
+          schema: { type: string }
+        - name: tz
+          in: query
+          required: false
+          description: IANA time zone for the `txt` logbook (default UTC).
+          schema: { type: string }
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/gpx+xml:
+              schema: { type: string }
+            text/csv:
+              schema: { type: string }
+            text/plain:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportDocument' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/records:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
@@ -898,6 +949,52 @@ components:
           type: array
           description: Weather observed within the window, oldest first.
           items: { $ref: '#/components/schemas/WeatherObservation' }
+
+    ExportDocument:
+      type: object
+      description: Tellwind's export format, version 1.
+      required: [format, version, exportedAt, boat, trip, tracks]
+      properties:
+        format: { const: tellwind-export }
+        version: { const: 1 }
+        exportedAt: { type: string, format: date-time }
+        boat:
+          type: object
+          required: [name, signalkId]
+          properties:
+            name: { type: [string, 'null'] }
+            signalkId: { type: string }
+        trip:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [title, description, start, end]
+              properties:
+                title: { type: string }
+                description: { type: string }
+                start: { type: string, format: date-time }
+                end: { type: string, format: date-time }
+        tracks:
+          type: array
+          items:
+            type: object
+            description: The track's summary fields (as in `Track`, without geometry) and its snapshots.
+            required: [id, start, end, distance, durationSeconds, schemaVersion, records]
+            properties:
+              id: { type: string }
+              start: { $ref: '#/components/schemas/TrackEnd' }
+              end: { $ref: '#/components/schemas/TrackEnd' }
+              distance: { type: number }
+              durationSeconds: { type: number }
+              schemaVersion: { const: 1, description: Record format of ingest.yaml. }
+              records:
+                type: array
+                items:
+                  type: object
+                  required: [ts, values]
+                  properties:
+                    ts: { type: string, format: date-time }
+                    values: { type: object, description: As recorded (see ingest.yaml). }
 
     MergeRequest:
       type: object

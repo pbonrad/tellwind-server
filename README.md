@@ -26,6 +26,7 @@ server receives the uploads and stores them, and will serve the web app.
 | Read API for the web app: login, dashboard, tracks, time series, weather, live updates | ✅ done |
 | Track editing: merge, delete, correct place names (API) | ✅ done |
 | Trips and public share links with live updates (API) | ✅ done |
+| Exports: GPX, CSV, TXT logbook, JSON (API) | ✅ done |
 | Web app (features below) | planned |
 
 ## Features (web app, planned)
@@ -226,6 +227,20 @@ Visitors need no login and see a read-only page:
 - **Revoking:** deleting a link, or its expiry, takes effect at once, also for pages that are
   open on it.
 - **Copy again:** you can copy an existing link again from the trip or track.
+
+### Exports
+
+`GET /api/v1/boats/{id}/export?format=…&tracks=1,2,3` (or `&trip=<id>`) downloads tracks as a
+file:
+
+| Format | Content |
+|---|---|
+| **GPX** | GPX 1.1, one track per `<trk>`, with speed and course (Garmin extension). Opens in OpenCPN, Navionics, Garmin, Google Earth and most map apps. |
+| **CSV** | One row per snapshot, one column per recorded value, raw SI units, UTC times. For spreadsheets and your own analysis. |
+| **TXT** | A readable logbook in nautical units, with a log line every 30 minutes. Times in the zone you pass as `tz` (e.g. `Europe/Berlin`), default UTC. |
+| **JSON** | Tellwind's own format with every snapshot as recorded. It can be imported again. |
+
+Exports include everything recorded, battery values too. Deleted tracks are never exported.
 
 ### Weather
 

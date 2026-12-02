@@ -12,7 +12,13 @@ export function expectDeclaredResponse(spec: Spec, path: string, method: string,
   const op = spec.operation(path, method)
   const declared = spec.response(op, res.status)
   expect(declared, `${method} ${path}: status ${res.status} is not declared`).toBeDefined()
-  const schema = declared!.content?.['application/json']?.schema
+  // validate against the schema declared for the content type actually sent
+  const sent = (res.headers.get('content-type') ?? '').split(';')[0]!.trim()
+  if (declared!.content && Object.keys(declared!.content).length > 1) {
+    expect(Object.keys(declared!.content), `${method} ${path} ${res.status}: undeclared content type ${sent}`).toContain(sent)
+  }
+  const media = declared!.content?.[sent] ?? (declared!.content && Object.keys(declared!.content).length === 1 ? Object.values(declared!.content)[0] : undefined)
+  const schema = sent === 'application/json' || !sent ? media?.schema : undefined
   if (schema) {
     const validate = spec.compile(schema)
     expect(

@@ -6,6 +6,8 @@ import { HttpError } from '../errors.ts'
 import { deleteTrack, mergeTracks, updatePlaces, type PlaceUpdate } from '../tracks/edit.ts'
 import { createShare, deleteShare, listShares, shareDto } from '../shares/shares.ts'
 import { createTrip, deleteTrip, getTrip, listTrips, updateTrip, type TripInput } from '../trips/trips.ts'
+import { loadExport } from '../export/data.ts'
+import { exportFileName, FORMATS, toCsv, toGpx, toJson, toTxt, type Format } from '../export/formats.ts'
 import type { Feed, LiveHub } from '../live/hub.ts'
 import { streamFeed } from './sse.ts'
 import {
@@ -235,6 +237,23 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     }
     hub.notify(boat.id) // ends pages open on the link
     return reply.code(204).send()
+  })
+
+  // Export: a file download of tracks (or a trip's tracks).
+  app.get('/api/v1/boats/:boatId/export', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    const q = req.query as Query
+    const format = q.format as Format
+    if (!format || !Object.hasOwn(FORMATS, format)) throw new HttpError(400, 'bad_request', 'format: gpx, csv, txt or json')
+    if ((q.tracks === undefined) === (q.trip === undefined)) throw new HttpError(400, 'bad_request', 'either tracks or trip')
+    const tz = q.tz === undefined ? 'UTC' : validTimeZone(q.tz)
+    const data = await loadExport(pool, boat, q.trip !== undefined ? { tripId: q.trip } : { trackIds: q.tracks!.split(',') })
+    const body = format === 'gpx' ? toGpx(data) : format === 'csv' ? toCsv(data) : format === 'txt' ? toTxt(data, tz) : toJson(data)
+    return reply
+      .header('Content-Type', FORMATS[format].contentType)
+      .header('Content-Disposition', `attachment; filename="${exportFileName(data, format)}"`)
+      .header('Cache-Control', 'no-store')
+      .send(body)
   })
 
   app.get('/api/v1/boats/:boatId/records', auth, async (req) => {
