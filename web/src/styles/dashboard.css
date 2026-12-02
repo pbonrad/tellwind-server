@@ -360,6 +360,11 @@
   font-weight: 500;
   color: var(--muted);
 }
+.big-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .big-label,
 .tile-label,
 .stat-label,
@@ -371,8 +376,7 @@
   text-overflow: ellipsis;
 }
 .wind-arrow {
-  align-self: center;
-  margin-left: 4px;
+  flex: none;
   fill: var(--primary);
 }
 

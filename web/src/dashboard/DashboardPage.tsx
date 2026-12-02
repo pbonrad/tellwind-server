@@ -231,9 +231,12 @@ function Big({
         <span className="big-value">
           {m.value}
           {m.value !== '—' ? <small>{m.unit === '°' || m.unit === '°C' ? m.unit : ` ${m.unit}`}</small> : null}
+        </span>
+        {/* extras (the wind arrow) go next to the label: the value line stays narrow */}
+        <span className="big-label">
+          {label}
           {extra}
         </span>
-        <span className="big-label">{label}</span>
       </span>
     </div>
   )
@@ -243,7 +246,7 @@ function Big({
 function WindArrow({ direction }: { direction: number }) {
   const deg = (direction * 180) / Math.PI + 180
   return (
-    <svg className="wind-arrow" viewBox="-10 -10 20 20" width="18" height="18" role="img" aria-label={t('dash.windFrom', { dir: format('bearing', direction) })}>
+    <svg className="wind-arrow" viewBox="-10 -10 20 20" width="14" height="14" role="img" aria-label={t('dash.windFrom', { dir: format('bearing', direction) })}>
       <g transform={`rotate(${deg.toFixed(0)})`}>
         <path d="M0 -8 L5 3 L0 0.5 L-5 3 Z" />
       </g>
