@@ -553,7 +553,11 @@
 .history-when {
   margin: var(--space-2) 0 0;
   font-size: 0.75rem;
-  min-height: 1.2em;
+  line-height: 1.4;
+  height: 1.4em; /* always one line: the charts never jump */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .history-charts {
   display: grid;

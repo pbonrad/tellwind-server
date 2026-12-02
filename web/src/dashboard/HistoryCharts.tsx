@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client.ts'
 import { hasValues, rangeWindow, toChartData, type ChartData, type RangeKey } from '../charts/series.ts'
 import { TimeChart, type ChartSeries } from '../charts/TimeChart.tsx'
@@ -90,7 +90,16 @@ export function SpeedWindCharts({
     staleTime: 30_000,
   })
   const data = useMemo(() => (series.data ? toChartData(series.data, PATH_LIST, convert.knots) : undefined), [series.data])
-  const [hover, setHover] = useState<number | null>(null)
+  const [hover, setHoverNow] = useState<number | null>(null)
+  // leaving a chart counts only after a moment: moving across the gap to the other chart
+  // doesn't flash the idle text in between
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const setHover = useCallback((i: number | null) => {
+    clearTimeout(leaveTimer.current)
+    if (i === null) leaveTimer.current = setTimeout(() => setHoverNow(null), 200)
+    else setHoverNow(i)
+  }, [])
+  useEffect(() => () => clearTimeout(leaveTimer.current), [])
 
   const xRange: [number, number] = [Date.parse(from) / 1000, Date.parse(to) / 1000]
   const multiDay = xRange[1] - xRange[0] > 26 * 3600
