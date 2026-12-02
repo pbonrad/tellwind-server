@@ -18,7 +18,10 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current
-    if (d && !d.open) d.showModal?.()
+    if (d && !d.open) {
+      if (typeof d.showModal === 'function') d.showModal()
+      else d.setAttribute('open', '') // older browsers, jsdom: at least visible
+    }
     return () => d?.close?.()
   }, [])
   return (

@@ -29,6 +29,10 @@ instruments, history charts and weather as tabs. Light or dark, on desktop and p
 
 ![Dashboard with the standard map (for non-sailors)](docs/screenshots/standard-map-desktop-light.png)
 
+![Tracks by month](docs/screenshots/tracks-desktop-light.png)
+
+![A track with its map, start and end, speed and wind](docs/screenshots/track-desktop-light.png)
+
 <p>
   <img src="docs/screenshots/dashboard-phone-light.png" alt="Dashboard on a phone, light" width="260">
   <img src="docs/screenshots/instruments-phone-dark.png" alt="Wind instrument and values on a phone, dark" width="260">

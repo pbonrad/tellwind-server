@@ -78,6 +78,7 @@ async function main() {
   try {
     await waitFor(`${BASE}/readyz`)
     // yesterday's trip (tracks, place names), then sail now
+    node(['server/src/sim/cli.ts', 'week', '--url', BASE])
     node(['server/src/sim/cli.ts', 'day-trip', '--url', BASE])
     const live = spawn(
       process.execPath,
@@ -114,6 +115,17 @@ async function main() {
     await shot('standard-map-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.getByRole('button', { name: /^Map style/ }).click()
       await page.getByRole('button', { name: /^Standard/ }).click()
+      await page.waitForTimeout(3500)
+    })
+    await shot('tracks-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      await page.getByRole('link', { name: 'Tracks' }).first().click()
+      await page.locator('a.track-card').nth(4).waitFor()
+      await page.waitForTimeout(800)
+    })
+    await shot('track-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      await page.getByRole('link', { name: 'Tracks' }).first().click()
+      await page.locator('a.track-card', { hasText: 'Marstal' }).first().click()
+      await page.getByRole('region', { name: 'Summary' }).waitFor()
       await page.waitForTimeout(3500)
     })
     await shot('dashboard-phone-light', { ...phone, colorScheme: 'light' })

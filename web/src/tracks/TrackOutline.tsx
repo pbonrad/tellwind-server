@@ -18,7 +18,10 @@ export function outlinePoints(coordinates: number[][]): Array<[number, number]> 
   const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
   const w = maxX - minX
   const h = maxY - minY
-  const scale = w === 0 && h === 0 ? 0 : Math.min((W - 2 * PAD) / (w || Infinity), (H - 2 * PAD) / (h || Infinity))
+  // a due north (or east) track has no width (height): scale by the other side only
+  const sx = w > 0 ? (W - 2 * PAD) / w : Infinity
+  const sy = h > 0 ? (H - 2 * PAD) / h : Infinity
+  const scale = Number.isFinite(Math.min(sx, sy)) ? Math.min(sx, sy) : 0
   const ox = (W - w * scale) / 2
   const oy = (H - h * scale) / 2
   return xs.map((x, i) => [Number((ox + (x - minX) * scale).toFixed(1)), Number((oy + (ys[i]! - minY) * scale).toFixed(1))])

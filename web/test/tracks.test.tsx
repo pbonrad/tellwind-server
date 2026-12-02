@@ -1,0 +1,232 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Boat, Track, TrackDetail } from '../src/api/schema.gen.ts'
+import { routes } from '../src/app/routes.tsx'
+import { createQueryClient } from '../src/app/session.ts'
+import { outlinePoints } from '../src/tracks/TrackOutline.tsx'
+
+// jsdom has no WebGL and no canvas
+vi.mock('../src/map/BoatMap.tsx', () => ({ BoatMap: () => <div data-testid="map" /> }))
+vi.mock('../src/charts/TimeChart.tsx', () => ({ TimeChart: () => <div data-testid="chart" /> }))
+
+const KN = 1852 / 3600
+const BOAT: Boat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1' }
+
+function track(id: string, start: string, end: string, from: string | null, to: string | null, ended = true): TrackDetail {
+  const place = (name: string | null) => (name ? { name, country: 'DE' } : null)
+  return {
+    id,
+    start: { ts: start, position: { latitude: 54.32, longitude: 10.14 }, place: place(from), placeEdited: false },
+    end: { ts: end, position: { latitude: 54.4, longitude: 10.22 }, place: place(to), placeEdited: false },
+    ended,
+    locked: false,
+    durationSeconds: (Date.parse(end) - Date.parse(start)) / 1000,
+    distance: 1852 * 5.4,
+    avgSpeed: 4.9 * KN,
+    maxSpeed: 6.1 * KN,
+    pointCount: 12,
+    geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.18, 54.36], [10.22, 54.4]] },
+    weather: [],
+    shares: [],
+  }
+}
+
+/** A fake API: one boat, three tracks in June 2026 (newest first), editable. */
+function fakeServer() {
+  let tracks: TrackDetail[] = [
+    track('3', '2026-06-20T09:00:00Z', '2026-06-20T11:00:00Z', 'Laboe', null, false),
+    track('2', '2026-06-12T09:00:00Z', '2026-06-12T12:00:00Z', 'Kiel-Holtenau', 'Rendsburg'),
+    track('1', '2026-06-12T07:00:00Z', '2026-06-12T08:30:00Z', 'Kiel', 'Kiel-Holtenau'),
+  ]
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  let geocoded = true // what "back to automatic" finds on the next look
+  const json = (status: number, body?: unknown) =>
+    new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+  const list = (t: TrackDetail): Track => {
+    const { weather: _w, shares: _s, ...rest } = t
+    return rest
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost')
+      const method = init?.method ?? 'GET'
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      calls.push({ method, path: url.pathname + url.search, body })
+      const p = url.pathname
+      if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
+      if (p === '/api/v1/boats') return json(200, { boats: [BOAT] })
+      if (p.endsWith('/tracks/months')) return json(200, { months: [{ year: 2026, month: 6, count: tracks.length, distance: 1852 * 16 }] })
+      if (p.endsWith('/records')) return json(200, { from: '', to: '', bucketSeconds: 0, ts: [], values: {} })
+      if (p.endsWith('/tracks/merge')) {
+        const ids: string[] = body.trackIds
+        if (ids.includes('1') && ids.includes('3') && !ids.includes('2')) return json(409, { error: 'conflict', message: 'not consecutive' })
+        const merged = { ...tracks.find((t) => t.id === ids[0])!, end: tracks.find((t) => t.id === ids[ids.length - 1])!.end, locked: true }
+        tracks = [...tracks.filter((t) => !ids.includes(t.id)), merged]
+        return json(200, merged)
+      }
+      const one = /\/tracks\/(\d+)$/.exec(p)
+      if (one) {
+        const t = tracks.find((x) => x.id === one[1])
+        if (!t) return json(404, { error: 'not_found' })
+        if (method === 'DELETE') {
+          tracks = tracks.filter((x) => x !== t)
+          return new Response(null, { status: 204 })
+        }
+        if (method === 'PATCH') {
+          if (body.startPlace === null) t.start = { ...t.start, place: null, placeEdited: false }
+          else if (body.startPlace) t.start = { ...t.start, place: body.startPlace, placeEdited: true }
+          return json(200, t)
+        }
+        if (!t.start.place && !t.start.placeEdited && geocoded) t.start = { ...t.start, place: { name: 'Kiel', country: 'DE' } }
+        return json(200, t)
+      }
+      if (p.endsWith('/tracks')) return json(200, { tracks: tracks.map(list) })
+      return json(404, { error: 'not_found' })
+    }),
+  )
+  return {
+    calls,
+    setGeocoded: (v: boolean) => (geocoded = v),
+  }
+}
+
+function renderApp(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  const client = createQueryClient()
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } })
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return router
+}
+
+beforeEach(() => localStorage.clear())
+afterEach(() => vi.unstubAllGlobals())
+
+describe('track list', () => {
+  it('months with their tracks: route, times, numbers; the track under way has a badge; cards link to the track', async () => {
+    fakeServer()
+    renderApp('/boats/1/tracks')
+    const month = await screen.findByRole('region', { name: 'June 2026' })
+    expect(month).toHaveTextContent('3 tracks · 16.0 nm')
+    const cards = await within(month).findAllByRole('link')
+    expect(cards).toHaveLength(3)
+    expect(cards[0]).toHaveTextContent('Laboe, DE→Under way')
+    expect(cards[1]).toHaveTextContent('Kiel-Holtenau, DE→Rendsburg, DE')
+    expect(cards[1]).toHaveTextContent('5.4 nm')
+    expect(cards[1]).toHaveTextContent('3 h 00 min')
+    expect(cards[1]).toHaveTextContent('4.9 kn avg')
+    expect(cards[1]).toHaveAttribute('href', '/boats/1/tracks/2')
+  })
+
+  it('select: merge consecutive tracks (oldest first) and open the result; a gap in between is explained', async () => {
+    const server = fakeServer()
+    const router = renderApp('/boats/1/tracks')
+    await screen.findAllByRole('link', { name: /Rendsburg/ })
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    const boxes = screen.getAllByRole('checkbox')
+    expect(screen.getByRole('button', { name: 'Merge' })).toBeDisabled()
+
+    // the newest and the oldest: another track lies between them
+    await userEvent.click(boxes[0]!)
+    await userEvent.click(boxes[2]!)
+    await userEvent.click(screen.getByRole('button', { name: 'Merge' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only consecutive tracks can be merged')
+
+    await userEvent.click(boxes[0]!) // keep the oldest, add the middle one
+    await userEvent.click(boxes[1]!)
+    expect(screen.getByText('2 tracks selected')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Merge' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1/tracks/1'))
+    expect(server.calls.filter((c) => c.path.endsWith('/merge')).at(-1)?.body).toEqual({ trackIds: ['1', '2'] })
+  })
+
+  it('export several: one link per format with the selected tracks and the browser time zone', async () => {
+    fakeServer()
+    renderApp('/boats/1/tracks')
+    await screen.findAllByRole('link', { name: /Rendsburg/ })
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    const boxes = screen.getAllByRole('checkbox')
+    await userEvent.click(boxes[0]!)
+    await userEvent.click(boxes[1]!)
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }))
+    const gpx = new URL(screen.getByRole('link', { name: /^GPX/ }).getAttribute('href')!, 'http://x')
+    expect(gpx.pathname).toBe('/api/v1/boats/1/export')
+    expect(gpx.searchParams.get('format')).toBe('gpx')
+    expect(gpx.searchParams.get('tracks')).toBe('2,3') // oldest first
+    expect(gpx.searchParams.get('tz')).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    expect(screen.getByRole('link', { name: /^Logbook/ })).toHaveAttribute('download')
+  })
+})
+
+describe('track page', () => {
+  it('summary, start and end; correct a name with the pencil; back to automatic looks it up again', async () => {
+    const server = fakeServer()
+    renderApp('/boats/1/tracks/1')
+    expect(await screen.findByRole('heading', { name: 'Kiel, DE → Kiel-Holtenau, DE', level: 1 })).toBeInTheDocument()
+    const summary = screen.getByRole('region', { name: 'Summary' })
+    expect(summary).toHaveTextContent('1 h 30 min')
+    expect(summary).toHaveTextContent('6.1 kn') // top speed
+
+    await userEvent.click(screen.getByRole('button', { name: 'Correct name: Start' }))
+    await userEvent.clear(screen.getByLabelText('Place'))
+    await userEvent.type(screen.getByLabelText('Place'), 'Kiel Seebad')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const places = screen.getByRole('region', { name: 'Start and end' })
+    await waitFor(() => expect(places).toHaveTextContent('Kiel Seebad, DEcorrected'))
+    expect(server.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ startPlace: { name: 'Kiel Seebad', country: 'DE' } })
+
+    server.setGeocoded(false) // the server hasn't found it yet
+    await userEvent.click(screen.getByRole('button', { name: 'Back to automatic' }))
+    expect(await within(places).findByText('Looking up the place…')).toBeInTheDocument()
+    server.setGeocoded(true)
+    await waitFor(() => expect(places).toHaveTextContent('Kiel, DE'), { timeout: 4000 })
+    expect(screen.queryByRole('button', { name: 'Back to automatic' })).toBeNull()
+  })
+
+  it('delete asks first, then goes back to the list', async () => {
+    const server = fakeServer()
+    const router = renderApp('/boats/1/tracks/2')
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete track' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete this track?' })
+    expect(dialog).toHaveTextContent('Kiel-Holtenau, DE → Rendsburg, DE on')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(server.calls.some((c) => c.method === 'DELETE')).toBe(false)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete track' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1/tracks'))
+    expect(server.calls.some((c) => c.method === 'DELETE' && c.path === '/api/v1/boats/1/tracks/2')).toBe(true)
+  })
+
+  it('unknown track: not found', async () => {
+    fakeServer()
+    renderApp('/boats/1/tracks/99')
+    expect(await screen.findByText('This page does not exist.')).toBeInTheDocument()
+  })
+})
+
+describe('track outline', () => {
+  it('fits the track into the tile, north up, keeping its shape', () => {
+    const pts = outlinePoints([
+      [10, 54],
+      [10, 54.1], // due north
+    ])
+    expect(pts[0]![0]).toBe(pts[1]![0]) // same x
+    expect(pts[1]![1]).toBeLessThan(pts[0]![1]) // north is up
+    const east = outlinePoints([
+      [10, 54],
+      [10.2, 54], // due east
+    ])
+    expect(east[0]![1]).toBe(east[1]![1])
+    expect(east[1]![0] - east[0]![0]).toBeGreaterThan(90) // fills the width
+    expect(outlinePoints([[10, 54]])).toEqual([[60, 40]]) // a single point in the middle
+    expect(outlinePoints([])).toEqual([])
+  })
+})
