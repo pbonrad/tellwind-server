@@ -24,5 +24,8 @@ export const showSeamarks = (style: MapStyleKey) => style === 'nautical'
 export const SEAMARK_TILES = 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png'
 export const SEAMARK_ATTRIBUTION = '<a href="https://www.openseamap.org" target="_blank" rel="noopener">© OpenSeaMap</a>'
 
-/** Colours drawn on the map (MapLibre paints with values, not CSS variables); made for the light maps. */
+/**
+ * Colours drawn on the map (MapLibre paints with values, not CSS variables); made for the light maps.
+ * The pins use the CSS variables `--pin-start` / `--pin-end` (theme.css), which hold `start`/`end`.
+ */
 export const MAP_COLORS = { track: '#0b5cad', casing: '#ffffff', start: '#12805c', end: '#c2410c', boat: '#0b5cad' }

@@ -260,7 +260,7 @@ a.track-card:hover {
   stroke-linejoin: round;
 }
 .outline-start {
-  fill: var(--sailing);
+  fill: var(--pin-start);
 }
 .outline-end {
   fill: var(--pin-end);

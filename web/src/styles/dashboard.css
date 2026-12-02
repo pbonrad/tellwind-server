@@ -428,7 +428,7 @@
   border-radius: 50%;
 }
 .pin-start {
-  background: var(--sailing);
+  background: var(--pin-start);
 }
 .pin-end {
   background: var(--pin-end);

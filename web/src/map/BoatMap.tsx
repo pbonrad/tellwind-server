@@ -93,7 +93,7 @@ function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean) {
 function pinElement(kind: 'start' | 'end'): HTMLElement {
   const el = document.createElement('div')
   el.className = `map-pin map-pin-${kind}`
-  el.style.setProperty('--pin', MAP_COLORS[kind])
+  el.style.setProperty('--pin', `var(--pin-${kind})`) // the same colours as the panel's dots
   el.setAttribute('role', 'img')
   el.setAttribute('aria-label', kind === 'start' ? t('map.start') : t('map.end'))
   return el

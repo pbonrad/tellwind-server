@@ -30,6 +30,9 @@
   /* instruments */
   --port: #d92d20;
   --starboard: #12805c;
+  /* start and end of a track: map pins, panel dots, list outlines. One colour in light and dark
+     (the map is always light); keep in sync with MAP_COLORS in map/mapStyle.ts */
+  --pin-start: #12805c;
   --pin-end: #c2410c;
   --instrument-bg: #e9eef3;
   --dial-face: #ffffff;
@@ -84,7 +87,6 @@
 
   --port: #f97066;
   --starboard: #4cc79a;
-  --pin-end: #fb923c;
   --instrument-bg: #101b26;
   --dial-face: #0b141d;
   --dial-ring: #3a4b5d;
@@ -129,7 +131,6 @@
 
     --port: #f97066;
     --starboard: #4cc79a;
-    --pin-end: #fb923c;
     --instrument-bg: #101b26;
     --dial-face: #0b141d;
     --dial-ring: #3a4b5d;
