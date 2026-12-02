@@ -89,7 +89,8 @@ jobs:
           BOAT=urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d
           TOKEN=$(docker compose exec -T app node server/dist/cli.js key create "$BOAT" --name CI | grep -o 'tw_[A-Za-z0-9_-]*')
           TS=$(date -u +%Y-%m-%dT%H:%M:00.000Z)
-          BODY="{\"schemaVersion\":1,\"boatId\":\"$BOAT\",\"sentAt\":\"$TS\",\"records\":[{\"ts\":\"$TS\",\"values\":{\"navigation.position\":{\"latitude\":54.32,\"longitude\":10.14},\"navigation.speedOverGround\":2.5}}]}"
+          # one record (schemaVersion 2): a 5-minute interval ending now
+          BODY="{\"schemaVersion\":2,\"boatId\":\"$BOAT\",\"sentAt\":\"$TS\",\"records\":[{\"ts\":\"$TS\",\"intervalSeconds\":300,\"samples\":300,\"values\":{\"navigation.position\":{\"latitude\":54.32,\"longitude\":10.14},\"navigation.speedOverGround\":{\"avg\":2.5,\"min\":2.1,\"max\":2.9,\"n\":300}}}]}"
           RESULT=$(echo "$BODY" | gzip | curl -fsS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
             -H 'Content-Encoding: gzip' --data-binary @- http://127.0.0.1:3000/api/v1/ingest)
           echo "$RESULT"
