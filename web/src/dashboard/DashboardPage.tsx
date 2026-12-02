@@ -337,18 +337,16 @@ interface TileSpec {
 function Tiles({ d }: { d: Dashboard }) {
   const latest = d.latest ?? undefined
   const roll = value(latest, PATHS.roll)
-  // gusts: the highest true wind in the last interval, shown when above its average
-  const tws = value(latest, PATHS.tws)
+  // gusts: the highest true wind in the last interval
   const gust = peak(latest, PATHS.tws)
   const tiles: TileSpec[] = [
     { key: 'stw', icon: 'speed', label: 'tile.stw', quantity: 'speed', si: value(latest, PATHS.stw) },
     { key: 'cog', icon: 'compass', label: 'tile.cog', quantity: 'bearing', si: value(latest, PATHS.cog) },
     { key: 'avg', icon: 'speed', label: 'tile.avgSog', quantity: 'speed', si: d.track?.avgSpeed ?? null },
-    { key: 'gust', icon: 'wind', label: 'tile.gusts', quantity: 'speed', si: gust !== null && tws !== null && gust > tws ? gust : null },
+    { key: 'gust', icon: 'wind', label: 'tile.gusts', quantity: 'speed', si: gust },
     { key: 'twa', icon: 'wind', label: 'tile.twa', quantity: 'angle', si: value(latest, PATHS.twa) },
     { key: 'heel', icon: 'heel', label: 'tile.heel', quantity: 'angle', si: roll === null ? null : Math.abs(roll) },
-  ].filter((x): x is TileSpec => x.si !== null)
-  if (!tiles.length) return null
+  ] // always the same tiles, sailing or moored: "—" where there is no value
   return (
     <section className="tiles" aria-label={t('dash.values')}>
       {tiles.map((tile) => {

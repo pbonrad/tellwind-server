@@ -216,7 +216,7 @@ describe('dashboard', () => {
     expect(tiles).not.toHaveTextContent('battery') // batteries have their own section
     expect(screen.getByRole('region', { name: 'Batteries' })).toHaveTextContent('House87 %')
     expect(tiles).not.toHaveTextContent('Top speed') // not on the dashboard (the track page has it)
-    expect(tiles).not.toHaveTextContent('Speed through water') // null → no tile
+    expect(tiles).toHaveTextContent('— knSpeed through water') // no value: the tile stays, with a dash, so sailing and moored show the same tiles
 
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
     const weather = screen.getByRole('region', { name: 'Weather' })
