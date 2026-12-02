@@ -535,9 +535,7 @@ npm run demo:up              # Signal K + plugin in Docker, connected to the dev
 
 `demo:up` does the setup:
 1. Starts Signal K. On the first start it installs `signalk-tellwind` (0.2.0 or later) from npm,
-   which takes a minute. Until 0.2.0 is published, `demo:up` stops with a hint to use your local
-   checkout (`--local-plugin`, below): the older release sends a record format this server no
-   longer accepts.
+   which takes a minute. Older releases send a record format this server no longer accepts.
 2. Reads the demo vessel's id.
 3. Creates an API key for it on the dev server.
 4. Writes the plugin config: upload every minute to `http://host.docker.internal:3000`.
