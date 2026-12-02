@@ -9,6 +9,7 @@ import { i18n } from './i18n/index.ts'
 import './styles/theme.css'
 import './styles/app.css'
 import './styles/dashboard.css'
+import './styles/tracks.css'
 
 document.documentElement.lang = i18n.language
 initTheme()

@@ -38,12 +38,52 @@ export function HistoryCharts({ boatId, track, newest, now }: HistoryChartsProps
   const [chosen, setChosen] = useState<RangeKey>('track')
   const range: RangeKey = chosen === 'track' && !track ? '6h' : chosen
   const span = rangeWindow(range, now, newest, track)
-  // whole minutes in the key: refetches as time moves on, not on every render
-  const from = new Date(Math.floor(span.from.getTime() / 60_000) * 60_000).toISOString()
-  const to = new Date(Math.ceil(span.to.getTime() / 60_000) * 60_000).toISOString()
+  return (
+    <section className="history" aria-label={t('history.title')}>
+      <div className="history-head">
+        <div className="segmented" role="group" aria-label={t('history.range')}>
+          {RANGES.map((r) => (
+            <button
+              key={r.key}
+              type="button"
+              aria-pressed={range === r.key}
+              disabled={r.key === 'track' && !track}
+              onClick={() => setChosen(r.key)}
+            >
+              {t(r.label)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <SpeedWindCharts boatId={boatId} from={span.from} to={span.to} cacheKey={range} />
+    </section>
+  )
+}
+
+/**
+ * The speed and wind charts for a fixed time window (dashboard ranges, a track's start to end).
+ * Times are rounded to whole minutes, so a moving window refetches as time goes on, not on
+ * every render.
+ */
+export function SpeedWindCharts({
+  boatId,
+  from: fromDate,
+  to: toDate,
+  cacheKey = '',
+  idleHint = t('history.latest'),
+}: {
+  boatId: string
+  from: Date
+  to: Date
+  cacheKey?: string
+  /** Shown above the charts when nothing is pointed at (what the legend's values are). */
+  idleHint?: string
+}) {
+  const from = new Date(Math.floor(fromDate.getTime() / 60_000) * 60_000).toISOString()
+  const to = new Date(Math.ceil(toDate.getTime() / 60_000) * 60_000).toISOString()
 
   const series = useQuery({
-    queryKey: ['series', boatId, range, from, to],
+    queryKey: ['series', boatId, cacheKey, from, to],
     queryFn: ({ signal }) =>
       api('getSeries', { params: { boatId }, query: { from, to, paths: PATH_LIST.join(','), maxPoints: 300 }, signal }),
     placeholderData: keepPreviousData, // a refresh keeps the charts, no flash
@@ -67,24 +107,9 @@ export function HistoryCharts({ boatId, track, newest, now }: HistoryChartsProps
   const when = index !== null && data ? formatDateTime(new Date(data.x[index]! * 1000)) : null
 
   return (
-    <section className="history" aria-label={t('history.title')}>
-      <div className="history-head">
-        <div className="segmented" role="group" aria-label={t('history.range')}>
-          {RANGES.map((r) => (
-            <button
-              key={r.key}
-              type="button"
-              aria-pressed={range === r.key}
-              disabled={r.key === 'track' && !track}
-              onClick={() => setChosen(r.key)}
-            >
-              {t(r.label)}
-            </button>
-          ))}
-        </div>
-      </div>
+    <>
       <p className="history-when muted" aria-live="polite">
-        {when ?? t('history.latest')}
+        {when ?? idleHint}
       </p>
       {!data ? (
         <div className="history-placeholder" />
@@ -100,7 +125,7 @@ export function HistoryCharts({ boatId, track, newest, now }: HistoryChartsProps
           ) : null}
         </div>
       )}
-    </section>
+    </>
   )
 }
 

@@ -6,6 +6,8 @@ import { DashboardPage } from '../dashboard/DashboardPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
 import { ComingSoon, ErrorMessage, Loading, NoBoats, NotFound, RouteError } from '../pages/misc.tsx'
 import { SharePage } from '../pages/SharePage.tsx'
+import { TrackPage } from '../tracks/TrackPage.tsx'
+import { TracksPage } from '../tracks/TracksPage.tsx'
 import { pickBoat, rememberBoat, useBoats } from './boats.ts'
 import { useSession } from './session.ts'
 
@@ -29,7 +31,8 @@ export const routes: RouteObject[] = [
             element: <BoatFrame />,
             children: [
               { index: true, element: <DashboardPage /> },
-              { path: 'tracks', element: <ComingSoon title={t('nav.tracks')} /> },
+              { path: 'tracks', element: <TracksPage /> },
+              { path: 'tracks/:trackId', element: <TrackPage /> },
               { path: 'trips', element: <ComingSoon title={t('nav.trips')} /> },
               { path: 'imports', element: <ComingSoon title={t('nav.imports')} /> },
               { path: '*', element: <NotFound /> },

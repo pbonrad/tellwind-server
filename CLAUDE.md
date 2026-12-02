@@ -120,6 +120,8 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `web/src/live/useLiveDashboard.ts` | Dashboard query + `EventSource` on `/events` (`applyDashboardEvent`: `dashboard` replaces, sections replace their part); refused stream → session re-checked, retry 2 s … 60 s; `LiveState`; `useNow` |
 | `web/src/map/` | `BoatMap` (MapLibre: track line, start/end pins, boat marker rotated by heading/COG, modes `nextFollowMode`: fit (start, "Show all") / follow (zoom gestures or "Follow boat": boat centred, zoom around centre) / free (drag); remounted per boat; style switch reloads the base map, our layers re-added; tile errors swallowed), `mapStyle.ts` (styles nautical = OpenFreeMap positron + OpenSeaMap seamarks, standard = liberty without seamarks; both maps always light, also in dark mode (owner's decision), so `MAP_COLORS` has light-map colours only; `BoatMap defaultStyle`: nautical in the app, standard planned for share pages; user choice in localStorage `tellwind.mapStyle` via `mapPreference.ts`, "Map" menu bottom right; `MAP_HOSTS` = server `MAP_HOSTS`, a test compares them); worker via `setWorkerUrl(…?url)` |
 | `web/src/dashboard/` | `DashboardPage` (header + status + live badge, map; panel = fixed part (offline note, conditions row, track summary) + `Tabs` Instruments (SOG / `WindDial` / heading + sailing tiles shown only with a value + `Batteries`: one row per `electrical.batteries.<id>` found (`batteries()` in values.ts; house, starter first), SoC meter (low < 30 %, critical < 15 %, flagged in words), V, A with charging/discharging) · History · Weather (only with weather), tab remembered in localStorage `tellwind.dashboardTab`; on desktop only the tab panel scrolls; empty state), `values.ts` (Signal K paths) |
+| `web/src/tracks/` | `TracksPage` (months from `listTrackMonths` in the browser tz; a month's tracks load when it scrolls into view; select mode → merge (409 = not consecutive, explained) / export several), `TrackPage` (BoatMap without boat, summary, `Places` with correct/reset (reset re-checks a few times while the worker geocodes), `SpeedWindCharts` over the track, weather list, `ExportMenu`, delete via `Dialog`), `TrackOutline` (SVG outline, no tiles), `queries.ts` (keys `['tracks', boatId, …]`; `invalidateTracks` also refreshes dashboard + series; lists/tracks with an unended track refetch every 30 s) |
+| `web/src/components/Dialog.tsx` | Modal on native `<dialog>` (focus trap, Escape, backdrop click) |
 | `web/e2e/` | `prepare.mjs` (creates/migrates/empties `tellwind_e2e`, user + boat from `data.ts`), `app.spec.ts`, `dashboard.spec.ts` (own boat + key per run via CLI, uploads through ingest, live update); `map-stub.ts` answers the map hosts locally; Playwright starts the real server (`webServer`) on :3100 |
 | `server/test/helpers/server.ts` | Real HTTP server on a random port; `postIngest()` (gzip by default) checks every response against the spec |
 
@@ -258,7 +260,9 @@ Migrations are append-only: never edit an applied migration, add a new file.
   conversions only in `format/units.ts`. Same origin: served by this server from the same image.
   Dashboard layout inspired by sailserver.com's app (owner's wish): own design, no assets taken; follows the
   device's light/dark (owner's decision), with a sun/moon switch in the menu bar to override it (owner's wish). Sea temperature isn't recorded by the plugin: depth takes its slot.
-  Steps: 1 foundation ✅ · 2 dashboard (live map, status, sailing data, weather; SSE) ✅ · 3 tracks · 4 trips,
+  Step 3 (owner's decisions): track outlines instead of map thumbnails; share buttons wait for step 4; detail
+  charts speed + wind only.
+  Steps: 1 foundation ✅ · 2 dashboard (live map, status, sailing data, weather; SSE) ✅ · 3 tracks ✅ · 4 trips,
   share links, public `/share/:token` page · 5 imports · 6 polish (installable, empty/error/offline
   states, accessibility). Then deploy to blue-haven.de.
 

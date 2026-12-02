@@ -1,0 +1,433 @@
+/* Tracks: list by month, track detail, shared pieces (menus, dialog, buttons). */
+
+/* ---- buttons, badges ---- */
+
+.button-secondary,
+.button-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-small);
+  font-weight: 600;
+}
+.button-secondary {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.button-secondary:hover {
+  background: var(--surface-2);
+}
+.button-danger {
+  border: 1px solid var(--danger);
+  background: transparent;
+  color: var(--danger);
+}
+.dialog .button-danger {
+  background: var(--danger);
+  color: #fff;
+}
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.badge,
+.badge-live {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.badge-live {
+  background: color-mix(in srgb, var(--sailing) 16%, transparent);
+  color: var(--sailing);
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.section-head .section-label {
+  margin-bottom: var(--space-2);
+}
+.section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* ---- menus (export) ---- */
+
+.menu {
+  position: relative;
+  display: inline-block;
+}
+.menu-popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  min-width: 15rem;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.menu-popover a {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+  color: var(--text);
+  text-decoration: none;
+}
+.menu-popover a:hover,
+.menu-popover a:focus-visible {
+  background: var(--surface-2);
+}
+.menu-option {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.menu-hint {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* ---- dialog ---- */
+
+.dialog {
+  width: min(30rem, calc(100vw - 2 * var(--space-4)));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 30%);
+}
+.dialog::backdrop {
+  background: rgb(8 16 24 / 55%);
+}
+.dialog-body {
+  padding: var(--space-5);
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* ---- track list ---- */
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.page-head h1 {
+  margin: 0;
+}
+.tracks-page {
+  max-width: 52rem;
+}
+
+.selection-bar {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--space-2));
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.selection-count {
+  font-weight: 600;
+  margin-right: auto;
+}
+.selection-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+}
+.selection-bar .form-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.month {
+  margin-bottom: var(--space-5);
+}
+.month-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+  font-size: 1.05rem;
+}
+.month-stats {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.month-placeholder {
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  opacity: 0.6;
+}
+
+.track-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.track-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+a.track-card:hover {
+  border-color: var(--primary);
+}
+.track-card > .icon {
+  color: var(--muted);
+}
+.track-card.selectable {
+  grid-template-columns: auto auto minmax(0, 1fr);
+  cursor: pointer;
+}
+.track-card.selectable input {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0 var(--space-1);
+  accent-color: var(--primary);
+}
+.track-card.selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+}
+
+.track-outline {
+  width: 96px;
+  height: 64px;
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+}
+.track-outline polyline {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.outline-start {
+  fill: var(--sailing);
+}
+.outline-end {
+  fill: var(--pin-end);
+}
+
+.track-card-main p {
+  margin: 0;
+}
+.track-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  font-weight: 600;
+}
+.track-arrow {
+  color: var(--muted);
+}
+.track-when {
+  font-size: 0.85rem;
+}
+.track-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  margin-top: 2px !important;
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- track detail ---- */
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: var(--space-1);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.track-page .dash-header h1 {
+  font-size: 1.2rem;
+}
+.track-date {
+  margin: var(--space-1) 0 0;
+  font-size: 0.875rem;
+}
+.track-page .track-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 0;
+}
+.track-page .stat-value {
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+.track-page .track-summary {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.places ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.place {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+.place .pin-dot {
+  margin-top: 6px;
+}
+.place-main p {
+  margin: 0;
+}
+.place-name {
+  font-weight: 600;
+}
+.place-meta {
+  font-size: 0.8rem;
+}
+.place-actions {
+  display: flex;
+  gap: var(--space-4);
+  margin-top: var(--space-1) !important;
+}
+.place-form {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+}
+.place-form .field {
+  margin-bottom: var(--space-2);
+}
+.place-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem;
+  gap: var(--space-2);
+}
+.form-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.weather-track ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.weather-track li {
+  display: grid;
+  grid-template-columns: 3.5rem 30px 4.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  --wi-cloud-fill: var(--bg);
+}
+.weather-track-temp,
+.weather-track-wind {
+  font-weight: 600;
+}
+
+.track-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: space-between;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.track-actions .menu-popover {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+@media (min-width: 900px) {
+  .track-page .dash-panel .track-panel {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .track-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .track-card > .icon {
+    display: none;
+  }
+  .track-outline {
+    width: 72px;
+    height: 52px;
+  }
+  .track-page .track-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--space-3);
+  }
+}

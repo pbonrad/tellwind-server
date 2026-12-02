@@ -1,0 +1,89 @@
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { api } from '../api/client.ts'
+import type { TrackDetail, TrackUpdate } from '../api/schema.gen.ts'
+
+/** The browser's time zone: months and the TXT logbook are cut in it. */
+export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
+/** [start, end) of a month in the browser's time zone, as ISO instants. */
+export function monthRange(year: number, month: number): { from: string; to: string } {
+  return { from: new Date(year, month - 1, 1).toISOString(), to: new Date(year, month, 1).toISOString() }
+}
+
+const keys = {
+  all: (boatId: string) => ['tracks', boatId] as const,
+  months: (boatId: string) => ['tracks', boatId, 'months'] as const,
+  month: (boatId: string, year: number, month: number) => ['tracks', boatId, 'month', year, month] as const,
+  track: (boatId: string, id: string) => ['tracks', boatId, 'track', id] as const,
+}
+
+export function useTrackMonths(boatId: string) {
+  return useQuery({
+    queryKey: keys.months(boatId),
+    queryFn: async ({ signal }) => (await api('listTrackMonths', { params: { boatId }, query: { tz: browserTimeZone() }, signal })).months,
+    refetchInterval: 60_000, // a new track may start while the page is open
+  })
+}
+
+export function useMonthTracks(boatId: string, year: number, month: number, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.month(boatId, year, month),
+    queryFn: async ({ signal }) => (await api('listTracks', { params: { boatId }, query: monthRange(year, month), signal })).tracks,
+    enabled,
+    // a track still being sailed grows: refresh while one is in the list
+    refetchInterval: (q) => (q.state.data?.some((t) => !t.ended) ? 30_000 : false),
+  })
+}
+
+export function useTrack(boatId: string, trackId: string) {
+  return useQuery({
+    queryKey: keys.track(boatId, trackId),
+    queryFn: ({ signal }) => api('getTrack', { params: { boatId, trackId }, signal }),
+    refetchInterval: (q) => (q.state.data && !q.state.data.ended ? 30_000 : false),
+  })
+}
+
+/** After an edit: every track list, the track pages and the dashboard of this boat reload. */
+export function invalidateTracks(client: QueryClient, boatId: string) {
+  void client.invalidateQueries({ queryKey: keys.all(boatId) })
+  void client.invalidateQueries({ queryKey: ['dashboard', boatId] })
+  void client.invalidateQueries({ queryKey: ['series', boatId] })
+}
+
+export function useUpdatePlaces(boatId: string, trackId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: TrackUpdate) => api('updateTrack', { params: { boatId, trackId }, body }),
+    onSuccess: (track: TrackDetail, body) => {
+      client.setQueryData(keys.track(boatId, trackId), track)
+      invalidateTracks(client, boatId)
+      // back to automatic: the server looks the name up again in the background (worker, ≤ 1 min)
+      if (body.startPlace === null || body.endPlace === null) {
+        for (const ms of [5_000, 20_000, 45_000, 75_000]) setTimeout(() => invalidateTracks(client, boatId), ms)
+      }
+    },
+  })
+}
+
+export function useDeleteTrack(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (trackId: string) => api('deleteTrack', { params: { boatId, trackId } }),
+    onSuccess: (_r, trackId) => {
+      client.removeQueries({ queryKey: keys.track(boatId, trackId) })
+      invalidateTracks(client, boatId)
+    },
+  })
+}
+
+export function useMergeTracks(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (trackIds: string[]) => api('mergeTracks', { params: { boatId }, body: { trackIds } }),
+    onSuccess: (merged: TrackDetail, trackIds) => {
+      for (const id of trackIds) if (id !== merged.id) client.removeQueries({ queryKey: keys.track(boatId, id) })
+      client.setQueryData(keys.track(boatId, merged.id), merged)
+      invalidateTracks(client, boatId)
+    },
+  })
+}

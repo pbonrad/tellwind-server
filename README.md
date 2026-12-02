@@ -53,7 +53,8 @@ instruments, history charts and weather as tabs. Light or dark, on desktop and p
 | Imports from Traccar, Dawarich and other GPS apps (API, CLI) | ✅ done |
 | Web app: login, app frame for phone and desktop, light/dark | ✅ done |
 | Web app: live dashboard (map, status, wind instrument, values, weather) | ✅ done |
-| Web app: tracks, trips and share pages, imports (features below) | in progress |
+| Web app: tracks (list by month, detail, merge, rename places, export, delete) | ✅ done |
+| Web app: trips and share pages, imports (features below) | in progress |
 
 ## Features (web app, being built)
 
@@ -79,11 +80,12 @@ A responsive web app for phones, tablets and desktops:
   top; instruments, history and weather are tabs below.
 - **Light and dark**: follows the device, or pick one with the sun/moon switch in the menu bar
   (remembered in that browser). The map itself always stays light.
-- **Tracks**: list of tracks by year and month, newest first, each with a mini map, start and
-  destination, date and time, distance (nm), average speed and duration. You can merge tracks
-  (e.g. after waiting at a lock or bridge), delete them, and export them as CSV, TXT, GPX or
-  JSON. A track's detail page has a large map. There you can correct the start and destination
-  names when reverse geocoding picked the wrong place.
+- **Tracks** ✅: all tracks by month, newest first, each with its outline, start and destination,
+  date and times, distance, duration and average speed; the track being sailed updates live.
+  *Select* lets you merge consecutive tracks (e.g. after waiting at a lock or bridge) or export
+  several at once. A track's page has a large map, the summary, start and end with time and
+  position (correct a wrongly geocoded name, or go back to automatic), the speed and wind charts,
+  the weather along the way, export as GPX, CSV, TXT logbook or Tellwind JSON, and delete.
 - **Trips**: a trip has a start and end date/time (in the past or the future), a title and a
   description. All tracks in that time frame belong to the trip. You see them all on one map,
   with the total distance and number of tracks. You can share a trip with a public link,

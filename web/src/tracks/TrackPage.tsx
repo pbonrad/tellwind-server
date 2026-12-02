@@ -1,0 +1,278 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
+import type { Boat, PlaceInput, TrackDetail, TrackEnd, WeatherObservation } from '../api/schema.gen.ts'
+import { Dialog } from '../components/Dialog.tsx'
+import { Icon } from '../components/Icon.tsx'
+import { WeatherIcon } from '../components/WeatherIcon.tsx'
+import { SpeedWindCharts } from '../dashboard/HistoryCharts.tsx'
+import { endName } from '../dashboard/values.ts'
+import { formatDate, formatDateTime, formatTime } from '../format/time.ts'
+import { format, formatDistance, formatDuration, formatPosition, formatSpeed } from '../format/units.ts'
+import { t } from '../i18n/index.ts'
+import { BoatMap } from '../map/BoatMap.tsx'
+import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ExportMenu } from './ExportMenu.tsx'
+import { useDeleteTrack, useTrack, useUpdatePlaces } from './queries.ts'
+
+/** One track: map, summary, places (editable), speed and wind charts, weather, export, delete. */
+export function TrackPage() {
+  const boat = useOutletContext<Boat>()
+  const { trackId = '' } = useParams()
+  const query = useTrack(boat.id, trackId)
+  const track = query.data
+
+  if (query.isPending) return <Loading />
+  if (query.isError || !track) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
+  const base = `/boats/${encodeURIComponent(boat.id)}/tracks`
+
+  return (
+    <div className="dash track-page">
+      <header className="dash-header">
+        <div className="dash-title">
+          <Link className="back-link" to={base}>
+            <Icon name="back" size={16} />
+            {t('nav.tracks')}
+          </Link>
+          <h1>
+            {endName(track.start)} → {track.ended ? endName(track.end) : t('dash.underway')}
+          </h1>
+          <p className="muted track-date">
+            {formatDate(track.start.ts)}
+            {track.locked ? <span className="badge">{t('track.edited')}</span> : null}
+            {!track.ended ? <span className="badge-live">{t('tracks.current')}</span> : null}
+          </p>
+        </div>
+      </header>
+      <div className="dash-map">
+        <BoatMap
+          key={track.id}
+          track={track.geometry}
+          start={track.start.position}
+          end={track.ended ? track.end.position : null}
+          fitKey={track.id}
+        />
+      </div>
+      <div className="dash-panel">
+        <div className="tab-panel track-panel">
+          <section className="track-summary" aria-label={t('track.summary')}>
+            <div className="track-stats">
+              <Stat label={t('dash.duration')} text={formatDuration(track.durationSeconds)} />
+              <Stat label={t('dash.distance')} text={formatDistance(track.distance)} />
+              <Stat label={t('dash.avgSpeed')} text={formatSpeed(track.avgSpeed)} />
+              <Stat label={t('track.maxSpeed')} text={formatSpeed(track.maxSpeed)} />
+            </div>
+          </section>
+          <Places boatId={boat.id} track={track} />
+          <section className="history" aria-label={t('history.title')}>
+            <h2 className="section-label">{t('history.title')}</h2>
+            <SpeedWindCharts boatId={boat.id} from={new Date(track.start.ts)} to={new Date(Date.parse(track.end.ts) + 1000)} cacheKey={`track-${track.id}`}
+              idleHint={track.ended ? t('history.atEnd') : t('history.latest')}
+            />
+          </section>
+          {track.weather.length ? <WeatherList weather={track.weather} /> : null}
+          <Actions boatId={boat.id} track={track} base={base} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Stat({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="stat">
+      <span className="stat-value">{text}</span>
+      <span className="stat-label">{label}</span>
+    </div>
+  )
+}
+
+/** Start and end with place, time and position; each name can be corrected or reset to automatic. */
+function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
+  const update = useUpdatePlaces(boatId, track.id)
+  const [editing, setEditing] = useState<'start' | 'end' | null>(null)
+  const ends: Array<{ key: 'start' | 'end'; end: TrackEnd; label: string }> = [
+    { key: 'start', end: track.start, label: t('track.start') },
+    ...(track.ended ? [{ key: 'end' as const, end: track.end, label: t('track.end') }] : []),
+  ]
+  const save = (key: 'start' | 'end', place: PlaceInput | null) =>
+    update.mutate(key === 'start' ? { startPlace: place } : { endPlace: place }, { onSuccess: () => setEditing(null) })
+
+  return (
+    <section className="places" aria-label={t('track.places')}>
+      <h2 className="section-label">{t('track.places')}</h2>
+      <ol>
+        {ends.map(({ key, end, label }) => (
+          <li key={key} className="place">
+            <span className={`pin-dot pin-${key}`} aria-hidden="true" />
+            <div className="place-main">
+              <p className="place-name">
+                <span className="visually-hidden">{label}: </span>
+                {end.place ? endName(end) : <span className="muted">{t('track.noPlace')}</span>}
+                {end.placeEdited ? <span className="badge">{t('track.placeEdited')}</span> : null}
+              </p>
+              <p className="muted place-meta">
+                {formatDateTime(end.ts)} · {formatPosition(end.position.latitude, end.position.longitude)}
+              </p>
+              {editing === key ? (
+                <PlaceForm
+                  initial={end.place}
+                  busy={update.isPending}
+                  error={update.error?.message}
+                  onCancel={() => {
+                    setEditing(null)
+                    update.reset()
+                  }}
+                  onSave={(place) => save(key, place)}
+                />
+              ) : (
+                <p className="place-actions">
+                  <button type="button" className="link-button" onClick={() => setEditing(key)}>
+                    {t('track.editPlace')}
+                  </button>
+                  {end.placeEdited ? (
+                    <button type="button" className="link-button" disabled={update.isPending} onClick={() => save(key, null)}>
+                      {t('track.automaticPlace')}
+                    </button>
+                  ) : null}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function PlaceForm({
+  initial,
+  busy,
+  error,
+  onSave,
+  onCancel,
+}: {
+  initial: TrackEnd['place']
+  busy: boolean
+  error: string | undefined
+  onSave: (place: PlaceInput) => void
+  onCancel: () => void
+}) {
+  const [name, setName] = useState(initial?.name ?? '')
+  const [state, setState] = useState(initial?.state ?? '')
+  const [country, setCountry] = useState(initial?.country ?? '')
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    onSave({ name: name.trim(), country: country.trim().toUpperCase(), ...(state.trim() ? { state: state.trim() } : {}) })
+  }
+  return (
+    <form className="place-form" onSubmit={submit}>
+      <label className="field">
+        <span>{t('track.placeName')}</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} autoFocus />
+      </label>
+      <div className="place-form-row">
+        <label className="field">
+          <span>{t('track.placeState')}</span>
+          <input value={state} onChange={(e) => setState(e.target.value)} maxLength={200} />
+        </label>
+        <label className="field field-short">
+          <span>{t('track.placeCountry')}</span>
+          <input
+            value={country}
+            onChange={(e) => setCountry(e.target.value.toUpperCase())}
+            required
+            pattern="[A-Za-z]{2}"
+            maxLength={2}
+            title={t('track.placeCountryHint')}
+          />
+        </label>
+      </div>
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="form-actions">
+        <button type="submit" className="button-primary" disabled={busy}>
+          {t('track.savePlace')}
+        </button>
+        <button type="button" className="button-quiet" onClick={onCancel}>
+          {t('common.cancel')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function WeatherList({ weather }: { weather: WeatherObservation[] }) {
+  return (
+    <section className="weather-track" aria-label={t('track.weather')}>
+      <h2 className="section-label">{t('track.weather')}</h2>
+      <ul>
+        {weather.map((w) => (
+          <li key={w.recordTs}>
+            <span className="weather-track-time">{formatTime(w.recordTs)}</span>
+            <WeatherIcon icon={w.icon} conditionId={w.conditionId} size={26} label={w.description ?? w.condition ?? undefined} />
+            <span className="weather-track-temp">{format('temperature', w.temperature)}</span>
+            <span className="weather-track-wind">
+              {format('speed', w.windSpeed)}
+              {w.windDirection !== null ? <span className="muted"> {format('bearing', w.windDirection)}</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function Actions({ boatId, track, base }: { boatId: string; track: TrackDetail; base: string }) {
+  const [confirming, setConfirming] = useState(false)
+  const remove = useDeleteTrack(boatId)
+  const navigate = useNavigate()
+  return (
+    <section className="track-actions" aria-label={t('track.actions')}>
+      <ExportMenu boatId={boatId} trackIds={[track.id]} />
+      <button type="button" className="button-danger" onClick={() => setConfirming(true)}>
+        <Icon name="trash" size={18} />
+        {t('track.delete')}
+      </button>
+      {confirming ? (
+        <Dialog
+          title={t('track.deleteTitle')}
+          onClose={() => {
+            setConfirming(false)
+            remove.reset()
+          }}
+          actions={
+            <>
+              <button type="button" className="button-quiet" onClick={() => setConfirming(false)}>
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="button-danger"
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(track.id, { onSuccess: () => void navigate(base, { replace: true }) })}
+              >
+                {t('track.deleteConfirm')}
+              </button>
+            </>
+          }
+        >
+          <p>
+            {t('track.deleteText', {
+              route: `${endName(track.start)} → ${track.ended ? endName(track.end) : t('dash.underway')}`,
+              date: formatDate(track.start.ts),
+            })}
+          </p>
+          <p className="muted">{t('track.deleteDetails')}</p>
+          {remove.error ? (
+            <p className="form-error" role="alert">
+              {remove.error.message}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
+    </section>
+  )
+}

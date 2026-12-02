@@ -1,0 +1,44 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+
+/**
+ * A modal dialog on the browser's own `<dialog>` (focus stays inside, Escape closes, the page
+ * behind is inert). Open while rendered; `onClose` on Escape, backdrop click or Cancel.
+ */
+export function Dialog({
+  title,
+  children,
+  onClose,
+  actions,
+}: {
+  title: string
+  children: ReactNode
+  onClose: () => void
+  actions: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal?.()
+    return () => d?.close?.()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-labelledby="dialog-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose() // click on the backdrop
+      }}
+    >
+      <div className="dialog-body">
+        <h2 id="dialog-title">{title}</h2>
+        {children}
+        <div className="dialog-actions">{actions}</div>
+      </div>
+    </dialog>
+  )
+}

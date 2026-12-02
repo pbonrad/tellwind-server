@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { useOutletContext } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
 import type { Boat, Dashboard, Status, Track, WeatherObservation } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
@@ -51,7 +51,7 @@ export function DashboardPage() {
                 </p>
               ) : null}
               <ConditionsRow d={d} />
-              {d.track ? <TrackSummary track={d.track} state={d.status.state} /> : null}
+              {d.track ? <TrackSummary boatId={boat.id} track={d.track} state={d.status.state} /> : null}
             </div>
             <PanelTabs d={d} boatId={boat.id} now={now} />
           </div>
@@ -254,11 +254,17 @@ function WindArrow({ direction }: { direction: number }) {
   )
 }
 
-function TrackSummary({ track, state }: { track: Track; state: Status['state'] }) {
+function TrackSummary({ boatId, track, state }: { boatId: string; track: Track; state: Status['state'] }) {
   const underway = !track.ended && state === 'sailing'
   return (
     <section className="track-summary" aria-label={underway ? t('dash.currentTrack') : t('dash.lastTrack')}>
-      <h2 className="section-label">{underway ? t('dash.currentTrack') : t('dash.lastTrack')}</h2>
+      <div className="section-head">
+        <h2 className="section-label">{underway ? t('dash.currentTrack') : t('dash.lastTrack')}</h2>
+        <Link className="section-link" to={`/boats/${encodeURIComponent(boatId)}/tracks/${encodeURIComponent(track.id)}`}>
+          {t('dash.trackDetails')}
+          <Icon name="chevron" size={14} />
+        </Link>
+      </div>
       <div className="track-stats">
         <Stat label={t('dash.duration')} text={formatDuration(track.durationSeconds)} />
         <Stat label={t('dash.distance')} text={formatDistance(track.distance)} />
