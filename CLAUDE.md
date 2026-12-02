@@ -43,7 +43,7 @@ production) → typecheck, contract check against the plugin's GitHub main, test
 production stack with the app built from the commit (`docker-compose.build.yml`) and smoke-tests readyz,
 /api/docs, CLI key creation and a gzip upload; publish job (pushes only, after both) builds amd64+arm64 and
 pushes `ghcr.io/pbonrad/tellwind-server` (`edge` from main; `X.Y.Z`, `X.Y`, `X`, `latest` from tags `vX.Y.Z`).
-`.github/dependabot.yml`: weekly npm, Dockerfile, compose and Actions updates (no Node/PostgreSQL majors).
+`.github/dependabot.yml`: weekly npm, Dockerfile, compose and Actions updates (no Node, @types/node or PostgreSQL majors).
 Releases: bump versions, tag `vX.Y.Z`, push the tag.
 
 ## Layout
