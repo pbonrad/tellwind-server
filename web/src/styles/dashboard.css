@@ -375,11 +375,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.big-note {
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
 .wind-arrow {
   flex: none;
   fill: var(--primary);

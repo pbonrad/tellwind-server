@@ -193,7 +193,9 @@ describe('dashboard', () => {
     expect(conditions).toHaveTextContent('11.0 kn')
     expect(conditions).toHaveTextContent('12.3 m')
     expect(within(conditions).getByRole('img', { name: 'Wind from 010°' })).toBeInTheDocument()
-    expect(conditions).toHaveTextContent('Gusts 15.7') // gusts: the interval's highest true wind
+    expect(conditions).not.toHaveTextContent('Gusts') // the top row stays calm
+    // gusts: the interval's highest true wind, with the instruments
+    expect(screen.getByRole('region', { name: 'Boat values' })).toHaveTextContent(/15\.7\s*knGusts/)
     expect(within(conditions).getByRole('img', { name: 'scattered clouds' })).toHaveAttribute('data-kind', 'scattered')
 
     const summary = screen.getByRole('region', { name: 'Current track' })

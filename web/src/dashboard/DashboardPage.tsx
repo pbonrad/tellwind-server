@@ -170,8 +170,6 @@ function ConditionsRow({ d }: { d: Dashboard }) {
   // true wind from the boat's instruments, else the weather report
   const fromBoat = value(latest, PATHS.tws) !== null
   const tws = fromBoat ? value(latest, PATHS.tws) : (d.weather?.windSpeed ?? null)
-  // gusts: the highest true wind in the interval, else the weather report's gusts
-  const gust = fromBoat ? peak(latest, PATHS.tws) : (d.weather?.windGust ?? null)
   const twd = value(latest, PATHS.twd) ?? d.weather?.windDirection ?? null
   const depth = firstValue(latest, PATHS.depthSurface, PATHS.depthTransducer)
   // air temperature only comes with the weather report (OpenWeatherMap key)
@@ -202,11 +200,6 @@ function ConditionsRow({ d }: { d: Dashboard }) {
         quantity="speed"
         si={tws}
         extra={twd !== null ? <WindArrow direction={twd} /> : null}
-        note={
-          gust !== null && tws !== null && gust > tws ? (
-            <span title={t('dash.gustsHint')}>{t('dash.gusts', { value: measure('speed', gust).value })}</span>
-          ) : null
-        }
       />
       <Big icon="depth" label={t('dash.depth')} quantity="depth" si={depth} />
     </section>
@@ -221,7 +214,6 @@ function Big({
   si,
   digits,
   extra,
-  note,
 }: {
   icon: IconName
   /** Shown instead of the icon, e.g. the weather symbol. */
@@ -231,8 +223,6 @@ function Big({
   si: number | null
   digits?: number
   extra?: ReactNode
-  /** A short third line under the label (e.g. the gusts). */
-  note?: ReactNode
 }) {
   const m = measure(quantity, si, digits)
   return (
@@ -248,7 +238,6 @@ function Big({
           {label}
           {extra}
         </span>
-        {note ? <span className="big-note">{note}</span> : null}
       </span>
     </div>
   )
@@ -348,11 +337,15 @@ interface TileSpec {
 function Tiles({ d }: { d: Dashboard }) {
   const latest = d.latest ?? undefined
   const roll = value(latest, PATHS.roll)
+  // gusts: the highest true wind in the last interval, shown when above its average
+  const tws = value(latest, PATHS.tws)
+  const gust = peak(latest, PATHS.tws)
   const tiles: TileSpec[] = [
     { key: 'stw', icon: 'speed', label: 'tile.stw', quantity: 'speed', si: value(latest, PATHS.stw) },
     { key: 'cog', icon: 'compass', label: 'tile.cog', quantity: 'bearing', si: value(latest, PATHS.cog) },
     { key: 'avg', icon: 'speed', label: 'tile.avgSog', quantity: 'speed', si: d.track?.avgSpeed ?? null },
     { key: 'max', icon: 'speed', label: 'tile.maxSog', quantity: 'speed', si: d.track?.maxSpeed ?? null },
+    { key: 'gust', icon: 'wind', label: 'tile.gusts', quantity: 'speed', si: gust !== null && tws !== null && gust > tws ? gust : null },
     { key: 'twa', icon: 'wind', label: 'tile.twa', quantity: 'angle', si: value(latest, PATHS.twa) },
     { key: 'heel', icon: 'heel', label: 'tile.heel', quantity: 'angle', si: roll === null ? null : Math.abs(roll) },
   ].filter((x): x is TileSpec => x.si !== null)

@@ -64,8 +64,6 @@ export const en = {
   'dash.air': 'Air',
   'dash.trueWind': 'True wind',
   'dash.windFrom': 'Wind from {dir}',
-  'dash.gusts': 'Gusts {value}',
-  'dash.gustsHint': 'Gusts: the highest wind speed in the last interval',
   'dash.depth': 'Depth',
   'dash.currentTrack': 'Current track',
   'dash.lastTrack': 'Last track',
@@ -91,6 +89,7 @@ export const en = {
   'tile.cog': 'Course over ground',
   'tile.avgSog': 'Average speed',
   'tile.maxSog': 'Top speed',
+  'tile.gusts': 'Gusts',
   'tile.twa': 'True wind angle',
   'tile.heel': 'Heel',
 
