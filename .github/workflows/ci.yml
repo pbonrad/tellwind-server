@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Typecheck, contract, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Database (the same PostGIS image as dev and production)
+        run: |
+          docker build -t tellwind-db:ci db
+          docker run -d --name db -p 5432:5432 \
+            -e POSTGRES_USER=tellwind -e POSTGRES_PASSWORD=tellwind -e POSTGRES_DB=tellwind tellwind-db:ci
+          for i in $(seq 1 60); do docker exec db pg_isready -U tellwind -d tellwind && break; sleep 1; done
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+
+      - name: Upload contract matches the plugin (signalk-tellwind, main)
+        run: npm run check:contract -- --remote
+
+      - name: Tests
+        run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://tellwind:tellwind@127.0.0.1:5432/tellwind_test
+
+      - run: npm run build
+
+  docker:
+    name: Docker image and production stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Start the production stack (docker-compose.yml)
+        run: |
+          printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env
+          docker compose up -d --build --wait
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          curl -fsS http://127.0.0.1:3000/readyz
+          curl -fsS -o /dev/null http://127.0.0.1:3000/api/docs/
+          BOAT=urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d
+          TOKEN=$(docker compose exec -T app node server/dist/cli.js key create "$BOAT" --name CI | grep -o 'tw_[A-Za-z0-9_-]*')
+          TS=$(date -u +%Y-%m-%dT%H:%M:00.000Z)
+          BODY="{\"schemaVersion\":1,\"boatId\":\"$BOAT\",\"sentAt\":\"$TS\",\"records\":[{\"ts\":\"$TS\",\"values\":{\"navigation.position\":{\"latitude\":54.32,\"longitude\":10.14},\"navigation.speedOverGround\":2.5}}]}"
+          RESULT=$(echo "$BODY" | gzip | curl -fsS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            -H 'Content-Encoding: gzip' --data-binary @- http://127.0.0.1:3000/api/v1/ingest)
+          echo "$RESULT"
+          test "$RESULT" = '{"accepted":1,"duplicates":0}'
+
+      - name: Container logs
+        if: failure()
+        run: docker compose logs

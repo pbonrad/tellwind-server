@@ -1,5 +1,7 @@
 # Tellwind: follow the boat — server
 
+[![CI](https://github.com/pbonrad/tellwind-server/actions/workflows/ci.yml/badge.svg)](https://github.com/pbonrad/tellwind-server/actions/workflows/ci.yml)
+
 A self-hosted server that stores and shows data from your boat. The boat side is the
 Signal K plugin **Tellwind Logger** ([`signalk-tellwind`](https://github.com/pbonrad/signalk-tellwind),
 also on [npm](https://www.npmjs.com/package/signalk-tellwind)). Every few minutes the plugin

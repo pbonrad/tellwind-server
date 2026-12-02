@@ -36,6 +36,11 @@ npm run demo:up [-- --local-plugin ../signalk-tellwind]   # Signal K + plugin in
 npm run demo:down | demo:reset
 ```
 
+## CI
+`.github/workflows/ci.yml` on pushes to main and pull requests: builds `db/Dockerfile` (same PostGIS as
+production) → typecheck, contract check against the plugin's GitHub main, tests, build; second job starts
+the production compose stack and smoke-tests readyz, /api/docs, CLI key creation and a gzip upload.
+
 ## Layout
 | Path | Role |
 |---|---|
