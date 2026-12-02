@@ -1,0 +1,795 @@
+// Generated from contract/api.yaml by scripts/gen-api-types.mjs (npm run gen:api -w web). Do not edit.
+/* eslint-disable */
+
+export type ErrorBody = {
+  error: string
+  message?: string
+}
+
+export type LoginRequest = {
+  username: string
+  password: string
+}
+
+export type Session = {
+  user: {
+    username: string
+  }
+}
+
+export type Boat = {
+  id: string
+  name: string | null
+  /** Signal K self id, e.g. urn:mrn:signalk:uuid:… */
+  signalkId: string
+}
+
+export type Position = {
+  latitude: number
+  longitude: number
+}
+
+/** Reverse-geocoded place; null while not looked up or nothing found. */
+export type Place = null | {
+  name: string
+  state?: string
+  /** ISO 3166-1 alpha-2 */
+  country: string
+}
+
+export type Status = {
+  /** offline = no upload for 30 min; sailing = newest snapshot is moving; else moored. */
+  state: "sailing" | "moored" | "offline"
+  /** Last upload received. */
+  lastSeenAt: string | null
+  /** Newest snapshot. */
+  lastRecordAt: string | null
+}
+
+/** Newest snapshot, as recorded; null when the boat has no data. */
+export type Latest = null | {
+  ts: string
+  /** Keyed by Signal K path, raw SI units (see ingest.yaml). */
+  values: { [key: string]: number | null | Position }
+  /**
+   * Newest known good position (may be older than `ts` when the newest snapshot has none, or
+   * its position is a GPS glitch: then `values['navigation.position']` is null too).
+   */
+  position: null | {
+    latitude: number
+    longitude: number
+    ts: string
+  }
+}
+
+/**
+ * OpenWeatherMap current weather at the boat's position, in Signal K units: K, Pa, ratio 0–1,
+ * m/s, rad (direction the wind comes from), m; rain/snow in mm over the last hour.
+ */
+export type WeatherObservation = {
+  /** Snapshot the weather was fetched for. */
+  recordTs: string
+  /** OpenWeatherMap calculation time. */
+  observedAt: string
+  position: Position
+  temperature: number | null
+  feelsLike: number | null
+  pressure: number | null
+  humidity: number | null
+  windSpeed: number | null
+  windDirection: number | null
+  windGust: number | null
+  clouds: number | null
+  visibility: number | null
+  rain1h: number | null
+  snow1h: number | null
+  conditionId: number | null
+  condition: string | null
+  description: string | null
+  /** OpenWeatherMap icon code, e.g. 10d */
+  icon: string | null
+}
+
+export type LineString = {
+  type: "LineString"
+  coordinates: number[][]
+}
+
+export type TrackEnd = {
+  ts: string
+  position: Position
+  place: Place
+  /** Set by the user; reverse geocoding leaves it alone. */
+  placeEdited: boolean
+}
+
+export type PlaceInput = {
+  name: string
+  state?: string
+  /** ISO 3166-1 alpha-2 */
+  country: string
+}
+
+export type TrackUpdate = {
+  startPlace?: null | PlaceInput
+  endPlace?: null | PlaceInput
+}
+
+export type MultiLineString = {
+  type: "MultiLineString"
+  coordinates: number[][][]
+}
+
+/** planned = starts in the future; current = now is within [start, end]; past = ended. */
+export type TripState = "planned" | "current" | "past"
+
+export type TripInput = {
+  title: string
+  description?: string
+  start: string
+  /** Must be after start. */
+  end: string
+}
+
+export type TripUpdate = {
+  title?: string
+  description?: string
+  start?: string
+  end?: string
+}
+
+export type TripSummary = {
+  trackCount: number
+  /** m, sum of the tracks */
+  distance: number
+  /** Sum of the track durations. */
+  underwaySeconds: number
+}
+
+export type Trip = {
+  id: string
+  title: string
+  description: string
+  start: string
+  end: string
+  state: TripState
+  summary: TripSummary
+  /** Start place of the first track. */
+  startPlace: Place
+  /** End place of the last track. */
+  endPlace: Place
+  /** Has at least one share link that has not expired. */
+  shared: boolean
+  /** All tracks, simplified (~50 m), for a mini map; null without tracks. */
+  geometry: null | MultiLineString
+}
+
+export type TripDetail = Trip & {
+  /** Oldest first, full geometry. */
+  tracks: Track[]
+  weather: WeatherObservation[]
+  shares: ShareLink[]
+}
+
+export type ShareCreate = {
+  /** When the link stops working; null or missing = never. Must be in the future. */
+  expiresAt?: string | null
+}
+
+export type ShareLink = {
+  id: string
+  kind: "trip" | "track"
+  tripId: string | null
+  trackId: string | null
+  token: string
+  /** Public page: <server>/share/<token> (served by the web app). */
+  url: string
+  expiresAt: string | null
+  expired: boolean
+  createdAt: string
+}
+
+/**
+ * What a visitor of a share link sees. Only data within the shared window: a trip's
+ * [start, end] and the tracks lying in it, or the shared track itself. Battery and
+ * electrical values (`electrical.*`) are never included.
+ */
+export type SharedView = {
+  kind: "trip" | "track"
+  /** Trip: now is within [start, end]. Track: the boat is still under way on it. Only then are status, latest and the events stream available. */
+  live: boolean
+  expiresAt: string | null
+  boat: {
+    name: string | null
+  }
+  /** The shared trip (null for a shared track). */
+  trip: null | {
+    title: string
+    description: string
+    start: string
+    end: string
+    state: TripState
+  }
+  summary: TripSummary
+  /** Finished tracks, oldest first (simplified geometry for trips, full for a shared track). */
+  tracks: Track[]
+  /** The track the boat is under way on right now (full geometry), while live. */
+  track: null | Track
+  /** Boat status while live, else null. */
+  status: null | Status
+  /** Newest snapshot while live (without electrical values), else null. */
+  latest: Latest
+  /** Weather observed within the window, oldest first. */
+  weather: WeatherObservation[]
+}
+
+/** Tellwind's export format, version 1. */
+export type ExportDocument = {
+  format: "tellwind-export"
+  version: 1
+  exportedAt: string
+  boat: {
+    name: string | null
+    signalkId: string
+  }
+  trip: null | {
+    title: string
+    description: string
+    start: string
+    end: string
+  }
+  tracks: {
+    id: string
+    start: TrackEnd
+    end: TrackEnd
+    distance: number
+    durationSeconds: number
+    /** Record format of ingest.yaml. */
+    schemaVersion: 1
+    records: {
+      ts: string
+      /** As recorded (see ingest.yaml). */
+      values: { [key: string]: unknown }
+      /** Only present (true) when the position is a GPS glitch. */
+      positionOutlier?: boolean
+    }[]
+  }[]
+}
+
+export type Import = {
+  id: string
+  fileName: string
+  format: string
+  from: string
+  to: string
+  /** Snapshots in the import. */
+  points: number
+  /** Newly stored. */
+  accepted: number
+  /** Already stored (same time), skipped. */
+  duplicates: number
+  createdAt: string
+}
+
+export type ImportPreview = {
+  format: string
+  fileName: string
+  from: string | null
+  to: string | null
+  points: {
+    inFile: number
+    /** No usable time or position. */
+    invalid: number
+    outsideRange: number
+    /** Dropped by minInterval. */
+    thinned: number
+    /** Would be imported. */
+    kept: number
+    /** Positions that look like GPS glitches: imported, but left out of tracks. */
+    outliers: number
+    /** Same timestamps already stored (skipped). */
+    alreadyStored: number
+  }
+  /** Other snapshots already stored between from and to. */
+  existingInRange: number
+  /** Tracks the imported points alone would make (geometry thinned to at most 500 points). */
+  tracks: {
+    start: string
+    end: string
+    distance: number
+    durationSeconds: number
+    geometry: LineString
+  }[]
+  warnings: string[]
+}
+
+export type MergeRequest = {
+  trackIds: string[]
+}
+
+export type Track = {
+  id: string
+  start: TrackEnd
+  end: TrackEnd
+  /** false while the boat may still be under way on this track. */
+  ended: boolean
+  /** Edited by the user; automatic detection keeps its range. */
+  locked: boolean
+  durationSeconds: number
+  /** m */
+  distance: number
+  /** m/s (distance / duration) */
+  avgSpeed: number
+  /** m/s (highest SOG) */
+  maxSpeed: number | null
+  pointCount: number
+  /** Simplified (~50 m) in lists, full in the dashboard and track detail. */
+  geometry: LineString
+}
+
+export type TrackDetail = Track & {
+  weather: WeatherObservation[]
+  shares: ShareLink[]
+}
+
+export type Dashboard = {
+  boat: Boat
+  status: Status
+  latest: Latest
+  weather: null | WeatherObservation
+  /** The current track, or the last one (full geometry); null if there is none. */
+  track: null | Track
+}
+
+export type Series = {
+  from: string
+  to: string
+  /** 0 = snapshots as recorded */
+  bucketSeconds: number
+  ts: string[]
+  /** One array per requested path, aligned with `ts`; null = no value. */
+  values: { [key: string]: (number | null)[] }
+}
+
+/** Every operation of the read API, by operationId. */
+export interface Operations {
+  currentSession: {
+    method: 'GET'
+    path: '/api/v1/session'
+    params: {}
+    query: {}
+    body: never
+    response: Session
+    responseKind: 'json'
+  }
+  login: {
+    method: 'POST'
+    path: '/api/v1/session'
+    params: {}
+    query: {}
+    body: LoginRequest
+    response: Session
+    responseKind: 'json'
+  }
+  logout: {
+    method: 'DELETE'
+    path: '/api/v1/session'
+    params: {}
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  listBoats: {
+    method: 'GET'
+    path: '/api/v1/boats'
+    params: {}
+    query: {}
+    body: never
+    response: {
+      boats: Boat[]
+    }
+    responseKind: 'json'
+  }
+  getBoat: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: Boat
+    responseKind: 'json'
+  }
+  getDashboard: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/dashboard'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: Dashboard
+    responseKind: 'json'
+  }
+  dashboardEvents: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/events'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: never
+    responseKind: 'stream'
+  }
+  listTracks: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/tracks'
+    params: {
+      boatId: string
+    }
+    query: {
+      from: string
+      to: string
+    }
+    body: never
+    response: {
+      tracks: Track[]
+    }
+    responseKind: 'json'
+  }
+  listTrackMonths: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/tracks/months'
+    params: {
+      boatId: string
+    }
+    query: {
+      /** IANA time zone of the browser, e.g. `Europe/Berlin`. */
+      tz: string
+    }
+    body: never
+    response: {
+      months: {
+        year: number
+        month: number
+        count: number
+        /** m */
+        distance: number
+      }[]
+    }
+    responseKind: 'json'
+  }
+  getTrack: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/tracks/{trackId}'
+    params: {
+      boatId: string
+      trackId: string
+    }
+    query: {}
+    body: never
+    response: TrackDetail
+    responseKind: 'json'
+  }
+  deleteTrack: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/tracks/{trackId}'
+    params: {
+      boatId: string
+      trackId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  updateTrack: {
+    method: 'PATCH'
+    path: '/api/v1/boats/{boatId}/tracks/{trackId}'
+    params: {
+      boatId: string
+      trackId: string
+    }
+    query: {}
+    body: TrackUpdate
+    response: TrackDetail
+    responseKind: 'json'
+  }
+  mergeTracks: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/tracks/merge'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: MergeRequest
+    response: TrackDetail
+    responseKind: 'json'
+  }
+  shareTrack: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/tracks/{trackId}/shares'
+    params: {
+      boatId: string
+      trackId: string
+    }
+    query: {}
+    body: ShareCreate
+    response: ShareLink
+    responseKind: 'json'
+  }
+  listTrips: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/trips'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      trips: Trip[]
+    }
+    responseKind: 'json'
+  }
+  createTrip: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/trips'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: TripInput
+    response: TripDetail
+    responseKind: 'json'
+  }
+  getTrip: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/trips/{tripId}'
+    params: {
+      boatId: string
+      tripId: string
+    }
+    query: {}
+    body: never
+    response: TripDetail
+    responseKind: 'json'
+  }
+  deleteTrip: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/trips/{tripId}'
+    params: {
+      boatId: string
+      tripId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  updateTrip: {
+    method: 'PATCH'
+    path: '/api/v1/boats/{boatId}/trips/{tripId}'
+    params: {
+      boatId: string
+      tripId: string
+    }
+    query: {}
+    body: TripUpdate
+    response: TripDetail
+    responseKind: 'json'
+  }
+  shareTrip: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/trips/{tripId}/shares'
+    params: {
+      boatId: string
+      tripId: string
+    }
+    query: {}
+    body: ShareCreate
+    response: ShareLink
+    responseKind: 'json'
+  }
+  listShares: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/shares'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      shares: ShareLink[]
+    }
+    responseKind: 'json'
+  }
+  deleteShare: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/shares/{shareId}'
+    params: {
+      boatId: string
+      shareId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  getShared: {
+    method: 'GET'
+    path: '/api/v1/shared/{token}'
+    params: {
+      token: string
+    }
+    query: {}
+    body: never
+    response: SharedView
+    responseKind: 'json'
+  }
+  sharedEvents: {
+    method: 'GET'
+    path: '/api/v1/shared/{token}/events'
+    params: {
+      token: string
+    }
+    query: {}
+    body: never
+    response: never
+    responseKind: 'stream'
+  }
+  exportTracks: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/export'
+    params: {
+      boatId: string
+    }
+    query: {
+      format: "gpx" | "csv" | "txt" | "json"
+      /** Comma-separated track ids (instead of `trip`). */
+      tracks?: string
+      /** A trip id (instead of `tracks`). */
+      trip?: string
+      /** IANA time zone for the `txt` logbook (default UTC). */
+      tz?: string
+    }
+    body: never
+    response: ExportDocument
+    responseKind: 'json'
+  }
+  listImports: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/imports'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      imports: Import[]
+    }
+    responseKind: 'json'
+  }
+  importFile: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/imports'
+    params: {
+      boatId: string
+    }
+    query: {
+      /** Original file name; its extension selects the format (else the content does). */
+      fileName: string
+      format?: "gpx" | "geojson" | "kml" | "kmz" | "csv" | "tellwind"
+      /** Only points at or after this time (recommended for phone trackers, which also record trips on land). */
+      from?: string
+      to?: string
+      /** At most one point per this many seconds (0 = all). */
+      minInterval?: number
+    }
+    body: Blob | ArrayBuffer | string
+    response: Import
+    responseKind: 'json'
+  }
+  previewImport: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/imports/preview'
+    params: {
+      boatId: string
+    }
+    query: {
+      /** Original file name; its extension selects the format (else the content does). */
+      fileName: string
+      format?: "gpx" | "geojson" | "kml" | "kmz" | "csv" | "tellwind"
+      /** Only points at or after this time (recommended for phone trackers, which also record trips on land). */
+      from?: string
+      to?: string
+      /** At most one point per this many seconds (0 = all). */
+      minInterval?: number
+    }
+    body: Blob | ArrayBuffer | string
+    response: ImportPreview
+    responseKind: 'json'
+  }
+  deleteImport: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/imports/{importId}'
+    params: {
+      boatId: string
+      importId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  getSeries: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/records'
+    params: {
+      boatId: string
+    }
+    query: {
+      from: string
+      to: string
+      /** Comma-separated Signal K paths with numeric values (1–20), e.g. `navigation.speedOverGround,environment.wind.speedTrue`. */
+      paths: string
+      maxPoints?: number
+    }
+    body: never
+    response: Series
+    responseKind: 'json'
+  }
+  listWeather: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/weather'
+    params: {
+      boatId: string
+    }
+    query: {
+      from: string
+      to: string
+    }
+    body: never
+    response: {
+      observations: WeatherObservation[]
+    }
+    responseKind: 'json'
+  }
+}
+
+/** Method, path and response kind of each operation, for the API client. */
+export const operations = {
+  currentSession: { method: 'GET', path: '/api/v1/session', responseKind: 'json' },
+  login: { method: 'POST', path: '/api/v1/session', responseKind: 'json' },
+  logout: { method: 'DELETE', path: '/api/v1/session', responseKind: 'none' },
+  listBoats: { method: 'GET', path: '/api/v1/boats', responseKind: 'json' },
+  getBoat: { method: 'GET', path: '/api/v1/boats/{boatId}', responseKind: 'json' },
+  getDashboard: { method: 'GET', path: '/api/v1/boats/{boatId}/dashboard', responseKind: 'json' },
+  dashboardEvents: { method: 'GET', path: '/api/v1/boats/{boatId}/events', responseKind: 'stream' },
+  listTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks', responseKind: 'json' },
+  listTrackMonths: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/months', responseKind: 'json' },
+  getTrack: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'json' },
+  deleteTrack: { method: 'DELETE', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'none' },
+  updateTrack: { method: 'PATCH', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'json' },
+  mergeTracks: { method: 'POST', path: '/api/v1/boats/{boatId}/tracks/merge', responseKind: 'json' },
+  shareTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/tracks/{trackId}/shares', responseKind: 'json' },
+  listTrips: { method: 'GET', path: '/api/v1/boats/{boatId}/trips', responseKind: 'json' },
+  createTrip: { method: 'POST', path: '/api/v1/boats/{boatId}/trips', responseKind: 'json' },
+  getTrip: { method: 'GET', path: '/api/v1/boats/{boatId}/trips/{tripId}', responseKind: 'json' },
+  deleteTrip: { method: 'DELETE', path: '/api/v1/boats/{boatId}/trips/{tripId}', responseKind: 'none' },
+  updateTrip: { method: 'PATCH', path: '/api/v1/boats/{boatId}/trips/{tripId}', responseKind: 'json' },
+  shareTrip: { method: 'POST', path: '/api/v1/boats/{boatId}/trips/{tripId}/shares', responseKind: 'json' },
+  listShares: { method: 'GET', path: '/api/v1/boats/{boatId}/shares', responseKind: 'json' },
+  deleteShare: { method: 'DELETE', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'none' },
+  getShared: { method: 'GET', path: '/api/v1/shared/{token}', responseKind: 'json' },
+  sharedEvents: { method: 'GET', path: '/api/v1/shared/{token}/events', responseKind: 'stream' },
+  exportTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/export', responseKind: 'json' },
+  listImports: { method: 'GET', path: '/api/v1/boats/{boatId}/imports', responseKind: 'json' },
+  importFile: { method: 'POST', path: '/api/v1/boats/{boatId}/imports', responseKind: 'json' },
+  previewImport: { method: 'POST', path: '/api/v1/boats/{boatId}/imports/preview', responseKind: 'json' },
+  deleteImport: { method: 'DELETE', path: '/api/v1/boats/{boatId}/imports/{importId}', responseKind: 'none' },
+  getSeries: { method: 'GET', path: '/api/v1/boats/{boatId}/records', responseKind: 'json' },
+  listWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/weather', responseKind: 'json' },
+} as const satisfies { [K in keyof Operations]: Pick<Operations[K], 'method' | 'path' | 'responseKind'> }

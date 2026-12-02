@@ -7,7 +7,7 @@ Signal K plugin **Tellwind Logger** ([`signalk-tellwind`](https://github.com/pbo
 also on [npm](https://www.npmjs.com/package/signalk-tellwind)). Every few minutes the plugin
 takes a snapshot of the boat's data (position, speed, heading, depth, wind, heel, batteries).
 It queues the snapshots on board and uploads them whenever the boat has a connection. This
-server receives the uploads and stores them, and will serve the web app.
+server receives the uploads, stores them and serves the web app.
 
 ```
  Boat                                         Your server
@@ -30,9 +30,10 @@ server receives the uploads and stores them, and will serve the web app.
 | Trips and public share links with live updates (API) | ✅ done |
 | Exports: GPX, CSV, TXT logbook, JSON (API) | ✅ done |
 | Imports from Traccar, Dawarich and other GPS apps (API, CLI) | ✅ done |
-| Web app (features below) | planned |
+| Web app: login, app frame for phone and desktop, light/dark | ✅ done |
+| Web app: dashboard, tracks, trips and share pages, imports (features below) | in progress |
 
-## Features (web app, planned)
+## Features (web app, being built)
 
 A responsive web app for phones, tablets and desktops:
 
@@ -138,6 +139,9 @@ docker compose exec app node server/dist/cli.js user set-password <username>
 
 You are asked for the password twice. It must have at least 10 characters and is stored only as
 a hash. Run the same command again to change it; this also logs out every session of that user.
+
+Then open your server's address (e.g. `https://tellwind.example.org/`) and log in. The web app is
+part of the image and served by the same server, so there is nothing else to install.
 
 ### 5. Configure the plugin
 
@@ -401,6 +405,29 @@ cp .env.example .env && npm run dev -w server   # http://127.0.0.1:3000, restart
 npm run cli -w server -- key create <boatId>
 ```
 
+### Web app
+
+The web app (`web/`: React, Vite, TypeScript) is served by the server from `web/dist`. While
+working on it, run the server and the Vite dev server side by side:
+
+```sh
+npm run dev -w server    # API on 127.0.0.1:3000
+npm run dev:web          # http://localhost:5173, reloads on change, forwards /api to the server
+npm run cli -w server -- user set-password <name>   # your login
+npm run simulate -- live # a boat that moves (see below)
+```
+
+- **API types** come from `contract/api.yaml`: after changing the contract, run
+  `npm run gen:api` (writes `web/src/api/schema.gen.ts`). `npm run typecheck` and CI fail
+  while the generated file is out of date.
+- **Texts** live in `web/src/i18n/en.ts` (English for now; another language is another file
+  with the same keys). **Units** are fixed (kn, nm, °, °C, hPa) and converted from the stored SI
+  values in one place, `web/src/format/units.ts`. Dates and times use the browser's time zone.
+- **Tests**: `npm test` runs the web unit and component tests too. Browser tests (login, app
+  frame, Content-Security-Policy, desktop and phone) run against the real server and a database
+  of their own (`tellwind_e2e`): `npm run build && npm run e2e`. They need a browser once:
+  `npx playwright install chromium` (or `PLAYWRIGHT_CHANNEL=chrome npm run e2e` to use Chrome).
+
 ### Testing without a boat: the simulator
 
 `npm run simulate` sends uploads to a running server, exactly like the plugin does, for a
@@ -472,8 +499,8 @@ such data.
 |---|---|
 | `contract/` | Upload contract (OpenAPI), shared with the plugin |
 | `server/` | Server (TypeScript, Fastify, PostgreSQL/PostGIS); `src/`, `migrations/`, `test/` |
-| `scripts/` | Contract sync check |
-| `web/` | Web app (planned) |
+| `scripts/` | Contract sync check, API type generator for the web app |
+| `web/` | Web app (React, Vite); `src/`, `test/` (unit/component), `e2e/` (browser) |
 
 `CLAUDE.md` has more detail for contributors and coding agents: stack, design decisions and
 constraints.

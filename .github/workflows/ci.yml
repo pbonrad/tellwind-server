@@ -50,6 +50,23 @@ jobs:
 
       - run: npm run build
 
+      - name: Browser tests (login, app shell, CSP; desktop and phone)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
+        env:
+          TEST_DATABASE_URL: postgres://tellwind:tellwind@127.0.0.1:5432/tellwind_test
+
+      - name: Browser test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report
+            web/test-results
+          retention-days: 7
+
   docker:
     name: Docker image and production stack
     runs-on: ubuntu-latest
@@ -67,6 +84,8 @@ jobs:
           set -euo pipefail
           curl -fsS http://127.0.0.1:3000/readyz
           curl -fsS -o /dev/null http://127.0.0.1:3000/api/docs/
+          # the web app is in the image: deep links get the app page
+          curl -fsS http://127.0.0.1:3000/boats/1/tracks | grep -q '<div id="root">'
           BOAT=urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d
           TOKEN=$(docker compose exec -T app node server/dist/cli.js key create "$BOAT" --name CI | grep -o 'tw_[A-Za-z0-9_-]*')
           TS=$(date -u +%Y-%m-%dT%H:%M:00.000Z)

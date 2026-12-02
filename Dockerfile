@@ -3,11 +3,16 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json server/
-RUN npm ci --workspace server --include-workspace-root
+COPY web/package.json web/
+RUN npm ci
 COPY contract contract
 COPY server/tsconfig.json server/tsconfig.build.json server/
 COPY server/src server/src
 RUN npm run build --workspace server
+COPY web/index.html web/vite.config.ts web/tsconfig.json web/
+COPY web/public web/public
+COPY web/src web/src
+RUN npm run build --workspace web
 
 FROM node:24-alpine
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
@@ -18,6 +23,7 @@ RUN npm ci --omit=dev --workspace server --include-workspace-root && npm cache c
 COPY contract contract
 COPY server/migrations server/migrations
 COPY --from=build /app/server/dist server/dist
+COPY --from=build /app/web/dist web/dist
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \

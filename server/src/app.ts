@@ -11,6 +11,7 @@ import { registerErrorHandling } from './errors.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { LiveHub } from './live/hub.ts'
 import { outlierParams } from './tracks/outliers.ts'
+import { DEFAULT_WEB_DIR, webRoutes } from './web/routes.ts'
 
 /** `/api/v1/shared/<token>…` → `/api/v1/shared/***…` */
 export function maskShareTokens(url: string): string {
@@ -37,9 +38,20 @@ export interface AppDeps {
   loginAttemptsPer5Min?: number
   /** Requests per minute per IP on public share pages. */
   sharedPerMinute?: number
+  /** Built web app to serve (default `web/dist`); `false` = API only. */
+  webDir?: string | false
 }
 
-export function buildApp({ config, pool, logger = true, onIngested, live, loginAttemptsPer5Min, sharedPerMinute }: AppDeps): FastifyInstance {
+export function buildApp({
+  config,
+  pool,
+  logger = true,
+  onIngested,
+  live,
+  loginAttemptsPer5Min,
+  sharedPerMinute,
+  webDir = DEFAULT_WEB_DIR,
+}: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger
       ? {
@@ -116,6 +128,7 @@ export function buildApp({ config, pool, logger = true, onIngested, live, loginA
     },
   })
   if (config.apiDocs ?? true) void app.register(docsRoutes)
+  if (webDir !== false) void app.register(webRoutes, { dir: webDir })
 
   return app
 }

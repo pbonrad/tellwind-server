@@ -1,0 +1,62 @@
+/*
+ * Colours, type and spacing. Light and dark follow the device setting; dark is easier on the
+ * eyes at night on board. Components use only these variables.
+ */
+:root {
+  color-scheme: light dark;
+
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef2f6;
+  --text: #13202c;
+  --muted: #586878;
+  --border: #d6dde4;
+  --primary: #0b5cad;
+  --primary-text: #ffffff;
+  --focus: #1a7be0;
+  --danger: #b42318;
+  --danger-bg: #fdecea;
+
+  /* boat status (used from step 2 on) */
+  --sailing: #12805c;
+  --moored: #0b5cad;
+  --offline: #6b7785;
+
+  --radius: 10px;
+  --radius-small: 6px;
+  --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 10%);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --topbar-height: 56px;
+  --tabbar-height: 60px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1620;
+    --surface: #152230;
+    --surface-2: #1c2b3b;
+    --text: #e4ebf2;
+    --muted: #94a5b6;
+    --border: #2a3b4d;
+    --primary: #5aa9f0;
+    --primary-text: #08131e;
+    --focus: #7dbcf5;
+    --danger: #ff8a80;
+    --danger-bg: #3a1d1d;
+
+    --sailing: #4cc79a;
+    --moored: #5aa9f0;
+    --offline: #8a97a5;
+
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  }
+}

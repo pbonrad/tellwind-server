@@ -1,15 +1,19 @@
 {
   "name": "tellwind",
   "private": true,
-  "description": "Tellwind: follow the boat — server and web app",
+  "description": "Tellwind: follow the boat \u2014 server and web app",
   "license": "Apache-2.0",
   "workspaces": [
-    "server"
+    "server",
+    "web"
   ],
   "scripts": {
-    "build": "npm run build -w server",
-    "typecheck": "npm run typecheck -w server",
-    "test": "npm test -w server",
+    "build": "npm run build -w server && npm run build -w web",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
+    "test": "npm test -w server && npm test -w web",
+    "e2e": "npm run e2e -w web",
+    "gen:api": "npm run gen:api -w web",
+    "dev:web": "npm run dev -w web",
     "check:contract": "node scripts/contract-sync.mjs",
     "db:up": "docker compose -f docker-compose.dev.yml up -d --wait db",
     "db:down": "docker compose -f docker-compose.dev.yml down",

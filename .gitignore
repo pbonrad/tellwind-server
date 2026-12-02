@@ -6,3 +6,5 @@ coverage/
 *.log
 .DS_Store
 !.env.example
+web/playwright-report/
+web/test-results/

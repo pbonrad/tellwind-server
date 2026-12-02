@@ -1,0 +1,89 @@
+import { useEffect, type ReactNode } from 'react'
+import { Navigate, Outlet, useLocation, useParams, type RouteObject } from 'react-router'
+import { AppShell } from '../components/AppShell.tsx'
+import { t } from '../i18n/index.ts'
+import { DashboardPage } from '../pages/DashboardPage.tsx'
+import { LoginPage } from '../pages/LoginPage.tsx'
+import { ComingSoon, ErrorMessage, Loading, NoBoats, NotFound, RouteError } from '../pages/misc.tsx'
+import { SharePage } from '../pages/SharePage.tsx'
+import { pickBoat, rememberBoat, useBoats } from './boats.ts'
+import { useSession } from './session.ts'
+
+/**
+ * URLs of the web app. The server answers every non-API path with index.html, so these work
+ * when opened directly. `/share/{token}` is the public page behind a share link (the server
+ * builds these URLs; keep them in sync with `shareDto` in server/src/shares/shares.ts).
+ */
+export const routes: RouteObject[] = [
+  {
+    errorElement: <RouteError />,
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/share/:token', element: <SharePage /> },
+      {
+        element: <RequireSession />,
+        children: [
+          { path: '/', element: <Home /> },
+          {
+            path: '/boats/:boatId',
+            element: <BoatFrame />,
+            children: [
+              { index: true, element: <DashboardPage /> },
+              { path: 'tracks', element: <ComingSoon title={t('nav.tracks')} /> },
+              { path: 'trips', element: <ComingSoon title={t('nav.trips')} /> },
+              { path: 'imports', element: <ComingSoon title={t('nav.imports')} /> },
+              { path: '*', element: <NotFound /> },
+            ],
+          },
+          { path: '*', element: <Frame><NotFound /></Frame> },
+        ],
+      },
+    ],
+  },
+]
+
+/** Logged-in pages: sends visitors without a session to the login page (and back afterwards). */
+function RequireSession() {
+  const session = useSession()
+  const location = useLocation()
+  if (session.isPending) return <Loading />
+  if (session.isError) return <ErrorMessage error={session.error} onRetry={() => void session.refetch()} />
+  if (!session.data) {
+    const next = location.pathname + location.search
+    return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />
+  }
+  return <Outlet />
+}
+
+/** Frame without a boat (start page, unknown URLs). */
+function Frame({ children }: { children: ReactNode }) {
+  return <AppShell>{children}</AppShell>
+}
+
+/** `/`: opens the boat used last (or the first one). */
+function Home() {
+  const boats = useBoats()
+  if (boats.isPending) return <Loading />
+  if (boats.isError) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
+  const boat = pickBoat(boats.data)
+  if (!boat) return <Frame><NoBoats /></Frame>
+  return <Navigate to={`/boats/${encodeURIComponent(boat.id)}`} replace />
+}
+
+/** `/boats/{boatId}/…`: the app frame for one boat. */
+function BoatFrame() {
+  const { boatId } = useParams()
+  const boats = useBoats()
+  const boat = boats.data?.find((b) => b.id === boatId)
+  useEffect(() => {
+    if (boat) rememberBoat(boat.id)
+  }, [boat])
+  if (boats.isPending) return <Loading />
+  if (boats.isError) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
+  if (!boat) return <Frame><NotFound /></Frame>
+  return (
+    <AppShell boat={boat} boats={boats.data}>
+      <Outlet context={boat} />
+    </AppShell>
+  )
+}

@@ -18,7 +18,11 @@ and settings (boat name, plugin API key, OpenWeatherMap key).
   the official `postgis/postgis` is amd64 only). Stay on PG 17 (major upgrade = dump/restore).
   No TimescaleDB; can be added later if ever needed.
 - Tests: vitest, run serially against a real Postgres (`tellwind_test`, created on demand).
-- npm workspaces: `server/` now, `web/` (web app) later in this same repo.
+- npm workspaces: `server/` and `web/` (web app) in this same repo.
+- Web app: React 19 + Vite 8, React Router 8 (data router), TanStack Query; plain CSS with theme
+  variables (light/dark by `prefers-color-scheme`), no UI kit. TypeScript 7 for both workspaces
+  (no JS API, hence our own type generator instead of openapi-typescript). Tests: vitest + jsdom +
+  Testing Library; Playwright browser tests (`web/e2e/`) against the real server.
 
 ## Commands (from the repository root)
 ```sh
@@ -35,13 +39,17 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> |
 npm run simulate -- list | day-trip | lock | week | passage | live [--speed 60]   # Demo Boat test data
 npm run demo:up [-- --local-plugin ../signalk-tellwind]   # Signal K + plugin in Docker → dev server
 npm run demo:down | demo:reset
+npm run dev:web          # Vite dev server :5173, proxies /api to :3000 (no changeOrigin: same-origin check passes)
+npm run gen:api          # contract/api.yaml → web/src/api/schema.gen.ts (typecheck/CI fail when stale)
+npm run e2e              # Playwright (needs db:up + build; DB tellwind_e2e; PLAYWRIGHT_CHANNEL=chrome locally)
 ```
+`npm test`, `npm run typecheck` and `npm run build` cover both workspaces.
 
 ## CI
 `.github/workflows/ci.yml` on pushes to main, tags `v*` and pull requests: test job (PostGIS service as in
 production) → typecheck, contract check against the plugin's GitHub main, tests, build; docker job starts the
 production stack with the app built from the commit (`docker-compose.build.yml`) and smoke-tests readyz,
-/api/docs, CLI key creation and a gzip upload; publish job (pushes only, after both) builds amd64+arm64 and
+/api/docs, a web app deep link, CLI key creation and a gzip upload; the test job also runs the Playwright tests; publish job (pushes only, after both) builds amd64+arm64 and
 pushes `ghcr.io/pbonrad/tellwind-server` (`edge` from main; `X.Y.Z`, `X.Y`, `X`, `latest` from tags `vX.Y.Z`).
 `.github/dependabot.yml`: weekly npm, Dockerfile, compose and Actions updates (no Node, @types/node or PostgreSQL majors).
 Releases: bump versions, tag `vX.Y.Z`, push the tag.
@@ -94,6 +102,14 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `server/test/helpers/spec.ts` | `expectSpecResponse()`: status declared in the spec, body/headers match it |
 | `server/test/helpers/api.ts` | `call()` (validates against api.yaml), `login()`, `EventStream` (SSE client) |
 | `server/test/helpers/voyage.ts` | Re-exports the generator from `src/sim/voyage.ts`; `toPoints()` |
+| `server/src/web/routes.ts` | Serves `web/dist` (in memory, gzip, ETag; `/assets/*` immutable, rest `no-cache`); paths without extension → `index.html`, missing files → 404, `/api/*` never; `APP_CSP` + `Referrer-Policy: same-origin` on pages. `buildApp({webDir})`, default `web/dist`; test helper passes `false` |
+| `scripts/gen-api-types.mjs` | Generates `web/src/api/schema.gen.ts`: a type per schema (`Error` → `ErrorBody`), `Operations` (params/query/body/response by operationId) and the runtime `operations` table; `--check` |
+| `web/src/api/client.ts` | `api(operationId, {params, query, body})` typed from the contract, `ApiError` (status, code), `urlFor` for links/downloads/event streams |
+| `web/src/app/` | `routes.tsx` (URLs: `/login`, `/share/:token` public, `/boats/:boatId/{,tracks,trips,imports}`; `/` → last-used boat), `session.ts` (query client: any 401 → session `null` → login with `?next=`), `boats.ts` |
+| `web/src/i18n/` | All texts (`en.ts`, `{name}` placeholders, `_one`/`_other` plurals via `tn`); new language = file with the same keys |
+| `web/src/format/` | `units.ts`: the only SI → display conversion (fixed units kn, nm, °, °C, hPa, %, V, A), numbers in the browser locale; `time.ts`: dates in the browser time zone |
+| `web/src/components/AppShell.tsx` | Header (boat switcher, account), section nav: top bar ≥ 720 px, bottom tab bar on phones |
+| `web/e2e/` | `prepare.mjs` (creates/migrates/empties `tellwind_e2e`, user + boat from `data.ts`), `app.spec.ts`; Playwright starts the real server (`webServer`) on :3100 |
 | `server/test/helpers/server.ts` | Real HTTP server on a random port; `postIngest()` (gzip by default) checks every response against the spec |
 
 ## Deployment (README.md has the user-facing guide)
@@ -223,6 +239,14 @@ Migrations are append-only: never edit an applied migration, add a new file.
   API keys via the CLI; a settings API comes with the web app's Settings page) · 4 exports ✅ · 5 imports ✅ ·
   6 statistics: **skipped for now** (owner's decision; later: miles, days under way, countries per year from
   tracks.distance_m, start/end times and start_place/end_place country codes).
+
+- Phase 6 (web app), owner's decisions: web app before deploying to the boat; React (no preference,
+  recommendation taken); MapLibre GL + OpenFreeMap tiles + OpenSeaMap seamarks (step 2 adds their hosts
+  to `APP_CSP`); English with all texts in `i18n/` so German can follow; **units fixed** (kn, nm, °C, hPa),
+  conversions only in `format/units.ts`. Same origin: served by this server from the same image.
+  Steps: 1 foundation ✅ · 2 dashboard (live map, status, sailing data, weather; SSE) · 3 tracks · 4 trips,
+  share links, public `/share/:token` page · 5 imports · 6 polish (installable, empty/error/offline
+  states, accessibility). Then deploy to blue-haven.de.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
