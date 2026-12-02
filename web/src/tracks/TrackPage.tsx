@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import type { Boat, PlaceInput, TrackDetail, TrackEnd, WeatherObservation } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
+import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { SpeedWindCharts } from '../dashboard/HistoryCharts.tsx'
@@ -75,13 +76,7 @@ export function TrackPage() {
             ) : null}
           </section>
           <Places boatId={boat.id} track={track} />
-          <section className="history" aria-label={t('history.title')}>
-            <h2 className="section-label">{t('history.title')}</h2>
-            <SpeedWindCharts boatId={boat.id} from={new Date(track.start.ts)} to={new Date(Date.parse(track.end.ts) + 1000)} cacheKey={`track-${track.id}`}
-              idleHint={track.ended ? t('history.atEnd') : t('history.latest')}
-            />
-          </section>
-          {track.weather.length ? <WeatherList weather={track.weather} /> : null}
+          <TrackTabs boatId={boat.id} track={track} />
           <Actions boatId={boat.id} track={track} base={base} />
         </div>
       </div>
@@ -248,10 +243,53 @@ function PlaceForm({
   )
 }
 
+type TrackTab = 'history' | 'weather'
+const TAB_KEY = 'tellwind.trackTab'
+
+function storedTab(): TrackTab {
+  try {
+    return localStorage.getItem(TAB_KEY) === 'weather' ? 'weather' : 'history'
+  } catch {
+    return 'history'
+  }
+}
+
+/**
+ * Charts and weather as tabs, so a long passage's weather list doesn't push the actions far down.
+ * The weather tab only exists with weather; the choice is remembered.
+ */
+function TrackTabs({ boatId, track }: { boatId: string; track: TrackDetail }) {
+  const [tab, setTab] = useState<TrackTab>(storedTab)
+  const select = (key: TrackTab) => {
+    setTab(key)
+    try {
+      localStorage.setItem(TAB_KEY, key)
+    } catch {
+      // storage disabled: the choice lasts until the page is left
+    }
+  }
+  const tabs: Array<TabSpec<TrackTab>> = [
+    {
+      key: 'history',
+      label: t('tabs.history'),
+      content: () => (
+        <section className="history" aria-label={t('history.title')}>
+          <SpeedWindCharts boatId={boatId} from={new Date(track.start.ts)} to={new Date(Date.parse(track.end.ts) + 1000)} cacheKey={`track-${track.id}`}
+            idleHint={track.ended ? t('history.atEnd') : t('history.latest')}
+          />
+        </section>
+      ),
+    },
+    ...(track.weather.length
+      ? [{ key: 'weather' as const, label: t('tabs.weather'), content: () => <WeatherList weather={track.weather} /> }]
+      : []),
+  ]
+  return <Tabs tabs={tabs} selected={tab} onSelect={select} label={t('tabs.label')} className="track-tabs" />
+}
+
 function WeatherList({ weather }: { weather: WeatherObservation[] }) {
   return (
     <section className="weather-track" aria-label={t('track.weather')}>
-      <h2 className="section-label">{t('track.weather')}</h2>
       <ul>
         {weather.map((w) => (
           <li key={w.recordTs}>

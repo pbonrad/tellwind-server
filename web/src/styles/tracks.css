@@ -438,8 +438,19 @@ a.track-card:hover {
   flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: space-between;
-  padding-top: var(--space-3);
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--border);
+  /* always reachable, however long the weather list: stuck to the bottom of what scrolls */
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--bg);
+}
+@media (max-width: 720px) {
+  /* phones: the page scrolls, above the bottom tab bar */
+  .track-actions {
+    bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  }
 }
 .track-actions .menu-popover {
   top: auto;
@@ -469,4 +480,12 @@ a.track-card:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: var(--space-3);
   }
+}
+
+/* history / weather tabs on the track page: inside the already padded panel, so no extra inset */
+.track-tabs .tab-list {
+  margin: 0;
+}
+.track-tabs .tab-panel {
+  padding: var(--space-4) 0 0;
 }

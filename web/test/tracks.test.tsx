@@ -1,9 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Boat, Track, TrackDetail } from '../src/api/schema.gen.ts'
+import type { Boat, Track, TrackDetail, WeatherObservation } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { outlinePoints } from '../src/tracks/TrackOutline.tsx'
@@ -30,8 +30,17 @@ function track(id: string, start: string, end: string, from: string | null, to: 
     trueWind: id === '3' ? null : { min: 8.04 * KN, max: 14.5 * KN, gust: 19.2 * KN },
     pointCount: 12,
     geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.18, 54.36], [10.22, 54.4]] },
-    weather: [],
+    weather: id === '2' ? [obs('2026-06-12T09:30:00Z', 284.05), obs('2026-06-12T09:45:00Z', 284.65)] : [],
     shares: [],
+  }
+}
+
+/** A weather observation (Signal K units). */
+function obs(ts: string, kelvin: number): WeatherObservation {
+  return {
+    recordTs: ts, observedAt: ts, position: { latitude: 54.36, longitude: 10.18 }, temperature: kelvin, feelsLike: kelvin,
+    pressure: 101_300, humidity: 0.8, windSpeed: 5, windDirection: 4.7, windGust: 7, clouds: 0.4, visibility: 10_000,
+    rain1h: null, snow1h: null, conditionId: 802, condition: 'Clouds', description: 'scattered clouds', icon: '03d', simulated: false,
   }
 }
 
@@ -195,6 +204,31 @@ describe('track page', () => {
     server.setGeocoded(true)
     await waitFor(() => expect(places).toHaveTextContent('Kiel, DE'), { timeout: 4000 })
     expect(screen.queryByRole('button', { name: 'Back to automatic' })).toBeNull()
+  })
+
+  it('history and weather as tabs; the weather tab only with weather; the choice is remembered', async () => {
+    fakeServer()
+    renderApp('/boats/1/tracks/2')
+    const tabs = await screen.findByRole('tablist', { name: 'Details' })
+    expect(within(tabs).getAllByRole('tab').map((x) => x.textContent)).toEqual(['History', 'Weather'])
+    expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('region', { name: 'Weather on the way' })).toBeNull()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
+    const weather = screen.getByRole('region', { name: 'Weather on the way' })
+    expect(within(weather).getAllByRole('listitem')).toHaveLength(2)
+    expect(weather).toHaveTextContent('10.9 °C')
+    expect(screen.getByRole('region', { name: 'Track actions' })).toBeInTheDocument() // export and delete stay below
+    cleanup()
+
+    // remembered; a track without weather has no weather tab and shows the history
+    renderApp('/boats/1/tracks/2')
+    expect(await screen.findByRole('region', { name: 'Weather on the way' })).toBeInTheDocument()
+    cleanup()
+    renderApp('/boats/1/tracks/1')
+    const other = await screen.findByRole('tablist', { name: 'Details' })
+    expect(within(other).getAllByRole('tab').map((x) => x.textContent)).toEqual(['History'])
+    expect(screen.getByRole('region', { name: 'History' })).toBeInTheDocument()
   })
 
   it('delete asks first, then goes back to the list', async () => {
