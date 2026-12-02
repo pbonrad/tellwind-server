@@ -33,7 +33,7 @@ describe('reading files', () => {
         expect(p.lon).toBeCloseTo(q.lon, 9)
       })
     }
-    expect(new Date(files[0]!.points[0]!.ts).toISOString()).toBe('2026-11-06T10:32:19.000Z') // "+01:00" in the file
+    expect(new Date(files[0]!.points[0]!.ts).toISOString()).toBe('2024-02-10T10:32:19.000Z') // "+01:00" in the file
     expect(files[0]!.hadSpeed).toBe(true) // Dawarich reports (wrong) speeds
     expect(files[2]!.hadSpeed).toBe(false)
   })
@@ -165,7 +165,7 @@ describe('import API', () => {
   const upload = (template: '/api/v1/boats/{boatId}/imports' | '/api/v1/boats/{boatId}/imports/preview', body: Buffer | string, query: Record<string, string>) =>
     call(url, template, { cookie, method: 'POST', params: { boatId }, query, body: body.toString(), headers: { 'content-type': 'application/octet-stream' } })
   const tracks = async () => {
-    const r = await call(url, '/api/v1/boats/{boatId}/tracks', { cookie, params: { boatId }, query: { from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' } })
+    const r = await call(url, '/api/v1/boats/{boatId}/tracks', { cookie, params: { boatId }, query: { from: '2020-01-01T00:00:00Z', to: '2030-01-01T00:00:00Z' } })
     return ((r.body as any).tracks as any[]).reverse()
   }
   const count = async (sql: string) => (await pool.query<{ n: number }>(sql)).rows[0]!.n
@@ -174,11 +174,11 @@ describe('import API', () => {
     const res = await upload('/api/v1/boats/{boatId}/imports/preview', fixture('dawarich.gpx'), { fileName: 'dawarich.gpx' })
     expect(res.status).toBe(200)
     const p = res.body as any
-    expect(p).toMatchObject({ format: 'gpx', from: '2026-11-06T10:32:19.000Z', to: '2026-11-08T12:34:08.000Z', existingInRange: 0 })
+    expect(p).toMatchObject({ format: 'gpx', from: '2024-02-10T10:32:19.000Z', to: '2024-02-12T12:34:08.000Z', existingInRange: 0 })
     expect(p.points).toEqual({ inFile: 132, invalid: 0, outsideRange: 0, thinned: 0, kept: 132, alreadyStored: 0 })
     expect(p.tracks.map((t: any) => [t.start, Math.round(t.distance / 185.2) / 10])).toEqual([
-      ['2026-11-06T11:08:19.000Z', 16.4],
-      ['2026-11-08T08:54:27.000Z', 15.9],
+      ['2024-02-10T11:08:19.000Z', 16.4],
+      ['2024-02-12T08:54:27.000Z', 15.9],
     ])
     expect(p.warnings.join(' ')).toMatch(/No time range given.*Speeds in the file are not used/)
     expect(await count('SELECT count(*)::int AS n FROM records')).toBe(0)
@@ -214,7 +214,7 @@ describe('import API', () => {
   })
 
   it('undo never touches the plugin\'s snapshots', async () => {
-    const plugin = voyage('2026-11-07T08:00:00.000Z', [{ stay: 30 }, { sail: 60, knots: 5, bearing: 0 }, { stay: 30 }]).records
+    const plugin = voyage('2024-02-11T08:00:00.000Z', [{ stay: 30 }, { sail: 60, knots: 5, bearing: 0 }, { stay: 30 }]).records
     await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), schemaVersion: 1, records: plugin })
     const imp = await upload('/api/v1/boats/{boatId}/imports', fixture('dawarich.gpx'), { fileName: 'dawarich.gpx' })
     await worker.runOnce()
@@ -224,16 +224,16 @@ describe('import API', () => {
     expect(await count('SELECT count(*)::int AS n FROM records')).toBe(plugin.length)
     const left = await tracks()
     expect(left).toHaveLength(1)
-    expect(left[0].start.ts.slice(0, 10)).toBe('2026-11-07')
+    expect(left[0].start.ts.slice(0, 10)).toBe('2024-02-11')
   })
 
   it('imports only the chosen time range', async () => {
     const res = await upload('/api/v1/boats/{boatId}/imports', fixture('dawarich.gpx'), {
       fileName: 'dawarich.gpx',
-      from: '2026-11-08T00:00:00Z',
-      to: '2026-11-08T23:59:59Z',
+      from: '2024-02-12T00:00:00Z',
+      to: '2024-02-12T23:59:59Z',
     })
-    expect(res.body).toMatchObject({ points: 58, accepted: 58, from: '2026-11-08T08:46:30.000Z' })
+    expect(res.body).toMatchObject({ points: 58, accepted: 58, from: '2024-02-12T08:46:30.000Z' })
     await worker.runOnce()
     expect(await tracks()).toHaveLength(1)
   })
@@ -286,8 +286,8 @@ describe('import API', () => {
     const out: string[] = []
     const cli = (...argv: string[]) => runCli(argv, pool, (l) => out.push(l), (l) => out.push(l))
     const file = new URL('./fixtures/import/dawarich.gpx', import.meta.url).pathname
-    expect(await cli('import', 'preview', BOAT, file, '--from', '2026-11-08T00:00:00Z')).toBe(0)
-    expect(out.join('\n')).toMatch(/58 snapshot\(s\)[\s\S]*track 2026-11-08T08:54:27.000Z/)
+    expect(await cli('import', 'preview', BOAT, file, '--from', '2024-02-12T00:00:00Z')).toBe(0)
+    expect(out.join('\n')).toMatch(/58 snapshot\(s\)[\s\S]*track 2024-02-12T08:54:27.000Z/)
     expect(await cli('import', 'run', BOAT, file)).toBe(0)
     expect(out.at(-2)).toMatch(/^import \d+: 132 new, 0 already stored/)
     expect(await cli('import', 'list', BOAT)).toBe(0)

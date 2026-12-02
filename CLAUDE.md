@@ -195,7 +195,8 @@ Migrations are append-only: never edit an applied migration, add a new file.
 - Imports: reported speeds are ignored (units vary; Dawarich ~3.6× off), SOG/COG derived from positions
   (no speed across gaps > 15 min); `ingest_batches.import_id` links an import's records (undo deletes only
   those); imports don't count for "last seen". Traccar KML/KMZ have no times → 422. Sample exports from
-  the owner live in `server/test/fixtures/import/` (real location data: see git status before committing).
+  the owner live in `server/test/fixtures/import/`, anonymized (longitude −25°, which keeps all distances;
+  times −1000 days; device names, places and geodata removed). Never commit un-anonymized location data.
 - Exports include electrical values (owner only); hidden ranges never. Tellwind JSON is the import
   round-trip format for step 5.
 - Phase 5 order: 1 track editing (merge, delete = hide records, edit places) ✅ · 2 trips + share links ✅ ·
