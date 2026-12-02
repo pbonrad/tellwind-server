@@ -16,11 +16,36 @@ export const PATHS = {
   twa: 'environment.wind.angleTrueWater',
   depthSurface: 'environment.depth.belowSurface',
   depthTransducer: 'environment.depth.belowTransducer',
-  houseSoc: 'electrical.batteries.house.capacity.stateOfCharge',
-  houseVoltage: 'electrical.batteries.house.voltage',
-  houseCurrent: 'electrical.batteries.house.current',
-  starterVoltage: 'electrical.batteries.starter.voltage',
 } as const
+
+export interface Battery {
+  /** Signal K battery id: `house`, `starter`, … */
+  id: string
+  /** State of charge, ratio 0–1. */
+  soc: number | null
+  voltage: number | null
+  /** A; positive = charging, negative = discharging (Signal K). */
+  current: number | null
+}
+
+const BATTERY = /^electrical\.batteries\.([^.]+)\.(capacity\.stateOfCharge|voltage|current)$/
+const BATTERY_ORDER = ['house', 'starter']
+
+/** Every battery in the newest snapshot that has at least one value; house and starter first. */
+export function batteries(latest: Latest | undefined): Battery[] {
+  const found = new Map<string, Battery>()
+  for (const [path, v] of Object.entries(latest?.values ?? {})) {
+    const m = BATTERY.exec(path)
+    if (!m || typeof v !== 'number' || !Number.isFinite(v)) continue
+    const b = found.get(m[1]!) ?? { id: m[1]!, soc: null, voltage: null, current: null }
+    if (m[2] === 'voltage') b.voltage = v
+    else if (m[2] === 'current') b.current = v
+    else b.soc = v
+    found.set(b.id, b)
+  }
+  const rank = (id: string) => (BATTERY_ORDER.includes(id) ? BATTERY_ORDER.indexOf(id) : BATTERY_ORDER.length)
+  return [...found.values()].sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id))
+}
 
 /** A numeric value of the newest snapshot; null when missing or not a number. */
 export function value(latest: Latest | undefined, path: string): number | null {

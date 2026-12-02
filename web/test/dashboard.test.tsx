@@ -192,7 +192,8 @@ describe('dashboard', () => {
     const tiles = screen.getByRole('region', { name: 'Boat values' })
     expect(tiles).toHaveTextContent('Heel')
     expect(tiles).toHaveTextContent('12°')
-    expect(tiles).toHaveTextContent('87 %')
+    expect(tiles).not.toHaveTextContent('battery') // batteries have their own section
+    expect(screen.getByRole('region', { name: 'Batteries' })).toHaveTextContent('House87 %')
     expect(tiles).toHaveTextContent('6.2 kn') // top speed of the track
     expect(tiles).not.toHaveTextContent('Speed through water') // null → no tile
 
@@ -288,6 +289,47 @@ describe('dashboard', () => {
     renderDashboard(dashboard({ weather: null }))
     expect(await screen.findByRole('tab', { name: 'Instruments' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('tab', { name: 'Weather' })).toBeNull()
+  })
+
+  it('batteries: one row each, house and starter first; charge bar; low charge in words; current direction', async () => {
+    const d = dashboard()
+    renderDashboard({
+      ...d,
+      latest: {
+        ...d.latest!,
+        values: {
+          ...d.latest!.values,
+          'electrical.batteries.house.capacity.stateOfCharge': 0.22,
+          'electrical.batteries.house.voltage': 12.31,
+          'electrical.batteries.house.current': -6.4,
+          'electrical.batteries.starter.voltage': 12.7,
+          'electrical.batteries.starter.current': 0.03,
+          'electrical.batteries.bow.capacity.stateOfCharge': 0.1,
+          'electrical.batteries.bow.current': 2.5,
+          'electrical.batteries.solar.voltage': null,
+        },
+      },
+    })
+    const section = await screen.findByRole('region', { name: 'Batteries' })
+    const rows = within(section).getAllByRole('listitem')
+    expect(rows.map((r) => r.querySelector('.battery-name')!.textContent)).toEqual(['House', 'Starter', 'Bow']) // solar: no values
+    expect(rows[0]).toHaveTextContent('22 %low')
+    expect(rows[0]).toHaveTextContent('12.3 V')
+    expect(rows[0]).toHaveTextContent('6.4 A discharging')
+    expect(within(rows[0]!).getByRole('meter', { name: 'House battery state of charge' })).toHaveAttribute('aria-valuenow', '22')
+    expect(rows[1]).toHaveTextContent('12.7 V')
+    expect(rows[1]).not.toHaveTextContent('charging') // 0.03 A: no direction
+    expect(within(rows[1]!).queryByRole('meter')).toBeNull() // no state of charge
+    expect(rows[2]).toHaveTextContent('10 %very low')
+    expect(rows[2]).toHaveTextContent('2.5 A charging')
+  })
+
+  it('no battery values: no battery section', async () => {
+    const d = dashboard()
+    const values = Object.fromEntries(Object.entries(d.latest!.values).filter(([k]) => !k.startsWith('electrical.')))
+    renderDashboard({ ...d, latest: { ...d.latest!, values } })
+    await screen.findByRole('region', { name: 'Instruments' })
+    expect(screen.queryByRole('region', { name: 'Batteries' })).toBeNull()
   })
 
   it('offline: says how old the values are', async () => {

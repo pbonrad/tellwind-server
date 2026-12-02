@@ -90,10 +90,6 @@ export const en = {
   'tile.maxSog': 'Top speed',
   'tile.twa': 'True wind angle',
   'tile.heel': 'Heel',
-  'tile.houseSoc': 'House battery',
-  'tile.houseVoltage': 'House battery',
-  'tile.houseCurrent': 'House current',
-  'tile.starterVoltage': 'Starter battery',
 
   'tabs.label': 'Details',
   'tabs.instruments': 'Instruments',
@@ -110,6 +106,15 @@ export const en = {
   'history.speed': 'Speed',
   'history.wind': 'Wind',
   'history.summary': '{name} average {avg} kn, highest {max} kn',
+
+  'battery.title': 'Batteries',
+  'battery.house': 'House',
+  'battery.starter': 'Starter',
+  'battery.soc': '{name} battery state of charge',
+  'battery.charging': 'charging',
+  'battery.discharging': 'discharging',
+  'battery.low': 'low',
+  'battery.critical': 'very low',
 
   'weather.title': 'Weather',
   'weather.feelsLike': 'Feels like',

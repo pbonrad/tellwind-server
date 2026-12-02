@@ -649,6 +649,93 @@
   white-space: nowrap;
 }
 
+/* batteries */
+.batteries {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.batteries ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.battery {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.battery-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.battery-icon {
+  display: grid;
+  place-items: center;
+  color: var(--primary);
+}
+.battery-name {
+  font-weight: 600;
+}
+.battery-soc {
+  margin-left: auto;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+.battery-flag {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.battery-low .battery-flag,
+.battery-soc.battery-low {
+  color: var(--warning);
+}
+.battery-critical .battery-flag,
+.battery-soc.battery-critical {
+  color: var(--danger);
+}
+/* the meter: the unfilled track is a light step of the fill's own colour */
+.battery-bar {
+  --fill: var(--sailing);
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fill) 18%, transparent);
+  overflow: hidden;
+}
+.battery-bar.battery-low {
+  --fill: var(--warning);
+}
+.battery-bar.battery-critical {
+  --fill: var(--danger);
+}
+.battery-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--fill);
+}
+.battery-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.battery-values .muted {
+  font-weight: 500;
+}
+
 /* weather */
 .weather {
   --wi-cloud-fill: var(--bg);

@@ -12,7 +12,7 @@ import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboa
 import { BoatMap } from '../map/BoatMap.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
 import { ErrorMessage, Loading } from '../pages/misc.tsx'
-import { endName, firstValue, PATHS, value } from './values.ts'
+import { batteries, endName, firstValue, PATHS, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 
 /**
@@ -92,6 +92,7 @@ function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date
         <>
           <Instruments d={d} />
           <Tiles d={d} />
+          <Batteries d={d} />
         </>
       ),
     },
@@ -334,10 +335,6 @@ function Tiles({ d }: { d: Dashboard }) {
     { key: 'max', icon: 'speed', label: 'tile.maxSog', quantity: 'speed', si: d.track?.maxSpeed ?? null },
     { key: 'twa', icon: 'wind', label: 'tile.twa', quantity: 'angle', si: value(latest, PATHS.twa) },
     { key: 'heel', icon: 'heel', label: 'tile.heel', quantity: 'angle', si: roll === null ? null : Math.abs(roll) },
-    { key: 'soc', icon: 'battery', label: 'tile.houseSoc', quantity: 'percent', si: value(latest, PATHS.houseSoc) },
-    { key: 'hv', icon: 'battery', label: 'tile.houseVoltage', quantity: 'voltage', si: value(latest, PATHS.houseVoltage) },
-    { key: 'hc', icon: 'battery', label: 'tile.houseCurrent', quantity: 'current', si: value(latest, PATHS.houseCurrent) },
-    { key: 'sv', icon: 'battery', label: 'tile.starterVoltage', quantity: 'voltage', si: value(latest, PATHS.starterVoltage) },
   ].filter((x): x is TileSpec => x.si !== null)
   if (!tiles.length) return null
   return (
@@ -359,6 +356,71 @@ function Tiles({ d }: { d: Dashboard }) {
           </div>
         )
       })}
+    </section>
+  )
+}
+
+/** Below 30 % the bar warns, below 15 % it is critical; both say "low" in words too. */
+export const socLevel = (soc: number): 'ok' | 'low' | 'critical' => (soc < 0.15 ? 'critical' : soc < 0.3 ? 'low' : 'ok')
+
+const BATTERY_NAMES: Record<string, MessageKey> = { house: 'battery.house', starter: 'battery.starter' }
+
+/** One row per battery: state of charge (number and bar), voltage, current with its direction. */
+function Batteries({ d }: { d: Dashboard }) {
+  const list = batteries(d.latest ?? undefined)
+  if (!list.length) return null
+  return (
+    <section className="batteries" aria-label={t('battery.title')}>
+      <h2 className="section-label">{t('battery.title')}</h2>
+      <ul>
+        {list.map((b) => {
+          const name = BATTERY_NAMES[b.id] ? t(BATTERY_NAMES[b.id]!) : b.id.charAt(0).toUpperCase() + b.id.slice(1)
+          const level = b.soc === null ? null : socLevel(b.soc)
+          const flow =
+            b.current === null || Math.abs(b.current) < 0.1
+              ? null
+              : b.current > 0
+                ? t('battery.charging')
+                : t('battery.discharging')
+          return (
+            <li key={b.id} className="battery">
+              <div className="battery-head">
+                <span className="battery-icon">
+                  <Icon name="battery" size={20} />
+                </span>
+                <span className="battery-name">{name}</span>
+                {b.soc !== null ? (
+                  <span className={`battery-soc battery-${level}`}>
+                    {format('percent', b.soc)}
+                    {level !== 'ok' ? <span className="battery-flag">{t(level === 'critical' ? 'battery.critical' : 'battery.low')}</span> : null}
+                  </span>
+                ) : null}
+              </div>
+              {b.soc !== null ? (
+                <div
+                  className={`battery-bar battery-${level}`}
+                  role="meter"
+                  aria-label={t('battery.soc', { name })}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(b.soc * 100)}
+                >
+                  <span style={{ inlineSize: `${Math.max(0, Math.min(1, b.soc)) * 100}%` }} />
+                </div>
+              ) : null}
+              <p className="battery-values">
+                {b.voltage !== null ? <span>{format('voltage', b.voltage)}</span> : null}
+                {b.current !== null ? (
+                  <span>
+                    {format('current', Math.abs(b.current))}
+                    {flow ? <span className="muted"> {flow}</span> : null}
+                  </span>
+                ) : null}
+              </p>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }
