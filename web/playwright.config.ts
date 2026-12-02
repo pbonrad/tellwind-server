@@ -1,14 +1,12 @@
 import { defineConfig, devices } from '@playwright/test'
+import { E2E_PORT, e2eDatabaseUrl } from './e2e/data.ts'
 
 /**
  * Browser tests against the real server (built web app + API) on a database of their own.
  * Needs the dev Postgres (`npm run db:up`) and a build (`npm run build`). Browser:
  * `npx playwright install chromium`, or PLAYWRIGHT_CHANNEL=chrome to use an installed Chrome.
  */
-const port = Number(process.env.E2E_PORT ?? 3100)
-const base = process.env.TEST_DATABASE_URL ?? 'postgres://tellwind:tellwind@127.0.0.1:5432/tellwind_test'
-const databaseUrl = new URL(base)
-databaseUrl.pathname = '/tellwind_e2e'
+const port = E2E_PORT
 
 export default defineConfig({
   testDir: 'e2e',
@@ -33,7 +31,7 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 60_000,
     env: {
-      DATABASE_URL: databaseUrl.toString(),
+      DATABASE_URL: e2eDatabaseUrl(),
       PORT: String(port),
       HOST: '127.0.0.1',
       LOG_LEVEL: 'warn',

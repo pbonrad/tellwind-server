@@ -1,0 +1,328 @@
+import type { ReactNode } from 'react'
+import { useOutletContext } from 'react-router'
+import type { Boat, Dashboard, Status, Track, WeatherObservation } from '../api/schema.gen.ts'
+import { boatName } from '../app/boats.ts'
+import { Icon, type IconName } from '../components/Icon.tsx'
+import { formatDateTime, formatRelative, formatTime } from '../format/time.ts'
+import { format, formatDistance, formatDuration, formatSpeed, measure, type Quantity } from '../format/units.ts'
+import { i18n, t, type MessageKey } from '../i18n/index.ts'
+import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
+import { BoatMap } from '../map/BoatMap.tsx'
+import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { endName, firstValue, PATHS, value } from './values.ts'
+import { WindDial } from './WindDial.tsx'
+
+/**
+ * The boat at a glance, updated live: status, map with the current or last track, weather,
+ * the track's summary, the wind instrument with speed and heading, and every other value the
+ * boat sends as a tile (tiles without a value are left out).
+ */
+export function DashboardPage() {
+  const boat = useOutletContext<Boat>()
+  const dashboard = useLiveDashboard(boat.id)
+  const now = useNow()
+
+  if (dashboard.isPending) return <Loading />
+  if (dashboard.isError) return <ErrorMessage error={dashboard.error} onRetry={() => void dashboard.refetch()} />
+  const d = dashboard.data
+  const empty = !d.latest && !d.track
+
+  return (
+    <div className="dash">
+      <DashHeader boat={boat} status={d.status} live={dashboard.live} now={now} />
+      {empty ? (
+        <section className="dash-empty card">
+          <h2>{t('dash.noData.title')}</h2>
+          <p className="muted">{t('dash.noData.text')}</p>
+        </section>
+      ) : (
+        <>
+          <DashMap d={d} />
+          <div className="dash-panel">
+            {d.status.state === 'offline' && d.latest ? (
+              <p className="dash-note">
+                <Icon name="clock" size={16} />
+                {t('dash.valuesFrom', { time: formatDateTime(d.latest.ts) })}
+              </p>
+            ) : null}
+            <ConditionsRow d={d} />
+            {d.track ? <TrackSummary track={d.track} state={d.status.state} /> : null}
+            <Instruments d={d} />
+            <Tiles d={d} />
+            {d.weather ? <WeatherCard weather={d.weather} now={now} /> : null}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+const STATUS_LABEL: Record<Status['state'], MessageKey> = {
+  sailing: 'status.sailing',
+  moored: 'status.moored',
+  offline: 'status.offline',
+}
+
+function DashHeader({ boat, status, live, now }: { boat: Boat; status: Status; live: LiveState; now: Date }) {
+  return (
+    <header className="dash-header">
+      <div className="dash-title">
+        <h1>{boatName(boat)}</h1>
+        <p className="dash-status">
+          <span className={`status-pill status-${status.state}`}>
+            <span className="status-dot" aria-hidden="true" />
+            {t(STATUS_LABEL[status.state])}
+          </span>
+          <span className="muted">
+            {status.lastSeenAt
+              ? t('status.lastSeen', { when: formatRelative(status.lastSeenAt, i18n.language, now) })
+              : t('status.neverSeen')}
+          </span>
+        </p>
+      </div>
+      <span className={`live-badge live-${live}`} role="status" title={t(`live.${live}.hint`)}>
+        <span className="live-dot" aria-hidden="true" />
+        {t(`live.${live}`)}
+      </span>
+    </header>
+  )
+}
+
+function DashMap({ d }: { d: Dashboard }) {
+  const track = d.track
+  const position = d.latest?.position ?? null
+  const direction = firstValue(d.latest ?? undefined, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
+  return (
+    <div className="dash-map">
+      <BoatMap
+        track={track?.geometry ?? null}
+        start={track?.start.position ?? null}
+        end={track?.ended ? track.end.position : null}
+        boat={position ? { position, direction } : null}
+        fitKey={track?.id ?? 'none'}
+      />
+    </div>
+  )
+}
+
+/** The big row under the map: air temperature, true wind, depth. */
+function ConditionsRow({ d }: { d: Dashboard }) {
+  const latest = d.latest ?? undefined
+  // true wind from the boat's instruments, else the weather report
+  const tws = value(latest, PATHS.tws) ?? d.weather?.windSpeed ?? null
+  const twd = value(latest, PATHS.twd) ?? d.weather?.windDirection ?? null
+  const depth = firstValue(latest, PATHS.depthSurface, PATHS.depthTransducer)
+  // air temperature only comes with the weather report (OpenWeatherMap key)
+  const air = d.weather?.temperature ?? null
+  return (
+    <section className={`conditions conditions-${air !== null ? 3 : 2}`} aria-label={t('dash.conditions')}>
+      {air !== null ? <Big icon="thermometer" label={t('dash.air')} quantity="temperature" si={air} /> : null}
+      <Big
+        icon="wind"
+        label={t('dash.trueWind')}
+        quantity="speed"
+        si={tws}
+        digits={0}
+        extra={twd !== null ? <WindArrow direction={twd} /> : null}
+      />
+      <Big icon="depth" label={t('dash.depth')} quantity="depth" si={depth} />
+    </section>
+  )
+}
+
+function Big({
+  icon,
+  label,
+  quantity,
+  si,
+  digits,
+  extra,
+}: {
+  icon: IconName
+  label: string
+  quantity: Quantity
+  si: number | null
+  digits?: number
+  extra?: ReactNode
+}) {
+  const m = measure(quantity, si, digits)
+  return (
+    <div className="big">
+      <span className="big-icon">
+        <Icon name={icon} size={22} />
+      </span>
+      <span className="big-text">
+        <span className="big-value">
+          {m.value}
+          {m.value !== '—' ? <small>{m.unit === '°' || m.unit === '°C' ? m.unit : ` ${m.unit}`}</small> : null}
+          {extra}
+        </span>
+        <span className="big-label">{label}</span>
+      </span>
+    </div>
+  )
+}
+
+/** Arrow pointing where the wind blows to; `direction` = where it comes from (rad, true). */
+function WindArrow({ direction }: { direction: number }) {
+  const deg = (direction * 180) / Math.PI + 180
+  return (
+    <svg className="wind-arrow" viewBox="-10 -10 20 20" width="18" height="18" role="img" aria-label={t('dash.windFrom', { dir: format('bearing', direction) })}>
+      <g transform={`rotate(${deg.toFixed(0)})`}>
+        <path d="M0 -8 L5 3 L0 0.5 L-5 3 Z" />
+      </g>
+    </svg>
+  )
+}
+
+function TrackSummary({ track, state }: { track: Track; state: Status['state'] }) {
+  const underway = !track.ended && state === 'sailing'
+  return (
+    <section className="track-summary" aria-label={underway ? t('dash.currentTrack') : t('dash.lastTrack')}>
+      <h2 className="section-label">{underway ? t('dash.currentTrack') : t('dash.lastTrack')}</h2>
+      <div className="track-stats">
+        <Stat label={t('dash.duration')} text={formatDuration(track.durationSeconds)} />
+        <Stat label={t('dash.distance')} text={formatDistance(track.distance)} />
+        <Stat label={t('dash.avgSpeed')} text={formatSpeed(track.avgSpeed)} />
+      </div>
+      <ol className="track-ends">
+        <li>
+          <span className="pin-dot pin-start" aria-hidden="true" />
+          <span className="end-name">{endName(track.start)}</span>
+          <span className="end-time muted">{formatDateTime(track.start.ts)}</span>
+        </li>
+        <li>
+          <span className="pin-dot pin-end" aria-hidden="true" />
+          <span className="end-name">{underway ? t('dash.underway') : endName(track.end)}</span>
+          <span className="end-time muted">{underway ? formatTime(track.end.ts) : formatDateTime(track.end.ts)}</span>
+        </li>
+      </ol>
+    </section>
+  )
+}
+
+function Stat({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="stat">
+      <span className="stat-value">{text}</span>
+      <span className="stat-label">{label}</span>
+    </div>
+  )
+}
+
+/** Speed – wind dial – heading, like a row of instruments on board. */
+function Instruments({ d }: { d: Dashboard }) {
+  const latest = d.latest ?? undefined
+  const sog = measure('speed', value(latest, PATHS.sog))
+  const headingTrue = value(latest, PATHS.headingTrue)
+  const heading = headingTrue ?? value(latest, PATHS.headingMagnetic)
+  const cog = value(latest, PATHS.cog)
+  const hdg = heading !== null ? measure('bearing', heading) : measure('bearing', cog)
+  const hdgLabel = heading !== null ? (headingTrue !== null ? t('dash.heading') : t('dash.headingMagnetic')) : t('dash.cog')
+  return (
+    <section className="instruments" aria-label={t('dash.instruments')}>
+      <div className="instrument-side">
+        <span className="side-value">{sog.value}</span>
+        <span className="side-label">
+          {t('dash.sog')} <small>{sog.unit}</small>
+        </span>
+      </div>
+      <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} />
+      <div className="instrument-side">
+        <span className="side-value">
+          {hdg.value}
+          {hdg.value !== '—' ? '°' : ''}
+        </span>
+        <span className="side-label">{hdgLabel}</span>
+      </div>
+    </section>
+  )
+}
+
+interface TileSpec {
+  key: string
+  icon: IconName
+  label: MessageKey
+  quantity: Quantity
+  si: number | null
+  digits?: number
+}
+
+function Tiles({ d }: { d: Dashboard }) {
+  const latest = d.latest ?? undefined
+  const roll = value(latest, PATHS.roll)
+  const tiles: TileSpec[] = [
+    { key: 'stw', icon: 'speed', label: 'tile.stw', quantity: 'speed', si: value(latest, PATHS.stw) },
+    { key: 'cog', icon: 'compass', label: 'tile.cog', quantity: 'bearing', si: value(latest, PATHS.cog) },
+    { key: 'avg', icon: 'speed', label: 'tile.avgSog', quantity: 'speed', si: d.track?.avgSpeed ?? null },
+    { key: 'max', icon: 'speed', label: 'tile.maxSog', quantity: 'speed', si: d.track?.maxSpeed ?? null },
+    { key: 'twa', icon: 'wind', label: 'tile.twa', quantity: 'angle', si: value(latest, PATHS.twa) },
+    { key: 'heel', icon: 'heel', label: 'tile.heel', quantity: 'angle', si: roll === null ? null : Math.abs(roll) },
+    { key: 'soc', icon: 'battery', label: 'tile.houseSoc', quantity: 'percent', si: value(latest, PATHS.houseSoc) },
+    { key: 'hv', icon: 'battery', label: 'tile.houseVoltage', quantity: 'voltage', si: value(latest, PATHS.houseVoltage) },
+    { key: 'hc', icon: 'battery', label: 'tile.houseCurrent', quantity: 'current', si: value(latest, PATHS.houseCurrent) },
+    { key: 'sv', icon: 'battery', label: 'tile.starterVoltage', quantity: 'voltage', si: value(latest, PATHS.starterVoltage) },
+  ].filter((x): x is TileSpec => x.si !== null)
+  if (!tiles.length) return null
+  return (
+    <section className="tiles" aria-label={t('dash.values')}>
+      {tiles.map((tile) => {
+        const m = measure(tile.quantity, tile.si, tile.digits)
+        return (
+          <div className="tile" key={tile.key}>
+            <span className="tile-icon">
+              <Icon name={tile.icon} size={20} />
+            </span>
+            <span className="tile-text">
+              <span className="tile-value">
+                {m.value}
+                <small>{m.unit === '°' ? m.unit : ` ${m.unit}`}</small>
+              </span>
+              <span className="tile-label">{t(tile.label)}</span>
+            </span>
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
+function WeatherCard({ weather, now }: { weather: WeatherObservation; now: Date }) {
+  const rows: Array<[MessageKey, string]> = [
+    ['weather.feelsLike', format('temperature', weather.feelsLike)],
+    [
+      'weather.wind',
+      weather.windSpeed === null
+        ? '—'
+        : `${format('speed', weather.windSpeed, 0)}${weather.windDirection !== null ? ` ${t('weather.from')} ${format('bearing', weather.windDirection)}` : ''}`,
+    ],
+    ['weather.gusts', format('speed', weather.windGust, 0)],
+    ['weather.pressure', format('pressure', weather.pressure)],
+    ['weather.humidity', format('percent', weather.humidity)],
+    ['weather.clouds', format('percent', weather.clouds)],
+    ['weather.visibility', weather.visibility === null ? '—' : format('distance', weather.visibility)],
+    ['weather.rain', format('precipitation', weather.rain1h)],
+  ]
+  return (
+    <section className="weather card-flat" aria-label={t('weather.title')}>
+      <h2 className="section-label">{t('weather.title')}</h2>
+      <p className="weather-headline">
+        <span className="weather-temp">{format('temperature', weather.temperature)}</span>
+        {weather.description ? <span className="weather-desc">{weather.description}</span> : null}
+      </p>
+      <dl className="weather-list">
+        {rows
+          .filter(([, v]) => v !== '—')
+          .map(([k, v]) => (
+            <div key={k}>
+              <dt>{t(k)}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+      </dl>
+      <p className="weather-source muted">
+        {t('weather.source', { when: formatRelative(weather.observedAt, i18n.language, now) })}
+      </p>
+    </section>
+  )
+}

@@ -21,15 +21,22 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 export const DEFAULT_WEB_DIR = fileURLToPath(new URL('../../../web/dist/', import.meta.url))
 
 /**
- * Content-Security-Policy of the app's pages: everything from this server only. Later steps add
- * the map tile hosts (img-src/connect-src) here.
+ * Map hosts the app loads from: OpenFreeMap (base map style, vector tiles, fonts, sprites) and
+ * OpenSeaMap (seamark tiles). Keep in sync with `MAP_HOSTS` in web/src/map/mapStyle.ts.
+ */
+export const MAP_HOSTS = ['https://tiles.openfreemap.org', 'https://tiles.openseamap.org']
+
+/**
+ * Content-Security-Policy of the app's pages: code and styles from this server only; map data
+ * from the map hosts. The map's worker is a file of the build (`worker-src 'self'`); MapLibre
+ * may also create workers and images from blob: URLs.
  */
 export const APP_CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
-  "img-src 'self' data: blob:",
-  "connect-src 'self'",
+  `img-src 'self' data: blob: ${MAP_HOSTS.join(' ')}`,
+  `connect-src 'self' ${MAP_HOSTS.join(' ')}`,
   "font-src 'self'",
   "worker-src 'self' blob:",
   "manifest-src 'self'",

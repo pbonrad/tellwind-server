@@ -31,17 +31,21 @@ server receives the uploads, stores them and serves the web app.
 | Exports: GPX, CSV, TXT logbook, JSON (API) | ✅ done |
 | Imports from Traccar, Dawarich and other GPS apps (API, CLI) | ✅ done |
 | Web app: login, app frame for phone and desktop, light/dark | ✅ done |
-| Web app: dashboard, tracks, trips and share pages, imports (features below) | in progress |
+| Web app: live dashboard (map, status, wind instrument, values, weather) | ✅ done |
+| Web app: tracks, trips and share pages, imports (features below) | in progress |
 
 ## Features (web app, being built)
 
 A responsive web app for phones, tablets and desktops:
 
-- **Dashboard**: the boat's name and status (*Sailing*, *Moored* or *Offline*) and when it was
-  last online. It also shows the current or last track on a map (green pin for the start, blue
-  pin for the end) and the latest wind and water data from the boat's instruments. Weather at
-  the boat's position comes from OpenWeatherMap. You also see the track's duration, distance
-  and average speed, where and when it started and ended, and the current sailing data.
+- **Dashboard** ✅: the boat's name and status (*Sailing*, *Moored* or *Offline*) and when it was
+  last online. A map (OpenFreeMap with OpenSeaMap seamarks) shows the current or last track
+  with a green start pin, an orange end pin and the boat pointing where it heads. Next to it:
+  air temperature, true wind and depth; the track's duration, distance and average speed with
+  where and when it started and ended; a round apparent-wind instrument between speed and
+  heading; tiles for every other value the boat sends (speed through water, course, heel,
+  batteries …); and the weather at the boat's position from OpenWeatherMap. Everything updates
+  by itself as the boat uploads (no reload). Light and dark follow the device.
 - **Tracks**: list of tracks by year and month, newest first, each with a mini map, start and
   destination, date and time, distance (nm), average speed and duration. You can merge tracks
   (e.g. after waiting at a lock or bridge), delete them, and export them as CSV, TXT, GPX or

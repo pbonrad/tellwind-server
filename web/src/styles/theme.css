@@ -24,6 +24,16 @@
   --sailing: #12805c;
   --moored: #0b5cad;
   --offline: #6b7785;
+  --warning: #d97706;
+
+  /* instruments */
+  --port: #d92d20;
+  --starboard: #12805c;
+  --pin-end: #c2410c;
+  --instrument-bg: #e9eef3;
+  --dial-face: #ffffff;
+  --dial-ring: #b8c4d0;
+  --dial-boat: #d6dee6;
 
   --radius: 10px;
   --radius-small: 6px;
@@ -56,6 +66,15 @@
     --sailing: #4cc79a;
     --moored: #5aa9f0;
     --offline: #8a97a5;
+    --warning: #fbbf24;
+
+    --port: #f97066;
+    --starboard: #4cc79a;
+    --pin-end: #fb923c;
+    --instrument-bg: #101b26;
+    --dial-face: #0b141d;
+    --dial-ring: #3a4b5d;
+    --dial-boat: #22313f;
 
     --shadow: 0 1px 2px rgb(0 0 0 / 40%);
   }

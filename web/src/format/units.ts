@@ -54,68 +54,89 @@ export const convert = {
   percent: (ratio: number) => ratio * 100,
 }
 
+/** What a value measures; decides conversion, precision and unit. */
+export type Quantity =
+  | 'speed'
+  | 'distance'
+  | 'bearing'
+  | 'angle'
+  | 'temperature'
+  | 'pressure'
+  | 'percent'
+  | 'depth'
+  | 'voltage'
+  | 'current'
+  | 'precipitation'
+
+/** A display value split into number and unit (big number, small unit). `value` is "—" when missing. */
+export interface Measure {
+  value: string
+  unit: string
+}
+
+/** SI value → display number and unit. */
+export function measure(quantity: Quantity, si: number | null | undefined, digits?: number): Measure {
+  const m = (value: string, unit: string): Measure => ({ value: missing(si) ? NONE : value, unit })
+  const v = missing(si) ? 0 : si
+  switch (quantity) {
+    case 'speed':
+      return m(num(convert.knots(v), digits ?? 1), UNITS.speed)
+    case 'distance': {
+      const nm = convert.nauticalMiles(v)
+      return m(num(nm, digits ?? (nm < 1 ? 2 : nm < 100 ? 1 : 0)), UNITS.distance)
+    }
+    case 'bearing':
+      return m(String(Math.round(convert.degrees(v)) % 360).padStart(3, '0'), '°')
+    case 'angle': {
+      const deg = Math.round((v * 180) / Math.PI)
+      return m(String((((deg + 180) % 360) + 360) % 360 - 180), '°')
+    }
+    case 'temperature':
+      return m(num(convert.celsius(v), digits ?? 1), UNITS.temperature)
+    case 'pressure':
+      return m(num(convert.hectopascal(v), digits ?? 0), UNITS.pressure)
+    case 'percent':
+      return m(num(convert.percent(v), digits ?? 0), '%')
+    case 'depth':
+      return m(num(v, digits ?? 1), UNITS.depth)
+    case 'voltage':
+      return m(num(v, digits ?? 1), 'V')
+    case 'current':
+      return m(num(v, digits ?? 1), 'A')
+    case 'precipitation':
+      return m(num(v, digits ?? 1), 'mm/h')
+  }
+}
+
+/** "5.2 kn"; degrees without a space ("045°"); "—" when missing. */
+export function format(quantity: Quantity, si: number | null | undefined, digits?: number): string {
+  const { value, unit } = measure(quantity, si, digits)
+  if (value === NONE) return NONE
+  return unit === '°' ? `${value}°` : `${value} ${unit}`
+}
+
 /** Speed (m/s) in knots: "5.2 kn". */
-export function formatSpeed(ms: number | null | undefined, digits = 1): string {
-  return missing(ms) ? NONE : `${num(convert.knots(ms), digits)} ${UNITS.speed}`
-}
-
+export const formatSpeed = (ms: number | null | undefined, digits = 1) => format('speed', ms, digits)
 /** Distance (m) in nautical miles: "0.35 nm", "12.3 nm", "1,234 nm". */
-export function formatDistance(m: number | null | undefined): string {
-  if (missing(m)) return NONE
-  const nm = convert.nauticalMiles(m)
-  const digits = nm < 1 ? 2 : nm < 100 ? 1 : 0
-  return `${num(nm, digits)} ${UNITS.distance}`
-}
-
+export const formatDistance = (m: number | null | undefined) => format('distance', m)
 /** Direction (rad) in whole degrees, three digits: "045°". Course, heading, wind direction. */
-export function formatBearing(rad: number | null | undefined): string {
-  if (missing(rad)) return NONE
-  const deg = Math.round(convert.degrees(rad)) % 360
-  return `${String(deg).padStart(3, '0')}°`
-}
-
+export const formatBearing = (rad: number | null | undefined) => format('bearing', rad)
 /** Signed angle (rad), e.g. apparent wind angle: "-35°" (port) / "35°" (starboard). */
-export function formatAngle(rad: number | null | undefined): string {
-  if (missing(rad)) return NONE
-  let deg = Math.round((rad * 180) / Math.PI)
-  deg = ((deg + 180) % 360 + 360) % 360 - 180
-  return `${deg}°`
-}
-
+export const formatAngle = (rad: number | null | undefined) => format('angle', rad)
 /** Temperature (K) in °C: "18.4 °C". */
-export function formatTemperature(k: number | null | undefined): string {
-  return missing(k) ? NONE : `${num(convert.celsius(k), 1)} ${UNITS.temperature}`
-}
-
+export const formatTemperature = (k: number | null | undefined) => format('temperature', k)
 /** Pressure (Pa) in hPa: "1013 hPa". */
-export function formatPressure(pa: number | null | undefined): string {
-  return missing(pa) ? NONE : `${num(convert.hectopascal(pa), 0)} ${UNITS.pressure}`
-}
-
+export const formatPressure = (pa: number | null | undefined) => format('pressure', pa)
 /** Ratio 0–1 in percent: "65 %". Humidity, clouds, state of charge. */
-export function formatPercent(ratio: number | null | undefined): string {
-  return missing(ratio) ? NONE : `${num(convert.percent(ratio), 0)} %`
-}
-
+export const formatPercent = (ratio: number | null | undefined) => format('percent', ratio)
 /** Depth or other length (m): "4.2 m". */
-export function formatDepth(m: number | null | undefined): string {
-  return missing(m) ? NONE : `${num(m, 1)} ${UNITS.depth}`
-}
-
+export const formatDepth = (m: number | null | undefined) => format('depth', m)
 /** Electric potential (V): "12.6 V". */
-export function formatVoltage(v: number | null | undefined): string {
-  return missing(v) ? NONE : `${num(v, 1)} V`
-}
-
+export const formatVoltage = (v: number | null | undefined) => format('voltage', v)
 /** Current (A): "-3.4 A" (negative = discharging). */
-export function formatCurrent(a: number | null | undefined): string {
-  return missing(a) ? NONE : `${num(a, 1)} A`
-}
-
+export const formatCurrent = (a: number | null | undefined) => format('current', a)
 /** Rain/snow (mm per hour): "0.4 mm/h". */
-export function formatPrecipitation(mmPerHour: number | null | undefined): string {
-  return missing(mmPerHour) ? NONE : `${num(mmPerHour, 1)} mm/h`
-}
+export const formatPrecipitation = (mmPerHour: number | null | undefined) => format('precipitation', mmPerHour)
 
 /** Position in degrees and decimal minutes: 54°19.398'N 010°08.364'E (as in the TXT logbook). */
 export function formatPosition(latitude: number, longitude: number): string {

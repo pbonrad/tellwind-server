@@ -1,0 +1,99 @@
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { expect, test, type Page } from '@playwright/test'
+import { E2E, E2E_PORT, e2eDatabaseUrl } from './data.ts'
+import { stubMapHosts } from './map-stub.ts'
+
+const KN = 1852 / 3600
+const rad = (deg: number) => (deg * Math.PI) / 180
+
+let apiKey: string
+let boatId: string
+let boatName: string
+
+/** A boat of its own for each run (desktop, phone) with a fresh API key, created through the admin CLI. */
+test.beforeEach(({}, info) => {
+  boatId = `urn:mrn:signalk:uuid:${randomUUID()}`
+  boatName = `Dash ${info.project.name}`
+  const out = execFileSync(process.execPath, ['server/src/cli.ts', 'key', 'create', boatId, '--label', 'e2e', '--name', boatName], {
+    cwd: '..',
+    env: { ...process.env, DATABASE_URL: e2eDatabaseUrl() },
+    encoding: 'utf8',
+  })
+  apiKey = /tw_[A-Za-z0-9_-]+/.exec(out)![0]
+})
+
+/** Snapshots as the plugin uploads them: sailing north out of Kiel at 5 kn, one per minute until now. */
+function snapshots(minutes: number, end: Date, sog = 5) {
+  return Array.from({ length: minutes }, (_, i) => {
+    const ts = new Date(end.getTime() - (minutes - 1 - i) * 60_000)
+    ts.setUTCSeconds(0, 0)
+    return {
+      ts: ts.toISOString(),
+      values: {
+        'navigation.position': { latitude: 54.33 + i * 0.0014, longitude: 10.15 },
+        'navigation.speedOverGround': sog * KN,
+        'navigation.courseOverGroundTrue': rad(0),
+        'navigation.headingTrue': rad(2),
+        'environment.wind.angleApparent': rad(-40),
+        'environment.wind.speedApparent': 14 * KN,
+        'environment.wind.speedTrue': 11 * KN,
+        'environment.wind.directionTrue': rad(320),
+        'environment.depth.belowSurface': 9.4,
+        'electrical.batteries.house.capacity.stateOfCharge': 0.81,
+      },
+    }
+  })
+}
+
+async function upload(page: Page, records: unknown[]) {
+  const res = await page.request.post(`http://127.0.0.1:${E2E_PORT}/api/v1/ingest`, {
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    data: { schemaVersion: 1, boatId, sentAt: new Date().toISOString(), records },
+  })
+  expect(res.status()).toBe(200)
+}
+
+/** Logs in and opens this run's boat. */
+async function openDashboard(page: Page) {
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const { boats } = (await (await page.request.get('/api/v1/boats')).json()) as { boats: Array<{ id: string; name: string }> }
+  await page.goto(`/boats/${boats.find((b) => b.name === boatName)!.id}`)
+  await expect(page.getByRole('heading', { name: boatName, level: 1 })).toBeVisible()
+}
+
+test('live dashboard: map, status, instruments; new uploads appear without reloading', async ({ page }) => {
+  const problems: string[] = []
+  page.on('pageerror', (e) => problems.push(e.message))
+  page.on('console', (m) => /Content.Security.Policy|Refused to/i.test(m.text()) && problems.push(m.text()))
+  await stubMapHosts(page)
+
+  // 20 minutes under way, ending a minute ago
+  const now = new Date()
+  await upload(page, snapshots(20, new Date(now.getTime() - 60_000)))
+  await openDashboard(page)
+
+  await expect(page.getByText('Live', { exact: true })).toBeVisible()
+  await expect(page.getByText('Sailing', { exact: true })).toBeVisible({ timeout: 15_000 }) // tracks are built in the background
+  const instruments = page.getByRole('region', { name: 'Instruments' })
+  await expect(instruments).toContainText('5.0')
+  await expect(instruments).toContainText('002°')
+  await expect(instruments.getByRole('img', { name: 'Apparent wind 40° port, 14 kn' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Conditions' })).toContainText('9.4 m')
+  await expect(page.getByRole('region', { name: 'Current track' })).toContainText('Under way')
+
+  // the map really runs: canvas, boat marker, start pin
+  await expect(page.locator('.boat-map-canvas canvas')).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Boat' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Start' })).toBeVisible()
+
+  // a new snapshot arrives: the page updates by itself
+  await upload(page, [{ ...snapshots(1, now, 7.3)[0]!, values: { ...snapshots(1, now, 7.3)[0]!.values, 'navigation.position': { latitude: 54.36, longitude: 10.15 } } }])
+  await expect(instruments).toContainText('7.3', { timeout: 10_000 })
+
+  expect(problems).toEqual([])
+})

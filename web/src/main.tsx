@@ -7,6 +7,7 @@ import { createQueryClient } from './app/session.ts'
 import { i18n } from './i18n/index.ts'
 import './styles/theme.css'
 import './styles/app.css'
+import './styles/dashboard.css'
 
 document.documentElement.lang = i18n.language
 

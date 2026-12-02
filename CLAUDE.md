@@ -109,7 +109,10 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `web/src/i18n/` | All texts (`en.ts`, `{name}` placeholders, `_one`/`_other` plurals via `tn`); new language = file with the same keys |
 | `web/src/format/` | `units.ts`: the only SI → display conversion (fixed units kn, nm, °, °C, hPa, %, V, A), numbers in the browser locale; `time.ts`: dates in the browser time zone |
 | `web/src/components/AppShell.tsx` | Header (boat switcher, account), section nav: top bar ≥ 720 px, bottom tab bar on phones |
-| `web/e2e/` | `prepare.mjs` (creates/migrates/empties `tellwind_e2e`, user + boat from `data.ts`), `app.spec.ts`; Playwright starts the real server (`webServer`) on :3100 |
+| `web/src/live/useLiveDashboard.ts` | Dashboard query + `EventSource` on `/events` (`applyDashboardEvent`: `dashboard` replaces, sections replace their part); refused stream → session re-checked, retry 2 s … 60 s; `LiveState`; `useNow` |
+| `web/src/map/` | `BoatMap` (MapLibre: track line, start/end pins, boat marker rotated by heading/COG, fits on new `fitKey`, follows until the user pans, "Show all"; light/dark styles swap; tile errors swallowed), `mapStyle.ts` (OpenFreeMap positron/dark, OpenSeaMap seamarks, `MAP_HOSTS` = server `MAP_HOSTS`, a test compares them); worker via `setWorkerUrl(…?url)` |
+| `web/src/dashboard/` | `DashboardPage` (header + status + live badge, map, conditions row, track summary, instruments SOG / `WindDial` / heading, tiles shown only with a value, weather card, offline note, empty state), `values.ts` (Signal K paths) |
+| `web/e2e/` | `prepare.mjs` (creates/migrates/empties `tellwind_e2e`, user + boat from `data.ts`), `app.spec.ts`, `dashboard.spec.ts` (own boat + key per run via CLI, uploads through ingest, live update); `map-stub.ts` answers the map hosts locally; Playwright starts the real server (`webServer`) on :3100 |
 | `server/test/helpers/server.ts` | Real HTTP server on a random port; `postIngest()` (gzip by default) checks every response against the spec |
 
 ## Deployment (README.md has the user-facing guide)
@@ -241,10 +244,11 @@ Migrations are append-only: never edit an applied migration, add a new file.
   tracks.distance_m, start/end times and start_place/end_place country codes).
 
 - Phase 6 (web app), owner's decisions: web app before deploying to the boat; React (no preference,
-  recommendation taken); MapLibre GL + OpenFreeMap tiles + OpenSeaMap seamarks (step 2 adds their hosts
-  to `APP_CSP`); English with all texts in `i18n/` so German can follow; **units fixed** (kn, nm, °C, hPa),
+  recommendation taken); MapLibre GL + OpenFreeMap tiles + OpenSeaMap seamarks (hosts in `APP_CSP`); English with all texts in `i18n/` so German can follow; **units fixed** (kn, nm, °C, hPa),
   conversions only in `format/units.ts`. Same origin: served by this server from the same image.
-  Steps: 1 foundation ✅ · 2 dashboard (live map, status, sailing data, weather; SSE) · 3 tracks · 4 trips,
+  Dashboard layout inspired by sailserver.com's app (owner's wish): own design, no assets taken; follows the
+  device's light/dark (owner's decision). Sea temperature isn't recorded by the plugin: depth takes its slot.
+  Steps: 1 foundation ✅ · 2 dashboard (live map, status, sailing data, weather; SSE) ✅ · 3 tracks · 4 trips,
   share links, public `/share/:token` page · 5 imports · 6 polish (installable, empty/error/offline
   states, accessibility). Then deploy to blue-haven.de.
 

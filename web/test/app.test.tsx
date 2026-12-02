@@ -33,6 +33,17 @@ function fakeServer(boats: Boat[]) {
     }
     if (!loggedIn) return json(401, { error: 'unauthorized' })
     if (path === '/api/v1/boats') return json(200, { boats })
+    const dash = /^\/api\/v1\/boats\/([^/]+)\/dashboard$/.exec(path)
+    const boat = dash && boats.find((b) => b.id === dash[1])
+    if (boat) {
+      return json(200, {
+        boat,
+        status: { state: 'offline', lastSeenAt: null, lastRecordAt: null },
+        latest: null,
+        weather: null,
+        track: null,
+      })
+    }
     return json(404, { error: 'not_found' })
   })
   vi.stubGlobal('fetch', fetch)

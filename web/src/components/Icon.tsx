@@ -7,6 +7,14 @@ const PATHS = {
   logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4.5-6 8-6s7 2 8 6',
   boat: 'M12 3v13M12 4l-6 11h6M13 6c4 3 5 6 5 9h-5M3 18c3 2.5 15 2.5 18 0',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  thermometer: 'M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0zM12 17v-6',
+  wind: 'M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8',
+  depth: 'M3 6c3 2 6-2 9 0s6-2 9 0M12 10v10M8 16l4 4 4-4',
+  speed: 'M4 17a8 8 0 1 1 16 0M12 17l4-6M7 17h-1M18 17h-1',
+  compass: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.5 8.5l-2 5-5 2 2-5z',
+  heel: 'M12 3v14M5 20h14M12 4l-6 11h6M6 9l-2 2M20 7l-4 4',
+  battery: 'M4 8h14v8H4zM18 11h2v2h-2M7 11v2M10 11v2M13 11v2',
 } as const
 
 export type IconName = keyof typeof PATHS
