@@ -12,7 +12,8 @@
     "migrate": "node --env-file-if-exists=../.env src/migrate-cli.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "cli": "node --env-file-if-exists=../.env src/cli.ts"
+    "cli": "node --env-file-if-exists=../.env src/cli.ts",
+    "simulate": "node --env-file-if-exists=../.env src/sim/cli.ts"
   },
   "engines": {
     "node": ">=24.2"

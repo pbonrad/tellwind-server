@@ -294,7 +294,38 @@ cp .env.example .env && npm run dev -w server   # http://127.0.0.1:3000, restart
 npm run cli -w server -- key create <boatId>
 ```
 
-To test end to end without a boat, use Signal K's sample data. See *Testing with Signal K
+### Testing without a boat: the simulator
+
+`npm run simulate` sends uploads to a running server, exactly like the plugin does, for a
+**Demo Boat** with its own key, so it never mixes with your real boat's data. It records every
+value the plugin records: position, speeds, headings, depth, true and apparent wind, heel,
+pitch and two batteries. The values are consistent with each other and reproducible.
+
+```sh
+npm run simulate -- list                  # scenarios and routes
+npm run simulate -- day-trip              # yesterday: Kiel → lighthouse → lunch in Laboe → Kiel
+npm run simulate -- lock                  # Kiel Canal with a 40-min wait at the Holtenau lock (two tracks to merge)
+npm run simulate -- week                  # a week of harbour hopping Kiel → Denmark → Kiel, with rest days
+npm run simulate -- passage               # Kiel → Oslo, about 3 days non-stop
+npm run simulate -- live --speed 60       # sail now, one snapshot per simulated minute, every second
+npm run simulate -- week --reset          # delete the Demo Boat's data first
+```
+
+- **Past scenarios** are uploaded in batches, like the plugin catching up after time offline.
+  Tracks and place names follow within seconds. They have **no weather**, because
+  OpenWeatherMap's free API only has current weather.
+- **Live mode** sails a route now. Open the dashboard's event stream (`/api/v1/boats/{id}/events`)
+  to watch position, track and status update. Weather is recorded too, if
+  `OPENWEATHERMAP_API_KEY` is set. With `--speed` above 1 the simulated clock runs ahead, so its
+  timestamps lie in the future.
+- **Other options:** `--from YYYY-MM-DD` (first day), `--url` (server), `--interval` (minutes),
+  `--seed`. Against a server whose database you can't reach directly, pass `--key` with a key
+  created there.
+
+The simulator creates its key through `DATABASE_URL` (from `.env`). In the production container,
+run `docker compose exec app node server/dist/sim/cli.js week`.
+
+To test the real plugin end to end, use Signal K's sample data. See *Testing with Signal K
 sample data* in the plugin's README, and set the plugin's Server URL to this server.
 
 ### Layout

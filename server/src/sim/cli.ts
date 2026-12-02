@@ -1,0 +1,181 @@
+import { parseArgs } from 'node:util'
+import { createPool, type Pool } from '../db.ts'
+import { createKey, upsertBoat } from '../keys.ts'
+import { runMigrations } from '../migrate.ts'
+import { sendBatch, uploadAll } from './client.ts'
+import { liveVoyage, ROUTES, SCENARIOS } from './scenarios.ts'
+
+export const DEMO_BOAT = 'urn:mrn:signalk:uuid:00000000-0000-4000-8000-00000000de00'
+const SIM_KEY_LABEL = 'simulator'
+
+const USAGE = `Tellwind simulator: sends plugin-like uploads to a Tellwind server, for testing without a boat.
+
+  simulate list                          scenarios and routes
+  simulate <scenario> [--from YYYY-MM-DD] upload a scenario in the past (like a plugin catching up)
+  simulate live [--route <name>] [--speed <x>] [--knots <kn>]
+                                          sail a route now; one snapshot per interval of simulated time,
+                                          sent as that time arrives, sped up by --speed (default 60:
+                                          a 1-minute snapshot every second). The simulated clock runs ahead
+                                          of the real one, so timestamps lie in the future when --speed > 1.
+
+Options:
+  --url <url>        server (default http://127.0.0.1:$PORT or :3000)
+  --boat <id>        Signal K self id (default: the Demo Boat ${DEMO_BOAT})
+  --key <api key>    use this key; otherwise a simulator key is created through DATABASE_URL
+  --reset            delete the boat and all its data first (only boats without real plugin keys)
+  --interval <min>   minutes between snapshots (default 5; live: 1)
+  --seed <n>         seed for instrument values (default 1)
+
+Data goes through the normal upload path: tracks, places and live dashboards follow automatically.
+Weather is only fetched for fresh data, so past scenarios have none; live runs get it (with an
+OpenWeatherMap key).`
+
+type Out = (line: string) => void
+
+/** Ensures the boat and a fresh simulator key (older simulator keys of the boat are revoked). */
+async function simulatorKey(pool: Pool, boat: string, reset: boolean, out: Out): Promise<string> {
+  if (reset) {
+    const real = await pool.query(
+      `SELECT count(*)::int AS n FROM api_keys k JOIN boats b ON b.id = k.boat_id
+        WHERE b.signalk_id = $1 AND (k.label IS DISTINCT FROM $2)`,
+      [boat, SIM_KEY_LABEL],
+    )
+    if (real.rows[0].n > 0) throw new Error(`refusing --reset: ${boat} has API keys that are not simulator keys (a real boat?)`)
+    const { rowCount } = await pool.query('DELETE FROM boats WHERE signalk_id = $1', [boat])
+    if (rowCount) out(`reset: deleted ${boat} and all its data`)
+  }
+  await upsertBoat(pool, boat, boat === DEMO_BOAT ? 'Demo Boat' : undefined)
+  await pool.query(
+    `UPDATE api_keys SET revoked_at = now() WHERE revoked_at IS NULL AND label = $2
+       AND boat_id = (SELECT id FROM boats WHERE signalk_id = $1)`,
+    [boat, SIM_KEY_LABEL],
+  )
+  return (await createKey(pool, boat, SIM_KEY_LABEL)).token
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+export async function runSimulator(
+  argv: string[],
+  deps: { pool?: Pool; out?: Out; fetchFn?: typeof fetch; now?: () => Date; sleep?: (ms: number) => Promise<unknown> } = {},
+): Promise<number> {
+  const out = deps.out ?? console.log
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      url: { type: 'string' },
+      boat: { type: 'string' },
+      key: { type: 'string' },
+      reset: { type: 'boolean' },
+      from: { type: 'string' },
+      route: { type: 'string' },
+      speed: { type: 'string' },
+      knots: { type: 'string' },
+      interval: { type: 'string' },
+      seed: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  })
+  const command = positionals[0]
+  if (values.help || !command) {
+    out(USAGE)
+    return values.help ? 0 : 1
+  }
+  if (command === 'list') {
+    out('Scenarios (past):')
+    for (const [name, s] of Object.entries(SCENARIOS)) out(`  ${name.padEnd(10)} ${s.description} (default: ${s.daysAgo} day(s) ago)`)
+    out('Routes (live):')
+    for (const name of Object.keys(ROUTES)) out(`  ${name}`)
+    return 0
+  }
+
+  const live = command === 'live'
+  const scenario = SCENARIOS[command]
+  if (!live && !scenario) {
+    out(`unknown scenario "${command}"; see: simulate list`)
+    return 1
+  }
+  const url = values.url ?? `http://127.0.0.1:${process.env.PORT || 3000}`
+  const boat = values.boat ?? DEMO_BOAT
+  const interval = Number(values.interval ?? (live ? 1 : 5))
+  const seed = Number(values.seed ?? 1)
+  if (!(interval > 0) || !Number.isFinite(seed)) {
+    out('--interval must be > 0, --seed a number')
+    return 1
+  }
+
+  let key = values.key
+  if (!key) {
+    const pool = deps.pool ?? (process.env.DATABASE_URL ? createPool(process.env.DATABASE_URL) : undefined)
+    if (!pool) {
+      out('no --key given and DATABASE_URL not set: cannot create a simulator key')
+      return 1
+    }
+    try {
+      if (!deps.pool) await runMigrations(pool)
+      key = await simulatorKey(pool, boat, values.reset ?? false, out)
+    } finally {
+      if (!deps.pool) await pool.end()
+    }
+  } else if (values.reset) {
+    out('--reset needs database access (no --key)')
+    return 1
+  }
+
+  const now = deps.now ?? (() => new Date())
+  if (!live) {
+    const today = new Date(Math.floor(now().getTime() / 86_400_000) * 86_400_000)
+    const first = values.from ? new Date(`${values.from}T00:00:00Z`) : new Date(today.getTime() - scenario!.daysAgo * 86_400_000)
+    if (Number.isNaN(first.getTime())) {
+      out('--from must be YYYY-MM-DD')
+      return 1
+    }
+    const records = scenario!.build(first, { interval, seed })
+    out(`${command}: ${records.length} snapshots ${records[0]!.ts} … ${records.at(-1)!.ts} → ${url} as ${boat}`)
+    const r = await uploadAll(url, key, boat, records, { ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}) })
+    out(`done: ${r.accepted} new, ${r.duplicates} already stored. Tracks and places follow within seconds.`)
+    return 0
+  }
+
+  const route = values.route ?? 'kiel-lighthouse-laboe'
+  if (!ROUTES[route]) {
+    out(`unknown route "${route}"; see: simulate list`)
+    return 1
+  }
+  const speed = Number(values.speed ?? 60)
+  const knots = Number(values.knots ?? 6)
+  if (!(speed > 0) || !(knots > 0)) {
+    out('--speed and --knots must be > 0')
+    return 1
+  }
+  const step = interval * 60_000
+  const start = new Date(Math.floor(now().getTime() / step) * step)
+  const records = liveVoyage(route, start, { interval, seed, knots })
+  const t0 = Date.now()
+  const wait = deps.sleep ?? sleep
+  out(`live: ${route}, ${records.length} snapshots, one every ${interval} min simulated = every ${((interval * 60) / speed).toFixed(1)} s → ${url}`)
+  for (const [i, rec] of records.entries()) {
+    const due = t0 + (Date.parse(rec.ts) - start.getTime()) / speed
+    const delay = due - Date.now()
+    if (delay > 0) await wait(delay)
+    await sendBatch(url, key, boat, [rec], deps.fetchFn)
+    const pos = rec.values['navigation.position'] as { latitude: number; longitude: number }
+    const sog = (rec.values['navigation.speedOverGround'] as number) / (1852 / 3600)
+    out(`${String(i + 1).padStart(4)}/${records.length} ${rec.ts}  ${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)}  ${sog.toFixed(1)} kn`)
+  }
+  out('done')
+  return 0
+}
+
+if (import.meta.main) {
+  runSimulator(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code
+    },
+    (err: Error) => {
+      console.error(`error: ${err.message}`)
+      process.exitCode = 1
+    },
+  )
+}

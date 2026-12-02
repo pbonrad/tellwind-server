@@ -1,0 +1,137 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { ingestSpec } from '../src/contract.ts'
+import type { Pool } from '../src/db.ts'
+import { createKey, upsertBoat } from '../src/keys.ts'
+import { instrumentValues, trueWind } from '../src/sim/instruments.ts'
+import { DEMO_BOAT, runSimulator } from '../src/sim/cli.ts'
+import { SCENARIOS } from '../src/sim/scenarios.ts'
+import { BackgroundWorker } from '../src/worker.ts'
+import { resetData, testPool } from './helpers/db.ts'
+import { startServer } from './helpers/server.ts'
+
+const validRecord = ingestSpec.compile({ $ref: '#/components/schemas/Record' })
+const quiet = { info() {}, warn() {}, error() {}, debug() {} }
+
+describe('scenarios', () => {
+  it.each(Object.keys(SCENARIOS))('%s: valid plugin records, unique ordered timestamps, reproducible', (name) => {
+    const build = () => SCENARIOS[name]!.build(new Date('2026-11-01T00:00:00Z'), { interval: 5, seed: 7 })
+    const records = build()
+    expect(records.length).toBeGreaterThan(10)
+    for (const r of records) expect(validRecord(r), JSON.stringify(validRecord.errors)).toBe(true)
+    const ts = records.map((r) => Date.parse(r.ts))
+    expect(ts.every((t, i) => i === 0 || t - ts[i - 1]! === 5 * 60_000)).toBe(true)
+    expect(build()).toEqual(records)
+  })
+
+  it('values stay in physical ranges', () => {
+    for (const r of SCENARIOS['week']!.build(new Date('2026-11-01T00:00:00Z'), { interval: 5, seed: 3 })) {
+      const v = r.values as Record<string, number>
+      expect(v['environment.wind.speedApparent']).toBeGreaterThanOrEqual(0)
+      expect(Math.abs(v['environment.wind.angleApparent']!)).toBeLessThanOrEqual(Math.PI)
+      expect(v['navigation.headingTrue']).toBeGreaterThanOrEqual(0)
+      expect(v['navigation.headingTrue']).toBeLessThan(2 * Math.PI)
+      expect(Math.abs(v['navigation.attitude.roll']!)).toBeLessThanOrEqual(0.45)
+      expect(v['electrical.batteries.house.capacity.stateOfCharge']).toBeGreaterThanOrEqual(0.2)
+      expect(v['electrical.batteries.house.capacity.stateOfCharge']).toBeLessThanOrEqual(1)
+      expect(v['environment.depth.belowTransducer']).toBeLessThan(v['environment.depth.belowSurface']!)
+    }
+  })
+
+  it('apparent wind is true wind plus boat speed (head to wind)', () => {
+    const t = Date.UTC(2026, 10, 1, 12)
+    const wind = trueWind(t, 5)
+    // moored: apparent = true; the heading noise is zero when not moving
+    const moored = instrumentValues({ t, pos: { lat: 54.4, lon: 10.2 }, sog: 0, cog: wind.direction, moving: false }, 5)
+    expect(moored['environment.wind.speedApparent']).toBeCloseTo(wind.speed, 2)
+    expect(moored['environment.wind.angleApparent']).toBeCloseTo(0, 3)
+    // under way head to wind at 5 kn: apparent ≈ true + boat speed (heading noise ≤ 3°)
+    const sog = 5 * (1852 / 3600)
+    const going = instrumentValues({ t, pos: { lat: 54.4, lon: 10.2 }, sog, cog: wind.direction, moving: true }, 5)
+    const stw = going['navigation.speedThroughWater'] as number
+    expect(going['environment.wind.speedApparent']).toBeGreaterThan(wind.speed + stw - 0.05)
+    expect(going['environment.wind.speedApparent']).toBeLessThanOrEqual(wind.speed + stw + 0.01)
+    expect(Math.abs(going['environment.wind.angleApparent'] as number)).toBeLessThan((3 * Math.PI) / 180)
+  })
+})
+
+describe('simulate command', () => {
+  let pool: Pool
+  let url: string
+  let close: () => Promise<void>
+  let lines: string[]
+  const out = (l: string) => lines.push(l)
+
+  beforeAll(async () => {
+    pool = await testPool()
+    const server = await startServer(pool)
+    url = server.url
+    close = () => server.app.close()
+  })
+  afterAll(async () => {
+    await close()
+    await pool.end()
+  })
+  beforeEach(async () => {
+    await resetData(pool)
+    lines = []
+  })
+
+  const count = async (sql: string) => (await pool.query<{ n: number }>(sql)).rows[0]!.n
+
+  it('uploads a past scenario for the Demo Boat; the worker turns it into tracks', async () => {
+    const code = await runSimulator(['day-trip', '--url', url, '--from', '2026-11-20'], { pool, out })
+    expect(code).toBe(0)
+    expect(lines.at(-1)).toMatch(/^done: 169 new, 0 already stored/)
+    expect(await count(`SELECT count(*)::int AS n FROM boats WHERE signalk_id = '${DEMO_BOAT}' AND name = 'Demo Boat'`)).toBe(1)
+
+    await new BackgroundWorker({ pool, log: quiet }).runOnce()
+    // Kiel → lighthouse → Laboe, lunch, Laboe → Kiel
+    expect(await count('SELECT count(*)::int AS n FROM tracks')).toBe(2)
+
+    // running it again: everything is a duplicate, and the old simulator key is revoked
+    await runSimulator(['day-trip', '--url', url, '--from', '2026-11-20'], { pool, out })
+    expect(lines.at(-1)).toMatch(/^done: 0 new, 169 already stored/)
+    expect(await count("SELECT count(*)::int AS n FROM api_keys WHERE revoked_at IS NULL AND label = 'simulator'")).toBe(1)
+  })
+
+  it('--reset deletes the boat data first, but never for a boat with real keys', async () => {
+    await runSimulator(['lock', '--url', url, '--from', '2026-11-20'], { pool, out })
+    await runSimulator(['lock', '--url', url, '--from', '2026-11-21', '--reset'], { pool, out })
+    expect(await count("SELECT count(*)::int AS n FROM records WHERE ts < '2026-11-21'")).toBe(0)
+
+    const real = 'urn:mrn:imo:mmsi:211999999'
+    await upsertBoat(pool, real)
+    await createKey(pool, real, 'plugin')
+    await expect(runSimulator(['lock', '--url', url, '--boat', real, '--reset'], { pool, out })).rejects.toThrow(/refusing --reset/)
+  })
+
+  it('live: sends one snapshot at a time, starting now', async () => {
+    const now = new Date('2026-12-01T10:03:30Z')
+    const code = await runSimulator(['live', '--url', url, '--route', 'kiel-laboe', '--knots', '6'], {
+      pool,
+      out,
+      now: () => now,
+      sleep: async () => {}, // no waiting in the test
+    })
+    expect(code).toBe(0)
+    const { rows } = await pool.query<{ ts: Date; n: number }>('SELECT min(ts) AS ts, count(*)::int AS n FROM records')
+    expect(rows[0]!.ts.toISOString()).toBe('2026-12-01T10:03:00.000Z') // rounded down to the 1-minute interval
+    expect(await count('SELECT count(*)::int AS n FROM ingest_batches')).toBe(rows[0]!.n) // one upload per snapshot
+    expect(lines.at(-1)).toBe('done')
+  })
+
+  it('uses a given key without database access', async () => {
+    await upsertBoat(pool, DEMO_BOAT)
+    const { token } = await createKey(pool, DEMO_BOAT, 'simulator')
+    const code = await runSimulator(['lock', '--url', url, '--key', token, '--from', '2026-11-20'], { out })
+    expect(code).toBe(0)
+    expect(await count('SELECT count(*)::int AS n FROM records')).toBe(76)
+  })
+
+  it('explains unknown scenarios and routes', async () => {
+    expect(await runSimulator(['sail-to-mars', '--url', url], { pool, out })).toBe(1)
+    expect(await runSimulator(['live', '--url', url, '--route', 'nowhere'], { pool, out })).toBe(1)
+    expect(await runSimulator(['list'], { out })).toBe(0)
+    expect(lines.join('\n')).toContain('kiel-oslo')
+  })
+})
