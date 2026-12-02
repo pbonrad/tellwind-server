@@ -308,7 +308,7 @@ export type ImportPreview = {
     /** No usable time or position. */
     invalid: number
     outsideRange: number
-    /** Points dropped by minInterval. */
+    /** Points dropped by thinning (minInterval). */
     thinned: number
     /** Records (one per point) that would be imported. */
     kept: number
@@ -328,6 +328,17 @@ export type ImportPreview = {
     geometry: LineString
   }[]
   warnings: string[]
+  /** How the file's points are spaced, and what the import chose from that. */
+  spacing: {
+    /** Median seconds between consecutive points (null with fewer than 2). */
+    typicalSeconds: number | null
+    /** Speed and course are derived across gaps up to this long. */
+    maxGapSeconds: number
+    /** Thinning applied (0 = every point). */
+    minIntervalSeconds: number
+    /** The thinning was chosen because the points are dense. */
+    autoThinned: boolean
+  }
 }
 
 export type MergeRequest = {
@@ -728,7 +739,7 @@ export interface Operations {
       /** Only points at or after this time (recommended for phone trackers, which also record trips on land). */
       from?: string
       to?: string
-      /** At most one point per this many seconds, for dense files (0 = every point). */
+      /** At most one point per this many seconds (0 = every point). Default by the file's spacing, 10 for points closer than 10 s, else every point. */
       minInterval?: number
     }
     body: Blob | ArrayBuffer | string
@@ -748,7 +759,7 @@ export interface Operations {
       /** Only points at or after this time (recommended for phone trackers, which also record trips on land). */
       from?: string
       to?: string
-      /** At most one point per this many seconds, for dense files (0 = every point). */
+      /** At most one point per this many seconds (0 = every point). Default by the file's spacing, 10 for points closer than 10 s, else every point. */
       minInterval?: number
     }
     body: Blob | ArrayBuffer | string

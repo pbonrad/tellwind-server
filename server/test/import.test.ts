@@ -151,8 +151,41 @@ describe('preparing records (one per point, schemaVersion 2)', () => {
     expect(r.counts).toMatchObject({ thinned: 3, kept: 2 })
     expect(r.records.map((x) => [x.ts.slice(11, 19), x.intervalSeconds])).toEqual([['00:00:00', 1], ['00:01:10', 70]])
     // points less than a second apart still make a record of at least 1 second
-    const close = prepareImport(pts([[0, 54.3, 10.1], [0.4, 54.30001, 10.1]]), 0, {})
+    const close = prepareImport(pts([[0, 54.3, 10.1], [0.4, 54.30001, 10.1]]), 0, { minIntervalSeconds: 0 })
     expect(close.records[1]!.intervalSeconds).toBe(1)
+  })
+})
+
+describe('files with different rhythms', () => {
+  // a boat sailing north at about 5 kn, one point every `step` seconds
+  const north = (count: number, step: number, start = 0) =>
+    Array.from({ length: count }, (_, i) => ({ ts: Date.UTC(2026, 6, 1) + (start + i * step) * 1000, lat: 54.3 + (i * step * 2.57) / 111_200, lon: 10.1 }))
+  const sog = (r: { values: Record<string, unknown> }) => (r.values['navigation.speedOverGround'] as { avg: number } | null)?.avg ?? null
+
+  it('sparse trackers (every 20 min): speed across their normal gaps, not across a real pause', () => {
+    const points = [...north(6, 1200), ...north(3, 1200, 5 * 1200 + 4 * 3600)] // then 4 h off
+    const r = prepareImport(points, 0, {})
+    expect(r.spacing).toEqual({ typicalSeconds: 1200, maxGapSeconds: 3600, minIntervalSeconds: 0, autoThinned: false })
+    expect(r.records.map(sog).map((v) => (v === null ? null : Math.round(v * 10) / 10))).toEqual([
+      null, 2.6, 2.6, 2.6, 2.6, 2.6, null, 2.6, 2.6,
+    ])
+  })
+
+  it('dense files (every second) are thinned to 10 s unless minInterval says otherwise', () => {
+    const points = north(120, 1)
+    const r = prepareImport(points, 0, {})
+    expect(r.spacing).toMatchObject({ typicalSeconds: 1, minIntervalSeconds: 10, autoThinned: true })
+    expect(r.counts).toMatchObject({ kept: 12, thinned: 108 })
+    expect(r.records.slice(1).every((x) => x.intervalSeconds === 10)).toBe(true)
+    const all = prepareImport(points, 0, { minIntervalSeconds: 0 })
+    expect(all.counts).toMatchObject({ kept: 120, thinned: 0 })
+    expect(all.spacing.autoThinned).toBe(false)
+  })
+
+  it('regular files (every 4 min, like the sample exports) keep every point with the 15-minute limit', () => {
+    const r = prepareImport(north(10, 240), 0, {})
+    expect(r.spacing).toEqual({ typicalSeconds: 240, maxGapSeconds: 900, minIntervalSeconds: 0, autoThinned: false })
+    expect(r.counts.kept).toBe(10)
   })
 })
 
@@ -203,6 +236,8 @@ describe('import API', () => {
       ['2024-02-12T08:54:27.000Z', 15.9],
     ])
     expect(p.warnings.join(' ')).toMatch(/No time range given.*Speeds in the file are not used/)
+    expect(p.warnings.join(' ')).toMatch(/Points about every 4 min: speed and course are derived across gaps up to 15 min/)
+    expect(p.spacing).toEqual({ typicalSeconds: 240, maxGapSeconds: 900, minIntervalSeconds: 0, autoThinned: false })
     expect(await count('SELECT count(*)::int AS n FROM records')).toBe(0)
   })
 

@@ -16,7 +16,7 @@ export interface ImportOptions {
   from?: Date
   to?: Date
   /** Length of the records the points are grouped into (seconds; default 300, like the plugin). */
-  /** At most one point per this many seconds; 0 / unset = every point. */
+  /** At most one point per this many seconds; 0 = every point; unset = chosen from the file's spacing. */
   minIntervalSeconds?: number
   outliers?: OutlierParams
 }
@@ -50,6 +50,7 @@ export interface ImportPreviewDto {
     geometry: { type: 'LineString'; coordinates: number[][] }
   }>
   warnings: string[]
+  spacing: PreparedImport['spacing']
 }
 
 function read(data: Buffer, opts: ImportOptions) {
@@ -57,7 +58,7 @@ function read(data: Buffer, opts: ImportOptions) {
   const prepared = prepareImport(parsed.points, parsed.skipped, {
     ...(opts.from ? { from: opts.from } : {}),
     ...(opts.to ? { to: opts.to } : {}),
-    ...(opts.minIntervalSeconds ? { minIntervalSeconds: opts.minIntervalSeconds } : {}),
+    ...(opts.minIntervalSeconds !== undefined ? { minIntervalSeconds: opts.minIntervalSeconds } : {}),
     ...(opts.outliers ? { outliers: opts.outliers } : {}),
   })
   return { parsed, prepared }
@@ -109,11 +110,21 @@ export async function previewImport(pool: Pool, boatId: string, data: Buffer, op
   }
   if (parsed.hadSpeed) warnings.push('Speeds in the file are not used: speed and course are derived from the positions and times.')
   if (existingInRange > 0) {
-    warnings.push(`${existingInRange} snapshot(s) are already stored in this time range (plugin or earlier imports); tracks will be built from both.`)
+    warnings.push(`${existingInRange} record(s) are already stored in this time range (plugin or earlier imports); tracks will be built from both.`)
   }
   if (prepared.counts.kept === 0) warnings.push('Nothing to import: no valid points in the chosen time range.')
   if (prepared.counts.outliers > 0) {
-    warnings.push(`${prepared.counts.outliers} position(s) look like GPS glitches (impossible jumps): stored, but left out of tracks.`)
+    warnings.push(`${prepared.counts.outliers} position(s) look like GPS glitches (impossible jumps): left out.`)
+  }
+  const sp = prepared.spacing
+  if (sp.typicalSeconds !== null && prepared.counts.kept > 0) {
+    warnings.push(`Points about every ${duration(sp.typicalSeconds)}: speed and course are derived across gaps up to ${duration(sp.maxGapSeconds)}; longer gaps count as the tracker being off.`)
+    if (sp.autoThinned) {
+      warnings.push(`Dense points: one per ${duration(sp.minIntervalSeconds)} is kept, so GPS jitter doesn't show up as speed (minInterval 0 keeps every point).`)
+    }
+    if (sp.typicalSeconds * 1000 > DEFAULT_TRACK_PARAMS.maxGap) {
+      warnings.push(`Points are more than ${duration(DEFAULT_TRACK_PARAMS.maxGap / 1000)} apart: tracks split at such gaps, so a trip may become several tracks.`)
+    }
   }
 
   return {
@@ -125,7 +136,15 @@ export async function previewImport(pool: Pool, boatId: string, data: Buffer, op
     existingInRange,
     tracks,
     warnings,
+    spacing: sp,
   }
+}
+
+/** "4 min", "1.5 h", "10 s" */
+function duration(seconds: number): string {
+  if (seconds < 90) return `${Math.round(seconds)} s`
+  if (seconds < 5400) return `${Math.round(seconds / 60)} min`
+  return `${Math.round(seconds / 360) / 10} h`
 }
 
 const COLUMNS = `id::text, file_name AS "fileName", format, from_ts, to_ts, point_count AS points, accepted, duplicates, created_at`

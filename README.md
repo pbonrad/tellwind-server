@@ -341,10 +341,15 @@ The same is available through the API: `POST /api/v1/boats/{id}/imports/preview`
 - **Speed and course are derived** from the positions and times. Speeds in exports are often
   missing or in odd units; Dawarich's are off by a factor of about 3.6.
 - **Every point becomes a record at its own time,** so your file's timestamps and positions are
-  kept. Speed and course come from the previous point (distance and bearing). Across gaps over
-  15 minutes no speed is derived. Records that are already stored are skipped. GPS glitches are
-  left out. For very dense files, `--min-interval <seconds>` keeps at most one point per that
-  many seconds (default: every point).
+  kept. Speed and course come from the previous point (distance and bearing). Records that are
+  already stored are skipped. GPS glitches are left out.
+- **The import follows your file's rhythm,** whether it has a point every second or every
+  20 minutes. It measures the typical time between points and derives speed across gaps up to
+  three times that (at least 15 minutes); longer gaps count as the tracker being off. Files with
+  points less than 10 seconds apart keep one point per 10 seconds, so GPS jitter doesn't show
+  up as speed. `--min-interval <seconds>` sets the thinning yourself (0 keeps every point). The
+  preview says what it found, and warns when points are so far apart (over 30 minutes) that a
+  trip may split into several tracks.
 - **Every import can be undone.** That deletes exactly its own records, never the plugin's,
   and recomputes the tracks.
 - **Imports never mark the boat as online,** and imported data has no weather, because only

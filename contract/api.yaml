@@ -544,10 +544,13 @@ paths:
         JSON export (version 2, records kept as they are).
 
         Points become records (schemaVersion 2), one per point at its own time, inside [from, to]
-        only (optionally thinned with `minInterval`). A record covers the stretch from the previous
-        point: speed `{avg, min, max, n}` and course `{mean, spread, n}` are derived from the two
-        positions (reported speeds are ignored, their units vary); the first point and the first
-        after a gap over 15 min have their position only. GPS glitches are left out. Existing
+        only. A record covers the stretch from the previous point: speed `{avg, min, max, n}` and
+        course `{mean, spread, n}` are derived from the two positions (reported speeds are ignored,
+        their units vary). Files differ in rhythm, so the import follows each file's typical spacing
+        (median time between points): speed is derived across gaps up to 3× that, at least 15 min;
+        the first point after a longer gap has its position only. Files with points closer than
+        10 s are thinned to one per 10 s unless `minInterval` is given. The preview reports the
+        spacing and what it chose. GPS glitches are left out. Existing
         timestamps are skipped. Tracks, places and live dashboards
         follow automatically. An import can be undone as a whole (`DELETE`).
       parameters: &importParams
@@ -572,8 +575,8 @@ paths:
         - name: minInterval
           in: query
           required: false
-          description: At most one point per this many seconds, for dense files (0 = every point).
-          schema: { type: integer, minimum: 0, maximum: 3600, default: 0 }
+          description: At most one point per this many seconds (0 = every point). Default by the file's spacing, 10 for points closer than 10 s, else every point.
+          schema: { type: integer, minimum: 0, maximum: 3600 }
       requestBody:
         required: true
         content:
@@ -1169,7 +1172,7 @@ components:
 
     ImportPreview:
       type: object
-      required: [format, fileName, from, to, points, existingInRange, tracks, warnings]
+      required: [format, fileName, from, to, points, existingInRange, tracks, warnings, spacing]
       properties:
         format: { type: string }
         fileName: { type: string }
@@ -1182,7 +1185,7 @@ components:
             inFile: { type: integer }
             invalid: { type: integer, description: No usable time or position. }
             outsideRange: { type: integer }
-            thinned: { type: integer, description: Points dropped by minInterval. }
+            thinned: { type: integer, description: Points dropped by thinning (minInterval). }
             kept: { type: integer, description: Records (one per point) that would be imported. }
             outliers: { type: integer, description: 'Positions that look like GPS glitches: left out of the records.' }
             alreadyStored: { type: integer, description: Same timestamps already stored (skipped). }
@@ -1200,6 +1203,15 @@ components:
               durationSeconds: { type: number }
               geometry: { $ref: '#/components/schemas/LineString' }
         warnings: { type: array, items: { type: string } }
+        spacing:
+          type: object
+          description: How the file's points are spaced, and what the import chose from that.
+          required: [typicalSeconds, maxGapSeconds, minIntervalSeconds, autoThinned]
+          properties:
+            typicalSeconds: { type: [number, 'null'], description: Median seconds between consecutive points (null with fewer than 2). }
+            maxGapSeconds: { type: integer, description: Speed and course are derived across gaps up to this long. }
+            minIntervalSeconds: { type: integer, description: Thinning applied (0 = every point). }
+            autoThinned: { type: boolean, description: The thinning was chosen because the points are dense. }
 
     MergeRequest:
       type: object

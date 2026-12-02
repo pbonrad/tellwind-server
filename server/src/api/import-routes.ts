@@ -33,8 +33,8 @@ function options(q: Record<string, string | undefined>): ImportOptions {
   const from = time('from')
   const to = time('to')
   if (from && to && !(from < to)) throw new HttpError(400, 'bad_request', 'from must be before to')
-  const minInterval = q.minInterval === undefined ? 0 : Number(q.minInterval)
-  if (!Number.isInteger(minInterval) || minInterval < 0 || minInterval > 3600) {
+  const minInterval = q.minInterval === undefined ? undefined : Number(q.minInterval)
+  if (minInterval !== undefined && (!Number.isInteger(minInterval) || minInterval < 0 || minInterval > 3600)) {
     throw new HttpError(400, 'bad_request', 'minInterval: integer 0–3600 (seconds)')
   }
   return {
@@ -42,7 +42,7 @@ function options(q: Record<string, string | undefined>): ImportOptions {
     ...(q.format ? { format: q.format as ImportFormat } : {}),
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
-    minIntervalSeconds: minInterval,
+    ...(minInterval !== undefined ? { minIntervalSeconds: minInterval } : {}),
   }
 }
 
