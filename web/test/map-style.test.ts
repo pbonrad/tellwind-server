@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { reloadMapStyle, setMapStyle, useMapStyle } from '../src/map/mapPreference.ts'
-import { BASE_STYLES, mapTone, showSeamarks } from '../src/map/mapStyle.ts'
+import { BASE_STYLES, showSeamarks } from '../src/map/mapStyle.ts'
 
 afterEach(() => {
   localStorage.clear()
@@ -32,20 +32,12 @@ describe('map style', () => {
     expect(renderHook(() => useMapStyle('nautical')).result.current).toBe('nautical')
   })
 
-  it('seamarks only on the nautical map; a light and a dark variant of each, all from OpenFreeMap', () => {
+  it('seamarks only on the nautical map; both maps light, from OpenFreeMap', () => {
     expect(showSeamarks('nautical')).toBe(true)
     expect(showSeamarks('standard')).toBe(false)
-    for (const style of Object.values(BASE_STYLES)) {
-      expect(style.light).toMatch(/^https:\/\/tiles\.openfreemap\.org\/styles\//)
-      expect(style.dark).toMatch(/^https:\/\/tiles\.openfreemap\.org\/styles\//)
-    }
-  })
-
-  it('the standard map is always light, also in dark mode; track colours follow the map, not the theme', () => {
-    expect(BASE_STYLES.standard.dark).toBe(BASE_STYLES.standard.light)
-    expect(BASE_STYLES.nautical.dark).not.toBe(BASE_STYLES.nautical.light)
-    expect(mapTone('standard', 'dark')).toBe('light')
-    expect(mapTone('nautical', 'dark')).toBe('dark')
-    expect(mapTone('nautical', 'light')).toBe('light')
+    expect(BASE_STYLES).toEqual({
+      nautical: 'https://tiles.openfreemap.org/styles/positron',
+      standard: 'https://tiles.openfreemap.org/styles/liberty',
+    })
   })
 })

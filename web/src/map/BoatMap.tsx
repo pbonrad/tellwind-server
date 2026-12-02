@@ -14,8 +14,7 @@ import type { LineString, Position } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { t, type MessageKey } from '../i18n/index.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
-import { BASE_STYLES, MAP_COLORS, MAP_STYLE_KEYS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, showSeamarks, mapTone, type MapStyleKey, type Scheme } from './mapStyle.ts'
-import { useColorScheme } from '../app/theme.ts'
+import { BASE_STYLES, MAP_COLORS, MAP_STYLE_KEYS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, showSeamarks, type MapStyleKey } from './mapStyle.ts'
 
 // The worker is bundled as a file of its own (/assets/…): served by this server like the app.
 setWorkerUrl(workerUrl)
@@ -66,8 +65,8 @@ function boundsOf(points: number[][]): LngLatBoundsLike | undefined {
 }
 
 /** Our layers on top of the base map (added again after every style change). */
-function addOverlay(map: MapLibreMap, scheme: Scheme, track: LineFeature, seamarks: boolean) {
-  const colors = MAP_COLORS[scheme]
+function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean) {
+  const colors = MAP_COLORS
   if (seamarks && !map.getSource('seamarks')) {
     map.addSource('seamarks', { type: 'raster', tiles: [SEAMARK_TILES], tileSize: 256, maxzoom: 18, attribution: SEAMARK_ATTRIBUTION })
     map.addLayer({ id: 'seamarks', type: 'raster', source: 'seamarks', minzoom: 9, paint: { 'raster-opacity': 0.9 } })
@@ -91,19 +90,19 @@ function addOverlay(map: MapLibreMap, scheme: Scheme, track: LineFeature, seamar
   }
 }
 
-function pinElement(kind: 'start' | 'end', scheme: Scheme): HTMLElement {
+function pinElement(kind: 'start' | 'end'): HTMLElement {
   const el = document.createElement('div')
   el.className = `map-pin map-pin-${kind}`
-  el.style.setProperty('--pin', MAP_COLORS[scheme][kind])
+  el.style.setProperty('--pin', MAP_COLORS[kind])
   el.setAttribute('role', 'img')
   el.setAttribute('aria-label', kind === 'start' ? t('map.start') : t('map.end'))
   return el
 }
 
-function boatElement(scheme: Scheme): HTMLElement {
+function boatElement(): HTMLElement {
   const el = document.createElement('div')
   el.className = 'map-boat'
-  el.style.setProperty('--boat', MAP_COLORS[scheme].boat)
+  el.style.setProperty('--boat', MAP_COLORS.boat)
   el.setAttribute('role', 'img')
   el.setAttribute('aria-label', t('map.boat'))
   el.innerHTML =
@@ -148,12 +147,8 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
   const boatRef = useRef(boat)
   boatRef.current = boat
   const fitted = useRef<string | undefined>(undefined)
-  const scheme = useColorScheme()
   const mapStyle = useMapStyle(defaultStyle)
-  /** The base map shown, and how bright it is (colours of our overlay follow the map, not the theme). */
-  const styleUrl = BASE_STYLES[mapStyle][scheme]
-  const tone = mapTone(mapStyle, scheme)
-  const shown = useRef({ url: styleUrl, tone, style: mapStyle })
+  const shown = useRef(mapStyle)
   const trackRef = useRef(lineFeature(track))
   trackRef.current = lineFeature(track)
   const [ready, setReady] = useState(false)
@@ -163,7 +158,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     if (!container.current) return
     const map = new MapLibreMap({
       container: container.current,
-      style: shown.current.url,
+      style: BASE_STYLES[shown.current],
       center: [10.15, 54.35],
       zoom: 9,
       attributionControl: { compact: true },
@@ -175,7 +170,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     map.on('style.load', () => {
-      addOverlay(map, shown.current.tone, trackRef.current, showSeamarks(shown.current.style))
+      addOverlay(map, trackRef.current, showSeamarks(shown.current))
       setReady(true)
     })
     // attribution folded behind its (i) button, so it doesn't cover the map on phones
@@ -207,17 +202,16 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     }
   }, [])
 
-  // light/dark, nautical/standard: a new base map, our layers are added again on style.load
+  // nautical/standard: a new base map, our layers are added again on style.load
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const before = shown.current
-    shown.current = { url: styleUrl, tone, style: mapStyle }
-    if (before.url === styleUrl && before.tone === tone && before.style === mapStyle) return // e.g. dark mode on the standard map
-    map.setStyle(styleUrl)
+    if (shown.current === mapStyle) return
+    shown.current = mapStyle
+    map.setStyle(BASE_STYLES[mapStyle])
     for (const m of Object.values(markers.current)) m?.remove()
     markers.current = {}
-  }, [styleUrl, tone, mapStyle])
+  }, [mapStyle])
 
   // track line
   useEffect(() => {
@@ -250,12 +244,12 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
           .addTo(map)
       }
     }
-    place('start', start, () => pinElement('start', shown.current.tone))
-    place('end', end, () => pinElement('end', shown.current.tone))
+    place('start', start, () => pinElement('start'))
+    place('end', end, () => pinElement('end'))
     const direction = boat?.direction
-    place('boat', boat?.position, () => boatElement(shown.current.tone), direction == null ? 0 : (direction * 180) / Math.PI)
+    place('boat', boat?.position, () => boatElement(), direction == null ? 0 : (direction * 180) / Math.PI)
     markers.current.boat?.getElement().classList.toggle('no-direction', direction == null)
-  }, [start, end, boat, ready, styleUrl, tone])
+  }, [start, end, boat, ready, mapStyle])
 
   /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */
   function applyZoomAround(map: MapLibreMap, m: FollowMode) {

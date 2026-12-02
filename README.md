@@ -63,7 +63,8 @@ A responsive web app for phones, tablets and desktops:
   last online. A map (OpenFreeMap with OpenSeaMap seamarks) shows the current or last track
   with a green start pin, an orange end pin and the boat pointing where it heads. Two map styles:
   *Nautical* (calm base map with buoys, lights and fairways) and *Standard* (a regular map with
-  roads, towns and parks, for people who don't sail, always light); the choice is remembered. It shows the
+  roads, towns and parks, for people who don't sail); the choice is remembered. Both maps stay
+  light in dark mode too. It shows the
   whole track first; zooming keeps the boat in the centre (*Follow boat*), dragging the map lets
   you look around, and *Follow boat* or *Show all* brings it back. Next to it:
   air temperature, true wind and depth; the track's duration, distance and average speed with
@@ -76,7 +77,7 @@ A responsive web app for phones, tablets and desktops:
   by itself as the boat uploads (no reload). The panel keeps the conditions and the track at the
   top; instruments, history and weather are tabs below.
 - **Light and dark**: follows the device, or pick one with the sun/moon switch in the menu bar
-  (remembered in that browser).
+  (remembered in that browser). The map itself always stays light.
 - **Tracks**: list of tracks by year and month, newest first, each with a mini map, start and
   destination, date and time, distance (nm), average speed and duration. You can merge tracks
   (e.g. after waiting at a lock or bridge), delete them, and export them as CSV, TXT, GPX or
