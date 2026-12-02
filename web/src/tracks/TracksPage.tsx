@@ -210,6 +210,11 @@ function TrackCard({
               <span className="muted">{t('tracks.tws')}</span> {windRange(track.trueWind)}
             </span>
           ) : null}
+          {track.trueWind?.gust != null && formatSpeed(track.trueWind.gust) !== formatSpeed(track.trueWind.max) ? (
+            <span title={t('tracks.gustsHint')}>
+              <span className="muted">{t('tracks.gusts')}</span> {formatSpeed(track.trueWind.gust)}
+            </span>
+          ) : null}
         </p>
       </div>
     </>

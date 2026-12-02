@@ -162,6 +162,8 @@ export const en = {
   'tracks.avg': 'avg',
   'tracks.tws': 'Wind',
   'tracks.twsHint': 'Wind speed (true wind) during the track: lowest–highest',
+  'tracks.gusts': 'Gusts',
+  'tracks.gustsHint': 'Highest gust during the track',
 
   'track.summary': 'Summary',
   'track.maxSpeed': 'Top speed',
