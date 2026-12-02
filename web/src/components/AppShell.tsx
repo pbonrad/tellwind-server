@@ -98,6 +98,7 @@ function UserMenu() {
         type="button"
         className="button-quiet"
         aria-label={t('user.logout')}
+        title={t('user.logout')}
         onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
         disabled={logout.isPending}
       >

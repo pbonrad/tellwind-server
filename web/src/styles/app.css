@@ -372,6 +372,40 @@ select {
   display: none;
 }
 
+/* Nothing in the header wraps or squeezes into its neighbour. */
+.nav-top a,
+.topbar-end button,
+.user-name {
+  white-space: nowrap;
+}
+.nav-top,
+.topbar-end,
+.boat-name {
+  flex: none;
+}
+
+/* Tablets: the section links stay in the header, so brand, user name and "Log out" show their
+   icons only (the button keeps its label for screen readers and as a tooltip). */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .brand span,
+  .user-name > span,
+  .user-menu .button-quiet span {
+    display: none;
+  }
+  .topbar {
+    gap: var(--space-3);
+  }
+  .nav-top a {
+    padding: var(--space-2);
+  }
+}
+/* Just above phone width: the section links lose their icons too. */
+@media (min-width: 721px) and (max-width: 860px) {
+  .nav-top a svg {
+    display: none;
+  }
+}
+
 /* Phones: section tabs at the bottom, compact header. */
 @media (max-width: 720px) {
   .nav-top {
