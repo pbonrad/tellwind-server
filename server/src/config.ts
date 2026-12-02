@@ -16,6 +16,8 @@ export interface Config {
   openWeatherMapApiKey: string | undefined
   /** Serve the interactive API reference at /api/docs. */
   apiDocs: boolean
+  /** Largest file accepted by the import endpoints (bytes). */
+  importMaxBytes: number
 }
 
 export class ConfigError extends Error {}
@@ -48,5 +50,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     rateLimitPerMinute: int('RATE_LIMIT_PER_MINUTE', env.RATE_LIMIT_PER_MINUTE, 600),
     openWeatherMapApiKey: env.OPENWEATHERMAP_API_KEY || undefined,
     apiDocs: bool(env.API_DOCS, true),
+    importMaxBytes: int('IMPORT_MAX_BYTES', env.IMPORT_MAX_BYTES, 64 * 1024 * 1024),
   }
 }

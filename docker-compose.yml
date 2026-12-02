@@ -36,6 +36,7 @@ services:
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-600}
       OPENWEATHERMAP_API_KEY: ${OPENWEATHERMAP_API_KEY:-}
       API_DOCS: ${API_DOCS:-true}
+      IMPORT_MAX_BYTES: ${IMPORT_MAX_BYTES:-67108864}
     # Plain HTTP. Put an HTTPS reverse proxy in front (see docker-compose.traefik.yml / README).
     ports:
       - "${TELLWIND_BIND:-127.0.0.1}:${TELLWIND_PORT:-3000}:3000"

@@ -516,6 +516,115 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/imports:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listImports
+      responses:
+        '200':
+          description: Imports of the boat, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [imports]
+                properties:
+                  imports: { type: array, items: { $ref: '#/components/schemas/Import' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: importFile
+      description: |
+        Imports GPS data from another app: the raw file is the request body (any content type).
+        Run `/imports/preview` first. Supported: GPX 1.0/1.1 (Traccar, Dawarich, most apps),
+        GeoJSON (Dawarich points, LineStrings with `coordTimes`, OwnTracks-like objects),
+        KML/KMZ **with times** (`gx:Track`, timestamped points; Traccar's KML has none: use GPX),
+        CSV with latitude/longitude/time columns (Traccar positions export), and Tellwind's own
+        JSON export (all values kept).
+
+        Points become plugin-like snapshots: inside [from, to] only, one per `minInterval`
+        seconds, with speed and course derived from the positions (reported speeds are ignored,
+        their units vary). Existing timestamps are skipped. Tracks, places and live dashboards
+        follow automatically. An import can be undone as a whole (`DELETE`).
+      parameters: &importParams
+        - name: fileName
+          in: query
+          required: true
+          description: Original file name; its extension selects the format (else the content does).
+          schema: { type: string, minLength: 1, maxLength: 255 }
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [gpx, geojson, kml, kmz, csv, tellwind] }
+        - name: from
+          in: query
+          required: false
+          description: Only points at or after this time (recommended for phone trackers, which also record trips on land).
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - name: minInterval
+          in: query
+          required: false
+          description: At most one point per this many seconds (0 = all).
+          schema: { type: integer, minimum: 0, maximum: 3600, default: 60 }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: Imported.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Import' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /api/v1/boats/{boatId}/imports/preview:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: previewImport
+      description: What `POST /imports` would do with the same file and parameters, without storing anything.
+      parameters: *importParams
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportPreview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /api/v1/boats/{boatId}/imports/{importId}:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: importId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: deleteImport
+      description: Undoes the import - deletes exactly the snapshots it added (never the plugin's) and recomputes the tracks of its time range.
+      responses:
+        '204': { description: Undone. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/records:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
@@ -616,6 +725,16 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
       description: The request conflicts with the current data.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooLarge:
+      description: The file is larger than IMPORT_MAX_BYTES.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unprocessable:
+      description: The file cannot be used (unknown format, no times, nothing in the time range); the message says why.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -995,6 +1114,53 @@ components:
                   properties:
                     ts: { type: string, format: date-time }
                     values: { type: object, description: As recorded (see ingest.yaml). }
+
+    Import:
+      type: object
+      required: [id, fileName, format, from, to, points, accepted, duplicates, createdAt]
+      properties:
+        id: { type: string }
+        fileName: { type: string }
+        format: { type: string }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        points: { type: integer, description: Snapshots in the import. }
+        accepted: { type: integer, description: Newly stored. }
+        duplicates: { type: integer, description: 'Already stored (same time), skipped.' }
+        createdAt: { type: string, format: date-time }
+
+    ImportPreview:
+      type: object
+      required: [format, fileName, from, to, points, existingInRange, tracks, warnings]
+      properties:
+        format: { type: string }
+        fileName: { type: string }
+        from: { type: [string, 'null'], format: date-time }
+        to: { type: [string, 'null'], format: date-time }
+        points:
+          type: object
+          required: [inFile, invalid, outsideRange, thinned, kept, alreadyStored]
+          properties:
+            inFile: { type: integer }
+            invalid: { type: integer, description: No usable time or position. }
+            outsideRange: { type: integer }
+            thinned: { type: integer, description: Dropped by minInterval. }
+            kept: { type: integer, description: Would be imported. }
+            alreadyStored: { type: integer, description: Same timestamps already stored (skipped). }
+        existingInRange: { type: integer, description: Other snapshots already stored between from and to. }
+        tracks:
+          type: array
+          description: Tracks the imported points alone would make (geometry thinned to at most 500 points).
+          items:
+            type: object
+            required: [start, end, distance, durationSeconds, geometry]
+            properties:
+              start: { type: string, format: date-time }
+              end: { type: string, format: date-time }
+              distance: { type: number }
+              durationSeconds: { type: number }
+              geometry: { $ref: '#/components/schemas/LineString' }
+        warnings: { type: array, items: { type: string } }
 
     MergeRequest:
       type: object

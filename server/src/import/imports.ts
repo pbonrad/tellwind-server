@@ -1,0 +1,216 @@
+import type { Pool } from '../db.ts'
+import { HttpError } from '../errors.ts'
+import { insertRecords } from '../ingest/store.ts'
+import { detectTracks, type TrackPoint } from '../tracks/detect.ts'
+import { withTrackLock } from '../tracks/lock.ts'
+import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
+import { rebuildTracks } from '../tracks/rebuild.ts'
+import { parseImport, type ImportFormat } from './parse.ts'
+import { prepareImport, type PreparedImport } from './prepare.ts'
+
+export interface ImportOptions {
+  fileName: string
+  format?: ImportFormat
+  from?: Date
+  to?: Date
+  minIntervalSeconds?: number
+}
+
+export interface ImportDto {
+  id: string
+  fileName: string
+  format: string
+  from: string
+  to: string
+  points: number
+  accepted: number
+  duplicates: number
+  createdAt: string
+}
+
+export interface ImportPreviewDto {
+  format: ImportFormat
+  fileName: string
+  /** Time range of the snapshots that would be imported (null: none). */
+  from: string | null
+  to: string | null
+  points: PreparedImport['counts'] & { alreadyStored: number }
+  /** Snapshots already stored (plugin, earlier imports) between `from` and `to`. */
+  existingInRange: number
+  tracks: Array<{
+    start: string
+    end: string
+    distance: number
+    durationSeconds: number
+    geometry: { type: 'LineString'; coordinates: number[][] }
+  }>
+  warnings: string[]
+}
+
+function read(data: Buffer, opts: ImportOptions) {
+  const parsed = parseImport(data, { fileName: opts.fileName, ...(opts.format ? { format: opts.format } : {}) })
+  const prepared = prepareImport(parsed.points, parsed.skipped, {
+    ...(opts.from ? { from: opts.from } : {}),
+    ...(opts.to ? { to: opts.to } : {}),
+    minIntervalSeconds: opts.minIntervalSeconds ?? 60,
+  })
+  return { parsed, prepared }
+}
+
+/** At most this many coordinates per preview track (enough for a map). */
+const PREVIEW_POINTS = 500
+
+/** What an import would do, without storing anything. */
+export async function previewImport(pool: Pool, boatId: string, data: Buffer, opts: ImportOptions): Promise<ImportPreviewDto> {
+  const { parsed, prepared } = read(data, opts)
+  const recs = prepared.records
+  const first = recs[0]?.ts ?? null
+  const last = recs.at(-1)?.ts ?? null
+
+  let alreadyStored = 0
+  let existingInRange = 0
+  if (first && last) {
+    const r = await pool.query<{ stored: number; existing: number }>(
+      `SELECT (SELECT count(*)::int FROM records WHERE boat_id = $1 AND ts = ANY($2::timestamptz[])) AS stored,
+              (SELECT count(*)::int FROM records WHERE boat_id = $1 AND ts BETWEEN $3 AND $4 AND NOT is_hidden(boat_id, ts)) AS existing`,
+      [boatId, recs.map((x) => x.ts), first, last],
+    )
+    alreadyStored = r.rows[0]!.stored
+    existingInRange = r.rows[0]!.existing - alreadyStored
+  }
+
+  const points: TrackPoint[] = recs.map((x) => {
+    const p = x.values['navigation.position'] as { latitude: number; longitude: number }
+    const sog = x.values['navigation.speedOverGround']
+    return { ts: Date.parse(x.ts), lat: p.latitude, lon: p.longitude, sog: typeof sog === 'number' ? sog : null }
+  })
+  const tracks = detectTracks(points, DEFAULT_TRACK_PARAMS).map((t) => {
+    const pts = points.slice(t.start, t.end + 1)
+    const step = Math.max(1, Math.ceil(pts.length / PREVIEW_POINTS))
+    const coords = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((p) => [p.lon, p.lat])
+    return {
+      start: new Date(points[t.start]!.ts).toISOString(),
+      end: new Date(points[t.end]!.ts).toISOString(),
+      distance: t.distance,
+      durationSeconds: (points[t.end]!.ts - points[t.start]!.ts) / 1000,
+      geometry: { type: 'LineString' as const, coordinates: coords },
+    }
+  })
+
+  const warnings: string[] = []
+  if (!opts.from && !opts.to) {
+    warnings.push('No time range given: the whole file is imported. Phone trackers also record trips on land; choose the time on board.')
+  }
+  if (parsed.hadSpeed) warnings.push('Speeds in the file are not used: speed and course are derived from the positions and times.')
+  if (existingInRange > 0) {
+    warnings.push(`${existingInRange} snapshot(s) are already stored in this time range (plugin or earlier imports); tracks will be built from both.`)
+  }
+  if (prepared.counts.kept === 0) warnings.push('Nothing to import: no valid points in the chosen time range.')
+
+  return {
+    format: parsed.format,
+    fileName: opts.fileName,
+    from: first,
+    to: last,
+    points: { ...prepared.counts, alreadyStored },
+    existingInRange,
+    tracks,
+    warnings,
+  }
+}
+
+const COLUMNS = `id::text, file_name AS "fileName", format, from_ts, to_ts, point_count AS points, accepted, duplicates, created_at`
+
+interface Row {
+  id: string
+  fileName: string
+  format: string
+  from_ts: Date
+  to_ts: Date
+  points: number
+  accepted: number
+  duplicates: number
+  created_at: Date
+}
+
+const dto = (r: Row): ImportDto => ({
+  id: r.id,
+  fileName: r.fileName,
+  format: r.format,
+  from: r.from_ts.toISOString(),
+  to: r.to_ts.toISOString(),
+  points: r.points,
+  accepted: r.accepted,
+  duplicates: r.duplicates,
+  createdAt: r.created_at.toISOString(),
+})
+
+/**
+ * Stores the snapshots of a file in one transaction, as one import (undoable as a whole).
+ * Existing timestamps are skipped. Tracks follow through the background worker.
+ */
+export async function runImport(pool: Pool, boatId: string, data: Buffer, opts: ImportOptions): Promise<ImportDto> {
+  const { parsed, prepared } = read(data, opts)
+  const recs = prepared.records
+  if (recs.length === 0) throw new HttpError(422, 'unprocessable', 'Nothing to import: no valid points in the chosen time range')
+  const from = recs[0]!.ts
+  const to = recs.at(-1)!.ts
+
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const imp = await client.query<{ id: string }>(
+      `INSERT INTO imports (boat_id, file_name, format, from_ts, to_ts, point_count, accepted, duplicates)
+       VALUES ($1, $2, $3, $4, $5, $6, 0, 0) RETURNING id::text`,
+      [boatId, opts.fileName, parsed.format, from, to, recs.length],
+    )
+    const importId = imp.rows[0]!.id
+    const batch = await client.query<{ id: string }>(
+      `INSERT INTO ingest_batches (boat_id, api_key_id, sent_at, schema_version, record_count, accepted, duplicates, min_ts, max_ts, import_id)
+       VALUES ($1, NULL, now(), 1, $2, 0, 0, $3, $4, $5) RETURNING id::text`,
+      [boatId, recs.length, from, to, importId],
+    )
+    const accepted = await insertRecords(client, boatId, 1, batch.rows[0]!.id, recs)
+    await client.query('UPDATE ingest_batches SET accepted = $2, duplicates = $3 WHERE id = $1', [
+      batch.rows[0]!.id,
+      accepted,
+      recs.length - accepted,
+    ])
+    const { rows } = await client.query<Row>(
+      `UPDATE imports SET accepted = $2, duplicates = $3 WHERE id = $1 RETURNING ${COLUMNS}`,
+      [importId, accepted, recs.length - accepted],
+    )
+    await client.query('COMMIT')
+    return dto(rows[0]!)
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
+}
+
+export async function listImports(pool: Pool, boatId: string): Promise<ImportDto[]> {
+  const { rows } = await pool.query<Row>(`SELECT ${COLUMNS} FROM imports WHERE boat_id = $1 ORDER BY created_at DESC, id DESC`, [boatId])
+  return rows.map(dto)
+}
+
+/**
+ * Undoes an import: deletes exactly the snapshots it added (never the plugin's) and recomputes
+ * the tracks of its time range. Returns false if the boat has no such import.
+ */
+export async function deleteImport(pool: Pool, boatId: string, importId: string): Promise<boolean> {
+  if (!/^\d{1,18}$/.test(importId)) return false
+  return withTrackLock(pool, boatId, async (client) => {
+    const { rows } = await client.query<{ from_ts: Date; to_ts: Date }>(
+      'SELECT from_ts, to_ts FROM imports WHERE boat_id = $1 AND id = $2',
+      [boatId, importId],
+    )
+    const imp = rows[0]
+    if (!imp) return false
+    await client.query('DELETE FROM records WHERE batch_id IN (SELECT id FROM ingest_batches WHERE import_id = $1)', [importId])
+    await client.query('DELETE FROM imports WHERE id = $1', [importId]) // its batch goes with it
+    await rebuildTracks(client, boatId, imp.from_ts, imp.to_ts, DEFAULT_TRACK_PARAMS)
+    return true
+  })
+}

@@ -66,6 +66,8 @@ npm run demo:down | demo:reset
 | `server/src/api/shared-routes.ts` | Public `GET /api/v1/shared/{token}` and `/events` (409 when not live), rate-limited per IP |
 | `server/src/api/sse.ts` | `streamFeed`: one SSE implementation for dashboard and shared pages |
 | `server/src/export/` | `data.ts` (`loadExport`: tracks by ids or trip + visible snapshots), `formats.ts` (GPX 1.1 + Garmin TrackPointExtension v2, CSV RFC 4180, TXT logbook in nautical units and a tz, Tellwind JSON `tellwind-export` v1, file names) |
+| `server/src/import/` | `parse.ts` (format detection; GPX, KML/KMZ with times, GeoJSON/OwnTracks-like JSON, CSV by column names, Tellwind JSON), `prepare.ts` (range, validity, thinning, derived SOG/COG), `imports.ts` (preview, run as one transaction + own ingest batch, list, undo = delete its records + rebuild) |
+| `server/src/api/import-routes.ts` | Import endpoints; encapsulated raw-body parser, `IMPORT_MAX_BYTES` |
 | `server/src/live/hub.ts` | `LiveHub`: SSE subscribers per boat, each with a `Feed` (dashboard or share link; same key = one load); `notify(boatId)` (debounced) reloads and sends changed sections; a feed loading `undefined` ends its streams; `notifyAll()` every 30 s (offline, trip over, link expired) |
 | `server/src/tracks/edit.ts` | `deleteTrack` (→ hidden range), `mergeTracks` (consecutive only, keeps first id, locked), `updatePlaces` (edited flag; null = automatic again) |
 | `server/src/tracks/lock.ts` | `withTrackLock`: transaction + per-boat advisory lock shared by worker rebuilds and user edits |
@@ -190,11 +192,15 @@ Migrations are append-only: never edit an applied migration, add a new file.
   trackers follow the person, not the boat: import only a chosen time range, preview the resulting
   tracks before storing, each import undoable as a unit. One reader per format converting to Signal K
   units (Traccar speed is knots). Waiting for sample exports from the owner.
+- Imports: reported speeds are ignored (units vary; Dawarich ~3.6× off), SOG/COG derived from positions
+  (no speed across gaps > 15 min); `ingest_batches.import_id` links an import's records (undo deletes only
+  those); imports don't count for "last seen". Traccar KML/KMZ have no times → 422. Sample exports from
+  the owner live in `server/test/fixtures/import/` (real location data: see git status before committing).
 - Exports include electrical values (owner only); hidden ranges never. Tellwind JSON is the import
   round-trip format for step 5.
 - Phase 5 order: 1 track editing (merge, delete = hide records, edit places) ✅ · 2 trips + share links ✅ ·
   3 settings: **skipped for now** (owner's decision: configuration stays in `.env`, boat name and plugin
-  API keys via the CLI; a settings API comes with the web app's Settings page) · 4 exports ✅ · 5 imports ·
+  API keys via the CLI; a settings API comes with the web app's Settings page) · 4 exports ✅ · 5 imports ✅ ·
   6 statistics.
 
 ## Phases

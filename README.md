@@ -27,6 +27,7 @@ server receives the uploads and stores them, and will serve the web app.
 | Track editing: merge, delete, correct place names (API) | ✅ done |
 | Trips and public share links with live updates (API) | ✅ done |
 | Exports: GPX, CSV, TXT logbook, JSON (API) | ✅ done |
+| Imports from Traccar, Dawarich and other GPS apps (API, CLI) | ✅ done |
 | Web app (features below) | planned |
 
 ## Features (web app, planned)
@@ -178,6 +179,7 @@ Set these in `.env`:
 | `MAX_BODY_BYTES` | `2097152` | Cap on the decompressed upload size; larger uploads get `413` |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |
 | `API_DOCS` | `true` | Serve the interactive API reference at `/api/docs` |
+| `IMPORT_MAX_BYTES` | `67108864` | Largest file accepted by the import API (64 MiB); the CLI has no limit |
 | `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): records the weather at the boat's position and names the start and end places of tracks. Optional. |
 
 ### Tracks
@@ -241,6 +243,39 @@ file:
 | **JSON** | Tellwind's own format with every snapshot as recorded. It can be imported again. |
 
 Exports include everything recorded, battery values too. Deleted tracks are never exported.
+
+### Imports
+
+You can import GPS data recorded before you had the plugin, or with another app:
+
+| Source | Use |
+|---|---|
+| **Dawarich** | Points page → Export → GPX or GeoJSON (either works) |
+| **Traccar** | GPX, or the CSV positions export. Traccar's KML/KMZ contain no times and are refused. |
+| **Other apps and devices** | GPX 1.0/1.1, GeoJSON, KML/KMZ with times (`gx:Track`), CSV with latitude, longitude and time columns |
+| **Tellwind** | Its own JSON export, with every recorded value. Use it to move between servers or restore. |
+
+```sh
+npm run cli -w server -- import preview <boatId> trip.gpx --from 2026-07-01T00:00:00Z --to 2026-07-21T00:00:00Z
+npm run cli -w server -- import run <boatId> trip.gpx --from … --to …
+npm run cli -w server -- import list <boatId>
+npm run cli -w server -- import delete <boatId> <importId>      # undo
+```
+
+The same is available through the API: `POST /api/v1/boats/{id}/imports/preview` and
+`/imports`, with the file as the request body.
+
+- **Choose the time on board.** Phone trackers follow *you*, so a whole export also contains
+  your drive to the marina. `--from`/`--to` limits the import, and the preview shows which tracks
+  would result before anything is stored.
+- **Speed and course are derived** from the positions and times. Speeds in exports are often
+  missing or in odd units; Dawarich's are off by a factor of about 3.6.
+- **Dense data is thinned** to one point per minute (`--min-interval`, 0 keeps everything).
+  Snapshots that are already stored are skipped.
+- **Every import can be undone.** That deletes exactly its own snapshots, never the plugin's,
+  and recomputes the tracks.
+- **Imports never mark the boat as online,** and imported data has no weather, because only
+  current weather is available.
 
 ### Weather
 

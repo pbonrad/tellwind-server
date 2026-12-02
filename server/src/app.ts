@@ -3,6 +3,7 @@ import type { Writable } from 'node:stream'
 import type { Config } from './config.ts'
 import type { Pool } from './db.ts'
 import { apiRoutes } from './api/routes.ts'
+import { importRoutes } from './api/import-routes.ts'
 import { sharedRoutes } from './api/shared-routes.ts'
 import { authRoutes, registerOriginCheck } from './auth/routes.ts'
 import { docsRoutes } from './docs/routes.ts'
@@ -23,7 +24,8 @@ declare module 'fastify' {
 }
 
 export interface AppDeps {
-  config: Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'> & Partial<Pick<Config, 'apiDocs'>>
+  config: Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'> &
+    Partial<Pick<Config, 'apiDocs' | 'importMaxBytes'>>
   pool: Pool
   /** `false` silences logging (tests); a stream captures it (tests that inspect logs). */
   logger?: boolean | Writable
@@ -101,6 +103,14 @@ export function buildApp({ config, pool, logger = true, onIngested, live, loginA
     hub,
     ...(live?.pingMs ? { pingMs: live.pingMs } : {}),
     ...(sharedPerMinute ? { perMinute: sharedPerMinute } : {}),
+  })
+  void app.register(importRoutes, {
+    pool,
+    maxBytes: config.importMaxBytes ?? 64 * 1024 * 1024,
+    onChanged: (boatId: string) => {
+      hub.notify(boatId)
+      onIngested?.(boatId) // the tracks worker
+    },
   })
   if (config.apiDocs ?? true) void app.register(docsRoutes)
 

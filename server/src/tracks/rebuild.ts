@@ -115,17 +115,19 @@ export async function rebuildTracks(
     [boatId],
   )
   const result: RebuildResult = { created: 0, updated: 0, deleted: 0, window: { from, to } }
-  const minTs = bounds[0]?.min?.getTime()
-  const maxTs = bounds[0]?.max?.getTime()
-  if (minTs === undefined || maxTs === undefined) return result
+  // Without any records (e.g. the only import was deleted) the window is just [from, to]: tracks
+  // there are removed because nothing makes them anymore.
+  const minTs = bounds[0]?.min?.getTime() ?? from.getTime()
+  const maxTs = bounds[0]?.max?.getTime() ?? to.getTime()
 
   // Grow the window until (1) every unlocked track it touches lies wholly inside it and
   // (2) no moving snapshot lies within maxGap of either edge. Then everything that new data can
   // influence is inside, and detection over the window gives complete tracks.
   let growLo = DAY
   let growHi = DAY
-  let lo = Math.max(from.getTime() - growLo, minTs)
-  let hi = Math.min(to.getTime() + growHi, maxTs)
+  // the window always covers [from, to], even where no records are left
+  let lo = Math.min(from.getTime(), Math.max(from.getTime() - growLo, minTs))
+  let hi = Math.max(to.getTime(), Math.min(to.getTime() + growHi, maxTs))
   let points: TrackPoint[]
   let hidden: boolean[]
   let firstIndex: number
@@ -154,8 +156,8 @@ export async function rebuildTracks(
     const quietLo = lo <= minTs || !movingNear(lo, lo + params.maxGap)
     const quietHi = hi >= maxTs || !movingNear(hi - params.maxGap, hi)
     if (quietLo && quietHi) break
-    if (!quietLo) lo = Math.max(lo - (growLo *= 2), minTs)
-    if (!quietHi) hi = Math.min(hi + (growHi *= 2), maxTs)
+    if (!quietLo) lo = Math.min(lo, Math.max(lo - (growLo *= 2), minTs))
+    if (!quietHi) hi = Math.max(hi, Math.min(hi + (growHi *= 2), maxTs))
   }
   result.window = { from: new Date(lo), to: new Date(hi) }
 
@@ -195,9 +197,19 @@ export async function rebuildTracks(
     result.deleted = stale.length
   }
 
-  // New records inside a locked track: refresh its geometry and statistics, keep its range.
+  // Records changed inside a locked track: refresh its geometry and statistics, keep its range;
+  // if its data is gone (a deleted import), the track goes too.
   for (const t of tracks.filter((x) => x.locked && x.start <= to.getTime() && x.end >= from.getTime())) {
-    await writeTrack(client, boatId, t, true, t.id)
+    const { rows } = await client.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM records
+        WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL AND NOT is_hidden(boat_id, ts)`,
+      [boatId, new Date(t.start), new Date(t.end)],
+    )
+    if (rows[0]!.n >= 2) await writeTrack(client, boatId, t, true, t.id)
+    else {
+      await client.query('DELETE FROM tracks WHERE id = $1', [t.id])
+      result.deleted++
+    }
   }
   return result
 }

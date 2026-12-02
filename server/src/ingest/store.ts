@@ -1,4 +1,39 @@
+import type pg from 'pg'
 import type { Pool } from '../db.ts'
+
+/**
+ * Inserts records (ts already ISO UTC, values verbatim) of one batch; existing (boat, ts) pairs
+ * and repeats are skipped. Returns how many were inserted. Typed columns are extracted from the
+ * v1 value shapes; `data` keeps the values as they are.
+ */
+export async function insertRecords(
+  client: pg.PoolClient,
+  boatId: string,
+  schemaVersion: number,
+  batchId: string,
+  records: Array<{ ts: string; values: Record<string, unknown> }>,
+): Promise<number> {
+  let inserted = 0
+  for (let i = 0; i < records.length; i += 5000) {
+    const r = await client.query(
+      `INSERT INTO records (boat_id, ts, schema_version, data, position, sog, batch_id)
+       SELECT $1, (r->>'ts')::timestamptz, $2, r->'values',
+              CASE WHEN jsonb_typeof(r->'values'->'navigation.position') = 'object' THEN
+                ST_SetSRID(ST_MakePoint((r->'values'->'navigation.position'->>'longitude')::float8,
+                                        (r->'values'->'navigation.position'->>'latitude')::float8), 4326)::geography
+              END,
+              CASE WHEN jsonb_typeof(r->'values'->'navigation.speedOverGround') = 'number' THEN
+                (r->'values'->>'navigation.speedOverGround')::float8
+              END,
+              $3
+         FROM jsonb_array_elements($4::jsonb) AS r
+       ON CONFLICT (boat_id, ts) DO NOTHING`,
+      [boatId, schemaVersion, batchId, JSON.stringify(records.slice(i, i + 5000))],
+    )
+    inserted += r.rowCount ?? 0
+  }
+  return inserted
+}
 
 export interface BatchToStore {
   boatId: string
@@ -42,23 +77,7 @@ export async function storeBatch(pool: Pool, batch: BatchToStore): Promise<Store
       ],
     )
     const batchId = rows[0]!.id
-    // Typed columns are extracted from the v1 value shapes; `data` keeps the values verbatim.
-    const inserted = await client.query(
-      `INSERT INTO records (boat_id, ts, schema_version, data, position, sog, batch_id)
-       SELECT $1, (r->>'ts')::timestamptz, $2, r->'values',
-              CASE WHEN jsonb_typeof(r->'values'->'navigation.position') = 'object' THEN
-                ST_SetSRID(ST_MakePoint((r->'values'->'navigation.position'->>'longitude')::float8,
-                                        (r->'values'->'navigation.position'->>'latitude')::float8), 4326)::geography
-              END,
-              CASE WHEN jsonb_typeof(r->'values'->'navigation.speedOverGround') = 'number' THEN
-                (r->'values'->>'navigation.speedOverGround')::float8
-              END,
-              $3
-         FROM jsonb_array_elements($4::jsonb) AS r
-       ON CONFLICT (boat_id, ts) DO NOTHING`,
-      [batch.boatId, batch.schemaVersion, batchId, JSON.stringify(batch.records)],
-    )
-    const accepted = inserted.rowCount ?? 0
+    const accepted = await insertRecords(client, batch.boatId, batch.schemaVersion, batchId, batch.records)
     const duplicates = batch.records.length - accepted
     await client.query('UPDATE ingest_batches SET accepted = $2, duplicates = $3 WHERE id = $1', [
       batchId,

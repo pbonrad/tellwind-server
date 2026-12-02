@@ -18,7 +18,7 @@ export interface BoatStatus {
  */
 export async function getBoatStatus(pool: Pool, boatId: string, params: TrackParams, now = new Date()): Promise<BoatStatus> {
   const seen = await pool.query<{ last_seen: Date | null; last_record: Date | null }>(
-    `SELECT (SELECT max(received_at) FROM ingest_batches WHERE boat_id = $1) AS last_seen,
+    `SELECT (SELECT max(received_at) FROM ingest_batches WHERE boat_id = $1 AND import_id IS NULL) AS last_seen,
             (SELECT ts FROM records WHERE boat_id = $1 AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1) AS last_record`,
     [boatId],
   )

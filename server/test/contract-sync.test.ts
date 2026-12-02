@@ -18,3 +18,14 @@ describe('contract/ingest.yaml', () => {
     expect(diff, `differs from ${source}`).toBeUndefined()
   })
 })
+
+describe('contract files compile', () => {
+  it('every schema of api.yaml and ingest.yaml is valid JSON Schema (Ajv strict mode)', async () => {
+    const { apiSpec, ingestSpec } = await import('../src/contract.ts')
+    for (const spec of [apiSpec, ingestSpec]) {
+      for (const name of Object.keys(spec.doc.components.schemas)) {
+        expect(() => spec.compile({ $ref: `#/components/schemas/${name}` }), name).not.toThrow()
+      }
+    }
+  })
+})
