@@ -124,8 +124,8 @@ describe('track list', () => {
     expect(cards[1]).toHaveTextContent('3 h 00 min')
     expect(cards[1]).toHaveTextContent('4.9 kn avg')
     expect(cards[1]).toHaveAttribute('href', '/boats/1/tracks/2')
-    expect(cards[1]).toHaveTextContent('TWS 8.0–14.5 kn')
-    expect(cards[0]).not.toHaveTextContent('TWS') // no wind data
+    expect(cards[1]).toHaveTextContent('Wind 8.0–14.5 kn')
+    expect(cards[0]).not.toHaveTextContent('Wind') // no wind data
   })
 
   it('select: merge consecutive tracks (oldest first) and open the result; a gap in between is explained', async () => {
