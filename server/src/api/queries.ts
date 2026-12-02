@@ -247,6 +247,33 @@ export async function getCurrentTrack(pool: Pool, boatId: string, now = new Date
   return rows[0] ? trackDto(rows[0]) : null
 }
 
+/** Tracks lying entirely within [from, to], oldest first (trips and share links). */
+export async function listTracksWithin(
+  pool: Pool,
+  boatId: string,
+  from: Date,
+  to: Date,
+  geometry: 'full' | 'simplified',
+  now = new Date(),
+): Promise<TrackDto[]> {
+  const { rows } = await pool.query<TrackRow>(
+    `${trackSelect(geometry)} WHERE t.boat_id = $2 AND t.start_ts >= $3 AND t.end_ts <= $4 ORDER BY t.start_ts LIMIT 5000`,
+    [finishedBefore(now), boatId, from, to],
+  )
+  return rows.map(trackDto)
+}
+
+/** One track with full geometry, without weather and shares. */
+export async function getTrackOnly(pool: Pool, boatId: string, trackId: string, now = new Date()): Promise<TrackDto | undefined> {
+  if (!/^\d{1,18}$/.test(trackId)) return undefined
+  const { rows } = await pool.query<TrackRow>(`${trackSelect('full')} WHERE t.boat_id = $2 AND t.id = $3`, [
+    finishedBefore(now),
+    boatId,
+    trackId,
+  ])
+  return rows[0] ? trackDto(rows[0]) : undefined
+}
+
 export async function listTracks(pool: Pool, boatId: string, from: Date, to: Date, now = new Date()): Promise<TrackDto[]> {
   const { rows } = await pool.query<TrackRow>(
     `${trackSelect('simplified')} WHERE t.boat_id = $2 AND t.start_ts >= $3 AND t.start_ts < $4

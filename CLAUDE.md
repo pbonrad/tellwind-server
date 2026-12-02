@@ -61,7 +61,11 @@ npm run demo:down | demo:reset
 | `server/src/auth/` | scrypt passwords (`password.ts`), users + CLI helpers (`users.ts`), sessions (`sessions.ts`: cookie `tellwind_session`, SHA-256 of token stored, 30 days sliding), routes + `requireUser` + origin check (`routes.ts`), hidden terminal input (`read-secret.ts`) |
 | `server/src/api/` | Read routes (`routes.ts`), queries → DTOs (`queries.ts`), time series with buckets/circular means (`series.ts`) |
 | `server/src/docs/routes.ts` | `/api/docs`: Swagger UI from `swagger-ui-dist` (served locally, whitelisted files, strict CSP, validator off), both specs as JSON with `servers` = this server; `API_DOCS=false` disables |
-| `server/src/live/hub.ts` | `LiveHub`: SSE subscribers per boat; `notify(boatId)` (debounced) reloads the dashboard and sends changed sections (`status`, `latest`, `weather`, `track`); `notifyAll()` every 30 s for offline |
+| `server/src/trips/trips.ts` | Trips: CRUD, state (planned/current/past), summary, simplified MultiLineString; members = tracks with `start_ts >= trip.start AND end_ts <= trip.end` |
+| `server/src/shares/shares.ts` | Share links (token 128 bit, stored plain), `resolveShare` (unknown/expired → undefined), `sharedView` (privacy rules below) |
+| `server/src/api/shared-routes.ts` | Public `GET /api/v1/shared/{token}` and `/events` (409 when not live), rate-limited per IP |
+| `server/src/api/sse.ts` | `streamFeed`: one SSE implementation for dashboard and shared pages |
+| `server/src/live/hub.ts` | `LiveHub`: SSE subscribers per boat, each with a `Feed` (dashboard or share link; same key = one load); `notify(boatId)` (debounced) reloads and sends changed sections; a feed loading `undefined` ends its streams; `notifyAll()` every 30 s (offline, trip over, link expired) |
 | `server/src/tracks/edit.ts` | `deleteTrack` (→ hidden range), `mergeTracks` (consecutive only, keeps first id, locked), `updatePlaces` (edited flag; null = automatic again) |
 | `server/src/tracks/lock.ts` | `withTrackLock`: transaction + per-boat advisory lock shared by worker rebuilds and user edits |
 | `server/src/sim/` | Simulator: `voyage.ts` (generator shared with tests: stay/sail/route/gap legs), `instruments.ts` (all plugin values, consistent and seeded), `scenarios.ts` (harbours, routes, scenarios), `client.ts` (plugin-like gzip uploads), `cli.ts` (`npm run simulate`; Demo Boat `…de00`, key label `simulator`, `--reset` refuses boats with non-simulator keys) |
@@ -104,6 +108,12 @@ npm run demo:down | demo:reset
   must filter `NOT is_hidden(...)`**; track detection loads hidden points as protected (they split
   tracks and never join one). Records stay stored (undo possible later).
 - `tracks.start_place_edited` / `end_place_edited`: user-set names; geocoding skips them.
+- `trips` (required start/end, end > start), `share_links` (trip_id XOR track_id, `expires_at` NULL =
+  never). Track share links move to the replacing track on merges and automatic rebuilds.
+- Shared views: only the window (trip [start, end] / the track), no `electrical.*` values, live data
+  (status, latest) only while live, latest/position only if inside the window; finished tracks are
+  sent once (simplified for trips), only the current track/latest/status/weather change while live.
+  Share tokens are masked in request logs (`maskShareTokens` in app.ts).
 - `geocode_cache`: by `round(lat,2),round(lon,2)`; `result` NULL = nothing found.
 - `weather_observations`: one per (boat, `record_ts` = snapshot it was fetched for), `observed_at`
   (OWM `dt`), `position`, extracted columns in Signal K units (K, Pa, ratio, m/s, rad, m; rain/snow

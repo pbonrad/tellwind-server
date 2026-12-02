@@ -3,12 +3,17 @@ import type { Writable } from 'node:stream'
 import type { Config } from './config.ts'
 import type { Pool } from './db.ts'
 import { apiRoutes } from './api/routes.ts'
-import { getBoat, getDashboard } from './api/queries.ts'
+import { sharedRoutes } from './api/shared-routes.ts'
 import { authRoutes, registerOriginCheck } from './auth/routes.ts'
 import { docsRoutes } from './docs/routes.ts'
 import { registerErrorHandling } from './errors.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { LiveHub } from './live/hub.ts'
+
+/** `/api/v1/shared/<token>…` → `/api/v1/shared/***…` */
+export function maskShareTokens(url: string): string {
+  return url.replace(/(\/shared\/)[^/?#]+/g, '$1***')
+}
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -27,14 +32,25 @@ export interface AppDeps {
   /** Tuning for tests. */
   live?: { debounceMs?: number; pingMs?: number }
   loginAttemptsPer5Min?: number
+  /** Requests per minute per IP on public share pages. */
+  sharedPerMinute?: number
 }
 
-export function buildApp({ config, pool, logger = true, onIngested, live, loginAttemptsPer5Min }: AppDeps): FastifyInstance {
+export function buildApp({ config, pool, logger = true, onIngested, live, loginAttemptsPer5Min, sharedPerMinute }: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger
       ? {
           level: config.logLevel,
           // API keys and session cookies must never reach the logs.
+          // Share-link tokens are in URLs: request logs show them masked.
+          serializers: {
+            req: (req: { method: string; url: string; host?: string; ip?: string }) => ({
+              method: req.method,
+              url: maskShareTokens(req.url),
+              host: req.host,
+              remoteAddress: req.ip,
+            }),
+          },
           redact: {
             paths: ['req.headers.authorization', 'headers.authorization', 'req.headers.cookie', 'headers.cookie'],
             censor: '[redacted]',
@@ -49,10 +65,6 @@ export function buildApp({ config, pool, logger = true, onIngested, live, loginA
   registerOriginCheck(app)
 
   const hub = new LiveHub({
-    load: async (boatId) => {
-      const boat = await getBoat(pool, boatId)
-      return boat ? getDashboard(pool, boat) : undefined
-    },
     log: app.log,
     ...(live?.debounceMs !== undefined ? { debounceMs: live.debounceMs } : {}),
   })
@@ -84,6 +96,12 @@ export function buildApp({ config, pool, logger = true, onIngested, live, loginA
   })
   void app.register(authRoutes, { pool, ...(loginAttemptsPer5Min ? { loginAttemptsPer5Min } : {}) })
   void app.register(apiRoutes, { pool, hub, ...(live?.pingMs ? { pingMs: live.pingMs } : {}) })
+  void app.register(sharedRoutes, {
+    pool,
+    hub,
+    ...(live?.pingMs ? { pingMs: live.pingMs } : {}),
+    ...(sharedPerMinute ? { perMinute: sharedPerMinute } : {}),
+  })
   if (config.apiDocs ?? true) void app.register(docsRoutes)
 
   return app

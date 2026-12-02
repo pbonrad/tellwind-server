@@ -66,6 +66,8 @@ export async function mergeTracks(pool: Pool, boatId: string, trackIds: string[]
       throw new HttpError(409, 'conflict', `Tracks must be consecutive; track ${between[0]!.id} lies between them`)
     }
 
+    // share links of the merged-away tracks now point at the merged track
+    await client.query('UPDATE share_links SET track_id = $3 WHERE boat_id = $1 AND track_id = ANY($2::bigint[])', [boatId, ids, first.id])
     await client.query('DELETE FROM tracks WHERE boat_id = $1 AND id = ANY($2::bigint[]) AND id <> $3', [boatId, ids, first.id])
     await client.query(
       `UPDATE tracks SET locked = true, end_place = $2, end_place_key = $3, end_place_edited = $4 WHERE id = $1`,

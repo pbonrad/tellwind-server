@@ -21,7 +21,7 @@ export async function startServer(
   config: Partial<AppConfig> = {},
   logger: boolean | Writable = false,
   onIngested?: (boatId: string) => void,
-  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min'> = {},
+  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min' | 'sharedPerMinute'> = {},
 ): Promise<{ app: FastifyInstance; url: string }> {
   const app = buildApp({
     config: { ...defaultTestConfig, ...config },
@@ -29,6 +29,7 @@ export async function startServer(
     logger,
     live: { debounceMs: 20, ...extra.live },
     ...(extra.loginAttemptsPer5Min ? { loginAttemptsPer5Min: extra.loginAttemptsPer5Min } : {}),
+    ...(extra.sharedPerMinute ? { sharedPerMinute: extra.sharedPerMinute } : {}),
     ...(onIngested ? { onIngested } : {}),
   })
   const address = await app.listen({ host: '127.0.0.1', port: 0 })

@@ -177,6 +177,20 @@ export async function rebuildTracks(
   }
   const stale = candidates.filter((t) => !used.has(t.id)).map((t) => t.id)
   if (stale.length) {
+    // Share links of a track that disappears (e.g. late data merged it into another) move to the
+    // track that now covers its time, so the link keeps working; without one they go with it.
+    await client.query(
+      `UPDATE share_links s SET track_id = (
+         SELECT t.id FROM tracks t, tracks old
+          WHERE old.id = s.track_id AND t.boat_id = old.boat_id AND NOT (t.id = ANY($1::bigint[]))
+            AND t.start_ts <= old.end_ts AND t.end_ts >= old.start_ts
+          ORDER BY t.start_ts LIMIT 1)
+        WHERE s.track_id = ANY($1::bigint[])
+          AND EXISTS (SELECT 1 FROM tracks t, tracks old
+                       WHERE old.id = s.track_id AND t.boat_id = old.boat_id AND NOT (t.id = ANY($1::bigint[]))
+                         AND t.start_ts <= old.end_ts AND t.end_ts >= old.start_ts)`,
+      [stale],
+    )
     await client.query('DELETE FROM tracks WHERE id = ANY($1::bigint[])', [stale])
     result.deleted = stale.length
   }

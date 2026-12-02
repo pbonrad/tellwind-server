@@ -264,6 +264,207 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /api/v1/boats/{boatId}/tracks/{trackId}/shares:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: trackId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: shareTrack
+      description: Creates a public link to this track. See `SharedView` for what visitors see.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShareCreate' }
+      responses:
+        '201':
+          description: The new link.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareLink' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/trips:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listTrips
+      description: All trips of the boat, newest first, with a simplified map of their tracks.
+      responses:
+        '200':
+          description: Trips.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trips]
+                properties:
+                  trips: { type: array, items: { $ref: '#/components/schemas/Trip' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createTrip
+      description: |
+        Creates a trip: a time window (past, current or future) with a title and description.
+        Every track lying entirely within [start, end] belongs to it, including tracks recorded later.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TripInput' }
+      responses:
+        '201':
+          description: The new trip.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/trips/{tripId}:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: tripId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getTrip
+      responses:
+        '200':
+          description: Trip with its tracks (full geometry), the weather along the way and its share links.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateTrip
+      description: Changes title, description and/or the time window; tracks are re-assigned automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TripUpdate' }
+      responses:
+        '200':
+          description: The updated trip.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteTrip
+      description: Deletes the trip and its share links. Its tracks are not touched.
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/trips/{tripId}/shares:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: tripId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: shareTrip
+      description: Creates a public link to this trip. See `SharedView` for what visitors see.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShareCreate' }
+      responses:
+        '201':
+          description: The new link.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareLink' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/shares:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listShares
+      description: All share links of the boat (also expired ones, until deleted), newest first.
+      responses:
+        '200':
+          description: Share links.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shares]
+                properties:
+                  shares: { type: array, items: { $ref: '#/components/schemas/ShareLink' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/shares/{shareId}:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: shareId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: deleteShare
+      description: Deletes the link. It stops working at once, also for pages that are open on it.
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/shared/{token}:
+    parameters: [{ $ref: '#/components/parameters/token' }]
+    get:
+      operationId: getShared
+      security: []
+      description: |
+        Public, read-only view of a shared trip or track (no login). Unknown, deleted and expired
+        links answer `404`. Contains only data from within the shared time window and never
+        battery or electrical values.
+      responses:
+        '200':
+          description: The shared trip or track.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharedView' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/v1/shared/{token}/events:
+    parameters: [{ $ref: '#/components/parameters/token' }]
+    get:
+      operationId: sharedEvents
+      security: []
+      description: |
+        Server-Sent Events for a shared trip or track while it is live (`SharedView.live`).
+        `409` when it is not live: load it once with `GET /api/v1/shared/{token}` instead.
+
+        | Event | Data | Sent |
+        |---|---|---|
+        | `shared` | `SharedView` | once, right after connecting |
+        | `trip`, `summary`, `tracks`, `track`, `status`, `latest`, `weather` | that `SharedView` field | when it changes |
+        | `live` | `false` | when the trip ends or the boat finished the shared track |
+        | `end` | `null` | after the final update; the server then closes the stream |
+
+        The stream also ends when the link is deleted or expires.
+      responses:
+        '200':
+          description: Event stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /api/v1/boats/{boatId}/records:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
@@ -325,6 +526,11 @@ components:
       name: tellwind_session
 
   parameters:
+    token:
+      name: token
+      in: path
+      required: true
+      schema: { type: string }
     boatId:
       name: boatId
       in: path
@@ -540,6 +746,159 @@ components:
             - type: 'null'
             - $ref: '#/components/schemas/PlaceInput'
 
+    MultiLineString:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { const: MultiLineString }
+        coordinates:
+          type: array
+          items:
+            type: array
+            items:
+              type: array
+              minItems: 2
+              maxItems: 2
+              items: { type: number }
+
+    TripState:
+      type: string
+      enum: [planned, current, past]
+      description: planned = starts in the future; current = now is within [start, end]; past = ended.
+
+    TripInput:
+      type: object
+      required: [title, start, end]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 10000 }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time, description: Must be after start. }
+
+    TripUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 10000 }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+
+    TripSummary:
+      type: object
+      required: [trackCount, distance, underwaySeconds]
+      properties:
+        trackCount: { type: integer }
+        distance: { type: number, description: 'm, sum of the tracks' }
+        underwaySeconds: { type: number, description: Sum of the track durations. }
+
+    Trip:
+      type: object
+      required: [id, title, description, start, end, state, summary, startPlace, endPlace, shared, geometry]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        state: { $ref: '#/components/schemas/TripState' }
+        summary: { $ref: '#/components/schemas/TripSummary' }
+        startPlace: { $ref: '#/components/schemas/Place', description: Start place of the first track. }
+        endPlace: { $ref: '#/components/schemas/Place', description: End place of the last track. }
+        shared: { type: boolean, description: Has at least one share link that has not expired. }
+        geometry:
+          description: All tracks, simplified (~50 m), for a mini map; null without tracks.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/MultiLineString'
+
+    TripDetail:
+      allOf:
+        - $ref: '#/components/schemas/Trip'
+        - type: object
+          required: [tracks, weather, shares]
+          properties:
+            tracks: { type: array, items: { $ref: '#/components/schemas/Track' }, description: 'Oldest first, full geometry.' }
+            weather: { type: array, items: { $ref: '#/components/schemas/WeatherObservation' } }
+            shares: { type: array, items: { $ref: '#/components/schemas/ShareLink' } }
+
+    ShareCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        expiresAt:
+          description: When the link stops working; null or missing = never. Must be in the future.
+          type: [string, 'null']
+          format: date-time
+
+    ShareLink:
+      type: object
+      required: [id, kind, tripId, trackId, token, url, expiresAt, expired, createdAt]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [trip, track] }
+        tripId: { type: [string, 'null'] }
+        trackId: { type: [string, 'null'] }
+        token: { type: string }
+        url: { type: string, description: 'Public page: <server>/share/<token> (served by the web app).' }
+        expiresAt: { type: [string, 'null'], format: date-time }
+        expired: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    SharedView:
+      type: object
+      description: |
+        What a visitor of a share link sees. Only data within the shared window: a trip's
+        [start, end] and the tracks lying in it, or the shared track itself. Battery and
+        electrical values (`electrical.*`) are never included.
+      required: [kind, live, expiresAt, boat, trip, summary, tracks, track, status, latest, weather]
+      properties:
+        kind: { type: string, enum: [trip, track] }
+        live: { type: boolean, description: 'Trip: now is within [start, end]. Track: the boat is still under way on it. Only then are status, latest and the events stream available.' }
+        expiresAt: { type: [string, 'null'], format: date-time }
+        boat:
+          type: object
+          required: [name]
+          properties:
+            name: { type: [string, 'null'] }
+        trip:
+          description: The shared trip (null for a shared track).
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [title, description, start, end, state]
+              properties:
+                title: { type: string }
+                description: { type: string }
+                start: { type: string, format: date-time }
+                end: { type: string, format: date-time }
+                state: { $ref: '#/components/schemas/TripState' }
+        summary: { $ref: '#/components/schemas/TripSummary' }
+        tracks:
+          type: array
+          description: Finished tracks, oldest first (simplified geometry for trips, full for a shared track).
+          items: { $ref: '#/components/schemas/Track' }
+        track:
+          description: The track the boat is under way on right now (full geometry), while live.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Track'
+        status:
+          description: Boat status while live, else null.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Status'
+        latest:
+          description: Newest snapshot while live (without electrical values), else null.
+          allOf:
+            - $ref: '#/components/schemas/Latest'
+        weather:
+          type: array
+          description: Weather observed within the window, oldest first.
+          items: { $ref: '#/components/schemas/WeatherObservation' }
+
     MergeRequest:
       type: object
       required: [trackIds]
@@ -574,9 +933,10 @@ components:
       allOf:
         - $ref: '#/components/schemas/Track'
         - type: object
-          required: [weather]
+          required: [weather, shares]
           properties:
             weather: { type: array, items: { $ref: '#/components/schemas/WeatherObservation' } }
+            shares: { type: array, items: { $ref: '#/components/schemas/ShareLink' } }
 
     Dashboard:
       type: object

@@ -44,5 +44,5 @@ export function testPool(): Promise<Pool> {
 
 /** Removes all data (boats, keys, batches, records, tracks, geocode cache, weather, users, sessions). */
 export async function resetData(pool: Pool): Promise<void> {
-  await pool.query('TRUNCATE boats, api_keys, ingest_batches, records, tracks, geocode_cache, weather_observations, users, sessions RESTART IDENTITY CASCADE')
+  await pool.query('TRUNCATE boats, api_keys, ingest_batches, records, tracks, geocode_cache, weather_observations, users, sessions, trips, share_links, hidden_ranges RESTART IDENTITY CASCADE')
 }

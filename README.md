@@ -25,6 +25,7 @@ server receives the uploads and stores them, and will serve the web app.
 | Weather recorded at the boat's position | ✅ done (no UI yet) |
 | Read API for the web app: login, dashboard, tracks, time series, weather, live updates | ✅ done |
 | Track editing: merge, delete, correct place names (API) | ✅ done |
+| Trips and public share links with live updates (API) | ✅ done |
 | Web app (features below) | planned |
 
 ## Features (web app, planned)
@@ -205,6 +206,26 @@ The boat's status is **offline** when nothing was uploaded for 30 minutes. Other
 
 The start of a track is reverse-geocoded right away; the end is looked up once the track has
 ended. Results are cached, so a track costs at most two OpenWeatherMap calls.
+
+### Trips and share links
+
+A **trip** is a time window with a title and description, e.g. your summer holiday. It can be
+in the past, current or planned. Start and end are required, and you can change them at any
+time. The trip contains every track lying *entirely* within the window, including tracks
+recorded later. Deleting a trip never deletes its tracks.
+
+You can **share** a trip or a single track with a public link, optionally until a set date.
+Visitors need no login and see a read-only page:
+- **Live while current:** a shared trip is live while it is current, and a shared track while
+  the boat is under way on it. The page then updates on its own: position, the growing track,
+  status, weather. When the trip ends or the boat arrives, the page gets a final update and
+  stops.
+- **Only the shared window:** visitors only see data from within the shared time window, never
+  where the boat was before or after.
+- **No electrical values:** batteries and electrical data are never shown.
+- **Revoking:** deleting a link, or its expiry, takes effect at once, also for pages that are
+  open on it.
+- **Copy again:** you can copy an existing link again from the trip or track.
 
 ### Weather
 

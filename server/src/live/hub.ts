@@ -1,61 +1,64 @@
 import type { FastifyBaseLogger } from 'fastify'
-import type { DashboardDto } from '../api/queries.ts'
 
-/** Dashboard sections pushed as individual events (event name = section name). */
-export const SECTIONS = ['status', 'latest', 'weather', 'track'] as const
-type Section = (typeof SECTIONS)[number]
-
+type View = Record<string, unknown>
 type Send = (event: string, data: unknown) => void
 
+/**
+ * What a subscriber watches: the owner's dashboard of a boat, or the public view behind a share
+ * link. Subscribers with the same `key` share one load per refresh.
+ */
+export interface Feed {
+  key: string
+  /** Current view; undefined when it no longer exists (e.g. a deleted or expired share link). */
+  load: () => Promise<View | undefined>
+  /** View fields sent as individual events when they change (event name = field name). */
+  sections: readonly string[]
+  /** Event carrying the full view right after subscribing. */
+  initialEvent: string
+}
+
 interface Subscriber {
+  feed: Feed
   send: Send
   end: () => void
   /** JSON of each section as last sent to this subscriber. */
-  last: Partial<Record<Section, string>>
+  last: Record<string, string>
   ready: boolean
 }
 
 export interface LiveHubOptions {
-  /** Loads the current dashboard of a boat (undefined if the boat is gone). */
-  load: (boatId: string) => Promise<DashboardDto | undefined>
   log: Pick<FastifyBaseLogger, 'warn' | 'debug'>
   /** Changes within this time are combined into one refresh (catch-up bursts). */
   debounceMs?: number
 }
 
 /**
- * Pushes dashboard changes to open dashboards (Server-Sent Events). Anything that may change a
- * boat's dashboard calls `notify(boatId)`; the hub reloads the dashboard once (only if someone
- * is watching) and sends each subscriber the sections that differ from what it last received.
- * A periodic `notifyAll()` catches time-based changes such as the boat going offline.
+ * Pushes changes to open event streams (Server-Sent Events). Anything that may change what a
+ * boat's watchers see calls `notify(boatId)`; the hub reloads each watched feed once and sends
+ * every subscriber the sections that differ from what it last received. A periodic `notifyAll()`
+ * catches time-based changes (boat offline, trip over, link expired).
  */
 export class LiveHub {
-  readonly #load: LiveHubOptions['load']
   readonly #log: LiveHubOptions['log']
   readonly #debounceMs: number
-  readonly #subs = new Map<string, Set<Subscriber>>()
+  readonly #subs = new Map<string, Set<Subscriber>>() // by boat id
   readonly #pending = new Map<string, NodeJS.Timeout>()
   readonly #refreshing = new Map<string, Promise<void>>()
   #timer: NodeJS.Timeout | undefined
 
   constructor(opts: LiveHubOptions) {
-    this.#load = opts.load
     this.#log = opts.log
     this.#debounceMs = opts.debounceMs ?? 500
   }
 
-  /** Re-checks all watched boats periodically (status changes without new data, e.g. offline). */
   start(intervalMs = 30_000): void {
     this.#timer = setInterval(() => this.notifyAll(), intervalMs)
     this.#timer.unref()
   }
 
-  /**
-   * Adds a subscriber and sends it the full dashboard (`dashboard` event).
-   * Returns the function that removes it again.
-   */
-  async subscribe(boatId: string, send: Send, end: () => void): Promise<() => void> {
-    const sub: Subscriber = { send, end, last: {}, ready: false }
+  /** Adds a subscriber and sends it the full view. Returns the function that removes it again. */
+  async subscribe(boatId: string, feed: Feed, send: Send, end: () => void): Promise<() => void> {
+    const sub: Subscriber = { feed, send, end, last: {}, ready: false }
     let set = this.#subs.get(boatId)
     if (!set) this.#subs.set(boatId, (set = new Set()))
     set.add(sub)
@@ -64,10 +67,10 @@ export class LiveHub {
       if (set.size === 0 && this.#subs.get(boatId) === set) this.#subs.delete(boatId)
     }
     try {
-      const dashboard = await this.#load(boatId)
-      if (!dashboard) throw new Error('boat not found')
-      for (const s of SECTIONS) sub.last[s] = JSON.stringify(dashboard[s])
-      send('dashboard', dashboard)
+      const view = await feed.load()
+      if (!view) throw new Error('nothing to watch')
+      for (const s of feed.sections) sub.last[s] = JSON.stringify(view[s])
+      send(feed.initialEvent, view)
       sub.ready = true
     } catch (err) {
       unsubscribe()
@@ -124,23 +127,28 @@ export class LiveHub {
       return this.notify(boatId)
     }
     const work = (async () => {
-      const subs = this.#subs.get(boatId)
-      if (!subs?.size) return
-      let dashboard: DashboardDto | undefined
-      try {
-        dashboard = await this.#load(boatId)
-      } catch (err) {
-        this.#log.warn({ err: { message: (err as Error).message }, boatId }, 'live refresh failed')
-        return
-      }
-      if (!dashboard) return
-      for (const sub of subs) {
-        if (!sub.ready) continue
-        for (const s of SECTIONS) {
-          const json = JSON.stringify(dashboard[s])
-          if (json !== sub.last[s]) {
-            sub.last[s] = json
-            sub.send(s, dashboard[s])
+      const subs = [...(this.#subs.get(boatId) ?? [])].filter((s) => s.ready)
+      const byFeed = new Map<string, Subscriber[]>()
+      for (const s of subs) byFeed.set(s.feed.key, [...(byFeed.get(s.feed.key) ?? []), s])
+      for (const group of byFeed.values()) {
+        let view: View | undefined
+        try {
+          view = await group[0]!.feed.load()
+        } catch (err) {
+          this.#log.warn({ err: { message: (err as Error).message }, boatId }, 'live refresh failed')
+          continue
+        }
+        if (!view) {
+          for (const sub of group) sub.end() // gone: deleted, expired
+          continue
+        }
+        for (const sub of group) {
+          for (const s of sub.feed.sections) {
+            const json = JSON.stringify(view[s])
+            if (json !== sub.last[s]) {
+              sub.last[s] = json
+              sub.send(s, view[s])
+            }
           }
         }
       }
