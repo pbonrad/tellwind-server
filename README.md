@@ -18,6 +18,25 @@ server receives the uploads, stores them and serves the web app.
 └───────────────────────────┘                └─────────────────┘
 ```
 
+## Screenshots
+
+The dashboard follows the boat live: map with the current track, conditions, the track so far, and
+instruments, history charts and weather as tabs. Light or dark, on desktop and phone.
+
+![Dashboard on desktop, light](docs/screenshots/dashboard-desktop-light.png)
+
+![Dashboard on desktop, dark, with the speed and wind history](docs/screenshots/history-desktop-dark.png)
+
+<p>
+  <img src="docs/screenshots/dashboard-phone-light.png" alt="Dashboard on a phone, light" width="260">
+  <img src="docs/screenshots/instruments-phone-dark.png" alt="Wind instrument and values on a phone, dark" width="260">
+  <img src="docs/screenshots/login-phone-dark.png" alt="Login on a phone, dark" width="260">
+</p>
+
+<sub>Simulator data (the Demo Boat sailing out of Kiel), made with `npm run screenshots`. Maps ©
+[OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenFreeMap](https://openfreemap.org),
+[OpenMapTiles](https://openmaptiles.org); seamarks © [OpenSeaMap](https://www.openseamap.org).</sub>
+
 ## Status
 
 | Part | State |
@@ -435,6 +454,9 @@ npm run simulate -- live # a boat that moves (see below)
 - **Texts** live in `web/src/i18n/en.ts` (English for now; another language is another file
   with the same keys). **Units** are fixed (kn, nm, °, °C, hPa) and converted from the stored SI
   values in one place, `web/src/format/units.ts`. Dates and times use the browser's time zone.
+- **Screenshots** for this README: `npm run build && npm run screenshots` (needs `npm run db:up` and a
+  browser, like the browser tests). It starts its own server and database, sails the simulator's
+  Demo Boat and writes `docs/screenshots/*.png`; never real boat data.
 - **Tests**: `npm test` runs the web unit and component tests too. Browser tests (login, app
   frame, Content-Security-Policy, desktop and phone) run against the real server and a database
   of their own (`tellwind_e2e`): `npm run build && npm run e2e`. They need a browser once:

@@ -9,3 +9,4 @@ BRIEF.md
 server/test
 *.log
 .DS_Store
+docs

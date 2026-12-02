@@ -41,6 +41,7 @@ npm run demo:up [-- --local-plugin ../signalk-tellwind]   # Signal K + plugin in
 npm run demo:down | demo:reset
 npm run dev:web          # Vite dev server :5173, proxies /api to :3000 (no changeOrigin: same-origin check passes)
 npm run gen:api          # contract/api.yaml → web/src/api/schema.gen.ts (typecheck/CI fail when stale)
+npm run screenshots      # docs/screenshots/*.png for the README (simulator data only; own server :3400 + DB tellwind_screenshots)
 npm run e2e              # Playwright (needs db:up + build; DB tellwind_e2e; PLAYWRIGHT_CHANNEL=chrome locally)
 ```
 `npm test`, `npm run typecheck` and `npm run build` cover both workspaces.
@@ -132,7 +133,9 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 - CLI in production: `docker compose exec app node server/dist/cli.js …`.
 - `/healthz` and `/readyz` are not request-logged.
 - README.md is user-facing (features, self-hosting, operations); keep it in sync when behaviour,
-  configuration or commands change. CONTEXT.md is the owner's private notes: never commit it.
+  configuration or commands change. When the web app's look changes noticeably, refresh the
+  screenshots (`npm run build && npm run screenshots`, script `web/screenshots/take.ts`) and check them
+  before committing: simulator data only, never real positions. CONTEXT.md is the owner's private notes: never commit it.
 
 ## Database
 - `boats` (`signalk_id` unique), `api_keys` (`token_hash`, `prefix`, `revoked_at`, `last_used_at`),
