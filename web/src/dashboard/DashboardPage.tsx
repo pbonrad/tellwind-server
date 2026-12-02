@@ -413,7 +413,7 @@ function Batteries({ d }: { d: Dashboard }) {
               <p className="battery-values">
                 {b.voltage !== null ? <span>{format('voltage', b.voltage)}</span> : null}
                 {b.current !== null ? (
-                  <span>
+                  <span className="battery-current">
                     {format('current', Math.abs(b.current))}
                     {flow ? <span className="muted"> {flow}</span> : null}
                   </span>
