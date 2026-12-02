@@ -95,6 +95,7 @@ function DashMap({ d }: { d: Dashboard }) {
   return (
     <div className="dash-map">
       <BoatMap
+        key={d.boat.id} // another boat: a fresh map (shows all again)
         track={track?.geometry ?? null}
         start={track?.start.position ?? null}
         end={track?.ended ? track.end.position : null}

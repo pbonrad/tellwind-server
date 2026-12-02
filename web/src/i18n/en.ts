@@ -112,6 +112,7 @@ export const en = {
   'map.end': 'End',
   'map.boat': 'Boat',
   'map.showAll': 'Show all',
+  'map.follow': 'Follow boat',
 
   'share.title': 'Shared trip',
   'share.comingSoon': 'Shared pages are not built yet.',

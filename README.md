@@ -40,7 +40,9 @@ A responsive web app for phones, tablets and desktops:
 
 - **Dashboard** ✅: the boat's name and status (*Sailing*, *Moored* or *Offline*) and when it was
   last online. A map (OpenFreeMap with OpenSeaMap seamarks) shows the current or last track
-  with a green start pin, an orange end pin and the boat pointing where it heads. Next to it:
+  with a green start pin, an orange end pin and the boat pointing where it heads. It shows the
+  whole track first; zooming keeps the boat in the centre (*Follow boat*), dragging the map lets
+  you look around, and *Follow boat* or *Show all* brings it back. Next to it:
   air temperature, true wind and depth; the track's duration, distance and average speed with
   where and when it started and ended; a round apparent-wind instrument between speed and
   heading; tiles for every other value the boat sends (speed through water, course, heel,

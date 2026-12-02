@@ -11,6 +11,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useRef, useState } from 'react'
 import type { LineString, Position } from '../api/schema.gen.ts'
+import { Icon } from '../components/Icon.tsx'
 import { t } from '../i18n/index.ts'
 import { BASE_STYLES, MAP_COLORS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type Scheme } from './mapStyle.ts'
 import { useColorScheme } from '../app/theme.ts'
@@ -108,15 +109,41 @@ function boatElement(scheme: Scheme): HTMLElement {
 }
 
 /**
- * Map with a track, start/end pins and the boat. Fits the track (and boat) when it first has data
- * and when `fitKey` changes; after the user pans or zooms it stays put until "Show all" is pressed.
+ * How the map moves with new data:
+ * - `fit`: shows the whole track and the boat (start; "Show all")
+ * - `follow`: keeps the boat in the centre at the user's zoom ("Follow boat", or zooming)
+ * - `free`: stays where the user dragged it
+ */
+export type FollowMode = 'fit' | 'follow' | 'free'
+export type FollowEvent = 'drag' | 'zoom' | 'followButton' | 'showAll'
+
+/** The next mode after something the user did. Zooming keeps following; only dragging stops it. */
+export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: boolean): FollowMode {
+  switch (event) {
+    case 'drag':
+      return 'free'
+    case 'zoom':
+      return mode === 'free' || !hasBoat ? mode : 'follow'
+    case 'followButton':
+      return hasBoat ? 'follow' : mode
+    case 'showAll':
+      return 'fit'
+  }
+}
+
+/**
+ * Map with a track, start/end pins and the boat. It shows the whole track first; zooming keeps the
+ * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
 export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker }>({})
-  const userMoved = useRef(false)
+  const [mode, setModeState] = useState<FollowMode>('fit')
+  const modeRef = useRef<FollowMode>('fit')
+  const boatRef = useRef(boat)
+  boatRef.current = boat
   const fitted = useRef<string | undefined>(undefined)
   const scheme = useColorScheme()
   const schemeRef = useRef(scheme)
@@ -150,12 +177,22 @@ export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapP
     })
     // tiles fail at sea without network: keep the map usable, don't flood the console
     map.on('error', () => {})
-    const moved = (e: { originalEvent?: unknown }) => {
-      if (e.originalEvent) userMoved.current = true
-    }
-    map.on('dragstart', moved)
-    map.on('zoomstart', moved)
+    // only the user's gestures change the mode (our own fitBounds/easeTo have no originalEvent)
+    map.on('dragstart', (e) => {
+      if (e.originalEvent) changeMode('drag')
+    })
+    map.on('zoomstart', (e) => {
+      if (e.originalEvent) changeMode('zoom')
+    })
+    // double-click zooms around the click point: back to the boat afterwards
+    map.on('zoomend', (e) => {
+      const b = boatRef.current
+      if (e.originalEvent && modeRef.current === 'follow' && b) {
+        map.easeTo({ center: [b.position.longitude, b.position.latitude], duration: 300 })
+      }
+    })
     mapRef.current = map
+    applyZoomAround(map, modeRef.current)
     return () => {
       map.remove()
       mapRef.current = undefined
@@ -211,6 +248,28 @@ export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapP
     markers.current.boat?.getElement().classList.toggle('no-direction', direction == null)
   }, [start, end, boat, ready, scheme])
 
+  /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */
+  function applyZoomAround(map: MapLibreMap, m: FollowMode) {
+    const around = m === 'free' ? undefined : 'center'
+    map.scrollZoom.enable(around ? { around } : undefined)
+    map.touchZoomRotate.enable(around ? { around } : undefined)
+    map.touchZoomRotate.disableRotation()
+  }
+
+  function changeMode(event: FollowEvent) {
+    const next = nextFollowMode(modeRef.current, event, !!boatRef.current)
+    if (next === modeRef.current) return
+    modeRef.current = next
+    setModeState(next)
+    if (mapRef.current) applyZoomAround(mapRef.current, next)
+  }
+
+  const center = (animate: boolean) => {
+    const map = mapRef.current
+    if (!map || !boat) return
+    map.easeTo({ center: [boat.position.longitude, boat.position.latitude], duration: animate ? 600 : 0 })
+  }
+
   // fit to the data
   const fit = (animate: boolean) => {
     const map = mapRef.current
@@ -221,18 +280,17 @@ export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapP
     if (!bounds) return
     const padding = Math.min(60, Math.round(Math.min(map.getContainer().clientWidth, map.getContainer().clientHeight) / 6))
     map.fitBounds(bounds, { padding, maxZoom: 14, animate, duration: animate ? 600 : 0 })
-    userMoved.current = false
   }
   const hasData = !!(track?.coordinates.length || boat)
   useEffect(() => {
     const key = fitKey ?? 'default'
     if (!ready || !hasData) return
-    if (fitted.current !== key) {
-      fitted.current = key
-      fit(false)
-    } else if (!userMoved.current) {
-      fit(true) // follow the boat while the user isn't looking around
-    }
+    const first = fitted.current === undefined
+    fitted.current = key
+    if (first) fit(false)
+    else if (modeRef.current === 'fit') fit(true)
+    else if (modeRef.current === 'follow') center(true)
+    // free: stays where the user put it, also when a new track starts
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, hasData, fitKey, track, boat])
 
@@ -240,9 +298,34 @@ export function BoatMap({ track, start, end, boat, fitKey, className }: BoatMapP
     <div className={`boat-map ${className ?? ''}`}>
       <div ref={container} className="boat-map-canvas" role="region" aria-label={t('map.label')} />
       {hasData ? (
-        <button type="button" className="map-fit" onClick={() => fit(true)}>
-          {t('map.showAll')}
-        </button>
+        <div className="map-buttons">
+          {boat ? (
+            <button
+              type="button"
+              className="map-button"
+              aria-pressed={mode === 'follow'}
+              onClick={() => {
+                changeMode('followButton')
+                center(true)
+              }}
+            >
+              <Icon name="target" size={16} />
+              {t('map.follow')}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="map-button"
+            aria-pressed={mode === 'fit'}
+            onClick={() => {
+              changeMode('showAll')
+              fit(true)
+            }}
+          >
+            <Icon name="expand" size={16} />
+            {t('map.showAll')}
+          </button>
+        </div>
       ) : null}
     </div>
   )

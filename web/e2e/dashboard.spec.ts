@@ -91,9 +91,38 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   await expect(page.getByRole('img', { name: 'Boat' })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Start' })).toBeVisible()
 
+  // map modes: whole track first; zooming follows the boat; dragging stops it; the buttons go back
+  const showAll = page.getByRole('button', { name: 'Show all' })
+  const follow = page.getByRole('button', { name: 'Follow boat' })
+  await expect(showAll).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  await expect(showAll).toHaveAttribute('aria-pressed', 'false')
+  const box = (await page.locator('.boat-map-canvas').boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 - 120, box.y + box.height / 2 + 80, { steps: 8 })
+  await page.mouse.up()
+  await expect(follow).toHaveAttribute('aria-pressed', 'false')
+  await follow.click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  // the boat is back in the middle of the map
+  await expect(async () => {
+    const boat = (await page.getByRole('img', { name: 'Boat' }).boundingBox())!
+    expect(Math.abs(boat.x + boat.width / 2 - (box.x + box.width / 2))).toBeLessThan(6)
+    expect(Math.abs(boat.y + boat.height / 2 - (box.y + box.height / 2))).toBeLessThan(6)
+  }).toPass({ timeout: 3_000 })
+
   // a new snapshot arrives: the page updates by itself
   await upload(page, [{ ...snapshots(1, now, 7.3)[0]!, values: { ...snapshots(1, now, 7.3)[0]!.values, 'navigation.position': { latitude: 54.36, longitude: 10.15 } } }])
   await expect(instruments).toContainText('7.3', { timeout: 10_000 })
+  // still following: the map moved with the boat
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  await expect(async () => {
+    const boat = (await page.getByRole('img', { name: 'Boat' }).boundingBox())!
+    expect(Math.abs(boat.x + boat.width / 2 - (box.x + box.width / 2))).toBeLessThan(6)
+    expect(Math.abs(boat.y + boat.height / 2 - (box.y + box.height / 2))).toBeLessThan(6)
+  }).toPass({ timeout: 3_000 })
 
   expect(problems).toEqual([])
 })
