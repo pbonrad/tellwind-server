@@ -202,7 +202,8 @@ Migrations are append-only: never edit an applied migration, add a new file.
 - Phase 5 order: 1 track editing (merge, delete = hide records, edit places) ✅ · 2 trips + share links ✅ ·
   3 settings: **skipped for now** (owner's decision: configuration stays in `.env`, boat name and plugin
   API keys via the CLI; a settings API comes with the web app's Settings page) · 4 exports ✅ · 5 imports ✅ ·
-  6 statistics.
+  6 statistics: **skipped for now** (owner's decision; later: miles, days under way, countries per year from
+  tracks.distance_m, start/end times and start_place/end_place country codes).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
