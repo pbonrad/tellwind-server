@@ -1,0 +1,77 @@
+import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+
+export interface TabSpec<K extends string> {
+  key: K
+  label: string
+  content: () => ReactNode
+}
+
+/**
+ * Tabs (WAI-ARIA tabs pattern): a tablist of buttons, arrow keys / Home / End move between them,
+ * only the selected tab is in the Tab order. Only the selected panel is rendered, so hidden
+ * charts don't draw at zero width; data stays in the query cache, switching is instant.
+ */
+export function Tabs<K extends string>({
+  tabs,
+  selected,
+  onSelect,
+  label,
+  className = '',
+}: {
+  tabs: Array<TabSpec<K>>
+  selected: K
+  onSelect: (key: K) => void
+  label: string
+  className?: string
+}) {
+  const id = useId()
+  const buttons = useRef(new Map<K, HTMLButtonElement>())
+  const current = tabs.find((t) => t.key === selected) ?? tabs[0]
+  if (!current) return null
+
+  function onKeyDown(e: KeyboardEvent) {
+    const i = tabs.findIndex((t) => t.key === current!.key)
+    const next =
+      e.key === 'ArrowRight' ? (i + 1) % tabs.length
+      : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length
+      : e.key === 'Home' ? 0
+      : e.key === 'End' ? tabs.length - 1
+      : undefined
+    if (next === undefined) return
+    e.preventDefault()
+    const key = tabs[next]!.key
+    onSelect(key)
+    buttons.current.get(key)?.focus()
+  }
+
+  return (
+    <div className={`tabs ${className}`}>
+      <div className="tab-list" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
+        {tabs.map((t) => {
+          const active = t.key === current.key
+          return (
+            <button
+              key={t.key}
+              ref={(el) => {
+                if (el) buttons.current.set(t.key, el)
+                else buttons.current.delete(t.key)
+              }}
+              type="button"
+              role="tab"
+              id={`${id}-tab-${t.key}`}
+              aria-selected={active}
+              aria-controls={`${id}-panel-${t.key}`}
+              tabIndex={active ? 0 : -1}
+              onClick={() => onSelect(t.key)}
+            >
+              {t.label}
+            </button>
+          )
+        })}
+      </div>
+      <div className="tab-panel" role="tabpanel" id={`${id}-panel-${current.key}`} aria-labelledby={`${id}-tab-${current.key}`}>
+        {current.content()}
+      </div>
+    </div>
+  )
+}

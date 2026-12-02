@@ -45,12 +45,13 @@ A responsive web app for phones, tablets and desktops:
   you look around, and *Follow boat* or *Show all* brings it back. Next to it:
   air temperature, true wind and depth; the track's duration, distance and average speed with
   where and when it started and ended; a round apparent-wind instrument between speed and
-  heading; two history charts, speed (SOG, STW) and wind (AWS, TWS), over the track or the last
+  heading and tiles; two history charts, speed (SOG, STW) and wind (AWS, TWS), over the track or the last
   6 or 24 hours, with a shared crosshair that shows the values at any moment; tiles for every other value the boat sends (speed through water, course, heel,
   batteries …); and the weather at the boat's position from OpenWeatherMap, with a weather
   symbol (drawn by Tellwind for OpenWeatherMap's conditions, so no pictures are loaded from
   OpenWeatherMap). Everything updates
-  by itself as the boat uploads (no reload).
+  by itself as the boat uploads (no reload). The panel keeps the conditions and the track at the
+  top; instruments, history and weather are tabs below.
 - **Light and dark**: follows the device, or pick one with the sun/moon switch in the menu bar
   (remembered in that browser).
 - **Tracks**: list of tracks by year and month, newest first, each with a mini map, start and

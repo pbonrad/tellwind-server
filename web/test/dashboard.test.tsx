@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -196,6 +196,7 @@ describe('dashboard', () => {
     expect(tiles).toHaveTextContent('6.2 kn') // top speed of the track
     expect(tiles).not.toHaveTextContent('Speed through water') // null → no tile
 
+    await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
     const weather = screen.getByRole('region', { name: 'Weather' })
     expect(weather).toHaveTextContent('scattered clouds')
     expect(weather.querySelector('svg.weather-icon')).toHaveAttribute('data-kind', 'scattered')
@@ -212,6 +213,7 @@ describe('dashboard', () => {
 
   it('history: speed and wind charts over the track; series without values are left out', async () => {
     renderDashboard(dashboard())
+    await userEvent.click(await screen.findByRole('tab', { name: 'History' }))
     const history = await screen.findByRole('region', { name: 'History' })
     const charts = await within(history).findAllByTestId('chart')
     expect(charts.map((c) => c.dataset.series)).toEqual(['SOG', 'AWS,TWS']) // no STW values → no STW line
@@ -262,6 +264,32 @@ describe('dashboard', () => {
     expect(screen.getByTestId('map')).toHaveAttribute('data-end', 'yes')
   })
 
+  it('tabs: instruments first, then the one chosen last; arrow keys; no weather tab without weather', async () => {
+    renderDashboard(dashboard())
+    const instruments = await screen.findByRole('tab', { name: 'Instruments' })
+    expect(instruments).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Instruments')
+    // conditions and track stay visible whatever the tab
+    expect(screen.getByRole('region', { name: 'Conditions' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Current track' })).toBeInTheDocument()
+
+    instruments.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'History' })).toHaveFocus()
+    await userEvent.keyboard('{End}')
+    expect(screen.getByRole('tab', { name: 'Weather' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('region', { name: 'Weather' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Instruments' })).toBeNull() // hidden tabs aren't rendered
+    expect(localStorage.getItem('tellwind.dashboardTab')).toBe('weather')
+    cleanup()
+
+    // next visit, a boat without weather: the remembered tab doesn't exist → instruments
+    renderDashboard(dashboard({ weather: null }))
+    expect(await screen.findByRole('tab', { name: 'Instruments' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: 'Weather' })).toBeNull()
+  })
+
   it('offline: says how old the values are', async () => {
     renderDashboard(dashboard({ status: { state: 'offline', lastSeenAt: '2026-06-01T10:00:00Z', lastRecordAt: '2026-06-01T09:35:00Z' } }))
     expect(await screen.findByText('Offline')).toBeInTheDocument()
@@ -270,6 +298,7 @@ describe('dashboard', () => {
 
   it('simulated weather says so', async () => {
     renderDashboard(dashboard({ weather: { ...dashboard().weather!, simulated: true } }))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Weather' }))
     expect(await screen.findByRole('region', { name: 'Weather' })).toHaveTextContent('Simulated weather (test data from a development server)')
   })
 

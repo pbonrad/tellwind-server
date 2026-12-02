@@ -95,6 +95,11 @@ export const en = {
   'tile.houseCurrent': 'House current',
   'tile.starterVoltage': 'Starter battery',
 
+  'tabs.label': 'Details',
+  'tabs.instruments': 'Instruments',
+  'tabs.history': 'History',
+  'tabs.weather': 'Weather',
+
   'history.title': 'History',
   'history.range': 'Time range',
   'history.track': 'Track',

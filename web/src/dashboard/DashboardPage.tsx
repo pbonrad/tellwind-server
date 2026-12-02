@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useOutletContext } from 'react-router'
 import type { Boat, Dashboard, Status, Track, WeatherObservation } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
+import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { formatDateTime, formatRelative, formatTime } from '../format/time.ts'
 import { format, formatDistance, formatDuration, formatSpeed, measure, type Quantity } from '../format/units.ts'
@@ -41,32 +42,76 @@ export function DashboardPage() {
         <>
           <DashMap d={d} />
           <div className="dash-panel">
-            {d.status.state === 'offline' && d.latest ? (
-              <p className="dash-note">
-                <Icon name="clock" size={16} />
-                {t('dash.valuesFrom', { time: formatDateTime(d.latest.ts) })}
-              </p>
-            ) : null}
-            <ConditionsRow d={d} />
-            {d.track ? <TrackSummary track={d.track} state={d.status.state} /> : null}
-            <Instruments d={d} />
-            <HistoryCharts
-              boatId={boat.id}
-              track={
-                d.track
-                  ? { id: d.track.id, start: d.track.start.ts, end: d.track.end.ts, underway: !d.track.ended }
-                  : null
-              }
-              newest={d.latest?.ts ?? null}
-              now={now}
-            />
-            <Tiles d={d} />
-            {d.weather ? <WeatherCard weather={d.weather} now={now} /> : null}
+            {/* always visible: how things are now, and the track */}
+            <div className="dash-fixed">
+              {d.status.state === 'offline' && d.latest ? (
+                <p className="dash-note">
+                  <Icon name="clock" size={16} />
+                  {t('dash.valuesFrom', { time: formatDateTime(d.latest.ts) })}
+                </p>
+              ) : null}
+              <ConditionsRow d={d} />
+              {d.track ? <TrackSummary track={d.track} state={d.status.state} /> : null}
+            </div>
+            <PanelTabs d={d} boatId={boat.id} now={now} />
           </div>
         </>
       )}
     </div>
   )
+}
+
+type PanelTab = 'instruments' | 'history' | 'weather'
+const TAB_KEY = 'tellwind.dashboardTab'
+
+function storedTab(): PanelTab {
+  try {
+    const v = localStorage.getItem(TAB_KEY)
+    return v === 'history' || v === 'weather' ? v : 'instruments'
+  } catch {
+    return 'instruments'
+  }
+}
+
+/** Instruments (dial + tiles), history charts and weather as tabs; the choice is remembered. */
+function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date }) {
+  const [tab, setTab] = useState<PanelTab>(storedTab)
+  const select = (key: PanelTab) => {
+    setTab(key)
+    try {
+      localStorage.setItem(TAB_KEY, key)
+    } catch {
+      // storage disabled: the choice lasts until the page is left
+    }
+  }
+  const tabs: Array<TabSpec<PanelTab>> = [
+    {
+      key: 'instruments',
+      label: t('tabs.instruments'),
+      content: () => (
+        <>
+          <Instruments d={d} />
+          <Tiles d={d} />
+        </>
+      ),
+    },
+    {
+      key: 'history',
+      label: t('tabs.history'),
+      content: () => (
+        <HistoryCharts
+          boatId={boatId}
+          track={d.track ? { id: d.track.id, start: d.track.start.ts, end: d.track.end.ts, underway: !d.track.ended } : null}
+          newest={d.latest?.ts ?? null}
+          now={now}
+        />
+      ),
+    },
+    ...(d.weather
+      ? [{ key: 'weather' as const, label: t('tabs.weather'), content: () => <WeatherCard weather={d.weather!} now={now} /> }]
+      : []),
+  ]
+  return <Tabs tabs={tabs} selected={tab} onSelect={select} label={t('tabs.label')} className="dash-tabs" />
 }
 
 const STATUS_LABEL: Record<Status['state'], MessageKey> = {
@@ -336,7 +381,6 @@ function WeatherCard({ weather, now }: { weather: WeatherObservation; now: Date 
   ]
   return (
     <section className="weather card-flat" aria-label={t('weather.title')}>
-      <h2 className="section-label">{t('weather.title')}</h2>
       <p className="weather-headline">
         <WeatherIcon icon={weather.icon} conditionId={weather.conditionId} size={44} />
         <span className="weather-temp">{format('temperature', weather.temperature)}</span>

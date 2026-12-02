@@ -69,7 +69,6 @@ export function HistoryCharts({ boatId, track, newest, now }: HistoryChartsProps
   return (
     <section className="history" aria-label={t('history.title')}>
       <div className="history-head">
-        <h2 className="section-label">{t('history.title')}</h2>
         <div className="segmented" role="group" aria-label={t('history.range')}>
           {RANGES.map((r) => (
             <button
