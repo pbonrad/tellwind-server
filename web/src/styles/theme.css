@@ -36,6 +36,14 @@
   --dial-ring: #b8c4d0;
   --dial-boat: #d6dee6;
 
+  /* weather icons */
+  --wi-sun: #f59e0b;
+  --wi-moon: #64748b;
+  --wi-cloud: #64748b;
+  --wi-cloud-fill: var(--surface);
+  --wi-rain: #2563eb;
+  --wi-bolt: #eab308;
+
   --radius: 10px;
   --radius-small: 6px;
   --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 10%);
@@ -78,6 +86,13 @@
   --dial-ring: #3a4b5d;
   --dial-boat: #22313f;
 
+  --wi-sun: #fbbf24;
+  --wi-moon: #cbd5e1;
+  --wi-cloud: #a8b8c8;
+  --wi-cloud-fill: var(--surface);
+  --wi-rain: #60a5fa;
+  --wi-bolt: #facc15;
+
   --shadow: 0 1px 2px rgb(0 0 0 / 40%);
 }
 
@@ -112,6 +127,13 @@
     --dial-face: #0b141d;
     --dial-ring: #3a4b5d;
     --dial-boat: #22313f;
+
+    --wi-sun: #fbbf24;
+    --wi-moon: #cbd5e1;
+    --wi-cloud: #a8b8c8;
+    --wi-cloud-fill: var(--surface);
+    --wi-rain: #60a5fa;
+    --wi-bolt: #facc15;
 
     --shadow: 0 1px 2px rgb(0 0 0 / 40%);
   }

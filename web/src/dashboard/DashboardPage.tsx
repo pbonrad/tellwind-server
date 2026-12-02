@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router'
 import type { Boat, Dashboard, Status, Track, WeatherObservation } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
+import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { formatDateTime, formatRelative, formatTime } from '../format/time.ts'
 import { format, formatDistance, formatDuration, formatSpeed, measure, type Quantity } from '../format/units.ts'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
@@ -117,7 +118,24 @@ function ConditionsRow({ d }: { d: Dashboard }) {
   const air = d.weather?.temperature ?? null
   return (
     <section className={`conditions conditions-${air !== null ? 3 : 2}`} aria-label={t('dash.conditions')}>
-      {air !== null ? <Big icon="thermometer" label={t('dash.air')} quantity="temperature" si={air} /> : null}
+      {air !== null ? (
+        <Big
+          icon="thermometer"
+          visual={
+            d.weather?.icon || d.weather?.conditionId ? (
+              <WeatherIcon
+                icon={d.weather.icon}
+                conditionId={d.weather.conditionId}
+                size={26}
+                label={d.weather.description ?? d.weather.condition ?? t('weather.title')}
+              />
+            ) : undefined
+          }
+          label={t('dash.air')}
+          quantity="temperature"
+          si={air}
+        />
+      ) : null}
       <Big
         icon="wind"
         label={t('dash.trueWind')}
@@ -133,6 +151,7 @@ function ConditionsRow({ d }: { d: Dashboard }) {
 
 function Big({
   icon,
+  visual,
   label,
   quantity,
   si,
@@ -140,6 +159,8 @@ function Big({
   extra,
 }: {
   icon: IconName
+  /** Shown instead of the icon, e.g. the weather symbol. */
+  visual?: ReactNode
   label: string
   quantity: Quantity
   si: number | null
@@ -149,9 +170,7 @@ function Big({
   const m = measure(quantity, si, digits)
   return (
     <div className="big">
-      <span className="big-icon">
-        <Icon name={icon} size={22} />
-      </span>
+      <span className="big-icon">{visual ?? <Icon name={icon} size={22} />}</span>
       <span className="big-text">
         <span className="big-value">
           {m.value}
@@ -308,6 +327,7 @@ function WeatherCard({ weather, now }: { weather: WeatherObservation; now: Date 
     <section className="weather card-flat" aria-label={t('weather.title')}>
       <h2 className="section-label">{t('weather.title')}</h2>
       <p className="weather-headline">
+        <WeatherIcon icon={weather.icon} conditionId={weather.conditionId} size={44} />
         <span className="weather-temp">{format('temperature', weather.temperature)}</span>
         {weather.description ? <span className="weather-desc">{weather.description}</span> : null}
       </p>

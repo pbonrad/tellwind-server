@@ -145,6 +145,7 @@ describe('dashboard', () => {
     expect(conditions).toHaveTextContent('11 kn')
     expect(conditions).toHaveTextContent('12.3 m')
     expect(within(conditions).getByRole('img', { name: 'Wind from 010°' })).toBeInTheDocument()
+    expect(within(conditions).getByRole('img', { name: 'scattered clouds' })).toHaveAttribute('data-kind', 'scattered')
 
     const summary = screen.getByRole('region', { name: 'Current track' })
     expect(summary).toHaveTextContent('1 h 05 min')
@@ -167,6 +168,7 @@ describe('dashboard', () => {
 
     const weather = screen.getByRole('region', { name: 'Weather' })
     expect(weather).toHaveTextContent('scattered clouds')
+    expect(weather.querySelector('svg.weather-icon')).toHaveAttribute('data-kind', 'scattered')
     expect(weather).toHaveTextContent('1,013 hPa')
     expect(weather).toHaveTextContent('10 kn from 250°')
     expect(weather).not.toHaveTextContent('Rain')

@@ -407,3 +407,42 @@ select {
     padding: var(--space-4) var(--space-3);
   }
 }
+
+/* ---- weather icons (components/WeatherIcon.tsx) ---- */
+
+.weather-icon {
+  flex: none;
+  overflow: visible;
+}
+.wi-sun circle,
+.wi-sun path {
+  stroke: var(--wi-sun);
+}
+.wi-sun circle {
+  fill: color-mix(in srgb, var(--wi-sun) 25%, transparent);
+}
+.wi-moon {
+  stroke: var(--wi-moon);
+  fill: color-mix(in srgb, var(--wi-moon) 20%, transparent);
+}
+.wi-cloud {
+  stroke: var(--wi-cloud);
+  fill: var(--wi-cloud-fill);
+}
+.wi-cloud-back {
+  opacity: 0.7;
+}
+.wi-rain {
+  stroke: var(--wi-rain);
+}
+.wi-bolt {
+  stroke: var(--wi-bolt);
+  stroke-width: 2;
+}
+.wi-snow circle {
+  fill: var(--wi-rain);
+  stroke: none;
+}
+.wi-mist {
+  stroke: var(--wi-cloud);
+}

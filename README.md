@@ -46,7 +46,9 @@ A responsive web app for phones, tablets and desktops:
   air temperature, true wind and depth; the track's duration, distance and average speed with
   where and when it started and ended; a round apparent-wind instrument between speed and
   heading; tiles for every other value the boat sends (speed through water, course, heel,
-  batteries …); and the weather at the boat's position from OpenWeatherMap. Everything updates
+  batteries …); and the weather at the boat's position from OpenWeatherMap, with a weather
+  symbol (drawn by Tellwind for OpenWeatherMap's conditions, so no pictures are loaded from
+  OpenWeatherMap). Everything updates
   by itself as the boat uploads (no reload).
 - **Light and dark**: follows the device, or pick one with the sun/moon switch in the menu bar
   (remembered in that browser).
