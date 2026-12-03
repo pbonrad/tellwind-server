@@ -89,7 +89,7 @@ export const en = {
 
   'tile.stw': 'Speed through water',
   'tile.cog': 'Course over ground',
-  'tile.avgSog': 'Average speed',
+  'tile.avgSog': 'Average speed over ground (track)',
   'tile.gusts': 'Gusts',
   'tile.twa': 'True wind angle',
   'tile.heel': 'Heel',
