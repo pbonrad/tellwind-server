@@ -61,7 +61,7 @@ async function open(page: Page, path = '/') {
   await page.getByRole('button', { name: 'Log in' }).click()
   await page.waitForURL(/\/boats\//)
   if (path !== '/') await page.goto(BASE + path)
-  await page.getByText('Live', { exact: true }).waitFor()
+  await page.locator('.boat-icon').waitFor() // the app is up with its boat (online dot in the header)
   await page.waitForTimeout(3500) // map tiles and fonts
 }
 
