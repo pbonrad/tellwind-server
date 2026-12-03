@@ -126,6 +126,9 @@
   color: var(--text);
   box-shadow: 0 10px 40px rgb(0 0 0 / 30%);
 }
+.dialog.dialog-wide {
+  width: min(36rem, calc(100vw - 2 * var(--space-4)));
+}
 .dialog::backdrop {
   background: rgb(8 16 24 / 55%);
 }
@@ -286,6 +289,13 @@ a.track-card:hover {
 }
 .live-thumb-loading {
   visibility: hidden;
+}
+.thumb-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--muted);
 }
 .map-credits {
   margin: var(--space-4) 0 0;

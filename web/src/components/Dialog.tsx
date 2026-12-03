@@ -9,11 +9,14 @@ export function Dialog({
   children,
   onClose,
   actions,
+  className,
 }: {
   title: string
   children: ReactNode
   onClose: () => void
   actions: ReactNode
+  /** Extra class on the `<dialog>`, e.g. `dialog-wide` for a form. */
+  className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -27,7 +30,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={className ? `dialog ${className}` : 'dialog'}
       aria-labelledby="dialog-title"
       onCancel={(e) => {
         e.preventDefault()

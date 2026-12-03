@@ -116,22 +116,7 @@ export function TracksPage() {
           />
         ))
       )}
-      {months.data.length ? (
-        <p className="map-credits muted">
-          {t('tracks.mapCredits')}{' '}
-          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
-            © OpenStreetMap
-          </a>
-          {', '}
-          <a href="https://openfreemap.org" target="_blank" rel="noopener">
-            OpenFreeMap
-          </a>
-          {', '}
-          <a href="https://openmaptiles.org" target="_blank" rel="noopener">
-            OpenMapTiles
-          </a>
-        </p>
-      ) : null}
+      {months.data.length ? <MapCredits /> : null}
     </section>
   )
 }
@@ -250,5 +235,25 @@ function TrackCard({
       {content}
       <Icon name="chevron" size={18} />
     </Link>
+  )
+}
+
+/** Credits for the map thumbnails, once under a list of cards. */
+export function MapCredits() {
+  return (
+    <p className="map-credits muted">
+      {t('tracks.mapCredits')}{' '}
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
+        © OpenStreetMap
+      </a>
+      {', '}
+      <a href="https://openfreemap.org" target="_blank" rel="noopener">
+        OpenFreeMap
+      </a>
+      {', '}
+      <a href="https://openmaptiles.org" target="_blank" rel="noopener">
+        OpenMapTiles
+      </a>
+    </p>
   )
 }

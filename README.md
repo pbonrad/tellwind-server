@@ -61,7 +61,8 @@ instruments, history charts and weather as tabs. Light or dark, on desktop and p
 | Web app: live dashboard (map, status, wind instrument, values, weather) | ✅ done |
 | Web app: tracks (list by month, detail, merge, rename places, export, delete) | ✅ done |
 | Web app: settings (set up the boat, rename it, generate the plugin's API key) | ✅ done |
-| Web app: trips and share pages, imports (features below) | in progress |
+| Web app: trips (list, create, edit, delete, map of all tracks, export) | ✅ done |
+| Web app: share links and public share pages, imports (features below) | in progress |
 
 ## Features (web app, being built)
 
@@ -96,10 +97,13 @@ A responsive web app for phones, tablets and desktops:
   several at once. A track's page has a large map, the summary, start and end with time and
   position (correct a wrongly geocoded name, or go back to automatic), the speed and wind charts,
   the weather along the way, export as GPX, CSV, TXT logbook or Tellwind JSON, and delete.
-- **Trips**: a trip has a start and end date/time (in the past or the future), a title and a
-  description. All tracks in that time frame belong to the trip. You see them all on one map,
-  with the total distance and number of tracks. You can share a trip with a public link,
-  optionally until a set date, and delete the link at any time.
+- **Trips** ✅: a trip has a start and end date/time (in the past or the future), a title and a
+  description. All tracks in that time frame belong to the trip, also those sailed later. The
+  list groups trips into now, planned and past, each with a small map of its tracks (a live map
+  for the trip under way), dates, route, number of tracks, distance and time under way. A trip's
+  page shows all its tracks on one map with the summary, the description and the tracks (each
+  linked); edit, export (all tracks in one file) or delete it (its tracks stay). Sharing a trip
+  with a public link, optionally until a set date, comes next.
 - **Statistics**: nautical miles sailed, days travelling and countries visited, per year.
 - **Settings** ✅ (menu under your user name): the boat's name, when it was last online, and the
   API key for the Signal K plugin (generate only: shown once, a new key replaces the old one). On

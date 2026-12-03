@@ -11,15 +11,22 @@ const FORMATS: Array<{ format: 'gpx' | 'csv' | 'txt' | 'json'; label: MessageKey
   { format: 'json', label: 'export.json', hint: 'export.jsonHint' },
 ]
 
-/** Download link of tracks in a format (the server sends the file as an attachment). */
-export const exportUrl = (boatId: string, trackIds: string[], format: string) =>
+/** What to export: tracks by id, or a whole trip (its tracks, and its title in the file). */
+export type ExportTarget = { trackIds: string[] } | { tripId: string }
+
+/** Download link in a format (the server sends the file as an attachment). */
+export const exportUrl = (boatId: string, target: ExportTarget, format: string) =>
   urlFor('exportTracks', {
     params: { boatId },
-    query: { format: format as 'gpx', tracks: trackIds.join(','), tz: browserTimeZone() },
+    query: {
+      format: format as 'gpx',
+      ...('tripId' in target ? { trip: target.tripId } : { tracks: target.trackIds.join(',') }),
+      tz: browserTimeZone(),
+    },
   })
 
 /** "Export" button with the four formats; each is a plain download link. */
-export function ExportMenu({ boatId, trackIds, disabled = false }: { boatId: string; trackIds: string[]; disabled?: boolean }) {
+export function ExportMenu({ boatId, disabled = false, ...target }: { boatId: string; disabled?: boolean } & ExportTarget) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -51,7 +58,7 @@ export function ExportMenu({ boatId, trackIds, disabled = false }: { boatId: str
       {open ? (
         <div className="menu-popover" id={id} role="group" aria-label={t('export.button')}>
           {FORMATS.map((f) => (
-            <a key={f.format} href={exportUrl(boatId, trackIds, f.format)} download onClick={() => setOpen(false)}>
+            <a key={f.format} href={exportUrl(boatId, target, f.format)} download onClick={() => setOpen(false)}>
               <span className="menu-option">{t(f.label)}</span>
               <span className="menu-hint">{t(f.hint)}</span>
             </a>

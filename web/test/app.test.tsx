@@ -47,6 +47,7 @@ function fakeServer(boats: Boat[]) {
       named.name = JSON.parse(init!.body as string).name
       return json(200, named)
     }
+    if (/^\/api\/v1\/boats\/[^/]+\/trips$/.test(path)) return json(200, { trips: [] })
     const key = /^\/api\/v1\/boats\/([^/]+)\/api-key$/.exec(path)
     if (key && boats.some((b) => b.id === key[1])) {
       if (method === 'POST') {

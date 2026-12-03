@@ -1,6 +1,9 @@
 import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl'
 import { useEffect, useState, type RefObject } from 'react'
+import { pointsOf, type Lines } from '../map/geometry.ts'
 import { BASE_STYLES, MAP_COLORS } from '../map/mapStyle.ts'
+
+export type { Lines }
 
 /**
  * Map thumbnails for the track list. One hidden MapLibre map (the "standard" style, the line
@@ -38,8 +41,8 @@ function hash(text: string): string {
 
 const pixelRatio = () => Math.min(2, Math.max(1, Math.round(globalThis.devicePixelRatio || 1)))
 
-export function thumbnailSignature(coordinates: number[][]): string {
-  return [VERSION, BASE_STYLES.standard, `${THUMB_WIDTH}x${THUMB_HEIGHT}@${pixelRatio()}`, hash(JSON.stringify(coordinates))].join('|')
+export function thumbnailSignature(lines: Lines): string {
+  return [VERSION, BASE_STYLES.standard, `${THUMB_WIDTH}x${THUMB_HEIGHT}@${pixelRatio()}`, hash(JSON.stringify(lines.coordinates))].join('|')
 }
 
 /** Whether this browser can draw maps (WebGL); without it the outline stays. */
@@ -73,12 +76,12 @@ function db(): Promise<IDBDatabase | undefined> {
   return dbPromise
 }
 
-async function load(trackId: string): Promise<Stored | undefined> {
+async function load(key: string): Promise<Stored | undefined> {
   const d = await db()
   if (!d) return undefined
   return new Promise((resolve) => {
     try {
-      const req = d.transaction(STORE).objectStore(STORE).get(trackId)
+      const req = d.transaction(STORE).objectStore(STORE).get(key)
       req.onsuccess = () => resolve(req.result as Stored | undefined)
       req.onerror = () => resolve(undefined)
     } catch {
@@ -87,11 +90,11 @@ async function load(trackId: string): Promise<Stored | undefined> {
   })
 }
 
-async function save(trackId: string, value: Stored): Promise<void> {
+async function save(key: string, value: Stored): Promise<void> {
   const d = await db()
   if (!d) return
   try {
-    d.transaction(STORE, 'readwrite').objectStore(STORE).put(value, trackId)
+    d.transaction(STORE, 'readwrite').objectStore(STORE).put(value, key)
   } catch {
     // quota or private mode: drawn again next time
   }
@@ -157,9 +160,10 @@ export async function createThumbnailMap(
 }
 
 /** Puts the line on a thumbnail map and frames it. */
-export function showLine(map: MapLibreMap, coordinates: number[][]): void {
-  ;(map.getSource('track') as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } })
-  if (coordinates.length) map.fitBounds(bounds(coordinates), { padding: PADDING, animate: false, maxZoom: 14 })
+export function showLine(map: MapLibreMap, lines: Lines): void {
+  ;(map.getSource('track') as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: lines })
+  const points = pointsOf(lines)
+  if (points.length) map.fitBounds(bounds(points), { padding: PADDING, animate: false, maxZoom: 14 })
 }
 
 async function hiddenMap(): Promise<MapLibreMap> {
@@ -200,9 +204,9 @@ function bounds(coordinates: number[][]): [number, number, number, number] {
   return [minX, minY, maxX, maxY]
 }
 
-async function draw(coordinates: number[][]): Promise<Blob> {
+async function draw(lines: Lines): Promise<Blob> {
   const map = await hiddenMap()
-  showLine(map, coordinates)
+  showLine(map, lines)
   let failed = false
   const onError = () => (failed = true)
   map.on('error', onError)
@@ -225,8 +229,8 @@ async function draw(coordinates: number[][]): Promise<Blob> {
 }
 
 /** Draws after the pictures already queued; `stillWanted` is asked right before drawing. */
-function enqueue(coordinates: number[][], stillWanted: () => boolean): Promise<Blob | undefined> {
-  const job = queue.then(() => (stillWanted() ? draw(coordinates) : undefined))
+function enqueue(lines: Lines, stillWanted: () => boolean): Promise<Blob | undefined> {
+  const job = queue.then(() => (stillWanted() ? draw(lines) : undefined))
   queue = job.catch(() => undefined)
   return job
 }
@@ -241,16 +245,17 @@ const urls = new Map<string, string>()
  * stored); undefined until then and when it can't be drawn.
  */
 export function useThumbnail(
-  trackId: string,
-  coordinates: number[][],
+  /** Where the picture is stored: a track id, or `trip-<id>`. */
+  cacheKey: string,
+  lines: Lines | null,
   enabled: boolean,
   target: RefObject<Element | null>,
 ): string | undefined {
-  const sig = enabled ? thumbnailSignature(coordinates) : ''
-  const [url, setUrl] = useState<string | undefined>(() => urls.get(`${trackId}|${sig}`))
+  const sig = enabled && lines ? thumbnailSignature(lines) : ''
+  const [url, setUrl] = useState<string | undefined>(() => urls.get(`${cacheKey}|${sig}`))
   useEffect(() => {
-    if (!enabled || coordinates.length < 2) return
-    const key = `${trackId}|${sig}`
+    if (!sig || !lines || pointsOf(lines).length < 2) return
+    const key = `${cacheKey}|${sig}`
     const known = urls.get(key)
     if (known) {
       setUrl(known)
@@ -264,13 +269,13 @@ export function useThumbnail(
       if (active) setUrl(u)
     }
     const start = async () => {
-      const stored = await load(trackId)
+      const stored = await load(cacheKey)
       if (!active) return
       if (stored?.sig === sig) return show(stored.blob)
       if (!canDrawThumbnails()) return
-      const blob = await enqueue(coordinates, () => active).catch(() => undefined)
+      const blob = await enqueue(lines, () => active).catch(() => undefined)
       if (!blob) return
-      void save(trackId, { sig, blob })
+      void save(cacheKey, { sig, blob })
       show(blob)
     }
     // only once the card comes near the screen
@@ -295,8 +300,8 @@ export function useThumbnail(
       active = false
       io.disconnect()
     }
-    // coordinates are covered by sig
+    // the lines are covered by sig
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackId, sig, enabled, target])
+  }, [cacheKey, sig, target])
   return url
 }

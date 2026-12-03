@@ -43,11 +43,12 @@ export function useTrack(boatId: string, trackId: string) {
   })
 }
 
-/** After an edit: every track list, the track pages and the dashboard of this boat reload. */
+/** After an edit: every track list, the track pages, the trips and the dashboard of this boat reload. */
 export function invalidateTracks(client: QueryClient, boatId: string) {
   void client.invalidateQueries({ queryKey: keys.all(boatId) })
   void client.invalidateQueries({ queryKey: ['dashboard', boatId] })
   void client.invalidateQueries({ queryKey: ['series', boatId] })
+  void client.invalidateQueries({ queryKey: ['trips', boatId] }) // trips are made of tracks
 }
 
 export function useUpdatePlaces(boatId: string, trackId: string) {

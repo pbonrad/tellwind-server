@@ -59,3 +59,31 @@ export function formatRelative(v: Input, language: string, now: Date = new Date(
   if (abs < 320 * 86400) return rtf.format(Math.round(seconds / (30 * 86400)), 'month')
   return rtf.format(Math.round(seconds / (365 * 86400)), 'year')
 }
+
+/** "2–9 Dec 2026", "28 Nov – 3 Dec 2026" (trip dates); the end is inclusive as shown. */
+export function formatDateRange(start: Input, end: Input, timeZone?: string): string {
+  const a = toDate(start)
+  const b = toDate(end)
+  if (!a || !b) return NONE
+  // a trip ending at midnight ends on the day before (end of day)
+  const last = b > a && isMidnight(b, timeZone) ? new Date(b.getTime() - 1) : b
+  return fmt({ dateStyle: 'medium' }, timeZone).formatRange(a, last < a ? a : last)
+}
+
+function isMidnight(d: Date, timeZone?: string): boolean {
+  return fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, timeZone).format(d) === '00:00'
+}
+
+/** An instant as the value of an `<input type="datetime-local">` in the browser's time zone. */
+export function toLocalInput(v: Input): string {
+  const d = toDate(v)
+  if (!d) return ''
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** The value of an `<input type="datetime-local">` (browser's time zone) as an ISO instant. */
+export function fromLocalInput(value: string): string | undefined {
+  const d = new Date(value) // without zone: read as local time
+  return value && !Number.isNaN(d.getTime()) ? d.toISOString() : undefined
+}

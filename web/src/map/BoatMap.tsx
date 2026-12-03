@@ -10,7 +10,8 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useId, useRef, useState } from 'react'
-import type { LineString, Position } from '../api/schema.gen.ts'
+import type { LineString, MultiLineString, Position } from '../api/schema.gen.ts'
+import { pointsOf } from './geometry.ts'
 import { Icon } from '../components/Icon.tsx'
 import { t, type MessageKey } from '../i18n/index.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
@@ -20,8 +21,8 @@ import { BASE_STYLES, MAP_COLORS, MAP_STYLE_KEYS, SEAMARK_ATTRIBUTION, SEAMARK_T
 setWorkerUrl(workerUrl)
 
 export interface BoatMapProps {
-  /** The track to draw (GeoJSON, [lon, lat]). */
-  track?: LineString | null
+  /** The track to draw (GeoJSON, [lon, lat]); a trip's tracks as a MultiLineString. */
+  track?: LineString | MultiLineString | null
   /** Pins at the track's start and end (end only once the track has ended). */
   start?: Position | null
   end?: Position | null
@@ -37,7 +38,7 @@ export interface BoatMapProps {
 interface LineFeature {
   type: 'Feature'
   properties: Record<string, never>
-  geometry: { type: 'LineString'; coordinates: number[][] }
+  geometry: { type: 'LineString'; coordinates: number[][] } | { type: 'MultiLineString'; coordinates: number[][][] }
 }
 
 const EMPTY_LINE: LineFeature = {
@@ -46,10 +47,12 @@ const EMPTY_LINE: LineFeature = {
   geometry: { type: 'LineString', coordinates: [] },
 }
 
-const lineFeature = (track: LineString | null | undefined): LineFeature =>
-  track && track.coordinates.length > 1
-    ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: track.coordinates } }
-    : EMPTY_LINE
+const lineFeature = (track: LineString | MultiLineString | null | undefined): LineFeature =>
+  !track || pointsOf(track).length < 2
+    ? EMPTY_LINE
+    : track.type === 'MultiLineString'
+      ? { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: track.coordinates } }
+      : { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: track.coordinates } }
 
 function boundsOf(points: number[][]): LngLatBoundsLike | undefined {
   if (!points.length) return undefined
@@ -277,14 +280,14 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
   const fit = (animate: boolean) => {
     const map = mapRef.current
     if (!map) return
-    const points = [...(track?.coordinates ?? [])]
+    const points = [...pointsOf(track)]
     if (boat) points.push([boat.position.longitude, boat.position.latitude])
     const bounds = boundsOf(points)
     if (!bounds) return
     const padding = Math.min(60, Math.round(Math.min(map.getContainer().clientWidth, map.getContainer().clientHeight) / 6))
     map.fitBounds(bounds, { padding, maxZoom: 14, animate, duration: animate ? 600 : 0 })
   }
-  const hasData = !!(track?.coordinates.length || boat)
+  const hasData = !!(pointsOf(track).length || boat)
   useEffect(() => {
     const key = fitKey ?? 'default'
     if (!ready || !hasData) return

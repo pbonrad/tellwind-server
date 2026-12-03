@@ -9,6 +9,8 @@ import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { SharePage } from '../pages/SharePage.tsx'
 import { TrackPage } from '../tracks/TrackPage.tsx'
 import { TracksPage } from '../tracks/TracksPage.tsx'
+import { TripPage } from '../trips/TripPage.tsx'
+import { TripsPage } from '../trips/TripsPage.tsx'
 import { pickBoat, rememberBoat, useBoats } from './boats.ts'
 import { useSession } from './session.ts'
 
@@ -38,7 +40,8 @@ export const routes: RouteObject[] = [
                   { index: true, element: <DashboardPage /> },
                   { path: 'tracks', element: <TracksPage /> },
                   { path: 'tracks/:trackId', element: <TrackPage /> },
-                  { path: 'trips', element: <ComingSoon title={t('nav.trips')} /> },
+                  { path: 'trips', element: <TripsPage /> },
+                  { path: 'trips/:tripId', element: <TripPage /> },
                   { path: 'imports', element: <ComingSoon title={t('nav.imports')} /> },
                   { path: '*', element: <NotFound /> },
                 ],

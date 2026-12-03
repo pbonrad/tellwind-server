@@ -1,0 +1,89 @@
+/* Trips: list (shares the track list's cards), trip page, trip form. */
+
+.trip-page .track-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.trip-description p {
+  margin: 0;
+  white-space: pre-wrap; /* the owner's line breaks */
+  overflow-wrap: anywhere;
+}
+
+.trip-tracks ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.trip-tracks a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+  color: var(--text);
+  text-decoration: none;
+}
+.trip-tracks a:hover,
+.trip-tracks a:focus-visible {
+  background: var(--surface-2);
+}
+.trip-track-route {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trip-track-when {
+  grid-column: 1;
+  font-size: 0.85rem;
+}
+.trip-track-numbers {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.trip-tracks > p {
+  margin: 0;
+}
+
+.trip-form {
+  display: grid;
+}
+.trip-form input,
+.trip-form textarea {
+  width: 100%;
+  min-width: 0;
+}
+.trip-form-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.trip-form textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+}
+.trip-form .form-error {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+}
+.trip-form-hint {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 720px) {
+  .trip-form-dates {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

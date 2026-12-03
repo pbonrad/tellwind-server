@@ -20,8 +20,8 @@ describe('track thumbnails', () => {
   })
 
   it('the signature changes with the line, so a changed track is drawn again', () => {
-    const a = thumbnailSignature(line.coordinates)
-    expect(thumbnailSignature([...line.coordinates])).toBe(a)
-    expect(thumbnailSignature([...line.coordinates, [10.3, 54.5]])).not.toBe(a)
+    const a = thumbnailSignature(line)
+    expect(thumbnailSignature({ ...line, coordinates: [...line.coordinates] })).toBe(a)
+    expect(thumbnailSignature({ ...line, coordinates: [...line.coordinates, [10.3, 54.5]] })).not.toBe(a)
   })
 })
