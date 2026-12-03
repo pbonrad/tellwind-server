@@ -101,6 +101,10 @@ function fakeServer() {
   return {
     calls,
     setGeocoded: (v: boolean) => (geocoded = v),
+    /** A track end without a place name (offshore, not looked up). */
+    unnamed: (id: string, which: 'start' | 'end') => {
+      tracks = tracks.map((x) => (x.id === id ? { ...x, [which]: { ...x[which], place: null } } : x))
+    },
   }
 }
 
@@ -232,6 +236,18 @@ describe('track page', () => {
     const other = await screen.findByRole('tablist', { name: 'Details' })
     expect(within(other).getAllByRole('tab').map((x) => x.textContent)).toEqual(['History', 'Weather'])
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Weather not available')
+  })
+
+  it('start and end: name and time; the position only where there is no name', async () => {
+    const server = fakeServer()
+    server.unnamed('1', 'end')
+    renderApp('/boats/1/tracks/1')
+    const places = await screen.findByRole('region', { name: 'Start and end' })
+    const [start, end] = within(places).getAllByRole('listitem')
+    expect(start).toHaveTextContent('Kiel, DE')
+    expect(start).not.toHaveTextContent("'N") // no coordinates next to a name
+    expect(end).toHaveTextContent("54°24.000'N 010°13.200'E") // no name: where it is
+    expect(end).not.toHaveTextContent('No place name')
   })
 
   it('delete asks first, then goes back to the list', async () => {

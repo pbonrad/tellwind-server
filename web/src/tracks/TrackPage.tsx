@@ -98,7 +98,7 @@ function Stat({ label, text }: { label: string; text: string }) {
 function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
   const update = useUpdatePlaces(boatId, track.id)
   const [editing, setEditing] = useState<'start' | 'end' | null>(null)
-  // after "back to automatic" the server looks the name up again: say so instead of "no place name"
+  // after "back to automatic" the server looks the name up again: say so instead of showing the position
   const [lookingUp, setLookingUp] = useState<Partial<Record<'start' | 'end', number>>>({})
   const isLookingUp = (key: 'start' | 'end', end: TrackEnd) => !end.place && (lookingUp[key] ?? 0) > Date.now()
   useEffect(() => {
@@ -136,7 +136,8 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
                     {t('track.lookingUp')}
                   </span>
                 ) : (
-                  <span className="muted">{t('track.noPlace')}</span>
+                  // no name (offshore, at anchor, not looked up): where it is instead
+                  formatPosition(end.position.latitude, end.position.longitude)
                 )}
                 {end.placeEdited ? <span className="badge">{t('track.placeEdited')}</span> : null}
                 {editing !== key ? (
@@ -152,7 +153,7 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
                 ) : null}
               </p>
               <p className="muted place-meta">
-                {formatDateTime(end.ts)} · {formatPosition(end.position.latitude, end.position.longitude)}
+                {formatDateTime(end.ts)}
               </p>
               {editing === key ? (
                 <PlaceForm
