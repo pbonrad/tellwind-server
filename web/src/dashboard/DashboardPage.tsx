@@ -8,6 +8,7 @@ import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { formatDateTime, formatRelative, formatTime } from '../format/time.ts'
 import { format, formatDistance, formatDuration, formatSpeed, measure, type Quantity } from '../format/units.ts'
+import type { BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
@@ -61,6 +62,9 @@ export function DashboardPage() {
     </div>
   )
 }
+
+/** What the instruments, tiles and conditions row read: also fed by the public share page. */
+export type LiveValues = Pick<Dashboard, 'latest' | 'weather' | 'track'>
 
 type PanelTab = 'instruments' | 'history' | 'weather'
 const TAB_KEY = 'tellwind.dashboardTab'
@@ -118,7 +122,7 @@ function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date
   return <Tabs tabs={tabs} selected={tab} onSelect={select} label={t('tabs.label')} className="dash-tabs" />
 }
 
-const STATUS_LABEL: Record<Status['state'], MessageKey> = {
+export const STATUS_LABEL: Record<Status['state'], MessageKey> = {
   sailing: 'status.sailing',
   moored: 'status.moored',
   offline: 'status.offline',
@@ -173,7 +177,7 @@ function DashMap({ d }: { d: Dashboard }) {
 }
 
 /** The big row under the map: air temperature, true wind, depth. */
-function ConditionsRow({ d }: { d: Dashboard }) {
+export function ConditionsRow({ d }: { d: LiveValues }) {
   const latest = d.latest ?? undefined
   // true wind from the boat's instruments, else the weather report
   const fromBoat = value(latest, PATHS.tws) !== null
@@ -269,7 +273,12 @@ function TrackSummary({ boatId, track, state }: { boatId: string; track: Track; 
     <section className="track-summary" aria-label={underway ? t('dash.currentTrack') : t('dash.lastTrack')}>
       <div className="section-head">
         <h2 className="section-label">{underway ? t('dash.currentTrack') : t('dash.lastTrack')}</h2>
-        <Link className="section-link" to={`/boats/${encodeURIComponent(boatId)}/tracks/${encodeURIComponent(track.id)}`}>
+        <Link
+          className="section-link"
+          to={`/boats/${encodeURIComponent(boatId)}/tracks/${encodeURIComponent(track.id)}`}
+          // the track page's back link then leads back here
+          state={{ back: { to: `/boats/${encodeURIComponent(boatId)}`, label: t('nav.dashboard') } } satisfies BackState}
+        >
           {t('dash.trackDetails')}
           <Icon name="chevron" size={14} />
         </Link>
@@ -317,7 +326,7 @@ function Short({ text, full }: { text: string; full: string }) {
   )
 }
 
-function Instruments({ d }: { d: Dashboard }) {
+export function Instruments({ d }: { d: LiveValues }) {
   const latest = d.latest ?? undefined
   const sog = measure('speed', value(latest, PATHS.sog))
   const headingTrue = value(latest, PATHS.headingTrue)
@@ -357,7 +366,7 @@ interface TileSpec {
   digits?: number
 }
 
-function Tiles({ d }: { d: Dashboard }) {
+export function Tiles({ d }: { d: LiveValues }) {
   const latest = d.latest ?? undefined
   const roll = value(latest, PATHS.roll)
   // gusts: the highest true wind in the last interval
@@ -460,7 +469,7 @@ function Batteries({ d }: { d: Dashboard }) {
   )
 }
 
-function WeatherCard({ weather, now }: { weather: WeatherObservation; now: Date }) {
+export function WeatherCard({ weather, now }: { weather: WeatherObservation; now: Date }) {
   const rows: Array<[MessageKey, string]> = [
     ['weather.feelsLike', format('temperature', weather.feelsLike)],
     [

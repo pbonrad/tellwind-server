@@ -3,7 +3,8 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import type { Feed, LiveHub } from '../live/hub.ts'
 import { RateLimiter } from '../rate-limit.ts'
-import { resolveShare, sharedView } from '../shares/shares.ts'
+import { resolveShare, sharedTrack, sharedView } from '../shares/shares.ts'
+import { getSeries, parsePaths } from './series.ts'
 import { streamFeed } from './sse.ts'
 
 export interface SharedOptions {
@@ -34,6 +35,30 @@ export async function sharedRoutes(app: FastifyInstance, opts: SharedOptions): P
     return view
   })
 
+  // A track's own page: only when the link lets visitors open tracks, only tracks the view shows.
+  const trackFor = async (req: FastifyRequest) => {
+    const { token, trackId } = req.params as { token: string; trackId: string }
+    const share = await resolveShare(pool, token)
+    const track = share && (await sharedTrack(pool, share, trackId))
+    if (!share || !track) throw notFound()
+    return { share, track }
+  }
+
+  app.get('/api/v1/shared/:token/tracks/:trackId', { onRequest: limit }, async (req) => (await trackFor(req)).track)
+
+  app.get('/api/v1/shared/:token/tracks/:trackId/records', { onRequest: limit }, async (req) => {
+    const { share, track } = await trackFor(req)
+    const q = req.query as { paths?: string; maxPoints?: string }
+    const paths = parsePaths(q.paths)
+    if (paths.some((p) => p.startsWith('electrical.'))) throw new HttpError(400, 'bad_request', 'paths: electrical values are not shared')
+    const maxPoints = q.maxPoints === undefined ? 300 : Number(q.maxPoints)
+    if (!Number.isInteger(maxPoints) || maxPoints < 10 || maxPoints > 1000) throw new HttpError(400, 'bad_request', 'maxPoints: integer 10–1000')
+    // exactly the track's time [start, end]: nothing from before or after it
+    const from = new Date(track.start.ts)
+    const to = new Date(Date.parse(track.end.ts) + 1)
+    return getSeries(pool, share.boat_id, from, to, paths, maxPoints)
+  })
+
   app.get('/api/v1/shared/:token/events', { onRequest: limit }, async (req, reply) => {
     const { token } = req.params as { token: string }
     const share = await resolveShare(pool, token)
@@ -49,7 +74,7 @@ export async function sharedRoutes(app: FastifyInstance, opts: SharedOptions): P
         return v ? ({ ...v } as Record<string, unknown>) : undefined
       },
       // `live` last: when it turns false the other final changes have gone out already
-      sections: ['trip', 'summary', 'tracks', 'track', 'status', 'latest', 'weather', 'live'],
+      sections: ['trip', 'summary', 'tracks', 'track', 'status', 'latest', 'weather', 'trackDetails', 'live'],
       initialEvent: 'shared',
     }
     await streamFeed(req, reply, {

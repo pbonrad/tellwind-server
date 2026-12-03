@@ -6,7 +6,9 @@ import { DashboardPage } from '../dashboard/DashboardPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
 import { ComingSoon, ErrorMessage, Loading, NotFound, RouteError } from '../pages/misc.tsx'
 import { SettingsPage } from '../settings/SettingsPage.tsx'
+import { SharesPage } from '../shares/SharesPage.tsx'
 import { SharePage } from '../pages/SharePage.tsx'
+import { SharedTrackPage } from '../pages/SharedTrackPage.tsx'
 import { TrackPage } from '../tracks/TrackPage.tsx'
 import { TracksPage } from '../tracks/TracksPage.tsx'
 import { TripPage } from '../trips/TripPage.tsx'
@@ -25,6 +27,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/login', element: <LoginPage /> },
       { path: '/share/:token', element: <SharePage /> },
+      { path: '/share/:token/tracks/:trackId', element: <SharedTrackPage /> },
       {
         element: <RequireSession />,
         children: [
@@ -33,6 +36,7 @@ export const routes: RouteObject[] = [
             element: <RequireBoat />,
             children: [
               { path: '/', element: <Home /> },
+              { path: '/shares', element: <SharesRoute /> },
               {
                 path: '/boats/:boatId',
                 element: <BoatFrame />,
@@ -83,6 +87,19 @@ function RequireBoat() {
 /** Frame without a boat (unknown URLs). */
 function Frame({ children }: { children: ReactNode }) {
   return <AppShell>{children}</AppShell>
+}
+
+/** `/shares`: the links of all the user's boats, in the frame of the boat used last. */
+function SharesRoute() {
+  const boats = useBoats()
+  if (boats.isPending) return <Loading />
+  if (boats.isError) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
+  const boat = pickBoat(boats.data)
+  return (
+    <AppShell {...(boat ? { boat, boats: boats.data } : {})}>
+      <SharesPage boats={boats.data} />
+    </AppShell>
+  )
 }
 
 /** `/`: opens the boat used last (or the first one). */

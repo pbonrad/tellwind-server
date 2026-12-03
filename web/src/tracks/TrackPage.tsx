@@ -1,40 +1,55 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
-import type { Boat, PlaceInput, TrackDetail, TrackEnd, WeatherObservation } from '../api/schema.gen.ts'
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import type { Boat, PlaceInput, TrackDetail, TrackEnd, Trip, WeatherObservation } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { SpeedWindCharts } from '../dashboard/HistoryCharts.tsx'
+import { SpeedWindCharts, type SeriesSource } from '../dashboard/HistoryCharts.tsx'
 import { endName } from '../dashboard/values.ts'
 import { formatDate, formatDateTime, formatTime } from '../format/time.ts'
 import { format, formatDistance, formatDuration, formatPosition, formatSpeed } from '../format/units.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ShareButton, SharedBadge } from '../shares/ShareButton.tsx'
+import { sharedTripsWith, useTrips } from '../trips/queries.ts'
 import { ExportMenu } from './ExportMenu.tsx'
 import { windRange } from './TracksPage.tsx'
 import { useDeleteTrack, useTrack, useUpdatePlaces } from './queries.ts'
+
+/** Where the back link leads when the track was opened from elsewhere (a trip's page). */
+export interface BackState {
+  back: { to: string; label: string }
+}
+
+const backFrom = (state: unknown): BackState['back'] | undefined => {
+  const back = (state as Partial<BackState> | null)?.back
+  return back && typeof back.to === 'string' && typeof back.label === 'string' ? back : undefined
+}
 
 /** One track: map, summary, places (editable), speed and wind charts, weather, export, delete. */
 export function TrackPage() {
   const boat = useOutletContext<Boat>()
   const { trackId = '' } = useParams()
+  const back = backFrom(useLocation().state)
+  const trips = useTrips(boat.id)
   const query = useTrack(boat.id, trackId)
   const track = query.data
 
   if (query.isPending) return <Loading />
   if (query.isError || !track) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
   const base = `/boats/${encodeURIComponent(boat.id)}/tracks`
+  const inSharedTrips = sharedTripsWith(track, trips.data)
 
   return (
     <div className="dash track-page">
       <header className="dash-header">
         <div className="dash-title">
-          <Link className="back-link" to={base}>
+          <Link className="back-link" to={back?.to ?? base}>
             <Icon name="back" size={16} />
-            {t('nav.tracks')}
+            {back?.label ?? t('nav.tracks')}
           </Link>
           <h1>
             {endName(track.start)} → {track.ended ? endName(track.end) : t('dash.underway')}
@@ -43,6 +58,17 @@ export function TrackPage() {
             {formatDate(track.start.ts)}
             {track.locked ? <span className="badge">{t('track.edited')}</span> : null}
             {!track.ended ? <span className="badge-live">{t('tracks.current')}</span> : null}
+            <SharedBadge shares={track.shares} />
+            {inSharedTrips.length ? (
+              // one badge: to the trip, or with several (overlapping trips) to the trip list
+              <Link
+                className="badge badge-link"
+                to={`/boats/${encodeURIComponent(boat.id)}/trips${inSharedTrips.length === 1 ? `/${encodeURIComponent(inSharedTrips[0]!.id)}` : ''}`}
+                title={tn('share.inTripHint', inSharedTrips.length, { title: inSharedTrips.map((trip) => `"${trip.title}"`).join(', ') })}
+              >
+                {tn('share.inTrips', inSharedTrips.length)}
+              </Link>
+            ) : null}
           </p>
         </div>
       </header>
@@ -77,10 +103,10 @@ export function TrackPage() {
             ) : null}
           </section>
           <Places boatId={boat.id} track={track} />
-          <TrackTabs boatId={boat.id} track={track} />
+          <TrackTabs source={{ boatId: boat.id }} track={track} />
         </div>
         {/* outside what scrolls: always at the bottom */}
-        <Actions boatId={boat.id} track={track} base={base} />
+        <Actions boatId={boat.id} track={track} base={base} inSharedTrips={inSharedTrips} />
       </div>
     </div>
   )
@@ -261,7 +287,13 @@ function storedTab(): TrackTab {
  * Charts and weather as tabs, so a long passage's weather list doesn't push the actions far down.
  * The weather tab is always there (a short note without weather); the choice is remembered.
  */
-function TrackTabs({ boatId, track }: { boatId: string; track: TrackDetail }) {
+export function TrackTabs({
+  source,
+  track,
+}: {
+  source: SeriesSource
+  track: Pick<TrackDetail, 'id' | 'start' | 'end' | 'ended' | 'weather'>
+}) {
   const [tab, setTab] = useState<TrackTab>(storedTab)
   const select = (key: TrackTab) => {
     setTab(key)
@@ -277,7 +309,7 @@ function TrackTabs({ boatId, track }: { boatId: string; track: TrackDetail }) {
       label: t('tabs.history'),
       content: () => (
         <section className="history" aria-label={t('history.title')}>
-          <SpeedWindCharts boatId={boatId} from={new Date(track.start.ts)} to={new Date(Date.parse(track.end.ts) + 1000)} cacheKey={`track-${track.id}`}
+          <SpeedWindCharts source={source} from={new Date(track.start.ts)} to={new Date(Date.parse(track.end.ts) + 1000)} cacheKey={`track-${track.id}`}
             idleHint={track.ended ? t('history.atEnd') : t('history.latest')}
           />
         </section>
@@ -313,16 +345,31 @@ function WeatherList({ weather }: { weather: WeatherObservation[] }) {
   )
 }
 
-function Actions({ boatId, track, base }: { boatId: string; track: TrackDetail; base: string }) {
+function Actions({
+  boatId,
+  track,
+  base,
+  inSharedTrips,
+}: {
+  boatId: string
+  track: TrackDetail
+  base: string
+  inSharedTrips: Trip[]
+}) {
   const [confirming, setConfirming] = useState(false)
   const remove = useDeleteTrack(boatId)
   const navigate = useNavigate()
   return (
     <section className="track-actions" aria-label={t('track.actions')}>
+      <ShareButton
+        boatId={boatId}
+        target={{ trackId: track.id }}
+        shares={track.shares}
+        alsoIn={inSharedTrips.map((trip) => ({ title: trip.title, to: `/boats/${encodeURIComponent(boatId)}/trips/${encodeURIComponent(trip.id)}` }))}
+      />
       <ExportMenu boatId={boatId} trackIds={[track.id]} />
-      <button type="button" className="button-danger" onClick={() => setConfirming(true)}>
+      <button type="button" className="button-danger button-icon" onClick={() => setConfirming(true)} aria-label={t('track.delete')} title={t('track.delete')}>
         <Icon name="trash" size={18} />
-        {t('track.delete')}
       </button>
       {confirming ? (
         <Dialog

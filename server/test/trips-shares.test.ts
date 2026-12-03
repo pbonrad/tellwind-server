@@ -173,9 +173,27 @@ describe('share links (owner)', () => {
     expect(((await req('/api/v1/boats/{boatId}/shares')).body as any).shares.map((s: any) => s.id)).toEqual([b.id, a.id])
   })
 
+  it('the overview lists every link with what it shares, working ones first', async () => {
+    const a = (await share('trips', tripId)).body as any
+    const b = (await share('tracks', trackId)).body as any
+    await pool.query("UPDATE share_links SET expires_at = now() - interval '1 second' WHERE id = $1", [b.id])
+    const trip = (await req('/api/v1/boats/{boatId}/trips/{tripId}', { params: { tripId } })).body as any
+    const track = (await req('/api/v1/boats/{boatId}/tracks/{trackId}', { params: { trackId } })).body as any
+    const res = await req('/api/v1/boats/{boatId}/shares')
+    expect(res.status).toBe(200)
+    const [first, second] = (res.body as any).shares
+    expect(first).toMatchObject({ id: a.id, kind: 'trip', expired: false, subject: { title: trip.title, start: trip.start, end: trip.end } })
+    expect(second).toMatchObject({
+      id: b.id,
+      kind: 'track',
+      expired: true,
+      subject: { title: null, start: track.start.ts, end: track.end.ts, startPlace: track.start.place, endPlace: track.end.place },
+    })
+  })
+
   it('deleted and expired links stop working', async () => {
     const a = (await share('trips', tripId)).body as any
-    const b = (await share('trips', tripId)).body as any
+    const b = (await share('tracks', trackId)).body as any
     expect((await pub(a.token)).status).toBe(200)
     expect((await req('/api/v1/boats/{boatId}/shares/{shareId}', { method: 'DELETE', params: { shareId: a.id } })).status).toBe(204)
     expect((await pub(a.token)).status).toBe(404)
@@ -186,6 +204,34 @@ describe('share links (owner)', () => {
     expect(listed).toHaveLength(1)
     expect(listed[0]).toMatchObject({ id: b.id, expired: true })
     expect(((await req('/api/v1/boats/{boatId}/trips')).body as any).trips[0].shared).toBe(false)
+  })
+
+  it('one link per trip and per track: a second one is refused; the expiry can change, the URL stays', async () => {
+    const a = (await share('trips', tripId)).body as any
+    expect((await share('trips', tripId)).status).toBe(409)
+    expect((await share('tracks', trackId)).status).toBe(201)
+    expect((await share('tracks', trackId)).status).toBe(409)
+
+    const patch = (shareId: string, expiresAt: string | null) =>
+      req('/api/v1/boats/{boatId}/shares/{shareId}', { method: 'PATCH', params: { shareId }, body: { expiresAt } })
+    const until = new Date(Date.now() + 2 * HOUR).toISOString()
+    const changed = await patch(a.id, until)
+    expect(changed.status).toBe(200)
+    expect(changed.body).toMatchObject({ id: a.id, token: a.token, expiresAt: until, expired: false })
+    expect((await patch(a.id, '2020-01-01T00:00:00Z')).status).toBe(400)
+    expect((await patch('99999', null)).status).toBe(404)
+    expect((await req('/api/v1/boats/{boatId}/shares/{shareId}', { method: 'PATCH', params: { shareId: a.id }, body: {} })).status).toBe(400)
+
+    // an expired link comes back to life
+    await pool.query("UPDATE share_links SET expires_at = now() - interval '1 second' WHERE id = $1", [a.id])
+    expect((await pub(a.token)).status).toBe(404)
+    expect(((await patch(a.id, null)).body as any).expired).toBe(false)
+    expect((await pub(a.token)).status).toBe(200)
+
+    // simultaneous requests still give one link
+    await req('/api/v1/boats/{boatId}/shares/{shareId}', { method: 'DELETE', params: { shareId: a.id } })
+    const both = await Promise.all([share('trips', tripId), share('trips', tripId)])
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409])
   })
 
   it('404 for unknown targets and links; 401 without login; 403 cross-origin', async () => {
@@ -268,6 +314,69 @@ describe('shared page (public)', () => {
     const v = (await pub(link.token)).body as any
     expect(v).toMatchObject({ kind: 'track', live: false, trip: null, track: null })
     expect(v.tracks.map((t: any) => t.id)).toEqual([track.id])
+  })
+
+  it('opening a track of a shared trip: its page and charts, only tracks of the trip, only when allowed', async () => {
+    await upload(threeDays())
+    await worker.runOnce(new Date('2026-06-10T00:00:00Z'))
+    await pool.query(
+      `INSERT INTO weather_observations (boat_id, record_ts, observed_at, position, temperature, data)
+       VALUES ($1, '2026-06-01T09:00:00Z', '2026-06-01T09:00:00Z', ST_SetSRID(ST_MakePoint(10, 54), 4326)::geography, 290, '{}')`,
+      [boatId],
+    )
+    const trip = await newTrip({ title: 'Two days', start: '2026-06-01T00:00:00Z', end: '2026-06-02T23:00:00Z' })
+    const link = (await share('trips', trip.id)).body as any
+    expect(link.trackDetails).toBe(true) // the default
+    const v = (await pub(link.token)).body as any
+    expect(v.trackDetails).toBe(true)
+    const [first] = v.tracks
+    const outside = ((await req('/api/v1/boats/{boatId}/tracks', { query: { from: '2026-06-03T00:00:00Z', to: '2026-06-04T00:00:00Z' } })).body as any).tracks[0]
+
+    const open = (trackId: string, token = link.token) => call(url, '/api/v1/shared/{token}/tracks/{trackId}', { params: { token, trackId } })
+    const series = (trackId: string, paths = 'navigation.speedOverGround,environment.wind.speedTrue') =>
+      call(url, '/api/v1/shared/{token}/tracks/{trackId}/records', { params: { token: link.token, trackId }, query: { paths } })
+
+    const page = await open(first.id)
+    expect(page.status).toBe(200)
+    const t = page.body as any
+    expect(t.id).toBe(first.id)
+    expect(t.geometry.coordinates.length).toBeGreaterThanOrEqual(first.geometry.coordinates.length) // full, not simplified
+    expect(t.weather.map((w: any) => w.recordTs)).toEqual(['2026-06-01T09:00:00.000Z'])
+
+    const s = await series(first.id)
+    expect(s.status).toBe(200)
+    const body = s.body as any
+    expect(body.ts.length).toBeGreaterThan(10)
+    // exactly the track's time: nothing from before or after it
+    expect(Date.parse(body.ts[0])).toBeGreaterThanOrEqual(Date.parse(t.start.ts))
+    expect(Date.parse(body.ts.at(-1))).toBeLessThanOrEqual(Date.parse(t.end.ts))
+    expect((await series(first.id, 'electrical.batteries.house.voltage')).status).toBe(400)
+
+    // a track outside the trip, an unknown one, a bad token: not found
+    expect((await open(outside.id)).status).toBe(404)
+    expect((await series(outside.id)).status).toBe(404)
+    expect((await open('99999')).status).toBe(404)
+    expect((await open(first.id, 'AAAAAAAAAAAAAAAAAAAAAA')).status).toBe(404)
+
+    // the owner turns it off: tracks can no longer be opened, the trip page still works
+    const off = await req('/api/v1/boats/{boatId}/shares/{shareId}', { method: 'PATCH', params: { shareId: link.id }, body: { trackDetails: false } })
+    expect(off.body).toMatchObject({ trackDetails: false, expiresAt: null })
+    expect((await pub(link.token)).body).toMatchObject({ trackDetails: false })
+    expect((await open(first.id)).status).toBe(404)
+    expect((await series(first.id)).status).toBe(404)
+  })
+
+  it('a link can be created without track details', async () => {
+    await upload(threeDays())
+    await worker.runOnce(new Date('2026-06-10T00:00:00Z'))
+    const list = await req('/api/v1/boats/{boatId}/tracks', { query: { from: '2026-06-02T00:00:00Z', to: '2026-06-03T00:00:00Z' } })
+    const track = (list.body as any).tracks[0]
+    const link = (await share('tracks', track.id, { trackDetails: false })).body as any
+    expect(link.trackDetails).toBe(false)
+    expect((await call(url, '/api/v1/shared/{token}/tracks/{trackId}', { params: { token: link.token, trackId: track.id } })).status).toBe(404)
+    const on = await req('/api/v1/boats/{boatId}/shares/{shareId}', { method: 'PATCH', params: { shareId: link.id }, body: { trackDetails: true } })
+    expect((on.body as any).trackDetails).toBe(true)
+    expect((await call(url, '/api/v1/shared/{token}/tracks/{trackId}', { params: { token: link.token, trackId: track.id } })).status).toBe(200)
   })
 
   it('never logs share tokens', async () => {

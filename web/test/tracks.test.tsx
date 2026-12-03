@@ -52,6 +52,7 @@ function fakeServer() {
     track('1', '2026-06-12T07:00:00Z', '2026-06-12T08:30:00Z', 'Kiel', 'Kiel-Holtenau'),
   ]
   const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  let sharedTrips: unknown[] = []
   let geocoded = true // what "back to automatic" finds on the next look
   const json = (status: number, body?: unknown) =>
     new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -95,12 +96,22 @@ function fakeServer() {
         return json(200, t)
       }
       if (p.endsWith('/tracks')) return json(200, { tracks: tracks.map(list) })
+      if (p.endsWith('/trips')) return json(200, { trips: sharedTrips })
       return json(404, { error: 'not_found' })
     }),
   )
   return {
     calls,
     setGeocoded: (v: boolean) => (geocoded = v),
+    /** A trip around 12 June with a working share link. */
+    shareTrip: ({ second = false } = {}) => {
+      const trip = (id: string, title: string, start: string, end: string) => ({
+        id, title, description: '', start, end, state: 'past',
+        summary: { trackCount: 2, distance: 1, underwaySeconds: 1 }, startPlace: null, endPlace: null, shared: true, geometry: null,
+      })
+      sharedTrips = [trip('7', 'Kiel Canal', '2026-06-12T00:00:00Z', '2026-06-13T00:00:00Z')]
+      if (second) sharedTrips.push(trip('8', 'June 2026', '2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z'))
+    },
     /** A track end without a place name (offshore, not looked up). */
     unnamed: (id: string, which: 'start' | 'end') => {
       tracks = tracks.map((x) => (x.id === id ? { ...x, [which]: { ...x[which], place: null } } : x))
@@ -186,6 +197,41 @@ describe('track list', () => {
 })
 
 describe('track page', () => {
+  it('a track inside a shared trip says so: a badge to the trip, and a note in its share dialog', async () => {
+    const server = fakeServer()
+    server.shareTrip()
+    renderApp('/boats/1/tracks/2')
+    const badge = await screen.findByRole('link', { name: 'In shared trip' })
+    expect(badge).toHaveAttribute('href', '/boats/1/trips/7')
+    expect(badge).toHaveAttribute('title', 'Visible through the shared trip "Kiel Canal"')
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Share this track' })
+    const note = within(dialog).getByRole('note')
+    expect(note).toHaveTextContent('already visible through the shared trip Kiel Canal')
+    expect(within(note).getByRole('link', { name: 'Kiel Canal' })).toHaveAttribute('href', '/boats/1/trips/7')
+    // a link of its own can still be made
+    expect(within(dialog).getByRole('button', { name: 'Create link' })).toBeInTheDocument()
+  })
+
+  it('a track in two shared (overlapping) trips: one badge to the trip list, both trips in the note', async () => {
+    const server = fakeServer()
+    server.shareTrip({ second: true })
+    renderApp('/boats/1/tracks/2')
+    const badge = await screen.findByRole('link', { name: 'In 2 shared trips' })
+    expect(badge).toHaveAttribute('href', '/boats/1/trips')
+    expect(badge).toHaveAttribute('title', 'Visible through the shared trips "Kiel Canal", "June 2026"')
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }))
+    const note = within(await screen.findByRole('dialog', { name: 'Share this track' })).getByRole('note')
+    expect(note).toHaveTextContent('already visible through the shared trips Kiel Canal, June 2026')
+  })
+
+  it('a track outside shared trips has no such badge', async () => {
+    fakeServer()
+    renderApp('/boats/1/tracks/2')
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('link', { name: 'In shared trip' })).not.toBeInTheDocument()
+  })
+
   it('summary, start and end; correct a name with the pencil; back to automatic looks it up again', async () => {
     const server = fakeServer()
     renderApp('/boats/1/tracks/1')

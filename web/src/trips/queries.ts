@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api } from '../api/client.ts'
-import type { TripDetail, TripInput, TripUpdate } from '../api/schema.gen.ts'
+import type { Trip, TripDetail, TripInput, TripUpdate } from '../api/schema.gen.ts'
 
 const keys = {
   all: (boatId: string) => ['trips', boatId] as const,
@@ -28,6 +28,7 @@ export function useTrip(boatId: string, tripId: string) {
 /** Trips are made of tracks: after any change to tracks or trips, every trip view reloads. */
 export function invalidateTrips(client: QueryClient, boatId: string) {
   void client.invalidateQueries({ queryKey: keys.all(boatId) })
+  void client.invalidateQueries({ queryKey: ['shares', boatId] }) // a deleted trip takes its link along
 }
 
 export function useCreateTrip(boatId: string) {
@@ -61,4 +62,14 @@ export function useDeleteTrip(boatId: string) {
       invalidateTrips(client, boatId)
     },
   })
+}
+
+/**
+ * Trips with a working share link that contain this track (same rule as the server: the track
+ * lies entirely within the trip's [start, end]); visitors of those links already see the track.
+ */
+export function sharedTripsWith(track: { start: { ts: string }; end: { ts: string } }, trips: Trip[] | undefined): Trip[] {
+  const start = Date.parse(track.start.ts)
+  const end = Date.parse(track.end.ts)
+  return (trips ?? []).filter((trip) => trip.shared && start >= Date.parse(trip.start) && end <= Date.parse(trip.end))
 }

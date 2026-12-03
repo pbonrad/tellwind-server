@@ -77,6 +77,25 @@ function fakeServer({ empty = false } = {}) {
       const p = url.pathname
       if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
       if (p === '/api/v1/boats') return json(200, { boats: [BOAT] })
+      const share = /\/trips\/(\d+)\/shares$/.exec(p)
+      if (share && method === 'POST') {
+        const link = {
+          id: String(90 + calls.length), kind: 'trip' as const, tripId: share[1]!, trackId: null, token: 'tok', url: 'http://localhost/share/tok',
+          expiresAt: body?.expiresAt ?? null, expired: false, trackDetails: body?.trackDetails ?? true, createdAt: new Date().toISOString(),
+        }
+        trips.find((x) => x.id === share[1])!.shares.push(link)
+        return json(201, link)
+      }
+      const unshare = /\/shares\/(\d+)$/.exec(p)
+      if (unshare && method === 'PATCH') {
+        const link = trips.flatMap((x) => x.shares).find((s) => s.id === unshare[1])!
+        Object.assign(link, body)
+        return json(200, link)
+      }
+      if (unshare && method === 'DELETE') {
+        for (const x of trips) x.shares = x.shares.filter((s) => s.id !== unshare[1])
+        return new Response(null, { status: 204 })
+      }
       if (p.endsWith('/trips') && method === 'POST') {
         const created = trip('3', body.title, body.start, body.end, 'planned')
         trips = [created, ...trips]
@@ -116,7 +135,10 @@ function renderApp(path: string) {
 }
 
 beforeEach(() => localStorage.clear())
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 describe('trip list', () => {
   it('planned and past trips, each with dates, route and numbers', async () => {
@@ -142,7 +164,7 @@ describe('trip list', () => {
     expect(await screen.findByRole('heading', { name: 'No trips yet' })).toBeInTheDocument()
     const buttons = screen.getAllByRole('button', { name: 'New trip' })
     expect(buttons).toHaveLength(1)
-    expect(buttons[0].closest('.empty')).not.toBeNull()
+    expect(buttons[0]!.closest('.empty')).not.toBeNull()
   })
 
   it('creates a trip and opens it', async () => {
@@ -178,8 +200,9 @@ describe('trip page', () => {
     expect(screen.getByText(/Baltic summer/)).toHaveTextContent('Baltic summer with the kids')
     const list = screen.getByRole('region', { name: '2 tracks' })
     const links = within(list).getAllByRole('link')
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/boats/1/tracks/11', '/boats/1/tracks/12'])
-    expect(links[1]).toHaveTextContent('Laboe, DE → Marstal, DE')
+    // newest first
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/boats/1/tracks/12', '/boats/1/tracks/11'])
+    expect(links[0]).toHaveTextContent('Laboe, DE → Marstal, DE')
     await userEvent.click(screen.getByRole('button', { name: 'Export' }))
     const gpx = screen.getByRole('link', { name: /GPX/ })
     expect(gpx.getAttribute('href')).toContain('trip=1')
@@ -189,7 +212,7 @@ describe('trip page', () => {
   it('edits the title', async () => {
     const server = fakeServer()
     renderApp('/boats/1/trips/1')
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit trip' }))
     const dialog = await screen.findByRole('dialog', { name: 'Edit trip' })
     const title = within(dialog).getByRole('textbox', { name: 'Title' })
     expect(title).toHaveValue('Summer 2026')
@@ -198,6 +221,77 @@ describe('trip page', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('heading', { name: 'Summer in Denmark', level: 1 })).toBeInTheDocument()
     expect(server.calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ title: 'Summer in Denmark' })
+  })
+
+  it('shares the trip: one link, created for a week; its expiry changed (same link); then deleted', async () => {
+    const server = fakeServer()
+    renderApp('/boats/1/trips/2')
+    await userEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Share this trip' })
+    expect(within(dialog).queryByRole('list', { name: 'Links' })).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('radio', { name: '1 week' }))
+    const before = Date.now()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create link' }))
+    const links = await within(dialog).findByRole('list', { name: 'Links' })
+    expect(within(links).getByRole('textbox', { name: 'Public link' })).toHaveValue('http://localhost/share/tok')
+    expect(links).toHaveTextContent('Works until')
+    const sent = (server.calls.find((c) => c.method === 'POST')!.body as { expiresAt: string }).expiresAt
+    expect(Date.parse(sent) - before).toBeGreaterThan(6.9 * 86_400_000)
+    expect(Date.parse(sent) - before).toBeLessThan(7.1 * 86_400_000)
+    // visitors may open the tracks (the default); switching it off saves at once
+    const details = within(links).getByRole('checkbox', { name: /Visitors can open each track/ })
+    expect(details).toBeChecked()
+    await userEvent.click(details)
+    await waitFor(() => expect(details).not.toBeChecked())
+    expect(server.calls.find((c) => c.method === 'PATCH')!.body).toEqual({ trackDetails: false })
+    // one link per trip: nothing offers a second one
+    expect(within(dialog).queryByRole('button', { name: 'Create link' })).not.toBeInTheDocument()
+    // the page shows it is shared; the button still says what it does
+    await waitFor(() => expect([...document.querySelectorAll('.track-date .badge')].map((b) => b.textContent)).toContain('Shared'))
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
+
+    // change how long it works: a time in the past is refused, "until deleted" is saved
+    await userEvent.click(within(links).getByRole('button', { name: 'Change expiry' }))
+    await userEvent.click(within(links).getByRole('radio', { name: 'Until…' }))
+    const until = within(links).getByLabelText('Works until')
+    await userEvent.clear(until)
+    await userEvent.type(until, '2020-01-01T00:00')
+    expect(within(links).getByText('Pick a time in the future.')).toBeInTheDocument()
+    expect(within(links).getByRole('button', { name: 'Save' })).toBeDisabled()
+    await userEvent.click(within(links).getByRole('radio', { name: 'Until deleted' }))
+    await userEvent.click(within(links).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(links).toHaveTextContent('Works until deleted'))
+    expect(server.calls.filter((c) => c.method === 'PATCH').at(-1)!.body).toEqual({ expiresAt: null })
+    expect(within(links).getByRole('textbox', { name: 'Public link' })).toHaveValue('http://localhost/share/tok')
+
+    await userEvent.click(within(links).getByRole('button', { name: 'Delete link' }))
+    const confirm = within(links).getByRole('group', { name: 'Delete this link?' })
+    expect(confirm).toHaveTextContent('can no longer open the trip')
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete link' }))
+    await waitFor(() => expect(within(dialog).queryByRole('list', { name: 'Links' })).not.toBeInTheDocument())
+    expect(within(dialog).getByRole('button', { name: 'Create link' })).toBeInTheDocument()
+    expect(server.calls.some((c) => c.method === 'DELETE' && /\/shares\/\d+$/.test(c.path))).toBe(true)
+  })
+
+  it('a link that works until the end of the trip: offered while the trip is still ahead', async () => {
+    const server = fakeServer()
+    renderApp('/boats/1/trips/2') // planned, ends 2026-09-08
+    vi.setSystemTime(new Date('2026-08-01T00:00:00Z'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Share this trip' })
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'End of trip' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create link' }))
+    await within(dialog).findByRole('list', { name: 'Links' })
+    expect(server.calls.find((c) => c.method === 'POST')!.body).toEqual({ expiresAt: '2026-09-08T00:00:00Z', trackDetails: true })
+    vi.useRealTimers()
+  })
+
+  it('a past trip: no "End of trip" choice', async () => {
+    fakeServer()
+    renderApp('/boats/1/trips/1') // ended 2026-06-20
+    await userEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Share this trip' })
+    expect(within(dialog).queryByRole('radio', { name: 'End of trip' })).not.toBeInTheDocument()
   })
 
   it('deletes after confirming; its tracks stay', async () => {
@@ -209,6 +303,46 @@ describe('trip page', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1/trips'))
     expect(server.calls.some((c) => c.method === 'DELETE' && c.path === '/api/v1/boats/1/trips/1')).toBe(true)
+  })
+})
+
+describe('track opened from a trip', () => {
+  it('its back link leads to the trip, not to the track list', async () => {
+    const tracks = [track('11', '2026-06-12T07:00:00Z', '2026-06-12T09:00:00Z', 'Kiel', 'Laboe')]
+    fakeServer()
+    // the fake API answers the track page too
+    const fetch = globalThis.fetch as unknown as ReturnType<typeof vi.fn>
+    const inner = fetch.getMockImplementation() as (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+    fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const p = new URL(String(input), 'http://localhost').pathname
+      if (p === '/api/v1/boats/1/tracks/11') return new Response(JSON.stringify(tracks[0]), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      if (p.endsWith('/records')) return new Response(JSON.stringify({ from: '', to: '', bucketSeconds: 0, ts: [], values: {}, min: {}, max: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      return inner(input, init)
+    })
+    const router = renderApp('/boats/1/trips/1')
+    const list = await screen.findByRole('region', { name: '2 tracks' })
+    await userEvent.click(within(list).getAllByRole('link')[1]!) // track 11
+    const back = await screen.findByRole('link', { name: 'Summer 2026' })
+    expect(back).toHaveAttribute('href', '/boats/1/trips/1')
+    await userEvent.click(back)
+    expect(await screen.findByRole('heading', { name: 'Summer 2026', level: 1 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/boats/1/trips/1')
+  })
+
+  it('opened directly, the back link leads to the track list', async () => {
+    fakeServer()
+    const fetch = globalThis.fetch as unknown as ReturnType<typeof vi.fn>
+    const inner = fetch.getMockImplementation() as (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+    fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const p = new URL(String(input), 'http://localhost').pathname
+      if (p === '/api/v1/boats/1/tracks/11') return new Response(JSON.stringify(track('11', '2026-06-12T07:00:00Z', '2026-06-12T09:00:00Z', 'Kiel', 'Laboe')), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      return inner(input, init)
+    })
+    renderApp('/boats/1/tracks/11')
+    await screen.findByRole('heading', { name: 'Kiel, DE → Laboe, DE', level: 1 })
+    const back = document.querySelector('.back-link')
+    expect(back).toHaveTextContent('Tracks')
+    expect(back).toHaveAttribute('href', '/boats/1/tracks')
   })
 })
 

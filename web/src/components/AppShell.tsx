@@ -153,6 +153,10 @@ function UserMenu() {
             <Icon name="settings" size={18} />
             <span className="menu-option">{t('user.settings')}</span>
           </NavLink>
+          <NavLink to="/shares" onClick={() => setOpen(false)}>
+            <Icon name="share" size={18} />
+            <span className="menu-option">{t('user.shares')}</span>
+          </NavLink>
           <button
             type="button"
             disabled={logout.isPending}

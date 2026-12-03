@@ -4,6 +4,7 @@ import { HttpError } from '../errors.ts'
 import {
   getLatest,
   getStatus,
+  getTrack,
   getTrackOnly,
   listTracksWithin,
   listWeather,
@@ -25,6 +26,8 @@ export interface ShareDto {
   url: string
   expiresAt: string | null
   expired: boolean
+  /** Visitors may open each track (charts, weather). */
+  trackDetails: boolean
   createdAt: string
 }
 
@@ -35,10 +38,11 @@ interface ShareRow {
   trip_id: string | null
   track_id: string | null
   expires_at: Date | null
+  track_details: boolean
   created_at: Date
 }
 
-const COLUMNS = 'id::text, boat_id::text, token, trip_id::text, track_id::text, expires_at, created_at'
+const COLUMNS = 'id::text, boat_id::text, token, trip_id::text, track_id::text, expires_at, track_details, created_at'
 
 /** 128 random bits, URL-safe. */
 export const newToken = () => randomBytes(16).toString('base64url')
@@ -54,29 +58,78 @@ export function shareDto(r: ShareRow, baseUrl: string, now = new Date()): ShareD
     url: `${baseUrl}/share/${r.token}`,
     expiresAt: r.expires_at?.toISOString() ?? null,
     expired: r.expires_at !== null && r.expires_at <= now,
+    trackDetails: r.track_details,
     createdAt: r.created_at.toISOString(),
   }
 }
 
+const checkExpiry = (expiresAt: Date | null, now: Date) => {
+  if (expiresAt && expiresAt <= now) throw new HttpError(400, 'bad_request', 'expiresAt must be in the future')
+}
+
+/**
+ * The link of a trip or track: one each (owner's decision), so a second one is refused with 409;
+ * change the expiry of the existing link instead. (Merging two shared tracks may leave the merged
+ * track with two links: both keep working, none is created here.)
+ */
 export async function createShare(
   pool: Pool,
   boatId: string,
   target: { tripId: string } | { trackId: string },
   expiresAt: Date | null,
+  trackDetails = true,
   now = new Date(),
 ): Promise<ShareRow> {
-  if (expiresAt && expiresAt <= now) throw new HttpError(400, 'bad_request', 'expiresAt must be in the future')
-  if ('tripId' in target) {
-    if (!(await getTripRow(pool, boatId, target.tripId))) throw new HttpError(404, 'not_found', 'Unknown trip')
-  } else {
-    const ok = ID.test(target.trackId) && (await pool.query('SELECT 1 FROM tracks WHERE boat_id = $1 AND id = $2', [boatId, target.trackId])).rowCount
-    if (!ok) throw new HttpError(404, 'not_found', 'Unknown track')
+  checkExpiry(expiresAt, now)
+  const trip = 'tripId' in target
+  const id = trip ? target.tripId : target.trackId
+  if (!ID.test(id)) throw new HttpError(404, 'not_found', trip ? 'Unknown trip' : 'Unknown track')
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    // the row lock makes a second, simultaneous request wait and then see the first link
+    const found = await client.query(`SELECT 1 FROM ${trip ? 'trips' : 'tracks'} WHERE boat_id = $1 AND id = $2 FOR UPDATE`, [boatId, id])
+    if (!found.rowCount) throw new HttpError(404, 'not_found', trip ? 'Unknown trip' : 'Unknown track')
+    const existing = await client.query(`SELECT 1 FROM share_links WHERE ${trip ? 'trip_id' : 'track_id'} = $1`, [id])
+    if (existing.rowCount) {
+      throw new HttpError(409, 'conflict', `This ${trip ? 'trip' : 'track'} already has a link; change its expiry or delete it first`)
+    }
+    const { rows } = await client.query<ShareRow>(
+      `INSERT INTO share_links (boat_id, token, trip_id, track_id, expires_at, track_details)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLUMNS}`,
+      [boatId, newToken(), trip ? id : null, trip ? null : id, expiresAt, trackDetails],
+    )
+    await client.query('COMMIT')
+    return rows[0]!
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
   }
+}
+
+/**
+ * Changes a link: its expiry (also revives an expired one) and/or whether visitors may open the
+ * tracks. Its URL stays the same.
+ */
+export async function updateShare(
+  pool: Pool,
+  boatId: string,
+  shareId: string,
+  change: { expiresAt?: Date | null; trackDetails?: boolean },
+  now = new Date(),
+): Promise<ShareRow | undefined> {
+  if (!ID.test(shareId)) return undefined
+  if (change.expiresAt !== undefined) checkExpiry(change.expiresAt, now)
   const { rows } = await pool.query<ShareRow>(
-    `INSERT INTO share_links (boat_id, token, trip_id, track_id, expires_at) VALUES ($1, $2, $3, $4, $5) RETURNING ${COLUMNS}`,
-    [boatId, newToken(), 'tripId' in target ? target.tripId : null, 'trackId' in target ? target.trackId : null, expiresAt],
+    `UPDATE share_links
+        SET expires_at = CASE WHEN $3 THEN $4::timestamptz ELSE expires_at END,
+            track_details = coalesce($5, track_details)
+      WHERE boat_id = $1 AND id = $2 RETURNING ${COLUMNS}`,
+    [boatId, shareId, change.expiresAt !== undefined, change.expiresAt ?? null, change.trackDetails ?? null],
   )
-  return rows[0]!
+  return rows[0]
 }
 
 export async function listShares(
@@ -112,6 +165,7 @@ export interface SharedViewDto {
   kind: 'trip' | 'track'
   live: boolean
   expiresAt: string | null
+  trackDetails: boolean
   boat: { name: string | null }
   trip: { title: string; description: string; start: string; end: string; state: TripState } | null
   summary: TripSummaryDto
@@ -201,6 +255,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
     kind: share.trip_id ? 'trip' : 'track',
     live,
     expiresAt: share.expires_at?.toISOString() ?? null,
+    trackDetails: share.track_details,
     boat: { name: boat.rows[0]?.name ?? null },
     trip,
     summary,
@@ -210,4 +265,66 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
     latest,
     weather,
   }
+}
+
+/**
+ * One track behind a share link, for its own page: only while the link lets visitors open tracks,
+ * and only a track the shared view itself shows (a trip's tracks, or the shared track). Full
+ * geometry and the weather during it. Undefined otherwise.
+ */
+export async function sharedTrack(
+  pool: Pool,
+  share: ShareRow,
+  trackId: string,
+  now = new Date(),
+): Promise<(TrackDto & { weather: WeatherDto[] }) | undefined> {
+  if (!share.track_details) return undefined
+  const view = await sharedView(pool, share, now)
+  if (!view) return undefined
+  const visible = [...view.tracks, ...(view.track ? [view.track] : [])].some((t) => t.id === trackId)
+  return visible ? getTrack(pool, share.boat_id, trackId, now) : undefined
+}
+
+type PlaceJson = { name: string; state?: string; country: string } | null
+
+/** What a link shares, for the owner's overview: the trip's title, or the track's places; both with times. */
+export interface ShareSubjectDto {
+  title: string | null
+  start: string
+  end: string
+  startPlace: PlaceJson
+  endPlace: PlaceJson
+}
+
+/**
+ * Every link of a boat with what it shares, for the overview page: working links first (newest
+ * first), then expired ones.
+ */
+export async function listSharesWithSubjects(
+  pool: Pool,
+  boatId: string,
+  baseUrl: string,
+  now = new Date(),
+): Promise<Array<ShareDto & { subject: ShareSubjectDto }>> {
+  const { rows } = await pool.query<ShareRow & { title: string | null; start_ts: Date; end_ts: Date; start_place: PlaceJson; end_place: PlaceJson }>(
+    `SELECT s.id::text, s.boat_id::text, s.token, s.trip_id::text, s.track_id::text, s.expires_at, s.track_details, s.created_at,
+            tr.title, coalesce(tr.start_ts, tk.start_ts) AS start_ts, coalesce(tr.end_ts, tk.end_ts) AS end_ts,
+            tk.start_place, tk.end_place
+       FROM share_links s
+       LEFT JOIN trips tr ON tr.id = s.trip_id
+       LEFT JOIN tracks tk ON tk.id = s.track_id
+      WHERE s.boat_id = $1 AND (tr.id IS NOT NULL OR tk.id IS NOT NULL)
+      ORDER BY (s.expires_at IS NOT NULL AND s.expires_at <= $2), s.created_at DESC, s.id DESC`,
+    [boatId, now],
+  )
+  return rows.map((r) => ({
+    ...shareDto(r, baseUrl, now),
+    subject: {
+      title: r.title,
+      start: r.start_ts.toISOString(),
+      end: r.end_ts.toISOString(),
+      startPlace: r.start_place,
+      endPlace: r.end_place,
+    },
+  }))
 }

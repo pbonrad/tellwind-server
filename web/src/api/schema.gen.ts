@@ -215,6 +215,15 @@ export type TripDetail = Trip & {
 export type ShareCreate = {
   /** When the link stops working; null or missing = never. Must be in the future. */
   expiresAt?: string | null
+  /** Visitors may open each track (its page with speed and wind charts and weather). Default true. */
+  trackDetails?: boolean
+}
+
+export type ShareUpdate = {
+  /** Visitors may open each track (charts, weather). */
+  trackDetails?: boolean
+  /** When the link stops working; null = never. Must be in the future. */
+  expiresAt?: string | null
 }
 
 export type ShareLink = {
@@ -227,7 +236,21 @@ export type ShareLink = {
   url: string
   expiresAt: string | null
   expired: boolean
+  /** Visitors may open each track (charts, weather). */
+  trackDetails: boolean
   createdAt: string
+}
+
+export type ShareListItem = ShareLink & {
+  /** What the link shares. */
+  subject: {
+    /** The trip's title; null for a track. */
+    title: string | null
+    start: string
+    end: string
+    startPlace: Place
+    endPlace: Place
+  }
 }
 
 /**
@@ -240,6 +263,8 @@ export type SharedView = {
   /** Trip: now is within [start, end]. Track: the boat is still under way on it. Only then are status, latest and the events stream available. */
   live: boolean
   expiresAt: string | null
+  /** Each track can be opened: `getSharedTrack`, `getSharedSeries`. */
+  trackDetails: boolean
   boat: {
     name: string | null
   }
@@ -261,6 +286,11 @@ export type SharedView = {
   /** Newest snapshot while live (without electrical values), else null. */
   latest: Latest
   /** Weather observed within the window, oldest first. */
+  weather: WeatherObservation[]
+}
+
+export type SharedTrack = Track & {
+  /** During the track, oldest first. */
   weather: WeatherObservation[]
 }
 
@@ -724,7 +754,7 @@ export interface Operations {
     query: {}
     body: never
     response: {
-      shares: ShareLink[]
+      shares: ShareListItem[]
     }
     responseKind: 'json'
   }
@@ -740,6 +770,18 @@ export interface Operations {
     response: void
     responseKind: 'none'
   }
+  updateShare: {
+    method: 'PATCH'
+    path: '/api/v1/boats/{boatId}/shares/{shareId}'
+    params: {
+      boatId: string
+      shareId: string
+    }
+    query: {}
+    body: ShareUpdate
+    response: ShareLink
+    responseKind: 'json'
+  }
   getShared: {
     method: 'GET'
     path: '/api/v1/shared/{token}'
@@ -749,6 +791,34 @@ export interface Operations {
     query: {}
     body: never
     response: SharedView
+    responseKind: 'json'
+  }
+  getSharedTrack: {
+    method: 'GET'
+    path: '/api/v1/shared/{token}/tracks/{trackId}'
+    params: {
+      token: string
+      trackId: string
+    }
+    query: {}
+    body: never
+    response: SharedTrack
+    responseKind: 'json'
+  }
+  getSharedSeries: {
+    method: 'GET'
+    path: '/api/v1/shared/{token}/tracks/{trackId}/records'
+    params: {
+      token: string
+      trackId: string
+    }
+    query: {
+      /** Comma-separated Signal K paths with numeric values (1–20), not `electrical.*`. */
+      paths: string
+      maxPoints?: number
+    }
+    body: never
+    response: Series
     responseKind: 'json'
   }
   sharedEvents: {
@@ -909,7 +979,10 @@ export const operations = {
   shareTrip: { method: 'POST', path: '/api/v1/boats/{boatId}/trips/{tripId}/shares', responseKind: 'json' },
   listShares: { method: 'GET', path: '/api/v1/boats/{boatId}/shares', responseKind: 'json' },
   deleteShare: { method: 'DELETE', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'none' },
+  updateShare: { method: 'PATCH', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'json' },
   getShared: { method: 'GET', path: '/api/v1/shared/{token}', responseKind: 'json' },
+  getSharedTrack: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}', responseKind: 'json' },
+  getSharedSeries: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}/records', responseKind: 'json' },
   sharedEvents: { method: 'GET', path: '/api/v1/shared/{token}/events', responseKind: 'stream' },
   exportTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/export', responseKind: 'json' },
   listImports: { method: 'GET', path: '/api/v1/boats/{boatId}/imports', responseKind: 'json' },

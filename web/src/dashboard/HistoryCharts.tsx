@@ -56,7 +56,7 @@ export function HistoryCharts({ boatId, track, newest, now }: HistoryChartsProps
           ))}
         </div>
       </div>
-      <SpeedWindCharts boatId={boatId} from={span.from} to={span.to} cacheKey={range} />
+      <SpeedWindCharts source={{ boatId }} from={span.from} to={span.to} cacheKey={range} />
     </section>
   )
 }
@@ -66,14 +66,17 @@ export function HistoryCharts({ boatId, track, newest, now }: HistoryChartsProps
  * Times are rounded to whole minutes, so a moving window refetches as time goes on, not on
  * every render.
  */
+/** Where chart data comes from: the owner's boat, or a track behind a share link (public). */
+export type SeriesSource = { boatId: string } | { token: string; trackId: string }
+
 export function SpeedWindCharts({
-  boatId,
+  source,
   from: fromDate,
   to: toDate,
   cacheKey = '',
   idleHint = t('history.latest'),
 }: {
-  boatId: string
+  source: SeriesSource
   from: Date
   to: Date
   cacheKey?: string
@@ -83,10 +86,15 @@ export function SpeedWindCharts({
   const from = new Date(Math.floor(fromDate.getTime() / 60_000) * 60_000).toISOString()
   const to = new Date(Math.ceil(toDate.getTime() / 60_000) * 60_000).toISOString()
 
+  const paths = PATH_LIST.join(',')
   const series = useQuery({
-    queryKey: ['series', boatId, cacheKey, from, to],
+    queryKey:
+      'boatId' in source ? ['series', source.boatId, cacheKey, from, to] : ['shared', source.token, 'series', source.trackId, from, to],
     queryFn: ({ signal }) =>
-      api('getSeries', { params: { boatId }, query: { from, to, paths: PATH_LIST.join(','), maxPoints: 300 }, signal }),
+      'boatId' in source
+        ? api('getSeries', { params: { boatId: source.boatId }, query: { from, to, paths, maxPoints: 300 }, signal })
+        : // the server cuts it to exactly the track's time
+          api('getSharedSeries', { params: { token: source.token, trackId: source.trackId }, query: { paths, maxPoints: 300 }, signal }),
     placeholderData: keepPreviousData, // a refresh keeps the charts, no flash
     staleTime: 30_000,
   })

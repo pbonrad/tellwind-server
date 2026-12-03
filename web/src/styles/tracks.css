@@ -497,7 +497,6 @@ a.track-card:hover {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  justify-content: space-between;
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--border);
   background: var(--bg);
@@ -528,6 +527,12 @@ a.track-card:hover {
     bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
     padding-bottom: var(--space-3);
   }
+}
+.button-icon {
+  padding-inline: var(--space-3);
+}
+.track-actions .button-icon {
+  margin-left: auto; /* the destructive one apart, at the end */
 }
 .track-actions .menu-popover {
   top: auto;

@@ -62,7 +62,8 @@ instruments, history charts and weather as tabs. Light or dark, on desktop and p
 | Web app: tracks (list by month, detail, merge, rename places, export, delete) | ✅ done |
 | Web app: settings (set up the boat, rename it, generate the plugin's API key) | ✅ done |
 | Web app: trips (list, create, edit, delete, map of all tracks, export) | ✅ done |
-| Web app: share links and public share pages, imports (features below) | in progress |
+| Web app: share links and the public share page (trips and tracks, live while current) | ✅ done |
+| Web app: imports (features below) | in progress |
 
 ## Features (web app, being built)
 
@@ -102,8 +103,17 @@ A responsive web app for phones, tablets and desktops:
   list groups trips into now, planned and past, each with a small map of its tracks (a live map
   for the trip under way), dates, route, number of tracks, distance and time under way. A trip's
   page shows all its tracks on one map with the summary, the description and the tracks (each
-  linked); edit, export (all tracks in one file) or delete it (its tracks stay). Sharing a trip
-  with a public link, optionally until a set date, comes next.
+  linked); edit, export (all tracks in one file) or delete it (its tracks stay).
+- **Share links** ✅: share a trip or a single track with a public link ("Share" on its page; one
+  link each), working until deleted, until the end of the trip, for a day, a week, 30 days or
+  until a chosen time. Copy it, change how long it works (the link stays the same, also to make
+  an expired one work again) or delete it at any time. A link can let visitors open each track
+  of the trip (its own page with speed and wind charts and the weather), on by default. A track
+  inside a shared trip says so ("In shared trip"), so you know it is already visible there.
+  "Shared links" in the account menu lists everything that is shared, to copy, edit or delete. Visitors need no login and see a read-only page with the map (standard
+  style) and the numbers; while the trip is on (or the boat is still under way on the track) it
+  updates live with the boat's position, instruments and weather. Only data within the shared
+  time window, never battery values.
 - **Statistics**: nautical miles sailed, days travelling and countries visited, per year.
 - **Settings** ✅ (menu under your user name): the boat's name, when it was last online, and the
   API key for the Signal K plugin (generate only: shown once, a new key replaces the old one). On

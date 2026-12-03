@@ -49,6 +49,7 @@ export function invalidateTracks(client: QueryClient, boatId: string) {
   void client.invalidateQueries({ queryKey: ['dashboard', boatId] })
   void client.invalidateQueries({ queryKey: ['series', boatId] })
   void client.invalidateQueries({ queryKey: ['trips', boatId] }) // trips are made of tracks
+  void client.invalidateQueries({ queryKey: ['shares', boatId] }) // links follow merges and deletes
 }
 
 export function useUpdatePlaces(boatId: string, trackId: string) {

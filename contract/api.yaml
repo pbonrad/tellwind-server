@@ -351,7 +351,9 @@ paths:
       - { name: trackId, in: path, required: true, schema: { type: string } }
     post:
       operationId: shareTrack
-      description: Creates a public link to this track. See `SharedView` for what visitors see.
+      description: |
+        Creates the public link to this track (one per track: `409` when it has one; change that
+        link's expiry instead). See `SharedView` for what visitors see.
       requestBody:
         required: false
         content:
@@ -367,6 +369,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /api/v1/boats/{boatId}/trips:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
@@ -453,7 +456,9 @@ paths:
       - { name: tripId, in: path, required: true, schema: { type: string } }
     post:
       operationId: shareTrip
-      description: Creates a public link to this trip. See `SharedView` for what visitors see.
+      description: |
+        Creates the public link to this trip (one per trip: `409` when it has one; change that
+        link's expiry instead). See `SharedView` for what visitors see.
       requestBody:
         required: false
         content:
@@ -469,12 +474,15 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /api/v1/boats/{boatId}/shares:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
       operationId: listShares
-      description: All share links of the boat (also expired ones, until deleted), newest first.
+      description: |
+        All share links of the boat with what they share (the overview page): working links first, newest
+        first, then expired ones (they stay until deleted).
       responses:
         '200':
           description: Share links.
@@ -484,7 +492,7 @@ paths:
                 type: object
                 required: [shares]
                 properties:
-                  shares: { type: array, items: { $ref: '#/components/schemas/ShareLink' } }
+                  shares: { type: array, items: { $ref: '#/components/schemas/ShareListItem' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -492,6 +500,26 @@ paths:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
       - { name: shareId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateShare
+      description: |
+        Changes when the link stops working (also revives an expired link) and/or whether visitors may
+        open each track. Its URL stays the same.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShareUpdate' }
+      responses:
+        '200':
+          description: The changed link.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareLink' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     delete:
       operationId: deleteShare
       description: Deletes the link. It stops working at once, also for pages that are open on it.
@@ -519,6 +547,56 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /api/v1/shared/{token}/tracks/{trackId}:
+    parameters:
+      - { $ref: '#/components/parameters/token' }
+      - { name: trackId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSharedTrack
+      security: []
+      description: |
+        One track of a shared trip (or the shared track) for its own page: full geometry and the weather
+        during it. `404` unless the link lets visitors open tracks (`trackDetails`) and the view shows
+        this track.
+      responses:
+        '200':
+          description: The track.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharedTrack' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/v1/shared/{token}/tracks/{trackId}/records:
+    parameters:
+      - { $ref: '#/components/parameters/token' }
+      - { name: trackId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSharedSeries
+      security: []
+      description: |
+        Time series over exactly this track's time, like `getSeries` (same rules as `getSharedTrack`).
+        Electrical paths are refused.
+      parameters:
+        - name: paths
+          in: query
+          required: true
+          description: Comma-separated Signal K paths with numeric values (1–20), not `electrical.*`.
+          schema: { type: string }
+        - name: maxPoints
+          in: query
+          required: false
+          schema: { type: integer, minimum: 10, maximum: 1000, default: 300 }
+      responses:
+        '200':
+          description: Series, column-wise.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Series' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /api/v1/shared/{token}/events:
     parameters: [{ $ref: '#/components/parameters/token' }]
     get:
@@ -531,7 +609,7 @@ paths:
         | Event | Data | Sent |
         |---|---|---|
         | `shared` | `SharedView` | once, right after connecting |
-        | `trip`, `summary`, `tracks`, `track`, `status`, `latest`, `weather` | that `SharedView` field | when it changes |
+        | `trip`, `summary`, `tracks`, `track`, `status`, `latest`, `weather`, `trackDetails` | that `SharedView` field | when it changes |
         | `live` | `false` | when the trip ends or the boat finished the shared track |
         | `end` | `null` | after the final update; the server then closes the stream |
 
@@ -1146,10 +1224,26 @@ components:
           description: When the link stops working; null or missing = never. Must be in the future.
           type: [string, 'null']
           format: date-time
+        trackDetails:
+          description: Visitors may open each track (its page with speed and wind charts and weather). Default true.
+          type: boolean
+
+    ShareUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        trackDetails:
+          description: Visitors may open each track (charts, weather).
+          type: boolean
+        expiresAt:
+          description: When the link stops working; null = never. Must be in the future.
+          type: [string, 'null']
+          format: date-time
 
     ShareLink:
       type: object
-      required: [id, kind, tripId, trackId, token, url, expiresAt, expired, createdAt]
+      required: [id, kind, tripId, trackId, token, url, expiresAt, expired, trackDetails, createdAt]
       properties:
         id: { type: string }
         kind: { type: string, enum: [trip, track] }
@@ -1159,7 +1253,25 @@ components:
         url: { type: string, description: 'Public page: <server>/share/<token> (served by the web app).' }
         expiresAt: { type: [string, 'null'], format: date-time }
         expired: { type: boolean }
+        trackDetails: { type: boolean, description: 'Visitors may open each track (charts, weather).' }
         createdAt: { type: string, format: date-time }
+
+    ShareListItem:
+      allOf:
+        - $ref: '#/components/schemas/ShareLink'
+        - type: object
+          required: [subject]
+          properties:
+            subject:
+              description: What the link shares.
+              type: object
+              required: [title, start, end, startPlace, endPlace]
+              properties:
+                title: { type: [string, 'null'], description: "The trip's title; null for a track." }
+                start: { type: string, format: date-time }
+                end: { type: string, format: date-time }
+                startPlace: { $ref: '#/components/schemas/Place' }
+                endPlace: { $ref: '#/components/schemas/Place' }
 
     SharedView:
       type: object
@@ -1167,11 +1279,12 @@ components:
         What a visitor of a share link sees. Only data within the shared window: a trip's
         [start, end] and the tracks lying in it, or the shared track itself. Battery and
         electrical values (`electrical.*`) are never included.
-      required: [kind, live, expiresAt, boat, trip, summary, tracks, track, status, latest, weather]
+      required: [kind, live, expiresAt, trackDetails, boat, trip, summary, tracks, track, status, latest, weather]
       properties:
         kind: { type: string, enum: [trip, track] }
         live: { type: boolean, description: 'Trip: now is within [start, end]. Track: the boat is still under way on it. Only then are status, latest and the events stream available.' }
         expiresAt: { type: [string, 'null'], format: date-time }
+        trackDetails: { type: boolean, description: 'Each track can be opened: `getSharedTrack`, `getSharedSeries`.' }
         boat:
           type: object
           required: [name]
@@ -1212,6 +1325,14 @@ components:
           type: array
           description: Weather observed within the window, oldest first.
           items: { $ref: '#/components/schemas/WeatherObservation' }
+
+    SharedTrack:
+      allOf:
+        - $ref: '#/components/schemas/Track'
+        - type: object
+          required: [weather]
+          properties:
+            weather: { type: array, items: { $ref: '#/components/schemas/WeatherObservation' }, description: 'During the track, oldest first.' }
 
     ExportDocument:
       type: object

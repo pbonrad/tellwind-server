@@ -33,7 +33,7 @@ const PATHS = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   caret: 'M7 10l5 5 5-5',
   plus: 'M12 5v14M5 12h14',
-  share: 'M8 12h8M14 8l4 4-4 4M4 5v14',
+  share: 'M12 15V3M8 7l4-4 4 4M5 12v7h14v-7',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
 } as const
 

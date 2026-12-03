@@ -43,7 +43,7 @@ export function Dialog({
       <div className="dialog-body">
         <h2 id="dialog-title">{title}</h2>
         {children}
-        <div className="dialog-actions">{actions}</div>
+        {actions ? <div className="dialog-actions">{actions}</div> : null}
       </div>
     </dialog>
   )

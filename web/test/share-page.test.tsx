@@ -1,0 +1,146 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SharedView, Track } from '../src/api/schema.gen.ts'
+import { routes } from '../src/app/routes.tsx'
+import { createQueryClient } from '../src/app/session.ts'
+import { applySharedEvent } from '../src/shares/useSharedView.ts'
+
+// jsdom has no WebGL
+vi.mock('../src/map/BoatMap.tsx', () => ({ BoatMap: () => <div data-testid="map" /> }))
+vi.mock('../src/charts/TimeChart.tsx', () => ({ TimeChart: () => <div data-testid="chart" /> }))
+
+function track(id: string, start: string, end: string, from: string, to: string): Track {
+  return {
+    id,
+    start: { ts: start, position: { latitude: 54.32, longitude: 10.14 }, place: { name: from, country: 'DE' }, placeEdited: false },
+    end: { ts: end, position: { latitude: 54.4, longitude: 10.22 }, place: { name: to, country: 'DK' }, placeEdited: false },
+    ended: true,
+    locked: false,
+    durationSeconds: (Date.parse(end) - Date.parse(start)) / 1000,
+    distance: 1852 * 10,
+    avgSpeed: 2.5,
+    maxSpeed: 3.2,
+    trueWind: null,
+    pointCount: 3,
+    geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.22, 54.4]] },
+  }
+}
+
+const TRIP: SharedView = {
+  kind: 'trip',
+  live: false,
+  expiresAt: '2026-12-31T12:00:00Z',
+  trackDetails: false,
+  boat: { name: 'Blue Haven' },
+  trip: { title: 'Summer 2026', description: 'Islands\nand anchorages', start: '2026-06-10T00:00:00Z', end: '2026-06-20T00:00:00Z', state: 'past' },
+  summary: { trackCount: 2, distance: 1852 * 20, underwaySeconds: 7 * 3600 },
+  tracks: [track('1', '2026-06-12T07:00:00Z', '2026-06-12T09:00:00Z', 'Kiel', 'Laboe'), track('2', '2026-06-14T07:00:00Z', '2026-06-14T12:00:00Z', 'Laboe', 'Marstal')],
+  track: null,
+  status: null,
+  latest: null,
+  weather: [],
+}
+
+/** The public API only: no session, no boats (a visitor). */
+function fakeServer(views: Record<string, SharedView>) {
+  const calls: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), 'http://localhost').pathname
+      calls.push(path)
+      const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      const m = /^\/api\/v1\/shared\/([^/]+)(?:\/tracks\/([^/]+)(\/records)?)?$/.exec(path)
+      const view = m ? views[m[1]!] : undefined
+      if (view && m![2]) {
+        const track = view.trackDetails ? view.tracks.find((x) => x.id === m![2]) : undefined
+        if (track && m![3]) return ok({ from: track.start.ts, to: track.end.ts, bucketSeconds: 0, ts: [], values: {}, min: {}, max: {} })
+        if (track) return ok({ ...track, weather: [] })
+      } else if (view) return ok(view)
+      return new Response(JSON.stringify({ error: 'not_found', message: 'not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } })
+    }),
+  )
+  return calls
+}
+
+function renderAt(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return router
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('public share page', () => {
+  it('a past trip: title, boat, summary, description, its tracks (not linked), no login asked', async () => {
+    const calls = fakeServer({ abc: TRIP })
+    const router = renderAt('/share/abc')
+    expect(await screen.findByRole('heading', { name: 'Summer 2026', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText('Blue Haven')).toBeInTheDocument()
+    expect(screen.getByTestId('map')).toBeInTheDocument()
+    expect(screen.getByText(/Islands/)).toHaveTextContent('Islands and anchorages')
+    const list = screen.getByRole('region', { name: '2 tracks' })
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Laboe, DE → Marstal, DK') // newest first
+    expect(within(list).queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.queryByText('Live')).not.toBeInTheDocument()
+    expect(screen.getByText(/this link works until/)).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/share/abc')
+    expect(calls.every((p) => p.startsWith('/api/v1/shared/'))).toBe(true) // never the session or the boats
+  })
+
+  it('tracks open when the link allows it: their own page, back to the trip', async () => {
+    const calls = fakeServer({ abc: { ...TRIP, trackDetails: true } })
+    const router = renderAt('/share/abc')
+    const list = await screen.findByRole('region', { name: '2 tracks' })
+    const links = within(list).getAllByRole('link')
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/share/abc/tracks/2', '/share/abc/tracks/1'])
+    await userEvent.click(links[0]!)
+    expect(await screen.findByRole('heading', { name: 'Laboe, DE → Marstal, DK', level: 1 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/share/abc/tracks/2')
+    expect(screen.getByText('Top speed')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'History' })).toBeInTheDocument()
+    await waitFor(() => expect(calls).toContain('/api/v1/shared/abc/tracks/2/records'))
+    expect(calls.every((p) => p.startsWith('/api/v1/shared/'))).toBe(true)
+    await userEvent.click(screen.getByRole('link', { name: 'Summer 2026' }))
+    expect(await screen.findByRole('heading', { name: 'Summer 2026', level: 1 })).toBeInTheDocument()
+  })
+
+  it('a track page the link does not allow says the link does not work', async () => {
+    fakeServer({ abc: TRIP })
+    renderAt('/share/abc/tracks/2')
+    expect(await screen.findByRole('heading', { name: 'This link does not work' })).toBeInTheDocument()
+  })
+
+  it('a single track: its route as title and its numbers', async () => {
+    fakeServer({ t: { ...TRIP, kind: 'track', trip: null, tracks: [TRIP.tracks[1]!], expiresAt: null } })
+    renderAt('/share/t')
+    expect(await screen.findByRole('heading', { name: 'Laboe, DE → Marstal, DK', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText('Top speed')).toBeInTheDocument()
+    expect(screen.getByText('Shared with Tellwind')).toBeInTheDocument()
+  })
+
+  it('an unknown, expired or deleted link says so', async () => {
+    fakeServer({})
+    renderAt('/share/gone')
+    expect(await screen.findByRole('heading', { name: 'This link does not work' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+})
+
+describe('share stream events', () => {
+  it('`shared` replaces the view, sections replace their part, unknown events change nothing', () => {
+    const live = { ...TRIP, live: true }
+    expect(applySharedEvent(undefined, 'shared', live)).toBe(live)
+    expect(applySharedEvent(live, 'live', false)!.live).toBe(false)
+    expect(applySharedEvent(live, 'summary', { trackCount: 3, distance: 1, underwaySeconds: 1 })!.summary.trackCount).toBe(3)
+    expect(applySharedEvent(live, 'end', null)).toBe(live)
+    expect(applySharedEvent(undefined, 'track', null)).toBeUndefined()
+  })
+})

@@ -9,10 +9,12 @@ import { formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ShareButton, SharedBadge } from '../shares/ShareButton.tsx'
 import { ExportMenu } from '../tracks/ExportMenu.tsx'
 import { TripForm } from './TripForm.tsx'
 import { tripRoute } from './TripsPage.tsx'
 import { useDeleteTrip, useTrip, useUpdateTrip } from './queries.ts'
+import type { BackState } from '../tracks/TrackPage.tsx'
 
 /** One trip: its tracks on a map, summary, description, the tracks (linked), edit, export, delete. */
 export function TripPage() {
@@ -40,11 +42,15 @@ export function TripPage() {
             <Icon name="back" size={16} />
             {t('nav.trips')}
           </Link>
-          <h1>{trip.title}</h1>
+          <div className="trip-title">
+            <h1>{trip.title}</h1>
+            <EditTrip boatId={boat.id} trip={trip} />
+          </div>
           <p className="muted track-date">
             {formatDateRange(trip.start, trip.end)}
             {trip.state === 'current' ? <span className="badge-live">{t('trips.now')}</span> : null}
             {trip.state === 'planned' ? <span className="badge">{t('trips.plannedBadge')}</span> : null}
+            <SharedBadge shares={trip.shares} />
           </p>
         </div>
       </header>
@@ -89,7 +95,7 @@ function Stat({ label, text }: { label: string; text: string }) {
   )
 }
 
-/** The tracks of the trip, oldest first, each linking to its page. */
+/** The tracks of the trip, newest first, each linking to its page. */
 function TripTracks({ trip, base }: { trip: TripDetail; base: string }) {
   return (
     <section className="trip-tracks" aria-labelledby="trip-tracks-title">
@@ -98,9 +104,13 @@ function TripTracks({ trip, base }: { trip: TripDetail; base: string }) {
       </h2>
       {trip.tracks.length ? (
         <ol>
-          {trip.tracks.map((track) => (
+          {[...trip.tracks].reverse().map((track) => (
             <li key={track.id}>
-              <Link to={track.ended ? `${base}/tracks/${encodeURIComponent(track.id)}` : base}>
+              <Link
+                to={track.ended ? `${base}/tracks/${encodeURIComponent(track.id)}` : base}
+                // the track page's back link then leads here instead of to the track list
+                state={{ back: { to: `${base}/trips/${encodeURIComponent(trip.id)}`, label: trip.title } } satisfies BackState}
+              >
                 <span className="trip-track-route">
                   {endName(track.start)} → {track.ended ? endName(track.end) : t('dash.underway')}
                 </span>
@@ -121,34 +131,42 @@ function TripTracks({ trip, base }: { trip: TripDetail; base: string }) {
   )
 }
 
-function Actions({ boatId, trip, base }: { boatId: string; trip: TripDetail; base: string }) {
-  const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null)
+/** Pencil next to the title: title, dates and description in the trip form. */
+function EditTrip({ boatId, trip }: { boatId: string; trip: TripDetail }) {
+  const [open, setOpen] = useState(false)
   const update = useUpdateTrip(boatId, trip.id)
-  const remove = useDeleteTrip(boatId)
-  const navigate = useNavigate()
   return (
-    <section className="track-actions" aria-label={t('trip.actions')}>
-      <button type="button" className="button-secondary" onClick={() => setDialog('edit')}>
+    <>
+      <button type="button" className="icon-button" onClick={() => setOpen(true)} aria-label={t('trip.edit')} title={t('trip.edit')}>
         <Icon name="pencil" size={18} />
-        {t('trip.edit')}
       </button>
-      <ExportMenu boatId={boatId} tripId={trip.id} disabled={!trip.tracks.length} />
-      <button type="button" className="button-danger" onClick={() => setDialog('delete')}>
-        <Icon name="trash" size={18} />
-        {t('trip.delete')}
-      </button>
-      {dialog === 'edit' ? (
+      {open ? (
         <TripForm
           trip={trip}
           busy={update.isPending}
           error={update.error}
           onClose={() => {
-            setDialog(null)
+            setOpen(false)
             update.reset()
           }}
-          onSave={(input) => update.mutate(input, { onSuccess: () => setDialog(null) })}
+          onSave={(input) => update.mutate(input, { onSuccess: () => setOpen(false) })}
         />
       ) : null}
+    </>
+  )
+}
+
+function Actions({ boatId, trip, base }: { boatId: string; trip: TripDetail; base: string }) {
+  const [dialog, setDialog] = useState<'delete' | null>(null)
+  const remove = useDeleteTrip(boatId)
+  const navigate = useNavigate()
+  return (
+    <section className="track-actions" aria-label={t('trip.actions')}>
+      <ShareButton boatId={boatId} target={{ tripId: trip.id }} shares={trip.shares} tripEnd={trip.end} />
+      <ExportMenu boatId={boatId} tripId={trip.id} disabled={!trip.tracks.length} />
+      <button type="button" className="button-danger button-icon" onClick={() => setDialog('delete')} aria-label={t('trip.delete')} title={t('trip.delete')}>
+        <Icon name="trash" size={18} />
+      </button>
       {dialog === 'delete' ? (
         <Dialog
           title={t('trip.deleteTitle')}
