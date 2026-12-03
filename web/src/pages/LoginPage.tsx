@@ -4,6 +4,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import { useLogin, useSession } from '../app/session.ts'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
+import { useSetupState } from './SetupPage.tsx'
 import { t } from '../i18n/index.ts'
 
 /** Only same-app paths: `//evil.example` or `https://…` would leave the app after logging in. */
@@ -15,6 +16,7 @@ export function LoginPage() {
   usePageTitle(t('login.title'))
   const session = useSession()
   const login = useLogin()
+  const setup = useSetupState()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
@@ -22,6 +24,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
 
   if (session.data) return <Navigate to={next} replace />
+  // first run: no account yet, so there is nothing to log in to
+  if (setup.data?.needed) return <Navigate to="/setup" replace />
 
   function submit(e: FormEvent) {
     e.preventDefault()

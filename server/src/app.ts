@@ -8,6 +8,7 @@ import { apiRoutes } from './api/routes.ts'
 import { importRoutes } from './api/import-routes.ts'
 import { sharedRoutes } from './api/shared-routes.ts'
 import { authRoutes, registerOriginCheck } from './auth/routes.ts'
+import { setupCodeFor, type SetupCode } from './auth/setup.ts'
 import { docsRoutes } from './docs/routes.ts'
 import { registerErrorHandling } from './errors.ts'
 import { ingestRoutes } from './ingest/route.ts'
@@ -42,6 +43,8 @@ export interface AppDeps {
   sharedPerMinute?: number
   /** Built web app to serve (default `web/dist`); `false` = API only. */
   webDir?: string | false
+  /** Code for creating the first account (default: a generated one). */
+  setup?: SetupCode
 }
 
 const gzipAsync = promisify(gzip)
@@ -57,6 +60,7 @@ export function buildApp({
   loginAttemptsPer5Min,
   sharedPerMinute,
   webDir = DEFAULT_WEB_DIR,
+  setup = setupCodeFor(undefined),
 }: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger
@@ -126,7 +130,7 @@ export function buildApp({
       onIngested?.(boatId)
     },
   })
-  void app.register(authRoutes, { pool, ...(loginAttemptsPer5Min ? { loginAttemptsPer5Min } : {}) })
+  void app.register(authRoutes, { pool, setup, ...(loginAttemptsPer5Min ? { loginAttemptsPer5Min } : {}) })
   void app.register(apiRoutes, {
     pool,
     hub,

@@ -1,4 +1,5 @@
 import { buildApp } from './app.ts'
+import { setupCodeFor, setupNeeded } from './auth/setup.ts'
 import { loadConfig } from './config.ts'
 import { createPool } from './db.ts'
 import { runMigrations } from './migrate.ts'
@@ -14,7 +15,8 @@ const config = loadConfig()
 const pool = createPool(config.databaseUrl)
 
 let worker: BackgroundWorker | undefined
-const app = buildApp({ config, pool, onIngested: () => worker?.kick() })
+const setup = setupCodeFor(config.setupCode)
+const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick() })
 app.live.start()
 
 const owmKey = config.openWeatherMapApiKey
@@ -61,4 +63,14 @@ const changed = await checkAllPositions(
 if (changed) app.log.info({ boats: changed }, 'GPS glitches marked in existing data, tracks rebuilt')
 
 await app.listen({ host: config.host, port: config.port })
+
+// First run: tell the owner how to create the account (warn: also visible with LOG_LEVEL=warn).
+// A chosen SETUP_CODE is never logged; a generated one is, since the log is where the owner finds it.
+if (await setupNeeded(pool)) {
+  app.log.warn(
+    setup.from === 'env'
+      ? 'No account yet: open the web app, it asks for the SETUP_CODE from your .env'
+      : `No account yet: open the web app and enter the setup code ${setup.code} (or set SETUP_CODE in .env)`,
+  )
+}
 worker.start()

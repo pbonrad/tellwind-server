@@ -11,6 +11,19 @@ export type LoginRequest = {
   password: string
 }
 
+export type SetupState = {
+  /** No account exists yet: the web app offers the setup page. */
+  needed: boolean
+  /** `env`: SETUP_CODE in the .env file; `log`: generated, written to the server log. */
+  codeFrom: "env" | "log"
+}
+
+export type SetupRequest = {
+  code: string
+  username: string
+  password: string
+}
+
 export type Session = {
   user: {
     username: string
@@ -497,6 +510,24 @@ export interface Operations {
     response: void
     responseKind: 'none'
   }
+  getSetup: {
+    method: 'GET'
+    path: '/api/v1/setup'
+    params: {}
+    query: {}
+    body: never
+    response: SetupState
+    responseKind: 'json'
+  }
+  setup: {
+    method: 'POST'
+    path: '/api/v1/setup'
+    params: {}
+    query: {}
+    body: SetupRequest
+    response: Session
+    responseKind: 'json'
+  }
   listBoats: {
     method: 'GET'
     path: '/api/v1/boats'
@@ -972,6 +1003,8 @@ export const operations = {
   currentSession: { method: 'GET', path: '/api/v1/session', responseKind: 'json' },
   login: { method: 'POST', path: '/api/v1/session', responseKind: 'json' },
   logout: { method: 'DELETE', path: '/api/v1/session', responseKind: 'none' },
+  getSetup: { method: 'GET', path: '/api/v1/setup', responseKind: 'json' },
+  setup: { method: 'POST', path: '/api/v1/setup', responseKind: 'json' },
   listBoats: { method: 'GET', path: '/api/v1/boats', responseKind: 'json' },
   createBoat: { method: 'POST', path: '/api/v1/boats', responseKind: 'json' },
   getBoat: { method: 'GET', path: '/api/v1/boats/{boatId}', responseKind: 'json' },

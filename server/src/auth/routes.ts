@@ -13,9 +13,11 @@ import {
   sessionUser,
 } from './sessions.ts'
 import { checkLogin, type User } from './users.ts'
+import { createFirstUser, SetupInputError, setupCodeMatches, setupNeeded, type SetupCode } from './setup.ts'
 
 const users = new WeakMap<FastifyRequest, User>()
 const validateLogin = apiSpec.compile({ $ref: '#/components/schemas/LoginRequest' })
+const validateSetup = apiSpec.compile({ $ref: '#/components/schemas/SetupRequest' })
 
 /** The logged-in user of a request that passed `requireUser`. */
 export function currentUser(req: FastifyRequest): User {
@@ -62,9 +64,43 @@ export function registerOriginCheck(app: FastifyInstance): void {
   })
 }
 
-export async function authRoutes(app: FastifyInstance, opts: { pool: Pool; loginAttemptsPer5Min?: number }): Promise<void> {
-  const { pool } = opts
+export async function authRoutes(
+  app: FastifyInstance,
+  opts: { pool: Pool; setup: SetupCode; loginAttemptsPer5Min?: number },
+): Promise<void> {
+  const { pool, setup } = opts
   const limiter = new RateLimiter(opts.loginAttemptsPer5Min ?? 10, 5 * 60_000)
+  // wrong setup codes, counted like failed logins
+  const setupLimiter = new RateLimiter(opts.loginAttemptsPer5Min ?? 10, 5 * 60_000)
+
+  // First run: is there an account yet? And where does the owner find the setup code?
+  app.get('/api/v1/setup', async () => ({ needed: await setupNeeded(pool), codeFrom: setup.from }))
+
+  app.post('/api/v1/setup', async (req, reply) => {
+    const retryAfter = setupLimiter.blocked(req.ip)
+    if (retryAfter !== undefined) {
+      throw new HttpError(429, 'rate_limited', 'Too many attempts', { 'Retry-After': String(retryAfter) })
+    }
+    if (!validateSetup(req.body)) throw new HttpError(400, 'bad_request', 'code, username and password required')
+    if (!(await setupNeeded(pool))) throw new HttpError(409, 'conflict', 'An account exists already: log in')
+    const { code, username, password } = req.body as { code: string; username: string; password: string }
+    if (!setupCodeMatches(setup, code)) {
+      setupLimiter.hit(req.ip)
+      req.log.warn('setup: wrong setup code')
+      throw new HttpError(403, 'forbidden', 'Wrong setup code')
+    }
+    let user
+    try {
+      user = await createFirstUser(pool, username.trim(), password)
+    } catch (err) {
+      if (err instanceof SetupInputError) throw new HttpError(400, 'bad_request', err.message)
+      throw err
+    }
+    if (!user) throw new HttpError(409, 'conflict', 'An account exists already: log in')
+    const token = await createSession(pool, user.id)
+    req.log.info({ username: user.username }, 'setup: first account created')
+    return reply.code(201).header('Set-Cookie', sessionCookie(token, isSecure(req))).send({ user: { username: user.username } })
+  })
 
   app.post('/api/v1/session', async (req, reply) => {
     // only failed attempts count (password guessing); logging in works until they are used up

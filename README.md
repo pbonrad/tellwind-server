@@ -136,8 +136,12 @@ cd tellwind
 cp .env.example .env
 ```
 
-In `.env`, set at least `POSTGRES_PASSWORD`. Use URL-safe characters only, for example the
-output of `openssl rand -hex 24`.
+In `.env`, set:
+- `POSTGRES_PASSWORD`: URL-safe characters only, for example the output of `openssl rand -hex 24`.
+- `SETUP_CODE`: anything with at least 8 characters, e.g. `blue-haven-2026`. You enter it once,
+  when you create your account in the web app (step 3), so nobody else can claim a fresh server
+  before you do. It only works while there is no account. Leave it empty and the server makes one
+  up and writes it to its log.
 
 ### 2. Start
 
@@ -184,21 +188,33 @@ curl https://tellwind.example.com/healthz     # {"status":"ok"}
 curl https://tellwind.example.com/readyz      # {"status":"ok"} when the database is reachable
 ```
 
-### 3. Create your login for the web app
+### 3. Create your account
+
+Open your server's address (e.g. `https://tellwind.example.com/`). On the first visit the web app
+asks you to create your account: enter the `SETUP_CODE` from `.env`, a username and a password
+(at least 10 characters, stored only as a hash). You are logged in right away. The web app is part
+of the image and served by the same server, so there is nothing else to install.
+
+Without a `SETUP_CODE` in `.env`, the code is in the server's log:
+
+```sh
+docker compose logs app | grep -i "setup code"
+```
+
+(Portainer, Unraid, Synology: the log of the app container.) The setup page only works until the
+first account exists.
+
+To change a password, or to add an account for someone else, use the CLI:
 
 ```sh
 docker compose exec app node server/dist/cli.js user set-password <username>
 ```
 
-You are asked for the password twice. It must have at least 10 characters and is stored only as
-a hash. Run the same command again to change it; this also logs out every session of that user.
-
-Then open your server's address (e.g. `https://tellwind.example.org/`) and log in. The web app is
-part of the image and served by the same server, so there is nothing else to install.
+It asks for the password twice. Changing a password logs out every session of that user.
 
 ### 4. Set up your boat
 
-On the first login the web app asks for your boat's name; nothing else opens until the boat is
+Right after creating your account the web app asks for your boat's name; nothing else opens until the boat is
 set up. Then, on the same *Settings* page, click **Generate API key**. The key is shown
 **once**: copy it. Only a hash is stored, so it can't be shown again; if you lose it, generate a
 new one, which replaces the old key at once (the boat can't upload until the plugin has the new

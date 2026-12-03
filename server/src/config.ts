@@ -1,3 +1,5 @@
+import { MIN_SETUP_CODE_LENGTH } from './auth/setup.ts'
+
 /** Runtime configuration, read from environment variables only. */
 export interface Config {
   host: string
@@ -25,6 +27,11 @@ export interface Config {
    * (sim/fake-weather.ts). Refused with NODE_ENV=production (the Docker image).
    */
   simulatedWeather: boolean
+  /**
+   * Code for creating the first account in the web app (`/setup`), chosen by the owner. Unset: the
+   * server makes one up and writes it to its log. Useless once an account exists.
+   */
+  setupCode: string | undefined
 }
 
 export class ConfigError extends Error {}
@@ -60,7 +67,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     importMaxBytes: int('IMPORT_MAX_BYTES', env.IMPORT_MAX_BYTES, 64 * 1024 * 1024),
     maxSpeedKnots: int('MAX_SPEED_KN', env.MAX_SPEED_KN, 25),
     simulatedWeather: simulatedWeather(env),
+    setupCode: setupCode(env.SETUP_CODE),
   }
+}
+
+function setupCode(value: string | undefined): string | undefined {
+  const code = value?.trim()
+  if (!code) return undefined
+  if (code.length < MIN_SETUP_CODE_LENGTH) throw new ConfigError(`SETUP_CODE must have at least ${MIN_SETUP_CODE_LENGTH} characters`)
+  return code
 }
 
 function simulatedWeather(env: NodeJS.ProcessEnv): boolean {

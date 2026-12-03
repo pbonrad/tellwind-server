@@ -241,6 +241,32 @@ select {
 .login-card .button-primary {
   width: 100%;
 }
+.setup-card {
+  max-width: 28rem;
+}
+/* the hint belongs to the field above it */
+.setup-card .field {
+  margin-bottom: var(--space-1);
+}
+.setup-card label.field:last-of-type {
+  margin-bottom: var(--space-4);
+}
+.setup-card .field-hint {
+  margin: 0 0 var(--space-4);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.setup-card .field-hint p {
+  margin: 0 0 var(--space-1);
+}
+.setup-card .field-hint pre {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2);
+  background: var(--surface-2);
+  border-radius: 6px;
+  overflow-x: auto;
+  color: var(--text);
+}
 .login-brand {
   display: flex;
   align-items: center;

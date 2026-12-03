@@ -64,7 +64,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 |---|---|
 | `contract/ingest.yaml` | Upload contract (OpenAPI 3.1), copy of the plugin's `openapi/ingest.yaml` |
 | `scripts/contract-sync.mjs` | Compares the contract with the plugin's copy (ignores our leading `#` header) |
-| `server/src/config.ts` | Env config (`DATABASE_URL`, `PORT`, `HOST`, `LOG_LEVEL`, `TRUST_PROXY`, `MIGRATE_ON_START`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`, `OPENWEATHERMAP_API_KEY`, `API_DOCS`, `IMPORT_MAX_BYTES`, `MAX_SPEED_KN`, `SIMULATED_WEATHER`) |
+| `server/src/config.ts` | Env config (`DATABASE_URL`, `PORT`, `HOST`, `LOG_LEVEL`, `TRUST_PROXY`, `MIGRATE_ON_START`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`, `OPENWEATHERMAP_API_KEY`, `API_DOCS`, `IMPORT_MAX_BYTES`, `MAX_SPEED_KN`, `SIMULATED_WEATHER`, `SETUP_CODE`) |
 | `server/src/contract.ts` | Loads `contract/ingest.yaml`, compiles its schemas with Ajv 2020 (`validateIngestRequest`, `MAX_RECORDS`) |
 | `server/src/ingest/route.ts` | `POST /api/v1/ingest`: rate limit → auth (before the body is read) → Content-Type → gunzip with decompressed cap → schemaVersion (2 only) → >1000 records = 413 → Ajv (422) → boatId vs key: a boat without Signal K id takes the first upload's (`bindSignalkId`), else mismatch = 403 → store |
 | `server/src/records.ts` | v2 record types and readers (`IntervalRecord`, `Linear`, `Circular`, `central`, `avgOf`, `maxOf`, `meanOf`, `positionOf`, `SCHEMA_VERSION`) |
@@ -84,7 +84,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `server/src/tracks/status.ts` | `getBoatStatus`: sailing / moored / offline |
 | `contract/api.yaml` | Read API for the web app (OpenAPI 3.1, owned here); tests validate every response against it |
 | `server/src/contract.ts` | `Spec` loader (Ajv 2020) for both YAML files; `ingestSpec`, `apiSpec` |
-| `server/src/auth/` | scrypt passwords (`password.ts`), users + CLI helpers (`users.ts`), sessions (`sessions.ts`: cookie `tellwind_session`, SHA-256 of token stored, 30 days sliding), routes + `requireUser` + origin check (`routes.ts`), hidden terminal input (`read-secret.ts`) |
+| `server/src/auth/` | first-run setup (`setup.ts`: `GET/POST /api/v1/setup` while no user exists; needs the setup code = `SETUP_CODE` (≥ 8 chars, never logged) or a generated one written to the log at start (`main.ts`); wrong codes rate-limited like logins; the first user takes over ownerless boats; web `/setup` page (`SetupPage`), `/login` redirects there while needed), scrypt passwords (`password.ts`), users + CLI helpers (`users.ts`), sessions (`sessions.ts`: cookie `tellwind_session`, SHA-256 of token stored, 30 days sliding), routes + `requireUser` + origin check (`routes.ts`), hidden terminal input (`read-secret.ts`) |
 | `server/src/api/` | Read routes (`routes.ts`; boats: `POST /boats` (409 above `MAX_BOATS_PER_USER` = 1), `PATCH /boats/{id}` (name), `GET/POST /boats/{id}/api-key` (prefix/dates; POST replaces all keys, token once)), queries → DTOs (`queries.ts`; `listBoats` includes each boat's status), time series with buckets/circular means (`series.ts`) |
 | `server/src/docs/routes.ts` | `/api/docs`: Swagger UI from `swagger-ui-dist` (served locally, whitelisted files, strict CSP, validator off), both specs as JSON with `servers` = this server; `API_DOCS=false` disables |
 | `server/src/trips/trips.ts` | Trips: CRUD, state (planned/current/past), summary, simplified MultiLineString; members = tracks with `start_ts >= trip.start AND end_ts <= trip.end` |
@@ -249,7 +249,9 @@ Contract 2.0.0 (plugin commit 1522fcc). `POST /api/v1/ingest`, `Authorization: B
 - HTTPS is terminated by a reverse proxy (e.g. Traefik); the app speaks plain HTTP.
 - Tests check real requests/responses against the OpenAPI spec.
 - No backups needed; keep all data (no retention limit).
-- Users are created with CLI `user set-password` (no user management UI yet). Each user sees only
+- The first user is created in the web app (`/setup`, guarded by the setup code: owner's decision, so a
+  bot can't claim a fresh server); further users and password changes with CLI `user set-password`
+  (no user management UI yet). Each user sees only
   their own boats (`boats.user_id`), one boat per user for now (owner's decision; several may follow):
   checked in `boatFor` (`api/routes.ts`, twin in `api/import-routes.ts`); other users' boats answer 404.
 - Web auth: session cookie HttpOnly, SameSite=Lax, Secure when `req.protocol` is https; state-

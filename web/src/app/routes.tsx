@@ -5,6 +5,7 @@ import { t } from '../i18n/index.ts'
 import { DashboardPage } from '../dashboard/DashboardPage.tsx'
 import { ImportsPage } from '../imports/ImportsPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
+import { SetupPage } from '../pages/SetupPage.tsx'
 import { ErrorMessage, Loading, NotFound, RouteError, showError } from '../pages/misc.tsx'
 import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { SharesPage } from '../shares/SharesPage.tsx'
@@ -27,6 +28,7 @@ export const routes: RouteObject[] = [
     errorElement: <RouteError />,
     children: [
       { path: '/login', element: <LoginPage /> },
+      { path: '/setup', element: <SetupPage /> },
       { path: '/share/:token', element: <SharePage /> },
       { path: '/share/:token/tracks/:trackId', element: <SharedTrackPage /> },
       {

@@ -64,6 +64,39 @@ paths:
           description: Logged out (also when there was no session); clears the cookie.
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/v1/setup:
+    get:
+      operationId: getSetup
+      security: []
+      responses:
+        '200':
+          description: Whether the first account still has to be created, and where its setup code comes from.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SetupState' }
+    post:
+      operationId: setup
+      security: []
+      description: |
+        Creates the first account (only while there is none) and logs it in. Needs the setup code:
+        `SETUP_CODE` from the server's `.env`, or the code the server wrote to its log. Boats without
+        an owner become this user's. Wrong codes are rate-limited like failed logins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetupRequest' }
+      responses:
+        '201':
+          description: Account created; sets the session cookie.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /api/v1/boats:
     get:
       operationId: listBoats
@@ -933,6 +966,26 @@ components:
       required: [username, password]
       additionalProperties: false
       properties:
+        username: { type: string, minLength: 1, maxLength: 100 }
+        password: { type: string, minLength: 1, maxLength: 1000 }
+
+    SetupState:
+      type: object
+      required: [needed, codeFrom]
+      additionalProperties: false
+      properties:
+        needed: { type: boolean, description: 'No account exists yet: the web app offers the setup page.' }
+        codeFrom:
+          type: string
+          enum: [env, log]
+          description: '`env`: SETUP_CODE in the .env file; `log`: generated, written to the server log.'
+
+    SetupRequest:
+      type: object
+      required: [code, username, password]
+      additionalProperties: false
+      properties:
+        code: { type: string, minLength: 1, maxLength: 200 }
         username: { type: string, minLength: 1, maxLength: 100 }
         password: { type: string, minLength: 1, maxLength: 1000 }
 
