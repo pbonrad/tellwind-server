@@ -55,7 +55,9 @@ production stack with the app built from the commit (`docker-compose.build.yml`)
 /api/docs, a web app deep link, CLI key creation and a gzip upload; the test job also runs the Playwright tests; publish job (pushes only, after both) builds amd64+arm64 and
 pushes `ghcr.io/pbonrad/tellwind-server` (`edge` from main; `X.Y.Z`, `X.Y`, `X`, `latest` from tags `vX.Y.Z`).
 `.github/dependabot.yml`: weekly npm, Dockerfile, compose and Actions updates (no Node, @types/node or PostgreSQL majors).
-Releases: bump versions, tag `vX.Y.Z`, push the tag.
+Releases: bump versions, tag `vX.Y.Z`, push the tag, then a GitHub release with notes (`gh release create`).
+Public open-source repo (Apache-2.0): `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting is on),
+issue templates and a PR template in `.github/`; keep them in step with the rules here.
 GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite pushed history) and "CI must pass"
 (the test and docker checks before merging a pull request; admins bypass, so direct pushes work).
 

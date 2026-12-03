@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/pbonrad/tellwind-server/security/advisories/new
+    about: Please report security problems privately, not in a public issue.
+  - name: Problem on the boat side (recording, uploading)
+    url: https://github.com/pbonrad/signalk-tellwind/issues
+    about: The Tellwind Logger plugin for Signal K has its own repository.

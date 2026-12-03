@@ -514,6 +514,8 @@ Tellwind is young (version 0.x) and sails on one boat so far, so expect rough ed
 Questions, ideas and bug reports are welcome as
 [GitHub issues](https://github.com/pbonrad/tellwind-server/issues). Problems with the boat side
 belong in the [plugin's repository](https://github.com/pbonrad/signalk-tellwind/issues).
+Report security problems privately, as [SECURITY.md](SECURITY.md) describes. To work on the code,
+start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Development
 

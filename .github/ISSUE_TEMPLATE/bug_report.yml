@@ -1,0 +1,55 @@
+name: Bug report
+description: Something in the server or the web app doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please don't post real positions, share links or API keys here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+  - type: input
+    id: server-version
+    attributes:
+      label: Tellwind server version
+      description: The image tag you run (e.g. 0.3.0 or latest), or the commit.
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Tellwind Logger plugin version
+      description: From the Signal K Appstore, if the problem involves the boat's data.
+  - type: dropdown
+    id: setup
+    attributes:
+      label: How is Tellwind installed?
+      options:
+        - Docker Compose with Traefik
+        - Docker Compose with another reverse proxy (Caddy, nginx, …)
+        - Portainer, Unraid, Synology or similar
+        - From source (development)
+        - Other
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      description: For problems in the web app, e.g. Safari on iPhone, Firefox on Windows.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log
+      description: The relevant lines from `docker compose logs app`. API keys are never logged, but check for anything private.
+      render: text

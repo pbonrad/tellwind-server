@@ -1,0 +1,21 @@
+name: Idea or feature request
+description: Something Tellwind could do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Describe the situation on board or at home, and what is missing or hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Tellwind help?
+      description: Your idea of a solution, if you have one.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Other apps that do it well, screenshots, sketches.
