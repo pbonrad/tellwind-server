@@ -1,132 +1,106 @@
-# Tellwind: follow the boat — server
+# Tellwind: follow the boat
 
 [![CI](https://github.com/pbonrad/tellwind-server/actions/workflows/ci.yml/badge.svg)](https://github.com/pbonrad/tellwind-server/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/pbonrad/tellwind-server)](https://github.com/pbonrad/tellwind-server/releases)
+[![License](https://img.shields.io/github/license/pbonrad/tellwind-server)](LICENSE)
 
-A self-hosted server that stores and shows data from your boat. The boat side is the
-Signal K plugin **Tellwind Logger** ([`signalk-tellwind`](https://github.com/pbonrad/signalk-tellwind),
-also on [npm](https://www.npmjs.com/package/signalk-tellwind), version 0.2.0 or later). The plugin
-reads the boat's data every second (position, speed, heading, depth, wind, heel, batteries) and
-summarises it into one record per interval, 5 minutes by default: averages with their lowest and
-highest values (so gusts are kept), mean directions, and the position at the end. It queues the
-records on board and uploads them whenever the boat has a connection. This server receives the
-uploads, stores them and serves the web app.
+**A live dashboard and logbook for your boat, on your own server.** Tellwind records every trip
+your boat makes from its Signal K server, shows where it is and how it sails right now, and lets
+family and friends follow along with a link. Your data stays on your server.
 
-```
- Boat                                         Your server
-┌───────────────────────────┐  HTTPS, gzip   ┌─────────────────┐   ┌──────────────────────┐
-│ Signal K + Tellwind Logger│ ─────────────► │ reverse proxy   │──►│ tellwind-server      │
-│ record every 5 min,       │  POST /api/v1/ │ (Traefik, Caddy,│   │ PostgreSQL + PostGIS │
-│ queued while offline      │  ingest        │  nginx …)       │   └──────────────────────┘
-└───────────────────────────┘                └─────────────────┘
-```
+![The dashboard: the boat under way on the map, wind instrument, conditions and the track so far](docs/screenshots/dashboard-desktop-light.png)
 
-## Screenshots
+## What it does
 
-The dashboard follows the boat live: map with the current track, conditions, the track so far, and
-instruments, history charts and weather as tabs. Light or dark, on desktop and phone.
+- **Live dashboard:** where the boat is, whether it is sailing, moored or offline, the track so
+  far, a wind instrument, speed, depth, heel, batteries and the weather at the boat's position.
+  It updates on its own as the boat sends data.
+- **Every track, automatically:** tracks are detected from the data, with start and destination
+  names, distance, duration and speed and wind charts. Merge tracks split by a lock, fix a place
+  name, or delete a track.
+- **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
+  totals.
+- **Share with a link:** family and friends follow a trip or a single track on a public page, live
+  while you are under way, with no account. Links can expire, and visitors never see battery
+  values or anything outside the shared time.
+- **Import and export:** bring in older tracks from Traccar, Dawarich or any GPX, KML, GeoJSON or
+  CSV file. Export as GPX for OpenCPN or Navionics, as CSV, or as a readable logbook.
+- **Works offline on board:** the boat keeps recording without a connection and catches up when
+  it is back online.
+- **For phone and desktop:** light and dark, installable as an app, nautical or standard map.
 
-![Dashboard on desktop, light](docs/screenshots/dashboard-desktop-light.png)
+<p>
+  <img src="docs/screenshots/share-phone-light.png" alt="What family and friends see: a shared day sail, live, on a phone" width="260">
+  <img src="docs/screenshots/dashboard-phone-light.png" alt="The dashboard on a phone" width="260">
+  <img src="docs/screenshots/instruments-phone-dark.png" alt="Wind instrument and values on a phone, dark" width="260">
+</p>
 
-![Dashboard on desktop, dark, with the speed and wind history](docs/screenshots/history-desktop-dark.png)
+![A trip: all its tracks on one map, with distance, time under way and the tracks](docs/screenshots/trip-desktop-light.png)
 
-![Dashboard with the standard map (for non-sailors)](docs/screenshots/standard-map-desktop-light.png)
+<details>
+<summary>More screenshots</summary>
 
-![Tracks by month](docs/screenshots/tracks-desktop-light.png)
+![Tracks by month, each with a small map](docs/screenshots/tracks-desktop-light.png)
 
 ![A track with its map, start and end, speed and wind](docs/screenshots/track-desktop-light.png)
 
-<p>
-  <img src="docs/screenshots/dashboard-phone-light.png" alt="Dashboard on a phone, light" width="260">
-  <img src="docs/screenshots/instruments-phone-dark.png" alt="Wind instrument and values on a phone, dark" width="260">
-  <img src="docs/screenshots/login-phone-dark.png" alt="Login on a phone, dark" width="260">
-</p>
+![The dashboard in dark mode](docs/screenshots/dashboard-desktop-dark.png)
+
+![Dark mode, with the speed and wind history](docs/screenshots/history-desktop-dark.png)
+
+![The standard map, for people who don't sail](docs/screenshots/standard-map-desktop-light.png)
+
+</details>
 
 <sub>Simulator data (the Demo Boat sailing out of Kiel), made with `npm run screenshots`. Maps ©
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenFreeMap](https://openfreemap.org),
 [OpenMapTiles](https://openmaptiles.org); seamarks © [OpenSeaMap](https://www.openseamap.org).</sub>
 
-## Status
+## How it works
 
-| Part | State |
-|---|---|
-| Upload endpoint (`POST /api/v1/ingest`), API keys, Docker deployment | ✅ done |
-| Tracks derived from the data, boat status, reverse geocoding | ✅ done (no UI yet) |
-| Weather recorded at the boat's position | ✅ done (no UI yet) |
-| Read API for the web app: login, dashboard, tracks, time series, weather, live updates | ✅ done |
-| Track editing: merge, delete, correct place names (API) | ✅ done |
-| Trips and public share links with live updates (API) | ✅ done |
-| Exports: GPX, CSV, TXT logbook, JSON (API) | ✅ done |
-| Imports from Traccar, Dawarich and other GPS apps (API, CLI) | ✅ done |
-| Web app: login, app frame for phone and desktop, light/dark | ✅ done |
-| Web app: live dashboard (map, status, wind instrument, values, weather) | ✅ done |
-| Web app: tracks (list by month, detail, merge, rename places, export, delete) | ✅ done |
-| Web app: settings (set up the boat, rename it, generate the plugin's API key) | ✅ done |
-| Web app: trips (list, create, edit, delete, map of all tracks, export) | ✅ done |
-| Web app: share links and the public share page (trips and tracks, live while current) | ✅ done |
-| Web app: imports (preview on a map, choose the time on board, import, undo) | ✅ done |
+```
+ Boat                                         Your server
+┌───────────────────────────┐  HTTPS, gzip   ┌─────────────────┐   ┌──────────────────────┐
+│ Signal K + Tellwind Logger│ ─────────────► │ reverse proxy   │──►│ tellwind-server      │
+│ record every 5 min,       │                │ (Traefik, Caddy,│   │ PostgreSQL + PostGIS │
+│ queued while offline      │                │  nginx …)       │   │ + the web app        │
+└───────────────────────────┘                └─────────────────┘   └──────────────────────┘
+```
 
-## Features (web app, being built)
+On board, the Signal K plugin **Tellwind Logger**
+([`signalk-tellwind`](https://github.com/pbonrad/signalk-tellwind)) reads the boat's data every
+second: position, speed, heading, depth, wind, heel and batteries. It sums them up into one record
+per interval, 5 minutes by default, with averages, lows and highs, so gusts are kept. It queues
+the records on board and uploads them whenever the boat has a connection. This server stores
+them, builds the tracks and serves the web app.
 
-A responsive web app for phones, tablets and desktops:
+## What you need
 
-- **Dashboard** ✅: the boat's name and status (*Sailing*, *Moored* or *Offline*) and when it was
-  last online. A map (OpenFreeMap with OpenSeaMap seamarks) shows the current or last track
-  with a green start pin, an orange end pin and the boat pointing where it heads. Two map styles:
-  *Nautical* (calm base map with buoys, lights and fairways) and *Standard* (a regular map with
-  roads, towns and parks, for people who don't sail); the choice is remembered. Both maps stay
-  light in dark mode too. It shows the
-  whole track first; zooming keeps the boat in the centre (*Follow boat*), dragging the map lets
-  you look around, and *Follow boat* or *Show all* brings it back. Next to it:
-  air temperature, true wind and depth; the track's duration, distance and average speed with
-  where and when it started and ended; a round apparent-wind instrument between speed and
-  heading, tiles for the sailing values and a battery section (state of charge with a bar, voltage,
-  current charging or discharging; low charge flagged); two history charts, speed (SOG, STW) and wind (AWS, TWS), over the track or the last
-  6 or 24 hours, with a shared crosshair that shows the values at any moment; tiles for every other value the boat sends (speed through water, course, heel,
-  batteries …); and the weather at the boat's position from OpenWeatherMap, with a weather
-  symbol (drawn by Tellwind for OpenWeatherMap's conditions, so no pictures are loaded from
-  OpenWeatherMap). Everything updates
-  by itself as the boat uploads (no reload). The panel keeps the conditions and the track at the
-  top; instruments, history and weather are tabs below.
-- **Light and dark**: follows the device, or pick one with the sun/moon switch in the menu bar
-  (remembered in that browser). The map itself always stays light.
-- **Tracks** ✅: all tracks by month, newest first, each with a small map of its route (drawn in
-  your browser and kept there; the track still under way gets a live map that grows with it),
-  start and destination,
-  date and times, distance, duration, average speed and the wind speed range (lowest–highest);
-  the track being sailed updates live.
-  *Select* lets you merge consecutive tracks (e.g. after waiting at a lock or bridge) or export
-  several at once. A track's page has a large map, the summary, start and end with time and
-  position (correct a wrongly geocoded name, or go back to automatic), the speed and wind charts,
-  the weather along the way, export as GPX, CSV, TXT logbook or Tellwind JSON, and delete.
-- **Trips** ✅: a trip has a start and end date/time (in the past or the future), a title and a
-  description. All tracks in that time frame belong to the trip, also those sailed later. The
-  list groups trips into now, planned and past, each with a small map of its tracks (a live map
-  for the trip under way), dates, route, number of tracks, distance and time under way. A trip's
-  page shows all its tracks on one map with the summary, the description and the tracks (each
-  linked); edit, export (all tracks in one file) or delete it (its tracks stay).
-- **Share links** ✅: share a trip or a single track with a public link ("Share" on its page; one
-  link each), working until deleted, until the end of the trip, for a day, a week, 30 days or
-  until a chosen time. Copy it, change how long it works (the link stays the same, also to make
-  an expired one work again) or delete it at any time. A link can let visitors open each track
-  of the trip (its own page with speed and wind charts and the weather), on by default. A track
-  inside a shared trip says so ("In shared trip"), so you know it is already visible there.
-  "Shared links" in the account menu lists everything that is shared, to copy, edit or delete. Visitors need no login and see a read-only page with the map (standard
-  style) and the numbers; while the trip is on (or the boat is still under way on the track) it
-  updates live with the boat's position, instruments and weather. Only data within the shared
-  time window, never battery values.
-- **Statistics**: nautical miles sailed, days travelling and countries visited, per year.
-- **Settings** ✅ (menu under your user name): the boat's name, when it was last online, and the
-  API key for the Signal K plugin (generate only: shown once, a new key replaces the old one). On
-  the first login this is where you set up your boat. The OpenWeatherMap key stays in `.env`.
-- **Users**: each user has their own boat and sees only that; one boat per user for now. Users
-  are created on the command line; user management will follow.
+- **On board:** a [Signal K](https://signalk.org) server (for example on a Raspberry Pi) with the
+  Tellwind Logger plugin, version 0.2.0 or later. Install it from the Signal K *Appstore*. The
+  boat needs an internet connection now and then: marina Wi-Fi or a mobile router is enough.
+- **A server that is always on:** a small VPS or a home server running Linux with Docker Compose
+  v2.24 or newer (amd64 or arm64). It must be reachable from the internet, so the boat can upload
+  and visitors can open share links.
+- **A domain with HTTPS,** through a reverse proxy such as Traefik, Caddy or nginx. Examples for
+  both are below.
+- **Optional:** a free [OpenWeatherMap](https://openweathermap.org/api) API key, for the weather
+  at the boat's position and the place names of tracks.
 
-## Self-hosting
+### Privacy
 
-You need a Linux host (VPS, home server or Raspberry Pi; amd64 and arm64 both work) with
-Docker Engine and Docker Compose v2.24 or newer. You also need a domain name and HTTPS in
-front of the server. The plugin sends its API key with every request, so don't expose plain
-HTTP to the internet.
+All boat data is stored only on your server. Two kinds of outside services are used:
+- **Map tiles** from [OpenFreeMap](https://openfreemap.org) and
+  [OpenSeaMap](https://www.openseamap.org): the browser loads them directly.
+- **OpenWeatherMap:** only if you set a key. The server then sends it the boat's position, for
+  the weather and place names.
+
+Nothing else is contacted, and the app has no tracking or analytics.
+
+## Installation
+
+Five steps. The plugin sends its API key with every request, so serve Tellwind over HTTPS only,
+never plain HTTP on the internet.
 
 ### 1. Configure
 
@@ -168,10 +142,11 @@ docker compose up -d
 
 The server then listens on `127.0.0.1:3000`; change this with `TELLWIND_BIND` / `TELLWIND_PORT`.
 Point your proxy at that address and set `TRUST_PROXY=true` in `.env`. Allow request bodies of
-at least 2 MB, and don't buffer responses, so the live dashboard updates come through. For nginx,
-that means `proxy_buffering off`; the server also sends `X-Accel-Buffering: no`. nginx's default `client_max_body_size` is 1 MB. With a smaller limit the plugin
-still works, because it halves its batches when it gets a 413, but catching up after time
-offline takes longer.
+at least 2 MB, and don't buffer responses, so the live dashboard updates come through.
+- **nginx:** set `proxy_buffering off` (the server also sends `X-Accel-Buffering: no`) and raise
+  `client_max_body_size`, which defaults to 1 MB.
+- **Smaller body limits:** the plugin still works, because it halves its batches when it gets a
+  413, but catching up after time offline takes longer.
 
 ```
 # Caddyfile
@@ -214,8 +189,8 @@ It asks for the password twice. Changing a password logs out every session of th
 
 ### 4. Set up your boat
 
-Right after creating your account the web app asks for your boat's name; nothing else opens until the boat is
-set up. Then, on the same *Settings* page, click **Generate API key**. The key is shown
+Right after creating your account, the web app asks for your boat's name; nothing else opens
+until the boat is set up. Then, on the same *Settings* page, click **Generate API key**. The key is shown
 **once**: copy it. Only a hash is stored, so it can't be shown again; if you lose it, generate a
 new one, which replaces the old key at once (the boat can't upload until the plugin has the new
 key). *Settings* stays in the menu under your user name: rename the boat, see when it was last
@@ -236,48 +211,39 @@ The plugin's status line shows when it last uploaded. On the server you can foll
 docker compose logs -f app | grep '"msg":"ingest"'
 ```
 
-## Operations
+## Using Tellwind
 
-| Task | Command |
-|---|---|
-| List boats | `docker compose exec app node server/dist/cli.js boat list` (number, Signal K id, name, owner) |
-| Add a boat | `… cli.js boat add [<Signal K id>] [--name <boat name>] [--user <username>]`. Usually done in the web app instead. |
-| Give a boat to a user | `… cli.js boat owner <boat> <username>`. Users only see their own boats. |
-| Delete a boat's data | `… cli.js boat clear <boat>` shows what would go; add `--yes` to delete all snapshots, tracks, trips, share links, weather and imports. The boat and its API keys stay, so the plugin keeps uploading. |
-| Create a key | `… cli.js key create <boat> [--label <text>] [--name <boat name>] [--user <username>]` (an extra key; the web app's *Generate* replaces all keys instead) |
-| List keys | `… cli.js key list [<boat>]` (prefix, created, last used, revoked) |
-| Revoke a key | `… cli.js key revoke <id or prefix>`. The plugin then shows "Server rejected API key". |
-| Set or change a web login | `… cli.js user set-password <username>` (also logs that user out everywhere) |
-| List / delete logins | `… cli.js user list`, `… cli.js user delete <username>` |
-| Update | `git pull && docker compose pull && docker compose up -d` (with the same `-f` options as at the start). Migrations run automatically. |
-| Logs | `docker compose logs -f app` (JSON lines; API keys are never logged) |
+- **Dashboard:** the boat's status (*Sailing*, *Moored* or *Offline*) and when it was last
+  online, and a map with the current or last track and the boat pointing where it heads.
+  - **Map:** it shows the whole track first. Zooming keeps the boat in the centre (*Follow boat*),
+    dragging lets you look around, and *Show all* brings the whole track back.
+  - **Map styles:** *Nautical* has buoys, lights and fairways; *Standard* is a regular road map
+    for people who don't sail. Your choice is remembered.
+  - **Next to the map:** the conditions (air temperature, true wind, depth) and the track so far.
+    Below them are three tabs:
+    - *Instruments:* a wind instrument and tiles for every value, including the batteries.
+    - *History:* speed and wind charts over the track or the last 6 or 24 hours.
+    - *Weather:* the weather at the boat's position.
+- **Tracks:** all tracks by month, each with a small map, its route, distance, duration and wind.
+  *Select* merges consecutive tracks or exports several at once. A track's page has the map,
+  speed and wind charts, the weather along the way, start and end (correct a wrong place name
+  there), export and delete.
+- **Trips:** a title, a description and a start and end, in the past or planned. Every track
+  inside that time belongs to the trip, also tracks sailed later. Deleting a trip keeps its
+  tracks.
+- **Share links:** *Share* on a trip or track page creates a public link (one per trip or track).
+  - **How long it works:** until deleted, until the end of the trip, a day, a week, 30 days, or
+    until a time you choose. You can change it later, and the link stays the same.
+  - **Track pages for visitors:** you choose whether visitors can open each track of a trip.
+  - **Overview:** *Shared links* in the account menu lists everything that is shared.
+- **Settings** (menu under your name): the boat's name, when it was last online, and the
+  plugin's API key.
+- **Light and dark:** follows the device, or choose with the sun/moon switch. The map stays
+  light.
+- **Users:** each user has their own boat and sees only that, one boat per user for now. Further
+  users are added on the command line (see *Operations*).
 
-`<boat>` is the boat's number from `boat list` or its Signal K self id. A boat created on the
-command line belongs to `--user`, or to the only user when there is just one.
-
-All data lives in the Docker volume `tellwind_db-data`. Nothing is deleted automatically.
-
-### Configuration
-
-Set these in `.env`:
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `POSTGRES_PASSWORD` | (required) | Database password |
-| `TELLWIND_VERSION` | `latest` | Server image version from `ghcr.io/pbonrad/tellwind-server`, e.g. `0.2` to stay on 0.2.x, or `edge` for the newest `main` |
-| `TELLWIND_BIND` / `TELLWIND_PORT` | `127.0.0.1` / `3000` | Published HTTP address (not used with the Traefik override) |
-| `TELLWIND_DOMAIN` | | Domain for the Traefik router |
-| `TRAEFIK_NETWORK` / `TRAEFIK_ENTRYPOINT` / `TRAEFIK_CERTRESOLVER` | `traefik` / `websecure` / `letsencrypt` | Your Traefik setup |
-| `TRUST_PROXY` | `false` (`true` with Traefik) | Read the client IP from `X-Forwarded-For` |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
-| `MAX_BODY_BYTES` | `2097152` | Cap on the decompressed upload size; larger uploads get `413` |
-| `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |
-| `API_DOCS` | `true` | Serve the interactive API reference at `/api/docs` |
-| `MAX_SPEED_KN` | `25` | Fastest plausible speed of the boat; faster position jumps are treated as GPS glitches |
-| `IMPORT_MAX_BYTES` | `67108864` | Largest file accepted by the import API (64 MiB); the CLI has no limit |
-| `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): records the weather at the boat's position and names the start and end places of tracks. Optional. |
-
-### Tracks
+### How tracks are made
 
 The server builds tracks from the snapshots in the background, after every upload. These are
 the rules:
@@ -320,7 +286,7 @@ The boat's status is **offline** when nothing was uploaded for 30 minutes. Other
 The start of a track is reverse-geocoded right away; the end is looked up once the track has
 ended. Results are cached, so a track costs at most two OpenWeatherMap calls.
 
-### Trips and share links
+### Trips and share links in detail
 
 A **trip** is a time window with a title and description, e.g. your summer holiday. It can be
 in the past, current or planned. Start and end are required, and you can change them at any
@@ -342,8 +308,8 @@ Visitors need no login and see a read-only page:
 
 ### Exports
 
-`GET /api/v1/boats/{id}/export?format=…&tracks=1,2,3` (or `&trip=<id>`) downloads tracks as a
-file:
+*Export* on a track or trip page (or on several tracks selected in the list) downloads them as
+a file. Through the API: `GET /api/v1/boats/{id}/export?format=…&tracks=1,2,3` (or `&trip=<id>`).
 
 | Format | Content |
 |---|---|
@@ -415,7 +381,68 @@ That covers snapshots older than 15 minutes when they reach the server, e.g. whi
 after time offline. A boat uses at most about 100 API calls per day. After a failed call, the
 server waits 5 minutes before trying again.
 
-## API documentation
+## Operations
+
+| Task | Command |
+|---|---|
+| List boats | `docker compose exec app node server/dist/cli.js boat list` (number, Signal K id, name, owner) |
+| Add a boat | `… cli.js boat add [<Signal K id>] [--name <boat name>] [--user <username>]`. Usually done in the web app instead. |
+| Give a boat to a user | `… cli.js boat owner <boat> <username>`. Users only see their own boats. |
+| Delete a boat's data | `… cli.js boat clear <boat>` shows what would go; add `--yes` to delete all snapshots, tracks, trips, share links, weather and imports. The boat and its API keys stay, so the plugin keeps uploading. |
+| Create a key | `… cli.js key create <boat> [--label <text>] [--name <boat name>] [--user <username>]` (an extra key; the web app's *Generate* replaces all keys instead) |
+| List keys | `… cli.js key list [<boat>]` (prefix, created, last used, revoked) |
+| Revoke a key | `… cli.js key revoke <id or prefix>`. The plugin then shows "Server rejected API key". |
+| Set or change a web login | `… cli.js user set-password <username>` (also logs that user out everywhere) |
+| List / delete logins | `… cli.js user list`, `… cli.js user delete <username>` |
+| Update | `git pull && docker compose pull && docker compose up -d` (with the same `-f` options as at the start). Migrations run automatically. |
+| Logs | `docker compose logs -f app` (JSON lines; API keys are never logged) |
+
+`<boat>` is the boat's number from `boat list` or its Signal K self id. A boat created on the
+command line belongs to `--user`, or to the only user when there is just one.
+
+All data lives in the Docker volume `tellwind_db-data`. Nothing is deleted automatically.
+
+### Configuration
+
+Set these in `.env`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `POSTGRES_PASSWORD` | (required) | Database password |
+| `SETUP_CODE` | (generated, in the log) | Code for creating the first account in the web app; at least 8 characters. Useless once an account exists. |
+| `TELLWIND_VERSION` | `latest` | Server image version from `ghcr.io/pbonrad/tellwind-server`, e.g. `0.3` to stay on 0.3.x, or `edge` for the newest `main` |
+| `TELLWIND_BIND` / `TELLWIND_PORT` | `127.0.0.1` / `3000` | Published HTTP address (not used with the Traefik override) |
+| `TELLWIND_DOMAIN` | | Domain for the Traefik router |
+| `TRAEFIK_NETWORK` / `TRAEFIK_ENTRYPOINT` / `TRAEFIK_CERTRESOLVER` | `traefik` / `websecure` / `letsencrypt` | Your Traefik setup |
+| `TRUST_PROXY` | `false` (`true` with Traefik) | Read the client IP from `X-Forwarded-For` |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `MAX_BODY_BYTES` | `2097152` | Cap on the decompressed upload size; larger uploads get `413` |
+| `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |
+| `API_DOCS` | `true` | Serve the interactive API reference at `/api/docs` |
+| `MAX_SPEED_KN` | `25` | Fastest plausible speed of the boat; faster position jumps are treated as GPS glitches |
+| `IMPORT_MAX_BYTES` | `67108864` | Largest file accepted by the import API (64 MiB); the CLI has no limit |
+| `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): records the weather at the boat's position and names the start and end places of tracks. Optional. |
+
+### Images and updates
+
+Both images are ready-made, for amd64 and arm64:
+- **Server:** `ghcr.io/pbonrad/tellwind-server`, published by CI for every release (`1.2.3`,
+  `1.2`, `1`, `latest`) and for the newest `main` (`edge`).
+- **Database:** `imresamu/postgis:17-3.6`, a multi-arch build of the official PostGIS image,
+  which itself only exists for amd64.
+
+`docker compose pull` gets updates. PostgreSQL stays on major version 17: moving to a new major
+version needs a dump and restore, and will be documented when it's due.
+
+To build the server image from your checkout instead, add the override:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+## API
+
+### API documentation
 
 Open **`https://<your-domain>/api/docs`** for an interactive reference of both APIs: the Read
 API for the web app and the Upload API for the boat plugin. Pick one with *Select a definition*.
@@ -429,7 +456,7 @@ that session.
 - **Off switch:** set `API_DOCS=false` to turn it off. The page only describes the API and
   contains no data.
 
-## Upload API
+### Upload API
 
 The contract is [`contract/ingest.yaml`](contract/ingest.yaml) (OpenAPI 3.1). It is a copy of
 the plugin's `openapi/ingest.yaml`, and a check keeps the two identical.
@@ -453,12 +480,13 @@ the plugin's `openapi/ingest.yaml`, and a check keeps the two identical.
 | `422` | Invalid structure, or a `schemaVersion` other than 2; the message names the field |
 | `429` / `503` | Rate limited / database unavailable, both with `Retry-After` |
 
-## Read API
+### Read API
 
 The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (OpenAPI 3.1).
 
 - **Login:** `POST /api/v1/session` sets an HttpOnly session cookie that lasts 30 days and is
-  renewed while in use. Every other endpoint needs it.
+  renewed while in use. Every other endpoint needs it, apart from the first-run setup
+  (`/api/v1/setup`) and the public share pages.
 - **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / moored /
   offline), the newest snapshot, the latest weather, and the current or last track.
 - **Live updates:** `GET /api/v1/boats/{id}/events` is a Server-Sent Events stream that pushes
@@ -475,22 +503,17 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
 
 Values are raw Signal K SI units, and routes are GeoJSON (`[longitude, latitude]`).
 
-### Images and updates
+## Roadmap and feedback
 
-Both images are ready-made, for amd64 and arm64:
-- **Server:** `ghcr.io/pbonrad/tellwind-server`, published by CI for every release (`1.2.3`,
-  `1.2`, `1`, `latest`) and for the newest `main` (`edge`).
-- **Database:** `imresamu/postgis:17-3.6`, a multi-arch build of the official PostGIS image,
-  which itself only exists for amd64.
+Tellwind is young (version 0.x) and sails on one boat so far, so expect rough edges. Planned:
+- **Statistics:** miles, days under way and countries visited per year.
+- **Units:** a choice of units (feet, °F) besides the fixed kn, nm, m, °C and hPa.
+- **Translations:** the texts are ready for more languages; German comes first.
+- **Users and boats:** user management in the web app, and several boats per user.
 
-`docker compose pull` gets updates. PostgreSQL stays on major version 17: moving to a new major
-version needs a dump and restore, and will be documented when it's due.
-
-To build the server image from your checkout instead, add the override:
-
-```sh
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-```
+Questions, ideas and bug reports are welcome as
+[GitHub issues](https://github.com/pbonrad/tellwind-server/issues). Problems with the boat side
+belong in the [plugin's repository](https://github.com/pbonrad/signalk-tellwind/issues).
 
 ## Development
 

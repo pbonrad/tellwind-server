@@ -65,6 +65,62 @@ async function open(page: Page, path = '/') {
   await page.waitForTimeout(3500) // map tiles and fonts
 }
 
+/** The Read API as the owner (trips and a share link for the pictures). */
+async function ownerApi() {
+  const res = await fetch(`${BASE}/api/v1/session`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: BASE },
+    body: JSON.stringify({ username: USER.name, password: USER.password }),
+  })
+  const cookie = res.headers.get('set-cookie')!.split(';')[0]!
+  return async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
+    const r = await fetch(`${BASE}/api/v1${path}`, {
+      method,
+      headers: { cookie, origin: BASE, ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    })
+    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`)
+    return (await r.json()) as T
+  }
+}
+
+type Track = { start: { ts: string }; end: { ts: string } }
+
+/** A trip around last week's harbour hopping, and today's day sail shared with a link. */
+async function tripsAndShare(): Promise<{ boatId: string; weekTripId: string; sharePath: string }> {
+  const call = await ownerApi()
+  const { boats } = await call<{ boats: Array<{ id: string }> }>('GET', '/boats')
+  const boatId = boats[0]!.id
+  const now = Date.now()
+  const { tracks } = await call<{ tracks: Track[] }>(
+    'GET',
+    `/boats/${boatId}/tracks?from=${new Date(now - 30 * 864e5).toISOString()}&to=${new Date(now + 864e5).toISOString()}`,
+  )
+  // the week ended before yesterday's day trip
+  const week = tracks.filter((t) => Date.parse(t.end.ts) < now - 36 * 3600_000)
+  const first = Math.min(...week.map((t) => Date.parse(t.start.ts)))
+  const last = Math.max(...week.map((t) => Date.parse(t.end.ts)))
+  const day = (ms: number, end = false) => {
+    const d = new Date(ms)
+    d.setHours(end ? 23 : 0, end ? 59 : 0, 0, 0)
+    return d.toISOString()
+  }
+  const weekTrip = await call<{ id: string }>('POST', `/boats/${boatId}/trips`, {
+    title: 'Danish South Sea',
+    description: 'A week of harbour hopping from Kiel: Marstal, Sønderborg, Bagenkop and back, with a rest day in Marstal.',
+    start: day(first),
+    end: day(last, true),
+  })
+  const today = await call<{ id: string }>('POST', `/boats/${boatId}/trips`, {
+    title: 'Day sail to Laboe',
+    description: '',
+    start: day(now),
+    end: day(now, true),
+  })
+  const share = await call<{ url: string }>('POST', `/boats/${boatId}/trips/${today.id}/shares`, { expiresAt: null, trackDetails: true })
+  return { boatId, weekTripId: weekTrip.id, sharePath: new URL(share.url).pathname }
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true })
   await freshDatabase()
@@ -87,6 +143,7 @@ async function main() {
     )
     procs.push(live)
     await sleep(55_000) // under way for a while: a track, weather, history
+    const { boatId, weekTripId, sharePath } = await tripsAndShare()
 
     const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {})
     const shot = async (
@@ -94,10 +151,11 @@ async function main() {
       context: BrowserContextOptions,
       act: (page: Page) => Promise<void> = async () => {},
       fullPage = false,
+      visitor = false,
     ) => {
       const ctx = await browser.newContext(context)
       const page = await ctx.newPage()
-      await open(page)
+      if (!visitor) await open(page)
       await act(page)
       await page.screenshot({ path: join(OUT, `${name}.png`), fullPage })
       await ctx.close()
@@ -130,16 +188,28 @@ async function main() {
       await page.getByRole('region', { name: 'Summary' }).waitFor()
       await page.waitForTimeout(3500)
     })
+    await shot('trip-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      await page.goto(`${BASE}/boats/${boatId}/trips/${weekTripId}`)
+      await page.getByRole('heading', { name: 'Danish South Sea', level: 1 }).waitFor()
+      await page.waitForTimeout(3500)
+    })
     await shot('dashboard-phone-light', { ...phone, colorScheme: 'light' })
     await shot('instruments-phone-dark', { ...phone, colorScheme: 'dark' }, async (page) => {
       await page.getByRole('region', { name: 'Conditions' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
       await page.waitForTimeout(500)
     })
-    await shot('login-phone-dark', { ...phone, colorScheme: 'dark' }, async (page) => {
-      await page.getByRole('button', { name: /^Account menu/ }).click()
-      await page.getByRole('button', { name: 'Log out' }).click()
-      await page.getByRole('button', { name: 'Log in' }).waitFor()
-    })
+    // what family and friends see: the shared day sail, live, without a login
+    await shot(
+      'share-phone-light',
+      { ...phone, colorScheme: 'light' },
+      async (page) => {
+        await page.goto(BASE + sharePath)
+        await page.getByRole('heading', { name: 'Day sail to Laboe', level: 1 }).waitFor()
+        await page.waitForTimeout(3500)
+      },
+      false,
+      true,
+    )
     await browser.close()
   } finally {
     for (const p of procs) p.kill('SIGINT')
