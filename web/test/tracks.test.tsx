@@ -202,6 +202,7 @@ describe('track page', () => {
     server.shareTrip()
     renderApp('/boats/1/tracks/2')
     const badge = await screen.findByRole('link', { name: 'In shared trip' })
+    expect(document.title).toMatch(/ → .* · Blue Haven · Tellwind$/) // the track's route first
     expect(badge).toHaveAttribute('href', '/boats/1/trips/7')
     expect(badge).toHaveAttribute('title', 'Visible through the shared trip "Kiel Canal"')
     await userEvent.click(screen.getByRole('button', { name: 'Share' }))

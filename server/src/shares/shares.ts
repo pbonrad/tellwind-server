@@ -7,6 +7,7 @@ import {
   getTrack,
   getTrackOnly,
   listTracksWithin,
+  latestWeatherIn,
   listWeather,
   type LatestDto,
   type StatusDto,
@@ -249,7 +250,14 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
   }
 
   const weatherEnd = new Date(Math.min(windowEnd.getTime(), now.getTime()) + 1)
-  const weather = weatherEnd > windowStart ? await listWeather(pool, boatId, windowStart, weatherEnd) : []
+  // a track: its weather list (the page shows it, and a track is short); a trip: only the newest
+  // observation, the one the page shows (a season would be thousands, resent with every live update)
+  const weather =
+    weatherEnd <= windowStart
+      ? []
+      : share.trip_id
+        ? [await latestWeatherIn(pool, boatId, windowStart, weatherEnd)].filter((w) => w !== null)
+        : await listWeather(pool, boatId, windowStart, weatherEnd)
 
   return {
     kind: share.trip_id ? 'trip' : 'track',

@@ -3,9 +3,10 @@ import { Link, useParams } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import type { MultiLineString, SharedView, Track } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
+import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
 import { ConditionsRow, Instruments, STATUS_LABEL, Tiles, WeatherCard } from '../dashboard/DashboardPage.tsx'
-import { endName, firstValue, PATHS } from '../dashboard/values.ts'
+import { endName, firstValue, PATHS, trackRoute } from '../dashboard/values.ts'
 import { formatDate, formatDateRange, formatDateTime, formatTime } from '../format/time.ts'
 import { formatDistance, formatDuration, formatSpeed } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -13,7 +14,8 @@ import { useNow } from '../live/useLiveDashboard.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
 import { TrackTabs } from '../tracks/TrackPage.tsx'
-import { Loading } from './misc.tsx'
+import { Loading, showError } from './misc.tsx'
+import { usePageTitle } from '../app/title.ts'
 
 /**
  * Public page behind a share link (no login): a trip or a single track on a map with its numbers;
@@ -27,7 +29,7 @@ export function SharePage() {
     <ShareShell>
       {view.isPending ? (
         <Loading />
-      ) : view.isError ? (
+      ) : showError(view) || view.data === undefined ? (
         <ShareError error={view.error} onRetry={() => void view.refetch()} />
       ) : (
         <Shared token={token} v={view.data} offline={view.live === 'offline'} />
@@ -49,6 +51,7 @@ export function ShareShell({ children }: { children: ReactNode }) {
           <ThemeToggle />
         </div>
       </header>
+      <ConnectionBanner />
       <main id="main" className="content" tabIndex={-1}>
         {children}
       </main>
@@ -76,7 +79,7 @@ export function ShareError({ error, onRetry }: { error: unknown; onRetry: () => 
 }
 
 /** "Kiel → Laboe"; while under way "Kiel → under way". */
-export const trackRoute = (track: Track) => `${endName(track.start)} → ${track.ended ? endName(track.end) : t('dash.underway')}`
+export { trackRoute }
 
 function Shared({ token, v, offline }: { token: string; v: SharedView; offline: boolean }) {
   const now = useNow()
@@ -88,13 +91,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
   const title = v.trip ? v.trip.title : single ? trackRoute(single) : t('share.title')
   const boatName = v.boat.name ?? t('shared.aBoat')
 
-  useEffect(() => {
-    const before = document.title
-    document.title = `${title} · ${boatName}`
-    return () => {
-      document.title = before
-    }
-  }, [title, boatName])
+  usePageTitle(title, boatName)
 
   const lines = useMemo<MultiLineString | null>(
     () => (all.length ? { type: 'MultiLineString', coordinates: all.map((tr) => tr.geometry.coordinates) } : null),

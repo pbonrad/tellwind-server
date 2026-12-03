@@ -91,6 +91,10 @@ describe('session API', () => {
     expect((await call(url, '/api/v1/session', { cookie })).status).toBe(401)
   })
 
+  it('a malformed session cookie is no session (401), not a server error', async () => {
+    expect((await call(url, '/api/v1/session', { cookie: 'tellwind_session=%E0%A4%A' })).status).toBe(401)
+  })
+
   it('stores only a hash of the session token', async () => {
     const cookie = await login(url, pool)
     const token = cookie.split('=')[1]!

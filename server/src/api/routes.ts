@@ -106,7 +106,8 @@ function validTimeZone(tz: string | undefined): string {
  */
 export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise<void> {
   const { pool, hub } = opts
-  const auth = { preHandler: requireUser(pool) }
+  // onRequest: the session is checked before any body is read
+  const auth = { onRequest: requireUser(pool) }
 
   /** The boat named in the URL, if the user may see it. */
   async function trackDetail(req: FastifyRequest, boatId: string, trackId: string) {

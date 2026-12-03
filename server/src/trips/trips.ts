@@ -1,6 +1,6 @@
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
-import { listTracksWithin, listWeather, type TrackDto, type WeatherDto } from '../api/queries.ts'
+import { listTracksWithin, type TrackDto } from '../api/queries.ts'
 import type { Place } from '../tracks/geocode.ts'
 
 export type TripState = 'planned' | 'current' | 'past'
@@ -103,22 +103,22 @@ export async function getTripRow(pool: Pool, boatId: string, tripId: string): Pr
   return rows[0]
 }
 
-/** Trip with its tracks (full geometry) and the weather in its window. */
+/**
+ * Trip with its tracks (full geometry). No weather: a season-long trip has thousands of
+ * observations and the trip page shows none (each track's page has its own).
+ */
 export async function getTrip(
   pool: Pool,
   boatId: string,
   tripId: string,
   now = new Date(),
-): Promise<(TripDto & { tracks: TrackDto[]; weather: WeatherDto[] }) | undefined> {
+): Promise<(TripDto & { tracks: TrackDto[] }) | undefined> {
   if (!ID.test(tripId)) return undefined
   const { rows } = await pool.query<Row>(`${SELECT} WHERE tr.boat_id = $1 AND tr.id = $2`, [boatId, tripId])
   const r = rows[0]
   if (!r) return undefined
-  const [tracks, weather] = await Promise.all([
-    listTracksWithin(pool, boatId, r.start_ts, r.end_ts, 'full', now),
-    listWeather(pool, boatId, r.start_ts, new Date(r.end_ts.getTime() + 1)),
-  ])
-  return { ...dto(r, now), tracks, weather }
+  const tracks = await listTracksWithin(pool, boatId, r.start_ts, r.end_ts, 'full', now)
+  return { ...dto(r, now), tracks }
 }
 
 export interface TripInput {

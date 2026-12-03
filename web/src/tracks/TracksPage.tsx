@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { usePageTitle } from '../app/title.ts'
+import { boatName } from '../app/boats.ts'
 import { Link, useNavigate, useOutletContext } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import type { Boat, Track } from '../api/schema.gen.ts'
@@ -7,7 +9,7 @@ import { endName } from '../dashboard/values.ts'
 import { formatDate, formatTime } from '../format/time.ts'
 import { formatDistance, formatDuration, formatSpeed, measure } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
-import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ErrorMessage, ListSkeleton, showError } from '../pages/misc.tsx'
 import { ExportMenu } from './ExportMenu.tsx'
 import { useMergeTracks, useMonthTracks, useTrackMonths } from './queries.ts'
 import { TrackThumb } from './TrackThumb.tsx'
@@ -29,6 +31,7 @@ const monthTitle = (year: number, month: number) =>
  */
 export function TracksPage() {
   const boat = useOutletContext<Boat>()
+  usePageTitle(t('nav.tracks'), boatName(boat))
   const months = useTrackMonths(boat.id)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Track[]>([])
@@ -45,8 +48,8 @@ export function TracksPage() {
   // oldest first, as the server merges and exports them
   const ids = [...selected].sort((a, b) => a.start.ts.localeCompare(b.start.ts)).map((x) => x.id)
 
-  if (months.isPending) return <Loading />
-  if (months.isError) return <ErrorMessage error={months.error} onRetry={() => void months.refetch()} />
+  if (months.isPending) return <ListSkeleton title={t('nav.tracks')} />
+  if (showError(months) || months.data === undefined) return <ErrorMessage error={months.error} onRetry={() => void months.refetch()} />
 
   return (
     <section className="page tracks-page">

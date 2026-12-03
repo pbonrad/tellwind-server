@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
+import { usePageTitle } from '../app/title.ts'
+import { boatName } from '../app/boats.ts'
 import { Link, useOutletContext } from 'react-router'
 import type { Boat, Dashboard, Status, Track, WeatherObservation } from '../api/schema.gen.ts'
-import { boatName } from '../app/boats.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
@@ -13,7 +14,7 @@ import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
-import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { batteries, endName, firstValue, PATHS, peak, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 
@@ -24,11 +25,12 @@ import { WindDial } from './WindDial.tsx'
  */
 export function DashboardPage() {
   const boat = useOutletContext<Boat>()
+  usePageTitle(boatName(boat))
   const dashboard = useLiveDashboard(boat.id)
   const now = useNow()
 
   if (dashboard.isPending) return <Loading />
-  if (dashboard.isError) return <ErrorMessage error={dashboard.error} onRetry={() => void dashboard.refetch()} />
+  if (showError(dashboard) || dashboard.data === undefined) return <ErrorMessage error={dashboard.error} onRetry={() => void dashboard.refetch()} />
   const d = dashboard.data
   const empty = !d.latest && !d.track
 

@@ -166,14 +166,29 @@ function parseKml(text: string, format: 'kml' | 'kmz'): Parsed {
   return { format, points, skipped, hadSpeed: false }
 }
 
+/** Largest .kml unpacked from a KMZ (a zip bomb must not fill the memory). */
+export const KMZ_MAX_KML_BYTES = 256 * 1024 * 1024
+
 function parseKmz(data: Buffer): Parsed {
   let files: Record<string, Uint8Array>
+  let tooLarge = false
   try {
-    files = unzipSync(new Uint8Array(data))
+    // only the first .kml is unpacked, and only up to the cap; fflate unpacks into a buffer of the
+    // size the zip declares, so a file that lies about its size is cut off, not grown
+    let picked = false
+    files = unzipSync(new Uint8Array(data), {
+      filter: (f) => {
+        if (picked || !f.name.toLowerCase().endsWith('.kml')) return false
+        picked = true
+        if (f.originalSize > KMZ_MAX_KML_BYTES) tooLarge = true
+        return !tooLarge
+      },
+    })
   } catch {
     throw unprocessable('not a valid KMZ (zip) file')
   }
-  const name = Object.keys(files).find((n) => n.toLowerCase().endsWith('.kml'))
+  if (tooLarge) throw unprocessable('the KML inside the KMZ is too large')
+  const name = Object.keys(files)[0]
   if (!name) throw unprocessable('KMZ without a .kml file inside')
   return parseKml(strFromU8(files[name]!), 'kmz')
 }

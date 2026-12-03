@@ -539,3 +539,88 @@ select {
 .boat-dot-online {
   background: var(--sailing);
 }
+
+/* ---- loading skeletons ---- */
+
+.skeleton-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.skeleton-card {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.skeleton-thumb,
+.skeleton-line,
+.month-placeholder {
+  background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in srgb, var(--surface-2) 50%, var(--surface)) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.skeleton-thumb {
+  block-size: 88px;
+  border-radius: var(--radius-small);
+}
+.skeleton-lines {
+  display: grid;
+  gap: var(--space-2);
+}
+.skeleton-line {
+  block-size: 12px;
+  border-radius: 6px;
+}
+.skeleton-line-short {
+  inline-size: 30%;
+}
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-thumb,
+  .skeleton-line,
+  .month-placeholder {
+    animation: none;
+  }
+}
+@media (max-width: 520px) {
+  .skeleton-card {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  .skeleton-thumb {
+    block-size: 72px;
+  }
+}
+
+/* ---- connection banner ---- */
+
+.connection-banner {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 9;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
+  background: color-mix(in srgb, var(--warning) 16%, var(--surface));
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.connection-banner p {
+  margin: 0;
+}
+.connection-banner svg {
+  color: var(--warning);
+}

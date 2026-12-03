@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { usePageTitle } from '../app/title.ts'
+import { boatName } from '../app/boats.ts'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import type { Boat, MultiLineString, TripDetail } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
@@ -8,7 +10,7 @@ import { formatDate, formatDateRange, formatTime } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
-import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { ShareButton, SharedBadge } from '../shares/ShareButton.tsx'
 import { ExportMenu } from '../tracks/ExportMenu.tsx'
 import { TripForm } from './TripForm.tsx'
@@ -22,13 +24,14 @@ export function TripPage() {
   const { tripId = '' } = useParams()
   const query = useTrip(boat.id, tripId)
   const trip = query.data
+  usePageTitle(trip?.title ?? t('nav.trips'), boatName(boat))
   const lines = useMemo<MultiLineString | null>(
     () => (trip?.tracks.length ? { type: 'MultiLineString', coordinates: trip.tracks.map((tr) => tr.geometry.coordinates) } : null),
     [trip],
   )
 
   if (query.isPending) return <Loading />
-  if (query.isError || !trip) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
+  if (showError(query) || !trip) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
   const base = `/boats/${encodeURIComponent(boat.id)}`
   const first = trip.tracks[0]
   const last = trip.tracks[trip.tracks.length - 1]

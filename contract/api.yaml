@@ -417,7 +417,7 @@ paths:
       operationId: getTrip
       responses:
         '200':
-          description: Trip with its tracks (full geometry), the weather along the way and its share links.
+          description: Trip with its tracks (full geometry) and its share links. No weather (each track has its own).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TripDetail' }
@@ -1210,10 +1210,9 @@ components:
       allOf:
         - $ref: '#/components/schemas/Trip'
         - type: object
-          required: [tracks, weather, shares]
+          required: [tracks, shares]
           properties:
             tracks: { type: array, items: { $ref: '#/components/schemas/Track' }, description: 'Oldest first, full geometry.' }
-            weather: { type: array, items: { $ref: '#/components/schemas/WeatherObservation' } }
             shares: { type: array, items: { $ref: '#/components/schemas/ShareLink' } }
 
     ShareCreate:
@@ -1323,7 +1322,9 @@ components:
             - $ref: '#/components/schemas/Latest'
         weather:
           type: array
-          description: Weather observed within the window, oldest first.
+          description: |
+            A track: the weather observed during it, oldest first. A trip: only the newest observation
+            within its window (at most one entry), since the page shows that one.
           items: { $ref: '#/components/schemas/WeatherObservation' }
 
     SharedTrack:
@@ -1399,7 +1400,7 @@ components:
 
     ImportPreview:
       type: object
-      required: [format, fileName, from, to, points, existingInRange, tracks, warnings, spacing]
+      required: [format, fileName, from, to, points, existingInRange, tracks, warnings, notes, spacing]
       properties:
         format: { type: string }
         fileName: { type: string }
@@ -1429,7 +1430,23 @@ components:
               distance: { type: number }
               durationSeconds: { type: number }
               geometry: { $ref: '#/components/schemas/LineString' }
-        warnings: { type: array, items: { type: string } }
+        warnings: { type: array, items: { type: string }, description: The notes in English. }
+        notes:
+          type: array
+          description: |
+            The same notes as codes, for apps that word them themselves: `no_range` (whole file, no time chosen),
+            `speed_ignored` (the file's speeds are not used), `existing` (`count` records already stored in the range),
+            `nothing` (no valid points), `outliers` (`count` GPS glitches left out), `spacing` (a point about every
+            `seconds`; speed derived across gaps up to `maxGapSeconds`), `thinned` (one point per `seconds` kept),
+            `sparse` (points further apart than `seconds`: tracks split there).
+          items:
+            type: object
+            required: [code]
+            properties:
+              code: { type: string, enum: [no_range, speed_ignored, existing, nothing, outliers, spacing, thinned, sparse] }
+              count: { type: integer }
+              seconds: { type: number }
+              maxGapSeconds: { type: number }
         spacing:
           type: object
           description: How the file's points are spaced, and what the import chose from that.

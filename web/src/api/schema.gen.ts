@@ -208,7 +208,6 @@ export type Trip = {
 export type TripDetail = Trip & {
   /** Oldest first, full geometry. */
   tracks: Track[]
-  weather: WeatherObservation[]
   shares: ShareLink[]
 }
 
@@ -285,7 +284,10 @@ export type SharedView = {
   status: null | Status
   /** Newest snapshot while live (without electrical values), else null. */
   latest: Latest
-  /** Weather observed within the window, oldest first. */
+  /**
+   * A track: the weather observed during it, oldest first. A trip: only the newest observation
+   * within its window (at most one entry), since the page shows that one.
+   */
   weather: WeatherObservation[]
 }
 
@@ -374,7 +376,21 @@ export type ImportPreview = {
     durationSeconds: number
     geometry: LineString
   }[]
+  /** The notes in English. */
   warnings: string[]
+  /**
+   * The same notes as codes, for apps that word them themselves: `no_range` (whole file, no time chosen),
+   * `speed_ignored` (the file's speeds are not used), `existing` (`count` records already stored in the range),
+   * `nothing` (no valid points), `outliers` (`count` GPS glitches left out), `spacing` (a point about every
+   * `seconds`; speed derived across gaps up to `maxGapSeconds`), `thinned` (one point per `seconds` kept),
+   * `sparse` (points further apart than `seconds`: tracks split there).
+   */
+  notes: {
+    code: "no_range" | "speed_ignored" | "existing" | "nothing" | "outliers" | "spacing" | "thinned" | "sparse"
+    count?: number
+    seconds?: number
+    maxGapSeconds?: number
+  }[]
   /** How the file's points are spaced, and what the import chose from that. */
   spacing: {
     /** Median seconds between consecutive points (null with fewer than 2). */

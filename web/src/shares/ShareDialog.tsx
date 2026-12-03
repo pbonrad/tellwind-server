@@ -231,7 +231,8 @@ function ShareRow({
         {t('share.link')}
       </label>
       <div className="share-url">
-        <input id={inputId} value={share.url} readOnly onFocus={(e) => e.target.select()} spellCheck={false} />
+        {/* selected on click, not on focus: the dialog focuses it on opening, which would scroll to the end */}
+        <input id={inputId} value={share.url} readOnly onClick={(e) => e.currentTarget.select()} spellCheck={false} />
         <button type="button" className="button-secondary" onClick={() => void copy()} disabled={share.expired}>
           <Icon name={copied ? 'check' : 'copy'} size={18} />
           {copied ? t('settings.copied') : t('settings.copy')}

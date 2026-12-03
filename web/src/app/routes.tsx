@@ -5,7 +5,7 @@ import { t } from '../i18n/index.ts'
 import { DashboardPage } from '../dashboard/DashboardPage.tsx'
 import { ImportsPage } from '../imports/ImportsPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
-import { ErrorMessage, Loading, NotFound, RouteError } from '../pages/misc.tsx'
+import { ErrorMessage, Loading, NotFound, RouteError, showError } from '../pages/misc.tsx'
 import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { SharesPage } from '../shares/SharesPage.tsx'
 import { SharePage } from '../pages/SharePage.tsx'
@@ -65,7 +65,7 @@ function RequireSession() {
   const session = useSession()
   const location = useLocation()
   if (session.isPending) return <Loading />
-  if (session.isError) return <ErrorMessage error={session.error} onRetry={() => void session.refetch()} />
+  if (showError(session) || session.data === undefined) return <ErrorMessage error={session.error} onRetry={() => void session.refetch()} />
   if (!session.data) {
     const next = location.pathname + location.search
     return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />
@@ -80,7 +80,7 @@ function RequireSession() {
 function RequireBoat() {
   const boats = useBoats()
   if (boats.isPending) return <Loading />
-  if (boats.isError) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
+  if (showError(boats) || boats.data === undefined) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
   if (boats.data.length === 0) return <Navigate to="/settings" replace />
   return <Outlet />
 }
@@ -94,7 +94,7 @@ function Frame({ children }: { children: ReactNode }) {
 function SharesRoute() {
   const boats = useBoats()
   if (boats.isPending) return <Loading />
-  if (boats.isError) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
+  if (showError(boats) || boats.data === undefined) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
   const boat = pickBoat(boats.data)
   return (
     <AppShell {...(boat ? { boat, boats: boats.data } : {})}>
@@ -107,7 +107,7 @@ function SharesRoute() {
 function Home() {
   const boats = useBoats()
   if (boats.isPending) return <Loading />
-  if (boats.isError) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
+  if (showError(boats) || boats.data === undefined) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
   const boat = pickBoat(boats.data)
   if (!boat) return <Navigate to="/settings" replace />
   return <Navigate to={`/boats/${encodeURIComponent(boat.id)}`} replace />
@@ -122,7 +122,7 @@ function BoatFrame() {
     if (boat) rememberBoat(boat.id)
   }, [boat])
   if (boats.isPending) return <Loading />
-  if (boats.isError) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
+  if (showError(boats) || boats.data === undefined) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
   if (!boat) return <Frame><NotFound /></Frame>
   return (
     <AppShell boat={boat} boats={boats.data}>

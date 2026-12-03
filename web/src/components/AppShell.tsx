@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { ConnectionBanner } from './ConnectionBanner.tsx'
 import { NavLink, useNavigate } from 'react-router'
 import type { Boat, BoatWithStatus } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
@@ -36,6 +37,7 @@ export function AppShell({ boat, boats = [], children }: { boat?: Boat | BoatWit
           <UserMenu boatId={boat?.id} />
         </div>
       </header>
+      <ConnectionBanner />
       <main id="main" className="content" tabIndex={-1}>
         {children}
       </main>

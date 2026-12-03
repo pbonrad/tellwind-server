@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
+import { usePageTitle } from '../app/title.ts'
 import { isApiError } from '../api/client.ts'
 import type { BoatWithStatus } from '../api/schema.gen.ts'
 import { pickBoat, useBoats } from '../app/boats.ts'
@@ -7,7 +8,7 @@ import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { formatDateTime, formatRelative } from '../format/time.ts'
 import { i18n, t } from '../i18n/index.ts'
-import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { useApiKey, useCreateBoat, useGenerateApiKey, useRenameBoat } from './queries.ts'
 
 const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanceof Error ? err.message : String(err))
@@ -18,8 +19,9 @@ const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanc
  */
 export function SettingsPage() {
   const boats = useBoats()
+  usePageTitle(t('settings.title'))
   if (boats.isPending) return <Loading />
-  if (boats.isError) {
+  if (showError(boats) || boats.data === undefined) {
     return (
       <AppShell>
         <ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} />

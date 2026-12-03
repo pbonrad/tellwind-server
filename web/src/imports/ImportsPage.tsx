@@ -1,4 +1,6 @@
 import { useId, useMemo, useState, type DragEvent } from 'react'
+import { usePageTitle } from '../app/title.ts'
+import { boatName } from '../app/boats.ts'
 import { Link, useOutletContext } from 'react-router'
 import type { Boat, Import, ImportPreview, MultiLineString } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
@@ -7,7 +9,7 @@ import { formatDateRange, formatDateTime, fromLocalInput, toLocalInput } from '.
 import { formatDistance, formatDuration, formatLocale } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
-import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { useImportPreview, useImports, useRunImport, useUndoImport, type ImportChoice, type PickedFile } from './queries.ts'
 
 const ACCEPT = '.gpx,.geojson,.json,.kml,.kmz,.csv'
@@ -25,6 +27,7 @@ const fileSize = (bytes: number) =>
  */
 export function ImportsPage() {
   const boat = useOutletContext<Boat>()
+  usePageTitle(t('imports.title'), boatName(boat))
   const [done, setDone] = useState<Import | null>(null)
   return (
     <section className="page imports-page">
@@ -301,12 +304,12 @@ function PreviewDetails({
         </section>
       ) : null}
 
-      {p.warnings.length ? (
+      {p.notes.length ? (
         <ul className="imports-warnings" aria-label={t('imports.notes')}>
-          {p.warnings.map((w) => (
-            <li key={w}>
+          {p.notes.map((n) => (
+            <li key={n.code}>
               <Icon name="info" size={16} />
-              <span>{w}</span>
+              <span>{noteText(n)}</span>
             </li>
           ))}
         </ul>
@@ -353,6 +356,26 @@ function PreviewDetails({
   )
 }
 
+/** A preview note in the app's language (the server's `warnings` are English only). */
+function noteText(n: ImportPreview['notes'][number]): string {
+  const count = n.count ?? 0
+  const duration = formatDuration(n.seconds ?? 0)
+  switch (n.code) {
+    case 'existing':
+      return tn('imports.note.existing', count, { n: number(count) })
+    case 'outliers':
+      return tn('imports.note.outliers', count, { n: number(count) })
+    case 'spacing':
+      return t('imports.note.spacing', { duration, gap: formatDuration(n.maxGapSeconds ?? 0) })
+    case 'thinned':
+      return t('imports.note.thinned', { duration })
+    case 'sparse':
+      return t('imports.note.sparse', { duration })
+    default:
+      return t(`imports.note.${n.code}`)
+  }
+}
+
 function Stat({ label, text }: { label: string; text: string }) {
   return (
     <div className="stat">
@@ -374,7 +397,7 @@ function Count({ label, n }: { label: string; n: number }) {
 function ImportList({ boatId }: { boatId: string }) {
   const imports = useImports(boatId)
   if (imports.isPending) return <Loading />
-  if (imports.isError) return <ErrorMessage error={imports.error} onRetry={() => void imports.refetch()} />
+  if (showError(imports) || imports.data === undefined) return <ErrorMessage error={imports.error} onRetry={() => void imports.refetch()} />
   if (!imports.data.length) return null
   return (
     <section className="imports-list" aria-labelledby="imports-done">

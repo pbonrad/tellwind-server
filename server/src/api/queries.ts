@@ -208,6 +208,16 @@ export async function getLatestWeather(pool: Pool, boatId: string): Promise<Weat
   return rows[0] ? weatherDto(rows[0]) : null
 }
 
+/** The newest observation in [from, to), or null. */
+export async function latestWeatherIn(pool: Pool, boatId: string, from: Date, to: Date): Promise<WeatherDto | null> {
+  const { rows } = await pool.query<WeatherRow>(
+    `${weatherSelect} WHERE boat_id = $1 AND record_ts >= $2 AND record_ts < $3 AND NOT is_hidden(boat_id, record_ts)
+      ORDER BY record_ts DESC LIMIT 1`,
+    [boatId, from, to],
+  )
+  return rows[0] ? weatherDto(rows[0]) : null
+}
+
 export async function listWeather(pool: Pool, boatId: string, from: Date, to: Date): Promise<WeatherDto[]> {
   const { rows } = await pool.query<WeatherRow>(
     `${weatherSelect} WHERE boat_id = $1 AND record_ts >= $2 AND record_ts < $3 AND NOT is_hidden(boat_id, record_ts)

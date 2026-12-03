@@ -1,4 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { usePageTitle } from '../app/title.ts'
+import { boatName } from '../app/boats.ts'
+import { trackRoute } from '../dashboard/values.ts'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import type { Boat, PlaceInput, TrackDetail, TrackEnd, Trip, WeatherObservation } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
@@ -12,7 +15,7 @@ import { formatDate, formatDateTime, formatTime } from '../format/time.ts'
 import { format, formatDistance, formatDuration, formatPosition, formatSpeed } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
-import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { ShareButton, SharedBadge } from '../shares/ShareButton.tsx'
 import { sharedTripsWith, useTrips } from '../trips/queries.ts'
 import { ExportMenu } from './ExportMenu.tsx'
@@ -38,8 +41,9 @@ export function TrackPage() {
   const query = useTrack(boat.id, trackId)
   const track = query.data
 
+  usePageTitle(track ? trackRoute(track) : t('nav.tracks'), boatName(boat))
   if (query.isPending) return <Loading />
-  if (query.isError || !track) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
+  if (showError(query) || !track) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
   const base = `/boats/${encodeURIComponent(boat.id)}/tracks`
   const inSharedTrips = sharedTripsWith(track, trips.data)
 

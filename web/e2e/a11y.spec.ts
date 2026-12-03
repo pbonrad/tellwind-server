@@ -1,0 +1,165 @@
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { E2E, E2E_PORT, e2eDatabaseUrl } from './data.ts'
+import { stubMapHosts } from './map-stub.ts'
+
+/**
+ * Automated accessibility check (axe: WCAG 2.1 A/AA, contrast included) of every page in light and
+ * dark. Colours don't depend on the screen size, so desktop only.
+ */
+let boatId: string
+const ROOT = new URL('../../', import.meta.url).pathname
+
+test.beforeAll(({}, info) => {
+  test.skip(info.project.name !== 'desktop', 'colours and structure are the same on phones')
+  // a boat of its own with a simulated day trip (tracks, places, weather)
+  boatId = `urn:mrn:signalk:uuid:${randomUUID()}`
+  execFileSync(
+    process.execPath,
+    ['server/src/sim/cli.ts', 'day-trip', '--url', `http://127.0.0.1:${E2E_PORT}`, '--boat', boatId, '--user', E2E.username],
+    { cwd: ROOT, env: { ...process.env, DATABASE_URL: e2eDatabaseUrl() }, encoding: 'utf8' },
+  )
+})
+
+async function check(page: Page, what: string) {
+  await page.waitForLoadState('networkidle')
+  const result = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .exclude('.maplibregl-canvas') // map pixels are not text
+    .analyze()
+  const found = result.violations.map((v) => ({
+    page: what,
+    rule: v.id,
+    impact: v.impact,
+    help: v.help,
+    nodes: v.nodes.slice(0, 5).map((n) => `${n.target.join(' ')}: ${n.failureSummary?.split('\n').slice(1).join(' ')}`),
+  }))
+  return found
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`accessibility: every page, ${theme}`, async ({ page, browser, baseURL }) => {
+    test.setTimeout(120_000)
+    await stubMapHosts(page)
+    await page.addInitScript((t) => localStorage.setItem('tellwind.theme', t), theme)
+    const found: unknown[] = []
+
+    await page.goto('/login')
+    found.push(...(await check(page, 'login')))
+    await page.getByLabel('Username').fill(E2E.username)
+    await page.getByLabel('Password').fill(E2E.password)
+    await page.getByRole('button', { name: 'Log in' }).click()
+    await page.waitForURL(/\/boats\//)
+
+    const { boats } = await (await page.request.get('/api/v1/boats')).json()
+    const boat = boats.find((b: { signalkId: string | null }) => b.signalkId === boatId)
+    const base = `/boats/${boat.id}`
+    await expect.poll(async () => (await (await page.request.get(`/api/v1${base}/dashboard`)).json()).track, { timeout: 20_000 }).not.toBeNull()
+
+    await page.goto(base)
+    found.push(...(await check(page, 'dashboard')))
+    await page.goto(`${base}/tracks`)
+    await page.locator('.track-card').first().waitFor()
+    found.push(...(await check(page, 'tracks')))
+    await page.locator('.track-card').first().click()
+    await page.getByRole('heading', { level: 1 }).waitFor()
+    found.push(...(await check(page, 'track')))
+    await page.getByRole('button', { name: 'Share' }).click()
+    found.push(...(await check(page, 'share dialog')))
+    // one link per track: the light run made it already
+    const create = page.getByRole('button', { name: 'Create link' })
+    if (await create.count()) await create.click()
+    const url = await page.getByRole('textbox', { name: 'Public link' }).inputValue()
+    found.push(...(await check(page, 'share dialog with link')))
+    await page.keyboard.press('Escape')
+
+    await page.goto(`${base}/trips`)
+    found.push(...(await check(page, 'trips')))
+    await page.getByRole('button', { name: 'New trip' }).click()
+    found.push(...(await check(page, 'new trip dialog')))
+    await page.getByRole('dialog').getByLabel('Title').fill(`A11y ${theme}`)
+    await page.getByRole('dialog').getByRole('button', { name: 'Create trip' }).click()
+    await page.getByRole('heading', { name: `A11y ${theme}`, level: 1 }).waitFor()
+    found.push(...(await check(page, 'trip')))
+
+    await page.goto(`${base}/imports`)
+    found.push(...(await check(page, 'imports')))
+    await page.goto('/settings')
+    found.push(...(await check(page, 'settings')))
+    await page.goto('/shares')
+    found.push(...(await check(page, 'shared links')))
+    await page.getByRole('button', { name: /menu for/i }).click()
+    found.push(...(await check(page, 'account menu')))
+
+    // the public page, as a visitor
+    const context = await browser.newContext()
+    const visitor = await context.newPage()
+    await stubMapHosts(visitor)
+    await visitor.addInitScript((t) => localStorage.setItem('tellwind.theme', t), theme)
+    await visitor.goto(baseURL + new URL(url).pathname)
+    await visitor.getByRole('heading', { level: 1 }).waitFor()
+    found.push(...(await check(visitor, 'public share page')))
+    await context.close()
+
+    expect(found, JSON.stringify(found, null, 2)).toEqual([])
+  })
+}
+
+test('keyboard only: log in, skip to content, account menu, open a track, share dialog', async ({ page }) => {
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').focus()
+  await page.keyboard.type(E2E.username)
+  await page.keyboard.press('Tab')
+  await page.keyboard.type(E2E.password)
+  await page.keyboard.press('Enter')
+  await page.waitForURL(/\/boats\//)
+
+  const { boats } = await (await page.request.get('/api/v1/boats')).json()
+  const boat = boats.find((b: { signalkId: string | null }) => b.signalkId === boatId)
+  await page.goto(`/boats/${boat.id}/tracks`)
+  await page.locator('.track-card').first().waitFor()
+
+  // the first Tab reaches the skip link; Enter moves focus to the page content
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#main')).toBeFocused()
+
+  // account menu: opens with Enter, closes with Escape
+  await page.getByRole('button', { name: /menu for/i }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('link', { name: 'Shared links' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('link', { name: 'Shared links' })).toBeHidden()
+
+  // a track card opens with Enter
+  await page.locator('.track-card').first().focus()
+  await page.keyboard.press('Enter')
+  await page.waitForURL(/\/tracks\/\d+$/)
+
+  // the share dialog: Enter opens it, focus stays inside, Escape closes it and focus returns
+  const share = page.getByRole('button', { name: 'Share' })
+  await share.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Share this track' })
+  await expect(dialog).toBeVisible()
+  // the page behind is inert: Tab cycles through the dialog (and the browser's own toolbar, where
+  // the document reports <body> as focused), never onto a control of the page
+  const seen = new Set<string>()
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab')
+    const where = await dialog.evaluate((d) => {
+      const a = document.activeElement
+      return !a || a === document.body ? 'browser' : d.contains(a) ? `dialog:${a.tagName}:${a.textContent?.trim().slice(0, 20)}` : `page:${a.outerHTML.slice(0, 80)}`
+    })
+    expect(where).not.toMatch(/^page:/)
+    seen.add(where)
+  }
+  expect([...seen].filter((w) => w.startsWith('dialog:')).length).toBeGreaterThan(2)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(share).toBeFocused()
+})

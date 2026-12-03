@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify'
 import type { Writable } from 'node:stream'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
 import type { Config } from './config.ts'
 import type { Pool } from './db.ts'
 import { apiRoutes } from './api/routes.ts'
@@ -41,6 +43,10 @@ export interface AppDeps {
   /** Built web app to serve (default `web/dist`); `false` = API only. */
   webDir?: string | false
 }
+
+const gzipAsync = promisify(gzip)
+/** Smaller JSON answers are sent as they are. */
+const GZIP_MIN_BYTES = 1024
 
 export function buildApp({
   config,
@@ -86,6 +92,16 @@ export function buildApp({
   app.decorate('live', hub)
   // End open event streams first, or closing the server would wait for them forever.
   app.addHook('preClose', async () => hub.closeAll())
+
+  // JSON answers compressed (track lists, trips with geometry); streams (SSE) and files untouched
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (typeof payload !== 'string' && !Buffer.isBuffer(payload)) return payload
+    if (!String(reply.getHeader('content-type') ?? '').startsWith('application/json')) return payload
+    if (reply.getHeader('content-encoding') || Buffer.byteLength(payload) < GZIP_MIN_BYTES) return payload
+    if (!/\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) return payload
+    reply.header('vary', 'Accept-Encoding').header('content-encoding', 'gzip').removeHeader('content-length')
+    return gzipAsync(payload)
+  })
 
   /** Liveness: the process is up. */
   app.get('/healthz', { logLevel: 'silent' }, async () => ({ status: 'ok' }))

@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { usePageTitle } from '../app/title.ts'
+import { boatName } from '../app/boats.ts'
 import { Link, useNavigate, useOutletContext } from 'react-router'
 import type { Boat, Trip, TripState } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { formatDateRange } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn, type MessageKey } from '../i18n/index.ts'
-import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ErrorMessage, ListSkeleton, showError } from '../pages/misc.tsx'
 import { MapThumb } from '../tracks/TrackThumb.tsx'
 import { MapCredits } from '../tracks/TracksPage.tsx'
 import { TripForm } from './TripForm.tsx'
@@ -20,13 +22,14 @@ const SECTIONS: Array<{ state: TripState; label: MessageKey }> = [
 /** Trips: current, planned (soonest first) and past (newest first), and "New trip". */
 export function TripsPage() {
   const boat = useOutletContext<Boat>()
+  usePageTitle(t('nav.trips'), boatName(boat))
   const trips = useTrips(boat.id)
   const create = useCreateTrip(boat.id)
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
 
-  if (trips.isPending) return <Loading />
-  if (trips.isError) return <ErrorMessage error={trips.error} onRetry={() => void trips.refetch()} />
+  if (trips.isPending) return <ListSkeleton title={t('nav.trips')} rows={3} />
+  if (showError(trips) || trips.data === undefined) return <ErrorMessage error={trips.error} onRetry={() => void trips.refetch()} />
   const base = `/boats/${encodeURIComponent(boat.id)}/trips`
   const newTrip = (
     <button type="button" className="button-primary" onClick={() => setCreating(true)}>

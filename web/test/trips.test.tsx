@@ -50,7 +50,6 @@ function trip(id: string, title: string, start: string, end: string, state: Trip
     shared: id === '1',
     geometry: tracks.length ? { type: 'MultiLineString', coordinates: tracks.map((x) => x.geometry.coordinates) } : null,
     tracks,
-    weather: [],
     shares: [],
   }
 }
@@ -101,7 +100,7 @@ function fakeServer({ empty = false } = {}) {
         trips = [created, ...trips]
         return json(201, created)
       }
-      if (p.endsWith('/trips')) return json(200, { trips: trips.map(({ tracks: _t, weather: _w, shares: _s, ...rest }) => rest) })
+      if (p.endsWith('/trips')) return json(200, { trips: trips.map(({ tracks: _t, shares: _s, ...rest }) => rest) })
       const one = /\/trips\/(\d+)$/.exec(p)
       if (one) {
         const found = trips.find((x) => x.id === one[1])
@@ -145,6 +144,7 @@ describe('trip list', () => {
     fakeServer()
     renderApp('/boats/1/trips')
     const planned = await screen.findByRole('region', { name: 'Planned' })
+    expect(document.title).toBe('Trips · Blue Haven · Tellwind')
     expect(within(planned).getByRole('link')).toHaveTextContent('Autumn passage')
     expect(within(planned).getByRole('link')).toHaveTextContent('Not started yet')
     const past = screen.getByRole('region', { name: 'Past' })
@@ -196,6 +196,7 @@ describe('trip page', () => {
     fakeServer()
     renderApp('/boats/1/trips/1')
     expect(await screen.findByRole('heading', { name: 'Summer 2026', level: 1 })).toBeInTheDocument()
+    expect(document.title).toBe('Summer 2026 · Blue Haven · Tellwind')
     expect(screen.getByTestId('map')).toBeInTheDocument()
     expect(screen.getByText(/Baltic summer/)).toHaveTextContent('Baltic summer with the kids')
     const list = screen.getByRole('region', { name: '2 tracks' })

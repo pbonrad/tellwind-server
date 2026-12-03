@@ -69,7 +69,8 @@ export function Tabs<K extends string>({
           )
         })}
       </div>
-      <div className="tab-panel" role="tabpanel" id={`${id}-panel-${current.key}`} aria-labelledby={`${id}-tab-${current.key}`}>
+      {/* focusable: it scrolls on its own on desktop, so keyboard users must be able to reach it */}
+      <div className="tab-panel" role="tabpanel" tabIndex={0} id={`${id}-panel-${current.key}`} aria-labelledby={`${id}-tab-${current.key}`}>
         {current.content()}
       </div>
     </div>

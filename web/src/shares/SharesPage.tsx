@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { usePageTitle } from '../app/title.ts'
 import { Link } from 'react-router'
 import type { Boat, Place, ShareListItem } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
@@ -6,7 +7,7 @@ import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { formatDateRange, formatDateTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
-import { ErrorMessage, Loading } from '../pages/misc.tsx'
+import { ErrorMessage, ListSkeleton, showError } from '../pages/misc.tsx'
 import { initialExpiry, ShareDialog } from './ShareDialog.tsx'
 import { useDeleteShare, useShares } from './queries.ts'
 
@@ -22,6 +23,7 @@ export function subjectTitle(share: ShareListItem): string {
  * shared. Each row: what (linked), when, how long it works; copy, edit and delete as icons.
  */
 export function SharesPage({ boats }: { boats: Boat[] }) {
+  usePageTitle(t('shares.title'))
   return (
     <section className="page shares-page">
       <h1>{t('shares.title')}</h1>
@@ -35,8 +37,8 @@ export function SharesPage({ boats }: { boats: Boat[] }) {
 
 function BoatShares({ boat, heading }: { boat: Boat; heading: boolean }) {
   const shares = useShares(boat.id)
-  if (shares.isPending) return <Loading />
-  if (shares.isError) return <ErrorMessage error={shares.error} onRetry={() => void shares.refetch()} />
+  if (shares.isPending) return <ListSkeleton rows={3} />
+  if (showError(shares) || shares.data === undefined) return <ErrorMessage error={shares.error} onRetry={() => void shares.refetch()} />
   return (
     <section className="shares-boat" aria-label={boatName(boat)}>
       {heading ? <h2 className="section-label">{boatName(boat)}</h2> : null}

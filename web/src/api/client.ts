@@ -1,3 +1,4 @@
+import { noteReachable } from '../app/connection.ts'
 import { operations, type ErrorBody, type Operations } from './schema.gen.ts'
 
 export type OperationId = keyof Operations
@@ -79,13 +80,20 @@ export async function api<O extends OperationId>(op: O, ...[request]: Args<O>): 
       headers['Content-Type'] = 'application/json'
     }
   }
-  const res = await fetch(buildUrl(path, r.params, r.query), {
-    method,
-    headers,
-    credentials: 'same-origin',
-    ...(body !== undefined ? { body } : {}),
-    ...(r.signal ? { signal: r.signal } : {}),
-  })
+  let res: globalThis.Response
+  try {
+    res = await fetch(buildUrl(path, r.params, r.query), {
+      method,
+      headers,
+      credentials: 'same-origin',
+      ...(body !== undefined ? { body } : {}),
+      ...(r.signal ? { signal: r.signal } : {}),
+    })
+  } catch (err) {
+    if (err instanceof TypeError) noteReachable(false) // no route to the server (not an abort)
+    throw err
+  }
+  noteReachable(res.status < 500) // 5xx: the server (or the proxy in front) is in trouble
   if (!res.ok) {
     let error: Partial<ErrorBody> = {}
     try {

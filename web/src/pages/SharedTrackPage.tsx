@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, isApiError } from '../api/client.ts'
 import { Icon } from '../components/Icon.tsx'
@@ -12,7 +11,8 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
 import { TrackTabs } from '../tracks/TrackPage.tsx'
 import { windRange } from '../tracks/TracksPage.tsx'
-import { Loading } from './misc.tsx'
+import { Loading, showError } from './misc.tsx'
+import { usePageTitle } from '../app/title.ts'
 import { ShareError, ShareShell, trackRoute } from './SharePage.tsx'
 
 /**
@@ -28,14 +28,7 @@ export function SharedTrackPage() {
     retry: (count, error) => count < 2 && !isApiError(error, 404),
   })
   const title = track.data ? trackRoute(track.data) : ''
-  useEffect(() => {
-    if (!title) return
-    const before = document.title
-    document.title = `${title} · ${view.data?.boat.name ?? t('app.name')}`
-    return () => {
-      document.title = before
-    }
-  }, [title, view.data?.boat.name])
+  usePageTitle(title, view.data?.boat.name)
 
   if (track.isPending) {
     return (
@@ -44,7 +37,7 @@ export function SharedTrackPage() {
       </ShareShell>
     )
   }
-  if (track.isError) {
+  if (showError(track) || track.data === undefined) {
     return (
       <ShareShell>
         <ShareError error={track.error} onRetry={() => void track.refetch()} />

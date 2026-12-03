@@ -10,6 +10,17 @@ import { rebuildTracks } from '../tracks/rebuild.ts'
 import { parseImport, type ImportFormat } from './parse.ts'
 import { prepareImport, type PreparedImport } from './prepare.ts'
 
+/** A note about an import's preview; numbers in seconds or counts. */
+export type ImportNote =
+  | { code: 'no_range' }
+  | { code: 'speed_ignored' }
+  | { code: 'existing'; count: number }
+  | { code: 'nothing' }
+  | { code: 'outliers'; count: number }
+  | { code: 'spacing'; seconds: number; maxGapSeconds: number }
+  | { code: 'thinned'; seconds: number }
+  | { code: 'sparse'; seconds: number }
+
 export interface ImportOptions {
   fileName: string
   format?: ImportFormat
@@ -49,7 +60,10 @@ export interface ImportPreviewDto {
     durationSeconds: number
     geometry: { type: 'LineString'; coordinates: number[][] }
   }>
+  /** Notes in English (CLI, API docs). */
   warnings: string[]
+  /** The same notes as codes with their numbers, for apps that word them in their own language. */
+  notes: ImportNote[]
   spacing: PreparedImport['spacing']
 }
 
@@ -105,25 +119,30 @@ export async function previewImport(pool: Pool, boatId: string, data: Buffer, op
   })
 
   const warnings: string[] = []
+  const notes: ImportNote[] = []
+  const note = (n: ImportNote, text: string) => {
+    notes.push(n)
+    warnings.push(text)
+  }
   if (!opts.from && !opts.to) {
-    warnings.push('No time range given: the whole file is imported. Phone trackers also record trips on land; choose the time on board.')
+    note({ code: 'no_range' }, 'No time range given: the whole file is imported. Phone trackers also record trips on land; choose the time on board.')
   }
-  if (parsed.hadSpeed) warnings.push('Speeds in the file are not used: speed and course are derived from the positions and times.')
+  if (parsed.hadSpeed) note({ code: 'speed_ignored' }, 'Speeds in the file are not used: speed and course are derived from the positions and times.')
   if (existingInRange > 0) {
-    warnings.push(`${existingInRange} record(s) are already stored in this time range (plugin or earlier imports); tracks will be built from both.`)
+    note({ code: 'existing', count: existingInRange }, `${existingInRange} record(s) are already stored in this time range (plugin or earlier imports); tracks will be built from both.`)
   }
-  if (prepared.counts.kept === 0) warnings.push('Nothing to import: no valid points in the chosen time range.')
+  if (prepared.counts.kept === 0) note({ code: 'nothing' }, 'Nothing to import: no valid points in the chosen time range.')
   if (prepared.counts.outliers > 0) {
-    warnings.push(`${prepared.counts.outliers} position(s) look like GPS glitches (impossible jumps): left out.`)
+    note({ code: 'outliers', count: prepared.counts.outliers }, `${prepared.counts.outliers} position(s) look like GPS glitches (impossible jumps): left out.`)
   }
   const sp = prepared.spacing
   if (sp.typicalSeconds !== null && prepared.counts.kept > 0) {
-    warnings.push(`Points about every ${duration(sp.typicalSeconds)}: speed and course are derived across gaps up to ${duration(sp.maxGapSeconds)}; longer gaps count as the tracker being off.`)
+    note({ code: 'spacing', seconds: sp.typicalSeconds, maxGapSeconds: sp.maxGapSeconds }, `Points about every ${duration(sp.typicalSeconds)}: speed and course are derived across gaps up to ${duration(sp.maxGapSeconds)}; longer gaps count as the tracker being off.`)
     if (sp.autoThinned) {
-      warnings.push(`Dense points: one per ${duration(sp.minIntervalSeconds)} is kept, so GPS jitter doesn't show up as speed (minInterval 0 keeps every point).`)
+      note({ code: 'thinned', seconds: sp.minIntervalSeconds }, `Dense points: one per ${duration(sp.minIntervalSeconds)} is kept, so GPS jitter doesn't show up as speed (minInterval 0 keeps every point).`)
     }
     if (sp.typicalSeconds * 1000 > DEFAULT_TRACK_PARAMS.maxGap) {
-      warnings.push(`Points are more than ${duration(DEFAULT_TRACK_PARAMS.maxGap / 1000)} apart: tracks split at such gaps, so a trip may become several tracks.`)
+      note({ code: 'sparse', seconds: DEFAULT_TRACK_PARAMS.maxGap / 1000 }, `Points are more than ${duration(DEFAULT_TRACK_PARAMS.maxGap / 1000)} apart: tracks split at such gaps, so a trip may become several tracks.`)
     }
   }
 
@@ -136,6 +155,7 @@ export async function previewImport(pool: Pool, boatId: string, data: Buffer, op
     existingInRange,
     tracks,
     warnings,
+    notes,
     spacing: sp,
   }
 }

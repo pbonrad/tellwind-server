@@ -27,6 +27,7 @@ function preview(q: URLSearchParams): ImportPreview {
     existingInRange: 0,
     tracks,
     warnings: from ? [] : ['No time range given: the whole file is imported.'],
+    notes: from ? [{ code: 'spacing', seconds: 240, maxGapSeconds: 900 }] : [{ code: 'no_range' }, { code: 'outliers', count: 1 }],
     spacing: { typicalSeconds: 240, maxGapSeconds: 900, minIntervalSeconds: 0, autoThinned: false },
   }
 }
@@ -109,7 +110,9 @@ describe('imports page', () => {
     expect(await screen.findByRole('button', { name: 'Import 132 points' })).toBeEnabled()
     const tracks = screen.getByRole('region', { name: 'The 2 tracks it makes' })
     expect(within(tracks).getAllByRole('listitem')).toHaveLength(2)
-    expect(screen.getByRole('list', { name: 'Notes' })).toHaveTextContent('No time range given')
+    const notes = screen.getByRole('list', { name: 'Notes' })
+    expect(notes).toHaveTextContent('The whole file is imported')
+    expect(notes).toHaveTextContent('1 position looks like a GPS glitch')
     const first = calls.find((c) => c.path.endsWith('/preview'))!
     expect(first.query.get('fileName')).toBe('traccar.gpx')
     expect(first.query.has('from')).toBe(false)

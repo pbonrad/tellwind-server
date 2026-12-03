@@ -54,7 +54,8 @@
 }
 .badge-live {
   background: color-mix(in srgb, var(--sailing) 16%, transparent);
-  color: var(--sailing);
+  /* towards the text colour: darker in light mode, lighter in dark mode (contrast ≥ 4.5 for small text) */
+  color: color-mix(in srgb, var(--sailing) 70%, var(--text));
 }
 
 .section-head {
@@ -195,8 +196,14 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-2);
+  margin: 0 0 var(--space-1);
+  padding: var(--space-2) 0;
   font-size: 1.05rem;
+  /* stays under the top bar while its month scrolls by (below the selection bar, z-index 5) */
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 4;
+  background: var(--bg);
 }
 .month-stats {
   font-size: 0.85rem;

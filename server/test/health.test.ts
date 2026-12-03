@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib'
 import { afterAll, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app.ts'
 import { createPool } from '../src/db.ts'
@@ -22,6 +23,24 @@ describe('health endpoints', () => {
     const res = await app.inject('/readyz')
     expect(res.statusCode).toBe(503)
     expect(res.headers['retry-after']).toBe('30')
+    await app.close()
+    await pool.end()
+  })
+
+  it('JSON answers above 1 KB are gzipped when the client accepts it; small ones and others are not', async () => {
+    const pool = createPool('postgres://nobody@127.0.0.1:1/none')
+    const app = buildApp({ config, pool, logger: false })
+    const spec = '/api/docs/specs/api.json'
+    const plain = await app.inject(spec)
+    expect(plain.headers['content-encoding']).toBeUndefined()
+    const zipped = await app.inject({ url: spec, headers: { 'accept-encoding': 'gzip, br' } })
+    expect(zipped.statusCode).toBe(200)
+    expect(zipped.headers['content-encoding']).toBe('gzip')
+    expect(zipped.headers.vary).toContain('Accept-Encoding')
+    expect(zipped.rawPayload.length).toBeLessThan(plain.rawPayload.length / 3)
+    expect(JSON.parse(gunzipSync(zipped.rawPayload).toString())).toEqual(plain.json())
+    const small = await app.inject({ url: '/healthz', headers: { 'accept-encoding': 'gzip' } })
+    expect(small.headers['content-encoding']).toBeUndefined()
     await app.close()
     await pool.end()
   })

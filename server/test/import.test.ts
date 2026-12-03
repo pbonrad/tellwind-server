@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { runCli } from '../src/cli.ts'
 import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
-import { parseImport, parseTime } from '../src/import/parse.ts'
+import { KMZ_MAX_KML_BYTES, parseImport, parseTime } from '../src/import/parse.ts'
 import { prepareImport } from '../src/import/prepare.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { haversine } from '../src/tracks/geo.ts'
@@ -66,6 +66,14 @@ describe('reading files', () => {
     expect(parseImport(Buffer.from(points), { fileName: 'p.kml' }).points).toHaveLength(2)
     const kmz = Buffer.from(zipSync({ 'doc.kml': strToU8(track) }))
     expect(parseImport(kmz, { fileName: 'x.kmz' }).points).toHaveLength(2)
+  })
+
+  it('KMZ: a .kml declared larger than the cap is refused before unpacking (zip bomb)', () => {
+    const kmz = Buffer.from(zipSync({ 'doc.kml': strToU8('<kml></kml>') }))
+    // the unpacked size as the zip declares it: local header (offset 22) and central directory (offset 24)
+    kmz.writeUInt32LE(KMZ_MAX_KML_BYTES + 1, 22)
+    kmz.writeUInt32LE(KMZ_MAX_KML_BYTES + 1, kmz.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 24)
+    expect(() => parseImport(kmz, { fileName: 'bomb.kmz' })).toThrow(/too large/)
   })
 
   it('GeoJSON LineString with coordTimes; OwnTracks-like JSON', () => {
@@ -225,6 +233,14 @@ describe('import API', () => {
   }
   const count = async (sql: string) => (await pool.query<{ n: number }>(sql)).rows[0]!.n
 
+  it('without a session: 401 before the file is read (not 413 for a file above the limit)', async () => {
+    const big = 'x'.repeat(400_000) // above importMaxBytes (300 000)
+    for (const template of ['/api/v1/boats/{boatId}/imports', '/api/v1/boats/{boatId}/imports/preview'] as const) {
+      const res = await call(url, template, { method: 'POST', params: { boatId }, query: { fileName: 'x.gpx' }, body: big, headers: { 'content-type': 'application/octet-stream' } })
+      expect(res.status).toBe(401)
+    }
+  })
+
   it('preview: tracks and warnings, nothing stored', async () => {
     const res = await upload('/api/v1/boats/{boatId}/imports/preview', fixture('dawarich.gpx'), { fileName: 'dawarich.gpx' })
     expect(res.status).toBe(200)
@@ -238,6 +254,10 @@ describe('import API', () => {
     ])
     expect(p.warnings.join(' ')).toMatch(/No time range given.*Speeds in the file are not used/)
     expect(p.warnings.join(' ')).toMatch(/Points about every 4 min: speed and course are derived across gaps up to 15 min/)
+    // the same notes as codes, one per warning
+    expect(p.notes.map((n: any) => n.code)).toEqual(expect.arrayContaining(['no_range', 'speed_ignored', 'spacing']))
+    expect(p.notes).toHaveLength(p.warnings.length)
+    expect(p.notes.find((n: any) => n.code === 'spacing')).toMatchObject({ seconds: 240, maxGapSeconds: 900 })
     expect(p.spacing).toEqual({ typicalSeconds: 240, maxGapSeconds: 900, minIntervalSeconds: 0, autoThinned: false })
     expect(await count('SELECT count(*)::int AS n FROM records')).toBe(0)
   })

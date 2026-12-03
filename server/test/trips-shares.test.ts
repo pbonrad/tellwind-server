@@ -280,7 +280,7 @@ describe('shared page (public)', () => {
   it('a past trip: its tracks and weather only, no live data, no electrical values', async () => {
     await upload(threeDays())
     await worker.runOnce(new Date('2026-06-10T00:00:00Z'))
-    for (const ts of ['2026-06-01T09:00:00Z', '2026-06-05T09:00:00Z']) {
+    for (const ts of ['2026-06-01T08:00:00Z', '2026-06-01T09:00:00Z', '2026-06-05T09:00:00Z']) {
       await pool.query(
         `INSERT INTO weather_observations (boat_id, record_ts, observed_at, position, temperature, data)
          VALUES ($1, $2, $2, ST_SetSRID(ST_MakePoint(10, 54), 4326)::geography, 290, '{}')`,
@@ -297,7 +297,10 @@ describe('shared page (public)', () => {
     expect(v.trip).toMatchObject({ title: 'Two days', state: 'past' })
     expect(v.tracks).toHaveLength(2)
     expect(v.summary.trackCount).toBe(2)
-    expect(v.weather.map((w: any) => w.recordTs)).toEqual(['2026-06-01T09:00:00.000Z']) // not the one on 5 June
+    // only the newest inside the window (the page shows that one; not the one on 5 June)
+    expect(v.weather.map((w: any) => w.recordTs)).toEqual(['2026-06-01T09:00:00.000Z'])
+    // the owner's trip page gets no weather at all (a season would be thousands)
+    expect((await req('/api/v1/boats/{boatId}/trips/{tripId}', { params: { tripId: trip.id } })).body).not.toHaveProperty('weather')
     expect(JSON.stringify(v)).not.toContain('electrical')
 
     // not live: no event stream

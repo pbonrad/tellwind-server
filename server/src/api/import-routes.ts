@@ -49,7 +49,8 @@ function options(q: Record<string, string | undefined>): ImportOptions {
 /** Imports from GPS files. Encapsulated: here every request body is read as raw bytes. */
 export async function importRoutes(app: FastifyInstance, opts: ImportRouteOptions): Promise<void> {
   const { pool } = opts
-  const auth = { preHandler: requireUser(pool), bodyLimit: opts.maxBytes }
+  // the session is checked before the body is read: strangers can't make us take in 64 MiB files
+  const auth = { onRequest: requireUser(pool), bodyLimit: opts.maxBytes }
   app.removeAllContentTypeParsers()
   app.addContentTypeParser('*', { parseAs: 'buffer', bodyLimit: opts.maxBytes }, (_req, body, done) => done(null, body))
 

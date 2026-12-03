@@ -1,5 +1,6 @@
 import type { Latest, Place, Position, TrackEnd } from '../api/schema.gen.ts'
 import { formatPosition } from '../format/units.ts'
+import { t } from '../i18n/index.ts'
 
 /** Signal K paths the dashboard shows (raw SI values, as uploaded by the plugin). */
 export const PATHS = {
@@ -89,3 +90,7 @@ export function placeName(place: Place, position: Position): string {
 }
 
 export const endName = (end: TrackEnd) => placeName(end.place, end.position)
+
+/** "Kiel, DE → Laboe, DE", or "… → Under way" for a track not yet ended. */
+export const trackRoute = (track: { start: TrackEnd; end: TrackEnd; ended: boolean }) =>
+  `${endName(track.start)} → ${track.ended ? endName(track.end) : t('dash.underway')}`

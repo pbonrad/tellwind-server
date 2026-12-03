@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { usePageTitle } from '../app/title.ts'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import { useLogin, useSession } from '../app/session.ts'
@@ -11,6 +12,7 @@ export function safeNext(next: string | null): string {
 }
 
 export function LoginPage() {
+  usePageTitle(t('login.title'))
   const session = useSession()
   const login = useLogin()
   const navigate = useNavigate()
