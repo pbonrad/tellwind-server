@@ -296,13 +296,15 @@
 }
 
 /* conditions: three big values */
+/* spread by their real widths: first at the left edge, last at the right, equal gaps between
+   (equal columns left wider gaps after narrow values) */
 .conditions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  justify-content: space-between;
   gap: var(--space-2);
 }
-.conditions-2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.conditions > .big {
+  flex: 0 1 auto;
 }
 .big {
   display: flex;
