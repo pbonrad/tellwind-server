@@ -192,7 +192,7 @@ function Chart({
                   {m.value}
                   {m.value !== '—' ? <small> {m.unit}</small> : null}
                 </span>
-                {top !== null && m.value !== '—' && knots(top).value !== m.value ? (
+                {top !== null && m.value !== '—' ? (
                   <span className="legend-max" title={t('history.maxHint')}>
                     ↑{knots(top).value}
                   </span>

@@ -141,7 +141,7 @@ const SERIES = {
     'environment.wind.speedTrue': Array.from({ length: 10 }, () => 9 * KN),
   },
   max: {
-    'navigation.speedOverGround': Array.from({ length: 10 }, (_, i) => (4.5 + i * 0.2) * KN),
+    'navigation.speedOverGround': Array.from({ length: 10 }, (_, i) => (4 + i * 0.2) * KN), // steady: highest = average
     'navigation.speedThroughWater': Array.from({ length: 10 }, () => null),
     'environment.wind.speedApparent': Array.from({ length: 10 }, () => 16 * KN),
     'environment.wind.speedTrue': Array.from({ length: 10 }, () => 15.2 * KN),
@@ -241,9 +241,10 @@ describe('dashboard', () => {
     expect(charts.map((c) => c.dataset.series)).toEqual(['SOG', 'AWS,TWS']) // no STW values → no STW line
     expect(charts[0]).toHaveAttribute('data-points', '10')
     expect(charts[0]).toHaveAccessibleName('Speed: SOG average 4.9 kn, highest 5.8 kn')
-    // legend: newest values
-    expect(history).toHaveTextContent('5.8 kn')
-    expect(history).toHaveTextContent('14.0 kn')
+    // legend: newest values with their interval's highest, for every series (also when it equals the average)
+    expect(history).toHaveTextContent('5.8 kn↑5.8SOG')
+    expect(history).toHaveTextContent('14.0 kn↑16.0AWS')
+    expect(history).toHaveTextContent('11.0 kn↑15.2TWS')
     // the request: the track's window, all four paths, at most 300 points
     const q = seriesRequests[0]!.searchParams
     expect(q.get('paths')).toBe('navigation.speedOverGround,navigation.speedThroughWater,environment.wind.speedApparent,environment.wind.speedTrue')
