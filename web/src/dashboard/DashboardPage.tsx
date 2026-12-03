@@ -305,12 +305,15 @@ function Stat({ label, text }: { label: string; text: string }) {
 }
 
 /** Speed – wind dial – heading, like a row of instruments on board. */
-/** The usual short name (STW, COG, …) before a full label: quick to scan, the full name to learn it. */
-function Short({ text }: { text: string }) {
+/**
+ * A label as its usual short name (STW, COG, …); the full name as tooltip and for screen readers.
+ */
+function Short({ text, full }: { text: string; full: string }) {
   return (
-    <b className="short-name" aria-hidden="true">
-      {text}
-    </b>
+    <span title={full}>
+      <span aria-hidden="true">{text}</span>
+      <span className="visually-hidden">{full}</span>
+    </span>
   )
 }
 
@@ -328,7 +331,7 @@ function Instruments({ d }: { d: Dashboard }) {
       <div className="instrument-side">
         <span className="side-value">{sog.value}</span>
         <span className="side-label">
-          <Short text={t('dash.sog.short')} /> {t('dash.sog')} <small>{sog.unit}</small>
+          <Short text={t('dash.sog.short')} full={t('dash.sog')} /> <small>{sog.unit}</small>
         </span>
       </div>
       <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} />
@@ -338,7 +341,7 @@ function Instruments({ d }: { d: Dashboard }) {
           {hdg.value !== '—' ? '°' : ''}
         </span>
         <span className="side-label">
-          <Short text={hdgShort} /> {hdgLabel}
+          <Short text={hdgShort} full={hdgLabel} />
         </span>
       </div>
     </section>
@@ -382,7 +385,7 @@ function Tiles({ d }: { d: Dashboard }) {
                 <small>{m.unit === '°' ? m.unit : ` ${m.unit}`}</small>
               </span>
               <span className="tile-label">
-                <Short text={t(`${tile.label}.short` as MessageKey)} /> {t(tile.label)}
+                <Short text={t(`${tile.label}.short` as MessageKey)} full={t(tile.label)} />
               </span>
             </span>
           </div>
