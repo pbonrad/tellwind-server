@@ -286,7 +286,7 @@ function TrackSummary({ boatId, track, state }: { boatId: string; track: Track; 
           <span className="end-time muted">{formatDateTime(track.start.ts)}</span>
         </li>
         <li>
-          <PinIcon kind="end" />
+          <PinIcon kind={underway ? 'boat' : 'end'} />
           <span className="end-name">{underway ? t('dash.underway') : endName(track.end)}</span>
           <span className="end-time muted">{underway ? formatTime(track.end.ts) : formatDateTime(track.end.ts)}</span>
         </li>

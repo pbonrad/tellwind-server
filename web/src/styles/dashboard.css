@@ -409,6 +409,12 @@
 .pin-icon {
   display: block;
   justify-self: center;
+  /* the pin's head (centre at 11 of 30) lines up with the text, not the whole teardrop */
+  transform: translateY(13%);
+}
+.pin-icon-boat {
+  transform: none;
+  fill: var(--primary);
 }
 
 /* instruments: speed – dial – heading */

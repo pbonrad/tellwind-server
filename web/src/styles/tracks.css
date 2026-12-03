@@ -339,11 +339,19 @@ a.track-card:hover {
 .place {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
-  gap: var(--space-2);
+  column-gap: var(--space-2);
   align-items: start;
 }
-.place .pin-icon {
-  margin-top: 3px;
+/* the pin sits in the name's row (centred with name and pencil), the rest below the name */
+.place-main {
+  display: contents;
+}
+.place-main > * {
+  grid-column: 2;
+}
+.place > .pin-icon {
+  grid-row: 1;
+  align-self: center;
 }
 .place-main p {
   margin: 0;
