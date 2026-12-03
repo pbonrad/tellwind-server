@@ -87,6 +87,8 @@ jobs:
           # the web app is in the image: deep links get the app page
           curl -fsS http://127.0.0.1:3000/boats/1/tracks | grep -q '<div id="root">'
           BOAT=urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d
+          # new boats belong to a user: create one (password from stdin, never as an argument)
+          echo "ci-password-$RANDOM$RANDOM" | docker compose exec -T app node server/dist/cli.js user set-password ci
           TOKEN=$(docker compose exec -T app node server/dist/cli.js key create "$BOAT" --name CI | grep -o 'tw_[A-Za-z0-9_-]*')
           TS=$(date -u +%Y-%m-%dT%H:%M:00.000Z)
           # one record (schemaVersion 2): a 5-minute interval ending now
