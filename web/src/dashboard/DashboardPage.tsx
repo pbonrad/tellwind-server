@@ -305,6 +305,15 @@ function Stat({ label, text }: { label: string; text: string }) {
 }
 
 /** Speed – wind dial – heading, like a row of instruments on board. */
+/** The usual short name (STW, COG, …) before a full label: quick to scan, the full name to learn it. */
+function Short({ text }: { text: string }) {
+  return (
+    <b className="short-name" aria-hidden="true">
+      {text}
+    </b>
+  )
+}
+
 function Instruments({ d }: { d: Dashboard }) {
   const latest = d.latest ?? undefined
   const sog = measure('speed', value(latest, PATHS.sog))
@@ -313,12 +322,13 @@ function Instruments({ d }: { d: Dashboard }) {
   const cog = value(latest, PATHS.cog)
   const hdg = heading !== null ? measure('bearing', heading) : measure('bearing', cog)
   const hdgLabel = heading !== null ? (headingTrue !== null ? t('dash.heading') : t('dash.headingMagnetic')) : t('dash.cog')
+  const hdgShort = heading !== null ? t('dash.heading.short') : t('dash.cog.short')
   return (
     <section className="instruments" aria-label={t('dash.instruments')}>
       <div className="instrument-side">
         <span className="side-value">{sog.value}</span>
         <span className="side-label">
-          {t('dash.sog')} <small>{sog.unit}</small>
+          <Short text={t('dash.sog.short')} /> {t('dash.sog')} <small>{sog.unit}</small>
         </span>
       </div>
       <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} />
@@ -327,7 +337,9 @@ function Instruments({ d }: { d: Dashboard }) {
           {hdg.value}
           {hdg.value !== '—' ? '°' : ''}
         </span>
-        <span className="side-label">{hdgLabel}</span>
+        <span className="side-label">
+          <Short text={hdgShort} /> {hdgLabel}
+        </span>
       </div>
     </section>
   )
@@ -369,7 +381,9 @@ function Tiles({ d }: { d: Dashboard }) {
                 {m.value}
                 <small>{m.unit === '°' ? m.unit : ` ${m.unit}`}</small>
               </span>
-              <span className="tile-label">{t(tile.label)}</span>
+              <span className="tile-label">
+                <Short text={t(`${tile.label}.short` as MessageKey)} /> {t(tile.label)}
+              </span>
             </span>
           </div>
         )

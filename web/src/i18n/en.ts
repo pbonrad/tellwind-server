@@ -76,6 +76,9 @@ export const en = {
   'dash.heading': 'Heading',
   'dash.headingMagnetic': 'Heading (mag.)',
   'dash.cog': 'Course',
+  'dash.sog.short': 'SOG',
+  'dash.heading.short': 'HDG',
+  'dash.cog.short': 'COG',
   'dash.values': 'Boat values',
 
   'wind.aws': 'AWS',
@@ -90,6 +93,12 @@ export const en = {
   'tile.gusts': 'Gusts',
   'tile.twa': 'True wind angle',
   'tile.heel': 'Heel',
+  'tile.stw.short': 'STW',
+  'tile.cog.short': 'COG',
+  'tile.avgSog.short': 'AVG',
+  'tile.gusts.short': 'GUST',
+  'tile.twa.short': 'TWA',
+  'tile.heel.short': 'HEEL',
 
   'tabs.label': 'Details',
   'tabs.instruments': 'Instruments',

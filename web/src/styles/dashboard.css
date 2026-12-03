@@ -842,3 +842,10 @@
   padding: var(--space-6) var(--space-4);
   text-align: center;
 }
+
+/* short names (STW, COG, …) before the full labels on the Instruments tab */
+.short-name {
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 0.02em;
+}

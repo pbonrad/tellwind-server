@@ -195,7 +195,7 @@ describe('dashboard', () => {
     expect(within(conditions).getByRole('img', { name: 'Wind from 010°' })).toBeInTheDocument()
     expect(conditions).not.toHaveTextContent('Gusts') // the top row stays calm
     // gusts: the interval's highest true wind, with the instruments
-    expect(screen.getByRole('region', { name: 'Boat values' })).toHaveTextContent(/15\.7\s*knGusts/)
+    expect(screen.getByRole('region', { name: 'Boat values' })).toHaveTextContent(/15\.7\s*knGUST Gusts/)
     expect(within(conditions).getByRole('img', { name: 'scattered clouds' })).toHaveAttribute('data-kind', 'scattered')
 
     const summary = screen.getByRole('region', { name: 'Current track' })
@@ -216,7 +216,7 @@ describe('dashboard', () => {
     expect(tiles).not.toHaveTextContent('battery') // batteries have their own section
     expect(screen.getByRole('region', { name: 'Batteries' })).toHaveTextContent('House87 %')
     expect(tiles).not.toHaveTextContent('Top speed') // not on the dashboard (the track page has it)
-    expect(tiles).toHaveTextContent('— knSpeed through water') // no value: the tile stays, with a dash, so sailing and moored show the same tiles
+    expect(tiles).toHaveTextContent('— knSTW Speed through water') // no value: the tile stays, with a dash, so sailing and moored show the same tiles
 
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
     const weather = screen.getByRole('region', { name: 'Weather' })
