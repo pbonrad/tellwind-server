@@ -63,7 +63,7 @@ instruments, history charts and weather as tabs. Light or dark, on desktop and p
 | Web app: settings (set up the boat, rename it, generate the plugin's API key) | ✅ done |
 | Web app: trips (list, create, edit, delete, map of all tracks, export) | ✅ done |
 | Web app: share links and the public share page (trips and tracks, live while current) | ✅ done |
-| Web app: imports (features below) | in progress |
+| Web app: imports (preview on a map, choose the time on board, import, undo) | ✅ done |
 
 ## Features (web app, being built)
 
@@ -340,7 +340,10 @@ Exports include everything recorded, battery values too. Deleted tracks are neve
 
 ### Imports
 
-You can import GPS data recorded before you had the plugin, or with another app:
+You can import GPS data recorded before you had the plugin, or with another app. In the web app,
+open **Imports** from the account menu (or **Import** on the Tracks page), choose a file and check the preview: a map of the tracks it makes, the number of
+points, and notes about the file. Narrow the time to the hours on board (or pick one track with
+"Only this one"), then import. Earlier imports are listed below, each with **Undo**.
 
 | Source | Use |
 |---|---|

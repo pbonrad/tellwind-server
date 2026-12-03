@@ -571,3 +571,10 @@ a.track-card:hover {
 .track-tabs .tab-panel {
   padding: var(--space-4) 0 0;
 }
+.tracks-import {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  text-decoration: none;
+}

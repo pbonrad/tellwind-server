@@ -12,7 +12,6 @@ const SECTIONS: Array<{ to: string; label: MessageKey; icon: IconName; end?: boo
   { to: '', label: 'nav.dashboard', icon: 'dashboard', end: true },
   { to: 'tracks', label: 'nav.tracks', icon: 'tracks' },
   { to: 'trips', label: 'nav.trips', icon: 'trips' },
-  { to: 'imports', label: 'nav.imports', icon: 'imports' },
 ]
 
 /**
@@ -34,7 +33,7 @@ export function AppShell({ boat, boats = [], children }: { boat?: Boat | BoatWit
         {boat ? <SectionNav boatId={boat.id} className="nav-top" /> : null}
         <div className="topbar-end">
           <ThemeToggle />
-          <UserMenu />
+          <UserMenu boatId={boat?.id} />
         </div>
       </header>
       <main id="main" className="content" tabIndex={-1}>
@@ -107,10 +106,10 @@ function BoatIcon({ boat }: { boat: Boat | BoatWithStatus }) {
 }
 
 /**
- * The user name opens a small menu: Settings and Log out. On narrow headers only the user icon
+ * The user name opens a small menu: Settings, Shared links, Imports (of the current boat) and Log out. On narrow headers only the user icon
  * shows; the name stays in the menu.
  */
-function UserMenu() {
+function UserMenu({ boatId }: { boatId?: string | undefined }) {
   const session = useSession().data
   const logout = useLogout()
   const navigate = useNavigate()
@@ -157,6 +156,13 @@ function UserMenu() {
             <Icon name="share" size={18} />
             <span className="menu-option">{t('user.shares')}</span>
           </NavLink>
+          {boatId ? (
+            // rarely needed (mostly once, to bring in older tracks): here rather than in the section nav
+            <NavLink to={`/boats/${encodeURIComponent(boatId)}/imports`} onClick={() => setOpen(false)}>
+              <Icon name="imports" size={18} />
+              <span className="menu-option">{t('nav.imports')}</span>
+            </NavLink>
+          ) : null}
           <button
             type="button"
             disabled={logout.isPending}

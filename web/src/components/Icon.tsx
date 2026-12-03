@@ -34,6 +34,9 @@ const PATHS = {
   caret: 'M7 10l5 5 5-5',
   plus: 'M12 5v14M5 12h14',
   share: 'M12 15V3M8 7l4-4 4 4M5 12v7h14v-7',
+  file: 'M14 3H6v18h12V7l-4-4zM14 3v4h4',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5',
+  close: 'M6 6l12 12M18 6L6 18',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
 } as const
 

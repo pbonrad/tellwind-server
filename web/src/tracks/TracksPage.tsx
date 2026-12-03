@@ -52,6 +52,12 @@ export function TracksPage() {
     <section className="page tracks-page">
       <div className="page-head">
         <h1>{t('nav.tracks')}</h1>
+        {months.data.length && !selecting ? (
+          <Link className="button-quiet tracks-import" to={`/boats/${encodeURIComponent(boat.id)}/imports`}>
+            <Icon name="imports" size={18} />
+            {t('tracks.import')}
+          </Link>
+        ) : null}
         {months.data.length ? (
           selecting ? (
             <button type="button" className="button-quiet" onClick={stopSelecting}>
@@ -99,6 +105,9 @@ export function TracksPage() {
         <div className="card empty">
           <h2>{t('tracks.none')}</h2>
           <p className="muted">{t('tracks.noneText')}</p>
+          <p>
+            <Link to={`/boats/${encodeURIComponent(boat.id)}/imports`}>{t('tracks.importOlder')}</Link>
+          </p>
         </div>
       ) : (
         months.data.map((m, i) => (

@@ -3,8 +3,9 @@ import { Navigate, Outlet, useLocation, useParams, type RouteObject } from 'reac
 import { AppShell } from '../components/AppShell.tsx'
 import { t } from '../i18n/index.ts'
 import { DashboardPage } from '../dashboard/DashboardPage.tsx'
+import { ImportsPage } from '../imports/ImportsPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
-import { ComingSoon, ErrorMessage, Loading, NotFound, RouteError } from '../pages/misc.tsx'
+import { ErrorMessage, Loading, NotFound, RouteError } from '../pages/misc.tsx'
 import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { SharesPage } from '../shares/SharesPage.tsx'
 import { SharePage } from '../pages/SharePage.tsx'
@@ -46,7 +47,7 @@ export const routes: RouteObject[] = [
                   { path: 'tracks/:trackId', element: <TrackPage /> },
                   { path: 'trips', element: <TripsPage /> },
                   { path: 'trips/:tripId', element: <TripPage /> },
-                  { path: 'imports', element: <ComingSoon title={t('nav.imports')} /> },
+                  { path: 'imports', element: <ImportsPage /> },
                   { path: '*', element: <NotFound /> },
                 ],
               },
