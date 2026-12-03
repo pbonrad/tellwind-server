@@ -10,7 +10,7 @@ import { checkAllPositions, classifyOutliers, outlierParams, type Fix } from '..
 import { DEFAULT_TRACK_PARAMS } from '../src/tracks/params.ts'
 import { rebuildTracks } from '../src/tracks/rebuild.ts'
 import { BackgroundWorker } from '../src/worker.ts'
-import { call, login } from './helpers/api.ts'
+import { call, login, ownBoats } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { postIngest, startServer } from './helpers/server.ts'
 import { voyage, type VoyageRecord } from './helpers/voyage.ts'
@@ -109,6 +109,7 @@ describe('in the server', () => {
     await resetData(pool)
     cookie = await login(url, pool)
     boatId = (await upsertBoat(pool, BOAT, 'Glitchy')).id
+    await ownBoats(pool)
     const k = await createKey(pool, BOAT)
     keyId = k.key.id
     token = k.token

@@ -34,9 +34,10 @@ npm run build            # tsc → server/dist
 npm run check:contract   # contract vs plugin (local checkout, else GitHub main); --remote / --local
 npm run dev -w server    # watch mode, reads ../.env (copy .env.example)
 npm run migrate -w server
-npm run cli -w server -- key create <boatId> [--label pi] [--name "Blue Haven"]   # token shown once
-npm run cli -w server -- key list | key revoke <id|prefix> | boat add <boatId> | boat list
-npm run cli -w server -- boat clear <boatId|number> [--yes]   # delete a boat's data, keep boat + keys (dry run without --yes)
+npm run cli -w server -- key create <boat> [--label pi] [--name "Blue Haven"] [--user <name>]   # token shown once
+npm run cli -w server -- key list | key revoke <id|prefix> | boat add [<signalkId>] [--name] [--user] | boat list
+npm run cli -w server -- boat owner <boat> <username> | boat clear <boat> [--yes]   # clear: delete a boat's data, keep boat + keys (dry run without --yes)
+# <boat> = number from `boat list` or Signal K id; new boats belong to --user, default the only user (else error)
 npm run simulate -- list | day-trip | lock | week | passage | live [--speed 60]   # Demo Boat test data
 npm run demo:up [-- --local-plugin ../signalk-tellwind]   # Signal K + plugin in Docker → dev server
 npm run demo:down | demo:reset
@@ -65,12 +66,12 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `scripts/contract-sync.mjs` | Compares the contract with the plugin's copy (ignores our leading `#` header) |
 | `server/src/config.ts` | Env config (`DATABASE_URL`, `PORT`, `HOST`, `LOG_LEVEL`, `TRUST_PROXY`, `MIGRATE_ON_START`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`, `OPENWEATHERMAP_API_KEY`, `API_DOCS`, `IMPORT_MAX_BYTES`, `MAX_SPEED_KN`, `SIMULATED_WEATHER`) |
 | `server/src/contract.ts` | Loads `contract/ingest.yaml`, compiles its schemas with Ajv 2020 (`validateIngestRequest`, `MAX_RECORDS`) |
-| `server/src/ingest/route.ts` | `POST /api/v1/ingest`: rate limit → auth (before the body is read) → Content-Type → gunzip with decompressed cap → schemaVersion (2 only) → >1000 records = 413 → Ajv (422) → boatId vs key (403) → store |
+| `server/src/ingest/route.ts` | `POST /api/v1/ingest`: rate limit → auth (before the body is read) → Content-Type → gunzip with decompressed cap → schemaVersion (2 only) → >1000 records = 413 → Ajv (422) → boatId vs key: a boat without Signal K id takes the first upload's (`bindSignalkId`), else mismatch = 403 → store |
 | `server/src/records.ts` | v2 record types and readers (`IntervalRecord`, `Linear`, `Circular`, `central`, `avgOf`, `maxOf`, `meanOf`, `positionOf`, `SCHEMA_VERSION`) |
 | `server/src/aggregate.ts` | Summaries like the plugin for server-side producers: `summariseLinear` (weighted avg, min, max, n), `summariseCircular` (circular mean, spread, signed/unsigned), `summariseSamples`, `CIRCULAR_PATHS`, `COG_MIN_SOG` |
 | `server/src/ingest/store.ts` | `storeBatch`: one transaction, `INSERT … ON CONFLICT (boat_id, ts) DO NOTHING`, logs the batch |
 | `server/src/boat-data.ts` | `BOAT_DATA` (every table with a boat's data, children first), `countBoatData`, `clearBoatData` (one transaction under the track lock; keeps the boat row and, unless `keys`, its API keys). Used by CLI `boat clear` and `simulate --reset`. **A new table with `boat_id` must be added here.** |
-| `server/src/keys.ts` | Boats and API keys (`tw_` + 32 random bytes, SHA-256 stored), `authenticate` |
+| `server/src/keys.ts` | Boats and API keys (`tw_` + 32 random bytes, SHA-256 stored), `authenticate`, `resolveBoat` (number or Signal K id), `createBoat` (no Signal K id), `upsertBoat` (owner only set when none), `bindSignalkId`, `createKeyFor`, `replaceKey` (revokes all active keys, one transaction) |
 | `server/src/errors.ts` | `HttpError`, error handler → `{error, message}`; DB unreachable → 503 + `Retry-After: 60` |
 | `server/src/rate-limit.ts` | In-memory fixed-window limiter (429 + `Retry-After`) |
 | `server/src/cli.ts` | Admin CLI (boats, keys) |
@@ -84,7 +85,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `contract/api.yaml` | Read API for the web app (OpenAPI 3.1, owned here); tests validate every response against it |
 | `server/src/contract.ts` | `Spec` loader (Ajv 2020) for both YAML files; `ingestSpec`, `apiSpec` |
 | `server/src/auth/` | scrypt passwords (`password.ts`), users + CLI helpers (`users.ts`), sessions (`sessions.ts`: cookie `tellwind_session`, SHA-256 of token stored, 30 days sliding), routes + `requireUser` + origin check (`routes.ts`), hidden terminal input (`read-secret.ts`) |
-| `server/src/api/` | Read routes (`routes.ts`), queries → DTOs (`queries.ts`; `listBoats` includes each boat's status), time series with buckets/circular means (`series.ts`) |
+| `server/src/api/` | Read routes (`routes.ts`; boats: `POST /boats` (409 above `MAX_BOATS_PER_USER` = 1), `PATCH /boats/{id}` (name), `GET/POST /boats/{id}/api-key` (prefix/dates; POST replaces all keys, token once)), queries → DTOs (`queries.ts`; `listBoats` includes each boat's status), time series with buckets/circular means (`series.ts`) |
 | `server/src/docs/routes.ts` | `/api/docs`: Swagger UI from `swagger-ui-dist` (served locally, whitelisted files, strict CSP, validator off), both specs as JSON with `servers` = this server; `API_DOCS=false` disables |
 | `server/src/trips/trips.ts` | Trips: CRUD, state (planned/current/past), summary, simplified MultiLineString; members = tracks with `start_ts >= trip.start AND end_ts <= trip.end` |
 | `server/src/shares/shares.ts` | Share links (token 128 bit, stored plain), `resolveShare` (unknown/expired → undefined), `sharedView` (privacy rules below) |
@@ -111,10 +112,11 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `server/src/web/routes.ts` | Serves `web/dist` (in memory, gzip, ETag; `/assets/*` immutable, rest `no-cache`); paths without extension → `index.html`, missing files → 404, `/api/*` never; `APP_CSP` + `Referrer-Policy: same-origin` on pages. `buildApp({webDir})`, default `web/dist`; test helper passes `false` |
 | `scripts/gen-api-types.mjs` | Generates `web/src/api/schema.gen.ts`: a type per schema (`Error` → `ErrorBody`), `Operations` (params/query/body/response by operationId) and the runtime `operations` table; `--check` |
 | `web/src/api/client.ts` | `api(operationId, {params, query, body})` typed from the contract, `ApiError` (status, code), `urlFor` for links/downloads/event streams |
-| `web/src/app/` | `routes.tsx` (URLs: `/login`, `/share/:token` public, `/boats/:boatId/{,tracks,trips,imports}`; `/` → last-used boat), `session.ts` (query client: any 401 → session `null` → login with `?next=`), `boats.ts` |
+| `web/src/app/` | `routes.tsx` (URLs: `/login`, `/share/:token` public, `/settings`, `/boats/:boatId/{,tracks,trips,imports}`; `/` → last-used boat; `RequireBoat`: a user without a boat is sent to `/settings`, nothing else opens), `session.ts` (query client: any 401 → session `null` → login with `?next=`), `boats.ts` |
 | `web/src/i18n/` | All texts (`en.ts`, `{name}` placeholders, `_one`/`_other` plurals via `tn`); new language = file with the same keys |
 | `web/src/format/` | `units.ts`: the only SI → display conversion (fixed units kn, nm, °, °C, hPa, %, V, A), numbers in the browser locale; `time.ts`: dates in the browser time zone |
-| `web/src/components/AppShell.tsx` | Header (boat switcher, light/dark switch, account), section nav: top bar ≥ 720 px, bottom tab bar on phones; boat icon with an online dot (green = last upload < 30 min, grey = offline; from `listBoats`' `status`, polled every 60 s and updated at once from the dashboard stream in useLiveDashboard); 721–1100 px compact (brand, user name, "Log out" as icons; ≤ 860 px nav links without icons) |
+| `web/src/settings/` | `SettingsPage` (no boat: "Set up your boat" form; else per boat: name (saved explicitly), last online, Signal K id or "not linked yet", API key card: prefix/created/last used, Generate (confirm `Dialog` when replacing), new token shown once with Copy and plugin steps incl. `window.location.origin`), `queries.ts` |
+| `web/src/components/AppShell.tsx` | Header (boat switcher, light/dark switch, account menu on the user name: Settings, Log out), section nav: top bar ≥ 720 px, bottom tab bar on phones; boat icon with an online dot (green = last upload < 30 min, grey = offline; from `listBoats`' `status`, polled every 60 s and updated at once from the dashboard stream in useLiveDashboard); 721–1100 px compact (brand, user name, "Log out" as icons; ≤ 860 px nav links without icons) |
 | `web/src/charts/` | `TimeChart` (uPlot canvas: 2px lines, AWS as area wash, y from 0 in round kn steps, hairline grid, shared crosshair via `syncKey`, theme colours from CSS vars, rebuilt on theme change), `series.ts` (`toChartData`: knots, line breaks at pauses > max(15 min, 3 buckets); `rangeWindow`: track / 6 h / 24 h) |
 | `web/src/dashboard/HistoryCharts.tsx` | Speed (SOG `--series-1`, STW `--series-2`) and wind (TWS `--series-1`, AWS `--series-2` area) from `getSeries` (max 300 points); legend shows values at the crosshair, else the newest; series without values left out. Colours: dataviz reference slots blue/green, validated light and dark on the app's surfaces |
 | `web/src/components/WeatherIcon.tsx` | Own SVG icons for OpenWeatherMap icon codes (9 conditions × day/night; fallback by condition id); never loaded from openweathermap.org (privacy on share pages, offline); colours `--wi-*`, cloud fill = background of the spot (`--wi-cloud-fill`) |
@@ -144,7 +146,8 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
   before committing: simulator data only, never real positions. CONTEXT.md is the owner's private notes: never commit it.
 
 ## Database
-- `boats` (`signalk_id` unique), `api_keys` (`token_hash`, `prefix`, `revoked_at`, `last_used_at`),
+- `boats` (`signalk_id` unique, NULL until the first upload for boats set up in the web app; `user_id` owner, NULL =
+  nobody's, ON DELETE SET NULL; migration 0011 gave existing boats to the only user), `api_keys` (`token_hash`, `prefix`, `revoked_at`, `last_used_at`),
   `ingest_batches` (every accepted request: `sent_at` vs `received_at` = clock skew, counts),
   `records` (PK `(boat_id, ts)`, `ts` = **end** of the interval, `schema_version` = 2 (CHECK),
   `interval_seconds`, `samples`, `data` jsonb = `values` verbatim, extracted `position geography(Point)`
@@ -193,7 +196,8 @@ Contract 2.0.0 (plugin commit 1522fcc). `POST /api/v1/ingest`, `Authorization: B
 `Content-Encoding: gzip` (accept gzip and identity). Body
 `{ schemaVersion: 2, boatId, sentAt, records: [{ ts, intervalSeconds, samples, values }] }`.
 **Only schemaVersion 2**: 1 (withdrawn, plugin 0.1.0) and anything else → 422 `unsupported schemaVersion N`.
-- `boatId` = Signal K self id (`urn:mrn:signalk:uuid:…` / `urn:mrn:imo:mmsi:…`), opaque.
+- `boatId` = Signal K self id (`urn:mrn:signalk:uuid:…` / `urn:mrn:imo:mmsi:…`), opaque. The API key identifies
+  the boat; a boat without Signal K id stores the first upload's (owner's decision), later a different one = 403.
 - A record summarises `(ts − intervalSeconds, ts]` (plugin default 300 s); `samples` = seconds sampled.
 - `values` keyed by Signal K path, raw SI units: linear `{avg, min, max, n}` (speeds, depths, roll,
   pitch, batteries), angles `{mean, spread, n}` (headings, COG, AWA/TWA −π…π, TWD; circular mean,
@@ -227,12 +231,12 @@ Contract 2.0.0 (plugin commit 1522fcc). `POST /api/v1/ingest`, `Authorization: B
 - HTTPS is terminated by a reverse proxy (e.g. Traefik); the app speaks plain HTTP.
 - Tests check real requests/responses against the OpenAPI spec.
 - No backups needed; keep all data (no retention limit).
-- Single user for now: `users` table + CLI `user set-password` (no user management UI yet); every
-  logged-in user may read every boat. Boat access is checked in one place (`boatFor` in
-  `api/routes.ts`) so per-user ownership can be added later.
+- Users are created with CLI `user set-password` (no user management UI yet). Each user sees only
+  their own boats (`boats.user_id`), one boat per user for now (owner's decision; several may follow):
+  checked in `boatFor` (`api/routes.ts`, twin in `api/import-routes.ts`); other users' boats answer 404.
 - Web auth: session cookie HttpOnly, SameSite=Lax, Secure when `req.protocol` is https; state-
   changing `/api/` requests with a foreign `Origin` → 403 (ingest exempt: it uses API keys);
-  login rate-limited per IP (10 / 5 min); wrong user and wrong password answer identically.
+  failed logins rate-limited per IP (10 / 5 min; once used up, every attempt gets 429); wrong user and wrong password answer identically.
 - Live updates: anything that may change a dashboard calls `app.live.notify(boatId)` (ingest does,
   the worker calls `notifyAll()` after each run). SSE streams are ended in `preClose`, re-check
   their session every ping (25 s) and end on logout.
@@ -266,8 +270,9 @@ Contract 2.0.0 (plugin commit 1522fcc). `POST /api/v1/ingest`, `Authorization: B
 - Exports include electrical values (owner only); hidden ranges never. Tellwind JSON is the import
   round-trip format for step 5.
 - Phase 5 order: 1 track editing (merge, delete = hide records, edit places) ✅ · 2 trips + share links ✅ ·
-  3 settings: **skipped for now** (owner's decision: configuration stays in `.env`, boat name and plugin
-  API keys via the CLI; a settings API comes with the web app's Settings page) · 4 exports ✅ · 5 imports ✅ ·
+  3 settings: boat settings ✅ (web app `/settings`, from the account menu: name, last online, API key
+  generate-only, a new key replaces the old one after a warning; first login without a boat = setup, owner's
+  decisions); other configuration stays in `.env` · 4 exports ✅ · 5 imports ✅ ·
   6 statistics: **skipped for now** (owner's decision; later: miles, days under way, countries per year from
   tracks.distance_m, start/end times and start_place/end_place country codes).
 

@@ -45,3 +45,17 @@ export async function checkLogin(pool: Pool, username: string, password: string)
   const ok = await verifyPassword(password, row?.password_hash ?? (await dummyPasswordHash()))
   return row && ok ? { id: row.id, username: row.username } : undefined
 }
+
+/**
+ * The owner for a boat created outside the web app (CLI, simulator): the named user, else the
+ * only user. Undefined when there is no user or several and none was named.
+ */
+export async function ownerFor(pool: Pool, username?: string): Promise<User | undefined> {
+  if (username !== undefined) {
+    const { rows } = await pool.query<User>('SELECT id::text, username FROM users WHERE username = $1', [username])
+    if (!rows[0]) throw new Error(`no user ${username}`)
+    return rows[0]
+  }
+  const { rows } = await pool.query<User>('SELECT id::text, username FROM users ORDER BY id LIMIT 2')
+  return rows.length === 1 ? rows[0] : undefined
+}

@@ -30,4 +30,4 @@ await db.query(`TRUNCATE ${rows.map((r) => `"${r.tablename}"`).join(', ')} RESTA
 await db.end()
 
 run(['server/src/cli.ts', 'user', 'set-password', E2E.username], E2E.password)
-run(['server/src/cli.ts', 'boat', 'add', E2E.boatId, '--name', E2E.boatName])
+run(['server/src/cli.ts', 'boat', 'add', E2E.boatId, '--name', E2E.boatName, '--user', E2E.username])

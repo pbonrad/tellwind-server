@@ -6,7 +6,7 @@ import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import type { Geocoder } from '../src/tracks/geocode.ts'
 import { BackgroundWorker } from '../src/worker.ts'
-import { call, login } from './helpers/api.ts'
+import { call, login, ownBoats } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
 import { voyage, type VoyageRecord } from './helpers/voyage.ts'
@@ -39,6 +39,7 @@ beforeAll(async () => {
   close = () => server.app.close()
   cookie = await login(url, pool)
   const boat = await upsertBoat(pool, BOAT, 'Blue Haven')
+  await ownBoats(pool)
   boatId = boat.id
   const { key } = await createKey(pool, BOAT)
   // two days, one trip out and back each, every instrument value

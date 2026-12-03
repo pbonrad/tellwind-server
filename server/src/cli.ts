@@ -2,34 +2,41 @@ import { parseArgs } from 'node:util'
 import { loadConfig } from './config.ts'
 import { createPool, type Pool } from './db.ts'
 import { readSecret as readSecretFromTerminal } from './auth/read-secret.ts'
-import { deleteUser, listUsers, setPassword } from './auth/users.ts'
+import { deleteUser, listUsers, ownerFor, setPassword } from './auth/users.ts'
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { deleteImport, listImports, previewImport, runImport, type ImportOptions } from './import/imports.ts'
 import { clearBoatData, countBoatData } from './boat-data.ts'
-import { createKey, findBoat, listBoats, listKeys, revokeKey, upsertBoat } from './keys.ts'
+import { createBoat, createKeyFor, listKeys, resolveBoat, revokeKey, setBoatOwner, upsertBoat, type Boat } from './keys.ts'
 import { runMigrations } from './migrate.ts'
 
 const USAGE = `Tellwind admin CLI
 
-  boat add <boatId> [--name <name>]      register a boat (Signal K self id, e.g. urn:mrn:signalk:uuid:…)
+  <boat> is the boat's number (from "boat list") or its Signal K self id (urn:mrn:signalk:uuid:…).
+  New boats belong to a web app user: --user <name>, or the only user when there is just one.
+
+  boat add [<signalkId>] [--name <name>] [--user <name>]
+                                          register a boat; without a Signal K id, the first upload
+                                          with one of its keys sets it
   boat list
-  boat clear <boatId> [--yes]            delete all data of a boat (records, tracks, trips, share links,
+  boat owner <boat> <username>           give a boat to a user (it shows up in their web app)
+  boat clear <boat> [--yes]              delete all data of a boat (records, tracks, trips, share links,
                                           weather, imports); keeps the boat and its API keys.
                                           Without --yes: only shows what would be deleted.
-  key create <boatId> [--label <text>]   new API key (registers the boat if needed); shown ONCE
-  key list [<boatId>]
+  key create <boat> [--label <text>] [--name <name>] [--user <name>]
+                                          new API key (registers a new Signal K id as a boat); shown ONCE
+  key list [<boat>]
   key revoke <id|prefix>                  e.g. "key revoke 3" or "key revoke tw_AbC123"
   user set-password <username>            web app login: create the user or change its password
                                           (asked twice, hidden; or piped on stdin). Logs out its sessions.
   user list
   user delete <username>
-  import preview <boatId> <file> [--from <iso>] [--to <iso>] [--min-interval <s>]
+  import preview <boat> <file> [--from <iso>] [--to <iso>] [--min-interval <s>]
                                           what an import would do (nothing is stored)
-  import run <boatId> <file> [--from …] [--to …] [--min-interval …]
+  import run <boat> <file> [--from …] [--to …] [--min-interval …]
                                           import GPX / GeoJSON / KML / KMZ / CSV / Tellwind JSON
-  import list <boatId>
-  import delete <boatId> <importId>       undo an import (its records only)
+  import list <boat>
+  import delete <boat> <importId>       undo an import (its records only)
 
 Reads DATABASE_URL from the environment.`
 
@@ -53,6 +60,7 @@ export async function runCli(
       to: { type: 'string' },
       'min-interval': { type: 'string' },
       yes: { type: 'boolean' },
+      user: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -63,23 +71,46 @@ export async function runCli(
     out(USAGE)
     return values.help ? 0 : 1
   }
-  if (group === 'boat' && command === 'add' && arg) {
-    const boat = await upsertBoat(pool, arg, values.name)
-    out(`boat ${boat.id}: ${boat.signalkId}${boat.name ? ` (${boat.name})` : ''}`)
+  const describe = (b: Boat) => `boat ${b.id}: ${b.signalkId ?? '(no Signal K id yet)'}${b.name ? ` (${b.name})` : ''}`
+  /** The owner for a new boat; undefined (after an error message) when it can't be chosen. */
+  const owner = async () => {
+    const user = await ownerFor(pool, values.user)
+    if (!user) err('--user <name> required: new boats belong to a web app user (see "user list"; "user set-password" creates one)')
+    return user
+  }
+
+  if (group === 'boat' && command === 'add') {
+    const user = await owner()
+    if (!user) return 1
+    const boat = arg ? await upsertBoat(pool, arg, values.name, user.id) : await createBoat(pool, user.id, values.name ?? null)
+    out(`${describe(boat)}, owner ${boat.userId === user.id ? user.username : 'unchanged'}`)
     return 0
   }
   if (group === 'boat' && command === 'list') {
-    for (const b of await listBoats(pool)) out(`${b.id}\t${b.signalkId}\t${b.name ?? ''}`)
+    const { rows } = await pool.query<{ id: string; signalk_id: string | null; name: string | null; username: string | null }>(
+      'SELECT b.id::text, b.signalk_id, b.name, u.username FROM boats b LEFT JOIN users u ON u.id = b.user_id ORDER BY b.id',
+    )
+    out('id\tSignal K id\tname\towner')
+    for (const b of rows) out([b.id, b.signalk_id ?? '-', b.name ?? '', b.username ?? '-'].join('\t'))
     return 0
   }
-  if (group === 'boat' && command === 'clear' && arg) {
-    // the Signal K id, or the number from `boat list`
-    const boat = /^\d+$/.test(arg) ? (await listBoats(pool)).find((b) => b.id === arg) : await findBoat(pool, arg)
+  if (group === 'boat' && (command === 'owner' || command === 'clear') && arg) {
+    const boat = await resolveBoat(pool, arg)
     if (!boat) {
       err(`unknown boat ${arg}`)
       return 1
     }
-    const title = `boat ${boat.id}: ${boat.signalkId}${boat.name ? ` (${boat.name})` : ''}`
+    if (command === 'owner') {
+      if (!arg2) {
+        err(USAGE)
+        return 1
+      }
+      const user = await ownerFor(pool, arg2)
+      await setBoatOwner(pool, boat.id, user!.id)
+      out(`${describe(boat)} now belongs to ${user!.username}`)
+      return 0
+    }
+    const title = describe(boat)
     if (!values.yes) {
       out(`${title} has:`)
       for (const c of await countBoatData(pool, boat.id)) out(`  ${String(c.count).padStart(8)}  ${c.label}`)
@@ -93,9 +124,18 @@ export async function runCli(
     return 0
   }
   if (group === 'key' && command === 'create' && arg) {
-    await upsertBoat(pool, arg, values.name)
-    const { token, key } = await createKey(pool, arg, values.label)
-    out(`API key ${key.id} for ${key.boatSignalkId}${key.label ? ` (${key.label})` : ''}:`)
+    let boat = await resolveBoat(pool, arg)
+    if (!boat) {
+      if (/^\d+$/.test(arg)) {
+        err(`unknown boat ${arg}`)
+        return 1
+      }
+      const user = await owner()
+      if (!user) return 1
+      boat = await upsertBoat(pool, arg, values.name, user.id)
+    }
+    const { token, key } = await createKeyFor(pool, boat.id, values.label)
+    out(`API key ${key.id} for ${describe(boat)}${key.label ? ` [${key.label}]` : ''}:`)
     out('')
     out(`  ${token}`)
     out('')
@@ -105,7 +145,7 @@ export async function runCli(
   if (group === 'key' && command === 'list') {
     out('id\tprefix\tboat\tlabel\tcreated\tlast used\trevoked')
     for (const k of await listKeys(pool, arg)) {
-      out([k.id, k.prefix, k.boatSignalkId, k.label ?? '', date(k.createdAt), date(k.lastUsedAt), date(k.revokedAt)].join('\t'))
+      out([k.id, k.prefix, k.boatSignalkId ?? `boat ${k.boatId}`, k.label ?? '', date(k.createdAt), date(k.lastUsedAt), date(k.revokedAt)].join('\t'))
     }
     return 0
   }
@@ -143,7 +183,7 @@ export async function runCli(
     return 1
   }
   if (group === 'import' && command && arg) {
-    const boat = await findBoat(pool, arg)
+    const boat = await resolveBoat(pool, arg)
     if (!boat) {
       err(`unknown boat ${arg}`)
       return 1

@@ -11,6 +11,8 @@ import { safeNext } from '../src/pages/LoginPage.tsx'
 /** A fake Tellwind API: one user, some boats. */
 function fakeServer(boats: Boat[]) {
   let loggedIn = false
+  let keys = 0
+  let apiKey: { prefix: string; createdAt: string; lastUsedAt: string | null } | null = null
   const calls: string[] = []
   const json = (status: number, body?: unknown) =>
     new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -32,7 +34,28 @@ function fakeServer(boats: Boat[]) {
       }
     }
     if (!loggedIn) return json(401, { error: 'unauthorized' })
-    if (path === '/api/v1/boats') return json(200, { boats })
+    const offline = { state: 'offline', lastSeenAt: null, lastRecordAt: null }
+    if (path === '/api/v1/boats' && method === 'POST') {
+      const boat = { id: String(boats.length + 1), name: JSON.parse(init!.body as string).name, signalkId: null }
+      boats.push(boat)
+      return json(201, { ...boat, status: offline })
+    }
+    if (path === '/api/v1/boats') return json(200, { boats: boats.map((b) => ({ ...b, status: offline })) })
+    const one = /^\/api\/v1\/boats\/([^/]+)$/.exec(path)
+    const named = one && boats.find((b) => b.id === one[1])
+    if (named && method === 'PATCH') {
+      named.name = JSON.parse(init!.body as string).name
+      return json(200, named)
+    }
+    const key = /^\/api\/v1\/boats\/([^/]+)\/api-key$/.exec(path)
+    if (key && boats.some((b) => b.id === key[1])) {
+      if (method === 'POST') {
+        keys++
+        apiKey = { prefix: `tw_key${keys}`, createdAt: '2026-12-01T10:00:00Z', lastUsedAt: null }
+        return json(201, { token: `tw_key${keys}${'x'.repeat(37)}`, apiKey })
+      }
+      return json(200, { apiKey, activeKeys: apiKey ? 1 : 0 })
+    }
     const dash = /^\/api\/v1\/boats\/([^/]+)\/dashboard$/.exec(path)
     const boat = dash && boats.find((b) => b.id === dash[1])
     if (boat) {
@@ -137,10 +160,60 @@ describe('app frame', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/boats/2'))
   })
 
-  it('no boats yet: explains how to add one', async () => {
-    fakeServer([]).logIn()
-    renderApp('/')
-    expect(await screen.findByRole('heading', { name: 'No boat yet' })).toBeInTheDocument()
+  it('no boat yet: every page leads to setting it up, then the settings offer an API key', async () => {
+    const server = fakeServer([])
+    server.logIn()
+    const { router } = renderApp('/boats/1/tracks')
+    expect(await screen.findByRole('heading', { name: 'Set up your boat' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/settings')
+    expect(screen.queryByRole('link', { name: 'Tracks' })).not.toBeInTheDocument()
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Boat name' }), 'Blue Haven')
+    await userEvent.click(screen.getByRole('button', { name: 'Create boat' }))
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    expect(server.calls).toContain('POST /api/v1/boats')
+    expect(screen.getAllByRole('link', { name: 'Tracks' }).length).toBeGreaterThan(0) // the app opens up
+    expect(screen.getByText('Never: no data received yet')).toBeInTheDocument()
+
+    // the first key needs no confirmation
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate API key' }))
+    const token = await screen.findByRole('textbox', { name: 'API key' })
+    expect(token).toHaveValue(`tw_key1${'x'.repeat(37)}`)
+    expect(screen.getByText(/shown only this once/)).toBeInTheDocument()
+  })
+
+  it('a new key replaces the old one only after confirming', async () => {
+    const server = fakeServer([BLUE])
+    server.logIn()
+    renderApp('/settings')
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate API key' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Done, hide the key' }))
+    expect(await screen.findByText('tw_key1…')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Generate new key' }))
+    expect(await screen.findByRole('heading', { name: 'Replace the API key?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(server.calls.filter((c) => c === 'POST /api/v1/boats/1/api-key')).toHaveLength(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Generate new key' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Generate new key' }))
+    expect(await screen.findByRole('textbox', { name: 'API key' })).toHaveValue(`tw_key2${'x'.repeat(37)}`)
+    expect(server.calls.filter((c) => c === 'POST /api/v1/boats/1/api-key')).toHaveLength(2)
+  })
+
+  it('renames the boat', async () => {
+    const server = fakeServer([{ ...BLUE }])
+    server.logIn()
+    renderApp('/settings')
+    const name = await screen.findByRole('textbox', { name: 'Boat name' })
+    expect(name).toHaveValue('Blue Haven')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Blue Heaven')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(server.calls).toContain('PATCH /api/v1/boats/1')
   })
 
   it('unknown boat or page: not found', async () => {
@@ -162,7 +235,9 @@ describe('app frame', () => {
     const server = fakeServer([BLUE])
     server.logIn()
     const { router } = renderApp('/boats/1')
-    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Account menu for skipper' }))
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
+    await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
     expect(await screen.findByRole('button', { name: 'Log in' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
     expect(server.calls).toContain('DELETE /api/v1/session')

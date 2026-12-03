@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { requireUser, sessionStillValid } from '../auth/routes.ts'
+import { currentUser, requireUser, sessionStillValid } from '../auth/routes.ts'
+import { createBoat, replaceKey } from '../keys.ts'
 import type { Pool } from '../db.ts'
 import { apiSpec, describeErrors } from '../contract.ts'
 import { HttpError } from '../errors.ts'
@@ -11,6 +12,7 @@ import { exportFileName, FORMATS, toCsv, toGpx, toJson, toTxt, type Format } fro
 import type { Feed, LiveHub } from '../live/hub.ts'
 import { streamFeed } from './sse.ts'
 import {
+  getApiKey,
   getBoat,
   getDashboard,
   getTrack,
@@ -18,6 +20,7 @@ import {
   listTrackMonths,
   listTracks,
   listWeather,
+  withStatus,
   type BoatDto,
 } from './queries.ts'
 import { getSeries, parsePaths } from './series.ts'
@@ -54,6 +57,16 @@ const validateMerge = apiSpec.compile({ $ref: '#/components/schemas/MergeRequest
 const validateTripInput = apiSpec.compile({ $ref: '#/components/schemas/TripInput' })
 const validateTripUpdate = apiSpec.compile({ $ref: '#/components/schemas/TripUpdate' })
 const validateShareCreate = apiSpec.compile({ $ref: '#/components/schemas/ShareCreate' })
+const validateBoatInput = apiSpec.compile({ $ref: '#/components/schemas/BoatInput' })
+
+/** Users have one boat for now (several may follow). */
+export const MAX_BOATS_PER_USER = 1
+
+function boatName(body: unknown): string {
+  const name = validBody<{ name: string }>(validateBoatInput, body).name.trim()
+  if (!name) throw new HttpError(400, 'bad_request', 'name must not be empty')
+  return name
+}
 
 function validBody<T>(validate: ReturnType<typeof apiSpec.compile>, body: unknown): T {
   if (!validate(body)) throw new HttpError(400, 'bad_request', describeErrors(validate.errors))
@@ -87,8 +100,8 @@ function validTimeZone(tz: string | undefined): string {
 }
 
 /**
- * Read API for the web app (contract/api.yaml). Every logged-in user may read every boat for
- * now; per-user boat access comes with user management (see `boatFor`).
+ * Read API for the web app (contract/api.yaml). A user sees only their own boats (`boats.user_id`),
+ * checked in one place: `boatFor` (and its twin in import-routes.ts).
  */
 export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise<void> {
   const { pool, hub } = opts
@@ -109,15 +122,48 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     return { ...trip, shares }
   }
 
+  /** The boat named in the URL, if the user owns it (else 404, like an unknown boat). */
   async function boatFor(req: FastifyRequest): Promise<BoatDto> {
-    const boat = await getBoat(pool, (req.params as { boatId: string }).boatId)
+    const boat = await getBoat(pool, (req.params as { boatId: string }).boatId, currentUser(req).id)
     if (!boat) throw new HttpError(404, 'not_found', 'Unknown boat')
     return boat
   }
 
-  app.get('/api/v1/boats', auth, async () => ({ boats: await listBoats(pool) }))
+  app.get('/api/v1/boats', auth, async (req) => ({ boats: await listBoats(pool, currentUser(req).id) }))
+
+  app.post('/api/v1/boats', auth, async (req, reply) => {
+    const name = boatName(req.body)
+    const user = currentUser(req)
+    if ((await listBoats(pool, user.id)).length >= MAX_BOATS_PER_USER) {
+      throw new HttpError(409, 'conflict', 'You already have a boat')
+    }
+    const boat = await createBoat(pool, user.id, name)
+    req.log.info({ boatNumber: boat.id, user: user.username }, 'boat created')
+    return reply.code(201).send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId }))
+  })
 
   app.get('/api/v1/boats/:boatId', auth, async (req) => boatFor(req))
+
+  app.patch('/api/v1/boats/:boatId', auth, async (req) => {
+    const boat = await boatFor(req)
+    const name = boatName(req.body)
+    await pool.query('UPDATE boats SET name = $2 WHERE id = $1', [boat.id, name])
+    hub.notify(boat.id)
+    return { ...boat, name }
+  })
+
+  app.get('/api/v1/boats/:boatId/api-key', auth, async (req) => getApiKey(pool, (await boatFor(req)).id))
+
+  app.post('/api/v1/boats/:boatId/api-key', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    const { token, key } = await replaceKey(pool, boat.id, 'web')
+    // the prefix only: the token itself is never logged
+    req.log.info({ boatNumber: boat.id, prefix: key.prefix }, 'api key replaced')
+    return reply.code(201).send({
+      token,
+      apiKey: { prefix: key.prefix, createdAt: key.createdAt.toISOString(), lastUsedAt: null },
+    })
+  })
 
   app.get('/api/v1/boats/:boatId/dashboard', auth, async (req) => getDashboard(pool, await boatFor(req)))
 

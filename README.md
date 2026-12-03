@@ -60,6 +60,7 @@ instruments, history charts and weather as tabs. Light or dark, on desktop and p
 | Web app: login, app frame for phone and desktop, light/dark | ✅ done |
 | Web app: live dashboard (map, status, wind instrument, values, weather) | ✅ done |
 | Web app: tracks (list by month, detail, merge, rename places, export, delete) | ✅ done |
+| Web app: settings (set up the boat, rename it, generate the plugin's API key) | ✅ done |
 | Web app: trips and share pages, imports (features below) | in progress |
 
 ## Features (web app, being built)
@@ -98,8 +99,11 @@ A responsive web app for phones, tablets and desktops:
   with the total distance and number of tracks. You can share a trip with a public link,
   optionally until a set date, and delete the link at any time.
 - **Statistics**: nautical miles sailed, days travelling and countries visited, per year.
-- **Settings**: boat name, API key for the Signal K plugin, OpenWeatherMap API key.
-- **Users**: single user for now; user management will follow.
+- **Settings** ✅ (menu under your user name): the boat's name, when it was last online, and the
+  API key for the Signal K plugin (generate only: shown once, a new key replaces the old one). On
+  the first login this is where you set up your boat. The OpenWeatherMap key stays in `.env`.
+- **Users**: each user has their own boat and sees only that; one boat per user for now. Users
+  are created on the command line; user management will follow.
 
 ## Self-hosting
 
@@ -164,20 +168,7 @@ curl https://tellwind.example.com/healthz     # {"status":"ok"}
 curl https://tellwind.example.com/readyz      # {"status":"ok"} when the database is reachable
 ```
 
-### 3. Create an API key for your boat
-
-Keys are bound to the boat's **Signal K self id**, for example `urn:mrn:signalk:uuid:…` or
-`urn:mrn:imo:mmsi:…`. To find it, open `http://<your-signalk>:3000/signalk/v1/api/self` on
-the boat's network; drop the leading `vessels.`.
-
-```sh
-docker compose exec app node server/dist/cli.js key create urn:mrn:signalk:uuid:… --name "My Boat"
-```
-
-The key is printed **once**. Only a hash is stored, so it can't be shown again; if you lose it,
-create a new key and revoke the old one.
-
-### 4. Create your login for the web app
+### 3. Create your login for the web app
 
 ```sh
 docker compose exec app node server/dist/cli.js user set-password <username>
@@ -189,11 +180,23 @@ a hash. Run the same command again to change it; this also logs out every sessio
 Then open your server's address (e.g. `https://tellwind.example.org/`) and log in. The web app is
 part of the image and served by the same server, so there is nothing else to install.
 
+### 4. Set up your boat
+
+On the first login the web app asks for your boat's name; nothing else opens until the boat is
+set up. Then, on the same *Settings* page, click **Generate API key**. The key is shown
+**once**: copy it. Only a hash is stored, so it can't be shown again; if you lose it, generate a
+new one, which replaces the old key at once (the boat can't upload until the plugin has the new
+key). *Settings* stays in the menu under your user name: rename the boat, see when it was last
+online, or replace the key at any time.
+
+The key identifies the boat. Its first upload links the boat to the plugin's Signal K server (its
+self id, shown on the settings page); a key used on another Signal K server afterwards is refused.
+
 ### 5. Configure the plugin
 
 In the Signal K admin UI, open *Server → Plugin Config → Tellwind Logger* and set:
 - **Server URL** to `https://tellwind.example.com`.
-- **API key** to the key from step 3.
+- **API key** to the key from step 4.
 
 The plugin's status line shows when it last uploaded. On the server you can follow the uploads:
 
@@ -205,15 +208,20 @@ docker compose logs -f app | grep '"msg":"ingest"'
 
 | Task | Command |
 |---|---|
-| List boats | `docker compose exec app node server/dist/cli.js boat list` |
-| Delete a boat's data | `… cli.js boat clear <boatId>` shows what would go; add `--yes` to delete all snapshots, tracks, trips, share links, weather and imports. The boat and its API keys stay, so the plugin keeps uploading. |
-| Create a key | `… cli.js key create <boatId> [--label <text>] [--name <boat name>]` |
-| List keys | `… cli.js key list [<boatId>]` (prefix, created, last used, revoked) |
+| List boats | `docker compose exec app node server/dist/cli.js boat list` (number, Signal K id, name, owner) |
+| Add a boat | `… cli.js boat add [<Signal K id>] [--name <boat name>] [--user <username>]`. Usually done in the web app instead. |
+| Give a boat to a user | `… cli.js boat owner <boat> <username>`. Users only see their own boats. |
+| Delete a boat's data | `… cli.js boat clear <boat>` shows what would go; add `--yes` to delete all snapshots, tracks, trips, share links, weather and imports. The boat and its API keys stay, so the plugin keeps uploading. |
+| Create a key | `… cli.js key create <boat> [--label <text>] [--name <boat name>] [--user <username>]` (an extra key; the web app's *Generate* replaces all keys instead) |
+| List keys | `… cli.js key list [<boat>]` (prefix, created, last used, revoked) |
 | Revoke a key | `… cli.js key revoke <id or prefix>`. The plugin then shows "Server rejected API key". |
 | Set or change a web login | `… cli.js user set-password <username>` (also logs that user out everywhere) |
 | List / delete logins | `… cli.js user list`, `… cli.js user delete <username>` |
 | Update | `git pull && docker compose pull && docker compose up -d` (with the same `-f` options as at the start). Migrations run automatically. |
 | Logs | `docker compose logs -f app` (JSON lines; API keys are never logged) |
+
+`<boat>` is the boat's number from `boat list` or its Signal K self id. A boat created on the
+command line belongs to `--user`, or to the only user when there is just one.
 
 All data lives in the Docker volume `tellwind_db-data`. Nothing is deleted automatically.
 
@@ -460,6 +468,7 @@ npm test                 # vitest against a real database (tellwind_test, create
 npm run typecheck
 npm run check:contract   # contract vs. the plugin's copy (../signalk-tellwind, else GitHub)
 cp .env.example .env && npm run dev -w server   # http://127.0.0.1:3000, restarts on change
+npm run cli -w server -- user set-password <name>   # then set up the boat in the web app, or:
 npm run cli -w server -- key create <boatId>
 ```
 
@@ -519,6 +528,8 @@ npm run simulate -- week --reset          # delete the Demo Boat's data first (t
   `--seed`, and `--glitches <n>`, which moves n positions 6–15 km off course so you can watch
   the glitch detection. Against a server whose database you can't reach directly, pass `--key` with a key
   created there.
+- **Whose boat:** the simulator creates the Demo Boat for the only web app user; with several
+  users, pass `--user <name>` (users only see their own boats).
 
 The simulator creates its key through `DATABASE_URL` (from `.env`). In the production container,
 run `docker compose exec app node server/dist/sim/cli.js week`.
@@ -548,7 +559,7 @@ npm run demo:up              # Signal K + plugin in Docker, connected to the dev
 3. Creates an API key for it on the dev server.
 4. Writes the plugin config: upload every minute to `http://host.docker.internal:3000`.
 
-The vessel shows up as **"Signal K Demo"**.
+The vessel shows up as **"Signal K Demo"** (for the only web app user).
 
 - **Admin UI:** <http://localhost:3300>. Under *Server → Plugin Config → Tellwind Logger* you
   see the plugin's status line: last snapshot, last upload, records waiting.

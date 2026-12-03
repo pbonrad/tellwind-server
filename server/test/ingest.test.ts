@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createPool, type Pool } from '../src/db.ts'
-import { createKey, revokeKey, upsertBoat } from '../src/keys.ts'
+import { createBoat, createKey, createKeyFor, revokeKey, upsertBoat } from '../src/keys.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { postIngest, startServer } from './helpers/server.ts'
 import { specExample } from './helpers/spec.ts'
@@ -201,6 +201,28 @@ describe('POST /api/v1/ingest: auth', () => {
     const res = await postIngest(url, specExample(), { token: other })
     expect(res.status).toBe(403)
     expect(res.body).toMatchObject({ error: 'forbidden' })
+    expect(await count()).toBe(0)
+  })
+
+  it('a boat set up in the web app takes the Signal K id of its first upload, then only that one', async () => {
+    const boat = await createBoat(pool, null, 'Fresh')
+    const fresh = (await createKeyFor(pool, boat.id)).token
+    const first = await postIngest(url, batch(records(2), OTHER_BOAT), { token: fresh })
+    expect(first.status).toBe(200)
+    const { rows } = await pool.query('SELECT signalk_id FROM boats WHERE id = $1', [boat.id])
+    expect(rows[0].signalk_id).toBe(OTHER_BOAT)
+    expect(await count(`SELECT count(*)::int AS n FROM records WHERE boat_id = ${boat.id}`)).toBe(2)
+
+    const elsewhere = await postIngest(url, batch(records(1), 'urn:mrn:imo:mmsi:211000099'), { token: fresh })
+    expect(elsewhere.status).toBe(403)
+  })
+
+  it("403 when a new boat's first upload names a Signal K id another boat already has", async () => {
+    const boat = await createBoat(pool, null, 'Fresh')
+    const fresh = (await createKeyFor(pool, boat.id)).token
+    const res = await postIngest(url, batch(records(1), BOAT), { token: fresh })
+    expect(res.status).toBe(403)
+    expect((await pool.query('SELECT signalk_id FROM boats WHERE id = $1', [boat.id])).rows[0].signalk_id).toBeNull()
     expect(await count()).toBe(0)
   })
 })

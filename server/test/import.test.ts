@@ -9,7 +9,7 @@ import { prepareImport } from '../src/import/prepare.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { haversine } from '../src/tracks/geo.ts'
 import { BackgroundWorker } from '../src/worker.ts'
-import { call, login } from './helpers/api.ts'
+import { call, login, ownBoats } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
 import { voyage } from './helpers/voyage.ts'
@@ -212,6 +212,7 @@ describe('import API', () => {
     await resetData(pool)
     cookie = await login(url, pool)
     boatId = (await upsertBoat(pool, BOAT, 'Turning Point')).id
+    await ownBoats(pool)
     keyId = (await createKey(pool, BOAT)).key.id
     worker = new BackgroundWorker({ pool, log: quiet })
   })
@@ -303,6 +304,7 @@ describe('import API', () => {
     const exported = await call(url, '/api/v1/boats/{boatId}/export', { cookie, params: { boatId }, query: { format: 'json', tracks: track.id } })
 
     const other = await upsertBoat(pool, 'urn:mrn:imo:mmsi:244000002', 'Other')
+    await ownBoats(pool)
     const res = await call(url, '/api/v1/boats/{boatId}/imports', {
       cookie,
       method: 'POST',

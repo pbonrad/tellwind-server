@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util'
 import { createPool, type Pool } from '../db.ts'
 import { clearBoatData } from '../boat-data.ts'
 import { createKey, findBoat, upsertBoat } from '../keys.ts'
+import { ownerFor } from '../auth/users.ts'
 import { runMigrations } from '../migrate.ts'
 import { sendBatch, uploadAll } from './client.ts'
 import { injectGlitches } from './glitches.ts'
@@ -26,6 +27,7 @@ const USAGE = `Tellwind simulator: sends plugin-like uploads to a Tellwind serve
 Options:
   --url <url>        server (default http://127.0.0.1:$PORT or :3000)
   --boat <id>        Signal K self id (default: the Demo Boat ${DEMO_BOAT})
+  --user <name>      web app user who owns a boat the simulator creates (default: the only user)
   --key <api key>    use this key; otherwise a simulator key is created through DATABASE_URL
   --reset            delete the boat and all its data first (only boats without real plugin keys)
   --interval <min>   minutes per record (default 5, like the plugin; live: 1)
@@ -40,7 +42,7 @@ scenarios get simulated weather written by the simulator itself (needs database 
 type Out = (line: string) => void
 
 /** Ensures the boat and a fresh simulator key (older simulator keys of the boat are revoked). */
-async function simulatorKey(pool: Pool, boat: string, reset: boolean, out: Out): Promise<string> {
+async function simulatorKey(pool: Pool, boat: string, reset: boolean, out: Out, user?: string): Promise<string> {
   if (reset) {
     const real = await pool.query(
       `SELECT count(*)::int AS n FROM api_keys k JOIN boats b ON b.id = k.boat_id
@@ -54,7 +56,9 @@ async function simulatorKey(pool: Pool, boat: string, reset: boolean, out: Out):
       out(`reset: deleted all data of ${boat} (the boat itself stays: same id and URLs)`)
     }
   }
-  await upsertBoat(pool, boat, boat === DEMO_BOAT ? 'Demo Boat' : undefined)
+  const owner = await ownerFor(pool, user)
+  const created = await upsertBoat(pool, boat, boat === DEMO_BOAT ? 'Demo Boat' : undefined, owner?.id)
+  if (!created.userId) out(`note: ${boat} belongs to no user, so the web app doesn't show it (use --user <name>)`)
   await pool.query(
     `UPDATE api_keys SET revoked_at = now() WHERE revoked_at IS NULL AND label = $2
        AND boat_id = (SELECT id FROM boats WHERE signalk_id = $1)`,
@@ -78,6 +82,7 @@ export async function runSimulator(
       boat: { type: 'string' },
       key: { type: 'string' },
       reset: { type: 'boolean' },
+      user: { type: 'string' },
       from: { type: 'string' },
       route: { type: 'string' },
       speed: { type: 'string' },
@@ -125,7 +130,7 @@ export async function runSimulator(
     }
     try {
       if (!deps.pool) await runMigrations(pool)
-      key = await simulatorKey(pool, boat, values.reset ?? false, out)
+      key = await simulatorKey(pool, boat, values.reset ?? false, out, values.user)
     } finally {
       if (!deps.pool) await pool.end()
     }

@@ -41,9 +41,18 @@ export async function call(url: string, template: string, opts: CallOptions = {}
   return result
 }
 
-/** Creates the test user (if needed) and logs in. Returns the Cookie header value. */
+/** Gives every boat without an owner to the test user (users see only their own boats). */
+export async function ownBoats(pool: Pool): Promise<void> {
+  await pool.query('UPDATE boats SET user_id = (SELECT id FROM users WHERE username = $1) WHERE user_id IS NULL', [USER])
+}
+
+/**
+ * Creates the test user (if needed), gives it the boats without an owner (`ownBoats`) and logs
+ * in. Returns the Cookie header value.
+ */
 export async function login(url: string, pool: Pool): Promise<string> {
   await setPassword(pool, USER, PASSWORD)
+  await ownBoats(pool)
   const res = await call(url, '/api/v1/session', { method: 'POST', body: { username: USER, password: PASSWORD } })
   if (res.status !== 200) throw new Error(`login failed: ${res.status}`)
   return res.headers.get('set-cookie')!.split(';')[0]!

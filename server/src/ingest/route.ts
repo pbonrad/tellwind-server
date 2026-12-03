@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { describeErrors, MAX_RECORDS, validateIngestRequest } from '../contract.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
-import { authenticate, bearerToken, type AuthenticatedKey } from '../keys.ts'
+import { authenticate, bearerToken, bindSignalkId, type AuthenticatedKey } from '../keys.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { OutlierParams } from '../tracks/outliers.ts'
 import { SCHEMA_VERSION, type IntervalRecord } from '../records.ts'
@@ -101,6 +101,12 @@ export async function ingestRoutes(app: FastifyInstance, opts: IngestOptions): P
         throw new HttpError(422, 'invalid', describeErrors(validateIngestRequest.errors))
       }
       const valid = body as IngestBody
+      // The key identifies the boat. A boat set up in the web app learns its Signal K id from its
+      // first upload; afterwards another id means the key is used on another boat.
+      if (key.boatSignalkId === null && (await bindSignalkId(opts.pool, key.boatId, valid.boatId))) {
+        key.boatSignalkId = valid.boatId
+        req.log.info({ boat: valid.boatId, boatNumber: key.boatId }, 'boat linked to its Signal K id')
+      }
       if (valid.boatId !== key.boatSignalkId) {
         throw new HttpError(403, 'forbidden', 'Key not allowed for this boat')
       }

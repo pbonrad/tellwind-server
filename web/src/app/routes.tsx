@@ -4,7 +4,8 @@ import { AppShell } from '../components/AppShell.tsx'
 import { t } from '../i18n/index.ts'
 import { DashboardPage } from '../dashboard/DashboardPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
-import { ComingSoon, ErrorMessage, Loading, NoBoats, NotFound, RouteError } from '../pages/misc.tsx'
+import { ComingSoon, ErrorMessage, Loading, NotFound, RouteError } from '../pages/misc.tsx'
+import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { SharePage } from '../pages/SharePage.tsx'
 import { TrackPage } from '../tracks/TrackPage.tsx'
 import { TracksPage } from '../tracks/TracksPage.tsx'
@@ -25,20 +26,26 @@ export const routes: RouteObject[] = [
       {
         element: <RequireSession />,
         children: [
-          { path: '/', element: <Home /> },
+          { path: '/settings', element: <SettingsPage /> },
           {
-            path: '/boats/:boatId',
-            element: <BoatFrame />,
+            element: <RequireBoat />,
             children: [
-              { index: true, element: <DashboardPage /> },
-              { path: 'tracks', element: <TracksPage /> },
-              { path: 'tracks/:trackId', element: <TrackPage /> },
-              { path: 'trips', element: <ComingSoon title={t('nav.trips')} /> },
-              { path: 'imports', element: <ComingSoon title={t('nav.imports')} /> },
-              { path: '*', element: <NotFound /> },
+              { path: '/', element: <Home /> },
+              {
+                path: '/boats/:boatId',
+                element: <BoatFrame />,
+                children: [
+                  { index: true, element: <DashboardPage /> },
+                  { path: 'tracks', element: <TracksPage /> },
+                  { path: 'tracks/:trackId', element: <TrackPage /> },
+                  { path: 'trips', element: <ComingSoon title={t('nav.trips')} /> },
+                  { path: 'imports', element: <ComingSoon title={t('nav.imports')} /> },
+                  { path: '*', element: <NotFound /> },
+                ],
+              },
+              { path: '*', element: <Frame><NotFound /></Frame> },
             ],
           },
-          { path: '*', element: <Frame><NotFound /></Frame> },
         ],
       },
     ],
@@ -58,7 +65,19 @@ function RequireSession() {
   return <Outlet />
 }
 
-/** Frame without a boat (start page, unknown URLs). */
+/**
+ * Everything but the settings needs a boat: a user without one is sent to `/settings` to set
+ * it up first.
+ */
+function RequireBoat() {
+  const boats = useBoats()
+  if (boats.isPending) return <Loading />
+  if (boats.isError) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
+  if (boats.data.length === 0) return <Navigate to="/settings" replace />
+  return <Outlet />
+}
+
+/** Frame without a boat (unknown URLs). */
 function Frame({ children }: { children: ReactNode }) {
   return <AppShell>{children}</AppShell>
 }
@@ -69,7 +88,7 @@ function Home() {
   if (boats.isPending) return <Loading />
   if (boats.isError) return <Frame><ErrorMessage error={boats.error} onRetry={() => void boats.refetch()} /></Frame>
   const boat = pickBoat(boats.data)
-  if (!boat) return <Frame><NoBoats /></Frame>
+  if (!boat) return <Navigate to="/settings" replace />
   return <Navigate to={`/boats/${encodeURIComponent(boat.id)}`} replace />
 }
 

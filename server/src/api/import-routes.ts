@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { requireUser } from '../auth/routes.ts'
+import { currentUser, requireUser } from '../auth/routes.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { deleteImport, listImports, previewImport, runImport, type ImportOptions } from '../import/imports.ts'
@@ -54,7 +54,7 @@ export async function importRoutes(app: FastifyInstance, opts: ImportRouteOption
   app.addContentTypeParser('*', { parseAs: 'buffer', bodyLimit: opts.maxBytes }, (_req, body, done) => done(null, body))
 
   const boatFor = async (req: FastifyRequest) => {
-    const boat = await getBoat(pool, (req.params as { boatId: string }).boatId)
+    const boat = await getBoat(pool, (req.params as { boatId: string }).boatId, currentUser(req).id)
     if (!boat) throw new HttpError(404, 'not_found', 'Unknown boat')
     return boat
   }

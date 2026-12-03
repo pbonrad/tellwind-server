@@ -26,6 +26,7 @@ test('log in, see the boat, open a section, reload, log out', async ({ page }) =
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Tracks', level: 1 })).toBeVisible()
 
+  await page.getByRole('button', { name: `Account menu for ${E2E.username}` }).click()
   await page.getByRole('button', { name: 'Log out' }).click()
   await expect(page).toHaveURL(/\/login$/)
   await page.goto('/boats/1/tracks')

@@ -67,7 +67,8 @@ export async function authRoutes(app: FastifyInstance, opts: { pool: Pool; login
   const limiter = new RateLimiter(opts.loginAttemptsPer5Min ?? 10, 5 * 60_000)
 
   app.post('/api/v1/session', async (req, reply) => {
-    const retryAfter = limiter.hit(req.ip)
+    // only failed attempts count (password guessing); logging in works until they are used up
+    const retryAfter = limiter.blocked(req.ip)
     if (retryAfter !== undefined) {
       throw new HttpError(429, 'rate_limited', 'Too many login attempts', { 'Retry-After': String(retryAfter) })
     }
@@ -75,6 +76,7 @@ export async function authRoutes(app: FastifyInstance, opts: { pool: Pool; login
     const { username, password } = req.body as { username: string; password: string }
     const user = await checkLogin(pool, username, password)
     if (!user) {
+      limiter.hit(req.ip)
       req.log.info({ username }, 'login failed')
       throw new HttpError(401, 'unauthorized', 'Wrong username or password')
     }

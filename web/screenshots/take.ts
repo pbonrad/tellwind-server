@@ -134,6 +134,7 @@ async function main() {
       await page.waitForTimeout(500)
     })
     await shot('login-phone-dark', { ...phone, colorScheme: 'dark' }, async (page) => {
+      await page.getByRole('button', { name: /^Account menu/ }).click()
       await page.getByRole('button', { name: 'Log out' }).click()
       await page.getByRole('button', { name: 'Log in' }).waitFor()
     })

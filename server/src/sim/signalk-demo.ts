@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { createPool } from '../db.ts'
 import { createKey, upsertBoat } from '../keys.ts'
+import { ownerFor } from '../auth/users.ts'
 import { runMigrations } from '../migrate.ts'
 
 /**
@@ -123,7 +124,8 @@ async function main(): Promise<void> {
   let token: string
   try {
     await runMigrations(pool)
-    await upsertBoat(pool, boat, 'Signal K Demo')
+    // owned by the only web app user, if there is exactly one
+    await upsertBoat(pool, boat, 'Signal K Demo', (await ownerFor(pool))?.id)
     await pool.query(
       `UPDATE api_keys SET revoked_at = now() WHERE revoked_at IS NULL AND label = $2
          AND boat_id = (SELECT id FROM boats WHERE signalk_id = $1)`,

@@ -13,7 +13,7 @@ let boatName: string
 test.beforeEach(({}, info) => {
   boatId = `urn:mrn:signalk:uuid:${randomUUID()}`
   boatName = `Tracks ${info.project.name}`
-  const out = execFileSync(process.execPath, ['server/src/cli.ts', 'key', 'create', boatId, '--label', 'e2e', '--name', boatName], {
+  const out = execFileSync(process.execPath, ['server/src/cli.ts', 'key', 'create', boatId, '--label', 'e2e', '--name', boatName, '--user', E2E.username], {
     cwd: '..',
     env: { ...process.env, DATABASE_URL: e2eDatabaseUrl() },
     encoding: 'utf8',

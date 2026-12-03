@@ -3,6 +3,7 @@ import { runCli } from '../src/cli.ts'
 import type { Pool } from '../src/db.ts'
 import { authenticate, bearerToken, createKey, hashToken, listKeys, revokeKey, upsertBoat } from '../src/keys.ts'
 import { RateLimiter } from '../src/rate-limit.ts'
+import { setPassword } from '../src/auth/users.ts'
 import { resetData, testPool } from './helpers/db.ts'
 
 const BOAT = 'urn:mrn:signalk:uuid:11111111-2222-3333-4444-555555555555'
@@ -63,14 +64,19 @@ describe('CLI', () => {
     return { code, out: out.join('\n'), err: err.join('\n') }
   }
 
+  const owner = (username: string) => setPassword(pool, username, 'long enough password')
+  const ownerOf = async (signalkId: string) =>
+    (await pool.query('SELECT u.username FROM boats b LEFT JOIN users u ON u.id = b.user_id WHERE b.signalk_id = $1', [signalkId])).rows[0]?.username
+
   it('creates a key (and the boat), lists it without the secret, revokes it', async () => {
+    await owner('skipper')
     const created = await cli('key', 'create', BOAT, '--label', 'cerbo', '--name', 'Blue Haven')
     expect(created.code).toBe(0)
     const token = /(tw_[\w-]{43})/.exec(created.out)![1]!
     expect(created.out).toContain('cannot be shown again')
 
     const boats = await cli('boat', 'list')
-    expect(boats.out).toContain(`${BOAT}\tBlue Haven`)
+    expect(boats.out).toContain(`${BOAT}\tBlue Haven\tskipper`)
 
     const list = await cli('key', 'list')
     expect(list.out).toContain(token.slice(0, 9))
@@ -84,9 +90,42 @@ describe('CLI', () => {
   })
 
   it('boat add keeps an existing name unless a new one is given', async () => {
+    await owner('skipper')
     await cli('boat', 'add', BOAT, '--name', 'Blue Haven')
     await cli('boat', 'add', BOAT)
     expect((await cli('boat', 'list')).out).toContain('Blue Haven')
+  })
+
+  it('new boats need an owner: the only user, or --user when there are several', async () => {
+    const none = await cli('boat', 'add', BOAT)
+    expect(none.code).toBe(1)
+    expect(none.err).toContain('--user')
+    expect((await cli('key', 'create', BOAT)).code).toBe(1)
+    expect(await ownerOf(BOAT)).toBeUndefined() // nothing created
+
+    await owner('skipper')
+    expect((await cli('boat', 'add', BOAT)).code).toBe(0)
+    expect(await ownerOf(BOAT)).toBe('skipper')
+
+    await owner('crew')
+    const other = 'urn:mrn:imo:mmsi:211000009'
+    expect((await cli('key', 'create', other)).code).toBe(1)
+    expect((await cli('key', 'create', other, '--user', 'crew')).code).toBe(0)
+    expect(await ownerOf(other)).toBe('crew')
+
+    expect((await cli('boat', 'owner', other, 'skipper')).out).toContain('now belongs to skipper')
+    expect(await ownerOf(other)).toBe('skipper')
+  })
+
+  it('a boat without a Signal K id is addressed by its number', async () => {
+    await owner('skipper')
+    const added = await cli('boat', 'add', '--name', 'Fresh')
+    expect(added.out).toMatch(/boat (\d+): \(no Signal K id yet\) \(Fresh\)/)
+    const id = /boat (\d+)/.exec(added.out)![1]!
+    const key = await cli('key', 'create', id)
+    expect(key.code).toBe(0)
+    expect((await cli('key', 'list', id)).out).toContain(`boat ${id}`)
+    expect((await cli('key', 'create', '999')).err).toContain('unknown boat 999')
   })
 
   it('prints usage for unknown commands', async () => {
@@ -107,5 +146,18 @@ describe('RateLimiter', () => {
     expect(rl.hit('a')).toBe(45)
     now = 60_000
     expect(rl.hit('a')).toBeUndefined()
+  })
+
+  it('blocked() tells whether the limit is used up, without counting', () => {
+    let now = 0
+    const rl = new RateLimiter(2, 60_000, () => now)
+    expect(rl.blocked('a')).toBeUndefined()
+    rl.hit('a')
+    expect(rl.blocked('a')).toBeUndefined()
+    rl.hit('a')
+    expect(rl.blocked('a')).toBe(60)
+    expect(rl.blocked('a')).toBe(60) // asking again counts nothing
+    now = 60_000
+    expect(rl.blocked('a')).toBeUndefined()
   })
 })

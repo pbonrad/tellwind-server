@@ -20,8 +20,21 @@ export type Session = {
 export type Boat = {
   id: string
   name: string | null
-  /** Signal K self id, e.g. urn:mrn:signalk:uuid:… */
-  signalkId: string
+  /** Signal K self id, e.g. urn:mrn:signalk:uuid:…; null until the first upload. */
+  signalkId: string | null
+}
+
+export type BoatInput = {
+  /** Not blank. */
+  name: string
+}
+
+export type ApiKey = {
+  /** First characters of the key, to recognise it. */
+  prefix: string
+  createdAt: string
+  /** Last upload with this key. */
+  lastUsedAt: string | null
 }
 
 export type BoatWithStatus = Boat & {
@@ -449,6 +462,15 @@ export interface Operations {
     }
     responseKind: 'json'
   }
+  createBoat: {
+    method: 'POST'
+    path: '/api/v1/boats'
+    params: {}
+    query: {}
+    body: BoatInput
+    response: BoatWithStatus
+    responseKind: 'json'
+  }
   getBoat: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}'
@@ -458,6 +480,48 @@ export interface Operations {
     query: {}
     body: never
     response: Boat
+    responseKind: 'json'
+  }
+  updateBoat: {
+    method: 'PATCH'
+    path: '/api/v1/boats/{boatId}'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: BoatInput
+    response: Boat
+    responseKind: 'json'
+  }
+  getApiKey: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/api-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      /** The newest active key; null when there is none. */
+      apiKey: null | ApiKey
+      /** Active keys (the CLI can create several). */
+      activeKeys: number
+    }
+    responseKind: 'json'
+  }
+  generateApiKey: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/api-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      /** The key; shown once. */
+      token: string
+      apiKey: ApiKey
+    }
     responseKind: 'json'
   }
   getDashboard: {
@@ -823,7 +887,11 @@ export const operations = {
   login: { method: 'POST', path: '/api/v1/session', responseKind: 'json' },
   logout: { method: 'DELETE', path: '/api/v1/session', responseKind: 'none' },
   listBoats: { method: 'GET', path: '/api/v1/boats', responseKind: 'json' },
+  createBoat: { method: 'POST', path: '/api/v1/boats', responseKind: 'json' },
   getBoat: { method: 'GET', path: '/api/v1/boats/{boatId}', responseKind: 'json' },
+  updateBoat: { method: 'PATCH', path: '/api/v1/boats/{boatId}', responseKind: 'json' },
+  getApiKey: { method: 'GET', path: '/api/v1/boats/{boatId}/api-key', responseKind: 'json' },
+  generateApiKey: { method: 'POST', path: '/api/v1/boats/{boatId}/api-key', responseKind: 'json' },
   getDashboard: { method: 'GET', path: '/api/v1/boats/{boatId}/dashboard', responseKind: 'json' },
   dashboardEvents: { method: 'GET', path: '/api/v1/boats/{boatId}/events', responseKind: 'stream' },
   listTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks', responseKind: 'json' },

@@ -167,7 +167,7 @@ export function toTxt(d: ExportData, timeZone = 'UTC'): string {
   const deg = (v: number | undefined) => (v === undefined ? '' : `${String(Math.round((((v * DEG) % 360) + 360) % 360)).padStart(3, '0')}°`)
 
   const out = [
-    `Tellwind logbook – ${d.boat.name ?? d.boat.signalkId}`,
+    `Tellwind logbook – ${d.boat.name ?? d.boat.signalkId ?? `boat ${d.boat.id}`}`,
     ...(d.trip ? [`Trip: ${d.trip.title}`, ...(d.trip.description ? [d.trip.description] : [])] : []),
     `Exported ${when(d.exportedAt)} (${timeZone})`,
     '',

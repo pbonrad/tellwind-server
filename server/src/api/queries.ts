@@ -7,7 +7,8 @@ import { getBoatStatus, type BoatState } from '../tracks/status.ts'
 export interface BoatDto {
   id: string
   name: string | null
-  signalkId: string
+  /** null until the boat's first upload. */
+  signalkId: string | null
 }
 
 export interface StatusDto {
@@ -73,19 +74,49 @@ export interface DashboardDto {
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
-export async function getBoat(pool: Pool, boatId: string): Promise<BoatDto | undefined> {
+/** The boat; with `userId` only if that user owns it. */
+export async function getBoat(pool: Pool, boatId: string, userId?: string): Promise<BoatDto | undefined> {
   if (!/^\d{1,18}$/.test(boatId)) return undefined
   const { rows } = await pool.query<BoatDto>(
-    'SELECT id::text, name, signalk_id AS "signalkId" FROM boats WHERE id = $1',
-    [boatId],
+    `SELECT id::text, name, signalk_id AS "signalkId" FROM boats
+      WHERE id = $1 AND ($2::bigint IS NULL OR user_id = $2)`,
+    [boatId, userId ?? null],
   )
   return rows[0]
 }
 
-/** Every boat with its status (sailing / moored / offline), the same as the dashboard's. */
-export async function listBoats(pool: Pool, now = new Date()): Promise<Array<BoatDto & { status: StatusDto }>> {
-  const { rows } = await pool.query<BoatDto>('SELECT id::text, name, signalk_id AS "signalkId" FROM boats ORDER BY id')
-  return Promise.all(rows.map(async (b) => ({ ...b, status: await getStatus(pool, b.id, now) })))
+/** The user's boats with their status (sailing / moored / offline), the same as the dashboard's. */
+export async function listBoats(pool: Pool, userId: string, now = new Date()): Promise<Array<BoatDto & { status: StatusDto }>> {
+  const { rows } = await pool.query<BoatDto>(
+    'SELECT id::text, name, signalk_id AS "signalkId" FROM boats WHERE user_id = $1 ORDER BY id',
+    [userId],
+  )
+  return Promise.all(rows.map(async (b) => withStatus(pool, b, now)))
+}
+
+export async function withStatus(pool: Pool, boat: BoatDto, now = new Date()): Promise<BoatDto & { status: StatusDto }> {
+  return { ...boat, status: await getStatus(pool, boat.id, now) }
+}
+
+export interface ApiKeyDto {
+  prefix: string
+  createdAt: string
+  lastUsedAt: string | null
+}
+
+/** The boat's active API key (the newest, if the CLI made several) and how many there are. */
+export async function getApiKey(pool: Pool, boatId: string): Promise<{ apiKey: ApiKeyDto | null; activeKeys: number }> {
+  const { rows } = await pool.query<{ prefix: string; created_at: Date; last_used_at: Date | null; n: number }>(
+    `SELECT prefix, created_at, last_used_at, count(*) OVER ()::int AS n
+       FROM api_keys WHERE boat_id = $1 AND revoked_at IS NULL
+      ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [boatId],
+  )
+  const k = rows[0]
+  return {
+    apiKey: k ? { prefix: k.prefix, createdAt: k.created_at.toISOString(), lastUsedAt: iso(k.last_used_at) } : null,
+    activeKeys: k?.n ?? 0,
+  }
 }
 
 export async function getStatus(pool: Pool, boatId: string, now = new Date()): Promise<StatusDto> {

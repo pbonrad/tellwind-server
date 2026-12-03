@@ -126,15 +126,19 @@ describe('session API', () => {
     expect((await call(url, '/api/v1/session', { cookie })).status).toBe(401)
   })
 
-  it('limits login attempts per IP', async () => {
+  it('limits failed login attempts per IP; successful ones do not count', async () => {
     const server = await startServer(pool, {}, false, undefined, { loginAttemptsPer5Min: 3 })
     try {
+      await setPassword(pool, USER, PASSWORD)
+      const good = () => call(server.url, '/api/v1/session', { method: 'POST', body: { username: USER, password: PASSWORD } })
+      for (let i = 0; i < 5; i++) expect((await good()).status).toBe(200)
       for (let i = 0; i < 3; i++) {
         expect((await call(server.url, '/api/v1/session', { method: 'POST', body: { username: 'a', password: 'b' } })).status).toBe(401)
       }
       const limited = await call(server.url, '/api/v1/session', { method: 'POST', body: { username: 'a', password: 'b' } })
       expect(limited.status).toBe(429)
       expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0)
+      expect((await good()).status).toBe(429) // used up: the right password waits too
     } finally {
       await server.app.close()
     }

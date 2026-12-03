@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router'
 import type { Boat, BoatWithStatus } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
@@ -106,28 +106,63 @@ function BoatIcon({ boat }: { boat: Boat | BoatWithStatus }) {
   )
 }
 
+/**
+ * The user name opens a small menu: Settings and Log out. On narrow headers only the user icon
+ * shows; the name stays in the menu.
+ */
 function UserMenu() {
   const session = useSession().data
   const logout = useLogout()
   const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const id = useId()
+  useEffect(() => {
+    if (!open) return
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [open])
   if (!session) return null
+  const username = session.user.username
   return (
-    <div className="user-menu">
-      <span className="user-name" title={t('user.signedInAs', { username: session.user.username })}>
-        <Icon name="user" />
-        <span>{session.user.username}</span>
-      </span>
+    <div className="user-menu menu" ref={root}>
       <button
         type="button"
-        className="button-quiet"
-        aria-label={t('user.logout')}
-        title={t('user.logout')}
-        onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
-        disabled={logout.isPending}
+        className="button-quiet user-name"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={t('user.menuFor', { username })}
+        title={t('user.signedInAs', { username })}
+        onClick={() => setOpen((o) => !o)}
       >
-        <Icon name="logout" />
-        <span>{t('user.logout')}</span>
+        <Icon name="user" />
+        <span>{username}</span>
+        <Icon name="caret" size={16} />
       </button>
+      {open ? (
+        <div className="menu-popover user-popover" id={id} role="group" aria-label={t('user.menu')}>
+          <p className="user-popover-name">{t('user.signedInAs', { username })}</p>
+          <NavLink to="/settings" onClick={() => setOpen(false)}>
+            <Icon name="settings" size={18} />
+            <span className="menu-option">{t('user.settings')}</span>
+          </NavLink>
+          <button
+            type="button"
+            disabled={logout.isPending}
+            onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
+          >
+            <Icon name="logout" size={18} />
+            <span className="menu-option">{t('user.logout')}</span>
+          </button>
+        </div>
+      ) : null}
     </div>
   )
 }

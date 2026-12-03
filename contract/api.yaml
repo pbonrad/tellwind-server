@@ -10,7 +10,8 @@ info:
     `POST /api/v1/session` with username and password sets an HttpOnly session cookie
     (`tellwind_session`, SameSite=Lax, Secure over HTTPS, 30 days sliding). Every other endpoint
     requires it and answers `401` without. Requests that change state must not come from another
-    origin (`Origin` header checked).
+    origin (`Origin` header checked). A user sees only their own boats; another user's boat answers
+    `404` like an unknown one.
 
     In the interactive reference at `/api/docs`, run `POST /api/v1/session` with *Try it out* first;
     the browser then keeps the session cookie for the other calls.
@@ -77,6 +78,26 @@ paths:
                 properties:
                   boats: { type: array, items: { $ref: '#/components/schemas/BoatWithStatus' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createBoat
+      description: |
+        Sets up the user's boat (one per user for now). It has no Signal K id yet: generate an API
+        key (`POST …/api-key`) and enter it in the plugin; the first upload links the boat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BoatInput' }
+      responses:
+        '201':
+          description: The new boat.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BoatWithStatus' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /api/v1/boats/{boatId}:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
@@ -89,6 +110,66 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Boat' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateBoat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BoatInput' }
+      responses:
+        '200':
+          description: The boat with its new name.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Boat' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/api-key:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getApiKey
+      description: The boat's active upload key (never the key itself, which is stored hashed).
+      responses:
+        '200':
+          description: The active key, or null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apiKey, activeKeys]
+                properties:
+                  apiKey:
+                    oneOf:
+                      - type: 'null'
+                      - $ref: '#/components/schemas/ApiKey'
+                    description: The newest active key; null when there is none.
+                  activeKeys: { type: integer, minimum: 0, description: 'Active keys (the CLI can create several).' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: generateApiKey
+      description: |
+        Generates a new upload key for the Tellwind Logger plugin and revokes every other key of
+        the boat: uploads with the old key are refused (401) until the plugin has the new one.
+        The key is returned only in this response.
+      responses:
+        '201':
+          description: The new key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, apiKey]
+                properties:
+                  token: { type: string, pattern: '^tw_', description: 'The key; shown once.' }
+                  apiKey: { $ref: '#/components/schemas/ApiKey' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /api/v1/boats/{boatId}/dashboard:
@@ -748,7 +829,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     NotFound:
-      description: Unknown boat or track.
+      description: Unknown boat (or not the user's) or track.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -793,7 +874,24 @@ components:
       properties:
         id: { type: string }
         name: { type: [string, 'null'] }
-        signalkId: { type: string, description: 'Signal K self id, e.g. urn:mrn:signalk:uuid:…' }
+        signalkId:
+          type: [string, 'null']
+          description: 'Signal K self id, e.g. urn:mrn:signalk:uuid:…; null until the first upload.'
+
+    BoatInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: 'Not blank.' }
+
+    ApiKey:
+      type: object
+      required: [prefix, createdAt, lastUsedAt]
+      properties:
+        prefix: { type: string, description: 'First characters of the key, to recognise it.' }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, 'null'], format: date-time, description: Last upload with this key. }
 
     BoatWithStatus:
       allOf:

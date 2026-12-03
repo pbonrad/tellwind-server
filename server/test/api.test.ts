@@ -5,7 +5,7 @@ import { createKey, upsertBoat } from '../src/keys.ts'
 import type { OwmCurrentWeather, WeatherProvider } from '../src/openweathermap.ts'
 import type { Geocoder } from '../src/tracks/geocode.ts'
 import { BackgroundWorker } from '../src/worker.ts'
-import { call, login } from './helpers/api.ts'
+import { call, login, ownBoats } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
 import { rec, voyage, type VoyageRecord } from './helpers/voyage.ts'
@@ -36,6 +36,7 @@ const weather: WeatherProvider = {
 
 async function addBoat(signalkId: string) {
   const boat = await upsertBoat(pool, signalkId, signalkId.slice(-4))
+  await ownBoats(pool)
   const { key } = await createKey(pool, signalkId)
   const upload = (records: VoyageRecord[]) =>
     storeBatch(pool, { boatId: boat.id, apiKeyId: key.id, sentAt: new Date().toISOString(), records })

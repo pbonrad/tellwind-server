@@ -28,6 +28,10 @@ const PATHS = {
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z',
   battery: 'M4 8h14v8H4zM18 11h2v2h-2M7 11v2M10 11v2M13 11v2',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  key: 'M7 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM10 12l9-9M15 7l3 3M17 5l2 2',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  caret: 'M7 10l5 5 5-5',
 } as const
 
 export type IconName = keyof typeof PATHS

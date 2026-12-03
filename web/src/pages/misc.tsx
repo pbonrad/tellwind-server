@@ -24,20 +24,6 @@ export function ComingSoon({ title }: { title: string }) {
   )
 }
 
-export function NoBoats() {
-  return (
-    <section className="page">
-      <div className="card empty">
-        <h1>{t('noBoats.title')}</h1>
-        <p>{t('noBoats.text')}</p>
-        <pre>
-          <code>docker compose exec app node server/dist/cli.js key create &lt;boatId&gt; --name "My boat"</code>
-        </pre>
-      </div>
-    </section>
-  )
-}
-
 export function NotFound() {
   return (
     <section className="page">

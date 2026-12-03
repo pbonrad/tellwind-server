@@ -28,6 +28,14 @@ export class RateLimiter {
     return Math.max(1, Math.ceil((w.start + this.#windowMs - now) / 1000))
   }
 
+  /** Like `hit`, without counting: the seconds until the window resets if the limit is used up. */
+  blocked(key: string): number | undefined {
+    const now = this.#now()
+    const w = this.#windows.get(key)
+    if (!w || now - w.start >= this.#windowMs || w.count < this.#limit) return undefined
+    return Math.max(1, Math.ceil((w.start + this.#windowMs - now) / 1000))
+  }
+
   #sweep(now: number): void {
     for (const [key, w] of this.#windows) if (now - w.start >= this.#windowMs) this.#windows.delete(key)
   }

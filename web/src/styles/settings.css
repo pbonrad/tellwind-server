@@ -1,0 +1,111 @@
+/* Settings: the user's boat and its API key (settings/SettingsPage.tsx). */
+
+.settings {
+  max-width: 44rem;
+  display: grid;
+  gap: var(--space-4);
+}
+.settings h1 {
+  margin: 0;
+}
+.settings-card h1,
+.settings-card h2 {
+  margin-top: 0;
+}
+.settings-card h2 {
+  font-size: 1.1rem;
+}
+
+.settings-inline {
+  display: flex;
+  gap: var(--space-2);
+}
+.settings-inline input {
+  flex: 1;
+  min-width: 0;
+}
+.settings-inline button {
+  min-height: 44px;
+}
+
+.settings-saved {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.5em;
+  margin: calc(-1 * var(--space-3)) 0 var(--space-2);
+  font-size: 0.875rem;
+  color: var(--sailing);
+}
+
+.settings-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-4);
+}
+.settings-facts dt {
+  color: var(--muted);
+}
+.settings-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-facts code,
+.settings-steps code {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.settings-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--offline);
+  vertical-align: 1px;
+}
+.settings-dot-online {
+  background: var(--sailing);
+}
+
+/* the key just generated: stands out until hidden */
+.settings-new-key {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+}
+.settings-new-key-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  font-weight: 600;
+}
+.settings-token {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+}
+.settings-steps {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+}
+
+@media (max-width: 720px) {
+  .settings-facts {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .settings-facts dd {
+    margin-bottom: var(--space-2);
+  }
+  .settings-inline {
+    flex-wrap: wrap;
+  }
+}
