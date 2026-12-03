@@ -7,6 +7,8 @@ export function useBoats() {
   return useQuery({
     queryKey: ['boats'],
     queryFn: async ({ signal }) => (await api('listBoats', { signal })).boats,
+    // each boat's status drives the online dot in the header
+    refetchInterval: 60_000,
   })
 }
 

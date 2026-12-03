@@ -263,10 +263,11 @@ describe('dashboard', () => {
     await screen.findByRole('heading', { name: 'Blue Haven' })
     const source = FakeEventSource.instances[0]!
     expect(source.url).toBe('/api/v1/boats/7/events')
-    expect(screen.getByText('Connecting…')).toBeInTheDocument()
-
+    // the connection itself shows nothing while it works (connecting, connected)
+    expect(screen.queryByText('Connecting…')).toBeNull()
     act(() => source.emit('open'))
-    expect(screen.getByText('Live')).toBeInTheDocument()
+    expect(screen.queryByText('Live')).toBeNull()
+    expect(screen.queryByText('Reconnecting…')).toBeNull()
 
     // the query cache tells components about changes on the next tick: wait for it
     const d = dashboard()
@@ -395,6 +396,8 @@ describe('dashboard', () => {
         await vi.advanceTimersByTimeAsync(2_100)
       })
       expect(FakeEventSource.instances).toHaveLength(2)
+      act(() => FakeEventSource.instances[1]!.emit('open'))
+      expect(screen.queryByText('Reconnecting…')).toBeNull() // back: the note goes away
     } finally {
       vi.useRealTimers()
     }

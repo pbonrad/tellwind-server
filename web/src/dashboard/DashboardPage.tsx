@@ -140,9 +140,14 @@ function DashHeader({ boat, status, live, now }: { boat: Boat; status: Status; l
           </span>
         </p>
       </div>
-      <span className={`live-badge live-${live}`} role="status" title={t(`live.${live}.hint`)}>
-        <span className="live-dot" aria-hidden="true" />
-        {t(`live.${live}`)}
+      {/* the live connection only shows when it's lost: then the values may be out of date */}
+      <span role="status">
+        {live === 'offline' ? (
+          <span className="live-badge live-offline" title={t('live.offline.hint')}>
+            <span className="live-dot" aria-hidden="true" />
+            {t('live.offline')}
+          </span>
+        ) : null}
       </span>
     </header>
   )

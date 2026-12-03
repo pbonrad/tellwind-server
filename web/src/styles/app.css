@@ -480,3 +480,25 @@ select {
 .wi-mist {
   stroke: var(--wi-cloud);
 }
+
+/* ---- boat online dot (AppShell BoatIcon) ---- */
+.boat-name > .boat-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  overflow: visible; /* not cut like the boat name next to it */
+  color: var(--muted);
+}
+.boat-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--offline);
+  box-shadow: 0 0 0 2px var(--surface); /* a ring of the header's colour keeps it apart from the icon */
+}
+.boat-dot-online {
+  background: var(--sailing);
+}

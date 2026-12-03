@@ -19,6 +19,9 @@ export const en = {
 
   'boat.unnamed': 'Unnamed boat',
   'boat.switch': 'Boat',
+  'boat.online': 'Sending data · last upload {when}',
+  'boat.offline': 'Offline · last upload {when}',
+  'boat.neverSeen': 'Offline · no data received yet',
 
   'login.title': 'Log in',
   'login.username': 'Username',
@@ -49,11 +52,7 @@ export const en = {
   'status.lastSeen': 'last seen {when}',
   'status.neverSeen': 'no data received yet',
 
-  'live.connecting': 'Connecting…',
-  'live.live': 'Live',
   'live.offline': 'Reconnecting…',
-  'live.connecting.hint': 'Connecting to the server for live updates.',
-  'live.live.hint': 'New data appears here as soon as the boat sends it.',
   'live.offline.hint': 'The live connection was lost; trying again. The values shown may be out of date.',
 
   'dash.noData.title': 'No data from the boat yet',

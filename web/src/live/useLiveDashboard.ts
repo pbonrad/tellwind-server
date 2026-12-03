@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api, urlFor } from '../api/client.ts'
-import type { Dashboard } from '../api/schema.gen.ts'
+import type { BoatWithStatus, Dashboard } from '../api/schema.gen.ts'
 import { SESSION_KEY } from '../app/session.ts'
 
 /** Sections the server pushes after the initial `dashboard` event (see api.yaml, dashboardEvents). */
@@ -53,6 +53,13 @@ export function useLiveDashboard(boatId: string) {
         return
       }
       client.setQueryData<Dashboard>(dashboardKey(boatId), (current) => applyDashboardEvent(current, event, data))
+      // the header's online dot follows the live status at once, not only on its next poll
+      const status = client.getQueryData<Dashboard>(dashboardKey(boatId))?.status
+      if (status) {
+        client.setQueryData<BoatWithStatus[]>(['boats'], (boats) =>
+          boats?.map((b) => (b.id === boatId && JSON.stringify(b.status) !== JSON.stringify(status) ? { ...b, status } : b)),
+        )
+      }
     }
 
     const reconnectLater = () => {

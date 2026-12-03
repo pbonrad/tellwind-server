@@ -102,7 +102,13 @@ const get = (template: string, params: Record<string, string> = {}, query?: Reco
 describe('boats', () => {
   it('lists and gets boats', async () => {
     const list = await get('/api/v1/boats')
-    expect((list.body as { boats: unknown[] }).boats).toHaveLength(3)
+    const boats = (list.body as { boats: Array<{ id: string; status: { state: string; lastSeenAt: string | null } }> }).boats
+    expect(boats).toHaveLength(3)
+    // each with its status, as on the dashboard: this boat uploaded just now
+    const mine = boats.find((b) => b.id === boatId)!
+    expect(mine.status.state).not.toBe('offline')
+    expect(mine.status.lastSeenAt).not.toBeNull()
+    expect(boats.every((b) => ['sailing', 'moored', 'offline'].includes(b.status.state))).toBe(true)
     const one = await get('/api/v1/boats/{boatId}')
     expect(one.body).toEqual({ id: boatId, name: '0001', signalkId: 'urn:mrn:signalk:uuid:aaaaaaaa-0000-0000-0000-000000000001' })
   })

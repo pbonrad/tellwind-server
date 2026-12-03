@@ -74,26 +74,8 @@
   border-radius: 50%;
   background: var(--offline);
 }
-.live-live .live-dot {
-  background: var(--sailing);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--sailing) 60%, transparent);
-  animation: live-pulse 2s infinite;
-}
 .live-offline .live-dot {
   background: var(--warning);
-}
-@keyframes live-pulse {
-  70% {
-    box-shadow: 0 0 0 7px transparent;
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .live-live .live-dot {
-    animation: none;
-  }
 }
 
 .dash-empty {

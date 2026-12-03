@@ -24,6 +24,10 @@ export type Boat = {
   signalkId: string
 }
 
+export type BoatWithStatus = Boat & {
+  status: Status
+}
+
 export type Position = {
   latitude: number
   longitude: number
@@ -441,7 +445,7 @@ export interface Operations {
     query: {}
     body: never
     response: {
-      boats: Boat[]
+      boats: BoatWithStatus[]
     }
     responseKind: 'json'
   }

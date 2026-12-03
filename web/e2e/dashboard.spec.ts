@@ -83,7 +83,8 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   await upload(page, snapshots(20, new Date(now.getTime() - 60_000)))
   await openDashboard(page)
 
-  await expect(page.getByText('Live', { exact: true })).toBeVisible()
+  // the header's dot: the boat is sending data
+  await expect(page.getByRole('banner').getByText(/^Sending data · last upload/)).toBeAttached()
   await expect(page.getByText('Sailing', { exact: true })).toBeVisible({ timeout: 15_000 }) // tracks are built in the background
   const instruments = page.getByRole('region', { name: 'Instruments' })
   await expect(instruments).toContainText('5.0')

@@ -68,14 +68,14 @@ paths:
       operationId: listBoats
       responses:
         '200':
-          description: Boats the user can see.
+          description: Boats the user can see, each with its status (as on the dashboard), e.g. for an online indicator.
           content:
             application/json:
               schema:
                 type: object
                 required: [boats]
                 properties:
-                  boats: { type: array, items: { $ref: '#/components/schemas/Boat' } }
+                  boats: { type: array, items: { $ref: '#/components/schemas/BoatWithStatus' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/v1/boats/{boatId}:
@@ -794,6 +794,14 @@ components:
         id: { type: string }
         name: { type: [string, 'null'] }
         signalkId: { type: string, description: 'Signal K self id, e.g. urn:mrn:signalk:uuid:…' }
+
+    BoatWithStatus:
+      allOf:
+        - $ref: '#/components/schemas/Boat'
+        - type: object
+          required: [status]
+          properties:
+            status: { $ref: '#/components/schemas/Status' }
 
     Position:
       type: object

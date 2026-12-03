@@ -82,9 +82,10 @@ export async function getBoat(pool: Pool, boatId: string): Promise<BoatDto | und
   return rows[0]
 }
 
-export async function listBoats(pool: Pool): Promise<BoatDto[]> {
+/** Every boat with its status (sailing / moored / offline), the same as the dashboard's. */
+export async function listBoats(pool: Pool, now = new Date()): Promise<Array<BoatDto & { status: StatusDto }>> {
   const { rows } = await pool.query<BoatDto>('SELECT id::text, name, signalk_id AS "signalkId" FROM boats ORDER BY id')
-  return rows
+  return Promise.all(rows.map(async (b) => ({ ...b, status: await getStatus(pool, b.id, now) })))
 }
 
 export async function getStatus(pool: Pool, boatId: string, now = new Date()): Promise<StatusDto> {
