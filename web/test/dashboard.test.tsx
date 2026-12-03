@@ -286,7 +286,7 @@ describe('dashboard', () => {
     expect(screen.getByTestId('map')).toHaveAttribute('data-end', 'yes')
   })
 
-  it('tabs: instruments first, then the one chosen last; arrow keys; no weather tab without weather', async () => {
+  it('tabs: instruments first, then the one chosen last; arrow keys; the weather tab stays without weather', async () => {
     renderDashboard(dashboard())
     const instruments = await screen.findByRole('tab', { name: 'Instruments' })
     expect(instruments).toHaveAttribute('aria-selected', 'true')
@@ -306,10 +306,10 @@ describe('dashboard', () => {
     expect(localStorage.getItem('tellwind.dashboardTab')).toBe('weather')
     cleanup()
 
-    // next visit, a boat without weather: the remembered tab doesn't exist → instruments
+    // next visit, a boat without weather: the tab is still there, with a short note
     renderDashboard(dashboard({ weather: null }))
-    expect(await screen.findByRole('tab', { name: 'Instruments' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByRole('tab', { name: 'Weather' })).toBeNull()
+    expect(await screen.findByRole('tab', { name: 'Weather' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Weather not available')
   })
 
   it('batteries: one row each, house and starter first; charge bar; low charge in words; current direction', async () => {

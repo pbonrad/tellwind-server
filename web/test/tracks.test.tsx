@@ -209,7 +209,7 @@ describe('track page', () => {
     expect(screen.queryByRole('button', { name: 'Back to automatic' })).toBeNull()
   })
 
-  it('history and weather as tabs; the weather tab only with weather; the choice is remembered', async () => {
+  it('history and weather as tabs; the weather tab stays without weather; the choice is remembered', async () => {
     fakeServer()
     renderApp('/boats/1/tracks/2')
     const tabs = await screen.findByRole('tablist', { name: 'Details' })
@@ -224,14 +224,14 @@ describe('track page', () => {
     expect(screen.getByRole('region', { name: 'Track actions' })).toBeInTheDocument() // export and delete stay below
     cleanup()
 
-    // remembered; a track without weather has no weather tab and shows the history
+    // remembered; a track without weather keeps the tab, with a short note
     renderApp('/boats/1/tracks/2')
     expect(await screen.findByRole('region', { name: 'Weather on the way' })).toBeInTheDocument()
     cleanup()
     renderApp('/boats/1/tracks/1')
     const other = await screen.findByRole('tablist', { name: 'Details' })
-    expect(within(other).getAllByRole('tab').map((x) => x.textContent)).toEqual(['History'])
-    expect(screen.getByRole('region', { name: 'History' })).toBeInTheDocument()
+    expect(within(other).getAllByRole('tab').map((x) => x.textContent)).toEqual(['History', 'Weather'])
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Weather not available')
   })
 
   it('delete asks first, then goes back to the list', async () => {

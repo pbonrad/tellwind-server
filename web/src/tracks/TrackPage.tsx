@@ -257,7 +257,7 @@ function storedTab(): TrackTab {
 
 /**
  * Charts and weather as tabs, so a long passage's weather list doesn't push the actions far down.
- * The weather tab only exists with weather; the choice is remembered.
+ * The weather tab is always there (a short note without weather); the choice is remembered.
  */
 function TrackTabs({ boatId, track }: { boatId: string; track: TrackDetail }) {
   const [tab, setTab] = useState<TrackTab>(storedTab)
@@ -281,9 +281,12 @@ function TrackTabs({ boatId, track }: { boatId: string; track: TrackDetail }) {
         </section>
       ),
     },
-    ...(track.weather.length
-      ? [{ key: 'weather' as const, label: t('tabs.weather'), content: () => <WeatherList weather={track.weather} /> }]
-      : []),
+    {
+      key: 'weather',
+      label: t('tabs.weather'),
+      content: () =>
+        track.weather.length ? <WeatherList weather={track.weather} /> : <p className="tab-empty muted">{t('weather.unavailable')}</p>,
+    },
   ]
   return <Tabs tabs={tabs} selected={tab} onSelect={select} label={t('tabs.label')} className="track-tabs" />
 }

@@ -852,3 +852,10 @@
     font-size: 1.5rem;
   }
 }
+
+/* a tab without content (e.g. no weather) */
+.tab-empty {
+  margin: 0;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}

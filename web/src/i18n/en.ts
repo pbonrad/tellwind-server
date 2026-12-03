@@ -96,6 +96,7 @@ export const en = {
   'tabs.instruments': 'Instruments',
   'tabs.history': 'History',
   'tabs.weather': 'Weather',
+  'weather.unavailable': 'Weather not available',
 
   'history.title': 'History',
   'history.range': 'Time range',

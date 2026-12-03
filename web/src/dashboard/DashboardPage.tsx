@@ -108,9 +108,11 @@ function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date
         />
       ),
     },
-    ...(d.weather
-      ? [{ key: 'weather' as const, label: t('tabs.weather'), content: () => <WeatherCard weather={d.weather!} now={now} /> }]
-      : []),
+    {
+      key: 'weather',
+      label: t('tabs.weather'),
+      content: () => (d.weather ? <WeatherCard weather={d.weather} now={now} /> : <p className="tab-empty muted">{t('weather.unavailable')}</p>),
+    },
   ]
   return <Tabs tabs={tabs} selected={tab} onSelect={select} label={t('tabs.label')} className="dash-tabs" />
 }
