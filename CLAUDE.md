@@ -154,7 +154,9 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 - README.md is user-facing (features, self-hosting, operations); keep it in sync when behaviour,
   configuration or commands change. When the web app's look changes noticeably, refresh the
   screenshots (`npm run build && npm run screenshots`, script `web/screenshots/take.ts`) and check them
-  before committing: simulator data only, never real positions. CONTEXT.md is the owner's private notes: never commit it.
+  before committing: simulator data only, never real positions. The plugin's Appstore entry links
+  `dashboard-desktop-light.png`, `share-phone-light.png` and `trip-desktop-light.png` on main by name: keep
+  those names (or update the plugin's `package.json`). CONTEXT.md is the owner's private notes: never commit it.
 
 ## Database
 - `boats` (`signalk_id` unique, NULL until the first upload for boats set up in the web app; `user_id` owner, NULL =
