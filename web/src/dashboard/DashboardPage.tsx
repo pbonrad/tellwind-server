@@ -3,6 +3,7 @@ import { Link, useOutletContext } from 'react-router'
 import type { Boat, Dashboard, Status, Track, WeatherObservation } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
+import { PinIcon } from '../components/PinIcon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { formatDateTime, formatRelative, formatTime } from '../format/time.ts'
@@ -280,12 +281,12 @@ function TrackSummary({ boatId, track, state }: { boatId: string; track: Track; 
       </div>
       <ol className="track-ends">
         <li>
-          <span className="pin-dot pin-start" aria-hidden="true" />
+          <PinIcon kind="start" />
           <span className="end-name">{endName(track.start)}</span>
           <span className="end-time muted">{formatDateTime(track.start.ts)}</span>
         </li>
         <li>
-          <span className="pin-dot pin-end" aria-hidden="true" />
+          <PinIcon kind="end" />
           <span className="end-name">{underway ? t('dash.underway') : endName(track.end)}</span>
           <span className="end-time muted">{underway ? formatTime(track.end.ts) : formatDateTime(track.end.ts)}</span>
         </li>

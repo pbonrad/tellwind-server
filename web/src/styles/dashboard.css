@@ -406,16 +406,9 @@
 .end-time {
   font-size: 0.8rem;
 }
-.pin-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-.pin-start {
-  background: var(--pin-start);
-}
-.pin-end {
-  background: var(--pin-end);
+.pin-icon {
+  display: block;
+  justify-self: center;
 }
 
 /* instruments: speed – dial – heading */

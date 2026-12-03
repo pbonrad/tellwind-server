@@ -4,6 +4,7 @@ import type { Boat, PlaceInput, TrackDetail, TrackEnd, WeatherObservation } from
 import { Dialog } from '../components/Dialog.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { Icon } from '../components/Icon.tsx'
+import { PinIcon } from '../components/PinIcon.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { SpeedWindCharts } from '../dashboard/HistoryCharts.tsx'
 import { endName } from '../dashboard/values.ts'
@@ -125,7 +126,7 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
       <ol>
         {ends.map(({ key, end, label }) => (
           <li key={key} className="place">
-            <span className={`pin-dot pin-${key}`} aria-hidden="true" />
+            <PinIcon kind={key} size={18} />
             <div className="place-main">
               <p className="place-name">
                 <span className="visually-hidden">{label}: </span>
