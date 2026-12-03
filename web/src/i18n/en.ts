@@ -207,6 +207,7 @@ export const en = {
   'tracks.none': 'No tracks yet',
   'tracks.noneText': 'A track is recorded each time the boat moves; it appears here once the boat has sent its first trip.',
   'tracks.current': 'Under way',
+  'tracks.mapCredits': 'Map thumbnails:',
   'tracks.avg': 'avg',
   'tracks.tws': 'Wind',
   'tracks.twsHint': 'Wind speed (true wind) during the track: lowest–highest',

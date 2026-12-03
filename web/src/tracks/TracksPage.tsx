@@ -10,7 +10,7 @@ import { t, tn } from '../i18n/index.ts'
 import { ErrorMessage, Loading } from '../pages/misc.tsx'
 import { ExportMenu } from './ExportMenu.tsx'
 import { useMergeTracks, useMonthTracks, useTrackMonths } from './queries.ts'
-import { TrackOutline } from './TrackOutline.tsx'
+import { TrackThumb } from './TrackThumb.tsx'
 
 /** "4.0–8.0 kn" (one value when the wind didn't change). */
 export function windRange(w: { min: number; max: number }): string {
@@ -116,6 +116,22 @@ export function TracksPage() {
           />
         ))
       )}
+      {months.data.length ? (
+        <p className="map-credits muted">
+          {t('tracks.mapCredits')}{' '}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
+            © OpenStreetMap
+          </a>
+          {', '}
+          <a href="https://openfreemap.org" target="_blank" rel="noopener">
+            OpenFreeMap
+          </a>
+          {', '}
+          <a href="https://openmaptiles.org" target="_blank" rel="noopener">
+            OpenMapTiles
+          </a>
+        </p>
+      ) : null}
     </section>
   )
 }
@@ -157,7 +173,7 @@ function MonthSection(props: {
       {tracks.isError ? (
         <ErrorMessage error={tracks.error} onRetry={() => void tracks.refetch()} />
       ) : !tracks.data ? (
-        <div className="month-placeholder" style={{ blockSize: `${Math.min(count, 6) * 96}px` }} />
+        <div className="month-placeholder" style={{ blockSize: `${Math.min(count, 6) * 114}px` }} />
       ) : (
         <ul className="track-list">
           {tracks.data.map((track) => (
@@ -187,7 +203,7 @@ function TrackCard({
   const sameDay = formatDate(track.start.ts) === formatDate(track.end.ts)
   const content = (
     <>
-      <TrackOutline geometry={track.geometry} ended={track.ended} />
+      <TrackThumb trackId={track.id} geometry={track.geometry} ended={track.ended} />
       <div className="track-card-main">
         <p className="track-route">
           <span>{endName(track.start)}</span>

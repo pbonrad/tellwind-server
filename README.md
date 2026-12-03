@@ -87,7 +87,9 @@ A responsive web app for phones, tablets and desktops:
   top; instruments, history and weather are tabs below.
 - **Light and dark**: follows the device, or pick one with the sun/moon switch in the menu bar
   (remembered in that browser). The map itself always stays light.
-- **Tracks** ✅: all tracks by month, newest first, each with its outline, start and destination,
+- **Tracks** ✅: all tracks by month, newest first, each with a small map of its route (drawn in
+  your browser and kept there; the track still under way gets a live map that grows with it),
+  start and destination,
   date and times, distance, duration, average speed and the wind speed range (lowest–highest);
   the track being sailed updates live.
   *Select* lets you merge consecutive tracks (e.g. after waiting at a lock or bridge) or export

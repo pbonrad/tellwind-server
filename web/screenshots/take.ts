@@ -120,6 +120,8 @@ async function main() {
     await shot('tracks-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.getByRole('link', { name: 'Tracks' }).first().click()
       await page.locator('a.track-card').nth(4).waitFor()
+      // map thumbnails are drawn one after another: wait for those in view
+      await page.locator('.track-thumb img').nth(4).waitFor({ timeout: 60_000 })
       await page.waitForTimeout(800)
     })
     await shot('track-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
