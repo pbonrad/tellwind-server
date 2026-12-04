@@ -5,7 +5,7 @@ import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-rout
 import { isApiError } from '../api/client.ts'
 import type { Boat, Track } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
-import { shortEndName } from '../dashboard/values.ts'
+import { shortEndName, trackCountries } from '../dashboard/values.ts'
 import { formatDate, formatTime } from '../format/time.ts'
 import { formatDistance, formatDuration, formatSpeed, formatWindSpeed, measure } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -21,11 +21,6 @@ export function windRange(w: { min: number; max: number }): string {
   const max = measure('windSpeed', w.max)
   return min.value === max.value ? `${max.value} ${max.unit}` : `${min.value}–${max.value} ${max.unit}`
 }
-
-/** The countries a track started and ended in (one when the same, none without places). */
-const trackCountries = (track: Track): string[] => [
-  ...new Set([track.start.place?.country, track.ended ? track.end.place?.country : undefined].filter((c): c is string => !!c).map((c) => c.toUpperCase())),
-]
 
 /** "June" (in the browser's locale). */
 const monthName = (month: number) => new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2000, month - 1, 1))

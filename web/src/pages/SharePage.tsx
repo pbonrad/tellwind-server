@@ -7,7 +7,8 @@ import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
 import { ConditionsRow, Instruments, STATUS_LABEL, Tiles, WeatherCard } from '../dashboard/DashboardPage.tsx'
-import { endName, firstValue, PATHS, trackRoute } from '../dashboard/values.ts'
+import { firstValue, PATHS, trackCountries, trackRoute } from '../dashboard/values.ts'
+import { CountryFlags } from '../stats/flags.tsx'
 import { formatDate, formatDateRange, formatDateTime, formatTime } from '../format/time.ts'
 import { formatDistance, formatDuration, formatSpeed } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -250,7 +251,10 @@ function TripTracks({ v, all, token }: { v: SharedView; all: Track[]; token: str
             {[...all].reverse().map((track) => {
               const row = (
                 <>
-                  <span className="trip-track-route">{trackRoute(track)}</span>
+                  <span className="trip-track-route">
+                    {trackRoute(track)}
+                    <CountryFlags codes={trackCountries(track)} />
+                  </span>
                   <span className="muted trip-track-when">
                     {formatDate(track.start.ts)}, {formatTime(track.start.ts)}
                   </span>

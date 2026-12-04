@@ -15,7 +15,8 @@ import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboa
 import { BoatMap } from '../map/BoatMap.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
-import { batteries, endName, firstValue, PATHS, peak, value } from './values.ts'
+import { FlaggedName } from '../stats/flags.tsx'
+import { batteries, firstValue, PATHS, peak, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 
 /**
@@ -293,12 +294,12 @@ function TrackSummary({ boatId, track, state }: { boatId: string; track: Track; 
       <ol className="track-ends">
         <li>
           <PinIcon kind="start" />
-          <span className="end-name">{endName(track.start)}</span>
+          <span className="end-name"><FlaggedName end={track.start} /></span>
           <span className="end-time muted">{formatDateTime(track.start.ts)}</span>
         </li>
         <li>
           <PinIcon kind={underway ? 'boat' : 'end'} />
-          <span className="end-name">{underway ? t('dash.underway') : endName(track.end)}</span>
+          <span className="end-name">{underway ? t('dash.underway') : <FlaggedName end={track.end} />}</span>
           <span className="end-time muted">{underway ? formatTime(track.end.ts) : formatDateTime(track.end.ts)}</span>
         </li>
       </ol>

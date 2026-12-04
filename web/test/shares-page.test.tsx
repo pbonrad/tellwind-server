@@ -90,7 +90,7 @@ describe('shared links page', () => {
     expect(within(items[0]!).getByRole('link', { name: /Danish South Sea/ })).toHaveAttribute('href', '/boats/1/trips/3')
     expect(items[0]).toHaveTextContent('Works until deleted')
     expect(items[0]).toHaveTextContent('tracks can be opened')
-    expect(within(items[1]!).getByRole('link', { name: /Laboe, DE → Marstal, DK/ })).toHaveAttribute('href', '/boats/1/tracks/9')
+    expect(within(items[1]!).getByRole('link', { name: /Laboe → Marstal/ })).toHaveAttribute('href', '/boats/1/tracks/9')
     expect(items[1]).not.toHaveTextContent('charts and weather shown')
     expect(items[2]).toHaveTextContent('Stopped working')
     // no URL shown
@@ -113,9 +113,9 @@ describe('shared links page', () => {
   it('edit opens the same share dialog as the track page: URL, setting, change expiry', async () => {
     const { calls } = fakeServer()
     renderApp('/shares')
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit the link to Laboe, DE → Marstal, DK' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit the link to Laboe → Marstal' }))
     const dialog = await screen.findByRole('dialog', { name: 'Share this track' })
-    expect(within(dialog).getByText('Laboe, DE → Marstal, DK')).toBeInTheDocument()
+    expect(within(dialog).getByText('Laboe → Marstal')).toBeInTheDocument()
     expect(within(dialog).getByRole('textbox', { name: 'Public link' })).toHaveValue('http://localhost/share/bbb')
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /Visitors see the charts and weather/ }))
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ path: '/api/v1/boats/1/shares/6', body: { trackDetails: true } }))

@@ -312,7 +312,7 @@ describe('track page', () => {
   it('summary, start and end; correct a name with the pencil; back to automatic looks it up again', async () => {
     const server = fakeServer()
     renderApp('/boats/1/tracks/1')
-    expect(await screen.findByRole('heading', { name: 'Kiel, DE → Kiel-Holtenau, DE', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^Kiel → Kiel-Holtenau/, level: 1 })).toBeInTheDocument()
     const summary = screen.getByRole('region', { name: 'Summary' })
     expect(summary).toHaveTextContent('1 h 30 min')
     expect(summary).toHaveTextContent('6.1 kn') // top speed
@@ -323,7 +323,7 @@ describe('track page', () => {
     await userEvent.type(screen.getByLabelText('Place'), 'Kiel Seebad')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     const places = screen.getByRole('region', { name: 'Start and end' })
-    await waitFor(() => expect(places).toHaveTextContent('Kiel Seebad, DEcorrected'))
+    await waitFor(() => expect(places).toHaveTextContent('Start: Kiel SeebadcorrectedGermany'))
     expect(server.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ startPlace: { name: 'Kiel Seebad', country: 'DE' } })
 
     server.setGeocoded(false) // the server hasn't found it yet
@@ -332,7 +332,7 @@ describe('track page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Back to automatic' }))
     expect(await within(places).findByText('Looking up the place…')).toBeInTheDocument()
     server.setGeocoded(true)
-    await waitFor(() => expect(places).toHaveTextContent('Kiel, DE'), { timeout: 4000 })
+    await waitFor(() => expect(places).toHaveTextContent(/Kiel.*Germany ·/), { timeout: 4000 })
     expect(screen.queryByRole('button', { name: 'Back to automatic' })).toBeNull()
   })
 
@@ -367,7 +367,7 @@ describe('track page', () => {
     renderApp('/boats/1/tracks/1')
     const places = await screen.findByRole('region', { name: 'Start and end' })
     const [start, end] = within(places).getAllByRole('listitem')
-    expect(start).toHaveTextContent('Kiel, DE')
+    expect(start).toHaveTextContent(/Kiel.*Germany ·/)
     expect(start).not.toHaveTextContent("'N") // no coordinates next to a name
     expect(end).toHaveTextContent("54°24.000'N 010°13.200'E") // no name: where it is
     expect(end).not.toHaveTextContent('No place name')
@@ -378,7 +378,7 @@ describe('track page', () => {
     const router = renderApp('/boats/1/tracks/2')
     await userEvent.click(await screen.findByRole('button', { name: 'Delete track' }))
     const dialog = screen.getByRole('dialog', { name: 'Delete this track?' })
-    expect(dialog).toHaveTextContent('Kiel-Holtenau, DE → Rendsburg, DE on')
+    expect(dialog).toHaveTextContent('Kiel-Holtenau → Rendsburg on')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(server.calls.some((c) => c.method === 'DELETE')).toBe(false)
 

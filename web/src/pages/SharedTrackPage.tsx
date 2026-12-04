@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import { api, isApiError } from '../api/client.ts'
 import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
-import { endName } from '../dashboard/values.ts'
+import { FlaggedName } from '../stats/flags.tsx'
 import { formatDate, formatDateTime } from '../format/time.ts'
 import { formatDistance, formatDuration, formatSpeed, formatWindSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
@@ -98,12 +98,12 @@ export function SharedTrackPage() {
               <ol className="track-ends">
                 <li>
                   <PinIcon kind="start" />
-                  <span className="end-name">{endName(tr.start)}</span>
+                  <span className="end-name"><FlaggedName end={tr.start} /></span>
                   <span className="end-time muted">{formatDateTime(tr.start.ts)}</span>
                 </li>
                 <li>
                   <PinIcon kind="end" />
-                  <span className="end-name">{endName(tr.end)}</span>
+                  <span className="end-name"><FlaggedName end={tr.end} /></span>
                   <span className="end-time muted">{formatDateTime(tr.end.ts)}</span>
                 </li>
               </ol>

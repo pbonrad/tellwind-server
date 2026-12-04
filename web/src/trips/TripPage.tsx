@@ -5,7 +5,8 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import type { Boat, MultiLineString, TripDetail } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { endName } from '../dashboard/values.ts'
+import { trackCountries, trackRoute } from '../dashboard/values.ts'
+import { CountryFlags } from '../stats/flags.tsx'
 import { formatDate, formatDateRange, formatTime } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -115,7 +116,8 @@ function TripTracks({ trip, base }: { trip: TripDetail; base: string }) {
                 state={{ back: { to: `${base}/trips/${encodeURIComponent(trip.id)}`, label: trip.title } } satisfies BackState}
               >
                 <span className="trip-track-route">
-                  {endName(track.start)} → {track.ended ? endName(track.end) : t('dash.underway')}
+                  {trackRoute(track)}
+                  <CountryFlags codes={trackCountries(track)} />
                 </span>
                 <span className="muted trip-track-when">
                   {formatDate(track.start.ts)}, {formatTime(track.start.ts)}

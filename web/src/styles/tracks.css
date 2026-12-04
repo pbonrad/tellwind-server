@@ -538,8 +538,22 @@ a.track-card:hover {
 .button-icon {
   padding-inline: var(--space-3);
 }
-.track-actions .button-icon {
+.track-actions .button-danger {
   margin-left: auto; /* the destructive one apart, at the end */
+}
+/* narrow phones: Share and Export as icons too, so the bar stays one row (names stay for screen readers and as tooltip) */
+@media (max-width: 440px) {
+  .track-actions .button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .track-actions .button-secondary {
+    padding-inline: var(--space-3);
+  }
 }
 .track-actions .menu-popover {
   top: auto;
@@ -799,4 +813,18 @@ a.track-card:hover {
   padding: 0 var(--space-2);
   color: var(--primary);
   white-space: nowrap;
+}
+/* a place with its flag (FlaggedName: dashboard, shared track page) */
+.flagged-name .flag {
+  display: inline-block;
+  margin-right: var(--space-1);
+  vertical-align: -2px;
+}
+/* a trip's track list: flags right after the route */
+.trip-track-route .card-flags {
+  margin-left: var(--space-2);
+  vertical-align: -2px;
+}
+.place-name .flag {
+  margin-right: var(--space-1);
 }

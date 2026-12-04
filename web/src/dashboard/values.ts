@@ -94,6 +94,11 @@ export const endName = (end: TrackEnd) => placeName(end.place, end.position)
 /** "Kiel", without the country: for cards whose flags show the countries. */
 export const shortEndName = (end: TrackEnd) => (end.place ? end.place.name : endName(end))
 
-/** "Kiel, DE → Laboe, DE", or "… → Under way" for a track not yet ended. */
+/** "Kiel → Laboe", or "… → Under way" for a track not yet ended (countries are shown as flags where they matter). */
 export const trackRoute = (track: { start: TrackEnd; end: TrackEnd; ended: boolean }) =>
-  `${endName(track.start)} → ${track.ended ? endName(track.end) : t('dash.underway')}`
+  `${shortEndName(track.start)} → ${track.ended ? shortEndName(track.end) : t('dash.underway')}`
+
+/** The countries a track started and ended in, start first (one when the same, none without places). */
+export const trackCountries = (track: { start: TrackEnd; end: TrackEnd; ended: boolean }): string[] => [
+  ...new Set([track.start.place?.country, track.ended ? track.end.place?.country : undefined].filter((c): c is string => !!c).map((c) => c.toUpperCase())),
+]

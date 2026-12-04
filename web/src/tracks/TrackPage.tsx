@@ -10,7 +10,8 @@ import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { SpeedWindCharts, type SeriesSource } from '../dashboard/HistoryCharts.tsx'
-import { endName } from '../dashboard/values.ts'
+import { shortEndName } from '../dashboard/values.ts'
+import { countryName, Flag } from '../stats/flags.tsx'
 import { formatDate, formatDateTime, formatTime } from '../format/time.ts'
 import { format, formatDistance, formatDuration, formatPosition, formatSpeed, formatWindSpeed } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -55,9 +56,7 @@ export function TrackPage() {
             <Icon name="back" size={16} />
             {back?.label ?? t('nav.tracks')}
           </Link>
-          <h1>
-            {endName(track.start)} → {track.ended ? endName(track.end) : t('dash.underway')}
-          </h1>
+          <h1>{trackRoute(track)}</h1>
           <p className="muted track-date">
             {formatDate(track.start.ts)}
             {track.locked ? <span className="badge">{t('track.edited')}</span> : null}
@@ -161,7 +160,10 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
               <p className="place-name">
                 <span className="visually-hidden">{label}: </span>
                 {end.place ? (
-                  endName(end)
+                  <>
+                    {end.place.country ? <Flag code={end.place.country} /> : null}
+                    {end.place.name}
+                  </>
                 ) : isLookingUp(key, end) ? (
                   <span className="muted" role="status">
                     {t('track.lookingUp')}
@@ -184,6 +186,7 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
                 ) : null}
               </p>
               <p className="muted place-meta">
+                {end.place?.country ? `${countryName(end.place.country)} · ` : ''}
                 {formatDateTime(end.ts)}
               </p>
               {editing === key ? (
@@ -412,7 +415,7 @@ function Actions({
         >
           <p>
             {t('track.deleteText', {
-              route: `${endName(track.start)} → ${track.ended ? endName(track.end) : t('dash.underway')}`,
+              route: `${shortEndName(track.start)} → ${track.ended ? shortEndName(track.end) : t('dash.underway')}`,
               date: formatDate(track.start.ts),
             })}
           </p>

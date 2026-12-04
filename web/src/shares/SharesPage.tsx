@@ -11,7 +11,7 @@ import { ErrorMessage, ListSkeleton, showError } from '../pages/misc.tsx'
 import { initialExpiry, ShareDialog } from './ShareDialog.tsx'
 import { useDeleteShare, useShares } from './queries.ts'
 
-const placeName = (p: Place) => (p ? `${p.name}, ${p.country}` : '…')
+const placeName = (p: Place) => (p ? p.name : '…')
 
 /** "Danish South Sea" for a trip, "Laboe, DE → Marstal, DK" for a track. */
 export function subjectTitle(share: ShareListItem): string {

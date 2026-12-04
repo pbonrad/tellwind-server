@@ -92,7 +92,7 @@ describe('public share page', () => {
     expect(screen.getByTestId('map')).toBeInTheDocument()
     expect(screen.getByText(/Islands/)).toHaveTextContent('Islands and anchorages')
     const list = screen.getByRole('region', { name: '2 tracks' })
-    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Laboe, DE → Marstal, DK') // newest first
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Laboe → Marstal') // newest first
     expect(within(list).queryByRole('link')).not.toBeInTheDocument()
     expect(screen.queryByText('Live')).not.toBeInTheDocument()
     expect(screen.getByText(/this link works until/)).toBeInTheDocument()
@@ -154,7 +154,7 @@ describe('public share page', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Tracks' }))
     expect(screen.getByText(/Islands/)).toBeInTheDocument()
     const list = screen.getByRole('region', { name: '2 tracks' })
-    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Laboe, DE → Marstal, DK')
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Laboe → Marstal')
   })
 
   it('a live trip without tracks yet says so in its Tracks tab', async () => {
@@ -179,7 +179,7 @@ describe('public share page', () => {
     const links = within(list).getAllByRole('link')
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/share/abc/tracks/2', '/share/abc/tracks/1'])
     await userEvent.click(links[0]!)
-    expect(await screen.findByRole('heading', { name: 'Laboe, DE → Marstal, DK', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Laboe → Marstal', level: 1 })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/share/abc/tracks/2')
     expect(screen.getByText('Top speed')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'History' })).toBeInTheDocument()
@@ -198,7 +198,7 @@ describe('public share page', () => {
   it('a single track: its route as title and its numbers', async () => {
     fakeServer({ t: { ...TRIP, kind: 'track', trip: null, tracks: [TRIP.tracks[1]!], expiresAt: null } })
     renderAt('/share/t')
-    expect(await screen.findByRole('heading', { name: 'Laboe, DE → Marstal, DK', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Laboe → Marstal', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('Top speed')).toBeInTheDocument()
     expect(screen.getByText('Shared with Tellwind')).toBeInTheDocument()
   })

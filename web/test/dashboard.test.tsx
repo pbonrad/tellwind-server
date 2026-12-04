@@ -217,7 +217,7 @@ describe('dashboard', () => {
     expect(summary).toHaveTextContent('1 h 05 min')
     expect(summary).toHaveTextContent('5.4 nm')
     expect(summary).toHaveTextContent('4.9 kn')
-    expect(summary).toHaveTextContent('Kiel, DE')
+    expect(summary).toHaveTextContent('Kiel, Germany')
     expect(summary).toHaveTextContent('Under way')
 
     const instruments = screen.getByRole('region', { name: 'Instruments' })
@@ -300,7 +300,7 @@ describe('dashboard', () => {
     act(() => source.emit('status', { ...d.status, state: 'moored' }))
     expect(await screen.findByText('Moored')).toBeInTheDocument()
     act(() => source.emit('track', { ...track, ended: true, end: { ...track.end, place: { name: 'Laboe', country: 'DE' } } }))
-    expect(await screen.findByRole('region', { name: 'Last track' })).toHaveTextContent('Laboe, DE')
+    expect(await screen.findByRole('region', { name: 'Last track' })).toHaveTextContent('Laboe, Germany')
     expect(screen.getByTestId('map')).toHaveAttribute('data-end', 'yes')
   })
 

@@ -206,7 +206,7 @@ describe('trip page', () => {
     const links = within(list).getAllByRole('link')
     // newest first
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/boats/1/tracks/12', '/boats/1/tracks/11'])
-    expect(links[0]).toHaveTextContent('Laboe, DE → Marstal, DE')
+    expect(links[0]).toHaveTextContent('Laboe → Marstal')
     await userEvent.click(screen.getByRole('button', { name: 'Export' }))
     const gpx = screen.getByRole('link', { name: /GPX/ })
     expect(gpx.getAttribute('href')).toContain('trip=1')
@@ -343,7 +343,7 @@ describe('track opened from a trip', () => {
       return inner(input, init)
     })
     renderApp('/boats/1/tracks/11')
-    await screen.findByRole('heading', { name: 'Kiel, DE → Laboe, DE', level: 1 })
+    await screen.findByRole('heading', { name: /^Kiel → Laboe/, level: 1 })
     const back = document.querySelector('.back-link')
     expect(back).toHaveTextContent('Tracks')
     expect(back).toHaveAttribute('href', '/boats/1/tracks')

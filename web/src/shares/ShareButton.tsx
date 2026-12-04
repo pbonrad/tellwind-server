@@ -29,10 +29,10 @@ export function ShareButton({
         className={`button-secondary${active ? ' share-active' : ''}`}
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        title={active ? t('trips.sharedHint') : undefined}
+        title={active ? t('trips.sharedHint') : t('share.button')}
       >
         <Icon name="share" size={18} />
-        {t('share.button')}
+        <span className="button-label">{t('share.button')}</span>
       </button>
       {open ? <ShareDialog boatId={boatId} target={target} shares={shares} tripEnd={tripEnd} alsoIn={alsoIn} onClose={() => setOpen(false)} /> : null}
     </>

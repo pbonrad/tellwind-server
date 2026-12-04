@@ -49,11 +49,12 @@ export function ExportMenu({ boatId, disabled = false, ...target }: { boatId: st
         className="button-secondary"
         aria-expanded={open}
         aria-controls={id}
+        title={t('export.button')}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name="download" size={18} />
-        {t('export.button')}
+        <span className="button-label">{t('export.button')}</span>
       </button>
       {open ? (
         <div className="menu-popover" id={id} role="group" aria-label={t('export.button')}>
