@@ -13,6 +13,7 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { useTrack, useTrackRecords } from '../tracks/queries.ts'
 import { defaultSpeed, frameAt, prepareReplay, SPEEDS, type Replay } from './replay.ts'
+import { VideoDialog } from './VideoDialog.tsx'
 
 /**
  * `/boats/:boatId/tracks/:trackId/replay`: a finished track played back like the live dashboard:
@@ -33,7 +34,7 @@ export function ReplayPage() {
   if (track.isPending || records.isPending) return <Loading />
   if (showError(track) || !track.data) return <ErrorMessage error={track.error} onRetry={() => void track.refetch()} />
   if (showError(records) || !replay) return <ErrorMessage error={records.error} onRetry={() => void records.refetch()} />
-  return <Player boatId={boat.id} track={track.data} replay={replay} />
+  return <Player boatId={boat.id} boatName={boatName(boat)} track={track.data} replay={replay} />
 }
 
 /** Plays the replay: a clock that runs `speed` times real time, redrawn about 30 times a second. */
@@ -77,8 +78,9 @@ function useClock(replay: Replay, speed: number) {
   return { ms, setMs, playing, play, pause: () => setPlaying(false) }
 }
 
-function Player({ boatId, track, replay }: { boatId: string; track: TrackDetail; replay: Replay }) {
+function Player({ boatId, boatName, track, replay }: { boatId: string; boatName: string; track: TrackDetail; replay: Replay }) {
   const [speed, setSpeed] = useState(() => defaultSpeed(track.durationSeconds))
+  const [video, setVideo] = useState(false)
   const clock = useClock(replay, speed)
   const frame = useMemo(() => frameAt(replay, clock.ms), [replay, clock.ms])
   const atEnd = clock.ms >= replay.end
@@ -163,10 +165,24 @@ function Player({ boatId, track, replay }: { boatId: string; track: TrackDetail;
               aria-valuetext={formatTime(new Date(frame.ms))}
               onChange={(e) => clock.setMs(Number(e.target.value))}
             />
-            <p className="replay-sailed">
-              <span className="muted">{t('replay.sailed')}</span> {formatDistance(frame.distance)}
-            </p>
+            <div className="replay-row">
+              <p className="replay-sailed">
+                <span className="muted">{t('replay.sailed')}</span> {formatDistance(frame.distance)}
+              </p>
+              <button
+                type="button"
+                className="button-secondary replay-video"
+                onClick={() => {
+                  clock.pause()
+                  setVideo(true)
+                }}
+              >
+                <Icon name="download" size={18} />
+                {t('video.button')}
+              </button>
+            </div>
           </section>
+          {video ? <VideoDialog track={track} replay={replay} boatName={boatName} onClose={() => setVideo(false)} /> : null}
           {replay.fixes.length ? null : <p className="dash-note">{t('replay.noPositions')}</p>}
           <ConditionsRow d={values} />
           <Instruments d={values} />

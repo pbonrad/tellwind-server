@@ -82,6 +82,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Play' }).click()
     await page.waitForTimeout(1000)
     found.push(...(await check(page, 'replay playing')))
+    await page.getByRole('button', { name: 'Download video' }).click()
+    await page.getByRole('dialog').getByLabel('Length').selectOption('custom')
+    found.push(...(await check(page, 'video dialog')))
+    await page.keyboard.press('Escape')
 
     await page.goto(`${base}/trips`)
     found.push(...(await check(page, 'trips')))

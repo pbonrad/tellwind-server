@@ -16,8 +16,8 @@ family and friends follow along with a link. Your data stays on your server.
   far, a wind instrument, speed, depth, heel, batteries and the weather at the boat's position.
   It updates on its own as the boat sends data.
 - **Every track, automatically:** tracks are detected from the data, with start and destination
-  names, distance, duration and speed and wind charts. Replay a track like it happened live, merge
-  tracks split by a lock, fix a place name, or delete a track.
+  names, distance, duration and speed and wind charts. Replay a track like it happened live (and
+  download it as a video), merge tracks split by a lock, fix a place name, or delete a track.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
   totals.
 - **Share with a link:** family and friends follow a trip or a single track on a public page, live
@@ -231,7 +231,10 @@ docker compose logs -f app | grep '"msg":"ingest"'
   speed and wind charts, the weather along the way, start and end (correct a wrong place name
   there), export and delete. **Replay** (▷) plays a finished track like the live dashboard: the
   boat moves along its route and the instruments show what they showed then, at 10× to 3000×
-  real time, with a timeline to jump to any moment.
+  real time, with a timeline to jump to any moment. *Download video* makes an MP4 of it to share
+  (16:9 Full HD, the whole track on the map, 15 seconds to 10 minutes long). The dashed route
+  still to come and the info box (route, time, speed, wind) can each be switched off. It is made
+  in your browser, nothing is uploaded; keep the page open until it is done.
 - **Trips:** a title, a description and a start and end, in the past or planned. Every track
   inside that time belongs to the trip, also tracks sailed later. Deleting a trip keeps its
   tracks.
