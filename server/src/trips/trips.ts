@@ -23,6 +23,8 @@ export interface TripDto {
   endPlace: Place | null
   shared: boolean
   geometry: { type: 'MultiLineString'; coordinates: number[][][] } | null
+  /** Countries its tracks started or ended in (ISO codes, upper case), in the order first reached. */
+  countries: string[]
 }
 
 export interface TripRow {
@@ -45,7 +47,7 @@ export function tripState(start: Date, end: Date, now = new Date()): TripState {
 /** A trip's tracks are those lying entirely within [start, end]. */
 const SELECT = `
   SELECT tr.id::text, tr.boat_id::text, tr.title, tr.description, tr.start_ts, tr.end_ts,
-         agg.n, agg.distance, agg.underway, agg.geometry, fp.start_place, lp.end_place,
+         agg.n, agg.distance, agg.underway, agg.geometry, fp.start_place, lp.end_place, cs.countries,
          EXISTS (SELECT 1 FROM share_links s WHERE s.trip_id = tr.id AND (s.expires_at IS NULL OR s.expires_at > now())) AS shared
     FROM trips tr
     LEFT JOIN LATERAL (
@@ -61,7 +63,16 @@ const SELECT = `
     LEFT JOIN LATERAL (
       SELECT t.end_place FROM tracks t
        WHERE t.boat_id = tr.boat_id AND t.start_ts >= tr.start_ts AND t.end_ts <= tr.end_ts ORDER BY t.start_ts DESC LIMIT 1
-    ) lp ON true`
+    ) lp ON true
+    LEFT JOIN LATERAL (
+      SELECT COALESCE(array_agg(c.code ORDER BY c.first_ts), '{}') AS countries FROM (
+        SELECT upper(v.place->>'country') AS code, min(v.ts) AS first_ts
+          FROM tracks t CROSS JOIN LATERAL (VALUES (t.start_place, t.start_ts), (t.end_place, t.end_ts)) v(place, ts)
+         WHERE t.boat_id = tr.boat_id AND t.start_ts >= tr.start_ts AND t.end_ts <= tr.end_ts
+           AND coalesce(v.place->>'country', '') <> ''
+         GROUP BY 1
+      ) c
+    ) cs ON true`
 
 interface Row extends TripRow {
   n: number
@@ -71,6 +82,7 @@ interface Row extends TripRow {
   start_place: Place | null
   end_place: Place | null
   shared: boolean
+  countries: string[]
 }
 
 function dto(r: Row, now: Date): TripDto {
@@ -86,6 +98,7 @@ function dto(r: Row, now: Date): TripDto {
     endPlace: r.end_place ?? null,
     shared: r.shared,
     geometry: r.n > 0 ? r.geometry : null,
+    countries: r.countries,
   }
 }
 

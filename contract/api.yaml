@@ -1825,7 +1825,7 @@ components:
 
     Trip:
       type: object
-      required: [id, title, description, start, end, state, summary, startPlace, endPlace, shared, geometry]
+      required: [id, title, description, start, end, state, summary, startPlace, endPlace, shared, geometry, countries]
       properties:
         id: { type: string }
         title: { type: string }
@@ -1837,6 +1837,10 @@ components:
         startPlace: { $ref: '#/components/schemas/Place', description: Start place of the first track. }
         endPlace: { $ref: '#/components/schemas/Place', description: End place of the last track. }
         shared: { type: boolean, description: Has at least one share link that has not expired. }
+        countries:
+          description: Countries the trip's tracks started or ended in (ISO 3166-1 alpha-2, upper case), in the order first reached.
+          type: array
+          items: { type: string }
         geometry:
           description: All tracks, simplified (~50 m), for a mini map; null without tracks.
           oneOf:

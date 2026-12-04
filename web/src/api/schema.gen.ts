@@ -390,6 +390,8 @@ export type Trip = {
   endPlace: Place
   /** Has at least one share link that has not expired. */
   shared: boolean
+  /** Countries the trip's tracks started or ended in (ISO 3166-1 alpha-2, upper case), in the order first reached. */
+  countries: string[]
   /** All tracks, simplified (~50 m), for a mini map; null without tracks. */
   geometry: null | MultiLineString
 }

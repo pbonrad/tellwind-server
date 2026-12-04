@@ -340,8 +340,8 @@ Good to know:
   still to come and the info box (route, time, speed, wind) can each be switched off. It is made
   in your browser, nothing is uploaded; keep the page open until it is done.
 - **Trips:** a title, a description and a start and end, in the past or planned. Every track
-  inside that time belongs to the trip, also tracks sailed later. Deleting a trip keeps its
-  tracks.
+  inside that time belongs to the trip, also tracks sailed later. The trip list shows the flags
+  of the countries its tracks started or ended in. Deleting a trip keeps its tracks.
 - **Share links:** *Share* on a trip or track page creates a public link (one per trip or track).
   - **How long it works:** until deleted, until the end of the trip, a day, a week, 30 days, or
     until a time you choose. You can change it later, and the link stays the same.

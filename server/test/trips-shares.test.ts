@@ -103,6 +103,16 @@ describe('trips', () => {
     // extending the end takes in the second track
     const res = await req('/api/v1/boats/{boatId}/trips/{tripId}', { method: 'PATCH', params: { tripId: trip.id }, body: { end: '2026-06-02T23:59:00Z' } })
     expect((res.body as any).tracks).toHaveLength(2)
+
+    // countries where its tracks started or ended, in the order first reached; empty without places
+    expect((res.body as any).countries).toEqual(['DE'])
+    const [first, second] = (res.body as any).tracks
+    await pool.query(`UPDATE tracks SET end_place = '{"name":"Sønderborg","country":"dk"}' WHERE id = $1`, [first.id])
+    await pool.query(`UPDATE tracks SET end_place = NULL WHERE id = $1`, [second.id])
+    const list = (await req('/api/v1/boats/{boatId}/trips')).body as any
+    expect(list.trips.find((t: any) => t.id === trip.id).countries).toEqual(['DE', 'DK'])
+    const empty = await newTrip({ title: 'Later', start: '2026-07-01T00:00:00Z', end: '2026-07-02T00:00:00Z' })
+    expect(empty.countries).toEqual([])
     expect((res.body as any).title).toBe('Kieler Woche')
   })
 

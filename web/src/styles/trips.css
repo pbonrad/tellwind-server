@@ -39,21 +39,22 @@
 .trip-tracks a:focus-visible {
   background: var(--surface-2);
 }
+/* the route gets the whole width (place names wrap instead of being cut); date and numbers below */
 .trip-track-route {
+  grid-column: 1 / -1;
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .trip-track-when {
   grid-column: 1;
+  grid-row: 2;
   font-size: 0.85rem;
 }
 .trip-track-numbers {
   grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: center;
-  font-size: 0.9rem;
+  grid-row: 2;
+  align-self: baseline;
+  font-size: 0.85rem;
   white-space: nowrap;
 }
 .trip-tracks > p {

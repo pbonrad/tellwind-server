@@ -532,7 +532,7 @@ export const en = {
   'trips.plannedBadge': 'Planned',
   'trips.shared': 'Shared',
   'trips.sharedHint': 'Has a public link',
-  'trips.underway': 'under way',
+  'trips.countries': 'Countries: {names}',
   'trips.roundTrip': 'Round trip from {place}',
   'trips.underwayTime': 'Under way',
   'trips.notStarted': 'Not started yet',

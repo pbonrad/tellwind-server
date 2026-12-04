@@ -729,3 +729,16 @@ a.track-card:hover {
 .edit-link {
   text-decoration: none;
 }
+
+/* countries of a trip (trips/TripsPage.tsx) */
+.trip-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1) !important;
+}
+.trip-flags-more {
+  font-size: 0.8rem;
+  font-weight: 600;
+}

@@ -28,7 +28,7 @@ function fakeServer() {
           trips: [
             {
               id: '1', title: 'Summer 2026', description: '', start: '2026-06-10T00:00:00Z', end: '2026-06-20T00:00:00Z', state: 'past',
-              summary: { trackCount: 0, distance: 0, underwaySeconds: 0 }, startPlace: null, endPlace: null, shared: false, geometry: null,
+              summary: { trackCount: 0, distance: 0, underwaySeconds: 0 }, startPlace: null, endPlace: null, shared: false, geometry: null, countries: [],
             },
           ],
         })

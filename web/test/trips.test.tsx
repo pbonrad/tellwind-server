@@ -48,6 +48,7 @@ function trip(id: string, title: string, start: string, end: string, state: Trip
     startPlace: tracks[0]?.start.place ?? null,
     endPlace: tracks[tracks.length - 1]?.end.place ?? null,
     shared: id === '1',
+    countries: tracks.length ? ['DE', 'DK'] : [],
     geometry: tracks.length ? { type: 'MultiLineString', coordinates: tracks.map((x) => x.geometry.coordinates) } : null,
     tracks,
     shares: [],
@@ -154,6 +155,8 @@ describe('trip list', () => {
     expect(card).toHaveTextContent('Kiel → Marstal')
     expect(card).toHaveTextContent('2 tracks')
     expect(card).toHaveTextContent('20.0 nm')
+    expect(card).toHaveTextContent('Countries: Germany, Denmark')
+    expect(within(planned).getByRole('link')).not.toHaveTextContent('Countries')
     expect(card).toHaveAttribute('href', '/boats/1/trips/1')
     expect(screen.queryByRole('region', { name: 'Now' })).not.toBeInTheDocument()
   })
