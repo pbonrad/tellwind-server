@@ -188,6 +188,16 @@ async function main() {
       await page.getByRole('region', { name: 'Summary' }).waitFor()
       await page.waitForTimeout(3500)
     })
+    await shot('replay-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      await page.getByRole('link', { name: 'Tracks' }).first().click()
+      await page.locator('a.track-card', { hasText: 'Marstal' }).first().click()
+      await page.getByRole('link', { name: 'Replay' }).click()
+      // halfway: the boat out on the water, the rest of the route dashed ahead
+      const time = page.getByLabel('Time in the track')
+      const [min, max] = await time.evaluate((el: HTMLInputElement) => [Number(el.min), Number(el.max)])
+      await time.fill(String(Math.round(min + (max - min) * 0.45)))
+      await page.waitForTimeout(3500)
+    })
     await shot('trip-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.goto(`${BASE}/boats/${boatId}/trips/${weekTripId}`)
       await page.getByRole('heading', { name: 'Danish South Sea', level: 1 }).waitFor()

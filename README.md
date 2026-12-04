@@ -16,18 +16,22 @@ family and friends follow along with a link. Your data stays on your server.
   far, a wind instrument, speed, depth, heel, batteries and the weather at the boat's position.
   It updates on its own as the boat sends data.
 - **Every track, automatically:** tracks are detected from the data, with start and destination
-  names, distance, duration and speed and wind charts. Replay a track like it happened live (and
-  download it as a video), merge tracks split by a lock, fix a place name, or delete a track.
+  names, distance, duration and speed and wind charts. Merge tracks split by a lock, fix a place
+  name, or delete a track.
+- **Replay and video:** play any track back like it happened live, the boat moving on the map and
+  the instruments showing what they showed then, at up to 3000× speed. Download it as a Full HD
+  video for YouTube or a slideshow, at the length you choose, made in your browser.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
   totals.
-- **Share with a link:** family and friends follow a trip or a single track on a public page, live
-  while you are under way, with no account. Links can expire, and visitors never see battery
-  values or anything outside the shared time.
+- **Share with a link:** family and friends follow a trip or a single track on a public page, with
+  no account. While you are under way they see the boat move, with wind and speed. Links can
+  expire, and visitors never see battery values or anything outside the shared time.
+- **Crew:** invite your crew with a link. They get their own login and see and use the boat like
+  you do; the boat's API key, imports and the crew stay yours.
 - **Import and export:** bring in older tracks from Traccar, Dawarich or any GPX, KML, GeoJSON or
   CSV file. Export as GPX for OpenCPN or Navionics, as CSV, or as a readable logbook.
 - **Works offline on board:** the boat keeps recording without a connection and catches up when
   it is back online.
-- **Crew:** invite your crew with a link; they see and use the boat like you do.
 - **For phone and desktop:** light and dark, installable as an app, nautical or standard map.
 
 <p>
@@ -44,6 +48,8 @@ family and friends follow along with a link. Your data stays on your server.
 ![Tracks by month, each with a small map](docs/screenshots/tracks-desktop-light.png)
 
 ![A track with its map, start and end, speed and wind](docs/screenshots/track-desktop-light.png)
+
+![The replay of a track: the boat halfway, the rest of the route dashed, the instruments of that moment](docs/screenshots/replay-desktop-light.png)
 
 ![The dashboard in dark mode](docs/screenshots/dashboard-desktop-dark.png)
 
