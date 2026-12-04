@@ -34,6 +34,11 @@ function fakeServer(boats: Boat[]) {
       }
     }
     if (!loggedIn) return json(401, { error: 'unauthorized' })
+    if (path === '/api/v1/session/password' && method === 'POST') {
+      const { currentPassword } = JSON.parse(init!.body as string)
+      if (currentPassword !== 'secret') return json(403, { error: 'forbidden', message: 'The current password is wrong' })
+      return new Response(null, { status: 204 })
+    }
     const offline = { state: 'offline', lastSeenAt: null, lastRecordAt: null }
     if (path === '/api/v1/boats' && method === 'POST') {
       const boat = { id: String(boats.length + 1), name: JSON.parse(init!.body as string).name, signalkId: null }
@@ -215,6 +220,39 @@ describe('app frame', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText('Saved')).toBeInTheDocument()
     expect(server.calls).toContain('PATCH /api/v1/boats/1')
+  })
+
+  it('changes the password: checks the repeat and the current password', async () => {
+    const server = fakeServer([BLUE])
+    server.logIn()
+    renderApp('/settings')
+    const account = await screen.findByRole('region', { name: 'Account' })
+    expect(within(account).getByText('skipper')).toBeInTheDocument()
+    const current = screen.getByLabelText('Current password')
+    const next = screen.getByLabelText('New password')
+    const repeat = screen.getByLabelText('Repeat new password')
+    const submit = screen.getByRole('button', { name: 'Change password' })
+
+    await userEvent.type(current, 'secret')
+    await userEvent.type(next, 'long enough password')
+    await userEvent.type(repeat, 'long enough passw0rd')
+    await userEvent.click(submit)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The two passwords are not the same.')
+    expect(server.calls).not.toContain('POST /api/v1/session/password')
+
+    await userEvent.clear(current)
+    await userEvent.type(current, 'wrong')
+    await userEvent.clear(repeat)
+    await userEvent.type(repeat, 'long enough password')
+    await userEvent.click(submit)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The current password is wrong.')
+
+    await userEvent.clear(current)
+    await userEvent.type(current, 'secret')
+    await userEvent.click(submit)
+    expect(await screen.findByText(/Password changed\. Other devices were logged out/)).toBeInTheDocument()
+    expect(current).toHaveValue('')
+    expect(next).toHaveValue('')
   })
 
   it('unknown boat or page: not found', async () => {

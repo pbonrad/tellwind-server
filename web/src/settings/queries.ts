@@ -3,6 +3,16 @@ import { api } from '../api/client.ts'
 
 const apiKeyKey = (boatId: string) => ['apiKey', boatId] as const
 
+/**
+ * Changes the user's password. The server ends every session of the user and sets a new cookie
+ * for this browser, so this page stays logged in.
+ */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (body: { currentPassword: string; newPassword: string }) => api('changePassword', { body }),
+  })
+}
+
 /** Sets up the user's boat (one per user for now). */
 export function useCreateBoat() {
   const client = useQueryClient()

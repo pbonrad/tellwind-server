@@ -179,13 +179,15 @@ docker compose logs app | grep -i "setup code"
 (Portainer, Unraid, Synology: the log of the app container.) The setup page only works until the
 first account exists.
 
-To change a password, or to add an account for someone else, use the CLI:
+You change your own password in the web app: *Settings → Account*. It needs the current password
+and logs out your other devices. To add an account for someone else, or to reset a forgotten
+password, use the CLI:
 
 ```sh
 docker compose exec app node server/dist/cli.js user set-password <username>
 ```
 
-It asks for the password twice. Changing a password logs out every session of that user.
+It asks for the password twice. Setting a password this way logs out every session of that user.
 
 ### 4. Set up your boat
 
@@ -236,8 +238,8 @@ docker compose logs -f app | grep '"msg":"ingest"'
     until a time you choose. You can change it later, and the link stays the same.
   - **Track pages for visitors:** you choose whether visitors can open each track of a trip.
   - **Overview:** *Shared links* in the account menu lists everything that is shared.
-- **Settings** (menu under your name): the boat's name, when it was last online, and the
-  plugin's API key.
+- **Settings** (menu under your name): the boat's name, when it was last online, the
+  plugin's API key, and your password.
 - **Light and dark:** follows the device, or choose with the sun/moon switch. The map stays
   light.
 - **Users:** each user has their own boat and sees only that, one boat per user for now. Further
@@ -392,7 +394,7 @@ server waits 5 minutes before trying again.
 | Create a key | `… cli.js key create <boat> [--label <text>] [--name <boat name>] [--user <username>]` (an extra key; the web app's *Generate* replaces all keys instead) |
 | List keys | `… cli.js key list [<boat>]` (prefix, created, last used, revoked) |
 | Revoke a key | `… cli.js key revoke <id or prefix>`. The plugin then shows "Server rejected API key". |
-| Set or change a web login | `… cli.js user set-password <username>` (also logs that user out everywhere) |
+| Add a web login, reset a forgotten password | `… cli.js user set-password <username>` (also logs that user out everywhere) |
 | List / delete logins | `… cli.js user list`, `… cli.js user delete <username>` |
 | Update | `git pull && docker compose pull && docker compose up -d` (with the same `-f` options as at the start). Migrations run automatically. |
 | Logs | `docker compose logs -f app` (JSON lines; API keys are never logged) |

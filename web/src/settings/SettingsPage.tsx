@@ -9,12 +9,13 @@ import { Icon } from '../components/Icon.tsx'
 import { formatDateTime, formatRelative } from '../format/time.ts'
 import { i18n, t } from '../i18n/index.ts'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
+import { AccountCard } from './AccountCard.tsx'
 import { useApiKey, useCreateBoat, useGenerateApiKey, useRenameBoat } from './queries.ts'
 
 const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanceof Error ? err.message : String(err))
 
 /**
- * `/settings`: the user's boat (name, last online, API key for the plugin). A user without a boat
+ * `/settings`: the user's boat (name, last online, API key for the plugin) and account (password). A user without a boat
  * is sent here (routes.tsx, RequireBoat) and sets it up first; nothing else opens until then.
  */
 export function SettingsPage() {
@@ -37,6 +38,7 @@ export function SettingsPage() {
           {boats.data.map((b) => (
             <BoatSettings key={b.id} boat={b} />
           ))}
+          <AccountCard />
         </section>
       ) : (
         <SetupBoat />

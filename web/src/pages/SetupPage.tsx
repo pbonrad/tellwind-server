@@ -3,14 +3,13 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { api, isApiError } from '../api/client.ts'
 import type { SetupRequest } from '../api/schema.gen.ts'
-import { SESSION_KEY, useSession } from '../app/session.ts'
+import { MIN_PASSWORD, SESSION_KEY, useSession } from '../app/session.ts'
 import { usePageTitle } from '../app/title.ts'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
 import { t } from '../i18n/index.ts'
 import { errorText, Loading } from './misc.tsx'
 
 export const SETUP_KEY = ['setup'] as const
-const MIN_PASSWORD = 10
 const USERNAME = /^[A-Za-z0-9._@-]{1,100}$/
 
 /** Is there an account yet? (No session needed.) */

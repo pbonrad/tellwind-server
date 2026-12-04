@@ -124,6 +124,42 @@ describe('session API', () => {
     expect(text.status).toBe(400)
   })
 
+  it('changes the password: needs the current one, ends other sessions, keeps this device logged in', async () => {
+    const cookie = await login(url, pool)
+    // a second device (e.g. the phone); login() would reset the password and end the first session
+    const phone = await call(url, '/api/v1/session', { method: 'POST', body: { username: USER, password: PASSWORD } })
+    const other = phone.headers.get('set-cookie')!.split(';')[0]!
+    expect((await call(url, '/api/v1/session', { cookie: other })).status).toBe(200)
+    const NEW = 'a brand new password'
+    const res = await call(url, '/api/v1/session/password', {
+      method: 'POST',
+      cookie,
+      body: { currentPassword: PASSWORD, newPassword: NEW },
+    })
+    expect(res.status).toBe(204)
+    const fresh = res.headers.get('set-cookie')!.split(';')[0]!
+    expect((await call(url, '/api/v1/session', { cookie: fresh })).status).toBe(200)
+    expect((await call(url, '/api/v1/session', { cookie })).status).toBe(401)
+    expect((await call(url, '/api/v1/session', { cookie: other })).status).toBe(401)
+    const oldLogin = await call(url, '/api/v1/session', { method: 'POST', body: { username: USER, password: PASSWORD } })
+    expect(oldLogin.status).toBe(401)
+    const newLogin = await call(url, '/api/v1/session', { method: 'POST', body: { username: USER, password: NEW } })
+    expect(newLogin.status).toBe(200)
+  })
+
+  it('password change: wrong current password 403, short new one 400, no session 401; nothing changes', async () => {
+    const cookie = await login(url, pool)
+    const change = (body: unknown, c: string | undefined = cookie) =>
+      call(url, '/api/v1/session/password', { method: 'POST', ...(c ? { cookie: c } : {}), body })
+    expect((await change({ currentPassword: 'not it at all', newPassword: 'a brand new password' })).status).toBe(403)
+    expect((await change({ currentPassword: PASSWORD, newPassword: 'short' })).status).toBe(400)
+    expect((await change({ currentPassword: PASSWORD })).status).toBe(400)
+    expect((await change({ currentPassword: PASSWORD, newPassword: 'a brand new password' }, '')).status).toBe(401)
+    expect((await call(url, '/api/v1/session', { cookie })).status).toBe(200)
+    const again = await call(url, '/api/v1/session', { method: 'POST', body: { username: USER, password: PASSWORD } })
+    expect(again.status).toBe(200)
+  })
+
   it('rejects expired sessions', async () => {
     const cookie = await login(url, pool)
     await pool.query("UPDATE sessions SET expires_at = now() - interval '1 second'")

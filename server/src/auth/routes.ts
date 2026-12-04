@@ -12,12 +12,13 @@ import {
   sessionCookie,
   sessionUser,
 } from './sessions.ts'
-import { checkLogin, type User } from './users.ts'
+import { changePassword, checkLogin, PasswordRuleError, type User } from './users.ts'
 import { createFirstUser, SetupInputError, setupCodeMatches, setupNeeded, type SetupCode } from './setup.ts'
 
 const users = new WeakMap<FastifyRequest, User>()
 const validateLogin = apiSpec.compile({ $ref: '#/components/schemas/LoginRequest' })
 const validateSetup = apiSpec.compile({ $ref: '#/components/schemas/SetupRequest' })
+const validatePasswordChange = apiSpec.compile({ $ref: '#/components/schemas/PasswordChange' })
 
 /** The logged-in user of a request that passed `requireUser`. */
 export function currentUser(req: FastifyRequest): User {
@@ -124,6 +125,33 @@ export async function authRoutes(
   app.get('/api/v1/session', { preHandler: requireUser(pool) }, async (req) => ({
     user: { username: currentUser(req).username },
   }))
+
+  // Change your own password. A wrong current password counts as a failed login (403, not 401:
+  // the session itself is fine). Every session ends; this device gets a new one.
+  app.post('/api/v1/session/password', { onRequest: requireUser(pool) }, async (req, reply) => {
+    const retryAfter = limiter.blocked(req.ip)
+    if (retryAfter !== undefined) {
+      throw new HttpError(429, 'rate_limited', 'Too many attempts', { 'Retry-After': String(retryAfter) })
+    }
+    if (!validatePasswordChange(req.body)) throw new HttpError(400, 'bad_request', 'currentPassword and newPassword required')
+    const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string }
+    const user = currentUser(req)
+    let ok: boolean
+    try {
+      ok = await changePassword(pool, user.id, currentPassword, newPassword)
+    } catch (err) {
+      if (err instanceof PasswordRuleError) throw new HttpError(400, 'bad_request', err.message)
+      throw err
+    }
+    if (!ok) {
+      limiter.hit(req.ip)
+      req.log.info({ username: user.username }, 'password change: wrong current password')
+      throw new HttpError(403, 'forbidden', 'The current password is wrong')
+    }
+    const token = await createSession(pool, user.id)
+    req.log.info({ username: user.username }, 'password changed, other sessions ended')
+    return reply.code(204).header('Set-Cookie', sessionCookie(token, isSecure(req))).send()
+  })
 
   app.delete('/api/v1/session', async (req, reply) => {
     const token = readCookie(req.headers.cookie, SESSION_COOKIE)

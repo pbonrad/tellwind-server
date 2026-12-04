@@ -27,6 +27,9 @@ export function createQueryClient(): QueryClient {
   return client
 }
 
+/** The server's rule for new passwords (MIN_PASSWORD_LENGTH in server/src/auth/password.ts). */
+export const MIN_PASSWORD = 10
+
 /** The logged-in user, `null` when logged out, `undefined` while loading. */
 export function useSession() {
   return useQuery({

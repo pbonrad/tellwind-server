@@ -18,6 +18,11 @@ export type SetupState = {
   codeFrom: "env" | "log"
 }
 
+export type PasswordChange = {
+  currentPassword: string
+  newPassword: string
+}
+
 export type SetupRequest = {
   code: string
   username: string
@@ -507,6 +512,15 @@ export interface Operations {
     params: {}
     query: {}
     body: never
+    response: void
+    responseKind: 'none'
+  }
+  changePassword: {
+    method: 'POST'
+    path: '/api/v1/session/password'
+    params: {}
+    query: {}
+    body: PasswordChange
     response: void
     responseKind: 'none'
   }
@@ -1003,6 +1017,7 @@ export const operations = {
   currentSession: { method: 'GET', path: '/api/v1/session', responseKind: 'json' },
   login: { method: 'POST', path: '/api/v1/session', responseKind: 'json' },
   logout: { method: 'DELETE', path: '/api/v1/session', responseKind: 'none' },
+  changePassword: { method: 'POST', path: '/api/v1/session/password', responseKind: 'none' },
   getSetup: { method: 'GET', path: '/api/v1/setup', responseKind: 'json' },
   setup: { method: 'POST', path: '/api/v1/setup', responseKind: 'json' },
   listBoats: { method: 'GET', path: '/api/v1/boats', responseKind: 'json' },

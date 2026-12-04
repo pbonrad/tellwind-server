@@ -35,6 +35,34 @@ export async function deleteUser(pool: Pool, username: string): Promise<boolean>
   return (rowCount ?? 0) > 0
 }
 
+export class PasswordRuleError extends Error {}
+
+/**
+ * The user changes their own password: only with the current one. Ends all of the user's
+ * sessions (the caller opens a new one for the device it came from). False when the current
+ * password is wrong.
+ */
+export async function changePassword(pool: Pool, userId: string, current: string, next: string): Promise<boolean> {
+  const { rows } = await pool.query<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [userId])
+  const row = rows[0]
+  if (!row || !(await verifyPassword(current, row.password_hash))) return false
+  if (next.length < MIN_PASSWORD_LENGTH) throw new PasswordRuleError(`The new password needs at least ${MIN_PASSWORD_LENGTH} characters.`)
+  const hash = await hashPassword(next)
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [userId, hash])
+    await client.query('DELETE FROM sessions WHERE user_id = $1', [userId])
+    await client.query('COMMIT')
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
+  return true
+}
+
 /** Checks username and password. Takes about the same time whether or not the user exists. */
 export async function checkLogin(pool: Pool, username: string, password: string): Promise<User | undefined> {
   const { rows } = await pool.query<User & { password_hash: string }>(

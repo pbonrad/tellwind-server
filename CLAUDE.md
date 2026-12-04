@@ -117,7 +117,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 | `web/src/app/` | `routes.tsx` (URLs: `/login`, `/share/:token` public, `/settings`, `/shares`, `/boats/:boatId/{,tracks,trips,imports}`; `/` → last-used boat; `RequireBoat`: a user without a boat is sent to `/settings`, nothing else opens), `session.ts` (query client: any 401 → session `null` → login with `?next=`), `boats.ts` |
 | `web/src/i18n/` | All texts (`en.ts`, `{name}` placeholders, `_one`/`_other` plurals via `tn`); new language = file with the same keys |
 | `web/src/format/` | `units.ts`: the only SI → display conversion (fixed units kn, nm, °, °C, hPa, %, V, A), numbers in the browser locale; `time.ts`: dates in the browser time zone |
-| `web/src/settings/` | `SettingsPage` (no boat: "Set up your boat" form; else per boat: name (saved explicitly), last online, Signal K id or "not linked yet", API key card: prefix/created/last used, Generate (confirm `Dialog` when replacing), new token shown once with Copy and plugin steps incl. `window.location.origin`), `queries.ts` |
+| `web/src/settings/` | `AccountCard` (username, password change: current / new / repeat, `MIN_PASSWORD` from session.ts), `SettingsPage` (no boat: "Set up your boat" form; else per boat: name (saved explicitly), last online, Signal K id or "not linked yet", API key card: prefix/created/last used, Generate (confirm `Dialog` when replacing), new token shown once with Copy and plugin steps incl. `window.location.origin`), `queries.ts` |
 | `web/src/components/AppShell.tsx` | Header (boat switcher, light/dark switch, account menu on the user name: Settings, Shared links, Imports (current boat; rarely needed, so not in the section nav, owner's decision), Log out; section nav = Dashboard, Tracks, Trips), section nav: top bar ≥ 720 px, bottom tab bar on phones; boat icon with an online dot (green = last upload < 30 min, grey = offline; from `listBoats`' `status`, polled every 60 s and updated at once from the dashboard stream in useLiveDashboard); 721–1100 px compact (brand, user name, "Log out" as icons; ≤ 860 px nav links without icons) |
 | `web/src/charts/` | `TimeChart` (uPlot canvas: 2px lines, AWS as area wash, y from 0 in round kn steps, hairline grid, shared crosshair via `syncKey`, theme colours from CSS vars, rebuilt on theme change), `series.ts` (`toChartData`: knots, line breaks at pauses > max(15 min, 3 buckets); `rangeWindow`: track / 6 h / 24 h) |
 | `web/src/dashboard/HistoryCharts.tsx` | Speed (SOG `--series-1`, STW `--series-2`) and wind (TWS `--series-1`, AWS `--series-2` area) from `getSeries` (max 300 points); legend shows values at the crosshair, else the newest; series without values left out. Colours: dataviz reference slots blue/green, validated light and dark on the app's surfaces |
@@ -254,8 +254,10 @@ Contract 2.0.0 (plugin commit 1522fcc). `POST /api/v1/ingest`, `Authorization: B
 - Tests check real requests/responses against the OpenAPI spec.
 - No backups needed; keep all data (no retention limit).
 - The first user is created in the web app (`/setup`, guarded by the setup code: owner's decision, so a
-  bot can't claim a fresh server); further users and password changes with CLI `user set-password`
-  (no user management UI yet). Each user sees only
+  bot can't claim a fresh server); users change their own password in Settings → Account
+  (`POST /api/v1/session/password`: current password required, wrong ones count as failed logins,
+  all of the user's sessions end, this device gets a new one); further users and forgotten passwords
+  with CLI `user set-password` (no user management UI yet). Each user sees only
   their own boats (`boats.user_id`), one boat per user for now (owner's decision; several may follow):
   checked in `boatFor` (`api/routes.ts`, twin in `api/import-routes.ts`); other users' boats answer 404.
 - Web auth: session cookie HttpOnly, SameSite=Lax, Secure when `req.protocol` is https; state-
