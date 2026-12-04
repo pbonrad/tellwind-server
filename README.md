@@ -4,10 +4,14 @@
 [![Release](https://img.shields.io/github/v/release/pbonrad/tellwind-server)](https://github.com/pbonrad/tellwind-server/releases)
 [![License](https://img.shields.io/github/license/pbonrad/tellwind-server)](LICENSE)
 
-**A live dashboard and logbook for your boat, on your own server.** Tellwind records every trip
-your boat makes from its Signal K server (or, without one, from the phones on board), shows where
-it is and how it sails right now, and lets family and friends follow along with a link. Your data
-stays on your server.
+**An automatic digital logbook and live dashboard for your boat, on your own server.** Tellwind
+records every trip your boat makes from its Signal K server (or, without one, from the phones on
+board), shows where it is and how it sails right now, and lets family and friends follow along
+with a link. Your data stays on your server.
+
+There is nothing to write down: each track becomes a logbook entry by itself, with departure and
+arrival, times, distance, speed, wind, weather and how much was sailed or motored. Group them into
+trips, look back with statistics, and export them as a readable logbook.
 
 ![The dashboard: the boat under way on the map, wind instrument, conditions and the track so far](docs/screenshots/dashboard-desktop-light.png)
 
