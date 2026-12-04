@@ -131,3 +131,63 @@
 .password-form .settings-saved:empty {
   display: none;
 }
+
+/* ---- crew ---- */
+.crew-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.crew-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.crew-row > svg {
+  color: var(--muted);
+}
+.crew-who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.crew-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.crew-meta {
+  font-size: 0.85rem;
+}
+.crew-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+.crew-subtitle {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 0.95rem;
+}
+.button-quiet-danger {
+  color: var(--danger);
+}
+@media (max-width: 520px) {
+  .crew-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .crew-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+    margin-left: calc(-1 * var(--space-3));
+  }
+}
+.crew-card .form-actions {
+  margin-top: var(--space-4);
+}
+.crew-page > p.muted {
+  margin: 0 0 var(--space-4);
+}

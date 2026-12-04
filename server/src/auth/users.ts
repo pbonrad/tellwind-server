@@ -23,9 +23,9 @@ export async function setPassword(pool: Pool, username: string, password: string
   return { created: rows[0]!.created }
 }
 
-export async function listUsers(pool: Pool): Promise<Array<User & { createdAt: Date }>> {
-  const { rows } = await pool.query<User & { createdAt: Date }>(
-    'SELECT id::text, username, created_at AS "createdAt" FROM users ORDER BY id',
+export async function listUsers(pool: Pool): Promise<Array<User & { createdAt: Date; disabled: boolean }>> {
+  const { rows } = await pool.query<User & { createdAt: Date; disabled: boolean }>(
+    'SELECT id::text, username, created_at AS "createdAt", disabled_at IS NOT NULL AS disabled FROM users ORDER BY id',
   )
   return rows
 }
@@ -63,15 +63,18 @@ export async function changePassword(pool: Pool, userId: string, current: string
   return true
 }
 
-/** Checks username and password. Takes about the same time whether or not the user exists. */
-export async function checkLogin(pool: Pool, username: string, password: string): Promise<User | undefined> {
-  const { rows } = await pool.query<User & { password_hash: string }>(
-    'SELECT id::text, username, password_hash FROM users WHERE username = $1',
+/**
+ * Checks username and password. Takes about the same time whether or not the user exists.
+ * `disabled`: the password is right, but the account is deactivated.
+ */
+export async function checkLogin(pool: Pool, username: string, password: string): Promise<(User & { disabled: boolean }) | undefined> {
+  const { rows } = await pool.query<User & { password_hash: string; disabled: boolean }>(
+    'SELECT id::text, username, password_hash, disabled_at IS NOT NULL AS disabled FROM users WHERE username = $1',
     [username],
   )
   const row = rows[0]
   const ok = await verifyPassword(password, row?.password_hash ?? (await dummyPasswordHash()))
-  return row && ok ? { id: row.id, username: row.username } : undefined
+  return row && ok ? { id: row.id, username: row.username, disabled: row.disabled } : undefined
 }
 
 /**

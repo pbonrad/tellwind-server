@@ -15,10 +15,14 @@ import { ingestRoutes } from './ingest/route.ts'
 import { LiveHub } from './live/hub.ts'
 import { outlierParams } from './tracks/outliers.ts'
 import { DEFAULT_WEB_DIR, webRoutes } from './web/routes.ts'
+import { inviteRoutes } from './crew/invite-routes.ts'
 
-/** `/api/v1/shared/<token>…` → `/api/v1/shared/***…` */
+/**
+ * Tokens in URLs stay out of the logs: share links (`/api/v1/shared/<token>`, page `/share/<token>`)
+ * and invites (`/api/v1/invites/<token>`, page `/invite/<token>`) → `…/***`.
+ */
 export function maskShareTokens(url: string): string {
-  return url.replace(/(\/shared\/)[^/?#]+/g, '$1***')
+  return url.replace(/(\/(?:shared|share|invites|invite)\/)[^/?#]+/g, '$1***')
 }
 
 declare module 'fastify' {
@@ -131,6 +135,7 @@ export function buildApp({
     },
   })
   void app.register(authRoutes, { pool, setup, ...(loginAttemptsPer5Min ? { loginAttemptsPer5Min } : {}) })
+  void app.register(inviteRoutes, { pool, ...(loginAttemptsPer5Min ? { attemptsPer5Min: loginAttemptsPer5Min } : {}) })
   void app.register(apiRoutes, {
     pool,
     hub,

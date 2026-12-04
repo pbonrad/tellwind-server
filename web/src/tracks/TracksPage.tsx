@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePageTitle } from '../app/title.ts'
-import { boatName } from '../app/boats.ts'
+import { boatName, isOwner } from '../app/boats.ts'
 import { Link, useNavigate, useOutletContext } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import type { Boat, Track } from '../api/schema.gen.ts'
@@ -55,7 +55,7 @@ export function TracksPage() {
     <section className="page tracks-page">
       <div className="page-head">
         <h1>{t('nav.tracks')}</h1>
-        {months.data.length && !selecting ? (
+        {months.data.length && !selecting && isOwner(boat) ? (
           <Link className="button-quiet tracks-import" to={`/boats/${encodeURIComponent(boat.id)}/imports`}>
             <Icon name="imports" size={18} />
             {t('tracks.import')}
@@ -108,9 +108,11 @@ export function TracksPage() {
         <div className="card empty">
           <h2>{t('tracks.none')}</h2>
           <p className="muted">{t('tracks.noneText')}</p>
-          <p>
-            <Link to={`/boats/${encodeURIComponent(boat.id)}/imports`}>{t('tracks.importOlder')}</Link>
-          </p>
+          {isOwner(boat) ? (
+            <p>
+              <Link to={`/boats/${encodeURIComponent(boat.id)}/imports`}>{t('tracks.importOlder')}</Link>
+            </p>
+          ) : null}
         </div>
       ) : (
         months.data.map((m, i) => (

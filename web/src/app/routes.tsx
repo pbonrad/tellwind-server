@@ -6,8 +6,10 @@ import { DashboardPage } from '../dashboard/DashboardPage.tsx'
 import { ImportsPage } from '../imports/ImportsPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
 import { SetupPage } from '../pages/SetupPage.tsx'
+import { InvitePage } from '../pages/InvitePage.tsx'
 import { ErrorMessage, Loading, NotFound, RouteError, showError } from '../pages/misc.tsx'
 import { SettingsPage } from '../settings/SettingsPage.tsx'
+import { CrewPage } from '../crew/CrewPage.tsx'
 import { SharesPage } from '../shares/SharesPage.tsx'
 import { SharePage } from '../pages/SharePage.tsx'
 import { SharedTrackPage } from '../pages/SharedTrackPage.tsx'
@@ -30,6 +32,8 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/login', element: <LoginPage /> },
       { path: '/setup', element: <SetupPage /> },
+      // the server builds these URLs (createInvite in server/src/api/routes.ts)
+      { path: '/invite/:token', element: <InvitePage /> },
       { path: '/share/:token', element: <SharePage /> },
       { path: '/share/:token/tracks/:trackId', element: <SharedTrackPage /> },
       {
@@ -52,6 +56,7 @@ export const routes: RouteObject[] = [
                   { path: 'trips', element: <TripsPage /> },
                   { path: 'trips/:tripId', element: <TripPage /> },
                   { path: 'imports', element: <ImportsPage /> },
+                  { path: 'crew', element: <CrewPage /> },
                   { path: '*', element: <NotFound /> },
                 ],
               },

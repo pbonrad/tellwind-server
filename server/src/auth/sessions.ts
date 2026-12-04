@@ -24,7 +24,7 @@ export async function createSession(pool: Pool, userId: string): Promise<string>
 export async function sessionUser(pool: Pool, token: string): Promise<User | undefined> {
   const { rows } = await pool.query<User & { last_used_at: Date }>(
     `SELECT u.id::text, u.username, s.last_used_at FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = $1 AND s.expires_at > now()`,
+      WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL`,
     [hash(token)],
   )
   const row = rows[0]

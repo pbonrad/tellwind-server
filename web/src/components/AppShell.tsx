@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ConnectionBanner } from './ConnectionBanner.tsx'
 import { NavLink, useNavigate } from 'react-router'
 import type { Boat, BoatWithStatus } from '../api/schema.gen.ts'
-import { boatName } from '../app/boats.ts'
+import { boatName, isOwner } from '../app/boats.ts'
 import { useLogout, useSession } from '../app/session.ts'
 import { formatRelative } from '../format/time.ts'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
@@ -34,7 +34,7 @@ export function AppShell({ boat, boats = [], children }: { boat?: Boat | BoatWit
         {boat ? <SectionNav boatId={boat.id} className="nav-top" /> : null}
         <div className="topbar-end">
           <ThemeToggle />
-          <UserMenu boatId={boat?.id} />
+          <UserMenu boatId={boat && isOwner(boat) ? boat.id : undefined} />
         </div>
       </header>
       <ConnectionBanner />
@@ -108,7 +108,7 @@ function BoatIcon({ boat }: { boat: Boat | BoatWithStatus }) {
 }
 
 /**
- * The user name opens a small menu: Settings, Shared links, Imports (of the current boat) and Log out. On narrow headers only the user icon
+ * The user name opens a small menu: Settings, Shared links, Crew and Imports (of the current boat, owner only) and Log out. On narrow headers only the user icon
  * shows; the name stays in the menu.
  */
 function UserMenu({ boatId }: { boatId?: string | undefined }) {
@@ -159,11 +159,17 @@ function UserMenu({ boatId }: { boatId?: string | undefined }) {
             <span className="menu-option">{t('user.shares')}</span>
           </NavLink>
           {boatId ? (
-            // rarely needed (mostly once, to bring in older tracks): here rather than in the section nav
-            <NavLink to={`/boats/${encodeURIComponent(boatId)}/imports`} onClick={() => setOpen(false)}>
-              <Icon name="imports" size={18} />
-              <span className="menu-option">{t('nav.imports')}</span>
-            </NavLink>
+            // the owner's (boatId only then), of the current boat; rarely needed, so here rather than in the section nav
+            <>
+              <NavLink to={`/boats/${encodeURIComponent(boatId)}/crew`} onClick={() => setOpen(false)}>
+                <Icon name="crew" size={18} />
+                <span className="menu-option">{t('crew.title')}</span>
+              </NavLink>
+              <NavLink to={`/boats/${encodeURIComponent(boatId)}/imports`} onClick={() => setOpen(false)}>
+                <Icon name="imports" size={18} />
+                <span className="menu-option">{t('nav.imports')}</span>
+              </NavLink>
+            </>
           ) : null}
           <button
             type="button"

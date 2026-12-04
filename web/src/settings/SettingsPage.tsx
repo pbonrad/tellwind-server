@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { usePageTitle } from '../app/title.ts'
 import { isApiError } from '../api/client.ts'
 import type { BoatWithStatus } from '../api/schema.gen.ts'
-import { pickBoat, useBoats } from '../app/boats.ts'
+import { boatName, pickBoat, useBoats } from '../app/boats.ts'
 import { AppShell } from '../components/AppShell.tsx'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
@@ -16,7 +16,8 @@ const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanc
 
 /**
  * `/settings`: the user's boat (name, last online, API key for the plugin) and account (password). A user without a boat
- * is sent here (routes.tsx, RequireBoat) and sets it up first; nothing else opens until then.
+ * is sent here (routes.tsx, RequireBoat) and sets it up first; nothing else opens until then. Boats the user is crew on
+ * get a short card; a crew member without a boat of their own can set one up below.
  */
 export function SettingsPage() {
   const boats = useBoats()
@@ -38,6 +39,7 @@ export function SettingsPage() {
           {boats.data.map((b) => (
             <BoatSettings key={b.id} boat={b} />
           ))}
+          {boats.data.some((b) => b.role === 'owner') ? null : <SetupBoat embedded />}
           <AccountCard />
         </section>
       ) : (
@@ -47,44 +49,65 @@ export function SettingsPage() {
   )
 }
 
-/** First visit: name the boat. The API key follows on the settings page that replaces this. */
-function SetupBoat() {
+/**
+ * First visit: name the boat. The API key follows on the settings page that replaces this.
+ * `embedded`: a card on the settings page of someone who is only crew so far.
+ */
+function SetupBoat({ embedded = false }: { embedded?: boolean }) {
   const create = useCreateBoat()
   const [name, setName] = useState('')
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (name.trim()) create.mutate(name.trim())
   }
-  return (
-    <section className="page settings">
-      <form className="card settings-card" onSubmit={submit}>
-        <h1>{t('setup.title')}</h1>
-        <p className="muted">{t('setup.text')}</p>
-        <label className="field">
-          <span>{t('settings.boatName')}</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} autoFocus autoComplete="off" />
-        </label>
-        {create.isError ? (
-          <p className="form-error" role="alert">
-            {t('settings.saveFailed', { message: errorText(create.error) })}
-          </p>
-        ) : null}
-        <div className="form-actions">
-          <button type="submit" className="button-primary" disabled={create.isPending || !name.trim()}>
-            {t('setup.submit')}
-          </button>
-        </div>
-      </form>
-    </section>
+  const Heading = embedded ? 'h2' : 'h1'
+  const form = (
+    <form className="card settings-card" onSubmit={submit}>
+      <Heading>{embedded ? t('crew.ownBoatTitle') : t('setup.title')}</Heading>
+      <p className="muted">{embedded ? t('crew.ownBoatText') : t('setup.text')}</p>
+      <label className="field">
+        <span>{t('settings.boatName')}</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} autoFocus={!embedded} autoComplete="off" />
+      </label>
+      {create.isError ? (
+        <p className="form-error" role="alert">
+          {t('settings.saveFailed', { message: errorText(create.error) })}
+        </p>
+      ) : null}
+      <div className="form-actions">
+        <button type="submit" className={embedded ? 'button-secondary' : 'button-primary'} disabled={create.isPending || !name.trim()}>
+          {t('setup.submit')}
+        </button>
+      </div>
+    </form>
   )
+  return embedded ? form : <section className="page settings">{form}</section>
 }
 
 function BoatSettings({ boat }: { boat: BoatWithStatus }) {
+  if (boat.role === 'crew') return <CrewBoatCard boat={boat} />
   return (
     <>
       <BoatCard boat={boat} />
       <ApiKeyCard boat={boat} />
     </>
+  )
+}
+
+/** A boat the user is crew on: its name, owner and when it was last online. */
+function CrewBoatCard({ boat }: { boat: BoatWithStatus }) {
+  const headingId = useId()
+  return (
+    <section className="card settings-card" aria-labelledby={headingId}>
+      <h2 id={headingId}>{boatName(boat)}</h2>
+      <p className="muted">{t('crew.youAreCrew', { owner: boat.owner ?? '—' })}</p>
+      <dl className="settings-facts">
+        <dt>{t('settings.lastOnline')}</dt>
+        <dd>
+          <LastOnline boat={boat} />
+        </dd>
+      </dl>
+    </section>
   )
 }
 

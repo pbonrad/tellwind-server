@@ -650,3 +650,19 @@ select {
 .connection-banner svg {
   color: var(--warning);
 }
+
+/* invite page: like the setup card; the second button and the log-in line under the main one */
+.invite-card form {
+  display: grid;
+  gap: var(--space-3);
+}
+.invite-card > p,
+.invite-card form > p {
+  margin: 0;
+}
+.invite-card .invite-other {
+  justify-content: center;
+}
+.invite-login {
+  text-align: center;
+}

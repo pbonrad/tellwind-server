@@ -171,7 +171,7 @@ export async function runCli(
     return 0
   }
   if (group === 'user' && command === 'list') {
-    for (const u of await listUsers(pool)) out(`${u.username}\tcreated ${date(u.createdAt)}`)
+    for (const u of await listUsers(pool)) out(`${u.username}\tcreated ${date(u.createdAt)}${u.disabled ? '\tdeactivated' : ''}`)
     return 0
   }
   if (group === 'user' && command === 'delete' && arg) {

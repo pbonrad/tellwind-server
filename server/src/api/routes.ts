@@ -15,6 +15,7 @@ import {
   getApiKey,
   getBoat,
   getDashboard,
+  getUserBoat,
   getTrack,
   getTrackRecords,
   listBoats,
@@ -22,8 +23,9 @@ import {
   listTracks,
   listWeather,
   withStatus,
-  type BoatDto,
+  type UserBoatDto,
 } from './queries.ts'
+import { createInvite, CrewError, deleteInvite, listCrew, listInvites, removeCrew, setCrewActive } from '../crew/crew.ts'
 import { getSeries, parsePaths } from './series.ts'
 
 export interface ApiOptions {
@@ -60,8 +62,10 @@ const validateTripUpdate = apiSpec.compile({ $ref: '#/components/schemas/TripUpd
 const validateShareCreate = apiSpec.compile({ $ref: '#/components/schemas/ShareCreate' })
 const validateShareUpdate = apiSpec.compile({ $ref: '#/components/schemas/ShareUpdate' })
 const validateBoatInput = apiSpec.compile({ $ref: '#/components/schemas/BoatInput' })
+const validateInviteCreate = apiSpec.compile({ $ref: '#/components/schemas/InviteCreate' })
+const validateCrewUpdate = apiSpec.compile({ $ref: '#/components/schemas/CrewUpdate' })
 
-/** Users have one boat for now (several may follow). */
+/** Users own one boat for now (several may follow); crew on other boats doesn't count. */
 export const MAX_BOATS_PER_USER = 1
 
 function boatName(body: unknown): string {
@@ -125,40 +129,51 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     return { ...trip, shares }
   }
 
-  /** The boat named in the URL, if the user owns it (else 404, like an unknown boat). */
-  async function boatFor(req: FastifyRequest): Promise<BoatDto> {
-    const boat = await getBoat(pool, (req.params as { boatId: string }).boatId, currentUser(req).id)
+  /** The boat named in the URL, if the user owns it or is on its crew (else 404, like an unknown boat). */
+  async function boatFor(req: FastifyRequest): Promise<UserBoatDto> {
+    const boat = await getUserBoat(pool, (req.params as { boatId: string }).boatId, currentUser(req).id)
     if (!boat) throw new HttpError(404, 'not_found', 'Unknown boat')
     return boat
   }
+
+  /** Like boatFor, for the owner's things (name, API key, crew): crew gets 403. */
+  async function ownBoatFor(req: FastifyRequest): Promise<UserBoatDto> {
+    const boat = await boatFor(req)
+    if (boat.role !== 'owner') throw new HttpError(403, 'forbidden', "Only the boat's owner can do that")
+    return boat
+  }
+
+  const plainBoat = (b: UserBoatDto) => ({ id: b.id, name: b.name, signalkId: b.signalkId })
 
   app.get('/api/v1/boats', auth, async (req) => ({ boats: await listBoats(pool, currentUser(req).id) }))
 
   app.post('/api/v1/boats', auth, async (req, reply) => {
     const name = boatName(req.body)
     const user = currentUser(req)
-    if ((await listBoats(pool, user.id)).length >= MAX_BOATS_PER_USER) {
+    if ((await listBoats(pool, user.id)).filter((b) => b.role === 'owner').length >= MAX_BOATS_PER_USER) {
       throw new HttpError(409, 'conflict', 'You already have a boat')
     }
     const boat = await createBoat(pool, user.id, name)
     req.log.info({ boatNumber: boat.id, user: user.username }, 'boat created')
-    return reply.code(201).send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId }))
+    return reply
+      .code(201)
+      .send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId, role: 'owner' as const, owner: user.username }))
   })
 
   app.get('/api/v1/boats/:boatId', auth, async (req) => boatFor(req))
 
   app.patch('/api/v1/boats/:boatId', auth, async (req) => {
-    const boat = await boatFor(req)
+    const boat = await ownBoatFor(req)
     const name = boatName(req.body)
     await pool.query('UPDATE boats SET name = $2 WHERE id = $1', [boat.id, name])
     hub.notify(boat.id)
     return { ...boat, name }
   })
 
-  app.get('/api/v1/boats/:boatId/api-key', auth, async (req) => getApiKey(pool, (await boatFor(req)).id))
+  app.get('/api/v1/boats/:boatId/api-key', auth, async (req) => getApiKey(pool, (await ownBoatFor(req)).id))
 
   app.post('/api/v1/boats/:boatId/api-key', auth, async (req, reply) => {
-    const boat = await boatFor(req)
+    const boat = await ownBoatFor(req)
     const { token, key } = await replaceKey(pool, boat.id, 'web')
     // the prefix only: the token itself is never logged
     req.log.info({ boatNumber: boat.id, prefix: key.prefix }, 'api key replaced')
@@ -168,7 +183,55 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     })
   })
 
-  app.get('/api/v1/boats/:boatId/dashboard', auth, async (req) => getDashboard(pool, await boatFor(req)))
+  app.get('/api/v1/boats/:boatId/dashboard', auth, async (req) => getDashboard(pool, plainBoat(await boatFor(req))))
+
+  // Crew and invites: the owner's.
+  app.get('/api/v1/boats/:boatId/crew', auth, async (req) => {
+    const boat = await ownBoatFor(req)
+    const [crew, invites] = await Promise.all([listCrew(pool, boat.id), listInvites(pool, boat.id)])
+    return { ...crew, invites }
+  })
+
+  app.patch('/api/v1/boats/:boatId/crew/:userId', auth, async (req, reply) => {
+    const boat = await ownBoatFor(req)
+    const { active } = validBody<{ active: boolean }>(validateCrewUpdate, req.body)
+    const userId = (req.params as { userId: string }).userId
+    try {
+      if (!(await setCrewActive(pool, boat.id, userId, active))) throw new HttpError(404, 'not_found', 'Not on the crew')
+    } catch (err) {
+      if (err instanceof CrewError) throw new HttpError(409, 'conflict', err.message)
+      throw err
+    }
+    req.log.info({ boatNumber: boat.id, userId, active }, active ? 'crew member reactivated' : 'crew member deactivated')
+    return reply.code(204).send()
+  })
+
+  app.delete('/api/v1/boats/:boatId/crew/:userId', auth, async (req, reply) => {
+    const boat = await ownBoatFor(req)
+    const userId = (req.params as { userId: string }).userId
+    const removed = await removeCrew(pool, boat.id, userId)
+    if (!removed) throw new HttpError(404, 'not_found', 'Not on the crew')
+    req.log.info({ boatNumber: boat.id, userId, removed }, removed === 'account' ? 'crew member deleted' : 'crew member taken off the boat')
+    return reply.code(204).send()
+  })
+
+  app.post('/api/v1/boats/:boatId/invites', auth, async (req, reply) => {
+    const boat = await ownBoatFor(req)
+    const body = validBody<{ note?: string }>(validateInviteCreate, req.body ?? {})
+    const note = body.note?.trim() || null
+    const { token, invite } = await createInvite(pool, boat.id, currentUser(req).id, note)
+    // the token is never logged
+    req.log.info({ boatNumber: boat.id, inviteId: invite.id }, 'invite created')
+    return reply.code(201).send({ ...invite, url: `${baseUrl(req)}/invite/${token}` })
+  })
+
+  app.delete('/api/v1/boats/:boatId/invites/:inviteId', auth, async (req, reply) => {
+    const boat = await ownBoatFor(req)
+    if (!(await deleteInvite(pool, boat.id, (req.params as { inviteId: string }).inviteId))) {
+      throw new HttpError(404, 'not_found', 'Unknown invite')
+    }
+    return reply.code(204).send()
+  })
 
   app.get('/api/v1/boats/:boatId/tracks', auth, async (req) => {
     const boat = await boatFor(req)
@@ -355,7 +418,8 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
       boatId: boat.id,
       feed: dashboardFeed(pool, boat.id),
       pingMs: opts.pingMs ?? 25_000,
-      stillValid: () => sessionStillValid(pool, req),
+      // ends when the session ends (logout, deactivated) or the user was taken off the boat
+      stillValid: async () => (await sessionStillValid(pool, req)) && (await getUserBoat(pool, boat.id, currentUser(req).id)) !== undefined,
     })
   })
 }

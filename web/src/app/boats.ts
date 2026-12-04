@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client.ts'
-import type { Boat } from '../api/schema.gen.ts'
+import type { Boat, UserBoat } from '../api/schema.gen.ts'
 import { t } from '../i18n/index.ts'
 
 export function useBoats() {
@@ -13,6 +13,12 @@ export function useBoats() {
 }
 
 export const boatName = (boat: Pick<Boat, 'name'> | undefined): string => boat?.name ?? t('boat.unnamed')
+
+/**
+ * May this user do the owner's things on the boat (name, API key, imports, crew)? Crew may not;
+ * the server checks it too (403).
+ */
+export const isOwner = (boat: Boat | Partial<UserBoat> | undefined): boolean => (boat as Partial<UserBoat> | undefined)?.role === 'owner'
 
 const LAST_BOAT = 'tellwind.boat'
 

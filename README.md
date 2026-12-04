@@ -27,6 +27,7 @@ family and friends follow along with a link. Your data stays on your server.
   CSV file. Export as GPX for OpenCPN or Navionics, as CSV, or as a readable logbook.
 - **Works offline on board:** the boat keeps recording without a connection and catches up when
   it is back online.
+- **Crew:** invite your crew with a link; they see and use the boat like you do.
 - **For phone and desktop:** light and dark, installable as an app, nautical or standard map.
 
 <p>
@@ -180,8 +181,9 @@ docker compose logs app | grep -i "setup code"
 first account exists.
 
 You change your own password in the web app: *Settings → Account*. It needs the current password
-and logs out your other devices. To add an account for someone else, or to reset a forgotten
-password, use the CLI:
+and logs out your other devices. Crew joins through an invite link from *Crew* in the menu under your name (see
+*Using Tellwind*). To add an account without an invite, or to reset a forgotten password, use the
+CLI:
 
 ```sh
 docker compose exec app node server/dist/cli.js user set-password <username>
@@ -247,8 +249,16 @@ docker compose logs -f app | grep '"msg":"ingest"'
   plugin's API key, and your password.
 - **Light and dark:** follows the device, or choose with the sun/moon switch. The map stays
   light.
-- **Users:** each user has their own boat and sees only that, one boat per user for now. Further
-  users are added on the command line (see *Operations*).
+- **Crew** (menu under your name, owner only): *Invite someone* gives a link to send, e.g. by message. It works
+  once, for 7 days, and is shown only then (lost it? withdraw it and make a new one). Whoever opens
+  it chooses a username and password and joins the boat; someone who already has an account can
+  join with it. Crew sees and does everything you do (dashboard, tracks, trips, share links,
+  exports, replay), except the owner's things: the boat's name, the API key, imports and the crew.
+  For each member the crew list shows when they joined and were last online, with *Deactivate*
+  (they can't log in until you reactivate them; logged-in devices are logged out at once) and
+  *Delete*. A member who also has a boat of their own, or is crew elsewhere, can only be *removed
+  from the boat*; their account stays. Crew can set up a boat of their own in Settings.
+- **Users:** each user owns one boat for now, and sees it plus the boats they are crew on.
 
 ### How tracks are made
 
@@ -394,13 +404,13 @@ server waits 5 minutes before trying again.
 |---|---|
 | List boats | `docker compose exec app node server/dist/cli.js boat list` (number, Signal K id, name, owner) |
 | Add a boat | `… cli.js boat add [<Signal K id>] [--name <boat name>] [--user <username>]`. Usually done in the web app instead. |
-| Give a boat to a user | `… cli.js boat owner <boat> <username>`. Users only see their own boats. |
+| Give a boat to a user | `… cli.js boat owner <boat> <username>`. Users see their own boats and those they are crew on. |
 | Delete a boat's data | `… cli.js boat clear <boat>` shows what would go; add `--yes` to delete all snapshots, tracks, trips, share links, weather and imports. The boat and its API keys stay, so the plugin keeps uploading. |
 | Create a key | `… cli.js key create <boat> [--label <text>] [--name <boat name>] [--user <username>]` (an extra key; the web app's *Generate* replaces all keys instead) |
 | List keys | `… cli.js key list [<boat>]` (prefix, created, last used, revoked) |
 | Revoke a key | `… cli.js key revoke <id or prefix>`. The plugin then shows "Server rejected API key". |
 | Add a web login, reset a forgotten password | `… cli.js user set-password <username>` (also logs that user out everywhere) |
-| List / delete logins | `… cli.js user list`, `… cli.js user delete <username>` |
+| List / delete logins | `… cli.js user list` (marks deactivated ones), `… cli.js user delete <username>` |
 | Update | `git pull && docker compose pull && docker compose up -d` (with the same `-f` options as at the start). Migrations run automatically. |
 | Logs | `docker compose logs -f app` (JSON lines; API keys are never logged) |
 
@@ -493,7 +503,7 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
 
 - **Login:** `POST /api/v1/session` sets an HttpOnly session cookie that lasts 30 days and is
   renewed while in use. Every other endpoint needs it, apart from the first-run setup
-  (`/api/v1/setup`) and the public share pages.
+  (`/api/v1/setup`), the public share pages and invite links (`/api/v1/invites/{token}`).
 - **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / moored /
   offline), the newest snapshot, the latest weather, and the current or last track.
 - **Live updates:** `GET /api/v1/boats/{id}/events` is a Server-Sent Events stream that pushes
@@ -507,6 +517,9 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
 - **Time series for charts:** `GET /api/v1/boats/{id}/records?from&to&paths=…`. Long ranges are
   averaged; angles use a circular mean.
 - **Weather observations:** listed per time range.
+- **Crew** (owner only): `GET /api/v1/boats/{id}/crew` (members and open invites),
+  `POST …/invites`, `DELETE …/invites/{id}`, `PATCH …/crew/{userId}` (`{active}`), `DELETE
+  …/crew/{userId}`. Crew gets 403 on the owner's endpoints (boat name, API key, imports, crew).
 
 Values are raw Signal K SI units, and routes are GeoJSON (`[longitude, latitude]`).
 
@@ -516,7 +529,8 @@ Tellwind is young (version 0.x) and sails on one boat so far, so expect rough ed
 - **Statistics:** miles, days under way and countries visited per year.
 - **Units:** a choice of units (feet, °F) besides the fixed kn, nm, m, °C and hPa.
 - **Translations:** the texts are ready for more languages; German comes first.
-- **Users and boats:** user management in the web app, and several boats per user.
+- **Users and boats:** several boats per user, handing a boat over to someone else, and reset
+  links for forgotten passwords (today: the CLI).
 
 Questions, ideas and bug reports are welcome as
 [GitHub issues](https://github.com/pbonrad/tellwind-server/issues). Problems with the boat side

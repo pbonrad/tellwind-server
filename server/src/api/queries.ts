@@ -1,4 +1,5 @@
 import type { Pool } from '../db.ts'
+import type { BoatRole } from '../crew/crew.ts'
 import type { Place } from '../tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { getBoatStatus, type BoatState } from '../tracks/status.ts'
@@ -74,27 +75,39 @@ export interface DashboardDto {
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
-/** The boat; with `userId` only if that user owns it. */
-export async function getBoat(pool: Pool, boatId: string, userId?: string): Promise<BoatDto | undefined> {
+/** A boat as one user sees it: theirs (owner) or one they are crew on. */
+export interface UserBoatDto extends BoatDto {
+  role: BoatRole
+  /** The owner's username (null for a boat without owner). */
+  owner: string | null
+}
+
+const userBoatSelect = `SELECT b.id::text, b.name, b.signalk_id AS "signalkId",
+       CASE WHEN b.user_id = $1 THEN 'owner' ELSE 'crew' END AS role, o.username AS owner
+  FROM boats b LEFT JOIN users o ON o.id = b.user_id
+ WHERE (b.user_id = $1 OR EXISTS (SELECT 1 FROM boat_crew c WHERE c.boat_id = b.id AND c.user_id = $1))`
+
+/** The boat, if this user owns it or is on its crew. */
+export async function getUserBoat(pool: Pool, boatId: string, userId: string): Promise<UserBoatDto | undefined> {
   if (!/^\d{1,18}$/.test(boatId)) return undefined
-  const { rows } = await pool.query<BoatDto>(
-    `SELECT id::text, name, signalk_id AS "signalkId" FROM boats
-      WHERE id = $1 AND ($2::bigint IS NULL OR user_id = $2)`,
-    [boatId, userId ?? null],
-  )
+  const { rows } = await pool.query<UserBoatDto>(`${userBoatSelect} AND b.id = $2`, [userId, boatId])
   return rows[0]
 }
 
-/** The user's boats with their status (sailing / moored / offline), the same as the dashboard's. */
-export async function listBoats(pool: Pool, userId: string, now = new Date()): Promise<Array<BoatDto & { status: StatusDto }>> {
-  const { rows } = await pool.query<BoatDto>(
-    'SELECT id::text, name, signalk_id AS "signalkId" FROM boats WHERE user_id = $1 ORDER BY id',
-    [userId],
-  )
+/** The boat (no access check: for callers that checked already, and the public share pages). */
+export async function getBoat(pool: Pool, boatId: string): Promise<BoatDto | undefined> {
+  if (!/^\d{1,18}$/.test(boatId)) return undefined
+  const { rows } = await pool.query<BoatDto>('SELECT id::text, name, signalk_id AS "signalkId" FROM boats WHERE id = $1', [boatId])
+  return rows[0]
+}
+
+/** The user's boats (own first, then those they are crew on) with their status, the same as the dashboard's. */
+export async function listBoats(pool: Pool, userId: string, now = new Date()): Promise<Array<UserBoatDto & { status: StatusDto }>> {
+  const { rows } = await pool.query<UserBoatDto>(`${userBoatSelect} ORDER BY (b.user_id = $1) DESC, b.id`, [userId])
   return Promise.all(rows.map(async (b) => withStatus(pool, b, now)))
 }
 
-export async function withStatus(pool: Pool, boat: BoatDto, now = new Date()): Promise<BoatDto & { status: StatusDto }> {
+export async function withStatus<B extends BoatDto>(pool: Pool, boat: B, now = new Date()): Promise<B & { status: StatusDto }> {
   return { ...boat, status: await getStatus(pool, boat.id, now) }
 }
 

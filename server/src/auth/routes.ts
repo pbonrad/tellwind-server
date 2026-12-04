@@ -117,6 +117,8 @@ export async function authRoutes(
       req.log.info({ username }, 'login failed')
       throw new HttpError(401, 'unauthorized', 'Wrong username or password')
     }
+    // told only with the right password, so it gives nothing away
+    if (user.disabled) throw new HttpError(403, 'forbidden', "This account is deactivated. Ask the boat's owner.")
     const token = await createSession(pool, user.id)
     req.log.info({ username }, 'login')
     return reply.header('Set-Cookie', sessionCookie(token, isSecure(req))).send({ user: { username: user.username } })

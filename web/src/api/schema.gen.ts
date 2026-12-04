@@ -18,6 +18,56 @@ export type SetupState = {
   codeFrom: "env" | "log"
 }
 
+export type CrewMember = {
+  userId: string
+  username: string
+  addedAt: string
+  /** Last use of one of their sessions (to the hour). */
+  lastSeenAt: string | null
+  /** false = deactivated: cannot log in. */
+  active: boolean
+  /** The account belongs to this boat alone (owns no boat, crew nowhere else), so the owner may deactivate or delete it; otherwise only take it off this boat. */
+  manageable: boolean
+}
+
+export type Invite = {
+  id: string
+  /** For whom, e.g. a name. */
+  note: string | null
+  createdAt: string
+  expiresAt: string
+}
+
+export type Crew = {
+  owner: string | null
+  members: CrewMember[]
+  /** Open ones, newest first. */
+  invites: Invite[]
+}
+
+export type CrewUpdate = {
+  active: boolean
+}
+
+export type InviteCreate = {
+  note?: string
+}
+
+export type InviteInfo = {
+  boatName: string | null
+  owner: string | null
+  expiresAt: string
+  /** The account logged in on this device, if any. */
+  user: null | {
+    username: string
+  }
+}
+
+export type InviteAccept = {
+  username?: string
+  password?: string
+}
+
 export type PasswordChange = {
   currentPassword: string
   newPassword: string
@@ -55,7 +105,15 @@ export type ApiKey = {
   lastUsedAt: string | null
 }
 
-export type BoatWithStatus = Boat & {
+/** A boat as the logged-in user sees it. */
+export type UserBoat = Boat & {
+  /** Crew may do everything except the owner's things (boat name, API key, imports, crew and invites). */
+  role: "owner" | "crew"
+  /** The owner's username. */
+  owner: string | null
+}
+
+export type BoatWithStatus = UserBoat & {
   status: Status
 }
 
@@ -549,6 +607,7 @@ export interface Operations {
     query: {}
     body: never
     response: {
+      /** Own boats first, then those the user is crew on. */
       boats: BoatWithStatus[]
     }
     responseKind: 'json'
@@ -570,7 +629,7 @@ export interface Operations {
     }
     query: {}
     body: never
-    response: Boat
+    response: UserBoat
     responseKind: 'json'
   }
   updateBoat: {
@@ -581,7 +640,7 @@ export interface Operations {
     }
     query: {}
     body: BoatInput
-    response: Boat
+    response: UserBoat
     responseKind: 'json'
   }
   getApiKey: {
@@ -612,6 +671,94 @@ export interface Operations {
       /** The key; shown once. */
       token: string
       apiKey: ApiKey
+    }
+    responseKind: 'json'
+  }
+  getCrew: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/crew'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: Crew
+    responseKind: 'json'
+  }
+  removeCrewMember: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/crew/{userId}'
+    params: {
+      boatId: string
+      userId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  updateCrewMember: {
+    method: 'PATCH'
+    path: '/api/v1/boats/{boatId}/crew/{userId}'
+    params: {
+      boatId: string
+      userId: string
+    }
+    query: {}
+    body: CrewUpdate
+    response: void
+    responseKind: 'none'
+  }
+  createInvite: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/invites'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: InviteCreate
+    response: Invite & {
+      /** The invite link; shown once. */
+      url: string
+    }
+    responseKind: 'json'
+  }
+  deleteInvite: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/invites/{inviteId}'
+    params: {
+      boatId: string
+      inviteId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  getInvite: {
+    method: 'GET'
+    path: '/api/v1/invites/{token}'
+    params: {
+      token: string
+    }
+    query: {}
+    body: never
+    response: InviteInfo
+    responseKind: 'json'
+  }
+  acceptInvite: {
+    method: 'POST'
+    path: '/api/v1/invites/{token}'
+    params: {
+      token: string
+    }
+    query: {}
+    body: InviteAccept
+    response: {
+      boatId: string
+      user: {
+        username: string
+      }
     }
     responseKind: 'json'
   }
@@ -1040,6 +1187,13 @@ export const operations = {
   updateBoat: { method: 'PATCH', path: '/api/v1/boats/{boatId}', responseKind: 'json' },
   getApiKey: { method: 'GET', path: '/api/v1/boats/{boatId}/api-key', responseKind: 'json' },
   generateApiKey: { method: 'POST', path: '/api/v1/boats/{boatId}/api-key', responseKind: 'json' },
+  getCrew: { method: 'GET', path: '/api/v1/boats/{boatId}/crew', responseKind: 'json' },
+  removeCrewMember: { method: 'DELETE', path: '/api/v1/boats/{boatId}/crew/{userId}', responseKind: 'none' },
+  updateCrewMember: { method: 'PATCH', path: '/api/v1/boats/{boatId}/crew/{userId}', responseKind: 'none' },
+  createInvite: { method: 'POST', path: '/api/v1/boats/{boatId}/invites', responseKind: 'json' },
+  deleteInvite: { method: 'DELETE', path: '/api/v1/boats/{boatId}/invites/{inviteId}', responseKind: 'none' },
+  getInvite: { method: 'GET', path: '/api/v1/invites/{token}', responseKind: 'json' },
+  acceptInvite: { method: 'POST', path: '/api/v1/invites/{token}', responseKind: 'json' },
   getDashboard: { method: 'GET', path: '/api/v1/boats/{boatId}/dashboard', responseKind: 'json' },
   dashboardEvents: { method: 'GET', path: '/api/v1/boats/{boatId}/events', responseKind: 'stream' },
   listTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks', responseKind: 'json' },

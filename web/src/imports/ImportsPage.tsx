@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type DragEvent } from 'react'
 import { usePageTitle } from '../app/title.ts'
-import { boatName } from '../app/boats.ts'
+import { boatName, isOwner } from '../app/boats.ts'
 import { Link, useOutletContext } from 'react-router'
 import type { Boat, Import, ImportPreview, MultiLineString } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
@@ -29,6 +29,14 @@ export function ImportsPage() {
   const boat = useOutletContext<Boat>()
   usePageTitle(t('imports.title'), boatName(boat))
   const [done, setDone] = useState<Import | null>(null)
+  if (!isOwner(boat)) {
+    return (
+      <section className="page imports-page">
+        <h1>{t('imports.title')}</h1>
+        <p className="card empty">{t('imports.ownerOnly')}</p>
+      </section>
+    )
+  }
   return (
     <section className="page imports-page">
       <h1>{t('imports.title')}</h1>

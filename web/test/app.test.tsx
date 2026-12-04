@@ -3,13 +3,13 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Boat } from '../src/api/schema.gen.ts'
+import type { UserBoat } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { safeNext } from '../src/pages/LoginPage.tsx'
 
 /** A fake Tellwind API: one user, some boats. */
-function fakeServer(boats: Boat[]) {
+function fakeServer(boats: UserBoat[]) {
   let loggedIn = false
   let keys = 0
   let apiKey: { prefix: string; createdAt: string; lastUsedAt: string | null } | null = null
@@ -41,7 +41,7 @@ function fakeServer(boats: Boat[]) {
     }
     const offline = { state: 'offline', lastSeenAt: null, lastRecordAt: null }
     if (path === '/api/v1/boats' && method === 'POST') {
-      const boat = { id: String(boats.length + 1), name: JSON.parse(init!.body as string).name, signalkId: null }
+      const boat = { id: String(boats.length + 1), name: JSON.parse(init!.body as string).name, signalkId: null, role: 'owner' as const, owner: 'skipper' }
       boats.push(boat)
       return json(201, { ...boat, status: offline })
     }
@@ -53,6 +53,7 @@ function fakeServer(boats: Boat[]) {
       return json(200, named)
     }
     if (/^\/api\/v1\/boats\/[^/]+\/trips$/.test(path)) return json(200, { trips: [] })
+    if (/^\/api\/v1\/boats\/[^/]+\/crew$/.test(path)) return json(200, { owner: 'skipper', members: [], invites: [] })
     const key = /^\/api\/v1\/boats\/([^/]+)\/api-key$/.exec(path)
     if (key && boats.some((b) => b.id === key[1])) {
       if (method === 'POST') {
@@ -83,8 +84,8 @@ function fakeServer(boats: Boat[]) {
   }
 }
 
-const BLUE: Boat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1' }
-const DEMO: Boat = { id: '2', name: null, signalkId: 'urn:mrn:signalk:uuid:2' }
+const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', role: 'owner', owner: 'skipper' }
+const DEMO: UserBoat = { id: '2', name: null, signalkId: 'urn:mrn:signalk:uuid:2', role: 'owner', owner: 'skipper' }
 
 function renderApp(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })

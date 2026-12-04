@@ -5,7 +5,7 @@ import { HttpError } from '../errors.ts'
 import { deleteImport, listImports, previewImport, runImport, type ImportOptions } from '../import/imports.ts'
 import { IMPORT_FORMATS, type ImportFormat } from '../import/parse.ts'
 import type { OutlierParams } from '../tracks/outliers.ts'
-import { getBoat } from './queries.ts'
+import { getUserBoat } from './queries.ts'
 
 export interface ImportRouteOptions {
   pool: Pool
@@ -54,9 +54,11 @@ export async function importRoutes(app: FastifyInstance, opts: ImportRouteOption
   app.removeAllContentTypeParsers()
   app.addContentTypeParser('*', { parseAs: 'buffer', bodyLimit: opts.maxBytes }, (_req, body, done) => done(null, body))
 
+  // imports are the owner's: crew gets 403
   const boatFor = async (req: FastifyRequest) => {
-    const boat = await getBoat(pool, (req.params as { boatId: string }).boatId, currentUser(req).id)
+    const boat = await getUserBoat(pool, (req.params as { boatId: string }).boatId, currentUser(req).id)
     if (!boat) throw new HttpError(404, 'not_found', 'Unknown boat')
+    if (boat.role !== 'owner') throw new HttpError(403, 'forbidden', "Only the boat's owner can import")
     return boat
   }
   const file = (req: FastifyRequest) => {

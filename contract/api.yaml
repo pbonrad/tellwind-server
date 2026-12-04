@@ -129,7 +129,7 @@ paths:
                 type: object
                 required: [boats]
                 properties:
-                  boats: { type: array, items: { $ref: '#/components/schemas/BoatWithStatus' } }
+                  boats: { type: array, items: { $ref: '#/components/schemas/BoatWithStatus' }, description: 'Own boats first, then those the user is crew on.' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       operationId: createBoat
@@ -161,7 +161,7 @@ paths:
           description: The boat.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Boat' }
+              schema: { $ref: '#/components/schemas/UserBoat' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
@@ -176,7 +176,7 @@ paths:
           description: The boat with its new name.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Boat' }
+              schema: { $ref: '#/components/schemas/UserBoat' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -203,6 +203,7 @@ paths:
                     description: The newest active key; null when there is none.
                   activeKeys: { type: integer, minimum: 0, description: 'Active keys (the CLI can create several).' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: generateApiKey
@@ -224,6 +225,138 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/crew:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getCrew
+      description: The boat's crew and open invites (owner only).
+      responses:
+        '200':
+          description: Owner, crew members and invites still open.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Crew' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/crew/{userId}:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateCrewMember
+      description: |
+        Deactivates (logging in is refused, open sessions end) or reactivates a crew member's
+        account. Only for accounts that belong to this boat alone (`manageable`), else 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrewUpdate' }
+      responses:
+        '204': { description: Done. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: removeCrewMember
+      description: |
+        Takes the member off the crew. An account that belongs to this boat alone (`manageable`)
+        is deleted with it; others keep their account and other boats.
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/invites:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: createInvite
+      description: |
+        A link to join the crew (owner only). Works once, for 7 days; the link is shown only in this
+        response (the server keeps a hash of it).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteCreate' }
+      responses:
+        '201':
+          description: The invite with its link.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Invite'
+                  - type: object
+                    required: [url]
+                    properties:
+                      url: { type: string, description: 'The invite link; shown once.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/invites/{inviteId}:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: inviteId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: deleteInvite
+      description: Withdraws an open invite.
+      responses:
+        '204': { description: Withdrawn. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/invites/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getInvite
+      description: |
+        Public: what an invite link leads to. Unknown, used, withdrawn or expired links answer 404;
+        those count like failed logins (429 when used up).
+      responses:
+        '200':
+          description: The boat and whether someone is logged in on this device.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InviteInfo' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      operationId: acceptInvite
+      description: |
+        Joins the boat's crew: with `username` and `password` as a new account (logged in at once:
+        sets the session cookie), without them as the account logged in on this device.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteAccept' }
+      responses:
+        '201':
+          description: On the crew now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [boatId, user]
+                properties:
+                  boatId: { type: string }
+                  user: { type: object, required: [username], properties: { username: { type: string } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/v1/boats/{boatId}/dashboard:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
@@ -770,6 +903,7 @@ paths:
                 properties:
                   imports: { type: array, items: { $ref: '#/components/schemas/Import' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: importFile
@@ -1026,6 +1160,69 @@ components:
           enum: [env, log]
           description: '`env`: SETUP_CODE in the .env file; `log`: generated, written to the server log.'
 
+    CrewMember:
+      type: object
+      required: [userId, username, addedAt, lastSeenAt, active, manageable]
+      properties:
+        userId: { type: string }
+        username: { type: string }
+        addedAt: { type: string, format: date-time }
+        lastSeenAt: { type: [string, 'null'], format: date-time, description: 'Last use of one of their sessions (to the hour).' }
+        active: { type: boolean, description: 'false = deactivated: cannot log in.' }
+        manageable:
+          type: boolean
+          description: The account belongs to this boat alone (owns no boat, crew nowhere else), so the owner may deactivate or delete it; otherwise only take it off this boat.
+
+    Invite:
+      type: object
+      required: [id, note, createdAt, expiresAt]
+      properties:
+        id: { type: string }
+        note: { type: [string, 'null'], description: 'For whom, e.g. a name.' }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+
+    Crew:
+      type: object
+      required: [owner, members, invites]
+      properties:
+        owner: { type: [string, 'null'] }
+        members: { type: array, items: { $ref: '#/components/schemas/CrewMember' } }
+        invites: { type: array, items: { $ref: '#/components/schemas/Invite' }, description: 'Open ones, newest first.' }
+
+    CrewUpdate:
+      type: object
+      required: [active]
+      additionalProperties: false
+      properties:
+        active: { type: boolean }
+
+    InviteCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        note: { type: string, maxLength: 100 }
+
+    InviteInfo:
+      type: object
+      required: [boatName, owner, expiresAt, user]
+      properties:
+        boatName: { type: [string, 'null'] }
+        owner: { type: [string, 'null'] }
+        expiresAt: { type: string, format: date-time }
+        user:
+          description: The account logged in on this device, if any.
+          oneOf:
+            - type: 'null'
+            - { type: object, required: [username], properties: { username: { type: string } } }
+
+    InviteAccept:
+      type: object
+      additionalProperties: false
+      properties:
+        username: { type: string, minLength: 1, maxLength: 100 }
+        password: { type: string, minLength: 1, maxLength: 1000 }
+
     PasswordChange:
       type: object
       required: [currentPassword, newPassword]
@@ -1078,9 +1275,22 @@ components:
         createdAt: { type: string, format: date-time }
         lastUsedAt: { type: [string, 'null'], format: date-time, description: Last upload with this key. }
 
-    BoatWithStatus:
+    UserBoat:
+      description: A boat as the logged-in user sees it.
       allOf:
         - $ref: '#/components/schemas/Boat'
+        - type: object
+          required: [role, owner]
+          properties:
+            role:
+              type: string
+              enum: [owner, crew]
+              description: Crew may do everything except the owner's things (boat name, API key, imports, crew and invites).
+            owner: { type: [string, 'null'], description: "The owner's username." }
+
+    BoatWithStatus:
+      allOf:
+        - $ref: '#/components/schemas/UserBoat'
         - type: object
           required: [status]
           properties:

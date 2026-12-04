@@ -45,7 +45,7 @@ function fakeServer({ bad = false } = {}) {
       calls.push({ method, path: url.pathname, query: url.searchParams, body: init?.body })
       const p = url.pathname
       if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
-      if (p === '/api/v1/boats') return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, status: { state: 'offline', since: null, lastSeen: null } }] })
+      if (p === '/api/v1/boats') return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, role: 'owner', owner: 'skipper', status: { state: 'offline', since: null, lastSeen: null } }] })
       if (p === '/api/v1/boats/1/imports/preview') {
         return bad ? json(422, { error: 'invalid', message: 'KML without times: export GPX instead' }) : json(200, preview(url.searchParams))
       }

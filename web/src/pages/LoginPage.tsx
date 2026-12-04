@@ -37,7 +37,9 @@ export function LoginPage() {
     ? undefined
     : isApiError(error, 401) || isApiError(error, 400)
       ? t('login.failed')
-      : isApiError(error, 429)
+      : isApiError(error, 403)
+        ? t('login.deactivated')
+        : isApiError(error, 429)
         ? t('login.rateLimited')
         : isApiError(error)
           ? t('login.error', { message: error.message })
