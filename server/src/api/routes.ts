@@ -16,6 +16,7 @@ import {
   getBoat,
   getDashboard,
   getTrack,
+  getTrackRecords,
   listBoats,
   listTrackMonths,
   listTracks,
@@ -192,6 +193,14 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const track = await trackDetail(req, boat.id, (req.params as { trackId: string }).trackId)
     if (!track) throw new HttpError(404, 'not_found', 'Unknown track')
     return track
+  })
+
+  // Every snapshot of the track, for the replay.
+  app.get('/api/v1/boats/:boatId/tracks/:trackId/records', auth, async (req) => {
+    const boat = await boatFor(req)
+    const records = await getTrackRecords(pool, boat.id, (req.params as { trackId: string }).trackId)
+    if (!records) throw new HttpError(404, 'not_found', 'Unknown track')
+    return { records }
   })
 
   // Track editing. Changes go to open dashboards right away.

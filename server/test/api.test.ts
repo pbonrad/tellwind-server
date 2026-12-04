@@ -200,6 +200,31 @@ describe('tracks', () => {
     expect(t.weather[4].position.latitude).toBeGreaterThan(t.weather[0].position.latitude) // sailing north
   })
 
+  it('track records: every snapshot of the track, oldest first, as `latest` shows them; glitches keep the last good fix', async () => {
+    const list = await get('/api/v1/boats/{boatId}/tracks', {}, { from: '2026-06-01T00:00:00Z', to: '2026-06-02T00:00:00Z' })
+    const out = (list.body as { tracks: any[] }).tracks[1]
+    const res = await get('/api/v1/boats/{boatId}/tracks/{trackId}/records', { trackId: out.id })
+    expect(res.status).toBe(200)
+    const records = (res.body as { records: any[] }).records
+    expect(records[0].ts).toBe(out.start.ts)
+    expect(records.at(-1).ts).toBe(out.end.ts)
+    expect(records.map((r) => r.ts)).toEqual([...records.map((r) => r.ts)].sort())
+    expect(records.filter((r) => r.values['navigation.position']).length).toBe(out.pointCount)
+
+    // a GPS glitch in the middle: its position is not shown, the fix before it stays
+    const mid = records[Math.floor(records.length / 2)]
+    await pool.query('UPDATE records SET position_outlier = true WHERE ts = $1', [mid.ts])
+    try {
+      const again = ((await get('/api/v1/boats/{boatId}/tracks/{trackId}/records', { trackId: out.id })).body as any).records
+      const i = again.findIndex((r: any) => r.ts === mid.ts)
+      expect(again[i].values['navigation.position']).toBeNull()
+      expect(again[i].position).toEqual(again[i - 1].position)
+    } finally {
+      await pool.query('UPDATE records SET position_outlier = false WHERE ts = $1', [mid.ts])
+    }
+    expect((await get('/api/v1/boats/{boatId}/tracks/{trackId}/records', { trackId: '999999' })).status).toBe(404)
+  })
+
   it('404 for unknown tracks and tracks of another boat', async () => {
     expect((await get('/api/v1/boats/{boatId}/tracks/{trackId}', { trackId: '999999' })).status).toBe(404)
     expect((await get('/api/v1/boats/{boatId}/tracks/{trackId}', { trackId: 'x' })).status).toBe(404)

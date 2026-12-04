@@ -385,6 +385,43 @@ export async function getTrack(
   return { ...trackDto(row), weather: weather.rows.map(weatherDto) }
 }
 
+/**
+ * Every snapshot of a track, oldest first, each as the dashboard's `latest` would have shown it
+ * at that moment (for the replay): values as stored (a GPS glitch's `navigation.position` null),
+ * `position` = the newest good fix up to then. Hidden ranges are left out.
+ */
+export async function getTrackRecords(pool: Pool, boatId: string, trackId: string): Promise<LatestDto[] | undefined> {
+  if (!/^\d{1,18}$/.test(trackId)) return undefined
+  const track = await pool.query<{ start_ts: Date; end_ts: Date }>('SELECT start_ts, end_ts FROM tracks WHERE boat_id = $1 AND id = $2', [
+    boatId,
+    trackId,
+  ])
+  const t = track.rows[0]
+  if (!t) return undefined
+  const { rows } = await pool.query<{
+    ts: Date
+    interval_seconds: number
+    data: Record<string, unknown>
+    position_outlier: boolean
+    lat: number | null
+    lon: number | null
+  }>(
+    `SELECT ts, interval_seconds, data, position_outlier, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon
+       FROM records WHERE boat_id = $1 AND ts >= $2 AND ts <= $3 AND NOT is_hidden(boat_id, ts) ORDER BY ts`,
+    [boatId, t.start_ts, t.end_ts],
+  )
+  let fix: LatestDto['position'] = null
+  return rows.map((r) => {
+    if (r.lat !== null && r.lon !== null && !r.position_outlier) fix = { latitude: r.lat, longitude: r.lon, ts: r.ts.toISOString() }
+    return {
+      ts: r.ts.toISOString(),
+      intervalSeconds: r.interval_seconds,
+      values: r.position_outlier ? { ...r.data, 'navigation.position': null } : r.data,
+      position: fix,
+    }
+  })
+}
+
 export async function listTrackMonths(pool: Pool, boatId: string, timeZone: string) {
   const { rows } = await pool.query<{ year: number; month: number; count: number; distance: number }>(
     `SELECT extract(year FROM start_ts AT TIME ZONE $2)::int AS year,

@@ -585,3 +585,64 @@ a.track-card:hover {
   gap: var(--space-1);
   text-decoration: none;
 }
+
+/* ---- replay (replay/ReplayPage.tsx) ---- */
+
+.replay-player {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.replay-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.replay-play {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.replay-clock {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  font-size: 0.85rem;
+}
+.replay-time {
+  font-size: 1.5rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.replay-speed select {
+  min-height: 44px;
+}
+.replay-scrub {
+  width: 100%;
+  min-height: 32px;
+  accent-color: var(--primary);
+}
+.replay-sailed {
+  margin: 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+/* no action bar on the replay page */
+.replay-page .track-panel {
+  padding-bottom: var(--space-5) !important;
+}
+.replay-link {
+  text-decoration: none;
+}
+/* four actions in the panel's one row: Replay is its icon, like Delete (the name stays for screen readers and as tooltip) */
+.replay-link {
+  padding-inline: var(--space-3);
+}

@@ -15,6 +15,16 @@ const keys = {
   months: (boatId: string) => ['tracks', boatId, 'months'] as const,
   month: (boatId: string, year: number, month: number) => ['tracks', boatId, 'month', year, month] as const,
   track: (boatId: string, id: string) => ['tracks', boatId, 'track', id] as const,
+  records: (boatId: string, id: string) => ['tracks', boatId, 'records', id] as const,
+}
+
+/** Every snapshot of a finished track, for the replay (it does not change, so it is loaded once). */
+export function useTrackRecords(boatId: string, trackId: string) {
+  return useQuery({
+    queryKey: keys.records(boatId, trackId),
+    queryFn: async ({ signal }) => (await api('getTrackRecords', { params: { boatId, trackId }, signal })).records,
+    staleTime: Infinity,
+  })
 }
 
 export function useTrackMonths(boatId: string) {

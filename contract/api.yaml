@@ -321,6 +321,32 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/tracks/{trackId}/records:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - name: trackId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getTrackRecords
+      description: |
+        Every snapshot of the track, oldest first, for the replay: each as `Dashboard.latest` would
+        have shown it at that moment (values as uploaded, a GPS glitch's position null; `position` =
+        the newest good fix up to then). Snapshots in hidden ranges are left out.
+      responses:
+        '200':
+          description: The track's snapshots.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [records]
+                properties:
+                  records: { type: array, items: { $ref: '#/components/schemas/Latest' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/tracks/{trackId}:
     parameters:
       - { $ref: '#/components/parameters/boatId' }

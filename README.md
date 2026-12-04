@@ -16,8 +16,8 @@ family and friends follow along with a link. Your data stays on your server.
   far, a wind instrument, speed, depth, heel, batteries and the weather at the boat's position.
   It updates on its own as the boat sends data.
 - **Every track, automatically:** tracks are detected from the data, with start and destination
-  names, distance, duration and speed and wind charts. Merge tracks split by a lock, fix a place
-  name, or delete a track.
+  names, distance, duration and speed and wind charts. Replay a track like it happened live, merge
+  tracks split by a lock, fix a place name, or delete a track.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
   totals.
 - **Share with a link:** family and friends follow a trip or a single track on a public page, live
@@ -229,7 +229,9 @@ docker compose logs -f app | grep '"msg":"ingest"'
 - **Tracks:** all tracks by month, each with a small map, its route, distance, duration and wind.
   *Select* merges consecutive tracks or exports several at once. A track's page has the map,
   speed and wind charts, the weather along the way, start and end (correct a wrong place name
-  there), export and delete.
+  there), export and delete. **Replay** (▷) plays a finished track like the live dashboard: the
+  boat moves along its route and the instruments show what they showed then, at 10× to 3000×
+  real time, with a timeline to jump to any moment.
 - **Trips:** a title, a description and a start and end, in the past or planned. Every track
   inside that time belongs to the trip, also tracks sailed later. Deleting a trip keeps its
   tracks.
@@ -497,8 +499,8 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
   the plugin uploads: every 5 minutes by default. Set the plugin's interval to 1 minute for a
   livelier dashboard.
 - **Tracks:** a list per time range (simplified routes for mini maps), months with tracks
-  grouped in the browser's time zone, and track detail (full route plus the weather observed
-  during the track).
+  grouped in the browser's time zone, track detail (full route plus the weather observed
+  during the track) and every snapshot of a track for the replay (`…/tracks/{id}/records`).
 - **Time series for charts:** `GET /api/v1/boats/{id}/records?from&to&paths=…`. Long ranges are
   averaged; angles use a circular mean.
 - **Weather observations:** listed per time range.

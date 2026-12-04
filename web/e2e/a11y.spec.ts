@@ -75,6 +75,14 @@ for (const theme of ['light', 'dark'] as const) {
     found.push(...(await check(page, 'share dialog with link')))
     await page.keyboard.press('Escape')
 
+    // the replay of that track, paused and while it plays
+    await page.getByRole('link', { name: 'Replay' }).click()
+    await page.getByRole('button', { name: 'Play' }).waitFor()
+    found.push(...(await check(page, 'replay')))
+    await page.getByRole('button', { name: 'Play' }).click()
+    await page.waitForTimeout(1000)
+    found.push(...(await check(page, 'replay playing')))
+
     await page.goto(`${base}/trips`)
     found.push(...(await check(page, 'trips')))
     await page.getByRole('button', { name: 'New trip' }).click()

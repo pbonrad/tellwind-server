@@ -32,6 +32,13 @@ export interface BoatMapProps {
   fitKey?: string
   /** Map style until the user picks one (remembered per browser): nautical in the app, standard on share pages. */
   defaultStyle?: MapStyleKey
+  /** The whole route, drawn faintly under `track` (the replay: what is still to come). "Show all" fits it. */
+  ghost?: LineString | null
+  /**
+   * Many updates a second (the replay): following moves without animation, and "fit" fits only
+   * when `fitKey` changes, so the view stays still while the line grows.
+   */
+  instant?: boolean
   className?: string
 }
 
@@ -68,11 +75,21 @@ function boundsOf(points: number[][]): LngLatBoundsLike | undefined {
 }
 
 /** Our layers on top of the base map (added again after every style change). */
-function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean) {
+function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, ghost: LineFeature) {
   const colors = MAP_COLORS
   if (seamarks && !map.getSource('seamarks')) {
     map.addSource('seamarks', { type: 'raster', tiles: [SEAMARK_TILES], tileSize: 256, maxzoom: 18, attribution: SEAMARK_ATTRIBUTION })
     map.addLayer({ id: 'seamarks', type: 'raster', source: 'seamarks', minzoom: 9, paint: { 'raster-opacity': 0.9 } })
+  }
+  if (!map.getSource('ghost')) {
+    map.addSource('ghost', { type: 'geojson', data: ghost })
+    map.addLayer({
+      id: 'ghost-line',
+      type: 'line',
+      source: 'ghost',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': colors.track, 'line-width': 3, 'line-opacity': 0.3, 'line-dasharray': [2, 2] },
+    })
   }
   if (!map.getSource('track')) {
     map.addSource('track', { type: 'geojson', data: track })
@@ -141,7 +158,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, boat, fitKey, className, defaultStyle = 'nautical' }: BoatMapProps) {
+export function BoatMap({ track, start, end, boat, fitKey, className, defaultStyle = 'nautical', ghost, instant = false }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker }>({})
@@ -154,6 +171,8 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
   const shown = useRef(mapStyle)
   const trackRef = useRef(lineFeature(track))
   trackRef.current = lineFeature(track)
+  const ghostRef = useRef(lineFeature(ghost))
+  ghostRef.current = lineFeature(ghost)
   const [ready, setReady] = useState(false)
 
   // create once
@@ -173,7 +192,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     map.on('style.load', () => {
-      addOverlay(map, trackRef.current, showSeamarks(shown.current))
+      addOverlay(map, trackRef.current, showSeamarks(shown.current), ghostRef.current)
       setReady(true)
     })
     // attribution folded behind its (i) button, so it doesn't cover the map on phones
@@ -215,6 +234,12 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     for (const m of Object.values(markers.current)) m?.remove()
     markers.current = {}
   }, [mapStyle])
+
+  // the whole route under the replay's line
+  useEffect(() => {
+    const source = mapRef.current?.getSource('ghost') as GeoJSONSource | undefined
+    source?.setData(lineFeature(ghost))
+  }, [ghost, ready])
 
   // track line
   useEffect(() => {
@@ -273,28 +298,33 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
   const center = (animate: boolean) => {
     const map = mapRef.current
     if (!map || !boat) return
-    map.easeTo({ center: [boat.position.longitude, boat.position.latitude], duration: animate ? 600 : 0 })
+    if (instant && !animate) map.jumpTo({ center: [boat.position.longitude, boat.position.latitude] })
+    else map.easeTo({ center: [boat.position.longitude, boat.position.latitude], duration: animate ? 600 : 0 })
   }
 
   // fit to the data
   const fit = (animate: boolean) => {
     const map = mapRef.current
     if (!map) return
-    const points = [...pointsOf(track)]
+    const points = [...pointsOf(track), ...pointsOf(ghost)]
     if (boat) points.push([boat.position.longitude, boat.position.latitude])
     const bounds = boundsOf(points)
     if (!bounds) return
     const padding = Math.min(60, Math.round(Math.min(map.getContainer().clientWidth, map.getContainer().clientHeight) / 6))
     map.fitBounds(bounds, { padding, maxZoom: 14, animate, duration: animate ? 600 : 0 })
   }
-  const hasData = !!(pointsOf(track).length || boat)
+  const hasData = !!(pointsOf(track).length || pointsOf(ghost).length || boat)
   useEffect(() => {
     const key = fitKey ?? 'default'
     if (!ready || !hasData) return
     const first = fitted.current === undefined
+    const changed = fitted.current !== key
     fitted.current = key
     if (first) fit(false)
-    else if (modeRef.current === 'fit') fit(true)
+    else if (instant) {
+      if (modeRef.current === 'fit' && changed) fit(true)
+      else if (modeRef.current === 'follow') center(false)
+    } else if (modeRef.current === 'fit') fit(true)
     else if (modeRef.current === 'follow') center(true)
     // free: stays where the user put it, also when a new track starts
     // eslint-disable-next-line react-hooks/exhaustive-deps

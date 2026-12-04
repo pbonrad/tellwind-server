@@ -412,7 +412,7 @@ export const socLevel = (soc: number): 'ok' | 'low' | 'critical' => (soc < 0.15 
 const BATTERY_NAMES: Record<string, MessageKey> = { house: 'battery.house', starter: 'battery.starter' }
 
 /** One row per battery: state of charge (number and bar), voltage, current with its direction. */
-function Batteries({ d }: { d: Dashboard }) {
+export function Batteries({ d }: { d: LiveValues }) {
   const list = batteries(d.latest ?? undefined)
   if (!list.length) return null
   return (

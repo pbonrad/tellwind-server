@@ -365,6 +365,12 @@ function Actions({
   const navigate = useNavigate()
   return (
     <section className="track-actions" aria-label={t('track.actions')}>
+      {track.ended ? (
+        <Link className="button-secondary replay-link" to={`${base}/${encodeURIComponent(track.id)}/replay`} title={t('replay.button')}>
+          <Icon name="play" size={18} />
+          <span className="visually-hidden">{t('replay.button')}</span>
+        </Link>
+      ) : null}
       <ShareButton
         boatId={boatId}
         target={{ trackId: track.id }}

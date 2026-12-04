@@ -675,6 +675,20 @@ export interface Operations {
     }
     responseKind: 'json'
   }
+  getTrackRecords: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/tracks/{trackId}/records'
+    params: {
+      boatId: string
+      trackId: string
+    }
+    query: {}
+    body: never
+    response: {
+      records: Latest[]
+    }
+    responseKind: 'json'
+  }
   getTrack: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/tracks/{trackId}'
@@ -1030,6 +1044,7 @@ export const operations = {
   dashboardEvents: { method: 'GET', path: '/api/v1/boats/{boatId}/events', responseKind: 'stream' },
   listTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks', responseKind: 'json' },
   listTrackMonths: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/months', responseKind: 'json' },
+  getTrackRecords: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}/records', responseKind: 'json' },
   getTrack: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'json' },
   deleteTrack: { method: 'DELETE', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'none' },
   updateTrack: { method: 'PATCH', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'json' },
