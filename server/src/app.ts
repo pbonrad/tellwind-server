@@ -9,7 +9,6 @@ import { importRoutes } from './api/import-routes.ts'
 import { sharedRoutes } from './api/shared-routes.ts'
 import { authRoutes, registerOriginCheck } from './auth/routes.ts'
 import { setupCodeFor, type SetupCode } from './auth/setup.ts'
-import { docsRoutes } from './docs/routes.ts'
 import { registerErrorHandling } from './errors.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { LiveHub } from './live/hub.ts'
@@ -157,7 +156,8 @@ export function buildApp({
       onIngested?.(boatId) // the tracks worker
     },
   })
-  if (config.apiDocs ?? true) void app.register(docsRoutes)
+  // development only: swagger-ui-dist is a dev dependency, not in the production image
+  if (config.apiDocs ?? true) void app.register(async (scope) => (await import('./docs/routes.ts')).docsRoutes(scope))
   if (webDir !== false) void app.register(webRoutes, { dir: webDir })
 
   return app

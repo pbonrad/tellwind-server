@@ -449,7 +449,6 @@ Set these in `.env`:
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `MAX_BODY_BYTES` | `2097152` | Cap on the decompressed upload size; larger uploads get `413` |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |
-| `API_DOCS` | `true` | Serve the interactive API reference at `/api/docs` |
 | `MAX_SPEED_KN` | `25` | Fastest plausible speed of the boat; faster position jumps are treated as GPS glitches |
 | `IMPORT_MAX_BYTES` | `67108864` | Largest file accepted by the import API (64 MiB); the CLI has no limit |
 | `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): records the weather at the boat's position and names the start and end places of tracks. Optional. |
@@ -475,8 +474,10 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 ### API documentation
 
-Open **`https://<your-domain>/api/docs`** for an interactive reference of both APIs: the Read
-API for the web app and the Upload API for the boat plugin. Pick one with *Select a definition*.
+For developers: the development server (`npm run dev -w server`, see [Development](#development))
+serves an interactive reference of both APIs at
+**`http://localhost:3000/api/docs`**: the Read API for the web app and the Upload API for the
+boat plugin. Pick one with *Select a definition*.
 It shows every endpoint with its parameters, responses and units. With *Try it out* you can call
 the endpoints directly: run `POST /api/v1/session` first to log in, and the other calls then use
 that session.
@@ -484,8 +485,8 @@ that session.
 - **Source:** the page is generated from the same OpenAPI files the tests check, so it always
   matches the server.
 - **Self-contained:** all files come from your server; nothing is loaded from elsewhere.
-- **Off switch:** set `API_DOCS=false` to turn it off. The page only describes the API and
-  contains no data.
+- **Development only:** the Docker image has neither the reference nor the Swagger UI package
+  behind it, since it is of no use on a production server.
 
 ### Upload API
 
@@ -560,7 +561,7 @@ npm run db:up            # dev PostgreSQL+PostGIS on 127.0.0.1:5432 (docker-comp
 npm test                 # vitest against a real database (tellwind_test, created automatically)
 npm run typecheck
 npm run check:contract   # contract vs. the plugin's copy (../signalk-tellwind, else GitHub)
-cp .env.example .env && npm run dev -w server   # http://127.0.0.1:3000, restarts on change
+cp .env.example .env && npm run dev -w server   # http://127.0.0.1:3000 (API reference: /api/docs), restarts on change
 npm run cli -w server -- user set-password <name>   # then set up the boat in the web app, or:
 npm run cli -w server -- key create <boatId>
 ```

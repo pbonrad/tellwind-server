@@ -1,3 +1,4 @@
+import { loadConfig } from '../src/config.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { testPool } from './helpers/db.ts'
@@ -71,7 +72,13 @@ describe('/api/docs', () => {
     expect((await get('/api/docs/specs/secrets.json')).status).toBe(404)
   })
 
-  it('can be switched off', async () => {
+  it('never in production (swagger-ui-dist is a dev dependency, not in the image)', async () => {
+    const env = { DATABASE_URL: 'postgres://x@localhost/x' }
+    expect(loadConfig(env).apiDocs).toBe(true)
+    expect(loadConfig({ ...env, NODE_ENV: 'production', API_DOCS: 'true' }).apiDocs).toBe(false)
+  })
+
+  it('is off when the config says so', async () => {
     const off = await startServer(pool, { apiDocs: false })
     try {
       const res = await fetch(`${off.url}/api/docs/`)

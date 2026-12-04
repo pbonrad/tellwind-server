@@ -16,7 +16,7 @@ export interface Config {
   rateLimitPerMinute: number
   /** OpenWeatherMap API key for reverse geocoding (track start/end places). Optional. */
   openWeatherMapApiKey: string | undefined
-  /** Serve the interactive API reference at /api/docs. */
+  /** Serve the interactive API reference at /api/docs: development only (never with NODE_ENV=production). */
   apiDocs: boolean
   /** Largest file accepted by the import endpoints (bytes). */
   importMaxBytes: number
@@ -63,7 +63,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxBodyBytes: int('MAX_BODY_BYTES', env.MAX_BODY_BYTES, 2 * 1024 * 1024),
     rateLimitPerMinute: int('RATE_LIMIT_PER_MINUTE', env.RATE_LIMIT_PER_MINUTE, 600),
     openWeatherMapApiKey: env.OPENWEATHERMAP_API_KEY || undefined,
-    apiDocs: bool(env.API_DOCS, true),
+    apiDocs: env.NODE_ENV !== 'production',
     importMaxBytes: int('IMPORT_MAX_BYTES', env.IMPORT_MAX_BYTES, 64 * 1024 * 1024),
     maxSpeedKnots: int('MAX_SPEED_KN', env.MAX_SPEED_KN, 25),
     simulatedWeather: simulatedWeather(env),

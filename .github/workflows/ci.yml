@@ -83,7 +83,8 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS http://127.0.0.1:3000/readyz
-          curl -fsS -o /dev/null http://127.0.0.1:3000/api/docs/
+          # the API reference is for development only: not in the production image
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/docs/)" = 404
           # the web app is in the image: deep links get the app page
           curl -fsS http://127.0.0.1:3000/boats/1/tracks | grep -q '<div id="root">'
           BOAT=urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d
