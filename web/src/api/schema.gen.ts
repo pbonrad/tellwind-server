@@ -1002,6 +1002,21 @@ export interface Operations {
     response: Stats
     responseKind: 'json'
   }
+  searchTracks: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/tracks/search'
+    params: {
+      boatId: string
+    }
+    query: {
+      q: string
+    }
+    body: never
+    response: {
+      tracks: Track[]
+    }
+    responseKind: 'json'
+  }
   listTrackMonths: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/tracks/months'
@@ -1431,6 +1446,7 @@ export const operations = {
   dashboardEvents: { method: 'GET', path: '/api/v1/boats/{boatId}/events', responseKind: 'stream' },
   listTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks', responseKind: 'json' },
   getStats: { method: 'GET', path: '/api/v1/boats/{boatId}/stats', responseKind: 'json' },
+  searchTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/search', responseKind: 'json' },
   listTrackMonths: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/months', responseKind: 'json' },
   getTrackRecords: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}/records', responseKind: 'json' },
   getTrack: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'json' },

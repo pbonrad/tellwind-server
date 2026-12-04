@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client.ts'
 import type { TrackDetail, TrackUpdate } from '../api/schema.gen.ts'
 
@@ -14,6 +14,7 @@ const keys = {
   all: (boatId: string) => ['tracks', boatId] as const,
   months: (boatId: string) => ['tracks', boatId, 'months'] as const,
   month: (boatId: string, year: number, month: number) => ['tracks', boatId, 'month', year, month] as const,
+  search: (boatId: string, q: string) => ['tracks', boatId, 'search', q] as const,
   track: (boatId: string, id: string) => ['tracks', boatId, 'track', id] as const,
   records: (boatId: string, id: string) => ['tracks', boatId, 'records', id] as const,
 }
@@ -42,6 +43,16 @@ export function useMonthTracks(boatId: string, year: number, month: number, enab
     enabled,
     // a track still being sailed grows: refresh while one is in the list
     refetchInterval: (q) => (q.state.data?.some((t) => !t.ended) ? 30_000 : false),
+  })
+}
+
+/** Tracks that started or ended at a place matching `q` (at least two characters, else disabled). */
+export function useTrackSearch(boatId: string, q: string) {
+  return useQuery({
+    queryKey: keys.search(boatId, q),
+    queryFn: async ({ signal }) => (await api('searchTracks', { params: { boatId }, query: { q }, signal })).tracks,
+    enabled: q.length >= 2,
+    placeholderData: keepPreviousData, // typing on keeps the last result, dimmed
   })
 }
 

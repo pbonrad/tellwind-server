@@ -23,6 +23,7 @@ import {
   listBoats,
   listTrackMonths,
   listTracks,
+  searchTracks,
   listWeather,
   withStatus,
   type UserBoatDto,
@@ -281,6 +282,14 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const boat = await boatFor(req)
     const { from, to } = parseRange(req.query as Query)
     return { tracks: await listTracks(pool, boat.id, from, to) }
+  })
+
+  // tracks by place name: the search on the Tracks page
+  app.get('/api/v1/boats/:boatId/tracks/search', auth, async (req) => {
+    const boat = await boatFor(req)
+    const q = String((req.query as Query).q ?? '').trim()
+    if (q.length < 2 || q.length > 100) throw new HttpError(400, 'bad_request', 'q: 2 to 100 characters')
+    return { tracks: await searchTracks(pool, boat.id, q) }
   })
 
   app.get('/api/v1/boats/:boatId/tracks/months', auth, async (req) => {

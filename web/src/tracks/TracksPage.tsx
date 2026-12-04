@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { usePageTitle } from '../app/title.ts'
 import { boatName, isOwner } from '../app/boats.ts'
-import { Link, useNavigate, useOutletContext } from 'react-router'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import type { Boat, Track } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
-import { endName } from '../dashboard/values.ts'
+import { shortEndName } from '../dashboard/values.ts'
 import { formatDate, formatTime } from '../format/time.ts'
 import { formatDistance, formatDuration, formatSpeed, formatWindSpeed, measure } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { ErrorMessage, ListSkeleton, showError } from '../pages/misc.tsx'
+import { CountryFlags } from '../stats/flags.tsx'
 import { ExportMenu } from './ExportMenu.tsx'
-import { useMergeTracks, useMonthTracks, useTrackMonths } from './queries.ts'
+import { useMergeTracks, useMonthTracks, useTrackMonths, useTrackSearch } from './queries.ts'
 import { TrackThumb } from './TrackThumb.tsx'
 
 /** "4.0–8.0 kn" (one value when the wind didn't change). */
@@ -20,6 +21,14 @@ export function windRange(w: { min: number; max: number }): string {
   const max = measure('windSpeed', w.max)
   return min.value === max.value ? `${max.value} ${max.unit}` : `${min.value}–${max.value} ${max.unit}`
 }
+
+/** The countries a track started and ended in (one when the same, none without places). */
+const trackCountries = (track: Track): string[] => [
+  ...new Set([track.start.place?.country, track.ended ? track.end.place?.country : undefined].filter((c): c is string => !!c).map((c) => c.toUpperCase())),
+]
+
+/** "June" (in the browser's locale). */
+const monthName = (month: number) => new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2000, month - 1, 1))
 
 /** "June 2026" for a month (in the browser's locale). */
 const monthTitle = (year: number, month: number) =>
@@ -37,6 +46,37 @@ export function TracksPage() {
   const [selected, setSelected] = useState<Track[]>([])
   const merge = useMergeTracks(boat.id)
   const navigate = useNavigate()
+  // the search lives in the URL (?q=), so coming back from a track shows the same results
+  const [params, setParams] = useSearchParams()
+  const [typed, setTyped] = useState(params.get('q') ?? '')
+  const q = useDebounced(typed.trim(), 300)
+  useEffect(() => {
+    if ((params.get('q') ?? '') === q) return
+    setParams((p) => {
+      const next = new URLSearchParams(p)
+      if (q) next.set('q', q)
+      else next.delete('q')
+      return next
+    }, { replace: true })
+  }, [q, params, setParams])
+  const searching = q.length >= 2
+  // year and month filter (?year=2026&month=6), from the months that have tracks
+  const all = months.data ?? []
+  const years = [...new Set(all.map((m) => m.year))]
+  const year = years.find((y) => String(y) === params.get('year'))
+  const monthsOfYear = all.filter((m) => m.year === year).map((m) => m.month).sort((a, b) => a - b)
+  const month = monthsOfYear.find((m) => String(m) === params.get('month'))
+  const setFilter = (y: number | undefined, m: number | undefined) =>
+    setParams((p) => {
+      const next = new URLSearchParams(p)
+      if (y === undefined) next.delete('year')
+      else next.set('year', String(y))
+      if (y === undefined || m === undefined) next.delete('month')
+      else next.set('month', String(m))
+      return next
+    }, { replace: true })
+  const inFilter = (y: number, m: number) => (year === undefined || y === year) && (month === undefined || m === month)
+  const shown = all.filter((m) => inFilter(m.year, m.month))
 
   const toggle = (track: Track) =>
     setSelected((s) => (s.some((x) => x.id === track.id) ? s.filter((x) => x.id !== track.id) : [...s, track]))
@@ -104,7 +144,67 @@ export function TracksPage() {
         </div>
       ) : null}
 
-      {!months.data.length ? (
+      {months.data.length ? (
+        <div className="tracks-filters">
+          <SearchField value={typed} onChange={setTyped} />
+          <select
+            aria-label={t('tracks.filterYear')}
+            value={year ?? ''}
+            onChange={(e) => {
+              const y = e.target.value ? Number(e.target.value) : undefined
+              // keep the month when the new year has tracks in it too
+              setFilter(y, all.some((m) => m.year === y && m.month === month) ? month : undefined)
+            }}
+          >
+            <option value="">{t('tracks.allYears')}</option>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t('tracks.filterMonth')}
+            value={month ?? ''}
+            disabled={year === undefined}
+            onChange={(e) => setFilter(year, e.target.value ? Number(e.target.value) : undefined)}
+          >
+            <option value="">{t('tracks.allMonths')}</option>
+            {monthsOfYear.map((m) => (
+              <option key={m} value={m}>
+                {monthName(m)}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+      {typed.trim() || year !== undefined ? (
+        // what is filtered, and the way back to everything (its own line: the fields keep their size)
+        <p className="tracks-active">
+          <span className="muted">
+            {t('tracks.filtered', {
+              what: [typed.trim() ? `“${typed.trim()}”` : '', year === undefined ? '' : month === undefined ? String(year) : monthTitle(year, month)]
+                .filter(Boolean)
+                .join(', '),
+            })}
+          </span>
+          <button
+            type="button"
+            className="button-quiet tracks-reset"
+            onClick={() => {
+              setTyped('')
+              setFilter(undefined, undefined)
+            }}
+          >
+            <Icon name="close" size={16} />
+            {t('tracks.showAll')}
+          </button>
+        </p>
+      ) : null}
+
+      {searching ? (
+        <SearchResults boatId={boat.id} q={q} inFilter={inFilter} selecting={selecting} selected={selected} onToggle={toggle} />
+      ) : !months.data.length ? (
         <div className="card empty">
           <h2>{t('tracks.none')}</h2>
           <p className="muted">{t('tracks.noneText')}</p>
@@ -115,7 +215,7 @@ export function TracksPage() {
           ) : null}
         </div>
       ) : (
-        months.data.map((m, i) => (
+        shown.map((m, i) => (
           <MonthSection
             key={`${m.year}-${m.month}`}
             boatId={boat.id}
@@ -131,6 +231,84 @@ export function TracksPage() {
         ))
       )}
       {months.data.length ? <MapCredits /> : null}
+    </section>
+  )
+}
+
+/** `value`, once it has not changed for `ms`. */
+function useDebounced<T>(value: T, ms: number): T {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), ms)
+    return () => clearTimeout(id)
+  }, [value, ms])
+  return debounced
+}
+
+function SearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const id = useId()
+  return (
+    <div className="tracks-search" role="search">
+      <label htmlFor={id} className="visually-hidden">
+        {t('tracks.search')}
+      </label>
+      <Icon name="search" size={18} />
+      <input
+        id={id}
+        type="search"
+        value={value}
+        placeholder={t('tracks.searchPlaceholder')}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && value) {
+            e.preventDefault()
+            onChange('')
+          }
+        }}
+      />
+    </div>
+  )
+}
+
+/** The tracks matching the search, newest first, as one list. */
+function SearchResults(props: {
+  boatId: string
+  q: string
+  /** The year/month filter (the month a track started in, in the browser's time zone, as the months list). */
+  inFilter: (year: number, month: number) => boolean
+  selecting: boolean
+  selected: Track[]
+  onToggle: (t: Track) => void
+}) {
+  const result = useTrackSearch(props.boatId, props.q)
+  if (result.isError) return <ErrorMessage error={result.error} onRetry={() => void result.refetch()} />
+  const tracks = result.data?.filter((x) => {
+    const d = new Date(x.start.ts)
+    return props.inFilter(d.getFullYear(), d.getMonth() + 1)
+  })
+  return (
+    <section className={result.isPlaceholderData ? 'month search-results updating' : 'month search-results'} aria-label={t('tracks.searchResults')}>
+      <h2 className="month-head" aria-live="polite">
+        <span>{tracks ? (tracks.length ? tn('tracks.found', tracks.length, { q: props.q }) : t('tracks.notFound', { q: props.q })) : t('tracks.searching')}</span>
+        {tracks?.length ? (
+          <span className="month-stats muted">{formatDistance(tracks.reduce((s, x) => s + x.distance, 0))}</span>
+        ) : null}
+      </h2>
+      {tracks?.length ? (
+        <ul className="track-list">
+          {tracks.map((track) => (
+            <li key={track.id}>
+              <TrackCard boatId={props.boatId} track={track} selecting={props.selecting} selected={props.selected.some((s) => s.id === track.id)} onToggle={props.onToggle} />
+            </li>
+          ))}
+        </ul>
+      ) : tracks ? (
+        <p className="muted">{t('tracks.notFoundHint')}</p>
+      ) : (
+        <div className="month-placeholder" />
+      )}
     </section>
   )
 }
@@ -205,11 +383,12 @@ function TrackCard({
       <TrackThumb trackId={track.id} geometry={track.geometry} ended={track.ended} />
       <div className="track-card-main">
         <p className="track-route">
-          <span>{endName(track.start)}</span>
+          <span>{shortEndName(track.start)}</span>
           <span className="track-arrow" aria-hidden="true">
             →
           </span>
-          {track.ended ? <span>{endName(track.end)}</span> : <span className="badge-live">{t('tracks.current')}</span>}
+          {track.ended ? <span>{shortEndName(track.end)}</span> : <span className="badge-live">{t('tracks.current')}</span>}
+          <CountryFlags codes={trackCountries(track)} />
         </p>
         <p className="track-when muted">
           {formatDate(track.start.ts)}, {formatTime(track.start.ts)} – {sameDay ? formatTime(track.end.ts) : `${formatDate(track.end.ts)}, ${formatTime(track.end.ts)}`}

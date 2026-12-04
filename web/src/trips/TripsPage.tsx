@@ -1,4 +1,4 @@
-import { countryName, Flag } from '../stats/flags.tsx'
+import { CountryFlags } from '../stats/flags.tsx'
 import { useState } from 'react'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
@@ -101,25 +101,6 @@ export function tripRoute(trip: Trip): string | undefined {
   return a && b && a !== b ? `${a} → ${b}` : `${a ?? '…'} → ${b ?? '…'}`
 }
 
-/** At most this many flags on a card; the rest as "+N". */
-const MAX_FLAGS = 8
-
-/** The flags of the countries a trip's tracks started or ended in; their names for screen readers and as tooltip. */
-function Countries({ codes }: { codes: string[] }) {
-  if (codes.length === 0) return null
-  const names = codes.map(countryName).join(', ')
-  const more = codes.length - MAX_FLAGS
-  return (
-    <p className="trip-flags" title={names}>
-      {codes.slice(0, more > 0 ? MAX_FLAGS - 1 : MAX_FLAGS).map((c) => (
-        <Flag key={c} code={c} />
-      ))}
-      {more > 0 ? <span className="trip-flags-more muted">+{more + 1}</span> : null}
-      <span className="visually-hidden">{t('trips.countries', { names })}</span>
-    </p>
-  )
-}
-
 function TripCard({ trip, to }: { trip: Trip; to: string }) {
   const route = tripRoute(trip)
   return (
@@ -143,6 +124,7 @@ function TripCard({ trip, to }: { trip: Trip; to: string }) {
               {t('trips.shared')}
             </span>
           ) : null}
+          <CountryFlags codes={trip.countries} />
         </p>
         <p className="track-when muted">
           {formatDateRange(trip.start, trip.end)}
@@ -159,7 +141,6 @@ function TripCard({ trip, to }: { trip: Trip; to: string }) {
             <span className="muted">{trip.state === 'planned' ? t('trips.notStarted') : t('trips.noTracks')}</span>
           )}
         </p>
-        <Countries codes={trip.countries} />
       </div>
       <Icon name="chevron" />
     </Link>

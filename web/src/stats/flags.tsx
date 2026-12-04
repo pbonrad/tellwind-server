@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.ts'
+
 /**
  * Country flags from the `flag-icons` package (MIT), bundled as files of their own: the map
  * below holds only their URLs, and a page loads just the flags it shows. Served by this server
@@ -30,6 +32,25 @@ export function Flag({ code }: { code: string }) {
   ) : (
     <span className="flag flag-missing" aria-hidden="true">
       {code.toUpperCase()}
+    </span>
+  )
+}
+
+/** At most this many flags on a card; the rest as "+N". */
+const MAX_FLAGS = 5
+
+/** The flags of the countries a trip or track started or ended in, in the order reached (a track: start, then end); their names for screen readers and as tooltip. */
+export function CountryFlags({ codes }: { codes: string[] }) {
+  if (codes.length === 0) return null
+  const names = codes.map(countryName).join(', ')
+  const more = codes.length - MAX_FLAGS
+  return (
+    <span className="card-flags" title={names}>
+      {codes.slice(0, more > 0 ? MAX_FLAGS - 1 : MAX_FLAGS).map((c) => (
+        <Flag key={c} code={c} />
+      ))}
+      {more > 0 ? <span className="card-flags-more muted">+{more + 1}</span> : null}
+      <span className="visually-hidden">{t('flags.countries', { names })}</span>
     </span>
   )
 }

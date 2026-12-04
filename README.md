@@ -331,6 +331,9 @@ Good to know:
     - *History:* speed and wind charts over the track or the last 6 or 24 hours.
     - *Weather:* the weather at the boat's position.
 - **Tracks:** all tracks by month, each with a small map, its route, distance, duration and wind.
+  The search field finds every track that started or ended at a place, e.g. "Marstal"; the year
+  and month filters next to it narrow the list and the search (*Show all* resets both). Flags
+  show the countries a track started and ended in.
   *Select* merges consecutive tracks or exports several at once. A track's page has the map,
   speed and wind charts, the weather along the way, start and end (correct a wrong place name
   there), export and delete. **Replay** (▷) plays a finished track like the live dashboard: the
@@ -627,7 +630,7 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
   the plugin uploads: every 5 minutes by default. Set the plugin's interval to 1 minute for a
   livelier dashboard.
 - **Tracks:** a list per time range (simplified routes for mini maps), months with tracks
-  grouped in the browser's time zone, track detail (full route plus the weather observed
+  grouped in the browser's time zone, a search by place (`…/tracks/search?q=`), track detail (full route plus the weather observed
   during the track) and every snapshot of a track for the replay (`…/tracks/{id}/records`).
 - **Time series for charts:** `GET /api/v1/boats/{id}/records?from&to&paths=…`. Long ranges are
   averaged; angles use a circular mean.

@@ -377,6 +377,25 @@ export async function listTracks(pool: Pool, boatId: string, from: Date, to: Dat
   return rows.map(trackDto)
 }
 
+/** At most this many tracks in a search result (newest first). */
+export const SEARCH_LIMIT = 200
+
+/**
+ * Tracks that started or ended at a place whose name (or region) contains `q`, case-insensitive,
+ * newest first (simplified geometry, like the list).
+ */
+export async function searchTracks(pool: Pool, boatId: string, q: string, now = new Date()): Promise<TrackDto[]> {
+  const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+  const { rows } = await pool.query<TrackRow>(
+    `${trackSelect('simplified')} WHERE t.boat_id = $2 AND (
+        t.start_place->>'name' ILIKE $3 OR t.end_place->>'name' ILIKE $3 OR
+        t.start_place->>'state' ILIKE $3 OR t.end_place->>'state' ILIKE $3)
+      ORDER BY t.start_ts DESC LIMIT ${SEARCH_LIMIT}`,
+    [finishedBefore(now), boatId, pattern],
+  )
+  return rows.map(trackDto)
+}
+
 export async function getTrack(
   pool: Pool,
   boatId: string,

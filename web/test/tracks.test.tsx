@@ -45,7 +45,7 @@ function obs(ts: string, kelvin: number): WeatherObservation {
 }
 
 /** A fake API: one boat, three tracks in June 2026 (newest first), editable. */
-function fakeServer() {
+function fakeServer({ withOlder = false } = {}) {
   let tracks: TrackDetail[] = [
     track('3', '2026-06-20T09:00:00Z', '2026-06-20T11:00:00Z', 'Laboe', null, false),
     track('2', '2026-06-12T09:00:00Z', '2026-06-12T12:00:00Z', 'Kiel-Holtenau', 'Rendsburg'),
@@ -70,7 +70,18 @@ function fakeServer() {
       const p = url.pathname
       if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
       if (p === '/api/v1/boats') return json(200, { boats: [BOAT] })
-      if (p.endsWith('/tracks/months')) return json(200, { months: [{ year: 2026, month: 6, count: tracks.length, distance: 1852 * 16 }] })
+      if (p.endsWith('/tracks/months')) {
+        return json(200, {
+          months: [
+            { year: 2026, month: 6, count: tracks.length, distance: 1852 * 16 },
+            ...(withOlder ? [{ year: 2025, month: 8, count: 1, distance: 1852 * 5 }, { year: 2025, month: 7, count: 1, distance: 1852 * 7 }] : []),
+          ],
+        })
+      }
+      if (p.endsWith('/tracks/search')) {
+        const q = url.searchParams.get('q')!.toLowerCase()
+        return json(200, { tracks: tracks.filter((t) => [t.start.place?.name, t.end.place?.name].some((n) => n?.toLowerCase().includes(q))).map(list) })
+      }
       if (p.endsWith('/records')) return json(200, { from: '', to: '', bucketSeconds: 0, ts: [], values: {} })
       if (p.endsWith('/tracks/merge')) {
         const ids: string[] = body.trackIds
@@ -142,11 +153,11 @@ describe('track list', () => {
     expect(month).toHaveTextContent('3 tracks · 16.0 nm')
     const cards = await within(month).findAllByRole('link')
     expect(cards).toHaveLength(3)
-    expect(cards[0]).toHaveTextContent('Laboe, DE→Under way')
+    expect(cards[0]).toHaveTextContent('Laboe→Under way')
     // under way: the card leads to the live dashboard, finished tracks to their details
     expect(cards[0]!.closest('a')).toHaveAttribute('href', '/boats/1')
     expect(cards[1]!.closest('a')).toHaveAttribute('href', '/boats/1/tracks/2')
-    expect(cards[1]).toHaveTextContent('Kiel-Holtenau, DE→Rendsburg, DE')
+    expect(cards[1]).toHaveTextContent('Kiel-Holtenau→Rendsburg')
     expect(cards[1]).toHaveTextContent('5.4 nm')
     expect(cards[1]).toHaveTextContent('3 h 00 min')
     expect(cards[1]).toHaveTextContent('4.9 kn avg')
@@ -154,6 +165,71 @@ describe('track list', () => {
     expect(cards[1]).toHaveTextContent('Wind 8.0–14.5 kn')
     expect(cards[1]).toHaveTextContent('Gusts 19.2 kn')
     expect(cards[0]).not.toHaveTextContent('Wind') // no wind data
+    // the countries of start and end as flags, named for screen readers
+    expect(cards[1]).toHaveTextContent('Countries: Germany')
+  })
+
+  it('search by place: matching tracks in one list, kept in the URL; Escape clears it and the months return', async () => {
+    const { calls } = fakeServer()
+    const router = renderApp('/boats/1/tracks')
+    const field = await screen.findByRole('searchbox', { name: 'Search tracks by place' })
+    await userEvent.type(field, 'holtenau')
+    const results = await screen.findByRole('region', { name: 'Search results' })
+    expect(await within(results).findByText('2 tracks at “holtenau”')).toBeInTheDocument()
+    const cards = within(results).getAllByRole('link')
+    expect(cards.map((c) => c.getAttribute('href'))).toEqual(['/boats/1/tracks/2', '/boats/1/tracks/1'])
+    expect(screen.queryByRole('region', { name: 'June 2026' })).toBeNull()
+    expect(router.state.location.search).toBe('?q=holtenau')
+    expect(calls.filter((c) => c.path.includes('/tracks/search'))).toHaveLength(1) // typing is debounced
+
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Marstal')
+    expect(await screen.findByText('No tracks at “Marstal”')).toBeInTheDocument()
+
+    await userEvent.type(field, '{Escape}')
+    expect(await screen.findByRole('region', { name: 'June 2026' })).toBeInTheDocument()
+    await vi.waitFor(() => expect(router.state.location.search).toBe(''))
+  })
+
+  it('year and month filter: only years and months with tracks, the months list follows, kept in the URL', async () => {
+    fakeServer({ withOlder: true })
+    const router = renderApp('/boats/1/tracks')
+    const year = await screen.findByRole('combobox', { name: 'Year' })
+    const month = screen.getByRole('combobox', { name: 'Month' })
+    expect(month).toBeDisabled()
+    expect(within(year).getAllByRole('option').map((o) => o.textContent)).toEqual(['All years', '2026', '2025'])
+    expect(screen.getAllByRole('region', { name: /20\d\d$/ })).toHaveLength(3)
+
+    await userEvent.selectOptions(year, '2025')
+    expect(within(month).getAllByRole('option').map((o) => o.textContent)).toEqual(['All months', 'July', 'August'])
+    expect(screen.getAllByRole('region', { name: /20\d\d$/ }).map((r) => r.getAttribute('aria-label'))).toEqual(['August 2025', 'July 2025'])
+    await userEvent.selectOptions(month, 'July')
+    expect(screen.getAllByRole('region', { name: /20\d\d$/ }).map((r) => r.getAttribute('aria-label'))).toEqual(['July 2025'])
+    expect(router.state.location.search).toBe('?year=2025&month=7')
+
+    // a year without that month drops the month
+    await userEvent.selectOptions(year, '2026')
+    expect(router.state.location.search).toBe('?year=2026')
+    // the search keeps to the filter: the 2026 tracks only
+    await userEvent.type(screen.getByRole('searchbox'), 'kiel')
+    expect(await screen.findByText('2 tracks at “kiel”')).toBeInTheDocument()
+    await userEvent.selectOptions(year, '2025')
+    expect(await screen.findByText('No tracks at “kiel”')).toBeInTheDocument()
+
+    // one button back to everything
+    await userEvent.click(screen.getByRole('button', { name: 'Show all' }))
+    expect(screen.getByRole('searchbox')).toHaveValue('')
+    expect(year).toHaveValue('')
+    await vi.waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(await screen.findAllByRole('region', { name: /20\d\d$/ })).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull()
+  })
+
+  it('a search in the URL is shown at once (coming back from a track)', async () => {
+    fakeServer()
+    renderApp('/boats/1/tracks?q=Rendsburg')
+    expect(await screen.findByRole('searchbox')).toHaveValue('Rendsburg')
+    expect(await screen.findByText('1 track at “Rendsburg”')).toBeInTheDocument()
   })
 
   it('select: merge consecutive tracks (oldest first) and open the result; a gap in between is explained', async () => {

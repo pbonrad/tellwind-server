@@ -91,6 +91,9 @@ export function placeName(place: Place, position: Position): string {
 
 export const endName = (end: TrackEnd) => placeName(end.place, end.position)
 
+/** "Kiel", without the country: for cards whose flags show the countries. */
+export const shortEndName = (end: TrackEnd) => (end.place ? end.place.name : endName(end))
+
 /** "Kiel, DE → Laboe, DE", or "… → Under way" for a track not yet ended. */
 export const trackRoute = (track: { start: TrackEnd; end: TrackEnd; ended: boolean }) =>
   `${endName(track.start)} → ${track.ended ? endName(track.end) : t('dash.underway')}`

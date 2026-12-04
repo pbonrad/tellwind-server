@@ -730,15 +730,73 @@ a.track-card:hover {
   text-decoration: none;
 }
 
-/* countries of a trip (trips/TripsPage.tsx) */
-.trip-flags {
+/* countries of a trip or track card (CountryFlags in stats/flags.tsx): at the end of the title line */
+.card-flags {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+  font-weight: normal;
+}
+.card-flags-more {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* search by place, year and month (tracks/TracksPage.tsx) */
+.tracks-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+}
+.tracks-filters select {
+  flex: 1 1 8rem;
+  max-width: 12rem;
+}
+.tracks-filters select:disabled {
+  opacity: 0.6;
+}
+.tracks-search {
+  position: relative;
+  flex: 1 1 16rem;
+}
+.tracks-search svg {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.tracks-search input {
+  width: 100%;
+  padding-left: calc(var(--space-3) + 26px);
+}
+.search-results.updating {
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.search-results > p {
+  margin: 0;
+}
+.tracks-filters:has(+ .tracks-active) {
+  margin-bottom: var(--space-1);
+}
+.tracks-active {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-1) !important;
+  gap: 0 var(--space-2);
+  margin: 0 0 var(--space-3);
+  font-size: 0.9rem;
 }
-.trip-flags-more {
-  font-size: 0.8rem;
-  font-weight: 600;
+.tracks-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  color: var(--primary);
+  white-space: nowrap;
 }

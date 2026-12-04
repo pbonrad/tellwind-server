@@ -355,3 +355,23 @@ describe('split a track', () => {
     expect((await split(plus(first.start.ts, -60))).status).toBe(400)
   })
 })
+
+describe('search tracks by place', () => {
+  it('finds tracks by start or end place, case-insensitive, newest first; wildcards are plain text', async () => {
+    const [first, second, third] = await trackList()
+    await pool.query(`UPDATE tracks SET start_place = '{"name":"Sønderborg","country":"DK"}' WHERE id = $1`, [first.id])
+    await pool.query(`UPDATE tracks SET end_place = '{"name":"Sønderborg","country":"DK"}' WHERE id = $1`, [third.id])
+    const search = async (q: string) => {
+      const res = await req('/api/v1/boats/{boatId}/tracks/search', { query: { q } })
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      return (res.body as any).tracks.map((t: any) => t.id)
+    }
+    expect(await search('sønder')).toEqual([third.id, first.id])
+    expect(await search('SØNDERBORG')).toEqual([third.id, first.id])
+    expect(await search('%_')).toEqual([])
+    expect(await search('Marstal')).toEqual([])
+    expect(second.id).toBeDefined()
+    const short = await req('/api/v1/boats/{boatId}/tracks/search', { query: { q: 'S' } })
+    expect(short.status).toBe(400)
+  })
+})
