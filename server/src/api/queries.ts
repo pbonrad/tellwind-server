@@ -130,19 +130,21 @@ export interface ApiKeyDto {
   prefix: string
   createdAt: string
   lastUsedAt: string | null
+  /** The client that last uploaded with it (User-Agent, e.g. `signalk-tellwind/0.2.3`). */
+  client: string | null
 }
 
 /** The boat's active API key (the newest, if the CLI made several) and how many there are. */
 export async function getApiKey(pool: Pool, boatId: string): Promise<{ apiKey: ApiKeyDto | null; activeKeys: number }> {
-  const { rows } = await pool.query<{ prefix: string; created_at: Date; last_used_at: Date | null; n: number }>(
-    `SELECT prefix, created_at, last_used_at, count(*) OVER ()::int AS n
+  const { rows } = await pool.query<{ prefix: string; created_at: Date; last_used_at: Date | null; client: string | null; n: number }>(
+    `SELECT prefix, created_at, last_used_at, client, count(*) OVER ()::int AS n
        FROM api_keys WHERE boat_id = $1 AND revoked_at IS NULL AND kind = 'signalk'
       ORDER BY created_at DESC, id DESC LIMIT 1`,
     [boatId],
   )
   const k = rows[0]
   return {
-    apiKey: k ? { prefix: k.prefix, createdAt: k.created_at.toISOString(), lastUsedAt: iso(k.last_used_at) } : null,
+    apiKey: k ? { prefix: k.prefix, createdAt: k.created_at.toISOString(), lastUsedAt: iso(k.last_used_at), client: k.client } : null,
     activeKeys: k?.n ?? 0,
   }
 }

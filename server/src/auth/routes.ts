@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { VERSION } from '../version.ts'
 import { apiSpec } from '../contract.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
@@ -73,7 +74,8 @@ export async function authRoutes(
 ): Promise<void> {
   const { pool, setup } = opts
   /** What the web app needs of the logged-in user: name and display units. */
-  const sessionBody = async (user: User) => ({ user: { username: user.username, units: await getUnits(pool, user.id) } })
+  // the version only for logged-in users: public answers don't tell which known holes to try
+  const sessionBody = async (user: User) => ({ user: { username: user.username, units: await getUnits(pool, user.id) }, version: VERSION })
   const limiter = new RateLimiter(opts.loginAttemptsPer5Min ?? 10, 5 * 60_000)
   // wrong setup codes, counted like failed logins
   const setupLimiter = new RateLimiter(opts.loginAttemptsPer5Min ?? 10, 5 * 60_000)

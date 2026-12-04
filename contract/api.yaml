@@ -1516,8 +1516,9 @@ components:
 
     Session:
       type: object
-      required: [user]
+      required: [user, version]
       properties:
+        version: { type: string, description: "Tellwind's version (only for logged-in users)." }
         user:
           type: object
           required: [username, units]
@@ -1667,7 +1668,7 @@ components:
 
     Phone:
       type: object
-      required: [id, name, app, username, createdAt, lastUsedAt, mine]
+      required: [id, name, app, username, createdAt, lastUsedAt, client, mine]
       properties:
         id: { type: string }
         name: { type: string }
@@ -1675,15 +1676,17 @@ components:
         username: { type: string, description: 'Whose phone it is.' }
         createdAt: { type: string, format: date-time }
         lastUsedAt: { type: [string, 'null'], format: date-time, description: Last position received. }
+        client: { type: [string, 'null'], maxLength: 200, description: "The app that last sent from it: its User-Agent, as sent." }
         mine: { type: boolean, description: "The logged-in user's own phone." }
 
     ApiKey:
       type: object
-      required: [prefix, createdAt, lastUsedAt]
+      required: [prefix, createdAt, lastUsedAt, client]
       properties:
         prefix: { type: string, description: 'First characters of the key, to recognise it.' }
         createdAt: { type: string, format: date-time }
         lastUsedAt: { type: [string, 'null'], format: date-time, description: Last upload with this key. }
+        client: { type: [string, 'null'], maxLength: 200, description: "The plugin that last uploaded with it: its User-Agent, e.g. `signalk-tellwind/0.2.3`." }
 
     UserBoat:
       description: A boat as the logged-in user sees it.

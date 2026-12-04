@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
+import { knownClient, VersionLink } from '../components/Version.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { isApiError } from '../api/client.ts'
 import type { BoatWithStatus } from '../api/schema.gen.ts'
@@ -46,6 +47,9 @@ export function SettingsPage() {
           {boats.data.some((b) => b.role === 'owner') ? null : <SetupBoat embedded />}
           <UnitsCard />
           <AccountCard />
+          <p className="settings-version muted">
+            <VersionLink />
+          </p>
         </section>
       ) : (
         <SetupBoat />
@@ -239,6 +243,12 @@ function ApiKeyCard({ boat }: { boat: BoatWithStatus }) {
           <dd>{formatDateTime(current.createdAt)}</dd>
           <dt>{t('settings.keyLastUsed')}</dt>
           <dd>{current.lastUsedAt ? formatRelative(current.lastUsedAt, i18n.language, new Date()) : t('settings.keyNeverUsed')}</dd>
+          {current.client ? (
+            <>
+              <dt>{t('settings.keyClient')}</dt>
+              <dd title={current.client}>{knownClient(current.client) ?? current.client}</dd>
+            </>
+          ) : null}
         </dl>
       ) : (
         <p>{t('settings.noKey')}</p>

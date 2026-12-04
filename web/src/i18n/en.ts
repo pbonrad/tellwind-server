@@ -251,6 +251,9 @@ export const en = {
   'history.maxHint': 'The highest value in the interval (for the wind: gusts)',
   'history.summary': '{name} average {avg} {unit}, highest {max} {unit}',
 
+  'version.app': 'Tellwind {version}',
+  'version.notes': 'What is new in this version (GitHub)',
+  'settings.keyClient': 'Plugin',
   'engine.title': 'Sailing or motoring',
   'engine.text':
     'Tellwind can tell sailing from motoring by a battery that only the engine charges, usually the starter battery: while its voltage is above the threshold, the engine counts as running. Tracks then show what was sailed and what was motored.',

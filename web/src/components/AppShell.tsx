@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { VersionLink } from './Version.tsx'
 import { ConnectionBanner } from './ConnectionBanner.tsx'
 import { NavLink, useNavigate } from 'react-router'
 import type { Boat, BoatWithStatus } from '../api/schema.gen.ts'
@@ -180,6 +181,7 @@ function UserMenu({ boatId }: { boatId?: string | undefined }) {
             <Icon name="logout" size={18} />
             <span className="menu-option">{t('user.logout')}</span>
           </button>
+          <VersionLink className="user-popover-version" />
         </div>
       ) : null}
     </div>

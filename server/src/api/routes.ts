@@ -190,7 +190,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     req.log.info({ boatNumber: boat.id, prefix: key.prefix }, 'api key replaced')
     return reply.code(201).send({
       token,
-      apiKey: { prefix: key.prefix, createdAt: key.createdAt.toISOString(), lastUsedAt: null },
+      apiKey: { prefix: key.prefix, createdAt: key.createdAt.toISOString(), lastUsedAt: null, client: null },
     })
   })
 

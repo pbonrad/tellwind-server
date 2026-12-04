@@ -690,3 +690,21 @@ select {
     display: none;
   }
 }
+
+/* the app's version: at the end of the account menu and of Settings */
+.menu-popover.user-popover a.user-popover-version {
+  min-height: 32px;
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.settings-version {
+  margin: 0;
+  text-align: center;
+  font-size: 0.85rem;
+}
+.settings-version a {
+  color: inherit;
+}

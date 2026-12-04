@@ -26,6 +26,8 @@ export interface PhoneDto {
   username: string
   createdAt: string
   lastUsedAt: string | null
+  /** The app that last sent from it (User-Agent). */
+  client: string | null
   /** The logged-in user's own phone. */
   mine: boolean
 }
@@ -38,6 +40,7 @@ interface PhoneRow {
   user_id: string
   created_at: Date
   last_used_at: Date | null
+  client: string | null
 }
 
 const dto = (r: PhoneRow, viewerId: string): PhoneDto => ({
@@ -47,10 +50,11 @@ const dto = (r: PhoneRow, viewerId: string): PhoneDto => ({
   username: r.username,
   createdAt: r.created_at.toISOString(),
   lastUsedAt: r.last_used_at?.toISOString() ?? null,
+  client: r.client,
   mine: r.user_id === viewerId,
 })
 
-const select = `SELECT k.id::text, k.label, k.app, u.username, k.user_id::text, k.created_at, k.last_used_at
+const select = `SELECT k.id::text, k.label, k.app, u.username, k.user_id::text, k.created_at, k.last_used_at, k.client
   FROM api_keys k JOIN users u ON u.id = k.user_id`
 
 /** The boat's phones (active keys), oldest first. */
@@ -76,7 +80,7 @@ export async function createPhone(
        INSERT INTO api_keys (boat_id, token_hash, prefix, label, kind, user_id, app)
        VALUES ($1, $2, $3, $4, 'phone', $5, $6) RETURNING *
      )
-     SELECT k.id::text, k.label, k.app, u.username, k.user_id::text, k.created_at, k.last_used_at
+     SELECT k.id::text, k.label, k.app, u.username, k.user_id::text, k.created_at, k.last_used_at, k.client
        FROM k JOIN users u ON u.id = k.user_id`,
     [boatId, hashToken(token), token.slice(0, 9), name, userId, app],
   )

@@ -204,3 +204,16 @@ export async function authenticate(pool: Pool, token: string): Promise<Authentic
   )
   return rows[0]
 }
+
+/** A client's User-Agent as stored: printable characters only, trimmed, at most 200; undefined when empty. */
+export function cleanClient(userAgent: string | undefined): string | undefined {
+  const clean = (userAgent ?? '').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 200)
+  return clean || undefined
+}
+
+/** Remembers which client uploaded with a key (written only when it changed). */
+export async function noteClient(pool: Pool, keyId: string, userAgent: string | undefined): Promise<void> {
+  const client = cleanClient(userAgent)
+  if (!client) return
+  await pool.query('UPDATE api_keys SET client = $2 WHERE id = $1 AND client IS DISTINCT FROM $2', [keyId, client])
+}

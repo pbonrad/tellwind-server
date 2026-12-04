@@ -80,6 +80,8 @@ export type SetupRequest = {
 }
 
 export type Session = {
+  /** Tellwind's version (only for logged-in users). */
+  version: string
   user: {
     username: string
     units: Units
@@ -206,6 +208,8 @@ export type Phone = {
   createdAt: string
   /** Last position received. */
   lastUsedAt: string | null
+  /** The app that last sent from it: its User-Agent, as sent. */
+  client: string | null
   /** The logged-in user's own phone. */
   mine: boolean
 }
@@ -216,6 +220,8 @@ export type ApiKey = {
   createdAt: string
   /** Last upload with this key. */
   lastUsedAt: string | null
+  /** The plugin that last uploaded with it: its User-Agent, e.g. `signalk-tellwind/0.2.3`. */
+  client: string | null
 }
 
 /** A boat as the logged-in user sees it. */

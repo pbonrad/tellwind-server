@@ -38,7 +38,7 @@ export function UnitsCard() {
   const save = useMutation({
     mutationFn: (body: Units) => api('setUnits', { body }),
     onSuccess: (next) => {
-      client.setQueryData<Session | null>(SESSION_KEY, (s) => (s ? { user: { ...s.user, units: next } } : s))
+      client.setQueryData<Session | null>(SESSION_KEY, (s) => (s ? { ...s, user: { ...s.user, units: next } } : s))
       setSaved(true)
     },
   })

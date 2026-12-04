@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { describeErrors, MAX_RECORDS, validateIngestRequest } from '../contract.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
-import { authenticate, bearerToken, bindSignalkId, type AuthenticatedKey } from '../keys.ts'
+import { authenticate, bearerToken, bindSignalkId, noteClient, type AuthenticatedKey } from '../keys.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { OutlierParams } from '../tracks/outliers.ts'
 import { SCHEMA_VERSION, type IntervalRecord } from '../records.ts'
@@ -126,6 +126,7 @@ export async function ingestRoutes(app: FastifyInstance, opts: IngestOptions): P
         sentAt: new Date(sentAt).toISOString(),
         records,
       }, opts.outliers)
+      await noteClient(opts.pool, key.keyId, req.headers['user-agent'])
       req.log.info(
         {
           boat: key.boatSignalkId,

@@ -600,7 +600,11 @@ Both images are ready-made, for amd64 and arm64:
 - **Database:** `imresamu/postgis:17-3.6`, a multi-arch build of the official PostGIS image,
   which itself only exists for amd64.
 
-`docker compose pull` gets updates. PostgreSQL stays on major version 17: moving to a new major
+`docker compose pull` gets updates. The version you run is shown at the end of the account menu
+and of Settings (logged-in users only), linked to its release notes; Settings also shows the
+plugin's version from its last upload with the API key, and each phone's app version where the app
+sends it. To hear about new releases, use *Watch → Custom → Releases* on GitHub: Tellwind itself
+never checks for updates. PostgreSQL stays on major version 17: moving to a new major
 version needs a dump and restore, and will be documented when it's due.
 
 To build the server image from your checkout instead, add the override:

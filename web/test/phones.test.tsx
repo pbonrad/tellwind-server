@@ -34,7 +34,7 @@ function fakeServer(boat: UserBoat, initial: Phone[] = []) {
       }
       if (path === '/api/v1/boats/1/phones' && method === 'GET') return json(200, { phones })
       if (path === '/api/v1/boats/1/phones' && method === 'POST') {
-        const phone: Phone = { id: '9', name: body.name, app: body.app, username: 'skipper', createdAt: '2026-12-04T10:00:00Z', lastUsedAt: null, mine: true }
+        const phone: Phone = { id: '9', name: body.name, app: body.app, username: 'skipper', createdAt: '2026-12-04T10:00:00Z', lastUsedAt: null, client: null, mine: true }
         phones.push(phone)
         return json(201, { token: TOKEN, phone })
       }
@@ -68,6 +68,7 @@ const phone = (over: Partial<Phone> = {}): Phone => ({
   username: 'skipper',
   createdAt: '2026-11-01T10:00:00Z',
   lastUsedAt: null,
+  client: null,
   mine: true,
   ...over,
 })

@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
+import { knownClient } from '../components/Version.tsx'
 import { isApiError } from '../api/client.ts'
 import type { BoatWithStatus, Phone } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
@@ -134,7 +135,7 @@ export function PhonesCard({ boat }: { boat: BoatWithStatus }) {
                   {p.mine ? null : <span className="muted"> · {t('phones.whose', { username: p.username })}</span>}
                 </span>
                 <span className="muted">
-                  {t(`phones.app.${p.app}`)} ·{' '}
+                  <span title={p.client ?? undefined}>{knownClient(p.client) ?? t(`phones.app.${p.app}`)}</span> ·{' '}
                   {p.lastUsedAt ? (
                     <span title={formatDateTime(p.lastUsedAt)}>
                       {t('phones.lastPosition', { when: formatRelative(p.lastUsedAt, i18n.language, new Date()) })}

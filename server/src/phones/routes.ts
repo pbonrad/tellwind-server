@@ -5,6 +5,7 @@ import { RateLimiter } from '../rate-limit.ts'
 import type { OutlierParams } from '../tracks/outliers.ts'
 import { authenticatePhone, type AuthenticatedPhone, type Fix } from './phones.ts'
 import { receiveFix } from './receive.ts'
+import { noteClient } from '../keys.ts'
 
 export interface PhoneRouteOptions {
   pool: Pool
@@ -56,6 +57,7 @@ export async function phoneRoutes(app: FastifyInstance, opts: PhoneRouteOptions)
       req.log.debug({ boatNumber: phone.boatId, phone: phone.keyId, result }, 'phone fix')
       if (result === 'stored') stored = true
     }
+    await noteClient(opts.pool, phone.keyId, req.headers['user-agent'])
     if (stored) opts.onStored?.(phone.boatId)
   }
 

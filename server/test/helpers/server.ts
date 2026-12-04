@@ -48,6 +48,7 @@ export interface PostOptions {
   raw?: Buffer
   contentType?: string
   authorization?: string
+  userAgent?: string
 }
 
 /** POSTs to /api/v1/ingest and asserts the response matches the contract. */
@@ -59,6 +60,7 @@ export async function postIngest(url: string, body: unknown, opts: PostOptions =
   if (encoding !== 'identity') headers['content-encoding'] = encoding
   if (opts.authorization !== undefined) headers.authorization = opts.authorization
   else if (opts.token) headers.authorization = `Bearer ${opts.token}`
+  if (opts.userAgent) headers['user-agent'] = opts.userAgent
   const res = await fetch(`${url}/api/v1/ingest`, { method: 'POST', headers, body: payload })
   const text = await res.text()
   let parsed: unknown = text
