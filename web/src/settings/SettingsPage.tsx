@@ -10,6 +10,7 @@ import { formatDateTime, formatRelative } from '../format/time.ts'
 import { i18n, t } from '../i18n/index.ts'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { AccountCard } from './AccountCard.tsx'
+import { UnitsCard } from './UnitsCard.tsx'
 import { useApiKey, useCreateBoat, useGenerateApiKey, useRenameBoat } from './queries.ts'
 
 const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanceof Error ? err.message : String(err))
@@ -40,6 +41,7 @@ export function SettingsPage() {
             <BoatSettings key={b.id} boat={b} />
           ))}
           {boats.data.some((b) => b.role === 'owner') ? null : <SetupBoat embedded />}
+          <UnitsCard />
           <AccountCard />
         </section>
       ) : (

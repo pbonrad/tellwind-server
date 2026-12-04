@@ -191,3 +191,17 @@
 .crew-page > p.muted {
   margin: 0 0 var(--space-4);
 }
+
+/* ---- units ---- */
+.units-custom {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0 var(--space-4);
+}
+.units-example {
+  margin: var(--space-2) 0 0;
+  font-size: 0.9rem;
+}
+.units-card .settings-saved {
+  margin: var(--space-2) 0 0;
+}

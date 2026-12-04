@@ -7,7 +7,7 @@ import type { Boat, Track } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { endName } from '../dashboard/values.ts'
 import { formatDate, formatTime } from '../format/time.ts'
-import { formatDistance, formatDuration, formatSpeed, measure } from '../format/units.ts'
+import { formatDistance, formatDuration, formatSpeed, formatWindSpeed, measure } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { ErrorMessage, ListSkeleton, showError } from '../pages/misc.tsx'
 import { ExportMenu } from './ExportMenu.tsx'
@@ -16,8 +16,8 @@ import { TrackThumb } from './TrackThumb.tsx'
 
 /** "4.0–8.0 kn" (one value when the wind didn't change). */
 export function windRange(w: { min: number; max: number }): string {
-  const min = measure('speed', w.min)
-  const max = measure('speed', w.max)
+  const min = measure('windSpeed', w.min)
+  const max = measure('windSpeed', w.max)
   return min.value === max.value ? `${max.value} ${max.unit}` : `${min.value}–${max.value} ${max.unit}`
 }
 
@@ -225,9 +225,9 @@ function TrackCard({
               <span className="muted">{t('tracks.tws')}</span> {windRange(track.trueWind)}
             </span>
           ) : null}
-          {track.trueWind?.gust != null && formatSpeed(track.trueWind.gust) !== formatSpeed(track.trueWind.max) ? (
+          {track.trueWind?.gust != null && formatWindSpeed(track.trueWind.gust) !== formatWindSpeed(track.trueWind.max) ? (
             <span title={t('tracks.gustsHint')}>
-              <span className="muted">{t('tracks.gusts')}</span> {formatSpeed(track.trueWind.gust)}
+              <span className="muted">{t('tracks.gusts')}</span> {formatWindSpeed(track.trueWind.gust)}
             </span>
           ) : null}
         </p>

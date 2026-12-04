@@ -33,6 +33,9 @@ family and friends follow along with a link. Your data stays on your server.
 - **Works offline on board:** the boat keeps recording without a connection and catches up when
   it is back online.
 - **For phone and desktop:** light and dark, installable as an app, nautical or standard map.
+- **Your units:** knots or km/h, nautical miles or kilometres, metres, feet or fathoms, °C or °F,
+  hPa or inHg, wind in kn, m/s or km/h: a ready-made set or your own mix, per user (Settings).
+  Visitors of share pages pick theirs in the page's top bar.
 
 <p>
   <img src="docs/screenshots/share-phone-light.png" alt="What family and friends see: a shared day sail, live, on a phone" width="260">
@@ -533,7 +536,6 @@ Values are raw Signal K SI units, and routes are GeoJSON (`[longitude, latitude]
 
 Tellwind is young (version 0.x) and sails on one boat so far, so expect rough edges. Planned:
 - **Statistics:** miles, days under way and countries visited per year.
-- **Units:** a choice of units (feet, °F) besides the fixed kn, nm, m, °C and hPa.
 - **Translations:** the texts are ready for more languages; German comes first.
 - **Users and boats:** several boats per user, handing a boat over to someone else, and reset
   links for forgotten passwords (today: the CLI).
@@ -575,8 +577,8 @@ npm run simulate -- live # a boat that moves (see below)
   `npm run gen:api` (writes `web/src/api/schema.gen.ts`). `npm run typecheck` and CI fail
   while the generated file is out of date.
 - **Texts** live in `web/src/i18n/en.ts` (English for now; another language is another file
-  with the same keys). **Units** are fixed (kn, nm, °, °C, hPa) and converted from the stored SI
-  values in one place, `web/src/format/units.ts`. Dates and times use the browser's time zone.
+  with the same keys). **Units** are each user's choice (`users.units`, Settings → Units; share pages: the
+  visitor's pick of the ready-made sets, nautical at first, kept in the browser) and converted from the stored SI values in one place, `web/src/format/units.ts`. Dates and times use the browser's time zone.
 - **Screenshots** for this README: `npm run build && npm run screenshots` (needs `npm run db:up` and a
   browser, like the browser tests). It starts its own server and database, sails the simulator's
   Demo Boat and writes `docs/screenshots/*.png`; never real boat data.

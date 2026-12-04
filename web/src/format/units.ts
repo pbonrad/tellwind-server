@@ -1,11 +1,15 @@
 /**
  * Display units. The server stores and serves raw Signal K (SI) units; this is the one place
- * that converts them. Units are fixed for now (owner's decision); a unit setting would change
- * the conversions here and nothing else.
+ * that converts them, into the units the user chose (Settings → Units; share pages use the
+ * boat owner's). `applyUnits` sets them: the app does so from the session before a page renders
+ * (routes.tsx), share pages from the shared view, so every format… call below uses them.
  *
  * Numbers and dates are formatted for the browser's locale (decimal comma in Germany …);
  * the interface texts come from `i18n/`.
  */
+import type { Units } from '../api/schema.gen.ts'
+
+export type { Units }
 
 const NONE = '—'
 
@@ -30,33 +34,129 @@ function num(value: number, digits: number): string {
 
 const missing = (v: number | null | undefined): v is null | undefined => v === null || v === undefined || !Number.isFinite(v)
 
-export const UNITS = {
-  speed: 'kn',
-  distance: 'nm',
-  depth: 'm',
-  temperature: '°C',
-  pressure: 'hPa',
-} as const
+/** Knots, nautical miles, metres, °C, hPa: the default (= `Units.default` in contract/api.yaml). */
+export const DEFAULT_UNITS: Units = { speed: 'kn', wind: 'kn', distance: 'nm', depth: 'm', temperature: 'c', pressure: 'hpa' }
+
+/** The ready-made sets in Settings; anything else is "custom". */
+export const UNIT_PRESETS = {
+  nautical: DEFAULT_UNITS,
+  nauticalImperial: { speed: 'kn', wind: 'kn', distance: 'nm', depth: 'ft', temperature: 'f', pressure: 'inhg' },
+  metric: { speed: 'kmh', wind: 'kmh', distance: 'km', depth: 'm', temperature: 'c', pressure: 'hpa' },
+} as const satisfies Record<string, Units>
+export type UnitPreset = keyof typeof UNIT_PRESETS
+
+/** The choices per kind of value, in the order Settings offers them. */
+export const UNIT_CHOICES = {
+  speed: ['kn', 'kmh', 'mph'],
+  wind: ['kn', 'ms', 'kmh'],
+  distance: ['nm', 'km', 'mi'],
+  depth: ['m', 'ft', 'fm'],
+  temperature: ['c', 'f'],
+  pressure: ['hpa', 'inhg'],
+} as const satisfies { [K in keyof Units]: ReadonlyArray<Units[K]> }
+
+/** Unit symbols as shown next to numbers. */
+export const UNIT_SYMBOLS: Record<string, string> = {
+  kn: 'kn',
+  kmh: 'km/h',
+  mph: 'mph',
+  ms: 'm/s',
+  nm: 'nm',
+  km: 'km',
+  mi: 'mi',
+  m: 'm',
+  ft: 'ft',
+  fm: 'fm',
+  c: '°C',
+  f: '°F',
+  hpa: 'hPa',
+  inhg: 'inHg',
+}
+
+let units: Units = DEFAULT_UNITS
+let unitsKey = JSON.stringify(DEFAULT_UNITS)
+
+/** Sets the units every format… call uses. Cheap when nothing changed (called while rendering). */
+export function applyUnits(next: Units | undefined): void {
+  const value = next ?? DEFAULT_UNITS
+  const key = JSON.stringify(value)
+  if (key === unitsKey) return
+  units = value
+  unitsKey = key
+}
+export const currentUnits = (): Units => units
+/** Changes whenever the units do: for memoised values (charts) that hold converted numbers. */
+export const currentUnitsKey = (): string => unitsKey
+
+/** Which ready-made set these units are, or `custom`. */
+export function presetOf(u: Units): UnitPreset | 'custom' {
+  for (const [name, preset] of Object.entries(UNIT_PRESETS) as Array<[UnitPreset, Units]>) {
+    if ((Object.keys(preset) as Array<keyof Units>).every((k) => preset[k] === u[k])) return name
+  }
+  return 'custom'
+}
 
 /** Conversions from SI (Signal K) units. */
 export const convert = {
   /** m/s → knots */
   knots: (ms: number) => ms * (3600 / 1852),
+  /** m/s → km/h */
+  kmh: (ms: number) => ms * 3.6,
+  /** m/s → miles per hour */
+  mph: (ms: number) => ms * (3600 / 1609.344),
   /** m → nautical miles */
   nauticalMiles: (m: number) => m / 1852,
+  /** m → statute miles */
+  miles: (m: number) => m / 1609.344,
+  /** m → feet */
+  feet: (m: number) => m / 0.3048,
+  /** m → fathoms (6 ft) */
+  fathoms: (m: number) => m / 1.8288,
   /** rad → degrees 0 ≤ x < 360 */
   degrees: (rad: number) => (((rad * 180) / Math.PI) % 360 + 360) % 360,
   /** K → °C */
   celsius: (k: number) => k - 273.15,
+  /** K → °F */
+  fahrenheit: (k: number) => ((k - 273.15) * 9) / 5 + 32,
   /** Pa → hPa */
   hectopascal: (pa: number) => pa / 100,
+  /** Pa → inches of mercury */
+  inchesOfMercury: (pa: number) => pa / 3386.389,
   /** ratio 0–1 → % */
   percent: (ratio: number) => ratio * 100,
+}
+
+const speedIn = (unit: Units['speed'] | Units['wind'], ms: number) =>
+  unit === 'kn' ? convert.knots(ms) : unit === 'kmh' ? convert.kmh(ms) : unit === 'mph' ? convert.mph(ms) : ms
+
+/** SI → the number shown, in the current units (charts draw these). */
+export function toDisplay(quantity: 'speed' | 'windSpeed' | 'distance' | 'depth' | 'temperature' | 'pressure', si: number): number {
+  switch (quantity) {
+    case 'speed':
+      return speedIn(units.speed, si)
+    case 'windSpeed':
+      return speedIn(units.wind, si)
+    case 'distance':
+      return units.distance === 'nm' ? convert.nauticalMiles(si) : units.distance === 'km' ? si / 1000 : convert.miles(si)
+    case 'depth':
+      return units.depth === 'm' ? si : units.depth === 'ft' ? convert.feet(si) : convert.fathoms(si)
+    case 'temperature':
+      return units.temperature === 'c' ? convert.celsius(si) : convert.fahrenheit(si)
+    case 'pressure':
+      return units.pressure === 'hpa' ? convert.hectopascal(si) : convert.inchesOfMercury(si)
+  }
+}
+
+/** The symbol shown for a quantity in the current units ("kn", "km/h", "°F" …). */
+export function unitOf(quantity: 'speed' | 'windSpeed' | 'distance' | 'depth' | 'temperature' | 'pressure'): string {
+  const key = quantity === 'windSpeed' ? units.wind : units[quantity]
+  return UNIT_SYMBOLS[key]!
 }
 
 /** What a value measures; decides conversion, precision and unit. */
 export type Quantity =
   | 'speed'
+  | 'windSpeed'
   | 'distance'
   | 'bearing'
   | 'angle'
@@ -74,16 +174,18 @@ export interface Measure {
   unit: string
 }
 
-/** SI value → display number and unit. */
+/** SI value → display number and unit, in the current units. */
 export function measure(quantity: Quantity, si: number | null | undefined, digits?: number): Measure {
   const m = (value: string, unit: string): Measure => ({ value: missing(si) ? NONE : value, unit })
   const v = missing(si) ? 0 : si
   switch (quantity) {
     case 'speed':
-      return m(num(convert.knots(v), digits ?? 1), UNITS.speed)
+    case 'windSpeed':
+    case 'temperature':
+      return m(num(toDisplay(quantity, v), digits ?? 1), unitOf(quantity))
     case 'distance': {
-      const nm = convert.nauticalMiles(v)
-      return m(num(nm, digits ?? (nm < 1 ? 2 : nm < 100 ? 1 : 0)), UNITS.distance)
+      const d = toDisplay('distance', v)
+      return m(num(d, digits ?? (d < 1 ? 2 : d < 100 ? 1 : 0)), unitOf('distance'))
     }
     case 'bearing':
       return m(String(Math.round(convert.degrees(v)) % 360).padStart(3, '0'), '°')
@@ -91,14 +193,12 @@ export function measure(quantity: Quantity, si: number | null | undefined, digit
       const deg = Math.round((v * 180) / Math.PI)
       return m(String((((deg + 180) % 360) + 360) % 360 - 180), '°')
     }
-    case 'temperature':
-      return m(num(convert.celsius(v), digits ?? 1), UNITS.temperature)
     case 'pressure':
-      return m(num(convert.hectopascal(v), digits ?? 0), UNITS.pressure)
+      return m(num(toDisplay('pressure', v), digits ?? (units.pressure === 'inhg' ? 2 : 0)), unitOf('pressure'))
     case 'percent':
       return m(num(convert.percent(v), digits ?? 0), '%')
     case 'depth':
-      return m(num(v, digits ?? 1), UNITS.depth)
+      return m(num(toDisplay('depth', v), digits ?? 1), unitOf('depth'))
     case 'voltage':
       return m(num(v, digits ?? 1), 'V')
     case 'current':
@@ -108,6 +208,11 @@ export function measure(quantity: Quantity, si: number | null | undefined, digit
   }
 }
 
+/** A number already in display units (charts) with the unit of `quantity`: "5.2 kn". */
+export function measureDisplay(quantity: 'speed' | 'windSpeed', value: number | null, digits = 1): Measure {
+  return { value: value === null || !Number.isFinite(value) ? NONE : num(value, digits), unit: unitOf(quantity) }
+}
+
 /** "5.2 kn"; degrees without a space ("045°"); "—" when missing. */
 export function format(quantity: Quantity, si: number | null | undefined, digits?: number): string {
   const { value, unit } = measure(quantity, si, digits)
@@ -115,21 +220,23 @@ export function format(quantity: Quantity, si: number | null | undefined, digits
   return unit === '°' ? `${value}°` : `${value} ${unit}`
 }
 
-/** Speed (m/s) in knots: "5.2 kn". */
+/** Boat speed (m/s): "5.2 kn". */
 export const formatSpeed = (ms: number | null | undefined, digits = 1) => format('speed', ms, digits)
-/** Distance (m) in nautical miles: "0.35 nm", "12.3 nm", "1,234 nm". */
+/** Wind speed (m/s), in the wind unit: "14.2 kn", "7.3 m/s". */
+export const formatWindSpeed = (ms: number | null | undefined, digits = 1) => format('windSpeed', ms, digits)
+/** Distance (m): "0.35 nm", "12.3 nm", "1,234 nm". */
 export const formatDistance = (m: number | null | undefined) => format('distance', m)
 /** Direction (rad) in whole degrees, three digits: "045°". Course, heading, wind direction. */
 export const formatBearing = (rad: number | null | undefined) => format('bearing', rad)
 /** Signed angle (rad), e.g. apparent wind angle: "-35°" (port) / "35°" (starboard). */
 export const formatAngle = (rad: number | null | undefined) => format('angle', rad)
-/** Temperature (K) in °C: "18.4 °C". */
+/** Temperature (K): "18.4 °C". */
 export const formatTemperature = (k: number | null | undefined) => format('temperature', k)
-/** Pressure (Pa) in hPa: "1013 hPa". */
+/** Pressure (Pa): "1013 hPa", "29.92 inHg". */
 export const formatPressure = (pa: number | null | undefined) => format('pressure', pa)
 /** Ratio 0–1 in percent: "65 %". Humidity, clouds, state of charge. */
 export const formatPercent = (ratio: number | null | undefined) => format('percent', ratio)
-/** Depth or other length (m): "4.2 m". */
+/** Depth (m): "4.2 m", "13.8 ft". */
 export const formatDepth = (m: number | null | undefined) => format('depth', m)
 /** Electric potential (V): "12.6 V". */
 export const formatVoltage = (v: number | null | undefined) => format('voltage', v)

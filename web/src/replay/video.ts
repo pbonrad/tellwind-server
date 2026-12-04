@@ -3,7 +3,7 @@ import { BufferTarget, CanvasSource, getFirstEncodableVideoCodec, Mp4OutputForma
 import type { LineString, Track } from '../api/schema.gen.ts'
 import { PATHS, trackRoute, value } from '../dashboard/values.ts'
 import { formatDate, formatTime } from '../format/time.ts'
-import { formatSpeed } from '../format/units.ts'
+import { formatSpeed, formatWindSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { BASE_STYLES, MAP_COLORS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, showSeamarks, type MapStyleKey } from '../map/mapStyle.ts'
 import { frameAt, type Frame, type Replay } from './replay.ts'
@@ -207,7 +207,7 @@ function caption(ctx: CanvasRenderingContext2D, frame: Frame, track: Track, boat
   const time = formatTime(new Date(frame.ms))
   const stats: Array<[string, string]> = [
     [t('dash.sog.short'), formatSpeed(sog)],
-    [t('dash.trueWind'), formatSpeed(tws)],
+    [t('dash.trueWind'), formatWindSpeed(tws)],
   ]
 
   ctx.font = `650 ${20 * s}px ${FONT}`

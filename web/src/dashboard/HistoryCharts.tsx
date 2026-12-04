@@ -4,7 +4,7 @@ import { api } from '../api/client.ts'
 import { hasValues, maxKey, rangeWindow, toChartData, type ChartData, type RangeKey } from '../charts/series.ts'
 import { TimeChart, type ChartSeries } from '../charts/TimeChart.tsx'
 import { formatDateTime, formatTime } from '../format/time.ts'
-import { convert, formatLocale, measure } from '../format/units.ts'
+import { currentUnitsKey, formatLocale, measureDisplay, toDisplay, unitOf } from '../format/units.ts'
 import { t, type MessageKey } from '../i18n/index.ts'
 import { PATHS } from './values.ts'
 
@@ -13,6 +13,7 @@ const SPEED: ChartSeries[] = [
   { key: PATHS.sog, label: 'SOG', colorVar: '--series-1', band: true },
   { key: PATHS.stw, label: 'STW', colorVar: '--series-2', band: true },
 ]
+const WIND_PATHS = new Set<string>([PATHS.aws, PATHS.tws])
 const WIND: ChartSeries[] = [
   { key: PATHS.aws, label: 'AWS', colorVar: '--series-2', band: true },
   { key: PATHS.tws, label: 'TWS', colorVar: '--series-1', band: true },
@@ -98,7 +99,12 @@ export function SpeedWindCharts({
     placeholderData: keepPreviousData, // a refresh keeps the charts, no flash
     staleTime: 30_000,
   })
-  const data = useMemo(() => (series.data ? toChartData(series.data, PATH_LIST, convert.knots) : undefined), [series.data])
+  // in the user's units: boat speed and wind may differ (kn and m/s …); recomputed when they change
+  const unitsKey = currentUnitsKey()
+  const data = useMemo(
+    () => (series.data ? toChartData(series.data, PATH_LIST, (v, path) => toDisplay(WIND_PATHS.has(path) ? 'windSpeed' : 'speed', v)) : undefined),
+    [series.data, unitsKey],
+  )
   const [hover, setHoverNow] = useState<number | null>(null)
   // leaving a chart counts only after a moment: moving across the gap to the other chart
   // doesn't flash the idle text in between
@@ -176,11 +182,13 @@ function Chart({
   formatX: (s: number) => string
   onHover: (i: number | null) => void
 }) {
-  const knots = (v: number | null) => measure('speed', v === null ? null : v / convert.knots(1)) // chart values are kn already
+  // chart values are in display units already; one chart holds one kind (speed or wind)
+  const quantity = series.some((s) => WIND_PATHS.has(s.key)) ? 'windSpeed' : 'speed'
+  const knots = (v: number | null) => measureDisplay(quantity, v)
   const label = `${title}: ${series
     .map((s) => {
       const sum = summary(data.y[s.key]!)
-      return sum ? t('history.summary', { name: s.label, avg: sum.avg.toFixed(1), max: sum.max.toFixed(1) }) : s.label
+      return sum ? t('history.summary', { name: s.label, avg: sum.avg.toFixed(1), max: sum.max.toFixed(1), unit: unitOf(quantity) }) : s.label
     })
     .join('; ')}`
   return (

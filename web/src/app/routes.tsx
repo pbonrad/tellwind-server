@@ -20,6 +20,7 @@ import { TripPage } from '../trips/TripPage.tsx'
 import { TripsPage } from '../trips/TripsPage.tsx'
 import { pickBoat, rememberBoat, useBoats } from './boats.ts'
 import { useSession } from './session.ts'
+import { applyUnits } from '../format/units.ts'
 
 /**
  * URLs of the web app. The server answers every non-API path with index.html, so these work
@@ -79,6 +80,8 @@ function RequireSession() {
     const next = location.pathname + location.search
     return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />
   }
+  // the user's units, set before any page below formats a value (a share page may have set the owner's)
+  applyUnits(session.data.user.units)
   return <Outlet />
 }
 

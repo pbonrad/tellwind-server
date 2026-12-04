@@ -211,7 +211,7 @@ export function ConditionsRow({ d }: { d: LiveValues }) {
       <Big
         icon="wind"
         label={t('dash.trueWind')}
-        quantity="speed"
+        quantity="windSpeed"
         si={tws}
         extra={twd !== null ? <WindArrow direction={twd} /> : null}
       />
@@ -377,7 +377,7 @@ export function Tiles({ d }: { d: LiveValues }) {
     { key: 'stw', icon: 'speed', label: 'tile.stw', quantity: 'speed', si: value(latest, PATHS.stw) },
     { key: 'cog', icon: 'compass', label: 'tile.cog', quantity: 'bearing', si: value(latest, PATHS.cog) },
     { key: 'avg', icon: 'speed', label: 'tile.avgSog', quantity: 'speed', si: d.track?.avgSpeed ?? null },
-    { key: 'gust', icon: 'wind', label: 'tile.gusts', quantity: 'speed', si: gust },
+    { key: 'gust', icon: 'wind', label: 'tile.gusts', quantity: 'windSpeed', si: gust },
     { key: 'twa', icon: 'wind', label: 'tile.twa', quantity: 'angle', si: value(latest, PATHS.twa) },
     { key: 'heel', icon: 'heel', label: 'tile.heel', quantity: 'angle', si: roll === null ? null : Math.abs(roll) },
   ] // always the same tiles, sailing or moored: "—" where there is no value
@@ -478,9 +478,9 @@ export function WeatherCard({ weather, now }: { weather: WeatherObservation; now
       'weather.wind',
       weather.windSpeed === null
         ? '—'
-        : `${format('speed', weather.windSpeed)}${weather.windDirection !== null ? ` ${t('weather.from')} ${format('bearing', weather.windDirection)}` : ''}`,
+        : `${format('windSpeed', weather.windSpeed)}${weather.windDirection !== null ? ` ${t('weather.from')} ${format('bearing', weather.windDirection)}` : ''}`,
     ],
-    ['weather.gusts', format('speed', weather.windGust)],
+    ['weather.gusts', format('windSpeed', weather.windGust)],
     ['weather.pressure', format('pressure', weather.pressure)],
     ['weather.humidity', format('percent', weather.humidity)],
     ['weather.clouds', format('percent', weather.clouds)],

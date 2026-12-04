@@ -12,7 +12,7 @@ import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { SpeedWindCharts, type SeriesSource } from '../dashboard/HistoryCharts.tsx'
 import { endName } from '../dashboard/values.ts'
 import { formatDate, formatDateTime, formatTime } from '../format/time.ts'
-import { format, formatDistance, formatDuration, formatPosition, formatSpeed } from '../format/units.ts'
+import { format, formatDistance, formatDuration, formatPosition, formatSpeed, formatWindSpeed } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
@@ -100,7 +100,7 @@ export function TrackPage() {
                 {track.trueWind.gust !== null ? (
                   <>
                     {' · '}
-                    <span className="muted">{t('track.gustsUpTo')}</span> {formatSpeed(track.trueWind.gust)}
+                    <span className="muted">{t('track.gustsUpTo')}</span> {formatWindSpeed(track.trueWind.gust)}
                   </>
                 ) : null}
               </p>
@@ -339,7 +339,7 @@ function WeatherList({ weather }: { weather: WeatherObservation[] }) {
             <WeatherIcon icon={w.icon} conditionId={w.conditionId} size={26} label={w.description ?? w.condition ?? undefined} />
             <span className="weather-track-temp">{format('temperature', w.temperature)}</span>
             <span className="weather-track-wind">
-              {format('speed', w.windSpeed)}
+              {format('windSpeed', w.windSpeed)}
               {w.windDirection !== null ? <span className="muted"> {format('bearing', w.windDirection)}</span> : null}
             </span>
           </li>

@@ -5,7 +5,7 @@ import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
 import { endName } from '../dashboard/values.ts'
 import { formatDate, formatDateTime } from '../format/time.ts'
-import { formatDistance, formatDuration, formatSpeed } from '../format/units.ts'
+import { formatDistance, formatDuration, formatSpeed, formatWindSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
@@ -88,7 +88,7 @@ export function SharedTrackPage() {
                   {tr.trueWind.gust !== null ? (
                     <>
                       {' · '}
-                      <span className="muted">{t('track.gustsUpTo')}</span> {formatSpeed(tr.trueWind.gust)}
+                      <span className="muted">{t('track.gustsUpTo')}</span> {formatWindSpeed(tr.trueWind.gust)}
                     </>
                   ) : null}
                 </p>

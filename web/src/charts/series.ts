@@ -16,19 +16,19 @@ export const maxKey = (path: string) => `${path}:max`
 export const GAP_SECONDS = 15 * 60
 
 /**
- * The server's series → chart data: values converted for display (`convert`, e.g. m/s → kn),
+ * The server's series → chart data: values converted for display (`convert`, per path: e.g. m/s → kn),
  * and a break (nulls) inserted wherever the boat sent nothing for a while, so an offline night
  * isn't drawn as a straight line.
  */
-export function toChartData(series: Series, paths: string[], convert: (v: number) => number): ChartData {
+export function toChartData(series: Series, paths: string[], convert: (v: number, path: string) => number): ChartData {
   const step = series.bucketSeconds
   const gap = Math.max(GAP_SECONDS, 3 * step)
   // each output column and where it comes from: the averages, and min/max where the server sent them
-  const sources: Array<[string, Array<number | null> | undefined]> = []
+  const sources: Array<[string, Array<number | null> | undefined, string]> = []
   for (const p of paths) {
-    sources.push([p, series.values[p]])
-    if (series.min?.[p]) sources.push([minKey(p), series.min[p]])
-    if (series.max?.[p]) sources.push([maxKey(p), series.max[p]])
+    sources.push([p, series.values[p], p])
+    if (series.min?.[p]) sources.push([minKey(p), series.min[p], p])
+    if (series.max?.[p]) sources.push([maxKey(p), series.max[p], p])
   }
   const x: number[] = []
   const y: Record<string, (number | null)[]> = Object.fromEntries(sources.map(([k]) => [k, []]))
@@ -40,9 +40,9 @@ export function toChartData(series: Series, paths: string[], convert: (v: number
       for (const [k] of sources) y[k]!.push(null)
     }
     x.push(t)
-    for (const [k, values] of sources) {
+    for (const [k, values, path] of sources) {
       const v = values?.[i]
-      y[k]!.push(v === null || v === undefined || !Number.isFinite(v) ? null : convert(v))
+      y[k]!.push(v === null || v === undefined || !Number.isFinite(v) ? null : convert(v, path))
     }
     prev = t
   })

@@ -33,7 +33,7 @@ const TICKS = Array.from({ length: 36 }, (_, i) => i * 10)
 const LABELS = [30, 60, 90, 120, 150]
 
 export function WindDial({ angle, speed }: { angle: number | null; speed: number | null }) {
-  const aws = measure('speed', speed) // one decimal, like every wind value
+  const aws = measure('windSpeed', speed) // one decimal, like every wind value
   const a = angle === null ? null : dialAngle(angle)
   const side = a === null ? '' : a < 0 ? t('wind.port') : a > 0 ? t('wind.starboard') : ''
   const label =

@@ -1,3 +1,4 @@
+import { DEFAULT_UNITS } from '../src/auth/units.ts'
 import { Writable } from 'node:stream'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { hashPassword, verifyPassword } from '../src/auth/password.ts'
@@ -78,12 +79,12 @@ describe('session API', () => {
     await setPassword(pool, USER, PASSWORD)
     const res = await call(url, '/api/v1/session', { method: 'POST', body: { username: USER, password: PASSWORD } })
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ user: { username: USER } })
+    expect(res.body).toEqual({ user: { username: USER, units: DEFAULT_UNITS } })
     const setCookie = res.headers.get('set-cookie')!
     expect(setCookie).toMatch(/^tellwind_session=[\w-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000$/)
     const cookie = setCookie.split(';')[0]!
 
-    expect((await call(url, '/api/v1/session', { cookie })).body).toEqual({ user: { username: USER } })
+    expect((await call(url, '/api/v1/session', { cookie })).body).toEqual({ user: { username: USER, units: DEFAULT_UNITS } })
 
     const out = await call(url, '/api/v1/session', { method: 'DELETE', cookie })
     expect(out.status).toBe(204)

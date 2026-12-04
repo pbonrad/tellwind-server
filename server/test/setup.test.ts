@@ -1,3 +1,4 @@
+import { DEFAULT_UNITS } from '../src/auth/units.ts'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { generateSetupCode, setupCodeMatches } from '../src/auth/setup.ts'
 import { ConfigError, loadConfig } from '../src/config.ts'
@@ -59,9 +60,9 @@ describe('first-run setup API', () => {
 
     const res = await setup({ code: CODE, username: 'skipper', password: 'a-long-password' })
     expect(res.status).toBe(201)
-    expect(res.body).toEqual({ user: { username: 'skipper' } })
+    expect(res.body).toEqual({ user: { username: 'skipper', units: DEFAULT_UNITS } })
     const cookie = res.headers.get('set-cookie')!.split(';')[0]!
-    expect((await call(url, '/api/v1/session', { cookie })).body).toEqual({ user: { username: 'skipper' } })
+    expect((await call(url, '/api/v1/session', { cookie })).body).toEqual({ user: { username: 'skipper', units: DEFAULT_UNITS } })
     const boats = (await call(url, '/api/v1/boats', { cookie })).body as { boats: Array<{ id: string }> }
     expect(boats.boats.map((b) => b.id)).toEqual([orphan.id])
 

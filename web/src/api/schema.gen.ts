@@ -82,7 +82,23 @@ export type SetupRequest = {
 export type Session = {
   user: {
     username: string
+    units: Units
   }
+}
+
+/**
+ * How the web app shows values (they are stored and served in SI units). Per user; share
+ * pages have their own choice in the browser. Wind speed is separate from boat speed.
+ */
+export type Units = {
+  /** Boat speed. */
+  speed: "kn" | "kmh" | "mph"
+  wind: "kn" | "ms" | "kmh"
+  distance: "nm" | "km" | "mi"
+  /** fm = fathoms. */
+  depth: "m" | "ft" | "fm"
+  temperature: "c" | "f"
+  pressure: "hpa" | "inhg"
 }
 
 export type Boat = {
@@ -581,6 +597,15 @@ export interface Operations {
     body: PasswordChange
     response: void
     responseKind: 'none'
+  }
+  setUnits: {
+    method: 'PUT'
+    path: '/api/v1/session/units'
+    params: {}
+    query: {}
+    body: Units
+    response: Units
+    responseKind: 'json'
   }
   getSetup: {
     method: 'GET'
@@ -1179,6 +1204,7 @@ export const operations = {
   login: { method: 'POST', path: '/api/v1/session', responseKind: 'json' },
   logout: { method: 'DELETE', path: '/api/v1/session', responseKind: 'none' },
   changePassword: { method: 'POST', path: '/api/v1/session/password', responseKind: 'none' },
+  setUnits: { method: 'PUT', path: '/api/v1/session/units', responseKind: 'json' },
   getSetup: { method: 'GET', path: '/api/v1/setup', responseKind: 'json' },
   setup: { method: 'POST', path: '/api/v1/setup', responseKind: 'json' },
   listBoats: { method: 'GET', path: '/api/v1/boats', responseKind: 'json' },

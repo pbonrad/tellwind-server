@@ -84,6 +84,24 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /api/v1/session/units:
+    put:
+      operationId: setUnits
+      description: The logged-in user's display units.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Units' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Units' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /api/v1/setup:
     get:
       operationId: getSetup
@@ -1246,9 +1264,26 @@ components:
       properties:
         user:
           type: object
-          required: [username]
+          required: [username, units]
           properties:
             username: { type: string }
+            units: { $ref: '#/components/schemas/Units' }
+
+    Units:
+      type: object
+      description: |
+        How the web app shows values (they are stored and served in SI units). Per user; share
+        pages have their own choice in the browser. Wind speed is separate from boat speed.
+      required: [speed, wind, distance, depth, temperature, pressure]
+      additionalProperties: false
+      default: { speed: kn, wind: kn, distance: nm, depth: m, temperature: c, pressure: hpa }
+      properties:
+        speed: { type: string, enum: [kn, kmh, mph], description: 'Boat speed.' }
+        wind: { type: string, enum: [kn, ms, kmh] }
+        distance: { type: string, enum: [nm, km, mi] }
+        depth: { type: string, enum: [m, ft, fm], description: 'fm = fathoms.' }
+        temperature: { type: string, enum: [c, f] }
+        pressure: { type: string, enum: [hpa, inhg] }
 
     Boat:
       type: object

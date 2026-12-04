@@ -11,6 +11,7 @@ import { safeNext } from '../src/pages/LoginPage.tsx'
 /** A fake Tellwind API: one user, some boats. */
 function fakeServer(boats: UserBoat[]) {
   let loggedIn = false
+  let units = { speed: 'kn', wind: 'kn', distance: 'nm', depth: 'm', temperature: 'c', pressure: 'hpa' }
   let keys = 0
   let apiKey: { prefix: string; createdAt: string; lastUsedAt: string | null } | null = null
   const calls: string[] = []
@@ -21,7 +22,7 @@ function fakeServer(boats: UserBoat[]) {
     const path = String(input)
     calls.push(`${method} ${path}`)
     if (path === '/api/v1/session') {
-      if (method === 'GET') return loggedIn ? json(200, { user: { username: 'skipper' } }) : json(401, { error: 'unauthorized' })
+      if (method === 'GET') return loggedIn ? json(200, { user: { username: 'skipper', units } }) : json(401, { error: 'unauthorized' })
       if (method === 'POST') {
         const { username, password } = JSON.parse(init!.body as string)
         if (username !== 'skipper' || password !== 'secret') return json(401, { error: 'unauthorized', message: 'Wrong username or password' })
@@ -34,6 +35,10 @@ function fakeServer(boats: UserBoat[]) {
       }
     }
     if (!loggedIn) return json(401, { error: 'unauthorized' })
+    if (path === '/api/v1/session/units' && method === 'PUT') {
+      units = JSON.parse(init!.body as string)
+      return json(200, units)
+    }
     if (path === '/api/v1/session/password' && method === 'POST') {
       const { currentPassword } = JSON.parse(init!.body as string)
       if (currentPassword !== 'secret') return json(403, { error: 'forbidden', message: 'The current password is wrong' })
@@ -207,6 +212,23 @@ describe('app frame', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Generate new key' }))
     expect(await screen.findByRole('textbox', { name: 'API key' })).toHaveValue(`tw_key2${'x'.repeat(37)}`)
     expect(server.calls.filter((c) => c === 'POST /api/v1/boats/1/api-key')).toHaveLength(2)
+  })
+
+  it('units: a ready-made set or custom, saved at once, shown in the example', async () => {
+    const server = fakeServer([BLUE])
+    server.logIn()
+    renderApp('/settings')
+    const card = await screen.findByRole('region', { name: 'Units' })
+    expect(within(card).getByText(/For example: 5\.2 kn · 14\.0 kn · 12\.3 nm/)).toBeInTheDocument()
+    await userEvent.selectOptions(within(card).getByLabelText('Units'), 'metric')
+    expect(await within(card).findByText('Saved')).toBeInTheDocument()
+    expect(within(card).getByText(/For example: 9\.7 km\/h · 25\.9 km\/h · 22\.8 km/)).toBeInTheDocument()
+    expect(server.calls).toContain('PUT /api/v1/session/units')
+
+    await userEvent.selectOptions(within(card).getByLabelText('Units'), 'custom')
+    await userEvent.selectOptions(within(card).getByLabelText('Wind speed'), 'ms')
+    expect(await within(card).findByText(/km\/h · 7\.2 m\/s/)).toBeInTheDocument()
+    expect(within(card).getByLabelText('Units')).toHaveValue('custom')
   })
 
   it('renames the boat', async () => {

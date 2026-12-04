@@ -1,3 +1,5 @@
+import { applyUnits, UNIT_PRESETS } from '../format/units.ts'
+import { useShareUnits } from './shareUnits.ts'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api, isApiError, urlFor } from '../api/client.ts'
@@ -34,6 +36,8 @@ export function useSharedView(token: string, { stream = true }: { stream?: boole
     staleTime: Infinity,
     retry: (count, error) => count < 2 && !isApiError(error, 404), // gone stays gone
   })
+  // the visitor's units (top bar menu), applied while rendering, before any value is formatted
+  applyUnits(UNIT_PRESETS[useShareUnits()])
   const liveView = stream && query.data?.live === true // a track's page needs only the title and names
   const [live, setLive] = useState<LiveState>('connecting')
 

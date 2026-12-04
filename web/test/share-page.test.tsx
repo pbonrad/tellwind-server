@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SharedView, Track } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
+import { reloadShareUnits } from '../src/shares/shareUnits.ts'
 import { applySharedEvent } from '../src/shares/useSharedView.ts'
 
 // jsdom has no WebGL
@@ -76,7 +77,11 @@ function renderAt(path: string) {
   return router
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.clear()
+  reloadShareUnits()
+})
 
 describe('public share page', () => {
   it('a past trip: title, boat, summary, description, its tracks (not linked), no login asked', async () => {
@@ -93,6 +98,18 @@ describe('public share page', () => {
     expect(screen.getByText(/this link works until/)).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/share/abc')
     expect(calls.every((p) => p.startsWith('/api/v1/shared/'))).toBe(true) // never the session or the boats
+  })
+
+  it('visitors choose their units in the top bar: nautical first, remembered in the browser', async () => {
+    fakeServer({ abc: TRIP })
+    renderAt('/share/abc')
+    const summary = await screen.findByText('20.0 nm')
+    expect(summary).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Units: Nautical' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Metric/ }))
+    expect(await screen.findByText('37.0 km')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Units: Metric' })).toHaveAttribute('aria-expanded', 'false')
+    expect(localStorage.getItem('tellwind.shareUnits')).toBe('metric')
   })
 
   /** A trip while the boat is under way on it (stream stubbed: it stays quiet). */

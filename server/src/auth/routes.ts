@@ -14,11 +14,13 @@ import {
 } from './sessions.ts'
 import { changePassword, checkLogin, PasswordRuleError, type User } from './users.ts'
 import { createFirstUser, SetupInputError, setupCodeMatches, setupNeeded, type SetupCode } from './setup.ts'
+import { getUnits, saveUnits, type Units } from './units.ts'
 
 const users = new WeakMap<FastifyRequest, User>()
 const validateLogin = apiSpec.compile({ $ref: '#/components/schemas/LoginRequest' })
 const validateSetup = apiSpec.compile({ $ref: '#/components/schemas/SetupRequest' })
 const validatePasswordChange = apiSpec.compile({ $ref: '#/components/schemas/PasswordChange' })
+const validateUnits = apiSpec.compile({ $ref: '#/components/schemas/Units' })
 
 /** The logged-in user of a request that passed `requireUser`. */
 export function currentUser(req: FastifyRequest): User {
@@ -70,6 +72,8 @@ export async function authRoutes(
   opts: { pool: Pool; setup: SetupCode; loginAttemptsPer5Min?: number },
 ): Promise<void> {
   const { pool, setup } = opts
+  /** What the web app needs of the logged-in user: name and display units. */
+  const sessionBody = async (user: User) => ({ user: { username: user.username, units: await getUnits(pool, user.id) } })
   const limiter = new RateLimiter(opts.loginAttemptsPer5Min ?? 10, 5 * 60_000)
   // wrong setup codes, counted like failed logins
   const setupLimiter = new RateLimiter(opts.loginAttemptsPer5Min ?? 10, 5 * 60_000)
@@ -100,7 +104,7 @@ export async function authRoutes(
     if (!user) throw new HttpError(409, 'conflict', 'An account exists already: log in')
     const token = await createSession(pool, user.id)
     req.log.info({ username: user.username }, 'setup: first account created')
-    return reply.code(201).header('Set-Cookie', sessionCookie(token, isSecure(req))).send({ user: { username: user.username } })
+    return reply.code(201).header('Set-Cookie', sessionCookie(token, isSecure(req))).send(await sessionBody(user))
   })
 
   app.post('/api/v1/session', async (req, reply) => {
@@ -121,12 +125,17 @@ export async function authRoutes(
     if (user.disabled) throw new HttpError(403, 'forbidden', "This account is deactivated. Ask the boat's owner.")
     const token = await createSession(pool, user.id)
     req.log.info({ username }, 'login')
-    return reply.header('Set-Cookie', sessionCookie(token, isSecure(req))).send({ user: { username: user.username } })
+    return reply.header('Set-Cookie', sessionCookie(token, isSecure(req))).send(await sessionBody(user))
   })
 
-  app.get('/api/v1/session', { preHandler: requireUser(pool) }, async (req) => ({
-    user: { username: currentUser(req).username },
-  }))
+  app.get('/api/v1/session', { preHandler: requireUser(pool) }, async (req) => sessionBody(currentUser(req)))
+
+  // The user's display units (values stay SI everywhere else).
+  app.put('/api/v1/session/units', { onRequest: requireUser(pool) }, async (req) => {
+    if (!validateUnits(req.body)) throw new HttpError(400, 'bad_request', 'units: speed, wind, distance, depth, temperature and pressure')
+    await saveUnits(pool, currentUser(req).id, req.body as Units)
+    return req.body
+  })
 
   // Change your own password. A wrong current password counts as a failed login (403, not 401:
   // the session itself is fine). Every session ends; this device gets a new one.

@@ -31,9 +31,9 @@ export function InvitePage() {
     // without username and password: as the account logged in on this device
     mutationFn: (body: InviteAccept | undefined) => api('acceptInvite', { params: { token }, body: body ?? {} }),
     onSuccess: (res) => {
-      // a new account is logged in now; either way the boat list has changed
-      client.removeQueries({ predicate: (q) => q.queryKey[0] !== SESSION_KEY[0] })
-      client.setQueryData(SESSION_KEY, { user: res.user })
+      // a new account is logged in now; either way the boat list has changed: everything is
+      // loaded again, the session too (with the account's units)
+      client.removeQueries()
       navigate(`/boats/${encodeURIComponent(res.boatId)}`, { replace: true })
     },
   })

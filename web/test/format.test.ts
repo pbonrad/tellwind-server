@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { formatDate, formatDateTime, formatMonth, formatRelative, formatTime } from '../src/format/time.ts'
 import {
   convert,
@@ -15,6 +15,13 @@ import {
   formatSpeed,
   formatTemperature,
   formatVoltage,
+  formatWindSpeed,
+  applyUnits,
+  currentUnitsKey,
+  DEFAULT_UNITS,
+  presetOf,
+  UNIT_PRESETS,
+  toDisplay,
 } from '../src/format/units.ts'
 
 describe('units (SI → nautical display units)', () => {
@@ -75,6 +82,44 @@ describe('units (SI → nautical display units)', () => {
     expect(formatDuration(65 * 60)).toBe('1 h 05 min')
     expect(formatDuration(3 * 86400 + 4 * 3600 + 59)).toBe('3 d 4 h')
     expect(formatDuration(20)).toBe('0 min')
+  })
+})
+
+describe('chosen units', () => {
+  afterEach(() => applyUnits(undefined))
+
+  it('default: nautical, wind like boat speed', () => {
+    expect(formatWindSpeed(5.144)).toBe('10.0 kn')
+    expect(presetOf(DEFAULT_UNITS)).toBe('nautical')
+  })
+
+  it('each choice converts and names its unit', () => {
+    applyUnits({ speed: 'kmh', wind: 'ms', distance: 'km', depth: 'ft', temperature: 'f', pressure: 'inhg' })
+    expect(formatSpeed(2.5)).toBe('9.0 km/h')
+    expect(formatWindSpeed(7.25)).toBe('7.3 m/s') // wind on its own
+    expect(formatDistance(12_345)).toBe('12.3 km')
+    expect(formatDistance(800)).toBe('0.80 km')
+    expect(formatDepth(3)).toBe('9.8 ft')
+    expect(formatTemperature(273.15 + 20)).toBe('68.0 °F')
+    expect(formatPressure(101_325)).toBe('29.92 inHg')
+    applyUnits({ speed: 'mph', wind: 'kmh', distance: 'mi', depth: 'fm', temperature: 'c', pressure: 'hpa' })
+    expect(formatSpeed(4.4704)).toBe('10.0 mph')
+    expect(formatWindSpeed(10)).toBe('36.0 km/h')
+    expect(formatDistance(1609.344 * 5)).toBe('5.0 mi')
+    expect(formatDepth(1.8288 * 3)).toBe('3.0 fm')
+    expect(toDisplay('speed', 4.4704)).toBeCloseTo(10, 6)
+  })
+
+  it('knows the ready-made sets; anything else is custom', () => {
+    expect(presetOf(UNIT_PRESETS.metric)).toBe('metric')
+    expect(presetOf(UNIT_PRESETS.nauticalImperial)).toBe('nauticalImperial')
+    expect(presetOf({ ...DEFAULT_UNITS, wind: 'ms' })).toBe('custom')
+  })
+
+  it('the key changes with the units (charts recompute)', () => {
+    const before = currentUnitsKey()
+    applyUnits(UNIT_PRESETS.metric)
+    expect(currentUnitsKey()).not.toBe(before)
   })
 })
 

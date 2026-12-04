@@ -13,6 +13,7 @@ import { formatDistance, formatDuration, formatSpeed } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { useNow } from '../live/useLiveDashboard.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
+import { ShareUnitsMenu } from '../shares/ShareUnitsMenu.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
 import { TrackTabs } from '../tracks/TrackPage.tsx'
 import { Loading, showError } from './misc.tsx'
@@ -49,6 +50,7 @@ export function ShareShell({ children }: { children: ReactNode }) {
           <span>{t('app.name')}</span>
         </div>
         <div className="topbar-end">
+          <ShareUnitsMenu />
           <ThemeToggle />
         </div>
       </header>
