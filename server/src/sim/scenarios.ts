@@ -1,56 +1,114 @@
 import type { LatLon } from '../tracks/geo.ts'
 import { voyage, type Leg, type VoyageRecord } from './voyage.ts'
 
-/** Harbours (approximate positions on the water). */
+/** Harbours: berths on the water (checked against OpenStreetMap water areas, see ROUTES). */
 export const HARBOURS = {
-  kiel: { lat: 54.329, lon: 10.148 },
-  laboe: { lat: 54.405, lon: 10.222 },
-  holtenau: { lat: 54.3705, lon: 10.148 },
-  rendsburg: { lat: 54.3, lon: 9.67 },
-  marstal: { lat: 54.853, lon: 10.519 },
-  sonderborg: { lat: 54.9105, lon: 9.79 },
+  kiel: { lat: 54.3288, lon: 10.1483 },
+  laboe: { lat: 54.4034, lon: 10.2191 },
+  holtenau: { lat: 54.3691, lon: 10.1457 },
+  rendsburg: { lat: 54.3063, lon: 9.667 },
+  marstal: { lat: 54.8546, lon: 10.5219 },
+  sonderborg: { lat: 54.9099, lon: 9.7853 },
   bagenkop: { lat: 54.7535, lon: 10.6745 },
   oslo: { lat: 59.903, lon: 10.73 },
 } satisfies Record<string, LatLon>
 
 const H = HARBOURS
-const KIEL_LIGHTHOUSE = { lat: 54.4995, lon: 10.2735 }
 
-/** Routes between harbours: waypoints after the start harbour, ending at the destination. */
+/**
+ * Routes between harbours: waypoints after the start harbour, ending at the destination. They
+ * stay on the water, a few hundred metres off the shore (found by a shortest path over
+ * OpenStreetMap water areas as OpenFreeMap draws them, then checked every 50 m at zoom 14), so
+ * screenshots and demos never show a boat crossing land. The lock at Holtenau is the only
+ * exception: the canal route passes its gates.
+ */
 export const ROUTES: Record<string, { from: LatLon; via: LatLon[] }> = {
-  'kiel-laboe': { from: H.kiel, via: [{ lat: 54.355, lon: 10.17 }, H.laboe] },
-  'laboe-kiel': { from: H.laboe, via: [{ lat: 54.355, lon: 10.17 }, H.kiel] },
+  'kiel-laboe': {
+    from: H.kiel,
+    via: [
+      { lat: 54.3365, lon: 10.1604 }, { lat: 54.3891, lon: 10.1971 }, { lat: 54.4028, lon: 10.2169 },
+      { lat: 54.4036, lon: 10.2171 }, { lat: 54.4036, lon: 10.2174 }, { lat: 54.4035, lon: 10.2176 }, H.laboe,
+    ],
+  },
+  'laboe-kiel': {
+    from: H.laboe,
+    via: [
+      { lat: 54.4035, lon: 10.2176 }, { lat: 54.4036, lon: 10.2174 }, { lat: 54.4036, lon: 10.2171 },
+      { lat: 54.4028, lon: 10.2169 }, { lat: 54.3891, lon: 10.1971 }, { lat: 54.3365, lon: 10.1604 }, H.kiel,
+    ],
+  },
   'kiel-lighthouse-laboe': {
     from: H.kiel,
-    via: [{ lat: 54.355, lon: 10.17 }, { lat: 54.42, lon: 10.22 }, KIEL_LIGHTHOUSE, { lat: 54.44, lon: 10.25 }, H.laboe],
+    via: [
+      { lat: 54.3402, lon: 10.1608 }, { lat: 54.4994, lon: 10.2736 }, { lat: 54.4039, lon: 10.2162 },
+      { lat: 54.4037, lon: 10.2164 }, { lat: 54.4036, lon: 10.2167 }, { lat: 54.4036, lon: 10.2169 },
+      { lat: 54.4036, lon: 10.2171 }, { lat: 54.4036, lon: 10.2174 }, { lat: 54.4035, lon: 10.2176 }, H.laboe,
+    ],
   },
   'laboe-marstal': {
     from: H.laboe,
-    via: [{ lat: 54.45, lon: 10.25 }, KIEL_LIGHTHOUSE, { lat: 54.65, lon: 10.4 }, { lat: 54.8, lon: 10.48 }, H.marstal],
+    via: [
+      { lat: 54.4035, lon: 10.2176 }, { lat: 54.4035, lon: 10.2174 }, { lat: 54.4036, lon: 10.2171 },
+      { lat: 54.4036, lon: 10.2169 }, { lat: 54.4036, lon: 10.2167 }, { lat: 54.4037, lon: 10.2164 },
+      { lat: 54.4039, lon: 10.2162 }, { lat: 54.4992, lon: 10.2736 }, { lat: 54.8493, lon: 10.5394 },
+      { lat: 54.8554, lon: 10.5245 }, { lat: 54.8563, lon: 10.5233 }, { lat: 54.8562, lon: 10.5232 },
+      H.marstal,
+    ],
   },
   'marstal-sonderborg': {
     from: H.marstal,
-    via: [{ lat: 54.84, lon: 10.45 }, { lat: 54.8, lon: 10.2 }, { lat: 54.83, lon: 9.98 }, { lat: 54.88, lon: 9.85 }, H.sonderborg],
+    via: [
+      { lat: 54.8528, lon: 10.5338 }, { lat: 54.8453, lon: 10.5387 }, { lat: 54.8146, lon: 10.4184 },
+      { lat: 54.8542, lon: 9.9273 }, { lat: 54.8684, lon: 9.8774 }, { lat: 54.9009, lon: 9.7857 },
+      { lat: 54.9079, lon: 9.7816 }, H.sonderborg,
+    ],
   },
   'sonderborg-bagenkop': {
     from: H.sonderborg,
-    via: [{ lat: 54.86, lon: 9.86 }, { lat: 54.78, lon: 10.1 }, { lat: 54.7, lon: 10.45 }, H.bagenkop],
+    via: [
+      { lat: 54.9071, lon: 9.7818 }, { lat: 54.9014, lon: 9.7848 }, { lat: 54.8628, lon: 9.8945 },
+      { lat: 54.8508, lon: 9.9528 }, H.bagenkop,
+    ],
   },
   'bagenkop-kiel': {
     from: H.bagenkop,
-    via: [{ lat: 54.68, lon: 10.55 }, KIEL_LIGHTHOUSE, { lat: 54.42, lon: 10.22 }, { lat: 54.36, lon: 10.17 }, H.kiel],
+    via: [
+      { lat: 54.7533, lon: 10.6661 }, { lat: 54.4994, lon: 10.2735 }, { lat: 54.3284, lon: 10.1516 }, H.kiel,
+    ],
   },
-  'kiel-holtenau': { from: H.kiel, via: [{ lat: 54.35, lon: 10.16 }, H.holtenau] },
+  'kiel-holtenau': {
+    from: H.kiel,
+    via: [
+      { lat: 54.3379, lon: 10.1604 }, { lat: 54.3677, lon: 10.151 }, { lat: 54.3688, lon: 10.1457 },
+      H.holtenau,
+    ],
+  },
   'holtenau-rendsburg': {
     from: H.holtenau,
-    via: [{ lat: 54.36, lon: 10.1 }, { lat: 54.34, lon: 10.0 }, { lat: 54.33, lon: 9.9 }, { lat: 54.31, lon: 9.78 }, H.rendsburg],
+    via: [
+      { lat: 54.369, lon: 10.1438 }, { lat: 54.3694, lon: 10.1433 }, { lat: 54.3697, lon: 10.1396 },
+      { lat: 54.37, lon: 10.139 }, { lat: 54.3697, lon: 10.1374 }, { lat: 54.3681, lon: 10.1337 },
+      { lat: 54.3697, lon: 10.1129 }, { lat: 54.3715, lon: 10.098 }, { lat: 54.3694, lon: 10.0794 },
+      { lat: 54.3607, lon: 10.0597 }, { lat: 54.3597, lon: 10.0485 }, { lat: 54.3607, lon: 10.0336 },
+      { lat: 54.3604, lon: 10.0224 }, { lat: 54.36, lon: 10.0218 }, { lat: 54.3563, lon: 10.0085 },
+      { lat: 54.3476, lon: 9.992 }, { lat: 54.3439, lon: 9.9787 }, { lat: 54.3408, lon: 9.9382 },
+      { lat: 54.3439, lon: 9.9211 }, { lat: 54.3622, lon: 9.8615 }, { lat: 54.3635, lon: 9.8476 },
+      { lat: 54.3628, lon: 9.8013 }, { lat: 54.3591, lon: 9.7853 }, { lat: 54.3259, lon: 9.7203 },
+      { lat: 54.3125, lon: 9.7038 }, { lat: 54.3107, lon: 9.6872 }, { lat: 54.3097, lon: 9.6846 },
+      { lat: 54.3094, lon: 9.6766 }, H.rendsburg,
+    ],
   },
   'kiel-oslo': {
     from: H.kiel,
     via: [
-      { lat: 54.36, lon: 10.17 }, KIEL_LIGHTHOUSE, { lat: 54.7, lon: 10.75 }, { lat: 55.3, lon: 10.95 },
-      { lat: 55.85, lon: 11.05 }, { lat: 56.4, lon: 11.4 }, { lat: 57.3, lon: 11.2 }, { lat: 58.0, lon: 10.8 },
-      { lat: 58.6, lon: 10.6 }, { lat: 59.3, lon: 10.55 }, { lat: 59.7, lon: 10.6 }, H.oslo,
+      { lat: 54.3428, lon: 10.1638 }, { lat: 54.4991, lon: 10.2739 }, { lat: 54.7496, lon: 10.9706 },
+      { lat: 54.8496, lon: 10.9489 }, { lat: 55.3295, lon: 10.9901 }, { lat: 55.3386, lon: 10.9936 },
+      { lat: 55.3585, lon: 10.9955 }, { lat: 55.7621, lon: 10.8623 }, { lat: 56.0496, lon: 11.2011 },
+      { lat: 56.5995, lon: 11.3015 }, { lat: 57.2495, lon: 11.4012 }, { lat: 57.9993, lon: 10.8021 },
+      { lat: 58.9995, lon: 10.5502 }, { lat: 59.2252, lon: 10.5915 }, { lat: 59.2273, lon: 10.589 },
+      { lat: 59.5426, lon: 10.5834 }, { lat: 59.5754, lon: 10.6259 }, { lat: 59.6598, lon: 10.6156 },
+      { lat: 59.6825, lon: 10.608 }, { lat: 59.7426, lon: 10.5735 }, { lat: 59.8278, lon: 10.6043 },
+      { lat: 59.8291, lon: 10.6053 }, { lat: 59.8862, lon: 10.6735 }, H.oslo,
     ],
   },
 }

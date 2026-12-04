@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- Water check for check.mjs: OpenFreeMap liberty style, samples looked up in its water layer. --><html><head><link rel="stylesheet" href="/ml/maplibre-gl.css">
+<style>html,body,#m{margin:0;width:1400px;height:1000px}</style></head><body><div id="m"></div>
+<script type="module">
+import { Map, setWorkerUrl } from '/ml/maplibre-gl.mjs'
+setWorkerUrl('/ml/maplibre-gl-worker.mjs')
+const map = new Map({ container: 'm', style: 'https://tiles.openfreemap.org/styles/liberty', center: [10.2, 54.4], zoom: 13, fadeDuration: 0 })
+await new Promise((r) => map.once('idle', r))
+const R = 6371000, rad = Math.PI / 180
+const dist = (a, b) => { const dl = (b.lat - a.lat) * rad, dn = (b.lon - a.lon) * rad; const x = Math.sin(dl/2)**2 + Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(x)) }
+async function inWater(p) {
+  const b = map.getBounds(), pad = 0.01
+  if (!(p.lon > b.getWest()+pad && p.lon < b.getEast()-pad && p.lat > b.getSouth()+pad && p.lat < b.getNorth()-pad)) {
+    map.jumpTo({ center: [p.lon, p.lat], zoom: 14 })
+    await new Promise((r) => map.once('idle', r))
+  }
+  const px = map.project([p.lon, p.lat])
+  return map.queryRenderedFeatures([px.x, px.y], { layers: ['water'] }).length > 0
+}
+window.check = async (routes, step = 50) => {
+  const out = {}
+  for (const [name, pts] of Object.entries(routes)) {
+    const bad = []
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i+1], n = Math.max(1, Math.ceil(dist(a, b) / step))
+      let run = null
+      for (let k = 0; k <= n; k++) {
+        const p = { lat: a.lat + (b.lat-a.lat)*k/n, lon: a.lon + (b.lon-a.lon)*k/n }
+        const w = await inWater(p)
+        if (!w) { run ??= { seg: i, from: p, n: 0 }; run.to = p; run.n++ }
+        else if (run) { bad.push(run); run = null }
+      }
+      if (run) bad.push(run)
+    }
+    out[name] = bad.map((r) => `seg ${r.seg} (${pts[r.seg].lat},${pts[r.seg].lon})→(${pts[r.seg+1].lat},${pts[r.seg+1].lon}): land ${r.n*step} m from ${r.from.lat.toFixed(4)},${r.from.lon.toFixed(4)} to ${r.to.lat.toFixed(4)},${r.to.lon.toFixed(4)}`)
+  }
+  return out
+}
+window.ready = true
+</script></body></html>

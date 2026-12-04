@@ -1,0 +1,152 @@
+{
+ "_comment": "Guides for build.mjs: rough harbour positions (moved to the nearest water), points in open water the routes pass, and per route the guides and options (clearM: distance kept from the shore; canals: draw canal lines as water; landCost: allow crossing a lock gate; refine: false = no second pass). The committed routes also had manual steps: laboe-kiel = kiel-laboe reversed, kiel-laboe takes the Laboe harbour entrance of kiel-lighthouse-laboe, holtenau-rendsburg ends where it leaves the canal (that point is the Rendsburg harbour).",
+ "harbours": {
+  "kiel": {
+   "lat": 54.329,
+   "lon": 10.148
+  },
+  "laboe": {
+   "lat": 54.405,
+   "lon": 10.222
+  },
+  "holtenau": {
+   "lat": 54.3705,
+   "lon": 10.148
+  },
+  "rendsburg": {
+   "lat": 54.3,
+   "lon": 9.67
+  },
+  "marstal": {
+   "lat": 54.853,
+   "lon": 10.519
+  },
+  "sonderborg": {
+   "lat": 54.9105,
+   "lon": 9.79
+  },
+  "bagenkop": {
+   "lat": 54.7535,
+   "lon": 10.6745
+  },
+  "oslo": {
+   "lat": 59.903,
+   "lon": 10.73
+  }
+ },
+ "points": {
+  "lighthouse": {
+   "lat": 54.4995,
+   "lon": 10.2735
+  },
+  "langeland_e": {
+   "lat": 54.75,
+   "lon": 10.97
+  },
+  "storebaelt": {
+   "lat": 55.33,
+   "lon": 10.99
+  },
+  "odde": {
+   "lat": 56.05,
+   "lon": 11.2
+  },
+  "anholt_w": {
+   "lat": 56.6,
+   "lon": 11.3
+  },
+  "laeso_e": {
+   "lat": 57.25,
+   "lon": 11.4
+  },
+  "skagerrak": {
+   "lat": 58.0,
+   "lon": 10.8
+  },
+  "faerder": {
+   "lat": 59.0,
+   "lon": 10.55
+  },
+  "drobak": {
+   "lat": 59.66,
+   "lon": 10.615
+  }
+ },
+ "routes": {
+  "kiel-laboe": {
+   "guides": [
+    "kiel",
+    "laboe"
+   ]
+  },
+  "kiel-lighthouse-laboe": {
+   "guides": [
+    "kiel",
+    "lighthouse",
+    "laboe"
+   ]
+  },
+  "laboe-marstal": {
+   "guides": [
+    "laboe",
+    "lighthouse",
+    "marstal"
+   ]
+  },
+  "marstal-sonderborg": {
+   "guides": [
+    "marstal",
+    "sonderborg"
+   ]
+  },
+  "sonderborg-bagenkop": {
+   "guides": [
+    "sonderborg",
+    "bagenkop"
+   ]
+  },
+  "bagenkop-kiel": {
+   "guides": [
+    "bagenkop",
+    "lighthouse",
+    "kiel"
+   ]
+  },
+  "kiel-holtenau": {
+   "guides": [
+    "kiel",
+    "holtenau"
+   ]
+  },
+  "holtenau-rendsburg": {
+   "guides": [
+    "holtenau",
+    "rendsburg"
+   ],
+   "opts": {
+    "clearM": 40,
+    "canals": true,
+    "landCost": 300
+   },
+   "refine": false
+  },
+  "kiel-oslo": {
+   "guides": [
+    "kiel",
+    "lighthouse",
+    "langeland_e",
+    "storebaelt",
+    "odde",
+    "anholt_w",
+    "laeso_e",
+    "skagerrak",
+    "faerder",
+    "drobak",
+    "oslo"
+   ],
+   "opts": {
+    "clearM": 800
+   }
+  }
+ }
+}

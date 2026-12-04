@@ -156,7 +156,7 @@ describe('simulate command', () => {
     const { token } = await createKey(pool, DEMO_BOAT, 'simulator')
     const code = await runSimulator(['lock', '--url', url, '--key', token, '--from', '2026-11-20'], { out })
     expect(code).toBe(0)
-    expect(await count('SELECT count(*)::int AS n FROM records')).toBe(76)
+    expect(await count('SELECT count(*)::int AS n FROM records')).toBe(80) // follows the canal's bends
   })
 
   it('explains unknown scenarios and routes', async () => {

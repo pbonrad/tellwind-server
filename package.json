@@ -21,7 +21,8 @@
     "simulate": "npm run simulate -w server --",
     "demo:up": "node --env-file-if-exists=.env server/src/sim/signalk-demo.ts",
     "demo:down": "docker compose -f docker-compose.dev.yml --profile demo rm -sf signalk",
-    "demo:reset": "docker compose -f docker-compose.dev.yml --profile demo rm -sf signalk && docker volume rm -f tellwind-dev_signalk-data"
+    "demo:reset": "docker compose -f docker-compose.dev.yml --profile demo rm -sf signalk && docker volume rm -f tellwind-dev_signalk-data",
+    "check:sim-routes": "node scripts/sim-routes/check.mjs"
   },
   "engines": {
     "node": ">=24.2"
