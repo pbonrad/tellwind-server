@@ -49,3 +49,40 @@ export function useGenerateApiKey(boatId: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: apiKeyKey(boatId) }),
   })
 }
+
+/** Which source the boat records with (owner): the plugin or phones. */
+export function useSetSource(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (source: 'signalk' | 'phone') => api('setBoatSource', { params: { boatId }, body: { source } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['boats'] }),
+  })
+}
+
+const phonesKey = (boatId: string) => ['phones', boatId] as const
+
+/** The boat's phones; refreshed every minute while shown (last position). */
+export function usePhones(boatId: string) {
+  return useQuery({
+    queryKey: phonesKey(boatId),
+    queryFn: ({ signal }) => api('listPhones', { params: { boatId }, signal }),
+    refetchInterval: 60_000,
+  })
+}
+
+/** Connects one of the user's phones; the result holds its key, shown once. */
+export function useAddPhone(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { name: string; app: 'traccar' | 'owntracks' }) => api('addPhone', { params: { boatId }, body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: phonesKey(boatId) }),
+  })
+}
+
+export function useRemovePhone(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (phoneId: string) => api('removePhone', { params: { boatId, phoneId } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: phonesKey(boatId) }),
+  })
+}

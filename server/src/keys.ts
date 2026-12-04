@@ -38,6 +38,8 @@ export interface ApiKeyInfo {
   boatSignalkId: string | null
   prefix: string
   label: string | null
+  /** signalk = the plugin's key; phone = a tracker app's (label = the phone's name). */
+  kind: 'signalk' | 'phone'
   createdAt: Date
   lastUsedAt: Date | null
   revokedAt: Date | null
@@ -48,6 +50,8 @@ export interface AuthenticatedKey {
   boatId: string
   /** null until the boat's first upload, which stores it (`bindSignalkId`). */
   boatSignalkId: string | null
+  /** How the boat records: a boat set to phones refuses the plugin's uploads. */
+  boatSource: 'signalk' | 'phone'
 }
 
 const boatColumns = 'id::text, signalk_id AS "signalkId", name, user_id::text AS "userId", created_at AS "createdAt"'
@@ -148,7 +152,8 @@ export async function replaceKey(pool: Pool, boatId: string, label?: string): Pr
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    await client.query('UPDATE api_keys SET revoked_at = now() WHERE boat_id = $1 AND revoked_at IS NULL', [boatId])
+    // the plugin's keys; phones keep theirs
+    await client.query(`UPDATE api_keys SET revoked_at = now() WHERE boat_id = $1 AND revoked_at IS NULL AND kind = 'signalk'`, [boatId])
     const created = await createKeyFor(client, boatId, label)
     await client.query('COMMIT')
     return created
@@ -160,7 +165,7 @@ export async function replaceKey(pool: Pool, boatId: string, label?: string): Pr
   }
 }
 
-const keyColumns = `k.id::text, k.boat_id::text AS "boatId", b.signalk_id AS "boatSignalkId", k.prefix, k.label,
+const keyColumns = `k.id::text, k.boat_id::text AS "boatId", b.signalk_id AS "boatSignalkId", k.prefix, k.label, k.kind,
   k.created_at AS "createdAt", k.last_used_at AS "lastUsedAt", k.revoked_at AS "revokedAt"`
 
 /** Keys of every boat, or of one boat (by number or Signal K id). */
@@ -192,9 +197,9 @@ export async function revokeKey(pool: Pool, idOrPrefix: string): Promise<boolean
 /** Looks up an active key by its token. */
 export async function authenticate(pool: Pool, token: string): Promise<AuthenticatedKey | undefined> {
   const { rows } = await pool.query<AuthenticatedKey>(
-    `SELECT k.id::text AS "keyId", b.id::text AS "boatId", b.signalk_id AS "boatSignalkId"
+    `SELECT k.id::text AS "keyId", b.id::text AS "boatId", b.signalk_id AS "boatSignalkId", b.source AS "boatSource"
        FROM api_keys k JOIN boats b ON b.id = k.boat_id
-      WHERE k.token_hash = $1 AND k.revoked_at IS NULL`,
+      WHERE k.token_hash = $1 AND k.revoked_at IS NULL AND k.kind = 'signalk'`,
     [hashToken(token)],
   )
   return rows[0]

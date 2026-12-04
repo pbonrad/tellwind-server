@@ -378,6 +378,12 @@ function Actions({
         alsoIn={inSharedTrips.map((trip) => ({ title: trip.title, to: `/boats/${encodeURIComponent(boatId)}/trips/${encodeURIComponent(trip.id)}` }))}
       />
       <ExportMenu boatId={boatId} trackIds={[track.id]} />
+      {track.ended ? (
+        <Link className="button-secondary button-icon edit-link" to={`${base}/${encodeURIComponent(track.id)}/edit`} title={t('edit.button')}>
+          <Icon name="scissors" size={18} />
+          <span className="visually-hidden">{t('edit.button')}</span>
+        </Link>
+      ) : null}
       <button type="button" className="button-danger button-icon" onClick={() => setConfirming(true)} aria-label={t('track.delete')} title={t('track.delete')}>
         <Icon name="trash" size={18} />
       </button>

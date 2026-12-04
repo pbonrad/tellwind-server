@@ -57,7 +57,9 @@ export function UnitsCard() {
       <h2 id={headingId}>{t('units.title')}</h2>
       <p className="muted">{t('units.text')}</p>
       <div className="field">
-        <label htmlFor={presetId}>{t('units.set')}</label>
+        <label className="visually-hidden" htmlFor={presetId}>
+          {t('units.set')}
+        </label>
         <select
           id={presetId}
           value={preset}

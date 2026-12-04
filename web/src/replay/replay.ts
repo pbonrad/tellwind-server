@@ -5,7 +5,7 @@ import { firstValue, PATHS } from '../dashboard/values.ts'
 export type Snapshot = NonNullable<Latest>
 
 /** A good fix of the track, with the distance sailed up to it. */
-interface Fix {
+export interface Fix {
   ms: number
   lon: number
   lat: number

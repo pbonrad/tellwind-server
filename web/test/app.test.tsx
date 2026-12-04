@@ -46,7 +46,7 @@ function fakeServer(boats: UserBoat[]) {
     }
     const offline = { state: 'offline', lastSeenAt: null, lastRecordAt: null }
     if (path === '/api/v1/boats' && method === 'POST') {
-      const boat = { id: String(boats.length + 1), name: JSON.parse(init!.body as string).name, signalkId: null, role: 'owner' as const, owner: 'skipper' }
+      const boat = { id: String(boats.length + 1), name: JSON.parse(init!.body as string).name, signalkId: null, source: 'signalk' as const, role: 'owner' as const, owner: 'skipper' }
       boats.push(boat)
       return json(201, { ...boat, status: offline })
     }
@@ -89,8 +89,8 @@ function fakeServer(boats: UserBoat[]) {
   }
 }
 
-const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', role: 'owner', owner: 'skipper' }
-const DEMO: UserBoat = { id: '2', name: null, signalkId: 'urn:mrn:signalk:uuid:2', role: 'owner', owner: 'skipper' }
+const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', source: 'signalk', role: 'owner', owner: 'skipper' }
+const DEMO: UserBoat = { id: '2', name: null, signalkId: 'urn:mrn:signalk:uuid:2', source: 'signalk', role: 'owner', owner: 'skipper' }
 
 function renderApp(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -251,10 +251,12 @@ describe('app frame', () => {
     renderApp('/settings')
     const account = await screen.findByRole('region', { name: 'Account' })
     expect(within(account).getByText('skipper')).toBeInTheDocument()
-    const current = screen.getByLabelText('Current password')
-    const next = screen.getByLabelText('New password')
-    const repeat = screen.getByLabelText('Repeat new password')
-    const submit = screen.getByRole('button', { name: 'Change password' })
+    await userEvent.click(within(account).getByRole('button', { name: 'Change password' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Change password' })
+    const current = within(dialog).getByLabelText('Current password')
+    const next = within(dialog).getByLabelText('New password')
+    const repeat = within(dialog).getByLabelText('Repeat new password')
+    const submit = within(dialog).getByRole('button', { name: 'Change password' })
 
     await userEvent.type(current, 'secret')
     await userEvent.type(next, 'long enough password')
@@ -273,9 +275,8 @@ describe('app frame', () => {
     await userEvent.clear(current)
     await userEvent.type(current, 'secret')
     await userEvent.click(submit)
-    expect(await screen.findByText(/Password changed\. Other devices were logged out/)).toBeInTheDocument()
-    expect(current).toHaveValue('')
-    expect(next).toHaveValue('')
+    expect(await within(account).findByText(/Password changed\. Other devices were logged out/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('unknown boat or page: not found', async () => {

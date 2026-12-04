@@ -143,9 +143,9 @@ export async function runCli(
     return 0
   }
   if (group === 'key' && command === 'list') {
-    out('id\tprefix\tboat\tlabel\tcreated\tlast used\trevoked')
+    out('id\tprefix\tboat\tkind\tlabel\tcreated\tlast used\trevoked')
     for (const k of await listKeys(pool, arg)) {
-      out([k.id, k.prefix, k.boatSignalkId ?? `boat ${k.boatId}`, k.label ?? '', date(k.createdAt), date(k.lastUsedAt), date(k.revokedAt)].join('\t'))
+      out([k.id, k.prefix, k.boatSignalkId ?? `boat ${k.boatId}`, k.kind, k.label ?? '', date(k.createdAt), date(k.lastUsedAt), date(k.revokedAt)].join('\t'))
     }
     return 0
   }

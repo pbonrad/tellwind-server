@@ -11,7 +11,7 @@ import { countryName, flagUrl } from '../src/stats/flags.tsx'
 
 vi.mock('../src/stats/StatsMap.tsx', () => ({ StatsMap: () => <div data-testid="stats-map" /> }))
 
-const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, role: 'owner', owner: 'skipper' }
+const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper' }
 const offline = { state: 'offline', lastSeenAt: null, lastRecordAt: null }
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })

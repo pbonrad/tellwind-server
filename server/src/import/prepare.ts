@@ -110,33 +110,7 @@ export function prepareImport(points: ImportPoint[], skipped: number, opts: Prep
   const kept: ImportPoint[] = []
   for (const p of good) if (!kept.length || p.ts - kept[kept.length - 1]!.ts >= minGap) kept.push(p)
 
-  const records: PreparedRecord[] = kept.map((p, i) => {
-    const prev = kept[i - 1]
-    const position = { latitude: p.lat, longitude: p.lon }
-    if (!prev || p.ts - prev.ts > maxGapSeconds * 1000) {
-      return {
-        ts: new Date(p.ts).toISOString(),
-        intervalSeconds: 1,
-        samples: 0,
-        values: { 'navigation.position': position, 'navigation.speedOverGround': null, 'navigation.courseOverGroundTrue': null },
-        outlier: false,
-      }
-    }
-    const seconds = Math.max(1, Math.round((p.ts - prev.ts) / 1000))
-    const sog = haversine(prev, p) / ((p.ts - prev.ts) / 1000)
-    const cog = (bearing(prev, p) * Math.PI) / 180
-    return {
-      ts: new Date(p.ts).toISOString(),
-      intervalSeconds: seconds,
-      samples: seconds,
-      values: {
-        'navigation.position': position,
-        'navigation.speedOverGround': summariseLinear([{ value: sog, seconds }], 3),
-        'navigation.courseOverGroundTrue': sog >= COG_MIN_SOG ? summariseCircular([{ value: cog, seconds }], false) : null,
-      },
-      outlier: false,
-    }
-  })
+  const records: PreparedRecord[] = kept.map((p, i) => ({ ...pointRecord(p, kept[i - 1], maxGapSeconds), outlier: false }))
   return {
     records,
     counts: {
@@ -148,6 +122,36 @@ export function prepareImport(points: ImportPoint[], skipped: number, opts: Prep
       outliers: glitch.filter(Boolean).length,
     },
     spacing: { typicalSeconds: typical, maxGapSeconds, minIntervalSeconds: minInterval, autoThinned },
+  }
+}
+
+/**
+ * One GPS point as a record covering the stretch from `prev` (see prepareImport): SOG and COG from
+ * the two positions; position only for the first point or after a gap over `maxGapSeconds`.
+ * Shared by imports and phones (phones/receive.ts).
+ */
+export function pointRecord(p: { ts: number; lat: number; lon: number }, prev: { ts: number; lat: number; lon: number } | undefined, maxGapSeconds: number): IntervalRecord {
+  const position = { latitude: p.lat, longitude: p.lon }
+  if (!prev || p.ts <= prev.ts || p.ts - prev.ts > maxGapSeconds * 1000) {
+    return {
+      ts: new Date(p.ts).toISOString(),
+      intervalSeconds: 1,
+      samples: 0,
+      values: { 'navigation.position': position, 'navigation.speedOverGround': null, 'navigation.courseOverGroundTrue': null },
+    }
+  }
+  const seconds = Math.max(1, Math.round((p.ts - prev.ts) / 1000))
+  const sog = haversine(prev, p) / ((p.ts - prev.ts) / 1000)
+  const cog = (bearing(prev, p) * Math.PI) / 180
+  return {
+    ts: new Date(p.ts).toISOString(),
+    intervalSeconds: seconds,
+    samples: seconds,
+    values: {
+      'navigation.position': position,
+      'navigation.speedOverGround': summariseLinear([{ value: sog, seconds }], 3),
+      'navigation.courseOverGroundTrue': sog >= COG_MIN_SOG ? summariseCircular([{ value: cog, seconds }], false) : null,
+    },
   }
 }
 

@@ -11,6 +11,7 @@ import { authRoutes, registerOriginCheck } from './auth/routes.ts'
 import { setupCodeFor, type SetupCode } from './auth/setup.ts'
 import { registerErrorHandling } from './errors.ts'
 import { ingestRoutes } from './ingest/route.ts'
+import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
 import { outlierParams } from './tracks/outliers.ts'
 import { DEFAULT_WEB_DIR, webRoutes } from './web/routes.ts'
@@ -21,7 +22,10 @@ import { inviteRoutes } from './crew/invite-routes.ts'
  * and invites (`/api/v1/invites/<token>`, page `/invite/<token>`) → `…/***`.
  */
 export function maskShareTokens(url: string): string {
-  return url.replace(/(\/(?:shared|share|invites|invite)\/)[^/?#]+/g, '$1***')
+  return url
+    .replace(/(\/(?:shared|share|invites|invite)\/)[^/?#]+/g, '$1***')
+    // older Traccar Clients send the phone's key as a query parameter
+    .replace(/([?&](?:id|deviceid)=)[^&#]*/gi, '$1***')
 }
 
 declare module 'fastify' {
@@ -129,6 +133,15 @@ export function buildApp({
     rateLimitPerMinute: config.rateLimitPerMinute,
     outliers: outlierParams(config.maxSpeedKnots),
     onIngested: (boatId: string) => {
+      hub.notify(boatId)
+      onIngested?.(boatId)
+    },
+  })
+  void app.register(phoneRoutes, {
+    pool,
+    rateLimitPerMinute: config.rateLimitPerMinute,
+    outliers: outlierParams(config.maxSpeedKnots),
+    onStored: (boatId: string) => {
       hub.notify(boatId)
       onIngested?.(boatId)
     },

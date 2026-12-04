@@ -5,8 +5,9 @@
 [![License](https://img.shields.io/github/license/pbonrad/tellwind-server)](LICENSE)
 
 **A live dashboard and logbook for your boat, on your own server.** Tellwind records every trip
-your boat makes from its Signal K server, shows where it is and how it sails right now, and lets
-family and friends follow along with a link. Your data stays on your server.
+your boat makes from its Signal K server (or, without one, from the phones on board), shows where
+it is and how it sails right now, and lets family and friends follow along with a link. Your data
+stays on your server.
 
 ![The dashboard: the boat under way on the map, wind instrument, conditions and the track so far](docs/screenshots/dashboard-desktop-light.png)
 
@@ -89,11 +90,34 @@ per interval, 5 minutes by default, with averages, lows and highs, so gusts are 
 the records on board and uploads them whenever the boat has a connection. This server stores
 them, builds the tracks and serves the web app.
 
+**No Signal K on board?** Phones can record instead: the free tracker apps
+[Traccar Client](https://www.traccar.org/client/) and [OwnTracks](https://owntracks.org) send
+their positions to Tellwind. You get tracks, speed and course (worked out from the positions),
+the dashboard, trips, statistics and share links; instrument data such as wind, depth and
+batteries needs the plugin. See [Recording with phones](#recording-with-phones).
+
 ## What you need
 
 - **On board:** a [Signal K](https://signalk.org) server (for example on a Raspberry Pi) with the
   Tellwind Logger plugin, version 0.2.0 or later. Install it from the Signal K *Appstore*. The
   boat needs an internet connection now and then: marina Wi-Fi or a mobile router is enough.
+  Without Signal K: a phone with Traccar Client or OwnTracks ([details](#recording-with-phones)).
+
+  You may already have Signal K on board. These ship the Signal K server, so the plugin installs
+  from its Appstore:
+  - **Victron GX devices** (e.g. Cerbo GX) with
+    [Venus OS Large](https://www.victronenergy.com/live/venus-os:large): switch on Signal K in its
+    settings; the admin UI is on port 3000. Victron does not support this, and slower GX models
+    can be overloaded.
+  - **[OpenPlotter](https://openplotter.readthedocs.io/)** and
+    **[Bareboat Necessities OS](https://bareboat-necessities.github.io/my-bareboat/bareboat-os.html)**:
+    free boat systems for the Raspberry Pi.
+  - **[Hat Labs HALPI2](https://docs.hatlabs.fi/halpi2/)**: a boat computer whose OpenPlotter and
+    HaLOS Marine images come with Signal K.
+  - Anywhere else, Signal K installs on a Raspberry Pi, Linux, macOS, Windows or in Docker
+    ([instructions](https://signalk.org/installation/)).
+
+  Gateways that only speak Signal K (such as Digital Yacht's iKommunicate) can't run plugins.
 - **A server that is always on:** a small VPS or a home server running Linux with Docker Compose
   v2.24 or newer (amd64 or arm64). It must be reachable from the internet, so the boat can upload
   and visitors can open share links.
@@ -229,6 +253,38 @@ The plugin's status line shows when it last uploaded. On the server you can foll
 docker compose logs -f app | grep '"msg":"ingest"'
 ```
 
+### Recording with phones
+
+A boat records either with the Signal K plugin or with phones, not both. To use phones, the owner
+chooses **Phones** under *Records with* in *Settings*. Then everyone on board (owner and crew)
+connects their own phone in the *Phones* card there: give it a name, pick the app, and copy the
+two values it shows (the key is shown once) into the app. Quicker, with a QR code (drawn in your
+browser; the key never goes to an outside service):
+- **Traccar Client:** scan the code in the app. It sets the key, the server URL, high accuracy and
+  a position every minute.
+- **OwnTracks:** scan the code with the phone's camera, or open the settings page on the phone
+  itself and tap *Open in OwnTracks*. The app shows the settings (HTTP mode, URL, the key as
+  password, monitoring *Move*) and imports them when you agree. On an iPhone, first switch on
+  *Allow external configuration* in OwnTracks' settings (off by default).
+
+| | Traccar Client | OwnTracks (mode HTTP) |
+|---|---|---|
+| Server URL | `https://tellwind.example.com/api/v1/traccar` | URL `https://tellwind.example.com/api/v1/owntracks` |
+| Key | *Device identifier* | *Password* (any username) |
+| On board | tracking on, frequency 30–60 s, high accuracy | monitoring mode *Move* |
+| Ashore | tracking off | *Quiet* |
+
+Good to know:
+- **Switch tracking on when you go aboard and off when you go ashore.** Positions faster than a
+  boat (`MAX_SPEED_KN`, from car or train) are left out, but a walk along the harbour would still
+  become a track.
+- Speed and course come from the positions; what the apps report is not used. The server keeps
+  at most one position every 10 seconds per phone.
+- Each phone has its own key. Its user or the owner can disconnect it; it also stops working when
+  its user leaves the crew or is deactivated. The positions it sent stay.
+- Several phones on board at once are fine; their positions build the same tracks.
+- Traccar Client older versions put the key in the URL; Tellwind masks it in its logs.
+
 ## Using Tellwind
 
 - **Dashboard:** the boat's status (*Sailing*, *Moored* or *Offline*) and when it was last
@@ -273,6 +329,18 @@ docker compose logs -f app | grep '"msg":"ingest"'
   *Delete*. A member who also has a boat of their own, or is crew elsewhere, can only be *removed
   from the boat*; their account stays. Crew can set up a boat of their own in Settings.
 - **Users:** each user owns one boat for now, and sees it plus the boats they are crew on.
+
+### Trim or split a track
+
+Forgot to switch off the tracking app ashore, or left it running overnight? On a track's page, the
+scissors button opens **Trim or split**:
+- **Trim** moves the start and/or end. What you cut off is hidden everywhere (map, charts,
+  statistics, exports, share links), like a deleted track; the data stays stored.
+- **Split** makes two tracks out of one, e.g. two days of sailing that ended up in one track.
+
+Sliders move over the track's positions; the map shows the result before you save. Edited tracks
+are kept as they are when new data arrives. Only finished tracks can be trimmed or split: switch
+the app off first; a track ends 30 minutes after its last movement.
 
 ### How tracks are made
 
@@ -421,7 +489,7 @@ server waits 5 minutes before trying again.
 | Give a boat to a user | `… cli.js boat owner <boat> <username>`. Users see their own boats and those they are crew on. |
 | Delete a boat's data | `… cli.js boat clear <boat>` shows what would go; add `--yes` to delete all snapshots, tracks, trips, share links, weather and imports. The boat and its API keys stay, so the plugin keeps uploading. |
 | Create a key | `… cli.js key create <boat> [--label <text>] [--name <boat name>] [--user <username>]` (an extra key; the web app's *Generate* replaces all keys instead) |
-| List keys | `… cli.js key list [<boat>]` (prefix, created, last used, revoked) |
+| List keys | `… cli.js key list [<boat>]` (prefix, kind `signalk` or `phone`, created, last used, revoked) |
 | Revoke a key | `… cli.js key revoke <id or prefix>`. The plugin then shows "Server rejected API key". |
 | Add a web login, reset a forgotten password | `… cli.js user set-password <username>` (also logs that user out everywhere) |
 | List / delete logins | `… cli.js user list` (marks deactivated ones), `… cli.js user delete <username>` |

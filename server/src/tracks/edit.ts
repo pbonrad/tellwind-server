@@ -1,7 +1,9 @@
+import type pg from 'pg'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import type { Place } from './geocode.ts'
 import { withTrackLock } from './lock.ts'
+import { DEFAULT_TRACK_PARAMS } from './params.ts'
 import { writeTrack } from './rebuild.ts'
 
 const ID = /^\d{1,18}$/
@@ -105,4 +107,101 @@ export async function updatePlaces(pool: Pool, boatId: string, trackId: string, 
     params,
   )
   return (rowCount ?? 0) > 0
+}
+
+interface EditedTrack {
+  start_ts: Date
+  end_ts: Date
+  ended: boolean
+  end_place: Place | null
+  end_place_key: string | null
+  end_place_edited: boolean
+}
+
+/**
+ * The track to trim or split, locked for the edit. Only finished tracks (owner's decision): one
+ * still under way (`ended` false and extended within the last 30 min, as the read API counts it)
+ * → 409.
+ */
+async function finishedTrack(client: pg.PoolClient, boatId: string, trackId: string): Promise<EditedTrack> {
+  if (!ID.test(trackId)) throw new HttpError(404, 'not_found', 'Unknown track')
+  const { rows } = await client.query<EditedTrack>(
+    `SELECT start_ts, end_ts, (ended OR end_ts < $3) AS ended, end_place, end_place_key, end_place_edited
+       FROM tracks WHERE boat_id = $1 AND id = $2 FOR UPDATE`,
+    [boatId, trackId, new Date(Date.now() - DEFAULT_TRACK_PARAMS.maxGap)],
+  )
+  const t = rows[0]
+  if (!t) throw new HttpError(404, 'not_found', 'Unknown track')
+  if (!t.ended) throw new HttpError(409, 'conflict', 'The track is still under way; trim or split it once it has ended')
+  return t
+}
+
+/** Visible positions of the boat in [from, to], oldest first (what a track is drawn from). */
+async function fixTimes(client: pg.PoolClient, boatId: string, from: Date, to: Date): Promise<number[]> {
+  const { rows } = await client.query<{ ts: Date }>(
+    `SELECT ts FROM records WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL
+        AND NOT position_outlier AND NOT is_hidden(boat_id, ts) ORDER BY ts`,
+    [boatId, from, to],
+  )
+  return rows.map((r) => r.ts.getTime())
+}
+
+const MS = 1
+
+/**
+ * Moves a track's start and/or end inwards (e.g. a phone left tracking on ashore): the parts cut
+ * off are hidden like a deleted track (hidden ranges: gone from every view, records kept), the
+ * track keeps its id and links and is locked, so detection leaves its new range alone. Finished
+ * tracks only (409). Times outside the track or start ≥ end → 400.
+ */
+export async function trimTrack(pool: Pool, boatId: string, trackId: string, cut: { start?: Date; end?: Date }): Promise<void> {
+  await withTrackLock(pool, boatId, async (client) => {
+    const t = await finishedTrack(client, boatId, trackId)
+    const start = cut.start ?? t.start_ts
+    const end = cut.end ?? t.end_ts
+    if (start < t.start_ts || end > t.end_ts || start >= end) {
+      throw new HttpError(400, 'bad_request', 'start and end must lie within the track, start before end')
+    }
+    if ((await fixTimes(client, boatId, start, end)).length < 2) {
+      throw new HttpError(400, 'bad_request', 'the trimmed track needs at least two positions')
+    }
+    const hide = (from: Date, to: Date) =>
+      client.query("INSERT INTO hidden_ranges (boat_id, start_ts, end_ts, reason) VALUES ($1, $2, $3, 'track trimmed')", [boatId, from, to])
+    if (start > t.start_ts) await hide(t.start_ts, new Date(start.getTime() - MS))
+    if (end < t.end_ts) await hide(new Date(end.getTime() + MS), t.end_ts)
+    await client.query('UPDATE tracks SET locked = true WHERE id = $1', [trackId])
+    await writeTrack(client, boatId, { start: start.getTime(), end: end.getTime() }, true, trackId)
+  })
+}
+
+/**
+ * Splits a track in two at a moment inside it: the first part ends with the last position at or
+ * before `at` and keeps the id (so its links), the second starts with the next position and keeps
+ * the end place. Both are locked. Each part needs two positions, else 400. Returns both ids.
+ */
+export async function splitTrack(pool: Pool, boatId: string, trackId: string, at: Date): Promise<[string, string]> {
+  return withTrackLock(pool, boatId, async (client) => {
+    const t = await finishedTrack(client, boatId, trackId)
+    const fixes = await fixTimes(client, boatId, t.start_ts, t.end_ts)
+    const before = fixes.filter((ms) => ms <= at.getTime())
+    const after = fixes.filter((ms) => ms > at.getTime())
+    if (before.length < 2 || after.length < 2) {
+      throw new HttpError(400, 'bad_request', 'both parts need at least two positions')
+    }
+    const firstEnd = before[before.length - 1]!
+    const secondStart = after[0]!
+    // the first part ends somewhere new: its end place is looked up again, even a hand-edited one
+    await client.query(
+      'UPDATE tracks SET locked = true, end_place = NULL, end_place_key = NULL, end_place_edited = false WHERE id = $1',
+      [trackId],
+    )
+    await writeTrack(client, boatId, { start: t.start_ts.getTime(), end: firstEnd }, true, trackId)
+    await writeTrack(client, boatId, { start: secondStart, end: t.end_ts.getTime() }, true)
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE tracks SET locked = true, end_place = $3, end_place_key = $4, end_place_edited = $5
+        WHERE boat_id = $1 AND start_ts = $2 RETURNING id::text`,
+      [boatId, new Date(secondStart), t.end_place === null ? null : JSON.stringify(t.end_place), t.end_place_key, t.end_place_edited],
+    )
+    return [trackId, rows[0]!.id]
+  })
 }

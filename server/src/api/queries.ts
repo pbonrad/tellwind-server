@@ -77,12 +77,14 @@ const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
 /** A boat as one user sees it: theirs (owner) or one they are crew on. */
 export interface UserBoatDto extends BoatDto {
+  /** What the boat records with. */
+  source: 'signalk' | 'phone'
   role: BoatRole
   /** The owner's username (null for a boat without owner). */
   owner: string | null
 }
 
-const userBoatSelect = `SELECT b.id::text, b.name, b.signalk_id AS "signalkId",
+const userBoatSelect = `SELECT b.id::text, b.name, b.signalk_id AS "signalkId", b.source,
        CASE WHEN b.user_id = $1 THEN 'owner' ELSE 'crew' END AS role, o.username AS owner
   FROM boats b LEFT JOIN users o ON o.id = b.user_id
  WHERE (b.user_id = $1 OR EXISTS (SELECT 1 FROM boat_crew c WHERE c.boat_id = b.id AND c.user_id = $1))`
@@ -121,7 +123,7 @@ export interface ApiKeyDto {
 export async function getApiKey(pool: Pool, boatId: string): Promise<{ apiKey: ApiKeyDto | null; activeKeys: number }> {
   const { rows } = await pool.query<{ prefix: string; created_at: Date; last_used_at: Date | null; n: number }>(
     `SELECT prefix, created_at, last_used_at, count(*) OVER ()::int AS n
-       FROM api_keys WHERE boat_id = $1 AND revoked_at IS NULL
+       FROM api_keys WHERE boat_id = $1 AND revoked_at IS NULL AND kind = 'signalk'
       ORDER BY created_at DESC, id DESC LIMIT 1`,
     [boatId],
   )

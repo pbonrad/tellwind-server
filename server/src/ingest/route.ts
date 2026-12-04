@@ -55,6 +55,8 @@ export async function ingestRoutes(app: FastifyInstance, opts: IngestOptions): P
         if (!token) throw new HttpError(401, 'unauthorized', 'Missing API key')
         const key = await authenticate(opts.pool, token)
         if (!key) throw new HttpError(401, 'unauthorized', 'Invalid API key')
+        // one source per boat: a boat set to phones takes no plugin uploads (the plugin stops on 403)
+        if (key.boatSource !== 'signalk') throw new HttpError(403, 'forbidden', 'This boat records with phones, not the Signal K plugin')
         keyOf.set(req, key)
       },
 

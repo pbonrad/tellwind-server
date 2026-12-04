@@ -1,11 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { currentUser, requireUser, sessionStillValid } from '../auth/routes.ts'
 import { createBoat, replaceKey } from '../keys.ts'
+import { createPhone, listPhones, removePhone, setBoatSource, type PhoneApp } from '../phones/phones.ts'
 import type { Pool } from '../db.ts'
 import { apiSpec, describeErrors } from '../contract.ts'
 import { getStats } from '../stats/stats.ts'
 import { HttpError } from '../errors.ts'
-import { deleteTrack, mergeTracks, updatePlaces, type PlaceUpdate } from '../tracks/edit.ts'
+import { deleteTrack, mergeTracks, splitTrack, trimTrack, updatePlaces, type PlaceUpdate } from '../tracks/edit.ts'
 import { createShare, deleteShare, listShares, listSharesWithSubjects, shareDto, updateShare } from '../shares/shares.ts'
 import { createTrip, deleteTrip, getTrip, listTrips, updateTrip, type TripInput } from '../trips/trips.ts'
 import { loadExport } from '../export/data.ts'
@@ -58,6 +59,8 @@ export const baseUrl = (req: FastifyRequest) => `${req.protocol}://${req.host}`
 
 const validateTrackUpdate = apiSpec.compile({ $ref: '#/components/schemas/TrackUpdate' })
 const validateMerge = apiSpec.compile({ $ref: '#/components/schemas/MergeRequest' })
+const validateTrim = apiSpec.compile({ $ref: '#/components/schemas/TrimRequest' })
+const validateSplit = apiSpec.compile({ $ref: '#/components/schemas/SplitRequest' })
 const validateTripInput = apiSpec.compile({ $ref: '#/components/schemas/TripInput' })
 const validateTripUpdate = apiSpec.compile({ $ref: '#/components/schemas/TripUpdate' })
 const validateShareCreate = apiSpec.compile({ $ref: '#/components/schemas/ShareCreate' })
@@ -65,6 +68,8 @@ const validateShareUpdate = apiSpec.compile({ $ref: '#/components/schemas/ShareU
 const validateBoatInput = apiSpec.compile({ $ref: '#/components/schemas/BoatInput' })
 const validateInviteCreate = apiSpec.compile({ $ref: '#/components/schemas/InviteCreate' })
 const validateCrewUpdate = apiSpec.compile({ $ref: '#/components/schemas/CrewUpdate' })
+const validateSource = apiSpec.compile({ $ref: '#/components/schemas/SourceInput' })
+const validatePhone = apiSpec.compile({ $ref: '#/components/schemas/PhoneInput' })
 
 /** Users own one boat for now (several may follow); crew on other boats doesn't count. */
 export const MAX_BOATS_PER_USER = 1
@@ -158,7 +163,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     req.log.info({ boatNumber: boat.id, user: user.username }, 'boat created')
     return reply
       .code(201)
-      .send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId, role: 'owner' as const, owner: user.username }))
+      .send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId, source: 'signalk' as const, role: 'owner' as const, owner: user.username }))
   })
 
   app.get('/api/v1/boats/:boatId', auth, async (req) => boatFor(req))
@@ -182,6 +187,44 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
       token,
       apiKey: { prefix: key.prefix, createdAt: key.createdAt.toISOString(), lastUsedAt: null },
     })
+  })
+
+  // Phones (tracker apps): the owner chooses the source; owner and crew connect their own phones.
+  app.put('/api/v1/boats/:boatId/source', auth, async (req) => {
+    const boat = await ownBoatFor(req)
+    const { source } = validBody<{ source: 'signalk' | 'phone' }>(validateSource, req.body)
+    await setBoatSource(pool, boat.id, source)
+    req.log.info({ boatNumber: boat.id, source }, 'boat source set')
+    hub.notify(boat.id)
+    return { ...boat, source }
+  })
+
+  app.get('/api/v1/boats/:boatId/phones', auth, async (req) => ({
+    phones: await listPhones(pool, (await boatFor(req)).id, currentUser(req).id),
+  }))
+
+  app.post('/api/v1/boats/:boatId/phones', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    if (boat.source !== 'phone') throw new HttpError(409, 'conflict', 'This boat records with the Signal K plugin')
+    const input = validBody<{ name: string; app: PhoneApp }>(validatePhone, req.body)
+    const name = input.name.trim()
+    if (!name) throw new HttpError(400, 'bad_request', 'name must not be empty')
+    const user = currentUser(req)
+    const { token, phone } = await createPhone(pool, boat.id, user.id, name, input.app)
+    // never the token
+    req.log.info({ boatNumber: boat.id, phone: phone.id, app: phone.app, user: user.username }, 'phone added')
+    return reply.code(201).send({ token, phone })
+  })
+
+  app.delete('/api/v1/boats/:boatId/phones/:phoneId', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    const { phoneId } = req.params as { phoneId: string }
+    const user = currentUser(req)
+    const result = await removePhone(pool, boat.id, phoneId, { userId: user.id, owner: boat.role === 'owner' })
+    if (!result) throw new HttpError(404, 'not_found', 'Unknown phone')
+    if (result === 'forbidden') throw new HttpError(403, 'forbidden', "Only the phone's user or the boat's owner can do that")
+    req.log.info({ boatNumber: boat.id, phone: phoneId, user: user.username }, 'phone removed')
+    return reply.code(204).send()
   })
 
   app.get('/api/v1/boats/:boatId/dashboard', auth, async (req) => getDashboard(pool, plainBoat(await boatFor(req))))
@@ -313,6 +356,29 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     req.log.info({ boatId: boat.id, trackIds, into: id }, 'tracks merged')
     hub.notify(boat.id)
     return (await trackDetail(req, boat.id, id))!
+  })
+
+  app.post('/api/v1/boats/:boatId/tracks/:trackId/trim', auth, async (req) => {
+    const boat = await boatFor(req)
+    const { trackId } = req.params as { trackId: string }
+    const body = validBody<{ start?: string; end?: string }>(validateTrim, req.body)
+    await trimTrack(pool, boat.id, trackId, {
+      ...(body.start ? { start: new Date(body.start) } : {}),
+      ...(body.end ? { end: new Date(body.end) } : {}),
+    })
+    req.log.info({ boatId: boat.id, trackId }, 'track trimmed')
+    hub.notify(boat.id)
+    return (await trackDetail(req, boat.id, trackId))!
+  })
+
+  app.post('/api/v1/boats/:boatId/tracks/:trackId/split', auth, async (req) => {
+    const boat = await boatFor(req)
+    const { trackId } = req.params as { trackId: string }
+    const { at } = validBody<{ at: string }>(validateSplit, req.body)
+    const trackIds = await splitTrack(pool, boat.id, trackId, new Date(at))
+    req.log.info({ boatId: boat.id, trackId, into: trackIds }, 'track split')
+    hub.notify(boat.id)
+    return { trackIds }
   })
 
   // Trips: a time window grouping the tracks lying in it.

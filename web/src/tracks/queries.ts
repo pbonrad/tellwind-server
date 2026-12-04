@@ -100,3 +100,29 @@ export function useMergeTracks(boatId: string) {
     },
   })
 }
+
+/** Trims a track (new start and/or end); the cut-off parts are hidden. */
+export function useTrimTrack(boatId: string, trackId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { start?: string; end?: string }) => api('trimTrack', { params: { boatId, trackId }, body }),
+    onSuccess: (track: TrackDetail) => {
+      client.setQueryData(keys.track(boatId, trackId), track)
+      client.removeQueries({ queryKey: keys.records(boatId, trackId) })
+      invalidateTracks(client, boatId)
+    },
+  })
+}
+
+/** Splits a track in two; the result holds both ids, the first being this track's. */
+export function useSplitTrack(boatId: string, trackId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (at: string) => api('splitTrack', { params: { boatId, trackId }, body: { at } }),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: keys.track(boatId, trackId) })
+      client.removeQueries({ queryKey: keys.records(boatId, trackId) })
+      invalidateTracks(client, boatId)
+    },
+  })
+}

@@ -261,3 +261,97 @@ describe('edit place names', () => {
     expect(res.status).toBe(404)
   })
 })
+
+const plus = (ts: string, minutes: number) => new Date(Date.parse(ts) + minutes * 60_000).toISOString()
+
+describe('trim a track', () => {
+  it('cuts off start and end: hidden like a deleted track, the track keeps its id and is locked', async () => {
+    const [first] = await trackList()
+    const start = plus(first.start.ts, 15)
+    const end = plus(first.end.ts, -15)
+    const res = await req('/api/v1/boats/{boatId}/tracks/{trackId}/trim', { method: 'POST', params: { trackId: first.id }, body: { start, end } })
+    expect(res.status).toBe(200)
+    const trimmed = res.body as any
+    expect(trimmed.id).toBe(first.id)
+    expect(trimmed.locked).toBe(true)
+    expect(trimmed.start.ts).toBe(start)
+    expect(trimmed.end.ts).toBe(end)
+    expect(trimmed.distance).toBeLessThan(first.distance * 0.7)
+
+    // the cut-off parts are hidden, also from the charts
+    const cut = await req('/api/v1/boats/{boatId}/records', {
+      query: { from: first.start.ts, to: plus(first.start.ts, 14), paths: 'navigation.speedOverGround' },
+    })
+    expect((cut.body as any).ts).toEqual([])
+    // and stay so after a resend and a rebuild; the hidden snapshots make no track of their own
+    await upload(threeLegs())
+    await runWorker()
+    const after = await trackList()
+    expect(after).toHaveLength(3)
+    expect([after[0].id, after[0].start.ts, after[0].end.ts]).toEqual([first.id, start, end])
+  })
+
+  it('409 for a track still under way, trimmed or split; nothing changes', async () => {
+    const [, , third] = await trackList()
+    // under way: not ended and extended just now
+    const end = new Date(Date.now() - 60_000)
+    await pool.query('UPDATE tracks SET ended = false, end_ts = $2 WHERE id = $1', [third.id, end])
+    const trim = await req('/api/v1/boats/{boatId}/tracks/{trackId}/trim', { method: 'POST', params: { trackId: third.id }, body: { start: plus(third.start.ts, 10) } })
+    expect(trim.status).toBe(409)
+    const split = await req('/api/v1/boats/{boatId}/tracks/{trackId}/split', { method: 'POST', params: { trackId: third.id }, body: { at: plus(third.start.ts, 30) } })
+    expect(split.status).toBe(409)
+    const hidden = await pool.query('SELECT count(*)::int AS n FROM hidden_ranges WHERE boat_id = $1', [boatId])
+    expect(hidden.rows[0].n).toBe(0)
+  })
+
+  it('400 outside the track, start not before end, or too little left; 404 for unknown tracks', async () => {
+    const [first] = await trackList()
+    const trim = (body: object, trackId = first.id) =>
+      req('/api/v1/boats/{boatId}/tracks/{trackId}/trim', { method: 'POST', params: { trackId }, body })
+    expect((await trim({ start: plus(first.start.ts, -5) })).status).toBe(400)
+    expect((await trim({ start: plus(first.start.ts, 30), end: plus(first.start.ts, 20) })).status).toBe(400)
+    expect((await trim({ start: plus(first.start.ts, 1), end: plus(first.start.ts, 2) })).status).toBe(400)
+    expect((await trim({})).status).toBe(400)
+    expect((await trim({ end: 'yesterday' })).status).toBe(400)
+    expect((await trim({ end: first.end.ts }, '999999')).status).toBe(404)
+  })
+})
+
+describe('split a track', () => {
+  it('makes two locked tracks: the first keeps the id and share links, the second the end place', async () => {
+    const [first, second] = await trackList()
+    await req('/api/v1/boats/{boatId}/tracks/{trackId}/shares', { method: 'POST', params: { trackId: first.id }, body: {} })
+    const at = plus(first.start.ts, 30)
+    const res = await req('/api/v1/boats/{boatId}/tracks/{trackId}/split', { method: 'POST', params: { trackId: first.id }, body: { at } })
+    expect(res.status).toBe(200)
+    const [a, b] = (res.body as { trackIds: string[] }).trackIds
+    expect(a).toBe(first.id)
+
+    const one = (await req('/api/v1/boats/{boatId}/tracks/{trackId}', { params: { trackId: a! } })).body as any
+    const two = (await req('/api/v1/boats/{boatId}/tracks/{trackId}', { params: { trackId: b! } })).body as any
+    expect([one.locked, two.locked, one.ended]).toEqual([true, true, true])
+    expect(one.start.ts).toBe(first.start.ts)
+    expect(Date.parse(one.end.ts)).toBeLessThanOrEqual(Date.parse(at))
+    expect(Date.parse(two.start.ts)).toBeGreaterThan(Date.parse(at))
+    expect(two.end.ts).toBe(first.end.ts)
+    expect(two.end.place).toEqual(first.end.place)
+    expect(one.shares).toHaveLength(1)
+    expect(two.shares).toHaveLength(0)
+    expect((one.distance + two.distance) / first.distance).toBeGreaterThan(0.9)
+
+    // survives a rebuild; the new first end gets a place of its own
+    await upload(threeLegs())
+    await runWorker()
+    const after = await trackList()
+    expect(after.map((t) => t.id)).toEqual([a, b, second.id, after[3].id])
+    expect(after[0].end.place?.name).toMatch(/^Auto /)
+  })
+
+  it('400 when a part would have fewer than two positions', async () => {
+    const [first] = await trackList()
+    const split = (at: string) => req('/api/v1/boats/{boatId}/tracks/{trackId}/split', { method: 'POST', params: { trackId: first.id }, body: { at } })
+    expect((await split(first.start.ts)).status).toBe(400)
+    expect((await split(first.end.ts)).status).toBe(400)
+    expect((await split(plus(first.start.ts, -60))).status).toBe(400)
+  })
+})

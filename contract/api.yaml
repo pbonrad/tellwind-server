@@ -244,6 +244,85 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/source:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    put:
+      operationId: setBoatSource
+      description: |
+        Which source the boat records with (owner only): the Signal K plugin or phones. The other
+        source's uploads are refused (403) while it is not chosen; its keys stay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SourceInput' }
+      responses:
+        '200':
+          description: The boat with its source.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserBoat' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/phones:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listPhones
+      description: The phones sending positions for the boat (owner and crew).
+      responses:
+        '200':
+          description: The phones, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [phones]
+                properties:
+                  phones: { type: array, items: { $ref: '#/components/schemas/Phone' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: addPhone
+      description: |
+        Connects one of the logged-in user's phones (owner or crew): a key of its own for a tracker
+        app, returned only in this response. 409 while the boat records with the Signal K plugin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhoneInput' }
+      responses:
+        '201':
+          description: The phone and its key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, phone]
+                properties:
+                  token: { type: string, pattern: '^tw_', description: 'The key; shown once.' }
+                  phone: { $ref: '#/components/schemas/Phone' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/boats/{boatId}/phones/{phoneId}:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: phoneId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: removePhone
+      description: Disconnects a phone (its key stops working; its positions stay). The phone's user or the owner.
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/crew:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
@@ -597,6 +676,66 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TrackDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/boats/{boatId}/tracks/{trackId}/trim:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: trackId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: trimTrack
+      description: |
+        Moves the track's start and/or end inwards, e.g. when a phone kept tracking ashore. What is
+        cut off is hidden like a deleted track (gone from every view; the records stay stored). The
+        track keeps its id and links and is `locked`. `409` while the track is still under way.
+        `400` for times outside the track, start not before end, or fewer than two positions left.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TrimRequest' }
+      responses:
+        '200':
+          description: The trimmed track.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrackDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/boats/{boatId}/tracks/{trackId}/split:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: trackId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: splitTrack
+      description: |
+        Splits the track in two at `at`: the first part ends with the last position at or before it
+        and keeps the id (and share links), the second starts with the next position and keeps the
+        end place. Both are `locked`. `409` while the track is still under way. `400` if a part
+        would have fewer than two positions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SplitRequest' }
+      responses:
+        '200':
+          description: The ids of both parts, in order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trackIds]
+                properties:
+                  trackIds: { type: array, minItems: 2, maxItems: 2, items: { type: string } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1417,6 +1556,33 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 100, description: 'Not blank.' }
 
+    SourceInput:
+      type: object
+      required: [source]
+      additionalProperties: false
+      properties:
+        source: { type: string, enum: [signalk, phone] }
+
+    PhoneInput:
+      type: object
+      required: [name, app]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, description: "The phone's name, e.g. Anna's iPhone." }
+        app: { type: string, enum: [traccar, owntracks] }
+
+    Phone:
+      type: object
+      required: [id, name, app, username, createdAt, lastUsedAt, mine]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        app: { type: string, enum: [traccar, owntracks] }
+        username: { type: string, description: 'Whose phone it is.' }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, 'null'], format: date-time, description: Last position received. }
+        mine: { type: boolean, description: "The logged-in user's own phone." }
+
     ApiKey:
       type: object
       required: [prefix, createdAt, lastUsedAt]
@@ -1430,8 +1596,12 @@ components:
       allOf:
         - $ref: '#/components/schemas/Boat'
         - type: object
-          required: [role, owner]
+          required: [role, owner, source]
           properties:
+            source:
+              type: string
+              enum: [signalk, phone]
+              description: 'What the boat records with: the Signal K plugin or phones (tracker apps).'
             role:
               type: string
               enum: [owner, crew]
@@ -1923,6 +2093,21 @@ components:
             maxGapSeconds: { type: integer, description: Speed and course are derived across gaps up to this long. }
             minIntervalSeconds: { type: integer, description: Thinning applied (0 = every point). }
             autoThinned: { type: boolean, description: The thinning was chosen because the points are dense. }
+
+    TrimRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        start: { type: string, format: date-time, description: The new start (default the current one). }
+        end: { type: string, format: date-time, description: The new end (default the current one). }
+
+    SplitRequest:
+      type: object
+      required: [at]
+      additionalProperties: false
+      properties:
+        at: { type: string, format: date-time }
 
     MergeRequest:
       type: object

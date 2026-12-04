@@ -185,6 +185,29 @@ export type BoatInput = {
   name: string
 }
 
+export type SourceInput = {
+  source: "signalk" | "phone"
+}
+
+export type PhoneInput = {
+  /** The phone's name, e.g. Anna's iPhone. */
+  name: string
+  app: "traccar" | "owntracks"
+}
+
+export type Phone = {
+  id: string
+  name: string
+  app: "traccar" | "owntracks"
+  /** Whose phone it is. */
+  username: string
+  createdAt: string
+  /** Last position received. */
+  lastUsedAt: string | null
+  /** The logged-in user's own phone. */
+  mine: boolean
+}
+
 export type ApiKey = {
   /** First characters of the key, to recognise it. */
   prefix: string
@@ -195,6 +218,8 @@ export type ApiKey = {
 
 /** A boat as the logged-in user sees it. */
 export type UserBoat = Boat & {
+  /** What the boat records with: the Signal K plugin or phones (tracker apps). */
+  source: "signalk" | "phone"
   /** Crew may do everything except the owner's things (boat name, API key, imports, crew and invites). */
   role: "owner" | "crew"
   /** The owner's username. */
@@ -568,6 +593,17 @@ export type ImportPreview = {
   }
 }
 
+export type TrimRequest = {
+  /** The new start (default the current one). */
+  start?: string
+  /** The new end (default the current one). */
+  end?: string
+}
+
+export type SplitRequest = {
+  at: string
+}
+
 export type MergeRequest = {
   trackIds: string[]
 }
@@ -770,6 +806,57 @@ export interface Operations {
       apiKey: ApiKey
     }
     responseKind: 'json'
+  }
+  setBoatSource: {
+    method: 'PUT'
+    path: '/api/v1/boats/{boatId}/source'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: SourceInput
+    response: UserBoat
+    responseKind: 'json'
+  }
+  listPhones: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/phones'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      phones: Phone[]
+    }
+    responseKind: 'json'
+  }
+  addPhone: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/phones'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: PhoneInput
+    response: {
+      /** The key; shown once. */
+      token: string
+      phone: Phone
+    }
+    responseKind: 'json'
+  }
+  removePhone: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/phones/{phoneId}'
+    params: {
+      boatId: string
+      phoneId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
   }
   getCrew: {
     method: 'GET'
@@ -994,6 +1081,32 @@ export interface Operations {
     query: {}
     body: MergeRequest
     response: TrackDetail
+    responseKind: 'json'
+  }
+  trimTrack: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/tracks/{trackId}/trim'
+    params: {
+      boatId: string
+      trackId: string
+    }
+    query: {}
+    body: TrimRequest
+    response: TrackDetail
+    responseKind: 'json'
+  }
+  splitTrack: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/tracks/{trackId}/split'
+    params: {
+      boatId: string
+      trackId: string
+    }
+    query: {}
+    body: SplitRequest
+    response: {
+      trackIds: string[]
+    }
     responseKind: 'json'
   }
   shareTrack: {
@@ -1301,6 +1414,10 @@ export const operations = {
   updateBoat: { method: 'PATCH', path: '/api/v1/boats/{boatId}', responseKind: 'json' },
   getApiKey: { method: 'GET', path: '/api/v1/boats/{boatId}/api-key', responseKind: 'json' },
   generateApiKey: { method: 'POST', path: '/api/v1/boats/{boatId}/api-key', responseKind: 'json' },
+  setBoatSource: { method: 'PUT', path: '/api/v1/boats/{boatId}/source', responseKind: 'json' },
+  listPhones: { method: 'GET', path: '/api/v1/boats/{boatId}/phones', responseKind: 'json' },
+  addPhone: { method: 'POST', path: '/api/v1/boats/{boatId}/phones', responseKind: 'json' },
+  removePhone: { method: 'DELETE', path: '/api/v1/boats/{boatId}/phones/{phoneId}', responseKind: 'none' },
   getCrew: { method: 'GET', path: '/api/v1/boats/{boatId}/crew', responseKind: 'json' },
   removeCrewMember: { method: 'DELETE', path: '/api/v1/boats/{boatId}/crew/{userId}', responseKind: 'none' },
   updateCrewMember: { method: 'PATCH', path: '/api/v1/boats/{boatId}/crew/{userId}', responseKind: 'none' },
@@ -1318,6 +1435,8 @@ export const operations = {
   deleteTrack: { method: 'DELETE', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'none' },
   updateTrack: { method: 'PATCH', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'json' },
   mergeTracks: { method: 'POST', path: '/api/v1/boats/{boatId}/tracks/merge', responseKind: 'json' },
+  trimTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/tracks/{trackId}/trim', responseKind: 'json' },
+  splitTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/tracks/{trackId}/split', responseKind: 'json' },
   shareTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/tracks/{trackId}/shares', responseKind: 'json' },
   listTrips: { method: 'GET', path: '/api/v1/boats/{boatId}/trips', responseKind: 'json' },
   createTrip: { method: 'POST', path: '/api/v1/boats/{boatId}/trips', responseKind: 'json' },

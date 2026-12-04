@@ -43,6 +43,8 @@ export async function clearBoatData(pool: Pool, boatId: string, opts: { keys?: b
       const { rowCount } = await client.query(`DELETE FROM ${table} WHERE boat_id = $1`, [boatId])
       deleted.push({ table, label, count: rowCount ?? 0 })
     }
+    // phones derive speed from their last fix: start afresh
+    await client.query('UPDATE api_keys SET last_fix = NULL WHERE boat_id = $1', [boatId])
     return deleted
   })
 }

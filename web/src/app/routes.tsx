@@ -15,6 +15,7 @@ import { SharePage } from '../pages/SharePage.tsx'
 import { SharedTrackPage } from '../pages/SharedTrackPage.tsx'
 import { TrackPage } from '../tracks/TrackPage.tsx'
 import { ReplayPage } from '../replay/ReplayPage.tsx'
+import { TrackEditPage } from '../tracks/TrackEditPage.tsx'
 import { TracksPage } from '../tracks/TracksPage.tsx'
 import { TripPage } from '../trips/TripPage.tsx'
 import { StatsPage } from '../stats/StatsPage.tsx'
@@ -55,6 +56,7 @@ export const routes: RouteObject[] = [
                   { path: 'tracks', element: <TracksPage /> },
                   { path: 'tracks/:trackId', element: <TrackPage /> },
                   { path: 'tracks/:trackId/replay', element: <ReplayPage /> },
+                  { path: 'tracks/:trackId/edit', element: <TrackEditPage /> },
                   { path: 'trips', element: <TripsPage /> },
                   { path: 'trips/:tripId', element: <TripPage /> },
                   { path: 'stats', element: <StatsPage /> },

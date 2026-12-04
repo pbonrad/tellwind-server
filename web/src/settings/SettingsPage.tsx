@@ -11,6 +11,8 @@ import { i18n, t } from '../i18n/index.ts'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { AccountCard } from './AccountCard.tsx'
 import { UnitsCard } from './UnitsCard.tsx'
+import { CopyField } from './CopyField.tsx'
+import { PhonesCard, SourceRow } from './PhonesCard.tsx'
 import { useApiKey, useCreateBoat, useGenerateApiKey, useRenameBoat } from './queries.ts'
 
 const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanceof Error ? err.message : String(err))
@@ -87,11 +89,18 @@ function SetupBoat({ embedded = false }: { embedded?: boolean }) {
 }
 
 function BoatSettings({ boat }: { boat: BoatWithStatus }) {
-  if (boat.role === 'crew') return <CrewBoatCard boat={boat} />
+  if (boat.role === 'crew') {
+    return (
+      <>
+        <CrewBoatCard boat={boat} />
+        {boat.source === 'phone' ? <PhonesCard boat={boat} /> : null}
+      </>
+    )
+  }
   return (
     <>
       <BoatCard boat={boat} />
-      <ApiKeyCard boat={boat} />
+      {boat.source === 'phone' ? <PhonesCard boat={boat} /> : <ApiKeyCard boat={boat} />}
     </>
   )
 }
@@ -169,8 +178,13 @@ function BoatCard({ boat }: { boat: BoatWithStatus }) {
         <dd>
           <LastOnline boat={boat} />
         </dd>
-        <dt>{t('settings.signalk')}</dt>
-        <dd>{boat.signalkId ? <code>{boat.signalkId}</code> : <span className="muted">{t('settings.signalkPending')}</span>}</dd>
+        <SourceRow boat={boat} />
+        {boat.source === 'signalk' ? (
+          <>
+            <dt>{t('settings.signalk')}</dt>
+            <dd>{boat.signalkId ? <code>{boat.signalkId}</code> : <span className="muted">{t('settings.signalkPending')}</span>}</dd>
+          </>
+        ) : null}
       </dl>
     </section>
   )
@@ -282,32 +296,12 @@ function ApiKeyCard({ boat }: { boat: BoatWithStatus }) {
 
 /** The new key, shown this once, with what to do with it. */
 function NewKey({ token, onDone }: { token: string; onDone: () => void }) {
-  const [copied, setCopied] = useState(false)
-  const inputId = useId()
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(token)
-      setCopied(true)
-    } catch {
-      // no clipboard (http, permissions): the field is selected for copying by hand
-      ;(document.getElementById(inputId) as HTMLInputElement | null)?.select()
-    }
-  }
   return (
     <div className="settings-new-key" role="status">
       <p className="settings-new-key-title">
         <Icon name="key" size={18} /> {t('settings.newKeyTitle')}
       </p>
-      <label className="visually-hidden" htmlFor={inputId}>
-        {t('settings.apiKey')}
-      </label>
-      <div className="settings-inline">
-        <input id={inputId} className="settings-token" value={token} readOnly onFocus={(e) => e.target.select()} spellCheck={false} />
-        <button type="button" className="button-secondary" onClick={() => void copy()}>
-          <Icon name={copied ? 'check' : 'copy'} size={18} />
-          {copied ? t('settings.copied') : t('settings.copy')}
-        </button>
-      </div>
+      <CopyField label={t('settings.apiKey')} value={token} />
       <p>{t('settings.newKeyOnce')}</p>
       <ol className="settings-steps">
         <li>{t('settings.step1')}</li>
