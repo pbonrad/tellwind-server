@@ -89,6 +89,11 @@ for (const theme of ['light', 'dark'] as const) {
 
     await page.goto(`${base}/trips`)
     found.push(...(await check(page, 'trips')))
+    await page.goto(`${base}/stats`)
+    await page.getByRole('region', { name: 'Records' }).waitFor()
+    await page.locator('.stats-pin').first().waitFor()
+    found.push(...(await check(page, 'statistics')))
+    await page.goto(`${base}/trips`)
     await page.getByRole('button', { name: 'New trip' }).click()
     found.push(...(await check(page, 'new trip dialog')))
     await page.getByRole('dialog').getByLabel('Title').fill(`A11y ${theme}`)

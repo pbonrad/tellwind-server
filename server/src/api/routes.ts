@@ -3,6 +3,7 @@ import { currentUser, requireUser, sessionStillValid } from '../auth/routes.ts'
 import { createBoat, replaceKey } from '../keys.ts'
 import type { Pool } from '../db.ts'
 import { apiSpec, describeErrors } from '../contract.ts'
+import { getStats } from '../stats/stats.ts'
 import { HttpError } from '../errors.ts'
 import { deleteTrack, mergeTracks, updatePlaces, type PlaceUpdate } from '../tracks/edit.ts'
 import { createShare, deleteShare, listShares, listSharesWithSubjects, shareDto, updateShare } from '../shares/shares.ts'
@@ -246,6 +247,24 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
       return { months: await listTrackMonths(pool, boat.id, tz) }
     } catch (err) {
       // a zone the browser knows but the database does not
+      if ((err as { code?: string }).code === '22023') throw new HttpError(400, 'bad_request', `tz: unknown time zone ${tz}`)
+      throw err
+    }
+  })
+
+  // statistics of a year (by local start time) or all years
+  app.get('/api/v1/boats/:boatId/stats', auth, async (req) => {
+    const boat = await boatFor(req)
+    const q = req.query as Query
+    const tz = validTimeZone(q.tz)
+    let year: number | null = null
+    if (q.year !== undefined) {
+      if (!/^\d{4}$/.test(q.year)) throw new HttpError(400, 'bad_request', 'year: a year like 2026')
+      year = Number(q.year)
+    }
+    try {
+      return await getStats(pool, boat.id, tz, year)
+    } catch (err) {
       if ((err as { code?: string }).code === '22023') throw new HttpError(400, 'bad_request', `tz: unknown time zone ${tz}`)
       throw err
     }

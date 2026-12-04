@@ -61,7 +61,7 @@ const lineFeature = (track: LineString | MultiLineString | null | undefined): Li
       ? { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: track.coordinates } }
       : { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: track.coordinates } }
 
-function boundsOf(points: number[][]): LngLatBoundsLike | undefined {
+export function boundsOf(points: number[][]): LngLatBoundsLike | undefined {
   if (!points.length) return undefined
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity]
   for (const [x, y] of points) {
@@ -374,7 +374,7 @@ const STYLE_LABEL: Record<MapStyleKey, { name: MessageKey; hint: MessageKey }> =
 }
 
 /** "Map" button with the two map styles; the choice is remembered in this browser. */
-function StyleMenu({ style }: { style: MapStyleKey }) {
+export function StyleMenu({ style }: { style: MapStyleKey }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const id = useId()

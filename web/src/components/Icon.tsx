@@ -3,6 +3,7 @@ const PATHS = {
   dashboard: 'M12 3a9 9 0 1 0 9 9M12 12l5-5M12 7v1M7 12h1M16 12h1',
   tracks: 'M5 19c2-5 6-1 8-6s5-6 6-8M5 19a1.5 1.5 0 1 0 0 .01M19 5a1.5 1.5 0 1 0 0 .01',
   trips: 'M5 21V4M5 4h11l-2 4 2 4H5',
+  stats: 'M4 20h16M7 20v-7M12 20V5M17 20v-10',
   imports: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4.5-6 8-6s7 2 8 6',

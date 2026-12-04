@@ -438,6 +438,34 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/stats:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getStats
+      description: |
+        Statistics of the boat's tracks in a year (tracks belong to the year and month they started
+        in, in the given time zone) or, without `year`, of all years. Deleted tracks are not
+        counted; imported ones are.
+      parameters:
+        - name: tz
+          in: query
+          required: true
+          description: IANA time zone of the browser, e.g. `Europe/Berlin`.
+          schema: { type: string }
+        - name: year
+          in: query
+          description: The year; left out = all years.
+          schema: { type: string, pattern: '^\d{4}$' }
+      responses:
+        '200':
+          description: The statistics.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stats' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/tracks/months:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
@@ -1268,6 +1296,93 @@ components:
           properties:
             username: { type: string }
             units: { $ref: '#/components/schemas/Units' }
+
+    StatsTrack:
+      type: object
+      description: A track named by the statistics (records), with what its link and label need.
+      required: [id, start, end, startPlace, endPlace, distance, durationSeconds]
+      properties:
+        id: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        startPlace: { $ref: '#/components/schemas/Place' }
+        endPlace: { $ref: '#/components/schemas/Place' }
+        distance: { type: number, description: m }
+        durationSeconds: { type: number }
+
+    StatsRecord:
+      oneOf:
+        - type: 'null'
+        - type: object
+          required: [value, track]
+          properties:
+            value: { type: number, description: 'm/s' }
+            track: { $ref: '#/components/schemas/StatsTrack' }
+
+    StatsPeriod:
+      type: object
+      required: [year, month, tracks, distance, underwaySeconds, days]
+      properties:
+        year: { type: integer }
+        month: { type: [integer, 'null'], minimum: 1, maximum: 12, description: 'null in the all-years view (one row per year).' }
+        tracks: { type: integer, minimum: 1 }
+        distance: { type: number, description: m }
+        underwaySeconds: { type: number }
+        days: { type: integer, description: Calendar days with time under way. }
+
+    Stats:
+      type: object
+      required: [years, year, totals, records, countries, places, periods, lines]
+      properties:
+        years: { type: array, items: { type: integer }, description: 'Years with tracks, newest first.' }
+        year: { type: [integer, 'null'], description: 'The year shown; null = all years.' }
+        totals:
+          type: object
+          required: [tracks, distance, underwaySeconds, days]
+          properties:
+            tracks: { type: integer }
+            distance: { type: number, description: m }
+            underwaySeconds: { type: number }
+            days: { type: integer, description: 'Calendar days (in the time zone) with time under way; a passage over three days counts three.' }
+        records:
+          type: object
+          required: [topSpeed, strongestWind, strongestGust, longestDistance]
+          properties:
+            topSpeed: { $ref: '#/components/schemas/StatsRecord', description: 'Highest SOG (interval peak, GPS glitches left out).' }
+            strongestWind: { $ref: '#/components/schemas/StatsRecord', description: 'Highest true wind (interval average).' }
+            strongestGust: { $ref: '#/components/schemas/StatsRecord', description: 'Highest true wind gust (interval maximum).' }
+            longestDistance:
+              oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/StatsTrack' }]
+        countries:
+          type: array
+          description: Countries where tracks started or ended, most tracks first.
+          items:
+            type: object
+            required: [code, tracks]
+            properties:
+              code: { type: string, description: ISO 3166-1 alpha-2 }
+              tracks: { type: integer, minimum: 1 }
+        places:
+          type: array
+          description: Places tracks started or ended at (by name and country, else by position within ~1 km), most tracks first.
+          items:
+            type: object
+            required: [name, country, latitude, longitude, tracks]
+            properties:
+              name: { type: [string, 'null'] }
+              country: { type: [string, 'null'] }
+              latitude: { type: number }
+              longitude: { type: number }
+              tracks: { type: integer, minimum: 1 }
+        periods:
+          type: array
+          description: A year's months with tracks, or the years (all-years view), oldest first.
+          items: { $ref: '#/components/schemas/StatsPeriod' }
+        lines:
+          description: All tracks, simplified, for the map.
+          oneOf:
+            - type: 'null'
+            - { $ref: '#/components/schemas/MultiLineString' }
 
     Units:
       type: object

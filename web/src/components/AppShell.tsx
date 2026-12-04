@@ -13,6 +13,7 @@ const SECTIONS: Array<{ to: string; label: MessageKey; icon: IconName; end?: boo
   { to: '', label: 'nav.dashboard', icon: 'dashboard', end: true },
   { to: 'tracks', label: 'nav.tracks', icon: 'tracks' },
   { to: 'trips', label: 'nav.trips', icon: 'trips' },
+  { to: 'stats', label: 'nav.stats', icon: 'stats' },
 ]
 
 /**

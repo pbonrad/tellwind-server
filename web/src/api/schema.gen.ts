@@ -86,6 +86,78 @@ export type Session = {
   }
 }
 
+/** A track named by the statistics (records), with what its link and label need. */
+export type StatsTrack = {
+  id: string
+  start: string
+  end: string
+  startPlace: Place
+  endPlace: Place
+  /** m */
+  distance: number
+  durationSeconds: number
+}
+
+export type StatsRecord = null | {
+  /** m/s */
+  value: number
+  track: StatsTrack
+}
+
+export type StatsPeriod = {
+  year: number
+  /** null in the all-years view (one row per year). */
+  month: number | null
+  tracks: number
+  /** m */
+  distance: number
+  underwaySeconds: number
+  /** Calendar days with time under way. */
+  days: number
+}
+
+export type Stats = {
+  /** Years with tracks, newest first. */
+  years: number[]
+  /** The year shown; null = all years. */
+  year: number | null
+  totals: {
+    tracks: number
+    /** m */
+    distance: number
+    underwaySeconds: number
+    /** Calendar days (in the time zone) with time under way; a passage over three days counts three. */
+    days: number
+  }
+  records: {
+    /** Highest SOG (interval peak, GPS glitches left out). */
+    topSpeed: StatsRecord
+    /** Highest true wind (interval average). */
+    strongestWind: StatsRecord
+    /** Highest true wind gust (interval maximum). */
+    strongestGust: StatsRecord
+    longestDistance: null | StatsTrack
+  }
+  /** Countries where tracks started or ended, most tracks first. */
+  countries: {
+    /** ISO 3166-1 alpha-2 */
+    code: string
+    tracks: number
+  }[]
+  /** Places tracks started or ended at (by name and country, else by position within ~1 km), most tracks first. */
+  places: {
+    name: string | null
+    country: string | null
+    latitude: number
+    longitude: number
+    tracks: number
+  }[]
+  /** A year's months with tracks, or the years (all-years view), oldest first. */
+  periods: StatsPeriod[]
+  /** All tracks, simplified, for the map. */
+  lines: null | MultiLineString
+}
+
 /**
  * How the web app shows values (they are stored and served in SI units). Per user; share
  * pages have their own choice in the browser. Wind speed is separate from boat speed.
@@ -825,6 +897,22 @@ export interface Operations {
     }
     responseKind: 'json'
   }
+  getStats: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/stats'
+    params: {
+      boatId: string
+    }
+    query: {
+      /** IANA time zone of the browser, e.g. `Europe/Berlin`. */
+      tz: string
+      /** The year; left out = all years. */
+      year?: string
+    }
+    body: never
+    response: Stats
+    responseKind: 'json'
+  }
   listTrackMonths: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/tracks/months'
@@ -1223,6 +1311,7 @@ export const operations = {
   getDashboard: { method: 'GET', path: '/api/v1/boats/{boatId}/dashboard', responseKind: 'json' },
   dashboardEvents: { method: 'GET', path: '/api/v1/boats/{boatId}/events', responseKind: 'stream' },
   listTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks', responseKind: 'json' },
+  getStats: { method: 'GET', path: '/api/v1/boats/{boatId}/stats', responseKind: 'json' },
   listTrackMonths: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/months', responseKind: 'json' },
   getTrackRecords: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}/records', responseKind: 'json' },
   getTrack: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'json' },

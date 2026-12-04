@@ -23,6 +23,9 @@ family and friends follow along with a link. Your data stays on your server.
   video for YouTube or a slideshow, at the length you choose, made in your browser.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
   totals.
+- **Statistics:** per year or all years: miles, time under way, days on the water, a map of every
+  place you sailed from or to, the countries with their flags, records (top speed, strongest
+  wind and gust, longest sail) and the distance month by month.
 - **Share with a link:** family and friends follow a trip or a single track on a public page, with
   no account. While you are under way they see the boat move, with wind and speed. Links can
   expire, and visitors never see battery values or anything outside the shared time.
@@ -51,6 +54,8 @@ family and friends follow along with a link. Your data stays on your server.
 ![Tracks by month, each with a small map](docs/screenshots/tracks-desktop-light.png)
 
 ![A track with its map, start and end, speed and wind](docs/screenshots/track-desktop-light.png)
+
+![Statistics of a year: totals, the places on a map, records, countries and the distance per month](docs/screenshots/stats-desktop-light.png)
 
 ![The replay of a track: the boat halfway, the rest of the route dashed, the instruments of that moment](docs/screenshots/replay-desktop-light.png)
 
@@ -535,7 +540,6 @@ Values are raw Signal K SI units, and routes are GeoJSON (`[longitude, latitude]
 ## Roadmap and feedback
 
 Tellwind is young (version 0.x) and sails on one boat so far, so expect rough edges. Planned:
-- **Statistics:** miles, days under way and countries visited per year.
 - **Translations:** the texts are ready for more languages; German comes first.
 - **Users and boats:** several boats per user, handing a boat over to someone else, and reset
   links for forgotten passwords (today: the CLI).
