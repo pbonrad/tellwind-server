@@ -95,6 +95,66 @@ describe('public share page', () => {
     expect(calls.every((p) => p.startsWith('/api/v1/shared/'))).toBe(true) // never the session or the boats
   })
 
+  /** A trip while the boat is under way on it (stream stubbed: it stays quiet). */
+  function liveTrip(tracks: Track[]): SharedView {
+    const now = new Date().toISOString()
+    return {
+      ...TRIP,
+      live: true,
+      trip: { ...TRIP.trip!, state: 'current' },
+      summary: { trackCount: tracks.length, distance: 1852 * 10 * tracks.length, underwaySeconds: 3600 * tracks.length },
+      tracks,
+      status: { state: 'sailing', lastSeenAt: now, lastRecordAt: now },
+      latest: {
+        ts: now,
+        intervalSeconds: 300,
+        values: { 'navigation.speedOverGround': { avg: 3.1, min: 2.9, max: 3.3, n: 300 } },
+        position: { latitude: 54.4, longitude: 10.2, ts: now },
+      },
+    }
+  }
+  class QuietEventSource {
+    onmessage = null
+    onerror = null
+    addEventListener() {}
+    removeEventListener() {}
+    close() {}
+  }
+
+  it('a live trip: conditions and numbers on top, then tabs Instruments (first) / Weather / Tracks', async () => {
+    vi.stubGlobal('EventSource', QuietEventSource)
+    fakeServer({ abc: liveTrip(TRIP.tracks) })
+    renderAt('/share/abc')
+    const tablist = await screen.findByRole('tablist')
+    expect(within(tablist).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Instruments', 'Weather', 'Tracks'])
+    expect(screen.getByRole('tab', { name: 'Instruments' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('Live')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '2 tracks' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
+    expect(screen.getByText('Weather not available')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Tracks' }))
+    expect(screen.getByText(/Islands/)).toBeInTheDocument()
+    const list = screen.getByRole('region', { name: '2 tracks' })
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Laboe, DE → Marstal, DK')
+  })
+
+  it('a live trip without tracks yet says so in its Tracks tab', async () => {
+    vi.stubGlobal('EventSource', QuietEventSource)
+    fakeServer({ abc: liveTrip([]) })
+    renderAt('/share/abc')
+    await userEvent.click(await screen.findByRole('tab', { name: 'Tracks' }))
+    expect(screen.getByText(/No tracks yet: they appear here as soon as the boat is under way/)).toBeInTheDocument()
+  })
+
+  it('a past trip has no tabs', async () => {
+    fakeServer({ abc: TRIP })
+    renderAt('/share/abc')
+    await screen.findByRole('heading', { name: 'Summer 2026', level: 1 })
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+  })
+
   it('tracks open when the link allows it: their own page, back to the trip', async () => {
     const calls = fakeServer({ abc: { ...TRIP, trackDetails: true } })
     const router = renderAt('/share/abc')

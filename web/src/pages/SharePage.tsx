@@ -1,8 +1,9 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import type { MultiLineString, SharedView, Track } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
+import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
 import { ConditionsRow, Instruments, STATUS_LABEL, Tiles, WeatherCard } from '../dashboard/DashboardPage.tsx'
@@ -152,19 +153,13 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
 
       <div className="dash-panel">
         <div className="tab-panel track-panel">
-          {v.live && v.latest ? (
-            <>
-              {v.status?.state === 'offline' ? (
-                <p className="dash-note">
-                  <Icon name="clock" size={16} />
-                  {t('dash.valuesFrom', { time: formatDateTime(v.latest.ts) })}
-                </p>
-              ) : null}
-              <ConditionsRow d={values} />
-              <Instruments d={values} />
-              <Tiles d={values} />
-            </>
+          {v.live && v.latest && v.status?.state === 'offline' ? (
+            <p className="dash-note">
+              <Icon name="clock" size={16} />
+              {t('dash.valuesFrom', { time: formatDateTime(v.latest.ts) })}
+            </p>
           ) : null}
+          {v.live && v.latest ? <ConditionsRow d={values} /> : null}
 
           <section className="track-summary" aria-label={t('track.summary')}>
             {single ? (
@@ -183,54 +178,34 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             )}
           </section>
 
-          {v.trip?.description ? (
-            <section className="trip-description" aria-label={t('trip.description')}>
-              <p>{v.trip.description}</p>
-            </section>
-          ) : null}
-
-          {v.trip ? (
-            <section className="trip-tracks" aria-labelledby="share-tracks-title">
-              <h2 className="section-label" id="share-tracks-title">
-                {tn('count.tracks', all.length)}
-              </h2>
-              {all.length ? (
-                <ol>
-                  {[...all].reverse().map((track) => {
-                    // newest first, as on the owner's trip page; finished tracks open when the link allows it
-                    const row = (
-                      <>
-                        <span className="trip-track-route">{trackRoute(track)}</span>
-                        <span className="muted trip-track-when">
-                          {formatDate(track.start.ts)}, {formatTime(track.start.ts)}
-                        </span>
-                        <span className="trip-track-numbers">
-                          {formatDistance(track.distance)} · {formatDuration(track.durationSeconds)}
-                        </span>
-                      </>
-                    )
-                    return (
-                      <li key={track.id}>
-                        {v.trackDetails && track.ended ? (
-                          <Link to={`/share/${encodeURIComponent(token)}/tracks/${encodeURIComponent(track.id)}`}>{row}</Link>
-                        ) : (
-                          <div className="trip-track">{row}</div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ol>
-              ) : (
-                <p className="muted">{v.trip.state === 'planned' ? t('trip.noTracksYet') : t('trip.noTracks')}</p>
-              )}
-            </section>
-          ) : null}
-
-          {single && v.trackDetails ? (
-            <TrackTabs source={{ token, trackId: single.id }} track={{ ...single, weather: v.weather }} />
-          ) : v.live && weather ? (
-            <WeatherCard weather={weather} now={now} />
-          ) : null}
+          {v.trip && v.live && v.latest ? (
+            // a trip under way: what the boat does now, its weather and the tracks, one tap apart
+            <LiveTripTabs
+              instruments={
+                <>
+                  <Instruments d={values} />
+                  <Tiles d={values} />
+                </>
+              }
+              weather={weather ? <WeatherCard weather={weather} now={now} /> : <p className="tab-empty muted">{t('weather.unavailable')}</p>}
+              tracks={<TripTracks v={v} all={all} token={token} />}
+            />
+          ) : (
+            <>
+              {v.live && v.latest ? (
+                <>
+                  <Instruments d={values} />
+                  <Tiles d={values} />
+                </>
+              ) : null}
+              {v.trip ? <TripTracks v={v} all={all} token={token} /> : null}
+              {single && v.trackDetails ? (
+                <TrackTabs source={{ token, trackId: single.id }} track={{ ...single, weather: v.weather }} />
+              ) : v.live && weather ? (
+                <WeatherCard weather={weather} now={now} />
+              ) : null}
+            </>
+          )}
 
           <p className="share-foot muted">
             {v.expiresAt ? t('shared.until', { when: formatDateTime(v.expiresAt) }) : t('shared.byTellwind')}
@@ -238,6 +213,68 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
         </div>
       </div>
     </div>
+  )
+}
+
+type LiveTab = 'instruments' | 'weather' | 'tracks'
+
+/** Tabs of a shared trip while it is live; visitors start on the instruments (not remembered). */
+function LiveTripTabs({ instruments, weather, tracks }: { instruments: ReactNode; weather: ReactNode; tracks: ReactNode }) {
+  const [tab, setTab] = useState<LiveTab>('instruments')
+  const tabs: Array<TabSpec<LiveTab>> = [
+    { key: 'instruments', label: t('tabs.instruments'), content: () => instruments },
+    { key: 'weather', label: t('tabs.weather'), content: () => weather },
+    { key: 'tracks', label: t('tabs.tracks'), content: () => tracks },
+  ]
+  return <Tabs tabs={tabs} selected={tab} onSelect={setTab} label={t('tabs.label')} className="track-tabs share-tabs" />
+}
+
+/** The trip's description and its tracks, newest first; finished ones open when the link allows it. */
+function TripTracks({ v, all, token }: { v: SharedView; all: Track[]; token: string }) {
+  if (!v.trip) return null
+  return (
+    <>
+      {v.trip.description ? (
+        <section className="trip-description" aria-label={t('trip.description')}>
+          <p>{v.trip.description}</p>
+        </section>
+      ) : null}
+      <section className="trip-tracks" aria-labelledby="share-tracks-title">
+        <h2 className="section-label" id="share-tracks-title">
+          {tn('count.tracks', all.length)}
+        </h2>
+        {all.length ? (
+          <ol>
+            {[...all].reverse().map((track) => {
+              const row = (
+                <>
+                  <span className="trip-track-route">{trackRoute(track)}</span>
+                  <span className="muted trip-track-when">
+                    {formatDate(track.start.ts)}, {formatTime(track.start.ts)}
+                  </span>
+                  <span className="trip-track-numbers">
+                    {formatDistance(track.distance)} · {formatDuration(track.durationSeconds)}
+                  </span>
+                </>
+              )
+              return (
+                <li key={track.id}>
+                  {v.trackDetails && track.ended ? (
+                    <Link to={`/share/${encodeURIComponent(token)}/tracks/${encodeURIComponent(track.id)}`}>{row}</Link>
+                  ) : (
+                    <div className="trip-track">{row}</div>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+        ) : (
+          <p className="muted">
+            {v.trip.state === 'planned' ? t('trip.noTracksYet') : v.trip.state === 'current' ? t('trip.noTracksSoFar') : t('trip.noTracks')}
+          </p>
+        )}
+      </section>
+    </>
   )
 }
 

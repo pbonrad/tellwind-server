@@ -170,6 +170,7 @@ export const en = {
   'tabs.instruments': 'Instruments',
   'tabs.history': 'History',
   'tabs.weather': 'Weather',
+  'tabs.tracks': 'Tracks',
   'weather.unavailable': 'Weather not available',
 
   'history.title': 'History',
@@ -308,6 +309,7 @@ export const en = {
   'trip.tracks': 'Tracks',
   'trip.noTracks': 'No tracks were recorded in this time.',
   'trip.noTracksYet': 'The tracks appear here once the trip has started.',
+  'trip.noTracksSoFar': 'No tracks yet: they appear here as soon as the boat is under way.',
   'trip.actions': 'Trip actions',
   'trip.edit': 'Edit trip',
   'trip.delete': 'Delete trip',

@@ -299,8 +299,8 @@ You can **share** a trip or a single track with a public link, optionally until 
 Visitors need no login and see a read-only page:
 - **Live while current:** a shared trip is live while it is current, and a shared track while
   the boat is under way on it. The page then updates on its own: position, the growing track,
-  status, weather. When the trip ends or the boat arrives, the page gets a final update and
-  stops.
+  status, weather. A live trip shows its instruments, weather and tracks as tabs. When the trip
+  ends or the boat arrives, the page gets a final update and stops.
 - **Only the shared window:** visitors only see data from within the shared time window, never
   where the boat was before or after.
 - **No electrical values:** batteries and electrical data are never shown.
