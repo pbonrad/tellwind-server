@@ -202,6 +202,38 @@ curl https://tellwind.example.com/healthz     # {"status":"ok"}
 curl https://tellwind.example.com/readyz      # {"status":"ok"} when the database is reachable
 ```
 
+**Behind Authelia (or another login proxy).** Tellwind has its own login, so a login proxy in
+front is optional. If you use one, let these paths through without its login. Tellwind protects
+them itself: share links with their random token, uploads with the boat's and phones' keys.
+- **Share links:** `/share/…`, `/api/v1/shared/…`, `/assets/…` and the icons (`/favicon.svg`,
+  `/manifest.webmanifest`, `/apple-touch-icon.png`, `/icon-*.png`).
+- **Uploads:** `/api/v1/ingest`, `/api/v1/traccar` (its key is in the query string) and
+  `/api/v1/owntracks`. The plugin and the phone apps can't log in to a proxy, and the plugin
+  stops uploading after a 401 until it is set up again.
+
+With Authelia, put these rules in `access_control` **above** the rule that protects the domain
+(the first match wins):
+
+```yaml
+access_control:
+  rules:
+    - domain: 'tellwind.example.com'
+      policy: bypass
+      resources:
+        - '^/share/.*$'
+        - '^/api/v1/shared/.*$'
+        - '^/assets/.*$'
+        - '^/(favicon\.svg|manifest\.webmanifest|apple-touch-icon\.png|icon-[a-z0-9-]+\.png)$'
+        - '^/api/v1/ingest$'
+        - '^/api/v1/traccar([/?].*)?$'
+        - '^/api/v1/owntracks$'
+    - domain: 'tellwind.example.com'
+      policy: one_factor   # or two_factor
+```
+
+Crew then need an account with the proxy as well as their Tellwind login. Check it in a private
+window: a share link should open without a login.
+
 ### 3. Create your account
 
 Open your server's address (e.g. `https://tellwind.example.com/`). On the first visit the web app
