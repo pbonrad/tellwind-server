@@ -399,6 +399,43 @@ export type TripSummary = {
   engine: null | EngineSplit
 }
 
+export type Polar = {
+  /** False: the boat has no engine detection, so no polar. */
+  engineDetection: boolean
+  /** Boat speed through water (log), or over ground for boats without one; null without curves. */
+  speedSource: "stw" | "sog" | null
+  /** Intervals used. */
+  intervals: number
+  /** End of the oldest interval used; null without curves. */
+  first: string | null
+  /** End of the newest interval used; null without curves. */
+  last: string | null
+  /** One per true wind speed bin with data, lightest first. */
+  curves: {
+    /** m/s, the bin's centre (4, 6, 8, 10, 12, 14, 16, 20 or 25 kn) */
+    tws: number
+    intervals: number
+    points: {
+      /** True wind angle, rad, 0…π (both tacks together) */
+      angle: number
+      /** m/s, 90th percentile of the bin */
+      speed: number
+      /** Intervals in the bin. */
+      n: number
+    }[]
+    beat: PolarVmg
+    run: PolarVmg
+  }[]
+}
+
+/** Best velocity made good upwind (beat) or downwind (run) on this curve; null without points on that side. */
+export type PolarVmg = null | {
+  /** rad */
+  angle: number
+  /** m/s */
+  vmg: number
+}
+
 /** Sailed and motored (engine detection), by the stretches between fixes. */
 export type EngineSplit = {
   motorSeconds: number
@@ -1086,6 +1123,17 @@ export interface Operations {
     response: Stats
     responseKind: 'json'
   }
+  getPolar: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/stats/polar'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: Polar
+    responseKind: 'json'
+  }
   searchTracks: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/tracks/search'
@@ -1533,6 +1581,7 @@ export const operations = {
   dashboardEvents: { method: 'GET', path: '/api/v1/boats/{boatId}/events', responseKind: 'stream' },
   listTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks', responseKind: 'json' },
   getStats: { method: 'GET', path: '/api/v1/boats/{boatId}/stats', responseKind: 'json' },
+  getPolar: { method: 'GET', path: '/api/v1/boats/{boatId}/stats/polar', responseKind: 'json' },
   searchTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/search', responseKind: 'json' },
   listTrackMonths: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/months', responseKind: 'json' },
   getTrackRecords: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}/records', responseKind: 'json' },

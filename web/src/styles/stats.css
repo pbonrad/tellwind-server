@@ -268,3 +268,139 @@
 .stats-engine {
   grid-column: 1 / -1;
 }
+
+/* polar diagram: the half circle with the legend beside it (below on narrow screens) */
+.polar-about,
+.polar-note {
+  margin: 0 0 var(--space-3);
+  font-size: 0.85rem;
+}
+.polar-note {
+  margin: var(--space-3) 0 0;
+}
+.polar-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+.polar-plot {
+  flex: 1 1 280px;
+  max-width: 400px;
+}
+.polar-label {
+  fill: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+}
+/* Overview / Polar diagram: a tab bar under the page title, the cards below */
+.stats-tabs .tab-list {
+  margin: 0 0 var(--space-4);
+}
+.stats-tabs .tab-list [role='tab'] {
+  flex: none;
+  padding: 0 var(--space-4);
+}
+.stats-tabs > .tab-panel {
+  padding: 0;
+}
+.polar-dim {
+  opacity: 0.25;
+}
+.polar-vmg {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.polar-hover {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.polar-tooltip {
+  pointer-events: none;
+  min-width: 8rem;
+}
+.polar-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 0.9rem;
+}
+.polar-legend-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 2px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.polar-legend-item:hover,
+.polar-legend-item.active {
+  background: var(--surface-2);
+}
+.polar-legend-vmg {
+  font-weight: 400;
+  font-size: 0.8rem;
+}
+.polar-swatch {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+}
+.polar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.polar-head .polar-about {
+  margin: 0;
+}
+.polar-details {
+  margin-top: var(--space-3);
+}
+/* the dropdown opens leftwards from the button at the card's right edge; options are buttons */
+.polar-download .menu-popover {
+  left: auto;
+  right: 0;
+}
+.polar-download .menu-popover button {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.polar-download .menu-popover button:hover,
+.polar-download .menu-popover button:focus-visible {
+  background: var(--surface-2);
+}
+.polar-details summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.polar-table-wrap {
+  overflow-x: auto;
+}
+.polar-table td,
+.polar-table th {
+  white-space: nowrap;
+}

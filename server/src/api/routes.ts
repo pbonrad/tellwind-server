@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { getPolar } from '../stats/polar.ts'
 import { currentUser, requireUser, sessionStillValid } from '../auth/routes.ts'
 import { createBoat, replaceKey } from '../keys.ts'
 import { createPhone, listPhones, removePhone, setBoatSource, type PhoneApp } from '../phones/phones.ts'
@@ -330,9 +331,8 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     }
   })
 
-  // statistics of a year (by local start time) or all years
-  app.get('/api/v1/boats/:boatId/stats', auth, async (req) => {
-    const boat = await boatFor(req)
+  // statistics of a year (by local start time) or all years; the polar diagram (all data) on its own
+  const statsParams = (req: FastifyRequest) => {
     const q = req.query as Query
     const tz = validTimeZone(q.tz)
     let year: number | null = null
@@ -340,13 +340,18 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
       if (!/^\d{4}$/.test(q.year)) throw new HttpError(400, 'bad_request', 'year: a year like 2026')
       year = Number(q.year)
     }
-    try {
-      return await getStats(pool, boat.id, tz, year)
-    } catch (err) {
-      if ((err as { code?: string }).code === '22023') throw new HttpError(400, 'bad_request', `tz: unknown time zone ${tz}`)
-      throw err
-    }
+    return { tz, year }
+  }
+  const unknownZone = (tz: string) => (err: unknown) => {
+    if ((err as { code?: string }).code === '22023') throw new HttpError(400, 'bad_request', `tz: unknown time zone ${tz}`)
+    throw err
+  }
+  app.get('/api/v1/boats/:boatId/stats', auth, async (req) => {
+    const boat = await boatFor(req)
+    const { tz, year } = statsParams(req)
+    return getStats(pool, boat.id, tz, year).catch(unknownZone(tz))
   })
+  app.get('/api/v1/boats/:boatId/stats/polar', auth, async (req) => getPolar(pool, (await boatFor(req)).id))
 
   app.get('/api/v1/boats/:boatId/tracks/:trackId', auth, async (req) => {
     const boat = await boatFor(req)

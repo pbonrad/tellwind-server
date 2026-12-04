@@ -2,7 +2,7 @@ import { destination, haversine, type LatLon } from '../tracks/geo.ts'
 import { KNOT } from '../tracks/params.ts'
 import { summariseSamples } from '../aggregate.ts'
 import type { IntervalRecord } from '../records.ts'
-import { instrumentValues, trueWind } from './instruments.ts'
+import { instrumentValues, polarSpeed, trueWind } from './instruments.ts'
 
 /**
  * A voyage is a list of legs:
@@ -14,16 +14,22 @@ import { instrumentValues, trueWind } from './instruments.ts'
  * `motor` (with instruments): under engine the whole leg (`true`), or its first and last minutes
  * (out of and into the harbour). With instruments the engine also runs while the wind is too light
  * to sail (below `LIGHT_WIND`).
+ *
+ * `polar` (route, with instruments): while sailing, the speed follows the simulated boat's polar
+ * (`polarSpeed`) for the wind and course of each interval instead of `knots`; closer than
+ * `MOTOR_TWA` to the wind it motors at `knots` (the skipper doesn't tack through the harbours).
  */
 export type Motor = boolean | { start: number; end: number }
 export type Leg =
   | { stay: number; jitter?: number }
   | { sail: number; knots: number; bearing: number; motor?: Motor }
-  | { route: LatLon[]; knots: number; motor?: Motor }
+  | { route: LatLon[]; knots: number; motor?: Motor; polar?: boolean }
   | { gap: number }
 
-/** True wind (m/s) below which the simulated skipper motors (≈ 6 kn). */
-export const LIGHT_WIND = 3.1
+/** True wind (m/s) below which the simulated skipper motors (≈ 4 kn). */
+export const LIGHT_WIND = 2.1
+/** True wind angle (degrees) closer than which the simulated skipper motors. */
+export const MOTOR_TWA = 30
 
 /** A record as the plugin uploads it (schemaVersion 2): one interval ending at `ts`. */
 export type VoyageRecord = IntervalRecord
@@ -104,7 +110,7 @@ export function voyage(
       continue
     }
     if ('route' in leg) {
-      const speed = leg.knots * KNOT
+      const motorSpeed = leg.knots * KNOT
       const waypoints = [...leg.route]
       let total = 0 // the route's length (m)
       for (let i = 0, p = pos; i < waypoints.length; p = waypoints[i]!, i++) total += haversine(p, waypoints[i]!)
@@ -113,9 +119,16 @@ export function voyage(
         t += stepMs
         const from = pos
         // under engine out of the harbour (from the start) and into the next one (to the end)
-        const planned =
+        let planned =
           leg.motor === true ||
-          (typeof leg.motor === 'object' && (done < leg.motor.start * 60 * speed || total - done <= leg.motor.end * 60 * speed))
+          (typeof leg.motor === 'object' && (done < leg.motor.start * 60 * motorSpeed || total - done <= leg.motor.end * 60 * motorSpeed))
+        let speed = motorSpeed
+        if (leg.polar && opts.instruments && !planned) {
+          const wind = trueWind(t - stepMs / 2, opts.instruments.seed)
+          const twa = Math.abs(((((wind.direction * 180) / Math.PI - bearing(pos, waypoints[0]!)) % 360) + 540) % 360 - 180)
+          if (wind.speed < LIGHT_WIND || twa < MOTOR_TWA) planned = true
+          else speed = polarSpeed(wind.speed, twa)
+        }
         let left = speed * interval * 60
         while (left > 0 && waypoints.length) {
           const next = waypoints[0]!
@@ -131,7 +144,7 @@ export function voyage(
           }
         }
         push(from, pos, speed, true, planned)
-        done += speed * interval * 60
+        done += speed * interval * 60 - left
       }
       continue
     }

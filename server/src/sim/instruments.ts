@@ -30,6 +30,20 @@ const wrapSigned = (a: number) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.P
 const wrap = (a: number) => ((a % TAU) + TAU) % TAU
 const round = (v: number, digits: number) => Number(v.toFixed(digits))
 
+/**
+ * The simulated boat's polar (a ~30 ft cruiser): speed through water (m/s) for a true wind speed
+ * (m/s) and angle (degrees off the bow, 0…180). Rises with the wind towards hull speed (~7.3 kn),
+ * best on a beam reach, a little slower close-hauled and dead downwind; nothing inside 30°.
+ */
+export function polarSpeed(tws: number, twaDeg: number): number {
+  const a = Math.abs(twaDeg)
+  if (a < 30) return 0
+  const hull = 7.3 * KNOT
+  const base = hull * (1 - Math.exp(-tws / KNOT / 7))
+  const angle = 0.7 + 0.3 * Math.sin(((a - 20) * Math.PI) / 180)
+  return base * angle
+}
+
 /** A slowly changing south-westerly: direction the wind comes from (rad) and speed (m/s). */
 export function trueWind(t: number, seed: number): { direction: number; speed: number } {
   const hours = t / 3_600_000

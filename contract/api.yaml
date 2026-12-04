@@ -608,6 +608,26 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/stats/polar:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getPolar
+      description: |
+        The boat's polar diagram from all of its own sailing (every track, not per year): boat
+        speed by true wind speed and angle. Only intervals known to be sailed
+        (engine detection; without it `engineDetection` is false and there are no curves), steady
+        (no tack or gybe within), mostly sampled, with at least 3 kn of wind and 1 kn of boat speed.
+        Per bin (wind speed bins of 4…25 kn, angles in 5° steps, both tacks together) the 90th
+        percentile of the boat speed; bins with fewer than 3 intervals are left out.
+      responses:
+        '200':
+          description: The polar diagram.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Polar' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/tracks/search:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
@@ -1940,6 +1960,49 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/EngineSplit'
+
+    Polar:
+      type: object
+      required: [engineDetection, speedSource, intervals, first, last, curves]
+      properties:
+        engineDetection: { type: boolean, description: 'False: the boat has no engine detection, so no polar.' }
+        speedSource:
+          type: [string, 'null']
+          enum: [stw, sog, null]
+          description: Boat speed through water (log), or over ground for boats without one; null without curves.
+        intervals: { type: integer, description: Intervals used. }
+        first: { type: [string, 'null'], format: date-time, description: 'End of the oldest interval used; null without curves.' }
+        last: { type: [string, 'null'], format: date-time, description: 'End of the newest interval used; null without curves.' }
+        curves:
+          type: array
+          description: One per true wind speed bin with data, lightest first.
+          items:
+            type: object
+            required: [tws, intervals, points, beat, run]
+            properties:
+              tws: { type: number, description: 'm/s, the bin''s centre (4, 6, 8, 10, 12, 14, 16, 20 or 25 kn)' }
+              intervals: { type: integer }
+              points:
+                type: array
+                items:
+                  type: object
+                  required: [angle, speed, n]
+                  properties:
+                    angle: { type: number, description: 'True wind angle, rad, 0…π (both tacks together)' }
+                    speed: { type: number, description: 'm/s, 90th percentile of the bin' }
+                    n: { type: integer, description: Intervals in the bin. }
+              beat: { $ref: '#/components/schemas/PolarVmg' }
+              run: { $ref: '#/components/schemas/PolarVmg' }
+
+    PolarVmg:
+      description: Best velocity made good upwind (beat) or downwind (run) on this curve; null without points on that side.
+      oneOf:
+        - type: 'null'
+        - type: object
+          required: [angle, vmg]
+          properties:
+            angle: { type: number, description: rad }
+            vmg: { type: number, description: m/s }
 
     EngineSplit:
       type: object

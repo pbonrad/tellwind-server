@@ -168,7 +168,7 @@ class Itinerary {
   /** Sails a route; under engine for the first and last 15 minutes (harbours), the Kiel Canal all the way (no sailing there). */
   sail(route: keyof typeof ROUTES, knots: number): this {
     const motor = MOTOR_ROUTES.has(route) ? true : { start: 15, end: 15 }
-    return this.#add([{ route: ROUTES[route]!.via, knots, motor }])
+    return this.#add([{ route: ROUTES[route]!.via, knots, motor, polar: true }])
   }
 }
 

@@ -33,7 +33,8 @@ trips, look back with statistics, and export them as a readable logbook.
   totals.
 - **Statistics:** per year or all years: miles, time under way, days on the water, a map of every
   place you sailed from or to, the countries with their flags, records (top speed, strongest
-  wind and gust, longest sail) and the distance month by month.
+  wind and gust, longest sail) and the distance month by month; on its own tab the boat's polar
+  diagram, made from all your sailing.
 - **Share with a link:** family and friends follow a trip or a single track on a public page, with
   no account. While you are under way they see the boat move, with wind and speed, and how much
   of each track was sailed. Links can expire, and visitors never see battery values or anything
@@ -65,6 +66,8 @@ trips, look back with statistics, and export them as a readable logbook.
 ![A track with its map, start and end, speed and wind](docs/screenshots/track-desktop-light.png)
 
 ![Statistics of a year: totals, the places on a map, records, countries and the distance per month](docs/screenshots/stats-desktop-light.png)
+
+![The polar diagram tab: boat speed by true wind angle, one line per wind speed](docs/screenshots/polar-desktop-light.png)
 
 ![The replay of a track: the boat halfway, the rest of the route dashed, the instruments of that moment](docs/screenshots/replay-desktop-light.png)
 
@@ -412,6 +415,22 @@ never the battery values themselves.
 
 This only works if nothing else charges that battery under way: if solar or a DC-DC charger feeds
 it too, the result will be wrong.
+
+### Polar diagram
+
+With engine detection on, the **Polar diagram** tab in Statistics draws the boat's polar from all
+of its sailing (not per year: a polar describes the boat, and a single season is little data): how
+fast it sailed at each true wind angle, one line per true wind speed (4 to 25 kn), named at its
+end. It is made from the 5-minute records known to be sailed, with true wind speed and angle, at least
+3 kn of wind and 1 kn of boat speed, where the wind angle held steady (tacks and gybes drop out).
+Each point is the speed reached or beaten in 10 % of those records at that wind and angle (5°
+steps, port and starboard together), so a single surf doesn't count; points need at least 3
+records. Dots mark the best angles up- and downwind (VMG). Speed through water is used, or speed
+over ground for boats without a log. A table below holds the same numbers. **Download** saves the
+polar as a `.pol` file (tab-separated, `TWA\TWS` grid in knots, the layout routing software such as
+qtVlm or OpenCPN's weather routing reads) or as a `.csv` for a spreadsheet. Wind speeds and angles
+without enough data stay empty rather than made up, so routing software may need the gaps filled. Without engine
+detection there is no polar, since motoring would be mixed in.
 
 ### How tracks are made
 

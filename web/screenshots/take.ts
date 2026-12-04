@@ -208,6 +208,12 @@ async function main() {
       await page.getByRole('region', { name: 'Records' }).waitFor()
       await page.waitForTimeout(3500)
     }, true)
+    await shot('polar-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      await page.getByRole('link', { name: 'Statistics' }).first().click()
+      await page.getByRole('tab', { name: 'Polar diagram' }).click()
+      await page.locator('.polar-label').first().waitFor()
+      await page.waitForTimeout(500)
+    })
     await shot('dashboard-phone-light', { ...phone, colorScheme: 'light' })
     await shot('instruments-phone-dark', { ...phone, colorScheme: 'dark' }, async (page) => {
       await page.getByRole('region', { name: 'Conditions' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))

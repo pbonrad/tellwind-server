@@ -1,7 +1,11 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Icon } from '../components/Icon.tsx'
+import { Tabs } from '../components/Tabs.tsx'
+import { downloadText, polarFile, polarFileName, type PolarFormat } from './polarFile.ts'
+import { PolarChart, PolarTable } from './PolarChart.tsx'
 import { EngineSplit } from '../tracks/EngineSplit.tsx'
 import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router'
-import type { Boat, Stats, StatsTrack } from '../api/schema.gen.ts'
+import type { Boat, Polar, Stats, StatsTrack } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
 import { usePageTitle } from '../app/title.ts'
 import { formatDate } from '../format/time.ts'
@@ -11,15 +15,48 @@ import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { DistanceChart, type ChartPeriod } from './DistanceChart.tsx'
 import { countryName, Flag } from './flags.tsx'
-import { useStats } from './queries.ts'
+import { usePolar, useStats } from './queries.ts'
 import { StatsMap } from './StatsMap.tsx'
 
-/** `?year=2025`, `?year=all`; without it the current year. */
+type View = 'overview' | 'polar'
+
+/** Overview (a year or all years) or the polar diagram (always all data): `?view=polar`, linkable. */
+function useView(): [View, (view: View) => void] {
+  const [params, setParams] = useSearchParams()
+  const view: View = params.get('view') === 'polar' ? 'polar' : 'overview'
+  return [
+    view,
+    (v) =>
+      setParams(
+        (p) => {
+          const next = new URLSearchParams(p)
+          if (v === 'polar') next.set('view', 'polar')
+          else next.delete('view')
+          return next
+        },
+        { replace: true },
+      ),
+  ]
+}
+
+/** `?year=2025`, `?year=all`; without it the current year. Keeps `?view`. */
 function useYear(): [number | null, (year: number | null) => void] {
   const [params, setParams] = useSearchParams()
   const raw = params.get('year')
   const year = raw === 'all' ? null : raw && /^\d{4}$/.test(raw) ? Number(raw) : new Date().getFullYear()
-  return [year, (y) => setParams(y === new Date().getFullYear() ? {} : { year: y === null ? 'all' : String(y) }, { replace: true })]
+  return [
+    year,
+    (y) =>
+      setParams(
+        (p) => {
+          const next = new URLSearchParams(p)
+          if (y === new Date().getFullYear()) next.delete('year')
+          else next.set('year', y === null ? 'all' : String(y))
+          return next
+        },
+        { replace: true },
+      ),
+  ]
 }
 
 /**
@@ -30,6 +67,7 @@ export function StatsPage() {
   const boat = useOutletContext<Boat>()
   usePageTitle(t('nav.stats'), boatName(boat))
   const [year, setYear] = useYear()
+  const [view, setView] = useView()
   const stats = useStats(boat.id, year)
   const selectId = useId()
 
@@ -56,21 +94,43 @@ export function StatsPage() {
   const base = `/boats/${encodeURIComponent(boat.id)}/tracks`
 
   return (
-    <section className={`page stats-page${stats.isPlaceholderData ? ' is-updating' : ''}`}>
+    <section className={`page stats-page${stats.isPlaceholderData && view === 'overview' ? ' is-updating' : ''}`}>
       <div className="page-head">
         <h1>{t('nav.stats')}</h1>
-        <div className="stats-year">
-          <label htmlFor={selectId}>{t('stats.year')}</label>
-          <select id={selectId} value={year ?? 'all'} onChange={(e) => setYear(e.target.value === 'all' ? null : Number(e.target.value))}>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-            <option value="all">{t('stats.allYears')}</option>
-          </select>
-        </div>
+        {/* the polar is always made from all data, so the year only applies to the overview */}
+        {view === 'overview' ? (
+          <div className="stats-year">
+            <label htmlFor={selectId}>{t('stats.year')}</label>
+            <select id={selectId} value={year ?? 'all'} onChange={(e) => setYear(e.target.value === 'all' ? null : Number(e.target.value))}>
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+              <option value="all">{t('stats.allYears')}</option>
+            </select>
+          </div>
+        ) : null}
       </div>
+
+      <Tabs
+        className="stats-tabs"
+        label={t('stats.views')}
+        selected={view}
+        onSelect={setView}
+        tabs={[
+          { key: 'overview', label: t('stats.overview'), content: () => <Overview s={s} year={year} boat={boat} base={base} /> },
+          { key: 'polar', label: t('polar.title'), content: () => <PolarView boat={boat} /> },
+        ]}
+      />
+    </section>
+  )
+}
+
+/** The year's (or all years') numbers: totals, places, records, countries, months. */
+function Overview({ s, year, boat, base }: { s: Stats; year: number | null; boat: Boat; base: string }) {
+  return (
+    <>
 
       <div className="card stats-totals">
         <Total label={t('stats.distance')} value={formatDistance(s.totals.distance)} />
@@ -96,7 +156,7 @@ export function StatsPage() {
           <PeriodsCard stats={s} />
         </>
       )}
-    </section>
+    </>
   )
 }
 
@@ -281,4 +341,97 @@ function PeriodsCard({ stats }: { stats: Stats }) {
       </div>
     </section>
   )
+}
+
+/**
+ * The polar diagram from all of the boat's sailing (its own tab, loaded only when opened): only
+ * with engine detection (owner's decision), and only from steady sailed intervals with wind data
+ * (server: stats/polar.ts).
+ */
+function PolarView({ boat }: { boat: Boat & { role?: string } }) {
+  const polar = usePolar(boat.id)
+  const p = polar.data
+  return (
+    // the tab names it, so no heading of its own
+    <section className="card stats-polar" aria-label={t('polar.title')}>
+      {polar.isPending ? (
+        <Loading />
+      ) : !p ? (
+        <p className="muted">{t('polar.failed')}</p>
+      ) : !p.engineDetection ? (
+        <p className="muted">
+          {t('polar.needsEngine')} {boat.role === 'owner' ? <Link to="/settings">{t('polar.toSettings')}</Link> : t('polar.ownerSetting')}
+        </p>
+      ) : p.curves.length === 0 ? (
+        <p className="muted">{t('polar.empty')}</p>
+      ) : (
+        <>
+          <div className="polar-head">
+            <p className="muted polar-about">
+              {tn('polar.basedOn', p.intervals)}
+              {p.first && p.last ? ` · ${formatYears(p.first, p.last)}` : ''} ·{' '}
+              {t(p.speedSource === 'sog' ? 'polar.overGround' : 'polar.throughWater')}
+            </p>
+            <PolarDownload polar={p} boat={boatName(boat)} />
+          </div>
+          <PolarChart polar={p} />
+          <details className="polar-details">
+            <summary>{t('polar.showTable')}</summary>
+            <PolarTable curves={p.curves} />
+          </details>
+          <p className="muted polar-note">{t('polar.note')}</p>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** "Download" button like the track pages' Export, the formats in a dropdown; files made in the browser. */
+function PolarDownload({ polar, boat }: { polar: Polar; boat: string }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const id = useId()
+  useEffect(() => {
+    if (!open) return
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [open])
+  const save = (format: PolarFormat) => {
+    downloadText(polarFile(polar, format), polarFileName(boat, format), format === 'csv' ? 'text/csv' : 'text/plain')
+    setOpen(false)
+  }
+  return (
+    <div className="menu polar-download" ref={root}>
+      <button type="button" className="button-secondary" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+        <Icon name="download" size={18} />
+        <span>{t('polar.download')}</span>
+      </button>
+      {open ? (
+        <div className="menu-popover" id={id} role="group" aria-label={t('polar.download')}>
+          <button type="button" onClick={() => save('pol')}>
+            <span className="menu-option">{t('polar.pol')}</span>
+            <span className="menu-hint">{t('polar.polHint')}</span>
+          </button>
+          <button type="button" onClick={() => save('csv')}>
+            <span className="menu-option">{t('polar.csv')}</span>
+            <span className="menu-hint">{t('polar.csvHint')}</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** "2024–2026", or one year. */
+function formatYears(first: string, last: string): string {
+  const a = new Date(first).getFullYear()
+  const b = new Date(last).getFullYear()
+  return a === b ? String(a) : `${a}–${b}`
 }

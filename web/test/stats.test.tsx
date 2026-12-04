@@ -1,9 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Stats, StatsTrack, UserBoat } from '../src/api/schema.gen.ts'
+import type { Polar, Stats, StatsTrack, UserBoat } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { niceStep } from '../src/stats/DistanceChart.tsx'
@@ -51,7 +51,38 @@ const STATS: Stats = {
   lines: null,
 }
 
-function fakeServer(stats: (year: string | null) => Stats) {
+const KN = 1852 / 3600
+const NO_POLAR: Polar = {
+  engineDetection: false,
+  speedSource: null,
+  intervals: 0,
+  first: null,
+  last: null,
+  curves: [],
+}
+const POLAR: Polar = {
+  engineDetection: true,
+  speedSource: 'stw',
+  intervals: 30,
+  first: '2024-06-01T10:00:00Z',
+  last: '2026-08-01T10:00:00Z',
+  curves: [8, 12].map((kn, i) => ({
+    tws: kn * KN,
+    intervals: 15,
+    points: [45, 90, 150].map((deg) => ({
+      angle: (deg * Math.PI) / 180,
+      speed: (4 + i + deg / 90) * KN,
+      n: 5,
+    })),
+    beat: { angle: Math.PI / 4, vmg: (4.5 + i) * KN * Math.cos(Math.PI / 4) },
+    run: {
+      angle: (150 * Math.PI) / 180,
+      vmg: (5.7 + i) * KN * Math.cos(Math.PI / 6),
+    },
+  })),
+}
+
+function fakeServer(stats: (year: string | null) => Stats, polar: Polar = NO_POLAR) {
   const asked: Array<string | null> = []
   vi.stubGlobal(
     'fetch',
@@ -59,6 +90,7 @@ function fakeServer(stats: (year: string | null) => Stats) {
       const url = new URL(String(input), 'http://localhost')
       if (url.pathname === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
       if (url.pathname === '/api/v1/boats') return json(200, { boats: [{ ...BLUE, status: offline }] })
+      if (url.pathname === '/api/v1/boats/1/stats/polar') return json(200, polar)
       if (url.pathname === '/api/v1/boats/1/stats') {
         expect(url.searchParams.get('tz')).toBeTruthy()
         asked.push(url.searchParams.get('year'))
@@ -144,6 +176,50 @@ describe('statistics page', () => {
     expect(screen.queryByText('Motored')).toBeNull()
   })
 
+  it('polar: its own tab, without the year; without engine detection the owner is sent to Settings', async () => {
+    fakeServer(() => STATS)
+    const router = renderAt('/boats/1/stats?year=2025')
+    expect(await screen.findByLabelText('Year')).toBeVisible()
+    fireEvent.click(await screen.findByRole('tab', { name: 'Polar diagram' }))
+    expect(router.state.location.search).toBe('?year=2025&view=polar')
+    expect(screen.queryByRole('region', { name: 'Records' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Year')).not.toBeInTheDocument()
+    const card = await screen.findByRole('region', { name: 'Polar diagram' })
+    expect(await within(card).findByText(/only works with engine detection/)).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Switch it on in Settings.' })).toHaveAttribute('href', '/settings')
+  })
+
+  it('polar: one line per wind speed, a legend, the numbers as a table', async () => {
+    fakeServer(() => STATS, POLAR)
+    renderAt('/boats/1/stats?view=polar')
+    const card = await screen.findByRole('region', { name: 'Polar diagram' })
+    expect(
+      await within(card).findByRole('img', {
+        name: 'Polar diagram with 2 wind speeds',
+      }),
+    ).toBeInTheDocument()
+    expect(within(card).getByText(/From 30 sailed intervals/)).toHaveTextContent('2024–2026 · speed through water')
+    // each line named at its end
+    expect([...card.querySelectorAll('.polar-label')].map((l) => l.textContent)).toEqual(['8 kn', '12 kn'])
+    const legend = within(card).getByRole('list', { name: 'Wind speeds' })
+    expect(
+      within(legend)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['8 knupwind best at 45°', '12 knupwind best at 45°'])
+    const table = within(card).getByRole('table')
+    expect(within(table).getByRole('row', { name: /^90°/ })).toHaveTextContent('90°5.0 kn6.0 kn')
+    expect(within(table).getByRole('row', { name: /Best downwind/ })).toHaveTextContent('150°')
+    fireEvent.click(within(card).getByRole('button', { name: 'Download' }))
+    const formats = within(card).getByRole('group', { name: 'Download' })
+    expect(within(formats).getAllByRole('button').map((b) => b.querySelector('.menu-option')?.textContent)).toEqual([
+      'Polar file (.pol)',
+      'Spreadsheet (.csv)',
+    ])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(within(card).queryByRole('group', { name: 'Download' })).not.toBeInTheDocument()
+  })
+
   it('a boat without tracks says so', async () => {
     fakeServer(() => ({ ...STATS, years: [], totals: { tracks: 0, distance: 0, underwaySeconds: 0, days: 0, engine: null } }))
     renderAt('/boats/1/stats')
@@ -160,5 +236,38 @@ describe('statistics helpers', () => {
 
   it('round axis steps', () => {
     expect([niceStep(8), niceStep(37), niceStep(162), niceStep(1200)]).toEqual([2, 10, 50, 500])
+  })
+})
+
+describe('polar lines', () => {
+  it('break where neighbouring angles are more than 20° apart', async () => {
+    const { runsOf } = await import('../src/stats/PolarChart.tsx')
+    const pts = [40, 45, 60, 100, 105, 170].map((deg) => ({
+      angle: (deg * Math.PI) / 180,
+    }))
+    expect(runsOf(pts).map((run) => run.map((p) => Math.round((p.angle * 180) / Math.PI)))).toEqual([[40, 45, 60], [100, 105], [170]])
+  })
+})
+
+describe('polar file', () => {
+  it('TWA\\TWS grid in knots, gaps empty; .pol tab-, .csv semicolon-separated; safe file names', async () => {
+    const { polarFile, polarFileName } = await import('../src/stats/polarFile.ts')
+    const KN = 1852 / 3600
+    const rad = (deg: number) => (deg * Math.PI) / 180
+    const polar: Polar = {
+      engineDetection: true,
+      speedSource: 'stw',
+      intervals: 12,
+      first: null,
+      last: null,
+      curves: [
+        { tws: 8 * KN, intervals: 6, points: [{ angle: rad(45), speed: 4.44 * KN, n: 3 }, { angle: rad(90), speed: 5.5 * KN, n: 3 }], beat: null, run: null },
+        { tws: 12 * KN, intervals: 6, points: [{ angle: rad(90), speed: 6.26 * KN, n: 3 }, { angle: rad(150), speed: 6 * KN, n: 3 }], beat: null, run: null },
+      ],
+    }
+    expect(polarFile(polar, 'pol')).toBe('TWA\\TWS\t8\t12\r\n45\t4.4\t\r\n90\t5.5\t6.3\r\n150\t\t6.0\r\n')
+    expect(polarFile(polar, 'csv').split('\r\n')[2]).toBe('90;5.5;6.3')
+    expect(polarFileName('Blue Häven II', 'pol')).toBe('blue-haven-ii-polar.pol')
+    expect(polarFileName('***', 'csv')).toBe('boat-polar.csv')
   })
 })

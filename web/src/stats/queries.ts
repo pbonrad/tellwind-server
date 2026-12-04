@@ -13,3 +13,12 @@ export function useStats(boatId: string, year: number | null) {
     staleTime: 60_000,
   })
 }
+
+/** The polar diagram from all data (its own request, made when its tab opens). */
+export function usePolar(boatId: string) {
+  return useQuery({
+    queryKey: ['stats', boatId, 'polar'],
+    queryFn: ({ signal }) => api('getPolar', { params: { boatId }, signal }),
+    staleTime: 60_000,
+  })
+}
