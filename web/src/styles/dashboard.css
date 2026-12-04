@@ -52,6 +52,9 @@
 .status-sailing {
   --status: var(--sailing);
 }
+.status-motoring {
+  --status: var(--motoring-text);
+}
 .status-moored {
   --status: var(--moored);
 }
@@ -841,4 +844,19 @@
   margin: 0;
   padding: var(--space-6) var(--space-4);
   text-align: center;
+}
+
+/* the battery that shows the engine (engine detection): on / off */
+.battery-engine {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.battery-engine-on {
+  color: var(--motoring-text);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--motoring-text) 14%, transparent);
 }

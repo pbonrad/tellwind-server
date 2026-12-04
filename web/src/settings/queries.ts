@@ -86,3 +86,26 @@ export function useRemovePhone(boatId: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: phonesKey(boatId) }),
   })
 }
+
+/** The batteries the boat reports, with their newest voltage (choices for engine detection). */
+export function useBatteries(boatId: string) {
+  return useQuery({
+    queryKey: ['batteries', boatId],
+    queryFn: ({ signal }) => api('listBatteries', { params: { boatId }, signal }),
+  })
+}
+
+/**
+ * Engine detection (owner): a battery and a threshold in V, or null = off. Every track's
+ * sailed/motored split depends on it, so tracks, trips and the dashboard are reloaded.
+ */
+export function useSetEngine(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (engine: { battery: string; threshold: number } | null) =>
+      engine ? api('setEngineDetection', { params: { boatId }, body: engine }) : api('clearEngineDetection', { params: { boatId } }),
+    onSuccess: () => {
+      for (const key of ['boats', 'tracks', 'trips', 'dashboard', 'stats']) void client.invalidateQueries({ queryKey: key === 'boats' ? [key] : [key, boatId] })
+    },
+  })
+}

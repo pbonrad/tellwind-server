@@ -126,6 +126,8 @@ export type Stats = {
     /** m */
     distance: number
     underwaySeconds: number
+    /** Sailed and motored, summed over the tracks that have a split; null when none has. */
+    engine: null | EngineSplit
     /** Calendar days (in the time zone) with time under way; a passage over three days counts three. */
     days: number
   }
@@ -218,12 +220,21 @@ export type ApiKey = {
 
 /** A boat as the logged-in user sees it. */
 export type UserBoat = Boat & {
+  /** Engine detection; null = off. */
+  engine: null | EngineSetting
   /** What the boat records with: the Signal K plugin or phones (tracker apps). */
   source: "signalk" | "phone"
   /** Crew may do everything except the owner's things (boat name, API key, imports, crew and invites). */
   role: "owner" | "crew"
   /** The owner's username. */
   owner: string | null
+}
+
+export type EngineSetting = {
+  /** The battery `<id>` (`electrical.batteries.<id>.voltage`). */
+  battery: string
+  /** V: above it (interval average) the engine counts as running. */
+  threshold: number
 }
 
 export type BoatWithStatus = UserBoat & {
@@ -244,8 +255,12 @@ export type Place = null | {
 }
 
 export type Status = {
-  /** offline = no upload for 30 min; sailing = newest snapshot is moving; else moored. */
-  state: "sailing" | "moored" | "offline"
+  /**
+   * offline = no upload for 30 min; under way when the newest snapshot is moving: motoring when
+   * engine detection is on and the newest snapshot has its battery above the threshold, else
+   * sailing; otherwise moored.
+   */
+  state: "sailing" | "motoring" | "moored" | "offline"
   /** Last upload received. */
   lastSeenAt: string | null
   /** Newest snapshot. */
@@ -374,6 +389,18 @@ export type TripSummary = {
   distance: number
   /** Sum of the track durations. */
   underwaySeconds: number
+  /** Sailed and motored, summed over the tracks that have a split; null when none has. */
+  engine: null | EngineSplit
+}
+
+/** Sailed and motored (engine detection), by the stretches between fixes. */
+export type EngineSplit = {
+  motorSeconds: number
+  /** m */
+  motorDistance: number
+  sailSeconds: number
+  /** m */
+  sailDistance: number
 }
 
 export type Trip = {
@@ -485,6 +512,8 @@ export type SharedView = {
 export type SharedTrack = Track & {
   /** During the track, oldest first. */
   weather: WeatherObservation[]
+  /** The stretches under engine (for the map); null without any or without engine detection. */
+  motoring: null | MultiLineString
 }
 
 /** Tellwind's export format, version 2 (records as interval summaries, schemaVersion 2). */
@@ -637,11 +666,19 @@ export type Track = {
   pointCount: number
   /** Simplified (~50 m) in lists, full in the dashboard and track detail. */
   geometry: LineString
+  /**
+   * Sailed and motored, when the boat has engine detection and the track has its battery's
+   * voltage (each stretch between two fixes counts by the record ending it); null otherwise.
+   * Share pages show it too (the battery values themselves never).
+   */
+  engine: null | EngineSplit
 }
 
 export type TrackDetail = Track & {
   weather: WeatherObservation[]
   shares: ShareLink[]
+  /** The stretches under engine (for the map); null without any or without engine detection. */
+  motoring: null | MultiLineString
 }
 
 export type Dashboard = {
@@ -818,6 +855,47 @@ export interface Operations {
     query: {}
     body: SourceInput
     response: UserBoat
+    responseKind: 'json'
+  }
+  setEngineDetection: {
+    method: 'PUT'
+    path: '/api/v1/boats/{boatId}/engine'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: EngineSetting
+    response: UserBoat
+    responseKind: 'json'
+  }
+  clearEngineDetection: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/engine'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: UserBoat
+    responseKind: 'json'
+  }
+  listBatteries: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/batteries'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      batteries: {
+        /** The `<id>` of `electrical.batteries.<id>`. */
+        id: string
+        /** V, the newest interval average */
+        voltage: number | null
+        ts: string
+      }[]
+    }
     responseKind: 'json'
   }
   listPhones: {
@@ -1432,6 +1510,9 @@ export const operations = {
   getApiKey: { method: 'GET', path: '/api/v1/boats/{boatId}/api-key', responseKind: 'json' },
   generateApiKey: { method: 'POST', path: '/api/v1/boats/{boatId}/api-key', responseKind: 'json' },
   setBoatSource: { method: 'PUT', path: '/api/v1/boats/{boatId}/source', responseKind: 'json' },
+  setEngineDetection: { method: 'PUT', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
+  clearEngineDetection: { method: 'DELETE', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
+  listBatteries: { method: 'GET', path: '/api/v1/boats/{boatId}/batteries', responseKind: 'json' },
   listPhones: { method: 'GET', path: '/api/v1/boats/{boatId}/phones', responseKind: 'json' },
   addPhone: { method: 'POST', path: '/api/v1/boats/{boatId}/phones', responseKind: 'json' },
   removePhone: { method: 'DELETE', path: '/api/v1/boats/{boatId}/phones/{phoneId}', responseKind: 'none' },

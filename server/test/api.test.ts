@@ -111,7 +111,7 @@ describe('boats', () => {
     expect(mine.status.lastSeenAt).not.toBeNull()
     expect(boats.every((b) => ['sailing', 'moored', 'offline'].includes(b.status.state))).toBe(true)
     const one = await get('/api/v1/boats/{boatId}')
-    expect(one.body).toEqual({ id: boatId, name: '0001', signalkId: 'urn:mrn:signalk:uuid:aaaaaaaa-0000-0000-0000-000000000001', source: 'signalk', role: 'owner', owner: 'skipper' })
+    expect(one.body).toEqual({ id: boatId, name: '0001', signalkId: 'urn:mrn:signalk:uuid:aaaaaaaa-0000-0000-0000-000000000001', source: 'signalk', role: 'owner', owner: 'skipper', engine: null })
   })
 
   it('404 for unknown or malformed boat ids', async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { SailedShare } from './EngineSplit.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName, isOwner } from '../app/boats.ts'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router'
@@ -394,6 +395,7 @@ function TrackCard({
           <span>
             {formatSpeed(track.avgSpeed)} <span className="muted">{t('tracks.avg')}</span>
           </span>
+          <SailedShare engine={track.engine} />
           {track.trueWind ? (
             <span title={t('tracks.twsHint')}>
               <span className="muted">{t('tracks.tws')}</span> {windRange(track.trueWind)}

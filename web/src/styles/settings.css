@@ -344,3 +344,28 @@
 .settings-card > .settings-facts:has(+ .settings-saved:empty:last-child) {
   margin-bottom: 0;
 }
+
+/* engine detection: battery and threshold side by side, wrapping on phones */
+.settings-engine-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.settings-engine-fields .field {
+  flex: 1 1 12rem;
+}
+.settings-unit-input {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.settings-unit-input input {
+  width: 7rem;
+}
+.settings-hint {
+  font-size: 0.875rem;
+  margin-top: 0;
+}
+.settings-card .form-actions .settings-saved {
+  margin: 0;
+}

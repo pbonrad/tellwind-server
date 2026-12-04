@@ -34,6 +34,8 @@ export interface BoatMapProps {
   defaultStyle?: MapStyleKey
   /** The whole route, drawn faintly under `track` (the replay: what is still to come). "Show all" fits it. */
   ghost?: LineString | null
+  /** Stretches under engine, drawn dashed in their own colour over the track. */
+  motoring?: MultiLineString | null
   /**
    * Many updates a second (the replay): following moves without animation, and "fit" fits only
    * when `fitKey` changes, so the view stays still while the line grows.
@@ -75,7 +77,7 @@ export function boundsOf(points: number[][]): LngLatBoundsLike | undefined {
 }
 
 /** Our layers on top of the base map (added again after every style change). */
-function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, ghost: LineFeature) {
+function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, ghost: LineFeature, motoring: LineFeature) {
   const colors = MAP_COLORS
   if (seamarks && !map.getSource('seamarks')) {
     map.addSource('seamarks', { type: 'raster', tiles: [SEAMARK_TILES], tileSize: 256, maxzoom: 18, attribution: SEAMARK_ATTRIBUTION })
@@ -106,6 +108,16 @@ function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, gho
       source: 'track',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': colors.track, 'line-width': 3.5 },
+    })
+  }
+  if (!map.getSource('motoring')) {
+    map.addSource('motoring', { type: 'geojson', data: motoring })
+    map.addLayer({
+      id: 'motoring-line',
+      type: 'line',
+      source: 'motoring',
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': colors.motoring, 'line-width': 3.5, 'line-dasharray': [2, 1.5] },
     })
   }
 }
@@ -158,7 +170,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, boat, fitKey, className, defaultStyle = 'nautical', ghost, instant = false }: BoatMapProps) {
+export function BoatMap({ track, start, end, boat, fitKey, className, defaultStyle = 'nautical', ghost, motoring, instant = false }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker }>({})
@@ -173,6 +185,8 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
   trackRef.current = lineFeature(track)
   const ghostRef = useRef(lineFeature(ghost))
   ghostRef.current = lineFeature(ghost)
+  const motoringRef = useRef(lineFeature(motoring))
+  motoringRef.current = lineFeature(motoring)
   const [ready, setReady] = useState(false)
 
   // create once
@@ -192,7 +206,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     map.on('style.load', () => {
-      addOverlay(map, trackRef.current, showSeamarks(shown.current), ghostRef.current)
+      addOverlay(map, trackRef.current, showSeamarks(shown.current), ghostRef.current, motoringRef.current)
       setReady(true)
     })
     // attribution folded behind its (i) button, so it doesn't cover the map on phones
@@ -240,6 +254,12 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     const source = mapRef.current?.getSource('ghost') as GeoJSONSource | undefined
     source?.setData(lineFeature(ghost))
   }, [ghost, ready])
+
+  // stretches under engine
+  useEffect(() => {
+    const source = mapRef.current?.getSource('motoring') as GeoJSONSource | undefined
+    source?.setData(lineFeature(motoring))
+  }, [motoring, ready])
 
   // track line
   useEffect(() => {

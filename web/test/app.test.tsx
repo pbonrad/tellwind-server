@@ -46,7 +46,7 @@ function fakeServer(boats: UserBoat[]) {
     }
     const offline = { state: 'offline', lastSeenAt: null, lastRecordAt: null }
     if (path === '/api/v1/boats' && method === 'POST') {
-      const boat = { id: String(boats.length + 1), name: JSON.parse(init!.body as string).name, signalkId: null, source: 'signalk' as const, role: 'owner' as const, owner: 'skipper' }
+      const boat = { id: String(boats.length + 1), name: JSON.parse(init!.body as string).name, signalkId: null, source: 'signalk' as const, role: 'owner' as const, owner: 'skipper', engine: null }
       boats.push(boat)
       return json(201, { ...boat, status: offline })
     }
@@ -89,8 +89,8 @@ function fakeServer(boats: UserBoat[]) {
   }
 }
 
-const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', source: 'signalk', role: 'owner', owner: 'skipper' }
-const DEMO: UserBoat = { id: '2', name: null, signalkId: 'urn:mrn:signalk:uuid:2', source: 'signalk', role: 'owner', owner: 'skipper' }
+const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', source: 'signalk', role: 'owner', owner: 'skipper', engine: null }
+const DEMO: UserBoat = { id: '2', name: null, signalkId: 'urn:mrn:signalk:uuid:2', source: 'signalk', role: 'owner', owner: 'skipper', engine: null }
 
 function renderApp(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -237,10 +237,10 @@ describe('app frame', () => {
     renderApp('/settings')
     const name = await screen.findByRole('textbox', { name: 'Boat name' })
     expect(name).toHaveValue('Blue Haven')
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(within(screen.getByRole('region', { name: 'Boat' })).getByRole('button', { name: 'Save' })).toBeDisabled()
     await userEvent.clear(name)
     await userEvent.type(name, 'Blue Heaven')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(within(screen.getByRole('region', { name: 'Boat' })).getByRole('button', { name: 'Save' }))
     expect(await screen.findByText('Saved')).toBeInTheDocument()
     expect(server.calls).toContain('PATCH /api/v1/boats/1')
   })

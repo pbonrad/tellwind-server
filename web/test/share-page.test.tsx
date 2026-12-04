@@ -26,7 +26,7 @@ function track(id: string, start: string, end: string, from: string, to: string)
     maxSpeed: 3.2,
     trueWind: null,
     pointCount: 3,
-    geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.22, 54.4]] },
+    geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.22, 54.4]] }, engine: null,
   }
 }
 
@@ -37,7 +37,7 @@ const TRIP: SharedView = {
   trackDetails: false,
   boat: { name: 'Blue Haven' },
   trip: { title: 'Summer 2026', description: 'Islands\nand anchorages', start: '2026-06-10T00:00:00Z', end: '2026-06-20T00:00:00Z', state: 'past' },
-  summary: { trackCount: 2, distance: 1852 * 20, underwaySeconds: 7 * 3600 },
+  summary: { trackCount: 2, distance: 1852 * 20, underwaySeconds: 7 * 3600, engine: null },
   tracks: [track('1', '2026-06-12T07:00:00Z', '2026-06-12T09:00:00Z', 'Kiel', 'Laboe'), track('2', '2026-06-14T07:00:00Z', '2026-06-14T12:00:00Z', 'Laboe', 'Marstal')],
   track: null,
   status: null,
@@ -59,7 +59,7 @@ function fakeServer(views: Record<string, SharedView>) {
       if (view && m![2]) {
         const track = view.trackDetails ? view.tracks.find((x) => x.id === m![2]) : undefined
         if (track && m![3]) return ok({ from: track.start.ts, to: track.end.ts, bucketSeconds: 0, ts: [], values: {}, min: {}, max: {} })
-        if (track) return ok({ ...track, weather: [] })
+        if (track) return ok({ ...track, weather: [], motoring: null })
       } else if (view) return ok(view)
       return new Response(JSON.stringify({ error: 'not_found', message: 'not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } })
     }),
@@ -119,7 +119,7 @@ describe('public share page', () => {
       ...TRIP,
       live: true,
       trip: { ...TRIP.trip!, state: 'current' },
-      summary: { trackCount: tracks.length, distance: 1852 * 10 * tracks.length, underwaySeconds: 3600 * tracks.length },
+      summary: { trackCount: tracks.length, distance: 1852 * 10 * tracks.length, underwaySeconds: 3600 * tracks.length, engine: null },
       tracks,
       status: { state: 'sailing', lastSeenAt: now, lastRecordAt: now },
       latest: {

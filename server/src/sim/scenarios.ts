@@ -127,6 +127,9 @@ const at = (day: Date, hour: number, minute = 0) => new Date(day.getTime() + hou
  * Builds a voyage from segments that each start where the previous one ended. `stayUntil` fills
  * the time until a clock time (e.g. tomorrow's departure) with stationary snapshots.
  */
+/** Routes motored all the way: in the Kiel Canal, sailing is not allowed. */
+const MOTOR_ROUTES = new Set<string>(['kiel-holtenau', 'holtenau-rendsburg'])
+
 class Itinerary {
   readonly records: VoyageRecord[] = []
   #pos: LatLon
@@ -162,8 +165,10 @@ class Itinerary {
     return minutes > 0 ? this.stay(minutes) : this
   }
 
+  /** Sails a route; under engine for the first and last 15 minutes (harbours), the Kiel Canal all the way (no sailing there). */
   sail(route: keyof typeof ROUTES, knots: number): this {
-    return this.#add([{ route: ROUTES[route]!.via, knots }])
+    const motor = MOTOR_ROUTES.has(route) ? true : { start: 15, end: 15 }
+    return this.#add([{ route: ROUTES[route]!.via, knots, motor }])
   }
 }
 

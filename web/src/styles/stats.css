@@ -265,3 +265,6 @@
   font-weight: 650;
   border-bottom: 0;
 }
+.stats-engine {
+  grid-column: 1 / -1;
+}

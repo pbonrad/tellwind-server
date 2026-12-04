@@ -18,6 +18,9 @@ import {
   getBoat,
   getDashboard,
   getUserBoat,
+  listBatteries,
+  setEngineSetting,
+  type EngineSetting,
   getTrack,
   getTrackRecords,
   listBoats,
@@ -70,6 +73,7 @@ const validateBoatInput = apiSpec.compile({ $ref: '#/components/schemas/BoatInpu
 const validateInviteCreate = apiSpec.compile({ $ref: '#/components/schemas/InviteCreate' })
 const validateCrewUpdate = apiSpec.compile({ $ref: '#/components/schemas/CrewUpdate' })
 const validateSource = apiSpec.compile({ $ref: '#/components/schemas/SourceInput' })
+const validateEngine = apiSpec.compile({ $ref: '#/components/schemas/EngineSetting' })
 const validatePhone = apiSpec.compile({ $ref: '#/components/schemas/PhoneInput' })
 
 /** Users own one boat for now (several may follow); crew on other boats doesn't count. */
@@ -164,7 +168,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     req.log.info({ boatNumber: boat.id, user: user.username }, 'boat created')
     return reply
       .code(201)
-      .send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId, source: 'signalk' as const, role: 'owner' as const, owner: user.username }))
+      .send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId, source: 'signalk' as const, role: 'owner' as const, owner: user.username, engine: null }))
   })
 
   app.get('/api/v1/boats/:boatId', auth, async (req) => boatFor(req))
@@ -199,6 +203,28 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     hub.notify(boat.id)
     return { ...boat, source }
   })
+
+  // engine detection (owner): which battery's voltage shows the engine running
+  app.put('/api/v1/boats/:boatId/engine', auth, async (req) => {
+    const boat = await ownBoatFor(req)
+    const engine = validBody<EngineSetting>(validateEngine, req.body)
+    await setEngineSetting(pool, boat.id, { battery: engine.battery, threshold: Math.round(engine.threshold * 100) / 100 })
+    req.log.info({ boatNumber: boat.id, battery: engine.battery, threshold: engine.threshold }, 'engine detection set')
+    hub.notify(boat.id)
+    return getUserBoat(pool, boat.id, currentUser(req).id)
+  })
+
+  app.delete('/api/v1/boats/:boatId/engine', auth, async (req) => {
+    const boat = await ownBoatFor(req)
+    await setEngineSetting(pool, boat.id, null)
+    req.log.info({ boatNumber: boat.id }, 'engine detection off')
+    hub.notify(boat.id)
+    return getUserBoat(pool, boat.id, currentUser(req).id)
+  })
+
+  app.get('/api/v1/boats/:boatId/batteries', auth, async (req) => ({
+    batteries: await listBatteries(pool, (await boatFor(req)).id),
+  }))
 
   app.get('/api/v1/boats/:boatId/phones', auth, async (req) => ({
     phones: await listPhones(pool, (await boatFor(req)).id, currentUser(req).id),

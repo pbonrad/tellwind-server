@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
 import { Link, useOutletContext } from 'react-router'
-import type { Boat, Dashboard, Status, Track, WeatherObservation } from '../api/schema.gen.ts'
+import type { Boat, Dashboard, Status, Track, UserBoat, WeatherObservation } from '../api/schema.gen.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
@@ -16,7 +16,7 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { FlaggedName } from '../stats/flags.tsx'
-import { batteries, firstValue, PATHS, peak, value } from './values.ts'
+import { batteries, batteryName, firstValue, PATHS, peak, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 
 /**
@@ -25,7 +25,7 @@ import { WindDial } from './WindDial.tsx'
  * boat sends as a tile (tiles without a value are left out).
  */
 export function DashboardPage() {
-  const boat = useOutletContext<Boat>()
+  const boat = useOutletContext<UserBoat>()
   usePageTitle(boatName(boat))
   const dashboard = useLiveDashboard(boat.id)
   const now = useNow()
@@ -83,6 +83,7 @@ function storedTab(): PanelTab {
 
 /** Instruments (dial + tiles), history charts and weather as tabs; the choice is remembered. */
 function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date }) {
+  const { engine } = useOutletContext<UserBoat>()
   const [tab, setTab] = useState<PanelTab>(storedTab)
   const select = (key: PanelTab) => {
     setTab(key)
@@ -100,7 +101,7 @@ function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date
         <>
           <Instruments d={d} />
           <Tiles d={d} />
-          <Batteries d={d} />
+          <Batteries d={d} engine={engine} />
         </>
       ),
     },
@@ -127,6 +128,7 @@ function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date
 
 export const STATUS_LABEL: Record<Status['state'], MessageKey> = {
   sailing: 'status.sailing',
+  motoring: 'status.motoring',
   moored: 'status.moored',
   offline: 'status.offline',
 }
@@ -271,7 +273,7 @@ function WindArrow({ direction }: { direction: number }) {
 }
 
 function TrackSummary({ boatId, track, state }: { boatId: string; track: Track; state: Status['state'] }) {
-  const underway = !track.ended && state === 'sailing'
+  const underway = !track.ended && (state === 'sailing' || state === 'motoring')
   return (
     <section className="track-summary" aria-label={underway ? t('dash.currentTrack') : t('dash.lastTrack')}>
       <div className="section-head">
@@ -407,13 +409,23 @@ export function Tiles({ d }: { d: LiveValues }) {
   )
 }
 
+/** On the engine detection's battery: "Engine on" (above the threshold) or "Engine off". */
+function EngineTag({ on, threshold }: { on: boolean; threshold: number }) {
+  return (
+    <span className={on ? 'battery-engine battery-engine-on' : 'battery-engine'} title={t('battery.engineHint', { voltage: format('voltage', threshold) })}>
+      {t(on ? 'battery.engineOn' : 'battery.engineOff')}
+    </span>
+  )
+}
+
 /** Below 30 % the bar warns, below 15 % it is critical; both say "low" in words too. */
 export const socLevel = (soc: number): 'ok' | 'low' | 'critical' => (soc < 0.15 ? 'critical' : soc < 0.3 ? 'low' : 'ok')
 
-const BATTERY_NAMES: Record<string, MessageKey> = { house: 'battery.house', starter: 'battery.starter' }
-
-/** One row per battery: state of charge (number and bar), voltage, current with its direction. */
-export function Batteries({ d }: { d: LiveValues }) {
+/**
+ * One row per battery: state of charge (number and bar), voltage, current with its direction. The
+ * battery used for engine detection says whether it shows the engine running (above the threshold).
+ */
+export function Batteries({ d, engine = null }: { d: LiveValues; engine?: UserBoat['engine'] }) {
   const list = batteries(d.latest ?? undefined)
   if (!list.length) return null
   return (
@@ -421,7 +433,7 @@ export function Batteries({ d }: { d: LiveValues }) {
       <h2 className="section-label">{t('battery.title')}</h2>
       <ul>
         {list.map((b) => {
-          const name = BATTERY_NAMES[b.id] ? t(BATTERY_NAMES[b.id]!) : b.id.charAt(0).toUpperCase() + b.id.slice(1)
+          const name = batteryName(b.id)
           const level = b.soc === null ? null : socLevel(b.soc)
           const flow =
             b.current === null || Math.abs(b.current) < 0.1
@@ -436,6 +448,7 @@ export function Batteries({ d }: { d: LiveValues }) {
                   <Icon name="battery" size={20} />
                 </span>
                 <span className="battery-name">{name}</span>
+                {engine && engine.battery === b.id && b.voltage !== null ? <EngineTag on={b.voltage > engine.threshold} threshold={engine.threshold} /> : null}
                 {b.soc !== null ? (
                   <span className={`battery-soc battery-${level}`}>
                     {format('percent', b.soc)}

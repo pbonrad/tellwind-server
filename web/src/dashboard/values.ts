@@ -1,6 +1,6 @@
 import type { Latest, Place, Position, TrackEnd } from '../api/schema.gen.ts'
 import { formatPosition } from '../format/units.ts'
-import { t } from '../i18n/index.ts'
+import { t, type MessageKey } from '../i18n/index.ts'
 
 /** Signal K paths the dashboard shows (raw SI values, as uploaded by the plugin). */
 export const PATHS = {
@@ -102,3 +102,11 @@ export const trackRoute = (track: { start: TrackEnd; end: TrackEnd; ended: boole
 export const trackCountries = (track: { start: TrackEnd; end: TrackEnd; ended: boolean }): string[] => [
   ...new Set([track.start.place?.country, track.ended ? track.end.place?.country : undefined].filter((c): c is string => !!c).map((c) => c.toUpperCase())),
 ]
+
+const BATTERY_NAMES: Record<string, MessageKey> = { house: 'battery.house', starter: 'battery.starter' }
+
+/** A battery's name from its Signal K id (`electrical.batteries.<id>`): known ones translated, others capitalised. */
+export function batteryName(id: string): string {
+  const key = BATTERY_NAMES[id]
+  return key ? t(key) : id.charAt(0).toUpperCase() + id.slice(1)
+}

@@ -13,6 +13,7 @@ import { AccountCard } from './AccountCard.tsx'
 import { UnitsCard } from './UnitsCard.tsx'
 import { CopyField } from './CopyField.tsx'
 import { PhonesCard, SourceRow } from './PhonesCard.tsx'
+import { EngineCard } from './EngineCard.tsx'
 import { useApiKey, useCreateBoat, useGenerateApiKey, useRenameBoat } from './queries.ts'
 
 const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanceof Error ? err.message : String(err))
@@ -101,6 +102,7 @@ function BoatSettings({ boat }: { boat: BoatWithStatus }) {
     <>
       <BoatCard boat={boat} />
       {boat.source === 'phone' ? <PhonesCard boat={boat} /> : <ApiKeyCard boat={boat} />}
+      {boat.source === 'signalk' ? <EngineCard boat={boat} /> : null}
     </>
   )
 }

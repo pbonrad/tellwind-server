@@ -63,7 +63,11 @@ export interface TrackDto {
   trueWind: { min: number; max: number; gust: number | null } | null
   pointCount: number
   geometry: { type: 'LineString'; coordinates: number[][] }
+  /** Sailed and motored (seconds, metres) when the boat has engine detection and the track has its battery's voltage; else null. */
+  engine: { motorSeconds: number; motorDistance: number; sailSeconds: number; sailDistance: number } | null
 }
+
+type MultiLine = { type: 'MultiLineString'; coordinates: number[][][] }
 
 export interface DashboardDto {
   boat: BoatDto
@@ -82,9 +86,18 @@ export interface UserBoatDto extends BoatDto {
   role: BoatRole
   /** The owner's username (null for a boat without owner). */
   owner: string | null
+  /** Engine detection: the battery whose voltage shows the engine running, and the threshold (V); null = off. */
+  engine: EngineSetting | null
+}
+
+export interface EngineSetting {
+  battery: string
+  threshold: number
 }
 
 const userBoatSelect = `SELECT b.id::text, b.name, b.signalk_id AS "signalkId", b.source,
+       CASE WHEN b.engine_battery IS NULL THEN NULL
+            ELSE json_build_object('battery', b.engine_battery, 'threshold', b.engine_threshold::numeric) END AS engine,
        CASE WHEN b.user_id = $1 THEN 'owner' ELSE 'crew' END AS role, o.username AS owner
   FROM boats b LEFT JOIN users o ON o.id = b.user_id
  WHERE (b.user_id = $1 OR EXISTS (SELECT 1 FROM boat_crew c WHERE c.boat_id = b.id AND c.user_id = $1))`
@@ -256,7 +269,7 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
     t.distance_m, t.max_sog, t.start_place, t.end_place, t.start_place_edited, t.end_place_edited,
     ST_Y(t.start_position::geometry) AS slat, ST_X(t.start_position::geometry) AS slon,
     ST_Y(t.end_position::geometry) AS elat, ST_X(t.end_position::geometry) AS elon,
-    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust
+    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust, e.motor_s, e.motor_m, e.sail_s, e.sail_m
     FROM tracks t
     -- true wind over the track's records (hidden ranges and missing values left out); PK range scan:
     -- range of the interval averages, and the highest gust (interval max)
@@ -266,7 +279,71 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
         FROM records r
        WHERE r.boat_id = t.boat_id AND r.ts BETWEEN t.start_ts AND t.end_ts
          AND jsonb_typeof(r.data->'${TWS}'->'avg') = 'number' AND NOT is_hidden(r.boat_id, r.ts)
-    ) w ON true`
+    ) w ON true
+    ${engineJoin('t')}`
+}
+
+/**
+ * Sailed and motored of track `t` (when the boat has engine detection): `<alias>.motor_s`,
+ * `motor_m`, `sail_s`, `sail_m`, all NULL without values. Each stretch between two good fixes
+ * counts as motored when the record ending it has the battery above the threshold.
+ */
+export function engineJoin(t: string, alias = 'e'): string {
+  return `LEFT JOIN LATERAL (
+      SELECT sum(s.secs) FILTER (WHERE s.motor) AS motor_s, sum(s.dist) FILTER (WHERE s.motor) AS motor_m,
+             sum(s.secs) FILTER (WHERE NOT s.motor) AS sail_s, sum(s.dist) FILTER (WHERE NOT s.motor) AS sail_m
+        FROM (${engineSteps(`${t}.boat_id`, `${t}.start_ts`, `${t}.end_ts`)}) s
+    ) ${alias} ON true`
+}
+
+export type EngineSplitDto = NonNullable<TrackDto['engine']>
+
+/** Engine sums from SQL (`engineJoin`) → the API's split; null when nothing had a value. */
+export function engineDto(r: { motor_s: number | null; motor_m: number | null; sail_s: number | null; sail_m: number | null }): EngineSplitDto | null {
+  return r.motor_s === null && r.sail_s === null
+    ? null
+    : { motorSeconds: r.motor_s ?? 0, motorDistance: r.motor_m ?? 0, sailSeconds: r.sail_s ?? 0, sailDistance: r.sail_m ?? 0 }
+}
+
+/** The splits of several tracks added up; null when none has one. */
+export function sumEngine(splits: Array<EngineSplitDto | null>): EngineSplitDto | null {
+  const known = splits.filter((e) => e !== null)
+  if (!known.length) return null
+  return {
+    motorSeconds: known.reduce((s, e) => s + e.motorSeconds, 0),
+    motorDistance: known.reduce((s, e) => s + e.motorDistance, 0),
+    sailSeconds: known.reduce((s, e) => s + e.sailSeconds, 0),
+    sailDistance: known.reduce((s, e) => s + e.sailDistance, 0),
+  }
+}
+
+/**
+ * The steps of a track for engine detection: one row per good fix in [from, to] (visible, not a
+ * glitch) with `motor` (the record's battery voltage average above the boat's threshold; NULL
+ * without a value, or when the boat has no engine detection), and the seconds, metres and line
+ * from the previous fix (NULL for the first).
+ */
+function engineSteps(boat: string, from: string, to: string): string {
+  return `SELECT r.ts,
+           (r.data->('electrical.batteries.' || b.engine_battery || '.voltage')->>'avg')::float8 > b.engine_threshold AS motor,
+           extract(epoch FROM r.ts - lag(r.ts) OVER w)::float8 AS secs,
+           ST_Distance(r.position, lag(r.position) OVER w) AS dist,
+           ST_MakeLine(lag(r.position::geometry) OVER w, r.position::geometry) AS seg
+      FROM boats b JOIN records r ON r.boat_id = b.id
+     WHERE b.id = ${boat} AND b.engine_battery IS NOT NULL AND r.ts BETWEEN ${from} AND ${to}
+       AND r.position IS NOT NULL AND NOT r.position_outlier AND NOT is_hidden(r.boat_id, r.ts)
+    WINDOW w AS (ORDER BY r.ts)`
+}
+
+/** The stretches of a track under engine, as one MultiLineString (null without any or without engine detection). */
+async function motoringLines(pool: Pool, boatId: string, from: Date, to: Date): Promise<MultiLine | null> {
+  const { rows } = await pool.query<{ lines: MultiLine | null }>(
+    `SELECT ST_AsGeoJSON(ST_Multi(ST_LineMerge(ST_Collect(s.seg ORDER BY s.ts))), 7)::json AS lines
+       FROM (${engineSteps('$1', '$2', '$3')}) s
+      WHERE s.motor AND s.secs IS NOT NULL`,
+    [boatId, from, to],
+  )
+  return rows[0]?.lines ?? null
 }
 
 interface TrackRow {
@@ -290,6 +367,10 @@ interface TrackRow {
   tws_min: number | null
   tws_max: number | null
   tws_gust: number | null
+  motor_s: number | null
+  motor_m: number | null
+  sail_s: number | null
+  sail_m: number | null
 }
 
 function trackDto(r: TrackRow): TrackDto {
@@ -315,6 +396,7 @@ function trackDto(r: TrackRow): TrackDto {
     avgSpeed: durationSeconds > 0 ? r.distance_m / durationSeconds : 0,
     maxSpeed: r.max_sog,
     trueWind: r.tws_min === null || r.tws_max === null ? null : { min: r.tws_min, max: r.tws_max, gust: r.tws_gust },
+    engine: engineDto(r),
     pointCount: r.point_count,
     geometry: r.geometry,
   }
@@ -401,7 +483,7 @@ export async function getTrack(
   boatId: string,
   trackId: string,
   now = new Date(),
-): Promise<(TrackDto & { weather: WeatherDto[] }) | undefined> {
+): Promise<(TrackDto & { weather: WeatherDto[]; motoring: MultiLine | null }) | undefined> {
   if (!/^\d{1,18}$/.test(trackId)) return undefined
   const { rows } = await pool.query<TrackRow>(`${trackSelect('full')} WHERE t.boat_id = $2 AND t.id = $3`, [
     finishedBefore(now),
@@ -416,7 +498,28 @@ export async function getTrack(
       ORDER BY record_ts`,
     [boatId, row.start_ts, row.end_ts],
   )
-  return { ...trackDto(row), weather: weather.rows.map(weatherDto) }
+  const dto = trackDto(row)
+  return { ...dto, weather: weather.rows.map(weatherDto), motoring: dto.engine?.motorSeconds ? await motoringLines(pool, boatId, row.start_ts, row.end_ts) : null }
+}
+
+/** The batteries a boat reports (newest records), with their latest voltage: the choice for engine detection. */
+export async function listBatteries(pool: Pool, boatId: string): Promise<Array<{ id: string; voltage: number | null; ts: string }>> {
+  const { rows } = await pool.query<{ id: string; voltage: number | null; ts: Date }>(
+    `SELECT DISTINCT ON (k.id) k.id, (r.data->k.key->>'avg')::float8 AS voltage, r.ts
+       FROM (SELECT ts, data FROM records WHERE boat_id = $1 ORDER BY ts DESC LIMIT 300) r
+      CROSS JOIN LATERAL (
+        SELECT key, substring(key FROM '^electrical\\.batteries\\.([^.]+)\\.voltage$') AS id FROM jsonb_object_keys(r.data) key
+      ) k
+      WHERE k.id IS NOT NULL
+      ORDER BY k.id, r.ts DESC`,
+    [boatId],
+  )
+  return rows.map((r) => ({ id: r.id, voltage: r.voltage, ts: r.ts.toISOString() }))
+}
+
+/** Switches engine detection on (battery + threshold in V) or off (null). */
+export async function setEngineSetting(pool: Pool, boatId: string, engine: EngineSetting | null): Promise<void> {
+  await pool.query('UPDATE boats SET engine_battery = $2, engine_threshold = $3 WHERE id = $1', [boatId, engine?.battery ?? null, engine?.threshold ?? null])
 }
 
 /**

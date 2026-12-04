@@ -112,7 +112,7 @@ describe('statistics', () => {
       [2026, null, 2],
     ])
     const empty = (await stats({ year: '2024' })).body as any
-    expect(empty.totals).toEqual({ tracks: 0, distance: 0, underwaySeconds: 0, days: 0 })
+    expect(empty.totals).toEqual({ tracks: 0, distance: 0, underwaySeconds: 0, days: 0, engine: null })
     expect(empty.records).toEqual({ topSpeed: null, strongestWind: null, strongestGust: null, longestDistance: null })
     expect(empty.lines).toBeNull()
   })

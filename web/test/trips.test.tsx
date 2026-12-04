@@ -26,9 +26,10 @@ function track(id: string, start: string, end: string, from: string, to: string)
     maxSpeed: 3,
     trueWind: null,
     pointCount: 3,
-    geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.22, 54.4]] },
+    geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.22, 54.4]] }, engine: null,
     weather: [],
     shares: [],
+    motoring: null,
   }
 }
 
@@ -44,6 +45,7 @@ function trip(id: string, title: string, start: string, end: string, state: Trip
       trackCount: tracks.length,
       distance: tracks.reduce((s, x) => s + x.distance, 0),
       underwaySeconds: tracks.reduce((s, x) => s + x.durationSeconds, 0),
+      engine: null,
     },
     startPlace: tracks[0]?.start.place ?? null,
     endPlace: tracks[tracks.length - 1]?.end.place ?? null,

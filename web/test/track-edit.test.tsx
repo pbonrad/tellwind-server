@@ -10,7 +10,7 @@ import { createQueryClient } from '../src/app/session.ts'
 // jsdom has no WebGL
 vi.mock('../src/map/BoatMap.tsx', () => ({ BoatMap: () => <div data-testid="map" /> }))
 
-const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'phone', role: 'owner', owner: 'skipper' }
+const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'phone', role: 'owner', owner: 'skipper', engine: null }
 const START = Date.parse('2026-06-12T07:00:00Z')
 /** Ten positions five minutes apart, going north. */
 const snapshots: Latest[] = Array.from({ length: 10 }, (_, i) => {
@@ -30,9 +30,10 @@ const TRACK: TrackDetail = {
   maxSpeed: 2,
   trueWind: null,
   pointCount: 10,
-  geometry: { type: 'LineString', coordinates: [[10.15, 54.3], [10.15, 54.345]] },
+  geometry: { type: 'LineString', coordinates: [[10.15, 54.3], [10.15, 54.345]] }, engine: null,
   weather: [],
   shares: [],
+  motoring: null,
 }
 
 function fakeServer({ ended = true } = {}) {

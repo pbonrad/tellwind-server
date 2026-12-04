@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { EngineSplit } from '../tracks/EngineSplit.tsx'
 import { Link, useParams } from 'react-router'
 import { api, isApiError } from '../api/client.ts'
 import { Icon } from '../components/Icon.tsx'
@@ -69,6 +70,7 @@ export function SharedTrackPage() {
             track={tr.geometry}
             start={tr.start.position}
             end={tr.ended ? tr.end.position : null}
+            motoring={tr.motoring}
             fitKey={tr.id}
             defaultStyle="standard"
           />
@@ -93,6 +95,7 @@ export function SharedTrackPage() {
                   ) : null}
                 </p>
               ) : null}
+              <EngineSplit engine={tr.engine} />
             </section>
             <section className="track-summary" aria-label={t('track.places')}>
               <ol className="track-ends">

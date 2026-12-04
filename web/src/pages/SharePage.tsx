@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { EngineSplit, SailedShare } from '../tracks/EngineSplit.tsx'
 import { Link, useParams } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import type { MultiLineString, SharedView, Track } from '../api/schema.gen.ts'
@@ -166,12 +167,15 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
 
           <section className="track-summary" aria-label={t('track.summary')}>
             {single ? (
-              <div className="track-stats">
-                <Stat label={t('dash.duration')} text={formatDuration(single.durationSeconds)} />
-                <Stat label={t('dash.distance')} text={formatDistance(single.distance)} />
-                <Stat label={t('dash.avgSpeed')} text={formatSpeed(single.avgSpeed)} />
-                <Stat label={t('track.maxSpeed')} text={formatSpeed(single.maxSpeed)} />
-              </div>
+              <>
+                <div className="track-stats">
+                  <Stat label={t('dash.duration')} text={formatDuration(single.durationSeconds)} />
+                  <Stat label={t('dash.distance')} text={formatDistance(single.distance)} />
+                  <Stat label={t('dash.avgSpeed')} text={formatSpeed(single.avgSpeed)} />
+                  <Stat label={t('track.maxSpeed')} text={formatSpeed(single.maxSpeed)} />
+                </div>
+                <EngineSplit engine={single.engine} />
+              </>
             ) : (
               <div className="track-stats share-trip-stats">
                 <Stat label={t('dash.distance')} text={formatDistance(v.summary.distance)} />
@@ -179,6 +183,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
                 <Stat label={t('trips.underwayTime')} text={formatDuration(v.summary.underwaySeconds)} />
               </div>
             )}
+            {single ? null : <EngineSplit engine={v.summary.engine} />}
           </section>
 
           {v.trip && v.live && v.latest ? (
@@ -260,6 +265,7 @@ function TripTracks({ v, all, token }: { v: SharedView; all: Track[]; token: str
                   </span>
                   <span className="trip-track-numbers">
                     {formatDistance(track.distance)} · {formatDuration(track.durationSeconds)}
+                    {track.engine ? <SailedShare engine={track.engine} separator /> : null}
                   </span>
                 </>
               )

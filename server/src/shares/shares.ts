@@ -6,6 +6,7 @@ import {
   getStatus,
   getTrack,
   getTrackOnly,
+  sumEngine,
   listTracksWithin,
   latestWeatherIn,
   listWeather,
@@ -228,6 +229,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
     trackCount: all.length,
     distance: all.reduce((s, x) => s + x.distance, 0),
     underwaySeconds: all.reduce((s, x) => s + x.durationSeconds, 0),
+    engine: sumEngine(all.map((x) => x.engine)),
   }
 
   let status: StatusDto | null = null
@@ -285,11 +287,12 @@ export async function sharedTrack(
   share: ShareRow,
   trackId: string,
   now = new Date(),
-): Promise<(TrackDto & { weather: WeatherDto[] }) | undefined> {
+): Promise<Awaited<ReturnType<typeof getTrack>>> {
   if (!share.track_details) return undefined
   const view = await sharedView(pool, share, now)
   if (!view) return undefined
   const visible = [...view.tracks, ...(view.track ? [view.track] : [])].some((t) => t.id === trackId)
+  // sailed/motored and the motored stretches are shown (owner's decision); battery values never are
   return visible ? getTrack(pool, share.boat_id, trackId, now) : undefined
 }
 

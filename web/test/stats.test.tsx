@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,7 @@ import { countryName, flagUrl } from '../src/stats/flags.tsx'
 
 vi.mock('../src/stats/StatsMap.tsx', () => ({ StatsMap: () => <div data-testid="stats-map" /> }))
 
-const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper' }
+const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper', engine: null }
 const offline = { state: 'offline', lastSeenAt: null, lastRecordAt: null }
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -32,7 +32,7 @@ const passage = track('7', 'Kiel', 'Marstal', 32, 6)
 const STATS: Stats = {
   years: [YEAR, YEAR - 1],
   year: YEAR,
-  totals: { tracks: 3, distance: 60 * NM, underwaySeconds: 12 * 3600, days: 3 },
+  totals: { tracks: 3, distance: 60 * NM, underwaySeconds: 12 * 3600, days: 3, engine: null },
   records: {
     topSpeed: { value: 3.6, track: passage },
     strongestWind: { value: 9, track: passage },
@@ -131,8 +131,21 @@ describe('statistics page', () => {
     expect(router.state.location.state).toEqual({ back: { to: `/boats/1/stats?year=${YEAR - 1}`, label: 'Statistics' } })
   })
 
+  it('sailed and motored with engine detection, nothing without', async () => {
+    const engine = { motorSeconds: 2 * 3600, motorDistance: 10 * NM, sailSeconds: 10 * 3600, sailDistance: 50 * NM }
+    fakeServer(() => ({ ...STATS, totals: { ...STATS.totals, engine } }))
+    renderAt('/boats/1/stats')
+    expect(await screen.findByRole('img', { name: '83 % sailed, 17 % motored' })).toBeInTheDocument()
+    expect(screen.getByText('Motored').closest('div')).toHaveTextContent('10.0 nm · 2 h 00 min')
+    cleanup()
+    fakeServer(() => STATS)
+    renderAt('/boats/1/stats')
+    await screen.findByRole('region', { name: 'Records' })
+    expect(screen.queryByText('Motored')).toBeNull()
+  })
+
   it('a boat without tracks says so', async () => {
-    fakeServer(() => ({ ...STATS, years: [], totals: { tracks: 0, distance: 0, underwaySeconds: 0, days: 0 } }))
+    fakeServer(() => ({ ...STATS, years: [], totals: { tracks: 0, distance: 0, underwaySeconds: 0, days: 0, engine: null } }))
     renderAt('/boats/1/stats')
     expect(await screen.findByRole('heading', { name: 'No statistics yet' })).toBeInTheDocument()
   })

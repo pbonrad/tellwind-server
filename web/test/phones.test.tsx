@@ -60,7 +60,7 @@ function renderApp(path: string) {
   )
 }
 
-const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper' }
+const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper', engine: null }
 const phone = (over: Partial<Phone> = {}): Phone => ({
   id: '3',
   name: 'Pixel',

@@ -59,6 +59,11 @@ async function simulatorKey(pool: Pool, boat: string, reset: boolean, out: Out, 
   const owner = await ownerFor(pool, user)
   const created = await upsertBoat(pool, boat, boat === DEMO_BOAT ? 'Demo Boat' : undefined, owner?.id)
   if (!created.userId) out(`note: ${boat} belongs to no user, so the web app doesn't show it (use --user <name>)`)
+  // the simulated starter battery shows the engine: detection on for the Demo Boat while none is set
+  await pool.query(
+    `UPDATE boats SET engine_battery = 'starter', engine_threshold = 13.3 WHERE id = $1 AND engine_battery IS NULL AND $2`,
+    [created.id, boat === DEMO_BOAT],
+  )
   await pool.query(
     `UPDATE api_keys SET revoked_at = now() WHERE revoked_at IS NULL AND label = $2
        AND boat_id = (SELECT id FROM boats WHERE signalk_id = $1)`,

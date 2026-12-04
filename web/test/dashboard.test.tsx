@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Boat, Dashboard, Track } from '../src/api/schema.gen.ts'
+import type { Boat, Dashboard, Track, UserBoat } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { DashboardPage } from '../src/dashboard/DashboardPage.tsx'
 import { arc, dialAngle, polar } from '../src/dashboard/WindDial.tsx'
@@ -71,7 +71,7 @@ const track: Track = {
   maxSpeed: 6.2 * KN,
   trueWind: { min: 8 * KN, max: 14 * KN, gust: 18 * KN },
   pointCount: 14,
-  geometry: { type: 'LineString', coordinates: [[10.1394, 54.3233], [10.18, 54.37], [10.22, 54.42]] },
+  geometry: { type: 'LineString', coordinates: [[10.1394, 54.3233], [10.18, 54.37], [10.22, 54.42]] }, engine: null,
 }
 
 const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
@@ -154,7 +154,7 @@ function TrackProbe() {
   return <p data-testid="back">{state?.back ? `${state.back.label} → ${state.back.to}` : 'none'}</p>
 }
 
-function renderDashboard(data: Dashboard | (() => Response)) {
+function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBoat = BOAT) {
   seriesRequests = []
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   vi.stubGlobal(
@@ -172,7 +172,7 @@ function renderDashboard(data: Dashboard | (() => Response)) {
     [
       {
         path: '/boats/:boatId',
-        element: <Outlet context={BOAT} />,
+        element: <Outlet context={boat} />,
         children: [
           { index: true, element: <DashboardPage /> },
           { path: 'tracks/:trackId', element: <TrackProbe /> },
@@ -361,6 +361,24 @@ describe('dashboard', () => {
     expect(within(rows[1]!).queryByRole('meter')).toBeNull() // no state of charge
     expect(rows[2]).toHaveTextContent('10 %very low')
     expect(rows[2]).toHaveTextContent('2.5 A charging')
+  })
+
+  it('motoring: the status says so, and the battery that shows the engine says it runs', async () => {
+    const d = dashboard()
+    const values = (starter: number) => ({ ...d.latest!.values, 'electrical.batteries.starter.voltage': lin(starter) })
+    const boat: UserBoat = { ...BOAT, source: 'signalk', role: 'owner', owner: 'skipper', engine: { battery: 'starter', threshold: 13.3 } }
+    renderDashboard({ ...d, status: { ...d.status, state: 'motoring' }, latest: { ...d.latest!, values: values(14.1) } }, boat)
+    expect(await screen.findByText('Motoring')).toHaveClass('status-motoring')
+    const rows = within(screen.getByRole('region', { name: 'Batteries' })).getAllByRole('listitem')
+    expect(within(rows[0]!).queryByText(/^Engine/)).toBeNull() // house: not the engine's battery
+    expect(within(rows[1]!).getByText('Engine on')).toHaveAttribute('title', expect.stringContaining('13.3 V'))
+    cleanup()
+    renderDashboard({ ...d, latest: { ...d.latest!, values: values(12.8) } }, boat)
+    const starter = within(await screen.findByRole('region', { name: 'Batteries' })).getAllByRole('listitem')[1]!
+    expect(within(starter).getByText('Engine off')).toBeInTheDocument()
+    cleanup()
+    renderDashboard({ ...d, latest: { ...d.latest!, values: values(14.1) } }) // no engine detection
+    expect(within(await screen.findByRole('region', { name: 'Batteries' })).queryByText(/^Engine/)).toBeNull()
   })
 
   it('no battery values: no battery section', async () => {

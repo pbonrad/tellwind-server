@@ -1,4 +1,5 @@
 import { CountryFlags } from '../stats/flags.tsx'
+import { SailedShare } from '../tracks/EngineSplit.tsx'
 import { useState } from 'react'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
@@ -136,6 +137,7 @@ function TripCard({ trip, to }: { trip: Trip; to: string }) {
               <span>{tn('count.tracks', trip.summary.trackCount)}</span>
               <span>{formatDistance(trip.summary.distance)}</span>
               <span>{formatDuration(trip.summary.underwaySeconds)}</span>
+              <SailedShare engine={trip.summary.engine} />
             </>
           ) : (
             <span className="muted">{trip.state === 'planned' ? t('trips.notStarted') : t('trips.noTracks')}</span>

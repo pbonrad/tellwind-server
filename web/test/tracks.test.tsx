@@ -29,9 +29,10 @@ function track(id: string, start: string, end: string, from: string | null, to: 
     maxSpeed: 6.1 * KN,
     trueWind: id === '3' ? null : { min: 8.04 * KN, max: 14.5 * KN, gust: 19.2 * KN },
     pointCount: 12,
-    geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.18, 54.36], [10.22, 54.4]] },
+    geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.18, 54.36], [10.22, 54.4]] }, engine: null,
     weather: id === '2' ? [obs('2026-06-12T09:30:00Z', 284.05), obs('2026-06-12T09:45:00Z', 284.65)] : [],
     shares: [],
+    motoring: null,
   }
 }
 

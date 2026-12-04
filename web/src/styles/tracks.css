@@ -828,3 +828,58 @@ a.track-card:hover {
 .place-name .flag {
   margin-right: var(--space-1);
 }
+
+/* sailed vs. motored on the track page: a bar by distance, motored dashed like on the map */
+.engine-split {
+  margin: var(--space-3) 0 0;
+}
+.engine-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+.engine-bar > span {
+  flex-basis: 0;
+  min-width: 4px;
+  border-radius: 4px;
+}
+.engine-bar-sailed,
+.engine-swatch-sailed {
+  background: var(--series-1);
+}
+.engine-bar-motored,
+.engine-swatch-motored {
+  background: repeating-linear-gradient(90deg, var(--motoring) 0 8px, transparent 8px 13px);
+  box-shadow: inset 0 0 0 1px var(--motoring);
+}
+.engine-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 0;
+  font-size: 0.9rem;
+}
+.engine-legend > div {
+  display: flex;
+  gap: 0.4em;
+  align-items: baseline;
+}
+.engine-legend dt {
+  color: var(--muted);
+}
+.engine-legend dd {
+  margin: 0;
+  font-weight: 600;
+}
+.engine-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+  margin-right: 0.35em;
+  vertical-align: middle;
+}
+.engine-swatch-motored {
+  background: repeating-linear-gradient(90deg, var(--motoring) 0 5px, transparent 5px 8px);
+}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { EngineSplit, SailedShare } from '../tracks/EngineSplit.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
@@ -76,6 +77,7 @@ export function TripPage() {
               <Stat label={t('trips.underwayTime')} text={formatDuration(trip.summary.underwaySeconds)} />
             </div>
             {route ? <p className="track-wind">{route}</p> : null}
+            <EngineSplit engine={trip.summary.engine} />
           </section>
           {trip.description ? (
             <section className="trip-description" aria-label={t('trip.description')}>
@@ -124,6 +126,7 @@ function TripTracks({ trip, base }: { trip: TripDetail; base: string }) {
                 </span>
                 <span className="trip-track-numbers">
                   {formatDistance(track.distance)} · {formatDuration(track.durationSeconds)}
+                  {track.engine ? <SailedShare engine={track.engine} separator /> : null}
                 </span>
               </Link>
             </li>

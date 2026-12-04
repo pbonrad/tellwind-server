@@ -8,6 +8,10 @@ export interface BoatState {
   sog: number // m/s
   cog: number // rad, 0…2π
   moving: boolean
+  /** Under engine: the alternator charges the starter battery, the boat stays upright. */
+  motor?: boolean
+  /** Milliseconds since the engine last stopped (surface charge on the starter battery), if it ran before. */
+  sinceMotor?: number
 }
 
 const TAU = 2 * Math.PI
@@ -51,8 +55,8 @@ export function instrumentValues(s: BoatState, seed: number): Record<string, unk
   const aws = Math.hypot(awx, awy)
   const awa = Math.atan2(awy, awx)
 
-  // heel away from the wind when sailing, a little rocking when moored
-  const heel = s.moving ? Math.min(0.45, 0.025 * aws * Math.abs(Math.sin(awa))) : 0.01 * noise(seed, s.t, 5)
+  // heel away from the wind when sailing, a little rocking when moored or under engine
+  const heel = s.moving && !s.motor ? Math.min(0.45, 0.025 * aws * Math.abs(Math.sin(awa))) : 0.01 * noise(seed, s.t, 5)
   const roll = s.moving ? -Math.sign(awa) * heel : heel
 
   // pseudo sea floor: shallow near land-ish positions, deeper in between
@@ -61,7 +65,11 @@ export function instrumentValues(s: BoatState, seed: number): Record<string, unk
   // house battery: discharges at anchor, charges under way (engine/solar), 0.2 … 1.0
   const hours = s.t / 3_600_000
   const soc = Math.min(1, Math.max(0.2, 0.75 + 0.2 * Math.sin(hours / 9)))
-  const houseCurrent = s.moving ? 6 + 2 * noise(seed, s.t, 6) : -3.5 + noise(seed, s.t, 7)
+  const houseCurrent = s.moving ? (s.motor ? 18 : 6) + 2 * noise(seed, s.t, 6) : -3.5 + noise(seed, s.t, 7)
+  // starter battery: only the alternator charges it (≈ 14.1 V while the engine runs); after the
+  // engine stops a surface charge decays from ≈ 13.2 V to its rest of ≈ 12.75 V within ~15 minutes
+  const surface = s.sinceMotor === undefined ? 0 : 0.45 * Math.exp(-s.sinceMotor / 300_000)
+  const starter = s.motor ? 14.1 + 0.05 * noise(seed, s.t, 11) : 12.75 + surface + 0.03 * noise(seed, s.t, 10)
 
   return {
     'navigation.speedOverGround': round(s.sog, 3),
@@ -82,8 +90,8 @@ export function instrumentValues(s: BoatState, seed: number): Record<string, unk
     'electrical.batteries.house.voltage': round(12.1 + 1.0 * soc + 0.05 * noise(seed, s.t, 9), 2),
     'electrical.batteries.house.current': round(houseCurrent, 1),
     'electrical.batteries.house.capacity.stateOfCharge': round(soc, 3),
-    'electrical.batteries.starter.voltage': round(12.7 + 0.03 * noise(seed, s.t, 10), 2),
-    'electrical.batteries.starter.current': null,
+    'electrical.batteries.starter.voltage': round(starter, 2),
+    'electrical.batteries.starter.current': s.motor ? round(4 + noise(seed, s.t, 12), 1) : null,
     'electrical.batteries.starter.capacity.stateOfCharge': null,
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { EngineSplit } from './EngineSplit.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
 import { trackRoute } from '../dashboard/values.ts'
@@ -81,6 +82,7 @@ export function TrackPage() {
           track={track.geometry}
           start={track.start.position}
           end={track.ended ? track.end.position : null}
+          motoring={track.motoring}
           fitKey={track.id}
         />
       </div>
@@ -104,6 +106,7 @@ export function TrackPage() {
                 ) : null}
               </p>
             ) : null}
+            <EngineSplit engine={track.engine} />
           </section>
           <Places boatId={boat.id} track={track} />
           <TrackTabs source={{ boatId: boat.id }} track={track} />

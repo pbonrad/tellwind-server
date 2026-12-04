@@ -13,12 +13,15 @@ stays on your server.
 
 ## What it does
 
-- **Live dashboard:** where the boat is, whether it is sailing, moored or offline, the track so
+- **Live dashboard:** where the boat is, whether it is sailing, motoring, moored or offline, the track so
   far, a wind instrument, speed, depth, heel, batteries and the weather at the boat's position.
   It updates on its own as the boat sends data.
 - **Every track, automatically:** tracks are detected from the data, with start and destination
   names, distance, duration and speed and wind charts. Merge tracks split by a lock, fix a place
   name, or delete a track.
+- **Sailed or motored:** if a battery shows when the engine runs (a starter battery charged only by
+  the alternator), each track shows how far and how long you sailed and motored, with the
+  stretches under engine marked on the map.
 - **Replay and video:** play any track back like it happened live, the boat moving on the map and
   the instruments showing what they showed then, at up to 3000× speed. Download it as a Full HD
   video for YouTube or a slideshow, at the length you choose, made in your browser.
@@ -28,8 +31,9 @@ stays on your server.
   place you sailed from or to, the countries with their flags, records (top speed, strongest
   wind and gust, longest sail) and the distance month by month.
 - **Share with a link:** family and friends follow a trip or a single track on a public page, with
-  no account. While you are under way they see the boat move, with wind and speed. Links can
-  expire, and visitors never see battery values or anything outside the shared time.
+  no account. While you are under way they see the boat move, with wind and speed, and how much
+  of each track was sailed. Links can expire, and visitors never see battery values or anything
+  outside the shared time.
 - **Crew:** invite your crew with a link. They get their own login and see and use the boat like
   you do; the boat's API key, imports and the crew stay yours.
 - **Import and export:** bring in older tracks from Traccar, Dawarich or any GPX, KML, GeoJSON or
@@ -384,6 +388,27 @@ Sliders move over the track's positions; the map shows the result before you sav
 are kept as they are when new data arrives. Only finished tracks can be trimmed or split: switch
 the app off first; a track ends 30 minutes after its last movement.
 
+### Sailed or motored
+
+The plugin can't see the engine directly, but on many boats a battery can: the **starter battery**
+is often charged only by the alternator, so its voltage rises to 13.8–14.4 V while the engine
+runs and rests around 12.7–12.9 V otherwise. In **Settings → Sailing or motoring** (owner only,
+Signal K boats) pick that battery and the voltage above which the engine counts as running
+(13.3 V by default, which leaves room for the charge that lingers after the engine stops).
+
+Each 5-minute record then counts as motored when the battery's average voltage in it is above the
+threshold. While under way with the engine running, the dashboard's status says **Motoring**
+instead of Sailing, and the chosen battery shows *Engine on* or *Engine off* in the battery panel
+(also in the replay). Track pages show sailed and motored distance and time with a bar, and the stretches
+under engine dashed in orange on the map; track cards show the share sailed. Trips (their page,
+their card and their share page) and Statistics add it up over their tracks. Changing the setting
+applies to every track at once, since nothing is stored. Tracks without that battery's voltage
+(phones, imports) show no split. Share pages show the split and the stretches under engine too, but
+never the battery values themselves.
+
+This only works if nothing else charges that battery under way: if solar or a DC-DC charger feeds
+it too, the result will be wrong.
+
 ### How tracks are made
 
 The server builds tracks from the snapshots in the background, after every upload. These are
@@ -629,7 +654,7 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
 - **Login:** `POST /api/v1/session` sets an HttpOnly session cookie that lasts 30 days and is
   renewed while in use. Every other endpoint needs it, apart from the first-run setup
   (`/api/v1/setup`), the public share pages and invite links (`/api/v1/invites/{token}`).
-- **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / moored /
+- **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / motoring / moored /
   offline), the newest snapshot, the latest weather, and the current or last track.
 - **Live updates:** `GET /api/v1/boats/{id}/events` is a Server-Sent Events stream that pushes
   each dashboard section when it changes. That covers a new position and values after an
@@ -707,7 +732,9 @@ npm run simulate -- live # a boat that moves (see below)
 `npm run simulate` sends uploads to a running server, exactly like the plugin does, for a
 **Demo Boat** with its own key, so it never mixes with your real boat's data. It records every
 value the plugin records: position, speeds, headings, depth, true and apparent wind, heel,
-pitch and two batteries. The values are consistent with each other and reproducible.
+pitch and two batteries. The values are consistent with each other and reproducible. The Demo
+Boat motors out of and into every harbour (and through the Kiel Canal, and in light wind), so its
+starter battery charges then; engine detection is switched on for it.
 
 ```sh
 npm run simulate -- list                  # scenarios and routes

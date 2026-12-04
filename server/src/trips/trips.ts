@@ -1,6 +1,6 @@
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
-import { listTracksWithin, type TrackDto } from '../api/queries.ts'
+import { engineDto, engineJoin, listTracksWithin, type EngineSplitDto, type TrackDto } from '../api/queries.ts'
 import type { Place } from '../tracks/geocode.ts'
 
 export type TripState = 'planned' | 'current' | 'past'
@@ -9,6 +9,8 @@ export interface TripSummaryDto {
   trackCount: number
   distance: number
   underwaySeconds: number
+  /** Sailed and motored over the tracks that have a split (engine detection); null when none has. */
+  engine: EngineSplitDto | null
 }
 
 export interface TripDto {
@@ -48,6 +50,7 @@ export function tripState(start: Date, end: Date, now = new Date()): TripState {
 const SELECT = `
   SELECT tr.id::text, tr.boat_id::text, tr.title, tr.description, tr.start_ts, tr.end_ts,
          agg.n, agg.distance, agg.underway, agg.geometry, fp.start_place, lp.end_place, cs.countries,
+         en.motor_s, en.motor_m, en.sail_s, en.sail_m,
          EXISTS (SELECT 1 FROM share_links s WHERE s.trip_id = tr.id AND (s.expires_at IS NULL OR s.expires_at > now())) AS shared
     FROM trips tr
     LEFT JOIN LATERAL (
@@ -72,7 +75,12 @@ const SELECT = `
            AND coalesce(v.place->>'country', '') <> ''
          GROUP BY 1
       ) c
-    ) cs ON true`
+    ) cs ON true
+    LEFT JOIN LATERAL (
+      SELECT sum(e.motor_s) AS motor_s, sum(e.motor_m) AS motor_m, sum(e.sail_s) AS sail_s, sum(e.sail_m) AS sail_m
+        FROM tracks t ${engineJoin('t')}
+       WHERE t.boat_id = tr.boat_id AND t.start_ts >= tr.start_ts AND t.end_ts <= tr.end_ts
+    ) en ON true`
 
 interface Row extends TripRow {
   n: number
@@ -83,6 +91,10 @@ interface Row extends TripRow {
   end_place: Place | null
   shared: boolean
   countries: string[]
+  motor_s: number | null
+  motor_m: number | null
+  sail_s: number | null
+  sail_m: number | null
 }
 
 function dto(r: Row, now: Date): TripDto {
@@ -93,7 +105,7 @@ function dto(r: Row, now: Date): TripDto {
     start: r.start_ts.toISOString(),
     end: r.end_ts.toISOString(),
     state: tripState(r.start_ts, r.end_ts, now),
-    summary: { trackCount: r.n, distance: r.distance, underwaySeconds: r.underway },
+    summary: { trackCount: r.n, distance: r.distance, underwaySeconds: r.underway, engine: engineDto(r) },
     startPlace: r.start_place ?? null,
     endPlace: r.end_place ?? null,
     shared: r.shared,

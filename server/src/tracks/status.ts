@@ -2,7 +2,7 @@ import type { Pool } from '../db.ts'
 import { movingFlags, type TrackPoint } from './detect.ts'
 import { OFFLINE_AFTER, type TrackParams } from './params.ts'
 
-export type BoatState = 'sailing' | 'moored' | 'offline'
+export type BoatState = 'sailing' | 'motoring' | 'moored' | 'offline'
 
 export interface BoatStatus {
   state: BoatState
@@ -13,8 +13,9 @@ export interface BoatStatus {
 }
 
 /**
- * offline: no upload for more than OFFLINE_AFTER; otherwise sailing when the newest positioned
- * snapshot is moving (same rule as track detection), else moored.
+ * offline: no upload for more than OFFLINE_AFTER; otherwise under way when the newest positioned
+ * snapshot is moving (same rule as track detection), else moored. Under way is motoring when the
+ * boat has engine detection and the newest snapshot has its battery above the threshold, else sailing.
  */
 export async function getBoatStatus(pool: Pool, boatId: string, params: TrackParams, now = new Date()): Promise<BoatStatus> {
   const seen = await pool.query<{ last_seen: Date | null; last_record: Date | null }>(
@@ -35,5 +36,18 @@ export async function getBoatStatus(pool: Pool, boatId: string, params: TrackPar
   )
   const points: TrackPoint[] = rows.reverse().map((r) => ({ ts: r.ts.getTime(), lat: r.lat, lon: r.lon, sog: r.sog }))
   const moving = movingFlags(points, params)
-  return { state: moving[moving.length - 1] ? 'sailing' : 'moored', lastSeenAt, lastRecordAt }
+  if (!moving[moving.length - 1]) return { state: 'moored', lastSeenAt, lastRecordAt }
+  return { state: (await engineRunning(pool, boatId)) ? 'motoring' : 'sailing', lastSeenAt, lastRecordAt }
+}
+
+/** Whether the newest snapshot shows the engine running (false without engine detection or a value). */
+async function engineRunning(pool: Pool, boatId: string): Promise<boolean> {
+  const { rows } = await pool.query<{ motor: boolean | null }>(
+    `SELECT (r.data->('electrical.batteries.' || b.engine_battery || '.voltage')->>'avg')::float8 > b.engine_threshold AS motor
+       FROM boats b
+       JOIN LATERAL (SELECT data FROM records WHERE boat_id = b.id AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1) r ON true
+      WHERE b.id = $1 AND b.engine_battery IS NOT NULL`,
+    [boatId],
+  )
+  return rows[0]?.motor === true
 }

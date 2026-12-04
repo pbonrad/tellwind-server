@@ -1,4 +1,5 @@
 import type { Pool } from '../db.ts'
+import { engineDto, engineJoin, sumEngine, type EngineSplitDto } from '../api/queries.ts'
 import type { Place } from '../tracks/geocode.ts'
 
 /**
@@ -46,7 +47,8 @@ export interface StatsPlace {
 export interface StatsDto {
   years: number[]
   year: number | null
-  totals: { tracks: number; distance: number; underwaySeconds: number; days: number }
+  /** `engine`: sailed and motored over the tracks that have a split (engine detection); null when none has. */
+  totals: { tracks: number; distance: number; underwaySeconds: number; days: number; engine: EngineSplitDto | null }
   records: {
     topSpeed: StatsRecord | null
     strongestWind: StatsRecord | null
@@ -83,6 +85,10 @@ interface Row {
   tws_max: number | null
   tws_gust: number | null
   geometry: { type: 'LineString'; coordinates: number[][] } | null
+  motor_s: number | null
+  motor_m: number | null
+  sail_s: number | null
+  sail_m: number | null
 }
 
 /** Years with tracks, newest first (local start time). */
@@ -105,7 +111,7 @@ export async function getStats(pool: Pool, boatId: string, timeZone: string, yea
             -- every local calendar day the track touches
             (SELECT array_agg(to_char(d, 'YYYY-MM-DD'))
                FROM generate_series(date_trunc('day', t.start_ts AT TIME ZONE $2), t.end_ts AT TIME ZONE $2, interval '1 day') d) AS days,
-            w.tws_max, w.tws_gust,
+            w.tws_max, w.tws_gust, e.motor_s, e.motor_m, e.sail_s, e.sail_m,
             ST_AsGeoJSON(COALESCE(ST_Simplify(t.geom::geometry, $4, true), t.geom::geometry), 5)::json AS geometry
        FROM tracks t
        -- true wind within the track: the strongest interval average and the highest gust (interval max)
@@ -115,6 +121,7 @@ export async function getStats(pool: Pool, boatId: string, timeZone: string, yea
           WHERE r.boat_id = t.boat_id AND r.ts BETWEEN t.start_ts AND t.end_ts
             AND jsonb_typeof(r.data->'${TWS}'->'avg') = 'number' AND NOT is_hidden(r.boat_id, r.ts)
        ) w ON true
+       ${engineJoin('t')}
       WHERE t.boat_id = $1 AND ($3::int IS NULL OR extract(year FROM t.start_ts AT TIME ZONE $2) = $3)
       ORDER BY t.start_ts`,
     [boatId, timeZone, year, year === null ? SIMPLIFY_ALL : SIMPLIFY_YEAR],
@@ -204,7 +211,7 @@ export function summarise(rows: Row[], byYear: boolean): Omit<StatsDto, 'years' 
   }
 
   return {
-    totals: { tracks: rows.length, distance, underwaySeconds: underway, days: allDays.size },
+    totals: { tracks: rows.length, distance, underwaySeconds: underway, days: allDays.size, engine: sumEngine(rows.map(engineDto)) },
     records: {
       topSpeed: record(rows, (r) => r.max_sog),
       strongestWind: record(rows, (r) => r.tws_max),

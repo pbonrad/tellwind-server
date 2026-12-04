@@ -177,6 +177,7 @@ export const en = {
 
 
   'status.sailing': 'Sailing',
+  'status.motoring': 'Motoring',
   'status.moored': 'Moored',
   'status.offline': 'Offline',
   'status.lastSeen': 'last seen {when}',
@@ -250,7 +251,25 @@ export const en = {
   'history.maxHint': 'The highest value in the interval (for the wind: gusts)',
   'history.summary': '{name} average {avg} {unit}, highest {max} {unit}',
 
+  'engine.title': 'Sailing or motoring',
+  'engine.text':
+    'Tellwind can tell sailing from motoring by a battery that only the engine charges, usually the starter battery: while its voltage is above the threshold, the engine counts as running. Tracks then show what was sailed and what was motored.',
+  'engine.battery': 'Battery',
+  'engine.batteryNow': '{name} (now {voltage})',
+  'engine.off': 'Off',
+  'engine.threshold': 'Engine running above',
+  'engine.hint':
+    'A resting battery shows about 12.7–12.9 V, the alternator charges at 13.8–14.4 V. 13.3 V leaves room for the charge that lingers after the engine stops. Changing it applies to every track.',
+  'engine.noBatteries': 'No battery voltage has been recorded yet. Batteries appear here once the plugin sends them.',
+  'engine.sailed': 'Sailed',
+  'engine.motored': 'Motored',
+  'engine.share': '{sailed} sailed, {motored} motored',
+  'engine.sailedShort': 'sailed',
+  'engine.mapMotored': 'Under engine',
   'battery.title': 'Batteries',
+  'battery.engineOn': 'Engine on',
+  'battery.engineOff': 'Engine off',
+  'battery.engineHint': 'Shows the engine: running above {voltage} (Settings → Sailing or motoring)',
   'battery.house': 'House',
   'battery.starter': 'Starter',
   'battery.soc': '{name} battery state of charge',

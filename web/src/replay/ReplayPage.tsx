@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router'
-import type { Boat, TrackDetail } from '../api/schema.gen.ts'
+import type { TrackDetail, UserBoat } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
 import { usePageTitle } from '../app/title.ts'
 import { Icon } from '../components/Icon.tsx'
@@ -21,7 +21,7 @@ import { VideoDialog } from './VideoDialog.tsx'
  * be changed while it plays.
  */
 export function ReplayPage() {
-  const boat = useOutletContext<Boat>()
+  const boat = useOutletContext<UserBoat>()
   const { trackId = '' } = useParams()
   const track = useTrack(boat.id, trackId)
   const records = useTrackRecords(boat.id, trackId)
@@ -79,6 +79,7 @@ function useClock(replay: Replay, speed: number) {
 }
 
 function Player({ boatId, boatName, track, replay }: { boatId: string; boatName: string; track: TrackDetail; replay: Replay }) {
+  const { engine } = useOutletContext<UserBoat>()
   const [speed, setSpeed] = useState(() => defaultSpeed(track.durationSeconds))
   const [video, setVideo] = useState(false)
   const clock = useClock(replay, speed)
@@ -187,7 +188,7 @@ function Player({ boatId, boatName, track, replay }: { boatId: string; boatName:
           <ConditionsRow d={values} />
           <Instruments d={values} />
           <Tiles d={values} />
-          <Batteries d={values} />
+          <Batteries d={values} engine={engine} />
         </div>
       </div>
     </div>

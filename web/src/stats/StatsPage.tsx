@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { EngineSplit } from '../tracks/EngineSplit.tsx'
 import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router'
 import type { Boat, Stats, StatsTrack } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
@@ -76,6 +77,11 @@ export function StatsPage() {
         <Total label={t('stats.underway')} value={formatDuration(s.totals.underwaySeconds)} />
         <Total label={t('stats.daysLabel')} value={String(s.totals.days)} />
         <Total label={t('stats.tracks')} value={String(s.totals.tracks)} />
+        {s.totals.engine ? (
+          <div className="stats-engine">
+            <EngineSplit engine={s.totals.engine} />
+          </div>
+        ) : null}
       </div>
 
       {s.totals.tracks === 0 ? (
