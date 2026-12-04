@@ -98,10 +98,17 @@ batteries needs the plugin. See [Recording with phones](#recording-with-phones).
 
 ## What you need
 
-- **On board:** a [Signal K](https://signalk.org) server (for example on a Raspberry Pi) with the
-  Tellwind Logger plugin, version 0.2.0 or later. Install it from the Signal K *Appstore*. The
-  boat needs an internet connection now and then: marina Wi-Fi or a mobile router is enough.
-  Without Signal K: a phone with Traccar Client or OwnTracks ([details](#recording-with-phones)).
+- **On board, one of these:**
+  - **Signal K** (recommended): a [Signal K](https://signalk.org) server with the Tellwind
+    Logger plugin, version 0.2.0 or later, installed from the Signal K *Appstore*. It records
+    everything the boat measures: position, speed, wind, depth, heel, batteries and more.
+  - **A phone** with the free app **Traccar Client** or **OwnTracks** (Android and iPhone), for
+    boats without Signal K. It records position, speed and course only. Each crew member can
+    connect their own phone; switch tracking on aboard only
+    ([details](#recording-with-phones)).
+
+  The plugin needs an internet connection only now and then (marina Wi-Fi or a mobile router is
+  enough): it keeps its records until they are sent. Phones send over their own mobile data.
 
   You may already have Signal K on board. These ship the Signal K server, so the plugin installs
   from its Appstore:
