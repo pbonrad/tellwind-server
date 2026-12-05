@@ -1,4 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router'
+import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { knownClient, VersionLink } from '../components/Version.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { isApiError } from '../api/client.ts'
@@ -15,14 +17,15 @@ import { UnitsCard } from './UnitsCard.tsx'
 import { CopyField } from './CopyField.tsx'
 import { PhonesCard, SourceRow } from './PhonesCard.tsx'
 import { EngineCard } from './EngineCard.tsx'
+import { ReceivedCard } from './ReceivedCard.tsx'
 import { useApiKey, useCreateBoat, useGenerateApiKey, useRenameBoat } from './queries.ts'
 
 const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanceof Error ? err.message : String(err))
 
 /**
- * `/settings`: the user's boat (name, last online, API key for the plugin) and account (password). A user without a boat
- * is sent here (routes.tsx, RequireBoat) and sets it up first; nothing else opens until then. Boats the user is crew on
- * get a short card; a crew member without a boat of their own can set one up below.
+ * `/settings`: the boat chosen in the header in three tabs (Boat, Instruments, Account; see SettingsTabs). A user
+ * without a boat is sent here (routes.tsx, RequireBoat) and sets it up first; nothing else opens until then. On a boat
+ * the user is crew on, the Boat tab has a short card; a crew member without a boat of their own can set one up there.
  */
 export function SettingsPage() {
   const boats = useBoats()
@@ -38,23 +41,73 @@ export function SettingsPage() {
   const current = pickBoat(boats.data)
   return (
     <AppShell {...(current ? { boat: current, boats: boats.data } : {})}>
-      {current ? (
-        <section className="page settings">
-          <h1>{t('settings.title')}</h1>
-          {boats.data.map((b) => (
-            <BoatSettings key={b.id} boat={b} />
-          ))}
-          {boats.data.some((b) => b.role === 'owner') ? null : <SetupBoat embedded />}
+      {current ? <SettingsTabs boat={current} ownsBoat={boats.data.some((b) => b.role === 'owner')} /> : <SetupBoat />}
+    </AppShell>
+  )
+}
+
+type SettingsTab = 'boat' | 'instruments' | 'account'
+
+/** `?tab=instruments` / `?tab=account`; the Boat tab without it. Instruments only for Signal K boats. */
+function useSettingsTab(instruments: boolean): [SettingsTab, (tab: SettingsTab) => void] {
+  const [params, setParams] = useSearchParams()
+  const raw = params.get('tab')
+  const tab: SettingsTab = raw === 'account' ? 'account' : raw === 'instruments' && instruments ? 'instruments' : 'boat'
+  return [tab, (next) => setParams(next === 'boat' ? {} : { tab: next }, { replace: true })]
+}
+
+/**
+ * The boat chosen in the header (an owner has one boat; crew may be aboard others) in tabs: Boat
+ * (name, source, API key or phones), Instruments (what the boat sends, sailing or motoring;
+ * Signal K boats) and Account (the user's units and password, not the boat's).
+ */
+function SettingsTabs({ boat, ownsBoat }: { boat: BoatWithStatus; ownsBoat: boolean }) {
+  const signalk = boat.source === 'signalk'
+  const [tab, setTab] = useSettingsTab(signalk)
+  const tabs: Array<TabSpec<SettingsTab>> = [
+    {
+      key: 'boat',
+      label: t('settings.tab.boat'),
+      content: () => (
+        <>
+          <BoatSettings boat={boat} />
+          {ownsBoat ? null : <SetupBoat embedded />}
+        </>
+      ),
+    },
+    ...(signalk
+      ? [
+          {
+            key: 'instruments' as const,
+            label: t('settings.tab.instruments'),
+            content: () => (
+              <>
+                <ReceivedCard boat={boat} />
+                {boat.role === 'owner' ? <EngineCard boat={boat} /> : null}
+              </>
+            ),
+          },
+        ]
+      : []),
+    {
+      key: 'account',
+      label: t('settings.tab.account'),
+      content: () => (
+        <>
           <UnitsCard />
           <AccountCard />
           <p className="settings-version muted">
             <VersionLink />
           </p>
-        </section>
-      ) : (
-        <SetupBoat />
-      )}
-    </AppShell>
+        </>
+      ),
+    },
+  ]
+  return (
+    <section className="page settings">
+      <h1>{t('settings.title')}</h1>
+      <Tabs className="page-tabs" label={t('settings.title')} selected={tab} onSelect={setTab} tabs={tabs} />
+    </section>
   )
 }
 
@@ -106,7 +159,6 @@ function BoatSettings({ boat }: { boat: BoatWithStatus }) {
     <>
       <BoatCard boat={boat} />
       {boat.source === 'phone' ? <PhonesCard boat={boat} /> : <ApiKeyCard boat={boat} />}
-      {boat.source === 'signalk' ? <EngineCard boat={boat} /> : null}
     </>
   )
 }

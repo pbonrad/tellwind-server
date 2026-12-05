@@ -88,6 +88,14 @@ export function useRemovePhone(boatId: string) {
 }
 
 /** The batteries the boat reports, with their newest voltage (choices for engine detection). */
+/** Which values the boat sends, from its newest uploads ("What the boat sends"). */
+export function useReceived(boatId: string) {
+  return useQuery({
+    queryKey: ['received', boatId],
+    queryFn: ({ signal }) => api('listReceived', { params: { boatId }, signal }),
+  })
+}
+
 export function useBatteries(boatId: string) {
   return useQuery({
     queryKey: ['batteries', boatId],

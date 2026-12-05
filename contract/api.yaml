@@ -330,6 +330,39 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/received:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listReceived
+      description: |
+        Which values the boat sends: every Signal K path with a value in its newest 300 uploaded
+        records (imports not counted), how many of those records have it, when it was last there
+        and its newest value as stored. Paths the boat never filled are not listed.
+      responses:
+        '200':
+          description: The values received.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [records, from, to, values]
+                properties:
+                  records: { type: integer, description: 'Records looked at (at most 300).' }
+                  from: { type: [string, 'null'], format: date-time }
+                  to: { type: [string, 'null'], format: date-time }
+                  values:
+                    type: array
+                    items:
+                      type: object
+                      required: [path, records, lastSeen, latest]
+                      properties:
+                        path: { type: string }
+                        records: { type: integer, description: Records with a value. }
+                        lastSeen: { type: string, format: date-time }
+                        latest: { description: 'The newest value as stored (linear, circular or position shape).' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/phones:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:

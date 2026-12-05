@@ -369,3 +369,39 @@
 .settings-card .form-actions .settings-saved {
   margin: 0;
 }
+
+/* What the boat sends: groups of rows, name left, value right, a hint under missing ones */
+.received-group h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 0.9rem;
+}
+.received-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.received-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.received-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.received-missing .received-value {
+  color: var(--muted);
+}
+.received-hint {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.received-note {
+  margin: var(--space-2) 0 0;
+  font-size: 0.8rem;
+}

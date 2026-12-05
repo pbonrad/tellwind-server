@@ -59,6 +59,7 @@ function fakeServer(boats: UserBoat[]) {
     }
     if (/^\/api\/v1\/boats\/[^/]+\/trips$/.test(path)) return json(200, { trips: [] })
     if (/^\/api\/v1\/boats\/[^/]+\/crew$/.test(path)) return json(200, { owner: 'skipper', members: [], invites: [] })
+    if (/^\/api\/v1\/boats\/[^/]+\/received$/.test(path)) return json(200, { records: 0, from: null, to: null, values: [] })
     const key = /^\/api\/v1\/boats\/([^/]+)\/api-key$/.exec(path)
     if (key && boats.some((b) => b.id === key[1])) {
       if (method === 'POST') {
@@ -217,7 +218,7 @@ describe('app frame', () => {
   it('units: a ready-made set or custom, saved at once, shown in the example', async () => {
     const server = fakeServer([BLUE])
     server.logIn()
-    renderApp('/settings')
+    renderApp('/settings?tab=account')
     const card = await screen.findByRole('region', { name: 'Units' })
     expect(within(card).getByText(/For example: 5\.2 kn · 14\.0 kn · 12\.3 nm/)).toBeInTheDocument()
     await userEvent.selectOptions(within(card).getByLabelText('Units'), 'metric')
@@ -248,7 +249,7 @@ describe('app frame', () => {
   it('changes the password: checks the repeat and the current password', async () => {
     const server = fakeServer([BLUE])
     server.logIn()
-    renderApp('/settings')
+    renderApp('/settings?tab=account')
     const account = await screen.findByRole('region', { name: 'Account' })
     expect(within(account).getByText('skipper')).toBeInTheDocument()
     await userEvent.click(within(account).getByRole('button', { name: 'Change password' }))

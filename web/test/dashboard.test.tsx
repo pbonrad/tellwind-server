@@ -207,6 +207,8 @@ describe('dashboard', () => {
     expect(conditions).toHaveTextContent('18.4°C')
     expect(conditions).toHaveTextContent('11.0 kn')
     expect(conditions).toHaveTextContent('12.3 m')
+    // "Depth" like on board; which depth it is in the tooltip and for screen readers
+    expect(within(conditions).getByTitle('Depth below surface')).toHaveTextContent('Depth')
     expect(within(conditions).getByRole('img', { name: 'Wind from 010°' })).toBeInTheDocument()
     expect(conditions).not.toHaveTextContent('Gusts') // the top row stays calm
     // gusts: the interval's highest true wind, with the instruments
@@ -474,5 +476,17 @@ describe('map hosts', () => {
     const server = readFileSync(join(process.cwd(), '../server/src/web/routes.ts'), 'utf8')
     const line = /export const MAP_HOSTS = (\[[^\]]*\])/.exec(server)?.[1]
     expect(JSON.parse(line!.replace(/'/g, '"'))).toEqual([...MAP_HOSTS])
+  })
+})
+
+describe('depth', () => {
+  it('below surface, else below transducer, else below keel', async () => {
+    const { depthOf } = await import('../src/dashboard/values.ts')
+    const lin = (avg: number) => ({ avg, min: avg, max: avg, n: 300 })
+    const latest = (values: Record<string, unknown>) => ({ ts: '2026-06-01T10:00:00Z', values }) as never
+    expect(depthOf(latest({ 'environment.depth.belowKeel': lin(2), 'environment.depth.belowTransducer': lin(3), 'environment.depth.belowSurface': lin(3.5) }))).toEqual({ value: 3.5, kind: 'surface' })
+    expect(depthOf(latest({ 'environment.depth.belowKeel': lin(2), 'environment.depth.belowTransducer': lin(3) }))).toEqual({ value: 3, kind: 'transducer' })
+    expect(depthOf(latest({ 'environment.depth.belowKeel': lin(2) }))).toEqual({ value: 2, kind: 'keel' })
+    expect(depthOf(latest({}))).toBeNull()
   })
 })

@@ -53,6 +53,8 @@ describe('versions', () => {
     renderApp('/settings')
     const card = await screen.findByRole('region', { name: 'API key' })
     expect(await within(card).findByText('Tellwind Logger 0.2.3')).toHaveAttribute('title', 'signalk-tellwind/0.2.3')
+    // the app's version: at the end of the Account tab
+    await userEvent.click(screen.getByRole('tab', { name: 'Account' }))
     expect(screen.getByRole('link', { name: 'Tellwind 0.7.0' })).toHaveAttribute('href', 'https://github.com/pbonrad/tellwind-server/releases/tag/v0.7.0')
   })
 

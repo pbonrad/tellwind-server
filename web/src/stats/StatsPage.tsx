@@ -114,7 +114,7 @@ export function StatsPage() {
       </div>
 
       <Tabs
-        className="stats-tabs"
+        className="page-tabs"
         label={t('stats.views')}
         selected={view}
         onSelect={setView}
@@ -360,7 +360,7 @@ function PolarView({ boat }: { boat: Boat & { role?: string } }) {
         <p className="muted">{t('polar.failed')}</p>
       ) : !p.engineDetection ? (
         <p className="muted">
-          {t('polar.needsEngine')} {boat.role === 'owner' ? <Link to="/settings">{t('polar.toSettings')}</Link> : t('polar.ownerSetting')}
+          {t('polar.needsEngine')} {boat.role === 'owner' ? <Link to="/settings?tab=instruments">{t('polar.toSettings')}</Link> : t('polar.ownerSetting')}
         </p>
       ) : p.curves.length === 0 ? (
         <p className="muted">{t('polar.empty')}</p>

@@ -198,7 +198,9 @@ export function toTxt(d: ExportData, timeZone = 'UTC'): string {
       const twd = mean(v['environment.wind.directionTrue'])
       const gusts = gust !== undefined && tws !== undefined && gust / KNOT - tws / KNOT >= 1 ? ` G${(gust / KNOT).toFixed(0)}` : ''
       const wind = tws !== undefined ? `${(tws / KNOT).toFixed(0)} kn${gusts} ${deg(twd)}`.trim() : ''
-      const depth = avg(v['environment.depth.belowSurface']) ?? avg(v['environment.depth.belowTransducer'])
+      // like the web app: below surface, else below transducer, else below keel
+      const depth =
+        avg(v['environment.depth.belowSurface']) ?? avg(v['environment.depth.belowTransducer']) ?? avg(v['environment.depth.belowKeel'])
       const sog = avg(v['navigation.speedOverGround'])
       // course over ground is noise while (nearly) stopped
       const cog = sog !== undefined && sog < 0.2 * KNOT ? undefined : mean(v['navigation.courseOverGroundTrue'])

@@ -20,6 +20,7 @@ import {
   getDashboard,
   getUserBoat,
   listBatteries,
+  listReceived,
   setEngineSetting,
   type EngineSetting,
   getTrack,
@@ -226,6 +227,9 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
   app.get('/api/v1/boats/:boatId/batteries', auth, async (req) => ({
     batteries: await listBatteries(pool, (await boatFor(req)).id),
   }))
+
+  // "What the boat sends" (Settings, owner and crew)
+  app.get('/api/v1/boats/:boatId/received', auth, async (req) => listReceived(pool, (await boatFor(req)).id))
 
   app.get('/api/v1/boats/:boatId/phones', auth, async (req) => ({
     phones: await listPhones(pool, (await boatFor(req)).id, currentUser(req).id),

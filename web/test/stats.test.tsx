@@ -186,7 +186,7 @@ describe('statistics page', () => {
     expect(screen.queryByLabelText('Year')).not.toBeInTheDocument()
     const card = await screen.findByRole('region', { name: 'Polar diagram' })
     expect(await within(card).findByText(/only works with engine detection/)).toBeInTheDocument()
-    expect(within(card).getByRole('link', { name: 'Switch it on in Settings.' })).toHaveAttribute('href', '/settings')
+    expect(within(card).getByRole('link', { name: 'Switch it on in Settings.' })).toHaveAttribute('href', '/settings?tab=instruments')
   })
 
   it('polar: one line per wind speed, a legend, the numbers as a table', async () => {

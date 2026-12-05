@@ -32,7 +32,7 @@ export function rememberBoat(id: string): void {
 }
 
 /** The boat to open at `/`: the one used last if it still exists, else the first. */
-export function pickBoat(boats: Boat[]): Boat | undefined {
+export function pickBoat<B extends Boat>(boats: B[]): B | undefined {
   let last: string | null = null
   try {
     last = localStorage.getItem(LAST_BOAT)

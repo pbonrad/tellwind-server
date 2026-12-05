@@ -519,6 +519,47 @@ export async function listBatteries(pool: Pool, boatId: string): Promise<Array<{
   return rows.map((r) => ({ id: r.id, voltage: r.voltage, ts: r.ts.toISOString() }))
 }
 
+/** How many of the newest uploaded records "What the boat sends" looks at (≈ 25 h at 5 min). */
+export const RECEIVED_RECORDS = 300
+
+export interface ReceivedDto {
+  /** Records looked at, and the time they span; 0 and nulls without uploads. */
+  records: number
+  from: string | null
+  to: string | null
+  values: Array<{ path: string; records: number; lastSeen: string; latest: unknown }>
+}
+
+/**
+ * Which values the boat sends: every key in its newest uploaded records (plugin uploads only,
+ * not imports), with how many records have a value, when it was last there and that newest
+ * value as stored. Keys that are only ever null (the plugin knows the path, the boat never sent
+ * it) are left out, so "not received" is anything missing from the list.
+ */
+export async function listReceived(pool: Pool, boatId: string): Promise<ReceivedDto> {
+  const recent = `SELECT r.ts, r.data FROM records r JOIN ingest_batches b ON b.id = r.batch_id
+                   WHERE r.boat_id = $1 AND b.import_id IS NULL AND NOT is_hidden(r.boat_id, r.ts)
+                   ORDER BY r.ts DESC LIMIT ${RECEIVED_RECORDS}`
+  const [span, values] = await Promise.all([
+    pool.query<{ n: number; from: Date | null; to: Date | null }>(`SELECT count(*)::int AS n, min(ts) AS from, max(ts) AS to FROM (${recent}) r`, [boatId]),
+    pool.query<{ path: string; records: number; last_seen: Date; latest: unknown }>(
+      `SELECT e.key AS path, count(*)::int AS records, max(r.ts) AS last_seen, (array_agg(e.value ORDER BY r.ts DESC))[1] AS latest
+         FROM (${recent}) r CROSS JOIN LATERAL jsonb_each(r.data) e
+        WHERE e.value <> 'null'::jsonb
+        GROUP BY e.key
+        ORDER BY e.key`,
+      [boatId],
+    ),
+  ])
+  const s = span.rows[0]!
+  return {
+    records: s.n,
+    from: s.from?.toISOString() ?? null,
+    to: s.to?.toISOString() ?? null,
+    values: values.rows.map((v) => ({ path: v.path, records: v.records, lastSeen: v.last_seen.toISOString(), latest: v.latest })),
+  }
+}
+
 /** Switches engine detection on (battery + threshold in V) or off (null). */
 export async function setEngineSetting(pool: Pool, boatId: string, engine: EngineSetting | null): Promise<void> {
   await pool.query('UPDATE boats SET engine_battery = $2, engine_threshold = $3 WHERE id = $1', [boatId, engine?.battery ?? null, engine?.threshold ?? null])

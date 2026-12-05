@@ -113,6 +113,10 @@ batteries needs the plugin. See [Recording with phones](#recording-with-phones).
   - **Signal K** (recommended): a [Signal K](https://signalk.org) server with the Tellwind
     Logger plugin, version 0.2.0 or later, installed from the Signal K *Appstore*. It records
     everything the boat measures: position, speed, wind, depth, heel, batteries and more.
+    No other plugin is needed: from version 0.3.0 it calculates true wind itself when the
+    instruments send only the apparent wind. **Settings → Instruments → What the boat sends** lists every
+    value that arrives, with its newest reading, and for each missing one what it takes (a log,
+    a heading sensor, a newer plugin …).
   - **A phone** with the free app **Traccar Client** or **OwnTracks** (Android and iPhone), for
     boats without Signal K. It records position, speed and course only. Each crew member can
     connect their own phone; switch tracking on aboard only
@@ -268,7 +272,7 @@ docker compose logs app | grep -i "setup code"
 (Portainer, Unraid, Synology: the log of the app container.) The setup page only works until the
 first account exists.
 
-You change your own password in the web app: *Settings → Account*. It needs the current password
+You change your own password in the web app: *Settings → Account → Change password*. It needs the current password
 and logs out your other devices. Crew joins through an invite link from *Crew* in the menu under your name (see
 *Using Tellwind*). To add an account without an invite, or to reset a forgotten password, use the
 CLI:
@@ -344,6 +348,8 @@ Good to know:
   - **Map styles:** *Nautical* has buoys, lights and fairways; *Standard* is a regular road map
     for people who don't sail. Your choice is remembered.
   - **Next to the map:** the conditions (air temperature, true wind, depth) and the track so far.
+    Depth is the depth below surface, else below the transducer, else below the keel, whichever
+    the depth instrument reports; hover over *Depth* to see which.
     Below them are three tabs:
     - *Instruments:* a wind instrument and tiles for every value, including the batteries.
     - *History:* speed and wind charts over the track or the last 6 or 24 hours.
@@ -368,8 +374,9 @@ Good to know:
     until a time you choose. You can change it later, and the link stays the same.
   - **Track pages for visitors:** you choose whether visitors can open each track of a trip.
   - **Overview:** *Shared links* in the account menu lists everything that is shared.
-- **Settings** (menu under your name): the boat's name, when it was last online, the
-  plugin's API key, and your password.
+- **Settings** (menu under your name), in three tabs: *Boat* (name, when it was last online,
+  how it records, the plugin's API key or the phones), *Instruments* (Signal K boats: what the
+  boat sends, sailing or motoring) and *Account* (your units and password).
 - **Light and dark:** follows the device, or choose with the sun/moon switch. The map stays
   light.
 - **Crew** (menu under your name, owner only): *Invite someone* gives a link to send, e.g. by message. It works
@@ -399,7 +406,7 @@ the app off first; a track ends 30 minutes after its last movement.
 
 The plugin can't see the engine directly, but on many boats a battery can: the **starter battery**
 is often charged only by the alternator, so its voltage rises to 13.8–14.4 V while the engine
-runs and rests around 12.7–12.9 V otherwise. In **Settings → Sailing or motoring** (owner only,
+runs and rests around 12.7–12.9 V otherwise. In **Settings → Instruments → Sailing or motoring** (owner only,
 Signal K boats) pick that battery and the voltage above which the engine counts as running
 (13.3 V by default, which leaves room for the charge that lingers after the engine stops).
 
@@ -744,7 +751,7 @@ npm run simulate -- live # a boat that moves (see below)
   `npm run gen:api` (writes `web/src/api/schema.gen.ts`). `npm run typecheck` and CI fail
   while the generated file is out of date.
 - **Texts** live in `web/src/i18n/en.ts` (English for now; another language is another file
-  with the same keys). **Units** are each user's choice (`users.units`, Settings → Units; share pages: the
+  with the same keys). **Units** are each user's choice (`users.units`, Settings → Account → Units; share pages: the
   visitor's pick of the ready-made sets, nautical at first, kept in the browser) and converted from the stored SI values in one place, `web/src/format/units.ts`. Dates and times use the browser's time zone.
 - **Screenshots** for this README: `npm run build && npm run screenshots` (needs `npm run db:up` and a
   browser, like the browser tests). It starts its own server and database, sails the simulator's
@@ -829,9 +836,9 @@ The vessel shows up as **"Signal K Demo"** (for the only web app user).
 - **Stop / start over:** `npm run demo:down` stops it. `npm run demo:reset` also deletes its
   data, and the next start gets a new vessel.
 
-The sample data fills SOG, STW, depth below transducer, heading, COG, position, apparent wind
-and battery `1`. True wind, heel and state of charge stay empty, because the recording has no
-such data.
+The sample data fills SOG, STW, depth below transducer and keel, heading, COG, position,
+apparent wind and battery `1`; the plugin (0.3.0 or later) calculates true wind from them. Heel
+and state of charge stay empty, because the recording has no such data.
 
 ### Layout
 

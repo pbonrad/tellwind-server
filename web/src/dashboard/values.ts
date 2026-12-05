@@ -17,7 +17,27 @@ export const PATHS = {
   twa: 'environment.wind.angleTrueWater',
   depthSurface: 'environment.depth.belowSurface',
   depthTransducer: 'environment.depth.belowTransducer',
+  depthKeel: 'environment.depth.belowKeel',
 } as const
+
+export type DepthKind = 'surface' | 'transducer' | 'keel'
+
+/**
+ * The depth to show and which one it is: below surface, else below transducer, else below keel.
+ * Signal K reports below transducer always and below surface or keel when the depth instrument
+ * has an offset set; the label stays "Depth" like on board, the kind goes into a tooltip.
+ */
+export function depthOf(latest: Latest | undefined): { value: number; kind: DepthKind } | null {
+  for (const [kind, path] of [
+    ['surface', PATHS.depthSurface],
+    ['transducer', PATHS.depthTransducer],
+    ['keel', PATHS.depthKeel],
+  ] as const) {
+    const v = value(latest, path)
+    if (v !== null) return { value: v, kind }
+  }
+  return null
+}
 
 export interface Battery {
   /** Signal K battery id: `house`, `starter`, … */

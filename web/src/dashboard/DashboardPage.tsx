@@ -16,7 +16,7 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { FlaggedName } from '../stats/flags.tsx'
-import { batteries, batteryName, firstValue, PATHS, peak, value } from './values.ts'
+import { batteries, batteryName, depthOf, firstValue, PATHS, peak, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 
 /**
@@ -188,7 +188,7 @@ export function ConditionsRow({ d }: { d: LiveValues }) {
   const fromBoat = value(latest, PATHS.tws) !== null
   const tws = fromBoat ? value(latest, PATHS.tws) : (d.weather?.windSpeed ?? null)
   const twd = value(latest, PATHS.twd) ?? d.weather?.windDirection ?? null
-  const depth = firstValue(latest, PATHS.depthSurface, PATHS.depthTransducer)
+  const depth = depthOf(latest)
   // air temperature only comes with the weather report (OpenWeatherMap key)
   const air = d.weather?.temperature ?? null
   return (
@@ -218,7 +218,12 @@ export function ConditionsRow({ d }: { d: LiveValues }) {
         si={tws}
         extra={twd !== null ? <WindArrow direction={twd} /> : null}
       />
-      <Big icon="depth" label={t('dash.depth')} quantity="depth" si={depth} />
+      <Big
+        icon="depth"
+        label={depth ? <Short text={t('dash.depth')} full={t(`dash.depth.${depth.kind}`)} /> : t('dash.depth')}
+        quantity="depth"
+        si={depth?.value ?? null}
+      />
     </section>
   )
 }
@@ -235,7 +240,7 @@ function Big({
   icon: IconName
   /** Shown instead of the icon, e.g. the weather symbol. */
   visual?: ReactNode
-  label: string
+  label: ReactNode
   quantity: Quantity
   si: number | null
   digits?: number

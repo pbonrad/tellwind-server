@@ -1,10 +1,10 @@
-# Copied from ../signalk-tellwind/openapi/ingest.yaml (plugin commit 1522fcc, contract 2.0.0:
-# schemaVersion 2, interval aggregates). Keep in sync with the plugin; do not edit here
-# without changing the plugin's copy too.
+# Copied from ../signalk-tellwind/openapi/ingest.yaml (plugin 0.3.0, contract 2.1.0:
+# schemaVersion 2, interval aggregates; 2.1 documents belowKeel and calculated true wind).
+# Keep in sync with the plugin; do not edit here without changing the plugin's copy too.
 openapi: 3.1.0
 info:
   title: Tellwind Ingest API
-  version: 2.0.0
+  version: 2.1.0
   summary: Upload endpoint for the Tellwind Logger Signal K plugin.
   description: |
     The boat-side plugin (Tellwind Logger, `signalk-tellwind`) summarises selected
@@ -277,6 +277,7 @@ components:
             | navigation.speedThroughWater | Linear | m/s |
             | environment.depth.belowSurface | Linear | m |
             | environment.depth.belowTransducer | Linear | m |
+            | environment.depth.belowKeel | Linear | m |
             | navigation.headingTrue | Circular | rad |
             | navigation.headingMagnetic | Circular | rad |
             | navigation.courseOverGroundTrue | Circular | rad |
@@ -291,6 +292,10 @@ components:
             | electrical.batteries.{id}.voltage | Linear | V |
             | electrical.batteries.{id}.current | Linear | A |
             | electrical.batteries.{id}.capacity.stateOfCharge | Linear | ratio 0–1 |
+
+            True wind (angleTrueWater, speedTrue, directionTrue) is Signal K's own value when it has
+            one, else calculated each second by the plugin from apparent wind, speed through water
+            (over ground without a log) and the heading; the values have the same meaning either way.
 
             `null` = no valid second in the interval. Servers should store unknown keys
             rather than reject them, so the plugin can add paths without a server release.

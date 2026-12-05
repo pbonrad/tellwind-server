@@ -708,3 +708,15 @@ select {
 .settings-version a {
   color: inherit;
 }
+
+/* tabs of a whole page (Statistics, Settings): a tab bar under the page title, the cards below */
+.page-tabs .tab-list {
+  margin: 0 0 var(--space-4);
+}
+.page-tabs .tab-list [role='tab'] {
+  flex: none;
+  padding: 0 var(--space-4);
+}
+.page-tabs > .tab-panel {
+  padding: 0;
+}

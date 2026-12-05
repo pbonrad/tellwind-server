@@ -77,7 +77,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('sailing or motoring', () => {
   it('settings: choose the starter battery and a threshold', async () => {
     const { calls } = fakeServer()
-    renderApp('/settings')
+    renderApp('/settings?tab=instruments')
     const card = await screen.findByRole('region', { name: 'Sailing or motoring' })
     const battery = within(card).getByLabelText('Battery')
     await within(card).findByRole('option', { name: /Starter \(now 12\.8/ })
@@ -94,7 +94,7 @@ describe('sailing or motoring', () => {
 
   it('settings: switched off again', async () => {
     const { calls } = fakeServer({ ...BOAT, engine: { battery: 'starter', threshold: 13.3 } })
-    renderApp('/settings')
+    renderApp('/settings?tab=instruments')
     const card = await screen.findByRole('region', { name: 'Sailing or motoring' })
     await within(card).findByRole('option', { name: /Starter/ })
     expect(within(card).getByLabelText('Battery')).toHaveValue('starter')
@@ -105,7 +105,7 @@ describe('sailing or motoring', () => {
 
   it('not for boats recording with phones', async () => {
     fakeServer({ ...BOAT, source: 'phone' })
-    renderApp('/settings')
+    renderApp('/settings?tab=instruments')
     await screen.findByRole('region', { name: 'Boat' })
     expect(screen.queryByRole('region', { name: 'Sailing or motoring' })).toBeNull()
   })

@@ -296,17 +296,6 @@
   stroke: var(--surface);
   stroke-width: 3px;
 }
-/* Overview / Polar diagram: a tab bar under the page title, the cards below */
-.stats-tabs .tab-list {
-  margin: 0 0 var(--space-4);
-}
-.stats-tabs .tab-list [role='tab'] {
-  flex: none;
-  padding: 0 var(--space-4);
-}
-.stats-tabs > .tab-panel {
-  padding: 0;
-}
 .polar-dim {
   opacity: 0.25;
 }

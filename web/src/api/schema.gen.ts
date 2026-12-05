@@ -941,6 +941,30 @@ export interface Operations {
     }
     responseKind: 'json'
   }
+  listReceived: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/received'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      /** Records looked at (at most 300). */
+      records: number
+      from: string | null
+      to: string | null
+      values: {
+        path: string
+        /** Records with a value. */
+        records: number
+        lastSeen: string
+        /** The newest value as stored (linear, circular or position shape). */
+        latest: unknown
+      }[]
+    }
+    responseKind: 'json'
+  }
   listPhones: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/phones'
@@ -1567,6 +1591,7 @@ export const operations = {
   setEngineDetection: { method: 'PUT', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
   clearEngineDetection: { method: 'DELETE', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
   listBatteries: { method: 'GET', path: '/api/v1/boats/{boatId}/batteries', responseKind: 'json' },
+  listReceived: { method: 'GET', path: '/api/v1/boats/{boatId}/received', responseKind: 'json' },
   listPhones: { method: 'GET', path: '/api/v1/boats/{boatId}/phones', responseKind: 'json' },
   addPhone: { method: 'POST', path: '/api/v1/boats/{boatId}/phones', responseKind: 'json' },
   removePhone: { method: 'DELETE', path: '/api/v1/boats/{boatId}/phones/{phoneId}', responseKind: 'none' },
