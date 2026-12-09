@@ -233,8 +233,8 @@ function DashHeader({
   )
 }
 
-/** Mooring mode's map: about 0.1 nm around the boat on a phone, a bit more on a wide screen. */
-export const MOORING_ZOOM = 17
+/** Mooring mode's map: about 0.2 nm around the boat on a phone, more on a wide screen (16: the harbour around it, owner's wish). */
+export const MOORING_ZOOM = 16
 
 function DashMap({ d }: { d: Dashboard }) {
   // mooring mode: the boat alone, close up; under way: the track and the boat

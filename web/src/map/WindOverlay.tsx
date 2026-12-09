@@ -21,7 +21,7 @@ const FADE = 0.9
 const ARROW_GAP = 64
 /** Box edges are rounded for the query key (the server snaps them to its grid anyway). */
 // to 0.01° outwards: stable query keys, and the box still holds the view when it is smaller than that
-// (mooring mode at zoom 17 is about 0.004° wide; rounding to the nearest made it empty)
+// (a berth at zoom 17 is about 0.004° wide; rounding to the nearest made it empty)
 const down = (n: number) => Math.floor(n * 100 + 1e-9) / 100
 const up = (n: number) => Math.ceil(n * 100 - 1e-9) / 100
 
