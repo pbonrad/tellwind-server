@@ -11,10 +11,12 @@ let apiKey: string
 let boatId: string
 let boatName: string
 
-/** A boat of its own for each run (desktop, phone) with a fresh API key, created through the admin CLI. */
+let boats = 0
+
+/** A boat of its own for each test and run (desktop, phone) with a fresh API key, created through the admin CLI. */
 test.beforeEach(({}, info) => {
   boatId = `urn:mrn:signalk:uuid:${randomUUID()}`
-  boatName = `Dash ${info.project.name}`
+  boatName = `Dash ${info.project.name} ${++boats}`
   const out = execFileSync(process.execPath, ['server/src/cli.ts', 'key', 'create', boatId, '--label', 'e2e', '--name', boatName, '--user', E2E.username], {
     cwd: '..',
     env: { ...process.env, DATABASE_URL: e2eDatabaseUrl() },
@@ -161,4 +163,30 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   }).toPass({ timeout: 3_000 })
 
   expect(problems).toEqual([])
+})
+
+test('"Mark as moored" switches to mooring mode; "Under way again" back', async ({ page }) => {
+  await stubMapHosts(page)
+  // under way for 20 minutes until a minute ago: detection still has the boat sailing
+  await upload(page, snapshots(20, new Date(Date.now() - 60_000)))
+  await openDashboard(page)
+  await expect(page.getByText('Sailing', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('region', { name: 'Current track' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Mark as moored' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Mark the boat as moored?' })
+  await dialog.getByRole('button', { name: 'Mark as moored' }).click()
+  await expect(dialog).toBeHidden()
+
+  // where it lies, the weather and forecast there; no track, no tabs
+  const where = page.getByRole('region', { name: 'Moored at' })
+  await expect(where).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText('Moored', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Forecast' })).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByRole('tab')).toHaveCount(0)
+  await expect(page.getByRole('img', { name: 'Boat' })).toBeVisible()
+
+  await where.getByRole('button', { name: 'Under way again' }).click()
+  await expect(page.getByRole('region', { name: 'Current track' })).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText('Sailing', { exact: true })).toBeVisible()
 })

@@ -58,8 +58,10 @@ for (const theme of ['light', 'dark'] as const) {
     const base = `/boats/${boat.id}`
     await expect.poll(async () => (await (await page.request.get(`/api/v1${base}/dashboard`)).json()).track, { timeout: 20_000 }).not.toBeNull()
 
+    // back in Kiel since last evening: mooring mode, with the weather and forecast there
     await page.goto(base)
-    found.push(...(await check(page, 'dashboard')))
+    await page.getByRole('region', { name: 'Forecast' }).waitFor()
+    found.push(...(await check(page, 'dashboard (mooring mode)')))
     await page.goto(`${base}/tracks`)
     await page.locator('.track-card').first().waitFor()
     found.push(...(await check(page, 'tracks')))

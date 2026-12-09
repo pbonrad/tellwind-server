@@ -36,6 +36,8 @@ export default defineConfig({
       HOST: '127.0.0.1',
       LOG_LEVEL: 'warn',
       OPENWEATHERMAP_API_KEY: '',
+      // weather and place names from the simulator (mooring mode fetches the weather and forecast)
+      SIMULATED_WEATHER: 'true',
     },
   },
 })

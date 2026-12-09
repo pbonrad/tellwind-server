@@ -75,7 +75,8 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
     <section className="forecast card-flat" aria-label={t('forecast.title')}>
       <h3 className="section-label">{t('forecast.title')}</h3>
       {hours.length ? (
-        <ol className="forecast-hours" aria-label={t('forecast.hours')}>
+        // focusable: it scrolls sideways, keyboard users scroll it with the arrow keys
+        <ol className="forecast-hours" aria-label={t('forecast.hours')} tabIndex={0}>
           {hours.map((s) => (
             <li key={s.ts}>
               <span className="forecast-time">{formatTime(s.ts, timeZone)}</span>
