@@ -223,6 +223,8 @@ export function format(quantity: Quantity, si: number | null | undefined, digits
   return unit === '°' ? `${value}°` : `${value} ${unit}`
 }
 
+/** A change of air pressure (Pa, sign dropped): "2.1 hPa", "0.06 inHg". */
+export const formatPressureChange = (pa: number) => format('pressure', Math.abs(pa), units.pressure === 'inhg' ? 2 : 1)
 /** Boat speed (m/s): "5.2 kn". */
 export const formatSpeed = (ms: number | null | undefined, digits = 1) => format('speed', ms, digits)
 /** Wind speed (m/s), in the wind unit: "14.2 kn", "7.3 m/s". */

@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HOME_RADIUS, OFFLINE_AFTER } from '../tracks/params.ts'
 import { placeAt, type Geocoder } from '../tracks/geocode.ts'
 import { clearMoored, markMoored } from '../tracks/moored.ts'
-import { weatherAt, type WeatherNow } from '../weather/now.ts'
+import { weatherAt, withObservedTrend, type WeatherNow } from '../weather/now.ts'
 import { cleanChange, mergeDetails, updateDetails } from '../boats/details.ts'
 import { getPolar } from '../stats/polar.ts'
 import { currentUser, requireUser, sessionStillValid } from '../auth/routes.ts'
@@ -257,7 +257,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const boat = await boatFor(req)
     const position = (await getLatest(pool, boat.id))?.position
     if (!position) throw new HttpError(404, 'not_found', 'The boat has reported no position')
-    return weatherAt(opts.weatherNow, position, req.log)
+    return withObservedTrend(pool, boat.id, await weatherAt(opts.weatherNow, position, req.log))
   })
 
   // "Mark as moored" / "Under way again" (owner and crew): mooring mode when detection missed the stop

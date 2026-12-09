@@ -8,7 +8,7 @@ import { createShare } from '../src/shares/shares.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { KIEL } from '../src/sim/voyage.ts'
 import { createTrip } from '../src/trips/trips.ts'
-import { WEATHER_NOW_TTL, WeatherNow } from '../src/weather/now.ts'
+import { forecastTrend, WEATHER_NOW_TTL, WeatherNow, type ForecastStepDto } from '../src/weather/now.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
@@ -71,6 +71,20 @@ describe('WeatherNow', () => {
   })
 })
 
+describe('pressure trend from the forecast', () => {
+  const step = (h: number, pressure: number | null) =>
+    ({ ts: new Date(NOW.getTime() + h * 3_600_000).toISOString(), pressure }) as ForecastStepDto
+  it('first step to the one 3 hours later, per 3 hours', () => {
+    expect(forecastTrend([step(1, 101_300), step(4, 101_000), step(7, 100_500)])).toEqual({ change: -300, basis: 'forecast' })
+    // a missing pressure is skipped: 6 hours apart, scaled to 3
+    expect(forecastTrend([step(1, 101_300), step(4, null), step(7, 101_900)])).toEqual({ change: 300, basis: 'forecast' })
+  })
+  it('unknown without two pressures', () => {
+    expect(forecastTrend([])).toBeNull()
+    expect(forecastTrend([step(1, 101_300), step(4, null)])).toBeNull()
+  })
+})
+
 describe('weather now (API)', () => {
   let pool: Pool
   let app: FastifyInstance
@@ -117,6 +131,26 @@ describe('weather now (API)', () => {
     const res = await own()
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ position: { latitude: KIEL.lat, longitude: KIEL.lon }, simulated: true })
+  })
+
+  it('pressure trend: observed from the stored weather 3 hours ago nearby, else the forecast', async () => {
+    await moored()
+    const first = (await own()).body as { current: { observedAt: string; pressure: number }; pressureTrend: { basis: string } }
+    expect(first.pressureTrend.basis).toBe('forecast')
+    const at = Date.parse(first.current.observedAt)
+    const store = (hoursAgo: number, lat: number, pressure: number) =>
+      pool.query(
+        `INSERT INTO weather_observations (boat_id, record_ts, observed_at, position, pressure, data)
+         VALUES ($1, $2, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, '{}')`,
+        [boatId, new Date(at - hoursAgo * 3_600_000), KIEL.lon, lat, pressure],
+      )
+    await store(3, KIEL.lat + 0.2, first.current.pressure + 900) // 22 km away: another place
+    await store(6, KIEL.lat, first.current.pressure + 900) // too long ago
+    expect(((await own()).body as typeof first).pressureTrend.basis).toBe('forecast')
+    await store(2.9, KIEL.lat, first.current.pressure + 200) // falling 200 Pa in 2.9 h
+    const trend = ((await own()).body as { pressureTrend: { change: number; basis: string } }).pressureTrend
+    expect(trend.basis).toBe('observed')
+    expect(trend.change).toBeCloseTo((-200 * 3) / 2.9, 0)
   })
 
   it('without a weather service: 503', async () => {

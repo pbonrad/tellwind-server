@@ -22,6 +22,7 @@ import { batteries, batteryName, depthOf, firstValue, PATHS, value } from './val
 import { WindDial } from './WindDial.tsx'
 import { MarkMoored, MooringPanel } from './MooringPanel.tsx'
 import { WindArrow } from './Forecast.tsx'
+import { PressureTrend, type PressureTrendValue } from './PressureTrend.tsx'
 
 /**
  * The boat at a glance, updated live: status, map with the current or last track, weather,
@@ -393,7 +394,21 @@ export function Batteries({ d, engine = null }: { d: LiveValues; engine?: UserBo
   )
 }
 
-export function WeatherCard({ weather, now, sun }: { weather: WeatherObservation; now: Date; sun?: { rise: string | null; set: string | null } }) {
+export function WeatherCard({
+  weather,
+  now,
+  sun,
+  pressureTrend,
+  rainChance,
+}: {
+  weather: WeatherObservation
+  now: Date
+  sun?: { rise: string | null; set: string | null }
+  /** Mooring mode: the barometric tendency, shown as an arrow after the pressure. */
+  pressureTrend?: PressureTrendValue | null
+  /** Mooring mode: the chance of rain in the next 3 hours (0..1) from the forecast; replaces the cloud cover. */
+  rainChance?: number | null
+}) {
   const rows: Array<[MessageKey, ReactNode]> = [
     ['weather.feelsLike', format('temperature', weather.feelsLike)],
     [
@@ -407,9 +422,17 @@ export function WeatherCard({ weather, now, sun }: { weather: WeatherObservation
       ),
     ],
     ['weather.gusts', format('windSpeed', weather.windGust)],
-    ['weather.pressure', format('pressure', weather.pressure)],
+    [
+      'weather.pressure',
+      weather.pressure === null ? null : (
+        <span className="weather-pressure">
+          {format('pressure', weather.pressure)}
+          {pressureTrend ? <PressureTrend trend={pressureTrend} /> : null}
+        </span>
+      ),
+    ],
     ['weather.humidity', format('percent', weather.humidity)],
-    ['weather.clouds', format('percent', weather.clouds)],
+    rainChance === undefined ? ['weather.clouds', format('percent', weather.clouds)] : ['weather.rainChance', format('percent', rainChance)],
     ['weather.visibility', weather.visibility === null ? null : format('distance', weather.visibility)],
     ['weather.rain', format('precipitation', weather.rain1h)],
     // mooring mode: today's sun at the position (times in the browser's time zone, like everywhere)

@@ -87,7 +87,13 @@ function MooringWeather({ source, position, now }: { source: WeatherSource; posi
   if (!weather.data) return <p className="tab-empty muted">{t('weather.unavailable')}</p>
   return (
     <div className="mooring-weather">
-      <WeatherCard weather={asObservation(weather.data)} now={now} sun={weather.data.sun} />
+      <WeatherCard
+        weather={asObservation(weather.data)}
+        now={now}
+        sun={weather.data.sun}
+        pressureTrend={weather.data.pressureTrend}
+        rainChance={weather.data.forecast[0]?.precipitation ?? null}
+      />
       <Forecast steps={weather.data.forecast} now={now} />
     </div>
   )

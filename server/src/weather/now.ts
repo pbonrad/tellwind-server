@@ -1,4 +1,5 @@
 import type { OwmCurrentWeather, OwmForecast, WeatherNowProvider } from '../openweathermap.ts'
+import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { extractWeather } from './observe.ts'
 
@@ -50,8 +51,70 @@ export interface WeatherNowDto {
   /** Today's sunrise and sunset at the position; null during polar day or night. */
   sun: { rise: string | null; set: string | null }
   forecast: ForecastStepDto[]
+  /** How the air pressure changes, as the barometric tendency over TREND_HOURS; null when unknown. */
+  pressureTrend: PressureTrendDto | null
   /** Test data (SIMULATED_WEATHER), not OpenWeatherMap. */
   simulated: boolean
+}
+
+/**
+ * Pressure change over TREND_HOURS (Pa). `observed`: the current pressure against the boat's own stored
+ * weather from about that long ago at the same place (recorded while the boat is online); `forecast`:
+ * the forecast's first steps, when no such observation exists (e.g. the boat has been offline).
+ */
+export interface PressureTrendDto {
+  change: number
+  basis: 'observed' | 'forecast'
+}
+
+/** The barometric tendency is read over 3 hours (as in shipping forecasts). */
+export const TREND_HOURS = 3
+const HOUR = 3_600_000
+/** Stored observations this close count as the same place. */
+const TREND_RADIUS_M = 5000
+
+/** The trend from the forecast's first step to the one TREND_HOURS later, scaled to TREND_HOURS. */
+export function forecastTrend(forecast: ForecastStepDto[]): PressureTrendDto | null {
+  const steps = forecast.filter((s) => s.pressure !== null)
+  const first = steps[0]
+  if (!first) return null
+  const t0 = Date.parse(first.ts)
+  const later = steps.find((s) => Date.parse(s.ts) - t0 >= TREND_HOURS * HOUR * 0.99)
+  if (!later) return null
+  const hours = (Date.parse(later.ts) - t0) / HOUR
+  return { change: ((later.pressure! - first.pressure!) * TREND_HOURS) / hours, basis: 'forecast' }
+}
+
+/**
+ * The weather with the observed trend when the boat's stored weather has one (2.5–4 hours before the
+ * current observation, within TREND_RADIUS_M, outside hidden ranges); else the forecast's trend stays.
+ * Per boat, so applied after the per-place cache.
+ */
+export async function withObservedTrend(pool: Pool, boatId: number | string, w: WeatherNowDto): Promise<WeatherNowDto> {
+  const now = w.current.pressure
+  if (now === null) return w
+  const at = Date.parse(w.current.observedAt)
+  const { rows } = await pool.query<{ observed_at: Date; pressure: number }>(
+    `SELECT observed_at, pressure FROM weather_observations
+      WHERE boat_id = $1 AND pressure IS NOT NULL AND NOT is_hidden(boat_id, record_ts)
+        AND observed_at BETWEEN $2 AND $3
+        AND ST_DWithin(position, ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography, $6)
+      ORDER BY abs(extract(epoch FROM observed_at - $7::timestamptz))
+      LIMIT 1`,
+    [
+      boatId,
+      new Date(at - (TREND_HOURS + 1) * HOUR),
+      new Date(at - (TREND_HOURS - 0.5) * HOUR),
+      w.position.longitude,
+      w.position.latitude,
+      TREND_RADIUS_M,
+      new Date(at - TREND_HOURS * HOUR),
+    ],
+  )
+  const old = rows[0]
+  if (!old) return w
+  const hours = (at - old.observed_at.getTime()) / HOUR
+  return { ...w, pressureTrend: { change: ((now - old.pressure) * TREND_HOURS) / hours, basis: 'observed' } }
 }
 
 /** Answers are kept this long per place (the free OpenWeatherMap plan allows 60 calls a minute, 1M a month). */
@@ -66,11 +129,7 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : n
 export function weatherNowDto(lat: number, lon: number, current: OwmCurrentWeather, forecast: OwmForecast): WeatherNowDto {
   const { observedAt, ...rest } = extractWeather(current)
   const sys = current.sys as { sunrise?: number; sunset?: number } | undefined
-  return {
-    position: { latitude: lat, longitude: lon },
-    current: { observedAt: observedAt.toISOString(), ...rest },
-    sun: { rise: unix(sys?.sunrise ?? forecast.city?.sunrise), set: unix(sys?.sunset ?? forecast.city?.sunset) },
-    forecast: forecast.list.map((step) => {
+  const steps = forecast.list.map((step): ForecastStepDto => {
       const w = extractWeather(step)
       return {
         ts: w.observedAt.toISOString(),
@@ -89,7 +148,13 @@ export function weatherNowDto(lat: number, lon: number, current: OwmCurrentWeath
         description: w.description,
         icon: w.icon,
       }
-    }),
+    })
+  return {
+    position: { latitude: lat, longitude: lon },
+    current: { observedAt: observedAt.toISOString(), ...rest },
+    sun: { rise: unix(sys?.sunrise ?? forecast.city?.sunrise), set: unix(sys?.sunset ?? forecast.city?.sunset) },
+    forecast: steps,
+    pressureTrend: forecastTrend(steps),
     simulated: current.simulated === true,
   }
 }

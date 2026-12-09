@@ -2117,9 +2117,21 @@ components:
       description: |
         Weather at the boat's position now and the forecast, in Signal K units like
         `WeatherObservation`; not stored.
-      required: [position, current, sun, forecast, simulated]
+      required: [position, current, sun, forecast, pressureTrend, simulated]
       properties:
         position: { $ref: '#/components/schemas/Position' }
+        pressureTrend:
+          description: |
+            Air pressure change over 3 hours (Pa; the barometric tendency). `observed`: the current
+            pressure against the boat's own stored weather from about 3 hours ago at the same place;
+            `forecast`: the forecast's first 3 hours, when there is no such observation. Null when unknown.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [change, basis]
+              properties:
+                change: { type: number }
+                basis: { type: string, enum: [observed, forecast] }
         current:
           type: object
           required: [observedAt, temperature, feelsLike, pressure, humidity, windSpeed, windDirection, windGust,

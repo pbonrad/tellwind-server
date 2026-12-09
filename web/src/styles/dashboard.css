@@ -767,6 +767,20 @@
 .sun-times {
   gap: var(--space-2);
 }
+.weather-pressure,
+.pressure-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.pressure-trend svg {
+  flex: none;
+}
+/* a fast fall often brings wind: the arrow in the warning colour (its angle and words say it too) */
+.pressure-fallingQuickly {
+  color: var(--warning);
+}
 .sun-icon {
   flex: none;
   color: var(--text);

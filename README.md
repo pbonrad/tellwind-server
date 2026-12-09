@@ -368,8 +368,11 @@ Good to know:
   - **Mooring mode:** while the boat lies still (moored, also when it went offline after
     stopping), the dashboard shows no track. The map shows the boat close up, and next to it
     are the place where it lies, when it arrived there (when its last track ended there) and
-    *Last track*. Below are the weather there now with sunrise and sunset, and the forecast: the
-    next 24 hours in 3-hour steps, then a row per day. This weather is fetched from
+    *Last track*. Below are the weather there now with sunrise and sunset, the chance of rain in
+    the next 3 hours and an arrow for the air pressure's trend over 3 hours (from the boat's
+    recorded weather while it is online, else from the forecast; steady, slowly, plain or quickly
+    rising or falling, as in shipping forecasts), and the forecast: the next 24 hours in 3-hour
+    steps, then a row per day. This weather is fetched from
     OpenWeatherMap when the page opens and every 15 minutes while it is open; it is not stored.
     A boat that went offline while under way keeps its track on the dashboard.
   - **Mark as moored:** when the boat counts as under way but lies still (detection missed the

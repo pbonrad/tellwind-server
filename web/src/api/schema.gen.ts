@@ -401,6 +401,15 @@ export type WeatherObservation = {
  */
 export type WeatherNow = {
   position: Position
+  /**
+   * Air pressure change over 3 hours (Pa; the barometric tendency). `observed`: the current
+   * pressure against the boat's own stored weather from about 3 hours ago at the same place;
+   * `forecast`: the forecast's first 3 hours, when there is no such observation. Null when unknown.
+   */
+  pressureTrend: null | {
+    change: number
+    basis: "observed" | "forecast"
+  }
   current: {
     observedAt: string
     temperature: number | null

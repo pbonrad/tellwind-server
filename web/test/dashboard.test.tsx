@@ -166,6 +166,7 @@ const weatherNow = (): WeatherNow => {
     position: { latitude: 54.42, longitude: 10.22 },
     current: { ...dashboard().weather!, observedAt: new Date(Date.now() - 5 * 60_000).toISOString() },
     sun: { rise: '2026-06-01T02:50:00Z', set: '2026-06-01T19:40:00Z' },
+    pressureTrend: { change: -250, basis: 'observed' },
     forecast: Array.from({ length: 40 }, (_, i) => ({
       ts: new Date(first + i * 3 * 3_600_000).toISOString(),
       temperature: 285 + (i % 8),
@@ -565,6 +566,10 @@ describe('mooring mode', () => {
     expect(weather).toHaveTextContent('Sunrise')
     expect(weather).toHaveTextContent('Sunset')
     expect(weather.querySelector('.weather-wind .wind-arrow')).not.toBeNull()
+    // the pressure's tendency as an arrow with words; the chance of rain instead of the cloud cover
+    expect(weather).toHaveTextContent('falling, 2.5 hPa in the last 3 hours')
+    expect(within(weather).getByText('Chance of rain')).toBeInTheDocument()
+    expect(within(weather).queryByText('Clouds')).toBeNull()
     const forecast = screen.getByRole('region', { name: 'Forecast' })
     const hours = within(forecast).getByRole('list', { name: 'Next 24 hours' })
     expect(within(hours).getAllByRole('listitem').length).toBeGreaterThanOrEqual(7)
