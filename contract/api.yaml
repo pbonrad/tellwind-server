@@ -334,6 +334,24 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/weather/now:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getWeatherNow
+      description: |
+        The weather at the boat's newest position now and OpenWeatherMap's 5-day forecast in 3-hour
+        steps (mooring mode, owner and crew). Fetched when asked, never stored; the same place
+        (rounded to 0.01°) is answered from memory for 10 minutes.
+      responses:
+        '200':
+          description: Current weather and forecast.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeatherNow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/boats/{boatId}/moored:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     post:
@@ -1181,6 +1199,24 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /api/v1/shared/{token}/weather:
+    parameters: [{ $ref: '#/components/parameters/token' }]
+    get:
+      operationId: getSharedWeatherNow
+      security: []
+      description: |
+        Mooring mode of a current trip: the weather where the boat lies now, with the forecast
+        (as `getWeatherNow`). `404` unless the view has `mooring`.
+      responses:
+        '200':
+          description: Current weather and forecast.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeatherNow' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/shared/{token}/tracks/{trackId}:
     parameters:
       - { $ref: '#/components/parameters/token' }
@@ -1554,6 +1590,15 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     RateLimited:
       description: Too many login attempts.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+    Unavailable:
+      description: No weather service configured, or it failed; try again later.
       headers:
         Retry-After:
           schema: { type: integer }
@@ -2065,6 +2110,71 @@ components:
         simulated:
           type: boolean
           description: 'Test data from a development server (SIMULATED_WEATHER), not OpenWeatherMap.'
+
+    WeatherNow:
+      type: object
+      description: |
+        Weather at the boat's position now and the forecast, in Signal K units like
+        `WeatherObservation`; not stored.
+      required: [position, current, sun, forecast, simulated]
+      properties:
+        position: { $ref: '#/components/schemas/Position' }
+        current:
+          type: object
+          required: [observedAt, temperature, feelsLike, pressure, humidity, windSpeed, windDirection, windGust,
+                     clouds, visibility, rain1h, snow1h, conditionId, condition, description, icon]
+          properties:
+            observedAt: { type: string, format: date-time }
+            temperature: { type: [number, 'null'] }
+            feelsLike: { type: [number, 'null'] }
+            pressure: { type: [number, 'null'] }
+            humidity: { type: [number, 'null'] }
+            windSpeed: { type: [number, 'null'] }
+            windDirection: { type: [number, 'null'] }
+            windGust: { type: [number, 'null'] }
+            clouds: { type: [number, 'null'] }
+            visibility: { type: [number, 'null'] }
+            rain1h: { type: [number, 'null'] }
+            snow1h: { type: [number, 'null'] }
+            conditionId: { type: [integer, 'null'] }
+            condition: { type: [string, 'null'] }
+            description: { type: [string, 'null'] }
+            icon: { type: [string, 'null'] }
+        sun:
+          type: object
+          description: Today's sunrise and sunset there; null during polar day or night.
+          required: [rise, set]
+          properties:
+            rise: { type: [string, 'null'], format: date-time }
+            set: { type: [string, 'null'], format: date-time }
+        forecast:
+          type: array
+          description: 3-hour steps, oldest first (OpenWeatherMap's free 5-day forecast).
+          items: { $ref: '#/components/schemas/ForecastStep' }
+        simulated:
+          type: boolean
+          description: 'Test data from a development server (SIMULATED_WEATHER), not OpenWeatherMap.'
+
+    ForecastStep:
+      type: object
+      required: [ts, temperature, windSpeed, windDirection, windGust, pressure, humidity, clouds, precipitation,
+                 rain3h, snow3h, conditionId, condition, description, icon]
+      properties:
+        ts: { type: string, format: date-time, description: Forecast time. }
+        temperature: { type: [number, 'null'] }
+        windSpeed: { type: [number, 'null'] }
+        windDirection: { type: [number, 'null'] }
+        windGust: { type: [number, 'null'] }
+        pressure: { type: [number, 'null'] }
+        humidity: { type: [number, 'null'] }
+        clouds: { type: [number, 'null'] }
+        precipitation: { type: [number, 'null'], description: 'Probability of precipitation, 0–1.' }
+        rain3h: { type: [number, 'null'], description: Rain in the 3 hours up to `ts` (mm). }
+        snow3h: { type: [number, 'null'], description: Snow in the 3 hours up to `ts` (mm). }
+        conditionId: { type: [integer, 'null'] }
+        condition: { type: [string, 'null'] }
+        description: { type: [string, 'null'] }
+        icon: { type: [string, 'null'] }
 
     LineString:
       type: object

@@ -23,7 +23,7 @@ const external = owmKey
   : config.simulatedWeather
     ? { geocoder: new SimulatedGeocoder(), weather: new SimulatedWeather() }
     : {}
-const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...(external.geocoder ? { geocoder: external.geocoder } : {}) })
+const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external })
 app.live.start()
 
 worker = new BackgroundWorker({

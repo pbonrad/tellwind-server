@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
+import { weatherAt, type WeatherNow } from '../weather/now.ts'
 import type { Feed, LiveHub } from '../live/hub.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import { resolveShare, sharedTrack, sharedView } from '../shares/shares.ts'
@@ -16,6 +17,8 @@ export interface SharedOptions {
   perMinute?: number
   /** Names the place where the boat lies (mooring mode). */
   geocoder?: Geocoder
+  /** Weather and forecast where the boat lies (mooring mode). */
+  weatherNow?: WeatherNow
 }
 
 /** Public, read-only pages behind share links (no login). */
@@ -36,6 +39,14 @@ export async function sharedRoutes(app: FastifyInstance, opts: SharedOptions): P
     const view = share && (await sharedView(pool, share, undefined, opts.geocoder))
     if (!view) throw notFound()
     return view
+  })
+
+  // mooring mode of a current trip: the weather where the boat lies (only then: it tells where the boat is)
+  app.get('/api/v1/shared/:token/weather', { onRequest: limit }, async (req) => {
+    const share = await resolveShare(pool, (req.params as { token: string }).token)
+    const view = share && (await sharedView(pool, share, undefined, opts.geocoder))
+    if (!view?.mooring) throw notFound()
+    return weatherAt(opts.weatherNow, view.mooring.position, req.log)
   })
 
   // A track's own page: only when the link lets visitors open tracks, only tracks the view shows.

@@ -1,4 +1,4 @@
-import type { OwmCurrentWeather, WeatherProvider } from '../openweathermap.ts'
+import type { OwmCurrentWeather, OwmForecast, WeatherNowProvider } from '../openweathermap.ts'
 import type { Geocoder, Place } from '../tracks/geocode.ts'
 import { haversine } from '../tracks/geo.ts'
 import { HARBOURS } from './scenarios.ts'
@@ -12,7 +12,7 @@ import { HARBOURS } from './scenarios.ts'
  * veers and freshens over hours, drifting pressure, clouds and the occasional shower. Responses
  * look like OpenWeatherMap's (standard units) and say "(simulated)" in the description.
  */
-export class SimulatedWeather implements WeatherProvider {
+export class SimulatedWeather implements WeatherNowProvider {
   readonly #now: () => Date
 
   constructor(now: () => Date = () => new Date()) {
@@ -21,6 +21,27 @@ export class SimulatedWeather implements WeatherProvider {
 
   async current(lat: number, lon: number): Promise<OwmCurrentWeather> {
     return simulatedWeather(lat, lon, this.#now())
+  }
+
+  /** Like OpenWeatherMap's: 40 steps of 3 hours from the next full 3 hours (UTC), the same smooth weather. */
+  async forecast(lat: number, lon: number): Promise<OwmForecast> {
+    const now = this.#now().getTime()
+    const first = Math.floor(now / (3 * HOUR)) * 3 * HOUR + 3 * HOUR
+    const list = Array.from({ length: 40 }, (_, i) => {
+      const w = simulatedWeather(lat, lon, new Date(first + i * 3 * HOUR))
+      const { rain, name: _name, simulated: _simulated, coord: _coord, sys: _sys, ...rest } = w
+      return {
+        ...rest,
+        pop: rain ? 0.8 : round(Math.max(0, ((w.clouds?.all ?? 0) - 60) / 60), 2),
+        ...(rain?.['1h'] !== undefined ? { rain: { '3h': round(rain['1h'] * 3, 2) } } : {}),
+      }
+    })
+    const sun = sunTimes(lat, lon, new Date(now))
+    return {
+      list,
+      city: { sunrise: sun.rise, sunset: sun.set, timezone: Math.round(lon / 15) * 3600 },
+      simulated: true,
+    }
   }
 }
 
@@ -72,9 +93,35 @@ export function simulatedWeather(lat: number, lon: number, at: Date): OwmCurrent
     clouds: { all: clouds },
     visibility: rain !== undefined ? 6000 : 10000,
     ...(rain !== undefined ? { rain: { '1h': rain } } : {}),
+    sys: sunTimes(lat, lon, at, 'owm'),
     name: 'Simulated',
     simulated: true,
   }
+}
+
+/**
+ * Sunrise and sunset (Unix seconds) of the UTC day of `at`, by the usual low-precision formula
+ * (a minute or two off): enough for test data. Undefined during polar day or night.
+ */
+export function sunTimes(lat: number, lon: number, at: Date): { rise: number | undefined; set: number | undefined }
+export function sunTimes(lat: number, lon: number, at: Date, shape: 'owm'): { sunrise?: number; sunset?: number }
+export function sunTimes(lat: number, lon: number, at: Date, shape?: 'owm') {
+  const rad = Math.PI / 180
+  const day = Math.floor(at.getTime() / 86_400_000) // days since 1970-01-01 (UTC)
+  const n = day - 10_957 + 0.0008 // days since J2000 (2000-01-01 12:00), close enough
+  const transit0 = n - lon / 360
+  const m = (357.5291 + 0.98560028 * transit0) % 360
+  const c = 1.9148 * Math.sin(m * rad) + 0.02 * Math.sin(2 * m * rad) + 0.0003 * Math.sin(3 * m * rad)
+  const lambda = (m + c + 180 + 102.9372) % 360
+  const transit = 2_451_545 + transit0 + 0.0053 * Math.sin(m * rad) - 0.0069 * Math.sin(2 * lambda * rad)
+  const decl = Math.asin(Math.sin(lambda * rad) * Math.sin(23.44 * rad))
+  const cosH = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(decl)) / (Math.cos(lat * rad) * Math.cos(decl))
+  const toUnix = (jd: number) => Math.round((jd - 2_440_587.5) * 86_400)
+  const h = Math.abs(cosH) <= 1 ? Math.acos(cosH) / rad / 360 : undefined
+  const rise = h === undefined ? undefined : toUnix(transit - h)
+  const set = h === undefined ? undefined : toUnix(transit + h)
+  if (shape === 'owm') return { ...(rise !== undefined ? { sunrise: rise } : {}), ...(set !== undefined ? { sunset: set } : {}) }
+  return { rise, set }
 }
 
 /** Display names of the simulator's harbours. */

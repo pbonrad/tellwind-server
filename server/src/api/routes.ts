@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HOME_RADIUS, OFFLINE_AFTER } from '../tracks/params.ts'
 import { placeAt, type Geocoder } from '../tracks/geocode.ts'
 import { clearMoored, markMoored } from '../tracks/moored.ts'
+import { weatherAt, type WeatherNow } from '../weather/now.ts'
 import { cleanChange, mergeDetails, updateDetails } from '../boats/details.ts'
 import { getPolar } from '../stats/polar.ts'
 import { currentUser, requireUser, sessionStillValid } from '../auth/routes.ts'
@@ -23,6 +24,7 @@ import {
   getApiKey,
   getBoat,
   getDashboard,
+  getLatest,
   getUserBoat,
   listBatteries,
   listReceived,
@@ -49,6 +51,8 @@ export interface ApiOptions {
   hub: LiveHub
   /** Looks up the home harbour's name. */
   geocoder?: Geocoder
+  /** Weather and forecast at the boat's position, on demand (mooring mode). */
+  weatherNow?: WeatherNow
   /** Keep-alive comment interval of event streams; also how often their session is re-checked. */
   pingMs?: number
 }
@@ -246,6 +250,14 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     await pool.query(`UPDATE boats SET home_position = NULL, home_set_at = NULL, details = details - 'homePort' WHERE id = $1`, [boat.id])
     hub.notify(boat.id)
     return (await getUserBoat(pool, boat.id, currentUser(req).id))!
+  })
+
+  // the weather at the boat's newest position now, with the forecast; not stored (mooring mode)
+  app.get('/api/v1/boats/:boatId/weather/now', auth, async (req) => {
+    const boat = await boatFor(req)
+    const position = (await getLatest(pool, boat.id))?.position
+    if (!position) throw new HttpError(404, 'not_found', 'The boat has reported no position')
+    return weatherAt(opts.weatherNow, position, req.log)
   })
 
   // "Mark as moored" / "Under way again" (owner and crew): mooring mode when detection missed the stop

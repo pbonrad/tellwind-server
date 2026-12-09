@@ -395,6 +395,63 @@ export type WeatherObservation = {
   simulated: boolean
 }
 
+/**
+ * Weather at the boat's position now and the forecast, in Signal K units like
+ * `WeatherObservation`; not stored.
+ */
+export type WeatherNow = {
+  position: Position
+  current: {
+    observedAt: string
+    temperature: number | null
+    feelsLike: number | null
+    pressure: number | null
+    humidity: number | null
+    windSpeed: number | null
+    windDirection: number | null
+    windGust: number | null
+    clouds: number | null
+    visibility: number | null
+    rain1h: number | null
+    snow1h: number | null
+    conditionId: number | null
+    condition: string | null
+    description: string | null
+    icon: string | null
+  }
+  /** Today's sunrise and sunset there; null during polar day or night. */
+  sun: {
+    rise: string | null
+    set: string | null
+  }
+  /** 3-hour steps, oldest first (OpenWeatherMap's free 5-day forecast). */
+  forecast: ForecastStep[]
+  /** Test data from a development server (SIMULATED_WEATHER), not OpenWeatherMap. */
+  simulated: boolean
+}
+
+export type ForecastStep = {
+  /** Forecast time. */
+  ts: string
+  temperature: number | null
+  windSpeed: number | null
+  windDirection: number | null
+  windGust: number | null
+  pressure: number | null
+  humidity: number | null
+  clouds: number | null
+  /** Probability of precipitation, 0–1. */
+  precipitation: number | null
+  /** Rain in the 3 hours up to `ts` (mm). */
+  rain3h: number | null
+  /** Snow in the 3 hours up to `ts` (mm). */
+  snow3h: number | null
+  conditionId: number | null
+  condition: string | null
+  description: string | null
+  icon: string | null
+}
+
 export type LineString = {
   type: "LineString"
   coordinates: number[][]
@@ -1059,6 +1116,17 @@ export interface Operations {
     response: UserBoat
     responseKind: 'json'
   }
+  getWeatherNow: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/weather/now'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: WeatherNow
+    responseKind: 'json'
+  }
   markMoored: {
     method: 'POST'
     path: '/api/v1/boats/{boatId}/moored'
@@ -1595,6 +1663,17 @@ export interface Operations {
     response: SharedView
     responseKind: 'json'
   }
+  getSharedWeatherNow: {
+    method: 'GET'
+    path: '/api/v1/shared/{token}/weather'
+    params: {
+      token: string
+    }
+    query: {}
+    body: never
+    response: WeatherNow
+    responseKind: 'json'
+  }
   getSharedTrack: {
     method: 'GET'
     path: '/api/v1/shared/{token}/tracks/{trackId}'
@@ -1774,6 +1853,7 @@ export const operations = {
   updateBoatDetails: { method: 'PATCH', path: '/api/v1/boats/{boatId}/details', responseKind: 'json' },
   setHome: { method: 'PUT', path: '/api/v1/boats/{boatId}/home', responseKind: 'json' },
   clearHome: { method: 'DELETE', path: '/api/v1/boats/{boatId}/home', responseKind: 'json' },
+  getWeatherNow: { method: 'GET', path: '/api/v1/boats/{boatId}/weather/now', responseKind: 'json' },
   markMoored: { method: 'POST', path: '/api/v1/boats/{boatId}/moored', responseKind: 'none' },
   clearMoored: { method: 'DELETE', path: '/api/v1/boats/{boatId}/moored', responseKind: 'none' },
   setEngineDetection: { method: 'PUT', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
@@ -1815,6 +1895,7 @@ export const operations = {
   deleteShare: { method: 'DELETE', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'none' },
   updateShare: { method: 'PATCH', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'json' },
   getShared: { method: 'GET', path: '/api/v1/shared/{token}', responseKind: 'json' },
+  getSharedWeatherNow: { method: 'GET', path: '/api/v1/shared/{token}/weather', responseKind: 'json' },
   getSharedTrack: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}', responseKind: 'json' },
   getSharedSeries: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}/records', responseKind: 'json' },
   sharedEvents: { method: 'GET', path: '/api/v1/shared/{token}/events', responseKind: 'stream' },
