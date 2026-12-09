@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { WindField } from '../src/api/schema.gen.ts'
 import { StyleMenu } from '../src/map/BoatMap.tsx'
+import { boxOf } from '../src/map/WindOverlay.tsx'
 import { currentHour, reloadWindOverlay, sampleWind, windBucket } from '../src/map/windField.ts'
 
 /** 2 × 2 points 0.1° apart; hour 0: u = 0, 10, 0, 10 (west to east), v = 2 everywhere; hour 1: no data. */
@@ -38,6 +39,18 @@ describe('wind field', () => {
     expect(currentHour(field.times, Date.parse('2026-06-21T10:40:00Z'))).toBe(0)
     expect(currentHour(field.times, Date.parse('2026-06-21T11:05:00Z'))).toBe(1)
     expect(currentHour(field.times, Date.parse('2026-06-21T09:00:00Z'))).toBe(0)
+  })
+})
+
+describe('wind box', () => {
+  const bounds = (west: number, south: number, east: number, north: number) => ({
+    getBounds: () => ({ getWest: () => west, getSouth: () => south, getEast: () => east, getNorth: () => north }),
+  }) as unknown as Parameters<typeof boxOf>[0]
+
+  it('rounds outwards, so a berth at zoom 17 still asks for an area', () => {
+    expect(boxOf(bounds(10.1521, 54.3312, 10.1563, 54.3331))).toEqual({ west: 10.15, south: 54.33, east: 10.16, north: 54.34 })
+    expect(boxOf(bounds(10, 54, 11, 55))).toEqual({ west: 9.9, south: 53.9, east: 11.1, north: 55.1 })
+    expect(boxOf(bounds(10.1, 54.3, 10.1, 54.3))).toEqual({ west: 10.1, south: 54.3, east: 10.11, north: 54.31 })
   })
 })
 

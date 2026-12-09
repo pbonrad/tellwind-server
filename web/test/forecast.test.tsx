@@ -39,6 +39,7 @@ describe('Forecast', () => {
     expect(items[0]).toHaveTextContent('12:00')
     expect(items[0]).toHaveTextContent('15 °C')
     expect(items[0]).toHaveTextContent('9.7 kn from 180°')
+    expect(items[0]).toHaveTextContent('0 %') // every step, so the waves below line up
 
     const days = within(screen.getByRole('table', { name: 'Next days' })).getAllByRole('row').slice(1)
     // 11th to 14th; today is left out (its hours are above), the 15th has 3 steps only
@@ -59,6 +60,15 @@ describe('Forecast', () => {
     expect(row).toHaveTextContent('19.4 kn')
     expect(row).toHaveTextContent('gusts 29.2 kn')
     expect(row).toHaveTextContent('45 %')
+  })
+
+  it('a day: the chance of rain and the highest waves share one column', () => {
+    render(<Forecast steps={steps('2026-06-11T00:00:00Z', 8, (i) => ({ precipitation: 0.45, waveHeight: i === 3 ? 1.2 : 0.5 }))} now={now} timeZone="UTC" />)
+    const row = within(screen.getByRole('table', { name: 'Next days' })).getAllByRole('row')[1]!
+    const cell = row.querySelector('.forecast-rain-waves')!
+    expect(cell).toHaveTextContent('45 %')
+    expect(cell).toHaveTextContent('Waves 1.2 m')
+    expect(row.querySelectorAll('td')).toHaveLength(4)
   })
 
   it('nothing ahead: nothing shown', () => {

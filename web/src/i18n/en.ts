@@ -234,7 +234,7 @@ export const en = {
   'forecast.rainChance': 'Chance of rain',
   'forecast.gustsShort': 'gusts {gust}',
   'forecast.waves': 'Waves',
-  'forecast.windWaves': 'Wind and waves',
+  'forecast.rainWaves': 'Chance of rain and waves',
   'forecast.wavesShort': 'waves {height}',
   'dash.values': 'Boat values',
 

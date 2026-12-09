@@ -20,19 +20,26 @@ const FADE = 0.9
 /** Arrows (reduced motion) this many pixels apart. */
 const ARROW_GAP = 64
 /** Box edges are rounded for the query key (the server snaps them to its grid anyway). */
-const round = (n: number) => Math.round(n * 100) / 100
+// to 0.01° outwards: stable query keys, and the box still holds the view when it is smaller than that
+// (mooring mode at zoom 17 is about 0.004° wide; rounding to the nearest made it empty)
+const down = (n: number) => Math.floor(n * 100 + 1e-9) / 100
+const up = (n: number) => Math.ceil(n * 100 - 1e-9) / 100
 
-function boxOf(map: MapLibreMap) {
+export function boxOf(map: Pick<MapLibreMap, 'getBounds'>) {
   const b = map.getBounds()
   // a little beyond the edges, so particles reach them
   const padLat = (b.getNorth() - b.getSouth()) * 0.1
   const padLon = (b.getEast() - b.getWest()) * 0.1
-  return {
-    west: round(Math.max(-180, b.getWest() - padLon)),
-    south: round(Math.max(-85, b.getSouth() - padLat)),
-    east: round(Math.min(180, b.getEast() + padLon)),
-    north: round(Math.min(85, b.getNorth() + padLat)),
+  const box = {
+    west: down(Math.max(-180, b.getWest() - padLon)),
+    south: down(Math.max(-85, b.getSouth() - padLat)),
+    east: up(Math.min(180, b.getEast() + padLon)),
+    north: up(Math.min(85, b.getNorth() + padLat)),
   }
+  // a view on a whole hundredth still gets an area
+  if (box.east <= box.west) box.east = Math.min(180, Math.round(box.west * 100 + 1) / 100)
+  if (box.north <= box.south) box.north = Math.min(85, Math.round(box.south * 100 + 1) / 100)
+  return box
 }
 
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches

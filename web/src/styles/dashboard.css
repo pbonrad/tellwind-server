@@ -1066,6 +1066,13 @@
 .forecast-gust {
   display: block;
   font-size: 0.75rem;
+  white-space: nowrap;
+}
+.forecast-rain-waves > * {
+  display: flex;
+}
+.forecast-days td:last-child {
+  padding-right: 0; /* the gusts no longer wrap: keep the table inside the panel */
 }
 @media (min-width: 900px) {
   /* the mooring panel scrolls as one */

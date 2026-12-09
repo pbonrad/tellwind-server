@@ -442,12 +442,26 @@ export function WeatherCard({
     rainChance === undefined ? ['weather.clouds', format('percent', weather.clouds)] : ['weather.rainChance', format('percent', rainChance)],
     ['weather.visibility', weather.visibility === null ? null : format('distance', weather.visibility)],
     ['weather.rain', format('precipitation', weather.rain1h)],
+  ]
+  const sea: Array<[MessageKey, ReactNode]> = [
     ['weather.waves', waveRow(weather.waves?.height ?? null, weather.waves?.period ?? null, weather.waves?.direction ?? null)],
     ['weather.swell', waveRow(weather.waves?.swellHeight ?? null, weather.waves?.swellPeriod ?? null, weather.waves?.swellDirection ?? null)],
+  ]
+  const rest: Array<[MessageKey, ReactNode]> = [
     ['weather.seaTemperature', format('temperature', weather.seaTemperature)],
     // mooring mode: today's sun at the position (times in the browser's time zone, like everywhere)
     ['weather.sun', sun && (sun.rise || sun.set) ? <SunTimes rise={sun.rise} set={sun.set} /> : null],
   ]
+  const shown = (r: Array<[MessageKey, ReactNode]>) => r.filter(([, v]) => v !== null && v !== '—')
+  const list = shown(rows)
+  const waves = shown(sea)
+  const after = shown(rest)
+  // waves and swell side by side in one line of the two columns: start them on the left
+  if (waves.length === 2 && list.length % 2 === 1) {
+    if (after.length) list.push(after.shift()!)
+    else after.unshift(list.pop()!)
+  }
+  const lines = [...list, ...waves, ...after]
   return (
     <section className="weather card-flat" aria-label={t('weather.title')}>
       <p className="weather-headline">
@@ -456,14 +470,12 @@ export function WeatherCard({
         {weather.description ? <span className="weather-desc">{weather.description}</span> : null}
       </p>
       <dl className="weather-list">
-        {rows
-          .filter(([, v]) => v !== null && v !== '—')
-          .map(([k, v]) => (
-            <div key={k}>
-              <dt>{t(k)}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
+        {lines.map(([k, v]) => (
+          <div key={k}>
+            <dt>{t(k)}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
       </dl>
       <p className="weather-source muted">
         {weather.simulated

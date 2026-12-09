@@ -97,7 +97,8 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
               <WeatherIcon icon={s.icon} conditionId={s.conditionId} size={28} label={s.description ?? s.condition ?? undefined} />
               <span className="forecast-temp">{format('temperature', s.temperature, 0)}</span>
               <Wind speed={s.windSpeed} from={s.windDirection} />
-              {s.precipitation !== null && s.precipitation >= RAIN_SHOWN ? <RainChance chance={s.precipitation} /> : null}
+              {/* every step, 0 % too: the waves below stay on one line across the steps */}
+              {s.precipitation !== null ? <RainChance chance={s.precipitation} /> : null}
               {s.waveHeight !== null ? <Waves height={s.waveHeight} /> : null}
             </li>
           ))}
@@ -118,10 +119,10 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
                 <span className="visually-hidden">{t('forecast.temperature')}</span>
               </th>
               <th scope="col">
-                <span className="visually-hidden">{t('forecast.windWaves')}</span>
+                <span className="visually-hidden">{t('forecast.wind')}</span>
               </th>
               <th scope="col">
-                <span className="visually-hidden">{t('forecast.rainChance')}</span>
+                <span className="visually-hidden">{t('forecast.rainWaves')}</span>
               </th>
             </tr>
           </thead>
@@ -143,10 +144,12 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
                   <td>
                     <Wind speed={strongest.windSpeed} from={strongest.windDirection} />
                     {gust !== null ? <span className="forecast-gust muted">{t('forecast.gustsShort', { gust: format('windSpeed', gust) })}</span> : null}
-                    {/* the day's highest waves, under the wind (no column of their own: the panel is narrow) */}
+                  </td>
+                  {/* rain over the day's highest waves in one column: two short lines keep the rows low */}
+                  <td className="forecast-rain-waves">
+                    {rain !== null && rain >= RAIN_SHOWN ? <RainChance chance={rain} /> : null}
                     {maxWave(d) !== null ? <Waves height={maxWave(d)!} /> : null}
                   </td>
-                  <td>{rain !== null && rain >= RAIN_SHOWN ? <RainChance chance={rain} /> : null}</td>
                 </tr>
               )
             })}
