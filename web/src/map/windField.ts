@@ -44,10 +44,10 @@ export function sampleWind(f: WindField, hour: number, lat: number, lon: number)
 export const WIND_BREAKS = [3.4, 8, 10.8, 17.2] as const
 /**
  * One hue, light → dark (orange: apart from the blue track line and the blue water; maps are always light).
- * Checked with the dataviz validator as an ordinal ramp on the map's land and water: the lightest step
- * clears 2:1 on both.
+ * Checked with the dataviz validator as an ordinal ramp on every map's land, parks and water (bright's
+ * water #aecfe2 is the darkest): the lightest step clears 2:1 on all of them.
  */
-export const WIND_COLORS = ['#f47230', '#d4571a', '#b4460f', '#8f360b', '#652606'] as const
+export const WIND_COLORS = ['#e05a1a', '#c24a12', '#a23c0d', '#802f0a', '#5c2106'] as const
 
 export function windBucket(speed: number): number {
   let i = 0

@@ -35,7 +35,7 @@ describe('map style', () => {
   it("OpenSeaMap's seamarks only on the nautical map; the sea chart has its own", () => {
     expect(MAP_STYLE_KEYS).toEqual(['nautical', 'standard', 'seamap'])
     expect(Object.fromEntries(MAP_STYLE_KEYS.map((k) => [k, [MAP_STYLES[k].url, MAP_STYLES[k].seamarks]]))).toEqual({
-      nautical: ['https://tiles.openfreemap.org/styles/positron', true],
+      nautical: ['https://tiles.openfreemap.org/styles/bright', true],
       standard: ['https://tiles.openfreemap.org/styles/liberty', false],
       seamap: ['https://tiles.openwaters.io/seamap/style.json', false],
     })

@@ -358,7 +358,7 @@ Good to know:
   online, and a map with the current or last track and the boat pointing where it heads.
   - **Map:** it shows the whole track first. Zooming keeps the boat in the centre (*Follow boat*),
     dragging lets you look around, and *Show all* brings the whole track back.
-  - **Map styles:** *Nautical* has buoys, lights and fairways; *Standard* is a regular road map
+  - **Map styles:** *Nautical* has buoys, lights and fairways on a colourful map, like openseamap.org; *Standard* is a regular road map
     for people who don't sail; *Sea chart* (Open Waters Seamap) adds depths and soundings, not
     for navigation. Your choice is remembered.
   - **Next to the map:** the track so far, laid out like a track's own page: duration, distance,

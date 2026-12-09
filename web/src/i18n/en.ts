@@ -453,7 +453,7 @@ export const en = {
   'map.windLoading': 'Loading the wind…',
   'map.windUnavailable': 'Wind not available',
   'map.style.nautical': 'Nautical',
-  'map.style.nauticalHint': 'Calm base map with buoys, lights and fairways',
+  'map.style.nauticalHint': 'Colourful map with buoys, lights and fairways',
   'map.style.standard': 'Standard',
   'map.style.standardHint': 'Regular map with roads, towns and parks',
   'map.style.seamap': 'Sea chart',

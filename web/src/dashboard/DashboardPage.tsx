@@ -443,8 +443,9 @@ export function WeatherCard({
       'weather.pressure',
       weather.pressure === null ? null : (
         <span className="weather-pressure">
-          {format('pressure', weather.pressure)}
+          {/* the trend arrow before the value, like the wind's and the waves' arrows */}
           {pressureTrend ? <PressureTrend trend={pressureTrend} /> : null}
+          {format('pressure', weather.pressure)}
         </span>
       ),
     ],

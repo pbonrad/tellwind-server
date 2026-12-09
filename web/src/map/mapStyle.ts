@@ -2,7 +2,8 @@ import type { MessageKey } from '../i18n/index.ts'
 
 /**
  * Map styles (vector maps, no key needed):
- * - nautical: OpenFreeMap's muted base map so tracks stand out, with OpenSeaMap seamarks on top
+ * - nautical: OpenFreeMap's colourful "bright" base map with OpenSeaMap seamarks on top, like openseamap.org
+ *   (owner's wish in 0.13; it was the muted positron before)
  * - standard: OpenFreeMap's regular colourful map like openstreetmap.org, no seamarks (for non-sailors)
  * - seamap: Open Waters' sea chart (depths, soundings, seamarks of its own; VersaTiles base map);
  *   "not for navigation", which its menu entry says
@@ -26,7 +27,7 @@ export interface MapStyleDef {
 
 /** The maps are always light, whatever the app theme (owner's decision): a map should look like a map. */
 export const MAP_STYLES: Record<MapStyleKey, MapStyleDef> = {
-  nautical: { url: 'https://tiles.openfreemap.org/styles/positron', seamarks: true, name: 'map.style.nautical', hint: 'map.style.nauticalHint' },
+  nautical: { url: 'https://tiles.openfreemap.org/styles/bright', seamarks: true, name: 'map.style.nautical', hint: 'map.style.nauticalHint' },
   standard: { url: 'https://tiles.openfreemap.org/styles/liberty', seamarks: false, name: 'map.style.standard', hint: 'map.style.standardHint' },
   seamap: { url: 'https://tiles.openwaters.io/seamap/style.json', seamarks: false, name: 'map.style.seamap', hint: 'map.style.seamapHint' },
 }
