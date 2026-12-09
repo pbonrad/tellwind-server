@@ -158,6 +158,21 @@
 .tracks-page {
   max-width: 52rem;
 }
+/* pinned under the top bar, so "Select" (and Import, Export all) stay at hand far down the list */
+.tracks-head {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 6;
+  margin-top: calc(-1 * var(--space-2));
+  padding-block: var(--space-2);
+  background: var(--bg);
+}
+.tracks-page .selection-bar {
+  top: calc(var(--topbar-height) + var(--tracks-head, 0px) + var(--space-2));
+}
+.tracks-page .month-head {
+  top: calc(var(--topbar-height) + var(--tracks-head, 0px));
+}
 
 .selection-bar {
   position: sticky;

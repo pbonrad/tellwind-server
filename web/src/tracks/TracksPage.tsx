@@ -34,6 +34,19 @@ const monthTitle = (year: number, month: number) =>
  * All tracks of the boat by month, newest first. A month's tracks load when the month comes into
  * view. "Select" turns the cards into checkboxes: merge consecutive tracks, or export several.
  */
+/**
+ * The Tracks page's head stays under the top bar while the list scrolls (so "Select" is always at
+ * hand); its height goes to `--tracks-head` on the page, where the month headings and the selection
+ * bar stack below it.
+ */
+function pinnedHead(head: HTMLDivElement | null) {
+  const page = head?.parentElement
+  if (!head || !page || typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(() => page.style.setProperty('--tracks-head', `${head.offsetHeight}px`))
+  observer.observe(head)
+  return () => observer.disconnect()
+}
+
 export function TracksPage() {
   const boat = useOutletContext<Boat>()
   usePageTitle(t('nav.tracks'), boatName(boat))
@@ -89,7 +102,7 @@ export function TracksPage() {
 
   return (
     <section className="page tracks-page">
-      <div className="page-head">
+      <div className="page-head tracks-head" ref={pinnedHead}>
         <h1>{t('nav.tracks')}</h1>
         {months.data.length && !selecting && isOwner(boat) ? (
           <Link className="button-quiet tracks-import" to={`/boats/${encodeURIComponent(boat.id)}/imports`}>
