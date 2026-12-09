@@ -1,0 +1,141 @@
+# Roadmap
+
+## Boat data - Release 0.9.0 (tellwind-server)
+
+Released.
+
+The owner can maintain the boat data in the settings. These come either from SignalK or are entered manually. The data is then shown to any user on the dashboards (owner/crew and shared).
+
+- In the settings, we should show the values from SignalK in case they differ from the one entered in the application. And in those cases offer to take this value over.
+- As already mentioned, we show the boat information on the dashboards as well. The boat type (and year build) could be mentioned next to the boat name. An additional information icon could show the full details about the boat.
+- We can add information about the home harbour so that we can mark this different on the maps and the start/end of the tracks (different icon or different colour). Additionally, we are able to switch to mooring status earlier when the current location is the home harbour.
+
+## Plugin improvements - Release 0.4.0 (signalk-tellwind)
+
+Released (first record about 15 s after a start, uploaded at once).
+
+- When configuring the plugin, after you entered the url and the API key and save, the first data should be submitted immediately so that you can see if the connection works. Otherwise you need to wait until the end of the first interval.
+
+## Small changes to be done next - Release 0.10.0 (tellwind-server)
+
+Built (not released yet): track descriptions, "Export all" (all four formats, streamed; Tellwind JSON v3
+adds trips and descriptions), Open Waters Seamap as a third map ("Sea chart"), Settings that refresh by
+themselves.
+
+- Export all tracks at once for full backup or to import those to another tool.
+- Add a note/description to tracks. Could be done on the dashboard or later on the track details. Make a proposal how this can be done and how it could look like.
+- Adding another charts/maps from Open Waters that you can select beside the 2 existing ones: [Seamap](https://openwaters.io/charts/seamap/)
+- Auto refresh settings page to see if SignalK connection was established and to update the last upload / last used information automatically without the need to refresh the page.
+
+## Align track details and dashboards - Release 0.11.0 (tellwind-server)
+
+Let’s try to make the side panel almost look the same for the dashboards and the track details. Main difference is on the title and the missing instrument on the track details.
+
+- Dashboard: we keep the header with the boat information and the status (everything above air, true wind, and depth)
+- Track details: we the return link, the date, and the status
+  - Let's add icons to go to the previous or next track if exists.
+- Both: below we show the track overview as we have it on the track details. There is no need to show a link to open the details on the dashboard anymore:
+  - duration, distance, average and top speed.
+  - wind, gusts
+  - sailed, motored (as bar with distance and duration)
+- Both: start and end with icons, flags, date/time and edit
+- Both: below the tabs
+  - Track details: tabs with history and weather history
+  - Dashboard: tabs with instruments, history, and weather (current & history)
+  - Both on the history tab: when available show it as well for the heel below the 2 already existing ones.
+- Dashboard: we keep the big instrument but we extend the information left and right:
+  - top left: SOG
+  - top right: Depth
+  - bottom left: true wind speed (TWS)
+  - bottom right: HDG
+  - Batterie information as today below the big instrument
+- Both on the map: the track line on the map in different colours for motoring and sailing (same as on the track details). But change the colour for motoring as the difference is hard to see.
+
+## Mooring / anchor mode - Release 0.12.0 (tellwind-server)
+
+The idea is to have 2 different layouts being shown on the dashboards (owners version or shared version):
+
+1. When you are under way, we show what we have today.
+2. When you are moored or anchored (online and offline): do not show any track information and instead focus on the current position: where is the boat, when did it arrive and how are the current (weather) conditions at this position. The weather should be fetched when opening the page and there is no need to save this. This is the mooring / anchor mode.
+    - On the map:
+        - The location of the boat is shown on the map.
+        - Zoom in to the current place (0.1 nm).  
+    - Current information is shown on the side panel:
+        - The header shows the boat information including the status. We don’t need to show anymore that the values are from a given date, because the values shown will be from now.
+        - Instead of information about the last track we show the name of the current location with a link to the last track. If the last track ended at the current location we show when the boat has arrived on his current location.
+        - Instruments and history are not required when in mooring / anchor mode.
+        - Weather (and the forecast). Even if the boat is offline we can show all weather information (current, forecast, tides, waves, sunrise / sunset).
+
+    **Behaviour**
+
+    - Turn this mode/layout on when you are moored or anchored (online and offline).
+    - As soon as the boat moves back to motoring/sailing, then we switch to the moving layout.
+    - When switched to offline while sailing/motoring then we are still on a current track and show the track on the dashboard. When switched to offline while being moored we are in mooring / anchor mode.
+    - We might need a manual action for the owner/crew to mark the boat as anchored/moored in case the system hasn’t detected this properly (before going offline). When you manually switch to moored/anchored then the last track should end at the time/position where it does not move anymore afterwards.
+
+## Weather improvements - Release 0.13.0 (tellwind-server)
+
+- Using [Open-Meteo](https://open-meteo.com/) as an alternative or replacement for OpenWeatherMap to fetch weather data. OpenWeatherMap would still be required for the reverse geo-coding. All the information should be shown on the dashboards (owner/crew and shared). If the boat is online we fetch, save, and show the following together with the current weather. In case the boat is offline, we just show the data and do not store it.
+  - Current sunrise and sunset.
+  - Information about waves.
+- Furthermore we show the following without storing (for the boat being online and offline, moored or moving):
+  - Show forecasted weather.
+  - Show map overlay for current wind and/or temperature on the dashboard. Maybe even with a slider for the forecasted data.
+- It is possible to fetch historical data using Open-Meteo. Therefore, we can even fetch weather data for incoming records that are not live because of missing internet connection. That should work for weather and waves.
+
+## Notifications - Release 0.14.0 (tellwind-server)
+
+- We should know how often we receive new information (at least when using SignalK) based on the settings in the plugin. Using this we could detect much better when the boat goes offline. Do we know this for the mobile apps as well?
+- When the app is opened in a browser then we could send browser notifications in those cases. This should work for owners/crew members and visitors on shared pages.
+  - Boat goes offline or online
+  - Boat start moving (from mooring to sailing/motoring)
+  - Boat stopped (from sailing/motoring to mooring)
+  - Low battery
+  - Weather warning (to be defined what this could mean). We would need to fetch weather data in the background.
+- Every notification can be enabled/disabled in the settings.
+- Using a library on the server to send messages from the server. I personally use ntfy but we should offer as much possible as the library can offer (e.g. telegram). This is mainly to be used for the owner/crew having a login while the browser notification would work for the owner/crew and the visitors. We should support the same cases as for the browser notifications, but could think about adding more, like engine started/stopped, …
+
+## Planned routes - Release 0.15.0 (tellwind-server)
+
+I want to show the destination on the live dashboards (owner/crew version and the shared). The track to the destination can be shown on the map as a dashed line (same like on the replay). The route can be shown on the map when the boat is online or offline. Furthermore, these information can be shown on the panel:
+
+- Estimated time of arrival
+- Time until arrival
+- Distance to arrival (only when online)
+
+The name (country) of the destination could then already being shown as the end point (still together with an indication that you are not there yet). The required information comes from routes that are planned within Tellwind:
+
+- We add a new page “Routes” where you can import planned routes that you have created with other tools. These will be same formats as for tracks and have a start and end. Even the list page could look pretty much the same as for tracks. Beside importing new routes you can delete existing ones. Opening a planned route will only give you ver few information. So the side panel can only show very basic information.
+- When importing a route we should store & show the creator of the route.
+- When you are under way you can select the next destination. But even when being moored there should be a possibility to enter the next destination planned. This destination is then set once you start moving again. While being moored there could be a hind: next destination planned.
+- The name of the destination should be selected by typing in the name of the location. This name is checked for all planned routes (start and end as routes work in both directions). While typing you already get proposals. The system knows where you are or come from and then easily can select a planned route between start and destination.
+- When you have a track open, there should be a possibility to store a this track as a planned route.
+- We could send a notification to the owner/crew to enter a destination once started to move and not having a destination yet. But that would only make sense if the track is shared and notifications are already possible.
+- When knowing the destination we could handle situations at locks and bridges better where the track usually would stop and start again.
+- As a next step we could think about creating future trips with planned routes. So you can plan your next holiday that exists of multiple routes planned.
+- It would be great to find a really simple way to get the routes planned on Navionics Boating App into Tellwind. Using/create “Shortcuts” could be an option on the iPad at least.
+
+## Using AIS
+
+- In case the boat goes offline we could use the [ShipFinder API](https://www.shipfinder.com/ais-data-api) or [Open Waters AIS](https://openwaters.io/api/ais/) to at least track the boat so that we can show the current position. Once the boat comes back offline, delete/ignore those data from AIS as the one from the boat might be better (at least more complete in case of SignalK).
+- We could show an indicator if the boat successfully transmit AIS data.
+- We can send a notification in case the AIS signal can’t be found.
+- Select AIS as the another source for the records: SignalK, mobile phone apps, AIS. Might make problems when there are phases with no AIS data.
+
+## Further improvements for later
+
+- Translations and preferred language settings per user (default browser language)
+- Select home harbour on the map (or by selecting a track start/end)
+- Setup process after first registering (SignalK, Mobile phones, Boat data, language, units, …)
+- Upload a polar diagram that already exists for the boat
+- Auto trim tracks when finished: whenever a track is finished we could trim it in a way that we make sure there is no time period in the begin/end without movement. The track should start with the first movement and end with the last. Could be a configuration in the settings to turn this on/off or offer this in the track details as a manual action.
+- Show tides using Open Waters Tides API [Slackwater](https://openwaters.io/api/tides/). That should be the tide at the current location (showing the dashboard) first. Should be stored with the weather data for the history. At some positions there is no tide where this information is left empty.
+
+## Enhanced engine detection
+
+- Detect engine running using SignalK engine data (rpm). If that data is given use this as priority for detecting if the engine is running. In case the contract needs to be changed, we should submit all other data used for motor boats as well.
+
+## Support of motor boats
+
+- Select if you boat is a sailboat or motorboat
+- Show data on all screens that fits best for the selected type of vessel. The current view fits perfectly fine for sailing boats. If you select a motor boat the view changes to show the relevant data for motor boats.
