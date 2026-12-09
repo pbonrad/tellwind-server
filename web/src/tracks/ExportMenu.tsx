@@ -66,7 +66,7 @@ export function ExportMenu({
           {FORMATS.map((f) => (
             <a key={f.format} href={exportUrl(boatId, target, f.format)} download onClick={() => setOpen(false)}>
               <span className="menu-option">{t(f.label)}</span>
-              <span className="menu-hint">{t(f.format === 'json' && 'all' in target ? 'export.jsonBackupHint' : f.hint)}</span>
+              <span className="menu-hint">{t(f.hint)}</span>
             </a>
           ))}
         </div>

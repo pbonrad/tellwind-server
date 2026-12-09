@@ -167,7 +167,7 @@ describe('export selection', () => {
     expect(json.trip).toMatchObject({ title: 'Kieler Woche' })
   })
 
-  it('all tracks of the boat, with every trip (the backup)', async () => {
+  it('all tracks of the boat, with every trip', async () => {
     await call(url, '/api/v1/boats/{boatId}/tracks/{trackId}', {
       cookie,
       method: 'PATCH',

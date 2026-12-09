@@ -42,8 +42,8 @@ trips, look back with statistics, and export them as a readable logbook.
 - **Crew:** invite your crew with a link. They get their own login and see and use the boat like
   you do; the boat's API key, imports and the crew stay yours.
 - **Import and export:** bring in older tracks from Traccar, Dawarich or any GPX, KML, GeoJSON or
-  CSV file. Export as GPX for OpenCPN or Navionics, as CSV, or as a readable logbook, a few
-  tracks or all of them; the Tellwind JSON export of everything is your backup.
+  CSV file. Export a few tracks or all of them as GPX for OpenCPN or Navionics, as CSV, or as a
+  readable logbook.
 - **Works offline on board:** the boat keeps recording without a connection and catches up when
   it is back online.
 - **For phone and desktop:** light and dark, installable as an app, nautical or standard map.

@@ -1237,7 +1237,7 @@ paths:
       description: |
         Downloads tracks as a file (`Content-Disposition: attachment`). Select exactly one of `tracks`
         (comma-separated ids, at most 500), a `trip` (its tracks, at most 500) or `all=true` (every
-        track of the boat; with `json` the boat's backup). The file is streamed one track at a time.
+        track of the boat, e.g. for other tools). The file is streamed one track at a time.
         Hidden data (deleted tracks) is never exported. Positions marked as GPS glitches are left out
         of GPX and TXT and marked in CSV and JSON.
 

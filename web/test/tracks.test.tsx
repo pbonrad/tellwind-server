@@ -273,13 +273,12 @@ describe('track list', () => {
     expect(screen.getByRole('link', { name: /^Logbook/ })).toHaveAttribute('download')
   })
 
-  it('export all: every format for the whole boat, JSON as the backup', async () => {
+  it('export all: every format for the whole boat', async () => {
     fakeServer()
     renderApp('/boats/1/tracks')
     await screen.findAllByRole('link', { name: /Rendsburg/ })
     await userEvent.click(screen.getByRole('button', { name: 'Export all' }))
     const json = screen.getByRole('link', { name: /^Tellwind JSON/ })
-    expect(json).toHaveTextContent('The backup')
     const url = new URL(json.getAttribute('href')!, 'http://x')
     expect([url.searchParams.get('format'), url.searchParams.get('all'), url.searchParams.get('tracks')]).toEqual(['json', 'true', null])
     expect(screen.getAllByRole('link', { name: /GPX|CSV|Logbook|Tellwind JSON/ })).toHaveLength(4)

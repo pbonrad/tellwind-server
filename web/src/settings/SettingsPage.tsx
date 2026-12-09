@@ -17,7 +17,6 @@ import { UnitsCard } from './UnitsCard.tsx'
 import { CopyField } from './CopyField.tsx'
 import { PhonesCard, SourceRow } from './PhonesCard.tsx'
 import { BoatDetailsCard } from './BoatDetailsCard.tsx'
-import { exportUrl } from '../tracks/ExportMenu.tsx'
 import { EngineCard } from './EngineCard.tsx'
 import { ReceivedCard } from './ReceivedCard.tsx'
 import { useApiKey, useCreateBoat, useGenerateApiKey, useLiveSettings, useRenameBoat } from './queries.ts'
@@ -156,7 +155,6 @@ function BoatSettings({ boat }: { boat: BoatWithStatus }) {
         <CrewBoatCard boat={boat} />
         <BoatDetailsCard boat={boat} />
         {boat.source === 'phone' ? <PhonesCard boat={boat} /> : null}
-        <BackupCard boat={boat} />
       </>
     )
   }
@@ -165,25 +163,10 @@ function BoatSettings({ boat }: { boat: BoatWithStatus }) {
       <BoatCard boat={boat} />
       <BoatDetailsCard boat={boat} />
       {boat.source === 'phone' ? <PhonesCard boat={boat} /> : <ApiKeyCard boat={boat} />}
-      <BackupCard boat={boat} />
     </>
   )
 }
 
-/** Every track and trip in one Tellwind JSON file (owner and crew). */
-function BackupCard({ boat }: { boat: BoatWithStatus }) {
-  const headingId = useId()
-  return (
-    <section className="card settings-card" aria-labelledby={headingId}>
-      <h2 id={headingId}>{t('settings.backup')}</h2>
-      <p className="muted">{t('settings.backupText', { boat: boatName(boat) })}</p>
-      <a className="button-secondary" href={exportUrl(boat.id, { all: true }, 'json')} download>
-        <Icon name="download" size={18} />
-        {t('settings.backupDownload')}
-      </a>
-    </section>
-  )
-}
 
 /** A boat the user is crew on: its name, owner and when it was last online. */
 function CrewBoatCard({ boat }: { boat: BoatWithStatus }) {

@@ -673,11 +673,7 @@ export const en = {
   'export.txtHint': 'Readable, in nautical units',
   'export.json': 'Tellwind JSON',
   'export.jsonHint': 'Everything, importable again',
-  'export.jsonBackupHint': 'The backup: every track and trip, importable again',
   'tracks.exportAll': 'Export all',
-  'settings.backup': 'Backup',
-  'settings.backupText': 'Every track of {boat} with all recorded values, descriptions and place names, and every trip, in one file (Tellwind JSON). Importing it brings the tracks back.',
-  'settings.backupDownload': 'Download backup',
 
   'trips.new': 'New trip',
   'trips.none': 'No trips yet',

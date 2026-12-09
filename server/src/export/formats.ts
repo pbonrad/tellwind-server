@@ -258,7 +258,7 @@ const tripJson = (trip: NonNullable<ExportData['trip']>) => ({
 /**
  * Tellwind's own format, version 3: tracks (summary, places, description) with every record as
  * uploaded (schemaVersion 2 interval summaries, raw SI units), and the trips. Importable again
- * (round trip / moving servers); a whole boat's export is its backup. Written like
+ * (round trip / moving servers). Written like
  * `JSON.stringify(doc, null, 2)`, one track at a time.
  */
 export async function* toJson(d: ExportData): AsyncGenerator<string> {
