@@ -388,8 +388,8 @@ Good to know:
     streaks, coloured by strength, with a slider for the next 48 hours. With reduced motion set on
     the device it draws arrows instead.
   - **Mark as moored:** when the boat counts as under way but lies still (detection missed the
-    stop, e.g. it went offline right on arrival), *Mark as moored* below the track ends the track
-    where the boat stopped. Until the boat leaves that spot (300 m), it counts as moored, and
+    stop, e.g. it went offline right on arrival), *Mark as moored* (the anchor next to the status)
+    ends the track where the boat stopped. Until the boat leaves that spot (300 m), it counts as moored, and
     moving about there (swinging at anchor) starts no track. *Under way again* takes the mark
     back; the track then continues as the data says.
 - **Tracks:** all tracks by month, each with a small map, its route, distance, duration and wind.

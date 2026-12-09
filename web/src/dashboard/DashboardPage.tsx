@@ -43,7 +43,15 @@ export function DashboardPage() {
 
   return (
     <div className="dash">
-      <DashHeader boat={boat} status={d.status} moored={!!d.mooring} live={dashboard.live} now={now} />
+      <DashHeader
+        boat={boat}
+        status={d.status}
+        moored={!!d.mooring}
+        live={dashboard.live}
+        now={now}
+        // the boat counts as under way: detection may have missed its stop (next to the status it corrects)
+        action={!d.mooring && d.latest?.position ? <MarkMoored boatId={boat.id} /> : null}
+      />
       {empty ? (
         <section className="dash-empty card">
           <h2>{t('dash.noData.title')}</h2>
@@ -76,8 +84,6 @@ export function DashboardPage() {
                     </p>
                   ) : null}
                   {d.track ? <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} /> : null}
-                  {/* the boat counts as under way: detection may have missed its stop */}
-                  {d.latest?.position ? <MarkMoored boatId={boat.id} /> : null}
                 </div>
                 <PanelTabs d={d} boatId={boat.id} now={now} />
               </>
@@ -181,7 +187,22 @@ export function lastSeenText(status: Status, moored: boolean, now: Date): string
   return moored && status.state === 'offline' ? t('status.offlineLastSeen', { when }) : t('status.lastSeen', { when })
 }
 
-function DashHeader({ boat, status, moored, live, now }: { boat: UserBoat; status: Status; moored: boolean; live: LiveState; now: Date }) {
+function DashHeader({
+  boat,
+  status,
+  moored,
+  live,
+  now,
+  action,
+}: {
+  boat: UserBoat
+  status: Status
+  moored: boolean
+  live: LiveState
+  now: Date
+  /** At the end of the status line: "Mark as moored" while under way. */
+  action?: ReactNode
+}) {
   const state = shownState(status, moored)
   return (
     <header className="dash-header">
@@ -196,6 +217,7 @@ function DashHeader({ boat, status, moored, live, now }: { boat: UserBoat; statu
             {t(STATUS_LABEL[state])}
           </span>
           <span className="muted">{lastSeenText(status, moored, now)}</span>
+          {action}
         </p>
       </div>
       {/* the live connection only shows when it's lost: then the values may be out of date */}

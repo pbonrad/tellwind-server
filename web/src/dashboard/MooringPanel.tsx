@@ -149,9 +149,10 @@ export function MarkMoored({ boatId }: { boatId: string }) {
   }
   return (
     <>
-      <button type="button" className="button-quiet button-small mark-moored" onClick={() => setConfirming(true)}>
+      {/* on the status line; where it is narrow only the anchor shows (the words stay its name and tooltip) */}
+      <button type="button" className="button-quiet button-small mark-moored" title={t('mooring.mark')} onClick={() => setConfirming(true)}>
         <Icon name="anchor" size={15} />
-        {t('mooring.mark')}
+        <span className="mark-moored-label">{t('mooring.mark')}</span>
       </button>
       {confirming ? (
         <Dialog
