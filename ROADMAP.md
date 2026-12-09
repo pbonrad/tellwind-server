@@ -18,7 +18,7 @@ Released (first record about 15 s after a start, uploaded at once).
 
 ## Small changes to be done next - Release 0.10.0 (tellwind-server)
 
-Built (not released yet): track descriptions, "Export all" (all four formats, streamed; Tellwind JSON v3
+Released: track descriptions, "Export all" (all four formats, streamed; Tellwind JSON v3
 adds trips and descriptions), Open Waters Seamap as a third map ("Sea chart"), Settings that refresh by
 themselves.
 
@@ -29,7 +29,7 @@ themselves.
 
 ## Align track details and dashboards - Release 0.11.0 (tellwind-server)
 
-Built (not released yet). Also changed with it: the replay shows the same instruments (no tiles, no conditions row); the "Motoring" status and "Engine on" use the rose red too.
+Released. Also changed with it: the replay shows the same instruments (no tiles, no conditions row); the "Motoring" status and "Engine on" use the rose red too.
 
 Layout agreed on 2026-12-09 with an HTML mockup (review-screenshots/2026-12-09-0.11-mockup/):
 - Motored stretches in rose red (#e11d48), dashed, instead of the blue line (not on top of it); on the dashboard map too.
