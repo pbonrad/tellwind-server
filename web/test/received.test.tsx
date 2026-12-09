@@ -5,11 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { UserBoat } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
+import { NO_DETAILS } from './boat.ts'
 
 const KN = 1852 / 3600
 const lin = (avg: number) => ({ avg, min: avg, max: avg, n: 300 })
 const circ = (mean: number) => ({ mean, spread: 0.01, n: 300 })
-const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', source: 'signalk', role: 'owner', owner: 'skipper', engine: null }
+const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', source: 'signalk', role: 'owner', owner: 'skipper', engine: null, ...NO_DETAILS }
 const AT = '2026-06-12T09:00:00Z'
 
 function fakeServer(received: unknown, boat: UserBoat = BOAT) {

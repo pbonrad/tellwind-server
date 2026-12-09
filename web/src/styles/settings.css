@@ -405,3 +405,80 @@
   margin: var(--space-2) 0 0;
   font-size: 0.8rem;
 }
+
+/* boat details: the edit dialog's fields, several to a row where they fit */
+.details-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.details-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.details-row .field {
+  margin: 0;
+  /* grid items don't shrink below their content: an input's natural width (~20 characters)
+     would spill into the next column */
+  min-width: 0;
+}
+.details-form input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.details-form > .field {
+  margin: 0;
+}
+
+/* Signal K's value under a different one of the owner's, and the home harbour */
+/* the boat itself and its dimensions side by side where there is room; on phones one list, label beside value (short values) */
+.details-groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  column-gap: var(--space-6);
+  margin-bottom: var(--space-4);
+}
+.details-groups .settings-facts {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .details-groups {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+  }
+  .details-groups .settings-facts {
+    display: contents;
+  }
+  .details-groups .settings-facts dd {
+    margin-bottom: 0;
+  }
+}
+.details-differs {
+  display: block;
+  font-size: 0.875rem;
+}
+.details-differs .link-button {
+  margin-left: var(--space-2);
+}
+.home-map {
+  height: 200px;
+  border-radius: var(--radius-small);
+  overflow: hidden;
+  margin: 0 0 var(--space-4);
+}
+.home-field input[readonly] {
+  background: var(--surface-2);
+}
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-size: 0.875rem;
+}
+.home-map .boat-map,
+.home-map > div {
+  height: 100%;
+}

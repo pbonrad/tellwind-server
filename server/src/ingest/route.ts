@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createGunzip, type Gunzip } from 'node:zlib'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { cleanReported, storeReported } from '../boats/details.ts'
 import { describeErrors, MAX_RECORDS, validateIngestRequest } from '../contract.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
@@ -37,28 +38,45 @@ const keyOf = new WeakMap<object, AuthenticatedKey>()
 export async function ingestRoutes(app: FastifyInstance, opts: IngestOptions): Promise<void> {
   const limiter = opts.rateLimitPerMinute > 0 ? new RateLimiter(opts.rateLimitPerMinute) : undefined
 
+  // Before the body is read: rate limit, then authenticate. Anonymous bodies are never decompressed.
+  const pluginAuth = async (req: FastifyRequest) => {
+    const token = bearerToken(req.headers.authorization)
+    if (limiter) {
+      const bucket = token ? 'k:' + createHash('sha256').update(token).digest('base64url') : 'ip:' + req.ip
+      const retryAfter = limiter.hit(bucket)
+      if (retryAfter !== undefined) {
+        throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(retryAfter) })
+      }
+    }
+    if (!token) throw new HttpError(401, 'unauthorized', 'Missing API key')
+    const key = await authenticate(opts.pool, token)
+    if (!key) throw new HttpError(401, 'unauthorized', 'Invalid API key')
+    // one source per boat: a boat set to phones takes no plugin uploads (the plugin stops on 403)
+    if (key.boatSource !== 'signalk') throw new HttpError(403, 'forbidden', 'This boat records with phones, not the Signal K plugin')
+    keyOf.set(req, key)
+  }
+
+  // What the boat's Signal K knows about the vessel (MMSI, call sign, dimensions): the plugin sends
+  // it at start and when it changes. Fills the boat details the owner left empty (boats/details.ts).
+  // Invalid fields are dropped, not refused: one odd value must not stop the others.
+  app.put('/api/v1/vessel', { bodyLimit: 16 * 1024, onRequest: pluginAuth }, async (req) => {
+    const key = keyOf.get(req)!
+    const body = req.body as Record<string, unknown> | null
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new HttpError(422, 'invalid', 'body must be a JSON object')
+    if (typeof body.boatId !== 'string') throw new HttpError(422, 'invalid', 'boatId: required')
+    // like ingest, but no binding: the first upload links a new boat
+    if (key.boatSignalkId !== null && body.boatId !== key.boatSignalkId) throw new HttpError(403, 'forbidden', 'Key not allowed for this boat')
+    const reported = cleanReported(body)
+    await storeReported(opts.pool, key.boatId, reported)
+    req.log.info({ boat: body.boatId, fields: Object.keys(reported) }, 'vessel details')
+    return { stored: Object.keys(reported) }
+  })
+
   app.post(
     '/api/v1/ingest',
     {
       bodyLimit: opts.maxBodyBytes,
-
-      // Before the body is read: rate limit, then authenticate. Anonymous bodies are never decompressed.
-      onRequest: async (req) => {
-        const token = bearerToken(req.headers.authorization)
-        if (limiter) {
-          const bucket = token ? 'k:' + createHash('sha256').update(token).digest('base64url') : 'ip:' + req.ip
-          const retryAfter = limiter.hit(bucket)
-          if (retryAfter !== undefined) {
-            throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(retryAfter) })
-          }
-        }
-        if (!token) throw new HttpError(401, 'unauthorized', 'Missing API key')
-        const key = await authenticate(opts.pool, token)
-        if (!key) throw new HttpError(401, 'unauthorized', 'Invalid API key')
-        // one source per boat: a boat set to phones takes no plugin uploads (the plugin stops on 403)
-        if (key.boatSource !== 'signalk') throw new HttpError(403, 'forbidden', 'This boat records with phones, not the Signal K plugin')
-        keyOf.set(req, key)
-      },
+      onRequest: pluginAuth,
 
       // gzip or identity. The body limit applies to the decompressed bytes (gzip bomb guard).
       preParsing: async (req, reply, payload) => {

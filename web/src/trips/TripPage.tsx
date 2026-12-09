@@ -65,6 +65,8 @@ export function TripPage() {
           track={lines}
           start={first?.start.position ?? null}
           end={last?.ended ? last.end.position : null}
+          startHome={first?.start.home ?? false}
+          endHome={last?.end.home ?? false}
           fitKey={`${trip.id}-${trip.tracks.length}`}
         />
       </div>

@@ -1,5 +1,6 @@
 import type pg from 'pg'
 import { detectTracks, movingFlags, type TrackPoint } from './detect.ts'
+import type { LatLon } from './geo.ts'
 import type { TrackParams } from './params.ts'
 
 type Client = pg.PoolClient
@@ -117,6 +118,7 @@ export async function rebuildTracks(
     [boatId],
   )
   const result: RebuildResult = { created: 0, updated: 0, deleted: 0, window: { from, to } }
+  const home = await homeOf(client, boatId)
   // Without any records (e.g. the only import was deleted) the window is just [from, to]: tracks
   // there are removed because nothing makes them anymore.
   const minTs = bounds[0]?.min?.getTime() ?? from.getTime()
@@ -152,7 +154,7 @@ export async function rebuildTracks(
       p.protected = hidden[i]! || locked.some((r) => p.ts >= r.start && p.ts <= r.end)
     })
 
-    const moving = movingFlags(points, params)
+    const moving = movingFlags(points, params, home)
     const movingNear = (a: number, b: number) =>
       points.some((p, i) => i >= firstIndex && moving[i] && !p.protected && p.ts >= a && p.ts <= b)
     const quietLo = lo <= minTs || !movingNear(lo, lo + params.maxGap)
@@ -163,7 +165,7 @@ export async function rebuildTracks(
   }
   result.window = { from: new Date(lo), to: new Date(hi) }
 
-  const detected = detectTracks(points, params, { firstIndex, isLatest: hi >= maxTs, now: now.getTime() })
+  const detected = detectTracks(points, params, { firstIndex, isLatest: hi >= maxTs, now: now.getTime(), home })
   const candidates = tracks.filter((t) => !t.locked)
   const used = new Set<string>()
 
@@ -215,4 +217,14 @@ export async function rebuildTracks(
     }
   }
   return result
+}
+
+/** The boat's home harbour (null: not set). Only new data is detected with it; tracks stay as they were (owner's decision). */
+export async function homeOf(client: Pick<pg.PoolClient, 'query'>, boatId: string): Promise<LatLon | null> {
+  const { rows } = await client.query<{ lat: number | null; lon: number | null }>(
+    'SELECT ST_Y(home_position::geometry) AS lat, ST_X(home_position::geometry) AS lon FROM boats WHERE id = $1',
+    [boatId],
+  )
+  const r = rows[0]
+  return r && r.lat !== null && r.lon !== null ? { lat: r.lat, lon: r.lon } : null
 }

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SharedView, Track } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
+import { boatSummary } from '../src/components/BoatInfo.tsx'
 import { reloadShareUnits } from '../src/shares/shareUnits.ts'
 import { applySharedEvent } from '../src/shares/useSharedView.ts'
 
@@ -16,8 +17,8 @@ vi.mock('../src/charts/TimeChart.tsx', () => ({ TimeChart: () => <div data-testi
 function track(id: string, start: string, end: string, from: string, to: string): Track {
   return {
     id,
-    start: { ts: start, position: { latitude: 54.32, longitude: 10.14 }, place: { name: from, country: 'DE' }, placeEdited: false },
-    end: { ts: end, position: { latitude: 54.4, longitude: 10.22 }, place: { name: to, country: 'DK' }, placeEdited: false },
+    start: { ts: start, position: { latitude: 54.32, longitude: 10.14 }, place: { name: from, country: 'DE' }, placeEdited: false, home: false },
+    end: { ts: end, position: { latitude: 54.4, longitude: 10.22 }, place: { name: to, country: 'DK' }, placeEdited: false, home: false },
     ended: true,
     locked: false,
     durationSeconds: (Date.parse(end) - Date.parse(start)) / 1000,
@@ -35,7 +36,7 @@ const TRIP: SharedView = {
   live: false,
   expiresAt: '2026-12-31T12:00:00Z',
   trackDetails: false,
-  boat: { name: 'Blue Haven' },
+  boat: { name: 'Blue Haven', model: null, yearBuilt: null, homePort: null, length: null, beam: null, draft: null, airHeight: null },
   trip: { title: 'Summer 2026', description: 'Islands\nand anchorages', start: '2026-06-10T00:00:00Z', end: '2026-06-20T00:00:00Z', state: 'past' },
   summary: { trackCount: 2, distance: 1852 * 20, underwaySeconds: 7 * 3600, engine: null },
   tracks: [track('1', '2026-06-12T07:00:00Z', '2026-06-12T09:00:00Z', 'Kiel', 'Laboe'), track('2', '2026-06-14T07:00:00Z', '2026-06-14T12:00:00Z', 'Laboe', 'Marstal')],
@@ -98,6 +99,26 @@ describe('public share page', () => {
     expect(screen.getByText(/this link works until/)).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/share/abc')
     expect(calls.every((p) => p.startsWith('/api/v1/shared/'))).toBe(true) // never the session or the boats
+  })
+
+  it("the boat's model and year next to its name, ⓘ for the rest: like the dashboard, without MMSI or call sign", async () => {
+    const boat = { name: 'Blue Haven', model: 'Hallberg-Rassy 31', yearBuilt: 1985, homePort: 'Kiel', length: 9.4, beam: 3.18, draft: null, airHeight: null }
+    fakeServer({ tok: { ...TRIP, boat } })
+    renderAt('/share/tok')
+    expect(await screen.findByText('Hallberg-Rassy 31 (1985)')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'About Blue Haven' }))
+    const dialog = screen.getByRole('dialog', { name: 'Blue Haven' })
+    expect(within(dialog).getAllByRole('term').map((d) => d.textContent)).toEqual(['Model', 'Year built', 'Home harbour', 'Length', 'Beam'])
+    expect(within(dialog).getByText('9.40 m')).toBeInTheDocument()
+    expect(boatSummary({ ...boat, model: null })).toBe('built 1985')
+    expect(boatSummary({ ...boat, model: null, yearBuilt: null })).toBeNull()
+  })
+
+  it('no boat details: no line, no button', async () => {
+    fakeServer({ tok: TRIP })
+    renderAt('/share/tok')
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('button', { name: /About/ })).not.toBeInTheDocument()
   })
 
   it('visitors choose their units in the top bar: nautical first, remembered in the browser', async () => {

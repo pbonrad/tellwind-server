@@ -74,3 +74,32 @@ export async function geocodePending(
   }
   return { lookedUp: rows.length, apiCalls }
 }
+
+/**
+ * The place at a position for the home harbour: the cache or the geocoder (as for track ends),
+ * else the name the boat's tracks starting or ending within `radius` m have; null when nothing is known.
+ * Never throws: a failed lookup just falls back.
+ */
+export async function placeAt(pool: Pool, geocoder: Geocoder | undefined, boatId: string, lat: number, lon: number, radius: number): Promise<Place | null> {
+  const key = `${lat.toFixed(2)},${lon.toFixed(2)}`
+  try {
+    const cached = await pool.query<{ result: Place | null }>('SELECT result FROM geocode_cache WHERE key = $1', [key])
+    if (cached.rows[0]?.result) return cached.rows[0].result
+    if (geocoder && !cached.rowCount) {
+      const place = (await geocoder.reverse(lat, lon)).place
+      await pool.query('INSERT INTO geocode_cache (key, result) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [key, place === null ? null : JSON.stringify(place)])
+      if (place) return place
+    }
+  } catch {
+    // no network or no key: the tracks' names below
+  }
+  const { rows } = await pool.query<{ place: Place }>(
+    `SELECT place FROM (
+       SELECT start_place AS place, start_position AS pos FROM tracks WHERE boat_id = $4 AND start_place IS NOT NULL
+       UNION ALL SELECT end_place, end_position FROM tracks WHERE boat_id = $4 AND end_place IS NOT NULL) e
+      WHERE ST_DWithin(e.pos, ST_MakePoint($2, $1)::geography, $3)
+      GROUP BY place ORDER BY count(*) DESC LIMIT 1`,
+    [lat, lon, radius, boatId],
+  )
+  return rows[0]?.place ?? null
+}

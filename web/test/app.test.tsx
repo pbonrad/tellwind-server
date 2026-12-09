@@ -7,6 +7,7 @@ import type { UserBoat } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { safeNext } from '../src/pages/LoginPage.tsx'
+import { NO_DETAILS } from './boat.ts'
 
 /** A fake Tellwind API: one user, some boats. */
 function fakeServer(boats: UserBoat[]) {
@@ -46,7 +47,7 @@ function fakeServer(boats: UserBoat[]) {
     }
     const offline = { state: 'offline', lastSeenAt: null, lastRecordAt: null }
     if (path === '/api/v1/boats' && method === 'POST') {
-      const boat = { id: String(boats.length + 1), name: JSON.parse(init!.body as string).name, signalkId: null, source: 'signalk' as const, role: 'owner' as const, owner: 'skipper', engine: null }
+      const boat = { id: String(boats.length + 1), name: JSON.parse(init!.body as string).name, signalkId: null, source: 'signalk' as const, role: 'owner' as const, owner: 'skipper', engine: null, ...NO_DETAILS }
       boats.push(boat)
       return json(201, { ...boat, status: offline })
     }
@@ -90,8 +91,8 @@ function fakeServer(boats: UserBoat[]) {
   }
 }
 
-const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', source: 'signalk', role: 'owner', owner: 'skipper', engine: null }
-const DEMO: UserBoat = { id: '2', name: null, signalkId: 'urn:mrn:signalk:uuid:2', source: 'signalk', role: 'owner', owner: 'skipper', engine: null }
+const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', source: 'signalk', role: 'owner', owner: 'skipper', engine: null, ...NO_DETAILS }
+const DEMO: UserBoat = { id: '2', name: null, signalkId: 'urn:mrn:signalk:uuid:2', source: 'signalk', role: 'owner', owner: 'skipper', engine: null, ...NO_DETAILS }
 
 function renderApp(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })

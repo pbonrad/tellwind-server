@@ -1,4 +1,6 @@
 import type { Pool } from '../db.ts'
+import { HOME_RADIUS } from '../tracks/params.ts'
+import { mergeDetails, type BoatDetails, type DetailField } from '../boats/details.ts'
 import type { BoatRole } from '../crew/crew.ts'
 import type { Place } from '../tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
@@ -51,8 +53,9 @@ export interface WeatherDto {
 
 export interface TrackDto {
   id: string
-  start: { ts: string; position: { latitude: number; longitude: number }; place: Place | null; placeEdited: boolean }
-  end: { ts: string; position: { latitude: number; longitude: number }; place: Place | null; placeEdited: boolean }
+  /** `home`: within the boat's home harbour (HOME_RADIUS). */
+  start: { ts: string; position: { latitude: number; longitude: number }; place: Place | null; placeEdited: boolean; home: boolean }
+  end: { ts: string; position: { latitude: number; longitude: number }; place: Place | null; placeEdited: boolean; home: boolean }
   ended: boolean
   locked: boolean
   durationSeconds: number
@@ -88,6 +91,34 @@ export interface UserBoatDto extends BoatDto {
   owner: string | null
   /** Engine detection: the battery whose voltage shows the engine running, and the threshold (V); null = off. */
   engine: EngineSetting | null
+  /** Model, home port, MMSI, dimensions …: the owner's values, else what Signal K reports (boats/details.ts). */
+  details: BoatDetails
+  /** The fields of `details` that come from Signal K (the owner left them empty). */
+  detailsFromSignalK: DetailField[]
+  /** What the boat's Signal K reported last, also where the owner's values differ (owner only; null for crew or before a report). */
+  signalkDetails: { values: Partial<Record<DetailField, string | number>>; reportedAt: string } | null
+  /** The home harbour (its berth); null = not set. */
+  home: { latitude: number; longitude: number; setAt: string } | null
+}
+
+type UserBoatRow = Omit<UserBoatDto, 'details' | 'detailsFromSignalK' | 'signalkDetails' | 'home'> & {
+  own_details: Record<string, unknown>
+  reported_details: Record<string, unknown>
+  reported_at: Date | null
+  home_lat: number | null
+  home_lon: number | null
+  home_set_at: Date | null
+}
+
+function userBoatDto({ own_details, reported_details, reported_at, home_lat, home_lon, home_set_at, ...b }: UserBoatRow): UserBoatDto {
+  const { details, fromSignalK } = mergeDetails(own_details, reported_details)
+  return {
+    ...b,
+    details,
+    detailsFromSignalK: fromSignalK,
+    signalkDetails: b.role === 'owner' && reported_at ? { values: reported_details, reportedAt: reported_at.toISOString() } : null,
+    home: home_lat !== null && home_lon !== null && home_set_at ? { latitude: home_lat, longitude: home_lon, setAt: home_set_at.toISOString() } : null,
+  }
 }
 
 export interface EngineSetting {
@@ -98,15 +129,17 @@ export interface EngineSetting {
 const userBoatSelect = `SELECT b.id::text, b.name, b.signalk_id AS "signalkId", b.source,
        CASE WHEN b.engine_battery IS NULL THEN NULL
             ELSE json_build_object('battery', b.engine_battery, 'threshold', b.engine_threshold::numeric) END AS engine,
-       CASE WHEN b.user_id = $1 THEN 'owner' ELSE 'crew' END AS role, o.username AS owner
+       CASE WHEN b.user_id = $1 THEN 'owner' ELSE 'crew' END AS role, o.username AS owner,
+       b.details AS own_details, b.signalk_details AS reported_details, b.signalk_details_at AS reported_at,
+       ST_Y(b.home_position::geometry) AS home_lat, ST_X(b.home_position::geometry) AS home_lon, b.home_set_at
   FROM boats b LEFT JOIN users o ON o.id = b.user_id
  WHERE (b.user_id = $1 OR EXISTS (SELECT 1 FROM boat_crew c WHERE c.boat_id = b.id AND c.user_id = $1))`
 
 /** The boat, if this user owns it or is on its crew. */
 export async function getUserBoat(pool: Pool, boatId: string, userId: string): Promise<UserBoatDto | undefined> {
   if (!/^\d{1,18}$/.test(boatId)) return undefined
-  const { rows } = await pool.query<UserBoatDto>(`${userBoatSelect} AND b.id = $2`, [userId, boatId])
-  return rows[0]
+  const { rows } = await pool.query<UserBoatRow>(`${userBoatSelect} AND b.id = $2`, [userId, boatId])
+  return rows[0] && userBoatDto(rows[0])
 }
 
 /** The boat (no access check: for callers that checked already, and the public share pages). */
@@ -118,8 +151,8 @@ export async function getBoat(pool: Pool, boatId: string): Promise<BoatDto | und
 
 /** The user's boats (own first, then those they are crew on) with their status, the same as the dashboard's. */
 export async function listBoats(pool: Pool, userId: string, now = new Date()): Promise<Array<UserBoatDto & { status: StatusDto }>> {
-  const { rows } = await pool.query<UserBoatDto>(`${userBoatSelect} ORDER BY (b.user_id = $1) DESC, b.id`, [userId])
-  return Promise.all(rows.map(async (b) => withStatus(pool, b, now)))
+  const { rows } = await pool.query<UserBoatRow>(`${userBoatSelect} ORDER BY (b.user_id = $1) DESC, b.id`, [userId])
+  return Promise.all(rows.map(async (b) => withStatus(pool, userBoatDto(b), now)))
 }
 
 export async function withStatus<B extends BoatDto>(pool: Pool, boat: B, now = new Date()): Promise<B & { status: StatusDto }> {
@@ -271,8 +304,11 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
     t.distance_m, t.max_sog, t.start_place, t.end_place, t.start_place_edited, t.end_place_edited,
     ST_Y(t.start_position::geometry) AS slat, ST_X(t.start_position::geometry) AS slon,
     ST_Y(t.end_position::geometry) AS elat, ST_X(t.end_position::geometry) AS elon,
-    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust, e.motor_s, e.motor_m, e.sail_s, e.sail_m
+    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust, e.motor_s, e.motor_m, e.sail_s, e.sail_m,
+    COALESCE(ST_DWithin(t.start_position, hb.home_position, ${HOME_RADIUS}), false) AS shome,
+    COALESCE(ST_DWithin(t.end_position, hb.home_position, ${HOME_RADIUS}), false) AS ehome
     FROM tracks t
+    JOIN boats hb ON hb.id = t.boat_id
     -- true wind over the track's records (hidden ranges and missing values left out); PK range scan:
     -- range of the interval averages, and the highest gust (interval max)
     LEFT JOIN LATERAL (
@@ -361,6 +397,8 @@ interface TrackRow {
   end_place: Place | null
   start_place_edited: boolean
   end_place_edited: boolean
+  shome: boolean
+  ehome: boolean
   slat: number
   slon: number
   elat: number
@@ -384,12 +422,14 @@ function trackDto(r: TrackRow): TrackDto {
       position: { latitude: r.slat, longitude: r.slon },
       place: r.start_place,
       placeEdited: r.start_place_edited,
+      home: r.shome,
     },
     end: {
       ts: r.end_ts.toISOString(),
       position: { latitude: r.elat, longitude: r.elon },
       place: r.end_place,
       placeEdited: r.end_place_edited,
+      home: r.ehome,
     },
     ended: r.ended,
     locked: r.locked,

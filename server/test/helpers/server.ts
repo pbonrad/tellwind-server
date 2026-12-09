@@ -22,7 +22,7 @@ export async function startServer(
   config: Partial<AppConfig> = {},
   logger: boolean | Writable = false,
   onIngested?: (boatId: string) => void,
-  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min' | 'sharedPerMinute' | 'webDir' | 'setup'> = {},
+  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min' | 'sharedPerMinute' | 'webDir' | 'setup' | 'geocoder'> = {},
 ): Promise<{ app: FastifyInstance; url: string }> {
   const app = buildApp({
     config: { ...defaultTestConfig, ...config },
@@ -33,6 +33,7 @@ export async function startServer(
     ...(extra.sharedPerMinute ? { sharedPerMinute: extra.sharedPerMinute } : {}),
     ...(onIngested ? { onIngested } : {}),
     ...(extra.setup ? { setup: extra.setup } : {}),
+    ...(extra.geocoder ? { geocoder: extra.geocoder } : {}),
     // API tests don't depend on whether the web app was built locally
     webDir: extra.webDir ?? false,
   })

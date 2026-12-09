@@ -16,6 +16,7 @@ import { AccountCard } from './AccountCard.tsx'
 import { UnitsCard } from './UnitsCard.tsx'
 import { CopyField } from './CopyField.tsx'
 import { PhonesCard, SourceRow } from './PhonesCard.tsx'
+import { BoatDetailsCard } from './BoatDetailsCard.tsx'
 import { EngineCard } from './EngineCard.tsx'
 import { ReceivedCard } from './ReceivedCard.tsx'
 import { useApiKey, useCreateBoat, useGenerateApiKey, useRenameBoat } from './queries.ts'
@@ -151,6 +152,7 @@ function BoatSettings({ boat }: { boat: BoatWithStatus }) {
     return (
       <>
         <CrewBoatCard boat={boat} />
+        <BoatDetailsCard boat={boat} />
         {boat.source === 'phone' ? <PhonesCard boat={boat} /> : null}
       </>
     )
@@ -158,6 +160,7 @@ function BoatSettings({ boat }: { boat: BoatWithStatus }) {
   return (
     <>
       <BoatCard boat={boat} />
+      <BoatDetailsCard boat={boat} />
       {boat.source === 'phone' ? <PhonesCard boat={boat} /> : <ApiKeyCard boat={boat} />}
     </>
   )

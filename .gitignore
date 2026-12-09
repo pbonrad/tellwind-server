@@ -8,3 +8,6 @@ coverage/
 !.env.example
 web/playwright-report/
 web/test-results/
+
+# screenshots taken to check changes (kept for the owner, never committed)
+review-screenshots/

@@ -108,13 +108,17 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   await expect(page.getByRole('img', { name: 'Boat' })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Start' })).toBeVisible()
 
-  // map modes: whole track first; zooming follows the boat; dragging stops it; the buttons go back
+  // map modes: whole track first; zooming turns "Show all" off (and doesn't follow); "Follow boat"
+  // keeps following while zooming; dragging stops it; the buttons go back
   const showAll = page.getByRole('button', { name: 'Show all' })
   const follow = page.getByRole('button', { name: 'Follow boat' })
   await expect(showAll).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Zoom in' }).click()
-  await expect(follow).toHaveAttribute('aria-pressed', 'true')
   await expect(showAll).toHaveAttribute('aria-pressed', 'false')
+  await expect(follow).toHaveAttribute('aria-pressed', 'false')
+  await follow.click()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
   const box = (await page.locator('.boat-map-canvas').boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()

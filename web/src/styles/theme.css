@@ -34,6 +34,7 @@
      (the map is always light); keep in sync with MAP_COLORS in map/mapStyle.ts */
   --pin-start: #12805c;
   --pin-end: #c2410c;
+  --pin-home: #6d28d9; /* violet: the track and the boat are blue */
   --instrument-bg: #e9eef3;
   --dial-face: #ffffff;
   --dial-ring: #b8c4d0;

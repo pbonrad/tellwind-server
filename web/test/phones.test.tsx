@@ -7,6 +7,7 @@ import type { Phone, UserBoat } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { owntracksLink, traccarQr } from '../src/settings/PhonesCard.tsx'
+import { NO_DETAILS } from './boat.ts'
 
 const offline = { state: 'offline', lastSeenAt: null, lastRecordAt: null }
 const json = (status: number, body?: unknown) =>
@@ -60,7 +61,7 @@ function renderApp(path: string) {
   )
 }
 
-const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper', engine: null }
+const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper', engine: null, ...NO_DETAILS }
 const phone = (over: Partial<Phone> = {}): Phone => ({
   id: '3',
   name: 'Pixel',

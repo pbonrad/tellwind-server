@@ -1,0 +1,114 @@
+import type { Pool } from '../db.ts'
+
+/**
+ * Boat details. The owner keeps them in the web app (Settings → Boat); the plugin reports what
+ * the boat's Signal K knows (MMSI, call sign and dimensions from Server → Settings → Vessel).
+ * Owner's decision: the owner's value wins, Signal K only fills fields left empty, and nothing
+ * the owner entered is ever overwritten. Stored apart (`boats.details`, `boats.signalk_details`)
+ * so the web app can say which values come from Signal K. Lengths in metres.
+ */
+export interface BoatDetails {
+  model: string | null
+  homePort: string | null
+  yearBuilt: number | null
+  mmsi: string | null
+  callsign: string | null
+  length: number | null
+  beam: number | null
+  draft: number | null
+  airHeight: number | null
+}
+
+export type DetailField = keyof BoatDetails
+
+type Rule = { kind: 'text'; max: number; pattern?: RegExp } | { kind: 'int' | 'number'; min: number; max: number }
+
+const RULES: Record<DetailField, Rule> = {
+  model: { kind: 'text', max: 100 },
+  homePort: { kind: 'text', max: 100 },
+  yearBuilt: { kind: 'int', min: 1800, max: 2100 },
+  // 9 digits (ships, also 0… for coast stations, 8… handhelds, 9… SAR/AIS-SART)
+  mmsi: { kind: 'text', max: 9, pattern: /^\d{9}$/ },
+  callsign: { kind: 'text', max: 20, pattern: /^[A-Za-z0-9][A-Za-z0-9 -]*$/ },
+  length: { kind: 'number', min: 1, max: 150 },
+  beam: { kind: 'number', min: 0.3, max: 50 },
+  draft: { kind: 'number', min: 0.1, max: 20 },
+  airHeight: { kind: 'number', min: 0.3, max: 100 },
+}
+
+export const DETAIL_FIELDS = Object.keys(RULES) as DetailField[]
+/** What Signal K knows about a vessel (the plugin sends these). */
+export const SIGNALK_FIELDS: DetailField[] = ['mmsi', 'callsign', 'length', 'beam', 'draft', 'airHeight']
+
+/** A field's value, cleaned (text trimmed, numbers rounded to cm), or an error message. */
+export function cleanValue(field: DetailField, v: unknown): { value: string | number | null } | { error: string } {
+  if (v === null || v === undefined || v === '') return { value: null }
+  const rule = RULES[field]
+  if (rule.kind === 'text') {
+    if (typeof v !== 'string') return { error: `${field}: text expected` }
+    const s = v.trim().replace(/\s+/g, ' ')
+    if (!s) return { value: null }
+    if (s.length > rule.max) return { error: `${field}: at most ${rule.max} characters` }
+    if (rule.pattern && !rule.pattern.test(s)) return { error: field === 'mmsi' ? 'mmsi: 9 digits' : `${field}: letters, digits and spaces` }
+    return { value: field === 'callsign' ? s.toUpperCase() : s }
+  }
+  if (typeof v !== 'number' || !Number.isFinite(v)) return { error: `${field}: number expected` }
+  if (rule.kind === 'int' && !Number.isInteger(v)) return { error: `${field}: a whole number` }
+  if (v < rule.min || v > rule.max) return { error: `${field}: ${rule.min} … ${rule.max}` }
+  return { value: rule.kind === 'int' ? v : Math.round(v * 100) / 100 }
+}
+
+/**
+ * The owner's change (PATCH): only the given fields; null or '' clears one. Throws a message
+ * for the first invalid value or unknown field.
+ */
+export function cleanChange(body: unknown): Partial<Record<DetailField, string | number | null>> {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error('body must be an object')
+  const out: Partial<Record<DetailField, string | number | null>> = {}
+  for (const [k, v] of Object.entries(body)) {
+    if (!(k in RULES)) throw new Error(`unknown field ${k}`)
+    const r = cleanValue(k as DetailField, v)
+    if ('error' in r) throw new Error(r.error)
+    out[k as DetailField] = r.value
+  }
+  return out
+}
+
+/** What Signal K reports: the known fields that are valid; anything else is dropped, never refused. */
+export function cleanReported(body: Record<string, unknown>): Partial<Record<DetailField, string | number>> {
+  const out: Partial<Record<DetailField, string | number>> = {}
+  for (const f of SIGNALK_FIELDS) {
+    // Signal K keeps an MMSI as text; some setups have it as a number
+    const raw = f === 'mmsi' && typeof body[f] === 'number' ? String(body[f]) : body[f]
+    const r = cleanValue(f, raw)
+    if ('value' in r && r.value !== null) out[f] = r.value
+  }
+  return out
+}
+
+/** The values to show: the owner's, else Signal K's; and which came from Signal K. */
+export function mergeDetails(own: Record<string, unknown>, reported: Record<string, unknown>): { details: BoatDetails; fromSignalK: DetailField[] } {
+  const details = {} as Record<DetailField, string | number | null>
+  const fromSignalK: DetailField[] = []
+  for (const f of DETAIL_FIELDS) {
+    const mine = own[f] ?? null
+    const theirs = SIGNALK_FIELDS.includes(f) ? (reported[f] ?? null) : null
+    details[f] = (mine ?? theirs) as string | number | null
+    if (mine === null && theirs !== null) fromSignalK.push(f)
+  }
+  return { details: details as unknown as BoatDetails, fromSignalK }
+}
+
+/** The owner's change: merged into the stored details, cleared fields removed. */
+export async function updateDetails(pool: Pool, boatId: string, change: Partial<Record<DetailField, string | number | null>>): Promise<void> {
+  const set = Object.fromEntries(Object.entries(change).filter(([, v]) => v !== null))
+  const clear = Object.entries(change)
+    .filter(([, v]) => v === null)
+    .map(([k]) => k)
+  await pool.query('UPDATE boats SET details = (details || $2::jsonb) - $3::text[] WHERE id = $1', [boatId, JSON.stringify(set), clear])
+}
+
+/** What the boat's Signal K reports now (replaces the last report). */
+export async function storeReported(pool: Pool, boatId: string, reported: Partial<Record<DetailField, string | number>>): Promise<void> {
+  await pool.query('UPDATE boats SET signalk_details = $2::jsonb, signalk_details_at = now() WHERE id = $1', [boatId, JSON.stringify(reported)])
+}

@@ -267,6 +267,73 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/details:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    patch:
+      operationId: updateBoatDetails
+      description: |
+        Boat details (owner only): only the fields given change; null or an empty text clears one,
+        and Signal K's value (if the boat reports one) shows again. The owner's values always win
+        over what Signal K reports. `homePort` (the home harbour's name) cannot change while the
+        home harbour has a position and a name (409): removing the position frees it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BoatDetailsChange' }
+      responses:
+        '200':
+          description: The boat with its details.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserBoat' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: A new home harbour name while it has a position.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/boats/{boatId}/home:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    put:
+      operationId: setHome
+      description: |
+        Home harbour (owner only): the boat's newest position, for when it lies at its berth. Its
+        name (`details.homePort`) is looked up like track ends' (geocoding, else the names of tracks
+        starting or ending there); a typed name stays when nothing is found.
+        Within 300 m of it, slow movement counts as moored, moves that never leave it are no
+        tracks (new data only; existing tracks stay) and track ends there are marked.
+      responses:
+        '200':
+          description: The boat with its home harbour.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserBoat' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: No position from the boat in the last 30 minutes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      operationId: clearHome
+      description: Removes the home harbour, position and name (owner only); a name can then be typed again.
+      responses:
+        '200':
+          description: The boat without home harbour.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserBoat' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/engine:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     put:
@@ -1746,8 +1813,43 @@ components:
       allOf:
         - $ref: '#/components/schemas/Boat'
         - type: object
-          required: [role, owner, source, engine]
+          required: [role, owner, source, engine, details, detailsFromSignalK, signalkDetails, home]
           properties:
+            signalkDetails:
+              description: "What the boat's Signal K reported last, also where the owner's values differ (owner only; null for crew or before a report)."
+              oneOf:
+                - type: 'null'
+                - type: object
+                  additionalProperties: false
+                  required: [values, reportedAt]
+                  properties:
+                    values:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        mmsi: { type: string }
+                        callsign: { type: string }
+                        length: { type: number }
+                        beam: { type: number }
+                        draft: { type: number }
+                        airHeight: { type: number }
+                    reportedAt: { type: string, format: date-time }
+            home:
+              description: The home harbour (the boat's berth); null = not set.
+              oneOf:
+                - type: 'null'
+                - type: object
+                  additionalProperties: false
+                  required: [latitude, longitude, setAt]
+                  properties:
+                    latitude: { type: number }
+                    longitude: { type: number }
+                    setAt: { type: string, format: date-time }
+            details: { $ref: '#/components/schemas/BoatDetails' }
+            detailsFromSignalK:
+              type: array
+              description: The fields of `details` that come from Signal K (the owner left them empty).
+              items: { $ref: '#/components/schemas/BoatDetailField' }
             engine:
               description: Engine detection; null = off.
               oneOf:
@@ -1762,6 +1864,41 @@ components:
               enum: [owner, crew]
               description: Crew may do everything except the owner's things (boat name, API key, imports, crew and invites).
             owner: { type: [string, 'null'], description: "The owner's username." }
+
+    BoatDetailField:
+      type: string
+      enum: [model, homePort, yearBuilt, mmsi, callsign, length, beam, draft, airHeight]
+
+    BoatDetails:
+      type: object
+      description: The owner's values, else what the boat's Signal K reports; null = unknown. Lengths in metres.
+      additionalProperties: false
+      required: [model, homePort, yearBuilt, mmsi, callsign, length, beam, draft, airHeight]
+      properties:
+        model: { type: [string, 'null'], maxLength: 100, description: 'E.g. "Hallberg-Rassy 31".' }
+        homePort: { type: [string, 'null'], maxLength: 100 }
+        yearBuilt: { type: [integer, 'null'], minimum: 1800, maximum: 2100 }
+        mmsi: { type: [string, 'null'], pattern: '^[0-9]{9}$' }
+        callsign: { type: [string, 'null'], maxLength: 20 }
+        length: { type: [number, 'null'], description: 'm, length overall.' }
+        beam: { type: [number, 'null'], description: m }
+        draft: { type: [number, 'null'], description: 'm, maximum draft.' }
+        airHeight: { type: [number, 'null'], description: 'm, highest point above the waterline.' }
+
+    BoatDetailsChange:
+      type: object
+      description: 'Fields to change; null or "" clears one. Lengths in metres (1 cm precision).'
+      additionalProperties: false
+      properties:
+        model: { type: [string, 'null'] }
+        homePort: { type: [string, 'null'] }
+        yearBuilt: { type: [integer, 'null'] }
+        mmsi: { type: [string, 'null'] }
+        callsign: { type: [string, 'null'] }
+        length: { type: [number, 'null'] }
+        beam: { type: [number, 'null'] }
+        draft: { type: [number, 'null'] }
+        airHeight: { type: [number, 'null'] }
 
     EngineSetting:
       type: object
@@ -1911,8 +2048,9 @@ components:
 
     TrackEnd:
       type: object
-      required: [ts, position, place, placeEdited]
+      required: [ts, position, place, placeEdited, home]
       properties:
+        home: { type: boolean, description: "Within 300 m of the boat's home harbour." }
         ts: { type: string, format: date-time }
         position: { $ref: '#/components/schemas/Position' }
         place: { $ref: '#/components/schemas/Place' }
@@ -2151,9 +2289,18 @@ components:
         trackDetails: { type: boolean, description: 'Each track can be opened: `getSharedTrack`, `getSharedSeries`.' }
         boat:
           type: object
-          required: [name]
+          description: The boat's name and the details visitors may see (never MMSI or call sign); null = not known.
+          additionalProperties: false
+          required: [name, model, yearBuilt, homePort, length, beam, draft, airHeight]
           properties:
             name: { type: [string, 'null'] }
+            model: { type: [string, 'null'] }
+            yearBuilt: { type: [integer, 'null'] }
+            homePort: { type: [string, 'null'] }
+            length: { type: [number, 'null'], description: m }
+            beam: { type: [number, 'null'], description: m }
+            draft: { type: [number, 'null'], description: m }
+            airHeight: { type: [number, 'null'], description: m }
         trip:
           description: The shared trip (null for a shared track).
           oneOf:

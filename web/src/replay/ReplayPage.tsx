@@ -117,6 +117,8 @@ function Player({ boatId, boatName, track, replay }: { boatId: string; boatName:
           track={frame.sailed}
           start={track.start.position}
           end={atEnd ? track.end.position : null}
+          startHome={track.start.home}
+          endHome={track.end.home}
           boat={frame.position ? { position: frame.position, direction: frame.direction } : null}
           fitKey={track.id}
           instant

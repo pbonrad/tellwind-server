@@ -1,4 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { HOME_RADIUS, OFFLINE_AFTER } from '../tracks/params.ts'
+import { placeAt, type Geocoder } from '../tracks/geocode.ts'
+import { cleanChange, mergeDetails, updateDetails } from '../boats/details.ts'
 import { getPolar } from '../stats/polar.ts'
 import { currentUser, requireUser, sessionStillValid } from '../auth/routes.ts'
 import { createBoat, replaceKey } from '../keys.ts'
@@ -41,6 +44,8 @@ export interface ApiOptions {
   onWorkDue?: (boatId: string) => void
   pool: Pool
   hub: LiveHub
+  /** Looks up the home harbour's name. */
+  geocoder?: Geocoder
   /** Keep-alive comment interval of event streams; also how often their session is re-checked. */
   pingMs?: number
 }
@@ -156,6 +161,10 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     return boat
   }
 
+  const mergeDetailsEmpty = () => {
+    const { details, fromSignalK } = mergeDetails({}, {})
+    return { details, detailsFromSignalK: fromSignalK }
+  }
   const plainBoat = (b: UserBoatDto) => ({ id: b.id, name: b.name, signalkId: b.signalkId })
 
   app.get('/api/v1/boats', auth, async (req) => ({ boats: await listBoats(pool, currentUser(req).id) }))
@@ -170,7 +179,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     req.log.info({ boatNumber: boat.id, user: user.username }, 'boat created')
     return reply
       .code(201)
-      .send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId, source: 'signalk' as const, role: 'owner' as const, owner: user.username, engine: null }))
+      .send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId, source: 'signalk' as const, role: 'owner' as const, owner: user.username, engine: null, ...mergeDetailsEmpty(), signalkDetails: null, home: null }))
   })
 
   app.get('/api/v1/boats/:boatId', auth, async (req) => boatFor(req))
@@ -181,6 +190,56 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     await pool.query('UPDATE boats SET name = $2 WHERE id = $1', [boat.id, name])
     hub.notify(boat.id)
     return { ...boat, name }
+  })
+
+  // boat details (owner): only the given fields change; null or '' clears one (Signal K's value shows again)
+  app.patch('/api/v1/boats/:boatId/details', auth, async (req) => {
+    const boat = await ownBoatFor(req)
+    let change
+    try {
+      change = cleanChange(req.body)
+    } catch (err) {
+      throw new HttpError(400, 'bad_request', (err as Error).message)
+    }
+    // with a position, the home harbour's name is its place's: remove it first to type another
+    if (change.homePort !== undefined && boat.home && boat.details.homePort !== null && change.homePort !== boat.details.homePort) {
+      throw new HttpError(409, 'conflict', 'The home harbour has a position: remove it first to change its name')
+    }
+    await updateDetails(pool, boat.id, change)
+    hub.notify(boat.id) // share pages show some of them
+    return (await getUserBoat(pool, boat.id, currentUser(req).id))!
+  })
+
+  // home harbour (owner): the boat's newest position, when it is current (the boat lies at its berth)
+  app.put('/api/v1/boats/:boatId/home', auth, async (req) => {
+    const boat = await ownBoatFor(req)
+    const { rowCount } = await pool.query(
+      `UPDATE boats b SET home_position = r.position, home_set_at = now()
+         FROM (SELECT position, ts FROM records
+                WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier AND NOT is_hidden(boat_id, ts)
+                ORDER BY ts DESC LIMIT 1) r
+        WHERE b.id = $1 AND r.ts > $2`,
+      [boat.id, new Date(Date.now() - OFFLINE_AFTER)],
+    )
+    if (!rowCount) throw new HttpError(409, 'conflict', 'The boat has reported no position in the last 30 minutes')
+    // its name from geocoding (else the tracks' names there); a typed name stays when nothing is found
+    const { rows } = await pool.query<{ lat: number; lon: number }>(
+      'SELECT ST_Y(home_position::geometry) AS lat, ST_X(home_position::geometry) AS lon FROM boats WHERE id = $1',
+      [boat.id],
+    )
+    const place = await placeAt(pool, opts.geocoder, boat.id, rows[0]!.lat, rows[0]!.lon, HOME_RADIUS)
+    if (place) await updateDetails(pool, boat.id, { homePort: place.name })
+    req.log.info({ boatNumber: boat.id, named: place !== null }, 'home harbour set')
+    hub.notify(boat.id)
+    return (await getUserBoat(pool, boat.id, currentUser(req).id))!
+  })
+
+  app.delete('/api/v1/boats/:boatId/home', auth, async (req) => {
+    const boat = await ownBoatFor(req)
+    // name and position go together: the name can be typed again afterwards
+    await pool.query(`UPDATE boats SET home_position = NULL, home_set_at = NULL, details = details - 'homePort' WHERE id = $1`, [boat.id])
+    hub.notify(boat.id)
+    return (await getUserBoat(pool, boat.id, currentUser(req).id))!
   })
 
   app.get('/api/v1/boats/:boatId/api-key', auth, async (req) => getApiKey(pool, (await ownBoatFor(req)).id))

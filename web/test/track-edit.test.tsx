@@ -6,11 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Latest, TrackDetail, UserBoat } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
+import { NO_DETAILS } from './boat.ts'
 
 // jsdom has no WebGL
 vi.mock('../src/map/BoatMap.tsx', () => ({ BoatMap: () => <div data-testid="map" /> }))
 
-const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'phone', role: 'owner', owner: 'skipper', engine: null }
+const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'phone', role: 'owner', owner: 'skipper', engine: null, ...NO_DETAILS }
 const START = Date.parse('2026-06-12T07:00:00Z')
 /** Ten positions five minutes apart, going north. */
 const snapshots: Latest[] = Array.from({ length: 10 }, (_, i) => {
@@ -20,8 +21,8 @@ const snapshots: Latest[] = Array.from({ length: 10 }, (_, i) => {
 })
 const TRACK: TrackDetail = {
   id: '7',
-  start: { ts: snapshots[0]!.ts, position: { latitude: 54.3, longitude: 10.15 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false },
-  end: { ts: snapshots[9]!.ts, position: { latitude: 54.345, longitude: 10.15 }, place: { name: 'Laboe', country: 'DE' }, placeEdited: false },
+  start: { ts: snapshots[0]!.ts, position: { latitude: 54.3, longitude: 10.15 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false, home: false },
+  end: { ts: snapshots[9]!.ts, position: { latitude: 54.345, longitude: 10.15 }, place: { name: 'Laboe', country: 'DE' }, placeEdited: false, home: false },
   ended: true,
   locked: false,
   durationSeconds: 2700,

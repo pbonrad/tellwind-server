@@ -164,6 +164,7 @@ export type Quantity =
   | 'pressure'
   | 'percent'
   | 'depth'
+  | 'boatLength'
   | 'voltage'
   | 'current'
   | 'precipitation'
@@ -199,6 +200,8 @@ export function measure(quantity: Quantity, si: number | null | undefined, digit
       return m(num(convert.percent(v), digits ?? 0), '%')
     case 'depth':
       return m(num(toDisplay('depth', v), digits ?? 1), unitOf('depth'))
+    case 'boatLength':
+      return boatLengthUnit() === 'ft' ? m(num(convert.feet(v), digits ?? 1), 'ft') : m(num(v, digits ?? 2), 'm')
     case 'voltage':
       return m(num(v, digits ?? 1), 'V')
     case 'current':
@@ -239,6 +242,24 @@ export const formatPercent = (ratio: number | null | undefined) => format('perce
 /** Depth (m): "4.2 m", "13.8 ft". */
 export const formatDepth = (m: number | null | undefined) => format('depth', m)
 /** Electric potential (V): "12.6 V". */
+/** Boat dimensions (length, beam, draft, air height): feet when depth is in feet, else metres (fathoms are for water). */
+export const boatLengthUnit = (): 'm' | 'ft' => (units.depth === 'ft' ? 'ft' : 'm')
+export const formatBoatLength = (m: number | null | undefined) => format('boatLength', m)
+/** m → the number to put in a form field, in `boatLengthUnit()` (no grouping, the user's decimal mark). */
+export function boatLengthInput(m: number | null): string {
+  if (m === null) return ''
+  const v = boatLengthUnit() === 'ft' ? Math.round(convert.feet(m) * 10) / 10 : m
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2, useGrouping: false }).format(v)
+}
+/** A form field's text in `boatLengthUnit()` → m; '' → null; undefined when it is no number ("9,4" and "9.4" both work). */
+export function parseBoatLength(text: string): number | null | undefined {
+  const s = text.trim().replace(',', '.')
+  if (!s) return null
+  if (!/^\d+(\.\d*)?$|^\.\d+$/.test(s)) return undefined
+  const v = Number(s)
+  return boatLengthUnit() === 'ft' ? Math.round(v * 0.3048 * 100) / 100 : v
+}
+
 export const formatVoltage = (v: number | null | undefined) => format('voltage', v)
 /** Current (A): "-3.4 A" (negative = discharging). */
 export const formatCurrent = (a: number | null | undefined) => format('current', a)

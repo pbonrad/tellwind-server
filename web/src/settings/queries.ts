@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client.ts'
+import type { Operations } from '../api/schema.gen.ts'
 
 const apiKeyKey = (boatId: string) => ['apiKey', boatId] as const
 
@@ -30,6 +31,24 @@ export function useRenameBoat(boatId: string) {
       void client.invalidateQueries({ queryKey: ['boats'] })
       void client.invalidateQueries({ queryKey: ['dashboard', boatId] })
     },
+  })
+}
+
+/** Boat details (owner): only the given fields change; null clears one. */
+export function useUpdateBoatDetails(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Operations['updateBoatDetails']['body']) => api('updateBoatDetails', { params: { boatId }, body }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['boats'] }),
+  })
+}
+
+/** Home harbour (owner): the boat's current position, or none. Track ends, status and maps change: everything is reloaded. */
+export function useSetHome(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (set: boolean) => (set ? api('setHome', { params: { boatId } }) : api('clearHome', { params: { boatId } })),
+    onSuccess: () => void client.invalidateQueries(),
   })
 }
 

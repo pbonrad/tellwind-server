@@ -16,8 +16,8 @@ const BOAT: Boat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uu
 function track(id: string, start: string, end: string, from: string, to: string): TrackDetail {
   return {
     id,
-    start: { ts: start, position: { latitude: 54.32, longitude: 10.14 }, place: { name: from, country: 'DE' }, placeEdited: false },
-    end: { ts: end, position: { latitude: 54.4, longitude: 10.22 }, place: { name: to, country: 'DE' }, placeEdited: false },
+    start: { ts: start, position: { latitude: 54.32, longitude: 10.14 }, place: { name: from, country: 'DE' }, placeEdited: false, home: false },
+    end: { ts: end, position: { latitude: 54.4, longitude: 10.22 }, place: { name: to, country: 'DE' }, placeEdited: false, home: false },
     ended: true,
     locked: false,
     durationSeconds: (Date.parse(end) - Date.parse(start)) / 1000,

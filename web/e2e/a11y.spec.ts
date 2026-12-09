@@ -120,6 +120,17 @@ for (const theme of ['light', 'dark'] as const) {
     found.push(...(await check(page, 'imports')))
     await page.goto('/settings')
     found.push(...(await check(page, 'settings')))
+    await page.getByRole('button', { name: 'Edit details' }).click()
+    found.push(...(await check(page, 'boat details dialog')))
+    await page.getByRole('dialog').getByLabel('Model').fill(`A11y ${theme}`)
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    // the boat line and its details on the dashboard
+    await page.goto(base)
+    await page.getByRole('button', { name: /^About / }).click()
+    found.push(...(await check(page, 'boat info dialog')))
+    await page.keyboard.press('Escape')
+    await page.goto('/settings')
     // phones: switch dialog, the card, connect dialog, the new phone's setup; then back to the plugin
     await page.getByRole('button', { name: 'Change how the boat records' }).first().click()
     await page.getByRole('dialog').getByRole('radio', { name: 'Phones', exact: true }).click()

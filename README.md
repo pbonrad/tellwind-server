@@ -377,6 +377,22 @@ Good to know:
 - **Settings** (menu under your name), in three tabs: *Boat* (name, when it was last online,
   how it records, the plugin's API key or the phones), *Instruments* (Signal K boats: what the
   boat sends, sailing or motoring) and *Account* (your units and password).
+- **Boat details** (Settings → Boat): model, year built, home harbour, length, beam, draft, air
+  height, MMSI and call sign. The owner edits them; crew see them. With Tellwind Logger 0.4.0 or
+  newer, MMSI, call sign and dimensions come from Signal K (*Server → Settings → Vessel*) for
+  every field you leave empty, marked "from Signal K"; your own entries always win. Where
+  Signal K says something else than you entered, the card shows its value with *Use this*.
+  The dashboard and share pages show model and year next to the boat's name, and ⓘ opens
+  all details; share pages leave out MMSI and call sign (with those, anyone could follow the
+  boat on public AIS sites).
+- **Home harbour** (Settings → Boat → *Edit details*): a name, or better a position: the owner
+  clicks *Use the boat's current position* while the boat lies at its berth, and the harbour is
+  named after it (OpenWeatherMap, else the name your tracks there have; a typed name stays when
+  nothing is found). The card shows it on a small map. While a position is set, the name stays
+  as it is; *Remove* clears both, then a name can be typed again. Tracks that start or end within 300 m of it get a violet house pin on every map
+  and say "home harbour" (earlier tracks too). Slow movement there (below 2 kn: berthing,
+  moving to the fuel dock) counts as moored, and from then on moves that stay inside the
+  300 m no longer become tracks; earlier tracks are not recalculated.
 - **Light and dark:** follows the device, or choose with the sun/moon switch. The map stays
   light.
 - **Crew** (menu under your name, owner only): *Invite someone* gives a link to send, e.g. by message. It works

@@ -195,6 +195,15 @@
   border-radius: 50%;
   background: #fff;
 }
+/* home harbour: a house instead of the dot */
+.map-pin-home::after {
+  left: 5px;
+  top: 4px;
+  width: 12px;
+  height: 11px;
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 45%, 86% 45%, 86% 100%, 14% 100%, 14% 45%, 0 45%);
+}
 .map-boat {
   width: 32px;
   height: 32px;

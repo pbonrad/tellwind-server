@@ -7,8 +7,9 @@ import type { UserBoat } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { knownClient } from '../src/components/Version.tsx'
+import { NO_DETAILS } from './boat.ts'
 
-const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', source: 'signalk', role: 'owner', owner: 'skipper', engine: null }
+const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1', source: 'signalk', role: 'owner', owner: 'skipper', engine: null, ...NO_DETAILS }
 
 function fakeServer() {
   const json = (status: number, body?: unknown) => new Response(JSON.stringify(body ?? null), { status, headers: { 'Content-Type': 'application/json' } })

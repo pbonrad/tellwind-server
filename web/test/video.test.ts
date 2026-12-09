@@ -23,7 +23,7 @@ describe('video frames', () => {
   })
 
   it('names the file after the date and the places, in plain letters', () => {
-    const end = (name: string | null, ts: string) => ({ ts, place: name ? { name, country: 'DK' } : null, position: { latitude: 0, longitude: 0 }, placeEdited: false })
+    const end = (name: string | null, ts: string) => ({ ts, place: name ? { name, country: 'DK' } : null, position: { latitude: 0, longitude: 0 }, placeEdited: false, home: false })
     expect(videoFileName({ start: end('Marstal', '2026-11-28T10:00:00Z'), end: end('Sønderborg', '2026-11-28T15:20:00Z'), ended: true }, 'mp4')).toBe(
       'tellwind-2026-11-28-marstal-sonderborg.mp4',
     )

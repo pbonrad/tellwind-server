@@ -286,10 +286,15 @@
 
 .share-boat {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
   margin: 0 0 var(--space-1);
   font-size: 0.9rem;
+}
+/* the name stays on one line; the model and ⓘ move below it when the line is full */
+.share-boat-name {
+  white-space: nowrap;
 }
 .share-page .dash-status {
   flex-wrap: wrap;

@@ -21,3 +21,8 @@ export const DEFAULT_TRACK_PARAMS: TrackParams = {
 
 /** No upload for longer than this (ms) → boat status "offline". */
 export const OFFLINE_AFTER = 30 * 60_000
+
+/** Home harbour (owner's decision: fixed, about a harbour's size): ends of tracks within it are marked. */
+export const HOME_RADIUS = 300 // m
+/** Within the home harbour only faster than this counts as moving (berthing is mooring, not sailing). */
+export const HOME_MOVING_SOG = 2 * KNOT

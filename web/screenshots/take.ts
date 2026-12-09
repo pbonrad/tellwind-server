@@ -121,6 +121,20 @@ async function tripsAndShare(): Promise<{ boatId: string; weekTripId: string; sh
   return { boatId, weekTripId: weekTrip.id, sharePath: new URL(share.url).pathname }
 }
 
+/**
+ * The Demo Boat's details and its home harbour: the simulator's Kiel berth, where the week and
+ * today's sail start (house pins on the maps). Set directly: the app takes the position from the
+ * boat while it lies there, and the boat is out sailing by now.
+ */
+async function boatDetails(boatId: string) {
+  const call = await ownerApi()
+  await call('PATCH', `/boats/${boatId}/details`, { model: 'Hallberg-Rassy 31', yearBuilt: 1985, homePort: 'Kiel', length: 9.4, beam: 3.18, draft: 1.5 })
+  const c = new pg.Client({ connectionString: env.DATABASE_URL })
+  await c.connect()
+  await c.query('UPDATE boats SET home_position = ST_MakePoint($2, $3)::geography, home_set_at = now() WHERE id = $1', [boatId, 10.1483, 54.3288])
+  await c.end()
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true })
   await freshDatabase()
@@ -144,6 +158,7 @@ async function main() {
     procs.push(live)
     await sleep(55_000) // under way for a while: a track, weather, history
     const { boatId, weekTripId, sharePath } = await tripsAndShare()
+    await boatDetails(boatId)
 
     const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {})
     const shot = async (

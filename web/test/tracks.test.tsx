@@ -19,8 +19,8 @@ function track(id: string, start: string, end: string, from: string | null, to: 
   const place = (name: string | null) => (name ? { name, country: 'DE' } : null)
   return {
     id,
-    start: { ts: start, position: { latitude: 54.32, longitude: 10.14 }, place: place(from), placeEdited: false },
-    end: { ts: end, position: { latitude: 54.4, longitude: 10.22 }, place: place(to), placeEdited: false },
+    start: { ts: start, position: { latitude: 54.32, longitude: 10.14 }, place: place(from), placeEdited: false, home: false },
+    end: { ts: end, position: { latitude: 54.4, longitude: 10.22 }, place: place(to), placeEdited: false, home: false },
     ended,
     locked: false,
     durationSeconds: (Date.parse(end) - Date.parse(start)) / 1000,
@@ -100,8 +100,8 @@ function fakeServer({ withOlder = false } = {}) {
           return new Response(null, { status: 204 })
         }
         if (method === 'PATCH') {
-          if (body.startPlace === null) t.start = { ...t.start, place: null, placeEdited: false }
-          else if (body.startPlace) t.start = { ...t.start, place: body.startPlace, placeEdited: true }
+          if (body.startPlace === null) t.start = { ...t.start, place: null, placeEdited: false, home: false }
+          else if (body.startPlace) t.start = { ...t.start, place: body.startPlace, placeEdited: true, home: false }
           return json(200, t)
         }
         if (!t.start.place && !t.start.placeEdited && geocoded) t.start = { ...t.start, place: { name: 'Kiel', country: 'DE' } }

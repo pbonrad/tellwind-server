@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify'
+import type { Geocoder } from './tracks/geocode.ts'
 import type { Writable } from 'node:stream'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
@@ -52,6 +53,8 @@ export interface AppDeps {
   webDir?: string | false
   /** Code for creating the first account (default: a generated one). */
   setup?: SetupCode
+  /** Place names (the home harbour's); without one only names already known are used. */
+  geocoder?: Geocoder
 }
 
 const gzipAsync = promisify(gzip)
@@ -68,6 +71,7 @@ export function buildApp({
   sharedPerMinute,
   webDir = DEFAULT_WEB_DIR,
   setup = setupCodeFor(undefined),
+  geocoder,
 }: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger
@@ -151,6 +155,7 @@ export function buildApp({
   void app.register(apiRoutes, {
     pool,
     hub,
+    ...(geocoder ? { geocoder } : {}),
     ...(live?.pingMs ? { pingMs: live.pingMs } : {}),
     onWorkDue: (boatId: string) => onIngested?.(boatId), // the worker
   })

@@ -8,10 +8,11 @@ import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { niceStep } from '../src/stats/DistanceChart.tsx'
 import { countryName, flagUrl } from '../src/stats/flags.tsx'
+import { NO_DETAILS } from './boat.ts'
 
 vi.mock('../src/stats/StatsMap.tsx', () => ({ StatsMap: () => <div data-testid="stats-map" /> }))
 
-const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper', engine: null }
+const BLUE: UserBoat = { id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper', engine: null, ...NO_DETAILS }
 const offline = { state: 'offline', lastSeenAt: null, lastRecordAt: null }
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })

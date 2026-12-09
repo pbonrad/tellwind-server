@@ -70,6 +70,8 @@ export function SharedTrackPage() {
             track={tr.geometry}
             start={tr.start.position}
             end={tr.ended ? tr.end.position : null}
+            startHome={tr.start.home}
+            endHome={tr.end.home}
             motoring={tr.motoring}
             fitKey={tr.id}
             defaultStyle="standard"
@@ -100,12 +102,12 @@ export function SharedTrackPage() {
             <section className="track-summary" aria-label={t('track.places')}>
               <ol className="track-ends">
                 <li>
-                  <PinIcon kind="start" />
+                  <PinIcon kind="start" home={tr.start.home} />
                   <span className="end-name"><FlaggedName end={tr.start} /></span>
                   <span className="end-time muted">{formatDateTime(tr.start.ts)}</span>
                 </li>
                 <li>
-                  <PinIcon kind="end" />
+                  <PinIcon kind="end" home={tr.end.home} />
                   <span className="end-name"><FlaggedName end={tr.end} /></span>
                   <span className="end-time muted">{formatDateTime(tr.end.ts)}</span>
                 </li>

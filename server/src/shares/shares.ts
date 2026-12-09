@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { mergeDetails, type BoatDetails } from '../boats/details.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import {
@@ -168,7 +169,8 @@ export interface SharedViewDto {
   live: boolean
   expiresAt: string | null
   trackDetails: boolean
-  boat: { name: string | null }
+  /** Name and the details visitors may see: never MMSI or call sign (they would let anyone follow the boat on AIS sites). */
+  boat: { name: string | null } & Omit<BoatDetails, 'mmsi' | 'callsign'>
   trip: { title: string; description: string; start: string; end: string; state: TripState } | null
   summary: TripSummaryDto
   tracks: TrackDto[]
@@ -191,7 +193,10 @@ export function publicValues(values: Record<string, unknown>): Record<string, un
  */
 export async function sharedView(pool: Pool, share: ShareRow, now = new Date()): Promise<SharedViewDto | undefined> {
   const boatId = share.boat_id
-  const boat = await pool.query<{ name: string | null }>('SELECT name FROM boats WHERE id = $1', [boatId])
+  const boat = await pool.query<{ name: string | null; details: Record<string, unknown>; signalk_details: Record<string, unknown> }>(
+    'SELECT name, details, signalk_details FROM boats WHERE id = $1',
+    [boatId],
+  )
 
   let windowStart: Date
   let windowEnd: Date
@@ -266,7 +271,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
     live,
     expiresAt: share.expires_at?.toISOString() ?? null,
     trackDetails: share.track_details,
-    boat: { name: boat.rows[0]?.name ?? null },
+    boat: publicBoat(boat.rows[0]),
     trip,
     summary,
     tracks: finished,
@@ -338,4 +343,11 @@ export async function listSharesWithSubjects(
       endPlace: r.end_place,
     },
   }))
+}
+
+/** What a share page shows about the boat: the same as the dashboard, without MMSI and call sign. */
+function publicBoat(row: { name: string | null; details: Record<string, unknown>; signalk_details: Record<string, unknown> } | undefined): SharedViewDto['boat'] {
+  const { details } = mergeDetails(row?.details ?? {}, row?.signalk_details ?? {})
+  const { mmsi: _mmsi, callsign: _callsign, ...visible } = details
+  return { name: row?.name ?? null, ...visible }
 }

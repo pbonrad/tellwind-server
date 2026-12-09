@@ -26,6 +26,11 @@ export interface BoatMapProps {
   /** Pins at the track's start and end (end only once the track has ended). */
   start?: Position | null
   end?: Position | null
+  /** The start / end lies in the boat's home harbour: a house pin in its own colour. */
+  startHome?: boolean
+  endHome?: boolean
+  /** The home harbour on its own (Settings): a house pin the map is fitted to. */
+  home?: Position | null
   /** The boat: position and the direction it points (rad, heading or course). */
   boat?: { position: Position; direction: number | null } | null
   /** Changes when a different track is shown: the map fits it again. */
@@ -41,6 +46,11 @@ export interface BoatMapProps {
    * when `fitKey` changes, so the view stays still while the line grows.
    */
   instant?: boolean
+  /**
+   * Zoom buttons, scale, "Show all" / "Follow boat" and the style menu. Off for a small preview
+   * (the home harbour in Settings), which then also ignores the mouse wheel, so the page scrolls past it.
+   */
+  controls?: boolean
   className?: string
 }
 
@@ -125,10 +135,16 @@ function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, gho
 function pinElement(kind: 'start' | 'end'): HTMLElement {
   const el = document.createElement('div')
   el.className = `map-pin map-pin-${kind}`
-  el.style.setProperty('--pin', `var(--pin-${kind})`) // the same colours as the panel's dots
   el.setAttribute('role', 'img')
-  el.setAttribute('aria-label', kind === 'start' ? t('map.start') : t('map.end'))
   return el
+}
+
+/** Colour, house and label of a pin: home harbour or not (may change while the map is open). */
+function stylePin(el: HTMLElement, kind: 'start' | 'end', home: boolean): void {
+  el.style.setProperty('--pin', home ? 'var(--pin-home)' : `var(--pin-${kind})`) // the same colours as the panel's dots
+  el.classList.toggle('map-pin-home', home)
+  const label = kind === 'start' ? t('map.start') : t('map.end')
+  el.setAttribute('aria-label', home ? t('map.homeHarbour', { pin: label }) : label)
 }
 
 function boatElement(): HTMLElement {
@@ -145,19 +161,19 @@ function boatElement(): HTMLElement {
 /**
  * How the map moves with new data:
  * - `fit`: shows the whole track and the boat (start; "Show all")
- * - `follow`: keeps the boat in the centre at the user's zoom ("Follow boat", or zooming)
- * - `free`: stays where the user dragged it
+ * - `follow`: keeps the boat in the centre at the user's zoom ("Follow boat"; zooming keeps it)
+ * - `free`: stays where the user dragged or zoomed it (zooming in `fit` turns "Show all" off, owner's decision)
  */
 export type FollowMode = 'fit' | 'follow' | 'free'
 export type FollowEvent = 'drag' | 'zoom' | 'followButton' | 'showAll'
 
-/** The next mode after something the user did. Zooming keeps following; only dragging stops it. */
+/** The next mode after something the user did. Zooming keeps following; dragging stops it; zooming ends "Show all". */
 export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: boolean): FollowMode {
   switch (event) {
     case 'drag':
       return 'free'
     case 'zoom':
-      return mode === 'free' || !hasBoat ? mode : 'follow'
+      return mode === 'follow' && hasBoat ? 'follow' : 'free'
     case 'followButton':
       return hasBoat ? 'follow' : mode
     case 'showAll':
@@ -170,10 +186,10 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, boat, fitKey, className, defaultStyle = 'nautical', ghost, motoring, instant = false }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, className, defaultStyle = 'nautical', ghost, motoring, instant = false, controls = true }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
-  const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker }>({})
+  const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker; home?: Marker }>({})
   const [mode, setModeState] = useState<FollowMode>('fit')
   const modeRef = useRef<FollowMode>('fit')
   const boatRef = useRef(boat)
@@ -203,8 +219,10 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
       pitchWithRotate: false,
     })
     map.touchZoomRotate.disableRotation()
-    map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
-    map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
+    if (controls) {
+      map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+      map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
+    } else map.scrollZoom.disable()
     map.on('style.load', () => {
       addOverlay(map, trackRef.current, showSeamarks(shown.current), ghostRef.current, motoringRef.current)
       setReady(true)
@@ -271,7 +289,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const place = (key: 'start' | 'end' | 'boat', position: Position | null | undefined, make: () => HTMLElement, rotation = 0) => {
+    const place = (key: 'start' | 'end' | 'boat' | 'home', position: Position | null | undefined, make: () => HTMLElement, rotation = 0) => {
       const existing = markers.current[key]
       if (!position) {
         existing?.remove()
@@ -294,14 +312,24 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     }
     place('start', start, () => pinElement('start'))
     place('end', end, () => pinElement('end'))
+    place('home', home, () => {
+      const el = pinElement('start')
+      stylePin(el, 'start', true)
+      el.setAttribute('aria-label', t('track.homeHarbourMeta'))
+      return el
+    })
+    const startEl = markers.current.start?.getElement()
+    if (startEl) stylePin(startEl, 'start', startHome)
+    const endEl = markers.current.end?.getElement()
+    if (endEl) stylePin(endEl, 'end', endHome)
     const direction = boat?.direction
     place('boat', boat?.position, () => boatElement(), direction == null ? 0 : (direction * 180) / Math.PI)
     markers.current.boat?.getElement().classList.toggle('no-direction', direction == null)
-  }, [start, end, boat, ready, mapStyle])
+  }, [start, end, startHome, endHome, home, boat, ready, mapStyle])
 
   /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */
   function applyZoomAround(map: MapLibreMap, m: FollowMode) {
-    const around = m === 'free' ? undefined : 'center'
+    const around = m === 'follow' ? 'center' : undefined
     map.scrollZoom.enable(around ? { around } : undefined)
     map.touchZoomRotate.enable(around ? { around } : undefined)
     map.touchZoomRotate.disableRotation()
@@ -328,12 +356,13 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     if (!map) return
     const points = [...pointsOf(track), ...pointsOf(ghost)]
     if (boat) points.push([boat.position.longitude, boat.position.latitude])
+    if (home) points.push([home.longitude, home.latitude])
     const bounds = boundsOf(points)
     if (!bounds) return
     const padding = Math.min(60, Math.round(Math.min(map.getContainer().clientWidth, map.getContainer().clientHeight) / 6))
     map.fitBounds(bounds, { padding, maxZoom: 14, animate, duration: animate ? 600 : 0 })
   }
-  const hasData = !!(pointsOf(track).length || pointsOf(ghost).length || boat)
+  const hasData = !!(pointsOf(track).length || pointsOf(ghost).length || boat || home)
   useEffect(() => {
     const key = fitKey ?? 'default'
     if (!ready || !hasData) return
@@ -348,12 +377,12 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
     else if (modeRef.current === 'follow') center(true)
     // free: stays where the user put it, also when a new track starts
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, hasData, fitKey, track, boat])
+  }, [ready, hasData, fitKey, track, boat, home])
 
   return (
     <div className={`boat-map ${className ?? ''}`}>
       <div ref={container} className="boat-map-canvas" role="region" aria-label={t('map.label')} />
-      {hasData ? (
+      {hasData && controls ? (
         <div className="map-buttons">
           {boat ? (
             <button
@@ -383,7 +412,7 @@ export function BoatMap({ track, start, end, boat, fitKey, className, defaultSty
           </button>
         </div>
       ) : null}
-      <StyleMenu style={mapStyle} />
+      {controls ? <StyleMenu style={mapStyle} /> : null}
     </div>
   )
 }

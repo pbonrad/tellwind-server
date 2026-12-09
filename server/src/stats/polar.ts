@@ -175,6 +175,7 @@ export async function getPolar(pool: Pool, boatId: string): Promise<PolarDto> {
       last: null,
       curves: [],
     }
+  // a minute at least: the plugin's short first record after a start (≈ 15 s) is too noisy for a curve
   // sailed = the engine battery's value is there and not above the threshold (unknown never counts)
   const { rows } = await pool.query<PolarSample>(
     `SELECT (r.data->'${TWS}'->>'avg')::float8 AS tws, (r.data->'${TWA}'->>'mean')::float8 AS twa,
@@ -183,7 +184,7 @@ export async function getPolar(pool: Pool, boatId: string): Promise<PolarDto> {
        JOIN tracks t ON t.boat_id = b.id
        JOIN records r ON r.boat_id = t.boat_id AND r.ts BETWEEN t.start_ts AND t.end_ts
       WHERE b.id = $1
-        AND NOT is_hidden(r.boat_id, r.ts) AND r.samples >= 0.8 * r.interval_seconds
+        AND NOT is_hidden(r.boat_id, r.ts) AND r.samples >= 0.8 * r.interval_seconds AND r.interval_seconds >= 60
         AND jsonb_typeof(r.data->'${TWS}'->'avg') = 'number' AND jsonb_typeof(r.data->'${TWA}'->'mean') = 'number'
         AND (r.data->('electrical.batteries.' || b.engine_battery || '.voltage')->>'avg')::float8 <= b.engine_threshold`,
     [boatId],

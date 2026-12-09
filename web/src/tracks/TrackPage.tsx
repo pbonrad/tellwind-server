@@ -82,6 +82,8 @@ export function TrackPage() {
           track={track.geometry}
           start={track.start.position}
           end={track.ended ? track.end.position : null}
+          startHome={track.start.home}
+          endHome={track.end.home}
           motoring={track.motoring}
           fitKey={track.id}
         />
@@ -158,7 +160,7 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
       <ol>
         {ends.map(({ key, end, label }) => (
           <li key={key} className="place">
-            <PinIcon kind={key} size={18} />
+            <PinIcon kind={key} size={18} home={end.home} />
             <div className="place-main">
               <p className="place-name">
                 <span className="visually-hidden">{label}: </span>
@@ -189,6 +191,7 @@ function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
                 ) : null}
               </p>
               <p className="muted place-meta">
+                {end.home ? `${t('track.homeHarbourMeta')} · ` : ''}
                 {end.place?.country ? `${countryName(end.place.country)} · ` : ''}
                 {formatDateTime(end.ts)}
               </p>

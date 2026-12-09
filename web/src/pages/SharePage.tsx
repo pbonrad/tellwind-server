@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { BoatInfo } from '../components/BoatInfo.tsx'
 import { EngineSplit, SailedShare } from '../tracks/EngineSplit.tsx'
 import { Link, useParams } from 'react-router'
 import { isApiError } from '../api/client.ts'
@@ -112,7 +113,8 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
       <header className="dash-header">
         <div className="dash-title">
           <p className="share-boat muted">
-            <Icon name="boat" size={16} /> {boatName}
+            <Icon name="boat" size={16} /> <span className="share-boat-name">{boatName}</span>
+            <BoatInfo name={boatName} details={v.boat} />
           </p>
           <h1>{title}</h1>
           <p className="dash-status">
@@ -148,6 +150,8 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             track={lines}
             start={first?.start.position ?? null}
             end={!v.live && last?.ended ? last.end.position : null}
+            startHome={first?.start.home ?? false}
+            endHome={last?.end.home ?? false}
             boat={position ? { position, direction } : null}
             fitKey={String(all.length)}
             defaultStyle="standard"
@@ -298,3 +302,4 @@ function Stat({ label, text }: { label: string; text: string }) {
     </div>
   )
 }
+

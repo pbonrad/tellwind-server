@@ -226,6 +226,27 @@ export type ApiKey = {
 
 /** A boat as the logged-in user sees it. */
 export type UserBoat = Boat & {
+  /** What the boat's Signal K reported last, also where the owner's values differ (owner only; null for crew or before a report). */
+  signalkDetails: null | {
+    values: {
+      mmsi?: string
+      callsign?: string
+      length?: number
+      beam?: number
+      draft?: number
+      airHeight?: number
+    }
+    reportedAt: string
+  }
+  /** The home harbour (the boat's berth); null = not set. */
+  home: null | {
+    latitude: number
+    longitude: number
+    setAt: string
+  }
+  details: BoatDetails
+  /** The fields of `details` that come from Signal K (the owner left them empty). */
+  detailsFromSignalK: BoatDetailField[]
   /** Engine detection; null = off. */
   engine: null | EngineSetting
   /** What the boat records with: the Signal K plugin or phones (tracker apps). */
@@ -234,6 +255,39 @@ export type UserBoat = Boat & {
   role: "owner" | "crew"
   /** The owner's username. */
   owner: string | null
+}
+
+export type BoatDetailField = "model" | "homePort" | "yearBuilt" | "mmsi" | "callsign" | "length" | "beam" | "draft" | "airHeight"
+
+/** The owner's values, else what the boat's Signal K reports; null = unknown. Lengths in metres. */
+export type BoatDetails = {
+  /** E.g. "Hallberg-Rassy 31". */
+  model: string | null
+  homePort: string | null
+  yearBuilt: number | null
+  mmsi: string | null
+  callsign: string | null
+  /** m, length overall. */
+  length: number | null
+  /** m */
+  beam: number | null
+  /** m, maximum draft. */
+  draft: number | null
+  /** m, highest point above the waterline. */
+  airHeight: number | null
+}
+
+/** Fields to change; null or "" clears one. Lengths in metres (1 cm precision). */
+export type BoatDetailsChange = {
+  model?: string | null
+  homePort?: string | null
+  yearBuilt?: number | null
+  mmsi?: string | null
+  callsign?: string | null
+  length?: number | null
+  beam?: number | null
+  draft?: number | null
+  airHeight?: number | null
 }
 
 export type EngineSetting = {
@@ -347,6 +401,8 @@ export type LineString = {
 }
 
 export type TrackEnd = {
+  /** Within 300 m of the boat's home harbour. */
+  home: boolean
   ts: string
   position: Position
   place: Place
@@ -525,8 +581,20 @@ export type SharedView = {
   expiresAt: string | null
   /** Each track can be opened: `getSharedTrack`, `getSharedSeries`. */
   trackDetails: boolean
+  /** The boat's name and the details visitors may see (never MMSI or call sign); null = not known. */
   boat: {
     name: string | null
+    model: string | null
+    yearBuilt: number | null
+    homePort: string | null
+    /** m */
+    length: number | null
+    /** m */
+    beam: number | null
+    /** m */
+    draft: number | null
+    /** m */
+    airHeight: number | null
   }
   /** The shared trip (null for a shared track). */
   trip: null | {
@@ -897,6 +965,39 @@ export interface Operations {
     }
     query: {}
     body: SourceInput
+    response: UserBoat
+    responseKind: 'json'
+  }
+  updateBoatDetails: {
+    method: 'PATCH'
+    path: '/api/v1/boats/{boatId}/details'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: BoatDetailsChange
+    response: UserBoat
+    responseKind: 'json'
+  }
+  setHome: {
+    method: 'PUT'
+    path: '/api/v1/boats/{boatId}/home'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: UserBoat
+    responseKind: 'json'
+  }
+  clearHome: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/home'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
     response: UserBoat
     responseKind: 'json'
   }
@@ -1588,6 +1689,9 @@ export const operations = {
   getApiKey: { method: 'GET', path: '/api/v1/boats/{boatId}/api-key', responseKind: 'json' },
   generateApiKey: { method: 'POST', path: '/api/v1/boats/{boatId}/api-key', responseKind: 'json' },
   setBoatSource: { method: 'PUT', path: '/api/v1/boats/{boatId}/source', responseKind: 'json' },
+  updateBoatDetails: { method: 'PATCH', path: '/api/v1/boats/{boatId}/details', responseKind: 'json' },
+  setHome: { method: 'PUT', path: '/api/v1/boats/{boatId}/home', responseKind: 'json' },
+  clearHome: { method: 'DELETE', path: '/api/v1/boats/{boatId}/home', responseKind: 'json' },
   setEngineDetection: { method: 'PUT', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
   clearEngineDetection: { method: 'DELETE', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
   listBatteries: { method: 'GET', path: '/api/v1/boats/{boatId}/batteries', responseKind: 'json' },

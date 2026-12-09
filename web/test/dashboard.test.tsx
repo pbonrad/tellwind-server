@@ -11,6 +11,7 @@ import { applyDashboardEvent } from '../src/live/useLiveDashboard.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAP_HOSTS } from '../src/map/mapStyle.ts'
+import { NO_DETAILS } from './boat.ts'
 
 // jsdom has no canvas: charts are replaced by a stand-in that shows what they were given.
 vi.mock('../src/charts/TimeChart.tsx', () => ({
@@ -61,8 +62,8 @@ const circ = (mean: number) => ({ mean, spread: 0.02, n: 300 })
 
 const track: Track = {
   id: '42',
-  start: { ts: '2026-06-01T08:30:00Z', position: { latitude: 54.3233, longitude: 10.1394 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false },
-  end: { ts: '2026-06-01T09:35:00Z', position: { latitude: 54.42, longitude: 10.22 }, place: null, placeEdited: false },
+  start: { ts: '2026-06-01T08:30:00Z', position: { latitude: 54.3233, longitude: 10.1394 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false, home: false },
+  end: { ts: '2026-06-01T09:35:00Z', position: { latitude: 54.42, longitude: 10.22 }, place: null, placeEdited: false, home: false },
   ended: false,
   locked: false,
   durationSeconds: 65 * 60,
@@ -172,7 +173,7 @@ function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBo
     [
       {
         path: '/boats/:boatId',
-        element: <Outlet context={boat} />,
+        element: <Outlet context={{ ...NO_DETAILS, ...boat }} />,
         children: [
           { index: true, element: <DashboardPage /> },
           { path: 'tracks/:trackId', element: <TrackProbe /> },
@@ -368,7 +369,7 @@ describe('dashboard', () => {
   it('motoring: the status says so, and the battery that shows the engine says it runs', async () => {
     const d = dashboard()
     const values = (starter: number) => ({ ...d.latest!.values, 'electrical.batteries.starter.voltage': lin(starter) })
-    const boat: UserBoat = { ...BOAT, source: 'signalk', role: 'owner', owner: 'skipper', engine: { battery: 'starter', threshold: 13.3 } }
+    const boat: UserBoat = { ...BOAT, source: 'signalk', role: 'owner', owner: 'skipper', engine: { battery: 'starter', threshold: 13.3 }, ...NO_DETAILS }
     renderDashboard({ ...d, status: { ...d.status, state: 'motoring' }, latest: { ...d.latest!, values: values(14.1) } }, boat)
     expect(await screen.findByText('Motoring')).toHaveClass('status-motoring')
     const rows = within(screen.getByRole('region', { name: 'Batteries' })).getAllByRole('listitem')
@@ -408,6 +409,24 @@ describe('dashboard', () => {
     const conditions = await screen.findByRole('region', { name: 'Conditions' })
     expect(conditions).not.toHaveTextContent('Air')
     expect(screen.queryByRole('region', { name: 'Weather' })).toBeNull()
+  })
+
+  it("the boat's model and year next to its name, ⓘ with every detail (MMSI too); a start at home says so", async () => {
+    const d = dashboard()
+    const boat: UserBoat = {
+      ...BOAT,
+      source: 'signalk',
+      role: 'owner',
+      owner: 'skipper',
+      engine: null,
+      ...NO_DETAILS,
+      details: { ...NO_DETAILS.details, model: 'Hallberg-Rassy 31', yearBuilt: 1985, mmsi: '211234560' },
+    }
+    renderDashboard({ ...d, track: { ...d.track!, start: { ...d.track!.start, home: true } } }, boat)
+    expect(await screen.findByText('Hallberg-Rassy 31 (1985)')).toBeInTheDocument()
+    expect(screen.getByText(/· home harbour/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'About Blue Haven' }))
+    expect(within(screen.getByRole('dialog', { name: 'Blue Haven' })).getByText('211234560')).toBeInTheDocument()
   })
 
   it('no data yet: explains what will appear', async () => {

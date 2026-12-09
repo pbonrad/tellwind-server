@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { BoatInfo } from '../components/BoatInfo.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
 import { Link, useOutletContext } from 'react-router'
@@ -133,11 +134,14 @@ export const STATUS_LABEL: Record<Status['state'], MessageKey> = {
   offline: 'status.offline',
 }
 
-function DashHeader({ boat, status, live, now }: { boat: Boat; status: Status; live: LiveState; now: Date }) {
+function DashHeader({ boat, status, live, now }: { boat: UserBoat; status: Status; live: LiveState; now: Date }) {
   return (
     <header className="dash-header">
       <div className="dash-title">
-        <h1>{boatName(boat)}</h1>
+        <div className="dash-boat">
+          <h1>{boatName(boat)}</h1>
+          <BoatInfo name={boatName(boat)} details={boat.details} />
+        </div>
         <p className="dash-status">
           <span className={`status-pill status-${status.state}`}>
             <span className="status-dot" aria-hidden="true" />
@@ -174,6 +178,8 @@ function DashMap({ d }: { d: Dashboard }) {
         track={track?.geometry ?? null}
         start={track?.start.position ?? null}
         end={track?.ended ? track.end.position : null}
+        startHome={track?.start.home ?? false}
+        endHome={track?.end.home ?? false}
         boat={position ? { position, direction } : null}
         fitKey={track?.id ?? 'none'}
       />
@@ -300,12 +306,12 @@ function TrackSummary({ boatId, track, state }: { boatId: string; track: Track; 
       </div>
       <ol className="track-ends">
         <li>
-          <PinIcon kind="start" />
+          <PinIcon kind="start" home={track.start.home} />
           <span className="end-name"><FlaggedName end={track.start} /></span>
           <span className="end-time muted">{formatDateTime(track.start.ts)}</span>
         </li>
         <li>
-          <PinIcon kind={underway ? 'boat' : 'end'} />
+          <PinIcon kind={underway ? 'boat' : 'end'} home={!underway && track.end.home} />
           <span className="end-name">{underway ? t('dash.underway') : <FlaggedName end={track.end} />}</span>
           <span className="end-time muted">{underway ? formatTime(track.end.ts) : formatDateTime(track.end.ts)}</span>
         </li>

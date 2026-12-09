@@ -1,5 +1,6 @@
 import type { Pool } from '../db.ts'
 import { movingFlags, type TrackPoint } from './detect.ts'
+import { homeOf } from './rebuild.ts'
 import { OFFLINE_AFTER, type TrackParams } from './params.ts'
 
 export type BoatState = 'sailing' | 'motoring' | 'moored' | 'offline'
@@ -35,7 +36,8 @@ export async function getBoatStatus(pool: Pool, boatId: string, params: TrackPar
     [boatId],
   )
   const points: TrackPoint[] = rows.reverse().map((r) => ({ ts: r.ts.getTime(), lat: r.lat, lon: r.lon, sog: r.sog }))
-  const moving = movingFlags(points, params)
+  // in the home harbour, slow berthing is already moored
+  const moving = movingFlags(points, params, await homeOf(pool, boatId))
   if (!moving[moving.length - 1]) return { state: 'moored', lastSeenAt, lastRecordAt }
   return { state: (await engineRunning(pool, boatId)) ? 'motoring' : 'sailing', lastSeenAt, lastRecordAt }
 }

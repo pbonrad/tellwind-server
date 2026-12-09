@@ -16,20 +16,22 @@ const pool = createPool(config.databaseUrl)
 
 let worker: BackgroundWorker | undefined
 const setup = setupCodeFor(config.setupCode)
-const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick() })
+const owmKey = config.openWeatherMapApiKey
+// place names and weather: OpenWeatherMap, test data in development, else none
+const external = owmKey
+  ? { geocoder: new OpenWeatherMapGeocoder(owmKey), weather: new OpenWeatherMapWeather(owmKey) }
+  : config.simulatedWeather
+    ? { geocoder: new SimulatedGeocoder(), weather: new SimulatedWeather() }
+    : {}
+const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...(external.geocoder ? { geocoder: external.geocoder } : {}) })
 app.live.start()
 
-const owmKey = config.openWeatherMapApiKey
 worker = new BackgroundWorker({
   pool,
   log: app.log.child({ component: 'worker' }),
   // tracks, weather and places may have changed: refresh open dashboards
   onRun: () => app.live.notifyAll(),
-  ...(owmKey
-    ? { geocoder: new OpenWeatherMapGeocoder(owmKey), weather: new OpenWeatherMapWeather(owmKey) }
-    : config.simulatedWeather
-      ? { geocoder: new SimulatedGeocoder(), weather: new SimulatedWeather() }
-      : {}),
+  ...external,
 })
 if (owmKey && config.simulatedWeather) app.log.warn('SIMULATED_WEATHER ignored: OPENWEATHERMAP_API_KEY is set')
 else if (config.simulatedWeather) app.log.warn('SIMULATED_WEATHER: weather and place names are test data (development only)')

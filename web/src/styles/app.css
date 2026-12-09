@@ -720,3 +720,40 @@ select {
 .page-tabs > .tab-panel {
   padding: 0;
 }
+
+/* boat info next to the boat's name (dashboard, share pages): model and year, ⓘ for all details */
+.boat-info {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+.boat-info-button {
+  min-width: 32px;
+  min-height: 32px;
+}
+.boat-info-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.boat-info-list dt {
+  color: var(--muted);
+}
+.boat-info-list dd {
+  margin: 0;
+}
+.dash-boat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.home-tag {
+  color: var(--muted);
+  font-weight: 400;
+}
