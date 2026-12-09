@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client.ts'
 import type { WindField } from '../api/schema.gen.ts'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
-import { formatDay, formatTime } from '../format/time.ts'
+import { formatDay, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { currentHour, sampleWind, WIND_BREAKS, WIND_COLORS, windBucket } from './windField.ts'
@@ -223,8 +223,12 @@ export function WindOverlay({ map, boatId }: { map: MapLibreMap; boatId: string 
       <div className="wind-panel">
         {field && when ? (
           <>
+            {/* phones: the short time next to the slider (one line less); the full label for screen readers */}
             <label className="wind-time" htmlFor={sliderId}>
-              {t('map.windAt', { time: `${formatDay(when)} ${formatTime(when)}` })}
+              <span className="wind-time-long">{t('map.windAt', { time: `${formatDay(when)} ${formatTime(when)}` })}</span>
+              <span className="wind-time-short" aria-hidden="true">
+                {formatWeekdayTime(when)}
+              </span>
             </label>
             <input
               id={sliderId}

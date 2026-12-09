@@ -220,7 +220,7 @@ function DashMap({ d }: { d: Dashboard }) {
   const position = d.mooring?.position ?? d.latest?.position ?? null
   const direction = firstValue(d.latest ?? undefined, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
   return (
-    <div className="dash-map">
+    <div className="dash-map dash-map-main">
       <BoatMap
         key={d.boat.id} // another boat: a fresh map (shows all again)
         track={track?.geometry ?? null}

@@ -94,6 +94,11 @@
   height: max(260px, 42vh);
   border-block: 1px solid var(--border);
 }
+/* the dashboard's map is its main thing: taller on phones and tablets (side by side from 900 px on) */
+.dash-map-main {
+  height: max(320px, 58vh);
+  height: max(320px, 58svh);
+}
 
 .boat-map {
   position: relative;
@@ -154,6 +159,32 @@
 }
 .wind-time {
   font-weight: 600;
+}
+.wind-time-short {
+  display: none;
+}
+/* phones: the time next to the slider, so the panel covers less of the map */
+@media (max-width: 560px) {
+  .wind-panel {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-2);
+  }
+  .wind-panel > :not(.wind-time, input) {
+    grid-column: 1 / -1;
+  }
+  .wind-time-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .wind-time-short {
+    display: inline;
+    white-space: nowrap;
+  }
 }
 .wind-scale {
   display: grid;
