@@ -158,6 +158,13 @@ describe('mooring mode (API)', () => {
     expect((await dashboard()).status.state).toBe('moored')
   })
 
+  it('fixes stamped ahead of the server clock (clock skew) count as still too', async () => {
+    await store([...sail(40), recent(10, 8500, 5), recent(-2, 8560, 5)])
+    expect((await dashboard()).status.state).toBe('sailing')
+    await mark('POST')
+    expect((await dashboard()).status.state).toBe('moored')
+  })
+
   it('leaving the spot ends the mark', async () => {
     await store([...sail(80), ...swing(60, 4)])
     await mark('POST')

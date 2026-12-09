@@ -22,7 +22,8 @@ export const atHome = (p: LatLon, home: LatLon | null | undefined): boolean => !
 
 /**
  * The owner's or crew's "moored" mark (mooring mode, release 0.12): the boat lies at `position`
- * since `from` (where its track was ended). Fixes from then until the mark was set (`setAt`) and
+ * since `from` (where its track was ended). Fixes from then until the mark was set (`setAt`: then, or
+ * the newest fix known then if that is stamped later) and
  * within HOME_RADIUS are still whatever their speed (detection had missed the stop); later ones
  * there move only above HOME_MOVING_SOG, as in the home harbour.
  */

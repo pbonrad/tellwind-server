@@ -103,7 +103,8 @@ export async function markMoored(pool: Pool, boatId: string, now = new Date()): 
     await client.query(
       `UPDATE boats SET moored_from = $2, moored_position = ST_MakePoint($4, $3)::geography, moored_set_at = $5, moored_track_id = $6
         WHERE id = $1`,
-      [boatId, from.ts, newest.lat, newest.lon, now, cut],
+      // every fix known now counts as still, also one stamped later than the server's clock (clock skew)
+      [boatId, from.ts, newest.lat, newest.lon, new Date(Math.max(now.getTime(), newest.ts.getTime())), cut],
     )
   })
 }
