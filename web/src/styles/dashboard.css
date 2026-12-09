@@ -823,3 +823,126 @@
   border-color: transparent;
   background: color-mix(in srgb, var(--motoring-text) 14%, transparent);
 }
+
+/* mooring mode (dashboard/MooringPanel.tsx): where the boat lies, the weather there, the forecast */
+.dash-mooring {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+.mooring .section-label {
+  margin-bottom: var(--space-1);
+}
+.mooring-place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 650;
+}
+.mooring-since {
+  margin: var(--space-1) 0 0;
+  font-size: 0.9rem;
+}
+.mooring-track {
+  margin: var(--space-3) 0 0;
+}
+.mooring-marked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  font-size: 0.9rem;
+}
+.mooring-weather {
+  display: grid;
+  gap: var(--space-4);
+}
+.button-small {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  font-size: 0.875rem;
+}
+.mark-moored {
+  justify-self: start;
+}
+
+.forecast {
+  --wi-cloud-fill: var(--bg);
+}
+.forecast-hours {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(64px, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 0 var(--space-2);
+  list-style: none;
+  overflow-x: auto;
+}
+.forecast-hours li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  font-size: 0.85rem;
+  text-align: center;
+}
+.forecast-time {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.forecast-temp {
+  font-weight: 650;
+}
+.forecast-wind {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.wind-arrow {
+  flex: none;
+}
+.forecast-rain {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.forecast-days {
+  width: 100%;
+  margin-top: var(--space-2);
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.forecast-days th,
+.forecast-days td {
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+.forecast-days th[scope='row'] {
+  padding-left: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.forecast-days td svg {
+  display: block;
+}
+.forecast-days .forecast-range {
+  white-space: nowrap;
+}
+@media (min-width: 900px) {
+  /* the mooring panel scrolls as one */
+  .dash-mooring {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}

@@ -692,6 +692,7 @@ paths:
         | `latest` | `Dashboard.latest` | when a newer snapshot arrived |
         | `weather` | `Dashboard.weather` | when a new observation was recorded |
         | `track` | `Dashboard.track` | when the current/last track changed (extended, new, ended, place found) |
+        | `trackWeather`, `motoring`, `mooring` | that `Dashboard` field | when it changes (`mooring`: the boat stopped or left) |
 
         Comment lines (`: ping`) keep the connection alive. The stream ends when the session ends.
         After a reconnect the client receives a fresh `dashboard` event.
@@ -1279,7 +1280,7 @@ paths:
         | Event | Data | Sent |
         |---|---|---|
         | `shared` | `SharedView` | once, right after connecting |
-        | `trip`, `summary`, `tracks`, `track`, `status`, `latest`, `weather`, `trackDetails` | that `SharedView` field | when it changes |
+        | `trip`, `summary`, `tracks`, `track`, `status`, `latest`, `weather`, `trackDetails`, `motoring`, `mooring` | that `SharedView` field | when it changes |
         | `live` | `false` | when the trip ends or the boat finished the shared track |
         | `end` | `null` | after the final update; the server then closes the stream |
 

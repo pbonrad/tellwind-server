@@ -35,6 +35,8 @@ export interface BoatMapProps {
   boat?: { position: Position; direction: number | null } | null
   /** Changes when a different track is shown: the map fits it again. */
   fitKey?: string
+  /** The closest "fit" zooms in (default 14). Mooring mode: the boat alone, close up (about 0.1 nm around it). */
+  maxZoom?: number
   /** Map style until the user picks one (remembered per browser): nautical in the app, standard on share pages. */
   defaultStyle?: MapStyleKey
   /** The whole route, drawn faintly under `track` (the replay: what is still to come). "Show all" fits it. */
@@ -194,7 +196,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, className, defaultStyle = 'nautical', ghost, motoring, instant = false, controls = true }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, motoring, instant = false, controls = true }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker; home?: Marker }>({})
@@ -368,7 +370,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const bounds = boundsOf(points)
     if (!bounds) return
     const padding = Math.min(60, Math.round(Math.min(map.getContainer().clientWidth, map.getContainer().clientHeight) / 6))
-    map.fitBounds(bounds, { padding, maxZoom: 14, animate, duration: animate ? 600 : 0 })
+    map.fitBounds(bounds, { padding, maxZoom: maxZoom ?? 14, animate, duration: animate ? 600 : 0 })
   }
   const hasData = !!(pointsOf(track).length || pointsOf(ghost).length || boat || home)
   useEffect(() => {

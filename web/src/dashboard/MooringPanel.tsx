@@ -1,0 +1,156 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+import type { Mooring, WeatherNow, WeatherObservation } from '../api/schema.gen.ts'
+import { Dialog } from '../components/Dialog.tsx'
+import { Icon } from '../components/Icon.tsx'
+import { PinIcon } from '../components/PinIcon.tsx'
+import { formatDateTime, formatRelative } from '../format/time.ts'
+import { i18n, t } from '../i18n/index.ts'
+import { errorText } from '../pages/misc.tsx'
+import { FlaggedName } from '../stats/flags.tsx'
+import type { BackState } from '../tracks/TrackPage.tsx'
+import { WeatherCard } from './DashboardPage.tsx'
+import { Forecast } from './Forecast.tsx'
+import { useMooredMark, useWeatherNow, type WeatherSource } from './mooring.ts'
+
+/** The weather now in the shape of a stored observation, so the usual card shows it. */
+const asObservation = (w: WeatherNow): WeatherObservation => ({
+  ...w.current,
+  recordTs: w.current.observedAt,
+  position: w.position,
+  simulated: w.simulated,
+})
+
+/**
+ * Mooring mode (release 0.12): while the boat lies still, online or offline, the panel shows where
+ * it is and since when instead of a track, then the weather there now and the forecast, fetched
+ * when the page opens. On the dashboard (`boatId`) a mark set by hand can be taken back.
+ */
+export function MooringPanel({
+  mooring,
+  source,
+  boatId,
+  trackHref,
+  back,
+  now,
+}: {
+  mooring: Mooring
+  source: WeatherSource
+  /** The owner's / crew's dashboard: "Under way again" for a mark set by hand. */
+  boatId?: string
+  /** The last track's page, when the viewer may open it. */
+  trackHref?: string | null
+  /** Where the track page's back link leads. */
+  back?: BackState['back']
+  now: Date
+}) {
+  const end = { ts: mooring.arrivedAt ?? mooring.position.ts, position: mooring.position, place: mooring.place, home: mooring.home, placeEdited: false }
+  return (
+    <>
+      <section className="mooring" aria-labelledby="mooring-title">
+        <h2 id="mooring-title" className="section-label">
+          {t('mooring.title')}
+        </h2>
+        <p className="mooring-place">
+          <PinIcon kind="end" home={mooring.home} size={20} />
+          <FlaggedName end={end} />
+        </p>
+        {mooring.arrivedAt ? (
+          <p className="mooring-since muted">
+            {t('mooring.arrived', { time: formatDateTime(mooring.arrivedAt), ago: formatRelative(mooring.arrivedAt, i18n.language, now) })}
+          </p>
+        ) : null}
+        {trackHref ? (
+          <p className="section-label mooring-track">
+            <Link className="section-label-link" to={trackHref} state={back ? ({ back } satisfies BackState) : undefined}>
+              {t('dash.lastTrack')}
+              <Icon name="chevron" size={14} />
+            </Link>
+          </p>
+        ) : null}
+        {mooring.marked && boatId !== undefined ? <UnderwayAgain boatId={boatId} /> : null}
+      </section>
+      <MooringWeather source={source} position={mooring.position} now={now} />
+    </>
+  )
+}
+
+function MooringWeather({ source, position, now }: { source: WeatherSource; position: Mooring['position']; now: Date }) {
+  const weather = useWeatherNow(source, position)
+  if (weather.isPending) {
+    return (
+      <p className="tab-empty muted" role="status">
+        {t('mooring.weatherLoading')}
+      </p>
+    )
+  }
+  if (!weather.data) return <p className="tab-empty muted">{t('weather.unavailable')}</p>
+  return (
+    <div className="mooring-weather">
+      <WeatherCard weather={asObservation(weather.data)} now={now} sun={weather.data.sun} />
+      <Forecast steps={weather.data.forecast} now={now} />
+    </div>
+  )
+}
+
+/** A mark set by hand: say so, and let it be taken back ("Under way again"). */
+function UnderwayAgain({ boatId }: { boatId: string }) {
+  const { clear } = useMooredMark(boatId)
+  return (
+    <p className="mooring-marked">
+      <span className="muted">{t('mooring.marked')}</span>
+      <button type="button" className="button-quiet button-small" disabled={clear.isPending} onClick={() => clear.mutate()}>
+        {t('mooring.underwayAgain')}
+      </button>
+      {clear.isError ? (
+        <span className="form-error" role="alert">
+          {errorText(clear.error)}
+        </span>
+      ) : null}
+    </p>
+  )
+}
+
+/**
+ * "Mark as moored" (owner and crew) while the boat counts as under way: for when detection missed
+ * the stop, e.g. the boat went offline on arrival. Confirmed in a dialog that says what happens.
+ */
+export function MarkMoored({ boatId }: { boatId: string }) {
+  const [confirming, setConfirming] = useState(false)
+  const { mark } = useMooredMark(boatId)
+  const close = () => {
+    setConfirming(false)
+    mark.reset()
+  }
+  return (
+    <>
+      <button type="button" className="button-quiet button-small mark-moored" onClick={() => setConfirming(true)}>
+        <Icon name="anchor" size={15} />
+        {t('mooring.mark')}
+      </button>
+      {confirming ? (
+        <Dialog
+          title={t('mooring.markTitle')}
+          onClose={close}
+          actions={
+            <>
+              <button type="button" className="button-quiet" onClick={close}>
+                {t('common.cancel')}
+              </button>
+              <button type="button" className="button-primary" disabled={mark.isPending} onClick={() => mark.mutate(undefined, { onSuccess: close })}>
+                {t('mooring.markConfirm')}
+              </button>
+            </>
+          }
+        >
+          <p>{t('mooring.markText')}</p>
+          {mark.isError ? (
+            <p className="form-error" role="alert">
+              {errorText(mark.error)}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
+    </>
+  )
+}

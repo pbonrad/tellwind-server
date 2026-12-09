@@ -36,6 +36,18 @@ export function formatTime(v: Input, timeZone?: string): string {
   return d ? fmt({ timeStyle: 'short' }, timeZone).format(d) : NONE
 }
 
+/** "Thu 10 Dec" (forecast days). */
+export function formatDay(v: Input, timeZone?: string): string {
+  const d = toDate(v)
+  return d ? fmt({ weekday: 'short', day: 'numeric', month: 'short' }, timeZone).format(d) : NONE
+}
+
+/** The local calendar day of a time, as a key ("2026-12-10"): groups forecast steps by day. */
+export function dayKey(v: Input, timeZone?: string): string {
+  const d = toDate(v)
+  return d ? new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', ...(timeZone ? { timeZone } : {}) }).format(d) : NONE
+}
+
 /** "December 2026" (track list headings). */
 export function formatMonth(v: Input, timeZone?: string): string {
   const d = toDate(v)

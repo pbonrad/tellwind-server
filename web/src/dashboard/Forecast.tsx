@@ -1,0 +1,135 @@
+import type { ForecastStep } from '../api/schema.gen.ts'
+import { WeatherIcon } from '../components/WeatherIcon.tsx'
+import { dayKey, formatDay, formatTime } from '../format/time.ts'
+import { format } from '../format/units.ts'
+import { t } from '../i18n/index.ts'
+
+/** Hours shown one by one; later days are summed up per day. */
+const HOURS = 24
+/** A rain chance below this is not worth a word. */
+const RAIN_SHOWN = 0.2
+
+/** The wind's direction as an arrow pointing where it blows to (meteorology gives where it comes from). */
+function WindArrow({ from }: { from: number | null }) {
+  if (from === null) return null
+  return (
+    <svg className="wind-arrow" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ transform: `rotate(${(from * 180) / Math.PI + 180}deg)` }}>
+      <path d="M6 1v9M2.5 6.5 6 10l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+/** Wind as "12 kn" with its arrow; the direction in words for screen readers. */
+function Wind({ speed, from }: { speed: number | null; from: number | null }) {
+  return (
+    <span className="forecast-wind">
+      <WindArrow from={from} />
+      {format('windSpeed', speed)}
+      {from !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', from)}</span> : null}
+    </span>
+  )
+}
+
+interface Day {
+  key: string
+  ts: string
+  steps: ForecastStep[]
+}
+
+/** One step around midday stands for the day's weather (icon, words). */
+function middayOf(day: Day, timeZone?: string): ForecastStep {
+  const hour = (s: ForecastStep) => Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', ...(timeZone ? { timeZone } : {}) }).format(new Date(s.ts)))
+  return day.steps.reduce((best, s) => (Math.abs(hour(s) - 13) < Math.abs(hour(best) - 13) ? s : best))
+}
+
+const maxOf = (values: Array<number | null>) => {
+  const v = values.filter((x): x is number => x !== null)
+  return v.length ? Math.max(...v) : null
+}
+const minOf = (values: Array<number | null>) => {
+  const v = values.filter((x): x is number => x !== null)
+  return v.length ? Math.min(...v) : null
+}
+
+/**
+ * OpenWeatherMap's forecast (3-hour steps): the next 24 hours step by step, then one row per day
+ * with the weather around midday, lowest and highest temperature, strongest wind and gust, and the
+ * chance of rain. Times in the browser's time zone, like everywhere.
+ */
+export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now: Date; timeZone?: string }) {
+  const ahead = steps.filter((s) => Date.parse(s.ts) > now.getTime())
+  const hours = ahead.filter((s) => Date.parse(s.ts) <= now.getTime() + HOURS * 3_600_000)
+  const days: Day[] = []
+  const today = dayKey(now, timeZone)
+  for (const s of ahead) {
+    const key = dayKey(s.ts, timeZone)
+    if (key === today) continue
+    const day = days.find((d) => d.key === key)
+    if (day) day.steps.push(s)
+    else days.push({ key, ts: s.ts, steps: [s] })
+  }
+  // OpenWeatherMap's last day is often a few hours only: leave it out
+  const fullDays = days.filter((d) => d.steps.length >= 4)
+  if (!hours.length && !fullDays.length) return null
+  return (
+    <section className="forecast card-flat" aria-label={t('forecast.title')}>
+      <h3 className="section-label">{t('forecast.title')}</h3>
+      {hours.length ? (
+        <ol className="forecast-hours" aria-label={t('forecast.hours')}>
+          {hours.map((s) => (
+            <li key={s.ts}>
+              <span className="forecast-time">{formatTime(s.ts, timeZone)}</span>
+              <WeatherIcon icon={s.icon} conditionId={s.conditionId} size={28} label={s.description ?? s.condition ?? undefined} />
+              <span className="forecast-temp">{format('temperature', s.temperature, 0)}</span>
+              <Wind speed={s.windSpeed} from={s.windDirection} />
+              {s.precipitation !== null && s.precipitation >= RAIN_SHOWN ? (
+                <span className="forecast-rain" title={t('forecast.rainChance')}>
+                  <span className="visually-hidden">{t('forecast.rainChance')}: </span>
+                  {format('percent', s.precipitation)}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {fullDays.length ? (
+        <table className="forecast-days">
+          <caption className="visually-hidden">{t('forecast.days')}</caption>
+          <thead className="visually-hidden">
+            <tr>
+              <th scope="col">{t('forecast.day')}</th>
+              <th scope="col">{t('forecast.conditions')}</th>
+              <th scope="col">{t('forecast.temperature')}</th>
+              <th scope="col">{t('forecast.wind')}</th>
+              <th scope="col">{t('forecast.rainChance')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fullDays.map((d) => {
+              const midday = middayOf(d, timeZone)
+              const rain = maxOf(d.steps.map((s) => s.precipitation))
+              const gust = maxOf(d.steps.map((s) => s.windGust))
+              const strongest = d.steps.reduce((a, s) => ((s.windSpeed ?? -1) > (a.windSpeed ?? -1) ? s : a))
+              return (
+                <tr key={d.key}>
+                  <th scope="row">{formatDay(d.ts, timeZone)}</th>
+                  <td>
+                    <WeatherIcon icon={midday.icon} conditionId={midday.conditionId} size={28} label={midday.description ?? midday.condition ?? undefined} />
+                  </td>
+                  <td className="forecast-range">
+                    {format('temperature', minOf(d.steps.map((s) => s.temperature)), 0)} – {format('temperature', maxOf(d.steps.map((s) => s.temperature)), 0)}
+                  </td>
+                  <td>
+                    <Wind speed={strongest.windSpeed} from={strongest.windDirection} />
+                    {gust !== null ? <span className="muted"> ({t('forecast.gustsShort', { gust: format('windSpeed', gust) })})</span> : null}
+                  </td>
+                  <td className="forecast-rain">{rain !== null && rain >= RAIN_SHOWN ? format('percent', rain) : ''}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      ) : null}
+    </section>
+  )
+}

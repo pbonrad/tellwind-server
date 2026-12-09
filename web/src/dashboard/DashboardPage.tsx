@@ -7,7 +7,7 @@ import type { Boat, Dashboard, Status, Track, UserBoat, WeatherObservation } fro
 import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { formatDateTime, formatRelative } from '../format/time.ts'
+import { formatDateTime, formatRelative, formatTime } from '../format/time.ts'
 import { format, measure, type Quantity } from '../format/units.ts'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
@@ -20,6 +20,7 @@ import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
 import { WeatherList } from '../tracks/WeatherList.tsx'
 import { batteries, batteryName, depthOf, firstValue, PATHS, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
+import { MarkMoored, MooringPanel } from './MooringPanel.tsx'
 
 /**
  * The boat at a glance, updated live: status, map with the current or last track, weather,
@@ -39,7 +40,7 @@ export function DashboardPage() {
 
   return (
     <div className="dash">
-      <DashHeader boat={boat} status={d.status} live={dashboard.live} now={now} />
+      <DashHeader boat={boat} status={d.status} moored={!!d.mooring} live={dashboard.live} now={now} />
       {empty ? (
         <section className="dash-empty card">
           <h2>{t('dash.noData.title')}</h2>
@@ -49,17 +50,35 @@ export function DashboardPage() {
         <>
           <DashMap d={d} />
           <div className="dash-panel">
-            {/* always visible: how things are now, and the track */}
-            <div className="dash-fixed">
-              {d.status.state === 'offline' && d.latest ? (
-                <p className="dash-note">
-                  <Icon name="clock" size={16} />
-                  {t('dash.valuesFrom', { time: formatDateTime(d.latest.ts) })}
-                </p>
-              ) : null}
-              {d.track ? <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} /> : null}
-            </div>
-            <PanelTabs d={d} boatId={boat.id} now={now} />
+            {d.mooring ? (
+              // mooring mode: where the boat lies and the weather there, no track
+              <div className="dash-mooring">
+                <MooringPanel
+                  mooring={d.mooring}
+                  source={{ boatId: boat.id }}
+                  boatId={boat.id}
+                  trackHref={d.mooring.lastTrackId ? `/boats/${encodeURIComponent(boat.id)}/tracks/${encodeURIComponent(d.mooring.lastTrackId)}` : null}
+                  back={{ to: `/boats/${encodeURIComponent(boat.id)}`, label: t('nav.dashboard') }}
+                  now={now}
+                />
+              </div>
+            ) : (
+              <>
+                {/* always visible: how things are now, and the track */}
+                <div className="dash-fixed">
+                  {d.status.state === 'offline' && d.latest ? (
+                    <p className="dash-note">
+                      <Icon name="clock" size={16} />
+                      {t('dash.valuesFrom', { time: formatDateTime(d.latest.ts) })}
+                    </p>
+                  ) : null}
+                  {d.track ? <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} /> : null}
+                  {/* the boat counts as under way: detection may have missed its stop */}
+                  {d.latest?.position ? <MarkMoored boatId={boat.id} /> : null}
+                </div>
+                <PanelTabs d={d} boatId={boat.id} now={now} />
+              </>
+            )}
           </div>
         </>
       )}
@@ -141,7 +160,21 @@ export const STATUS_LABEL: Record<Status['state'], MessageKey> = {
   offline: 'status.offline',
 }
 
-function DashHeader({ boat, status, live, now }: { boat: UserBoat; status: Status; live: LiveState; now: Date }) {
+/**
+ * The status as the pill shows it: in mooring mode "Moored" also while offline (the line next to it
+ * says offline and since when).
+ */
+export const shownState = (status: Status, moored: boolean): Status['state'] => (moored ? 'moored' : status.state)
+
+/** "last seen 5 minutes ago", or "offline, last seen 3 hours ago" when the pill says moored but the boat is offline. */
+export function lastSeenText(status: Status, moored: boolean, now: Date): string {
+  if (!status.lastSeenAt) return t('status.neverSeen')
+  const when = formatRelative(status.lastSeenAt, i18n.language, now)
+  return moored && status.state === 'offline' ? t('status.offlineLastSeen', { when }) : t('status.lastSeen', { when })
+}
+
+function DashHeader({ boat, status, moored, live, now }: { boat: UserBoat; status: Status; moored: boolean; live: LiveState; now: Date }) {
+  const state = shownState(status, moored)
   return (
     <header className="dash-header">
       <div className="dash-title">
@@ -150,15 +183,11 @@ function DashHeader({ boat, status, live, now }: { boat: UserBoat; status: Statu
           <BoatInfo name={boatName(boat)} details={boat.details} />
         </div>
         <p className="dash-status">
-          <span className={`status-pill status-${status.state}`}>
+          <span className={`status-pill status-${state}`}>
             <span className="status-dot" aria-hidden="true" />
-            {t(STATUS_LABEL[status.state])}
+            {t(STATUS_LABEL[state])}
           </span>
-          <span className="muted">
-            {status.lastSeenAt
-              ? t('status.lastSeen', { when: formatRelative(status.lastSeenAt, i18n.language, now) })
-              : t('status.neverSeen')}
-          </span>
+          <span className="muted">{lastSeenText(status, moored, now)}</span>
         </p>
       </div>
       {/* the live connection only shows when it's lost: then the values may be out of date */}
@@ -174,9 +203,13 @@ function DashHeader({ boat, status, live, now }: { boat: UserBoat; status: Statu
   )
 }
 
+/** Mooring mode's map: about 0.1 nm around the boat on a phone, a bit more on a wide screen. */
+const MOORING_ZOOM = 17
+
 function DashMap({ d }: { d: Dashboard }) {
-  const track = d.track
-  const position = d.latest?.position ?? null
+  // mooring mode: the boat alone, close up; under way: the track and the boat
+  const track = d.mooring ? null : d.track
+  const position = d.mooring?.position ?? d.latest?.position ?? null
   const direction = firstValue(d.latest ?? undefined, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
   return (
     <div className="dash-map">
@@ -188,8 +221,9 @@ function DashMap({ d }: { d: Dashboard }) {
         startHome={track?.start.home ?? false}
         endHome={track?.end.home ?? false}
         boat={position ? { position, direction } : null}
-        motoring={d.motoring}
-        fitKey={track?.id ?? 'none'}
+        motoring={d.mooring ? null : d.motoring}
+        fitKey={d.mooring ? 'mooring' : (track?.id ?? 'none')}
+        {...(d.mooring ? { maxZoom: MOORING_ZOOM } : {})}
       />
     </div>
   )
@@ -358,7 +392,7 @@ export function Batteries({ d, engine = null }: { d: LiveValues; engine?: UserBo
   )
 }
 
-export function WeatherCard({ weather, now }: { weather: WeatherObservation; now: Date }) {
+export function WeatherCard({ weather, now, sun }: { weather: WeatherObservation; now: Date; sun?: { rise: string | null; set: string | null } }) {
   const rows: Array<[MessageKey, string]> = [
     ['weather.feelsLike', format('temperature', weather.feelsLike)],
     [
@@ -373,6 +407,8 @@ export function WeatherCard({ weather, now }: { weather: WeatherObservation; now
     ['weather.clouds', format('percent', weather.clouds)],
     ['weather.visibility', weather.visibility === null ? '—' : format('distance', weather.visibility)],
     ['weather.rain', format('precipitation', weather.rain1h)],
+    // mooring mode: today's sun at the position (times in the browser's time zone, like everywhere)
+    ...(sun ? ([['weather.sunrise', formatTime(sun.rise)], ['weather.sunset', formatTime(sun.set)]] as Array<[MessageKey, string]>) : []),
   ]
   return (
     <section className="weather card-flat" aria-label={t('weather.title')}>

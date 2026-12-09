@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Boat, Dashboard, Track, UserBoat } from '../src/api/schema.gen.ts'
+import type { Boat, Dashboard, Track, UserBoat, WeatherNow } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { DashboardPage } from '../src/dashboard/DashboardPage.tsx'
 import { arc, dialAngle, polar } from '../src/dashboard/WindDial.tsx'
@@ -159,17 +159,55 @@ function TrackProbe() {
   return <p data-testid="back">{state?.back ? `${state.back.label} → ${state.back.to}` : 'none'}</p>
 }
 
+/** Weather where the boat lies (mooring mode): now and the next 5 days, from an hour ago on. */
+const weatherNow = (): WeatherNow => {
+  const first = Math.floor(Date.now() / 3_600_000) * 3_600_000 - 3_600_000
+  return {
+    position: { latitude: 54.42, longitude: 10.22 },
+    current: { ...dashboard().weather!, observedAt: new Date(Date.now() - 5 * 60_000).toISOString() },
+    sun: { rise: '2026-06-01T02:50:00Z', set: '2026-06-01T19:40:00Z' },
+    forecast: Array.from({ length: 40 }, (_, i) => ({
+      ts: new Date(first + i * 3 * 3_600_000).toISOString(),
+      temperature: 285 + (i % 8),
+      windSpeed: 5 + (i % 5),
+      windDirection: rad(240),
+      windGust: 8 + (i % 5),
+      pressure: 101_300,
+      humidity: 0.7,
+      clouds: 0.4,
+      precipitation: i === 2 ? 0.6 : 0,
+      rain3h: null,
+      snow3h: null,
+      conditionId: 802,
+      condition: 'Clouds',
+      description: 'scattered clouds',
+      icon: '03d',
+    })),
+    simulated: false,
+  }
+}
+
+/** Requests besides the dashboard's: method and path. */
+let otherRequests: string[] = []
+
 function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBoat = BOAT) {
   seriesRequests = []
+  otherRequests = []
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), 'http://localhost')
       if (url.pathname.endsWith('/records')) {
         seriesRequests.push(url)
         return json(SERIES)
       }
+      if (url.pathname.endsWith('/weather/now')) return json(weatherNow())
+      if (url.pathname.endsWith('/moored')) {
+        otherRequests.push(`${init?.method ?? 'GET'} ${url.pathname}`)
+        return new Response(null, { status: 204 })
+      }
+      if (url.pathname.includes('/tracks')) return json({ tracks: [] })
       return typeof data === 'function' ? data() : json(data)
     }),
   )
@@ -487,6 +525,93 @@ describe('wind dial geometry', () => {
     expect(dialAngle(rad(-35))).toBeCloseTo(-35)
     expect(dialAngle(rad(200))).toBeCloseTo(-160)
     expect(arc(20, 60, 100)).toMatch(/^M 34\.202 -93\.969 A 100 100 0 0 1 86\.603 -50$/)
+  })
+})
+
+describe('mooring mode', () => {
+  const moored = (over: Partial<Dashboard> = {}) =>
+    dashboard({
+      status: { state: 'offline', lastSeenAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), lastRecordAt: '2026-06-01T09:35:00Z' },
+      track: { ...track, ended: true, end: { ...track.end, place: { name: 'Strande', country: 'DE' } } },
+      mooring: {
+        position: { latitude: 54.42, longitude: 10.22, ts: '2026-06-01T09:35:00Z' },
+        place: { name: 'Strande', country: 'DE' },
+        home: false,
+        arrivedAt: '2026-06-01T09:35:00Z',
+        lastTrackId: '42',
+        marked: false,
+      },
+      ...over,
+    })
+
+  it('where the boat lies, since when and the weather there instead of the track', async () => {
+    renderDashboard(moored())
+    const where = await screen.findByRole('region', { name: 'Moored at' })
+    // moored, also while offline; the line beside it says offline
+    expect(screen.getByText('Moored')).toBeInTheDocument()
+    expect(screen.getByText('offline, last seen 3 hours ago')).toBeInTheDocument()
+    expect(screen.queryByText(/The boat is offline. Values from/)).toBeNull()
+    expect(where).toHaveTextContent('Strande, Germany')
+    expect(where).toHaveTextContent(/Arrived .*2026/)
+    // no track summary, no instruments or history
+    expect(screen.queryByRole('region', { name: 'Last track' })).toBeNull()
+    expect(screen.queryByRole('tab')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mark as moored' })).toBeNull()
+
+    const weather = await screen.findByRole('region', { name: 'Weather' })
+    expect(weather).toHaveTextContent('scattered clouds')
+    expect(weather).toHaveTextContent('Sunrise')
+    expect(weather).toHaveTextContent('Sunset')
+    const forecast = screen.getByRole('region', { name: 'Forecast' })
+    const hours = within(forecast).getByRole('list', { name: 'Next 24 hours' })
+    expect(within(hours).getAllByRole('listitem').length).toBeGreaterThanOrEqual(7)
+    expect(hours).toHaveTextContent('Chance of rain: 60 %')
+    expect(within(forecast).getAllByRole('row').length).toBeGreaterThanOrEqual(4) // a heading row and the days
+
+    const map = screen.getByTestId('map')
+    expect(map).toHaveAttribute('data-points', '0') // the boat alone
+    expect(map).toHaveAttribute('data-boat', 'yes')
+
+    // the last track's page, with the way back
+    await userEvent.click(within(where).getByRole('link', { name: 'Last track' }))
+    expect(await screen.findByTestId('back')).toHaveTextContent('Dashboard → /boats/7')
+  })
+
+  it('weather not available: says so, the rest stays', async () => {
+    renderDashboard(moored())
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes('/weather/now')
+          ? new Response(JSON.stringify({ error: 'unavailable', message: 'Weather is not available' }), { status: 503, headers: { 'Content-Type': 'application/json' } })
+          : new Response(JSON.stringify(moored()), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+      ),
+    )
+    expect(await screen.findByRole('region', { name: 'Moored at' })).toBeInTheDocument()
+    // after one retry
+    expect(await screen.findByText('Weather not available', {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  it('"Mark as moored" while under way, after a confirmation; a mark set by hand can be taken back', async () => {
+    renderDashboard(dashboard())
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark as moored' }))
+    const dialog = screen.getByRole('dialog', { name: 'Mark the boat as moored?' })
+    expect(dialog).toHaveTextContent('The current track ends where the boat stopped moving')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mark as moored' }))
+    await waitFor(() => expect(otherRequests).toEqual(['POST /api/v1/boats/7/moored']))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    cleanup()
+
+    renderDashboard(moored({ mooring: { ...moored().mooring!, marked: true } }))
+    expect(await screen.findByText('Marked as moored by hand.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Under way again' }))
+    await waitFor(() => expect(otherRequests).toEqual(['DELETE /api/v1/boats/7/moored']))
+  })
+
+  it('the stream switches between the layouts', () => {
+    const m = moored().mooring
+    expect(applyDashboardEvent(dashboard(), 'mooring', m)?.mooring).toEqual(m)
+    expect(applyDashboardEvent(moored(), 'mooring', null)?.mooring).toBeNull()
   })
 })
 
