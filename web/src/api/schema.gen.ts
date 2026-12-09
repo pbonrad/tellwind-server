@@ -629,10 +629,13 @@ export type SharedTrack = Track & {
   motoring: null | MultiLineString
 }
 
-/** Tellwind's export format, version 2 (records as interval summaries, schemaVersion 2). */
+/**
+ * Tellwind's export format, version 3 (records as interval summaries, schemaVersion 2). Version 3
+ * adds `trips` and the tracks' `description`; the import reads versions 2 and 3.
+ */
 export type ExportDocument = {
   format: "tellwind-export"
-  version: 2
+  version: 3
   exportedAt: string
   boat: {
     name: string | null
@@ -644,10 +647,18 @@ export type ExportDocument = {
     start: string
     end: string
   }
+  /** The exported trip, or every trip of the boat when all tracks are exported; else empty. */
+  trips: {
+    title: string
+    description: string
+    start: string
+    end: string
+  }[]
   tracks: {
     id: string
     start: TrackEnd
     end: TrackEnd
+    description: string
     distance: number
     durationSeconds: number
     /** Record format of ingest.yaml. */
@@ -1573,6 +1584,8 @@ export interface Operations {
       tracks?: string
       /** A trip id (instead of `tracks`). */
       trip?: string
+      /** Every track of the boat (instead of `tracks` or `trip`). */
+      all?: "true"
       /** IANA time zone for the `txt` logbook (default UTC). */
       tz?: string
     }

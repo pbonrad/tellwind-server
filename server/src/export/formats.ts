@@ -1,4 +1,4 @@
-import { avgOf, isCircular, isLinear, maxOf, meanOf, positionOf, SCHEMA_VERSION } from '../records.ts'
+import { avgOf, maxOf, meanOf, positionOf, SCHEMA_VERSION } from '../records.ts'
 import type { Place } from '../tracks/geocode.ts'
 import type { ExportData, ExportTrack } from './data.ts'
 
@@ -31,6 +31,31 @@ function trackTitle(t: ExportTrack): string {
   return `${placeName(t.start)} → ${placeName(t.end)}, ${t.start.ts.slice(0, 10)}`
 }
 
+/** A file in chunks; `lines` joins like `Array.join(sep)` across chunks. */
+function joiner(sep: string) {
+  let first = true
+  return (lines: string[]) =>
+    lines
+      .map((line) => {
+        if (!first) return sep + line
+        first = false
+        return line
+      })
+      .join('')
+}
+
+/** The export as chunks of text, one track at a time (streamed to the client). */
+export function exportChunks(d: ExportData, format: Format, timeZone = 'UTC'): AsyncGenerator<string> {
+  return format === 'gpx' ? toGpx(d) : format === 'csv' ? toCsv(d) : format === 'txt' ? toTxt(d, timeZone) : toJson(d)
+}
+
+/** All chunks as one string (tests, small exports). */
+export async function collect(chunks: AsyncIterable<string>): Promise<string> {
+  let out = ''
+  for await (const c of chunks) out += c
+  return out
+}
+
 // ---- GPX 1.1 -------------------------------------------------------------------------------------
 
 const xml = (s: string) =>
@@ -41,8 +66,9 @@ const xml = (s: string) =>
  * interval's average speed (m/s) and mean course (degrees true) in Garmin's TrackPointExtension v2,
  * which most apps read.
  */
-export function toGpx(d: ExportData): string {
-  const out: string[] = [
+export async function* toGpx(d: ExportData): AsyncGenerator<string> {
+  const lines = joiner('\n')
+  yield lines([
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<gpx version="1.1" creator="Tellwind" xmlns="http://www.topografix.com/GPX/1/1"' +
       ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"' +
@@ -54,8 +80,9 @@ export function toGpx(d: ExportData): string {
     ...(d.trip?.description ? [`    <desc>${xml(d.trip.description)}</desc>`] : []),
     `    <time>${d.exportedAt.toISOString()}</time>`,
     '  </metadata>',
-  ]
-  for (const t of d.tracks) {
+  ])
+  for await (const t of d.withRecords()) {
+    const out: string[] = []
     out.push('  <trk>', `    <name>${xml(trackTitle(t))}</name>`)
     const summary = `${(t.distance / 1852).toFixed(1)} nm in ${duration(t.durationSeconds)}`
     out.push(`    <desc>${xml(t.description ? `${summary}\n\n${t.description}` : summary)}</desc>`, '    <trkseg>')
@@ -74,9 +101,9 @@ export function toGpx(d: ExportData): string {
       out.push('      </trkpt>')
     }
     out.push('    </trkseg>', '  </trk>')
+    yield lines(out)
   }
-  out.push('</gpx>', '')
-  return out.join('\n')
+  yield lines(['</gpx>', ''])
 }
 
 // ---- CSV (RFC 4180) --------------------------------------------------------------------------------
@@ -96,21 +123,16 @@ const CIRCULAR_PARTS = ['mean', 'spread', 'n'] as const
  * be inspected), then per recorded Signal K path (sorted) its parts: `<path>.avg/.min/.max/.n` for
  * linear values, `<path>.mean/.spread/.n` for angles. Raw SI units as recorded; empty = no value.
  */
-export function toCsv(d: ExportData): string {
-  const shapes = new Map<string, readonly string[]>()
-  for (const t of d.tracks) {
-    for (const r of t.records) {
-      for (const [k, v] of Object.entries(r.values)) {
-        if (k === 'navigation.position' || shapes.has(k)) continue
-        if (isLinear(v)) shapes.set(k, LINEAR_PARTS)
-        else if (isCircular(v)) shapes.set(k, CIRCULAR_PARTS)
-      }
-    }
-  }
-  const columns = [...shapes.keys()].sort().flatMap((path) => shapes.get(path)!.map((part) => ({ path, part })))
+export async function* toCsv(d: ExportData): AsyncGenerator<string> {
+  const shapes = await d.paths()
+  const columns = [...shapes.keys()]
+    .sort()
+    .flatMap((path) => (shapes.get(path) === 'linear' ? LINEAR_PARTS : CIRCULAR_PARTS).map((part) => ({ path, part })))
   const header = ['track_id', 'timestamp', 'interval_seconds', 'samples', 'latitude', 'longitude', 'position_outlier']
-  const lines = [[...header, ...columns.map((c) => `${c.path}.${c.part}`)].map(csvField).join(',')]
-  for (const t of d.tracks) {
+  const join = joiner('\r\n')
+  yield join([[...header, ...columns.map((c) => `${c.path}.${c.part}`)].map(csvField).join(',')])
+  for await (const t of d.withRecords()) {
+    const lines: string[] = []
     for (const r of t.records) {
       const p = position(r.values)
       const values = columns.map(({ path, part }) => {
@@ -120,8 +142,9 @@ export function toCsv(d: ExportData): string {
       })
       lines.push([t.id, r.ts.toISOString(), r.intervalSeconds, r.samples, p?.lat, p?.lon, r.positionOutlier, ...values].map(csvField).join(','))
     }
+    if (lines.length) yield join(lines)
   }
-  return lines.join('\r\n') + '\r\n'
+  yield join([''])
 }
 
 // ---- TXT logbook -------------------------------------------------------------------------------------
@@ -157,7 +180,7 @@ const LOG_EVERY_MS = 30 * 60_000
  * (and at departure and arrival) with the interval's averages, the true wind's gusts (max) and
  * mean direction. Times in the given IANA time zone.
  */
-export function toTxt(d: ExportData, timeZone = 'UTC'): string {
+export async function* toTxt(d: ExportData, timeZone = 'UTC'): AsyncGenerator<string> {
   const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
   const timeFmt = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   const when = (iso: string | Date) => {
@@ -167,18 +190,22 @@ export function toTxt(d: ExportData, timeZone = 'UTC'): string {
   const kn = (v: number | undefined) => (v === undefined ? '' : `${(v / KNOT).toFixed(1)} kn`)
   const deg = (v: number | undefined) => (v === undefined ? '' : `${String(Math.round((((v * DEG) % 360) + 360) % 360)).padStart(3, '0')}°`)
 
-  const out = [
+  const lines = joiner('\n')
+  const head = [
     `Tellwind logbook – ${d.boat.name ?? d.boat.signalkId ?? `boat ${d.boat.id}`}`,
     ...(d.trip ? [`Trip: ${d.trip.title}`, ...(d.trip.description ? [d.trip.description] : [])] : []),
     `Exported ${when(d.exportedAt)} (${timeZone})`,
     '',
   ]
   const total = d.tracks.reduce((s, t) => s + t.distance, 0)
-  out.push(`${d.tracks.length} track(s), ${(total / 1852).toFixed(1)} nm in total`, '')
+  head.push(`${d.tracks.length} track(s), ${(total / 1852).toFixed(1)} nm in total`, '')
+  yield lines(head)
 
-  d.tracks.forEach((t, i) => {
+  let i = 0
+  for await (const t of d.withRecords()) {
+    const out: string[] = []
     out.push(
-      `Track ${i + 1} · ${when(t.start.ts).slice(0, 10)}`,
+      `Track ${++i} · ${when(t.start.ts).slice(0, 10)}`,
       `  From      ${placeName(t.start)}, ${when(t.start.ts)}`,
       `  To        ${placeName(t.end)}, ${when(t.end.ts)}`,
       `  Distance  ${(t.distance / 1852).toFixed(1)} nm · ${duration(t.durationSeconds)} · avg ${kn(t.avgSpeed)}` +
@@ -212,41 +239,64 @@ export function toTxt(d: ExportData, timeZone = 'UTC'): string {
       )
     })
     out.push('')
-  })
-  return out.join('\n')
+    yield lines(out)
+  }
 }
 
 // ---- Tellwind JSON -----------------------------------------------------------------------------------
 
+/** Version of Tellwind JSON written; the import reads 2 and 3. */
+export const EXPORT_VERSION = 3
+
+const tripJson = (trip: NonNullable<ExportData['trip']>) => ({
+  title: trip.title,
+  description: trip.description,
+  start: trip.start_ts.toISOString(),
+  end: trip.end_ts.toISOString(),
+})
+
 /**
- * Tellwind's own format, version 2: tracks with every record as uploaded (schemaVersion 2 interval
- * summaries, raw SI units). Importable again (round trip / moving servers).
+ * Tellwind's own format, version 3: tracks (summary, places, description) with every record as
+ * uploaded (schemaVersion 2 interval summaries, raw SI units), and the trips. Importable again
+ * (round trip / moving servers); a whole boat's export is its backup. Written like
+ * `JSON.stringify(doc, null, 2)`, one track at a time.
  */
-export function toJson(d: ExportData): string {
-  return JSON.stringify(
+export async function* toJson(d: ExportData): AsyncGenerator<string> {
+  const head = JSON.stringify(
     {
       format: 'tellwind-export',
-      version: 2,
+      version: EXPORT_VERSION,
       exportedAt: d.exportedAt.toISOString(),
       boat: { name: d.boat.name, signalkId: d.boat.signalkId },
-      trip: d.trip
-        ? { title: d.trip.title, description: d.trip.description, start: d.trip.start_ts.toISOString(), end: d.trip.end_ts.toISOString() }
-        : null,
-      tracks: d.tracks.map(({ records, geometry: _geometry, ...t }) => ({
-        ...t,
-        schemaVersion: SCHEMA_VERSION,
-        records: records.map((r) => ({
-          ts: r.ts.toISOString(),
-          intervalSeconds: r.intervalSeconds,
-          samples: r.samples,
-          values: r.values,
-          ...(r.positionOutlier ? { positionOutlier: true } : {}),
-        })),
-      })),
+      trip: d.trip ? tripJson(d.trip) : null,
+      trips: d.trips.map(tripJson),
+      tracks: [],
     },
     null,
     2,
   )
+  if (!d.tracks.length) {
+    yield head
+    return
+  }
+  yield head.slice(0, head.lastIndexOf('[]')) + '[\n'
+  let first = true
+  for await (const { records, geometry: _geometry, ...t } of d.withRecords()) {
+    const track = {
+      ...t,
+      schemaVersion: SCHEMA_VERSION,
+      records: records.map((r) => ({
+        ts: r.ts.toISOString(),
+        intervalSeconds: r.intervalSeconds,
+        samples: r.samples,
+        values: r.values,
+        ...(r.positionOutlier ? { positionOutlier: true } : {}),
+      })),
+    }
+    yield (first ? '' : ',\n') + '    ' + JSON.stringify(track, null, 2).replace(/\n/g, '\n    ')
+    first = false
+  }
+  yield '\n  ]\n}'
 }
 
 /** ASCII file name, e.g. tellwind-blue-haven-2026-06-01.gpx or tellwind-kieler-woche.gpx */

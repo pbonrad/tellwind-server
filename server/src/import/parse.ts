@@ -247,15 +247,15 @@ function parseJson(text: string): Parsed {
   return { format: 'geojson', points, skipped, hadSpeed }
 }
 
-/** Tellwind's own export (version 2): records with every recorded value, imported as they are. */
+/** Tellwind's own export (versions 2 and 3): records with every recorded value, imported as they are. */
 function parseTellwind(text: string): Parsed {
   const doc = JSON.parse(text) as {
     format?: string
     version?: number
     tracks?: Array<{ records?: Array<{ ts?: unknown; intervalSeconds?: unknown; samples?: unknown; values?: unknown }> }>
   }
-  if (doc.format !== 'tellwind-export' || doc.version !== 2) {
-    throw unprocessable(`unsupported Tellwind export version ${JSON.stringify(doc.version)} (version 2 is supported)`)
+  if (doc.format !== 'tellwind-export' || (doc.version !== 2 && doc.version !== 3)) {
+    throw unprocessable(`unsupported Tellwind export version ${JSON.stringify(doc.version)} (versions 2 and 3 are supported)`)
   }
   const points: ImportPoint[] = []
   let skipped = 0

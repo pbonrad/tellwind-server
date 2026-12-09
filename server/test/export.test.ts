@@ -132,12 +132,19 @@ describe('export formats', () => {
   it('JSON: every snapshot as recorded, valid against ExportDocument', async () => {
     const res = await get({ format: 'json', tracks: trackIds.join(',') })
     const doc = res.body as any
-    expect(doc).toMatchObject({ format: 'tellwind-export', version: 2, boat: { name: 'Blue Haven', signalkId: BOAT }, trip: null })
+    expect(doc).toMatchObject({ format: 'tellwind-export', version: 3, boat: { name: 'Blue Haven', signalkId: BOAT }, trip: null, trips: [] })
     expect(doc.tracks[0].schemaVersion).toBe(2)
     expect(doc.tracks).toHaveLength(2)
     expect(doc.tracks[0].geometry).toBeUndefined()
     const expected = recordsOf(doc.tracks[0])
     expect(doc.tracks[0].records).toEqual(expected)
+    expect(doc.tracks[0].description).toBe('')
+  })
+
+  it('streamed one track at a time, the text is still the usual indented JSON', async () => {
+    const res = await fetch(`${url}/api/v1/boats/${boatId}/export?format=json&tracks=${trackIds.join(',')}`, { headers: { cookie } })
+    const text = await res.text()
+    expect(text).toBe(JSON.stringify(JSON.parse(text), null, 2))
   })
 })
 
@@ -160,6 +167,29 @@ describe('export selection', () => {
     expect(json.trip).toMatchObject({ title: 'Kieler Woche' })
   })
 
+  it('all tracks of the boat, with every trip (the backup)', async () => {
+    await call(url, '/api/v1/boats/{boatId}/tracks/{trackId}', {
+      cookie,
+      method: 'PATCH',
+      params: { boatId, trackId: trackIds[1]! },
+      body: { description: 'Second day.' },
+    })
+    const res = await get({ format: 'json', all: 'true' })
+    expect(res.status).toBe(200)
+    const doc = res.body as any
+    expect(doc.tracks.map((t: any) => t.id)).toEqual(trackIds)
+    expect(doc.tracks[1].description).toBe('Second day.')
+    expect(doc.trip).toBeNull()
+    expect(doc.trips.map((t: any) => t.title)).toEqual(['Kieler Woche'])
+    // the same file as for the tracks chosen by id, but for the export time
+    const timeless = (body: unknown) => String(body).replace(/<time>[^<]*<\/time>\n  <\/metadata>|Exported [^\n]*/, '')
+    for (const format of ['gpx', 'csv', 'txt']) {
+      const all = await get({ format, all: 'true' })
+      expect(timeless(all.body)).toEqual(timeless((await get({ format, tracks: trackIds.join(',') })).body))
+    }
+    expect((await get({ format: 'txt', all: 'true' })).body).toContain('  Second day.')
+  })
+
   it('deleted tracks are not exported', async () => {
     const extra = await call(url, '/api/v1/boats/{boatId}/trips', {
       cookie,
@@ -178,6 +208,8 @@ describe('export selection', () => {
     [{ format: 'kml', tracks: '1' }, 400],
     [{ format: 'gpx' }, 400], // neither tracks nor trip
     [{ format: 'gpx', tracks: '1', trip: '1' }, 400],
+    [{ format: 'gpx', tracks: '1', all: 'true' }, 400],
+    [{ format: 'gpx', all: 'false' }, 400],
     [{ format: 'gpx', tracks: 'a,b' }, 400],
     [{ format: 'gpx', tracks: '999999' }, 404],
     [{ format: 'gpx', trip: '999999' }, 404],

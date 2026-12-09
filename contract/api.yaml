@@ -1235,17 +1235,18 @@ paths:
     get:
       operationId: exportTracks
       description: |
-        Downloads tracks as a file (`Content-Disposition: attachment`). Select either `tracks`
-        (comma-separated ids, at most 500) or a `trip` (its tracks). Hidden data (deleted tracks)
-        is never exported. Positions marked as GPS glitches are left out of GPX and TXT and marked
-        in CSV and JSON.
+        Downloads tracks as a file (`Content-Disposition: attachment`). Select exactly one of `tracks`
+        (comma-separated ids, at most 500), a `trip` (its tracks, at most 500) or `all=true` (every
+        track of the boat; with `json` the boat's backup). The file is streamed one track at a time.
+        Hidden data (deleted tracks) is never exported. Positions marked as GPS glitches are left out
+        of GPX and TXT and marked in CSV and JSON.
 
         | format | Content |
         |---|---|
         | `gpx` | GPX 1.1, one `<trk>` per track; speed (m/s) and course (° true) in Garmin `TrackPointExtension` v2 |
         | `csv` | One row per snapshot: track id, ISO time (UTC), latitude, longitude, `position_outlier`, then one column per Signal K path, raw SI units |
         | `txt` | Readable logbook in nautical units: per track the summary, then a log line every 30 minutes; times in `tz` |
-        | `json` | Tellwind's own format (`ExportDocument`): every snapshot as recorded; importable again |
+        | `json` | Tellwind's own format (`ExportDocument`, version 3): every snapshot as recorded, track descriptions and places, trips; importable again |
       parameters:
         - name: format
           in: query
@@ -1261,6 +1262,11 @@ paths:
           required: false
           description: A trip id (instead of `tracks`).
           schema: { type: string }
+        - name: all
+          in: query
+          required: false
+          description: Every track of the boat (instead of `tracks` or `trip`).
+          schema: { type: string, enum: ['true'] }
         - name: tz
           in: query
           required: false
@@ -1307,7 +1313,7 @@ paths:
         GeoJSON (Dawarich points, LineStrings with `coordTimes`, OwnTracks-like objects),
         KML/KMZ **with times** (`gx:Track`, timestamped points; Traccar's KML has none: use GPX),
         CSV with latitude/longitude/time columns (Traccar positions export), and Tellwind's own
-        JSON export (version 2, records kept as they are).
+        JSON export (versions 2 and 3, records kept as they are).
 
         Points become records (schemaVersion 2), one per point at its own time, inside [from, to]
         only. A record covers the stretch from the previous point: speed `{avg, min, max, n}` and
@@ -2358,11 +2364,13 @@ components:
 
     ExportDocument:
       type: object
-      description: Tellwind's export format, version 2 (records as interval summaries, schemaVersion 2).
-      required: [format, version, exportedAt, boat, trip, tracks]
+      description: |
+        Tellwind's export format, version 3 (records as interval summaries, schemaVersion 2). Version 3
+        adds `trips` and the tracks' `description`; the import reads versions 2 and 3.
+      required: [format, version, exportedAt, boat, trip, trips, tracks]
       properties:
         format: { const: tellwind-export }
-        version: { const: 2 }
+        version: { const: 3 }
         exportedAt: { type: string, format: date-time }
         boat:
           type: object
@@ -2380,16 +2388,28 @@ components:
                 description: { type: string }
                 start: { type: string, format: date-time }
                 end: { type: string, format: date-time }
+        trips:
+          description: The exported trip, or every trip of the boat when all tracks are exported; else empty.
+          type: array
+          items:
+            type: object
+            required: [title, description, start, end]
+            properties:
+              title: { type: string }
+              description: { type: string }
+              start: { type: string, format: date-time }
+              end: { type: string, format: date-time }
         tracks:
           type: array
           items:
             type: object
             description: The track's summary fields (as in `Track`, without geometry) and its records.
-            required: [id, start, end, distance, durationSeconds, schemaVersion, records]
+            required: [id, start, end, description, distance, durationSeconds, schemaVersion, records]
             properties:
               id: { type: string }
               start: { $ref: '#/components/schemas/TrackEnd' }
               end: { $ref: '#/components/schemas/TrackEnd' }
+              description: { type: string }
               distance: { type: number }
               durationSeconds: { type: number }
               schemaVersion: { const: 2, description: Record format of ingest.yaml. }

@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HOME_RADIUS, OFFLINE_AFTER } from '../tracks/params.ts'
 import { placeAt, type Geocoder } from '../tracks/geocode.ts'
@@ -14,7 +15,7 @@ import { deleteTrack, mergeTracks, splitTrack, trimTrack, updateTrack, type Trac
 import { createShare, deleteShare, listShares, listSharesWithSubjects, shareDto, updateShare } from '../shares/shares.ts'
 import { createTrip, deleteTrip, getTrip, listTrips, updateTrip, type TripInput } from '../trips/trips.ts'
 import { loadExport } from '../export/data.ts'
-import { exportFileName, FORMATS, toCsv, toGpx, toJson, toTxt, type Format } from '../export/formats.ts'
+import { exportChunks, exportFileName, FORMATS, type Format } from '../export/formats.ts'
 import type { Feed, LiveHub } from '../live/hub.ts'
 import { streamFeed } from './sse.ts'
 import {
@@ -569,15 +570,18 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const q = req.query as Query
     const format = q.format as Format
     if (!format || !Object.hasOwn(FORMATS, format)) throw new HttpError(400, 'bad_request', 'format: gpx, csv, txt or json')
-    if ((q.tracks === undefined) === (q.trip === undefined)) throw new HttpError(400, 'bad_request', 'either tracks or trip')
+    if (q.all !== undefined && q.all !== 'true') throw new HttpError(400, 'bad_request', 'all: true')
+    const chosen = [q.tracks, q.trip, q.all].filter((v) => v !== undefined).length
+    if (chosen !== 1) throw new HttpError(400, 'bad_request', 'either tracks, trip or all')
     const tz = q.tz === undefined ? 'UTC' : validTimeZone(q.tz)
-    const data = await loadExport(pool, boat, q.trip !== undefined ? { tripId: q.trip } : { trackIds: q.tracks!.split(',') })
-    const body = format === 'gpx' ? toGpx(data) : format === 'csv' ? toCsv(data) : format === 'txt' ? toTxt(data, tz) : toJson(data)
+    const selection = q.all !== undefined ? { all: true as const } : q.trip !== undefined ? { tripId: q.trip } : { trackIds: q.tracks!.split(',') }
+    const data = await loadExport(pool, boat, selection)
+    // one track at a time: a whole boat's export never sits in memory at once
     return reply
       .header('Content-Type', FORMATS[format].contentType)
       .header('Content-Disposition', `attachment; filename="${exportFileName(data, format)}"`)
       .header('Cache-Control', 'no-store')
-      .send(body)
+      .send(Readable.from(exportChunks(data, format, tz)))
   })
 
   app.get('/api/v1/boats/:boatId/records', auth, async (req) => {
