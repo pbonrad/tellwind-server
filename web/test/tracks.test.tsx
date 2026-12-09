@@ -366,16 +366,21 @@ describe('track page', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
     const weather = screen.getByRole('region', { name: 'Weather on the way' })
-    expect(within(weather).getAllByRole('listitem')).toHaveLength(2)
+    // a table: a header naming the columns (current only since an observation has one; no waves), a row each
+    expect(within(weather).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Time', 'Weather', 'Temp', 'Wind', 'Current'])
+    const [, first, second] = within(weather).getAllByRole('row')
+    expect(weather.querySelectorAll('tbody tr')).toHaveLength(2)
     expect(weather).toHaveTextContent('10.9 °C')
     // the wind's direction as an arrow; the degrees only for screen readers
     const wind = weather.querySelector('.weather-track-wind')!
     expect(wind.querySelector('svg.wind-arrow')).not.toBeNull()
     expect(wind.querySelector('.visually-hidden')).toHaveTextContent('from 269°')
+    // tooltips with the whole reading
+    expect(wind.getAttribute('title')).toMatch(/^Wind 9\.7 kn, from 269°, gusts 13\.6 kn$/)
     // the water current where there is one, flowing to its bearing
-    const [first, second] = within(weather).getAllByRole('listitem')
-    expect(first).not.toHaveTextContent('Current')
-    expect(second).toHaveTextContent('Current 1.0 kn flowing to 090°')
+    expect(first!.querySelectorAll('td')[4]).toHaveTextContent(/^$/)
+    expect(second!.querySelectorAll('td')[4]).toHaveTextContent('1.0 kn flowing to 090°')
+    expect(second!.querySelectorAll('td')[4]!.getAttribute('title')).toBe('Current 1.0 kn, flowing to 090°. Estimate from a model of about 8 km: not for navigation')
     expect(screen.getByRole('region', { name: 'Track actions' })).toBeInTheDocument() // export and delete stay below
     cleanup()
 
