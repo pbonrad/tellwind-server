@@ -90,6 +90,8 @@ The idea is to have 2 different layouts being shown on the dashboards (owners ve
 
 ## Weather improvements - Release 0.13.0 (tellwind-server)
 
+Released. Decided with it: Open-Meteo for all weather (current, 7-day forecast, history, waves, wind), OpenWeatherMap only for place names; `WEATHER_SERVICE=open-meteo|off`, no switch back to OpenWeatherMap weather (the free Open-Meteo API is for non-commercial use, a paid plan's key can be set); late uploads, imports and all existing data get weather from Open-Meteo's history (hourly or after 5 km); moving mode shows the moored mode's weather card and forecast; waves, swell and water temperature are shown and stored; the wind overlay is animated particles with a 48-hour slider, on owner and crew dashboards only (not share pages).
+
 - Using [Open-Meteo](https://open-meteo.com/) as an alternative or replacement for OpenWeatherMap to fetch weather data. OpenWeatherMap would still be required for the reverse geo-coding. There could be a setting (in the env) which one to use.
 - It is possible to fetch historical data using Open-Meteo. Therefore, we can even fetch weather data for incoming records that are not live because of missing internet connection. That should work for weather and waves.
 - Dashboards (moored mode)
@@ -98,7 +100,7 @@ The idea is to have 2 different layouts being shown on the dashboards (owners ve
   - Show the current weather the same way as in the moored mode in the weather tab
   - Add information about waves and store it together with the current weather
   - Furthermore we show the following without storing:
-    - Show forecasted weather.
+    - Forecasted weather
 - On all dashboards:
   - Show map overlay for current wind. Maybe even with a slider for the forecasted data.
 
