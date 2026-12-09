@@ -4,7 +4,8 @@ import { isOwner } from '../app/boats.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { errorText } from '../pages/misc.tsx'
 import { boatLengthInput, boatLengthUnit, formatBoatLength, parseBoatLength } from '../format/units.ts'
-import { t } from '../i18n/index.ts'
+import { i18n, t } from '../i18n/index.ts'
+import { formatRelative } from '../format/time.ts'
 import { isApiError } from '../api/client.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { useSetHome, useUpdateBoatDetails } from './queries.ts'
@@ -134,6 +135,8 @@ function HomeHarbourField({ boat, value, onChange }: { boat: BoatWithStatus; val
   const hintId = useId()
   const locked = boat.home !== null && boat.details.homePort !== null
   const underWay = boat.status.state === 'sailing' || boat.status.state === 'motoring'
+  // offline: the last position the boat sent (the dashboard's), after a word that it is an old one
+  const offline = boat.status.state === 'offline' && boat.status.lastSeenAt !== null
   const failure = set.isError ? (isApiError(set.error, 409) ? t('home.noPosition') : t('settings.saveFailed', { message: errorText(set.error) })) : null
   return (
     <div className="field home-field">
@@ -157,7 +160,7 @@ function HomeHarbourField({ boat, value, onChange }: { boat: BoatWithStatus; val
           </>
         ) : confirm ? (
           <>
-            <span>{t('home.underWay')}</span>
+            <span>{offline ? t('home.offline', { when: formatRelative(boat.status.lastSeenAt, i18n.language) }) : t('home.underWay')}</span>
             <button
               type="button"
               className="link-button"
@@ -173,7 +176,7 @@ function HomeHarbourField({ boat, value, onChange }: { boat: BoatWithStatus; val
             </button>
           </>
         ) : (
-          <button type="button" className="link-button" onClick={() => (underWay ? setConfirm(true) : set.mutate(true))} disabled={set.isPending}>
+          <button type="button" className="link-button" onClick={() => (underWay || offline ? setConfirm(true) : set.mutate(true))} disabled={set.isPending}>
             {t('home.useCurrent')}
           </button>
         )}

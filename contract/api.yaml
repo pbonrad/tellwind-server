@@ -302,7 +302,8 @@ paths:
     put:
       operationId: setHome
       description: |
-        Home harbour (owner only): the boat's newest position, for when it lies at its berth. Its
+        Home harbour (owner only): the boat's newest position (the one the dashboard shows, also while
+        the boat is offline), for when it lies at its berth. Its
         name (`details.homePort`) is looked up like track ends' (geocoding, else the names of tracks
         starting or ending there); a typed name stays when nothing is found.
         Within 300 m of it, slow movement counts as moored, moves that never leave it are no
@@ -317,7 +318,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: No position from the boat in the last 30 minutes.
+          description: The boat has reported no position yet.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

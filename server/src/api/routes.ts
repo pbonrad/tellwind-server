@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { HOME_RADIUS, OFFLINE_AFTER } from '../tracks/params.ts'
+import { HOME_RADIUS } from '../tracks/params.ts'
 import { placeAt, type Geocoder } from '../tracks/geocode.ts'
 import { clearMoored, markMoored } from '../tracks/moored.ts'
 import { weatherAt, withObservedTrend, type WeatherNow } from '../weather/now.ts'
@@ -226,18 +226,19 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     return (await getUserBoat(pool, boat.id, currentUser(req).id))!
   })
 
-  // home harbour (owner): the boat's newest position, when it is current (the boat lies at its berth)
+  // home harbour (owner): the boat's newest position, the one the dashboard shows; also while offline
+  // (owner's decision in 0.13.1: it lies at its berth with the plugin off; the web app asks first then)
   app.put('/api/v1/boats/:boatId/home', auth, async (req) => {
     const boat = await ownBoatFor(req)
     const { rowCount } = await pool.query(
       `UPDATE boats b SET home_position = r.position, home_set_at = now()
-         FROM (SELECT position, ts FROM records
+         FROM (SELECT position FROM records
                 WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier AND NOT is_hidden(boat_id, ts)
                 ORDER BY ts DESC LIMIT 1) r
-        WHERE b.id = $1 AND r.ts > $2`,
-      [boat.id, new Date(Date.now() - OFFLINE_AFTER)],
+        WHERE b.id = $1`,
+      [boat.id],
     )
-    if (!rowCount) throw new HttpError(409, 'conflict', 'The boat has reported no position in the last 30 minutes')
+    if (!rowCount) throw new HttpError(409, 'conflict', 'The boat has reported no position yet')
     // its name from geocoding (else the tracks' names there); a typed name stays when nothing is found
     const { rows } = await pool.query<{ lat: number; lon: number }>(
       'SELECT ST_Y(home_position::geometry) AS lat, ST_X(home_position::geometry) AS lon FROM boats WHERE id = $1',

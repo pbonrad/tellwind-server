@@ -163,12 +163,15 @@ describe('home harbour (API)', () => {
     }
   })
 
-  it('refused without a position in the last 30 minutes', async () => {
-    expect((await req('PUT')).status).toBe(409)
-    await store([recent(45, 54.3795, 10.1612)])
+  it("refused without any position; an offline boat gives its last one (the dashboard's)", async () => {
     const res = await req('PUT')
     expect(res.status).toBe(409)
     expect((res.body as any).error).toBe('conflict')
+    // offline for two days: its last fix is still used
+    await store([recent(2 * 24 * 60, 54.3795, 10.1612)])
+    const ok = await req('PUT')
+    expect(ok.status).toBe(200)
+    expect((ok.body as any).home).toMatchObject({ latitude: 54.3795, longitude: 10.1612 })
   })
 
   it("tracks say which end lies in it (old tracks too: it is worked out when they're read)", async () => {

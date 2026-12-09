@@ -425,7 +425,8 @@ Good to know:
   all details; share pages leave out MMSI and call sign (with those, anyone could follow the
   boat on public AIS sites).
 - **Home harbour** (Settings → Boat → *Edit details*): a name, or better a position: the owner
-  clicks *Use the boat's current position* while the boat lies at its berth, and the harbour is
+  clicks *Use the boat's current position* while the boat lies at its berth (also while it is
+  offline: then its last position, the one the dashboard shows, after a note how old it is), and the harbour is
   named after it (OpenWeatherMap, else the name your tracks there have; a typed name stays when
   nothing is found). The card shows it on a small map. While a position is set, the name stays
   as it is; *Remove* clears both, then a name can be typed again. Tracks that start or end within 300 m of it get a violet house pin on every map

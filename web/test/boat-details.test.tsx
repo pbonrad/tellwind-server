@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -29,7 +29,7 @@ vi.mock('../src/map/BoatMap.tsx', () => ({
 
 const AT_BERTH = { latitude: 54.3795, longitude: 10.1612 }
 
-function fakeServer(boat: UserBoat, depth: 'm' | 'ft' = 'm', opts: { state?: string; homeStatus?: number } = {}) {
+function fakeServer(boat: UserBoat, depth: 'm' | 'ft' = 'm', opts: { state?: string; homeStatus?: number; lastSeenAt?: string } = {}) {
   const json = (status: number, body?: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
   const patches: unknown[] = []
   let current = boat
@@ -38,7 +38,7 @@ function fakeServer(boat: UserBoat, depth: 'm' | 'ft' = 'm', opts: { state?: str
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const p = new URL(String(input), 'http://localhost').pathname
       if (p === '/api/v1/session') return json(200, { user: { username: 'skipper', units: { ...DEFAULT_UNITS, depth } } })
-      if (p === '/api/v1/boats') return json(200, { boats: [{ ...current, status: { state: opts.state ?? 'offline', lastSeenAt: null, lastRecordAt: null } }] })
+      if (p === '/api/v1/boats') return json(200, { boats: [{ ...current, status: { state: opts.state ?? 'offline', lastSeenAt: opts.lastSeenAt ?? null, lastRecordAt: null } }] })
       if (p === '/api/v1/boats/1/details' && init?.method === 'PATCH') {
         patches.push(JSON.parse(init.body as string))
         return json(200, current)
@@ -181,7 +181,21 @@ describe("Signal K's values and the home harbour", () => {
     expect(dialog).toHaveTextContent('The boat is under way')
     expect(patches).toEqual([])
     await userEvent.click(within(dialog).getByRole('button', { name: 'Use this position' }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('no position in the last 30 minutes')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The boat has reported no position yet')
     expect(patches).toEqual(['PUT'])
+  })
+
+  it('offline: its last position, after saying how old it is', async () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString()
+    const patches = fakeServer({ ...BOAT, details: { ...BOAT.details, homePort: null } }, 'm', { state: 'offline', lastSeenAt: twoDaysAgo })
+    renderSettings()
+    const card = await screen.findByRole('region', { name: 'Boat details' })
+    await userEvent.click(within(card).getByRole('button', { name: 'Edit details' }))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Use the boat’s current position' }))
+    expect(dialog).toHaveTextContent('The boat is offline: its last position, 2 days ago, is used.')
+    expect(patches).toEqual([])
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Use this position' }))
+    await waitFor(() => expect(patches).toEqual(['PUT']))
   })
 })
