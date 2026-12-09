@@ -19,7 +19,8 @@ trips, look back with statistics, and export them as a readable logbook.
 
 - **Live dashboard:** where the boat is, whether it is sailing, motoring, moored or offline, the track so
   far, a wind instrument, speed, depth, heel, batteries and the weather at the boat's position.
-  It updates on its own as the boat sends data.
+  It updates on its own as the boat sends data. While the boat lies still it switches to mooring
+  mode: where the boat lies, since when, and the weather and forecast there.
 - **Every track, automatically:** tracks are detected from the data, with start and destination
   names, distance, duration and speed and wind charts. Write a few lines about the day, merge tracks
   split by a lock, fix a place name, or delete a track.
@@ -61,6 +62,8 @@ trips, look back with statistics, and export them as a readable logbook.
 
 <details>
 <summary>More screenshots</summary>
+
+![Mooring mode: the boat at its berth, where it lies and since when, the weather there and the forecast](docs/screenshots/mooring-desktop-light.png)
 
 ![Tracks by month, each with a small map](docs/screenshots/tracks-desktop-light.png)
 
@@ -362,6 +365,18 @@ Good to know:
     - *History:* speed, wind and heel charts over the track or the last 6 or 24 hours (heel when
       the boat sends it).
     - *Weather:* the weather at the boat's position, then the weather along the track.
+  - **Mooring mode:** while the boat lies still (moored, also when it went offline after
+    stopping), the dashboard shows no track. The map shows the boat close up, and next to it
+    are the place where it lies, when it arrived there (when its last track ended there) and
+    *Last track*. Below are the weather there now with sunrise and sunset, and the forecast: the
+    next 24 hours in 3-hour steps, then a row per day. This weather is fetched from
+    OpenWeatherMap when the page opens and every 15 minutes while it is open; it is not stored.
+    A boat that went offline while under way keeps its track on the dashboard.
+  - **Mark as moored:** when the boat counts as under way but lies still (detection missed the
+    stop, e.g. it went offline right on arrival), *Mark as moored* below the track ends the track
+    where the boat stopped. Until the boat leaves that spot (300 m), it counts as moored, and
+    moving about there (swinging at anchor) starts no track. *Under way again* takes the mark
+    back; the track then continues as the data says.
 - **Tracks:** all tracks by month, each with a small map, its route, distance, duration and wind.
   The search field finds every track that started or ended at a place, e.g. "Marstal"; the year
   and month filters next to it narrow the list and the search (*Show all* resets both). Flags
@@ -502,7 +517,8 @@ You can correct what the automatic detection produced:
 Small glitches of a few hundred metres look like real movement and are not detected.
 
 The boat's status is **offline** when nothing was uploaded for 30 minutes. Otherwise it is
-**sailing** when the latest snapshot is moving, and **moored** when it isn't.
+**sailing** when the latest snapshot is moving, and **moored** when it isn't. An offline boat
+whose latest snapshot wasn't moving is shown in mooring mode.
 
 The start of a track is reverse-geocoded right away; the end is looked up once the track has
 ended. Results are cached, so a track costs at most two OpenWeatherMap calls.
@@ -518,8 +534,10 @@ You can **share** a trip or a single track with a public link, optionally until 
 Visitors need no login and see a read-only page:
 - **Live while current:** a shared trip is live while it is current, and a shared track while
   the boat is under way on it. The page then updates on its own: position, the growing track,
-  status, weather. A live trip shows its instruments, weather and tracks as tabs. When the trip
-  ends or the boat arrives, the page gets a final update and stops.
+  status, weather. A live trip shows its instruments, weather and tracks as tabs. While the boat
+  lies still during a current trip, the page shows mooring mode like the dashboard (where the
+  boat lies, the weather and forecast there), then the trip's tracks. When the trip ends or the
+  boat arrives, the page gets a final update and stops.
 - **Only the shared window:** visitors only see data from within the shared time window, never
   where the boat was before or after.
 - **No electrical values:** batteries and electrical data are never shown.
@@ -596,6 +614,10 @@ OpenWeatherMap:
 
 This way, every track and trip keeps the weather it had. The values are stored in Signal K
 units: K, Pa, ratio, m/s and rad.
+
+Mooring mode also asks OpenWeatherMap when a dashboard or share page opens: the current weather
+and the free 5-day forecast at the boat's position. The answer is not stored; the server keeps it
+in memory for 10 minutes per place (about 1 km), so open pages add at most a few calls an hour.
 
 OpenWeatherMap's free API only has *current* weather, so data that arrives late gets no weather.
 That covers snapshots older than 15 minutes when they reach the server, e.g. while catching up
@@ -715,7 +737,9 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
   (`/api/v1/setup`), the public share pages and invite links (`/api/v1/invites/{token}`).
 - **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / motoring / moored /
   offline), the newest snapshot, the latest weather, and the current or last track with its weather
-  and its stretches under engine.
+  and its stretches under engine; `mooring` while the boat lies still. `GET …/weather/now` is the
+  weather and forecast at the boat's position (not stored); `POST` / `DELETE …/moored` set and
+  remove the "moored" mark.
 - **Live updates:** `GET /api/v1/boats/{id}/events` is a Server-Sent Events stream that pushes
   each dashboard section when it changes. That covers a new position and values after an
   upload, a growing track, new weather, and the boat going offline. Updates are as frequent as

@@ -5,8 +5,8 @@
  *   npm run build && npm run screenshots
  *
  * Starts its own server (port 3400, database `tellwind_screenshots` next to the test databases,
- * simulated weather), uploads yesterday's day trip, then sails the Demo Boat live out of Kiel and
- * photographs the app while it is under way. Needs `npm run db:up` and a browser
+ * simulated weather), uploads yesterday's day trip (the boat back at its berth: mooring mode), then
+ * sails the Demo Boat live out of Kiel and photographs the app while it is under way. Needs `npm run db:up` and a browser
  * (`npx playwright install chromium`, or PLAYWRIGHT_CHANNEL=chrome).
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
@@ -80,7 +80,7 @@ async function ownerApi() {
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
     if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`)
-    return (await r.json()) as T
+    return (r.status === 204 ? undefined : await r.json()) as T
   }
 }
 
@@ -150,14 +150,8 @@ async function main() {
     // yesterday's trip (tracks, place names), then sail now
     node(['server/src/sim/cli.ts', 'week', '--url', BASE])
     node(['server/src/sim/cli.ts', 'day-trip', '--url', BASE])
-    const live = spawn(
-      process.execPath,
-      ['server/src/sim/cli.ts', 'live', '--url', BASE, '--route', 'kiel-lighthouse-laboe', '--speed', '60'],
-      { cwd: ROOT, env, stdio: 'ignore' },
-    )
-    procs.push(live)
-    await sleep(55_000) // under way for a while: a track, weather, history
-    const { boatId, weekTripId, sharePath } = await tripsAndShare()
+    await sleep(6000) // tracks and place names
+    const boatId = (await (await ownerApi())<{ boats: Array<{ id: string }> }>('GET', '/boats')).boats[0]!.id
     await boatDetails(boatId)
 
     const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {})
@@ -178,6 +172,21 @@ async function main() {
     }
     const desktop: BrowserContextOptions = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }
     const phone: BrowserContextOptions = { ...devices['iPhone 13'], deviceScaleFactor: 2 }
+
+    // back at the home berth since last evening: mooring mode, before today's sail
+    await shot('mooring-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      await page.getByRole('region', { name: 'Forecast' }).waitFor()
+      await page.waitForTimeout(1000)
+    })
+
+    const live = spawn(
+      process.execPath,
+      ['server/src/sim/cli.ts', 'live', '--url', BASE, '--route', 'kiel-lighthouse-laboe', '--speed', '60'],
+      { cwd: ROOT, env, stdio: 'ignore' },
+    )
+    procs.push(live)
+    await sleep(55_000) // under way for a while: a track, weather, history
+    const { weekTripId, sharePath } = await tripsAndShare()
 
     await shot('dashboard-desktop-light', { ...desktop, colorScheme: 'light' })
     await shot('dashboard-desktop-dark', { ...desktop, colorScheme: 'dark' })
