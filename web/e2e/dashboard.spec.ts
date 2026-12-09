@@ -185,8 +185,22 @@ test('"Mark as moored" switches to mooring mode; "Under way again" back', async 
   await expect(page.getByRole('region', { name: 'Forecast' })).toBeVisible({ timeout: 10_000 })
   await expect(page.getByRole('tab')).toHaveCount(0)
   await expect(page.getByRole('img', { name: 'Boat' })).toBeVisible()
+  // the boat alone on the map: one button centres it
+  await expect(page.getByRole('button', { name: 'Centre boat' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Follow boat' })).toHaveCount(0)
+  // looking around (dragging) leaves the centre ...
+  const canvas = page.locator('.boat-map-canvas canvas')
+  const box = (await canvas.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 40, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.getByRole('button', { name: 'Centre boat' })).toHaveAttribute('aria-pressed', 'false')
 
+  // ... but under way again the map shows the whole track
   await where.getByRole('button', { name: 'Under way again' }).click()
   await expect(page.getByRole('region', { name: 'Current track' })).toBeVisible({ timeout: 10_000 })
   await expect(page.getByText('Sailing', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show all' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Follow boat' })).toBeVisible()
 })

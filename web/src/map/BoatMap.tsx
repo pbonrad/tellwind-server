@@ -373,12 +373,24 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     map.fitBounds(bounds, { padding, maxZoom: maxZoom ?? 14, animate, duration: animate ? 600 : 0 })
   }
   const hasData = !!(pointsOf(track).length || pointsOf(ghost).length || boat || home)
+  // the boat alone (mooring mode): "Follow boat" and "Show all" would do the same, so one button centres it
+  const onlyBoat = !!boat && !pointsOf(track).length && !pointsOf(ghost).length && !home
+  const wasOnlyBoat = useRef(onlyBoat)
   useEffect(() => {
     const key = fitKey ?? 'default'
     if (!ready || !hasData) return
     const first = fitted.current === undefined
     const changed = fitted.current !== key
     fitted.current = key
+    // switching between the boat alone and a track (moored ↔ under way) is a new picture: back to "Show all"
+    if (wasOnlyBoat.current !== onlyBoat) {
+      wasOnlyBoat.current = onlyBoat
+      if (modeRef.current !== 'fit') changeMode('showAll')
+      if (!first) {
+        fit(true)
+        return
+      }
+    }
     if (first) fit(false)
     else if (instant) {
       if (modeRef.current === 'fit' && changed) fit(true)
@@ -387,14 +399,14 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     else if (modeRef.current === 'follow') center(true)
     // free: stays where the user put it, also when a new track starts
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, hasData, fitKey, track, boat, home])
+  }, [ready, hasData, onlyBoat, fitKey, track, boat, home])
 
   return (
     <div className={`boat-map ${className ?? ''}`}>
       <div ref={container} className="boat-map-canvas" role="region" aria-label={t('map.label')} />
       {hasData && controls ? (
         <div className="map-buttons">
-          {boat ? (
+          {boat && !onlyBoat ? (
             <button
               type="button"
               className="map-button"
@@ -417,8 +429,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
               fit(true)
             }}
           >
-            <Icon name="expand" size={16} />
-            {t('map.showAll')}
+            <Icon name={onlyBoat ? 'target' : 'expand'} size={16} />
+            {t(onlyBoat ? 'map.centreBoat' : 'map.showAll')}
           </button>
         </div>
       ) : null}

@@ -412,6 +412,7 @@ export const en = {
   'weather.rain': 'Rain',
   'weather.sunrise': 'Sunrise',
   'weather.sunset': 'Sunset',
+  'weather.sun': 'Sun',
   'weather.source': 'OpenWeatherMap at the boat’s position, {when}',
   'weather.sourceSimulated': 'Simulated weather (test data from a development server), {when}',
 
@@ -421,6 +422,7 @@ export const en = {
   'map.boat': 'Boat',
   'map.showAll': 'Show all',
   'map.follow': 'Follow boat',
+  'map.centreBoat': 'Centre boat',
   'map.style.label': 'Map style',
   'map.style.nautical': 'Nautical',
   'map.style.nauticalHint': 'Calm base map with buoys, lights and fairways',

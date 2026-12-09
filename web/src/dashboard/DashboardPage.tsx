@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { BoatInfo } from '../components/BoatInfo.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
@@ -21,6 +21,7 @@ import { WeatherList } from '../tracks/WeatherList.tsx'
 import { batteries, batteryName, depthOf, firstValue, PATHS, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 import { MarkMoored, MooringPanel } from './MooringPanel.tsx'
+import { WindArrow } from './Forecast.tsx'
 
 /**
  * The boat at a glance, updated live: status, map with the current or last track, weather,
@@ -393,22 +394,26 @@ export function Batteries({ d, engine = null }: { d: LiveValues; engine?: UserBo
 }
 
 export function WeatherCard({ weather, now, sun }: { weather: WeatherObservation; now: Date; sun?: { rise: string | null; set: string | null } }) {
-  const rows: Array<[MessageKey, string]> = [
+  const rows: Array<[MessageKey, ReactNode]> = [
     ['weather.feelsLike', format('temperature', weather.feelsLike)],
     [
       'weather.wind',
-      weather.windSpeed === null
-        ? '—'
-        : `${format('windSpeed', weather.windSpeed)}${weather.windDirection !== null ? ` ${t('weather.from')} ${format('bearing', weather.windDirection)}` : ''}`,
+      weather.windSpeed === null ? null : (
+        <span className="weather-wind">
+          <WindArrow from={weather.windDirection} />
+          {format('windSpeed', weather.windSpeed)}
+          {weather.windDirection !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', weather.windDirection)}</span> : null}
+        </span>
+      ),
     ],
     ['weather.gusts', format('windSpeed', weather.windGust)],
     ['weather.pressure', format('pressure', weather.pressure)],
     ['weather.humidity', format('percent', weather.humidity)],
     ['weather.clouds', format('percent', weather.clouds)],
-    ['weather.visibility', weather.visibility === null ? '—' : format('distance', weather.visibility)],
+    ['weather.visibility', weather.visibility === null ? null : format('distance', weather.visibility)],
     ['weather.rain', format('precipitation', weather.rain1h)],
     // mooring mode: today's sun at the position (times in the browser's time zone, like everywhere)
-    ...(sun ? ([['weather.sunrise', formatTime(sun.rise)], ['weather.sunset', formatTime(sun.set)]] as Array<[MessageKey, string]>) : []),
+    ['weather.sun', sun && (sun.rise || sun.set) ? <SunTimes rise={sun.rise} set={sun.set} /> : null],
   ]
   return (
     <section className="weather card-flat" aria-label={t('weather.title')}>
@@ -419,7 +424,7 @@ export function WeatherCard({ weather, now, sun }: { weather: WeatherObservation
       </p>
       <dl className="weather-list">
         {rows
-          .filter(([, v]) => v !== '—')
+          .filter(([, v]) => v !== null && v !== '—')
           .map(([k, v]) => (
             <div key={k}>
               <dt>{t(k)}</dt>
@@ -433,5 +438,33 @@ export function WeatherCard({ weather, now, sun }: { weather: WeatherObservation
         })}
       </p>
     </section>
+  )
+}
+
+/** Sunrise and sunset in one row: a small sun over the horizon with an arrow up / down, the words for screen readers. */
+function SunTimes({ rise, set }: { rise: string | null; set: string | null }) {
+  return (
+    <span className="sun-times">
+      <span>
+        <SunIcon up />
+        <span className="visually-hidden">{t('weather.sunrise')} </span>
+        {formatTime(rise)}
+      </span>
+      <span>
+        <SunIcon up={false} />
+        <span className="visually-hidden">{t('weather.sunset')} </span>
+        {formatTime(set)}
+      </span>
+    </span>
+  )
+}
+
+function SunIcon({ up }: { up: boolean }) {
+  return (
+    <svg className="sun-icon" width="20" height="16" viewBox="0 0 20 16" aria-hidden="true">
+      <path d="M5 13a5 5 0 0 1 10 0z" fill="var(--wi-sun)" />
+      <path d="M1.5 14.5h17M2.5 9.5l1.6.9M17.5 9.5l-1.6.9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d={up ? 'M10 6.5V1M7.5 3.5 10 1l2.5 2.5' : 'M10 1v5.5M7.5 4 10 6.5 12.5 4'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }

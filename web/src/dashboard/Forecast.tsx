@@ -10,7 +10,7 @@ const HOURS = 24
 const RAIN_SHOWN = 0.2
 
 /** The wind's direction as an arrow pointing where it blows to (meteorology gives where it comes from). */
-function WindArrow({ from }: { from: number | null }) {
+export function WindArrow({ from }: { from: number | null }) {
   if (from === null) return null
   return (
     <svg className="wind-arrow" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ transform: `rotate(${(from * 180) / Math.PI + 180}deg)` }}>

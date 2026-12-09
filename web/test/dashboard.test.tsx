@@ -560,8 +560,11 @@ describe('mooring mode', () => {
 
     const weather = await screen.findByRole('region', { name: 'Weather' })
     expect(weather).toHaveTextContent('scattered clouds')
+    // sunrise and sunset share a row; the wind has an arrow, its direction in words for screen readers
+    expect(within(weather).getByText('Sun')).toBeInTheDocument()
     expect(weather).toHaveTextContent('Sunrise')
     expect(weather).toHaveTextContent('Sunset')
+    expect(weather.querySelector('.weather-wind .wind-arrow')).not.toBeNull()
     const forecast = screen.getByRole('region', { name: 'Forecast' })
     const hours = within(forecast).getByRole('list', { name: 'Next 24 hours' })
     expect(within(hours).getAllByRole('listitem').length).toBeGreaterThanOrEqual(7)
