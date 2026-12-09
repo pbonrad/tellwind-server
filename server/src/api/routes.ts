@@ -10,7 +10,7 @@ import type { Pool } from '../db.ts'
 import { apiSpec, describeErrors } from '../contract.ts'
 import { getStats } from '../stats/stats.ts'
 import { HttpError } from '../errors.ts'
-import { deleteTrack, mergeTracks, splitTrack, trimTrack, updatePlaces, type PlaceUpdate } from '../tracks/edit.ts'
+import { deleteTrack, mergeTracks, splitTrack, trimTrack, updateTrack, type TrackUpdate } from '../tracks/edit.ts'
 import { createShare, deleteShare, listShares, listSharesWithSubjects, shareDto, updateShare } from '../shares/shares.ts'
 import { createTrip, deleteTrip, getTrip, listTrips, updateTrip, type TripInput } from '../trips/trips.ts'
 import { loadExport } from '../export/data.ts'
@@ -435,8 +435,8 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
   app.patch('/api/v1/boats/:boatId/tracks/:trackId', auth, async (req) => {
     const boat = await boatFor(req)
     const { trackId } = req.params as { trackId: string }
-    const update = validBody<PlaceUpdate>(validateTrackUpdate, req.body)
-    if (!(await updatePlaces(pool, boat.id, trackId, update))) throw new HttpError(404, 'not_found', 'Unknown track')
+    const update = validBody<TrackUpdate>(validateTrackUpdate, req.body)
+    if (!(await updateTrack(pool, boat.id, trackId, update))) throw new HttpError(404, 'not_found', 'Unknown track')
     hub.notify(boat.id)
     // back to automatic: look the name up now, not at the worker's next round
     if (update.startPlace === null || update.endPlace === null) opts.onWorkDue?.(boat.id)

@@ -834,9 +834,9 @@ paths:
     patch:
       operationId: updateTrack
       description: |
-        Corrects the start and/or end place name (e.g. when reverse geocoding found the wrong town).
-        An edited place is kept: reverse geocoding no longer changes it. `null` returns that end to
-        automatic reverse geocoding.
+        Corrects the start and/or end place name (e.g. when reverse geocoding found the wrong town)
+        and/or sets the description (owner and crew). An edited place is kept: reverse geocoding no
+        longer changes it. `null` returns that end to automatic reverse geocoding.
       requestBody:
         required: true
         content:
@@ -2078,6 +2078,10 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/PlaceInput'
+        description:
+          type: string
+          maxLength: 10000
+          description: The track's description; trimmed, empty removes it.
 
     MultiLineString:
       type: object
@@ -2503,13 +2507,18 @@ components:
 
     Track:
       type: object
-      required: [id, start, end, ended, locked, durationSeconds, distance, avgSpeed, maxSpeed, trueWind, pointCount, geometry, engine]
+      required: [id, start, end, ended, locked, description, durationSeconds, distance, avgSpeed, maxSpeed, trueWind, pointCount, geometry, engine]
       properties:
         id: { type: string }
         start: { $ref: '#/components/schemas/TrackEnd' }
         end: { $ref: '#/components/schemas/TrackEnd' }
         ended: { type: boolean, description: false while the boat may still be under way on this track. }
         locked: { type: boolean, description: Edited by the user; automatic detection keeps its range. }
+        description:
+          type: string
+          description: |
+            Written by the owner or crew (empty = none), also shown on share pages. Kept when tracks
+            are rebuilt, merged (texts joined) or split (both parts keep it).
         durationSeconds: { type: number }
         distance: { type: number, description: m }
         avgSpeed: { type: number, description: m/s (distance / duration) }

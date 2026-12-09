@@ -59,6 +59,40 @@ async function loadTracks(client: Client, boatId: string, lo: number, hi: number
   return rows.map((r) => ({ id: r.id, start: r.start_ts.getTime(), end: r.end_ts.getTime(), locked: r.locked }))
 }
 
+/**
+ * Before tracks disappear in a rebuild (late data joined them to another): their descriptions go
+ * to the track now covering their time (the earliest, as with share links), joined with its own
+ * text in time order. Without such a track the text goes with its track.
+ */
+async function handOverDescriptions(client: Client, stale: string[]): Promise<void> {
+  const { rows } = await client.query<{ target: string | null; start_ts: Date; description: string }>(
+    `SELECT (SELECT n.id::text FROM tracks n
+              WHERE n.boat_id = old.boat_id AND NOT (n.id = ANY($1::bigint[]))
+                AND n.start_ts <= old.end_ts AND n.end_ts >= old.start_ts
+              ORDER BY n.start_ts LIMIT 1) AS target, old.start_ts, old.description
+       FROM tracks old WHERE old.id = ANY($1::bigint[]) AND old.description <> ''`,
+    [stale],
+  )
+  const byTarget = new Map<string, Array<{ start_ts: Date; description: string }>>()
+  for (const r of rows) if (r.target !== null) byTarget.set(r.target, [...(byTarget.get(r.target) ?? []), r])
+  for (const [target, texts] of byTarget) {
+    const { rows: own } = await client.query<{ start_ts: Date; description: string }>(
+      'SELECT start_ts, description FROM tracks WHERE id = $1',
+      [target],
+    )
+    const all = [...own, ...texts].sort((a, b) => a.start_ts.getTime() - b.start_ts.getTime())
+    await client.query('UPDATE tracks SET description = $2 WHERE id = $1', [target, joinDescriptions(all.map((t) => t.description))])
+  }
+}
+
+/** Descriptions of several tracks as one text, in the given order, separated by a blank line. */
+export function joinDescriptions(texts: string[]): string {
+  return texts
+    .map((t) => t.trim())
+    .filter((t) => t !== '')
+    .join('\n\n')
+}
+
 /** (Re)computes geometry and statistics of a track from the (visible) records in its range. */
 export async function writeTrack(
   client: Client,
@@ -197,6 +231,7 @@ export async function rebuildTracks(
                          AND t.start_ts <= old.end_ts AND t.end_ts >= old.start_ts)`,
       [stale],
     )
+    await handOverDescriptions(client, stale)
     await client.query('DELETE FROM tracks WHERE id = ANY($1::bigint[])', [stale])
     result.deleted = stale.length
   }

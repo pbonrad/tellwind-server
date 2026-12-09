@@ -66,6 +66,7 @@ const track: Track = {
   end: { ts: '2026-06-01T09:35:00Z', position: { latitude: 54.42, longitude: 10.22 }, place: null, placeEdited: false, home: false },
   ended: false,
   locked: false,
+  description: '',
   durationSeconds: 65 * 60,
   distance: 1852 * 5.4,
   avgSpeed: 4.9 * KN,

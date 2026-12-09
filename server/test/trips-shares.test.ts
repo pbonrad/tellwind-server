@@ -323,10 +323,12 @@ describe('shared page (public)', () => {
     await worker.runOnce(new Date('2026-06-10T00:00:00Z'))
     const list = await req('/api/v1/boats/{boatId}/tracks', { query: { from: '2026-06-02T00:00:00Z', to: '2026-06-03T00:00:00Z' } })
     const track = (list.body as any).tracks[0]
+    await req('/api/v1/boats/{boatId}/tracks/{trackId}', { method: 'PATCH', params: { trackId: track.id }, body: { description: 'A fine day.' } })
     const link = (await share('tracks', track.id)).body as any
     const v = (await pub(link.token)).body as any
     expect(v).toMatchObject({ kind: 'track', live: false, trip: null, track: null })
     expect(v.tracks.map((t: any) => t.id)).toEqual([track.id])
+    expect(v.tracks[0].description).toBe('A fine day.') // visitors see it, like a trip's description
   })
 
   it('opening a track of a shared trip: its page and charts, only tracks of the trip, only when allowed', async () => {

@@ -21,8 +21,9 @@ import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { ShareButton, SharedBadge } from '../shares/ShareButton.tsx'
 import { sharedTripsWith, useTrips } from '../trips/queries.ts'
 import { ExportMenu } from './ExportMenu.tsx'
+import { TrackDescription } from './TrackDescription.tsx'
 import { windRange } from './TracksPage.tsx'
-import { useDeleteTrack, useTrack, useUpdatePlaces } from './queries.ts'
+import { useDeleteTrack, useTrack, useUpdateTrack } from './queries.ts'
 
 /** Where the back link leads when the track was opened from elsewhere (a trip's page). */
 export interface BackState {
@@ -111,6 +112,7 @@ export function TrackPage() {
             <EngineSplit engine={track.engine} />
           </section>
           <Places boatId={boat.id} track={track} />
+          <TrackDescription track={track} boatId={boat.id} />
           <TrackTabs source={{ boatId: boat.id }} track={track} />
         </div>
         {/* outside what scrolls: always at the bottom */}
@@ -131,7 +133,7 @@ function Stat({ label, text }: { label: string; text: string }) {
 
 /** Start and end with place, time and position; each name can be corrected or reset to automatic. */
 function Places({ boatId, track }: { boatId: string; track: TrackDetail }) {
-  const update = useUpdatePlaces(boatId, track.id)
+  const update = useUpdateTrack(boatId, track.id)
   const [editing, setEditing] = useState<'start' | 'end' | null>(null)
   // after "back to automatic" the server looks the name up again: say so instead of showing the position
   const [lookingUp, setLookingUp] = useState<Partial<Record<'start' | 'end', number>>>({})

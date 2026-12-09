@@ -375,3 +375,68 @@ describe('search tracks by place', () => {
     expect(short.status).toBe(400)
   })
 })
+
+describe('track description', () => {
+  const describeTrack = (trackId: string, description: unknown) =>
+    req('/api/v1/boats/{boatId}/tracks/{trackId}', { method: 'PATCH', params: { trackId }, body: { description } })
+  const descriptionOf = async (trackId: string) =>
+    ((await req('/api/v1/boats/{boatId}/tracks/{trackId}', { params: { trackId } })).body as any).description
+
+  it('is set trimmed, kept by rebuilds, emptied with an empty text, found by search', async () => {
+    const [first] = await trackList()
+    expect(first.description).toBe('')
+    const res = await describeTrack(first.id, '  Reefed at noon.\nDolphins!  ')
+    expect(res.status).toBe(200)
+    expect((res.body as any).description).toBe('Reefed at noon.\nDolphins!')
+
+    await upload(threeLegs())
+    await runWorker()
+    expect(await descriptionOf(first.id)).toBe('Reefed at noon.\nDolphins!')
+    const found = await req('/api/v1/boats/{boatId}/tracks/search', { query: { q: 'dolphin' } })
+    expect((found.body as any).tracks.map((t: any) => t.id)).toEqual([first.id])
+
+    expect((await describeTrack(first.id, '')).status).toBe(200)
+    expect(await descriptionOf(first.id)).toBe('')
+  })
+
+  it('400 for a text too long or not a string', async () => {
+    const [first] = await trackList()
+    expect((await describeTrack(first.id, 'x'.repeat(10_001))).status).toBe(400)
+    expect((await describeTrack(first.id, 42)).status).toBe(400)
+    expect(await descriptionOf(first.id)).toBe('')
+  })
+
+  it('merging joins the texts in time order; both parts of a split keep it', async () => {
+    const [first, second] = await trackList()
+    await describeTrack(second.id, 'Second leg.')
+    await describeTrack(first.id, 'First leg.')
+    const merged = await req('/api/v1/boats/{boatId}/tracks/merge', { method: 'POST', body: { trackIds: [second.id, first.id] } })
+    expect((merged.body as any).description).toBe('First leg.\n\nSecond leg.')
+
+    const res = await req('/api/v1/boats/{boatId}/tracks/{trackId}/split', {
+      method: 'POST',
+      params: { trackId: first.id },
+      body: { at: plus(first.start.ts, 30) },
+    })
+    const [a, b] = (res.body as { trackIds: string[] }).trackIds
+    expect(await descriptionOf(a!)).toBe('First leg.\n\nSecond leg.')
+    expect(await descriptionOf(b!)).toBe('First leg.\n\nSecond leg.')
+  })
+
+  it('a track joined to another by late data hands its text over', async () => {
+    const [first, second, third] = await trackList()
+    await describeTrack(first.id, 'Morning.')
+    await describeTrack(second.id, 'Afternoon.')
+    // late data (between the stored records): the boat kept moving during the stop between the first two tracks
+    const at = first.end.position
+    const late: VoyageRecord[] = []
+    for (let ms = Date.parse(first.end.ts) + 150_000; ms < Date.parse(second.start.ts); ms += 150_000) {
+      late.push(rec(new Date(ms).toISOString(), { 'navigation.position': at, 'navigation.speedOverGround': 2 }))
+    }
+    await upload(late)
+    await runWorker()
+    const after = await trackList()
+    expect(after.map((t) => t.id)).toEqual([first.id, third.id])
+    expect(after[0].description).toBe('Morning.\n\nAfternoon.')
+  })
+})

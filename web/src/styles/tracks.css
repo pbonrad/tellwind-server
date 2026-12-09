@@ -883,3 +883,20 @@ a.track-card:hover {
 .engine-swatch-motored {
   background: repeating-linear-gradient(90deg, var(--motoring) 0 5px, transparent 5px 8px);
 }
+
+/* A track's description (owner and crew write it; share pages show it read-only). */
+.track-description p {
+  margin: 0;
+  white-space: pre-wrap; /* the owner's line breaks */
+  overflow-wrap: anywhere;
+}
+.track-description .section-head .icon-button {
+  margin: -6px 0;
+}
+.track-description-add {
+  color: var(--primary);
+  padding-inline: 0;
+}
+.track-summary .track-description {
+  margin-top: var(--space-3);
+}

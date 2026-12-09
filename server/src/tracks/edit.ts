@@ -4,7 +4,7 @@ import { HttpError } from '../errors.ts'
 import type { Place } from './geocode.ts'
 import { withTrackLock } from './lock.ts'
 import { DEFAULT_TRACK_PARAMS } from './params.ts'
-import { writeTrack } from './rebuild.ts'
+import { joinDescriptions, writeTrack } from './rebuild.ts'
 
 const ID = /^\d{1,18}$/
 
@@ -32,8 +32,8 @@ export async function deleteTrack(pool: Pool, boatId: string, trackId: string): 
 
 /**
  * Merges consecutive tracks (e.g. split by a wait at a lock) into one spanning the first start to
- * the last end. Keeps the first track's id and start place and the last one's end place; the result
- * is locked so automatic detection keeps it. Returns the merged track's id.
+ * the last end. Keeps the first track's id and start place and the last one's end place, joins the
+ * descriptions; the result is locked so automatic detection keeps it. Returns the merged track's id.
  */
 export async function mergeTracks(pool: Pool, boatId: string, trackIds: string[]): Promise<string> {
   const ids = [...new Set(trackIds)]
@@ -49,8 +49,9 @@ export async function mergeTracks(pool: Pool, boatId: string, trackIds: string[]
       end_place: Place | null
       end_place_key: string | null
       end_place_edited: boolean
+      description: string
     }>(
-      `SELECT id::text, start_ts, end_ts, ended, end_place, end_place_key, end_place_edited
+      `SELECT id::text, start_ts, end_ts, ended, end_place, end_place_key, end_place_edited, description
          FROM tracks WHERE boat_id = $1 AND id = ANY($2::bigint[]) ORDER BY start_ts`,
       [boatId, ids],
     )
@@ -72,22 +73,30 @@ export async function mergeTracks(pool: Pool, boatId: string, trackIds: string[]
     await client.query('UPDATE share_links SET track_id = $3 WHERE boat_id = $1 AND track_id = ANY($2::bigint[])', [boatId, ids, first.id])
     await client.query('DELETE FROM tracks WHERE boat_id = $1 AND id = ANY($2::bigint[]) AND id <> $3', [boatId, ids, first.id])
     await client.query(
-      `UPDATE tracks SET locked = true, end_place = $2, end_place_key = $3, end_place_edited = $4 WHERE id = $1`,
-      [first.id, last.end_place === null ? null : JSON.stringify(last.end_place), last.end_place_key, last.end_place_edited],
+      `UPDATE tracks SET locked = true, end_place = $2, end_place_key = $3, end_place_edited = $4, description = $5 WHERE id = $1`,
+      [
+        first.id,
+        last.end_place === null ? null : JSON.stringify(last.end_place),
+        last.end_place_key,
+        last.end_place_edited,
+        joinDescriptions(tracks.map((t) => t.description)),
+      ],
     )
     await writeTrack(client, boatId, { start: first.start_ts.getTime(), end: last.end_ts.getTime() }, last.ended, first.id)
     return first.id
   })
 }
 
-export interface PlaceUpdate {
+export interface TrackUpdate {
   /** A place sets the name (kept from now on); null returns to automatic reverse geocoding. */
   startPlace?: Place | null
   endPlace?: Place | null
+  /** The description; trimmed, empty removes it. */
+  description?: string
 }
 
-/** Sets or resets the start/end place names. Returns false if the boat has no such track. */
-export async function updatePlaces(pool: Pool, boatId: string, trackId: string, update: PlaceUpdate): Promise<boolean> {
+/** Sets or resets the start/end place names and/or the description. Returns false if the boat has no such track. */
+export async function updateTrack(pool: Pool, boatId: string, trackId: string, update: TrackUpdate): Promise<boolean> {
   if (!ID.test(trackId)) return false
   const sets: string[] = []
   const params: unknown[] = [boatId, trackId]
@@ -101,7 +110,11 @@ export async function updatePlaces(pool: Pool, boatId: string, trackId: string, 
       sets.push(`${side}_place = $${params.length}, ${side}_place_edited = true`)
     }
   }
-  if (!sets.length) throw new HttpError(400, 'bad_request', 'startPlace and/or endPlace required')
+  if (update.description !== undefined) {
+    params.push(update.description.trim())
+    sets.push(`description = $${params.length}`)
+  }
+  if (!sets.length) throw new HttpError(400, 'bad_request', 'startPlace, endPlace and/or description required')
   const { rowCount } = await pool.query(
     `UPDATE tracks SET ${sets.join(', ')}, updated_at = now() WHERE boat_id = $1 AND id = $2`,
     params,
@@ -177,7 +190,8 @@ export async function trimTrack(pool: Pool, boatId: string, trackId: string, cut
 /**
  * Splits a track in two at a moment inside it: the first part ends with the last position at or
  * before `at` and keeps the id (so its links), the second starts with the next position and keeps
- * the end place. Both are locked. Each part needs two positions, else 400. Returns both ids.
+ * the end place. Both are locked and keep the description. Each part needs two positions, else 400.
+ * Returns both ids.
  */
 export async function splitTrack(pool: Pool, boatId: string, trackId: string, at: Date): Promise<[string, string]> {
   return withTrackLock(pool, boatId, async (client) => {
@@ -198,9 +212,10 @@ export async function splitTrack(pool: Pool, boatId: string, trackId: string, at
     await writeTrack(client, boatId, { start: t.start_ts.getTime(), end: firstEnd }, true, trackId)
     await writeTrack(client, boatId, { start: secondStart, end: t.end_ts.getTime() }, true)
     const { rows } = await client.query<{ id: string }>(
-      `UPDATE tracks SET locked = true, end_place = $3, end_place_key = $4, end_place_edited = $5
+      `UPDATE tracks SET locked = true, end_place = $3, end_place_key = $4, end_place_edited = $5,
+              description = (SELECT description FROM tracks WHERE id = $6)
         WHERE boat_id = $1 AND start_ts = $2 RETURNING id::text`,
-      [boatId, new Date(secondStart), t.end_place === null ? null : JSON.stringify(t.end_place), t.end_place_key, t.end_place_edited],
+      [boatId, new Date(secondStart), t.end_place === null ? null : JSON.stringify(t.end_place), t.end_place_key, t.end_place_edited, trackId],
     )
     return [trackId, rows[0]!.id]
   })

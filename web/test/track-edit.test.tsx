@@ -25,6 +25,7 @@ const TRACK: TrackDetail = {
   end: { ts: snapshots[9]!.ts, position: { latitude: 54.345, longitude: 10.15 }, place: { name: 'Laboe', country: 'DE' }, placeEdited: false, home: false },
   ended: true,
   locked: false,
+  description: '',
   durationSeconds: 2700,
   distance: 5000,
   avgSpeed: 1.85,

@@ -17,6 +17,7 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { FlaggedName } from '../stats/flags.tsx'
+import { TrackDescription } from '../tracks/TrackDescription.tsx'
 import { batteries, batteryName, depthOf, firstValue, PATHS, peak, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 
@@ -316,6 +317,7 @@ function TrackSummary({ boatId, track, state }: { boatId: string; track: Track; 
           <span className="end-time muted">{underway ? formatTime(track.end.ts) : formatDateTime(track.end.ts)}</span>
         </li>
       </ol>
+      <TrackDescription track={track} boatId={boatId} />
     </section>
   )
 }

@@ -23,6 +23,7 @@ function track(id: string, start: string, end: string, from: string | null, to: 
     end: { ts: end, position: { latitude: 54.4, longitude: 10.22 }, place: place(to), placeEdited: false, home: false },
     ended,
     locked: false,
+    description: '',
     durationSeconds: (Date.parse(end) - Date.parse(start)) / 1000,
     distance: 1852 * 5.4,
     avgSpeed: 4.9 * KN,

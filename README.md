@@ -21,8 +21,8 @@ trips, look back with statistics, and export them as a readable logbook.
   far, a wind instrument, speed, depth, heel, batteries and the weather at the boat's position.
   It updates on its own as the boat sends data.
 - **Every track, automatically:** tracks are detected from the data, with start and destination
-  names, distance, duration and speed and wind charts. Merge tracks split by a lock, fix a place
-  name, or delete a track.
+  names, distance, duration and speed and wind charts. Write a few lines about the day, merge tracks
+  split by a lock, fix a place name, or delete a track.
 - **Sailed or motored:** if a battery shows when the engine runs (a starter battery charged only by
   the alternator), each track shows how far and how long you sailed and motored, with the
   stretches under engine marked on the map.

@@ -58,6 +58,8 @@ export interface TrackDto {
   end: { ts: string; position: { latitude: number; longitude: number }; place: Place | null; placeEdited: boolean; home: boolean }
   ended: boolean
   locked: boolean
+  /** Written by the owner or crew; empty = none. */
+  description: string
   durationSeconds: number
   distance: number
   avgSpeed: number
@@ -301,7 +303,7 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
       ? 'ST_AsGeoJSON(t.geom::geometry, 7)::json'
       : `ST_AsGeoJSON(COALESCE(ST_Simplify(t.geom::geometry, ${SIMPLIFY_DEG}, true), t.geom::geometry), 6)::json`
   return `SELECT t.id::text, t.start_ts, t.end_ts, (t.ended OR t.end_ts < $1) AS ended, t.locked, t.point_count,
-    t.distance_m, t.max_sog, t.start_place, t.end_place, t.start_place_edited, t.end_place_edited,
+    t.distance_m, t.max_sog, t.start_place, t.end_place, t.start_place_edited, t.end_place_edited, t.description,
     ST_Y(t.start_position::geometry) AS slat, ST_X(t.start_position::geometry) AS slon,
     ST_Y(t.end_position::geometry) AS elat, ST_X(t.end_position::geometry) AS elon,
     ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust, e.motor_s, e.motor_m, e.sail_s, e.sail_m,
@@ -397,6 +399,7 @@ interface TrackRow {
   end_place: Place | null
   start_place_edited: boolean
   end_place_edited: boolean
+  description: string
   shome: boolean
   ehome: boolean
   slat: number
@@ -433,6 +436,7 @@ function trackDto(r: TrackRow): TrackDto {
     },
     ended: r.ended,
     locked: r.locked,
+    description: r.description,
     durationSeconds,
     distance: r.distance_m,
     avgSpeed: durationSeconds > 0 ? r.distance_m / durationSeconds : 0,
@@ -505,15 +509,15 @@ export async function listTracks(pool: Pool, boatId: string, from: Date, to: Dat
 export const SEARCH_LIMIT = 200
 
 /**
- * Tracks that started or ended at a place whose name (or region) contains `q`, case-insensitive,
- * newest first (simplified geometry, like the list).
+ * Tracks that started or ended at a place whose name (or region) contains `q`, or whose description
+ * does, case-insensitive, newest first (simplified geometry, like the list).
  */
 export async function searchTracks(pool: Pool, boatId: string, q: string, now = new Date()): Promise<TrackDto[]> {
   const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
   const { rows } = await pool.query<TrackRow>(
     `${trackSelect('simplified')} WHERE t.boat_id = $2 AND (
         t.start_place->>'name' ILIKE $3 OR t.end_place->>'name' ILIKE $3 OR
-        t.start_place->>'state' ILIKE $3 OR t.end_place->>'state' ILIKE $3)
+        t.start_place->>'state' ILIKE $3 OR t.end_place->>'state' ILIKE $3 OR t.description ILIKE $3)
       ORDER BY t.start_ts DESC LIMIT ${SEARCH_LIMIT}`,
     [finishedBefore(now), boatId, pattern],
   )

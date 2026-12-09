@@ -74,7 +74,7 @@ export function invalidateTracks(client: QueryClient, boatId: string) {
   void client.invalidateQueries({ queryKey: ['stats', boatId] })
 }
 
-export function useUpdatePlaces(boatId: string, trackId: string) {
+export function useUpdateTrack(boatId: string, trackId: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (body: TrackUpdate) => api('updateTrack', { params: { boatId, trackId }, body }),

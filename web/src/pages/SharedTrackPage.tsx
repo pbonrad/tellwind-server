@@ -11,6 +11,7 @@ import { t } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
 import { TrackTabs } from '../tracks/TrackPage.tsx'
+import { TrackDescription } from '../tracks/TrackDescription.tsx'
 import { windRange } from '../tracks/TracksPage.tsx'
 import { Loading, showError } from './misc.tsx'
 import { usePageTitle } from '../app/title.ts'
@@ -113,6 +114,7 @@ export function SharedTrackPage() {
                 </li>
               </ol>
             </section>
+            <TrackDescription track={tr} />
             <TrackTabs source={{ token, trackId: tr.id }} track={tr} />
           </div>
         </div>

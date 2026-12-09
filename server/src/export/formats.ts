@@ -57,7 +57,8 @@ export function toGpx(d: ExportData): string {
   ]
   for (const t of d.tracks) {
     out.push('  <trk>', `    <name>${xml(trackTitle(t))}</name>`)
-    out.push(`    <desc>${(t.distance / 1852).toFixed(1)} nm in ${duration(t.durationSeconds)}</desc>`, '    <trkseg>')
+    const summary = `${(t.distance / 1852).toFixed(1)} nm in ${duration(t.durationSeconds)}`
+    out.push(`    <desc>${xml(t.description ? `${summary}\n\n${t.description}` : summary)}</desc>`, '    <trkseg>')
     for (const r of t.records) {
       const p = r.positionOutlier ? undefined : position(r.values) // GPS glitches stay out
       if (!p) continue
@@ -182,6 +183,7 @@ export function toTxt(d: ExportData, timeZone = 'UTC'): string {
       `  To        ${placeName(t.end)}, ${when(t.end.ts)}`,
       `  Distance  ${(t.distance / 1852).toFixed(1)} nm · ${duration(t.durationSeconds)} · avg ${kn(t.avgSpeed)}` +
         (t.maxSpeed !== null ? ` · max ${kn(t.maxSpeed)}` : ''),
+      ...(t.description ? ['', ...t.description.split('\n').map((line) => `  ${line}`.trimEnd())] : []),
       '',
       `  ${'Time'.padEnd(16)} ${'Position'.padEnd(26)} ${'SOG'.padStart(8)} ${'COG'.padStart(5)}  ${'Wind (true)'.padEnd(22)} Depth`,
     )

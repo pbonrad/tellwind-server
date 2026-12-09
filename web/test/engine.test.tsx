@@ -19,6 +19,7 @@ const TRACK: TrackDetail = {
   end: { ts: '2026-06-12T09:00:00Z', position: { latitude: 54.4, longitude: 10.15 }, place: { name: 'Laboe', country: 'DE' }, placeEdited: false, home: false },
   ended: true,
   locked: false,
+  description: '',
   durationSeconds: 7200,
   distance: 20_372,
   avgSpeed: 2.8,

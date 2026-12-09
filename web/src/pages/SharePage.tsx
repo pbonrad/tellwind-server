@@ -19,6 +19,7 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import { ShareUnitsMenu } from '../shares/ShareUnitsMenu.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
 import { TrackTabs } from '../tracks/TrackPage.tsx'
+import { TrackDescription } from '../tracks/TrackDescription.tsx'
 import { Loading, showError } from './misc.tsx'
 import { usePageTitle } from '../app/title.ts'
 
@@ -189,6 +190,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             )}
             {single ? null : <EngineSplit engine={v.summary.engine} />}
           </section>
+          {single ? <TrackDescription track={single} /> : null}
 
           {v.trip && v.live && v.latest ? (
             // a trip under way: what the boat does now, its weather and the tracks, one tap apart

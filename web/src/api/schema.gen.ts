@@ -420,6 +420,8 @@ export type PlaceInput = {
 export type TrackUpdate = {
   startPlace?: null | PlaceInput
   endPlace?: null | PlaceInput
+  /** The track's description; trimmed, empty removes it. */
+  description?: string
 }
 
 export type MultiLineString = {
@@ -758,6 +760,11 @@ export type Track = {
   ended: boolean
   /** Edited by the user; automatic detection keeps its range. */
   locked: boolean
+  /**
+   * Written by the owner or crew (empty = none), also shown on share pages. Kept when tracks
+   * are rebuilt, merged (texts joined) or split (both parts keep it).
+   */
+  description: string
   durationSeconds: number
   /** m */
   distance: number
