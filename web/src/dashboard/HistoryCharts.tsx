@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client.ts'
-import { hasValues, maxKey, rangeWindow, toChartData, type ChartData, type RangeKey } from '../charts/series.ts'
+import { hasValues, maxKey, minKey, rangeWindow, toChartData, type ChartData, type RangeKey } from '../charts/series.ts'
 import { TimeChart, type ChartSeries } from '../charts/TimeChart.tsx'
 import { formatDateTime, formatTime } from '../format/time.ts'
 import { currentUnitsKey, formatLocale, measureDisplay, toDisplay, unitOf } from '../format/units.ts'
@@ -18,7 +18,26 @@ const WIND: ChartSeries[] = [
   { key: PATHS.aws, label: 'AWS', colorVar: '--series-2', band: true },
   { key: PATHS.tws, label: 'TWS', colorVar: '--series-1', band: true },
 ]
-const PATH_LIST = [PATHS.sog, PATHS.stw, PATHS.aws, PATHS.tws]
+// heel: how far the boat leans, to either side (the roll's size); no band, the peak in the legend
+const heelSeries = (): ChartSeries[] => [{ key: PATHS.roll, label: t('history.heel'), colorVar: '--series-1' }]
+const PATH_LIST = [PATHS.sog, PATHS.stw, PATHS.aws, PATHS.tws, PATHS.roll]
+
+/** Roll (signed, port negative) → heel in degrees: the average's size, the peak = the larger side. */
+function heelOf(data: ChartData): ChartData {
+  const avg = data.y[PATHS.roll]
+  if (!avg) return data
+  const min = data.y[minKey(PATHS.roll)]
+  const max = data.y[maxKey(PATHS.roll)]
+  const abs = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.abs(v))
+  const y: ChartData['y'] = { ...data.y, [PATHS.roll]: avg.map(abs) }
+  delete y[minKey(PATHS.roll)]
+  y[maxKey(PATHS.roll)] = avg.map((_, i) => {
+    const a = abs(min?.[i])
+    const b = abs(max?.[i])
+    return a === null ? b : b === null ? a : Math.max(a, b)
+  })
+  return { x: data.x, y }
+}
 const RANGES: Array<{ key: RangeKey; label: MessageKey }> = [
   { key: 'track', label: 'history.track' },
   { key: '6h', label: 'history.6h' },
@@ -102,7 +121,14 @@ export function SpeedWindCharts({
   // in the user's units: boat speed and wind may differ (kn and m/s …); recomputed when they change
   const unitsKey = currentUnitsKey()
   const data = useMemo(
-    () => (series.data ? toChartData(series.data, PATH_LIST, (v, path) => toDisplay(WIND_PATHS.has(path) ? 'windSpeed' : 'speed', v)) : undefined),
+    () =>
+      series.data
+        ? heelOf(
+            toChartData(series.data, PATH_LIST, (v, path) =>
+              path === PATHS.roll ? (v * 180) / Math.PI : toDisplay(WIND_PATHS.has(path) ? 'windSpeed' : 'speed', v),
+            ),
+          )
+        : undefined,
     [series.data, unitsKey],
   )
   const [hover, setHoverNow] = useState<number | null>(null)
@@ -127,6 +153,7 @@ export function SpeedWindCharts({
 
   const speed = SPEED.filter((s) => hasValues(data?.y[s.key]))
   const wind = WIND.filter((s) => hasValues(data?.y[s.key]))
+  const heel = heelSeries().filter((s) => hasValues(data?.y[s.key]))
   const index = hover !== null && data && hover < data.x.length ? hover : null
   const when = index !== null && data ? formatDateTime(new Date(data.x[index]! * 1000)) : null
 
@@ -146,6 +173,9 @@ export function SpeedWindCharts({
           ) : null}
           {wind.length ? (
             <Chart title={t('history.wind')} series={wind} data={data} index={index} range={xRange} formatX={formatX} onHover={setHover} />
+          ) : null}
+          {heel.length ? (
+            <Chart title={t('history.heel')} series={heel} data={data} index={index} range={xRange} formatX={formatX} onHover={setHover} />
           ) : null}
         </div>
       )}
@@ -183,12 +213,16 @@ function Chart({
   onHover: (i: number | null) => void
 }) {
   // chart values are in display units already; one chart holds one kind (speed or wind)
+  const heel = series.some((s) => s.key === PATHS.roll)
   const quantity = series.some((s) => WIND_PATHS.has(s.key)) ? 'windSpeed' : 'speed'
-  const knots = (v: number | null) => measureDisplay(quantity, v)
+  // heel in whole degrees, speeds in the user's units
+  const knots = (v: number | null) =>
+    heel ? { value: v === null || !Number.isFinite(v) ? '—' : String(Math.round(v)), unit: '°' } : measureDisplay(quantity, v)
+  const unit = heel ? '°' : unitOf(quantity)
   const label = `${title}: ${series
     .map((s) => {
       const sum = summary(data.y[s.key]!)
-      return sum ? t('history.summary', { name: s.label, avg: sum.avg.toFixed(1), max: sum.max.toFixed(1), unit: unitOf(quantity) }) : s.label
+      return sum ? t('history.summary', { name: s.label, avg: sum.avg.toFixed(1), max: sum.max.toFixed(1), unit }) : s.label
     })
     .join('; ')}`
   return (

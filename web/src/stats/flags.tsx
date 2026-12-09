@@ -69,7 +69,8 @@ export function FlaggedName({ end }: { end: TrackEnd }) {
       ) : null}
       {shortEndName(end)}
       {code ? <span className="visually-hidden">, {countryName(code)}</span> : null}
-      {end.home ? <span className="home-tag"> · {t('track.homeHarbour')}</span> : null}
+      {/* the home harbour's pin says it; the words only for screen readers (owner's decision) */}
+      {end.home ? <span className="visually-hidden">, {t('track.homeHarbour')}</span> : null}
     </span>
   )
 }

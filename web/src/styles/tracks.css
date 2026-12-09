@@ -384,11 +384,41 @@ a.track-card:hover {
   margin: var(--space-1) 0 0;
   font-size: 0.875rem;
 }
-.track-page .track-stats {
+.track-page .dash-title {
+  flex: 1;
+  min-width: 0;
+}
+/* the route, and the arrows to the track before and after it */
+.track-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.neighbours {
+  flex: none;
+  display: inline-flex;
+  gap: var(--space-1);
+}
+.neighbours .neighbour-link {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text);
+}
+.neighbours .neighbour-link[aria-disabled='true'] {
+  color: var(--border);
+}
+
+.track-summary .track-stats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 0;
 }
-.track-page .stat-value {
+.track-summary .stat-value {
   font-size: 1.05rem;
   white-space: nowrap;
 }
@@ -398,48 +428,36 @@ a.track-card:hover {
   font-weight: 600;
   text-align: center;
 }
-.track-page .track-summary {
+.dash .track-summary {
   border-top: 0;
   padding-top: 0;
 }
 
-.places ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-3);
-}
-.place {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr);
-  column-gap: var(--space-2);
-  align-items: start;
-}
-/* the pin sits in the name's row (centred with name and pencil), the rest below the name */
-.place-main {
-  display: contents;
-}
-.place-main > * {
-  grid-column: 2;
-}
-.place > .pin-icon {
-  grid-row: 1;
-  align-self: center;
-}
-.place-main p {
-  margin: 0;
-}
-.place-name {
+/* start and end, one line each (TrackOverview.tsx TrackEnds) */
+.track-ends .end-name {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--space-1);
-  font-weight: 600;
+  gap: var(--space-2);
+  min-width: 0;
 }
-.place-name .badge {
-  margin-left: var(--space-1);
+.track-ends .flagged-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.track-ends .end-edit {
+  flex: none;
+  margin: -6px 0;
+  color: var(--muted);
+}
+.track-ends .badge {
+  flex: none;
+}
+.track-end-form {
+  grid-column: 1 / -1;
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+/* a small button with only an icon (pencils, ⓘ, …) */
 .icon-button {
   display: inline-grid;
   place-items: center;
@@ -454,14 +472,6 @@ a.track-card:hover {
 .icon-button:focus-visible {
   background: var(--surface-2);
   color: var(--primary);
-}
-.place-meta {
-  font-size: 0.8rem;
-}
-.place-actions {
-  display: flex;
-  gap: var(--space-4);
-  margin-top: var(--space-1) !important;
 }
 .place-form {
   margin-top: var(--space-2);
@@ -839,9 +849,6 @@ a.track-card:hover {
 .trip-track-route .card-flags {
   margin-left: var(--space-2);
   vertical-align: -2px;
-}
-.place-name .flag {
-  margin-right: var(--space-1);
 }
 
 /* sailed vs. motored on the track page: a bar by distance, motored dashed like on the map */

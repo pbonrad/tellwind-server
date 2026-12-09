@@ -8,11 +8,11 @@ import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
-import { ConditionsRow, Instruments, STATUS_LABEL, Tiles, WeatherCard } from '../dashboard/DashboardPage.tsx'
+import { Instruments, STATUS_LABEL, WeatherCard } from '../dashboard/DashboardPage.tsx'
 import { firstValue, PATHS, trackCountries, trackRoute } from '../dashboard/values.ts'
 import { CountryFlags } from '../stats/flags.tsx'
 import { formatDate, formatDateRange, formatDateTime, formatTime } from '../format/time.ts'
-import { formatDistance, formatDuration, formatSpeed } from '../format/units.ts'
+import { formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { useNow } from '../live/useLiveDashboard.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
@@ -20,6 +20,7 @@ import { ShareUnitsMenu } from '../shares/ShareUnitsMenu.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
 import { TrackTabs } from '../tracks/TrackPage.tsx'
 import { TrackDescription } from '../tracks/TrackDescription.tsx'
+import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
 import { Loading, showError } from './misc.tsx'
 import { usePageTitle } from '../app/title.ts'
 
@@ -154,6 +155,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             startHome={first?.start.home ?? false}
             endHome={last?.end.home ?? false}
             boat={position ? { position, direction } : null}
+            motoring={v.motoring}
             fitKey={String(all.length)}
             defaultStyle="standard"
           />
@@ -168,55 +170,43 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
               {t('dash.valuesFrom', { time: formatDateTime(v.latest.ts) })}
             </p>
           ) : null}
-          {v.live && v.latest ? <ConditionsRow d={values} /> : null}
-
-          <section className="track-summary" aria-label={t('track.summary')}>
-            {single ? (
-              <>
-                <div className="track-stats">
-                  <Stat label={t('dash.duration')} text={formatDuration(single.durationSeconds)} />
-                  <Stat label={t('dash.distance')} text={formatDistance(single.distance)} />
-                  <Stat label={t('dash.avgSpeed')} text={formatSpeed(single.avgSpeed)} />
-                  <Stat label={t('track.maxSpeed')} text={formatSpeed(single.maxSpeed)} />
-                </div>
-                <EngineSplit engine={single.engine} />
-              </>
-            ) : (
+          {single ? (
+            <>
+              <TrackOverview track={single} />
+              <TrackEnds track={single} underway={v.live} />
+              <TrackDescription track={single} />
+            </>
+          ) : (
+            <section className="track-summary" aria-label={t('track.summary')}>
               <div className="track-stats share-trip-stats">
                 <Stat label={t('dash.distance')} text={formatDistance(v.summary.distance)} />
                 <Stat label={t('trip.tracks')} text={String(v.summary.trackCount)} />
                 <Stat label={t('trips.underwayTime')} text={formatDuration(v.summary.underwaySeconds)} />
               </div>
-            )}
-            {single ? null : <EngineSplit engine={v.summary.engine} />}
-          </section>
-          {single ? <TrackDescription track={single} /> : null}
+              <EngineSplit engine={v.summary.engine} />
+            </section>
+          )}
 
           {v.trip && v.live && v.latest ? (
             // a trip under way: what the boat does now, its weather and the tracks, one tap apart
             <LiveTripTabs
-              instruments={
-                <>
-                  <Instruments d={values} />
-                  <Tiles d={values} />
-                </>
-              }
+              instruments={<Instruments d={values} />}
               weather={weather ? <WeatherCard weather={weather} now={now} /> : <p className="tab-empty muted">{t('weather.unavailable')}</p>}
               tracks={<TripTracks v={v} all={all} token={token} />}
             />
           ) : (
             <>
-              {v.live && v.latest ? (
-                <>
-                  <Instruments d={values} />
-                  <Tiles d={values} />
-                </>
-              ) : null}
+              {v.trip && v.live && v.latest ? <Instruments d={values} /> : null}
               {v.trip ? <TripTracks v={v} all={all} token={token} /> : null}
-              {single && v.trackDetails ? (
-                <TrackTabs source={{ token, trackId: single.id }} track={{ ...single, weather: v.weather }} />
-              ) : v.live && weather ? (
-                <WeatherCard weather={weather} now={now} />
+              {v.trip && v.live && weather ? <WeatherCard weather={weather} now={now} /> : null}
+              {single ? (
+                // like the track page; under way also the instruments (first) and the weather now
+                <TrackTabs
+                  source={v.trackDetails ? { token, trackId: single.id } : null}
+                  track={{ ...single, weather: v.weather }}
+                  {...(v.live && v.latest ? { instruments: <Instruments d={values} /> } : {})}
+                  {...(v.live && weather ? { weatherNow: <WeatherCard weather={weather} now={now} /> } : {})}
+                />
               ) : null}
             </>
           )}

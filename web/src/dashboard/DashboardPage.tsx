@@ -1,24 +1,24 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { BoatInfo } from '../components/BoatInfo.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
 import { Link, useOutletContext } from 'react-router'
 import type { Boat, Dashboard, Status, Track, UserBoat, WeatherObservation } from '../api/schema.gen.ts'
-import { Icon, type IconName } from '../components/Icon.tsx'
-import { PinIcon } from '../components/PinIcon.tsx'
+import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { formatDateTime, formatRelative, formatTime } from '../format/time.ts'
-import { format, formatDistance, formatDuration, formatSpeed, measure, type Quantity } from '../format/units.ts'
+import { formatDateTime, formatRelative } from '../format/time.ts'
+import { format, measure, type Quantity } from '../format/units.ts'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
-import { FlaggedName } from '../stats/flags.tsx'
 import { TrackDescription } from '../tracks/TrackDescription.tsx'
-import { batteries, batteryName, depthOf, firstValue, PATHS, peak, value } from './values.ts'
+import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
+import { WeatherList } from '../tracks/WeatherList.tsx'
+import { batteries, batteryName, depthOf, firstValue, PATHS, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 
 /**
@@ -57,8 +57,7 @@ export function DashboardPage() {
                   {t('dash.valuesFrom', { time: formatDateTime(d.latest.ts) })}
                 </p>
               ) : null}
-              <ConditionsRow d={d} />
-              {d.track ? <TrackSummary boatId={boat.id} track={d.track} state={d.status.state} /> : null}
+              {d.track ? <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} /> : null}
             </div>
             <PanelTabs d={d} boatId={boat.id} now={now} />
           </div>
@@ -68,7 +67,7 @@ export function DashboardPage() {
   )
 }
 
-/** What the instruments, tiles and conditions row read: also fed by the public share page. */
+/** What the instruments read: also fed by the public share page and the replay. */
 export type LiveValues = Pick<Dashboard, 'latest' | 'weather' | 'track'>
 
 type PanelTab = 'instruments' | 'history' | 'weather'
@@ -83,7 +82,7 @@ function storedTab(): PanelTab {
   }
 }
 
-/** Instruments (dial + tiles), history charts and weather as tabs; the choice is remembered. */
+/** Instruments (dial + batteries), history charts and weather as tabs; the choice is remembered. */
 function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date }) {
   const { engine } = useOutletContext<UserBoat>()
   const [tab, setTab] = useState<PanelTab>(storedTab)
@@ -102,7 +101,6 @@ function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date
       content: () => (
         <>
           <Instruments d={d} />
-          <Tiles d={d} />
           <Batteries d={d} engine={engine} />
         </>
       ),
@@ -122,7 +120,15 @@ function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date
     {
       key: 'weather',
       label: t('tabs.weather'),
-      content: () => (d.weather ? <WeatherCard weather={d.weather} now={now} /> : <p className="tab-empty muted">{t('weather.unavailable')}</p>),
+      content: () =>
+        d.weather || d.trackWeather.length ? (
+          <>
+            {d.weather ? <WeatherCard weather={d.weather} now={now} /> : null}
+            {d.trackWeather.length ? <WeatherList weather={[...d.trackWeather].reverse()} title={t('dash.weatherAlong')} /> : null}
+          </>
+        ) : (
+          <p className="tab-empty muted">{t('weather.unavailable')}</p>
+        ),
     },
   ]
   return <Tabs tabs={tabs} selected={tab} onSelect={select} label={t('tabs.label')} className="dash-tabs" />
@@ -182,158 +188,44 @@ function DashMap({ d }: { d: Dashboard }) {
         startHome={track?.start.home ?? false}
         endHome={track?.end.home ?? false}
         boat={position ? { position, direction } : null}
+        motoring={d.motoring}
         fitKey={track?.id ?? 'none'}
       />
     </div>
   )
 }
 
-/** The big row under the map: air temperature, true wind, depth. */
-export function ConditionsRow({ d }: { d: LiveValues }) {
-  const latest = d.latest ?? undefined
-  // true wind from the boat's instruments, else the weather report
-  const fromBoat = value(latest, PATHS.tws) !== null
-  const tws = fromBoat ? value(latest, PATHS.tws) : (d.weather?.windSpeed ?? null)
-  const twd = value(latest, PATHS.twd) ?? d.weather?.windDirection ?? null
-  const depth = depthOf(latest)
-  // air temperature only comes with the weather report (OpenWeatherMap key)
-  const air = d.weather?.temperature ?? null
-  return (
-    <section className={`conditions conditions-${air !== null ? 3 : 2}`} aria-label={t('dash.conditions')}>
-      {air !== null ? (
-        <Big
-          icon="thermometer"
-          visual={
-            d.weather?.icon || d.weather?.conditionId ? (
-              <WeatherIcon
-                icon={d.weather.icon}
-                conditionId={d.weather.conditionId}
-                size={26}
-                label={d.weather.description ?? d.weather.condition ?? t('weather.title')}
-              />
-            ) : undefined
-          }
-          label={t('dash.air')}
-          quantity="temperature"
-          si={air}
-        />
-      ) : null}
-      <Big
-        icon="wind"
-        label={t('dash.trueWind')}
-        quantity="windSpeed"
-        si={tws}
-        extra={twd !== null ? <WindArrow direction={twd} /> : null}
-      />
-      <Big
-        icon="depth"
-        label={depth ? <Short text={t('dash.depth')} full={t(`dash.depth.${depth.kind}`)} /> : t('dash.depth')}
-        quantity="depth"
-        si={depth?.value ?? null}
-      />
-    </section>
-  )
-}
-
-function Big({
-  icon,
-  visual,
-  label,
-  quantity,
-  si,
-  digits,
-  extra,
-}: {
-  icon: IconName
-  /** Shown instead of the icon, e.g. the weather symbol. */
-  visual?: ReactNode
-  label: ReactNode
-  quantity: Quantity
-  si: number | null
-  digits?: number
-  extra?: ReactNode
-}) {
-  const m = measure(quantity, si, digits)
-  return (
-    <div className="big">
-      <span className="big-icon">{visual ?? <Icon name={icon} size={22} />}</span>
-      <span className="big-text">
-        <span className="big-value">
-          {m.value}
-          {m.value !== '—' ? <small>{m.unit === '°' || m.unit === '°C' ? m.unit : ` ${m.unit}`}</small> : null}
-        </span>
-        {/* extras (the wind arrow) go next to the label: the value line stays narrow */}
-        <span className="big-label">
-          {label}
-          {extra}
-        </span>
-      </span>
-    </div>
-  )
-}
-
-/** Arrow pointing where the wind blows to; `direction` = where it comes from (rad, true). */
-function WindArrow({ direction }: { direction: number }) {
-  const deg = (direction * 180) / Math.PI + 180
-  return (
-    <svg className="wind-arrow" viewBox="-10 -10 20 20" width="14" height="14" role="img" aria-label={t('dash.windFrom', { dir: format('bearing', direction) })}>
-      <g transform={`rotate(${deg.toFixed(0)})`}>
-        <path d="M0 -8 L5 3 L0 0.5 L-5 3 Z" />
-      </g>
-    </svg>
-  )
-}
-
-function TrackSummary({ boatId, track, state }: { boatId: string; track: Track; state: Status['state'] }) {
+/**
+ * The current (or last) track: the label links to its page, then the same overview and start / end
+ * as on the track page, and its description.
+ */
+function CurrentTrack({ boatId, track, state }: { boatId: string; track: Track; state: Status['state'] }) {
   const underway = !track.ended && (state === 'sailing' || state === 'motoring')
+  const label = underway ? t('dash.currentTrack') : t('dash.lastTrack')
   return (
-    <section className="track-summary" aria-label={underway ? t('dash.currentTrack') : t('dash.lastTrack')}>
-      <div className="section-head">
-        <h2 className="section-label">{underway ? t('dash.currentTrack') : t('dash.lastTrack')}</h2>
-        <Link
-          className="section-link"
-          to={`/boats/${encodeURIComponent(boatId)}/tracks/${encodeURIComponent(track.id)}`}
-          // the track page's back link then leads back here
-          state={{ back: { to: `/boats/${encodeURIComponent(boatId)}`, label: t('nav.dashboard') } } satisfies BackState}
-        >
-          {t('dash.trackDetails')}
-          <Icon name="chevron" size={14} />
-        </Link>
-      </div>
-      <div className="track-stats">
-        <Stat label={t('dash.duration')} text={formatDuration(track.durationSeconds)} />
-        <Stat label={t('dash.distance')} text={formatDistance(track.distance)} />
-        <Stat label={t('dash.avgSpeed')} text={formatSpeed(track.avgSpeed)} />
-      </div>
-      <ol className="track-ends">
-        <li>
-          <PinIcon kind="start" home={track.start.home} />
-          <span className="end-name"><FlaggedName end={track.start} /></span>
-          <span className="end-time muted">{formatDateTime(track.start.ts)}</span>
-        </li>
-        <li>
-          <PinIcon kind={underway ? 'boat' : 'end'} home={!underway && track.end.home} />
-          <span className="end-name">{underway ? t('dash.underway') : <FlaggedName end={track.end} />}</span>
-          <span className="end-time muted">{underway ? formatTime(track.end.ts) : formatDateTime(track.end.ts)}</span>
-        </li>
-      </ol>
+    <section className="current-track" aria-label={label}>
+      <TrackOverview
+        track={track}
+        label={
+          <Link
+            className="section-label-link"
+            to={`/boats/${encodeURIComponent(boatId)}/tracks/${encodeURIComponent(track.id)}`}
+            // the track page's back link then leads back here
+            state={{ back: { to: `/boats/${encodeURIComponent(boatId)}`, label: t('nav.dashboard') } } satisfies BackState}
+          >
+            {label}
+            <Icon name="chevron" size={14} />
+          </Link>
+        }
+      />
+      <TrackEnds track={track} boatId={boatId} underway={underway} />
       <TrackDescription track={track} boatId={boatId} />
     </section>
   )
 }
 
-function Stat({ label, text }: { label: string; text: string }) {
-  return (
-    <div className="stat">
-      <span className="stat-value">{text}</span>
-      <span className="stat-label">{label}</span>
-    </div>
-  )
-}
-
-/** Speed – wind dial – heading, like a row of instruments on board. */
 /**
- * A label as its usual short name (STW, COG, …); the full name as tooltip and for screen readers.
+ * A label as its usual short name (SOG, HDG, …); the full name as tooltip and for screen readers.
  */
 function Short({ text, full }: { text: string; full: string }) {
   return (
@@ -344,80 +236,48 @@ function Short({ text, full }: { text: string; full: string }) {
   )
 }
 
-export function Instruments({ d }: { d: LiveValues }) {
-  const latest = d.latest ?? undefined
-  const sog = measure('speed', value(latest, PATHS.sog))
-  const headingTrue = value(latest, PATHS.headingTrue)
-  const heading = headingTrue ?? value(latest, PATHS.headingMagnetic)
-  const cog = value(latest, PATHS.cog)
-  const hdg = heading !== null ? measure('bearing', heading) : measure('bearing', cog)
-  const hdgLabel = heading !== null ? (headingTrue !== null ? t('dash.heading') : t('dash.headingMagnetic')) : t('dash.cog')
-  const hdgShort = heading !== null ? t('dash.heading.short') : t('dash.cog.short')
+/** A value beside the dial: number, unit, short name. */
+function Side({ corner, quantity, si, short, full }: { corner: string; quantity: Quantity; si: number | null; short: string; full: string }) {
+  const m = measure(quantity, si)
   return (
-    <section className="instruments" aria-label={t('dash.instruments')}>
-      <div className="instrument-side">
-        <span className="side-value">{sog.value}</span>
-        <span className="side-label">
-          <Short text={t('dash.sog.short')} full={t('dash.sog')} /> <small>{sog.unit}</small>
-        </span>
-      </div>
-      <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} />
-      <div className="instrument-side">
-        <span className="side-value">
-          {hdg.value}
-          {hdg.value !== '—' ? '°' : ''}
-        </span>
-        <span className="side-label">
-          <Short text={hdgShort} full={hdgLabel} />
-        </span>
-      </div>
-    </section>
+    <div className={`instrument-side instrument-${corner}`}>
+      <span className="side-value">
+        {m.value}
+        {m.value === '—' ? null : m.unit === '°' ? '°' : <small> {m.unit}</small>}
+      </span>
+      <span className="side-label">
+        <Short text={short} full={full} />
+      </span>
+    </div>
   )
 }
 
-interface TileSpec {
-  key: string
-  icon: IconName
-  label: MessageKey
-  quantity: Quantity
-  si: number | null
-  digits?: number
-}
-
-export function Tiles({ d }: { d: LiveValues }) {
+/**
+ * The wind dial with a value in each corner, like the instruments on board: SOG and depth above,
+ * true wind speed and heading below.
+ */
+export function Instruments({ d }: { d: LiveValues }) {
   const latest = d.latest ?? undefined
-  const roll = value(latest, PATHS.roll)
-  // gusts: the highest true wind in the last interval
-  const gust = peak(latest, PATHS.tws)
-  const tiles: TileSpec[] = [
-    { key: 'stw', icon: 'speed', label: 'tile.stw', quantity: 'speed', si: value(latest, PATHS.stw) },
-    { key: 'cog', icon: 'compass', label: 'tile.cog', quantity: 'bearing', si: value(latest, PATHS.cog) },
-    { key: 'avg', icon: 'speed', label: 'tile.avgSog', quantity: 'speed', si: d.track?.avgSpeed ?? null },
-    { key: 'gust', icon: 'wind', label: 'tile.gusts', quantity: 'windSpeed', si: gust },
-    { key: 'twa', icon: 'wind', label: 'tile.twa', quantity: 'angle', si: value(latest, PATHS.twa) },
-    { key: 'heel', icon: 'heel', label: 'tile.heel', quantity: 'angle', si: roll === null ? null : Math.abs(roll) },
-  ] // always the same tiles, sailing or moored: "—" where there is no value
+  const headingTrue = value(latest, PATHS.headingTrue)
+  const heading = headingTrue ?? value(latest, PATHS.headingMagnetic)
+  const hdgFull = heading !== null ? (headingTrue !== null ? t('dash.heading') : t('dash.headingMagnetic')) : t('dash.cog')
+  const hdgShort = heading !== null ? t('dash.heading.short') : t('dash.cog.short')
+  const depth = depthOf(latest)
+  // true wind from the boat's instruments, else the weather report
+  const tws = value(latest, PATHS.tws) ?? d.weather?.windSpeed ?? null
   return (
-    <section className="tiles" aria-label={t('dash.values')}>
-      {tiles.map((tile) => {
-        const m = measure(tile.quantity, tile.si, tile.digits)
-        return (
-          <div className="tile" key={tile.key}>
-            <span className="tile-icon">
-              <Icon name={tile.icon} size={20} />
-            </span>
-            <span className="tile-text">
-              <span className="tile-value">
-                {m.value}
-                <small>{m.unit === '°' ? m.unit : ` ${m.unit}`}</small>
-              </span>
-              <span className="tile-label">
-                <Short text={t(`${tile.label}.short` as MessageKey)} full={t(tile.label)} />
-              </span>
-            </span>
-          </div>
-        )
-      })}
+    <section className="instruments" aria-label={t('dash.instruments')}>
+      <Side corner="tl" quantity="speed" si={value(latest, PATHS.sog)} short={t('dash.sog.short')} full={t('dash.sog')} />
+      <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} />
+      <Side
+        corner="tr"
+        quantity="depth"
+        si={depth?.value ?? null}
+        short={t('dash.depth.short')}
+        full={depth ? t(`dash.depth.${depth.kind}`) : t('dash.depth')}
+      />
+      <Side corner="bl" quantity="windSpeed" si={tws} short={t('dash.tws.short')} full={t('dash.tws')} />
+      <Side corner="br" quantity="bearing" si={heading ?? value(latest, PATHS.cog)} short={hdgShort} full={hdgFull} />
     </section>
   )
 }

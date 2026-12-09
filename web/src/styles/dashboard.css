@@ -307,62 +307,11 @@
   color: var(--muted);
 }
 
-/* conditions: three big values */
-/* spread by their real widths: first at the left edge, last at the right, equal gaps between
-   (equal columns left wider gaps after narrow values) */
-.conditions {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-.conditions > .big {
-  flex: 0 1 auto;
-}
-.big {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.big-icon,
-.tile-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: var(--surface-2);
-  color: var(--primary);
-}
-.big-text,
-.tile-text {
-  display: grid;
-  min-width: 0;
-}
-.big-value {
-  display: flex;
-  align-items: baseline;
-  gap: 2px;
-  font-size: 1.45rem;
-  font-weight: 650;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-.big-value small,
-.tile-value small,
 .side-label small {
   font-size: 0.6em;
   font-weight: 500;
   color: var(--muted);
 }
-.big-label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.big-label,
-.tile-label,
 .stat-label,
 .side-label {
   font-size: 0.75rem;
@@ -370,10 +319,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.wind-arrow {
-  flex: none;
-  fill: var(--primary);
 }
 
 /* track summary */
@@ -429,12 +374,15 @@
   fill: var(--primary);
 }
 
-/* instruments: speed – dial – heading */
+/* instruments: the wind dial with a value in each corner (SOG, depth above; TWS, heading below) */
 .instruments {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1fr);
+  grid-template-areas:
+    'tl dial tr'
+    'bl dial br';
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-4) var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius);
   background: var(--instrument-bg);
@@ -445,9 +393,50 @@
   text-align: center;
 }
 .side-value {
-  font-size: 1.9rem;
+  font-size: clamp(1.25rem, 5.5vw, 1.6rem);
   font-weight: 650;
   line-height: 1.1;
+  white-space: nowrap;
+}
+.side-value small {
+  font-size: 0.55em;
+  font-weight: 500;
+  color: var(--muted);
+}
+.instrument-tl {
+  grid-area: tl;
+  align-self: end;
+}
+.instrument-tr {
+  grid-area: tr;
+  align-self: end;
+}
+.instrument-bl {
+  grid-area: bl;
+  align-self: start;
+}
+.instrument-br {
+  grid-area: br;
+  align-self: start;
+}
+.instruments .wind-dial {
+  grid-area: dial;
+}
+/* the dashboard's current track: overview, start and end, description */
+.current-track {
+  display: grid;
+  gap: var(--space-4);
+}
+/* the dashboard's "Current track ›" */
+.section-label-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--primary);
+  text-decoration: none;
+}
+.section-label-link:hover {
+  text-decoration: underline;
 }
 
 .wind-dial {
@@ -638,25 +627,6 @@
   display: none;
 }
 
-/* tiles */
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3) var(--space-4);
-}
-.tile {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.tile-value {
-  font-size: 1.25rem;
-  font-weight: 650;
-  line-height: 1.15;
-  white-space: nowrap;
-}
-
 /* batteries */
 .batteries {
   padding-top: var(--space-3);
@@ -752,9 +722,6 @@
 .weather {
   --wi-cloud-fill: var(--bg);
 }
-.big-icon {
-  --wi-cloud-fill: var(--surface-2);
-}
 .weather-headline {
   display: flex;
   align-items: center;
@@ -832,19 +799,6 @@
   }
   .dash-empty {
     grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 420px) {
-  .big-value {
-    font-size: 1.2rem;
-  }
-  .big-icon {
-    width: 32px;
-    height: 32px;
-  }
-  .side-value {
-    font-size: 1.5rem;
   }
 }
 

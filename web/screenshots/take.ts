@@ -231,7 +231,7 @@ async function main() {
     })
     await shot('dashboard-phone-light', { ...phone, colorScheme: 'light' })
     await shot('instruments-phone-dark', { ...phone, colorScheme: 'dark' }, async (page) => {
-      await page.getByRole('region', { name: 'Conditions' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await page.getByRole('region', { name: 'Instruments' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
       await page.waitForTimeout(500)
     })
     // what family and friends see: the shared day sail, live, without a login

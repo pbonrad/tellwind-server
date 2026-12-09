@@ -90,8 +90,7 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   await expect(instruments).toContainText('5.0')
   await expect(instruments).toContainText('002°')
   await expect(instruments.getByRole('img', { name: 'Apparent wind 40° port, 14.0 kn' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Conditions' })).toContainText('9.4 m')
-  await expect(page.getByRole('region', { name: 'Boat values' })).toContainText(/15\.7\s*knGUSTGusts/) // gusts: the interval's highest true wind
+  await expect(instruments).toContainText('9.4 m') // depth beside the dial
   await expect(page.getByRole('region', { name: 'Current track' })).toContainText('Under way')
 
   // history charts: speed and wind, drawn on a canvas, newest values in the legend

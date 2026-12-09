@@ -4,7 +4,7 @@ import type { TrackDetail, UserBoat } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
 import { usePageTitle } from '../app/title.ts'
 import { Icon } from '../components/Icon.tsx'
-import { Batteries, ConditionsRow, Instruments, Tiles, type LiveValues } from '../dashboard/DashboardPage.tsx'
+import { Batteries, Instruments, type LiveValues } from '../dashboard/DashboardPage.tsx'
 import { trackRoute } from '../dashboard/values.ts'
 import { formatDate, formatTime } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
@@ -187,9 +187,7 @@ function Player({ boatId, boatName, track, replay }: { boatId: string; boatName:
           </section>
           {video ? <VideoDialog track={track} replay={replay} boatName={boatName} onClose={() => setVideo(false)} /> : null}
           {replay.fixes.length ? null : <p className="dash-note">{t('replay.noPositions')}</p>}
-          <ConditionsRow d={values} />
           <Instruments d={values} />
-          <Tiles d={values} />
           <Batteries d={values} engine={engine} />
         </div>
       </div>

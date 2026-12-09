@@ -120,6 +120,8 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
     simulated: false,
   },
   track,
+  trackWeather: [],
+  motoring: null,
   ...over,
 })
 
@@ -199,44 +201,35 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('dashboard', () => {
-  it('shows status, conditions, track, instruments, tiles and weather', async () => {
-    renderDashboard(dashboard())
+  it('shows status, the track like the track page, the instruments around the dial and weather', async () => {
+    renderDashboard(dashboard({ trackWeather: [{ ...dashboard().weather!, recordTs: '2026-06-01T09:00:00Z', temperature: 290.15 }] }))
     expect(await screen.findByRole('heading', { name: 'Blue Haven' })).toBeInTheDocument()
     expect(screen.getByText('Sailing')).toBeInTheDocument()
     expect(screen.getByText('last seen 2 minutes ago')).toBeInTheDocument()
-
-    const conditions = screen.getByRole('region', { name: 'Conditions' })
-    expect(conditions).toHaveTextContent('18.4°C')
-    expect(conditions).toHaveTextContent('11.0 kn')
-    expect(conditions).toHaveTextContent('12.3 m')
-    // "Depth" like on board; which depth it is in the tooltip and for screen readers
-    expect(within(conditions).getByTitle('Depth below surface')).toHaveTextContent('Depth')
-    expect(within(conditions).getByRole('img', { name: 'Wind from 010°' })).toBeInTheDocument()
-    expect(conditions).not.toHaveTextContent('Gusts') // the top row stays calm
-    // gusts: the interval's highest true wind, with the instruments
-    expect(screen.getByRole('region', { name: 'Boat values' })).toHaveTextContent(/15\.7\s*knGUSTGusts/) // short name shown, full name for screen readers
-    expect(within(conditions).getByRole('img', { name: 'scattered clouds' })).toHaveAttribute('data-kind', 'scattered')
+    // no row of conditions and no tiles any more: the dial carries depth and true wind
+    expect(screen.queryByRole('region', { name: 'Conditions' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Boat values' })).toBeNull()
 
     const summary = screen.getByRole('region', { name: 'Current track' })
     expect(summary).toHaveTextContent('1 h 05 min')
     expect(summary).toHaveTextContent('5.4 nm')
     expect(summary).toHaveTextContent('4.9 kn')
-    expect(summary).toHaveTextContent('Kiel, Germany')
+    expect(summary).toHaveTextContent('6.2 knTop speed')
+    expect(summary).toHaveTextContent('gusts up to 18.0 kn')
+    expect(summary).toHaveTextContent('Start: Kiel, Germany')
     expect(summary).toHaveTextContent('Under way')
+    expect(within(summary).getByRole('button', { name: 'Correct name: Start' })).toBeInTheDocument()
 
     const instruments = screen.getByRole('region', { name: 'Instruments' })
-    expect(instruments).toHaveTextContent('5.2')
-    expect(instruments).toHaveTextContent('045°')
+    expect(instruments).toHaveTextContent('5.2 knSOG')
+    expect(instruments).toHaveTextContent('045°HDG')
+    expect(instruments).toHaveTextContent('12.3 m')
+    expect(instruments).toHaveTextContent('11.0 knTWS')
+    // short names on screen; which depth it is in the tooltip and for screen readers
+    expect(within(instruments).getByTitle('Depth below surface')).toHaveTextContent('DEPTH')
+    expect(within(instruments).getByTitle('True wind speed')).toHaveTextContent('TWS')
     expect(within(instruments).getByRole('img', { name: 'Apparent wind 35° port, 14.0 kn' })).toBeInTheDocument()
-
-    const tiles = screen.getByRole('region', { name: 'Boat values' })
-    expect(tiles).toHaveTextContent('Heel')
-    expect(tiles).toHaveTextContent('12°')
-    expect(tiles).not.toHaveTextContent('battery') // batteries have their own section
     expect(screen.getByRole('region', { name: 'Batteries' })).toHaveTextContent('House87 %')
-    expect(tiles).not.toHaveTextContent('Top speed') // not on the dashboard (the track page has it)
-    expect(within(tiles).getByTitle('Speed through water')).toHaveTextContent('STW') // short name, the full one as tooltip
-    expect(tiles).toHaveTextContent('— knSTWSpeed through water') // no value: the tile stays, with a dash, so sailing and moored show the same tiles
 
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
     const weather = screen.getByRole('region', { name: 'Weather' })
@@ -246,6 +239,8 @@ describe('dashboard', () => {
     expect(weather).toHaveTextContent('9.7 kn from 250°')
     expect(weather).not.toHaveTextContent('Rain')
     expect(weather).toHaveTextContent('OpenWeatherMap at the boat’s position')
+    // below it the weather along the track
+    expect(screen.getByRole('region', { name: 'Along the track' })).toHaveTextContent('17.0 °C')
 
     const map = screen.getByTestId('map')
     expect(map).toHaveAttribute('data-points', '3')
@@ -258,16 +253,18 @@ describe('dashboard', () => {
     await userEvent.click(await screen.findByRole('tab', { name: 'History' }))
     const history = await screen.findByRole('region', { name: 'History' })
     const charts = await within(history).findAllByTestId('chart')
-    expect(charts.map((c) => c.dataset.series)).toEqual(['SOG', 'AWS,TWS']) // no STW values → no STW line
+    expect(charts.map((c) => c.dataset.series)).toEqual(['SOG', 'AWS,TWS']) // no STW values → no STW line; no roll → no heel chart
     expect(charts[0]).toHaveAttribute('data-points', '10')
     expect(charts[0]).toHaveAccessibleName('Speed: SOG average 4.9 kn, highest 5.8 kn')
     // legend: newest values with their interval's highest, for every series (also when it equals the average)
     expect(history).toHaveTextContent('5.8 kn↑5.8SOG')
     expect(history).toHaveTextContent('14.0 kn↑16.0AWS')
     expect(history).toHaveTextContent('11.0 kn↑15.2TWS')
-    // the request: the track's window, all four paths, at most 300 points
+    // the request: the track's window, all five paths, at most 300 points
     const q = seriesRequests[0]!.searchParams
-    expect(q.get('paths')).toBe('navigation.speedOverGround,navigation.speedThroughWater,environment.wind.speedApparent,environment.wind.speedTrue')
+    expect(q.get('paths')).toBe(
+      'navigation.speedOverGround,navigation.speedThroughWater,environment.wind.speedApparent,environment.wind.speedTrue,navigation.attitude.roll',
+    )
     expect(q.get('from')).toBe('2026-06-01T08:30:00.000Z')
     expect(q.get('maxPoints')).toBe('300')
 
@@ -304,7 +301,7 @@ describe('dashboard', () => {
     act(() => source.emit('status', { ...d.status, state: 'moored' }))
     expect(await screen.findByText('Moored')).toBeInTheDocument()
     act(() => source.emit('track', { ...track, ended: true, end: { ...track.end, place: { name: 'Laboe', country: 'DE' } } }))
-    expect(await screen.findByRole('region', { name: 'Last track' })).toHaveTextContent('Laboe, Germany')
+    expect(await screen.findByRole('region', { name: 'Last track' })).toHaveTextContent('End: Laboe, Germany')
     expect(screen.getByTestId('map')).toHaveAttribute('data-end', 'yes')
   })
 
@@ -313,8 +310,7 @@ describe('dashboard', () => {
     const instruments = await screen.findByRole('tab', { name: 'Instruments' })
     expect(instruments).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Instruments')
-    // conditions and track stay visible whatever the tab
-    expect(screen.getByRole('region', { name: 'Conditions' })).toBeInTheDocument()
+    // the track stays visible whatever the tab
     expect(screen.getByRole('region', { name: 'Current track' })).toBeInTheDocument()
 
     instruments.focus()
@@ -405,14 +401,15 @@ describe('dashboard', () => {
     expect(await screen.findByRole('region', { name: 'Weather' })).toHaveTextContent('Simulated weather (test data from a development server)')
   })
 
-  it('without weather (no OpenWeatherMap key): no air temperature, no weather card', async () => {
-    renderDashboard(dashboard({ weather: null }))
-    const conditions = await screen.findByRole('region', { name: 'Conditions' })
-    expect(conditions).not.toHaveTextContent('Air')
+  it('without weather (no OpenWeatherMap key): no weather card; true wind only from the boat', async () => {
+    const d = dashboard({ weather: null })
+    renderDashboard(d)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Weather' }))
     expect(screen.queryByRole('region', { name: 'Weather' })).toBeNull()
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Weather not available')
   })
 
-  it("the boat's model and year next to its name, ⓘ with every detail (MMSI too); a start at home says so", async () => {
+  it("the boat's model and year next to its name, ⓘ with every detail (MMSI too); a start at home: its pin, the words only for screen readers", async () => {
     const d = dashboard()
     const boat: UserBoat = {
       ...BOAT,
@@ -425,7 +422,8 @@ describe('dashboard', () => {
     }
     renderDashboard({ ...d, track: { ...d.track!, start: { ...d.track!.start, home: true } } }, boat)
     expect(await screen.findByText('Hallberg-Rassy 31 (1985)')).toBeInTheDocument()
-    expect(screen.getByText(/· home harbour/)).toBeInTheDocument()
+    expect(screen.queryByText(/· home harbour/)).toBeNull()
+    expect(screen.getByRole('region', { name: 'Current track' })).toHaveTextContent('Kiel, Germany, home harbour')
     await userEvent.click(screen.getByRole('button', { name: 'About Blue Haven' }))
     expect(within(screen.getByRole('dialog', { name: 'Blue Haven' })).getByText('211234560')).toBeInTheDocument()
   })
@@ -460,10 +458,10 @@ describe('dashboard', () => {
   })
 })
 
-describe('track details link', () => {
-  it("tells the track page to lead back to the dashboard", async () => {
+describe('track link', () => {
+  it('the label "Current track" opens the track page, which leads back to the dashboard', async () => {
     renderDashboard(dashboard())
-    await userEvent.click(await screen.findByRole('link', { name: /Details/ }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Current track' }))
     expect(await screen.findByTestId('back')).toHaveTextContent('Dashboard → /boats/7')
   })
 })

@@ -70,6 +70,14 @@ export function formatDateRange(start: Input, end: Input, timeZone?: string): st
   return fmt({ dateStyle: 'medium' }, timeZone).formatRange(a, last < a ? a : last)
 }
 
+/** "3 Dec 2026, 10:00–16:00", or with both dates when the range crosses midnight (a track's time). */
+export function formatDateTimeRange(start: Input, end: Input, timeZone?: string): string {
+  const a = toDate(start)
+  const b = toDate(end)
+  if (!a || !b) return NONE
+  return fmt({ dateStyle: 'medium', timeStyle: 'short' }, timeZone).formatRange(a, b < a ? a : b)
+}
+
 function isMidnight(d: Date, timeZone?: string): boolean {
   return fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, timeZone).format(d) === '00:00'
 }

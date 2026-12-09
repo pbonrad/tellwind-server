@@ -1,18 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { EngineSplit } from '../tracks/EngineSplit.tsx'
 import { Link, useParams } from 'react-router'
 import { api, isApiError } from '../api/client.ts'
 import { Icon } from '../components/Icon.tsx'
-import { PinIcon } from '../components/PinIcon.tsx'
-import { FlaggedName } from '../stats/flags.tsx'
-import { formatDate, formatDateTime } from '../format/time.ts'
-import { formatDistance, formatDuration, formatSpeed, formatWindSpeed } from '../format/units.ts'
+import { formatDateTimeRange } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
 import { TrackTabs } from '../tracks/TrackPage.tsx'
 import { TrackDescription } from '../tracks/TrackDescription.tsx'
-import { windRange } from '../tracks/TracksPage.tsx'
+import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
 import { Loading, showError } from './misc.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { ShareError, ShareShell, trackRoute } from './SharePage.tsx'
@@ -59,9 +55,11 @@ export function SharedTrackPage() {
               {back}
             </Link>
             <h1>{title}</h1>
-            <p className="muted track-date">
-              {view.data?.boat.name ? `${view.data.boat.name} · ` : ''}
-              {formatDate(tr.start.ts)}
+            <p className="dash-status track-date">
+              <span className="muted">
+                {view.data?.boat.name ? `${view.data.boat.name} · ` : ''}
+                {formatDateTimeRange(tr.start.ts, tr.end.ts)}
+              </span>
             </p>
           </div>
         </header>
@@ -80,40 +78,8 @@ export function SharedTrackPage() {
         </div>
         <div className="dash-panel">
           <div className="tab-panel track-panel">
-            <section className="track-summary" aria-label={t('track.summary')}>
-              <div className="track-stats">
-                <Stat label={t('dash.duration')} text={formatDuration(tr.durationSeconds)} />
-                <Stat label={t('dash.distance')} text={formatDistance(tr.distance)} />
-                <Stat label={t('dash.avgSpeed')} text={formatSpeed(tr.avgSpeed)} />
-                <Stat label={t('track.maxSpeed')} text={formatSpeed(tr.maxSpeed)} />
-              </div>
-              {tr.trueWind ? (
-                <p className="track-wind">
-                  <span className="muted">{t('tracks.tws')}</span> {windRange(tr.trueWind)}
-                  {tr.trueWind.gust !== null ? (
-                    <>
-                      {' · '}
-                      <span className="muted">{t('track.gustsUpTo')}</span> {formatWindSpeed(tr.trueWind.gust)}
-                    </>
-                  ) : null}
-                </p>
-              ) : null}
-              <EngineSplit engine={tr.engine} />
-            </section>
-            <section className="track-summary" aria-label={t('track.places')}>
-              <ol className="track-ends">
-                <li>
-                  <PinIcon kind="start" home={tr.start.home} />
-                  <span className="end-name"><FlaggedName end={tr.start} /></span>
-                  <span className="end-time muted">{formatDateTime(tr.start.ts)}</span>
-                </li>
-                <li>
-                  <PinIcon kind="end" home={tr.end.home} />
-                  <span className="end-name"><FlaggedName end={tr.end} /></span>
-                  <span className="end-time muted">{formatDateTime(tr.end.ts)}</span>
-                </li>
-              </ol>
-            </section>
+            <TrackOverview track={tr} />
+            <TrackEnds track={tr} underway={false} />
             <TrackDescription track={tr} />
             <TrackTabs source={{ token, trackId: tr.id }} track={tr} />
           </div>
@@ -123,11 +89,3 @@ export function SharedTrackPage() {
   )
 }
 
-function Stat({ label, text }: { label: string; text: string }) {
-  return (
-    <div className="stat">
-      <span className="stat-value">{text}</span>
-      <span className="stat-label">{label}</span>
-    </div>
-  )
-}

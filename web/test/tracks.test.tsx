@@ -33,6 +33,8 @@ function track(id: string, start: string, end: string, from: string | null, to: 
     geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.18, 54.36], [10.22, 54.4]] }, engine: null,
     weather: id === '2' ? [obs('2026-06-12T09:30:00Z', 284.05), obs('2026-06-12T09:45:00Z', 284.65)] : [],
     shares: [],
+    previous: null,
+    next: null,
     motoring: null,
   }
 }
@@ -106,7 +108,11 @@ function fakeServer({ withOlder = false } = {}) {
           return json(200, t)
         }
         if (!t.start.place && !t.start.placeEdited && geocoded) t.start = { ...t.start, place: { name: 'Kiel', country: 'DE' } }
-        return json(200, t)
+        // the boat's tracks before and after this one, by start
+        const byStart = [...tracks].sort((a, b) => Date.parse(a.start.ts) - Date.parse(b.start.ts))
+        const at = byStart.indexOf(t)
+        const ref = (x: TrackDetail | undefined) => (x ? { id: x.id, start: x.start.ts, startPlace: x.start.place, endPlace: x.end.place } : null)
+        return json(200, { ...t, previous: ref(byStart[at - 1]), next: ref(byStart[at + 1]) })
       }
       if (p.endsWith('/tracks')) return json(200, { tracks: tracks.map(list) })
       if (p.endsWith('/trips')) return json(200, { trips: sharedTrips })
@@ -336,7 +342,7 @@ describe('track page', () => {
     await userEvent.type(screen.getByLabelText('Place'), 'Kiel Seebad')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     const places = screen.getByRole('region', { name: 'Start and end' })
-    await waitFor(() => expect(places).toHaveTextContent('Start: Kiel SeebadcorrectedGermany'))
+    await waitFor(() => expect(places).toHaveTextContent('Start: Kiel Seebad, Germanycorrected'))
     expect(server.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ startPlace: { name: 'Kiel Seebad', country: 'DE' } })
 
     server.setGeocoded(false) // the server hasn't found it yet
@@ -345,7 +351,7 @@ describe('track page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Back to automatic' }))
     expect(await within(places).findByText('Looking up the place…')).toBeInTheDocument()
     server.setGeocoded(true)
-    await waitFor(() => expect(places).toHaveTextContent(/Kiel.*Germany ·/), { timeout: 4000 })
+    await waitFor(() => expect(places).toHaveTextContent('Start: Kiel, Germany12 Jun'), { timeout: 4000 })
     expect(screen.queryByRole('button', { name: 'Back to automatic' })).toBeNull()
   })
 
@@ -380,10 +386,26 @@ describe('track page', () => {
     renderApp('/boats/1/tracks/1')
     const places = await screen.findByRole('region', { name: 'Start and end' })
     const [start, end] = within(places).getAllByRole('listitem')
-    expect(start).toHaveTextContent(/Kiel.*Germany ·/)
+    expect(start).toHaveTextContent('Start: Kiel, Germany12 Jun 2026')
     expect(start).not.toHaveTextContent("'N") // no coordinates next to a name
     expect(end).toHaveTextContent("54°24.000'N 010°13.200'E") // no name: where it is
     expect(end).not.toHaveTextContent('No place name')
+  })
+
+  it('head: date and time; arrows to the track before and after (the first has none before)', async () => {
+    fakeServer()
+    renderApp('/boats/1/tracks/2')
+    await screen.findByRole('heading', { name: /^Kiel-Holtenau → Rendsburg/, level: 1 })
+    expect(document.querySelector('.track-date')).toHaveTextContent(/^12 Jun 2026, \d\d:\d\d\s*–\s*\d\d:\d\d$/) // one day: the date once
+    expect(screen.queryByText('Finished')).toBeNull() // no status on the track page (owner's decision)
+    const arrows = screen.getByRole('navigation', { name: 'Tracks' })
+    await userEvent.click(within(arrows).getByRole('link', { name: /^Previous track: Kiel → Kiel-Holtenau/ }))
+    expect(await screen.findByRole('heading', { name: /^Kiel → Kiel-Holtenau/, level: 1 })).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Tracks' })).queryByRole('link', { name: /^Previous track/ })).toBeNull()
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Tracks' })).getByRole('link', { name: /^Next track: Kiel-Holtenau → Rendsburg/ }))
+    await screen.findByRole('heading', { name: /^Kiel-Holtenau → Rendsburg/, level: 1 })
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Tracks' })).getByRole('link', { name: /^Next track: Laboe → …/ }))
+    await screen.findByRole('heading', { name: /^Laboe → Under way/, level: 1 })
   })
 
   it('delete asks first, then goes back to the list', async () => {
