@@ -66,6 +66,8 @@ Let’s try to make the side panel almost look the same for the dashboards and t
 
 ## Mooring / anchor mode - Release 0.12.0 (tellwind-server)
 
+Released. Decided with it: one state "Moored" (no "at anchor"); weather from OpenWeatherMap only (current with sunrise and sunset, the free 5-day forecast, fetched on demand, not stored; waves with Open-Meteo in 0.13, tides later); "Mark as moored" ends the track where the boat stopped and keeps the status until it really leaves. Also added: chance of rain and the pressure trend over 3 hours in the current weather.
+
 The idea is to have 2 different layouts being shown on the dashboards (owners version or shared version):
 
 1. When you are under way, we show what we have today.
@@ -88,13 +90,17 @@ The idea is to have 2 different layouts being shown on the dashboards (owners ve
 
 ## Weather improvements - Release 0.13.0 (tellwind-server)
 
-- Using [Open-Meteo](https://open-meteo.com/) as an alternative or replacement for OpenWeatherMap to fetch weather data. OpenWeatherMap would still be required for the reverse geo-coding. All the information should be shown on the dashboards (owner/crew and shared). If the boat is online we fetch, save, and show the following together with the current weather. In case the boat is offline, we just show the data and do not store it.
-  - Current sunrise and sunset.
-  - Information about waves.
-- Furthermore we show the following without storing (for the boat being online and offline, moored or moving):
-  - Show forecasted weather.
-  - Show map overlay for current wind and/or temperature on the dashboard. Maybe even with a slider for the forecasted data.
+- Using [Open-Meteo](https://open-meteo.com/) as an alternative or replacement for OpenWeatherMap to fetch weather data. OpenWeatherMap would still be required for the reverse geo-coding. There could be a setting (in the env) which one to use.
 - It is possible to fetch historical data using Open-Meteo. Therefore, we can even fetch weather data for incoming records that are not live because of missing internet connection. That should work for weather and waves.
+- Dashboards (moored mode)
+  - Add information about waves in case it is available
+- Dashboards (moving mode)
+  - Show the current weather the same way as in the moored mode in the weather tab
+  - Add information about waves and store it together with the current weather
+  - Furthermore we show the following without storing:
+    - Show forecasted weather.
+- On all dashboards:
+  - Show map overlay for current wind. Maybe even with a slider for the forecasted data.
 
 ## Notifications - Release 0.14.0 (tellwind-server)
 
