@@ -31,7 +31,7 @@ function track(id: string, start: string, end: string, from: string | null, to: 
     trueWind: id === '3' ? null : { min: 8.04 * KN, max: 14.5 * KN, gust: 19.2 * KN },
     pointCount: 12,
     geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.18, 54.36], [10.22, 54.4]] }, engine: null,
-    weather: id === '2' ? [obs('2026-06-12T09:30:00Z', 284.05), obs('2026-06-12T09:45:00Z', 284.65)] : [],
+    weather: id === '2' ? [obs('2026-06-12T09:30:00Z', 284.05), { ...obs('2026-06-12T09:45:00Z', 284.65), waterCurrent: { drift: 0.5, set: Math.PI / 2 } }] : [],
     shares: [],
     previous: null,
     next: null,
@@ -372,6 +372,10 @@ describe('track page', () => {
     const wind = weather.querySelector('.weather-track-wind')!
     expect(wind.querySelector('svg.wind-arrow')).not.toBeNull()
     expect(wind.querySelector('.visually-hidden')).toHaveTextContent('from 269°')
+    // the water current where there is one, flowing to its bearing
+    const [first, second] = within(weather).getAllByRole('listitem')
+    expect(first).not.toHaveTextContent('Current')
+    expect(second).toHaveTextContent('Current 1.0 kn flowing to 090°')
     expect(screen.getByRole('region', { name: 'Track actions' })).toBeInTheDocument() // export and delete stay below
     cleanup()
 
