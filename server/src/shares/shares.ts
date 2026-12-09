@@ -11,6 +11,8 @@ import {
   listTracksWithin,
   latestWeatherIn,
   listWeather,
+  motoringLines,
+  type MultiLine,
   type LatestDto,
   type StatusDto,
   type TrackDto,
@@ -178,6 +180,8 @@ export interface SharedViewDto {
   status: StatusDto | null
   latest: LatestDto | null
   weather: WeatherDto[]
+  /** A shared track's stretches under engine (for the map); null for trips, without any, or without engine detection. */
+  motoring: MultiLine | null
 }
 
 /** Values visitors never see: batteries and everything electrical. */
@@ -265,6 +269,8 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
       : share.trip_id
         ? [await latestWeatherIn(pool, boatId, windowStart, weatherEnd)].filter((w) => w !== null)
         : await listWeather(pool, boatId, windowStart, weatherEnd)
+  const shown = share.trip_id ? null : (current ?? finished[0] ?? null)
+  const motoring = shown?.engine?.motorSeconds ? await motoringLines(pool, boatId, new Date(shown.start.ts), new Date(shown.end.ts)) : null
 
   return {
     kind: share.trip_id ? 'trip' : 'track',
@@ -279,6 +285,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
     status,
     latest,
     weather,
+    motoring,
   }
 }
 

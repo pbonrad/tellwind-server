@@ -72,7 +72,7 @@ export interface TrackDto {
   engine: { motorSeconds: number; motorDistance: number; sailSeconds: number; sailDistance: number } | null
 }
 
-type MultiLine = { type: 'MultiLineString'; coordinates: number[][][] }
+export type MultiLine = { type: 'MultiLineString'; coordinates: number[][][] }
 
 export interface DashboardDto {
   boat: BoatDto
@@ -80,6 +80,10 @@ export interface DashboardDto {
   latest: LatestDto | null
   weather: WeatherDto | null
   track: TrackDto | null
+  /** Weather during the track, oldest first. */
+  trackWeather: WeatherDto[]
+  /** The track's stretches under engine (for the map). */
+  motoring: MultiLine | null
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
@@ -376,7 +380,7 @@ function engineSteps(boat: string, from: string, to: string): string {
 }
 
 /** The stretches of a track under engine, as one MultiLineString (null without any or without engine detection). */
-async function motoringLines(pool: Pool, boatId: string, from: Date, to: Date): Promise<MultiLine | null> {
+export async function motoringLines(pool: Pool, boatId: string, from: Date, to: Date): Promise<MultiLine | null> {
   const { rows } = await pool.query<{ lines: MultiLine | null }>(
     `SELECT ST_AsGeoJSON(ST_Multi(ST_LineMerge(ST_Collect(s.seg ORDER BY s.ts))), 7)::json AS lines
        FROM (${engineSteps('$1', '$2', '$3')}) s
@@ -548,6 +552,32 @@ export async function getTrack(
   return { ...dto, weather: weather.rows.map(weatherDto), motoring: dto.engine?.motorSeconds ? await motoringLines(pool, boatId, row.start_ts, row.end_ts) : null }
 }
 
+/** The track before and after another one (by start), for the track page's arrows. */
+export interface TrackNeighbourDto {
+  id: string
+  start: string
+  startPlace: Place | null
+  endPlace: Place | null
+}
+
+export async function trackNeighbours(
+  pool: Pool,
+  boatId: string,
+  start: string,
+): Promise<{ previous: TrackNeighbourDto | null; next: TrackNeighbourDto | null }> {
+  const one = async (cmp: '<' | '>', order: 'ASC' | 'DESC') => {
+    const { rows } = await pool.query<{ id: string; start_ts: Date; start_place: Place | null; end_place: Place | null }>(
+      `SELECT id::text, start_ts, start_place, end_place FROM tracks
+        WHERE boat_id = $1 AND start_ts ${cmp} $2 ORDER BY start_ts ${order} LIMIT 1`,
+      [boatId, start],
+    )
+    const r = rows[0]
+    return r ? { id: r.id, start: r.start_ts.toISOString(), startPlace: r.start_place, endPlace: r.end_place } : null
+  }
+  const [previous, next] = await Promise.all([one('<', 'DESC'), one('>', 'ASC')])
+  return { previous, next }
+}
+
 /** The batteries a boat reports (newest records), with their latest voltage: the choice for engine detection. */
 export async function listBatteries(pool: Pool, boatId: string): Promise<Array<{ id: string; voltage: number | null; ts: string }>> {
   const { rows } = await pool.query<{ id: string; voltage: number | null; ts: Date }>(
@@ -664,5 +694,12 @@ export async function getDashboard(pool: Pool, boat: BoatDto, now = new Date()):
     getLatestWeather(pool, boat.id),
     getCurrentTrack(pool, boat.id, now),
   ])
-  return { boat, status, latest, weather, track }
+  // the track's weather (Weather tab) and its stretches under engine (map)
+  const [trackWeather, motoring] = track
+    ? await Promise.all([
+        listWeather(pool, boat.id, new Date(track.start.ts), new Date(Date.parse(track.end.ts) + 1)),
+        track.engine?.motorSeconds ? motoringLines(pool, boat.id, new Date(track.start.ts), new Date(track.end.ts)) : null,
+      ])
+    : [[], null]
+  return { boat, status, latest, weather, track, trackWeather, motoring }
 }

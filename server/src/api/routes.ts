@@ -28,6 +28,7 @@ import {
   setEngineSetting,
   type EngineSetting,
   getTrack,
+  trackNeighbours,
   getTrackRecords,
   listBoats,
   listTrackMonths,
@@ -61,7 +62,7 @@ export function dashboardFeed(pool: Pool, boatId: string): Feed {
       const boat = await getBoat(pool, boatId)
       return boat ? ({ ...(await getDashboard(pool, boat)) } as Record<string, unknown>) : undefined
     },
-    sections: ['status', 'latest', 'weather', 'track'],
+    sections: ['status', 'latest', 'weather', 'track', 'trackWeather', 'motoring'],
     initialEvent: 'dashboard',
   }
 }
@@ -137,8 +138,11 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
   async function trackDetail(req: FastifyRequest, boatId: string, trackId: string) {
     const track = await getTrack(pool, boatId, trackId)
     if (!track) return undefined
-    const shares = (await listShares(pool, boatId, { trackId })).map((r) => shareDto(r, baseUrl(req)))
-    return { ...track, shares }
+    const [shares, neighbours] = await Promise.all([
+      listShares(pool, boatId, { trackId }),
+      trackNeighbours(pool, boatId, track.start.ts),
+    ])
+    return { ...track, shares: shares.map((r) => shareDto(r, baseUrl(req))), ...neighbours }
   }
 
   async function tripDetail(req: FastifyRequest, boatId: string, tripId: string) {

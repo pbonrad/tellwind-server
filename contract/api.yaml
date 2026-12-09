@@ -2291,7 +2291,7 @@ components:
         What a visitor of a share link sees. Only data within the shared window: a trip's
         [start, end] and the tracks lying in it, or the shared track itself. Battery and
         electrical values (`electrical.*`) are never included.
-      required: [kind, live, expiresAt, trackDetails, boat, trip, summary, tracks, track, status, latest, weather]
+      required: [kind, live, expiresAt, trackDetails, boat, trip, summary, tracks, track, status, latest, weather, motoring]
       properties:
         kind: { type: string, enum: [trip, track] }
         live: { type: boolean, description: 'Trip: now is within [start, end]. Track: the boat is still under way on it. Only then are status, latest and the events stream available.' }
@@ -2348,6 +2348,11 @@ components:
             A track: the weather observed during it, oldest first. A trip: only the newest observation
             within its window (at most one entry), since the page shows that one.
           items: { $ref: '#/components/schemas/WeatherObservation' }
+        motoring:
+          description: A shared track's stretches under engine (for the map); null for trips, without any or without engine detection.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/MultiLineString'
 
     SharedTrack:
       allOf:
@@ -2572,19 +2577,39 @@ components:
       allOf:
         - $ref: '#/components/schemas/Track'
         - type: object
-          required: [weather, shares, motoring]
+          required: [weather, shares, motoring, previous, next]
           properties:
             weather: { type: array, items: { $ref: '#/components/schemas/WeatherObservation' } }
             shares: { type: array, items: { $ref: '#/components/schemas/ShareLink' } }
+            previous:
+              description: The boat's track before this one (by start); null for the first.
+              oneOf:
+                - type: 'null'
+                - $ref: '#/components/schemas/TrackNeighbour'
+            next:
+              description: The boat's track after this one (by start); null for the newest.
+              oneOf:
+                - type: 'null'
+                - $ref: '#/components/schemas/TrackNeighbour'
             motoring:
               description: The stretches under engine (for the map); null without any or without engine detection.
               oneOf:
                 - type: 'null'
                 - $ref: '#/components/schemas/MultiLineString'
 
+    TrackNeighbour:
+      type: object
+      description: Another track of the boat, for the track page's previous / next arrows.
+      required: [id, start, startPlace, endPlace]
+      properties:
+        id: { type: string }
+        start: { type: string, format: date-time }
+        startPlace: { $ref: '#/components/schemas/Place' }
+        endPlace: { $ref: '#/components/schemas/Place' }
+
     Dashboard:
       type: object
-      required: [boat, status, latest, weather, track]
+      required: [boat, status, latest, weather, track, trackWeather, motoring]
       properties:
         boat: { $ref: '#/components/schemas/Boat' }
         status: { $ref: '#/components/schemas/Status' }
@@ -2598,6 +2623,15 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/Track'
+        trackWeather:
+          type: array
+          items: { $ref: '#/components/schemas/WeatherObservation' }
+          description: Weather during the track, oldest first; empty without a track.
+        motoring:
+          description: The track's stretches under engine (for the map); null without any or without engine detection.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/MultiLineString'
 
     Series:
       type: object

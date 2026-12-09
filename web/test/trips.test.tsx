@@ -30,6 +30,8 @@ function track(id: string, start: string, end: string, from: string, to: string)
     geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.22, 54.4]] }, engine: null,
     weather: [],
     shares: [],
+    previous: null,
+    next: null,
     motoring: null,
   }
 }

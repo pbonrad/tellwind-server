@@ -147,6 +147,11 @@ describe('dashboard', () => {
     expect(d.track.geometry.coordinates).toHaveLength(d.track.pointCount)
     expect(d.track.avgSpeed).toBeCloseTo(d.track.distance / d.track.durationSeconds, 9)
     expect(d.track.geometry.coordinates[0][0]).toBeCloseTo(d.track.start.position.longitude, 6) // [lon, lat]
+    // the track's weather for the Weather tab, oldest first, only within the track
+    expect(d.trackWeather.length).toBeGreaterThan(1)
+    expect(d.trackWeather.every((w: any) => w.recordTs >= d.track.start.ts && w.recordTs <= d.track.end.ts)).toBe(true)
+    expect(d.trackWeather[0].recordTs < d.trackWeather[1].recordTs).toBe(true)
+    expect(d.motoring).toBeNull() // no engine detection
   })
 })
 
@@ -203,6 +208,17 @@ describe('tracks', () => {
       '08:00', '08:15', '08:30', '08:45', '09:00', '09:15', '09:30', '09:45', '10:00',
     ])
     expect(t.weather[4].position.latitude).toBeGreaterThan(t.weather[0].position.latitude) // sailing north
+  })
+
+  it('track detail names the track before and after it (by start); none before the first, none after the last', async () => {
+    const list = await get('/api/v1/boats/{boatId}/tracks', {}, { from: '2026-06-01T00:00:00Z', to: '2026-06-02T00:00:00Z' })
+    const [back, out] = (list.body as { tracks: any[] }).tracks
+    const first = (await get('/api/v1/boats/{boatId}/tracks/{trackId}', { trackId: out.id })).body as any
+    expect(first.previous).toBeNull()
+    expect(first.next).toEqual({ id: back.id, start: back.start.ts, startPlace: back.start.place, endPlace: back.end.place })
+    const second = (await get('/api/v1/boats/{boatId}/tracks/{trackId}', { trackId: back.id })).body as any
+    expect(second.previous.id).toBe(out.id)
+    expect(second.next).toBeNull() // another boat's tracks don't count
   })
 
   it('track records: every snapshot of the track, oldest first, as `latest` shows them; glitches keep the last good fix', async () => {

@@ -30,6 +30,8 @@ const TRACK: TrackDetail = {
   engine: { motorSeconds: 1800, motorDistance: 3704, sailSeconds: 5400, sailDistance: 16_668 },
   weather: [],
   shares: [],
+  previous: null,
+  next: null,
   motoring: MOTORING,
 }
 

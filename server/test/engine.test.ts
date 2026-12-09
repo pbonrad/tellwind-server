@@ -114,6 +114,10 @@ describe('engine detection', () => {
     expect(d.engine).toEqual(e)
     expect(d.motoring.type).toBe('MultiLineString')
     expect(d.motoring.coordinates).toHaveLength(2) // out of and into the harbour
+    // the dashboard's map shows them too
+    const dash = (await req('/api/v1/boats/{boatId}/dashboard')).body as any
+    expect(dash.track.id).toBe(track.id)
+    expect(dash.motoring).toEqual(d.motoring)
   })
 
   it('a battery the track has no values for: no split; a high threshold: all sailed', async () => {
@@ -146,6 +150,7 @@ describe('engine detection', () => {
     const token = (share.body as { token: string }).token
     const view = await call(url, '/api/v1/shared/{token}', { params: { token } })
     expect((view.body as any).tracks[0].engine).toEqual(track.engine)
+    expect((view.body as any).motoring.coordinates).toHaveLength(2) // the shared track's map
     expect(JSON.stringify(view.body)).not.toContain('electrical.')
     const shared = await call(url, '/api/v1/shared/{token}/tracks/{trackId}', { params: { token, trackId: track.id } })
     expect((shared.body as any).engine).toEqual(track.engine)

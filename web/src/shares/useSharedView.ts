@@ -7,7 +7,7 @@ import type { SharedView } from '../api/schema.gen.ts'
 import type { LiveState } from '../live/useLiveDashboard.ts'
 
 /** Fields the server pushes after the initial `shared` event (see api.yaml, sharedEvents). */
-export const SHARED_SECTIONS = ['trip', 'summary', 'tracks', 'track', 'status', 'latest', 'weather', 'trackDetails', 'live'] as const
+export const SHARED_SECTIONS = ['trip', 'summary', 'tracks', 'track', 'status', 'latest', 'weather', 'trackDetails', 'live', 'motoring'] as const
 type Section = (typeof SHARED_SECTIONS)[number]
 
 /** Applies one event of the share stream to the cached view. */

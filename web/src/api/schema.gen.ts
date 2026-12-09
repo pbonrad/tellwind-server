@@ -620,6 +620,8 @@ export type SharedView = {
    * within its window (at most one entry), since the page shows that one.
    */
   weather: WeatherObservation[]
+  /** A shared track's stretches under engine (for the map); null for trips, without any or without engine detection. */
+  motoring: null | MultiLineString
 }
 
 export type SharedTrack = Track & {
@@ -806,8 +808,20 @@ export type Track = {
 export type TrackDetail = Track & {
   weather: WeatherObservation[]
   shares: ShareLink[]
+  /** The boat's track before this one (by start); null for the first. */
+  previous: null | TrackNeighbour
+  /** The boat's track after this one (by start); null for the newest. */
+  next: null | TrackNeighbour
   /** The stretches under engine (for the map); null without any or without engine detection. */
   motoring: null | MultiLineString
+}
+
+/** Another track of the boat, for the track page's previous / next arrows. */
+export type TrackNeighbour = {
+  id: string
+  start: string
+  startPlace: Place
+  endPlace: Place
 }
 
 export type Dashboard = {
@@ -817,6 +831,10 @@ export type Dashboard = {
   weather: null | WeatherObservation
   /** The current track, or the last one (full geometry); null if there is none. */
   track: null | Track
+  /** Weather during the track, oldest first; empty without a track. */
+  trackWeather: WeatherObservation[]
+  /** The track's stretches under engine (for the map); null without any or without engine detection. */
+  motoring: null | MultiLineString
 }
 
 export type Series = {
