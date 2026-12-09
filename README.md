@@ -13,7 +13,7 @@ There is nothing to write down: each track becomes a logbook entry by itself, wi
 arrival, times, distance, speed, wind, weather and how much was sailed or motored. Group them into
 trips, look back with statistics, and export them as a readable logbook.
 
-![The dashboard: the boat under way on the map, wind instrument, conditions and the track so far](docs/screenshots/dashboard-desktop-light.png)
+![The dashboard: the boat under way on the map, the track so far and the wind instrument](docs/screenshots/dashboard-desktop-light.png)
 
 ## What it does
 
@@ -351,20 +351,25 @@ Good to know:
   - **Map styles:** *Nautical* has buoys, lights and fairways; *Standard* is a regular road map
     for people who don't sail; *Sea chart* (Open Waters Seamap) adds depths and soundings, not
     for navigation. Your choice is remembered.
-  - **Next to the map:** the conditions (air temperature, true wind, depth) and the track so far.
-    Depth is the depth below surface, else below the transducer, else below the keel, whichever
-    the depth instrument reports; hover over *Depth* to see which.
-    Below them are three tabs:
-    - *Instruments:* a wind instrument and tiles for every value, including the batteries.
-    - *History:* speed and wind charts over the track or the last 6 or 24 hours.
-    - *Weather:* the weather at the boat's position.
+  - **Next to the map:** the track so far, laid out like a track's own page: duration, distance,
+    average and top speed, the wind and gusts, how much was sailed and motored, start and end
+    (correct a wrong place name with the pencil) and its description. *Current track* (or *Last
+    track*) opens the track's page. Below are three tabs:
+    - *Instruments:* the wind instrument with speed over ground and depth above, true wind speed
+      and heading below, then the batteries. Depth is the depth below surface, else below the
+      transducer, else below the keel, whichever the depth instrument reports; hover over
+      *Depth* to see which.
+    - *History:* speed, wind and heel charts over the track or the last 6 or 24 hours (heel when
+      the boat sends it).
+    - *Weather:* the weather at the boat's position, then the weather along the track.
 - **Tracks:** all tracks by month, each with a small map, its route, distance, duration and wind.
   The search field finds every track that started or ended at a place, e.g. "Marstal"; the year
   and month filters next to it narrow the list and the search (*Show all* resets both). Flags
   show the countries a track started and ended in.
   *Select* merges consecutive tracks or exports several at once. A track's page has the map,
-  speed and wind charts, the weather along the way, start and end (correct a wrong place name
-  there), export and delete. **Replay** (▷) plays a finished track like the live dashboard: the
+  the same overview as the dashboard, speed, wind and heel charts, the weather along the way,
+  start and end (correct a wrong place name there), export and delete; the arrows next to its
+  name open the track before or after it. **Replay** (▷) plays a finished track like the live dashboard: the
   boat moves along its route and the instruments show what they showed then, at 10× to 3000×
   real time, with a timeline to jump to any moment. *Download video* makes an MP4 of it to share
   (16:9 Full HD, the whole track on the map, 15 seconds to 10 minutes long). The dashed route
@@ -394,7 +399,7 @@ Good to know:
   named after it (OpenWeatherMap, else the name your tracks there have; a typed name stays when
   nothing is found). The card shows it on a small map. While a position is set, the name stays
   as it is; *Remove* clears both, then a name can be typed again. Tracks that start or end within 300 m of it get a violet house pin on every map
-  and say "home harbour" (earlier tracks too). Slow movement there (below 2 kn: berthing,
+  (earlier tracks too). Slow movement there (below 2 kn: berthing,
   moving to the fuel dock) counts as moored, and from then on moves that stay inside the
   300 m no longer become tracks; earlier tracks are not recalculated.
 - **Light and dark:** follows the device, or choose with the sun/moon switch. The map stays
@@ -434,7 +439,7 @@ Each 5-minute record then counts as motored when the battery's average voltage i
 threshold. While under way with the engine running, the dashboard's status says **Motoring**
 instead of Sailing, and the chosen battery shows *Engine on* or *Engine off* in the battery panel
 (also in the replay). Track pages show sailed and motored distance and time with a bar, and the stretches
-under engine dashed in orange on the map; track cards show the share sailed. Trips (their page,
+under engine dashed in red on the map (the dashboard's map too); track cards show the share sailed. Trips (their page,
 their card and their share page) and Statistics add it up over their tracks. Changing the setting
 applies to every track at once, since nothing is stored. Tracks without that battery's voltage
 (phones, imports) show no split. Share pages show the split and the stretches under engine too, but
@@ -709,7 +714,8 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
   renewed while in use. Every other endpoint needs it, apart from the first-run setup
   (`/api/v1/setup`), the public share pages and invite links (`/api/v1/invites/{token}`).
 - **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / motoring / moored /
-  offline), the newest snapshot, the latest weather, and the current or last track.
+  offline), the newest snapshot, the latest weather, and the current or last track with its weather
+  and its stretches under engine.
 - **Live updates:** `GET /api/v1/boats/{id}/events` is a Server-Sent Events stream that pushes
   each dashboard section when it changes. That covers a new position and values after an
   upload, a growing track, new weather, and the boat going offline. Updates are as frequent as

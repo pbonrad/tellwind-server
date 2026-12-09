@@ -29,6 +29,19 @@ themselves.
 
 ## Align track details and dashboards - Release 0.11.0 (tellwind-server)
 
+Built (not released yet). Also changed with it: the replay shows the same instruments (no tiles, no conditions row); the "Motoring" status and "Engine on" use the rose red too.
+
+Layout agreed on 2026-12-09 with an HTML mockup (review-screenshots/2026-12-09-0.11-mockup/):
+- Motored stretches in rose red (#e11d48), dashed, instead of the blue line (not on top of it); on the dashboard map too.
+- Track page: previous / next arrows next to the title; under the title "date, start – end time", no status
+  (first planned, then dropped).
+- Start and end compact, one line each (pin, flag, name, pencil, date/time); the home harbour only by its
+  pin, without the words "home harbour".
+- Dashboard: the label "Current track ›" / "Last track ›" links to the track page (no Details link).
+- Instruments: SOG, Depth, TWS, HDG around the dial; all six tiles and the Air / True wind / Depth row are
+  dropped. Dashboard Weather tab: current weather, then the weather along the track.
+- Share pages use the same panels (no pencils, no batteries).
+
 Let’s try to make the side panel almost look the same for the dashboards and the track details. Main difference is on the title and the missing instrument on the track details.
 
 - Dashboard: we keep the header with the boat information and the status (everything above air, true wind, and depth)
