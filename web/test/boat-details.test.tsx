@@ -162,8 +162,11 @@ describe("Signal K's values and the home harbour", () => {
     expect(await within(dialog).findByDisplayValue('Kiel-Düsternbrook')).toHaveAttribute('readonly')
     expect(within(card).getByTestId('map')).toHaveAttribute('data-home', '54.3795,10.1612')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
-    await vi.waitFor(() => expect(within(dialog).getByLabelText('Home harbour')).not.toHaveAttribute('readonly'))
-    expect(within(dialog).getByLabelText('Home harbour')).toHaveValue('')
+    // editable again and empty (the form takes the cleared name a render later)
+    await vi.waitFor(() => {
+      expect(within(dialog).getByLabelText('Home harbour')).not.toHaveAttribute('readonly')
+      expect(within(dialog).getByLabelText('Home harbour')).toHaveValue('')
+    })
     expect(within(card).queryByTestId('map')).not.toBeInTheDocument()
     expect(patches).toEqual(['PUT', 'DELETE'])
   })
