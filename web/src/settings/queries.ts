@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import { useLiveDashboard } from '../live/useLiveDashboard.ts'
 import { api } from '../api/client.ts'
 import type { Operations } from '../api/schema.gen.ts'
 
@@ -135,4 +137,26 @@ export function useSetEngine(boatId: string) {
       for (const key of ['boats', 'tracks', 'trips', 'dashboard', 'stats']) void client.invalidateQueries({ queryKey: key === 'boats' ? [key] : [key, boatId] })
     },
   })
+}
+
+/**
+ * Keeps the settings current while they are open: the boat's live stream (the dashboard's) reports
+ * every upload, and then "last online", the Signal K id, the key's "last used", the phones' last
+ * fixes and "What the boat sends" are fetched again. So setting up the plugin or a phone shows
+ * at once whether data arrives, without reloading the page.
+ */
+export function useLiveSettings(boatId: string) {
+  const client = useQueryClient()
+  const { data } = useLiveDashboard(boatId)
+  const stamp = data ? `${data.status.lastSeenAt}|${data.latest?.ts}` : undefined
+  const seen = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (stamp === undefined) return
+    const first = seen.current === undefined
+    seen.current = stamp
+    if (first) return // just opened: everything was loaded a moment ago
+    for (const key of [['boats'], apiKeyKey(boatId), phonesKey(boatId), ['received', boatId], ['batteries', boatId]]) {
+      void client.invalidateQueries({ queryKey: key })
+    }
+  }, [stamp, boatId, client])
 }

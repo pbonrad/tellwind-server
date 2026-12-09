@@ -20,7 +20,7 @@ import { BoatDetailsCard } from './BoatDetailsCard.tsx'
 import { exportUrl } from '../tracks/ExportMenu.tsx'
 import { EngineCard } from './EngineCard.tsx'
 import { ReceivedCard } from './ReceivedCard.tsx'
-import { useApiKey, useCreateBoat, useGenerateApiKey, useRenameBoat } from './queries.ts'
+import { useApiKey, useCreateBoat, useGenerateApiKey, useLiveSettings, useRenameBoat } from './queries.ts'
 
 const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanceof Error ? err.message : String(err))
 
@@ -64,6 +64,7 @@ function useSettingsTab(instruments: boolean): [SettingsTab, (tab: SettingsTab) 
  * Signal K boats) and Account (the user's units and password, not the boat's).
  */
 function SettingsTabs({ boat, ownsBoat }: { boat: BoatWithStatus; ownsBoat: boolean }) {
+  useLiveSettings(boat.id)
   const signalk = boat.source === 'signalk'
   const [tab, setTab] = useSettingsTab(signalk)
   const tabs: Array<TabSpec<SettingsTab>> = [
