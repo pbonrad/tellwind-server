@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { reloadMapStyle, setMapStyle, useMapStyle } from '../src/map/mapPreference.ts'
-import { BASE_STYLES, showSeamarks } from '../src/map/mapStyle.ts'
+import { MAP_STYLE_KEYS, MAP_STYLES } from '../src/map/mapStyle.ts'
 
 afterEach(() => {
   localStorage.clear()
@@ -32,12 +32,18 @@ describe('map style', () => {
     expect(renderHook(() => useMapStyle('nautical')).result.current).toBe('nautical')
   })
 
-  it('seamarks only on the nautical map; both maps light, from OpenFreeMap', () => {
-    expect(showSeamarks('nautical')).toBe(true)
-    expect(showSeamarks('standard')).toBe(false)
-    expect(BASE_STYLES).toEqual({
-      nautical: 'https://tiles.openfreemap.org/styles/positron',
-      standard: 'https://tiles.openfreemap.org/styles/liberty',
+  it("OpenSeaMap's seamarks only on the nautical map; the sea chart has its own", () => {
+    expect(MAP_STYLE_KEYS).toEqual(['nautical', 'standard', 'seamap'])
+    expect(Object.fromEntries(MAP_STYLE_KEYS.map((k) => [k, [MAP_STYLES[k].url, MAP_STYLES[k].seamarks]]))).toEqual({
+      nautical: ['https://tiles.openfreemap.org/styles/positron', true],
+      standard: ['https://tiles.openfreemap.org/styles/liberty', false],
+      seamap: ['https://tiles.openwaters.io/seamap/style.json', false],
     })
+  })
+
+  it('a stored sea chart choice is kept', () => {
+    localStorage.setItem('tellwind.mapStyle', 'seamap')
+    reloadMapStyle()
+    expect(renderHook(() => useMapStyle('nautical')).result.current).toBe('seamap')
   })
 })

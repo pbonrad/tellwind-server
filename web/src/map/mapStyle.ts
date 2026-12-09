@@ -1,25 +1,36 @@
+import type { MessageKey } from '../i18n/index.ts'
+
 /**
- * Map sources, all from OpenFreeMap (vector maps, no key) plus OpenSeaMap seamarks. Two map styles:
- * - nautical: muted base map so tracks stand out, with seamarks (buoys, lights, fairways)
- * - standard: a regular colourful map like openstreetmap.org, without seamarks (for non-sailors)
- * Both are light in light and dark mode.
+ * Map styles (vector maps, no key needed):
+ * - nautical: OpenFreeMap's muted base map so tracks stand out, with OpenSeaMap seamarks on top
+ * - standard: OpenFreeMap's regular colourful map like openstreetmap.org, no seamarks (for non-sailors)
+ * - seamap: Open Waters' sea chart (depths, soundings, seamarks of its own; VersaTiles base map);
+ *   "not for navigation", which its menu entry says
+ * All are light in light and dark mode. A new style is one more entry in `MAP_STYLES`.
  *
  * Every host here must be allowed in the server's Content-Security-Policy (`APP_CSP` in
  * server/src/web/routes.ts: img-src and connect-src).
  */
-export const MAP_HOSTS = ['https://tiles.openfreemap.org', 'https://tiles.openseamap.org'] as const
+export const MAP_HOSTS = ['https://tiles.openfreemap.org', 'https://tiles.openseamap.org', 'https://tiles.openwaters.io', 'https://tiles.versatiles.org'] as const
 
-export type MapStyleKey = 'nautical' | 'standard'
-export const MAP_STYLE_KEYS: readonly MapStyleKey[] = ['nautical', 'standard']
+export type MapStyleKey = 'nautical' | 'standard' | 'seamap'
 
-/** Both maps are always light, whatever the app theme (owner's decision): a map should look like a map. */
-export const BASE_STYLES: Record<MapStyleKey, string> = {
-  nautical: 'https://tiles.openfreemap.org/styles/positron',
-  standard: 'https://tiles.openfreemap.org/styles/liberty',
+export interface MapStyleDef {
+  /** MapLibre style URL. */
+  url: string
+  /** OpenSeaMap's seamark tiles go on top (styles without seamarks of their own). */
+  seamarks: boolean
+  name: MessageKey
+  hint: MessageKey
 }
 
-/** Seamarks only belong on the nautical map. */
-export const showSeamarks = (style: MapStyleKey) => style === 'nautical'
+/** The maps are always light, whatever the app theme (owner's decision): a map should look like a map. */
+export const MAP_STYLES: Record<MapStyleKey, MapStyleDef> = {
+  nautical: { url: 'https://tiles.openfreemap.org/styles/positron', seamarks: true, name: 'map.style.nautical', hint: 'map.style.nauticalHint' },
+  standard: { url: 'https://tiles.openfreemap.org/styles/liberty', seamarks: false, name: 'map.style.standard', hint: 'map.style.standardHint' },
+  seamap: { url: 'https://tiles.openwaters.io/seamap/style.json', seamarks: false, name: 'map.style.seamap', hint: 'map.style.seamapHint' },
+}
+export const MAP_STYLE_KEYS = Object.keys(MAP_STYLES) as readonly MapStyleKey[]
 
 export const SEAMARK_TILES = 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png'
 export const SEAMARK_ATTRIBUTION = '<a href="https://www.openseamap.org" target="_blank" rel="noopener">© OpenSeaMap</a>'

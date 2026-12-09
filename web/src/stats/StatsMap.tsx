@@ -5,7 +5,7 @@ import type { MultiLineString, Stats } from '../api/schema.gen.ts'
 import { tn, t } from '../i18n/index.ts'
 import { boundsOf, StyleMenu } from '../map/BoatMap.tsx'
 import { useMapStyle } from '../map/mapPreference.ts'
-import { BASE_STYLES, MAP_COLORS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, showSeamarks } from '../map/mapStyle.ts'
+import { MAP_COLORS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES } from '../map/mapStyle.ts'
 import { countryName } from './flags.tsx'
 
 type Place = Stats['places'][number]
@@ -35,7 +35,7 @@ export function StatsMap({ places, lines, showLines, fitKey }: { places: Place[]
     if (!container.current) return
     const map = new MapLibreMap({
       container: container.current,
-      style: BASE_STYLES[shown.current],
+      style: MAP_STYLES[shown.current].url,
       center: [10.15, 54.35],
       zoom: 6,
       attributionControl: { compact: true },
@@ -46,7 +46,7 @@ export function StatsMap({ places, lines, showLines, fitKey }: { places: Place[]
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     map.on('style.load', () => {
-      if (showSeamarks(shown.current) && !map.getSource('seamarks')) {
+      if (MAP_STYLES[shown.current].seamarks && !map.getSource('seamarks')) {
         map.addSource('seamarks', { type: 'raster', tiles: [SEAMARK_TILES], tileSize: 256, maxzoom: 18, attribution: SEAMARK_ATTRIBUTION })
         map.addLayer({ id: 'seamarks', type: 'raster', source: 'seamarks', minzoom: 9, paint: { 'raster-opacity': 0.9 } })
       }
@@ -77,7 +77,7 @@ export function StatsMap({ places, lines, showLines, fitKey }: { places: Place[]
     const map = mapRef.current
     if (!map || shown.current === style) return
     shown.current = style
-    map.setStyle(BASE_STYLES[style])
+    map.setStyle(MAP_STYLES[style].url)
   }, [style])
 
   useEffect(() => {

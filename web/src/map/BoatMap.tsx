@@ -13,9 +13,9 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { LineString, MultiLineString, Position } from '../api/schema.gen.ts'
 import { pointsOf } from './geometry.ts'
 import { Icon } from '../components/Icon.tsx'
-import { t, type MessageKey } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
-import { BASE_STYLES, MAP_COLORS, MAP_STYLE_KEYS, SEAMARK_ATTRIBUTION, SEAMARK_TILES, showSeamarks, type MapStyleKey } from './mapStyle.ts'
+import { MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
 
 // The worker is bundled as a file of its own (/assets/…): served by this server like the app.
 setWorkerUrl(workerUrl)
@@ -210,7 +210,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (!container.current) return
     const map = new MapLibreMap({
       container: container.current,
-      style: BASE_STYLES[shown.current],
+      style: MAP_STYLES[shown.current].url,
       center: [10.15, 54.35],
       zoom: 9,
       attributionControl: { compact: true },
@@ -224,7 +224,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     } else map.scrollZoom.disable()
     map.on('style.load', () => {
-      addOverlay(map, trackRef.current, showSeamarks(shown.current), ghostRef.current, motoringRef.current)
+      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current)
       setReady(true)
     })
     // attribution folded behind its (i) button, so it doesn't cover the map on phones
@@ -262,7 +262,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (!map) return
     if (shown.current === mapStyle) return
     shown.current = mapStyle
-    map.setStyle(BASE_STYLES[mapStyle])
+    map.setStyle(MAP_STYLES[mapStyle].url)
     for (const m of Object.values(markers.current)) m?.remove()
     markers.current = {}
   }, [mapStyle])
@@ -417,12 +417,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   )
 }
 
-const STYLE_LABEL: Record<MapStyleKey, { name: MessageKey; hint: MessageKey }> = {
-  nautical: { name: 'map.style.nautical', hint: 'map.style.nauticalHint' },
-  standard: { name: 'map.style.standard', hint: 'map.style.standardHint' },
-}
-
-/** "Map" button with the two map styles; the choice is remembered in this browser. */
+/** "Map" button with the map styles; the choice is remembered in this browser. */
 export function StyleMenu({ style }: { style: MapStyleKey }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -447,10 +442,10 @@ export function StyleMenu({ style }: { style: MapStyleKey }) {
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
-        aria-label={`${t('map.style.label')}: ${t(STYLE_LABEL[style].name)}`}
+        aria-label={`${t('map.style.label')}: ${t(MAP_STYLES[style].name)}`}
       >
         <Icon name="layers" size={16} />
-        <span className="map-style-name">{t(STYLE_LABEL[style].name)}</span>
+        <span className="map-style-name">{t(MAP_STYLES[style].name)}</span>
       </button>
       {open ? (
         <div className="map-style-menu" id={id} role="group" aria-label={t('map.style.label')}>
@@ -464,8 +459,8 @@ export function StyleMenu({ style }: { style: MapStyleKey }) {
                 setOpen(false)
               }}
             >
-              <span className="map-style-option">{t(STYLE_LABEL[key].name)}</span>
-              <span className="map-style-hint">{t(STYLE_LABEL[key].hint)}</span>
+              <span className="map-style-option">{t(MAP_STYLES[key].name)}</span>
+              <span className="map-style-hint">{t(MAP_STYLES[key].hint)}</span>
             </button>
           ))}
         </div>

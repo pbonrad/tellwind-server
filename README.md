@@ -152,8 +152,10 @@ batteries needs the plugin. See [Recording with phones](#recording-with-phones).
 ### Privacy
 
 All boat data is stored only on your server. Two kinds of outside services are used:
-- **Map tiles** from [OpenFreeMap](https://openfreemap.org) and
-  [OpenSeaMap](https://www.openseamap.org): the browser loads them directly.
+- **Map tiles** from [OpenFreeMap](https://openfreemap.org),
+  [OpenSeaMap](https://www.openseamap.org) and, for the sea chart,
+  [Open Waters](https://openwaters.io/charts/seamap/) and [VersaTiles](https://versatiles.org):
+  the browser loads them directly.
 - **OpenWeatherMap:** only if you set a key. The server then sends it the boat's position, for
   the weather and place names.
 
@@ -347,7 +349,8 @@ Good to know:
   - **Map:** it shows the whole track first. Zooming keeps the boat in the centre (*Follow boat*),
     dragging lets you look around, and *Show all* brings the whole track back.
   - **Map styles:** *Nautical* has buoys, lights and fairways; *Standard* is a regular road map
-    for people who don't sail. Your choice is remembered.
+    for people who don't sail; *Sea chart* (Open Waters Seamap) adds depths and soundings, not
+    for navigation. Your choice is remembered.
   - **Next to the map:** the conditions (air temperature, true wind, depth) and the track so far.
     Depth is the depth below surface, else below the transducer, else below the keel, whichever
     the depth instrument reports; hover over *Depth* to see which.

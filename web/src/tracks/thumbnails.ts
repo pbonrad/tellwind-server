@@ -1,7 +1,7 @@
 import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl'
 import { useEffect, useState, type RefObject } from 'react'
 import { pointsOf, type Lines } from '../map/geometry.ts'
-import { BASE_STYLES, MAP_COLORS } from '../map/mapStyle.ts'
+import { MAP_COLORS, MAP_STYLES } from '../map/mapStyle.ts'
 
 export type { Lines }
 
@@ -42,7 +42,7 @@ function hash(text: string): string {
 const pixelRatio = () => Math.min(2, Math.max(1, Math.round(globalThis.devicePixelRatio || 1)))
 
 export function thumbnailSignature(lines: Lines): string {
-  return [VERSION, BASE_STYLES.standard, `${THUMB_WIDTH}x${THUMB_HEIGHT}@${pixelRatio()}`, hash(JSON.stringify(lines.coordinates))].join('|')
+  return [VERSION, MAP_STYLES.standard.url, `${THUMB_WIDTH}x${THUMB_HEIGHT}@${pixelRatio()}`, hash(JSON.stringify(lines.coordinates))].join('|')
 }
 
 /** Whether this browser can draw maps (WebGL); without it the outline stays. */
@@ -119,7 +119,7 @@ export async function createThumbnailMap(
   setWorkerUrl(workerUrl)
   const map = new Map({
     container,
-    style: BASE_STYLES.standard,
+    style: MAP_STYLES.standard.url,
     interactive: false,
     attributionControl: false,
     fadeDuration: 0,

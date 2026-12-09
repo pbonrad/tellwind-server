@@ -415,6 +415,8 @@ export const en = {
   'map.style.nauticalHint': 'Calm base map with buoys, lights and fairways',
   'map.style.standard': 'Standard',
   'map.style.standardHint': 'Regular map with roads, towns and parks',
+  'map.style.seamap': 'Sea chart',
+  'map.style.seamapHint': 'Depths, soundings and seamarks by Open Waters. Not for navigation',
 
   'common.cancel': 'Cancel',
   'common.close': 'Close',

@@ -21,10 +21,11 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 export const DEFAULT_WEB_DIR = fileURLToPath(new URL('../../../web/dist/', import.meta.url))
 
 /**
- * Map hosts the app loads from: OpenFreeMap (base map style, vector tiles, fonts, sprites) and
- * OpenSeaMap (seamark tiles). Keep in sync with `MAP_HOSTS` in web/src/map/mapStyle.ts.
+ * Map hosts the app loads from: OpenFreeMap (base map style, vector tiles, fonts, sprites),
+ * OpenSeaMap (seamark tiles), Open Waters (sea chart style, tiles, fonts, sprite) and VersaTiles
+ * (the sea chart's base map, relief and sprite). Keep in sync with `MAP_HOSTS` in web/src/map/mapStyle.ts.
  */
-export const MAP_HOSTS = ['https://tiles.openfreemap.org', 'https://tiles.openseamap.org']
+export const MAP_HOSTS = ['https://tiles.openfreemap.org', 'https://tiles.openseamap.org', 'https://tiles.openwaters.io', 'https://tiles.versatiles.org']
 
 /**
  * Content-Security-Policy of the app's pages: code and styles from this server only; map data
