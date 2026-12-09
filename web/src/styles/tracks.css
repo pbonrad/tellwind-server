@@ -524,6 +524,12 @@ a.track-card:hover {
 .weather-track-wind {
   font-weight: 600;
 }
+.weather-track-wind {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
 .weather-track-waves {
   display: inline-flex;
   align-items: center;

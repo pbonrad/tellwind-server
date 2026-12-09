@@ -4,6 +4,7 @@ import { formatTime } from '../format/time.ts'
 import { format } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
+import { WindArrow } from '../components/WindArrow.tsx'
 
 /** The weather recorded along a track, one row per observation (track page, dashboard, share pages). */
 export function WeatherList({ weather, title }: { weather: WeatherObservation[]; title?: string }) {
@@ -16,15 +17,19 @@ export function WeatherList({ weather, title }: { weather: WeatherObservation[];
             <span className="weather-track-time">{formatTime(w.recordTs)}</span>
             <WeatherIcon icon={w.icon} conditionId={w.conditionId} size={26} label={w.description ?? w.condition ?? undefined} />
             <span className="weather-track-temp">{format('temperature', w.temperature)}</span>
+            {/* an arrow instead of degrees, like the weather card and the forecast (the degrees for screen readers) */}
             <span className="weather-track-wind">
+              <WindArrow from={w.windDirection} />
               {format('windSpeed', w.windSpeed)}
-              {w.windDirection !== null ? <span className="muted"> {format('bearing', w.windDirection)}</span> : null}
+              {w.windDirection !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', w.windDirection)}</span> : null}
             </span>
             {w.waves?.height != null ? (
               <span className="weather-track-waves">
                 <span className="visually-hidden">{t('weather.waves')} </span>
                 <WaveGlyph />
+                <WindArrow from={w.waves.direction} />
                 {format('waveHeight', w.waves.height)}
+                {w.waves.direction !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', w.waves.direction)}</span> : null}
               </span>
             ) : null}
           </li>

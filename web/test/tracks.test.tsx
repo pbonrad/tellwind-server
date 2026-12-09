@@ -368,6 +368,10 @@ describe('track page', () => {
     const weather = screen.getByRole('region', { name: 'Weather on the way' })
     expect(within(weather).getAllByRole('listitem')).toHaveLength(2)
     expect(weather).toHaveTextContent('10.9 °C')
+    // the wind's direction as an arrow; the degrees only for screen readers
+    const wind = weather.querySelector('.weather-track-wind')!
+    expect(wind.querySelector('svg.wind-arrow')).not.toBeNull()
+    expect(wind.querySelector('.visually-hidden')).toHaveTextContent('from 269°')
     expect(screen.getByRole('region', { name: 'Track actions' })).toBeInTheDocument() // export and delete stay below
     cleanup()
 

@@ -22,7 +22,7 @@ import { WeatherCredit } from '../components/WeatherCredit.tsx'
 import { batteries, batteryName, depthOf, firstValue, PATHS, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 import { MarkMoored, MooringPanel, WeatherNowCard } from './MooringPanel.tsx'
-import { WindArrow } from './Forecast.tsx'
+import { WindArrow } from '../components/WindArrow.tsx'
 import { PressureTrend, type PressureTrendValue } from './PressureTrend.tsx'
 
 /**
