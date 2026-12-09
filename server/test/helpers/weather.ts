@@ -21,6 +21,8 @@ export function weatherValues(at: Date, values: Partial<WeatherValues> = {}): We
     icon: null,
     waves: null,
     seaTemperature: null,
+    waterCurrent: null,
+    seaLevel: null,
     ...values,
   }
 }

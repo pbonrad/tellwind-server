@@ -1,4 +1,4 @@
-import type { Waves } from '../weather/provider.ts'
+import type { WaterCurrent, Waves } from '../weather/provider.ts'
 import type { Pool } from '../db.ts'
 import { HOME_RADIUS } from '../tracks/params.ts'
 import { mergeDetails, type BoatDetails, type DetailField } from '../boats/details.ts'
@@ -53,6 +53,9 @@ export interface WeatherDto {
   waves: Waves | null
   /** Sea surface temperature (K). */
   seaTemperature: number | null
+  waterCurrent: WaterCurrent | null
+  /** Sea level above mean sea level (m), tides included. */
+  seaLevel: number | null
   source: 'open-meteo' | 'openweathermap' | 'simulated'
   /** live: fetched while the data was fresh; history: from the archives for late data. */
   kind: 'live' | 'history'
@@ -232,7 +235,8 @@ export async function getLatest(pool: Pool, boatId: string): Promise<LatestDto |
 const weatherSelect = `SELECT record_ts, observed_at, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon,
   temperature, feels_like, pressure, humidity, wind_speed, wind_direction, wind_gust, clouds, visibility,
   rain_1h, snow_1h, condition_id, condition, description, icon, source, kind,
-  wave_height, wave_direction, wave_period, swell_height, swell_direction, swell_period, sea_temperature
+  wave_height, wave_direction, wave_period, swell_height, swell_direction, swell_period, sea_temperature,
+  current_drift, current_set, sea_level
   FROM weather_observations`
 
 interface WeatherRow {
@@ -264,6 +268,9 @@ interface WeatherRow {
   swell_direction: number | null
   swell_period: number | null
   sea_temperature: number | null
+  current_drift: number | null
+  current_set: number | null
+  sea_level: number | null
 }
 
 function weatherDto(r: WeatherRow): WeatherDto {
@@ -296,6 +303,8 @@ function weatherDto(r: WeatherRow): WeatherDto {
     icon: r.icon,
     waves: Object.values(waves).some((v) => v !== null) ? waves : null,
     seaTemperature: r.sea_temperature,
+    waterCurrent: r.current_drift !== null || r.current_set !== null ? { drift: r.current_drift, set: r.current_set } : null,
+    seaLevel: r.sea_level,
     source: r.source,
     kind: r.kind,
     simulated: r.source === 'simulated',

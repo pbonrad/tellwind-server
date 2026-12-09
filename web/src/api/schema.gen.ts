@@ -396,6 +396,9 @@ export type WeatherObservation = {
   waves: Waves
   /** Sea surface temperature (K); null on land and before 0.13. */
   seaTemperature: number | null
+  waterCurrent: WaterCurrent
+  /** Sea level above mean sea level (m), tides included; null on land and before 0.13.1. */
+  seaLevel: number | null
   source: WeatherSource
   kind: "live" | "history"
   /** Test data from a development server (SIMULATED_WEATHER), not a weather service. */
@@ -419,11 +422,39 @@ export type Waves = null | {
 }
 
 /**
+ * The water's flow from Open-Meteo's marine model (about 8 km; currents with tides and wave drift):
+ * an estimate, poor in narrow coastal waters, not for navigation. Null where it has none (land,
+ * older data). Named as in Signal K (`environment.current`).
+ */
+export type WaterCurrent = null | {
+  /** Speed (m/s). */
+  drift: number | null
+  /** Direction it flows to (rad, true; unlike wind and waves). */
+  set: number | null
+}
+
+export type TideTurn = {
+  ts: string
+  /** m above mean sea level */
+  height: number
+}
+
+/**
  * Weather at the boat's position now and the forecast, in Signal K units like
  * `WeatherObservation`; not stored.
  */
 export type WeatherNow = {
   position: Position
+  /**
+   * The sea level's way (the next hour against now; steady within 2 cm) and the next high and low
+   * water within 25 hours, from the hourly forecast; `high` / `low` only where the sea level moves
+   * at least 0.3 m there (else it is mostly wind). Null without sea level (land).
+   */
+  tide: null | {
+    trend: "rising" | "falling" | "steady"
+    high: null | TideTurn
+    low: null | TideTurn
+  }
   /**
    * Air pressure change over 3 hours (Pa; the barometric tendency). `observed`: the current
    * pressure against the boat's own stored weather from about 3 hours ago at the same place;
@@ -452,6 +483,8 @@ export type WeatherNow = {
     icon: string | null
     waves: Waves
     seaTemperature: number | null
+    waterCurrent: WaterCurrent
+    seaLevel: number | null
   }
   /** Today's sunrise and sunset there; null during polar day or night. */
   sun: {

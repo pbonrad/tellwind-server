@@ -18,6 +18,17 @@ export interface Waves {
   swellPeriod: number | null
 }
 
+/**
+ * The water's flow at a place (release 0.13.1), as Signal K names it (`environment.current`): `drift` = speed
+ * (m/s), `set` = the direction it flows **to** (rad, true; unlike wind and waves, which give where they come
+ * from). A model of about 8 km (Open-Meteo: currents with tides and wave drift): an estimate, poor in narrow
+ * coastal waters.
+ */
+export interface WaterCurrent {
+  drift: number | null
+  set: number | null
+}
+
 /** One moment's weather at a place, as stored in `weather_observations`. */
 export interface WeatherValues {
   observedAt: Date
@@ -42,6 +53,9 @@ export interface WeatherValues {
   waves: Waves | null
   /** Sea surface temperature (K); null on land. */
   seaTemperature: number | null
+  waterCurrent: WaterCurrent | null
+  /** Sea level above mean sea level (m), tides included; null on land. */
+  seaLevel: number | null
 }
 
 /** Values plus where they came from; `raw` is kept with a stored observation. */

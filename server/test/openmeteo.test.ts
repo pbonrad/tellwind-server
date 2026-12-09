@@ -42,6 +42,9 @@ const marineRow = {
   swell_wave_direction: 180,
   swell_wave_period: 2.35,
   sea_surface_temperature: 5.4,
+  ocean_current_velocity: 0.42,
+  ocean_current_direction: 90,
+  sea_level_height_msl: -0.31,
 }
 const hourly = (rows: Array<Record<string, number | null>>, times: number[]) => {
   const h: Record<string, unknown[]> = { time: times }
@@ -86,6 +89,8 @@ describe('Open-Meteo client', () => {
         swellPeriod: 2.35,
       },
       seaTemperature: 278.55,
+      waterCurrent: { drift: 0.42, set: Math.PI / 2 }, // flowing to the east
+      seaLevel: -0.31,
     })
     const [weather, marine] = f.urls
     expect(weather!.origin + weather!.pathname).toBe('https://api.open-meteo.com/v1/forecast')
@@ -100,7 +105,7 @@ describe('Open-Meteo client', () => {
       api: () => ({ current: { time: T, ...weatherRow } }),
       'marine-api': () => ({ current: { time: T, wave_height: null, sea_surface_temperature: null } }),
     })
-    expect((await new OpenMeteo({ fetch: land.fn }).current(52.5, 13.4)).values).toMatchObject({ waves: null, seaTemperature: null })
+    expect((await new OpenMeteo({ fetch: land.fn }).current(52.5, 13.4)).values).toMatchObject({ waves: null, seaTemperature: null, waterCurrent: null, seaLevel: null })
     const broken = fakeFetch({ api: () => ({ current: { time: T, ...weatherRow } }) })
     expect((await new OpenMeteo({ fetch: broken.fn }).current(54.45, 10.25)).values.waves).toBeNull()
   })
@@ -137,7 +142,7 @@ describe('Open-Meteo client', () => {
     const fc = await new OpenMeteo({ fetch: f.fn }).forecast(54.45, 10.25)
     expect(fc.hours).toHaveLength(2)
     expect(fc.hours[0]).toMatchObject({ precipitation: 0.4, waves: null })
-    expect(fc.hours[1]).toMatchObject({ precipitation: 1, waves: { height: 0.24 } })
+    expect(fc.hours[1]).toMatchObject({ precipitation: 1, waves: { height: 0.24 }, seaLevel: -0.31 })
     expect(fc.sun).toEqual({ rise: new Date((T - 20000) * 1000), set: new Date((T + 7000) * 1000) })
     expect(f.urls[0]!.searchParams.get('forecast_hours')).toBe('168')
   })

@@ -19,7 +19,7 @@ trips, look back with statistics, and export them as a readable logbook.
 
 - **Live dashboard:** where the boat is, whether it is sailing, motoring, moored or offline, the track so
   far, a wind instrument, speed, depth, heel, batteries, and the weather and forecast at the
-  boat's position, with waves. It updates on its own as the boat sends data. While the boat lies
+  boat's position, with waves, current and tide. It updates on its own as the boat sends data. While the boat lies
   still it switches to mooring mode: where the boat lies, since when, and the weather there.
 - **Wind on the map:** the forecast wind for the next 48 hours, drawn as moving streaks on the
   dashboard's map, with a time slider.
@@ -371,8 +371,9 @@ Good to know:
       *Depth* to see which.
     - *History:* speed, wind and heel charts over the track or the last 6 or 24 hours (heel when
       the boat sends it).
-    - *Weather:* the weather at the boat's position now with waves, swell and water temperature
-      (at sea), and the forecast, then the weather along the track.
+    - *Weather:* the weather at the boat's position now with waves, swell, water temperature,
+      current and tide (at sea: sea level against mean sea level, rising or falling, and the next high and
+      low water where the tide is at least 30 cm), and the forecast, then the weather along the track.
   - **Mooring mode:** while the boat lies still (moored, also when it went offline after
     stopping), the dashboard shows no track. The map shows the boat close up, and next to it
     are the place where it lies, when it arrived there (when its last track ended there) and
@@ -642,6 +643,11 @@ time offline, imports, data from before this release) get the weather of their t
 from Open-Meteo's history, hourly: one observation per hour or after more than 5 km, marked as
 *from history*. Recent days come from the forecast model, older ones from its
 archives (back to 1940; waves only for recent years). This runs in the background in small steps.
+
+**Current and tide are estimates.** They come from Open-Meteo's ocean model (about 8 km apart), which
+says itself that it is not suitable for coastal navigation: in harbours, narrow channels and
+estuaries the real current and tide can differ a lot. They are stored with the weather, so the
+history has them too. The web app says so when you hover over *Current*.
 
 **Terms and limits:** Open-Meteo's free API needs no key and is free for **non-commercial use**
 only ([terms](https://open-meteo.com/en/terms)): up to 10,000 calls a day. The server counts its

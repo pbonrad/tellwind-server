@@ -150,7 +150,7 @@ The name (country) of the destination could then already being shown as the end 
 - Setup process after first registering (SignalK, Mobile phones, Boat data, language, units, …)
 - Upload a polar diagram that already exists for the boat
 - Auto trim tracks when finished: whenever a track is finished we could trim it in a way that we make sure there is no time period in the begin/end without movement. The track should start with the first movement and end with the last. Could be a configuration in the settings to turn this on/off or offer this in the track details as a manual action.
-- Show tides using Open Waters Tides API [Slackwater](https://openwaters.io/api/tides/). That should be the tide at the current location (showing the dashboard) first. Should be stored with the weather data for the history. At some positions there is no tide where this information is left empty.
+- Done in 0.13.1 from Open-Meteo's ocean model (sea level, rising / falling, next high and low water; water current), about 8 km, not for navigation. Possibly more exact later: show tides using Open Waters Tides API [Slackwater](https://openwaters.io/api/tides/). That should be the tide at the current location (showing the dashboard) first. Should be stored with the weather data for the history. At some positions there is no tide where this information is left empty.
 
 ## Enhanced engine detection
 

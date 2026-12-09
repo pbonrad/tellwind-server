@@ -112,6 +112,7 @@ export function WeatherNowCard({
         sun={weather.data.sun}
         pressureTrend={weather.data.pressureTrend}
         rainChance={weather.data.forecast[0]?.precipitation ?? null}
+        tide={weather.data.tide}
       />
       <Forecast steps={weather.data.forecast} now={now} />
     </div>

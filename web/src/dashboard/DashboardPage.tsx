@@ -3,11 +3,11 @@ import { BoatInfo } from '../components/BoatInfo.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
 import { Link, useOutletContext } from 'react-router'
-import type { Boat, Dashboard, Status, Track, UserBoat, WeatherObservation } from '../api/schema.gen.ts'
+import type { Boat, Dashboard, Status, Track, UserBoat, WeatherNow, WeatherObservation } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { formatDateTime, formatRelative, formatTime } from '../format/time.ts'
+import { dayKey, formatDateTime, formatRelative, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { format, measure, type Quantity } from '../format/units.ts'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
@@ -24,6 +24,8 @@ import { WindDial } from './WindDial.tsx'
 import { MarkMoored, MooringPanel, WeatherNowCard } from './MooringPanel.tsx'
 import { WindArrow } from '../components/WindArrow.tsx'
 import { PressureTrend, type PressureTrendValue } from './PressureTrend.tsx'
+
+type Tide = NonNullable<WeatherNow['tide']>
 
 /**
  * The boat at a glance, updated live: status, map with the current or last track, weather,
@@ -429,10 +431,13 @@ export function WeatherCard({
   sun,
   pressureTrend,
   rainChance,
+  tide,
 }: {
   weather: WeatherObservation
   now: Date
   sun?: { rise: string | null; set: string | null }
+  /** Weather now: the sea level's way and the next high and low water (0.13.1). */
+  tide?: Tide | null
   /** Mooring mode: the barometric tendency, shown as an arrow after the pressure. */
   pressureTrend?: PressureTrendValue | null
   /** Mooring mode: the chance of rain in the next 3 hours (0..1) from the forecast; replaces the cloud cover. */
@@ -456,6 +461,8 @@ export function WeatherCard({
     ['weather.humidity', format('percent', weather.humidity)],
     ['weather.visibility', weather.visibility === null ? null : format('distance', weather.visibility)],
     ['weather.seaTemperature', format('temperature', weather.seaTemperature)],
+    ['weather.highWater', tide?.high ? tideTime(tide.high.ts, now) : null],
+    ['weather.lowWater', tide?.low ? tideTime(tide.low.ts, now) : null],
     // mooring mode: today's sun at the position (times in the browser's time zone, like everywhere)
     ['weather.sun', sun && (sun.rise || sun.set) ? <SunTimes rise={sun.rise} set={sun.set} /> : null],
   ]
@@ -475,6 +482,8 @@ export function WeatherCard({
     ['weather.rain', format('precipitation', weather.rain1h)],
     ['weather.waves', waveRow(weather.waves?.height ?? null, weather.waves?.period ?? null, weather.waves?.direction ?? null)],
     ['weather.swell', waveRow(weather.waves?.swellHeight ?? null, weather.waves?.swellPeriod ?? null, weather.waves?.swellDirection ?? null)],
+    ['weather.current', currentRow(weather.waterCurrent)],
+    ['weather.tide', tideRow(weather.seaLevel, tide?.trend ?? null)],
   ]
   const shown = (r: Row[]) => r.filter(([, v]) => v !== null && v !== '—')
   const columns = [shown(left), shown(right)]
@@ -525,6 +534,38 @@ function waveRow(height: number | null, period: number | null, from: number | nu
       {from !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', from)}</span> : null}
     </span>
   )
+}
+
+/** The water current: an arrow where it flows to (its set; WindArrow takes where something comes from) and its drift. */
+function currentRow(c: WeatherObservation['waterCurrent']): ReactNode {
+  if (!c || c.drift === null) return null
+  return (
+    <span className="weather-wind" title={t('weather.currentHint')}>
+      {c.set !== null ? <WindArrow from={c.set + Math.PI} /> : null}
+      {format('speed', c.drift)}
+      {c.set !== null ? <span className="visually-hidden"> {t('weather.currentTo')} {format('bearing', c.set)}</span> : null}
+    </span>
+  )
+}
+
+/** Sea level above mean sea level, signed, with an arrow up or down while it rises or falls. */
+function tideRow(level: number | null, trend: Tide['trend'] | null): ReactNode {
+  if (level === null) return null
+  // WindArrow points away from `from`: from the south = up
+  const from = trend === 'rising' ? Math.PI : trend === 'falling' ? 0 : null
+  return (
+    <span className="weather-wind" title={trend ? t(`weather.tide.${trend}`) : undefined}>
+      {from !== null ? <WindArrow from={from} /> : null}
+      {level > 0 ? '+' : ''}
+      {format('waveHeight', level)}
+      {trend ? <span className="visually-hidden"> {t(`weather.tide.${trend}`)}</span> : null}
+    </span>
+  )
+}
+
+/** A high or low water time: the time today, else with the weekday. */
+function tideTime(ts: string, now: Date): string {
+  return dayKey(ts) === dayKey(now) ? formatTime(ts) : formatWeekdayTime(ts)
 }
 
 /** Sunrise and sunset in one row: a small sun over the horizon with an arrow up / down, the words for screen readers. */

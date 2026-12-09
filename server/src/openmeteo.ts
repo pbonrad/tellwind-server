@@ -4,6 +4,7 @@ import type {
   ForecastHour,
   HistoryPoint,
   Waves,
+  WaterCurrent,
   WeatherReading,
   WeatherService,
   WeatherValues,
@@ -43,6 +44,9 @@ const MARINE_VARS = [
   'swell_wave_direction',
   'swell_wave_period',
   'sea_surface_temperature',
+  'ocean_current_velocity',
+  'ocean_current_direction',
+  'sea_level_height_msl',
 ] as const
 const RAIN_VARS = ['rain', 'showers', 'snowfall'] as const
 const WIND_VARS = ['wind_speed_10m', 'wind_direction_10m'] as const
@@ -135,7 +139,16 @@ export function valuesFrom(w: Row, m: Row | undefined, at: Date, rain?: Row): We
     ...wmoCondition(num(w.weather_code), num(w.is_day)),
     waves: wavesFrom(m),
     seaTemperature: scale(m?.sea_surface_temperature, 1, KELVIN),
+    waterCurrent: currentFrom(m),
+    seaLevel: num(m?.sea_level_height_msl),
   }
+}
+
+/** Velocity in m/s (`wind_speed_unit=ms` applies to it too) and the direction it flows to. */
+function currentFrom(m: Row | undefined): WaterCurrent | null {
+  if (!m) return null
+  const current: WaterCurrent = { drift: num(m.ocean_current_velocity), set: scale(m.ocean_current_direction, RAD) }
+  return current.drift !== null || current.set !== null ? current : null
 }
 
 /** Index of the hour nearest `at` in `times` (Unix seconds, ascending); -1 if none within an hour. */

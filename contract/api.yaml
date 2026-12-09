@@ -2119,7 +2119,7 @@ components:
         was fresh (`kind` live), else from its archives (`history`, hourly).
       required: [recordTs, observedAt, position, temperature, feelsLike, pressure, humidity, windSpeed,
                  windDirection, windGust, clouds, visibility, rain1h, snow1h, conditionId, condition,
-                 description, icon, waves, seaTemperature, source, kind, simulated]
+                 description, icon, waves, seaTemperature, waterCurrent, seaLevel, source, kind, simulated]
       properties:
         recordTs: { type: string, format: date-time, description: Snapshot the weather was fetched for. }
         observedAt: { type: string, format: date-time, description: The weather service's time for the values. }
@@ -2141,6 +2141,8 @@ components:
         icon: { type: [string, 'null'], description: 'OpenWeatherMap-style icon code, e.g. 10d (Open-Meteo WMO codes are mapped onto them)' }
         waves: { $ref: '#/components/schemas/Waves' }
         seaTemperature: { type: [number, 'null'], description: Sea surface temperature (K); null on land and before 0.13. }
+        waterCurrent: { $ref: '#/components/schemas/WaterCurrent' }
+        seaLevel: { type: [number, 'null'], description: 'Sea level above mean sea level (m), tides included; null on land and before 0.13.1.' }
         source: { $ref: '#/components/schemas/WeatherSource' }
         kind: { type: string, enum: [live, history] }
         simulated:
@@ -2166,14 +2168,47 @@ components:
             swellDirection: { type: [number, 'null'] }
             swellPeriod: { type: [number, 'null'] }
 
+    WaterCurrent:
+      description: |
+        The water's flow from Open-Meteo's marine model (about 8 km; currents with tides and wave drift):
+        an estimate, poor in narrow coastal waters, not for navigation. Null where it has none (land,
+        older data). Named as in Signal K (`environment.current`).
+      oneOf:
+        - type: 'null'
+        - type: object
+          required: [drift, set]
+          properties:
+            drift: { type: [number, 'null'], description: Speed (m/s). }
+            set: { type: [number, 'null'], description: 'Direction it flows to (rad, true; unlike wind and waves).' }
+
+    TideTurn:
+      type: object
+      required: [ts, height]
+      properties:
+        ts: { type: string, format: date-time }
+        height: { type: number, description: m above mean sea level }
+
     WeatherNow:
       type: object
       description: |
         Weather at the boat's position now and the forecast, in Signal K units like
         `WeatherObservation`; not stored.
-      required: [position, current, sun, forecast, pressureTrend, source, simulated]
+      required: [position, current, sun, forecast, pressureTrend, tide, source, simulated]
       properties:
         position: { $ref: '#/components/schemas/Position' }
+        tide:
+          description: |
+            The sea level's way (the next hour against now; steady within 2 cm) and the next high and low
+            water within 25 hours, from the hourly forecast; `high` / `low` only where the sea level moves
+            at least 0.3 m there (else it is mostly wind). Null without sea level (land).
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [trend, high, low]
+              properties:
+                trend: { type: string, enum: [rising, falling, steady] }
+                high: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/TideTurn' }] }
+                low: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/TideTurn' }] }
         pressureTrend:
           description: |
             Air pressure change over 3 hours (Pa; the barometric tendency). `observed`: the current
@@ -2190,7 +2225,7 @@ components:
           type: object
           required: [observedAt, temperature, feelsLike, pressure, humidity, windSpeed, windDirection, windGust,
                      clouds, visibility, rain1h, snow1h, conditionId, condition, description, icon, waves,
-                     seaTemperature]
+                     seaTemperature, waterCurrent, seaLevel]
           properties:
             observedAt: { type: string, format: date-time }
             temperature: { type: [number, 'null'] }
@@ -2210,6 +2245,8 @@ components:
             icon: { type: [string, 'null'] }
             waves: { $ref: '#/components/schemas/Waves' }
             seaTemperature: { type: [number, 'null'] }
+            waterCurrent: { $ref: '#/components/schemas/WaterCurrent' }
+            seaLevel: { type: [number, 'null'] }
         sun:
           type: object
           description: Today's sunrise and sunset there; null during polar day or night.

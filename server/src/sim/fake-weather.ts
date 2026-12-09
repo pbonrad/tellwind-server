@@ -109,6 +109,10 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
 
   // waves: a fetch-limited sea that follows the wind (Baltic-like), a small swell from the north-west
   const waveHeight = round(0.1 + 0.012 * speed * speed, 2)
+  // tide: a semidiurnal one (12.42 h), ±0.4 m; its stream floods towards 120° while the water rises,
+  // ebbs towards 300° while it falls, strongest half-way, plus a little wind drift
+  const phase = (2 * Math.PI * t) / 12.42
+  const rising = Math.cos(phase) >= 0
   return {
     observedAt: at,
     temperature: round(temp),
@@ -135,6 +139,8 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
       swellPeriod: round(5 + Math.sin(t / 23), 1),
     },
     seaTemperature: round(base - 1 + 0.5 * Math.sin(t / 240)),
+    waterCurrent: { drift: round(0.05 + 0.35 * Math.abs(Math.cos(phase)) + 0.01 * speed), set: (rising ? 120 : 300) * RAD },
+    seaLevel: round(0.4 * Math.sin(phase)),
   }
 }
 

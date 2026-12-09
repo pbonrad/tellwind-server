@@ -1,6 +1,6 @@
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
-import type { Forecast, ForecastHour, Waves, WeatherReading, WeatherService, WeatherSource } from './provider.ts'
+import type { Forecast, ForecastHour, WaterCurrent, Waves, WeatherReading, WeatherService, WeatherSource } from './provider.ts'
 
 /** One forecast step (3 hours), Signal K units like stored weather. */
 export interface ForecastStepDto {
@@ -27,7 +27,7 @@ export interface ForecastStepDto {
 
 /**
  * The weather at the boat's position now (mooring mode, release 0.12; under way too since 0.13): fetched
- * when a page asks, never stored. Tides may join it later.
+ * when a page asks, never stored. Water current and tide since 0.13.1.
  */
 export interface WeatherNowDto {
   position: { latitude: number; longitude: number }
@@ -50,7 +50,11 @@ export interface WeatherNowDto {
     icon: string | null
     waves: Waves | null
     seaTemperature: number | null
+    waterCurrent: WaterCurrent | null
+    seaLevel: number | null
   }
+  /** The sea level's way and the next high and low water, from the hourly forecast; null without sea level. */
+  tide: TideDto | null
   /** Today's sunrise and sunset at the position; null during polar day or night. */
   sun: { rise: string | null; set: string | null }
   forecast: ForecastStepDto[]
@@ -59,6 +63,56 @@ export interface WeatherNowDto {
   source: WeatherSource
   /** Test data (SIMULATED_WEATHER), not Open-Meteo. */
   simulated: boolean
+}
+
+/**
+ * `trend`: the sea level in the next hour against now (steady within TIDE_STEADY). `high` / `low`: the next
+ * turn of each within TIDE_HOURS, only where the sea level moves at least TIDAL_RANGE there (else, as in the
+ * Baltic, it is mostly wind and the turns say little); times between the hours by a parabola through three.
+ */
+export interface TideDto {
+  trend: 'rising' | 'falling' | 'steady'
+  high: TideTurnDto | null
+  low: TideTurnDto | null
+}
+export interface TideTurnDto {
+  ts: string
+  /** m above mean sea level */
+  height: number
+}
+
+export const TIDE_STEADY = 0.02
+export const TIDAL_RANGE = 0.3
+export const TIDE_HOURS = 25
+
+export function tideFrom(now: { at: Date; seaLevel: number | null }, hours: ForecastHour[]): TideDto | null {
+  if (now.seaLevel === null) return null
+  const ahead = hours.filter((h) => h.observedAt > now.at && h.observedAt.getTime() <= now.at.getTime() + TIDE_HOURS * 3_600_000)
+  const series = [{ t: now.at.getTime(), v: now.seaLevel }, ...ahead.filter((h) => h.seaLevel !== null).map((h) => ({ t: h.observedAt.getTime(), v: h.seaLevel! }))]
+  const next = series[1]
+  const change = next ? next.v - now.seaLevel : 0
+  const trend = Math.abs(change) < TIDE_STEADY ? 'steady' : change > 0 ? 'rising' : 'falling'
+  const values = series.map((p) => p.v)
+  const tidal = values.length > 2 && Math.max(...values) - Math.min(...values) >= TIDAL_RANGE
+  let high: TideTurnDto | null = null
+  let low: TideTurnDto | null = null
+  if (tidal) {
+    for (let i = 1; i < series.length - 1; i++) {
+      const [a, b, c] = [series[i - 1]!, series[i]!, series[i + 1]!]
+      const isHigh = b.v > a.v && b.v >= c.v
+      const isLow = b.v < a.v && b.v <= c.v
+      if (!isHigh && !isLow) continue
+      // vertex of the parabola through the three: shift (in steps) and height
+      const curve = a.v - 2 * b.v + c.v
+      const shift = curve === 0 ? 0 : (0.5 * (a.v - c.v)) / curve
+      const step = (c.t - a.t) / 2
+      const turn = { ts: new Date(b.t + shift * step).toISOString(), height: Math.round((b.v - 0.25 * (a.v - c.v) * shift) * 100) / 100 }
+      if (isHigh && !high) high = turn
+      if (isLow && !low) low = turn
+      if (high && low) break
+    }
+  }
+  return { trend, high, low }
 }
 
 /**
@@ -173,6 +227,7 @@ export function weatherNowDto(lat: number, lon: number, current: WeatherReading,
     sun: { rise: forecast.sun.rise?.toISOString() ?? null, set: forecast.sun.set?.toISOString() ?? null },
     forecast: steps,
     pressureTrend: forecastTrend(steps),
+    tide: tideFrom({ at: observedAt, seaLevel: current.values.seaLevel }, forecast.hours),
     source: current.source,
     simulated: current.source === 'simulated',
   }

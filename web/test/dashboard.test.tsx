@@ -120,6 +120,8 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
     icon: '03d',
     waves: null,
     seaTemperature: null,
+    waterCurrent: null,
+    seaLevel: null,
     source: 'open-meteo',
     kind: 'live',
     simulated: false,
@@ -174,9 +176,12 @@ const weatherNow = (): WeatherNow => {
       observedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
       waves: { height: 0.6, direction: rad(270), period: 3.5, swellHeight: 0.2, swellDirection: null, swellPeriod: 6.6 },
       seaTemperature: 287.15,
+      waterCurrent: { drift: 0.4, set: rad(120) },
+      seaLevel: 0.42,
     },
     sun: { rise: '2026-06-01T02:50:00Z', set: '2026-06-01T19:40:00Z' },
     pressureTrend: { change: -250, basis: 'observed' },
+    tide: { trend: 'rising', high: { ts: new Date(Date.now() + 2 * 3_600_000).toISOString(), height: 0.6 }, low: null },
     source: 'open-meteo',
     forecast: Array.from({ length: 40 }, (_, i) => ({
       ts: new Date(first + i * 3 * 3_600_000).toISOString(),
@@ -298,6 +303,11 @@ describe('dashboard', () => {
     expect(weather).toHaveTextContent('Waves0.6 m every 4 s from 270°')
     expect(weather).toHaveTextContent('Swell0.2 m every 7 s')
     expect(weather).toHaveTextContent('Water14.0 °C')
+    // the current flows to 120° (its arrow points there), the tide rises, high water in 2 hours (0.13.1)
+    expect(weather).toHaveTextContent('Current0.8 kn flowing to 120°')
+    expect(weather).toHaveTextContent('Tide+0.4 m rising')
+    expect(within(weather).getByText('High water')).toBeInTheDocument()
+    expect(within(weather).queryByText('Low water')).toBeNull()
     // waves above swell in the right column
     const right = [...weather.querySelectorAll('.weather-list .weather-col-2 dt')].map((dt) => dt.textContent)
     expect(right.indexOf('Swell')).toBe(right.indexOf('Waves') + 1)

@@ -8,7 +8,7 @@ import { createShare } from '../src/shares/shares.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { KIEL } from '../src/sim/voyage.ts'
 import { createTrip } from '../src/trips/trips.ts'
-import { forecastSteps, forecastTrend, WEATHER_NOW_TTL, WeatherNow, type ForecastStepDto } from '../src/weather/now.ts'
+import { forecastSteps, forecastTrend, tideFrom, WEATHER_NOW_TTL, WeatherNow, type ForecastStepDto } from '../src/weather/now.ts'
 import { weatherValues } from './helpers/weather.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
@@ -108,6 +108,29 @@ describe('pressure trend from the forecast', () => {
   it('unknown without two pressures', () => {
     expect(forecastTrend([])).toBeNull()
     expect(forecastTrend([step(1, 101_300), step(4, null)])).toBeNull()
+  })
+})
+
+describe('tide from the forecast sea level', () => {
+  const at = new Date('2026-06-21T10:00:00Z')
+  // semidiurnal tide of ±0.8 m, high water at 12:30
+  const level = (h: number) => 0.8 * Math.cos((2 * Math.PI * (h - 2.5)) / 12.42)
+  const hours = Array.from({ length: 30 }, (_, i) => ({
+    ...weatherValues(new Date(at.getTime() + (i + 1) * 3_600_000), { seaLevel: level(i + 1) }),
+    precipitation: null,
+  }))
+  it('trend from the next hour, the next high and low water between the hours', () => {
+    const tide = tideFrom({ at, seaLevel: level(0) }, hours)!
+    expect(tide.trend).toBe('rising')
+    expect(Date.parse(tide.high!.ts)).toBeCloseTo(Date.parse('2026-06-21T12:30:00Z'), -5) // within ~2 min
+    expect(tide.high!.height).toBeCloseTo(0.8, 1)
+    expect(Date.parse(tide.low!.ts)).toBeCloseTo(Date.parse('2026-06-21T18:43:00Z'), -5)
+    expect(tide.low!.height).toBeCloseTo(-0.8, 1)
+  })
+  it('no times where the sea level hardly moves (Baltic), steady within 2 cm, nothing without a sea level', () => {
+    const flat = hours.map((h, i) => ({ ...h, seaLevel: 0.1 + 0.05 * Math.sin(i / 3) }))
+    expect(tideFrom({ at, seaLevel: 0.1 }, flat)).toEqual({ trend: 'steady', high: null, low: null })
+    expect(tideFrom({ at, seaLevel: null }, hours)).toBeNull()
   })
 })
 
