@@ -639,7 +639,7 @@ fetched for a grid of up to 16 × 16 points around the shown area and kept for a
 **Late data and imports get weather too.** Snapshots that reach the server late (catching up after
 time offline, imports, data from before this release) get the weather of their time and place
 from Open-Meteo's history, hourly: one observation per hour or after more than 5 km, marked as
-*from the weather history*. Recent days come from the forecast model, older ones from its
+*from history*. Recent days come from the forecast model, older ones from its
 archives (back to 1940; waves only for recent years). This runs in the background in small steps.
 
 **Terms and limits:** Open-Meteo's free API needs no key and is free for **non-commercial use**

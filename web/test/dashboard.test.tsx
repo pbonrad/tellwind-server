@@ -303,7 +303,7 @@ describe('dashboard', () => {
     expect(right.indexOf('Swell')).toBe(right.indexOf('Waves') + 1)
     expect(right.slice(0, 2)).toEqual(['Wind', 'Gusts']) // wind above gusts
     expect(right.indexOf('Waves')).toBeGreaterThan(0)
-    expect(weather).toHaveTextContent('At the boat’s position')
+    expect(weather).toHaveTextContent('At the boat, ')
     expect(within(weather).getByRole('link', { name: 'Weather data by Open-Meteo.com' })).toHaveAttribute('href', 'https://open-meteo.com/')
     expect(screen.getByRole('region', { name: 'Forecast' })).toHaveTextContent('Waves')
     // below it the weather along the track

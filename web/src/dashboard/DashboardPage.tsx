@@ -502,7 +502,8 @@ export function WeatherCard({
           ? t('weather.sourceSimulated', { when: formatRelative(weather.observedAt, i18n.language, now) })
           : weather.kind === 'history'
             ? t('weather.sourceHistory')
-            : t('weather.source', { when: formatRelative(weather.observedAt, i18n.language, now) })}
+            : // short ("15 min. ago"): with the credit it fits one line in the panel (owner's wish)
+              t('weather.source', { when: formatRelative(weather.observedAt, i18n.language, now, 'short') })}
         {weather.source === 'simulated' ? null : (
           <>
             {' · '}

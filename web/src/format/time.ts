@@ -64,12 +64,12 @@ export function formatMonth(v: Input, timeZone?: string): string {
  * Time since `v` in words, in the interface language: "just now", "5 minutes ago", "2 days ago".
  * `language` is the interface language (the sentence is text, not a number).
  */
-export function formatRelative(v: Input, language: string, now: Date = new Date()): string {
+export function formatRelative(v: Input, language: string, now: Date = new Date(), style: Intl.RelativeTimeFormatStyle = 'long'): string {
   const d = toDate(v)
   if (!d) return NONE
   const seconds = Math.round((d.getTime() - now.getTime()) / 1000)
   const abs = Math.abs(seconds)
-  const rtf = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(language, { numeric: 'auto', style })
   if (abs < 45) return rtf.format(0, 'second')
   if (abs < 45 * 60) return rtf.format(Math.round(seconds / 60), 'minute')
   if (abs < 22 * 3600) return rtf.format(Math.round(seconds / 3600), 'hour')
