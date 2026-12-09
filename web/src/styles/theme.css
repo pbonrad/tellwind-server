@@ -43,8 +43,8 @@
   /* chart series (validated: blue/green, light and dark) */
   --series-1: #257de0;
   --series-2: #008a17;
-  --motoring: #b45309; /* = MAP_COLORS.motoring */
-  --motoring-text: #92400e; /* status text on its tint: 5:1 */
+  --motoring: #e11d48; /* = MAP_COLORS.motoring: rose red, unlike the blue sailed line */
+  --motoring-text: #be123c; /* status text on its tint: 5:1 */
 
   /* weather icons */
   --wi-sun: #f59e0b;
@@ -97,8 +97,8 @@
 
   --series-1: #338ced;
   --series-2: #0aac23;
-  --motoring: #e08a2e;
-  --motoring-text: #e08a2e;
+  --motoring: #fb7185;
+  --motoring-text: #fb7185;
 
   --wi-sun: #fbbf24;
   --wi-moon: #cbd5e1;
@@ -143,8 +143,8 @@
 
     --series-1: #338ced;
     --series-2: #0aac23;
-    --motoring: #e08a2e;
-    --motoring-text: #e08a2e;
+    --motoring: #fb7185;
+    --motoring-text: #fb7185;
 
     --wi-sun: #fbbf24;
     --wi-moon: #cbd5e1;

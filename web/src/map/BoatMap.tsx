@@ -122,12 +122,20 @@ function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, gho
   }
   if (!map.getSource('motoring')) {
     map.addSource('motoring', { type: 'geojson', data: motoring })
+    // under engine the blue line gives way: white between the dashes, not blue
+    map.addLayer({
+      id: 'motoring-base',
+      type: 'line',
+      source: 'motoring',
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': colors.casing, 'line-width': 4 },
+    })
     map.addLayer({
       id: 'motoring-line',
       type: 'line',
       source: 'motoring',
       layout: { 'line-cap': 'butt', 'line-join': 'round' },
-      paint: { 'line-color': colors.motoring, 'line-width': 3.5, 'line-dasharray': [2, 1.5] },
+      paint: { 'line-color': colors.motoring, 'line-width': 4, 'line-dasharray': [2, 1.25] },
     })
   }
 }
