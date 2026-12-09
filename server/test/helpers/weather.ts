@@ -1,4 +1,4 @@
-import type { HistoryPoint, WeatherReading, WeatherService, WeatherValues } from '../../src/weather/provider.ts'
+import type { HistoryPoint, MarineValues, WeatherReading, WeatherService, WeatherValues } from '../../src/weather/provider.ts'
 
 /** Weather values with everything empty but the time, plus `values`. */
 export function weatherValues(at: Date, values: Partial<WeatherValues> = {}): WeatherValues {
@@ -32,16 +32,26 @@ export function reading(at: Date, values: Partial<WeatherValues> = {}, raw: unkn
 }
 
 /**
- * A weather service for the worker: `current` as given; `history` none unless given, so tests about live
- * weather are not disturbed by the history step.
+ * A weather service for the worker: `current` as given; `history` and `marine` none unless given, so tests
+ * about live weather are not disturbed by the history steps.
  */
 export function fakeWeather(
   current: (lat: number, lon: number) => WeatherValues | Partial<WeatherValues>,
   history?: (p: HistoryPoint) => Partial<WeatherValues> | null,
-): Pick<WeatherService, 'current' | 'history'> & { calls: Array<{ lat: number; lon: number }>; historyCalls: HistoryPoint[][] } {
+  marine?: (p: HistoryPoint) => MarineValues | null,
+): Pick<WeatherService, 'current' | 'history' | 'marine'> & {
+  calls: Array<{ lat: number; lon: number }>
+  historyCalls: HistoryPoint[][]
+  marineCalls: HistoryPoint[][]
+} {
   const service = {
     calls: [] as Array<{ lat: number; lon: number }>,
     historyCalls: [] as HistoryPoint[][],
+    marineCalls: [] as HistoryPoint[][],
+    async marine(points: HistoryPoint[]) {
+      service.marineCalls.push(points)
+      return points.map((p) => marine?.(p) ?? null)
+    },
     async current(lat: number, lon: number) {
       service.calls.push({ lat, lon })
       const v = current(lat, lon)

@@ -147,6 +147,42 @@ describe('Open-Meteo client', () => {
     expect(f.urls[0]!.searchParams.get('forecast_hours')).toBe('168')
   })
 
+  it('marine: only the sea at past moments, per day, none before 2022; failures throw', async () => {
+    const f = fakeFetch({
+      'marine-api': (url) => {
+        const day = Date.parse(`${url.searchParams.get('start_date')}T00:00:00Z`) / 1000
+        const lats = url.searchParams.get('latitude')!.split(',')
+        return lats.map((lat) => ({
+          hourly: hourly(
+            Number(lat) === 55 ? [{ wave_height: null, ocean_current_velocity: null }] : [{ ...marineRow, sea_level_height_msl: Number(lat) / 100 }],
+            [day + 9 * 3600],
+          ),
+        }))
+      },
+    })
+    const om = new OpenMeteo({ fetch: f.fn })
+    const r = await om.marine([
+      { lat: 54, lon: 10, at: new Date('2024-06-01T09:20:00Z') },
+      { lat: 55, lon: 10, at: new Date('2024-06-01T09:00:00Z') }, // on land
+      { lat: 56, lon: 10, at: new Date('2024-06-01T12:00:00Z') }, // no such hour in the answer
+      { lat: 57, lon: 10, at: new Date('2021-06-01T09:00:00Z') }, // before the archive: not asked
+    ])
+    expect(r[0]).toEqual({
+      waves: expect.objectContaining({ height: 0.24 }),
+      seaTemperature: 278.55,
+      waterCurrent: { drift: 0.42, set: Math.PI / 2 },
+      seaLevel: 0.54,
+    })
+    expect(r[1]).toEqual({ waves: null, seaTemperature: null, waterCurrent: null, seaLevel: null })
+    expect(r.slice(2)).toEqual([null, null])
+    expect(f.urls.map((u) => [u.hostname, u.searchParams.get('latitude'), u.searchParams.get('start_date'), u.searchParams.get('wind_speed_unit')])).toEqual([
+      ['marine-api.open-meteo.com', '54,55,56', '2024-06-01', 'ms'],
+    ])
+    await expect(new OpenMeteo({ fetch: fakeFetch({}).fn }).marine([{ lat: 54, lon: 10, at: new Date('2024-06-01T09:00:00Z') }])).rejects.toThrow(
+      'Open-Meteo marine failed: HTTP 400: no fake',
+    )
+  })
+
   it('history: one request per archive and day, the nearest hour per point', async () => {
     const now = Date.parse('2026-12-09T15:00:00Z')
     const f = fakeFetch({

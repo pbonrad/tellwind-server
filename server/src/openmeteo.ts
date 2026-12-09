@@ -3,6 +3,7 @@ import type {
   Forecast,
   ForecastHour,
   HistoryPoint,
+  MarineValues,
   Waves,
   WaterCurrent,
   WeatherReading,
@@ -59,6 +60,8 @@ export const MAX_LOCATIONS = 50
 const FORECAST_API_DAYS = 85
 const HISTORICAL_FORECAST_FROM = Date.UTC(2022, 0, 1)
 const ARCHIVE_FROM = Date.UTC(1940, 0, 1)
+/** Open-Meteo's marine archive has currents from 2022 (sea level from late 2022; waves earlier, unused). */
+export const MARINE_FROM = Date.UTC(2022, 0, 1)
 const DAY = 86_400_000
 
 type Api = 'forecast' | 'marine' | 'historical' | 'archive'
@@ -331,6 +334,42 @@ export class OpenMeteo implements WeatherService {
             source: 'open-meteo',
             raw: { api: g.api, time: h.time[k], weather: row, ...(mrow ? { marine: mrow } : {}) },
           }
+        })
+      }
+    }
+    return out
+  }
+
+  async marine(points: HistoryPoint[]): Promise<Array<MarineValues | null>> {
+    const out: Array<MarineValues | null> = points.map(() => null)
+    const days = new Map<number, number[]>()
+    points.forEach((p, i) => {
+      const day = Math.floor(p.at.getTime() / DAY) * DAY
+      if (day < MARINE_FROM) return
+      days.set(day, [...(days.get(day) ?? []), i])
+    })
+    for (const [day, all] of days) {
+      for (let s = 0; s < all.length; s += MAX_LOCATIONS) {
+        const idx = all.slice(s, s + MAX_LOCATIONS)
+        const answers = await this.#get(
+          'marine',
+          {
+            latitude: idx.map((i) => points[i]!.lat).join(','),
+            longitude: idx.map((i) => points[i]!.lon).join(','),
+            start_date: isoDay(day),
+            end_date: isoDay(day),
+            hourly: MARINE_VARS.join(','),
+          },
+          'history',
+          callCost(idx.length, MARINE_VARS.length),
+        )
+        idx.forEach((pi, n) => {
+          const h = answers[n]?.hourly
+          if (!h || !Array.isArray(h.time)) return
+          const k = nearestHour(h.time, points[pi]!.at)
+          if (k < 0) return
+          const m = rowAt(h, k)
+          out[pi] = { waves: wavesFrom(m), seaTemperature: scale(m.sea_surface_temperature, 1, KELVIN), waterCurrent: currentFrom(m), seaLevel: num(m.sea_level_height_msl) }
         })
       }
     }

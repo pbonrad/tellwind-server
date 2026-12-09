@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
+import { BudgetExceeded } from '../src/weather/budget.ts'
 import { pickHistoryPoints } from '../src/weather/history.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
@@ -212,6 +213,31 @@ describe('weather history', () => {
     expect(times).toEqual(['08:00', '09:00', '10:35', '11:35', '12:35'])
   })
 
+  it('what the live weather missed is filled from the history once the upload is older (0.13.1)', async () => {
+    const fake = fakeWeather(hourly)
+    fake.setFail(true) // Open-Meteo down while the boat was online
+    const worker = new BackgroundWorker({ pool, log: log(), weather: fake.provider })
+    await live(voyage('2026-06-01T08:00:00.000Z', [{ stay: 10 }]).records, worker)
+    expect(await observations()).toEqual([])
+    const pending = async () =>
+      (await pool.query('SELECT count(*)::int AS n FROM ingest_batches WHERE weather_processed_at IS NULL')).rows[0].n
+    expect(await pending()).toBeGreaterThan(0) // not marked done while fresh
+    fake.setFail(false)
+    const later = await worker.runOnce(new Date('2026-06-01T08:40:00Z'))
+    expect(later.history).toMatchObject({ stored: 1, more: false })
+    expect((await observations()).map((o) => [o.record_ts.toISOString().slice(11, 16), o.kind])).toEqual([['08:10', 'history']]) // newest batch first; it covers the hour
+    expect(await pending()).toBe(0)
+  })
+
+  it('old live uploads of one record each get weather from the history (min = max, 0.13.1)', async () => {
+    const fake = fakeWeather(hourly)
+    const worker = new BackgroundWorker({ pool, log: log(), weather: fake.provider })
+    for (const r of voyage('2026-06-01T08:00:00.000Z', [{ stay: 120 }]).records) await upload([r])
+    const r = await worker.runOnce(new Date('2026-06-05T00:00:00Z'))
+    expect(r.history).toMatchObject({ batches: 25, more: false })
+    expect(r.history!.stored).toBeGreaterThanOrEqual(2) // about one an hour; before 0.13.1 none
+  })
+
   it('history failures back off like the live weather', async () => {
     const l = log()
     const fake = fakeWeather(() => {
@@ -233,5 +259,84 @@ describe('weather history', () => {
     expect(pickHistoryPoints(fixes, [at(1.5)], { interval: 60 * MIN, distance: 5000 }).map((f) => f.ts.getUTCMinutes() + f.ts.getUTCHours() * 60)).toEqual([0])
     // far away counts as new
     expect(pickHistoryPoints([at(0), at(0.25, 54.1)], [], { interval: 60 * MIN, distance: 5000 })).toHaveLength(2)
+  })
+})
+
+describe('current and sea level for older observations (0.13.1)', () => {
+  const sea = { waves: sample.waves, seaTemperature: 287.1, waterCurrent: { drift: 0.4, set: 2.1 }, seaLevel: -0.3 }
+
+  /** Observations stored before 0.13.1: no current, no sea level, not checked; `owm` without waves too. */
+  async function oldObservations(times: string[], owm = false) {
+    await upload(voyage(times[0]!, [{ stay: 5 }]).records)
+    for (const ts of times) {
+      await pool.query(
+        `INSERT INTO weather_observations (boat_id, record_ts, observed_at, position, temperature, data, source, kind, wave_height)
+         VALUES ($1, $2, $2, ST_SetSRID(ST_MakePoint(10.2, 54.4), 4326)::geography, 280, '{}', $3, 'live', $4)`,
+        [boatId, ts, owm ? 'openweathermap' : 'open-meteo', owm ? null : 0.9],
+      )
+    }
+    await pool.query('UPDATE ingest_batches SET weather_processed_at = now()')
+  }
+  const rows = async () =>
+    (
+      await pool.query(
+        `SELECT record_ts, current_drift, current_set, sea_level, wave_height, swell_period, sea_temperature, marine_checked_at
+           FROM weather_observations ORDER BY record_ts`,
+      )
+    ).rows
+
+  it('fills them in from the marine archive, newest first, keeps what is there, and marks every row checked', async () => {
+    await oldObservations(['2025-06-01T08:00:00Z', '2025-06-01T09:00:00Z'], true)
+    const service = fakeService(() => sample, undefined, (p) => (p.at.getUTCHours() === 9 ? sea : null))
+    const worker = new BackgroundWorker({ pool, log: log(), weather: service })
+    const r = await worker.runOnce(new Date('2026-06-05T00:00:00Z'))
+    expect(r.marine).toEqual({ updated: 1, more: false })
+    expect(service.marineCalls[0]!.map((p) => p.at.toISOString())).toEqual(['2025-06-01T09:00:00.000Z', '2025-06-01T08:00:00.000Z'])
+    const [eight, nine] = await rows()
+    // nothing in the archive (on land): checked, so it is not asked again
+    expect(eight).toMatchObject({ current_drift: null, sea_level: null, wave_height: null })
+    expect(eight.marine_checked_at).not.toBeNull()
+    // an old OpenWeatherMap row gets the waves and water temperature too
+    expect(nine).toMatchObject({ current_drift: 0.4, current_set: 2.1, sea_level: -0.3, wave_height: 0.6, swell_period: 6, sea_temperature: 287.1 })
+    expect((await worker.runOnce(new Date('2026-06-05T00:01:00Z'))).marine).toEqual({ updated: 0, more: false })
+    expect(service.marineCalls).toHaveLength(1)
+  })
+
+  it('keeps waves a row already has; skips hidden rows; new observations are stored checked', async () => {
+    await oldObservations(['2025-06-01T08:00:00Z', '2025-06-01T09:00:00Z'])
+    await pool.query(
+      `INSERT INTO hidden_ranges (boat_id, start_ts, end_ts, reason) VALUES ($1, '2025-06-01T08:30:00Z', '2025-06-01T09:30:00Z', 'test')`,
+      [boatId],
+    )
+    const service = fakeService(() => sample, undefined, () => sea)
+    const worker = new BackgroundWorker({ pool, log: log(), weather: service })
+    await worker.runOnce(new Date('2026-06-05T00:00:00Z'))
+    expect(service.marineCalls[0]!.map((p) => p.at.toISOString())).toEqual(['2025-06-01T08:00:00.000Z'])
+    const [eight, nine] = await rows()
+    expect(eight).toMatchObject({ current_drift: 0.4, wave_height: 0.9 }) // its own waves stay
+    expect(nine.marine_checked_at).toBeNull()
+
+    await live(voyage('2026-06-01T08:00:00.000Z', [{ stay: 0 }]).records, worker)
+    const fresh = (await rows()).at(-1)!
+    expect(fresh.record_ts.toISOString()).toBe('2026-06-01T08:00:00.000Z')
+    expect(fresh.marine_checked_at).not.toBeNull()
+  })
+
+  it('stops at the budget and backs off after a failure; the rows stay pending', async () => {
+    await oldObservations(['2025-06-01T08:00:00Z'])
+    const l = log()
+    let error: Error = new BudgetExceeded('history')
+    const service = {
+      ...fakeService(() => sample),
+      async marine(): Promise<never> {
+        throw error
+      },
+    }
+    const worker = new BackgroundWorker({ pool, log: l, weather: service })
+    expect((await worker.runOnce(new Date('2026-06-05T00:00:00Z'))).marine).toEqual({ updated: 0, more: true })
+    error = new Error('Open-Meteo marine failed: HTTP 500')
+    expect((await worker.runOnce(new Date('2026-06-05T00:01:00Z'))).marine).toBeUndefined()
+    expect(l.warn).toHaveBeenCalledWith({ err: { message: 'Open-Meteo marine failed: HTTP 500' } }, 'marine failed; retrying later')
+    expect((await rows())[0].marine_checked_at).toBeNull()
   })
 })

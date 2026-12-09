@@ -9,7 +9,9 @@ import type { HistoryPoint, WeatherService } from './provider.ts'
  * offline, imports, and once every batch stored before 0.13. Batches wait in
  * `ingest_batches.weather_processed_at IS NULL`; each run takes the newest first, fetches weather for
  * their fixes that have none nearby and marks them done. Fixes younger than the live rule's `maxAge` are
- * left to `recordWeather` (current weather).
+ * left to `recordWeather` (current weather); a batch is only done once its newest fix is older than that
+ * (0.13.1; before, live uploads were marked done at once), so what the live weather missed (a failure, the
+ * budget) is filled from the history later. Batches with no fix that old yet are not looked at.
  */
 export interface HistoryParams {
   /** At most one observation per interval (ms; the archives are hourly) … */
@@ -65,18 +67,18 @@ export async function fillWeatherHistory(
   params: HistoryParams = DEFAULT_HISTORY_PARAMS,
   live: WeatherParams = DEFAULT_WEATHER_PARAMS,
 ): Promise<HistoryResult> {
+  const freshFrom = new Date(now.getTime() - live.maxAge)
   const { rows: batches } = await pool.query<{ id: string; boat_id: string; min_ts: Date; max_ts: Date }>(
     `SELECT id::text, boat_id::text, min_ts, max_ts FROM ingest_batches
-      WHERE weather_processed_at IS NULL ORDER BY id DESC LIMIT $1`,
-    [params.maxBatches],
+      WHERE weather_processed_at IS NULL AND min_ts < $2 ORDER BY id DESC LIMIT $1`,
+    [params.maxBatches, freshFrom],
   )
-  const freshFrom = new Date(now.getTime() - live.maxAge)
   const result: HistoryResult = { stored: 0, batches: 0, more: false }
   let budget = params.maxPoints
   for (const b of batches) {
     const to = b.max_ts < freshFrom ? b.max_ts : freshFrom
     let points: Fix[] = []
-    if (b.min_ts < to) {
+    if (b.min_ts <= to) { // `<=`: a batch of one record (the plugin's usual upload) has min = max (fixed in 0.13.1)
       const fixes = await pool.query<Fix>(
         `SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon FROM records
           WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND ts < $4 AND position IS NOT NULL
@@ -110,6 +112,7 @@ export async function fillWeatherHistory(
     }
     // the rest next run, unless no archive reaches these fixes (they would come first again)
     if (chunk.length < points.length && found) return { ...result, more: true }
+    if (b.max_ts >= freshFrom) continue // its fresh fixes: the live weather's turn first
     await pool.query('UPDATE ingest_batches SET weather_processed_at = now() WHERE id = $1', [b.id])
     result.batches++
     if (budget <= 0) return { ...result, more: batches.length > result.batches }

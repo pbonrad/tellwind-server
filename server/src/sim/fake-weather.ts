@@ -4,6 +4,7 @@ import type {
   Forecast,
   ForecastHour,
   HistoryPoint,
+  MarineValues,
   WeatherReading,
   WeatherService,
   WeatherValues,
@@ -50,6 +51,13 @@ export class SimulatedWeather implements WeatherService {
   async history(points: HistoryPoint[]): Promise<Array<WeatherReading | null>> {
     // hourly like the real archives
     return points.map((p) => reading(p.lat, p.lon, new Date(Math.round(p.at.getTime() / HOUR) * HOUR)))
+  }
+
+  async marine(points: HistoryPoint[]): Promise<Array<MarineValues | null>> {
+    return points.map((p) => {
+      const w = simulatedWeather(p.lat, p.lon, new Date(Math.round(p.at.getTime() / HOUR) * HOUR))
+      return { waves: w.waves, seaTemperature: w.seaTemperature, waterCurrent: w.waterCurrent, seaLevel: w.seaLevel }
+    })
   }
 
   async wind(points: Array<{ lat: number; lon: number }>, hours: number): Promise<WindField> {

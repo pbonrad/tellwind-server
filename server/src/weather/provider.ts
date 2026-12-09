@@ -79,6 +79,8 @@ export interface Forecast {
   source: WeatherSource
 }
 
+export type MarineValues = Pick<WeatherValues, 'waves' | 'seaTemperature' | 'waterCurrent' | 'seaLevel'>
+
 export interface HistoryPoint {
   lat: number
   lon: number
@@ -103,6 +105,12 @@ export interface WeatherService {
    * archive reaches. Hourly data: the hour nearest each point.
    */
   history(points: HistoryPoint[]): Promise<Array<WeatherReading | null>>
+  /**
+   * Only the sea (waves, water temperature, current, sea level) at past moments: fills these in for
+   * observations stored before they were fetched (0.13.1). One answer per point; null where no archive
+   * reaches or the archive has no such hour. Failures throw.
+   */
+  marine(points: HistoryPoint[]): Promise<Array<MarineValues | null>>
   /** Wind at many points for the next `hours` hours (map overlay). */
   wind(points: Array<{ lat: number; lon: number }>, hours: number): Promise<WindField>
 }

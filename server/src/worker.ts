@@ -5,6 +5,7 @@ import { DEFAULT_TRACK_PARAMS, type TrackParams } from './tracks/params.ts'
 import { withTrackLock } from './tracks/lock.ts'
 import { rebuildTracks, type RebuildResult } from './tracks/rebuild.ts'
 import { DEFAULT_HISTORY_PARAMS, fillWeatherHistory, type HistoryParams, type HistoryResult } from './weather/history.ts'
+import { fillMarineHistory, type MarineResult } from './weather/marine.ts'
 import { DEFAULT_WEATHER_PARAMS, recordWeather, type WeatherParams } from './weather/observe.ts'
 import type { WeatherService } from './weather/provider.ts'
 
@@ -16,7 +17,7 @@ export interface BackgroundWorkerOptions {
   historyParams?: HistoryParams
   /** Without these (no OpenWeatherMap key / WEATHER_SERVICE=off), places and weather stay empty. */
   geocoder?: Geocoder
-  weather?: Pick<WeatherService, 'current' | 'history'>
+  weather?: Pick<WeatherService, 'current' | 'history' | 'marine'>
   intervalMs?: number
   /** Pause after a failed geocoding/weather step before trying that step again (ms). */
   backoffMs?: number
@@ -28,6 +29,7 @@ export interface RunResult {
   rebuilt: Array<{ boatId: string } & RebuildResult>
   weather: { fetched: number } | undefined
   history: HistoryResult | undefined
+  marine: MarineResult | undefined
   geocoded: { lookedUp: number; apiCalls: number } | undefined
 }
 
@@ -48,7 +50,7 @@ export class BackgroundWorker {
   readonly #intervalMs: number
   readonly #backoffMs: number
   readonly #onRun: BackgroundWorkerOptions['onRun']
-  readonly #pausedUntil = new Map<'weather' | 'history' | 'geocode', number>()
+  readonly #pausedUntil = new Map<'weather' | 'history' | 'marine' | 'geocode', number>()
   #timer: NodeJS.Timeout | undefined
   #running: Promise<void> | undefined
   #again = false
@@ -108,7 +110,7 @@ export class BackgroundWorker {
   }
 
   /** Runs an external-API step unless it is backing off after a failure. */
-  async #external<T>(step: 'weather' | 'history' | 'geocode', now: Date, fn: () => Promise<T>): Promise<T | undefined> {
+  async #external<T>(step: 'weather' | 'history' | 'marine' | 'geocode', now: Date, fn: () => Promise<T>): Promise<T | undefined> {
     if ((this.#pausedUntil.get(step) ?? 0) > now.getTime()) return undefined
     try {
       return await fn()
@@ -130,12 +132,14 @@ export class BackgroundWorker {
           fillWeatherHistory(this.#pool, this.#weather!, now, this.#historyParams, this.#weatherParams),
         )
       : undefined
+    // older observations' current and sea level, once (0.13.1): after the gaps, under the same budget share
+    const marine = this.#weather ? await this.#external('marine', now, () => fillMarineHistory(this.#pool, this.#weather!)) : undefined
     const geocoded = this.#geocoder
       ? await this.#external('geocode', now, () =>
           geocodePending(this.#pool, this.#geocoder!, { finishedBefore: new Date(now.getTime() - this.#trackParams.maxGap) }),
         )
       : undefined
-    const result = { rebuilt, weather, history, geocoded }
+    const result = { rebuilt, weather, history, marine, geocoded }
     this.#onRun?.(result)
     return result
   }

@@ -643,6 +643,13 @@ time offline, imports, data from before this release) get the weather of their t
 from Open-Meteo's history, hourly: one observation per hour or after more than 5 km, marked as
 *from history*. Recent days come from the forecast model, older ones from its
 archives (back to 1940; waves only for recent years). This runs in the background in small steps.
+Snapshots whose live weather could not be fetched (Open-Meteo unreachable, the call budget used up)
+get the history's weather the same way 15 minutes later.
+
+**After updating to 0.13.1** the server goes through the stored data once more in the background:
+older tracks whose live weather was missed get the history's weather, and older weather gets the
+water current and sea level from Open-Meteo's marine archive (currents from 2022, sea level from late
+2022). Within the call budget this can take a day or two with several seasons of data.
 
 **Current and tide are estimates.** They come from Open-Meteo's ocean model (about 8 km apart), which
 says itself that it is not suitable for coastal navigation: in harbours, narrow channels and
