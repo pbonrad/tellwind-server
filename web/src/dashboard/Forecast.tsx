@@ -19,6 +19,19 @@ export function WindArrow({ from }: { from: number | null }) {
   )
 }
 
+/** A raindrop before the chance of rain, so the bare percentage reads as one. */
+function RainChance({ chance }: { chance: number }) {
+  return (
+    <span className="forecast-rain" title={t('forecast.rainChance')}>
+      <svg className="rain-drop" width="9" height="12" viewBox="0 0 9 12" aria-hidden="true">
+        <path d="M4.5 1C3 3.6 1 5.8 1 7.9a3.5 3.5 0 0 0 7 0C8 5.8 6 3.6 4.5 1z" fill="currentColor" />
+      </svg>
+      <span className="visually-hidden">{t('forecast.rainChance')}: </span>
+      {format('percent', chance)}
+    </span>
+  )
+}
+
 /** Wind as "12 kn" with its arrow; the direction in words for screen readers. */
 function Wind({ speed, from }: { speed: number | null; from: number | null }) {
   return (
@@ -83,12 +96,7 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
               <WeatherIcon icon={s.icon} conditionId={s.conditionId} size={28} label={s.description ?? s.condition ?? undefined} />
               <span className="forecast-temp">{format('temperature', s.temperature, 0)}</span>
               <Wind speed={s.windSpeed} from={s.windDirection} />
-              {s.precipitation !== null && s.precipitation >= RAIN_SHOWN ? (
-                <span className="forecast-rain" title={t('forecast.rainChance')}>
-                  <span className="visually-hidden">{t('forecast.rainChance')}: </span>
-                  {format('percent', s.precipitation)}
-                </span>
-              ) : null}
+              {s.precipitation !== null && s.precipitation >= RAIN_SHOWN ? <RainChance chance={s.precipitation} /> : null}
             </li>
           ))}
         </ol>
@@ -134,7 +142,7 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
                     <Wind speed={strongest.windSpeed} from={strongest.windDirection} />
                     {gust !== null ? <span className="forecast-gust muted">{t('forecast.gustsShort', { gust: format('windSpeed', gust) })}</span> : null}
                   </td>
-                  <td className="forecast-rain">{rain !== null && rain >= RAIN_SHOWN ? format('percent', rain) : ''}</td>
+                  <td>{rain !== null && rain >= RAIN_SHOWN ? <RainChance chance={rain} /> : null}</td>
                 </tr>
               )
             })}

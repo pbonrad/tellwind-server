@@ -949,9 +949,16 @@
   flex: none;
 }
 .forecast-rain {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   color: var(--muted);
   font-size: 0.75rem;
   white-space: nowrap;
+}
+.rain-drop {
+  flex: none;
+  color: var(--wi-rain);
 }
 .forecast-days {
   width: 100%;
