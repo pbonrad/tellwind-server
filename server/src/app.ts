@@ -162,6 +162,7 @@ export function buildApp({
   void app.register(sharedRoutes, {
     pool,
     hub,
+    ...(geocoder ? { geocoder } : {}),
     ...(live?.pingMs ? { pingMs: live.pingMs } : {}),
     ...(sharedPerMinute ? { perMinute: sharedPerMinute } : {}),
   })

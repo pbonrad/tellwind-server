@@ -4,7 +4,9 @@ import { mergeDetails, type BoatDetails, type DetailField } from '../boats/detai
 import type { BoatRole } from '../crew/crew.ts'
 import type { Place } from '../tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
-import { getBoatStatus, type BoatState } from '../tracks/status.ts'
+import { getBoatStatus, type BoatState, type BoatStatus } from '../tracks/status.ts'
+import type { Geocoder } from '../tracks/geocode.ts'
+import { getMooring, type MooringDto } from '../tracks/moored.ts'
 
 /** Response shapes of contract/api.yaml. */
 export interface BoatDto {
@@ -84,6 +86,8 @@ export interface DashboardDto {
   trackWeather: WeatherDto[]
   /** The track's stretches under engine (for the map). */
   motoring: MultiLine | null
+  /** Mooring mode: where the boat lies while it is still; null under way. */
+  mooring: MooringDto | null
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
@@ -189,9 +193,10 @@ export async function getApiKey(pool: Pool, boatId: string): Promise<{ apiKey: A
 }
 
 export async function getStatus(pool: Pool, boatId: string, now = new Date()): Promise<StatusDto> {
-  const s = await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, now)
-  return { state: s.state, lastSeenAt: iso(s.lastSeenAt), lastRecordAt: iso(s.lastRecordAt) }
+  return statusDto(await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, now))
 }
+
+export const statusDto = (s: BoatStatus): StatusDto => ({ state: s.state, lastSeenAt: iso(s.lastSeenAt), lastRecordAt: iso(s.lastRecordAt) })
 
 export async function getLatest(pool: Pool, boatId: string): Promise<LatestDto | null> {
   const { rows } = await pool.query<{ ts: Date; interval_seconds: number; data: Record<string, unknown>; position_outlier: boolean }>(
@@ -687,9 +692,10 @@ export async function listTrackMonths(pool: Pool, boatId: string, timeZone: stri
   return rows
 }
 
-export async function getDashboard(pool: Pool, boat: BoatDto, now = new Date()): Promise<DashboardDto> {
+export async function getDashboard(pool: Pool, boat: BoatDto, opts: { now?: Date; geocoder?: Geocoder | undefined } = {}): Promise<DashboardDto> {
+  const now = opts.now ?? new Date()
   const [status, latest, weather, track] = await Promise.all([
-    getStatus(pool, boat.id, now),
+    getBoatStatus(pool, boat.id, DEFAULT_TRACK_PARAMS, now),
     getLatest(pool, boat.id),
     getLatestWeather(pool, boat.id),
     getCurrentTrack(pool, boat.id, now),
@@ -701,5 +707,6 @@ export async function getDashboard(pool: Pool, boat: BoatDto, now = new Date()):
         track.engine?.motorSeconds ? motoringLines(pool, boat.id, new Date(track.start.ts), new Date(track.end.ts)) : null,
       ])
     : [[], null]
-  return { boat, status, latest, weather, track, trackWeather, motoring }
+  const mooring = await getMooring(pool, boat.id, status, latest, track, opts.geocoder)
+  return { boat, status: statusDto(status), latest, weather, track, trackWeather, motoring, mooring }
 }

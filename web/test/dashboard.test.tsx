@@ -122,6 +122,7 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
   track,
   trackWeather: [],
   motoring: null,
+  mooring: null,
   ...over,
 })
 

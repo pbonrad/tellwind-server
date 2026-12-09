@@ -4,7 +4,7 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import {
   getLatest,
-  getStatus,
+  statusDto,
   getTrack,
   getTrackOnly,
   sumEngine,
@@ -18,6 +18,10 @@ import {
   type TrackDto,
   type WeatherDto,
 } from '../api/queries.ts'
+import type { Geocoder } from '../tracks/geocode.ts'
+import { getMooring, type MooringDto } from '../tracks/moored.ts'
+import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
+import { getBoatStatus } from '../tracks/status.ts'
 import { getTripRow, tripState, type TripState, type TripSummaryDto } from '../trips/trips.ts'
 
 const ID = /^\d{1,18}$/
@@ -182,6 +186,8 @@ export interface SharedViewDto {
   weather: WeatherDto[]
   /** A shared track's stretches under engine (for the map); null for trips, without any, or without engine detection. */
   motoring: MultiLine | null
+  /** Mooring mode for a current trip while the boat lies still (its position inside the trip); else null. */
+  mooring: MooringDto | null
 }
 
 /** Values visitors never see: batteries and everything electrical. */
@@ -195,7 +201,7 @@ export function publicValues(values: Record<string, unknown>): Record<string, un
  * (status, newest snapshot) only while the trip is current or the boat is under way on the track.
  * Undefined when the shared trip/track no longer exists.
  */
-export async function sharedView(pool: Pool, share: ShareRow, now = new Date()): Promise<SharedViewDto | undefined> {
+export async function sharedView(pool: Pool, share: ShareRow, now = new Date(), geocoder?: Geocoder): Promise<SharedViewDto | undefined> {
   const boatId = share.boat_id
   const boat = await pool.query<{ name: string | null; details: Record<string, unknown>; signalk_details: Record<string, unknown> }>(
     'SELECT name, details, signalk_details FROM boats WHERE id = $1',
@@ -243,8 +249,10 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
 
   let status: StatusDto | null = null
   let latest: LatestDto | null = null
+  let mooring: MooringDto | null = null
   if (live) {
-    status = await getStatus(pool, boatId, now)
+    const boatStatus = await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, now)
+    status = statusDto(boatStatus)
     const l = await getLatest(pool, boatId)
     const inWindow = (iso: string) => {
       const t = Date.parse(iso)
@@ -257,6 +265,11 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
         values: publicValues(l.values),
         position: l.position && inWindow(l.position.ts) ? l.position : null,
       }
+    }
+    // a trip only: a shared track is live only under way; only a position inside the trip
+    if (share.trip_id && latest?.position) {
+      const last = current ?? finished[finished.length - 1] ?? null
+      mooring = await getMooring(pool, boatId, boatStatus, latest, last, geocoder)
     }
   }
 
@@ -286,6 +299,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date()):
     latest,
     weather,
     motoring,
+    mooring,
   }
 }
 

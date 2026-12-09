@@ -622,6 +622,8 @@ export type SharedView = {
   weather: WeatherObservation[]
   /** A shared track's stretches under engine (for the map); null for trips, without any or without engine detection. */
   motoring: null | MultiLineString
+  /** A current trip while the boat lies still (its position within the trip); else null. */
+  mooring: null | Mooring
 }
 
 export type SharedTrack = Track & {
@@ -835,6 +837,26 @@ export type Dashboard = {
   trackWeather: WeatherObservation[]
   /** The track's stretches under engine (for the map); null without any or without engine detection. */
   motoring: null | MultiLineString
+  /** Mooring mode while the boat lies still (moored, or offline after stopping); null under way. */
+  mooring: null | Mooring
+}
+
+/** Where the boat lies while it is still (mooring mode). */
+export type Mooring = {
+  position: {
+    latitude: number
+    longitude: number
+    ts: string
+  }
+  /** The last track's end place when the boat lies there, else the place at the position. */
+  place: Place
+  /** Within the home harbour. */
+  home: boolean
+  /** When the last track ended here; null when the boat lies elsewhere. */
+  arrivedAt: string | null
+  lastTrackId: string | null
+  /** Marked moored by hand (`markMoored`). */
+  marked: boolean
 }
 
 export type Series = {
@@ -1036,6 +1058,28 @@ export interface Operations {
     body: never
     response: UserBoat
     responseKind: 'json'
+  }
+  markMoored: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/moored'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  clearMoored: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/moored'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
   }
   setEngineDetection: {
     method: 'PUT'
@@ -1730,6 +1774,8 @@ export const operations = {
   updateBoatDetails: { method: 'PATCH', path: '/api/v1/boats/{boatId}/details', responseKind: 'json' },
   setHome: { method: 'PUT', path: '/api/v1/boats/{boatId}/home', responseKind: 'json' },
   clearHome: { method: 'DELETE', path: '/api/v1/boats/{boatId}/home', responseKind: 'json' },
+  markMoored: { method: 'POST', path: '/api/v1/boats/{boatId}/moored', responseKind: 'none' },
+  clearMoored: { method: 'DELETE', path: '/api/v1/boats/{boatId}/moored', responseKind: 'none' },
   setEngineDetection: { method: 'PUT', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
   clearEngineDetection: { method: 'DELETE', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
   listBatteries: { method: 'GET', path: '/api/v1/boats/{boatId}/batteries', responseKind: 'json' },

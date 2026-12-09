@@ -2,6 +2,7 @@ import { Readable } from 'node:stream'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HOME_RADIUS, OFFLINE_AFTER } from '../tracks/params.ts'
 import { placeAt, type Geocoder } from '../tracks/geocode.ts'
+import { clearMoored, markMoored } from '../tracks/moored.ts'
 import { cleanChange, mergeDetails, updateDetails } from '../boats/details.ts'
 import { getPolar } from '../stats/polar.ts'
 import { currentUser, requireUser, sessionStillValid } from '../auth/routes.ts'
@@ -55,14 +56,14 @@ export interface ApiOptions {
 type Query = Record<string, string | undefined>
 
 /** The owner's dashboard of a boat, as a live feed. */
-export function dashboardFeed(pool: Pool, boatId: string): Feed {
+export function dashboardFeed(pool: Pool, boatId: string, geocoder?: Geocoder): Feed {
   return {
     key: 'dashboard',
     load: async () => {
       const boat = await getBoat(pool, boatId)
-      return boat ? ({ ...(await getDashboard(pool, boat)) } as Record<string, unknown>) : undefined
+      return boat ? ({ ...(await getDashboard(pool, boat, { geocoder })) } as Record<string, unknown>) : undefined
     },
-    sections: ['status', 'latest', 'weather', 'track', 'trackWeather', 'motoring'],
+    sections: ['status', 'latest', 'weather', 'track', 'trackWeather', 'motoring', 'mooring'],
     initialEvent: 'dashboard',
   }
 }
@@ -247,6 +248,22 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     return (await getUserBoat(pool, boat.id, currentUser(req).id))!
   })
 
+  // "Mark as moored" / "Under way again" (owner and crew): mooring mode when detection missed the stop
+  app.post('/api/v1/boats/:boatId/moored', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    await markMoored(pool, boat.id)
+    req.log.info({ boatNumber: boat.id }, 'marked moored')
+    hub.notify(boat.id)
+    return reply.code(204).send()
+  })
+
+  app.delete('/api/v1/boats/:boatId/moored', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    await clearMoored(pool, boat.id)
+    hub.notify(boat.id)
+    return reply.code(204).send()
+  })
+
   app.get('/api/v1/boats/:boatId/api-key', auth, async (req) => getApiKey(pool, (await ownBoatFor(req)).id))
 
   app.post('/api/v1/boats/:boatId/api-key', auth, async (req, reply) => {
@@ -323,7 +340,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     return reply.code(204).send()
   })
 
-  app.get('/api/v1/boats/:boatId/dashboard', auth, async (req) => getDashboard(pool, plainBoat(await boatFor(req))))
+  app.get('/api/v1/boats/:boatId/dashboard', auth, async (req) => getDashboard(pool, plainBoat(await boatFor(req)), { geocoder: opts.geocoder }))
 
   // Crew and invites: the owner's.
   app.get('/api/v1/boats/:boatId/crew', auth, async (req) => {
@@ -612,7 +629,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     await streamFeed(req, reply, {
       hub,
       boatId: boat.id,
-      feed: dashboardFeed(pool, boat.id),
+      feed: dashboardFeed(pool, boat.id, opts.geocoder),
       pingMs: opts.pingMs ?? 25_000,
       // ends when the session ends (logout, deactivated) or the user was taken off the boat
       stillValid: async () => (await sessionStillValid(pool, req)) && (await getUserBoat(pool, boat.id, currentUser(req).id)) !== undefined,

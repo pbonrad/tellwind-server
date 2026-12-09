@@ -1,5 +1,6 @@
 import type { Pool } from './db.ts'
 import { withTrackLock } from './tracks/lock.ts'
+import { clearMooredMark } from './tracks/rebuild.ts'
 
 /**
  * Everything recorded or derived for a boat, children first (share links before trips and tracks,
@@ -45,6 +46,8 @@ export async function clearBoatData(pool: Pool, boatId: string, opts: { keys?: b
     }
     // phones derive speed from their last fix: start afresh
     await client.query('UPDATE api_keys SET last_fix = NULL WHERE boat_id = $1', [boatId])
+    // a "moored" mark belongs to data that is gone
+    await clearMooredMark(client, boatId)
     return deleted
   })
 }

@@ -1,6 +1,6 @@
 import type { Pool } from '../db.ts'
 import { movingFlags, type TrackPoint } from './detect.ts'
-import { homeOf } from './rebuild.ts'
+import { homeOf, mooredMarkOf } from './rebuild.ts'
 import { OFFLINE_AFTER, type TrackParams } from './params.ts'
 
 export type BoatState = 'sailing' | 'motoring' | 'moored' | 'offline'
@@ -11,11 +11,16 @@ export interface BoatStatus {
   lastSeenAt: Date | null
   /** Time of the newest snapshot. */
   lastRecordAt: Date | null
+  /**
+   * Whether the newest positioned snapshot is moving (null: no position), also while offline: an
+   * offline boat that stopped is moored (mooring mode), one that went silent under way is not.
+   */
+  moving: boolean | null
 }
 
 /**
  * offline: no upload for more than OFFLINE_AFTER; otherwise under way when the newest positioned
- * snapshot is moving (same rule as track detection), else moored. Under way is motoring when the
+ * snapshot is moving (same rule as track detection), else moored (also without any position). Under way is motoring when the
  * boat has engine detection and the newest snapshot has its battery above the threshold, else sailing.
  */
 export async function getBoatStatus(pool: Pool, boatId: string, params: TrackParams, now = new Date()): Promise<BoatStatus> {
@@ -26,9 +31,6 @@ export async function getBoatStatus(pool: Pool, boatId: string, params: TrackPar
   )
   const lastSeenAt = seen.rows[0]?.last_seen ?? null
   const lastRecordAt = seen.rows[0]?.last_record ?? null
-  if (!lastSeenAt || now.getTime() - lastSeenAt.getTime() > OFFLINE_AFTER) {
-    return { state: 'offline', lastSeenAt, lastRecordAt }
-  }
   const { rows } = await pool.query<{ ts: Date; lat: number; lon: number; sog: number | null }>(
     `SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog
        FROM records WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier AND NOT is_hidden(boat_id, ts)
@@ -36,10 +38,14 @@ export async function getBoatStatus(pool: Pool, boatId: string, params: TrackPar
     [boatId],
   )
   const points: TrackPoint[] = rows.reverse().map((r) => ({ ts: r.ts.getTime(), lat: r.lat, lon: r.lon, sog: r.sog }))
-  // in the home harbour, slow berthing is already moored
-  const moving = movingFlags(points, params, await homeOf(pool, boatId))
-  if (!moving[moving.length - 1]) return { state: 'moored', lastSeenAt, lastRecordAt }
-  return { state: (await engineRunning(pool, boatId)) ? 'motoring' : 'sailing', lastSeenAt, lastRecordAt }
+  // in the home harbour (or where the boat was marked moored), slow berthing is already moored
+  const flags = movingFlags(points, params, await homeOf(pool, boatId), await mooredMarkOf(pool, boatId))
+  const moving = points.length ? flags[flags.length - 1]! : null
+  if (!lastSeenAt || now.getTime() - lastSeenAt.getTime() > OFFLINE_AFTER) {
+    return { state: 'offline', lastSeenAt, lastRecordAt, moving }
+  }
+  if (!moving) return { state: 'moored', lastSeenAt, lastRecordAt, moving }
+  return { state: (await engineRunning(pool, boatId)) ? 'motoring' : 'sailing', lastSeenAt, lastRecordAt, moving }
 }
 
 /** Whether the newest snapshot shows the engine running (false without engine detection or a value). */

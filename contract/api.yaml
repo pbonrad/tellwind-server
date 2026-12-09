@@ -334,6 +334,34 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/moored:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: markMoored
+      description: |
+        "Mark as moored" (owner and crew), for a boat that detection still has under way (e.g. it
+        went offline before its stop was seen). The newest track ends where the boat stopped: the
+        earliest fix from which every later one lies within 300 m of the newest. Until the boat
+        leaves that spot (a new track), it counts as moored there; the dashboards show mooring mode.
+      responses:
+        '204': { description: Marked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The boat is moored already or has reported no position.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      operationId: clearMoored
+      description: |
+        "Under way again" (owner and crew): removes the mark; the track it ended is detected again
+        (unless it had been edited). Nothing happens without a mark.
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/engine:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     put:
@@ -2291,7 +2319,7 @@ components:
         What a visitor of a share link sees. Only data within the shared window: a trip's
         [start, end] and the tracks lying in it, or the shared track itself. Battery and
         electrical values (`electrical.*`) are never included.
-      required: [kind, live, expiresAt, trackDetails, boat, trip, summary, tracks, track, status, latest, weather, motoring]
+      required: [kind, live, expiresAt, trackDetails, boat, trip, summary, tracks, track, status, latest, weather, motoring, mooring]
       properties:
         kind: { type: string, enum: [trip, track] }
         live: { type: boolean, description: 'Trip: now is within [start, end]. Track: the boat is still under way on it. Only then are status, latest and the events stream available.' }
@@ -2353,6 +2381,11 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/MultiLineString'
+        mooring:
+          description: A current trip while the boat lies still (its position within the trip); else null.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Mooring'
 
     SharedTrack:
       allOf:
@@ -2609,7 +2642,7 @@ components:
 
     Dashboard:
       type: object
-      required: [boat, status, latest, weather, track, trackWeather, motoring]
+      required: [boat, status, latest, weather, track, trackWeather, motoring, mooring]
       properties:
         boat: { $ref: '#/components/schemas/Boat' }
         status: { $ref: '#/components/schemas/Status' }
@@ -2632,6 +2665,32 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/MultiLineString'
+        mooring:
+          description: Mooring mode while the boat lies still (moored, or offline after stopping); null under way.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Mooring'
+
+    Mooring:
+      type: object
+      description: Where the boat lies while it is still (mooring mode).
+      required: [position, place, home, arrivedAt, lastTrackId, marked]
+      properties:
+        position:
+          type: object
+          required: [latitude, longitude, ts]
+          properties:
+            latitude: { type: number }
+            longitude: { type: number }
+            ts: { type: string, format: date-time }
+        place: { $ref: '#/components/schemas/Place', description: "The last track's end place when the boat lies there, else the place at the position." }
+        home: { type: boolean, description: Within the home harbour. }
+        arrivedAt:
+          type: [string, 'null']
+          format: date-time
+          description: When the last track ended here; null when the boat lies elsewhere.
+        lastTrackId: { type: [string, 'null'] }
+        marked: { type: boolean, description: 'Marked moored by hand (`markMoored`).' }
 
     Series:
       type: object

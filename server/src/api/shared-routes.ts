@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
+import type { Geocoder } from '../tracks/geocode.ts'
 import type { Feed, LiveHub } from '../live/hub.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import { resolveShare, sharedTrack, sharedView } from '../shares/shares.ts'
@@ -13,6 +14,8 @@ export interface SharedOptions {
   pingMs?: number
   /** Requests per minute per IP on the public endpoints. */
   perMinute?: number
+  /** Names the place where the boat lies (mooring mode). */
+  geocoder?: Geocoder
 }
 
 /** Public, read-only pages behind share links (no login). */
@@ -30,7 +33,7 @@ export async function sharedRoutes(app: FastifyInstance, opts: SharedOptions): P
 
   app.get('/api/v1/shared/:token', { onRequest: limit }, async (req) => {
     const share = await resolveShare(pool, (req.params as { token: string }).token)
-    const view = share && (await sharedView(pool, share))
+    const view = share && (await sharedView(pool, share, undefined, opts.geocoder))
     if (!view) throw notFound()
     return view
   })
@@ -62,7 +65,7 @@ export async function sharedRoutes(app: FastifyInstance, opts: SharedOptions): P
   app.get('/api/v1/shared/:token/events', { onRequest: limit }, async (req, reply) => {
     const { token } = req.params as { token: string }
     const share = await resolveShare(pool, token)
-    const view = share && (await sharedView(pool, share))
+    const view = share && (await sharedView(pool, share, undefined, opts.geocoder))
     if (!share || !view) throw notFound()
     if (!view.live) throw new HttpError(409, 'not_live', 'Not live: the trip is not current or the track has ended')
 
@@ -70,11 +73,11 @@ export async function sharedRoutes(app: FastifyInstance, opts: SharedOptions): P
       key: `share:${token}`,
       load: async () => {
         const current = await resolveShare(pool, token) // deleted or expired: ends the stream
-        const v = current && (await sharedView(pool, current))
+        const v = current && (await sharedView(pool, current, undefined, opts.geocoder))
         return v ? ({ ...v } as Record<string, unknown>) : undefined
       },
       // `live` last: when it turns false the other final changes have gone out already
-      sections: ['trip', 'summary', 'tracks', 'track', 'status', 'latest', 'weather', 'trackDetails', 'live', 'motoring'],
+      sections: ['trip', 'summary', 'tracks', 'track', 'status', 'latest', 'weather', 'trackDetails', 'mooring', 'live', 'motoring'],
       initialEvent: 'shared',
     }
     await streamFeed(req, reply, {

@@ -1,5 +1,5 @@
 import type pg from 'pg'
-import { detectTracks, movingFlags, type TrackPoint } from './detect.ts'
+import { detectTracks, movingFlags, type MooredMark, type TrackPoint } from './detect.ts'
 import type { LatLon } from './geo.ts'
 import type { TrackParams } from './params.ts'
 
@@ -153,6 +153,7 @@ export async function rebuildTracks(
   )
   const result: RebuildResult = { created: 0, updated: 0, deleted: 0, window: { from, to } }
   const home = await homeOf(client, boatId)
+  const mark = await mooredMarkOf(client, boatId)
   // Without any records (e.g. the only import was deleted) the window is just [from, to]: tracks
   // there are removed because nothing makes them anymore.
   const minTs = bounds[0]?.min?.getTime() ?? from.getTime()
@@ -188,7 +189,7 @@ export async function rebuildTracks(
       p.protected = hidden[i]! || locked.some((r) => p.ts >= r.start && p.ts <= r.end)
     })
 
-    const moving = movingFlags(points, params, home)
+    const moving = movingFlags(points, params, home, mark)
     const movingNear = (a: number, b: number) =>
       points.some((p, i) => i >= firstIndex && moving[i] && !p.protected && p.ts >= a && p.ts <= b)
     const quietLo = lo <= minTs || !movingNear(lo, lo + params.maxGap)
@@ -199,7 +200,9 @@ export async function rebuildTracks(
   }
   result.window = { from: new Date(lo), to: new Date(hi) }
 
-  const detected = detectTracks(points, params, { firstIndex, isLatest: hi >= maxTs, now: now.getTime(), home })
+  const detected = detectTracks(points, params, { firstIndex, isLatest: hi >= maxTs, now: now.getTime(), home, mark })
+  // the boat left where it was marked moored: the mark has done its job
+  if (mark && detected.some((d) => points[d.end]!.ts > mark.from)) await clearMooredMark(client, boatId)
   const candidates = tracks.filter((t) => !t.locked)
   const used = new Set<string>()
 
@@ -262,4 +265,24 @@ export async function homeOf(client: Pick<pg.PoolClient, 'query'>, boatId: strin
   )
   const r = rows[0]
   return r && r.lat !== null && r.lon !== null ? { lat: r.lat, lon: r.lon } : null
+}
+
+/** The boat's "moored" mark (null: none). */
+export async function mooredMarkOf(client: Pick<pg.PoolClient, 'query'>, boatId: string): Promise<MooredMark | null> {
+  const { rows } = await client.query<{ lat: number | null; lon: number | null; from_ts: Date | null; set_at: Date | null }>(
+    `SELECT ST_Y(moored_position::geometry) AS lat, ST_X(moored_position::geometry) AS lon, moored_from AS from_ts, moored_set_at AS set_at
+       FROM boats WHERE id = $1`,
+    [boatId],
+  )
+  const r = rows[0]
+  return r && r.lat !== null && r.lon !== null && r.from_ts && r.set_at
+    ? { position: { lat: r.lat, lon: r.lon }, from: r.from_ts.getTime(), setAt: r.set_at.getTime() }
+    : null
+}
+
+export async function clearMooredMark(client: Pick<pg.PoolClient, 'query'>, boatId: string): Promise<void> {
+  await client.query(
+    'UPDATE boats SET moored_from = NULL, moored_position = NULL, moored_set_at = NULL, moored_track_id = NULL WHERE id = $1',
+    [boatId],
+  )
 }
