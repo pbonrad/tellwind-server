@@ -246,6 +246,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0; /* wide content (the forecast's hours) scrolls inside, never widens the page */
 }
 .dash-fixed {
   display: grid;
@@ -827,6 +828,7 @@
 /* mooring mode (dashboard/MooringPanel.tsx): where the boat lies, the weather there, the forecast */
 .dash-mooring {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-4);
   padding: var(--space-4);
@@ -857,8 +859,13 @@
   margin: var(--space-3) 0 0;
   font-size: 0.9rem;
 }
+.mooring,
+.mooring-weather {
+  min-width: 0;
+}
 .mooring-weather {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 .button-small {
@@ -875,8 +882,10 @@
 
 .forecast {
   --wi-cloud-fill: var(--bg);
+  min-width: 0;
 }
 .forecast-hours {
+  position: relative; /* holds the visually hidden texts of its items, so they scroll with it instead of widening the page */
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(64px, 1fr);
@@ -913,6 +922,7 @@
 .forecast-rain {
   color: var(--muted);
   font-size: 0.75rem;
+  white-space: nowrap;
 }
 .forecast-days {
   width: 100%;
@@ -937,6 +947,15 @@
 }
 .forecast-days .forecast-range {
   white-space: nowrap;
+}
+.forecast-days .forecast-head th {
+  /* column names for screen readers only (the text inside is visually hidden) */
+  padding: 0;
+  border: 0;
+}
+.forecast-gust {
+  display: block;
+  font-size: 0.75rem;
 }
 @media (min-width: 900px) {
   /* the mooring panel scrolls as one */

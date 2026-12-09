@@ -8,7 +8,8 @@ import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
-import { Instruments, STATUS_LABEL, WeatherCard } from '../dashboard/DashboardPage.tsx'
+import { Instruments, lastSeenText, MOORING_ZOOM, shownState, STATUS_LABEL, WeatherCard } from '../dashboard/DashboardPage.tsx'
+import { MooringPanel } from '../dashboard/MooringPanel.tsx'
 import { firstValue, PATHS, trackCountries, trackRoute } from '../dashboard/values.ts'
 import { CountryFlags } from '../stats/flags.tsx'
 import { formatDate, formatDateRange, formatDateTime, formatTime } from '../format/time.ts'
@@ -105,7 +106,10 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
     () => (all.length ? { type: 'MultiLineString', coordinates: all.map((tr) => tr.geometry.coordinates) } : null),
     [all],
   )
-  const position = v.live ? (v.latest?.position ?? null) : null
+  // mooring mode (a current trip while the boat lies still): where it lies, close up, no tracks on the map
+  const mooring = v.live ? v.mooring : null
+  const position = mooring ? mooring.position : v.live ? (v.latest?.position ?? null) : null
+  const mapTracks = mooring ? null : lines
   const direction = firstValue(v.latest ?? undefined, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
   const weather = v.weather.length ? v.weather[v.weather.length - 1]! : null
   const values = { latest: v.latest, weather: v.live ? weather : null, track: v.track }
@@ -121,11 +125,12 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
           <h1>{title}</h1>
           <p className="dash-status">
             {v.live && v.status ? (
-              <span className={`status-pill status-${v.status.state}`}>
+              <span className={`status-pill status-${shownState(v.status, !!mooring)}`}>
                 <span className="status-dot" aria-hidden="true" />
-                {t(STATUS_LABEL[v.status.state])}
+                {t(STATUS_LABEL[shownState(v.status, !!mooring)])}
               </span>
             ) : null}
+            {mooring && v.status?.state === 'offline' ? <span className="muted">{lastSeenText(v.status, true, now)}</span> : null}
             <span className="muted">
               {v.trip ? formatDateRange(v.trip.start, v.trip.end) : single ? formatDate(single.start.ts) : null}
             </span>
@@ -149,14 +154,15 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
       {all.length || position ? (
         <div className="dash-map">
           <BoatMap
-            track={lines}
-            start={first?.start.position ?? null}
+            track={mapTracks}
+            start={mooring ? null : (first?.start.position ?? null)}
             end={!v.live && last?.ended ? last.end.position : null}
             startHome={first?.start.home ?? false}
             endHome={last?.end.home ?? false}
             boat={position ? { position, direction } : null}
-            motoring={v.motoring}
-            fitKey={String(all.length)}
+            motoring={mooring ? null : v.motoring}
+            fitKey={mooring ? 'mooring' : String(all.length)}
+            {...(mooring ? { maxZoom: MOORING_ZOOM } : {})}
             defaultStyle="standard"
           />
         </div>
@@ -164,7 +170,15 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
 
       <div className="dash-panel">
         <div className="tab-panel track-panel">
-          {v.live && v.latest && v.status?.state === 'offline' ? (
+          {mooring ? (
+            <MooringPanel
+              mooring={mooring}
+              source={{ token }}
+              trackHref={v.trackDetails && mooring.lastTrackId ? `/share/${encodeURIComponent(token)}/tracks/${encodeURIComponent(mooring.lastTrackId)}` : null}
+              now={now}
+            />
+          ) : null}
+          {!mooring && v.live && v.latest && v.status?.state === 'offline' ? (
             <p className="dash-note">
               <Icon name="clock" size={16} />
               {t('dash.valuesFrom', { time: formatDateTime(v.latest.ts) })}
@@ -187,7 +201,10 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             </section>
           )}
 
-          {v.trip && v.live && v.latest ? (
+          {mooring ? (
+            // mooring mode: the weather is above; the trip's tracks below
+            <TripTracks v={v} all={all} token={token} />
+          ) : v.trip && v.live && v.latest ? (
             // a trip under way: what the boat does now, its weather and the tracks, one tap apart
             <LiveTripTabs
               instruments={<Instruments d={values} />}

@@ -95,13 +95,23 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
       {fullDays.length ? (
         <table className="forecast-days">
           <caption className="visually-hidden">{t('forecast.days')}</caption>
-          <thead className="visually-hidden">
+          <thead className="forecast-head">
             <tr>
-              <th scope="col">{t('forecast.day')}</th>
-              <th scope="col">{t('forecast.conditions')}</th>
-              <th scope="col">{t('forecast.temperature')}</th>
-              <th scope="col">{t('forecast.wind')}</th>
-              <th scope="col">{t('forecast.rainChance')}</th>
+              <th scope="col">
+                <span className="visually-hidden">{t('forecast.day')}</span>
+              </th>
+              <th scope="col">
+                <span className="visually-hidden">{t('forecast.conditions')}</span>
+              </th>
+              <th scope="col">
+                <span className="visually-hidden">{t('forecast.temperature')}</span>
+              </th>
+              <th scope="col">
+                <span className="visually-hidden">{t('forecast.wind')}</span>
+              </th>
+              <th scope="col">
+                <span className="visually-hidden">{t('forecast.rainChance')}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -121,7 +131,7 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
                   </td>
                   <td>
                     <Wind speed={strongest.windSpeed} from={strongest.windDirection} />
-                    {gust !== null ? <span className="muted"> ({t('forecast.gustsShort', { gust: format('windSpeed', gust) })})</span> : null}
+                    {gust !== null ? <span className="forecast-gust muted">{t('forecast.gustsShort', { gust: format('windSpeed', gust) })}</span> : null}
                   </td>
                   <td className="forecast-rain">{rain !== null && rain >= RAIN_SHOWN ? format('percent', rain) : ''}</td>
                 </tr>

@@ -181,6 +181,38 @@ describe('public share page', () => {
     expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Laboe → Marstal')
   })
 
+  it('a live trip while the boat lies still: where it lies and the weather there, then the tracks; no tabs', async () => {
+    vi.stubGlobal('EventSource', QuietEventSource)
+    const lastSeen = new Date(Date.now() - 2 * 3_600_000).toISOString()
+    const view: SharedView = {
+      ...liveTrip(TRIP.tracks),
+      trackDetails: true,
+      status: { state: 'offline', lastSeenAt: lastSeen, lastRecordAt: lastSeen },
+      mooring: {
+        position: { latitude: 54.4, longitude: 10.2, ts: lastSeen },
+        place: { name: 'Marstal', country: 'DK' },
+        home: false,
+        arrivedAt: '2026-06-14T12:00:00Z',
+        lastTrackId: '2',
+        marked: false,
+      },
+    }
+    const calls = fakeServer({ abc: view })
+    renderAt('/share/abc')
+    const where = await screen.findByRole('region', { name: 'Moored at' })
+    expect(where).toHaveTextContent('Marstal, Denmark')
+    expect(screen.getByText('Moored')).toBeInTheDocument()
+    expect(screen.getByText('offline, last seen 2 hours ago')).toBeInTheDocument()
+    expect(within(where).getByRole('link', { name: 'Last track' })).toHaveAttribute('href', '/share/abc/tracks/2')
+    expect(within(where).queryByRole('button')).toBeNull() // no "Under way again" for visitors
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.getByRole('region', { name: '2 tracks' })).toBeInTheDocument()
+    expect(screen.getByTestId('map')).toBeInTheDocument()
+    // the weather where the boat lies comes from the share link (this fake server has none)
+    expect(await screen.findByText('Weather not available', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(calls).toContain('/api/v1/shared/abc/weather')
+  })
+
   it('a live trip without tracks yet says so in its Tracks tab', async () => {
     vi.stubGlobal('EventSource', QuietEventSource)
     fakeServer({ abc: liveTrip([]) })

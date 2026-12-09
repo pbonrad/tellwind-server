@@ -204,7 +204,7 @@ function DashHeader({ boat, status, moored, live, now }: { boat: UserBoat; statu
 }
 
 /** Mooring mode's map: about 0.1 nm around the boat on a phone, a bit more on a wide screen. */
-const MOORING_ZOOM = 17
+export const MOORING_ZOOM = 17
 
 function DashMap({ d }: { d: Dashboard }) {
   // mooring mode: the boat alone, close up; under way: the track and the boat
