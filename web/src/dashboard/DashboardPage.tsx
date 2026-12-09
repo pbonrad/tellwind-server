@@ -439,11 +439,20 @@ export function WeatherCard({
   rainChance?: number | null
 }) {
   type Row = [MessageKey, ReactNode]
-  // two columns (owner's wish: waves above swell in one): the left one for the air, the right one for wind,
-  // rain and the sea
+  // two columns (owner's wish: wind above gusts, waves above swell): the left one for the air, the right one
+  // for wind, rain and the sea
   const left: Row[] = [
     ['weather.feelsLike', format('temperature', weather.feelsLike)],
-    ['weather.gusts', format('windSpeed', weather.windGust)],
+    [
+      'weather.pressure',
+      weather.pressure === null ? null : (
+        <span className="weather-pressure">
+          {/* the trend arrow before the value, like the wind's and the waves' arrows */}
+          {pressureTrend ? <PressureTrend trend={pressureTrend} /> : null}
+          {format('pressure', weather.pressure)}
+        </span>
+      ),
+    ],
     ['weather.humidity', format('percent', weather.humidity)],
     ['weather.visibility', weather.visibility === null ? null : format('distance', weather.visibility)],
     ['weather.seaTemperature', format('temperature', weather.seaTemperature)],
@@ -461,16 +470,7 @@ export function WeatherCard({
         </span>
       ),
     ],
-    [
-      'weather.pressure',
-      weather.pressure === null ? null : (
-        <span className="weather-pressure">
-          {/* the trend arrow before the value, like the wind's and the waves' arrows */}
-          {pressureTrend ? <PressureTrend trend={pressureTrend} /> : null}
-          {format('pressure', weather.pressure)}
-        </span>
-      ),
-    ],
+    ['weather.gusts', format('windSpeed', weather.windGust)],
     rainChance === undefined ? ['weather.clouds', format('percent', weather.clouds)] : ['weather.rainChance', format('percent', rainChance)],
     ['weather.rain', format('precipitation', weather.rain1h)],
     ['weather.waves', waveRow(weather.waves?.height ?? null, weather.waves?.period ?? null, weather.waves?.direction ?? null)],

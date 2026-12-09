@@ -301,6 +301,7 @@ describe('dashboard', () => {
     // waves above swell in the right column
     const right = [...weather.querySelectorAll('.weather-list .weather-col-2 dt')].map((dt) => dt.textContent)
     expect(right.indexOf('Swell')).toBe(right.indexOf('Waves') + 1)
+    expect(right.slice(0, 2)).toEqual(['Wind', 'Gusts']) // wind above gusts
     expect(right.indexOf('Waves')).toBeGreaterThan(0)
     expect(weather).toHaveTextContent('At the boat’s position')
     expect(within(weather).getByRole('link', { name: 'Weather data by Open-Meteo.com' })).toHaveAttribute('href', 'https://open-meteo.com/')
