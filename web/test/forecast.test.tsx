@@ -56,7 +56,8 @@ describe('Forecast', () => {
       />,
     )
     const row = within(screen.getByRole('table', { name: 'Next days' })).getAllByRole('row')[1]!
-    expect(row).toHaveTextContent('7 °C – 18 °C')
+    const range = row.querySelector('.forecast-range')!
+    expect([...range.children].map((c) => c.textContent)).toEqual(['max 18 °C', 'min 7 °C']) // highest above lowest
     expect(row).toHaveTextContent('19.4 kn')
     expect(row).toHaveTextContent('gusts 29.2 kn')
     expect(row).toHaveTextContent('45 %')

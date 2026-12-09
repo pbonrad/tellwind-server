@@ -129,8 +129,14 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
                   <td>
                     <WeatherIcon icon={midday.icon} conditionId={midday.conditionId} size={28} label={midday.description ?? midday.condition ?? undefined} />
                   </td>
+                  {/* highest above lowest (owner's wish): two short lines instead of one long range */}
                   <td className="forecast-range">
-                    {format('temperature', minOf(d.steps.map((s) => s.temperature)), 0)} – {format('temperature', maxOf(d.steps.map((s) => s.temperature)), 0)}
+                    <span>
+                      <span className="forecast-range-label">{t('forecast.max')}</span> {format('temperature', maxOf(d.steps.map((s) => s.temperature)), 0)}
+                    </span>
+                    <span>
+                      <span className="forecast-range-label">{t('forecast.min')}</span> {format('temperature', minOf(d.steps.map((s) => s.temperature)), 0)}
+                    </span>
                   </td>
                   <td>
                     <Wind speed={strongest.windSpeed} from={strongest.windDirection} />

@@ -1120,6 +1120,16 @@
 .forecast-days .forecast-range {
   white-space: nowrap;
 }
+.forecast-range > span {
+  display: block;
+}
+.forecast-range > span + span {
+  color: var(--muted);
+}
+.forecast-range-label {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
 .forecast-days .forecast-head th {
   /* column names for screen readers only (the text inside is visually hidden) */
   padding: 0;

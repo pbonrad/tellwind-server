@@ -230,6 +230,8 @@ export const en = {
   'forecast.day': 'Day',
   'forecast.conditions': 'Conditions',
   'forecast.temperature': 'Temperature',
+  'forecast.max': 'max',
+  'forecast.min': 'min',
   'forecast.wind': 'Wind',
   'forecast.rainChance': 'Chance of rain',
   'forecast.gustsShort': 'gusts {gust}',
