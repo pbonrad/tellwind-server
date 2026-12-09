@@ -298,10 +298,10 @@ describe('dashboard', () => {
     expect(weather).toHaveTextContent('Waves0.6 m every 4 s from 270°')
     expect(weather).toHaveTextContent('Swell0.2 m every 7 s')
     expect(weather).toHaveTextContent('Water14.0 °C')
-    // waves and swell side by side: one line of the two columns, waves on the left
-    const terms = [...weather.querySelectorAll('.weather-list dt')].map((dt) => dt.textContent)
-    expect(terms.indexOf('Waves') % 2).toBe(0)
-    expect(terms.indexOf('Swell')).toBe(terms.indexOf('Waves') + 1)
+    // waves above swell in the right column
+    const right = [...weather.querySelectorAll('.weather-list .weather-col-2 dt')].map((dt) => dt.textContent)
+    expect(right.indexOf('Swell')).toBe(right.indexOf('Waves') + 1)
+    expect(right.indexOf('Waves')).toBeGreaterThan(0)
     expect(weather).toHaveTextContent('At the boat’s position')
     expect(within(weather).getByRole('link', { name: 'Weather data by Open-Meteo.com' })).toHaveAttribute('href', 'https://open-meteo.com/')
     expect(screen.getByRole('region', { name: 'Forecast' })).toHaveTextContent('Waves')

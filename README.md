@@ -382,10 +382,11 @@ Good to know:
     rising or falling, as in shipping forecasts), and the forecast: the next 24 hours in 3-hour
     steps, then a row per day, with wind, rain and wave height. This weather is fetched from
     Open-Meteo when the page opens and every 15 minutes while it is open; it is not stored.
-  - **Wind on the map:** *Wind* in the dashboard's *Map* menu (owner and crew, not on share pages)
-    draws the forecast wind around the shown area as moving streaks, coloured by strength, with a
-    slider for the next 48 hours. With reduced motion set on the device it draws arrows instead.
     A boat that went offline while under way keeps its track on the dashboard.
+  - **Wind on the map:** the wind button on the dashboard's map (owner and crew, not on share
+    pages) turns it on and off. It draws the forecast wind around the shown area as moving
+    streaks, coloured by strength, with a slider for the next 48 hours. With reduced motion set on
+    the device it draws arrows instead.
   - **Mark as moored:** when the boat counts as under way but lies still (detection missed the
     stop, e.g. it went offline right on arrival), *Mark as moored* below the track ends the track
     where the boat stopped. Until the boat leaves that spot (300 m), it counts as moored, and

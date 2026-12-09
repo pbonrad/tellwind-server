@@ -55,7 +55,7 @@ export interface BoatMapProps {
    * (the home harbour in Settings), which then also ignores the mouse wheel, so the page scrolls past it.
    */
   controls?: boolean
-  /** The owner's / crew's dashboard: "Wind" in the Map menu turns on the wind overlay for this boat. */
+  /** The owner's / crew's dashboard: a wind button on the map turns the wind overlay on and off. */
   wind?: { boatId: string }
   className?: string
 }
@@ -439,15 +439,32 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
           </button>
         </div>
       ) : null}
-      {controls ? <StyleMenu style={mapStyle} wind={wind !== undefined} /> : null}
+      {controls && wind ? <WindToggle /> : null}
+      {controls ? <StyleMenu style={mapStyle} /> : null}
       {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} /> : null}
     </div>
   )
 }
 
+/** The wind overlay on or off, one press (owner's wish: not wanted all the time); remembered in this browser. */
+export function WindToggle() {
+  const on = useWindOverlay()
+  return (
+    <button
+      type="button"
+      className="map-button map-wind-toggle"
+      aria-pressed={on}
+      aria-label={t('map.wind')}
+      title={t('map.windHint')}
+      onClick={() => setWindOverlay(!on)}
+    >
+      <Icon name="wind" size={18} />
+    </button>
+  )
+}
+
 /** "Map" button with the map styles; the choice is remembered in this browser. */
-export function StyleMenu({ style, wind = false }: { style: MapStyleKey; wind?: boolean }) {
-  const windOn = useWindOverlay()
+export function StyleMenu({ style }: { style: MapStyleKey }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -492,12 +509,6 @@ export function StyleMenu({ style, wind = false }: { style: MapStyleKey; wind?: 
               <span className="map-style-hint">{t(MAP_STYLES[key].hint)}</span>
             </button>
           ))}
-          {wind ? (
-            <button type="button" className="map-style-overlay" aria-pressed={windOn} onClick={() => setWindOverlay(!windOn)}>
-              <span className="map-style-option">{t('map.wind')}</span>
-              <span className="map-style-hint">{t('map.windHint')}</span>
-            </button>
-          ) : null}
         </div>
       ) : null}
     </div>

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { WindField } from '../src/api/schema.gen.ts'
-import { StyleMenu } from '../src/map/BoatMap.tsx'
+import { StyleMenu, WindToggle } from '../src/map/BoatMap.tsx'
 import { boxOf } from '../src/map/WindOverlay.tsx'
 import { currentHour, reloadWindOverlay, sampleWind, windBucket } from '../src/map/windField.ts'
 
@@ -54,24 +54,27 @@ describe('wind box', () => {
   })
 })
 
-describe('Map menu', () => {
+describe('Wind button', () => {
   beforeEach(() => {
     localStorage.clear()
     reloadWindOverlay()
   })
 
-  it('"Wind" on the dashboard only; the choice is remembered', async () => {
-    const { unmount } = render(<StyleMenu style="nautical" />)
-    await userEvent.click(screen.getByRole('button', { name: /Map style/ }))
-    expect(screen.queryByRole('button', { name: /^Wind/ })).toBeNull()
-    unmount()
-
-    render(<StyleMenu style="nautical" wind />)
-    await userEvent.click(screen.getByRole('button', { name: /Map style/ }))
-    const toggle = screen.getByRole('button', { name: /^Wind/ })
+  it('one press turns the wind on and off; remembered; not in the Map menu', async () => {
+    render(<WindToggle />)
+    const toggle = screen.getByRole('button', { name: 'Wind' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(localStorage.getItem('tellwind.windOverlay')).toBe('on')
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(localStorage.getItem('tellwind.windOverlay')).toBe('off')
+  })
+
+  it('the Map menu has the styles only', async () => {
+    render(<StyleMenu style="nautical" />)
+    await userEvent.click(screen.getByRole('button', { name: /Map style/ }))
+    expect(screen.queryByRole('button', { name: /^Wind/ })).toBeNull()
   })
 })

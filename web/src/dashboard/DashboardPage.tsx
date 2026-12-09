@@ -416,8 +416,19 @@ export function WeatherCard({
   /** Mooring mode: the chance of rain in the next 3 hours (0..1) from the forecast; replaces the cloud cover. */
   rainChance?: number | null
 }) {
-  const rows: Array<[MessageKey, ReactNode]> = [
+  type Row = [MessageKey, ReactNode]
+  // two columns (owner's wish: waves above swell in one): the left one for the air, the right one for wind,
+  // rain and the sea
+  const left: Row[] = [
     ['weather.feelsLike', format('temperature', weather.feelsLike)],
+    ['weather.gusts', format('windSpeed', weather.windGust)],
+    ['weather.humidity', format('percent', weather.humidity)],
+    ['weather.visibility', weather.visibility === null ? null : format('distance', weather.visibility)],
+    ['weather.seaTemperature', format('temperature', weather.seaTemperature)],
+    // mooring mode: today's sun at the position (times in the browser's time zone, like everywhere)
+    ['weather.sun', sun && (sun.rise || sun.set) ? <SunTimes rise={sun.rise} set={sun.set} /> : null],
+  ]
+  const right: Row[] = [
     [
       'weather.wind',
       weather.windSpeed === null ? null : (
@@ -428,7 +439,6 @@ export function WeatherCard({
         </span>
       ),
     ],
-    ['weather.gusts', format('windSpeed', weather.windGust)],
     [
       'weather.pressure',
       weather.pressure === null ? null : (
@@ -438,30 +448,17 @@ export function WeatherCard({
         </span>
       ),
     ],
-    ['weather.humidity', format('percent', weather.humidity)],
     rainChance === undefined ? ['weather.clouds', format('percent', weather.clouds)] : ['weather.rainChance', format('percent', rainChance)],
-    ['weather.visibility', weather.visibility === null ? null : format('distance', weather.visibility)],
     ['weather.rain', format('precipitation', weather.rain1h)],
-  ]
-  const sea: Array<[MessageKey, ReactNode]> = [
     ['weather.waves', waveRow(weather.waves?.height ?? null, weather.waves?.period ?? null, weather.waves?.direction ?? null)],
     ['weather.swell', waveRow(weather.waves?.swellHeight ?? null, weather.waves?.swellPeriod ?? null, weather.waves?.swellDirection ?? null)],
   ]
-  const rest: Array<[MessageKey, ReactNode]> = [
-    ['weather.seaTemperature', format('temperature', weather.seaTemperature)],
-    // mooring mode: today's sun at the position (times in the browser's time zone, like everywhere)
-    ['weather.sun', sun && (sun.rise || sun.set) ? <SunTimes rise={sun.rise} set={sun.set} /> : null],
-  ]
-  const shown = (r: Array<[MessageKey, ReactNode]>) => r.filter(([, v]) => v !== null && v !== '—')
-  const list = shown(rows)
-  const waves = shown(sea)
-  const after = shown(rest)
-  // waves and swell side by side in one line of the two columns: start them on the left
-  if (waves.length === 2 && list.length % 2 === 1) {
-    if (after.length) list.push(after.shift()!)
-    else after.unshift(list.pop()!)
-  }
-  const lines = [...list, ...waves, ...after]
+  const shown = (r: Row[]) => r.filter(([, v]) => v !== null && v !== '—')
+  const columns = [shown(left), shown(right)]
+  // line by line (the reading order), each row in its own column
+  const lines = Array.from({ length: Math.max(columns[0]!.length, columns[1]!.length) }, (_, i) =>
+    columns.flatMap((c, col) => (c[i] ? [{ row: c[i], col }] : [])),
+  ).flat()
   return (
     <section className="weather card-flat" aria-label={t('weather.title')}>
       <p className="weather-headline">
@@ -470,8 +467,8 @@ export function WeatherCard({
         {weather.description ? <span className="weather-desc">{weather.description}</span> : null}
       </p>
       <dl className="weather-list">
-        {lines.map(([k, v]) => (
-          <div key={k}>
+        {lines.map(({ row: [k, v], col }) => (
+          <div key={k} className={col ? 'weather-col-2' : 'weather-col-1'}>
             <dt>{t(k)}</dt>
             <dd>{v}</dd>
           </div>
