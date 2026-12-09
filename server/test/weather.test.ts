@@ -2,48 +2,39 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
-import { OpenWeatherMapWeather, type OwmCurrentWeather, type WeatherProvider } from '../src/openweathermap.ts'
-import { extractWeather } from '../src/weather/observe.ts'
+import { pickHistoryPoints } from '../src/weather/history.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
+import { fakeWeather as fakeService } from './helpers/weather.ts'
 import { rec, voyage, type VoyageRecord } from './helpers/voyage.ts'
 
 const BOAT = 'urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d'
 const MIN = 60_000
 
-/** A real-looking Current Weather API response (standard units). */
-const owmSample = (dt: number): OwmCurrentWeather => ({
-  coord: { lon: 10.14, lat: 54.32 },
-  weather: [{ id: 500, main: 'Rain', description: 'light rain', icon: '10d' }],
-  base: 'stations',
-  main: { temp: 285.4, feels_like: 284.6, temp_min: 284.1, temp_max: 286.2, pressure: 1012, humidity: 82, sea_level: 1012 },
-  visibility: 10000,
-  wind: { speed: 7.2, deg: 250, gust: 11.3 },
-  rain: { '1h': 0.4 },
-  clouds: { all: 75 },
-  dt,
-  sys: { country: 'DE', sunrise: 1780282000, sunset: 1780343000 },
-  timezone: 7200,
-  id: 2891122,
-  name: 'Kiel',
-  cod: 200,
-})
+/** What the service answers (Signal K units). */
+const sample = {
+  observedAt: new Date(1780300000 * 1000),
+  temperature: 285.4,
+  pressure: 101200,
+  humidity: 0.82,
+  windSpeed: 7.2,
+  condition: 'Rain',
+  icon: '10d',
+  waves: { height: 0.6, direction: 4.4, period: 3.5, swellHeight: 0.2, swellDirection: 5.2, swellPeriod: 6 },
+  seaTemperature: 287.1,
+}
 
 let pool: Pool
 let boatId: string
 let keyId: string
 
-function fakeWeather() {
-  const calls: Array<{ lat: number; lon: number }> = []
+function fakeWeather(history?: Parameters<typeof fakeService>[1]) {
   let fail = false
-  const provider: WeatherProvider = {
-    async current(lat, lon) {
-      calls.push({ lat, lon })
-      if (fail) throw new Error('OpenWeatherMap weather failed: HTTP 401')
-      return owmSample(1780300000)
-    },
-  }
-  return { provider, calls, setFail: (v: boolean) => (fail = v) }
+  const provider = fakeService(() => {
+    if (fail) throw new Error('Open-Meteo forecast failed: HTTP 429')
+    return sample
+  }, history)
+  return { provider, calls: provider.calls, setFail: (v: boolean) => (fail = v) }
 }
 
 const log = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() })
@@ -56,7 +47,8 @@ async function observations() {
   const { rows } = await pool.query(
     `SELECT record_ts, observed_at, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, temperature,
             pressure, humidity, wind_speed, wind_direction, wind_gust, clouds, visibility, rain_1h, snow_1h,
-            condition_id, condition, description, icon, data
+            condition_id, condition, description, icon, data, source, kind, wave_height, wave_direction, wave_period,
+            swell_height, swell_direction, swell_period, sea_temperature
        FROM weather_observations ORDER BY record_ts`,
   )
   return rows
@@ -81,28 +73,6 @@ beforeEach(async () => {
 })
 
 describe('weather', () => {
-  it('converts OpenWeatherMap units to Signal K units', () => {
-    expect(extractWeather(owmSample(1780300000))).toEqual({
-      observedAt: new Date(1780300000 * 1000),
-      temperature: 285.4,
-      feelsLike: 284.6,
-      pressure: 101200,
-      humidity: 0.82,
-      windSpeed: 7.2,
-      windDirection: expect.closeTo((250 * Math.PI) / 180, 12),
-      windGust: 11.3,
-      clouds: 0.75,
-      visibility: 10000,
-      rain1h: 0.4,
-      snow1h: null,
-      conditionId: 500,
-      condition: 'Rain',
-      description: 'light rain',
-      icon: '10d',
-    })
-    expect(extractWeather({ dt: 1 })).toMatchObject({ temperature: null, condition: null, pressure: null })
-  })
-
   it('stores an observation for fresh data, at the snapshot position and time', async () => {
     const fake = fakeWeather()
     const worker = new BackgroundWorker({ pool, log: log(), weather: fake.provider })
@@ -118,10 +88,11 @@ describe('weather', () => {
     expect(obs.lat).toBeCloseTo(54.3233, 6)
     expect(fake.calls[0]).toEqual({ lat: obs.lat, lon: obs.lon })
     expect(obs).toMatchObject({ temperature: 285.4, pressure: 101200, humidity: 0.82, condition: 'Rain', icon: '10d' })
-    expect(obs.data).toEqual(owmSample(1780300000))
+    expect(obs).toMatchObject({ source: 'open-meteo', kind: 'live', wave_height: 0.6, wave_period: 3.5, swell_height: 0.2, sea_temperature: 287.1 })
+    expect(obs.data).toEqual({ test: true })
   })
 
-  it('fetches nothing for late data (catch-up after time offline)', async () => {
+  it('fetches no current weather for late data (catch-up after time offline)', async () => {
     const fake = fakeWeather()
     const worker = new BackgroundWorker({ pool, log: log(), weather: fake.provider })
     const { records } = voyage('2026-06-01T08:00:00.000Z', [{ sail: 600, knots: 5, bearing: 0 }])
@@ -167,7 +138,7 @@ describe('weather', () => {
     const t = Date.parse(records[records.length - 1]!.ts)
     fake.setFail(true)
     await worker.runOnce(new Date(t + MIN))
-    expect(l.warn).toHaveBeenCalledWith({ err: { message: 'OpenWeatherMap weather failed: HTTP 401' } }, 'weather failed; retrying later')
+    expect(l.warn).toHaveBeenCalledWith({ err: { message: 'Open-Meteo forecast failed: HTTP 429' } }, 'weather failed; retrying later')
     fake.setFail(false)
     await worker.runOnce(new Date(t + 3 * MIN))
     expect(fake.calls).toHaveLength(1) // paused
@@ -183,19 +154,84 @@ describe('weather', () => {
     expect(fake.calls).toEqual([])
   })
 
-  it('OpenWeatherMapWeather calls the Current Weather API in standard units', async () => {
-    const urls: string[] = []
-    const client = new OpenWeatherMapWeather('SECRET', (async (url: URL) => {
-      urls.push(String(url))
-      return new Response(JSON.stringify(owmSample(1)))
-    }) as typeof fetch)
-    expect((await client.current(54.32, 10.14)).main?.temp).toBe(285.4)
-    expect(urls[0]).toBe('https://api.openweathermap.org/data/2.5/weather?lat=54.32&lon=10.14&appid=SECRET')
+})
 
-    const broken = new OpenWeatherMapWeather('SECRET', (async () => new Response('{"cod":"500"}')) as unknown as typeof fetch)
-    await expect(broken.current(1, 2)).rejects.toThrow('unexpected response')
-    const denied = new OpenWeatherMapWeather('SECRET', (async () => new Response('{}', { status: 401 })) as unknown as typeof fetch)
-    const err = await denied.current(1, 2).catch((e: Error) => e)
-    expect((err as Error).message).toBe('OpenWeatherMap weather failed: HTTP 401')
+describe('weather history', () => {
+  /** History: the hour's weather, temperature = hour of day so tests can tell them apart. */
+  const hourly = (p: { at: Date }) => ({ temperature: 273 + p.at.getUTCHours(), waves: sample.waves })
+
+  it('late data gets weather from the history, hourly, and the batch is done', async () => {
+    const fake = fakeWeather(hourly)
+    const worker = new BackgroundWorker({ pool, log: log(), weather: fake.provider })
+    const { records } = voyage('2026-06-01T08:00:00.000Z', [{ stay: 180 }])
+    await upload(records)
+    const r = await worker.runOnce(new Date('2026-06-03T12:00:00Z'))
+    expect(fake.calls).toEqual([]) // no current weather for old data
+    expect(r.history).toEqual({ stored: 4, batches: 1, more: false })
+    const obs = await observations()
+    expect(obs.map((o) => o.record_ts.toISOString().slice(11, 16))).toEqual(['08:00', '09:00', '10:00', '11:00'])
+    expect(obs[1]).toMatchObject({ kind: 'history', source: 'open-meteo', temperature: 282, wave_height: 0.6 })
+    const again = await worker.runOnce(new Date('2026-06-03T12:01:00Z'))
+    expect(again.history).toEqual({ stored: 0, batches: 0, more: false })
+  })
+
+  it('leaves fixes near existing observations alone, and fresh ones to the live weather', async () => {
+    const fake = fakeWeather(hourly)
+    const worker = new BackgroundWorker({ pool, log: log(), weather: fake.provider })
+    // live while online: 08:00 … 09:00 get current weather
+    await live(voyage('2026-06-01T08:00:00.000Z', [{ stay: 60 }]).records, worker)
+    // then two hours offline, uploaded at 11:05 in one batch
+    const late = voyage('2026-06-01T09:05:00.000Z', [{ stay: 120 }]).records
+    await upload(late)
+    await worker.runOnce(new Date('2026-06-01T11:06:00Z'))
+    const obs = await observations()
+    const history = obs.filter((o) => o.kind === 'history').map((o) => o.record_ts.toISOString().slice(11, 16))
+    expect(history).toEqual(['10:00']) // 09:05 … 09:55 are within the hour of 09:00, 10:55+ is fresh
+    expect(obs.filter((o) => o.kind === 'live').at(-1)!.record_ts.toISOString()).toBe(late.at(-1)!.ts)
+  })
+
+  it('skips hidden and glitched fixes; stops at the per-run limit and goes on next run', async () => {
+    const fake = fakeWeather(hourly)
+    const worker = new BackgroundWorker({
+      pool,
+      log: log(),
+      weather: fake.provider,
+      historyParams: { interval: 60 * MIN, distance: 5000, maxPoints: 2, maxBatches: 50 },
+    })
+    await upload(voyage('2026-06-01T08:00:00.000Z', [{ stay: 300 }]).records)
+    await pool.query(
+      `INSERT INTO hidden_ranges (boat_id, start_ts, end_ts, reason) VALUES ($1, '2026-06-01T09:30:00Z', '2026-06-01T10:30:00Z', 'test')`,
+      [boatId],
+    )
+    const first = await worker.runOnce(new Date('2026-06-05T00:00:00Z'))
+    expect(first.history).toEqual({ stored: 2, batches: 0, more: true })
+    const second = await worker.runOnce(new Date('2026-06-05T00:01:00Z'))
+    expect(second.history).toMatchObject({ stored: 2, more: true })
+    await worker.runOnce(new Date('2026-06-05T00:02:00Z'))
+    const times = (await observations()).map((o) => o.record_ts.toISOString().slice(11, 16))
+    expect(times).toEqual(['08:00', '09:00', '10:35', '11:35', '12:35'])
+  })
+
+  it('history failures back off like the live weather', async () => {
+    const l = log()
+    const fake = fakeWeather(() => {
+      throw new Error('Open-Meteo historical failed: HTTP 500')
+    })
+    const worker = new BackgroundWorker({ pool, log: l, weather: fake.provider })
+    await upload(voyage('2026-06-01T08:00:00.000Z', [{ stay: 30 }]).records)
+    await worker.runOnce(new Date('2026-06-05T00:00:00Z'))
+    expect(l.warn).toHaveBeenCalledWith({ err: { message: 'Open-Meteo historical failed: HTTP 500' } }, 'history failed; retrying later')
+    const { rows } = await pool.query('SELECT count(*)::int AS n FROM ingest_batches WHERE weather_processed_at IS NULL')
+    expect(rows[0].n).toBe(1)
+  })
+
+  it('pickHistoryPoints: one per hour or 5 km, looking both ways', () => {
+    const at = (h: number, lat = 54) => ({ ts: new Date(Date.UTC(2026, 5, 1, 0, h * 60)), lat, lon: 10 })
+    const fixes = [0, 0.25, 0.5, 0.75, 1, 1.25, 2].map((h) => at(h))
+    expect(pickHistoryPoints(fixes, [], { interval: 60 * MIN, distance: 5000 }).map((f) => f.ts.getUTCHours() * 60 + f.ts.getUTCMinutes())).toEqual([0, 60, 120])
+    // an observation at 01:30 covers 00:30 … 02:30 (exclusive)
+    expect(pickHistoryPoints(fixes, [at(1.5)], { interval: 60 * MIN, distance: 5000 }).map((f) => f.ts.getUTCMinutes() + f.ts.getUTCHours() * 60)).toEqual([0])
+    // far away counts as new
+    expect(pickHistoryPoints([at(0), at(0.25, 54.1)], [], { interval: 60 * MIN, distance: 5000 })).toHaveLength(2)
   })
 })

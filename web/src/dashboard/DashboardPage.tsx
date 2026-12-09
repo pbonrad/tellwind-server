@@ -18,9 +18,10 @@ import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { TrackDescription } from '../tracks/TrackDescription.tsx'
 import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
 import { WeatherList } from '../tracks/WeatherList.tsx'
+import { WeatherCredit } from '../components/WeatherCredit.tsx'
 import { batteries, batteryName, depthOf, firstValue, PATHS, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
-import { MarkMoored, MooringPanel } from './MooringPanel.tsx'
+import { MarkMoored, MooringPanel, WeatherNowCard } from './MooringPanel.tsx'
 import { WindArrow } from './Forecast.tsx'
 import { PressureTrend, type PressureTrendValue } from './PressureTrend.tsx'
 
@@ -141,10 +142,15 @@ function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date
     {
       key: 'weather',
       label: t('tabs.weather'),
+      // the weather now where the boat is, with the forecast (as in mooring mode), then along the track
       content: () =>
-        d.weather || d.trackWeather.length ? (
+        d.latest?.position || d.weather || d.trackWeather.length ? (
           <>
-            {d.weather ? <WeatherCard weather={d.weather} now={now} /> : null}
+            {d.latest?.position ? (
+              <WeatherNowCard source={{ boatId }} position={d.latest.position} now={now} fallback={d.weather} />
+            ) : d.weather ? (
+              <WeatherCard weather={d.weather} now={now} />
+            ) : null}
             {d.trackWeather.length ? <WeatherList weather={[...d.trackWeather].reverse()} title={t('dash.weatherAlong')} /> : null}
           </>
         ) : (
@@ -226,6 +232,7 @@ function DashMap({ d }: { d: Dashboard }) {
         motoring={d.mooring ? null : d.motoring}
         fitKey={d.mooring ? 'mooring' : (track?.id ?? 'none')}
         {...(d.mooring ? { maxZoom: MOORING_ZOOM } : {})}
+        wind={{ boatId: d.boat.id }}
       />
     </div>
   )
@@ -435,6 +442,9 @@ export function WeatherCard({
     rainChance === undefined ? ['weather.clouds', format('percent', weather.clouds)] : ['weather.rainChance', format('percent', rainChance)],
     ['weather.visibility', weather.visibility === null ? null : format('distance', weather.visibility)],
     ['weather.rain', format('precipitation', weather.rain1h)],
+    ['weather.waves', waveRow(weather.waves?.height ?? null, weather.waves?.period ?? null, weather.waves?.direction ?? null)],
+    ['weather.swell', waveRow(weather.waves?.swellHeight ?? null, weather.waves?.swellPeriod ?? null, weather.waves?.swellDirection ?? null)],
+    ['weather.seaTemperature', format('temperature', weather.seaTemperature)],
     // mooring mode: today's sun at the position (times in the browser's time zone, like everywhere)
     ['weather.sun', sun && (sun.rise || sun.set) ? <SunTimes rise={sun.rise} set={sun.set} /> : null],
   ]
@@ -456,11 +466,31 @@ export function WeatherCard({
           ))}
       </dl>
       <p className="weather-source muted">
-        {t(weather.simulated ? 'weather.sourceSimulated' : 'weather.source', {
-          when: formatRelative(weather.observedAt, i18n.language, now),
-        })}
+        {weather.simulated
+          ? t('weather.sourceSimulated', { when: formatRelative(weather.observedAt, i18n.language, now) })
+          : weather.kind === 'history'
+            ? t('weather.sourceHistory')
+            : t('weather.source', { when: formatRelative(weather.observedAt, i18n.language, now) })}
+        {weather.source === 'simulated' ? null : (
+          <>
+            {' · '}
+            <WeatherCredit source={weather.source} />
+          </>
+        )}
       </p>
     </section>
+  )
+}
+
+/** Waves or swell: height, period and an arrow for where they come from (words for screen readers). */
+function waveRow(height: number | null, period: number | null, from: number | null): ReactNode {
+  if (height === null) return null
+  return (
+    <span className="weather-wind">
+      {from !== null ? <WindArrow from={from} /> : null}
+      {period !== null ? t('weather.wavesFrom', { height: format('waveHeight', height), period: format('period', period) }) : format('waveHeight', height)}
+      {from !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', from)}</span> : null}
+    </span>
   )
 }
 

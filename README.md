@@ -18,9 +18,11 @@ trips, look back with statistics, and export them as a readable logbook.
 ## What it does
 
 - **Live dashboard:** where the boat is, whether it is sailing, motoring, moored or offline, the track so
-  far, a wind instrument, speed, depth, heel, batteries and the weather at the boat's position.
-  It updates on its own as the boat sends data. While the boat lies still it switches to mooring
-  mode: where the boat lies, since when, and the weather and forecast there.
+  far, a wind instrument, speed, depth, heel, batteries, and the weather and forecast at the
+  boat's position, with waves. It updates on its own as the boat sends data. While the boat lies
+  still it switches to mooring mode: where the boat lies, since when, and the weather there.
+- **Wind on the map:** the forecast wind for the next 48 hours, drawn as moving streaks on the
+  dashboard's map, with a time slider.
 - **Every track, automatically:** tracks are detected from the data, with start and destination
   names, distance, duration and speed and wind charts. Write a few lines about the day, merge tracks
   split by a lock, fix a place name, or delete a track.
@@ -64,6 +66,8 @@ trips, look back with statistics, and export them as a readable logbook.
 <summary>More screenshots</summary>
 
 ![Mooring mode: the boat at its berth, where it lies and since when, the weather there and the forecast](docs/screenshots/mooring-desktop-light.png)
+
+![Under way: the weather at the boat with waves, the forecast, and the forecast wind over the map](docs/screenshots/weather-desktop-light.png)
 
 ![Tracks by month, each with a small map](docs/screenshots/tracks-desktop-light.png)
 
@@ -149,8 +153,8 @@ batteries needs the plugin. See [Recording with phones](#recording-with-phones).
   and visitors can open share links.
 - **A domain with HTTPS,** through a reverse proxy such as Traefik, Caddy or nginx. Examples for
   both are below.
-- **Optional:** a free [OpenWeatherMap](https://openweathermap.org/api) API key, for the weather
-  at the boat's position and the place names of tracks.
+- **Optional:** a free [OpenWeatherMap](https://openweathermap.org/api) API key, for the place
+  names of tracks. Weather needs no key: it comes from [Open-Meteo](https://open-meteo.com).
 
 ### Privacy
 
@@ -159,8 +163,11 @@ All boat data is stored only on your server. Two kinds of outside services are u
   [OpenSeaMap](https://www.openseamap.org) and, for the sea chart,
   [Open Waters](https://openwaters.io/charts/seamap/) and [VersaTiles](https://versatiles.org):
   the browser loads them directly.
-- **OpenWeatherMap:** only if you set a key. The server then sends it the boat's position, for
-  the weather and place names.
+- **Open-Meteo** (weather): the server sends it the boat's positions, for the weather there now,
+  the forecast, the weather of past positions and the wind around the map shown. Set
+  `WEATHER_SERVICE=off` to switch this off.
+- **OpenWeatherMap** (place names): only if you set a key. The server then sends it the start and
+  end positions of tracks.
 
 Nothing else is contacted, and the app has no tracking or analytics.
 
@@ -364,7 +371,8 @@ Good to know:
       *Depth* to see which.
     - *History:* speed, wind and heel charts over the track or the last 6 or 24 hours (heel when
       the boat sends it).
-    - *Weather:* the weather at the boat's position, then the weather along the track.
+    - *Weather:* the weather at the boat's position now with waves, swell and water temperature
+      (at sea), and the forecast, then the weather along the track.
   - **Mooring mode:** while the boat lies still (moored, also when it went offline after
     stopping), the dashboard shows no track. The map shows the boat close up, and next to it
     are the place where it lies, when it arrived there (when its last track ended there) and
@@ -372,8 +380,11 @@ Good to know:
     the next 3 hours and an arrow for the air pressure's trend over 3 hours (from the boat's
     recorded weather while it is online, else from the forecast; steady, slowly, plain or quickly
     rising or falling, as in shipping forecasts), and the forecast: the next 24 hours in 3-hour
-    steps, then a row per day. This weather is fetched from
-    OpenWeatherMap when the page opens and every 15 minutes while it is open; it is not stored.
+    steps, then a row per day, with wind, rain and wave height. This weather is fetched from
+    Open-Meteo when the page opens and every 15 minutes while it is open; it is not stored.
+  - **Wind on the map:** *Wind* in the dashboard's *Map* menu (owner and crew, not on share pages)
+    draws the forecast wind around the shown area as moving streaks, coloured by strength, with a
+    slider for the next 48 hours. With reduced motion set on the device it draws arrows instead.
     A boat that went offline while under way keeps its track on the dashboard.
   - **Mark as moored:** when the boat counts as under way but lies still (detection missed the
     stop, e.g. it went offline right on arrival), *Mark as moored* below the track ends the track
@@ -524,7 +535,8 @@ The boat's status is **offline** when nothing was uploaded for 30 minutes. Other
 whose latest snapshot wasn't moving is shown in mooring mode.
 
 The start of a track is reverse-geocoded right away; the end is looked up once the track has
-ended. Results are cached, so a track costs at most two OpenWeatherMap calls.
+ended. Results are cached, so a track costs at most two OpenWeatherMap calls. Without an
+OpenWeatherMap key, tracks have no place names.
 
 ### Trips and share links in detail
 
@@ -603,8 +615,8 @@ The same is available through the API: `POST /api/v1/boats/{id}/imports/preview`
   trip may split into several tracks.
 - **Every import can be undone.** That deletes exactly its own records, never the plugin's,
   and recomputes the tracks.
-- **Imports never mark the boat as online,** and imported data has no weather, because only
-  current weather is available.
+- **Imports never mark the boat as online.** Their weather is filled in afterwards from
+  Open-Meteo's history (see Weather), and undoing an import removes it again.
 
 ### Weather
 
@@ -618,14 +630,24 @@ OpenWeatherMap:
 This way, every track and trip keeps the weather it had. The values are stored in Signal K
 units: K, Pa, ratio, m/s and rad.
 
-Mooring mode also asks OpenWeatherMap when a dashboard or share page opens: the current weather
-and the free 5-day forecast at the boat's position. The answer is not stored; the server keeps it
-in memory for 10 minutes per place (about 1 km), so open pages add at most a few calls an hour.
+Dashboards and live share pages also ask Open-Meteo for the weather now and the 7-day forecast
+at the boat's position. That answer is not stored; the server keeps it in memory for 10 minutes
+per place (about 1 km), so open pages add at most a few calls an hour. The wind on the map is
+fetched for a grid of up to 16 × 16 points around the shown area and kept for an hour.
 
-OpenWeatherMap's free API only has *current* weather, so data that arrives late gets no weather.
-That covers snapshots older than 15 minutes when they reach the server, e.g. while catching up
-after time offline. A boat uses at most about 100 API calls per day. After a failed call, the
-server waits 5 minutes before trying again.
+**Late data and imports get weather too.** Snapshots that reach the server late (catching up after
+time offline, imports, data from before this release) get the weather of their time and place
+from Open-Meteo's history, hourly: one observation per hour or after more than 5 km, marked as
+*from the weather history*. Recent days come from the forecast model, older ones from its
+archives (back to 1940; waves only for recent years). This runs in the background in small steps.
+
+**Terms and limits:** Open-Meteo's free API needs no key and is free for **non-commercial use**
+only ([terms](https://open-meteo.com/en/terms)): up to 10,000 calls a day. The server counts its
+calls and stays below `OPEN_METEO_CALLS_PER_DAY` (live weather first; history and the wind map
+wait for the next hour or day). For commercial use, take one of Open-Meteo's plans and set
+`OPEN_METEO_API_KEY`. The data is licensed CC BY 4.0, so the web app credits "Weather data by
+Open-Meteo.com" wherever it shows it. After a failed call, the server waits 5 minutes before trying
+again. Weather recorded with OpenWeatherMap before 0.13 stays as it was.
 
 ## Operations
 
@@ -666,7 +688,10 @@ Set these in `.env`:
 | `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |
 | `MAX_SPEED_KN` | `25` | Fastest plausible speed of the boat; faster position jumps are treated as GPS glitches |
 | `IMPORT_MAX_BYTES` | `67108864` | Largest file accepted by the import API (64 MiB); the CLI has no limit |
-| `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): records the weather at the boat's position and names the start and end places of tracks. Optional. |
+| `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): names the start and end places of tracks and the home harbour. Optional. |
+| `WEATHER_SERVICE` | `open-meteo` | `open-meteo` = weather from [Open-Meteo](https://open-meteo.com) (no key, non-commercial use); `off` = no weather |
+| `OPEN_METEO_API_KEY` | | Key of a paid Open-Meteo plan (commercial use); unset = the free API |
+| `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 
 ### Images and updates
 
@@ -741,7 +766,8 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
 - **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / motoring / moored /
   offline), the newest snapshot, the latest weather, and the current or last track with its weather
   and its stretches under engine; `mooring` while the boat lies still. `GET …/weather/now` is the
-  weather and forecast at the boat's position (not stored); `POST` / `DELETE …/moored` set and
+  weather and forecast at the boat's position (not stored); `GET …/weather/wind?west&south&east&north`
+  the forecast wind on a grid for the next 48 hours (m/s); `POST` / `DELETE …/moored` set and
   remove the "moored" mark.
 - **Live updates:** `GET /api/v1/boats/{id}/events` is a Server-Sent Events stream that pushes
   each dashboard section when it changes. That covers a new position and values after an
@@ -834,13 +860,11 @@ npm run simulate -- week --reset          # delete the Demo Boat's data first (t
 ```
 
 - **Past scenarios** are uploaded in batches, like the plugin catching up after time offline.
-  Tracks and place names follow within seconds. The server records no weather for past data,
-  because OpenWeatherMap's free API only has current weather, so the simulator adds
-  **simulated weather** for them itself (every 15 minutes, marked "(simulated)"). That needs
-  database access, i.e. it is skipped with `--key`.
+  Tracks and place names follow within seconds; the weather follows from the history step
+  (Open-Meteo's history, or simulated with `SIMULATED_WEATHER=true`).
 - **Live mode** sails a route now. Open the dashboard to watch position, track, instruments and
-  status update. Weather is recorded too: from OpenWeatherMap if `OPENWEATHERMAP_API_KEY` is set,
-  or simulated (below). With `--speed` above 1 the simulated clock runs ahead, so its timestamps
+  status update. Weather is recorded too: from Open-Meteo, or simulated (below). With `--speed`
+  above 1 the simulated clock runs ahead, so its timestamps
   lie in the future.
 - **Other options:** `--from YYYY-MM-DD` (first day), `--url` (server), `--interval` (minutes),
   `--seed`, and `--glitches <n>`, which moves n positions 6–15 km off course so you can watch
@@ -852,13 +876,13 @@ npm run simulate -- week --reset          # delete the Demo Boat's data first (t
 The simulator creates its key through `DATABASE_URL` (from `.env`). In the production container,
 run `docker compose exec app node server/dist/sim/cli.js week`.
 
-**Weather and place names without an OpenWeatherMap key:** set `SIMULATED_WEATHER=true` in
-`.env` and restart the dev server. The server then records test data where it would call
-OpenWeatherMap: a weather that changes smoothly over the day (temperature curve, veering wind,
-pressure, clouds, the odd shower), and the simulator's harbours as track start and end names
+**Simulated weather and place names:** set `SIMULATED_WEATHER=true` in
+`.env` and restart the dev server. The server then makes up test data where it would call
+Open-Meteo (and OpenWeatherMap, without a key): a weather that changes smoothly over the day
+(temperature curve, veering wind, pressure, clouds, the odd shower, waves, wind on the map), and the simulator's harbours as track start and end names
 (Kiel, Laboe, Marstal …; none out at sea). It takes the normal path (every 15 minutes for fresh
 data, live on the dashboard), is marked *simulated* in the API and on the dashboard, and is
-refused in production (`NODE_ENV=production`, the Docker image). A real key always wins.
+refused in production (`NODE_ENV=production`, the Docker image). An OpenWeatherMap key still names places for real.
 
 ### Testing the real plugin: Signal K demo in Docker
 

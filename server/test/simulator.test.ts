@@ -5,6 +5,7 @@ import { createKey, upsertBoat } from '../src/keys.ts'
 import { instrumentValues, trueWind } from '../src/sim/instruments.ts'
 import { DEMO_BOAT, runSimulator } from '../src/sim/cli.ts'
 import { SCENARIOS } from '../src/sim/scenarios.ts'
+import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
@@ -99,20 +100,20 @@ describe('simulate command', () => {
   it('uploads a past scenario for the Demo Boat; the worker turns it into tracks', async () => {
     const code = await runSimulator(['day-trip', '--url', url, '--from', '2026-11-20'], { pool, out })
     expect(code).toBe(0)
-    expect(lines.at(-2)).toMatch(/^done: 169 new, 0 already stored/)
-    // past data gets no weather from the server: the simulator adds simulated weather, every 15 min
-    expect(lines.at(-1)).toMatch(/^weather: 57 simulated observation/)
-    expect(await count("SELECT count(*)::int AS n FROM weather_observations WHERE (data->>'simulated')::boolean")).toBe(57)
+    expect(lines.at(-1)).toMatch(/^done: 169 new, 0 already stored/)
     expect(await count(`SELECT count(*)::int AS n FROM boats WHERE signalk_id = '${DEMO_BOAT}' AND name = 'Demo Boat'`)).toBe(1)
 
-    await new BackgroundWorker({ pool, log: quiet }).runOnce()
+    await new BackgroundWorker({ pool, log: quiet, weather: new SimulatedWeather() }).runOnce()
     // Kiel → lighthouse → Laboe, lunch, Laboe → Kiel
     expect(await count('SELECT count(*)::int AS n FROM tracks')).toBe(2)
+    // past data gets its weather from the history (0.13), about hourly
+    const history = await count(`SELECT count(*)::int AS n FROM weather_observations WHERE kind = 'history' AND source = 'simulated'`)
+    expect(history).toBeGreaterThan(10)
+    expect(history).toBeLessThan(40)
 
     // running it again: everything is a duplicate, and the old simulator key is revoked
     await runSimulator(['day-trip', '--url', url, '--from', '2026-11-20'], { pool, out })
-    expect(lines.at(-2)).toMatch(/^done: 0 new, 169 already stored/)
-    expect(lines.at(-1)).toMatch(/^weather: 0 simulated/) // already there
+    expect(lines.at(-1)).toMatch(/^done: 0 new, 169 already stored/)
     expect(await count("SELECT count(*)::int AS n FROM api_keys WHERE revoked_at IS NULL AND label = 'simulator'")).toBe(1)
   })
 

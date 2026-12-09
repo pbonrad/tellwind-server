@@ -1,5 +1,7 @@
 import type { Geocoder, Place } from './tracks/geocode.ts'
 
+/** OpenWeatherMap: place names only (track ends, home harbour); weather comes from Open-Meteo (0.13). */
+
 const BASE = 'https://api.openweathermap.org'
 
 /**
@@ -54,76 +56,5 @@ export class OpenWeatherMapGeocoder implements Geocoder {
     const r = Array.isArray(body) ? (body[0] as OwmPlace | undefined) : undefined
     if (!r?.name || !r.country) return { place: null, raw: null }
     return { place: { name: r.name, ...(r.state ? { state: r.state } : {}), country: r.country }, raw: r }
-  }
-}
-
-/** Current weather in OpenWeatherMap's "standard" units (K, hPa, %, m/s, deg, m, mm). */
-export interface OwmCurrentWeather {
-  dt: number
-  weather?: Array<{ id: number; main: string; description: string; icon: string }>
-  main?: { temp?: number; feels_like?: number; pressure?: number; humidity?: number; [key: string]: unknown }
-  wind?: { speed?: number; deg?: number; gust?: number; [key: string]: unknown }
-  clouds?: { all?: number; [key: string]: unknown }
-  visibility?: number
-  rain?: { '1h'?: number }
-  snow?: { '1h'?: number }
-  [key: string]: unknown
-}
-
-export interface WeatherProvider {
-  current(lat: number, lon: number): Promise<OwmCurrentWeather>
-}
-
-/** 5 day / 3 hour forecast (https://openweathermap.org/forecast5), standard units. */
-export interface OwmForecast {
-  list: Array<
-    OwmCurrentWeather & {
-      /** Probability of precipitation, 0..1. */
-      pop?: number
-      rain?: { '3h'?: number }
-      snow?: { '3h'?: number }
-    }
-  >
-  city?: { sunrise?: number; sunset?: number; timezone?: number; [key: string]: unknown }
-  [key: string]: unknown
-}
-
-/** Weather fetched when a page asks for it (mooring mode), never stored: current weather and the forecast. */
-export interface WeatherNowProvider extends WeatherProvider {
-  forecast(lat: number, lon: number): Promise<OwmForecast>
-}
-
-/** Current Weather API (https://openweathermap.org/current) and the free 5 day / 3 hour forecast. */
-export class OpenWeatherMapWeather implements WeatherNowProvider {
-  readonly #apiKey: string
-  readonly #fetch: typeof fetch
-
-  constructor(apiKey: string, fetchFn: typeof fetch = fetch) {
-    this.#apiKey = apiKey
-    this.#fetch = fetchFn
-  }
-
-  async current(lat: number, lon: number): Promise<OwmCurrentWeather> {
-    const body = (await owmGet(
-      this.#fetch,
-      '/data/2.5/weather',
-      { lat: String(lat), lon: String(lon) },
-      this.#apiKey,
-      'weather',
-    )) as OwmCurrentWeather
-    if (typeof body?.dt !== 'number') throw new Error('OpenWeatherMap weather: unexpected response')
-    return body
-  }
-
-  async forecast(lat: number, lon: number): Promise<OwmForecast> {
-    const body = (await owmGet(
-      this.#fetch,
-      '/data/2.5/forecast',
-      { lat: String(lat), lon: String(lon) },
-      this.#apiKey,
-      'forecast',
-    )) as OwmForecast
-    if (!Array.isArray(body?.list)) throw new Error('OpenWeatherMap forecast: unexpected response')
-    return body
   }
 }

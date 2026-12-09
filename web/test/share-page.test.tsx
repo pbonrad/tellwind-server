@@ -172,8 +172,9 @@ describe('public share page', () => {
     expect(screen.getByText('Live')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: '2 tracks' })).not.toBeInTheDocument()
 
+    // under way the weather now comes from the share link (this fake server has none)
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
-    expect(screen.getByText('Weather not available')).toBeInTheDocument()
+    expect(await screen.findByText('Weather not available', {}, { timeout: 4000 })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('tab', { name: 'Tracks' }))
     expect(screen.getByText(/Islands/)).toBeInTheDocument()

@@ -1,0 +1,100 @@
+/**
+ * The weather service seen by the rest of the server (release 0.13: Open-Meteo, or simulated test data in
+ * development). Values are normalised to Signal K units, like the boat's own data: K, Pa, ratio 0–1, m/s,
+ * rad (direction the wind or waves come from, true), m, s; rain and snow in mm.
+ */
+
+export type WeatherSource = 'open-meteo' | 'simulated'
+
+/** Sea state at a place; null where the marine model has no data (on land, lakes, rivers). */
+export interface Waves {
+  /** Significant height of all waves (m). */
+  height: number | null
+  direction: number | null
+  /** Mean period (s). */
+  period: number | null
+  swellHeight: number | null
+  swellDirection: number | null
+  swellPeriod: number | null
+}
+
+/** One moment's weather at a place, as stored in `weather_observations`. */
+export interface WeatherValues {
+  observedAt: Date
+  temperature: number | null
+  feelsLike: number | null
+  /** At sea level. */
+  pressure: number | null
+  humidity: number | null
+  windSpeed: number | null
+  windDirection: number | null
+  windGust: number | null
+  clouds: number | null
+  visibility: number | null
+  /** Rain and snow (water equivalent) in the hour up to `observedAt` (mm). */
+  rain1h: number | null
+  snow1h: number | null
+  /** OpenWeatherMap-style condition code and icon (`weather/wmo.ts` maps WMO codes onto them). */
+  conditionId: number | null
+  condition: string | null
+  description: string | null
+  icon: string | null
+  waves: Waves | null
+  /** Sea surface temperature (K); null on land. */
+  seaTemperature: number | null
+}
+
+/** Values plus where they came from; `raw` is kept with a stored observation. */
+export interface WeatherReading {
+  values: WeatherValues
+  source: WeatherSource
+  raw: unknown
+}
+
+/** One forecast hour: the values for the hour up to `observedAt`, plus the chance of precipitation. */
+export interface ForecastHour extends WeatherValues {
+  /** Probability of precipitation, 0..1. */
+  precipitation: number | null
+}
+
+export interface Forecast {
+  /** From the current hour on, hourly. */
+  hours: ForecastHour[]
+  /** Today's sunrise and sunset at the place; null during polar day or night. */
+  sun: { rise: Date | null; set: Date | null }
+  source: WeatherSource
+}
+
+export interface HistoryPoint {
+  lat: number
+  lon: number
+  at: Date
+}
+
+/** Hourly wind at grid points (m/s; u towards east, v towards north). */
+export interface WindField {
+  times: Date[]
+  /** In the order of the points asked for; arrays as long as `times`, null where the model has none. */
+  points: Array<{ u: Array<number | null>; v: Array<number | null> }>
+}
+
+export interface WeatherService {
+  readonly source: WeatherSource
+  /** The weather now, with waves where the sea has them. */
+  current(lat: number, lon: number): Promise<WeatherReading>
+  /** The hourly forecast (about a week) and today's sun times. */
+  forecast(lat: number, lon: number): Promise<Forecast>
+  /**
+   * The weather at past moments (late uploads, imports): one answer per point, in order; null where no
+   * archive reaches. Hourly data: the hour nearest each point.
+   */
+  history(points: HistoryPoint[]): Promise<Array<WeatherReading | null>>
+  /** Wind at many points for the next `hours` hours (map overlay). */
+  wind(points: Array<{ lat: number; lon: number }>, hours: number): Promise<WindField>
+}
+
+/** Wind speed and the direction it comes from → u/v (towards east / north). */
+export function windVector(speed: number | null, from: number | null): { u: number | null; v: number | null } {
+  if (speed === null || from === null) return { u: null, v: null }
+  return { u: -speed * Math.sin(from), v: -speed * Math.cos(from) }
+}

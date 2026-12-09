@@ -4,6 +4,8 @@ import { HOME_RADIUS, OFFLINE_AFTER } from '../tracks/params.ts'
 import { placeAt, type Geocoder } from '../tracks/geocode.ts'
 import { clearMoored, markMoored } from '../tracks/moored.ts'
 import { weatherAt, withObservedTrend, type WeatherNow } from '../weather/now.ts'
+import type { WindFields } from '../weather/wind.ts'
+import { RateLimiter } from '../rate-limit.ts'
 import { cleanChange, mergeDetails, updateDetails } from '../boats/details.ts'
 import { getPolar } from '../stats/polar.ts'
 import { currentUser, requireUser, sessionStillValid } from '../auth/routes.ts'
@@ -51,8 +53,12 @@ export interface ApiOptions {
   hub: LiveHub
   /** Looks up the home harbour's name. */
   geocoder?: Geocoder
-  /** Weather and forecast at the boat's position, on demand (mooring mode). */
+  /** Weather and forecast at the boat's position, on demand (moored and under way). */
   weatherNow?: WeatherNow
+  /** Wind for the map overlay. */
+  wind?: WindFields
+  /** Wind field requests per minute per user. */
+  windPerMinute?: number
   /** Keep-alive comment interval of event streams; also how often their session is re-checked. */
   pingMs?: number
 }
@@ -258,6 +264,28 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const position = (await getLatest(pool, boat.id))?.position
     if (!position) throw new HttpError(404, 'not_found', 'The boat has reported no position')
     return withObservedTrend(pool, boat.id, await weatherAt(opts.weatherNow, position, req.log))
+  })
+
+  // wind over the visible map for the overlay (owner and crew), hourly for 2 days; never on share pages
+  const windLimit = new RateLimiter(opts.windPerMinute ?? 30)
+  app.get('/api/v1/boats/:boatId/weather/wind', auth, async (req, reply) => {
+    await boatFor(req)
+    const wait = windLimit.hit(currentUser(req).id)
+    if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
+    const q = req.query as Query
+    const bbox = { west: Number(q.west), south: Number(q.south), east: Number(q.east), north: Number(q.north) }
+    const unavailable = () => new HttpError(503, 'unavailable', 'Wind is not available', { 'Retry-After': '60' })
+    if (!opts.wind) throw unavailable()
+    let field
+    try {
+      field = await opts.wind.field(bbox)
+    } catch (err) {
+      req.log.warn({ err: { message: (err as Error).message } }, 'wind field failed')
+      throw unavailable()
+    }
+    if (!field) throw new HttpError(400, 'bad_request', 'west, south, east and north must describe an area')
+    void reply.header('Cache-Control', 'private, max-age=600')
+    return field
   })
 
   // "Mark as moored" / "Under way again" (owner and crew): mooring mode when detection missed the stop

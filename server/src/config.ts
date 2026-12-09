@@ -14,8 +14,14 @@ export interface Config {
   maxBodyBytes: number
   /** Ingest requests per minute per API key; 0 disables the limit. */
   rateLimitPerMinute: number
-  /** OpenWeatherMap API key for reverse geocoding (track start/end places). Optional. */
+  /** OpenWeatherMap API key for reverse geocoding (track start/end places, home harbour). Optional. */
   openWeatherMapApiKey: string | undefined
+  /** Weather from Open-Meteo (default) or none (`WEATHER_SERVICE=off`: no outside calls for weather). */
+  weatherService: 'open-meteo' | 'off'
+  /** Open-Meteo key of a paid plan (customer- hosts); unset = the free API (non-commercial use). */
+  openMeteoApiKey: string | undefined
+  /** Open-Meteo calls a day the server may make (the free plan: 10,000; hours and minutes in proportion). */
+  openMeteoCallsPerDay: number
   /** Serve the interactive API reference at /api/docs: development only (never with NODE_ENV=production). */
   apiDocs: boolean
   /** Largest file accepted by the import endpoints (bytes). */
@@ -23,8 +29,8 @@ export interface Config {
   /** Fastest plausible speed of the boat (kn); faster position jumps are GPS glitches. */
   maxSpeedKnots: number
   /**
-   * Development: simulated weather and place names when there is no OpenWeatherMap key
-   * (sim/fake-weather.ts). Refused with NODE_ENV=production (the Docker image).
+   * Development: simulated weather (instead of Open-Meteo) and place names (when there is no
+   * OpenWeatherMap key), sim/fake-weather.ts. Refused with NODE_ENV=production (the Docker image).
    */
   simulatedWeather: boolean
   /**
@@ -63,12 +69,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxBodyBytes: int('MAX_BODY_BYTES', env.MAX_BODY_BYTES, 2 * 1024 * 1024),
     rateLimitPerMinute: int('RATE_LIMIT_PER_MINUTE', env.RATE_LIMIT_PER_MINUTE, 600),
     openWeatherMapApiKey: env.OPENWEATHERMAP_API_KEY || undefined,
+    weatherService: weatherService(env.WEATHER_SERVICE),
+    openMeteoApiKey: env.OPEN_METEO_API_KEY || undefined,
+    openMeteoCallsPerDay: int('OPEN_METEO_CALLS_PER_DAY', env.OPEN_METEO_CALLS_PER_DAY, 10_000),
     apiDocs: env.NODE_ENV !== 'production',
     importMaxBytes: int('IMPORT_MAX_BYTES', env.IMPORT_MAX_BYTES, 64 * 1024 * 1024),
     maxSpeedKnots: int('MAX_SPEED_KN', env.MAX_SPEED_KN, 25),
     simulatedWeather: simulatedWeather(env),
     setupCode: setupCode(env.SETUP_CODE),
   }
+}
+
+function weatherService(value: string | undefined): Config['weatherService'] {
+  const v = (value || 'open-meteo').trim().toLowerCase()
+  if (v === 'open-meteo' || v === 'off') return v
+  throw new ConfigError('WEATHER_SERVICE must be open-meteo or off')
 }
 
 function setupCode(value: string | undefined): string | undefined {

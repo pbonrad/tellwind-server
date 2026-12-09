@@ -18,6 +18,8 @@ const asObservation = (w: WeatherNow): WeatherObservation => ({
   ...w.current,
   recordTs: w.current.observedAt,
   position: w.position,
+  source: w.source,
+  kind: 'live',
   simulated: w.simulated,
 })
 
@@ -70,12 +72,27 @@ export function MooringPanel({
         ) : null}
         {mooring.marked && boatId !== undefined ? <UnderwayAgain boatId={boatId} /> : null}
       </section>
-      <MooringWeather source={source} position={mooring.position} now={now} />
+      <WeatherNowCard source={source} position={mooring.position} now={now} />
     </>
   )
 }
 
-function MooringWeather({ source, position, now }: { source: WeatherSource; position: Mooring['position']; now: Date }) {
+/**
+ * The weather at the boat's position now, the chance of rain, sunrise and sunset, then the forecast
+ * (mooring mode; under way too since 0.13). `fallback`: the newest stored observation, shown when the
+ * weather service does not answer.
+ */
+export function WeatherNowCard({
+  source,
+  position,
+  now,
+  fallback,
+}: {
+  source: WeatherSource
+  position: { latitude: number; longitude: number }
+  now: Date
+  fallback?: WeatherObservation | null
+}) {
   const weather = useWeatherNow(source, position)
   if (weather.isPending) {
     return (
@@ -84,7 +101,9 @@ function MooringWeather({ source, position, now }: { source: WeatherSource; posi
       </p>
     )
   }
-  if (!weather.data) return <p className="tab-empty muted">{t('weather.unavailable')}</p>
+  if (!weather.data) {
+    return fallback ? <WeatherCard weather={fallback} now={now} /> : <p className="tab-empty muted">{t('weather.unavailable')}</p>
+  }
   return (
     <div className="mooring-weather">
       <WeatherCard

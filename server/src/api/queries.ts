@@ -1,3 +1,4 @@
+import type { Waves } from '../weather/provider.ts'
 import type { Pool } from '../db.ts'
 import { HOME_RADIUS } from '../tracks/params.ts'
 import { mergeDetails, type BoatDetails, type DetailField } from '../boats/details.ts'
@@ -49,7 +50,13 @@ export interface WeatherDto {
   condition: string | null
   description: string | null
   icon: string | null
-  /** Test data (SIMULATED_WEATHER), not OpenWeatherMap. */
+  waves: Waves | null
+  /** Sea surface temperature (K). */
+  seaTemperature: number | null
+  source: 'open-meteo' | 'openweathermap' | 'simulated'
+  /** live: fetched while the data was fresh; history: from the archives for late data. */
+  kind: 'live' | 'history'
+  /** Test data (SIMULATED_WEATHER), not a weather service. */
   simulated: boolean
 }
 
@@ -224,8 +231,9 @@ export async function getLatest(pool: Pool, boatId: string): Promise<LatestDto |
 
 const weatherSelect = `SELECT record_ts, observed_at, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon,
   temperature, feels_like, pressure, humidity, wind_speed, wind_direction, wind_gust, clouds, visibility,
-  rain_1h, snow_1h, condition_id, condition, description, icon,
-  coalesce((data->>'simulated')::boolean, false) AS simulated FROM weather_observations`
+  rain_1h, snow_1h, condition_id, condition, description, icon, source, kind,
+  wave_height, wave_direction, wave_period, swell_height, swell_direction, swell_period, sea_temperature
+  FROM weather_observations`
 
 interface WeatherRow {
   record_ts: Date
@@ -247,10 +255,26 @@ interface WeatherRow {
   condition: string | null
   description: string | null
   icon: string | null
-  simulated: boolean
+  source: 'open-meteo' | 'openweathermap' | 'simulated'
+  kind: 'live' | 'history'
+  wave_height: number | null
+  wave_direction: number | null
+  wave_period: number | null
+  swell_height: number | null
+  swell_direction: number | null
+  swell_period: number | null
+  sea_temperature: number | null
 }
 
 function weatherDto(r: WeatherRow): WeatherDto {
+  const waves = {
+    height: r.wave_height,
+    direction: r.wave_direction,
+    period: r.wave_period,
+    swellHeight: r.swell_height,
+    swellDirection: r.swell_direction,
+    swellPeriod: r.swell_period,
+  }
   return {
     recordTs: r.record_ts.toISOString(),
     observedAt: r.observed_at.toISOString(),
@@ -270,7 +294,11 @@ function weatherDto(r: WeatherRow): WeatherDto {
     condition: r.condition,
     description: r.description,
     icon: r.icon,
-    simulated: r.simulated,
+    waves: Object.values(waves).some((v) => v !== null) ? waves : null,
+    seaTemperature: r.sea_temperature,
+    source: r.source,
+    kind: r.kind,
+    simulated: r.source === 'simulated',
   }
 }
 

@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify'
-import type { WeatherNowProvider } from './openweathermap.ts'
+import type { WeatherService } from './weather/provider.ts'
 import { WeatherNow } from './weather/now.ts'
+import { WindFields } from './weather/wind.ts'
 import type { Geocoder } from './tracks/geocode.ts'
 import type { Writable } from 'node:stream'
 import { promisify } from 'node:util'
@@ -57,8 +58,8 @@ export interface AppDeps {
   setup?: SetupCode
   /** Place names (the home harbour's); without one only names already known are used. */
   geocoder?: Geocoder
-  /** Weather and forecast on demand (mooring mode); without one the pages say it is not available. */
-  weather?: WeatherNowProvider
+  /** Weather and forecast on demand, wind for the map; without one the pages say it is not available. */
+  weather?: WeatherService
 }
 
 const gzipAsync = promisify(gzip)
@@ -79,6 +80,7 @@ export function buildApp({
   weather,
 }: AppDeps): FastifyInstance {
   const weatherNow = weather ? new WeatherNow(weather) : undefined
+  const wind = weather ? new WindFields(weather) : undefined
   const app = Fastify({
     logger: logger
       ? {
@@ -163,6 +165,7 @@ export function buildApp({
     hub,
     ...(geocoder ? { geocoder } : {}),
     ...(weatherNow ? { weatherNow } : {}),
+    ...(wind ? { wind } : {}),
     ...(live?.pingMs ? { pingMs: live.pingMs } : {}),
     onWorkDue: (boatId: string) => onIngested?.(boatId), // the worker
   })

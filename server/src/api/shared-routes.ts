@@ -41,12 +41,15 @@ export async function sharedRoutes(app: FastifyInstance, opts: SharedOptions): P
     return view
   })
 
-  // mooring mode of a current trip: the weather where the boat lies (only then: it tells where the boat is)
+  // the weather where the boat is now: in mooring mode of a current trip, or while the view is live with a
+  // position inside the window (only then: it tells where the boat is, which the page shows anyway)
   app.get('/api/v1/shared/:token/weather', { onRequest: limit }, async (req) => {
     const share = await resolveShare(pool, (req.params as { token: string }).token)
     const view = share && (await sharedView(pool, share, undefined, opts.geocoder))
-    if (!share || !view?.mooring) throw notFound()
-    return withObservedTrend(pool, share.boat_id, await weatherAt(opts.weatherNow, view.mooring.position, req.log))
+    const position = view?.mooring?.position ?? (view?.live ? view.latest?.position : null)
+    if (!share || !position) throw notFound()
+    const at = { latitude: position.latitude, longitude: position.longitude }
+    return withObservedTrend(pool, share.boat_id, await weatherAt(opts.weatherNow, at, req.log))
   })
 
   // A track's own page: only when the link lets visitors open tracks, only tracks the view shows.

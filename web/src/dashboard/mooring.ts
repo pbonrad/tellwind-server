@@ -1,16 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../api/client.ts'
+import { api, ApiError } from '../api/client.ts'
 import type { WeatherNow } from '../api/schema.gen.ts'
 import { invalidateTracks } from '../tracks/queries.ts'
 
-/** Where the weather comes from: the owner's / crew's boat, or a share link (current trip in mooring mode). */
+/** Where the weather comes from: the owner's / crew's boat, or a share link (current trip moored or live). */
 export type WeatherSource = { boatId: string } | { token: string }
 
 /** How often the weather is fetched again while the page is open (the server keeps it 10 min). */
 const REFRESH_MS = 15 * 60_000
 
 /**
- * The weather where the boat lies now and the forecast (mooring mode): fetched when the page opens,
+ * The weather where the boat is now and the forecast (moored and, since 0.13, under way): fetched when the page opens,
  * never stored. `place` (rounded position) makes a new fetch when the boat moved elsewhere.
  */
 export function useWeatherNow(source: WeatherSource, place: { latitude: number; longitude: number }) {
@@ -23,7 +23,8 @@ export function useWeatherNow(source: WeatherSource, place: { latitude: number; 
         : api('getSharedWeatherNow', { params: { token: source.token }, signal }),
     staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
-    retry: 1,
+    // an answer (503: no weather service or it failed; 404) won't change on a quick retry: the next refetch
+    retry: (count, err) => count < 1 && !(err instanceof ApiError),
   })
 }
 

@@ -3,12 +3,13 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
-import type { WeatherNowProvider } from '../src/openweathermap.ts'
+import type { WeatherService } from '../src/weather/provider.ts'
 import { createShare } from '../src/shares/shares.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { KIEL } from '../src/sim/voyage.ts'
 import { createTrip } from '../src/trips/trips.ts'
-import { forecastTrend, WEATHER_NOW_TTL, WeatherNow, type ForecastStepDto } from '../src/weather/now.ts'
+import { forecastSteps, forecastTrend, WEATHER_NOW_TTL, WeatherNow, type ForecastStepDto } from '../src/weather/now.ts'
+import { weatherValues } from './helpers/weather.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
@@ -30,19 +31,23 @@ function counting() {
     },
     forecast: (lat: number, lon: number) => sim.forecast(lat, lon),
   }
-  return provider satisfies WeatherNowProvider
+  return provider satisfies Pick<WeatherService, 'current' | 'forecast'>
 }
 
 describe('WeatherNow', () => {
-  it('converts to Signal K units, with sunrise, sunset and 40 forecast steps', async () => {
+  it('Signal K units, waves, sunrise, sunset and a week of 3-hour forecast steps', async () => {
     const w = await new WeatherNow(counting()).at(KIEL.lat, KIEL.lon)
     expect(w.simulated).toBe(true)
     expect(w.current.temperature).toBeGreaterThan(250) // K
     expect(w.current.pressure).toBeGreaterThan(90_000) // Pa
     expect(w.sun.rise).toMatch(/^2026-06-21T02:4\d/)
     expect(w.sun.set).toMatch(/^2026-06-21T19:5\d/)
-    expect(w.forecast).toHaveLength(40)
+    expect(w.current.waves!.height).toBeGreaterThan(0)
+    expect(w.current.seaTemperature).toBeGreaterThan(273)
+    expect(w.source).toBe('simulated')
+    expect(w.forecast).toHaveLength(56)
     expect(w.forecast[0]!.ts).toBe('2026-06-21T12:00:00.000Z')
+    expect(w.forecast[0]!.waveHeight).toBeGreaterThan(0)
     expect(w.forecast[0]!.precipitation).toBeGreaterThanOrEqual(0)
     expect(w.forecast[0]!.windDirection).toBeLessThanOrEqual(2 * Math.PI) // rad
   })
@@ -68,6 +73,27 @@ describe('WeatherNow', () => {
     const sim = new SimulatedWeather(() => new Date('2026-12-21T12:00:00Z'))
     const w = await new WeatherNow(sim).at(78.2, 15.6) // Longyearbyen
     expect(w.sun).toEqual({ rise: null, set: null })
+  })
+})
+
+describe('forecast steps', () => {
+  it('every full 3 hours after now: rain summed, highest gust and chance of rain of the 3 hours', () => {
+    const hour = (h: number, v: Partial<Parameters<typeof weatherValues>[1]> & { precipitation?: number }) => ({
+      ...weatherValues(new Date(Date.UTC(2026, 5, 21, h)), v),
+      precipitation: v.precipitation ?? null,
+    })
+    const hours = [
+      hour(9, { rain1h: 9, windGust: 20 }), // before the first step's 3 hours
+      hour(11, { rain1h: 1, windGust: 12, precipitation: 0.9 }),
+      hour(12, { rain1h: 2, windGust: 8, windSpeed: 5, precipitation: 0.2, temperature: 290 }),
+      hour(13, { rain1h: null }),
+      hour(14, { rain1h: null }),
+      hour(15, { rain1h: null, windGust: 7 }),
+    ]
+    const steps = forecastSteps(hours, new Date('2026-06-21T10:30:00Z'))
+    expect(steps.map((s) => s.ts)).toEqual(['2026-06-21T12:00:00.000Z', '2026-06-21T15:00:00.000Z'])
+    expect(steps[0]).toMatchObject({ rain3h: 3, windGust: 12, windSpeed: 5, precipitation: 0.9, temperature: 290 })
+    expect(steps[1]).toMatchObject({ rain3h: null, windGust: 7, precipitation: null })
   })
 })
 
@@ -158,6 +184,26 @@ describe('weather now (API)', () => {
     const res = await own(bare.url)
     expect(res.status).toBe(503)
     expect(res.headers.get('retry-after')).toBe('60')
+  })
+
+  it('share pages: also while live under way, with the position inside the trip', async () => {
+    const tripId = await createTrip(pool, boatId, {
+      title: 'Now',
+      start: new Date(Date.now() - 86_400_000).toISOString(),
+      end: new Date(Date.now() + 86_400_000).toISOString(),
+    })
+    const { token } = await createShare(pool, boatId, { tripId }, null)
+    const t0 = Math.floor((Date.now() - 20 * 60_000) / 60_000) * 60_000
+    const records = [0, 1, 2, 3].map((i) =>
+      rec(new Date(t0 + i * 5 * 60_000).toISOString(), {
+        'navigation.position': { latitude: KIEL.lat + i * 0.01, longitude: KIEL.lon },
+        'navigation.speedOverGround': 3,
+      }),
+    )
+    await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records })
+    const res = await call(url, '/api/v1/shared/{token}/weather', { params: { token } })
+    expect(res.status).toBe(200)
+    expect((res.body as { position: { latitude: number } }).position.latitude).toBeCloseTo(KIEL.lat + 0.03, 6)
   })
 
   it('share pages: only in mooring mode of a current trip', async () => {

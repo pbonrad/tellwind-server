@@ -44,7 +44,8 @@ function obs(ts: string, kelvin: number): WeatherObservation {
   return {
     recordTs: ts, observedAt: ts, position: { latitude: 54.36, longitude: 10.18 }, temperature: kelvin, feelsLike: kelvin,
     pressure: 101_300, humidity: 0.8, windSpeed: 5, windDirection: 4.7, windGust: 7, clouds: 0.4, visibility: 10_000,
-    rain1h: null, snow1h: null, conditionId: 802, condition: 'Clouds', description: 'scattered clouds', icon: '03d', simulated: false,
+    rain1h: null, snow1h: null, conditionId: 802, condition: 'Clouds', description: 'scattered clouds', icon: '03d',
+    waves: null, seaTemperature: null, source: 'open-meteo', kind: 'live', simulated: false,
   }
 }
 

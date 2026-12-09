@@ -9,7 +9,7 @@ import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
 import { Instruments, lastSeenText, MOORING_ZOOM, shownState, STATUS_LABEL, WeatherCard } from '../dashboard/DashboardPage.tsx'
-import { MooringPanel } from '../dashboard/MooringPanel.tsx'
+import { MooringPanel, WeatherNowCard } from '../dashboard/MooringPanel.tsx'
 import { firstValue, PATHS, trackCountries, trackRoute } from '../dashboard/values.ts'
 import { CountryFlags } from '../stats/flags.tsx'
 import { formatDate, formatDateRange, formatDateTime, formatTime } from '../format/time.ts'
@@ -113,6 +113,13 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
   const direction = firstValue(v.latest ?? undefined, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
   const weather = v.weather.length ? v.weather[v.weather.length - 1]! : null
   const values = { latest: v.latest, weather: v.live ? weather : null, track: v.track }
+  // while live: the weather where the boat is now with the forecast (as on the dashboard), else the newest stored
+  const boatAt = v.live ? v.latest?.position : null
+  const liveWeather = boatAt ? (
+    <WeatherNowCard source={{ token }} position={boatAt} now={now} fallback={weather} />
+  ) : v.live && weather ? (
+    <WeatherCard weather={weather} now={now} />
+  ) : null
 
   return (
     <div className="dash track-page share-page">
@@ -208,21 +215,21 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             // a trip under way: what the boat does now, its weather and the tracks, one tap apart
             <LiveTripTabs
               instruments={<Instruments d={values} />}
-              weather={weather ? <WeatherCard weather={weather} now={now} /> : <p className="tab-empty muted">{t('weather.unavailable')}</p>}
+              weather={liveWeather ?? <p className="tab-empty muted">{t('weather.unavailable')}</p>}
               tracks={<TripTracks v={v} all={all} token={token} />}
             />
           ) : (
             <>
               {v.trip && v.live && v.latest ? <Instruments d={values} /> : null}
               {v.trip ? <TripTracks v={v} all={all} token={token} /> : null}
-              {v.trip && v.live && weather ? <WeatherCard weather={weather} now={now} /> : null}
+              {v.trip ? liveWeather : null}
               {single ? (
                 // like the track page; under way also the instruments (first) and the weather now
                 <TrackTabs
                   source={v.trackDetails ? { token, trackId: single.id } : null}
                   track={{ ...single, weather: v.weather }}
                   {...(v.live && v.latest ? { instruments: <Instruments d={values} /> } : {})}
-                  {...(v.live && weather ? { weatherNow: <WeatherCard weather={weather} now={now} /> } : {})}
+                  {...(liveWeather ? { weatherNow: liveWeather } : {})}
                 />
               ) : null}
             </>

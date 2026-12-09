@@ -10,6 +10,8 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useId, useRef, useState } from 'react'
+import { setWindOverlay, useWindOverlay } from './windField.ts'
+import { WindOverlay } from './WindOverlay.tsx'
 import type { LineString, MultiLineString, Position } from '../api/schema.gen.ts'
 import { pointsOf } from './geometry.ts'
 import { Icon } from '../components/Icon.tsx'
@@ -53,6 +55,8 @@ export interface BoatMapProps {
    * (the home harbour in Settings), which then also ignores the mouse wheel, so the page scrolls past it.
    */
   controls?: boolean
+  /** The owner's / crew's dashboard: "Wind" in the Map menu turns on the wind overlay for this boat. */
+  wind?: { boatId: string }
   className?: string
 }
 
@@ -196,7 +200,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, motoring, instant = false, controls = true }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, motoring, instant = false, controls = true, wind }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker; home?: Marker }>({})
@@ -214,6 +218,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   const motoringRef = useRef(lineFeature(motoring))
   motoringRef.current = lineFeature(motoring)
   const [ready, setReady] = useState(false)
+  const windOn = useWindOverlay()
 
   // create once
   useEffect(() => {
@@ -434,13 +439,15 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
           </button>
         </div>
       ) : null}
-      {controls ? <StyleMenu style={mapStyle} /> : null}
+      {controls ? <StyleMenu style={mapStyle} wind={wind !== undefined} /> : null}
+      {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} /> : null}
     </div>
   )
 }
 
 /** "Map" button with the map styles; the choice is remembered in this browser. */
-export function StyleMenu({ style }: { style: MapStyleKey }) {
+export function StyleMenu({ style, wind = false }: { style: MapStyleKey; wind?: boolean }) {
+  const windOn = useWindOverlay()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -485,6 +492,12 @@ export function StyleMenu({ style }: { style: MapStyleKey }) {
               <span className="map-style-hint">{t(MAP_STYLES[key].hint)}</span>
             </button>
           ))}
+          {wind ? (
+            <button type="button" className="map-style-overlay" aria-pressed={windOn} onClick={() => setWindOverlay(!windOn)}>
+              <span className="map-style-option">{t('map.wind')}</span>
+              <span className="map-style-hint">{t('map.windHint')}</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

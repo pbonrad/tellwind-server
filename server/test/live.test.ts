@@ -3,10 +3,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { apiSpec } from '../src/contract.ts'
 import type { Pool } from '../src/db.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
-import type { WeatherProvider } from '../src/openweathermap.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, EventStream, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
+import { fakeWeather } from './helpers/weather.ts'
 import { postIngest, startServer } from './helpers/server.ts'
 import { voyage, type VoyageRecord } from './helpers/voyage.ts'
 
@@ -38,7 +38,7 @@ let token: string
 const streams: EventStream[] = []
 
 const quiet = { info() {}, warn() {}, error() {}, debug() {} }
-const weather: WeatherProvider = { current: async () => ({ dt: 1780300000, main: { temp: 288 } }) }
+const weather = fakeWeather(() => ({ temperature: 288 }))
 
 async function open(id = boatId, c: string | undefined = cookie): Promise<EventStream> {
   const s = await EventStream.open(`${url}/api/v1/boats/${id}/events`, c)

@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
-import type { OwmCurrentWeather, WeatherProvider } from '../src/openweathermap.ts'
 import type { Geocoder } from '../src/tracks/geocode.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login, ownBoats } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
+import { fakeWeather } from './helpers/weather.ts'
 import { startServer } from './helpers/server.ts'
 import { rec, voyage, type VoyageRecord } from './helpers/voyage.ts'
 
@@ -28,11 +28,13 @@ const geocoder: Geocoder = {
     return { place: { name: `Place ${lat.toFixed(2)}`, country: 'DE' }, raw: {} }
   },
 }
-const weather: WeatherProvider = {
-  async current(lat): Promise<OwmCurrentWeather> {
-    return { dt: 1780300000, main: { temp: 280 + lat / 10, pressure: 1010, humidity: 80 }, wind: { speed: 6, deg: 270 } }
-  },
-}
+const weather = fakeWeather((lat) => ({
+  temperature: 280 + lat / 10,
+  pressure: 101000,
+  humidity: 0.8,
+  windSpeed: 6,
+  windDirection: (270 * Math.PI) / 180,
+}))
 
 async function addBoat(signalkId: string) {
   const boat = await upsertBoat(pool, signalkId, signalkId.slice(-4))

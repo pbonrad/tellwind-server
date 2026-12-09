@@ -1,55 +1,83 @@
-import type { OwmCurrentWeather, OwmForecast, WeatherNowProvider } from '../openweathermap.ts'
 import type { Geocoder, Place } from '../tracks/geocode.ts'
 import { haversine } from '../tracks/geo.ts'
+import type {
+  Forecast,
+  ForecastHour,
+  HistoryPoint,
+  WeatherReading,
+  WeatherService,
+  WeatherValues,
+  WindField,
+} from '../weather/provider.ts'
+import { windVector } from '../weather/provider.ts'
 import { HARBOURS } from './scenarios.ts'
 
 /**
- * Test data instead of OpenWeatherMap, for development without an API key (`SIMULATED_WEATHER=true`,
- * refused in production). Both plug into the same interfaces as the real clients, so weather and
- * place names take the normal path: the worker's 15-minute rule, the database, live dashboards.
+ * Test data instead of Open-Meteo, for development and tests (`SIMULATED_WEATHER=true`, refused in
+ * production). Both plug into the same interfaces as the real clients, so weather and place names take
+ * the normal path: the worker's live and history steps, the database, live dashboards, the wind overlay.
  *
  * The weather is a smooth function of time and position: a daily temperature curve, wind that
- * veers and freshens over hours, drifting pressure, clouds and the occasional shower. Responses
- * look like OpenWeatherMap's (standard units) and say "(simulated)" in the description.
+ * veers and freshens over hours, drifting pressure, clouds and the occasional shower, waves that follow
+ * the wind. Any time works (history too); descriptions say "(simulated)".
  */
-export class SimulatedWeather implements WeatherNowProvider {
+export class SimulatedWeather implements WeatherService {
+  readonly source = 'simulated' as const
   readonly #now: () => Date
 
   constructor(now: () => Date = () => new Date()) {
     this.#now = now
   }
 
-  async current(lat: number, lon: number): Promise<OwmCurrentWeather> {
-    return simulatedWeather(lat, lon, this.#now())
+  async current(lat: number, lon: number): Promise<WeatherReading> {
+    return reading(lat, lon, this.#now())
   }
 
-  /** Like OpenWeatherMap's: 40 steps of 3 hours from the next full 3 hours (UTC), the same smooth weather. */
-  async forecast(lat: number, lon: number): Promise<OwmForecast> {
+  /** Hourly for a week from the current hour, the same smooth weather, with a chance of rain. */
+  async forecast(lat: number, lon: number): Promise<Forecast> {
     const now = this.#now().getTime()
-    const first = Math.floor(now / (3 * HOUR)) * 3 * HOUR + 3 * HOUR
-    const list = Array.from({ length: 40 }, (_, i) => {
-      const w = simulatedWeather(lat, lon, new Date(first + i * 3 * HOUR))
-      const { rain, name: _name, simulated: _simulated, coord: _coord, sys: _sys, ...rest } = w
-      return {
-        ...rest,
-        pop: rain ? 0.8 : round(Math.max(0, ((w.clouds?.all ?? 0) - 60) / 60), 2),
-        ...(rain?.['1h'] !== undefined ? { rain: { '3h': round(rain['1h'] * 3, 2) } } : {}),
-      }
+    const first = Math.floor(now / HOUR) * HOUR
+    const hours = Array.from({ length: 7 * 24 }, (_, i): ForecastHour => {
+      const w = simulatedWeather(lat, lon, new Date(first + i * HOUR))
+      const clouds = w.clouds ?? 0
+      return { ...w, precipitation: w.rain1h ? 0.8 : round(Math.max(0, (clouds - 0.6) / 0.6), 2) }
     })
     const sun = sunTimes(lat, lon, new Date(now))
+    const date = (s: number | undefined) => (s === undefined ? null : new Date(s * 1000))
+    return { hours, sun: { rise: date(sun.rise), set: date(sun.set) }, source: 'simulated' }
+  }
+
+  async history(points: HistoryPoint[]): Promise<Array<WeatherReading | null>> {
+    // hourly like the real archives
+    return points.map((p) => reading(p.lat, p.lon, new Date(Math.round(p.at.getTime() / HOUR) * HOUR)))
+  }
+
+  async wind(points: Array<{ lat: number; lon: number }>, hours: number): Promise<WindField> {
+    const first = Math.floor(this.#now().getTime() / HOUR) * HOUR
+    const times = Array.from({ length: hours }, (_, i) => new Date(first + i * HOUR))
     return {
-      list,
-      city: { sunrise: sun.rise, sunset: sun.set, timezone: Math.round(lon / 15) * 3600 },
-      simulated: true,
+      times,
+      points: points.map((p) => {
+        const vs = times.map((t) => {
+          const w = simulatedWeather(p.lat, p.lon, t)
+          return windVector(w.windSpeed, w.windDirection)
+        })
+        return { u: vs.map((v) => v.u), v: vs.map((v) => v.v) }
+      }),
     }
   }
 }
 
+function reading(lat: number, lon: number, at: Date): WeatherReading {
+  return { values: simulatedWeather(lat, lon, at), source: 'simulated', raw: { simulated: true, lat, lon, at: at.toISOString() } }
+}
+
 const HOUR = 3_600_000
 const round = (v: number, digits = 2) => Number(v.toFixed(digits))
+const RAD = Math.PI / 180
 
-/** Weather at a place and time, in OpenWeatherMap's standard units (K, hPa, %, m/s, deg, m, mm). */
-export function simulatedWeather(lat: number, lon: number, at: Date): OwmCurrentWeather {
+/** Weather at a place and time, in Signal K units (K, Pa, ratio, m/s, rad, m, s, mm). */
+export function simulatedWeather(lat: number, lon: number, at: Date): WeatherValues {
   const t = at.getTime() / HOUR // hours
   // local solar time: noon where the sun is highest
   const solarHour = (((at.getUTCHours() + at.getUTCMinutes() / 60 + lon / 15) % 24) + 24) % 24
@@ -65,11 +93,11 @@ export function simulatedWeather(lat: number, lon: number, at: Date): OwmCurrent
 
   const pressure = 1013 + 9 * Math.sin(t / 41) + 2 * Math.sin(t / 7 + lon)
   const clouds = Math.round(50 + 50 * Math.sin(t / 4.7 + lat / 3))
-  const rain = clouds > 88 ? round(0.2 + (clouds - 88) / 10, 2) : undefined
+  const rain = clouds > 88 ? round(0.2 + (clouds - 88) / 10, 2) : null
   const humidity = Math.round(Math.min(98, 62 + clouds * 0.25 + (day ? 0 : 8)))
 
   const [id, main, description, icon] =
-    rain !== undefined
+    rain !== null
       ? [500, 'Rain', 'light rain', '10']
       : clouds < 11
         ? [800, 'Clear', 'clear sky', '01']
@@ -79,23 +107,34 @@ export function simulatedWeather(lat: number, lon: number, at: Date): OwmCurrent
             ? [802, 'Clouds', 'scattered clouds', '03']
             : [803, 'Clouds', 'broken clouds', '04']
 
+  // waves: a fetch-limited sea that follows the wind (Baltic-like), a small swell from the north-west
+  const waveHeight = round(0.1 + 0.012 * speed * speed, 2)
   return {
-    dt: Math.floor(at.getTime() / 1000),
-    coord: { lat: round(lat, 4), lon: round(lon, 4) },
-    weather: [{ id, main, description: `${description} (simulated)`, icon: `${icon}${day ? 'd' : 'n'}` }],
-    main: {
-      temp: round(temp),
-      feels_like: round(temp - 0.25 * speed),
-      pressure: Math.round(pressure),
-      humidity,
+    observedAt: at,
+    temperature: round(temp),
+    feelsLike: round(temp - 0.25 * speed),
+    pressure: Math.round(pressure) * 100,
+    humidity: humidity / 100,
+    windSpeed: round(speed),
+    windDirection: Math.round(deg) * RAD,
+    windGust: round(speed * 1.45),
+    clouds: clouds / 100,
+    visibility: rain !== null ? 6000 : 10000,
+    rain1h: rain,
+    snow1h: null,
+    conditionId: id,
+    condition: main,
+    description: `${description} (simulated)`,
+    icon: `${icon}${day ? 'd' : 'n'}`,
+    waves: {
+      height: waveHeight,
+      direction: Math.round(deg) * RAD,
+      period: round(1.5 + 0.35 * speed, 1),
+      swellHeight: round(0.15 + 0.1 * Math.sin(t / 19), 2),
+      swellDirection: 300 * RAD,
+      swellPeriod: round(5 + Math.sin(t / 23), 1),
     },
-    wind: { speed: round(speed), deg: Math.round(deg), gust: round(speed * 1.45) },
-    clouds: { all: clouds },
-    visibility: rain !== undefined ? 6000 : 10000,
-    ...(rain !== undefined ? { rain: { '1h': rain } } : {}),
-    sys: sunTimes(lat, lon, at, 'owm'),
-    name: 'Simulated',
-    simulated: true,
+    seaTemperature: round(base - 1 + 0.5 * Math.sin(t / 240)),
   }
 }
 
@@ -103,9 +142,7 @@ export function simulatedWeather(lat: number, lon: number, at: Date): OwmCurrent
  * Sunrise and sunset (Unix seconds) of the UTC day of `at`, by the usual low-precision formula
  * (a minute or two off): enough for test data. Undefined during polar day or night.
  */
-export function sunTimes(lat: number, lon: number, at: Date): { rise: number | undefined; set: number | undefined }
-export function sunTimes(lat: number, lon: number, at: Date, shape: 'owm'): { sunrise?: number; sunset?: number }
-export function sunTimes(lat: number, lon: number, at: Date, shape?: 'owm') {
+export function sunTimes(lat: number, lon: number, at: Date): { rise: number | undefined; set: number | undefined } {
   const rad = Math.PI / 180
   const day = Math.floor(at.getTime() / 86_400_000) // days since 1970-01-01 (UTC)
   const n = day - 10_957 + 0.0008 // days since J2000 (2000-01-01 12:00), close enough
@@ -120,7 +157,6 @@ export function sunTimes(lat: number, lon: number, at: Date, shape?: 'owm') {
   const h = Math.abs(cosH) <= 1 ? Math.acos(cosH) / rad / 360 : undefined
   const rise = h === undefined ? undefined : toUnix(transit - h)
   const set = h === undefined ? undefined : toUnix(transit + h)
-  if (shape === 'owm') return { ...(rise !== undefined ? { sunrise: rise } : {}), ...(set !== undefined ? { sunset: set } : {}) }
   return { rise, set }
 }
 

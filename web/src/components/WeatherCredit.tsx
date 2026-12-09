@@ -1,0 +1,16 @@
+import type { WeatherObservation } from '../api/schema.gen.ts'
+import { t } from '../i18n/index.ts'
+
+/**
+ * The weather service's credit: Open-Meteo's data are CC BY 4.0 and ask for this link wherever they
+ * are shown; observations from before 0.13 came from OpenWeatherMap.
+ */
+export function WeatherCredit({ source }: { source: WeatherObservation['source'] }) {
+  if (source === 'simulated') return null
+  if (source === 'openweathermap') return <>{t('weather.creditOld')}</>
+  return (
+    <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">
+      {t('weather.credit')}
+    </a>
+  )
+}

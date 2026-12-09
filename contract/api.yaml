@@ -339,9 +339,9 @@ paths:
     get:
       operationId: getWeatherNow
       description: |
-        The weather at the boat's newest position now and OpenWeatherMap's 5-day forecast in 3-hour
-        steps (mooring mode, owner and crew). Fetched when asked, never stored; the same place
-        (rounded to 0.01°) is answered from memory for 10 minutes.
+        The weather at the boat's newest position now, with waves, and Open-Meteo's forecast for about a
+        week in 3-hour steps (owner and crew; moored and under way). Fetched when asked, never stored; the
+        same place (rounded to 0.01°) is answered from memory for 10 minutes.
       responses:
         '200':
           description: Current weather and forecast.
@@ -1200,14 +1200,42 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /api/v1/boats/{boatId}/weather/wind:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getWindField
+      description: |
+        Wind over an area for the map overlay (owner and crew; not on share pages), hourly for the next
+        48 hours, from Open-Meteo. The area is snapped to a grid of at most 16 × 16 points (spacing 0.05°,
+        0.1°, 0.25°, 0.5°, 1° or 2°, the finest that covers it; larger areas are cut to the 2° grid around
+        their centre). Each point is fetched once an hour and shared by everyone asking. At most 30 requests
+        a minute per user.
+      parameters:
+        - { name: west, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: south, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: east, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: north, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+      responses:
+        '200':
+          description: The wind field.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WindField' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/shared/{token}/weather:
     parameters: [{ $ref: '#/components/parameters/token' }]
     get:
       operationId: getSharedWeatherNow
       security: []
       description: |
-        Mooring mode of a current trip: the weather where the boat lies now, with the forecast
-        (as `getWeatherNow`). `404` unless the view has `mooring`.
+        The weather where the boat is now, with the forecast (as `getWeatherNow`): in mooring mode of a
+        current trip, or while the view is live and its newest position lies inside the shared window.
+        `404` otherwise.
       responses:
         '200':
           description: Current weather and forecast.
@@ -2084,14 +2112,16 @@ components:
     WeatherObservation:
       type: object
       description: |
-        OpenWeatherMap current weather at the boat's position, in Signal K units: K, Pa, ratio 0–1,
-        m/s, rad (direction the wind comes from), m; rain/snow in mm over the last hour.
+        The weather at the boat's position for one snapshot, in Signal K units: K, Pa, ratio 0–1,
+        m/s, rad (direction the wind or waves come from), m, s; rain/snow in mm over the last hour.
+        From Open-Meteo since 0.13 (older observations: OpenWeatherMap): current weather while the data
+        was fresh (`kind` live), else from its archives (`history`, hourly).
       required: [recordTs, observedAt, position, temperature, feelsLike, pressure, humidity, windSpeed,
                  windDirection, windGust, clouds, visibility, rain1h, snow1h, conditionId, condition,
-                 description, icon, simulated]
+                 description, icon, waves, seaTemperature, source, kind, simulated]
       properties:
         recordTs: { type: string, format: date-time, description: Snapshot the weather was fetched for. }
-        observedAt: { type: string, format: date-time, description: OpenWeatherMap calculation time. }
+        observedAt: { type: string, format: date-time, description: The weather service's time for the values. }
         position: { $ref: '#/components/schemas/Position' }
         temperature: { type: [number, 'null'] }
         feelsLike: { type: [number, 'null'] }
@@ -2107,17 +2137,40 @@ components:
         conditionId: { type: [integer, 'null'] }
         condition: { type: [string, 'null'] }
         description: { type: [string, 'null'] }
-        icon: { type: [string, 'null'], description: 'OpenWeatherMap icon code, e.g. 10d' }
+        icon: { type: [string, 'null'], description: 'OpenWeatherMap-style icon code, e.g. 10d (Open-Meteo WMO codes are mapped onto them)' }
+        waves: { $ref: '#/components/schemas/Waves' }
+        seaTemperature: { type: [number, 'null'], description: Sea surface temperature (K); null on land and before 0.13. }
+        source: { $ref: '#/components/schemas/WeatherSource' }
+        kind: { type: string, enum: [live, history] }
         simulated:
           type: boolean
-          description: 'Test data from a development server (SIMULATED_WEATHER), not OpenWeatherMap.'
+          description: 'Test data from a development server (SIMULATED_WEATHER), not a weather service.'
+
+    WeatherSource:
+      type: string
+      enum: [open-meteo, openweathermap, simulated]
+      description: 'Where the weather came from; Open-Meteo data must be credited ("Weather data by Open-Meteo.com", CC BY 4.0).'
+
+    Waves:
+      description: Sea state from Open-Meteo's marine model; null where it has none (land, lakes, rivers, older data).
+      oneOf:
+        - type: 'null'
+        - type: object
+          required: [height, direction, period, swellHeight, swellDirection, swellPeriod]
+          properties:
+            height: { type: [number, 'null'], description: Significant height of all waves (m). }
+            direction: { type: [number, 'null'], description: Direction the waves come from (rad). }
+            period: { type: [number, 'null'], description: Mean period (s). }
+            swellHeight: { type: [number, 'null'] }
+            swellDirection: { type: [number, 'null'] }
+            swellPeriod: { type: [number, 'null'] }
 
     WeatherNow:
       type: object
       description: |
         Weather at the boat's position now and the forecast, in Signal K units like
         `WeatherObservation`; not stored.
-      required: [position, current, sun, forecast, pressureTrend, simulated]
+      required: [position, current, sun, forecast, pressureTrend, source, simulated]
       properties:
         position: { $ref: '#/components/schemas/Position' }
         pressureTrend:
@@ -2135,7 +2188,8 @@ components:
         current:
           type: object
           required: [observedAt, temperature, feelsLike, pressure, humidity, windSpeed, windDirection, windGust,
-                     clouds, visibility, rain1h, snow1h, conditionId, condition, description, icon]
+                     clouds, visibility, rain1h, snow1h, conditionId, condition, description, icon, waves,
+                     seaTemperature]
           properties:
             observedAt: { type: string, format: date-time }
             temperature: { type: [number, 'null'] }
@@ -2153,6 +2207,8 @@ components:
             condition: { type: [string, 'null'] }
             description: { type: [string, 'null'] }
             icon: { type: [string, 'null'] }
+            waves: { $ref: '#/components/schemas/Waves' }
+            seaTemperature: { type: [number, 'null'] }
         sun:
           type: object
           description: Today's sunrise and sunset there; null during polar day or night.
@@ -2162,16 +2218,34 @@ components:
             set: { type: [string, 'null'], format: date-time }
         forecast:
           type: array
-          description: 3-hour steps, oldest first (OpenWeatherMap's free 5-day forecast).
+          description: 3-hour steps for about a week, oldest first (from Open-Meteo's hourly forecast).
           items: { $ref: '#/components/schemas/ForecastStep' }
+        source: { $ref: '#/components/schemas/WeatherSource' }
         simulated:
           type: boolean
-          description: 'Test data from a development server (SIMULATED_WEATHER), not OpenWeatherMap.'
+          description: 'Test data from a development server (SIMULATED_WEATHER), not a weather service.'
+
+    WindField:
+      type: object
+      description: |
+        Wind on a grid: point (x, y) lies at latitude `lat0 + y × step`, longitude `lon0 + x × step`. `u` and
+        `v` hold one array per hour (as `times`) of `nx × ny` values row by row from the south-west corner:
+        m/s towards the east (u) and the north (v), one decimal; null where the model has none.
+      required: [lat0, lon0, step, nx, ny, times, u, v]
+      properties:
+        lat0: { type: number }
+        lon0: { type: number }
+        step: { type: number, description: Grid spacing (°). }
+        nx: { type: integer, minimum: 1 }
+        ny: { type: integer, minimum: 1 }
+        times: { type: array, items: { type: string, format: date-time } }
+        u: { type: array, items: { type: array, items: { type: [number, 'null'] } } }
+        v: { type: array, items: { type: array, items: { type: [number, 'null'] } } }
 
     ForecastStep:
       type: object
       required: [ts, temperature, windSpeed, windDirection, windGust, pressure, humidity, clouds, precipitation,
-                 rain3h, snow3h, conditionId, condition, description, icon]
+                 rain3h, snow3h, conditionId, condition, description, icon, waveHeight]
       properties:
         ts: { type: string, format: date-time, description: Forecast time. }
         temperature: { type: [number, 'null'] }
@@ -2181,13 +2255,14 @@ components:
         pressure: { type: [number, 'null'] }
         humidity: { type: [number, 'null'] }
         clouds: { type: [number, 'null'] }
-        precipitation: { type: [number, 'null'], description: 'Probability of precipitation, 0–1.' }
+        precipitation: { type: [number, 'null'], description: 'Highest probability of precipitation in the 3 hours up to `ts`, 0–1.' }
         rain3h: { type: [number, 'null'], description: Rain in the 3 hours up to `ts` (mm). }
-        snow3h: { type: [number, 'null'], description: Snow in the 3 hours up to `ts` (mm). }
+        snow3h: { type: [number, 'null'], description: Snow in the 3 hours up to `ts` (mm of water). }
         conditionId: { type: [integer, 'null'] }
         condition: { type: [string, 'null'] }
         description: { type: [string, 'null'] }
         icon: { type: [string, 'null'] }
+        waveHeight: { type: [number, 'null'], description: Significant wave height at `ts` (m); null without marine data. }
 
     LineString:
       type: object

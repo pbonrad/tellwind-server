@@ -1,9 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Boat, Dashboard, Track, UserBoat, WeatherNow } from '../src/api/schema.gen.ts'
+import { useConnection } from '../src/app/connection.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { DashboardPage } from '../src/dashboard/DashboardPage.tsx'
 import { arc, dialAngle, polar } from '../src/dashboard/WindDial.tsx'
@@ -117,6 +118,10 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
     condition: 'Clouds',
     description: 'scattered clouds',
     icon: '03d',
+    waves: null,
+    seaTemperature: null,
+    source: 'open-meteo',
+    kind: 'live',
     simulated: false,
   },
   track,
@@ -164,9 +169,15 @@ const weatherNow = (): WeatherNow => {
   const first = Math.floor(Date.now() / 3_600_000) * 3_600_000 - 3_600_000
   return {
     position: { latitude: 54.42, longitude: 10.22 },
-    current: { ...dashboard().weather!, observedAt: new Date(Date.now() - 5 * 60_000).toISOString() },
+    current: {
+      ...dashboard().weather!,
+      observedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+      waves: { height: 0.6, direction: rad(270), period: 3.5, swellHeight: 0.2, swellDirection: null, swellPeriod: 6.6 },
+      seaTemperature: 287.15,
+    },
     sun: { rise: '2026-06-01T02:50:00Z', set: '2026-06-01T19:40:00Z' },
     pressureTrend: { change: -250, basis: 'observed' },
+    source: 'open-meteo',
     forecast: Array.from({ length: 40 }, (_, i) => ({
       ts: new Date(first + i * 3 * 3_600_000).toISOString(),
       temperature: 285 + (i % 8),
@@ -183,6 +194,7 @@ const weatherNow = (): WeatherNow => {
       condition: 'Clouds',
       description: 'scattered clouds',
       icon: '03d',
+      waveHeight: i < 4 ? 0.6 : null,
     })),
     simulated: false,
   }
@@ -191,7 +203,7 @@ const weatherNow = (): WeatherNow => {
 /** Requests besides the dashboard's: method and path. */
 let otherRequests: string[] = []
 
-function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBoat = BOAT) {
+function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBoat = BOAT, opts: { weatherNow?: WeatherNow | 'unavailable' } = {}) {
   seriesRequests = []
   otherRequests = []
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -203,7 +215,12 @@ function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBo
         seriesRequests.push(url)
         return json(SERIES)
       }
-      if (url.pathname.endsWith('/weather/now')) return json(weatherNow())
+      if (url.pathname.endsWith('/weather/now')) {
+        const w = opts.weatherNow ?? weatherNow()
+        return w === 'unavailable'
+          ? new Response(JSON.stringify({ error: 'unavailable', message: 'Weather is not available' }), { status: 503, headers: { 'Retry-After': '60' } })
+          : json(w)
+      }
       if (url.pathname.endsWith('/moored')) {
         otherRequests.push(`${init?.method ?? 'GET'} ${url.pathname}`)
         return new Response(null, { status: 204 })
@@ -271,14 +288,19 @@ describe('dashboard', () => {
     expect(within(instruments).getByRole('img', { name: 'Apparent wind 35° port, 14.0 kn' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Batteries' })).toHaveTextContent('House87 %')
 
+    // under way too: the weather where the boat is now, with waves, and the forecast (0.13)
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
-    const weather = screen.getByRole('region', { name: 'Weather' })
+    const weather = await screen.findByRole('region', { name: 'Weather' })
     expect(weather).toHaveTextContent('scattered clouds')
     expect(weather.querySelector('svg.weather-icon')).toHaveAttribute('data-kind', 'scattered')
     expect(weather).toHaveTextContent('1,013 hPa')
     expect(weather).toHaveTextContent('9.7 kn from 250°')
-    expect(weather).not.toHaveTextContent('Rain')
-    expect(weather).toHaveTextContent('OpenWeatherMap at the boat’s position')
+    expect(weather).toHaveTextContent('Waves0.6 m every 4 s from 270°')
+    expect(weather).toHaveTextContent('Swell0.2 m every 7 s')
+    expect(weather).toHaveTextContent('Water14.0 °C')
+    expect(weather).toHaveTextContent('At the boat’s position')
+    expect(within(weather).getByRole('link', { name: 'Weather data by Open-Meteo.com' })).toHaveAttribute('href', 'https://open-meteo.com/')
+    expect(screen.getByRole('region', { name: 'Forecast' })).toHaveTextContent('Waves')
     // below it the weather along the track
     expect(screen.getByRole('region', { name: 'Along the track' })).toHaveTextContent('17.0 °C')
 
@@ -365,9 +387,9 @@ describe('dashboard', () => {
     cleanup()
 
     // next visit, a boat without weather: the tab is still there, with a short note
-    renderDashboard(dashboard({ weather: null }))
+    renderDashboard(dashboard({ weather: null }), BOAT, { weatherNow: 'unavailable' })
     expect(await screen.findByRole('tab', { name: 'Weather' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Weather not available')
+    expect(await within(screen.getByRole('tabpanel')).findByText('Weather not available')).toBeInTheDocument()
   })
 
   it('batteries: one row each, house and starter first; charge bar; low charge in words; current direction', async () => {
@@ -436,17 +458,18 @@ describe('dashboard', () => {
   })
 
   it('simulated weather says so', async () => {
-    renderDashboard(dashboard({ weather: { ...dashboard().weather!, simulated: true } }))
+    renderDashboard(dashboard(), BOAT, { weatherNow: { ...weatherNow(), source: 'simulated', simulated: true } })
     await userEvent.click(await screen.findByRole('tab', { name: 'Weather' }))
     expect(await screen.findByRole('region', { name: 'Weather' })).toHaveTextContent('Simulated weather (test data from a development server)')
   })
 
-  it('without weather (no OpenWeatherMap key): no weather card; true wind only from the boat', async () => {
+  it('without weather (WEATHER_SERVICE=off): no weather card, no connection banner; true wind only from the boat', async () => {
     const d = dashboard({ weather: null })
-    renderDashboard(d)
+    renderDashboard(d, BOAT, { weatherNow: 'unavailable' })
     await userEvent.click(await screen.findByRole('tab', { name: 'Weather' }))
+    expect(await within(screen.getByRole('tabpanel')).findByText('Weather not available')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Weather' })).toBeNull()
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Weather not available')
+    expect(renderHook(() => useConnection()).result.current).toBe('ok') // the server is there, only the weather is not
   })
 
   it("the boat's model and year next to its name, ⓘ with every detail (MMSI too); a start at home: its pin, the words only for screen readers", async () => {

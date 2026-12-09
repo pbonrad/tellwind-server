@@ -264,6 +264,12 @@ export async function deleteImport(pool: Pool, boatId: string, importId: string)
     if (!imp) return false
     await client.query('DELETE FROM records WHERE batch_id IN (SELECT id FROM ingest_batches WHERE import_id = $1)', [importId])
     await client.query('DELETE FROM imports WHERE id = $1', [importId]) // its batch goes with it
+    // weather fetched for the import's records (history) goes with them
+    await client.query(
+      `DELETE FROM weather_observations w WHERE boat_id = $1 AND record_ts BETWEEN $2 AND $3
+         AND NOT EXISTS (SELECT 1 FROM records r WHERE r.boat_id = w.boat_id AND r.ts = w.record_ts)`,
+      [boatId, imp.from_ts, imp.to_ts],
+    )
     await rebuildTracks(client, boatId, imp.from_ts, imp.to_ts, DEFAULT_TRACK_PARAMS)
     return true
   })

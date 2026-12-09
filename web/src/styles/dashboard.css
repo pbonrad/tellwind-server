@@ -127,6 +127,72 @@
   font-size: 0.85rem;
   box-shadow: var(--shadow);
 }
+.wind-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.wind-panel {
+  position: absolute;
+  left: 10px;
+  bottom: 34px;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  width: min(15rem, calc(100% - 8.5rem));
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 0.75rem;
+}
+.wind-panel input[type='range'] {
+  width: 100%;
+  accent-color: var(--primary);
+}
+.wind-time {
+  font-weight: 600;
+}
+.wind-scale {
+  display: grid;
+  gap: 1px;
+}
+.wind-scale-bar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  height: 6px;
+}
+.wind-scale-bar span {
+  border-radius: 2px;
+}
+.wind-scale-labels {
+  position: relative;
+  height: 1.1em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.wind-scale-labels span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+.wind-scale-labels .wind-scale-unit {
+  right: 0;
+  transform: none;
+}
+.wind-credit,
+.wind-note {
+  margin: 0;
+  color: var(--muted);
+}
+.map-style-menu .map-style-overlay {
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-small) var(--radius-small);
+}
 .map-style {
   position: absolute;
   right: 10px;
@@ -947,6 +1013,14 @@
 }
 .wind-arrow {
   flex: none;
+}
+.forecast-waves {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 .forecast-rain {
   display: inline-flex;

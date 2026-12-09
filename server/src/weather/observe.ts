@@ -1,9 +1,9 @@
 import type { Pool } from '../db.ts'
-import type { OwmCurrentWeather, WeatherProvider } from '../openweathermap.ts'
 import { haversine } from '../tracks/geo.ts'
+import type { WeatherReading, WeatherService } from './provider.ts'
 
 export interface WeatherParams {
-  /** Only snapshots at most this old (ms) get weather: the API has current weather only. */
+  /** Only snapshots at most this old (ms) get the current weather; older ones get it from the history. */
   maxAge: number
   /** At most one observation per boat per interval (ms) … */
   interval: number
@@ -27,38 +27,6 @@ interface Candidate {
   last_lon: number | null
 }
 
-/** OpenWeatherMap standard units → Signal K units (see migration 0004). */
-export function extractWeather(w: OwmCurrentWeather) {
-  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-  const scale = (v: unknown, f: number) => {
-    const n = num(v)
-    return n === null ? null : n * f
-  }
-  const percent = (v: unknown) => {
-    const n = num(v)
-    return n === null ? null : n / 100 // division keeps 82 % exactly 0.82
-  }
-  const c = w.weather?.[0]
-  return {
-    observedAt: new Date(w.dt * 1000),
-    temperature: num(w.main?.temp),
-    feelsLike: num(w.main?.feels_like),
-    pressure: scale(w.main?.pressure, 100), // hPa → Pa
-    humidity: percent(w.main?.humidity), // % → ratio
-    windSpeed: num(w.wind?.speed),
-    windDirection: scale(w.wind?.deg, Math.PI / 180), // deg → rad
-    windGust: num(w.wind?.gust),
-    clouds: percent(w.clouds?.all), // % → ratio
-    visibility: num(w.visibility),
-    rain1h: num(w.rain?.['1h']),
-    snow1h: num(w.snow?.['1h']),
-    conditionId: num(c?.id),
-    condition: c?.main ?? null,
-    description: c?.description ?? null,
-    icon: c?.icon ?? null,
-  }
-}
-
 /**
  * Fetches current weather for every boat whose newest positioned snapshot is fresh, when the
  * boat's last observation is at least `interval` older or more than `distance` away.
@@ -66,7 +34,7 @@ export function extractWeather(w: OwmCurrentWeather) {
  */
 export async function recordWeather(
   pool: Pool,
-  provider: WeatherProvider,
+  provider: Pick<WeatherService, 'current'>,
   now: Date = new Date(),
   params: WeatherParams = DEFAULT_WEATHER_PARAMS,
 ): Promise<{ fetched: number }> {
@@ -95,58 +63,40 @@ export async function recordWeather(
       const moved = haversine({ lat: c.lat, lon: c.lon }, { lat: c.last_lat!, lon: c.last_lon! }) > params.distance
       if (!due && !moved) continue
     }
-    const raw = await provider.current(c.lat, c.lon)
-    await storeObservation(pool, c.boat_id, c.ts, c.lat, c.lon, raw)
+    await storeObservation(pool, c.boat_id, c.ts, c.lat, c.lon, await provider.current(c.lat, c.lon), 'live')
     fetched++
   }
   return { fetched }
 }
 
 /** Stores one observation for the record at `recordTs` (at most one per record); false if it had one. */
-export async function storeObservation(pool: Pool, boatId: string, recordTs: Date, lat: number, lon: number, raw: OwmCurrentWeather): Promise<boolean> {
-  const w = extractWeather(raw)
+export async function storeObservation(
+  pool: Pool,
+  boatId: string,
+  recordTs: Date,
+  lat: number,
+  lon: number,
+  reading: WeatherReading,
+  kind: 'live' | 'history',
+): Promise<boolean> {
+  const w = reading.values
+  const s = w.waves
   const res = await pool.query(
     `INSERT INTO weather_observations
        (boat_id, record_ts, observed_at, position, temperature, feels_like, pressure, humidity, wind_speed,
-        wind_direction, wind_gust, clouds, visibility, rain_1h, snow_1h, condition_id, condition, description, icon, data)
+        wind_direction, wind_gust, clouds, visibility, rain_1h, snow_1h, condition_id, condition, description, icon, data,
+        source, kind, wave_height, wave_direction, wave_period, swell_height, swell_direction, swell_period, sea_temperature)
      VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint($5, $4), 4326)::geography, $6, $7, $8, $9, $10,
-             $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+             $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
+             $22, $23, $24, $25, $26, $27, $28, $29, $30)
      ON CONFLICT (boat_id, record_ts) DO NOTHING`,
     [
       boatId, recordTs, w.observedAt, lat, lon, w.temperature, w.feelsLike, w.pressure, w.humidity, w.windSpeed,
       w.windDirection, w.windGust, w.clouds, w.visibility, w.rain1h, w.snow1h, w.conditionId, w.condition,
-      w.description, w.icon, JSON.stringify(raw),
+      w.description, w.icon, JSON.stringify(reading.raw ?? null),
+      reading.source, kind, s?.height ?? null, s?.direction ?? null, s?.period ?? null, s?.swellHeight ?? null,
+      s?.swellDirection ?? null, s?.swellPeriod ?? null, w.seaTemperature,
     ],
   )
   return (res.rowCount ?? 0) > 0
-}
-
-/**
- * Weather for past records, for the simulator only: the real API has current weather only, but
- * simulated weather exists for any time. Same rule as live recording (every `interval`, or after
- * more than `distance`), over the boat's visible good fixes in [from, to].
- */
-export async function backfillWeather(
-  pool: Pool,
-  boatId: string,
-  from: Date,
-  to: Date,
-  weatherAt: (lat: number, lon: number, at: Date) => OwmCurrentWeather,
-  params: WeatherParams = DEFAULT_WEATHER_PARAMS,
-): Promise<{ stored: number }> {
-  const { rows } = await pool.query<{ ts: Date; lat: number; lon: number }>(
-    `SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon FROM records
-      WHERE boat_id = $1 AND ts BETWEEN $2 AND $3 AND position IS NOT NULL AND NOT position_outlier
-        AND NOT is_hidden(boat_id, ts)
-      ORDER BY ts`,
-    [boatId, from, to],
-  )
-  let last: { ts: Date; lat: number; lon: number } | undefined
-  let stored = 0
-  for (const r of rows) {
-    if (last && r.ts.getTime() - last.ts.getTime() < params.interval && haversine(r, last) <= params.distance) continue
-    if (await storeObservation(pool, boatId, r.ts, r.lat, r.lon, weatherAt(r.lat, r.lon, r.ts))) stored++
-    last = r
-  }
-  return { stored }
 }

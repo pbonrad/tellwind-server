@@ -3,7 +3,9 @@ import { setupCodeFor, setupNeeded } from './auth/setup.ts'
 import { loadConfig } from './config.ts'
 import { createPool } from './db.ts'
 import { runMigrations } from './migrate.ts'
-import { OpenWeatherMapGeocoder, OpenWeatherMapWeather } from './openweathermap.ts'
+import { OpenMeteo } from './openmeteo.ts'
+import { OpenWeatherMapGeocoder } from './openweathermap.ts'
+import { CallBudget } from './weather/budget.ts'
 import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
 import { BackgroundWorker } from './worker.ts'
 import { withTrackLock } from './tracks/lock.ts'
@@ -17,12 +19,15 @@ const pool = createPool(config.databaseUrl)
 let worker: BackgroundWorker | undefined
 const setup = setupCodeFor(config.setupCode)
 const owmKey = config.openWeatherMapApiKey
-// place names and weather: OpenWeatherMap, test data in development, else none
-const external = owmKey
-  ? { geocoder: new OpenWeatherMapGeocoder(owmKey), weather: new OpenWeatherMapWeather(owmKey) }
-  : config.simulatedWeather
-    ? { geocoder: new SimulatedGeocoder(), weather: new SimulatedWeather() }
-    : {}
+// place names: OpenWeatherMap, test data in development, else none
+const geocoder = owmKey ? new OpenWeatherMapGeocoder(owmKey) : config.simulatedWeather ? new SimulatedGeocoder() : undefined
+// weather: test data in development, else Open-Meteo unless switched off
+const weather = config.simulatedWeather
+  ? new SimulatedWeather()
+  : config.weatherService === 'open-meteo'
+    ? new OpenMeteo({ apiKey: config.openMeteoApiKey, budget: new CallBudget(config.openMeteoCallsPerDay) })
+    : undefined
+const external = { ...(geocoder ? { geocoder } : {}), ...(weather ? { weather } : {}) }
 const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external })
 app.live.start()
 
@@ -33,9 +38,11 @@ worker = new BackgroundWorker({
   onRun: () => app.live.notifyAll(),
   ...external,
 })
-if (owmKey && config.simulatedWeather) app.log.warn('SIMULATED_WEATHER ignored: OPENWEATHERMAP_API_KEY is set')
-else if (config.simulatedWeather) app.log.warn('SIMULATED_WEATHER: weather and place names are test data (development only)')
-else if (!owmKey) app.log.warn('OPENWEATHERMAP_API_KEY not set: no weather and no track place names')
+if (config.simulatedWeather) {
+  app.log.warn(`SIMULATED_WEATHER: weather${owmKey ? '' : ' and place names'} are test data (development only)`)
+}
+if (!owmKey && !config.simulatedWeather) app.log.warn('OPENWEATHERMAP_API_KEY not set: no track place names')
+if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
 
 if (config.migrateOnStart) {
   const applied = await runMigrations(pool)

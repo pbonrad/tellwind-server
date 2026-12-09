@@ -1,7 +1,6 @@
-import type { OwmCurrentWeather, OwmForecast, WeatherNowProvider } from '../openweathermap.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
-import { extractWeather } from './observe.ts'
+import type { Forecast, ForecastHour, Waves, WeatherReading, WeatherService, WeatherSource } from './provider.ts'
 
 /** One forecast step (3 hours), Signal K units like stored weather. */
 export interface ForecastStepDto {
@@ -22,11 +21,13 @@ export interface ForecastStepDto {
   condition: string | null
   description: string | null
   icon: string | null
+  /** Significant wave height at `ts` (m); null without marine data. */
+  waveHeight: number | null
 }
 
 /**
- * The weather at the boat's position now (mooring mode, release 0.12): fetched when a page asks,
- * never stored. Waves (Open-Meteo, 0.13) and tides may join it later.
+ * The weather at the boat's position now (mooring mode, release 0.12; under way too since 0.13): fetched
+ * when a page asks, never stored. Tides may join it later.
  */
 export interface WeatherNowDto {
   position: { latitude: number; longitude: number }
@@ -47,13 +48,16 @@ export interface WeatherNowDto {
     condition: string | null
     description: string | null
     icon: string | null
+    waves: Waves | null
+    seaTemperature: number | null
   }
   /** Today's sunrise and sunset at the position; null during polar day or night. */
   sun: { rise: string | null; set: string | null }
   forecast: ForecastStepDto[]
   /** How the air pressure changes, as the barometric tendency over TREND_HOURS; null when unknown. */
   pressureTrend: PressureTrendDto | null
-  /** Test data (SIMULATED_WEATHER), not OpenWeatherMap. */
+  source: WeatherSource
+  /** Test data (SIMULATED_WEATHER), not Open-Meteo. */
   simulated: boolean
 }
 
@@ -117,45 +121,60 @@ export async function withObservedTrend(pool: Pool, boatId: number | string, w: 
   return { ...w, pressureTrend: { change: ((now - old.pressure) * TREND_HOURS) / hours, basis: 'observed' } }
 }
 
-/** Answers are kept this long per place (the free OpenWeatherMap plan allows 60 calls a minute, 1M a month). */
+/** Answers are kept this long per place (Open-Meteo updates its models hourly; 10,000 calls a day). */
 export const WEATHER_NOW_TTL = 10 * 60_000
 /** Places are rounded to 0.01° (~1 km) for the cache: the weather is no finer. */
 const key = (lat: number, lon: number) => `${lat.toFixed(2)},${lon.toFixed(2)}`
 const MAX_ENTRIES = 1000
+const STEP = 3 * 3_600_000
 
-const unix = (s: unknown) => (typeof s === 'number' && Number.isFinite(s) ? new Date(s * 1000).toISOString() : null)
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-
-export function weatherNowDto(lat: number, lon: number, current: OwmCurrentWeather, forecast: OwmForecast): WeatherNowDto {
-  const { observedAt, ...rest } = extractWeather(current)
-  const sys = current.sys as { sunrise?: number; sunset?: number } | undefined
-  const steps = forecast.list.map((step): ForecastStepDto => {
-      const w = extractWeather(step)
-      return {
-        ts: w.observedAt.toISOString(),
-        temperature: w.temperature,
-        windSpeed: w.windSpeed,
-        windDirection: w.windDirection,
-        windGust: w.windGust,
-        pressure: w.pressure,
-        humidity: w.humidity,
-        clouds: w.clouds,
-        precipitation: num(step.pop),
-        rain3h: num(step.rain?.['3h']),
-        snow3h: num(step.snow?.['3h']),
-        conditionId: w.conditionId,
-        condition: w.condition,
-        description: w.description,
-        icon: w.icon,
-      }
+/**
+ * Hourly forecast → 3-hour steps (the web app's forecast list): a step at each full 3 hours (UTC) after
+ * `now`; values of that hour, rain and snow summed over the 3 hours up to it, the highest gust and chance
+ * of precipitation among them.
+ */
+export function forecastSteps(hours: ForecastHour[], now: Date): ForecastStepDto[] {
+  const steps: ForecastStepDto[] = []
+  const max = (vs: Array<number | null>) => (vs.some((v) => v !== null) ? Math.max(...vs.filter((v) => v !== null)) : null)
+  const sum = (vs: Array<number | null>) => (vs.some((v) => v !== null) ? vs.reduce<number>((a, v) => a + (v ?? 0), 0) : null)
+  for (const [i, h] of hours.entries()) {
+    const t = h.observedAt.getTime()
+    if (t <= now.getTime() || t % STEP !== 0) continue
+    const span = hours.slice(Math.max(0, i - 2), i + 1).filter((x) => x.observedAt.getTime() > t - STEP)
+    steps.push({
+      ts: h.observedAt.toISOString(),
+      temperature: h.temperature,
+      windSpeed: h.windSpeed,
+      windDirection: h.windDirection,
+      windGust: max(span.map((x) => x.windGust)),
+      pressure: h.pressure,
+      humidity: h.humidity,
+      clouds: h.clouds,
+      precipitation: max(span.map((x) => x.precipitation)),
+      rain3h: sum(span.map((x) => x.rain1h)),
+      snow3h: sum(span.map((x) => x.snow1h)),
+      conditionId: h.conditionId,
+      condition: h.condition,
+      description: h.description,
+      icon: h.icon,
+      waveHeight: h.waves?.height ?? null,
     })
+  }
+  return steps
+}
+
+export function weatherNowDto(lat: number, lon: number, current: WeatherReading, forecast: Forecast): WeatherNowDto {
+  const { observedAt, ...rest } = current.values
+  // steps after the current weather (the service's clock, not ours)
+  const steps = forecastSteps(forecast.hours, observedAt)
   return {
     position: { latitude: lat, longitude: lon },
     current: { observedAt: observedAt.toISOString(), ...rest },
-    sun: { rise: unix(sys?.sunrise ?? forecast.city?.sunrise), set: unix(sys?.sunset ?? forecast.city?.sunset) },
+    sun: { rise: forecast.sun.rise?.toISOString() ?? null, set: forecast.sun.set?.toISOString() ?? null },
     forecast: steps,
     pressureTrend: forecastTrend(steps),
-    simulated: current.simulated === true,
+    source: current.source,
+    simulated: current.source === 'simulated',
   }
 }
 
@@ -164,11 +183,11 @@ export function weatherNowDto(lat: number, lon: number, current: OwmCurrentWeath
  * while one is under way share it. Failures are not cached (the next page load tries again).
  */
 export class WeatherNow {
-  readonly #provider: WeatherNowProvider
+  readonly #provider: Pick<WeatherService, 'current' | 'forecast'>
   readonly #now: () => number
   readonly #cache = new Map<string, { at: number; value: Promise<WeatherNowDto> }>()
 
-  constructor(provider: WeatherNowProvider, now: () => number = Date.now) {
+  constructor(provider: Pick<WeatherService, 'current' | 'forecast'>, now: () => number = Date.now) {
     this.#provider = provider
     this.#now = now
   }
@@ -203,7 +222,7 @@ export async function weatherAt(
   try {
     return await weather.at(p.latitude, p.longitude)
   } catch (err) {
-    // the clients' errors never contain the key or the URL (openweathermap.ts)
+    // the client's errors never contain the URL or a key (openmeteo.ts)
     log?.warn({ err: { message: (err as Error).message } }, 'weather now failed')
     throw unavailable()
   }

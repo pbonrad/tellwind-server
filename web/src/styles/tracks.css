@@ -511,7 +511,7 @@ a.track-card:hover {
 }
 .weather-track li {
   display: grid;
-  grid-template-columns: 3.5rem 30px 4.5rem minmax(0, 1fr);
+  grid-template-columns: 3.5rem 30px 4.5rem minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) 0;
@@ -523,6 +523,21 @@ a.track-card:hover {
 .weather-track-temp,
 .weather-track-wind {
   font-weight: 600;
+}
+.weather-track-waves {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.weather-track .weather-source {
+  margin: var(--space-2) 0 0;
+  font-size: 0.75rem;
+}
+.wave-glyph {
+  flex: none;
+  color: var(--series-1);
 }
 
 .track-actions {

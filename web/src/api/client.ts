@@ -57,6 +57,12 @@ export function urlFor<O extends OperationId>(op: O, request: Omit<Request<O>, '
 }
 
 /**
+ * Operations that ask an outside service through the server (the weather): their 503 says that service
+ * is not available, not that the server is unreachable, so it leaves the connection banner alone.
+ */
+const OUTSIDE_SERVICE: ReadonlySet<OperationId> = new Set<OperationId>(['getWeatherNow', 'getSharedWeatherNow', 'getWindField'])
+
+/**
  * Calls an operation of the read API (`contract/api.yaml`) on this origin with the session cookie.
  * Resolves with the parsed 2xx body; rejects with `ApiError` otherwise.
  */
@@ -93,7 +99,8 @@ export async function api<O extends OperationId>(op: O, ...[request]: Args<O>): 
     if (err instanceof TypeError) noteReachable(false) // no route to the server (not an abort)
     throw err
   }
-  noteReachable(res.status < 500) // 5xx: the server (or the proxy in front) is in trouble
+  // 5xx: the server (or the proxy in front) is in trouble; not when only an outside service is missing
+  noteReachable(res.status < 500 || (res.status === 503 && OUTSIDE_SERVICE.has(op)))
   if (!res.ok) {
     let error: Partial<ErrorBody> = {}
     try {

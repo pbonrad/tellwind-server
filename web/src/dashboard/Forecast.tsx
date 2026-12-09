@@ -3,6 +3,7 @@ import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { dayKey, formatDay, formatTime } from '../format/time.ts'
 import { format } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
+import { WaveGlyph } from '../tracks/WeatherList.tsx'
 
 /** Hours shown one by one; later days are summed up per day. */
 const HOURS = 24
@@ -65,9 +66,9 @@ const minOf = (values: Array<number | null>) => {
 }
 
 /**
- * OpenWeatherMap's forecast (3-hour steps): the next 24 hours step by step, then one row per day
- * with the weather around midday, lowest and highest temperature, strongest wind and gust, and the
- * chance of rain. Times in the browser's time zone, like everywhere.
+ * The forecast in 3-hour steps (Open-Meteo, about a week): the next 24 hours step by step, then one row
+ * per day with the weather around midday, lowest and highest temperature, strongest wind and gust, the
+ * highest waves (at sea) and the chance of rain. Times in the browser's time zone, like everywhere.
  */
 export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now: Date; timeZone?: string }) {
   const ahead = steps.filter((s) => Date.parse(s.ts) > now.getTime())
@@ -81,7 +82,7 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
     if (day) day.steps.push(s)
     else days.push({ key, ts: s.ts, steps: [s] })
   }
-  // OpenWeatherMap's last day is often a few hours only: leave it out
+  // the last day is often a few hours only: leave it out
   const fullDays = days.filter((d) => d.steps.length >= 4)
   if (!hours.length && !fullDays.length) return null
   return (
@@ -97,6 +98,7 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
               <span className="forecast-temp">{format('temperature', s.temperature, 0)}</span>
               <Wind speed={s.windSpeed} from={s.windDirection} />
               {s.precipitation !== null && s.precipitation >= RAIN_SHOWN ? <RainChance chance={s.precipitation} /> : null}
+              {s.waveHeight !== null ? <Waves height={s.waveHeight} /> : null}
             </li>
           ))}
         </ol>
@@ -116,7 +118,7 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
                 <span className="visually-hidden">{t('forecast.temperature')}</span>
               </th>
               <th scope="col">
-                <span className="visually-hidden">{t('forecast.wind')}</span>
+                <span className="visually-hidden">{t('forecast.windWaves')}</span>
               </th>
               <th scope="col">
                 <span className="visually-hidden">{t('forecast.rainChance')}</span>
@@ -141,6 +143,8 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
                   <td>
                     <Wind speed={strongest.windSpeed} from={strongest.windDirection} />
                     {gust !== null ? <span className="forecast-gust muted">{t('forecast.gustsShort', { gust: format('windSpeed', gust) })}</span> : null}
+                    {/* the day's highest waves, under the wind (no column of their own: the panel is narrow) */}
+                    {maxWave(d) !== null ? <Waves height={maxWave(d)!} /> : null}
                   </td>
                   <td>{rain !== null && rain >= RAIN_SHOWN ? <RainChance chance={rain} /> : null}</td>
                 </tr>
@@ -150,5 +154,18 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
         </table>
       ) : null}
     </section>
+  )
+}
+
+const maxWave = (d: Day) => maxOf(d.steps.map((s) => s.waveHeight))
+
+/** Wave height with a small wave glyph; the word for screen readers. */
+function Waves({ height }: { height: number }) {
+  return (
+    <span className="forecast-waves">
+      <span className="visually-hidden">{t('forecast.waves')} </span>
+      <WaveGlyph />
+      {format('waveHeight', height)}
+    </span>
   )
 }

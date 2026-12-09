@@ -194,6 +194,16 @@ async function main() {
       await page.getByRole('tab', { name: 'History' }).click()
       await page.waitForTimeout(1500)
     })
+    // under way: the Weather tab (now, waves, forecast) and the wind over the map
+    await shot('weather-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      await page.getByRole('tab', { name: 'Weather' }).click()
+      await page.getByRole('region', { name: 'Forecast' }).waitFor()
+      await page.getByRole('button', { name: /^Map style/ }).click()
+      await page.getByRole('button', { name: /^Wind/ }).click()
+      await page.getByRole('button', { name: /^Map style/ }).click()
+      await page.getByRole('slider').waitFor()
+      await page.waitForTimeout(2500)
+    })
     await shot('standard-map-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.getByRole('button', { name: /^Map style/ }).click()
       await page.getByRole('button', { name: /^Standard/ }).click()

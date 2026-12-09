@@ -19,6 +19,7 @@ const step = (ts: string, over: Partial<ForecastStep> = {}): ForecastStep => ({
   condition: 'Clouds',
   description: 'scattered clouds',
   icon: '03d',
+  waveHeight: null,
   ...over,
 })
 

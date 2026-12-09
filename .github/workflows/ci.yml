@@ -77,6 +77,7 @@ jobs:
       - name: Start the production stack, app built from this commit
         run: |
           printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env
+          echo 'WEATHER_SERVICE=off' >> .env   # the smoke test never calls Open-Meteo
           docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build --wait
 
       - name: Smoke test

@@ -165,6 +165,8 @@ export type Quantity =
   | 'percent'
   | 'depth'
   | 'boatLength'
+  | 'waveHeight'
+  | 'period'
   | 'voltage'
   | 'current'
   | 'precipitation'
@@ -202,6 +204,11 @@ export function measure(quantity: Quantity, si: number | null | undefined, digit
       return m(num(toDisplay('depth', v), digits ?? 1), unitOf('depth'))
     case 'boatLength':
       return boatLengthUnit() === 'ft' ? m(num(convert.feet(v), digits ?? 1), 'ft') : m(num(v, digits ?? 2), 'm')
+    case 'waveHeight':
+      // like boat lengths: feet when depth is in feet, else metres
+      return boatLengthUnit() === 'ft' ? m(num(convert.feet(v), digits ?? 1), 'ft') : m(num(v, digits ?? 1), 'm')
+    case 'period':
+      return m(num(v, digits ?? 0), 's')
     case 'voltage':
       return m(num(v, digits ?? 1), 'V')
     case 'current':

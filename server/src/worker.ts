@@ -1,20 +1,22 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from './db.ts'
-import type { WeatherProvider } from './openweathermap.ts'
 import { geocodePending, type Geocoder } from './tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS, type TrackParams } from './tracks/params.ts'
 import { withTrackLock } from './tracks/lock.ts'
 import { rebuildTracks, type RebuildResult } from './tracks/rebuild.ts'
+import { DEFAULT_HISTORY_PARAMS, fillWeatherHistory, type HistoryParams, type HistoryResult } from './weather/history.ts'
 import { DEFAULT_WEATHER_PARAMS, recordWeather, type WeatherParams } from './weather/observe.ts'
+import type { WeatherService } from './weather/provider.ts'
 
 export interface BackgroundWorkerOptions {
   pool: Pool
   log: Pick<FastifyBaseLogger, 'info' | 'warn' | 'error' | 'debug'>
   trackParams?: TrackParams
   weatherParams?: WeatherParams
-  /** Without these (no OpenWeatherMap key), places and weather stay empty. */
+  historyParams?: HistoryParams
+  /** Without these (no OpenWeatherMap key / WEATHER_SERVICE=off), places and weather stay empty. */
   geocoder?: Geocoder
-  weather?: WeatherProvider
+  weather?: Pick<WeatherService, 'current' | 'history'>
   intervalMs?: number
   /** Pause after a failed geocoding/weather step before trying that step again (ms). */
   backoffMs?: number
@@ -25,12 +27,13 @@ export interface BackgroundWorkerOptions {
 export interface RunResult {
   rebuilt: Array<{ boatId: string } & RebuildResult>
   weather: { fetched: number } | undefined
+  history: HistoryResult | undefined
   geocoded: { lookedUp: number; apiCalls: number } | undefined
 }
 
 /**
  * Background work after uploads, in the server process: fold new batches into tracks, record
- * current weather for boats with fresh data, name track places. Kicked after each upload and on
+ * current weather for boats with fresh data, weather from the history for late data, name track places. Kicked after each upload and on
  * an interval. Pending track work is recorded in the database
  * (`ingest_batches.tracks_processed_at IS NULL`), so nothing is lost on restart.
  */
@@ -39,12 +42,13 @@ export class BackgroundWorker {
   readonly #log: BackgroundWorkerOptions['log']
   readonly #trackParams: TrackParams
   readonly #weatherParams: WeatherParams
+  readonly #historyParams: HistoryParams
   readonly #geocoder: Geocoder | undefined
-  readonly #weather: WeatherProvider | undefined
+  readonly #weather: BackgroundWorkerOptions['weather']
   readonly #intervalMs: number
   readonly #backoffMs: number
   readonly #onRun: BackgroundWorkerOptions['onRun']
-  readonly #pausedUntil = new Map<'weather' | 'geocode', number>()
+  readonly #pausedUntil = new Map<'weather' | 'history' | 'geocode', number>()
   #timer: NodeJS.Timeout | undefined
   #running: Promise<void> | undefined
   #again = false
@@ -55,6 +59,7 @@ export class BackgroundWorker {
     this.#log = opts.log
     this.#trackParams = opts.trackParams ?? DEFAULT_TRACK_PARAMS
     this.#weatherParams = opts.weatherParams ?? DEFAULT_WEATHER_PARAMS
+    this.#historyParams = opts.historyParams ?? DEFAULT_HISTORY_PARAMS
     this.#geocoder = opts.geocoder
     this.#weather = opts.weather
     this.#intervalMs = opts.intervalMs ?? 60_000
@@ -103,13 +108,13 @@ export class BackgroundWorker {
   }
 
   /** Runs an external-API step unless it is backing off after a failure. */
-  async #external<T>(step: 'weather' | 'geocode', now: Date, fn: () => Promise<T>): Promise<T | undefined> {
+  async #external<T>(step: 'weather' | 'history' | 'geocode', now: Date, fn: () => Promise<T>): Promise<T | undefined> {
     if ((this.#pausedUntil.get(step) ?? 0) > now.getTime()) return undefined
     try {
       return await fn()
     } catch (err) {
       this.#pausedUntil.set(step, now.getTime() + this.#backoffMs)
-      // Only the message: errors from the OpenWeatherMap client never contain the API key.
+      // Only the message: errors from the weather and place clients never contain URLs or keys.
       this.#log.warn({ err: { message: (err as Error).message } }, `${step} failed; retrying later`)
       return undefined
     }
@@ -120,12 +125,17 @@ export class BackgroundWorker {
     const weather = this.#weather
       ? await this.#external('weather', now, () => recordWeather(this.#pool, this.#weather!, now, this.#weatherParams))
       : undefined
+    const history = this.#weather
+      ? await this.#external('history', now, () =>
+          fillWeatherHistory(this.#pool, this.#weather!, now, this.#historyParams, this.#weatherParams),
+        )
+      : undefined
     const geocoded = this.#geocoder
       ? await this.#external('geocode', now, () =>
           geocodePending(this.#pool, this.#geocoder!, { finishedBefore: new Date(now.getTime() - this.#trackParams.maxGap) }),
         )
       : undefined
-    const result = { rebuilt, weather, geocoded }
+    const result = { rebuilt, weather, history, geocoded }
     this.#onRun?.(result)
     return result
   }

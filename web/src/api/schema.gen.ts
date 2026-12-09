@@ -366,13 +366,15 @@ export type CircularValue = {
 }
 
 /**
- * OpenWeatherMap current weather at the boat's position, in Signal K units: K, Pa, ratio 0–1,
- * m/s, rad (direction the wind comes from), m; rain/snow in mm over the last hour.
+ * The weather at the boat's position for one snapshot, in Signal K units: K, Pa, ratio 0–1,
+ * m/s, rad (direction the wind or waves come from), m, s; rain/snow in mm over the last hour.
+ * From Open-Meteo since 0.13 (older observations: OpenWeatherMap): current weather while the data
+ * was fresh (`kind` live), else from its archives (`history`, hourly).
  */
 export type WeatherObservation = {
   /** Snapshot the weather was fetched for. */
   recordTs: string
-  /** OpenWeatherMap calculation time. */
+  /** The weather service's time for the values. */
   observedAt: string
   position: Position
   temperature: number | null
@@ -389,10 +391,31 @@ export type WeatherObservation = {
   conditionId: number | null
   condition: string | null
   description: string | null
-  /** OpenWeatherMap icon code, e.g. 10d */
+  /** OpenWeatherMap-style icon code, e.g. 10d (Open-Meteo WMO codes are mapped onto them) */
   icon: string | null
-  /** Test data from a development server (SIMULATED_WEATHER), not OpenWeatherMap. */
+  waves: Waves
+  /** Sea surface temperature (K); null on land and before 0.13. */
+  seaTemperature: number | null
+  source: WeatherSource
+  kind: "live" | "history"
+  /** Test data from a development server (SIMULATED_WEATHER), not a weather service. */
   simulated: boolean
+}
+
+/** Where the weather came from; Open-Meteo data must be credited ("Weather data by Open-Meteo.com", CC BY 4.0). */
+export type WeatherSource = "open-meteo" | "openweathermap" | "simulated"
+
+/** Sea state from Open-Meteo's marine model; null where it has none (land, lakes, rivers, older data). */
+export type Waves = null | {
+  /** Significant height of all waves (m). */
+  height: number | null
+  /** Direction the waves come from (rad). */
+  direction: number | null
+  /** Mean period (s). */
+  period: number | null
+  swellHeight: number | null
+  swellDirection: number | null
+  swellPeriod: number | null
 }
 
 /**
@@ -427,16 +450,36 @@ export type WeatherNow = {
     condition: string | null
     description: string | null
     icon: string | null
+    waves: Waves
+    seaTemperature: number | null
   }
   /** Today's sunrise and sunset there; null during polar day or night. */
   sun: {
     rise: string | null
     set: string | null
   }
-  /** 3-hour steps, oldest first (OpenWeatherMap's free 5-day forecast). */
+  /** 3-hour steps for about a week, oldest first (from Open-Meteo's hourly forecast). */
   forecast: ForecastStep[]
-  /** Test data from a development server (SIMULATED_WEATHER), not OpenWeatherMap. */
+  source: WeatherSource
+  /** Test data from a development server (SIMULATED_WEATHER), not a weather service. */
   simulated: boolean
+}
+
+/**
+ * Wind on a grid: point (x, y) lies at latitude `lat0 + y × step`, longitude `lon0 + x × step`. `u` and
+ * `v` hold one array per hour (as `times`) of `nx × ny` values row by row from the south-west corner:
+ * m/s towards the east (u) and the north (v), one decimal; null where the model has none.
+ */
+export type WindField = {
+  lat0: number
+  lon0: number
+  /** Grid spacing (°). */
+  step: number
+  nx: number
+  ny: number
+  times: string[]
+  u: ((number | null)[])[]
+  v: ((number | null)[])[]
 }
 
 export type ForecastStep = {
@@ -449,16 +492,18 @@ export type ForecastStep = {
   pressure: number | null
   humidity: number | null
   clouds: number | null
-  /** Probability of precipitation, 0–1. */
+  /** Highest probability of precipitation in the 3 hours up to `ts`, 0–1. */
   precipitation: number | null
   /** Rain in the 3 hours up to `ts` (mm). */
   rain3h: number | null
-  /** Snow in the 3 hours up to `ts` (mm). */
+  /** Snow in the 3 hours up to `ts` (mm of water). */
   snow3h: number | null
   conditionId: number | null
   condition: string | null
   description: string | null
   icon: string | null
+  /** Significant wave height at `ts` (m); null without marine data. */
+  waveHeight: number | null
 }
 
 export type LineString = {
@@ -1672,6 +1717,22 @@ export interface Operations {
     response: SharedView
     responseKind: 'json'
   }
+  getWindField: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/weather/wind'
+    params: {
+      boatId: string
+    }
+    query: {
+      west: number
+      south: number
+      east: number
+      north: number
+    }
+    body: never
+    response: WindField
+    responseKind: 'json'
+  }
   getSharedWeatherNow: {
     method: 'GET'
     path: '/api/v1/shared/{token}/weather'
@@ -1904,6 +1965,7 @@ export const operations = {
   deleteShare: { method: 'DELETE', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'none' },
   updateShare: { method: 'PATCH', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'json' },
   getShared: { method: 'GET', path: '/api/v1/shared/{token}', responseKind: 'json' },
+  getWindField: { method: 'GET', path: '/api/v1/boats/{boatId}/weather/wind', responseKind: 'json' },
   getSharedWeatherNow: { method: 'GET', path: '/api/v1/shared/{token}/weather', responseKind: 'json' },
   getSharedTrack: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}', responseKind: 'json' },
   getSharedSeries: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}/records', responseKind: 'json' },
