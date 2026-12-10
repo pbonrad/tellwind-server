@@ -1898,6 +1898,43 @@ export interface Operations {
     response: WindField
     responseKind: 'json'
   }
+  getSharedPush: {
+    method: 'GET'
+    path: '/api/v1/shared/{token}/push'
+    params: {
+      token: string
+    }
+    query: {
+      endpoint: string
+    }
+    body: never
+    response: PushSetting
+    responseKind: 'json'
+  }
+  setSharedPush: {
+    method: 'PUT'
+    path: '/api/v1/shared/{token}/push'
+    params: {
+      token: string
+    }
+    query: {}
+    body: PushInput
+    response: PushSetting
+    responseKind: 'json'
+  }
+  deleteSharedPush: {
+    method: 'DELETE'
+    path: '/api/v1/shared/{token}/push'
+    params: {
+      token: string
+    }
+    query: {
+      endpoint: string
+    }
+    body: never
+    response: void
+    responseKind: 'none'
+  }
   getSharedWeatherNow: {
     method: 'GET'
     path: '/api/v1/shared/{token}/weather'
@@ -2138,6 +2175,9 @@ export const operations = {
   updateShare: { method: 'PATCH', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'json' },
   getShared: { method: 'GET', path: '/api/v1/shared/{token}', responseKind: 'json' },
   getWindField: { method: 'GET', path: '/api/v1/boats/{boatId}/weather/wind', responseKind: 'json' },
+  getSharedPush: { method: 'GET', path: '/api/v1/shared/{token}/push', responseKind: 'json' },
+  setSharedPush: { method: 'PUT', path: '/api/v1/shared/{token}/push', responseKind: 'json' },
+  deleteSharedPush: { method: 'DELETE', path: '/api/v1/shared/{token}/push', responseKind: 'none' },
   getSharedWeatherNow: { method: 'GET', path: '/api/v1/shared/{token}/weather', responseKind: 'json' },
   getSharedTrack: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}', responseKind: 'json' },
   getSharedSeries: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}/records', responseKind: 'json' },

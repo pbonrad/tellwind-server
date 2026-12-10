@@ -4,7 +4,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { setPassword } from '../src/auth/users.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { vapidKeys, vapidSubject, WebPush } from '../src/notify/push.ts'
+import { pruneVisitorSubscriptions, vapidKeys, vapidSubject, WebPush } from '../src/notify/push.ts'
+import { createShare } from '../src/shares/shares.ts'
+import { createTrip } from '../src/trips/trips.ts'
 import { call, login, PASSWORD } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
@@ -135,5 +137,57 @@ describe('Web Push (dispatcher)', () => {
     expect(vapidSubject('https://boat.example')).toBe('https://boat.example')
     expect(vapidSubject('http://192.168.1.5:3000')).toBe('https://github.com/pbonrad/tellwind-server')
     expect(vapidSubject('https://localhost:3000')).toBe('https://github.com/pbonrad/tellwind-server')
+  })
+})
+
+describe('Web Push for visitors of a share link', () => {
+  const HOUR = 3600_000
+  const tripShare = async (startAgo: number, endIn: number) => {
+    const tripId = await createTrip(pool, boatId, {
+      title: 'Summer',
+      start: new Date(Date.now() - startAgo).toISOString(),
+      end: new Date(Date.now() + endIn).toISOString(),
+    })
+    return createShare(pool, boatId, { tripId }, null, true, new Date(Date.now() - startAgo))
+  }
+
+  it('while the trip is on: departed and arrived only; a past trip refuses; the link\'s page is the target', async () => {
+    const share = await tripShare(HOUR, HOUR)
+    const sub = browserSubscription()
+    const params = { token: share.token }
+    const put = await call(url, '/api/v1/shared/{token}/push', { params, method: 'PUT', body: { subscription: sub, events: ['offline', 'arrived', 'departed', 'batteryLow'] } })
+    expect(put).toMatchObject({ status: 200, body: { events: ['departed', 'arrived'] } })
+    expect((await call(url, '/api/v1/shared/{token}/push', { params, query: { endpoint: sub.endpoint } })).body).toEqual({ events: ['departed', 'arrived'] })
+
+    const past = await tripShare(5 * HOUR, -HOUR)
+    expect((await call(url, '/api/v1/shared/{token}/push', { params: { token: past.token }, method: 'PUT', body: { subscription: sub, events: ['arrived'] } })).status).toBe(409)
+    expect((await call(url, '/api/v1/shared/{token}/push', { params: { token: 'x'.repeat(22) }, method: 'PUT', body: { subscription: sub, events: ['arrived'] } })).status).toBe(404)
+
+    const bodies: string[] = []
+    const fake = (async (u: string) => {
+      bodies.push(String(u))
+      return new Response(null, { status: 201 })
+    }) as unknown as typeof fetch
+    const push = new WebPush({ pool, log: quiet, fetch: fake })
+    await push.send({ id: boatId, name: 'Blue Haven' }, { kind: 'batteryLow', battery: 'house', stateOfCharge: 0.2 })
+    expect(bodies).toEqual([])
+    await push.send({ id: boatId, name: 'Blue Haven' }, { kind: 'arrived', place: null })
+    expect(bodies).toEqual([sub.endpoint])
+
+    expect((await call(url, '/api/v1/shared/{token}/push', { params, method: 'DELETE', query: { endpoint: sub.endpoint } })).status).toBe(204)
+    expect((await call(url, '/api/v1/shared/{token}/push', { params, query: { endpoint: sub.endpoint } })).status).toBe(404)
+  })
+
+  it('ends with the trip, the link\'s expiry or the link', async () => {
+    const share = await tripShare(HOUR, HOUR)
+    const params = { token: share.token }
+    for (let i = 0; i < 3; i++) {
+      await call(url, '/api/v1/shared/{token}/push', { params, method: 'PUT', body: { subscription: browserSubscription(), events: ['arrived'] } })
+    }
+    expect(await pruneVisitorSubscriptions(pool, new Date())).toBe(0)
+    expect(await pruneVisitorSubscriptions(pool, new Date(Date.now() + 2 * HOUR))).toBe(3)
+    await call(url, '/api/v1/shared/{token}/push', { params, method: 'PUT', body: { subscription: browserSubscription(), events: ['arrived'] } })
+    await pool.query('DELETE FROM share_links WHERE id = $1', [share.id])
+    expect((await pool.query('SELECT count(*)::int AS n FROM push_subscriptions')).rows[0].n).toBe(0)
   })
 })

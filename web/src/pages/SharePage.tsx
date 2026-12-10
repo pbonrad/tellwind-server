@@ -17,6 +17,7 @@ import { formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { useNow } from '../live/useLiveDashboard.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
+import { ShareNotify } from '../shares/ShareNotify.tsx'
 import { ShareUnitsMenu } from '../shares/ShareUnitsMenu.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
 import { TrackTabs } from '../tracks/TrackPage.tsx'
@@ -34,7 +35,7 @@ export function SharePage() {
   const { token = '' } = useParams()
   const view = useSharedView(token)
   return (
-    <ShareShell>
+    <ShareShell notify={view.data?.live ? { token, boatName: view.data.boat.name ?? t('app.name') } : undefined}>
       {view.isPending ? (
         <Loading />
       ) : showError(view) || view.data === undefined ? (
@@ -47,7 +48,8 @@ export function SharePage() {
 }
 
 /** Frame of the public pages: brand and the light/dark switch, no navigation, no account. */
-export function ShareShell({ children }: { children: ReactNode }) {
+/** `notify`: a live share's bell (visitors' notifications, release 0.14). */
+export function ShareShell({ children, notify }: { children: ReactNode; notify?: { token: string; boatName: string } | undefined }) {
   return (
     <div className="shell share-shell">
       <header className="topbar">
@@ -56,6 +58,7 @@ export function ShareShell({ children }: { children: ReactNode }) {
           <span>{t('app.name')}</span>
         </div>
         <div className="topbar-end">
+          {notify ? <ShareNotify token={notify.token} boatName={notify.boatName} /> : null}
           <ShareUnitsMenu />
           <ThemeToggle />
         </div>

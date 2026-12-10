@@ -1353,6 +1353,59 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /api/v1/shared/{token}/push:
+    parameters: [{ $ref: '#/components/parameters/token' }]
+    get:
+      operationId: getSharedPush
+      security: []
+      description: The events this device (its push endpoint) gets from the share link; 404 when none.
+      parameters:
+        - { name: endpoint, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 2048 } }
+      responses:
+        '200':
+          description: The device's choice.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushSetting' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      operationId: setSharedPush
+      security: []
+      description: |
+        A visitor's notifications (release 0.14): `departed` and `arrived` only, while the shared trip is on
+        or the boat is under way on the shared track (else 409). They end with the trip or track, when the
+        link expires or is deleted. At most 500 devices per link (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushInput' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushSetting' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      operationId: deleteSharedPush
+      security: []
+      description: No more notifications from the link on this device.
+      parameters:
+        - { name: endpoint, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 2048 } }
+      responses:
+        '204': { description: Gone (also when it was not there). }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /api/v1/shared/{token}/weather:
     parameters: [{ $ref: '#/components/parameters/token' }]
     get:

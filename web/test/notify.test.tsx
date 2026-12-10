@@ -68,3 +68,16 @@ describe('notifications settings', () => {
     expect(screen.queryByRole('checkbox')).toBeNull()
   })
 })
+
+describe('share page bell', () => {
+  it('opens a dialog naming the boat; without Web Push it says so and offers no button', async () => {
+    const { ShareNotify } = await import('../src/shares/ShareNotify.tsx')
+    fakeServer(false)
+    renderIt(<ShareNotify token="tok" boatName="Blue Haven" />)
+    await userEvent.click(screen.getByRole('button', { name: 'Get notifications' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByText(/when Blue Haven leaves or arrives/)).toBeTruthy()
+    expect(screen.getByText('This browser cannot show notifications.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull()
+  })
+})

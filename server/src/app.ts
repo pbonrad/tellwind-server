@@ -175,6 +175,7 @@ export function buildApp({
     pool,
     push: new WebPush({ pool, log: app.log.child({ component: 'push' }) }),
     serverChannels: (config.notifyUrls ?? []).length > 0,
+    ...(sharedPerMinute ? { sharedPerMinute } : {}),
   })
   void app.register(sharedRoutes, {
     pool,

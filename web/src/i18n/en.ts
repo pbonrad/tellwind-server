@@ -338,6 +338,10 @@ export const en = {
   'notify.kindHint.offline': 'When the next upload is overdue.',
   'notify.kindHint.online': 'Only after an offline notification.',
   'notify.kindHint.batteryLow': 'Below 30 % charge; again after it was charged.',
+  'notify.shareButton': 'Get notifications',
+  'notify.shareOn': 'Notifications on',
+  'notify.shareTitle': 'Notifications',
+  'notify.shareText': 'Get a notification on this device when {boat} leaves or arrives, until the trip is over. Nothing else is sent.',
   'notify.serverTitle': 'Server notifications',
   'notify.serverText': 'Which events this server sends to its ntfy or Apprise channels (set in its .env file as NOTIFY_URLS).',
   'notify.serverNone':
@@ -508,6 +512,7 @@ export const en = {
   'map.style.seamapHint': 'Depths, soundings and seamarks by Open Waters. Not for navigation',
 
   'common.cancel': 'Cancel',
+  'common.done': 'Done',
   'common.close': 'Close',
   'stats.year': 'Year',
   'stats.month': 'Month',

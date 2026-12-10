@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from './db.ts'
 import type { Dispatcher } from './notify/events.ts'
 import { watchBoats, type WatchResult } from './notify/watch.ts'
+import { pruneVisitorSubscriptions } from './notify/push.ts'
 import { geocodePending, type Geocoder } from './tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS, type TrackParams } from './tracks/params.ts'
 import { withTrackLock } from './tracks/lock.ts'
@@ -155,13 +156,17 @@ export class BackgroundWorker {
 
   async #notify(now: Date): Promise<WatchResult | undefined> {
     try {
-      return await watchBoats(this.#pool, {
+      const result = await watchBoats(this.#pool, {
         params: this.#trackParams,
         geocoder: this.#geocoder,
         dispatchers: this.#dispatchers,
         log: this.#log,
         now,
       })
+      // after the events (a shared track's arrival still reaches its visitors): subscriptions end with their
+      // share (trip over, track finished, link expired)
+      await pruneVisitorSubscriptions(this.#pool, now)
+      return result
     } catch (err) {
       this.#log.error({ err }, 'notification step failed')
       return undefined

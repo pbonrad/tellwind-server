@@ -752,3 +752,12 @@ select {
   align-items: center;
   gap: var(--space-1) var(--space-3);
 }
+
+/* Visitors' notifications on share pages (0.14): the bell is filled with the accent while on */
+.share-notify-button {
+  display: inline-flex;
+  align-items: center;
+}
+.share-notify-on {
+  color: var(--primary);
+}

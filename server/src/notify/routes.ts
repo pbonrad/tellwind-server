@@ -5,8 +5,14 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { getUserBoat } from '../api/queries.ts'
 import { baseUrl } from '../api/routes.ts'
-import { NOTIFY_KINDS, type NotifyKind } from './events.ts'
+import { NOTIFY_KINDS, VISITOR_KINDS, type NotifyKind } from './events.ts'
+import { RateLimiter } from '../rate-limit.ts'
+import { resolveShare, sharedView } from '../shares/shares.ts'
 import {
+  countVisitorSubscriptions,
+  deleteVisitorSubscription,
+  findVisitorSubscription,
+  saveVisitorSubscription,
   deleteUserSubscription,
   findUserSubscription,
   saveUserSubscription,
@@ -23,6 +29,8 @@ const validateNotify = apiSpec.compile({ $ref: '#/components/schemas/NotifySetti
 
 /** Devices one user may have subscribed to one boat. */
 export const MAX_DEVICES = 20
+/** Visitors' devices per share link. */
+export const MAX_VISITORS = 500
 
 function valid<T>(validate: ReturnType<typeof apiSpec.compile>, body: unknown): T {
   if (!validate(body)) throw new HttpError(400, 'bad_request', describeErrors(validate.errors))
@@ -33,7 +41,10 @@ function valid<T>(validate: ReturnType<typeof apiSpec.compile>, body: unknown): 
  * Notifications in the web app (release 0.14): the server's VAPID key, this device's Web Push subscription
  * per boat (owner and crew) and the owner's settings for the server channels.
  */
-export async function notifyRoutes(app: FastifyInstance, opts: { pool: Pool; push: WebPush; serverChannels: boolean }): Promise<void> {
+export async function notifyRoutes(
+  app: FastifyInstance,
+  opts: { pool: Pool; push: WebPush; serverChannels: boolean; sharedPerMinute?: number },
+): Promise<void> {
   const { pool, push } = opts
   const auth = { onRequest: requireUser(pool) }
 
@@ -104,5 +115,43 @@ export async function notifyRoutes(app: FastifyInstance, opts: { pool: Pool; pus
     await pool.query('UPDATE boats SET notify_events = $2 WHERE id = $1', [boat.id, JSON.stringify(events)])
     req.log.info({ boatNumber: boat.id, events }, 'server notifications set')
     return notifySettings(boat.id)
+  })
+
+  // Visitors of a share link (public, per IP like the share pages): departed / arrived only, while the share is live.
+  const limiter = new RateLimiter(opts.sharedPerMinute ?? 120)
+  const limit = async (req: FastifyRequest) => {
+    const retryAfter = limiter.hit(req.ip)
+    if (retryAfter !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(retryAfter) })
+  }
+  const shareFor = async (req: FastifyRequest) => {
+    const share = await resolveShare(pool, (req.params as { token: string }).token)
+    if (!share) throw new HttpError(404, 'not_found', 'Unknown or expired link')
+    return share
+  }
+
+  app.get('/api/v1/shared/:token/push', { onRequest: limit }, async (req) => {
+    const share = await shareFor(req)
+    const events = await findVisitorSubscription(pool, share.id, endpointOf(req))
+    if (!events) throw new HttpError(404, 'not_found', 'This device gets no notifications from this link')
+    return { events }
+  })
+
+  app.put('/api/v1/shared/:token/push', { onRequest: limit }, async (req) => {
+    const share = await shareFor(req)
+    const body = valid<{ subscription: BrowserSubscription; events: NotifyKind[] }>(validatePush, req.body)
+    const events = VISITOR_KINDS.filter((k) => body.events.includes(k))
+    if (!(await sharedView(pool, share))?.live) throw new HttpError(409, 'conflict', 'Notifications only while the boat is under way on this trip or track')
+    const known = await findVisitorSubscription(pool, share.id, body.subscription.endpoint)
+    if (!known && (await countVisitorSubscriptions(pool, share.id)) >= MAX_VISITORS) {
+      throw new HttpError(409, 'conflict', 'Too many devices follow this link')
+    }
+    await saveVisitorSubscription(pool, { boatId: share.boat_id, shareId: share.id, sub: body.subscription, origin: baseUrl(req), events })
+    return { events }
+  })
+
+  app.delete('/api/v1/shared/:token/push', { onRequest: limit }, async (req, reply) => {
+    const share = await shareFor(req)
+    await deleteVisitorSubscription(pool, share.id, endpointOf(req))
+    return reply.code(204).send()
   })
 }
