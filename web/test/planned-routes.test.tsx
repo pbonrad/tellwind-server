@@ -32,7 +32,7 @@ function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body
       calls.push({ method, path: p, body })
       if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
-      if (p === '/api/v1/boats') return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null }] })
+      if (p === '/api/v1/boats') return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, status: { state: 'moored', lastSeenAt: null, lastRecordAt: null } }] })
       if (p.endsWith('/routes/preview')) return json(200, { routes: preview, destination: preview.length === 1 ? { ok: true, problem: null } : { ok: false, problem: 'several_routes' } })
       if (p.endsWith('/routes') && method === 'POST') {
         const added = route('9', de('Laboe'), de('Schleimünde'))
@@ -135,7 +135,7 @@ describe('planned routes', () => {
     expect(box).not.toBeChecked()
     await user.click(box)
     await user.click(within(dialog).getByRole('button', { name: 'Import 1 route' }))
-    expect(await screen.findByText(/Schleimünde is the destination\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Schleimünde is the next destination\./)).toBeInTheDocument()
     expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/routes'))).toBeTruthy()
   })
 })

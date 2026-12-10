@@ -14,7 +14,7 @@ import { TrackOutline } from '../tracks/TrackOutline.tsx'
 import { MapCredits, SearchField } from '../tracks/TracksPage.tsx'
 import { MapThumb } from '../tracks/TrackThumb.tsx'
 import { ImportRoutes, PROBLEM, type Imported } from './ImportRoutes.tsx'
-import { useRoutes } from './queries.ts'
+import { useDestinationSentence, useRoutes } from './queries.ts'
 import { routeCountries, routeMatches, routeOrigin, routeTitle } from './text.ts'
 
 /** Planned routes, newest first: cards like the tracks', a search, and the import (owner and crew). */
@@ -51,7 +51,7 @@ export function RoutesPage() {
         <h1>{t('nav.routes')}</h1>
         {routes.data.length ? importButton : null}
       </div>
-      {done ? <Done imported={done} onClose={() => setDone(null)} /> : null}
+      {done ? <Done boatId={boat.id} imported={done} onClose={() => setDone(null)} /> : null}
 
       {!routes.data.length ? (
         <div className="card empty">
@@ -96,7 +96,8 @@ export function RoutesPage() {
   )
 }
 
-function Done({ imported, onClose }: { imported: Imported; onClose: () => void }) {
+function Done({ boatId, imported, onClose }: { boatId: string; imported: Imported; onClose: () => void }) {
+  const sentence = useDestinationSentence(boatId)
   const { routes, destination } = imported
   const count = (outcome: SaveOutcome) => routes.filter((s) => s.outcome === outcome).length
   return (
@@ -104,7 +105,7 @@ function Done({ imported, onClose }: { imported: Imported; onClose: () => void }
       <Icon name="check" size={20} />
       <p>
         {count('added') ? tn('routes.doneAdded', count('added')) : null} {count('updated') ? tn('routes.doneUpdated', count('updated')) : null}{' '}
-        {destination?.ok && routes[0] ? t('destination.is', { place: shortEndName(routes[0].route.end) }) : null}
+        {destination?.ok && routes[0] ? sentence(shortEndName(routes[0].route.end)) : null}
         {destination?.problem ? t('destination.notSet', { why: t(PROBLEM[destination.problem]) }) : null}
       </p>
       <button type="button" className="icon-button" aria-label={t('common.close')} onClick={onClose}>

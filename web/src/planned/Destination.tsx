@@ -10,7 +10,7 @@ import { formatDistance, formatDuration } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { errorText, Loading } from '../pages/misc.tsx'
 import { countryName, FlaggedName } from '../stats/flags.tsx'
-import { useDestinations, useRemoveDestination, useSetDestination } from './queries.ts'
+import { useDestinationSentence, useDestinations, useRemoveDestination, useSetDestination } from './queries.ts'
 
 /** "14:35", on another day "Fri 02:10". */
 const clock = (iso: string, now: Date) => (dayKey(iso) === dayKey(now) ? formatTime(iso) : formatWeekdayTime(iso))
@@ -231,6 +231,7 @@ export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId:
 export function SetAsDestination({ boatId, routeId }: { boatId: string; routeId: string }) {
   const proposals = useDestinations(boatId)
   const set = useSetDestination(boatId)
+  const sentence = useDestinationSentence(boatId)
   if (!proposals.data) return null
   const mine = proposals.data.filter((p) => p.routeId === routeId)
   if (!mine.length) return <p className="route-not-near muted">{t('destination.routeNotNear')}</p>
@@ -240,7 +241,7 @@ export function SetAsDestination({ boatId, routeId }: { boatId: string; routeId:
         p.current ? (
           <span key={String(p.reverse)} className="route-is-destination" role="status">
             <Icon name="check" size={18} />
-            {t('destination.is', { place: shortEndName(p) })}
+            {sentence(shortEndName(p))}
           </span>
         ) : (
           <button

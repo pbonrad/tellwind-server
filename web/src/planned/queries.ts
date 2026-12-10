@@ -3,6 +3,8 @@ import { api } from '../api/client.ts'
 import { dashboardKey } from '../live/useLiveDashboard.ts'
 import type { DestinationInput, PlannedRoute, PlannedRouteUpdate } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
+import { useBoats } from '../app/boats.ts'
+import { t } from '../i18n/index.ts'
 
 const keys = {
   all: (boatId: string) => ['routes', boatId] as const,
@@ -119,4 +121,15 @@ export function useDeleteRoute(boatId: string) {
       invalidateDestination(client, boatId) // it may be the destination
     },
   })
+}
+
+/**
+ * "Marstal is the next destination." while the boat lies still (moored, or offline), "… is the destination."
+ * under way: the sentence a route page and the import say once a destination is set.
+ */
+export function useDestinationSentence(boatId: string): (place: string) => string {
+  const boats = useBoats()
+  const state = boats.data?.find((b) => b.id === boatId)?.status.state
+  const underway = state === 'sailing' || state === 'motoring'
+  return (place) => t(underway ? 'destination.is' : 'destination.isNext', { place })
 }

@@ -897,6 +897,7 @@ export const en = {
   'destination.setAs': 'Set as destination',
   'destination.sailTo': 'Sail to {place}',
   'destination.is': '{place} is the destination.',
+  'destination.isNext': '{place} is the next destination.',
   'destination.notSet': 'Not set as destination: {why}',
   'destination.change': 'Change destination',
   'destination.changeShort': 'Change',
