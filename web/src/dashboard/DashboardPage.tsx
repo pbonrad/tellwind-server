@@ -82,7 +82,7 @@ export function DashboardPage() {
               <>
                 {/* always visible: how things are now, and the track */}
                 <div className="dash-fixed">
-                  {d.latest?.position ? <WeatherWarnings boatId={boat.id} position={d.latest.position} onOpen={() => selectTab('weather')} /> : null}
+                  {d.latest?.position ? <WeatherWarnings boatId={boat.id} position={d.latest.position} onOpen={tab === 'weather' ? undefined : () => selectTab('weather')} /> : null}
                   {d.status.state === 'offline' && d.latest ? (
                     <p className="dash-note">
                       <Icon name="clock" size={16} />
@@ -185,7 +185,6 @@ function PanelTabs({ d, boatId, now, tab, onSelect: select }: { d: Dashboard; bo
       content: () =>
         d.latest?.position || d.weather || d.trackWeather.length ? (
           <>
-            {d.latest?.position ? <WeatherWarnings boatId={boatId} position={d.latest.position} /> : null}
             {d.latest?.position ? (
               <WeatherNowCard source={{ boatId }} position={d.latest.position} now={now} fallback={d.weather} />
             ) : d.weather ? (
