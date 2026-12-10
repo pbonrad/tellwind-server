@@ -1155,3 +1155,42 @@
     overflow-y: auto;
   }
 }
+
+/* Weather warnings (0.14): owner and crew dashboard only */
+.weather-warnings {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.weather-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warning);
+  border-left-width: 4px;
+  border-radius: var(--radius, 8px);
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface, transparent));
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+}
+button.weather-warning {
+  cursor: pointer;
+}
+button.weather-warning:hover {
+  background: color-mix(in srgb, var(--warning) 20%, var(--surface, transparent));
+}
+.weather-warning svg:first-child {
+  flex: none;
+  color: var(--text);
+}
+.forecast-hours li.forecast-warned {
+  outline: 2px solid var(--warning);
+  outline-offset: -2px;
+  border-radius: var(--radius-small);
+}

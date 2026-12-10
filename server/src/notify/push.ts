@@ -110,6 +110,14 @@ export class WebPush implements Dispatcher {
     this.#fetch = opts.fetch ?? fetch
   }
 
+  async wants(boatId: string, kind: NotifyKind): Promise<boolean> {
+    const { rows } = await this.#pool.query(
+      `SELECT 1 FROM push_subscriptions WHERE boat_id = $1 AND $2 = ANY (events) AND (user_id IS NOT NULL OR $2 = ANY ($3)) LIMIT 1`,
+      [boatId, kind, VISITOR_KINDS],
+    )
+    return rows.length > 0
+  }
+
   async send(boat: { id: string; name: string }, event: NotifyEvent): Promise<void> {
     const { rows } = await this.#pool.query<SubRow>(
       `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin
@@ -122,7 +130,7 @@ export class WebPush implements Dispatcher {
     const m = messageFor(boat.name, event, undefined)
     const urgency = m.priority === 'high' ? 'high' : 'normal'
     const tag = tagFor(boat.id, event.kind)
-    if (rows.length) await this.deliver(rows, { title: m.title, body: m.body, url: `/boats/${boat.id}`, tag }, urgency)
+    if (rows.length) await this.deliver(rows, { title: m.title, body: m.body, url: `/boats/${boat.id}${event.kind === 'weather' ? '?tab=weather' : ''}`, tag }, urgency)
     if (!VISITOR_KINDS.includes(event.kind)) return
     const visitors = await this.#pool.query<SubRow & { token: string }>(
       `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin, l.token ${VISITOR_SHARES}`,

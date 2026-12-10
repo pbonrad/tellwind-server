@@ -22,6 +22,8 @@ import {
   type WebPush,
 } from './push.ts'
 import { getNotifyEvents, type NotifyEvents } from './server-channels.ts'
+import { getWeatherAlert } from './weather-alerts.ts'
+import type { WeatherAlertSettings } from '../weather/warnings.ts'
 
 const validatePush = apiSpec.compile({ $ref: '#/components/schemas/PushInput' })
 const validateEndpoint = apiSpec.compile({ $ref: '#/components/schemas/PushEndpoint' })
@@ -104,16 +106,22 @@ export async function notifyRoutes(
     return { result: result! }
   })
 
-  const notifySettings = async (boatId: string) => ({ serverChannels: opts.serverChannels, events: await getNotifyEvents(pool, boatId) })
+  const notifySettings = async (boatId: string) => ({
+    serverChannels: opts.serverChannels,
+    events: await getNotifyEvents(pool, boatId),
+    weather: await getWeatherAlert(pool, boatId),
+  })
 
-  app.get('/api/v1/boats/:boatId/notify', auth, async (req) => notifySettings((await boatFor(req, true)).id))
+  // crew read them too (the dashboard's warnings follow the thresholds); only the owner changes them
+  app.get('/api/v1/boats/:boatId/notify', auth, async (req) => notifySettings((await boatFor(req)).id))
 
   app.put('/api/v1/boats/:boatId/notify', auth, async (req) => {
     const boat = await boatFor(req, true)
-    const body = valid<{ events: Partial<NotifyEvents> }>(validateNotify, req.body)
+    const body = valid<{ events?: Partial<NotifyEvents>; weather?: Partial<WeatherAlertSettings> }>(validateNotify, req.body)
     const events = { ...(await getNotifyEvents(pool, boat.id)), ...body.events }
-    await pool.query('UPDATE boats SET notify_events = $2 WHERE id = $1', [boat.id, JSON.stringify(events)])
-    req.log.info({ boatNumber: boat.id, events }, 'server notifications set')
+    const weather = { ...(await getWeatherAlert(pool, boat.id)), ...body.weather }
+    await pool.query('UPDATE boats SET notify_events = $2, weather_alert = $3 WHERE id = $1', [boat.id, JSON.stringify(events), JSON.stringify(weather)])
+    req.log.info({ boatNumber: boat.id, events, weather }, 'notification settings set')
     return notifySettings(boat.id)
   })
 

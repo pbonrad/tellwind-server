@@ -114,7 +114,7 @@ export function WeatherNowCard({
         rainChance={weather.data.forecast[0]?.precipitation ?? null}
         tide={weather.data.tide}
       />
-      <Forecast steps={weather.data.forecast} now={now} />
+      <Forecast steps={weather.data.forecast} now={now} marked={weather.data.warnings?.map((w) => w.peakAt)} />
     </div>
   )
 }

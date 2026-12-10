@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { api, isApiError } from '../api/client.ts'
 import type { BoatWithStatus, NotifyKind } from '../api/schema.gen.ts'
+import { toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { currentSubscription, needsHomeScreen, permission, PermissionError, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
 
 /** Every kind, in the order the cards list them. */
-export const NOTIFY_KINDS: NotifyKind[] = ['departed', 'arrived', 'offline', 'online', 'batteryLow']
+export const NOTIFY_KINDS: NotifyKind[] = ['departed', 'arrived', 'offline', 'online', 'batteryLow', 'weather']
 
 const errorText = (err: unknown) =>
   err instanceof PermissionError ? t('notify.denied') : isApiError(err) ? err.message : err instanceof Error ? err.message : String(err)
@@ -170,6 +171,81 @@ export function ServerChannelsCard({ boat }: { boat: BoatWithStatus }) {
           />
         </>
       )}
+      {save.isError || settings.isError ? (
+        <p className="form-error" role="alert">
+          {errorText(save.error ?? settings.error)}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
+const KNOT = 1852 / 3600
+
+/**
+ * Weather warnings' thresholds: gusts from a speed (in the user's wind unit, stored in knots) and
+ * thunderstorms. Crew sees them; the owner changes them (saved explicitly).
+ */
+export function WeatherAlertCard({ boat }: { boat: BoatWithStatus }) {
+  const client = useQueryClient()
+  const settings = useQuery({ queryKey: ['notify', boat.id], queryFn: () => api('getNotifySettings', { params: { boatId: boat.id } }) })
+  const save = useMutation({
+    mutationFn: (weather: { gustKn?: number; thunder?: boolean }) => api('setNotifySettings', { params: { boatId: boat.id }, body: { weather } }),
+    onSuccess: (data) => {
+      client.setQueryData(['notify', boat.id], data)
+      void client.invalidateQueries({ queryKey: ['weatherNow', boat.id] })
+    },
+  })
+  const owner = boat.role === 'owner'
+  const headingId = useId()
+  const gustId = useId()
+  const current = settings.data?.weather
+  const shown = current ? Math.round(toDisplay('windSpeed', current.gustKn * KNOT)) : null
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? (shown === null ? '' : String(shown))
+  const kn = Number(value.replace(',', '.')) / toDisplay('windSpeed', KNOT)
+  const valid = value.trim() !== '' && Number.isFinite(kn) && kn >= 10 && kn <= 80
+  return (
+    <section className="card settings-card" aria-labelledby={headingId}>
+      <h2 id={headingId}>{t('warning.title')}</h2>
+      <p className="muted">{t('warning.text')}</p>
+      {current ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (valid) save.mutate({ gustKn: Math.round(kn * 10) / 10 }, { onSuccess: () => setDraft(null) })
+          }}
+        >
+          <div className="settings-engine-fields">
+            <div className="field">
+              <label htmlFor={gustId}>{t('warning.gustLimit')}</label>
+              <div className="settings-unit-input">
+                <input
+                  id={gustId}
+                  type="number"
+                  inputMode="decimal"
+                  required
+                  disabled={!owner}
+                  value={value}
+                  onChange={(e) => setDraft(e.target.value)}
+                />
+                <span aria-hidden="true">{unitOf('windSpeed')}</span>
+              </div>
+            </div>
+          </div>
+          <label className="notify-kind">
+            <input type="checkbox" checked={current.thunder} disabled={!owner || save.isPending} onChange={(e) => save.mutate({ thunder: e.target.checked })} />
+            <span>{t('warning.thunderCheck')}</span>
+          </label>
+          {owner ? (
+            <div className="form-actions">
+              <button type="submit" className="button-secondary" disabled={draft === null || !valid || save.isPending}>
+                {t('settings.save')}
+              </button>
+            </div>
+          ) : null}
+        </form>
+      ) : null}
       {save.isError || settings.isError ? (
         <p className="form-error" role="alert">
           {errorText(save.error ?? settings.error)}

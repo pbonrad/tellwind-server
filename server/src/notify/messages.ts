@@ -10,6 +10,16 @@ export function duration(ms: number): string {
   return `${Math.round(h / 24)} days`
 }
 
+/** "in about 5 hours", "within the hour". */
+export function inAbout(ms: number): string {
+  const h = Math.round(ms / 3600_000)
+  return h < 1 ? 'within the hour' : `in about ${h} hour${h === 1 ? '' : 's'}`
+}
+
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+/** "SW" for a direction the wind comes from (rad). */
+export const compass = (rad: number) => COMPASS[Math.round((((rad * 180) / Math.PI) % 360 + 360) % 360 / 45) % 8]!
+
 /** The battery's id as people say it: "house battery", "starter battery", "battery 1". */
 const batteryName = (id: string) => (/^\d+$/.test(id) ? `battery ${id}` : `${id} battery`)
 
@@ -56,5 +66,18 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
         'high',
         ['battery'],
       )
+    case 'weather': {
+      const w = event.warning
+      const when = inAbout(Date.parse(w.peakAt) - now.getTime())
+      const gust = w.gust === null ? null : `${Math.round(w.gust / (1852 / 3600))} kn${w.direction === null ? '' : ` from ${compass(w.direction)}`}`
+      return w.kind === 'gusts'
+        ? m(`${boatName}: gusts up to ${gust}`, `Strongest ${when}, in the forecast for where the boat is.`, 'high', ['warning', 'dash'])
+        : m(
+            `${boatName}: thunderstorms expected`,
+            `First ${when}, in the forecast for where the boat is${gust ? `; gusts ${gust}` : ''}.`,
+            'high',
+            ['warning', 'zap'],
+          )
+    }
   }
 }

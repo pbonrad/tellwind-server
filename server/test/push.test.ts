@@ -80,11 +80,15 @@ describe('Web Push (API)', () => {
     const params = { boatId }
     expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params })).body).toEqual({
       serverChannels: true,
-      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true },
+      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true, weather: true },
+      weather: { gustKn: 25, thunder: true },
     })
     const put = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { online: false } } })
     expect(put.body).toMatchObject({ events: { offline: true, online: false } })
-    expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { weather: true } } })).status).toBe(400)
+    expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { engine: true } } })).status).toBe(400)
+    const w = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { weather: { gustKn: 30 } } })
+    expect(w.body).toMatchObject({ events: { online: false }, weather: { gustKn: 30, thunder: true } })
+    expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { weather: { gustKn: 5 } } })).status).toBe(400)
   })
 })
 

@@ -4,6 +4,8 @@ import { HOME_RADIUS } from '../tracks/params.ts'
 import { placeAt, type Geocoder } from '../tracks/geocode.ts'
 import { clearMoored, markMoored } from '../tracks/moored.ts'
 import { weatherAt, withObservedTrend, type WeatherNow } from '../weather/now.ts'
+import { weatherWarnings, type WarningKind } from '../weather/warnings.ts'
+import { getWeatherAlert } from '../notify/weather-alerts.ts'
 import type { WindFields } from '../weather/wind.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import { cleanChange, mergeDetails, updateDetails } from '../boats/details.ts'
@@ -264,7 +266,13 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const boat = await boatFor(req)
     const position = (await getLatest(pool, boat.id))?.position
     if (!position) throw new HttpError(404, 'not_found', 'The boat has reported no position')
-    return withObservedTrend(pool, boat.id, await weatherAt(opts.weatherNow, position, req.log))
+    const w = await withObservedTrend(pool, boat.id, await weatherAt(opts.weatherNow, position, req.log))
+    // owner and crew only (never on share pages): what the notifications warn about, by the owner's thresholds
+    const { rows } = await pool.query<{ kinds: WarningKind[] | null }>(
+      `SELECT (SELECT array_agg(k) FROM jsonb_array_elements_text(weather->'kinds') k) AS kinds FROM boat_alerts WHERE boat_id = $1`,
+      [boat.id],
+    )
+    return { ...w, warnings: weatherWarnings(w.forecast, await getWeatherAlert(pool, boat.id), new Date(), rows[0]?.kinds ?? []) }
   })
 
   // wind over the visible map for the overlay (owner and crew), hourly for 2 days; never on share pages

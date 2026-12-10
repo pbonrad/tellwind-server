@@ -1,4 +1,5 @@
 import type { Place } from '../tracks/geocode.ts'
+import type { WeatherWarningDto } from '../weather/warnings.ts'
 
 /**
  * Notifications (release 0.14): what can happen to a boat. Owner and crew may get every kind; visitors on
@@ -10,9 +11,10 @@ export type NotifyEvent =
   | { kind: 'departed'; place: Place | null }
   | { kind: 'arrived'; place: Place | null }
   | { kind: 'batteryLow'; battery: string; stateOfCharge: number }
+  | { kind: 'weather'; warning: WeatherWarningDto }
 
 export type NotifyKind = NotifyEvent['kind']
-export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow']
+export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather']
 /** The kinds visitors on share pages may get. */
 export const VISITOR_KINDS: readonly NotifyKind[] = ['departed', 'arrived']
 
@@ -94,4 +96,6 @@ export function diffAlerts(prev: AlertState | undefined, now: AlertSnapshot): { 
 /** Sends events somewhere (server channels, Web Push). Must not throw: a failed send is logged and dropped. */
 export interface Dispatcher {
   send(boat: { id: string; name: string }, event: NotifyEvent): Promise<void>
+  /** Whether anyone would get this kind for the boat (weather warnings are only fetched then). */
+  wants(boatId: string, kind: NotifyKind): Promise<boolean>
 }

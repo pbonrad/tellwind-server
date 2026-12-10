@@ -3,6 +3,8 @@ import type { Pool } from './db.ts'
 import type { Dispatcher } from './notify/events.ts'
 import { watchBoats, type WatchResult } from './notify/watch.ts'
 import { pruneVisitorSubscriptions } from './notify/push.ts'
+import { WeatherAlerts } from './notify/weather-alerts.ts'
+import type { WeatherNow } from './weather/now.ts'
 import { geocodePending, type Geocoder } from './tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS, type TrackParams } from './tracks/params.ts'
 import { withTrackLock } from './tracks/lock.ts'
@@ -26,6 +28,8 @@ export interface BackgroundWorkerOptions {
   backoffMs?: number
   /** Where notifications go (release 0.14); none: events are only logged. */
   dispatchers?: Dispatcher[]
+  /** The forecast for weather warnings (shared with the dashboards' cache); none: no warnings. */
+  weatherNow?: WeatherNow
   /** Called after each run (e.g. to refresh live dashboards). */
   onRun?: (result: RunResult) => void
 }
@@ -33,6 +37,8 @@ export interface BackgroundWorkerOptions {
 export interface RunResult {
   rebuilt: Array<{ boatId: string } & RebuildResult>
   notified: WatchResult | undefined
+  /** Weather warnings sent. */
+  warned: number | undefined
   weather: { fetched: number } | undefined
   history: HistoryResult | undefined
   marine: MarineResult | undefined
@@ -57,7 +63,8 @@ export class BackgroundWorker {
   readonly #backoffMs: number
   readonly #onRun: BackgroundWorkerOptions['onRun']
   readonly #dispatchers: Dispatcher[]
-  readonly #pausedUntil = new Map<'weather' | 'history' | 'marine' | 'geocode', number>()
+  readonly #weatherAlerts: WeatherAlerts | undefined
+  readonly #pausedUntil = new Map<'weather' | 'history' | 'marine' | 'geocode' | 'warnings', number>()
   #timer: NodeJS.Timeout | undefined
   #running: Promise<void> | undefined
   #again = false
@@ -75,6 +82,7 @@ export class BackgroundWorker {
     this.#backoffMs = opts.backoffMs ?? 5 * 60_000
     this.#onRun = opts.onRun
     this.#dispatchers = opts.dispatchers ?? []
+    this.#weatherAlerts = opts.weatherNow ? new WeatherAlerts(opts.pool, opts.weatherNow) : undefined
   }
 
   start(): void {
@@ -118,7 +126,7 @@ export class BackgroundWorker {
   }
 
   /** Runs an external-API step unless it is backing off after a failure. */
-  async #external<T>(step: 'weather' | 'history' | 'marine' | 'geocode', now: Date, fn: () => Promise<T>): Promise<T | undefined> {
+  async #external<T>(step: 'weather' | 'history' | 'marine' | 'geocode' | 'warnings', now: Date, fn: () => Promise<T>): Promise<T | undefined> {
     if ((this.#pausedUntil.get(step) ?? 0) > now.getTime()) return undefined
     try {
       return await fn()
@@ -149,7 +157,10 @@ export class BackgroundWorker {
       : undefined
     // last: the new track exists and its start is named; its own failure never stops the other steps
     const notified = await this.#notify(now)
-    const result = { rebuilt, notified, weather, history, marine, geocoded }
+    const warned = this.#weatherAlerts
+      ? await this.#external('warnings', now, () => this.#weatherAlerts!.run({ dispatchers: this.#dispatchers, log: this.#log, now }))
+      : undefined
+    const result = { rebuilt, notified, warned, weather, history, marine, geocoded }
     this.#onRun?.(result)
     return result
   }

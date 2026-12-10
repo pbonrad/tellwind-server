@@ -514,7 +514,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
       operationId: getNotifySettings
-      description: The owner's choice of events for the server channels (NOTIFY_URLS), and whether the server has any.
+      description: The owner's choice of events for the server channels (NOTIFY_URLS), whether the server has any, and the weather warnings' thresholds (crew may read them).
       responses:
         '200':
           description: The settings.
@@ -526,7 +526,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       operationId: setNotifySettings
-      description: Changes the given events (owner only); the others stay.
+      description: Changes the given events and thresholds (owner only); the others stay.
       requestBody:
         required: true
         content:
@@ -2197,32 +2197,41 @@ components:
 
     NotifyKind:
       type: string
-      enum: [offline, online, departed, arrived, batteryLow]
-      description: What happened (release 0.14). Visitors on share pages may get departed and arrived only.
+      enum: [offline, online, departed, arrived, batteryLow, weather]
+      description: What happened (release 0.14); `weather` = a weather warning. Visitors on share pages may get departed and arrived only.
 
     NotifyEvents:
       type: object
       additionalProperties: false
-      required: [offline, online, departed, arrived, batteryLow]
+      required: [offline, online, departed, arrived, batteryLow, weather]
       properties:
         offline: { type: boolean }
         online: { type: boolean }
         departed: { type: boolean }
         arrived: { type: boolean }
         batteryLow: { type: boolean }
+        weather: { type: boolean }
+
+    WeatherAlertSettings:
+      type: object
+      additionalProperties: false
+      required: [gustKn, thunder]
+      properties:
+        gustKn: { type: number, minimum: 10, maximum: 80, description: 'Warn of gusts from this speed on (knots).' }
+        thunder: { type: boolean, description: 'Warn of thunderstorms.' }
 
     NotifySettings:
       type: object
       additionalProperties: false
-      required: [serverChannels, events]
+      required: [serverChannels, events, weather]
       properties:
         serverChannels: { type: boolean, description: 'The server has NOTIFY_URLS.' }
         events: { $ref: '#/components/schemas/NotifyEvents' }
+        weather: { $ref: '#/components/schemas/WeatherAlertSettings' }
 
     NotifySettingsInput:
       type: object
       additionalProperties: false
-      required: [events]
       properties:
         events:
           type: object
@@ -2233,6 +2242,25 @@ components:
             departed: { type: boolean }
             arrived: { type: boolean }
             batteryLow: { type: boolean }
+            weather: { type: boolean }
+        weather:
+          type: object
+          additionalProperties: false
+          properties:
+            gustKn: { type: number, minimum: 10, maximum: 80 }
+            thunder: { type: boolean }
+
+    WeatherWarning:
+      type: object
+      additionalProperties: false
+      required: [kind, from, peakAt, gust, direction]
+      description: A warning in the next 12 hours of the forecast, by the owner's thresholds (release 0.14).
+      properties:
+        kind: { type: string, enum: [gusts, thunder] }
+        from: { type: string, format: date-time, description: 'The first forecast step with it.' }
+        peakAt: { type: string, format: date-time, description: 'The strongest gust (gusts) or the first thunderstorm.' }
+        gust: { type: [number, 'null'], description: 'm/s' }
+        direction: { type: [number, 'null'], description: 'rad, where the wind comes from' }
 
     PushEndpoint:
       type: object
@@ -2452,6 +2480,10 @@ components:
       required: [position, current, sun, forecast, pressureTrend, tide, source, simulated]
       properties:
         position: { $ref: '#/components/schemas/Position' }
+        warnings:
+          type: array
+          description: Weather warnings for the boat (owner and crew, `getWeatherNow` only; never on share pages).
+          items: { $ref: '#/components/schemas/WeatherWarning' }
         tide:
           description: |
             The sea level's way (the next hour against now; steady within 2 cm) and the next high and low

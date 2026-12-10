@@ -79,10 +79,16 @@ describe('notification step (worker)', () => {
     async send(boat, event) {
       sent.push({ boat: boat.name, event })
     },
+    async wants() {
+      return true
+    },
   }
   const failing: Dispatcher = {
     async send() {
       throw new Error('down')
+    },
+    async wants() {
+      return true
     },
   }
 

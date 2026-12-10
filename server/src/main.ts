@@ -6,6 +6,7 @@ import { runMigrations } from './migrate.ts'
 import { OpenMeteo } from './openmeteo.ts'
 import { OpenWeatherMapGeocoder } from './openweathermap.ts'
 import { CallBudget } from './weather/budget.ts'
+import { WeatherNow } from './weather/now.ts'
 import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
 import { BackgroundWorker } from './worker.ts'
 import { parseChannel } from './notify/channels/index.ts'
@@ -31,7 +32,9 @@ const weather = config.simulatedWeather
     ? new OpenMeteo({ apiKey: config.openMeteoApiKey, budget: new CallBudget(config.openMeteoCallsPerDay) })
     : undefined
 const external = { ...(geocoder ? { geocoder } : {}), ...(weather ? { weather } : {}) }
-const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external })
+// one cache for the dashboards' weather and the worker's weather warnings
+const weatherNow = weather ? new WeatherNow(weather) : undefined
+const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...(weatherNow ? { weatherNow } : {}) })
 app.live.start()
 
 const channels = config.notifyUrls.map((u) => parseChannel(u))
@@ -45,6 +48,7 @@ worker = new BackgroundWorker({
   // tracks, weather and places may have changed: refresh open dashboards
   onRun: () => app.live.notifyAll(),
   ...external,
+  ...(weatherNow ? { weatherNow } : {}),
 })
 if (config.simulatedWeather) {
   app.log.warn(`SIMULATED_WEATHER: weather${owmKey ? '' : ' and place names'} are test data (development only)`)

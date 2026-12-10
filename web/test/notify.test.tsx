@@ -81,3 +81,29 @@ describe('share page bell', () => {
     expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull()
   })
 })
+
+describe('weather warnings on the dashboard', () => {
+  it('a strip per warning; as a button it opens the Weather tab', async () => {
+    const { WeatherWarnings } = await import('../src/dashboard/WeatherWarning.tsx')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            warnings: [
+              { kind: 'gusts', from: '2026-06-01T15:00:00Z', peakAt: '2026-06-01T18:00:00Z', gust: 16, direction: 3.9 },
+              { kind: 'thunder', from: '2026-06-01T21:00:00Z', peakAt: '2026-06-01T21:00:00Z', gust: null, direction: null },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    )
+    const open = vi.fn()
+    renderIt(<WeatherWarnings boatId="1" position={{ latitude: 54.3, longitude: 10.1 }} onOpen={open} />)
+    const gusts = await screen.findByRole('button', { name: /Gusts up to 31 kn, strongest/ })
+    expect(screen.getByRole('button', { name: /Thunderstorms from/ })).toBeTruthy()
+    await userEvent.click(gusts)
+    expect(open).toHaveBeenCalled()
+  })
+})

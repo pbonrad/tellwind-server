@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
-import { NotificationsCard, ServerChannelsCard } from './NotificationsCard.tsx'
+import { NotificationsCard, ServerChannelsCard, WeatherAlertCard } from './NotificationsCard.tsx'
 import { knownClient, VersionLink } from '../components/Version.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { isApiError } from '../api/client.ts'
@@ -99,6 +99,7 @@ function SettingsTabs({ boat, ownsBoat }: { boat: BoatWithStatus; ownsBoat: bool
       content: () => (
         <>
           <NotificationsCard boat={boat} />
+          <WeatherAlertCard boat={boat} />
           {boat.role === 'owner' ? <ServerChannelsCard boat={boat} /> : null}
         </>
       ),

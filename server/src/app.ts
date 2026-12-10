@@ -62,6 +62,8 @@ export interface AppDeps {
   geocoder?: Geocoder
   /** Weather and forecast on demand, wind for the map; without one the pages say it is not available. */
   weather?: WeatherService
+  /** The current weather's cache, shared with the worker's weather warnings (made from `weather` when not given). */
+  weatherNow?: WeatherNow
 }
 
 const gzipAsync = promisify(gzip)
@@ -80,8 +82,9 @@ export function buildApp({
   setup = setupCodeFor(undefined),
   geocoder,
   weather,
+  weatherNow: sharedWeatherNow,
 }: AppDeps): FastifyInstance {
-  const weatherNow = weather ? new WeatherNow(weather) : undefined
+  const weatherNow = sharedWeatherNow ?? (weather ? new WeatherNow(weather) : undefined)
   const wind = weather ? new WindFields(weather) : undefined
   const app = Fastify({
     logger: logger

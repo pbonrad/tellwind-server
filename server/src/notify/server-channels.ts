@@ -35,10 +35,14 @@ export class ServerChannels implements Dispatcher {
     this.#log = opts.log
   }
 
+  async wants(boatId: string, kind: NotifyKind): Promise<boolean> {
+    return this.#channels.length > 0 && (await getNotifyEvents(this.#pool, boatId))[kind]
+  }
+
   async send(boat: { id: string; name: string }, event: NotifyEvent): Promise<void> {
     if (!this.#channels.length) return
     if (!(await getNotifyEvents(this.#pool, boat.id))[event.kind]) return
-    const message = messageFor(boat.name, event, dashboardUrl(this.#publicUrl, boat.id))
+    const message = messageFor(boat.name, event, dashboardUrl(this.#publicUrl, boat.id, event.kind === 'weather' ? 'weather' : undefined))
     await Promise.all(
       this.#channels.map((c) =>
         c.send(message).catch((err: Error) => this.#log.warn({ err: { message: err.message }, event: event.kind }, 'notification not sent')),
