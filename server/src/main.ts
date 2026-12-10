@@ -8,6 +8,8 @@ import { OpenWeatherMapGeocoder } from './openweathermap.ts'
 import { CallBudget } from './weather/budget.ts'
 import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
 import { BackgroundWorker } from './worker.ts'
+import { parseChannel } from './notify/channels/index.ts'
+import { ServerChannels } from './notify/server-channels.ts'
 import { withTrackLock } from './tracks/lock.ts'
 import { checkAllPositions, outlierParams } from './tracks/outliers.ts'
 import { DEFAULT_TRACK_PARAMS } from './tracks/params.ts'
@@ -31,9 +33,11 @@ const external = { ...(geocoder ? { geocoder } : {}), ...(weather ? { weather } 
 const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external })
 app.live.start()
 
+const channels = config.notifyUrls.map((u) => parseChannel(u))
 worker = new BackgroundWorker({
   pool,
   log: app.log.child({ component: 'worker' }),
+  dispatchers: [new ServerChannels({ pool, channels, publicUrl: config.publicUrl, log: app.log.child({ component: 'notify' }) })],
   // tracks, weather and places may have changed: refresh open dashboards
   onRun: () => app.live.notifyAll(),
   ...external,
@@ -43,6 +47,10 @@ if (config.simulatedWeather) {
 }
 if (!owmKey && !config.simulatedWeather) app.log.warn('OPENWEATHERMAP_API_KEY not set: no track place names')
 if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
+if (channels.length) {
+  app.log.info({ channels: channels.map((c) => c.label) }, 'notifications to server channels')
+  if (!config.publicUrl) app.log.info('PUBLIC_URL not set: server notifications have no link to the dashboard')
+}
 
 if (config.migrateOnStart) {
   const applied = await runMigrations(pool)

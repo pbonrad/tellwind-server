@@ -43,6 +43,8 @@ services:
       IMPORT_MAX_BYTES: ${IMPORT_MAX_BYTES:-67108864}
       MAX_SPEED_KN: ${MAX_SPEED_KN:-25}
       SETUP_CODE: ${SETUP_CODE:-}
+      NOTIFY_URLS: ${NOTIFY_URLS:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
     # Plain HTTP. Put an HTTPS reverse proxy in front (see docker-compose.traefik.yml / README).
     ports:
       - "${TELLWIND_BIND:-127.0.0.1}:${TELLWIND_PORT:-3000}:3000"
