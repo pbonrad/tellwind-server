@@ -86,7 +86,7 @@ test('nothing makes a page wider than the screen: long boat names in the header,
       await expect(page.getByRole('banner').getByRole('button', { name: 'Get notifications' })).toBeVisible()
       for (const tab of ['Boat', 'Instruments', 'Notifications', 'Account']) {
         await page.getByRole('tab', { name: tab }).click()
-        await expect(page.getByRole('tabpanel').locator('.card').first()).toBeVisible()
+        await expect(page.getByRole('tabpanel', { name: tab }).locator('.card').first()).toBeVisible()
         const wide = await page.evaluate(() => document.documentElement.scrollWidth)
         if (wide > width) tooWide.push(`${tab}, ${count} boat(s) at ${width} px: ${wide} px`)
       }
