@@ -19,8 +19,24 @@ export const DEFAULT_TRACK_PARAMS: TrackParams = {
   minDistance: 0.25 * 1852,
 }
 
-/** No upload for longer than this (ms) → boat status "offline". */
+/**
+ * No upload for longer than this (ms) → boat status "offline". Used for phones (no fixed rhythm) and boats
+ * without records; Signal K boats go by their own interval, see `offlineAfter`.
+ */
 export const OFFLINE_AFTER = 30 * 60_000
+/** Least slack after a Signal K boat's expected next upload before it counts as offline (ms). */
+export const OFFLINE_SLACK = 5 * 60_000
+
+/**
+ * How long a boat may stay silent before it is offline (ms). The plugin uploads one record per interval, also
+ * while moored, so a Signal K boat is offline once one interval plus max(interval, OFFLINE_SLACK) has passed:
+ * 10 min at the default 5 min, 120 min at 60 min. Without a known interval (phones, no records) OFFLINE_AFTER.
+ */
+export function offlineAfter(intervalSeconds: number | null): number {
+  if (!intervalSeconds || intervalSeconds <= 0) return OFFLINE_AFTER
+  const interval = intervalSeconds * 1000
+  return interval + Math.max(interval, OFFLINE_SLACK)
+}
 
 /** Home harbour (owner's decision: fixed, about a harbour's size): ends of tracks within it are marked. */
 export const HOME_RADIUS = 300 // m

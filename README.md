@@ -533,7 +533,10 @@ You can correct what the automatic detection produced:
 
 Small glitches of a few hundred metres look like real movement and are not detected.
 
-The boat's status is **offline** when nothing was uploaded for 30 minutes. Otherwise it is
+The boat's status is **offline** when the next upload is overdue. The plugin sends one record per interval,
+also while moored, so a Signal K boat is offline after one interval plus another interval (at least 5 minutes):
+10 minutes at the default 5-minute interval, 2 hours at 60 minutes. Phones have no fixed rhythm: they are
+offline after 30 minutes without a position. Otherwise it is
 **sailing** when the latest snapshot is moving, and **moored** when it isn't. An offline boat
 whose latest snapshot wasn't moving is shown in mooring mode.
 
