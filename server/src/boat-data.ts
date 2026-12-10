@@ -10,6 +10,7 @@ import { clearMooredMark } from './tracks/rebuild.ts'
 export const BOAT_DATA = [
   { table: 'share_links', label: 'share links' },
   { table: 'trips', label: 'trips' },
+  { table: 'boat_destinations', label: 'destinations' },
   { table: 'planned_routes', label: 'planned routes' },
   { table: 'weather_observations', label: 'weather observations' },
   { table: 'hidden_ranges', label: 'hidden ranges (deleted tracks)' },

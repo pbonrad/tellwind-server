@@ -18,6 +18,7 @@ import {
   type TrackDto,
   type WeatherDto,
 } from '../api/queries.ts'
+import { getDestination, type SharedDestinationDto } from '../planned/destination.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
 import { getMooring, type MooringDto } from '../tracks/moored.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
@@ -188,6 +189,11 @@ export interface SharedViewDto {
   motoring: MultiLine | null
   /** Mooring mode for a current trip while the boat lies still (its position inside the trip); else null. */
   mooring: MooringDto | null
+  /**
+   * Where the boat is bound for, only while it is under way inside the window, and only the way still
+   * ahead; never which route it is, nor the next destination while moored (owner's decision).
+   */
+  destination: SharedDestinationDto | null
 }
 
 /** Values visitors never see: batteries and everything electrical. */
@@ -250,6 +256,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date(), 
   let status: StatusDto | null = null
   let latest: LatestDto | null = null
   let mooring: MooringDto | null = null
+  let destination: SharedDestinationDto | null = null
   if (live) {
     const boatStatus = await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, now)
     status = statusDto(boatStatus)
@@ -270,6 +277,10 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date(), 
     if (share.trip_id && latest?.position) {
       const last = current ?? finished[finished.length - 1] ?? null
       mooring = await getMooring(pool, boatId, boatStatus, latest, last, geocoder)
+    }
+    if (boatStatus.moving && latest?.position) {
+      const d = await getDestination(pool, boatId, boatStatus, latest.position, current)
+      if (d) destination = { place: d.place, position: d.position, home: d.home, distance: d.distance, eta: d.eta, line: d.line, asOf: d.asOf }
     }
   }
 
@@ -300,6 +311,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date(), 
     weather,
     motoring,
     mooring,
+    destination,
   }
 }
 

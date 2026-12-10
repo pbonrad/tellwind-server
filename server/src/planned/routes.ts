@@ -4,6 +4,7 @@ import { HttpError } from '../errors.ts'
 import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
 import { withTrackLock } from '../tracks/lock.ts'
 import { DEFAULT_TRACK_PARAMS, HOME_RADIUS } from '../tracks/params.ts'
+import { endDestinationOf } from './destination.ts'
 import type { ParsedRoute } from './parse.ts'
 
 /**
@@ -310,8 +311,12 @@ export async function updateRoute(pool: Pool, boatId: string, routeId: string, u
   return (rowCount ?? 0) > 0
 }
 
+/** Also ends the destination it may be. Returns false if the boat has no such route. */
 export async function deleteRoute(pool: Pool, boatId: string, routeId: string): Promise<boolean> {
   if (!ID.test(routeId)) return false
-  const { rowCount } = await pool.query('DELETE FROM planned_routes WHERE boat_id = $1 AND id = $2', [boatId, routeId])
-  return (rowCount ?? 0) > 0
+  return withTrackLock(pool, boatId, async (client) => {
+    await endDestinationOf(client, boatId, routeId)
+    const { rowCount } = await client.query('DELETE FROM planned_routes WHERE boat_id = $1 AND id = $2', [boatId, routeId])
+    return (rowCount ?? 0) > 0
+  })
 }

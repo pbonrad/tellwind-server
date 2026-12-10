@@ -5,6 +5,7 @@ import { watchBoats, type WatchResult } from './notify/watch.ts'
 import { pruneVisitorSubscriptions } from './notify/push.ts'
 import { WeatherAlerts } from './notify/weather-alerts.ts'
 import type { WeatherNow } from './weather/now.ts'
+import { clearArrived } from './planned/destination.ts'
 import { geocodePending, type Geocoder } from './tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS, type TrackParams } from './tracks/params.ts'
 import { withTrackLock } from './tracks/lock.ts'
@@ -36,6 +37,8 @@ export interface BackgroundWorkerOptions {
 
 export interface RunResult {
   rebuilt: Array<{ boatId: string } & RebuildResult>
+  /** Boats that reached their destination. */
+  arrived: string[]
   notified: WatchResult | undefined
   /** Weather warnings sent. */
   warned: number | undefined
@@ -140,6 +143,8 @@ export class BackgroundWorker {
 
   async runOnce(now: Date = new Date()): Promise<RunResult> {
     const rebuilt = await this.#rebuildPendingTracks(now)
+    const arrived = await clearArrived(this.#pool, this.#trackParams, now)
+    if (arrived.length) this.#log.info({ boats: arrived }, 'destination reached')
     const weather = this.#weather
       ? await this.#external('weather', now, () => recordWeather(this.#pool, this.#weather!, now, this.#weatherParams))
       : undefined
@@ -160,7 +165,7 @@ export class BackgroundWorker {
     const warned = this.#weatherAlerts
       ? await this.#external('warnings', now, () => this.#weatherAlerts!.run({ dispatchers: this.#dispatchers, log: this.#log, now }))
       : undefined
-    const result = { rebuilt, notified, warned, weather, history, marine, geocoded }
+    const result = { rebuilt, arrived, notified, warned, weather, history, marine, geocoded }
     this.#onRun?.(result)
     return result
   }

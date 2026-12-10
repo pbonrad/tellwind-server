@@ -673,6 +673,67 @@ export type RouteEnd = {
   home: boolean
 }
 
+export type DestinationInput = {
+  routeId: string
+  /** false = to the route's end, true = to its start. */
+  reverse: boolean
+}
+
+export type DestinationCheck = {
+  ok: boolean
+  problem: null | DestinationProblem
+}
+
+/** Why a route cannot be the destination: the file has several, the boat has no position, the route does not pass near it, or the boat is there already. */
+export type DestinationProblem = "several_routes" | "no_position" | "not_near" | "there"
+
+export type DestinationProposal = {
+  routeId: string
+  reverse: boolean
+  routeName: string | null
+  creator: string | null
+  place: Place
+  position: Position
+  /** The boat's home harbour. */
+  home: boolean
+  from: RoutePreviewEnd
+  /** m from the boat along the route; the whole route when the boat is more than 5 nm off it. */
+  distance: number
+}
+
+export type SharedDestination = {
+  place: Place
+  position: Position
+  /** The boat's home harbour. */
+  home: boolean
+  /** m along the route; null more than 5 nm off the route, and while the boat is offline under way. */
+  distance: number | null
+  /** From the average speed of the last hour; null while the boat lies still, is off the route or slower than 1 kn. */
+  eta: string | null
+  /** The way still ahead, from the boat; null while the boat lies still or is off the route. */
+  line: null | LineString
+  /** The fix that distance, ETA and line start from. */
+  asOf: string | null
+}
+
+export type Destination = {
+  routeId: string
+  reverse: boolean
+  setAt: string
+  place: Place
+  position: Position
+  /** The boat's home harbour. */
+  home: boolean
+  /** m along the route; null more than 5 nm off the route, and while the boat is offline under way. */
+  distance: number | null
+  /** From the average speed of the last hour; null while the boat lies still, is off the route or slower than 1 kn. */
+  eta: string | null
+  /** The way still ahead, from the boat; null while the boat lies still or is off the route. */
+  line: null | LineString
+  /** The fix that distance, ETA and line start from. */
+  asOf: string | null
+}
+
 /** `updated` = a newer version of a known route; `unchanged` = the same line is stored already. */
 export type SaveOutcome = "added" | "updated" | "unchanged"
 
@@ -909,6 +970,11 @@ export type SharedView = {
   motoring: null | MultiLineString
   /** A current trip while the boat lies still (its position within the trip); else null. */
   mooring: null | Mooring
+  /**
+   * Where the boat is bound for, only while it is under way (its position within the shared window) and
+   * only with the way still ahead; null while it lies still, also when a next destination is set.
+   */
+  destination: null | SharedDestination
 }
 
 export type SharedTrack = Track & {
@@ -1124,6 +1190,8 @@ export type Dashboard = {
   motoring: null | MultiLineString
   /** Mooring mode while the boat lies still (moored, or offline after stopping); null under way. */
   mooring: null | Mooring
+  /** Where the boat is bound for; while it lies still the next destination. Null when none is set. */
+  destination: null | Destination
 }
 
 /** Where the boat lies while it is still (mooring mode). */
@@ -2099,6 +2167,41 @@ export interface Operations {
     response: ExportDocument
     responseKind: 'json'
   }
+  listDestinations: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/destinations'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      destinations: DestinationProposal[]
+    }
+    responseKind: 'json'
+  }
+  setDestination: {
+    method: 'PUT'
+    path: '/api/v1/boats/{boatId}/destination'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: DestinationInput
+    response: void
+    responseKind: 'none'
+  }
+  removeDestination: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/destination'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
   listRoutes: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/routes'
@@ -2121,10 +2224,17 @@ export interface Operations {
     query: {
       /** Original file name; its extension selects the format (else the content does). */
       fileName: string
+      /**
+       * `true` also makes the file's route the destination (its end, replacing the one there is). Needs exactly
+       * one route in the file, passing near the boat; otherwise the routes are only saved.
+       */
+      destination?: "true" | "false"
     }
     body: Blob | ArrayBuffer | string
     response: {
       routes: SavedRoute[]
+      /** Whether the route is the destination now; null when that was not asked for. */
+      destination: null | DestinationCheck
     }
     responseKind: 'json'
   }
@@ -2141,6 +2251,8 @@ export interface Operations {
     body: Blob | ArrayBuffer | string
     response: {
       routes: RoutePreview[]
+      /** Whether importing could also set the destination. */
+      destination: DestinationCheck
     }
     responseKind: 'json'
   }
@@ -2368,6 +2480,9 @@ export const operations = {
   getSharedSeries: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}/records', responseKind: 'json' },
   sharedEvents: { method: 'GET', path: '/api/v1/shared/{token}/events', responseKind: 'stream' },
   exportTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/export', responseKind: 'json' },
+  listDestinations: { method: 'GET', path: '/api/v1/boats/{boatId}/destinations', responseKind: 'json' },
+  setDestination: { method: 'PUT', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
+  removeDestination: { method: 'DELETE', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
   listRoutes: { method: 'GET', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },
   importRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },
   previewRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/preview', responseKind: 'json' },

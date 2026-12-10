@@ -1560,6 +1560,58 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/destinations:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listDestinations
+      description: |
+        What can be the destination now (owner and crew): the ends of the planned routes that pass within 5 nm of
+        the boat's last position, or of the start of the track it is under way on. A route usually counts twice,
+        once in each direction. Newest route first; empty without a position.
+      responses:
+        '200':
+          description: The proposals.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [destinations]
+                properties:
+                  destinations: { type: array, items: { $ref: '#/components/schemas/DestinationProposal' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/destination:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    put:
+      operationId: setDestination
+      description: |
+        Sets where the boat is bound for (owner and crew), replacing the destination there is. Works while the
+        boat is offline too. It stays until the boat has arrived (lies still within 1 nm of it), or it is
+        replaced or removed. `Dashboard.destination` shows it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DestinationInput' }
+      responses:
+        '204': { description: Set. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The route does not pass near the boat, the boat is there already or has reported no position.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      operationId: removeDestination
+      description: Removes the destination (owner and crew). Nothing happens without one.
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/routes:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
@@ -1585,12 +1637,18 @@ paths:
         lines, CSV with latitude and longitude columns; no times needed. A line already stored is left
         alone; a route with the same creator and the same `<time>` of its own (Navionics keeps it when a route is
         edited) is updated. Names typed by a user are kept.
-      parameters: &routeFileParams
+      parameters:
         - name: fileName
           in: query
           required: true
           description: Original file name; its extension selects the format (else the content does).
           schema: { type: string, minLength: 1, maxLength: 255 }
+        - name: destination
+          in: query
+          description: |
+            `true` also makes the file's route the destination (its end, replacing the one there is). Needs exactly
+            one route in the file, passing near the boat; otherwise the routes are only saved.
+          schema: { type: string, enum: ['true', 'false'] }
       requestBody:
         required: true
         content:
@@ -1603,9 +1661,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [routes]
+                required: [routes, destination]
                 properties:
                   routes: { type: array, items: { $ref: '#/components/schemas/SavedRoute' } }
+                  destination:
+                    description: Whether the route is the destination now; null when that was not asked for.
+                    oneOf:
+                      - type: 'null'
+                      - $ref: '#/components/schemas/DestinationCheck'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1618,7 +1681,12 @@ paths:
     post:
       operationId: previewRoutes
       description: What `POST /routes` would do with the same file, without storing anything. Places only for files with up to 5 routes.
-      parameters: *routeFileParams
+      parameters:
+        - name: fileName
+          in: query
+          required: true
+          description: Original file name; its extension selects the format (else the content does).
+          schema: { type: string, minLength: 1, maxLength: 255 }
       requestBody:
         required: true
         content:
@@ -1631,9 +1699,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [routes]
+                required: [routes, destination]
                 properties:
                   routes: { type: array, items: { $ref: '#/components/schemas/RoutePreview' } }
+                  destination: { $ref: '#/components/schemas/DestinationCheck', description: Whether importing could also set the destination. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2812,6 +2881,79 @@ components:
         placeEdited: { type: boolean, description: Typed by a user. }
         home: { type: boolean, description: Within the boat's home harbour. }
 
+    DestinationInput:
+      type: object
+      additionalProperties: false
+      required: [routeId, reverse]
+      properties:
+        routeId: { type: string }
+        reverse: { type: boolean, description: "false = to the route's end, true = to its start." }
+
+    DestinationCheck:
+      type: object
+      required: [ok, problem]
+      properties:
+        ok: { type: boolean }
+        problem:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/DestinationProblem'
+
+    DestinationProblem:
+      type: string
+      enum: [several_routes, no_position, not_near, there]
+      description: "Why a route cannot be the destination: the file has several, the boat has no position, the route does not pass near it, or the boat is there already."
+
+    DestinationProposal:
+      type: object
+      required: [routeId, reverse, routeName, creator, place, position, home, from, distance]
+      properties:
+        routeId: { type: string }
+        reverse: { type: boolean }
+        routeName: { type: [string, 'null'] }
+        creator: { type: [string, 'null'] }
+        place: { $ref: '#/components/schemas/Place' }
+        position: { $ref: '#/components/schemas/Position' }
+        home: { type: boolean, description: The boat's home harbour. }
+        from: { $ref: '#/components/schemas/RoutePreviewEnd' }
+        distance: { type: number, description: "m from the boat along the route; the whole route when the boat is more than 5 nm off it." }
+
+    SharedDestination:
+      type: object
+      additionalProperties: false
+      required: [place, position, home, distance, eta, line, asOf]
+      properties:
+        place: { $ref: '#/components/schemas/Place' }
+        position: { $ref: '#/components/schemas/Position' }
+        home: { type: boolean, description: The boat's home harbour. }
+        distance: { type: [number, 'null'], description: "m along the route; null more than 5 nm off the route, and while the boat is offline under way." }
+        eta: { type: [string, 'null'], format: date-time, description: "From the average speed of the last hour; null while the boat lies still, is off the route or slower than 1 kn." }
+        line:
+          description: The way still ahead, from the boat; null while the boat lies still or is off the route.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/LineString'
+        asOf: { type: [string, 'null'], format: date-time, description: "The fix that distance, ETA and line start from." }
+
+    Destination:
+      type: object
+      required: [routeId, reverse, setAt, place, position, home, distance, eta, line, asOf]
+      properties:
+        routeId: { type: string }
+        reverse: { type: boolean }
+        setAt: { type: string, format: date-time }
+        place: { $ref: '#/components/schemas/Place' }
+        position: { $ref: '#/components/schemas/Position' }
+        home: { type: boolean, description: The boat's home harbour. }
+        distance: { type: [number, 'null'], description: "m along the route; null more than 5 nm off the route, and while the boat is offline under way." }
+        eta: { type: [string, 'null'], format: date-time, description: "From the average speed of the last hour; null while the boat lies still, is off the route or slower than 1 kn." }
+        line:
+          description: The way still ahead, from the boat; null while the boat lies still or is off the route.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/LineString'
+        asOf: { type: [string, 'null'], format: date-time, description: "The fix that distance, ETA and line start from." }
+
     SaveOutcome:
       type: string
       enum: [added, updated, unchanged]
@@ -3068,7 +3210,7 @@ components:
         What a visitor of a share link sees. Only data within the shared window: a trip's
         [start, end] and the tracks lying in it, or the shared track itself. Battery and
         electrical values (`electrical.*`) are never included.
-      required: [kind, live, expiresAt, trackDetails, boat, trip, summary, tracks, track, status, latest, weather, motoring, mooring]
+      required: [kind, live, expiresAt, trackDetails, boat, trip, summary, tracks, track, status, latest, weather, motoring, mooring, destination]
       properties:
         kind: { type: string, enum: [trip, track] }
         live: { type: boolean, description: 'Trip: now is within [start, end]. Track: the boat is still under way on it. Only then are status, latest and the events stream available.' }
@@ -3135,6 +3277,13 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/Mooring'
+        destination:
+          description: |
+            Where the boat is bound for, only while it is under way (its position within the shared window) and
+            only with the way still ahead; null while it lies still, also when a next destination is set.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/SharedDestination'
 
     SharedTrack:
       allOf:
@@ -3391,7 +3540,7 @@ components:
 
     Dashboard:
       type: object
-      required: [boat, status, latest, weather, track, trackWeather, motoring, mooring]
+      required: [boat, status, latest, weather, track, trackWeather, motoring, mooring, destination]
       properties:
         boat: { $ref: '#/components/schemas/Boat' }
         status: { $ref: '#/components/schemas/Status' }
@@ -3419,6 +3568,11 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/Mooring'
+        destination:
+          description: Where the boat is bound for; while it lies still the next destination. Null when none is set.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Destination'
 
     Mooring:
       type: object

@@ -47,6 +47,7 @@ const TRIP: SharedView = {
   weather: [],
   motoring: null,
   mooring: null,
+  destination: null,
 }
 
 /** The public API only: no session, no boats (a visitor). */

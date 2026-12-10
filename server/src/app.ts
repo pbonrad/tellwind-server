@@ -202,6 +202,7 @@ export function buildApp({
     pool,
     ...(geocoder ? { geocoder } : {}),
     onWorkDue: (boatId: string) => onIngested?.(boatId), // the worker: place names
+    onChanged: (boatId: string) => hub.notify(boatId), // the destination, or the route it belongs to
   })
   // development only: swagger-ui-dist is a dev dependency, not in the production image
   if (config.apiDocs ?? true) void app.register(async (scope) => (await import('./docs/routes.ts')).docsRoutes(scope))

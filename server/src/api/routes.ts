@@ -75,7 +75,7 @@ export function dashboardFeed(pool: Pool, boatId: string, geocoder?: Geocoder): 
       const boat = await getBoat(pool, boatId)
       return boat ? ({ ...(await getDashboard(pool, boat, { geocoder })) } as Record<string, unknown>) : undefined
     },
-    sections: ['status', 'latest', 'weather', 'track', 'trackWeather', 'motoring', 'mooring'],
+    sections: ['status', 'latest', 'weather', 'track', 'trackWeather', 'motoring', 'mooring', 'destination'],
     initialEvent: 'dashboard',
   }
 }

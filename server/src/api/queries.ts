@@ -1,3 +1,4 @@
+import { getDestination, type DestinationDto } from '../planned/destination.ts'
 import type { WaterCurrent, Waves } from '../weather/provider.ts'
 import type { Pool } from '../db.ts'
 import { HOME_RADIUS } from '../tracks/params.ts'
@@ -98,6 +99,8 @@ export interface DashboardDto {
   motoring: MultiLine | null
   /** Mooring mode: where the boat lies while it is still; null under way. */
   mooring: MooringDto | null
+  /** Where the boat is bound for; moored: the next destination. */
+  destination: DestinationDto | null
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
@@ -745,5 +748,6 @@ export async function getDashboard(pool: Pool, boat: BoatDto, opts: { now?: Date
       ])
     : [[], null]
   const mooring = await getMooring(pool, boat.id, status, latest, track, opts.geocoder)
-  return { boat, status: statusDto(status), latest, weather, track, trackWeather, motoring, mooring }
+  const destination = await getDestination(pool, boat.id, status, latest?.position ?? null, track)
+  return { boat, status: statusDto(status), latest, weather, track, trackWeather, motoring, mooring, destination }
 }

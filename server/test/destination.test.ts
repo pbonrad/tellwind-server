@@ -1,0 +1,245 @@
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Pool } from '../src/db.ts'
+import { storeBatch } from '../src/ingest/store.ts'
+import { createKey, upsertBoat } from '../src/keys.ts'
+import { arrivalRadius, etaAt, locate } from '../src/planned/progress.ts'
+import { createShare } from '../src/shares/shares.ts'
+import { KIEL } from '../src/sim/voyage.ts'
+import { KNOT } from '../src/tracks/params.ts'
+import { createTrip } from '../src/trips/trips.ts'
+import { BackgroundWorker } from '../src/worker.ts'
+import { call, login } from './helpers/api.ts'
+import { resetData, testPool } from './helpers/db.ts'
+import { startServer } from './helpers/server.ts'
+import { rec } from './helpers/voyage.ts'
+
+const BOAT = 'urn:mrn:signalk:uuid:dddddddd-0000-0000-0000-0000000000d0'
+const quiet = { info() {}, warn() {}, error() {}, debug() {} }
+const MIN = 60_000
+const NM = 1852
+/** About 1 m in latitude. */
+const M = 1 / 111_195
+/** [lon, lat] so many nautical miles north and east of Kiel. */
+const at = (north: number, east = 0): number[] => [KIEL.lon + (east * NM * M) / Math.cos((KIEL.lat * Math.PI) / 180), KIEL.lat + north * NM * M]
+const boatAt = (north: number, east = 0) => ({ lat: at(north, east)[1]!, lon: at(north, east)[0]! })
+
+describe('on a route (pure)', () => {
+  const north = [at(0), at(4), at(10)]
+
+  it('distance to the nearest point and along the route to its end, and only the line ahead', () => {
+    const here = locate(north, boatAt(3, 1), 0)
+    expect(here.offset / NM).toBeCloseTo(1, 1)
+    expect(here.along / NM).toBeCloseTo(3, 1)
+    expect(here.remaining / NM).toBeCloseTo(8, 1)
+    expect(here.line).toHaveLength(4) // boat, nearest point, the two points ahead
+    expect(here.line[0]).toEqual(at(3, 1))
+    expect(here.line.slice(2)).toEqual([at(4), at(10)])
+    expect(Math.min(...here.line.map((p) => p[1]!))).toBeGreaterThan(at(2.9)[1]!)
+  })
+
+  it('reversed, before the start, beyond the end, and scaled to the stored length', () => {
+    expect(locate([...north].reverse(), boatAt(3), 0).remaining / NM).toBeCloseTo(3, 1)
+    expect(locate(north, boatAt(-2), 0).remaining / NM).toBeCloseTo(12, 1)
+    expect(locate(north, boatAt(12), 0).remaining / NM).toBeCloseTo(2, 1)
+    expect(locate(north, boatAt(5), 0, 20 * NM).remaining / NM).toBeCloseTo(10, 1)
+  })
+
+  it('the same spot twice: what was sailed decides (out and back, round trip, crossing)', () => {
+    const outAndBack = [at(0), at(10), at(10, 0.1), at(0, 0.1)]
+    expect(locate(outAndBack, boatAt(3, 0.05), 3 * NM).remaining / NM).toBeCloseTo(17.2, 0)
+    expect(locate(outAndBack, boatAt(3, 0.05), 17 * NM).remaining / NM).toBeCloseTo(3, 0)
+    const round = [at(0), at(5), at(5, 5), at(0, 5), at(0)]
+    expect(locate(round, boatAt(0), 0).remaining / NM).toBeCloseTo(20, 0)
+    expect(locate(round, boatAt(0), 21 * NM).remaining / NM).toBeCloseTo(0, 0)
+  })
+
+  it('across the date line', () => {
+    const line = [[179.9, 0], [-179.9, 0]]
+    const here = locate(line, { lat: 0, lon: 179.95 }, 0)
+    expect(here.offset).toBeLessThan(1)
+    expect(here.remaining).toBeCloseTo(0.15 * 111_195, -2)
+  })
+
+  it('ETA, none below 1 kn; a smaller arrival circle on short routes', () => {
+    const now = new Date('2026-06-01T10:00:00Z')
+    expect(etaAt(now, 10 * NM, 5 * KNOT)?.getTime()).toBeCloseTo(now.getTime() + 120 * MIN, -4)
+    expect(etaAt(now, 10 * NM, 0.9 * KNOT)).toBeNull()
+    expect(etaAt(now, 10 * NM, null)).toBeNull()
+    expect([arrivalRadius(20 * NM), arrivalRadius(2 * NM), arrivalRadius(500)]).toEqual([NM, NM / 2, 300])
+  })
+})
+
+describe('destination (API)', () => {
+  let pool: Pool
+  let app: FastifyInstance
+  let url: string
+  let cookie: string
+  let boatId: string
+  let keyId: string
+
+  beforeAll(async () => {
+    pool = await testPool()
+    const server = await startServer(pool)
+    app = server.app
+    url = server.url
+  })
+  afterAll(async () => {
+    await app.close()
+    await pool.end()
+  })
+  beforeEach(async () => {
+    await resetData(pool)
+    boatId = (await upsertBoat(pool, BOAT)).id
+    keyId = (await createKey(pool, BOAT)).key.id
+    cookie = await login(url, pool)
+  })
+
+  const req = (path: string, opts: Partial<Parameters<typeof call>[2]> = {}) =>
+    call(url, `/api/v1/boats/{boatId}${path}`, { cookie, ...opts, params: { boatId, ...opts?.params } })
+  const gpx = (...routes: number[][][]) =>
+    `<gpx creator="x">${routes.map((r, i) => `<rte><name>r${i}</name>${r.map(([lon, lat]) => `<rtept lat="${lat}" lon="${lon}"/>`).join('')}</rte>`).join('')}</gpx>`
+  const file = (body: string, path = '/routes', query: Record<string, string> = {}) =>
+    req(path, { method: 'POST', body, query: { fileName: 'r.gpx', ...query }, headers: { 'content-type': 'application/gpx+xml' } } as never)
+  const addRoute = async (...points: number[][]) => ((await file(gpx(points))).body as any).routes[0].route.id as string
+  const set = (routeId: string, reverse = false) => req('/destination', { method: 'PUT', body: { routeId, reverse } })
+  const dashboard = async () => (await req('/dashboard')).body as any
+  const proposals = async () => ((await req('/destinations')).body as any).destinations as any[]
+  const history = async () => (await pool.query('SELECT outcome, route_id FROM boat_destinations ORDER BY id')).rows.map((r) => r.outcome)
+
+  /** A record ending `minutesAgo` before now, so many nm north and east of Kiel. */
+  const recent = (minutesAgo: number, north: number, knots: number, east = 0) => {
+    const ts = new Date(Date.now() - minutesAgo * MIN)
+    ts.setUTCSeconds(0, 0)
+    const p = boatAt(north, east)
+    return rec(ts.toISOString(), { 'navigation.position': { latitude: p.lat, longitude: p.lon }, 'navigation.speedOverGround': knots * KNOT })
+  }
+  const store = async (...records: ReturnType<typeof recent>[]) => {
+    await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records })
+    return new BackgroundWorker({ pool, log: quiet }).runOnce()
+  }
+  /** North at 6 kn, a record every 5 minutes: from `from` nm, the last `minutesAgo`. */
+  const sail = (minutesAgo: number, from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => recent(minutesAgo + (count - 1 - i) * 5, from + (i + 1) * 0.5, 6))
+
+  it('proposes the routes passing near the boat, in every direction that leads somewhere', async () => {
+    expect(await proposals()).toEqual([]) // no position yet
+    await store(recent(10, 0, 0), recent(5, 0, 0))
+    const away = await addRoute(at(0), at(10))
+    const past = await addRoute(at(-8, 1), at(8, 1))
+    await addRoute(at(20), at(40))
+    const found = await proposals()
+    expect(found.map((p) => [p.routeId, p.reverse])).toEqual([[past, false], [past, true], [away, false]])
+    expect(found[2]).toMatchObject({ routeName: 'r0', home: false, position: { latitude: expect.closeTo(at(10)[1]!, 5) } })
+    expect(found[2].distance / NM).toBeCloseTo(10, 0)
+    expect(found[0].distance / NM).toBeCloseTo(9, 0)
+  })
+
+  it('refused where the boat is already, far from it, without a position, or without the route', async () => {
+    const id = await addRoute(at(0), at(10))
+    expect((await set(id)).status).toBe(409)
+    await store(recent(10, 0, 0), recent(5, 0, 0))
+    expect((await set(id, true)).status).toBe(409)
+    expect((await set(await addRoute(at(20), at(40)))).status).toBe(409)
+    expect((await set('999')).status).toBe(404)
+    expect((await req('/destination', { method: 'PUT', body: { routeId: id } })).status).toBe(400)
+    expect((await dashboard()).destination).toBeNull()
+  })
+
+  it('next destination while moored, then line, distance and ETA, then cleared on arrival', async () => {
+    await store(recent(125, 0, 0), recent(120, 0, 0))
+    const id = await addRoute(at(0), at(10))
+    expect((await set(id)).status).toBe(204)
+    expect((await set(id)).status).toBe(204) // again: nothing changes
+    expect((await dashboard()).destination).toMatchObject({ routeId: id, reverse: false, eta: null, line: null, distance: expect.closeTo(10 * NM, -3) })
+
+    await store(...sail(50, 0, 14)) // 7 nm
+    const under = (await dashboard()).destination
+    expect(under.distance / NM).toBeCloseTo(3, 1)
+    expect(Date.parse(under.eta) - Date.parse(under.asOf)).toBeCloseTo(30 * MIN, -6)
+    expect(under.line.coordinates[0][1]).toBeCloseTo(at(7)[1]!, 4)
+    expect(under.line.coordinates).toHaveLength(3)
+
+    expect((await store(...sail(20, 7, 5), recent(15, 9.6, 0), recent(10, 9.6, 0))).arrived).toEqual([boatId])
+    expect((await dashboard()).destination).toBeNull()
+    expect(await history()).toEqual(['arrived'])
+  })
+
+  it('a stop short of it keeps the destination', async () => {
+    await store(recent(125, 0, 0), recent(120, 0, 0))
+    await set(await addRoute(at(0), at(10)))
+    expect((await store(...sail(60, 0, 12), recent(55, 6, 0), recent(50, 6, 0))).arrived).toEqual([])
+    expect((await dashboard()).destination.distance / NM).toBeCloseTo(4, 1)
+  })
+
+  it('a round trip is over only after leaving', async () => {
+    await store(recent(125, 0, 0), recent(120, 0, 0))
+    const round = await addRoute(at(0), at(4), at(4, 1), at(0, 0.05))
+    expect((await set(round)).status).toBe(204)
+    expect((await store(recent(110, 0, 0))).arrived).toEqual([])
+    await store(...sail(60, 0, 8))
+    expect((await dashboard()).destination).not.toBeNull()
+    const back = Array.from({ length: 8 }, (_, i) => recent(50 - i * 5, 4 - (i + 1) * 0.5, 6, 0.5))
+    expect((await store(...back, recent(10, 0, 0), recent(5, 0, 0))).arrived).toEqual([boatId])
+  })
+
+  it('off the route only the name; offline under way no distance', async () => {
+    await store(...sail(50, 0, 6))
+    const id = await addRoute(at(0), at(10))
+    await set(id)
+    await pool.query("UPDATE ingest_batches SET received_at = now() - interval '1 hour'")
+    expect((await dashboard()).destination).toMatchObject({ distance: null, eta: expect.any(String), line: { type: 'LineString' }, asOf: expect.any(String) })
+    const off = Array.from({ length: 7 }, (_, i) => recent(40 - i * 6, 3, 10, i + 1))
+    await store(...off)
+    expect((await dashboard()).destination).toMatchObject({ routeId: id, distance: null, eta: null, line: null })
+  })
+
+  it('replace, remove, and deleting the route', async () => {
+    await store(recent(10, 0, 0), recent(5, 0, 0))
+    const [a, b] = [await addRoute(at(0), at(10)), await addRoute(at(0), at(0, 10))]
+    await set(a)
+    await set(b)
+    expect((await dashboard()).destination.routeId).toBe(b)
+    expect((await req('/destination', { method: 'DELETE' })).status).toBe(204)
+    expect((await req('/destination', { method: 'DELETE' })).status).toBe(204)
+    await set(a)
+    expect((await req('/routes/{routeId}', { method: 'DELETE', params: { routeId: a } })).status).toBe(204)
+    expect((await dashboard()).destination).toBeNull()
+    expect(await history()).toEqual(['replaced', 'removed', 'removed'])
+    await set(b)
+    await pool.query('DELETE FROM boats WHERE id = $1', [boatId]) // a deleted boat takes everything along
+    expect(await history()).toEqual([])
+  })
+
+  it('import: the destination only when asked for, only with one route near the boat', async () => {
+    await store(recent(10, 0, 0), recent(5, 0, 0))
+    const near = gpx([at(0), at(10)])
+    expect((await file(near, '/routes/preview')).body).toMatchObject({ destination: { ok: true, problem: null } })
+    expect((await file(near)).body).toMatchObject({ destination: null })
+    expect((await dashboard()).destination).toBeNull()
+    // the same file again, now as the destination
+    expect((await file(near, '/routes', { destination: 'true' })).body).toMatchObject({ routes: [{ outcome: 'unchanged' }], destination: { ok: true } })
+    const { routeId } = (await dashboard()).destination
+
+    const far = gpx([at(20), at(40)])
+    expect((await file(far, '/routes/preview')).body).toMatchObject({ destination: { ok: false, problem: 'not_near' } })
+    expect((await file(far, '/routes', { destination: 'true' })).body).toMatchObject({ routes: [{ outcome: 'added' }], destination: { ok: false, problem: 'not_near' } })
+    const two = gpx([at(0), at(5)], [at(0), at(6)])
+    expect((await file(two, '/routes', { destination: 'true' })).body).toMatchObject({ destination: { ok: false, problem: 'several_routes' } })
+    expect((await dashboard()).destination.routeId).toBe(routeId)
+  })
+
+  it('share pages: only under way and only the way ahead, never the next destination', async () => {
+    const iso = (minutes: number) => new Date(Date.now() + minutes * MIN).toISOString()
+    const tripId = await createTrip(pool, boatId, { title: 'Now', start: iso(-180), end: iso(600) })
+    const { token } = await createShare(pool, boatId, { tripId }, null)
+    const view = async () => (await call(url, '/api/v1/shared/{token}', { params: { token } })).body as any
+    await store(recent(125, 0, 0), recent(120, 0, 0))
+    await set(await addRoute(at(0), at(10)))
+    expect(await view()).toMatchObject({ live: true, destination: null, mooring: { marked: false } })
+    await store(...sail(50, 0, 14))
+    const { destination } = await view()
+    expect(Object.keys(destination).sort()).toEqual(['asOf', 'distance', 'eta', 'home', 'line', 'place', 'position'])
+    for (const [, lat] of destination.line.coordinates) expect(lat).toBeGreaterThan(at(6.9)[1]!)
+  })
+})
