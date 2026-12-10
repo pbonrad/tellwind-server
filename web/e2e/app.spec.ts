@@ -63,3 +63,34 @@ test('light/dark switch: works on the login page and in the app, and is remember
   await page.getByRole('button', { name: 'Switch to light mode' }).click()
   await expect(html).toHaveAttribute('data-theme', 'light')
 })
+
+test('nothing makes a page wider than the screen: long boat names in the header, every Settings tab', async ({ page }) => {
+  let count = 1
+  await page.route('**/api/v1/boats', async (route) => {
+    const res = await route.fetch()
+    const { boats } = (await res.json()) as { boats: Array<Record<string, unknown>> }
+    const long = Array.from({ length: count }, (_, i) => ({ ...boats[0]!, id: i ? `x${i}` : boats[0]!.id, name: `Wanderer of the Northern Seas ${i + 1}` }))
+    await route.fulfill({ response: res, json: { boats: long } })
+  })
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const tooWide: string[] = []
+  // one boat: its name; two: the boat menu
+  for (count of [1, 2]) {
+    for (const width of [320, 360, 412, 721, 800, 861, 1101]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/settings')
+      await expect(page.getByRole('banner').getByRole('button', { name: 'Get notifications' })).toBeVisible()
+      for (const tab of ['Boat', 'Instruments', 'Notifications', 'Account']) {
+        await page.getByRole('tab', { name: tab }).click()
+        await expect(page.getByRole('tabpanel').locator('.card').first()).toBeVisible()
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth)
+        if (wide > width) tooWide.push(`${tab}, ${count} boat(s) at ${width} px: ${wide} px`)
+      }
+    }
+  }
+  expect(tooWide).toEqual([])
+})

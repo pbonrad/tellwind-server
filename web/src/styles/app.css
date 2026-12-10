@@ -437,16 +437,27 @@ select {
   display: none;
 }
 
-/* Nothing in the header wraps or squeezes into its neighbour. */
+/* Nothing in the header wraps or squeezes into its neighbour; only the boat's name gives way ("…"),
+   so a long one never makes the page wider than the screen. */
 .nav-top a,
 .topbar-end button,
 .user-name {
   white-space: nowrap;
 }
+.brand,
 .nav-top,
 .topbar-end,
-.boat-name {
+.boat-name > .boat-icon {
   flex: none;
+}
+.boat-name,
+.boat-name > label {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.boat-name select {
+  width: 100%;
+  text-overflow: ellipsis;
 }
 
 /* Tablets: the section links stay in the header, so brand, user name and "Log out" show their
@@ -718,17 +729,39 @@ select {
   padding: 0 var(--space-4);
 }
 .page-tabs > .tab-panel {
+  grid-template-columns: minmax(0, 1fr); /* a wide field (the units menu) never widens the cards */
   padding: 0;
+}
+.page-tabs .field {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.page-tabs .field select {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
 }
 /* phones: the tabs share the width; if they still don't fit, the bar scrolls instead of widening the page */
 @media (max-width: 560px) {
+  .page-tabs {
+    min-width: 0; /* a grid item: else it grows with the bar */
+  }
   .page-tabs .tab-list {
-    overflow-x: auto;
+    overflow: auto hidden;
     scrollbar-width: none;
   }
   .page-tabs .tab-list [role='tab'] {
     flex: 1 0 auto;
     padding: 0 var(--space-2);
+    margin-bottom: 0; /* the bar clips what hangs over its edge */
+  }
+}
+@media (max-width: 400px) {
+  .page-tabs .tab-list {
+    gap: 0;
+  }
+  .page-tabs .tab-list [role='tab'] {
+    padding: 0 var(--space-1);
   }
 }
 
@@ -764,10 +797,11 @@ select {
   gap: var(--space-1) var(--space-3);
 }
 
-/* Visitors' notifications on share pages (0.14): the bell is filled with the accent while on */
+/* The bell in the top bar (app and share pages, 0.14): coloured with the accent while on */
 .notify-bell {
   display: inline-flex;
   align-items: center;
+  padding: 0 var(--space-2);
 }
 .notify-more {
   margin-top: var(--space-4);
