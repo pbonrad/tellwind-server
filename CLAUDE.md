@@ -174,7 +174,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 ## Deployment (README.md has the user-facing guide)
 - `docker-compose.yml` pulls the published images; `docker-compose.build.yml` builds the app from source.
 - `Dockerfile` (repo root context): multi-stage, node:24-alpine, runs `server/dist/main.js` as user
-  `node`, HEALTHCHECK on `/healthz`. Label `net.unraid.docker.icon` = `web/public/icon-512.png` on main by URL: keep that path. Image needs `contract/` (validation) and `server/migrations/`.
+  `node`, HEALTHCHECK on `/healthz`. Label `net.unraid.docker.icon` = `web/public/icon-512.png` on main by URL: keep that path. Label `dev.dozzle.icon` = `web/public/favicon.svg` as a base64 data URI: renew it when the icon changes. Image needs `contract/` (validation) and `server/migrations/`.
 - `docker-compose.yml`: production stack (project `tellwind`): `db` (not published) + `app`
   (published on `${TELLWIND_BIND:-127.0.0.1}:${TELLWIND_PORT:-3000}`), migrations on start.
   `POSTGRES_PASSWORD` required in `.env` (URL-safe, it goes into `DATABASE_URL`).
