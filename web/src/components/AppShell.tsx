@@ -14,6 +14,7 @@ import { NotifyBell } from '../notify/NotifyBell.tsx'
 const SECTIONS: Array<{ to: string; label: MessageKey; icon: IconName; end?: boolean }> = [
   { to: '', label: 'nav.dashboard', icon: 'dashboard', end: true },
   { to: 'tracks', label: 'nav.tracks', icon: 'tracks' },
+  { to: 'routes', label: 'nav.routes', icon: 'routes' },
   { to: 'trips', label: 'nav.trips', icon: 'trips' },
   { to: 'stats', label: 'nav.stats', icon: 'stats' },
 ]

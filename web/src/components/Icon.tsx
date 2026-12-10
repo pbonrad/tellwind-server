@@ -2,6 +2,7 @@
 const PATHS = {
   dashboard: 'M12 3a9 9 0 1 0 9 9M12 12l5-5M12 7v1M7 12h1M16 12h1',
   tracks: 'M5 19c2-5 6-1 8-6s5-6 6-8M5 19a1.5 1.5 0 1 0 0 .01M19 5a1.5 1.5 0 1 0 0 .01',
+  routes: 'M12 3v18M9 21h6M12 5h6l2.5 2.5L18 10h-6M12 11H6l-2.5 2.5L6 16h6',
   trips: 'M5 21V4M5 4h11l-2 4 2 4H5',
   stats: 'M4 20h16M7 20v-7M12 20V5M17 20v-10',
   imports: 'M12 4v11M7 10l5 5 5-5M5 20h14',

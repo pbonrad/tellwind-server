@@ -1,0 +1,42 @@
+/* Planned routes (web/src/planned/) */
+.routes-count {
+  margin: 0 0 var(--space-2);
+  font-size: 0.9rem;
+}
+.routes-preview-map {
+  height: 240px;
+  margin-bottom: var(--space-3);
+}
+.routes-preview {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 14rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.routes-preview li {
+  display: grid;
+  gap: 2px;
+  font-size: 0.9rem;
+}
+.routes-preview-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  font-weight: 600;
+}
+.route-about .settings-facts {
+  margin: 0;
+}
+.route-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.route-name .icon-button {
+  margin: -6px 0;
+  color: var(--muted);
+}

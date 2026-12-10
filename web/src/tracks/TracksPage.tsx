@@ -255,19 +255,30 @@ function useDebounced<T>(value: T, ms: number): T {
   return debounced
 }
 
-function SearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+/** The search field above a list of cards (tracks, planned routes); Escape clears it. */
+export function SearchField({
+  value,
+  onChange,
+  label = t('tracks.search'),
+  placeholder = t('tracks.searchPlaceholder'),
+}: {
+  value: string
+  onChange: (v: string) => void
+  label?: string
+  placeholder?: string
+}) {
   const id = useId()
   return (
     <div className="tracks-search" role="search">
       <label htmlFor={id} className="visually-hidden">
-        {t('tracks.search')}
+        {label}
       </label>
       <Icon name="search" size={18} />
       <input
         id={id}
         type="search"
         value={value}
-        placeholder={t('tracks.searchPlaceholder')}
+        placeholder={placeholder}
         autoComplete="off"
         spellCheck={false}
         onChange={(e) => onChange(e.target.value)}

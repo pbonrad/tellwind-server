@@ -58,64 +58,21 @@ type EndKey = 'start' | 'end'
  * the boat, still sailing.
  */
 export function TrackEnds({ track, boatId, underway }: { track: Track; boatId?: string; underway: boolean }) {
-  const [editing, setEditing] = useState<EndKey | null>(null)
-  // after "back to automatic" the server looks the name up again: say so instead of showing the position
-  const [lookingUp, setLookingUp] = useState<Partial<Record<EndKey, number>>>({})
-  useEffect(() => {
-    const until = Math.max(0, ...Object.values(lookingUp).map((v) => v ?? 0))
-    if (until <= Date.now()) return
-    const timer = setTimeout(() => setLookingUp({}), until - Date.now())
-    return () => clearTimeout(timer)
-  }, [lookingUp])
-
-  const row = (key: EndKey, end: TrackEnd) => {
-    const label = key === 'start' ? t('track.start') : t('track.end')
-    return (
-      <li key={key}>
-        <PinIcon kind={key} home={end.home} />
-        <span className="end-name">
-          <span className="visually-hidden">{label}: </span>
-          {!end.place && (lookingUp[key] ?? 0) > Date.now() ? (
-            <span className="muted" role="status">
-              {t('track.lookingUp')}
-            </span>
-          ) : (
-            <FlaggedName end={end} />
-          )}
-          {end.placeEdited ? <span className="badge">{t('track.placeEdited')}</span> : null}
-          {boatId !== undefined && editing !== key ? (
-            <button
-              type="button"
-              className="icon-button end-edit"
-              onClick={() => setEditing(key)}
-              aria-label={`${t('track.editPlace')}: ${label}`}
-              title={t('track.editPlace')}
-            >
-              <Icon name="pencil" size={15} />
-            </button>
-          ) : null}
-        </span>
-        <span className="end-time muted">{formatDateTime(end.ts)}</span>
-        {boatId !== undefined && editing === key ? (
-          <PlaceEdit
-            boatId={boatId}
-            trackId={track.id}
-            which={key}
-            end={end}
-            onDone={(automatic) => {
-              setEditing(null)
-              if (automatic) setLookingUp((l) => ({ ...l, [key]: Date.now() + 90_000 }))
-            }}
-          />
-        ) : null}
-      </li>
-    )
-  }
-
+  const update = useUpdateTrack(boatId ?? '', track.id)
+  const row = (key: EndKey) => (
+    <EndRow
+      kind={key}
+      end={track[key]}
+      time={formatDateTime(track[key].ts)}
+      {...(boatId !== undefined
+        ? { onSave: (place: PlaceInput | null) => update.mutateAsync(key === 'start' ? { startPlace: place } : { endPlace: place }) }
+        : {})}
+    />
+  )
   return (
     <section className="track-places" aria-label={t('track.places')}>
       <ol className="track-ends">
-        {row('start', track.start)}
+        {row('start')}
         {underway ? (
           <li>
             <PinIcon kind="boat" />
@@ -123,43 +80,93 @@ export function TrackEnds({ track, boatId, underway }: { track: Track; boatId?: 
             <span className="end-time muted">{formatTime(track.end.ts)}</span>
           </li>
         ) : track.ended ? (
-          row('end', track.end)
+          row('end')
         ) : null}
       </ol>
     </section>
   )
 }
 
-function PlaceEdit({
-  boatId,
-  trackId,
-  which,
+/**
+ * One end of a track or planned route. With `onSave` a pencil opens the form; `null` = back to the
+ * automatic name, which the server looks up again: the row says so instead of showing the position.
+ */
+export function EndRow({
+  kind,
   end,
-  onDone,
+  time,
+  onSave,
 }: {
-  boatId: string
-  trackId: string
-  which: EndKey
-  end: TrackEnd
-  onDone: (automatic: boolean) => void
+  kind: EndKey
+  end: Pick<TrackEnd, 'position' | 'place' | 'placeEdited' | 'home'>
+  time?: string
+  onSave?: (place: PlaceInput | null) => Promise<unknown>
 }) {
-  const update = useUpdateTrack(boatId, trackId)
-  const save = (place: PlaceInput | null) =>
-    update.mutate(which === 'start' ? { startPlace: place } : { endPlace: place }, { onSuccess: () => onDone(place === null) })
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const [lookingUp, setLookingUp] = useState(false)
+  useEffect(() => {
+    if (!lookingUp) return
+    const timer = setTimeout(() => setLookingUp(false), 90_000)
+    return () => clearTimeout(timer)
+  }, [lookingUp])
+  const label = kind === 'start' ? t('track.start') : t('track.end')
+  const save = async (place: PlaceInput | null) => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      await onSave?.(place)
+      setEditing(false)
+      setLookingUp(place === null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <div className="track-end-form">
-      <PlaceForm
-        initial={end.place}
-        busy={update.isPending}
-        error={update.error?.message}
-        onCancel={() => {
-          update.reset()
-          onDone(false)
-        }}
-        onSave={save}
-        {...(end.placeEdited ? { onAutomatic: () => save(null) } : {})}
-      />
-    </div>
+    <li>
+      <PinIcon kind={kind} home={end.home} />
+      <span className="end-name">
+        <span className="visually-hidden">{label}: </span>
+        {!end.place && lookingUp ? (
+          <span className="muted" role="status">
+            {t('track.lookingUp')}
+          </span>
+        ) : (
+          <FlaggedName end={end} />
+        )}
+        {end.placeEdited ? <span className="badge">{t('track.placeEdited')}</span> : null}
+        {onSave && !editing ? (
+          <button
+            type="button"
+            className="icon-button end-edit"
+            onClick={() => setEditing(true)}
+            aria-label={`${t('track.editPlace')}: ${label}`}
+            title={t('track.editPlace')}
+          >
+            <Icon name="pencil" size={15} />
+          </button>
+        ) : null}
+      </span>
+      {time ? <span className="end-time muted">{time}</span> : null}
+      {onSave && editing ? (
+        <div className="track-end-form">
+          <PlaceForm
+            initial={end.place}
+            busy={busy}
+            error={error}
+            onCancel={() => {
+              setError(undefined)
+              setEditing(false)
+            }}
+            onSave={(place) => void save(place)}
+            {...(end.placeEdited ? { onAutomatic: () => void save(null) } : {})}
+          />
+        </div>
+      ) : null}
+    </li>
   )
 }
 

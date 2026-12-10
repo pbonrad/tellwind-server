@@ -91,7 +91,8 @@ function NewImport({ boatId, onDone }: { boatId: string; onDone: (i: Import) => 
   )
 }
 
-function DropZone({ onPick }: { onPick: (file: File | undefined) => void }) {
+/** Drop a file or choose one. Also the planned routes' import. */
+export function DropZone({ onPick, accept = ACCEPT, formats = t('imports.formats') }: { onPick: (file: File | undefined) => void; accept?: string; formats?: string }) {
   const [over, setOver] = useState(false)
   const id = useId()
   const drop = (e: DragEvent) => {
@@ -118,13 +119,13 @@ function DropZone({ onPick }: { onPick: (file: File | undefined) => void }) {
         id={id}
         className="visually-hidden"
         type="file"
-        accept={ACCEPT}
+        accept={accept}
         onChange={(e) => {
           onPick(e.target.files?.[0])
           e.target.value = ''
         }}
       />
-      <p className="muted imports-formats">{t('imports.formats')}</p>
+      <p className="muted imports-formats">{formats}</p>
     </div>
   )
 }

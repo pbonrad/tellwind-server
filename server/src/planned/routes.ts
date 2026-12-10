@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Pool, PoolClient } from '../db.ts'
 import { HttpError } from '../errors.ts'
-import { haversine } from '../tracks/geo.ts'
 import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
 import { withTrackLock } from '../tracks/lock.ts'
 import { DEFAULT_TRACK_PARAMS, HOME_RADIUS } from '../tracks/params.ts'
@@ -123,11 +122,14 @@ const hashOf = (coordinates: number[][]) =>
 
 const keyOf = ([lon, lat]: number[]) => `${lat!.toFixed(2)},${lon!.toFixed(2)}`
 
-const lengthOf = (coordinates: number[][]) =>
-  coordinates.reduce((sum, [lon, lat], i) => {
-    const before = coordinates[i - 1]
-    return before ? sum + haversine({ lat: before[1]!, lon: before[0]! }, { lat: lat!, lon: lon! }) : 0
-  }, 0)
+/** Measured like the stored routes, so the preview shows the same distance. */
+async function lengthsOf(pool: Pool, routes: ParsedRoute[]): Promise<number[]> {
+  const { rows } = await pool.query<{ m: number }>(
+    `SELECT ST_Length(ST_SetSRID(ST_GeomFromGeoJSON(line), 4326)::geography) AS m FROM unnest($1::text[]) WITH ORDINALITY AS l(line, n) ORDER BY n`,
+    [routes.map((r) => JSON.stringify({ type: 'LineString', coordinates: r.coordinates }))],
+  )
+  return rows.map((r) => r.m)
+}
 
 /** The route this one is already stored as: the same line, else an earlier version of it. */
 async function findStored(db: Queryable, boatId: string, hash: string, externalKey: string | null): Promise<{ id: string; outcome: SaveOutcome } | undefined> {
@@ -160,6 +162,7 @@ async function lookUpEnds(pool: Pool, geocoder: Geocoder | undefined, boatId: st
 /** What saving these routes would do, without storing anything. */
 export async function previewRoutes(pool: Pool, boatId: string, routes: ParsedRoute[], geocoder?: Geocoder): Promise<RoutePreviewDto[]> {
   const ends = await lookUpEnds(pool, geocoder, boatId, routes)
+  const lengths = await lengthsOf(pool, routes)
   const out: RoutePreviewDto[] = []
   for (const [i, r] of routes.entries()) {
     const end = ([lon, lat]: number[], place: Place | null) => ({ position: { latitude: lat!, longitude: lon! }, place })
@@ -167,7 +170,7 @@ export async function previewRoutes(pool: Pool, boatId: string, routes: ParsedRo
       name: r.name,
       creator: r.creator,
       outcome: (await findStored(pool, boatId, hashOf(r.coordinates), r.externalKey))?.outcome ?? 'added',
-      distance: lengthOf(r.coordinates),
+      distance: lengths[i]!,
       start: end(r.coordinates[0]!, ends[i]!.start),
       end: end(r.coordinates[r.coordinates.length - 1]!, ends[i]!.end),
       pointCount: r.coordinates.length,

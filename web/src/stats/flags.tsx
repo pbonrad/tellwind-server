@@ -1,5 +1,4 @@
-import type { TrackEnd } from '../api/schema.gen.ts'
-import { shortEndName } from '../dashboard/values.ts'
+import { shortEndName, type NamedEnd } from '../dashboard/values.ts'
 import { t } from '../i18n/index.ts'
 
 /**
@@ -58,7 +57,7 @@ export function CountryFlags({ codes }: { codes: string[] }) {
 }
 
 /** A track's start or end: its country's flag, then the name ("🇩🇰 Bagenkop"); the country is named for screen readers and as tooltip. */
-export function FlaggedName({ end }: { end: TrackEnd }) {
+export function FlaggedName({ end }: { end: NamedEnd & { home?: boolean } }) {
   const code = end.place?.country
   return (
     <span className="flagged-name">

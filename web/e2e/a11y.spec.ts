@@ -72,6 +72,24 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('.track-card').first().click()
     await page.getByRole('heading', { level: 1 }).waitFor()
     found.push(...(await check(page, 'track')))
+    // planned routes: the track saved as one, the list, the import dialog
+    const trackUrl = page.url()
+    await page.getByRole('button', { name: 'Save as route' }).click()
+    await page.waitForURL(/\/routes\/\d+$/)
+    await page.getByRole('button', { name: 'Edit name' }).waitFor()
+    found.push(...(await check(page, 'route')))
+    await page.goto(`${base}/routes`)
+    await page.locator('.track-card').first().waitFor()
+    found.push(...(await check(page, 'routes')))
+    await page.getByRole('button', { name: 'Import' }).click()
+    await page.getByRole('dialog').getByLabel('Choose a file').setInputFiles({
+      name: 'plan.gpx',
+      mimeType: 'application/gpx+xml',
+      buffer: Buffer.from('<gpx creator="x"><rte><rtept lat="54.33" lon="10.15"/><rtept lat="54.4" lon="10.22"/></rte></gpx>'),
+    })
+    await page.getByText('1 route in this file').waitFor()
+    found.push(...(await check(page, 'route import')))
+    await page.goto(trackUrl)
     // trim or split: both modes, nothing saved
     await page.getByRole('link', { name: 'Trim or split' }).click()
     await page.getByRole('slider', { name: /^Start/ }).waitFor()

@@ -1,0 +1,132 @@
+import { useState } from 'react'
+import { Link, useOutletContext, useSearchParams } from 'react-router'
+import type { Boat, PlannedRoute, SavedRoute } from '../api/schema.gen.ts'
+import { boatName } from '../app/boats.ts'
+import { usePageTitle } from '../app/title.ts'
+import { Icon } from '../components/Icon.tsx'
+import { formatDate } from '../format/time.ts'
+import { formatDistance } from '../format/units.ts'
+import { t, tn } from '../i18n/index.ts'
+import { ErrorMessage, ListSkeleton, showError } from '../pages/misc.tsx'
+import { CountryFlags } from '../stats/flags.tsx'
+import { TrackOutline } from '../tracks/TrackOutline.tsx'
+import { MapCredits, SearchField } from '../tracks/TracksPage.tsx'
+import { MapThumb } from '../tracks/TrackThumb.tsx'
+import { ImportRoutes } from './ImportRoutes.tsx'
+import { useRoutes } from './queries.ts'
+import { routeCountries, routeMatches, routeOrigin, routeTitle } from './text.ts'
+
+/** Planned routes, newest first: cards like the tracks', a search, and the import (owner and crew). */
+export function RoutesPage() {
+  const boat = useOutletContext<Boat>()
+  usePageTitle(t('nav.routes'), boatName(boat))
+  const routes = useRoutes(boat.id)
+  const [params, setParams] = useSearchParams()
+  const [importing, setImporting] = useState(false)
+  const [done, setDone] = useState<SavedRoute[] | null>(null)
+
+  if (routes.isPending) return <ListSkeleton title={t('nav.routes')} rows={3} />
+  if (showError(routes) || routes.data === undefined) return <ErrorMessage error={routes.error} onRetry={() => void routes.refetch()} />
+  const typed = params.get('q') ?? ''
+  const q = typed.trim()
+  const shown = q ? routes.data.filter((r) => routeMatches(r, q)) : routes.data
+  const importButton = (
+    <button
+      type="button"
+      className="button-primary"
+      onClick={() => {
+        setDone(null)
+        setImporting(true)
+      }}
+    >
+      <Icon name="imports" size={18} />
+      {t('routes.import')}
+    </button>
+  )
+
+  return (
+    <section className="page tracks-page routes-page">
+      <div className="page-head">
+        <h1>{t('nav.routes')}</h1>
+        {routes.data.length ? importButton : null}
+      </div>
+      {done ? <Done saved={done} onClose={() => setDone(null)} /> : null}
+
+      {!routes.data.length ? (
+        <div className="card empty">
+          <h2>{t('routes.none')}</h2>
+          <p className="muted">{t('routes.noneText')}</p>
+          <p className="actions">{importButton}</p>
+        </div>
+      ) : (
+        <>
+          <div className="tracks-filters">
+            <SearchField
+              value={typed}
+              onChange={(v) => setParams(v ? { q: v } : {}, { replace: true })}
+              label={t('routes.search')}
+              placeholder={t('routes.searchPlaceholder')}
+            />
+          </div>
+          <p className="routes-count muted" aria-live="polite">
+            {!q ? tn('routes.count', shown.length) : shown.length ? tn('routes.found', shown.length) : t('routes.notFound')}
+          </p>
+          <ul className="track-list">
+            {shown.map((r) => (
+              <li key={r.id}>
+                <RouteCard route={r} to={`/boats/${encodeURIComponent(boat.id)}/routes/${encodeURIComponent(r.id)}`} />
+              </li>
+            ))}
+          </ul>
+          <MapCredits />
+        </>
+      )}
+      {importing ? (
+        <ImportRoutes
+          boatId={boat.id}
+          onClose={() => setImporting(false)}
+          onDone={(saved) => {
+            setImporting(false)
+            setDone(saved)
+          }}
+        />
+      ) : null}
+    </section>
+  )
+}
+
+function Done({ saved, onClose }: { saved: SavedRoute[]; onClose: () => void }) {
+  const count = (outcome: SavedRoute['outcome']) => saved.filter((s) => s.outcome === outcome).length
+  return (
+    <div className="card imports-done" role="status">
+      <Icon name="check" size={20} />
+      <p>
+        {count('added') ? tn('routes.doneAdded', count('added')) : null} {count('updated') ? tn('routes.doneUpdated', count('updated')) : null}
+      </p>
+      <button type="button" className="icon-button" aria-label={t('common.close')} onClick={onClose}>
+        <Icon name="close" size={18} />
+      </button>
+    </div>
+  )
+}
+
+function RouteCard({ route, to }: { route: PlannedRoute; to: string }) {
+  const origin = routeOrigin(route)
+  return (
+    <Link className="track-card" to={to}>
+      <MapThumb cacheKey={`route-${route.id}`} lines={route.geometry} live={false} fallback={<TrackOutline geometry={route.geometry} ended />} />
+      <div className="track-card-main">
+        <p className="track-route">
+          <span>{routeTitle(route)}</span>
+          <CountryFlags codes={routeCountries(route)} />
+        </p>
+        {origin ? <p className="track-when muted">{origin}</p> : null}
+        <p className="track-numbers">
+          <span>{formatDistance(route.distance)}</span>
+          <span className="muted">{t('routes.added', { date: formatDate(route.createdAt) })}</span>
+        </p>
+      </div>
+      <Icon name="chevron" size={18} />
+    </Link>
+  )
+}

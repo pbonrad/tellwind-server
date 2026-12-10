@@ -12,6 +12,7 @@ import './styles/dashboard.css'
 import './styles/tracks.css'
 import './styles/settings.css'
 import './styles/trips.css'
+import './styles/routes.css'
 import './styles/stats.css'
 
 document.documentElement.lang = i18n.language

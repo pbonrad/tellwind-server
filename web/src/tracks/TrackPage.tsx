@@ -16,6 +16,7 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { ShareButton, SharedBadge } from '../shares/ShareButton.tsx'
 import { sharedTripsWith, useTrips } from '../trips/queries.ts'
+import { SaveAsRoute } from '../planned/SaveAsRoute.tsx'
 import { ExportMenu } from './ExportMenu.tsx'
 import { WeatherList } from './WeatherList.tsx'
 import { TrackDescription } from './TrackDescription.tsx'
@@ -26,7 +27,7 @@ export interface BackState {
   back: { to: string; label: string }
 }
 
-const backFrom = (state: unknown): BackState['back'] | undefined => {
+export const backFrom = (state: unknown): BackState['back'] | undefined => {
   const back = (state as Partial<BackState> | null)?.back
   return back && typeof back.to === 'string' && typeof back.label === 'string' ? back : undefined
 }
@@ -238,6 +239,7 @@ function Actions({
           <span className="visually-hidden">{t('edit.button')}</span>
         </Link>
       ) : null}
+      {track.ended ? <SaveAsRoute boatId={boatId} track={track} /> : null}
       <button type="button" className="button-danger button-icon" onClick={() => setConfirming(true)} aria-label={t('track.delete')} title={t('track.delete')}>
         <Icon name="trash" size={18} />
       </button>
