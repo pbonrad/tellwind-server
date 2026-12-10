@@ -91,7 +91,7 @@ export function NotificationsCard({ boat }: { boat: BoatWithStatus }) {
                 </button>
               </>
             ) : (
-              <button type="button" disabled={save.isPending || device.isPending || perm === 'denied'} onClick={() => save.mutate(NOTIFY_KINDS)}>
+              <button type="button" className="button-primary" disabled={save.isPending || device.isPending || perm === 'denied'} onClick={() => save.mutate(NOTIFY_KINDS)}>
                 {t('notify.turnOn')}
               </button>
             )}
