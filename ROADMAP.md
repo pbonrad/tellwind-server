@@ -108,6 +108,8 @@ Released. 0.13.1 added water current and tide (Open-Meteo's ocean model, stored 
 
 ## Notifications - Release 0.14.0 (tellwind-server)
 
+Decided with it: Web Push is the main channel (a service worker for push only, nothing cached), in Settings → Notifications per device and person: leaves, arrives, offline / back online, low battery (below 30 %), weather warning (gusts from a threshold, default 25 kn, and thunderstorms in the next 12 hours; also shown on the owner's and crew's dashboard, never on share pages). No engine started / stopped. Visitors of a live share link get leaves / arrives only, each visitor decides with a bell (no switch for the owner). Server channels slim: `NOTIFY_URLS` in `.env` with ntfy and an Apprise API (Telegram, e-mail, …); links only with `PUBLIC_URL`. Offline for Signal K boats after one upload interval plus another (at least 5 min); phones keep 30 min.
+
 - We should know how often we receive new information (at least when using SignalK) based on the settings in the plugin. Using this we could detect much better when the boat goes offline. Do we know this for the mobile apps as well?
 - When the app is opened in a browser then we could send browser notifications in those cases. This should work for owners/crew members and visitors on shared pages.
   - Boat goes offline or online

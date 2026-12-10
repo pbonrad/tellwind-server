@@ -42,6 +42,10 @@ trips, look back with statistics, and export them as a readable logbook.
   no account. While you are under way they see the boat move, with wind and speed, and how much
   of each track was sailed. Links can expire, and visitors never see battery values or anything
   outside the shared time.
+- **Notifications:** on your phone or computer when the boat leaves or arrives, goes offline or
+  comes back, a battery runs low, or the forecast brings strong gusts or thunderstorms. Visitors of
+  a share link can get told when the boat leaves and arrives. The server can also send to ntfy, or
+  through an Apprise API to Telegram, e-mail and many more.
 - **Crew:** invite your crew with a link. They get their own login and see and use the boat like
   you do; the boat's API key, imports and the crew stay yours.
 - **Import and export:** bring in older tracks from Traccar, Dawarich or any GPX, KML, GeoJSON or
@@ -627,7 +631,7 @@ The same is available through the API: `POST /api/v1/boats/{id}/imports/preview`
 ### Weather
 
 While the boat sends fresh data, the server records the current weather at its position from
-OpenWeatherMap:
+Open-Meteo:
 - **When:** every 15 minutes, or sooner if the boat moved more than 5 km.
 - **What:** temperature, pressure, humidity, wind, gusts, clouds, visibility, rain or snow, and
   the condition with its icon.
@@ -667,6 +671,52 @@ wait for the next hour or day). For commercial use, take one of Open-Meteo's pla
 Open-Meteo.com" wherever it shows it. After a failed call, the server waits 5 minutes before trying
 again. Weather recorded with OpenWeatherMap before 0.13 stays as it was.
 
+### Notifications
+
+Tellwind tells you what the boat does, without anyone watching the dashboard:
+
+| Event | When |
+|---|---|
+| **Leaves** | A track has begun (after about 0.25 nm, so moving to another berth never counts). It names where. |
+| **Arrives** | The boat lies still again, also when it went offline right on arrival. It names where. |
+| **Offline / back online** | Offline when the next upload is overdue (see [How tracks are made](#how-tracks-are-made)); "back online" only after an "offline" was sent. |
+| **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). Only batteries that report a state of charge. |
+| **Weather warning** | The forecast for the next 12 hours at the boat's position has gusts from a threshold (default 25 kn) or thunderstorms. Once per episode; the dashboard shows the warning too. |
+
+**In the browser (Web Push).** In Settings → *Notifications*, *Turn on notifications* on each phone
+or computer that should get them, and pick the events. They arrive also while Tellwind is closed.
+Each person and each device chooses their own. On an iPhone or iPad, add Tellwind to the home screen
+first (Share → *Add to Home Screen*, iOS 16.4 or later) and turn them on there. Web Push needs
+HTTPS (or `localhost`). The server makes its own key pair for this on the first start; the
+messages go through your browser's push service (Google, Apple, Mozilla), encrypted.
+
+**For visitors.** While a shared trip is on or a shared track is under way, the share page has a bell
+in its top bar: visitors can get told when the boat leaves and arrives, nothing else, until the
+trip or track is over or the link is deleted.
+
+**Weather warnings** are set in the same tab (owner): the gust threshold and thunderstorms. The
+server checks every 30 minutes for boats someone wants weather warnings for.
+
+**From the server (ntfy, Apprise).** Set `NOTIFY_URLS` in `.env`, separated by commas:
+
+```sh
+NOTIFY_URLS=ntfys://ntfy.example.org/blue-haven?token=tk_…            # own ntfy server
+NOTIFY_URLS=ntfy://blue-haven-alerts                                    # ntfy.sh (pick a topic nobody guesses)
+NOTIFY_URLS=apprises://apprise.example.org/tellwind                     # Apprise API, its config key "tellwind"
+PUBLIC_URL=https://tellwind.example.org                                  # links in the messages
+```
+
+- **ntfy:** `ntfy://` is plain HTTP, `ntfys://` HTTPS; `user:password@host/topic` or `?token=`.
+- **Apprise:** run an [Apprise API](https://github.com/caronc/apprise-api) container and store your
+  services (Telegram, e-mail, Signal, Matrix, Pushover, …) under a key; Tellwind posts to
+  `/notify/<key>`.
+- The owner picks which events the server sends in Settings → *Notifications*. They go out for every
+  boat on the server (usually one).
+- With `PUBLIC_URL` the messages link to the boat's dashboard (weather warnings to its Weather tab);
+  without it there is no link.
+- Try it: `docker compose exec app node server/dist/cli.js notify test` (or with a URL to test one
+  before putting it into `.env`).
+
 ## Operations
 
 | Task | Command |
@@ -681,6 +731,7 @@ again. Weather recorded with OpenWeatherMap before 0.13 stays as it was.
 | Add a web login, reset a forgotten password | `… cli.js user set-password <username>` (also logs that user out everywhere) |
 | List / delete logins | `… cli.js user list` (marks deactivated ones), `… cli.js user delete <username>` |
 | Update | `git pull && docker compose pull && docker compose up -d` (with the same `-f` options as at the start). Migrations run automatically. |
+| Test notifications | `… cli.js notify test [<url>]` sends a test message to every `NOTIFY_URLS` entry, or to the given URL |
 | Logs | `docker compose logs -f app` (JSON lines; API keys are never logged) |
 
 `<boat>` is the boat's number from `boat list` or its Signal K self id. A boat created on the
