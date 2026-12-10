@@ -81,6 +81,9 @@
 .next-destination > .button-small {
   flex: none;
 }
+.next-destination-add {
+  margin: var(--space-4) 0 0;
+}
 .next-destination-text {
   flex: 1;
   min-width: 0;
@@ -103,15 +106,6 @@
 }
 .next-destination p .muted {
   font-weight: 400;
-}
-.next-destination-empty {
-  border-style: dashed;
-  color: var(--primary);
-  font-weight: 600;
-  cursor: pointer;
-}
-.next-destination-empty:hover {
-  background: var(--surface-hover, var(--surface));
 }
 .destination-list {
   display: grid;

@@ -122,6 +122,28 @@ button:disabled {
   font-weight: 600;
 }
 
+/* "Set next destination", "Add a description": a dashed frame across the panel, inviting to add something */
+.add-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.add-row:hover {
+  background: var(--surface);
+}
+.add-row > svg {
+  flex: none;
+}
 .button-quiet {
   display: inline-flex;
   align-items: center;

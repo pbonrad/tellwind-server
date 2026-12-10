@@ -966,10 +966,6 @@ a.track-card:hover {
 .track-description .section-head .icon-button {
   margin: -6px 0;
 }
-.track-description-add {
-  color: var(--primary);
-  padding-inline: 0;
-}
 .track-summary .track-description {
   margin-top: var(--space-3);
 }

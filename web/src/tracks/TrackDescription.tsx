@@ -36,8 +36,8 @@ export function TrackDescription({ track, boatId }: { track: { id: string; descr
           <p>{track.description}</p>
         </>
       ) : (
-        <button type="button" className="button-quiet track-description-add" onClick={() => setEditing(true)}>
-          <Icon name="plus" size={16} />
+        <button type="button" className="add-row" onClick={() => setEditing(true)}>
+          <Icon name="plus" size={20} />
           {t('track.addDescription')}
         </button>
       )}

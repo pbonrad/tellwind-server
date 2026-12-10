@@ -88,7 +88,7 @@ export function NextDestination({ destination: d, onEdit }: { destination: Desti
       </button>
     </div>
   ) : (
-    <button type="button" className="next-destination next-destination-empty" onClick={onEdit}>
+    <button type="button" className="add-row next-destination-add" onClick={onEdit}>
       <PinIcon kind="destination" size={20} />
       <span>{t('destination.setNext')}</span>
     </button>
