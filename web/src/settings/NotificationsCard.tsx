@@ -7,7 +7,7 @@ import { t } from '../i18n/index.ts'
 import { currentSubscription, needsHomeScreen, permission, PermissionError, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
 
 /** Every kind, in the order the cards list them. */
-export const NOTIFY_KINDS: NotifyKind[] = ['departed', 'arrived', 'offline', 'online', 'batteryLow', 'weather']
+export const NOTIFY_KINDS: NotifyKind[] = ['departed', 'noDestination', 'arrived', 'offline', 'online', 'batteryLow', 'weather']
 
 const errorText = (err: unknown) =>
   err instanceof PermissionError ? t('notify.denied') : isApiError(err) ? err.message : err instanceof Error ? err.message : String(err)

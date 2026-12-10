@@ -297,8 +297,8 @@ export type EngineSetting = {
   threshold: number
 }
 
-/** What happened (release 0.14); `weather` = a weather warning. Visitors on share pages may get departed and arrived only. */
-export type NotifyKind = "offline" | "online" | "departed" | "arrived" | "batteryLow" | "weather"
+/** What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes. Visitors on share pages may get departed and arrived only. */
+export type NotifyKind = "offline" | "online" | "departed" | "arrived" | "batteryLow" | "weather" | "noDestination"
 
 export type NotifyEvents = {
   offline: boolean
@@ -307,6 +307,7 @@ export type NotifyEvents = {
   arrived: boolean
   batteryLow: boolean
   weather: boolean
+  noDestination: boolean
 }
 
 export type WeatherAlertSettings = {

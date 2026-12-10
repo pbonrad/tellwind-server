@@ -45,12 +45,21 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
       )
     case 'online':
       return m(`${boatName} is online again`, 'Data is coming in again.', 'low', ['satellite'])
-    case 'departed':
+    case 'departed': {
+      const to = event.destination ? ` to ${event.destination.name}` : ''
       return m(
         event.place ? `${boatName} left ${event.place.name}` : `${boatName} is under way`,
-        event.place ? `Under way from ${event.place.name}.` : 'The boat started moving.',
+        event.place ? `Under way from ${event.place.name}${to}.` : to ? `Under way${to}.` : 'The boat started moving.',
         'default',
         ['sailboat'],
+      )
+    }
+    case 'noDestination':
+      return m(
+        `${boatName}: no destination set`,
+        'Under way while a share link is live: choose a destination from your routes, so visitors see where to and when.',
+        'low',
+        ['round_pushpin'],
       )
     case 'arrived':
       return m(

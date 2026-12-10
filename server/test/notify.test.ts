@@ -3,7 +3,12 @@ import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { diffAlerts, type AlertSnapshot, type AlertState, type Dispatcher, type NotifyEvent } from '../src/notify/events.ts'
+import { messageFor } from '../src/notify/messages.ts'
+import { setDestination } from '../src/planned/destination.ts'
+import { saveRoutes, updateRoute } from '../src/planned/routes.ts'
+import { createShare } from '../src/shares/shares.ts'
 import { KIEL } from '../src/sim/voyage.ts'
+import { createTrip } from '../src/trips/trips.ts'
 import { KNOT } from '../src/tracks/params.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
@@ -133,6 +138,44 @@ describe('notification step (worker)', () => {
     expect(await run([recent(0, 8500, 0, { 'electrical.batteries.house.capacity.stateOfCharge': 0.2 })])).toEqual(['online', 'batteryLow'])
     const { rows } = await pool.query('SELECT online, moving, battery_low FROM boat_alerts WHERE boat_id = $1', [boatId])
     expect(rows[0]).toEqual({ online: true, moving: false, battery_low: ['house'] })
+  })
+
+  describe('destination on departure (0.15)', () => {
+    const north = (metres: number): [number, number] => [KIEL.lon, KIEL.lat + metres * M]
+    const withRoute = async () => {
+      const [{ route }] = await saveRoutes(pool, boatId, [{ name: 'out', creator: null, externalKey: null, coordinates: [north(0), north(9000), north(18_000)] }])
+      await updateRoute(pool, boatId, route!.id, { endPlace: { name: 'Laboe', country: 'DE' } })
+      return route!.id
+    }
+    const liveTrip = async () => {
+      const tripId = await createTrip(pool, boatId, { title: 'Now', start: new Date(Date.now() - 3 * 3600_000).toISOString(), end: new Date(Date.now() + 3600_000).toISOString() })
+      await createShare(pool, boatId, { tripId }, null)
+    }
+    /** Moored in Kiel, then an hour north at 5 kn: the events of the departure. */
+    const capturing = async (moored?: () => Promise<void>) => {
+      expect(await run([recent(70, 0, 0), recent(65, 0, 0)])).toEqual([])
+      await moored?.()
+      const records = Array.from({ length: 12 }, (_, i) => recent(60 - i * 5, i * 772, 5))
+      await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records })
+      await new BackgroundWorker({ pool, log: quiet, dispatchers: [capture] }).runOnce(new Date())
+      return sent.map((s) => s.event)
+    }
+
+    it('a reminder to owner and crew when visitors follow a live link and the boat has routes', async () => {
+      await withRoute()
+      await liveTrip()
+      expect((await capturing()).map((e) => e.kind)).toEqual(['departed', 'noDestination'])
+    })
+    it('no reminder without a live link; "departed" names the destination', async () => {
+      const routeId = await withRoute()
+      const events = await capturing(() => setDestination(pool, boatId, routeId, false))
+      expect(events).toEqual([{ kind: 'departed', place: null, destination: { name: 'Laboe', country: 'DE' } }])
+      expect(messageFor('Blue Haven', events[0]!, undefined).body).toBe('Under way to Laboe.')
+    })
+    it('no reminder for a boat without routes', async () => {
+      await liveTrip()
+      expect((await capturing()).map((e) => e.kind)).toEqual(['departed'])
+    })
   })
 
   it('a boat that never uploaded live is not looked at', async () => {

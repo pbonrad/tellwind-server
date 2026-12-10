@@ -2410,13 +2410,13 @@ components:
 
     NotifyKind:
       type: string
-      enum: [offline, online, departed, arrived, batteryLow, weather]
-      description: What happened (release 0.14); `weather` = a weather warning. Visitors on share pages may get departed and arrived only.
+      enum: [offline, online, departed, arrived, batteryLow, weather, noDestination]
+      description: What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes. Visitors on share pages may get departed and arrived only.
 
     NotifyEvents:
       type: object
       additionalProperties: false
-      required: [offline, online, departed, arrived, batteryLow, weather]
+      required: [offline, online, departed, arrived, batteryLow, weather, noDestination]
       properties:
         offline: { type: boolean }
         online: { type: boolean }
@@ -2424,6 +2424,7 @@ components:
         arrived: { type: boolean }
         batteryLow: { type: boolean }
         weather: { type: boolean }
+        noDestination: { type: boolean }
 
     WeatherAlertSettings:
       type: object

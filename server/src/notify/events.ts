@@ -8,15 +8,22 @@ import type { WeatherWarningDto } from '../weather/warnings.ts'
 export type NotifyEvent =
   | { kind: 'offline'; lastSeenAt: Date | null }
   | { kind: 'online' }
-  | { kind: 'departed'; place: Place | null }
+  | { kind: 'departed'; place: Place | null; destination?: Place | null }
   | { kind: 'arrived'; place: Place | null }
   | { kind: 'batteryLow'; battery: string; stateOfCharge: number }
   | { kind: 'weather'; warning: WeatherWarningDto }
+  /** Release 0.15: left without a destination while visitors follow a share link (notify/watch.ts). */
+  | { kind: 'noDestination' }
 
 export type NotifyKind = NotifyEvent['kind']
-export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather']
+export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather', 'noDestination']
 /** The kinds visitors on share pages may get. */
 export const VISITOR_KINDS: readonly NotifyKind[] = ['departed', 'arrived']
+
+/** The dashboard's query for an event's link: the Weather tab for warnings, the destination picker for the reminder. */
+export function linkQuery(kind: NotifyKind): string {
+  return kind === 'weather' ? '?tab=weather' : kind === 'noDestination' ? '?destination=1' : ''
+}
 
 /** A low battery: state of charge below this (ratio, like the dashboard's `socLevel` "low"). */
 export const BATTERY_LOW = 0.3

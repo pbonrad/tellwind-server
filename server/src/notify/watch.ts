@@ -102,6 +102,13 @@ export async function watchBoats(
         [boat.id, state.online, state.moving, state.batteryLow],
       )
     }
+    // leaving: the destination for "departed", and a reminder when there is none (release 0.15)
+    const departed = events.find((e) => e.kind === 'departed')
+    if (departed) {
+      const { destination, remind } = await destinationOnDeparture(pool, boat.id, opts.now)
+      departed.destination = destination
+      if (remind) events.splice(events.indexOf(departed) + 1, 0, { kind: 'noDestination' })
+    }
     for (const event of events) {
       count++
       // places only for the events that name one (the geocoder is asked on a cache miss only)
@@ -115,6 +122,30 @@ export async function watchBoats(
     }
   }
   return { boats: boats.length, events: count }
+}
+
+/**
+ * On departure: the open destination's place (the route's end, whose name may have been corrected since),
+ * and whether to remind owner and crew to set one: none set, the boat has routes to choose from, and visitors
+ * follow it through a live share link (a trip link whose trip is on, or a link of a track still under way).
+ */
+export async function destinationOnDeparture(pool: Pool, boatId: string, now: Date): Promise<{ destination: Place | null; remind: boolean }> {
+  const { rows } = await pool.query<{ open: boolean; place: Place | null; routes: boolean; shared: boolean }>(
+    `SELECT d.id IS NOT NULL AS open,
+            coalesce(CASE WHEN d.reverse THEN r.start_place ELSE r.end_place END, d.place) AS place,
+            EXISTS (SELECT 1 FROM planned_routes WHERE boat_id = $1) AS routes,
+            EXISTS (SELECT 1 FROM share_links l
+                      LEFT JOIN trips tr ON tr.id = l.trip_id
+                      LEFT JOIN tracks tk ON tk.id = l.track_id
+                     WHERE l.boat_id = $1 AND (l.expires_at IS NULL OR l.expires_at > $2)
+                       AND ((tr.id IS NOT NULL AND tr.start_ts <= $2 AND tr.end_ts >= $2) OR (tk.id IS NOT NULL AND NOT tk.ended))) AS shared
+       FROM (SELECT 1) one
+       LEFT JOIN boat_destinations d ON d.boat_id = $1 AND d.ended_at IS NULL
+       LEFT JOIN planned_routes r ON r.id = d.route_id`,
+    [boatId, now],
+  )
+  const row = rows[0]!
+  return { destination: row.open ? row.place : null, remind: !row.open && row.routes && row.shared }
 }
 
 async function dispatch(dispatchers: Dispatcher[], boat: { id: string; name: string }, event: NotifyEvent, log: Pick<FastifyBaseLogger, 'warn'>) {

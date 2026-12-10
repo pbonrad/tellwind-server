@@ -80,7 +80,7 @@ describe('Web Push (API)', () => {
     const params = { boatId }
     expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params })).body).toEqual({
       serverChannels: true,
-      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true, weather: true },
+      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true, weather: true, noDestination: true },
       weather: { gustKn: 25, thunder: true },
     })
     const put = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { online: false } } })

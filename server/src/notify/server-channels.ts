@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from '../db.ts'
 import type { Channel } from './channels/index.ts'
-import { NOTIFY_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
+import { linkQuery, NOTIFY_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
 import { messageFor } from './messages.ts'
 
 /** The owner's choice for the server channels (`boats.notify_events`); unset kinds are on. */
@@ -14,8 +14,8 @@ export async function getNotifyEvents(pool: Pool, boatId: string): Promise<Notif
 }
 
 /** The dashboard of a boat (and its tab), when PUBLIC_URL is set. */
-export function dashboardUrl(publicUrl: string | undefined, boatId: string, tab?: string): string | undefined {
-  return publicUrl ? `${publicUrl}/boats/${boatId}${tab ? `?tab=${tab}` : ''}` : undefined
+export function dashboardUrl(publicUrl: string | undefined, boatId: string, kind?: NotifyKind): string | undefined {
+  return publicUrl ? `${publicUrl}/boats/${boatId}${kind ? linkQuery(kind) : ''}` : undefined
 }
 
 /**
@@ -42,7 +42,7 @@ export class ServerChannels implements Dispatcher {
   async send(boat: { id: string; name: string }, event: NotifyEvent): Promise<void> {
     if (!this.#channels.length) return
     if (!(await getNotifyEvents(this.#pool, boat.id))[event.kind]) return
-    const message = messageFor(boat.name, event, dashboardUrl(this.#publicUrl, boat.id, event.kind === 'weather' ? 'weather' : undefined))
+    const message = messageFor(boat.name, event, dashboardUrl(this.#publicUrl, boat.id, event.kind))
     await Promise.all(
       this.#channels.map((c) =>
         c.send(message).catch((err: Error) => this.#log.warn({ err: { message: err.message }, event: event.kind }, 'notification not sent')),

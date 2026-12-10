@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify'
 import { generateRequestDetails, generateVAPIDKeys } from 'web-push'
 import type { Pool } from '../db.ts'
-import { VISITOR_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
+import { linkQuery, VISITOR_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
 import { messageFor } from './messages.ts'
 
 /** The server's VAPID key pair (base64url), made once and kept in server_settings. */
@@ -130,7 +130,7 @@ export class WebPush implements Dispatcher {
     const m = messageFor(boat.name, event, undefined)
     const urgency = m.priority === 'high' ? 'high' : 'normal'
     const tag = tagFor(boat.id, event.kind)
-    if (rows.length) await this.deliver(rows, { title: m.title, body: m.body, url: `/boats/${boat.id}${event.kind === 'weather' ? '?tab=weather' : ''}`, tag }, urgency)
+    if (rows.length) await this.deliver(rows, { title: m.title, body: m.body, url: `/boats/${boat.id}${linkQuery(event.kind)}`, tag }, urgency)
     if (!VISITOR_KINDS.includes(event.kind)) return
     const visitors = await this.#pool.query<SubRow & { token: string }>(
       `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin, l.token ${VISITOR_SHARES}`,

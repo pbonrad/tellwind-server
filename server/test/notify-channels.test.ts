@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadConfig, ConfigError } from '../src/config.ts'
 import { parseChannel, splitUrls } from '../src/notify/channels/index.ts'
 import { duration, messageFor } from '../src/notify/messages.ts'
+import { dashboardUrl } from '../src/notify/server-channels.ts'
 
 const message = { title: 'Blue Haven left Kiel-Holtenau', body: 'Under way from Kiel-Holtenau.', priority: 'default' as const, tags: ['sailboat'], url: 'https://boat.example/boats/1' }
 
@@ -106,6 +107,14 @@ describe('messages', () => {
       body: 'State of charge 24 %.',
       priority: 'high',
     })
+  })
+  it('the destination on departure, and the reminder linking to the picker (0.15)', () => {
+    const kiel = { name: 'Kiel', country: 'DE' }
+    expect(messageFor('Blue Haven', { kind: 'departed', place: kiel, destination: { name: 'Laboe', country: 'DE' } }, undefined).body).toBe('Under way from Kiel to Laboe.')
+    expect(messageFor('Blue Haven', { kind: 'noDestination' }, undefined)).toMatchObject({ title: 'Blue Haven: no destination set', priority: 'low' })
+    expect(dashboardUrl('https://b', '1', 'noDestination')).toBe('https://b/boats/1?destination=1')
+    expect(dashboardUrl('https://b', '1', 'weather')).toBe('https://b/boats/1?tab=weather')
+    expect(dashboardUrl('https://b', '1', 'departed')).toBe('https://b/boats/1')
   })
   it('durations', () => {
     expect(duration(60_000)).toBe('1 minute')
