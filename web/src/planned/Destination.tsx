@@ -73,23 +73,25 @@ export function UnderwayDestination({ destination, now, offline, onEdit }: { des
 export function NextDestination({ destination: d, onEdit }: { destination: Destination | null; onEdit: () => void }) {
   return d ? (
     <div className="next-destination">
-      <h2 className="section-label">{t('destination.next')}</h2>
-      <p>
-        <PinIcon kind="destination" home={d.home} />
-        <span className="end-name">
-          <FlaggedName end={d} />
-        </span>
-        {d.distance !== null ? <span className="muted">{formatDistance(d.distance)}</span> : null}
-        <EditButton onClick={onEdit} />
-      </p>
+      <PinIcon kind="destination" home={d.home} size={20} />
+      <div className="next-destination-text">
+        <h2 className="next-destination-label">{t('destination.next')}</h2>
+        <p>
+          <span className="end-name">
+            <FlaggedName end={d} />
+          </span>
+          {d.distance !== null ? <span className="muted">{formatDistance(d.distance)}</span> : null}
+        </p>
+      </div>
+      <button type="button" className="button-quiet button-small" onClick={onEdit}>
+        {t('destination.changeShort')}
+      </button>
     </div>
   ) : (
-    <p className="next-destination">
-      <button type="button" className="button-quiet button-small destination-set" onClick={onEdit}>
-        <Icon name="routes" size={16} />
-        {t('destination.setNext')}
-      </button>
-    </p>
+    <button type="button" className="next-destination next-destination-empty" onClick={onEdit}>
+      <PinIcon kind="destination" size={20} />
+      <span>{t('destination.setNext')}</span>
+    </button>
   )
 }
 

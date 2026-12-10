@@ -71,7 +71,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('planned routes', () => {
   it('title, origin and search words', () => {
     const named = route('1', de('Kiel'), de('Marstal'))
-    expect(routeTitle(named)).toBe('Kiel → Marstal')
+    expect(routeTitle(named)).toBe('Kiel ↔ Marstal')
     expect(routeOrigin(named)).toBe('Navionics Boating App')
     expect(routeMatches(named, 'marstal kiel')).toBe(true)
     expect(routeMatches(named, 'navionics')).toBe(true)
@@ -82,9 +82,9 @@ describe('planned routes', () => {
     fakeServer([route('1', de('Kiel'), de('Marstal')), route('2', de('Laboe'), de('Eckernförde'))])
     const user = userEvent.setup()
     open('/boats/1/routes')
-    expect(await screen.findByRole('link', { name: /Kiel → Marstal/ })).toHaveAttribute('href', '/boats/1/routes/1')
+    expect(await screen.findByRole('link', { name: /Kiel ↔ Marstal/ })).toHaveAttribute('href', '/boats/1/routes/1')
     await user.type(screen.getByRole('searchbox'), 'ecker')
-    expect(screen.queryByRole('link', { name: /Kiel → Marstal/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Kiel ↔ Marstal/ })).toBeNull()
     expect(screen.getByText('1 route found')).toBeInTheDocument()
   })
 
@@ -105,7 +105,7 @@ describe('planned routes', () => {
     expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/routes'))).toBe(false)
     await user.click(within(dialog).getByRole('button', { name: 'Import 1 route' }))
     expect(await screen.findByText('1 route added.')).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: /Laboe → Schleimünde/ })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /Laboe ↔ Schleimünde/ })).toBeInTheDocument()
   })
 
   it('one route: correct an end, delete it', async () => {
@@ -116,7 +116,7 @@ describe('planned routes', () => {
     await user.type(screen.getByLabelText('Place'), 'Marstal')
     await user.type(screen.getByLabelText('Country'), 'dk')
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByRole('heading', { name: 'Kiel → Marstal' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Kiel ↔ Marstal' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit name' })).toBeNull() // named by its ends, like a track
     expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ endPlace: { name: 'Marstal', country: 'DK' } }])
     await user.click(screen.getByRole('button', { name: 'Delete route' }))

@@ -557,6 +557,7 @@ a.track-card:hover {
 }
 
 .track-actions {
+  container: track-actions / inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -597,10 +598,11 @@ a.track-card:hover {
 .track-actions .button-danger {
   margin-left: auto; /* the destructive one apart, at the end */
 }
-/* narrow phones: Share and Export as icons too, so the bar stays one row (names stay for screen readers and as tooltip) */
-@media (max-width: 440px) {
-  .track-actions .button-label,
-  .tracks-head .button-label {
+/* a narrow bar (phones, the desktop panel): Share and Export as icons too, so it stays one row (names stay
+   for screen readers and as tooltip) */
+@container track-actions (max-width: 540px) {
+  .track-actions > .button-secondary .button-label,
+  .track-actions > .menu > .button-secondary .button-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -608,8 +610,19 @@ a.track-card:hover {
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-  .track-actions .button-secondary {
+  .track-actions > .button-secondary,
+  .track-actions > .menu > .button-secondary {
     padding-inline: var(--space-3);
+  }
+}
+@media (max-width: 440px) {
+  .tracks-head .button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
   .tracks-head {
     gap: var(--space-2);

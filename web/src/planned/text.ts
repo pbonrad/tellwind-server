@@ -4,8 +4,8 @@ import { countryName } from '../stats/flags.tsx'
 
 type Named = PlannedRoute | RoutePreview
 
-/** "Lelystad → Stavoren": a route is named by its ends, like a track. */
-export const routeTitle = (r: Named): string => `${shortEndName(r.start)} → ${shortEndName(r.end)}`
+/** "Lelystad ↔ Stavoren": a route is named by its ends like a track, with a two-way arrow, since it can be sailed either way. */
+export const routeTitle = (r: Named): string => `${shortEndName(r.start)} ↔ ${shortEndName(r.end)}`
 
 export const routeCountries = (r: Named): string[] => trackCountries({ start: r.start, end: r.end, ended: true })
 

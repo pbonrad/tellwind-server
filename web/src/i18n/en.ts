@@ -899,6 +899,7 @@ export const en = {
   'destination.is': '{place} is the destination.',
   'destination.notSet': 'Not set as destination: {why}',
   'destination.change': 'Change destination',
+  'destination.changeShort': 'Change',
   'destination.choose': 'Where to?',
   'destination.where': 'Destination on one of your routes',
   'destination.placeholder': 'Type a place',

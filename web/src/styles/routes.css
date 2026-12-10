@@ -62,18 +62,56 @@
 .next-destination {
   min-width: 0;
 }
+/* moored: one framed row under the place, the way ahead set apart from where the boat lies */
 .next-destination {
-  margin: var(--space-3) 0 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.next-destination > svg,
+.next-destination > .button-small {
+  flex: none;
+}
+.next-destination-text {
+  flex: 1;
+  min-width: 0;
+}
+.next-destination-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .next-destination p {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  margin: 2px 0 0;
+  font-weight: 600;
 }
-.next-destination p .icon-button {
-  flex: none;
-  margin: -6px 0;
+.next-destination p .muted {
+  font-weight: 400;
+}
+.next-destination-empty {
+  border-style: dashed;
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.next-destination-empty:hover {
+  background: var(--surface-hover, var(--surface));
 }
 .destination-list {
   display: grid;

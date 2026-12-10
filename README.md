@@ -667,7 +667,7 @@ The same is available through the API: `POST /api/v1/boats/{id}/imports/preview`
 
 A route planned in Navionics (or another app that can share a route file) can go straight to
 Tellwind with an iOS Shortcut: share the route, choose *Sail there now* or *Save only*, and a
-notification says what Tellwind did, e.g. "Lelystad → Stavoren added and set as destination."
+notification says what Tellwind did, e.g. "Lelystad ↔ Stavoren added and set as destination."
 Tellwind ships no Shortcut and links to none: you build it once from the steps below, with your
 own address and key. Importing the file on the **Routes** page always works as well.
 

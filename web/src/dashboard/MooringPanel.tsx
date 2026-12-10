@@ -60,17 +60,15 @@ export function MooringPanel({
           <PinIcon kind="end" home={mooring.home} size={20} />
           <FlaggedName end={end} />
         </p>
-        {mooring.arrivedAt ? (
+        {mooring.arrivedAt || trackHref ? (
           <p className="mooring-since muted">
-            {t('mooring.arrived', { time: formatDateTime(mooring.arrivedAt), ago: formatRelative(mooring.arrivedAt, i18n.language, now) })}
-          </p>
-        ) : null}
-        {trackHref ? (
-          <p className="section-label mooring-track">
-            <Link className="section-label-link" to={trackHref} state={back ? ({ back } satisfies BackState) : undefined}>
-              {t('dash.lastTrack')}
-              <Icon name="chevron" size={14} />
-            </Link>
+            {mooring.arrivedAt ? <span>{t('mooring.arrived', { time: formatDateTime(mooring.arrivedAt), ago: formatRelative(mooring.arrivedAt, i18n.language, now) })}</span> : null}
+            {trackHref ? (
+              <Link className="mooring-track" to={trackHref} state={back ? ({ back } satisfies BackState) : undefined}>
+                {t('dash.lastTrack')}
+                <Icon name="chevron" size={13} />
+              </Link>
+            ) : null}
           </p>
         ) : null}
         {mooring.marked && boatId !== undefined ? <UnderwayAgain boatId={boatId} /> : null}
