@@ -1,0 +1,70 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createQueryClient } from '../src/app/session.ts'
+import { NotificationsCard, ServerChannelsCard } from '../src/settings/NotificationsCard.tsx'
+import type { BoatWithStatus } from '../src/api/schema.gen.ts'
+import { NO_DETAILS } from './boat.ts'
+
+const boat = (): BoatWithStatus => ({
+  id: '1',
+  name: 'Blue Haven',
+  signalkId: 'urn:mrn:signalk:uuid:1',
+  source: 'signalk',
+  role: 'owner',
+  owner: 'skipper',
+  engine: null,
+  ...NO_DETAILS,
+  status: { state: 'moored', lastSeenAt: null, lastRecordAt: null },
+})
+
+function fakeServer(serverChannels: boolean) {
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  let events = { offline: true, online: true, departed: true, arrived: true, batteryLow: true }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://localhost').pathname
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      calls.push({ method: init?.method ?? 'GET', path, body })
+      if (init?.method === 'PUT') events = { ...events, ...body.events }
+      return new Response(JSON.stringify({ serverChannels, events }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }),
+  )
+  return { calls }
+}
+
+const renderIt = (ui: React.ReactNode) => render(<QueryClientProvider client={createQueryClient()}>{ui}</QueryClientProvider>)
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe('notifications settings', () => {
+  it('a browser without Web Push says so', () => {
+    fakeServer(false)
+    renderIt(<NotificationsCard boat={boat()} />)
+    expect(screen.getByText('This browser cannot show notifications.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull()
+  })
+
+  it('server channels: each checkbox saves at once', async () => {
+    const { calls } = fakeServer(true)
+    renderIt(<ServerChannelsCard boat={boat()} />)
+    const online = await screen.findByRole('checkbox', { name: /online again/ })
+    expect((online as HTMLInputElement).checked).toBe(true)
+    await userEvent.click(online)
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeDefined())
+    expect(calls.find((c) => c.method === 'PUT')).toEqual({ method: 'PUT', path: '/api/v1/boats/1/notify', body: { events: { online: false } } })
+    await vi.waitFor(() => expect((screen.getByRole('checkbox', { name: /online again/ }) as HTMLInputElement).checked).toBe(false))
+  })
+
+  it('without NOTIFY_URLS the owner learns how to set them up', async () => {
+    fakeServer(false)
+    renderIt(<ServerChannelsCard boat={boat()} />)
+    expect(await screen.findByText(/NOTIFY_URLS in its .env file/)).toBeTruthy()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+})

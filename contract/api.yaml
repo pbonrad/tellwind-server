@@ -418,6 +418,131 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/push/key:
+    get:
+      operationId: getPushKey
+      security: []
+      description: The server's VAPID public key, for `PushManager.subscribe` (Web Push; release 0.14). Public, so share pages can use it.
+      responses:
+        '200':
+          description: The key (base64url).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [publicKey]
+                properties:
+                  publicKey: { type: string }
+
+  /api/v1/boats/{boatId}/push:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getPushSubscription
+      description: The events this device (its push endpoint) gets for the boat; 404 when it gets none (owner and crew).
+      parameters:
+        - { name: endpoint, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 2048 } }
+      responses:
+        '200':
+          description: The device's choice.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushSetting' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: setPushSubscription
+      description: |
+        Notifications on this device for the boat (owner and crew): the browser's push subscription and
+        the events it wants. Replaces an earlier choice of the same device. 409 above 20 devices per user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushInput' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushSetting' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deletePushSubscription
+      description: No more notifications on this device for the boat.
+      parameters:
+        - { name: endpoint, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 2048 } }
+      responses:
+        '204': { description: Gone (also when it was not there). }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/push/test:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: testPush
+      description: Sends a test notification to this device.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushEndpoint' }
+      responses:
+        '200':
+          description: What the push service said.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [result]
+                properties:
+                  result: { type: string, enum: [sent, gone, failed], description: 'gone: the browser dropped the subscription (it was deleted).' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/notify:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getNotifySettings
+      description: The owner's choice of events for the server channels (NOTIFY_URLS), and whether the server has any.
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotifySettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: setNotifySettings
+      description: Changes the given events (owner only); the others stay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotifySettingsInput' }
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotifySettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/batteries:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
@@ -2016,6 +2141,84 @@ components:
       properties:
         battery: { type: string, minLength: 1, maxLength: 64, pattern: '^[^.]+$', description: 'The battery `<id>` (`electrical.batteries.<id>.voltage`).' }
         threshold: { type: number, minimum: 5, maximum: 40, description: 'V: above it (interval average) the engine counts as running.' }
+
+    NotifyKind:
+      type: string
+      enum: [offline, online, departed, arrived, batteryLow]
+      description: What happened (release 0.14). Visitors on share pages may get departed and arrived only.
+
+    NotifyEvents:
+      type: object
+      additionalProperties: false
+      required: [offline, online, departed, arrived, batteryLow]
+      properties:
+        offline: { type: boolean }
+        online: { type: boolean }
+        departed: { type: boolean }
+        arrived: { type: boolean }
+        batteryLow: { type: boolean }
+
+    NotifySettings:
+      type: object
+      additionalProperties: false
+      required: [serverChannels, events]
+      properties:
+        serverChannels: { type: boolean, description: 'The server has NOTIFY_URLS.' }
+        events: { $ref: '#/components/schemas/NotifyEvents' }
+
+    NotifySettingsInput:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: object
+          additionalProperties: false
+          properties:
+            offline: { type: boolean }
+            online: { type: boolean }
+            departed: { type: boolean }
+            arrived: { type: boolean }
+            batteryLow: { type: boolean }
+
+    PushEndpoint:
+      type: object
+      additionalProperties: false
+      required: [endpoint]
+      properties:
+        endpoint: { type: string, minLength: 1, maxLength: 2048, pattern: '^https://' }
+
+    PushInput:
+      type: object
+      additionalProperties: false
+      required: [subscription, events]
+      properties:
+        subscription:
+          type: object
+          description: '`PushSubscription.toJSON()` (expirationTime is ignored).'
+          required: [endpoint, keys]
+          properties:
+            endpoint: { type: string, minLength: 1, maxLength: 2048, pattern: '^https://' }
+            expirationTime: { type: [number, 'null'] }
+            keys:
+              type: object
+              required: [p256dh, auth]
+              properties:
+                p256dh: { type: string, minLength: 1, maxLength: 200 }
+                auth: { type: string, minLength: 1, maxLength: 100 }
+        events:
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/NotifyKind' }
+
+    PushSetting:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/NotifyKind' }
 
     BoatWithStatus:
       allOf:

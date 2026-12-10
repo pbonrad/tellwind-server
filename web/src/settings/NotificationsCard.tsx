@@ -1,0 +1,180 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useId, useState } from 'react'
+import { api, isApiError } from '../api/client.ts'
+import type { BoatWithStatus, NotifyKind } from '../api/schema.gen.ts'
+import { t } from '../i18n/index.ts'
+import { currentSubscription, needsHomeScreen, permission, PermissionError, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
+
+/** Every kind, in the order the cards list them. */
+export const NOTIFY_KINDS: NotifyKind[] = ['departed', 'arrived', 'offline', 'online', 'batteryLow']
+
+const errorText = (err: unknown) =>
+  err instanceof PermissionError ? t('notify.denied') : isApiError(err) ? err.message : err instanceof Error ? err.message : String(err)
+
+/** This device's choice for the boat: null = no notifications here. */
+function useDevice(boatId: string) {
+  return useQuery({
+    queryKey: ['push', boatId],
+    queryFn: async () => {
+      const sub = await currentSubscription()
+      if (!sub) return null
+      try {
+        return (await api('getPushSubscription', { params: { boatId }, query: { endpoint: sub.endpoint } })).events
+      } catch (err) {
+        if (isApiError(err, 404)) return null
+        throw err
+      }
+    },
+    enabled: pushSupported(),
+  })
+}
+
+/**
+ * Notifications on this device (owner and crew, release 0.14): Web Push for the boat, the events it wants,
+ * a test. Turning on asks the browser's permission; iPhones need the app on the home screen.
+ */
+export function NotificationsCard({ boat }: { boat: BoatWithStatus }) {
+  const client = useQueryClient()
+  const device = useDevice(boat.id)
+  const [tested, setTested] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: async (events: NotifyKind[] | null) => {
+      if (events === null) {
+        const sub = await currentSubscription()
+        if (sub) await api('deletePushSubscription', { params: { boatId: boat.id }, query: { endpoint: sub.endpoint } })
+        return null
+      }
+      const sub = await subscribe()
+      return (await api('setPushSubscription', { params: { boatId: boat.id }, body: { subscription: subscriptionJson(sub), events } })).events
+    },
+    onSuccess: (events) => client.setQueryData(['push', boat.id], events),
+  })
+  const test = useMutation({
+    mutationFn: async () => {
+      const sub = await currentSubscription()
+      if (!sub) throw new Error(t('notify.off'))
+      return (await api('testPush', { params: { boatId: boat.id }, body: { endpoint: sub.endpoint } })).result
+    },
+    onSuccess: (result) => {
+      setTested(t(`notify.test.${result}`))
+      if (result === 'gone') void client.invalidateQueries({ queryKey: ['push', boat.id] })
+    },
+  })
+
+  const headingId = useId()
+  const events = device.data ?? null
+  const on = events !== null
+  const perm = permission()
+  const toggle = (kind: NotifyKind, checked: boolean) => {
+    if (!events) return
+    save.mutate(NOTIFY_KINDS.filter((k) => (k === kind ? checked : events.includes(k))))
+  }
+
+  return (
+    <section className="card settings-card" aria-labelledby={headingId}>
+      <h2 id={headingId}>{t('notify.deviceTitle')}</h2>
+      <p className="muted">{t('notify.deviceText')}</p>
+      {!pushSupported() ? (
+        <p>{needsHomeScreen() ? t('notify.homeScreen') : t('notify.unsupported')}</p>
+      ) : (
+        <>
+          {perm === 'denied' ? <p className="notify-warning">{t('notify.denied')}</p> : null}
+          <div className="form-actions notify-actions">
+            {on ? (
+              <>
+                <button type="button" className="button-secondary" disabled={save.isPending} onClick={() => save.mutate(null)}>
+                  {t('notify.turnOff')}
+                </button>
+                <button type="button" className="button-secondary" disabled={test.isPending} onClick={() => test.mutate()}>
+                  {t('notify.sendTest')}
+                </button>
+              </>
+            ) : (
+              <button type="button" disabled={save.isPending || device.isPending || perm === 'denied'} onClick={() => save.mutate(NOTIFY_KINDS)}>
+                {t('notify.turnOn')}
+              </button>
+            )}
+            <p className="settings-saved" role="status">
+              {tested ?? ''}
+            </p>
+          </div>
+          {on ? <KindChecks kinds={NOTIFY_KINDS} chosen={events} disabled={save.isPending} onChange={toggle} legend={t('notify.which')} /> : null}
+          {save.isError || device.isError || test.isError ? (
+            <p className="form-error" role="alert">
+              {errorText(save.error ?? device.error ?? test.error)}
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
+  )
+}
+
+/** The kinds as checkboxes; each change is saved at once. */
+export function KindChecks({
+  kinds,
+  chosen,
+  disabled,
+  onChange,
+  legend,
+}: {
+  kinds: NotifyKind[]
+  chosen: NotifyKind[]
+  disabled?: boolean
+  onChange: (kind: NotifyKind, checked: boolean) => void
+  legend: string
+}) {
+  return (
+    <fieldset className="notify-kinds">
+      <legend>{legend}</legend>
+      {kinds.map((kind) => (
+        <label key={kind} className="notify-kind">
+          <input type="checkbox" checked={chosen.includes(kind)} disabled={disabled} onChange={(e) => onChange(kind, e.target.checked)} />
+          <span>
+            {t(`notify.kind.${kind}`)}
+            <span className="muted notify-kind-hint">{t(`notify.kindHint.${kind}`)}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
+/**
+ * The server channels (owner): which events go to NOTIFY_URLS (ntfy, Apprise). Without any the card
+ * says how to set them up.
+ */
+export function ServerChannelsCard({ boat }: { boat: BoatWithStatus }) {
+  const client = useQueryClient()
+  const settings = useQuery({ queryKey: ['notify', boat.id], queryFn: () => api('getNotifySettings', { params: { boatId: boat.id } }) })
+  const save = useMutation({
+    mutationFn: (events: Partial<Record<NotifyKind, boolean>>) => api('setNotifySettings', { params: { boatId: boat.id }, body: { events } }),
+    onSuccess: (data) => client.setQueryData(['notify', boat.id], data),
+  })
+  const headingId = useId()
+  const data = settings.data
+  return (
+    <section className="card settings-card" aria-labelledby={headingId}>
+      <h2 id={headingId}>{t('notify.serverTitle')}</h2>
+      {!data ? null : !data.serverChannels ? (
+        <p className="muted">{t('notify.serverNone')}</p>
+      ) : (
+        <>
+          <p className="muted">{t('notify.serverText')}</p>
+          <KindChecks
+            kinds={NOTIFY_KINDS}
+            chosen={NOTIFY_KINDS.filter((k) => data.events[k])}
+            disabled={save.isPending}
+            onChange={(kind, checked) => save.mutate({ [kind]: checked })}
+            legend={t('notify.which')}
+          />
+        </>
+      )}
+      {save.isError || settings.isError ? (
+        <p className="form-error" role="alert">
+          {errorText(save.error ?? settings.error)}
+        </p>
+      ) : null}
+    </section>
+  )
+}

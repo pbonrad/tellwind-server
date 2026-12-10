@@ -10,6 +10,7 @@ import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
 import { BackgroundWorker } from './worker.ts'
 import { parseChannel } from './notify/channels/index.ts'
 import { ServerChannels } from './notify/server-channels.ts'
+import { WebPush } from './notify/push.ts'
 import { withTrackLock } from './tracks/lock.ts'
 import { checkAllPositions, outlierParams } from './tracks/outliers.ts'
 import { DEFAULT_TRACK_PARAMS } from './tracks/params.ts'
@@ -37,7 +38,10 @@ const channels = config.notifyUrls.map((u) => parseChannel(u))
 worker = new BackgroundWorker({
   pool,
   log: app.log.child({ component: 'worker' }),
-  dispatchers: [new ServerChannels({ pool, channels, publicUrl: config.publicUrl, log: app.log.child({ component: 'notify' }) })],
+  dispatchers: [
+    new ServerChannels({ pool, channels, publicUrl: config.publicUrl, log: app.log.child({ component: 'notify' }) }),
+    new WebPush({ pool, log: app.log.child({ component: 'push' }) }),
+  ],
   // tracks, weather and places may have changed: refresh open dashboards
   onRun: () => app.live.notifyAll(),
   ...external,

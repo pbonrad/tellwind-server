@@ -1,0 +1,139 @@
+import { createECDH, randomBytes } from 'node:crypto'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { setPassword } from '../src/auth/users.ts'
+import type { Pool } from '../src/db.ts'
+import { upsertBoat } from '../src/keys.ts'
+import { vapidKeys, vapidSubject, WebPush } from '../src/notify/push.ts'
+import { call, login, PASSWORD } from './helpers/api.ts'
+import { resetData, testPool } from './helpers/db.ts'
+import { startServer } from './helpers/server.ts'
+
+const BOAT = 'urn:mrn:signalk:uuid:dddddddd-0000-0000-0000-0000000000p1'
+const quiet = { info() {}, warn() {} }
+
+/** A browser's subscription with real keys (the library encrypts for them). */
+function browserSubscription(endpoint = `https://push.example/${randomBytes(8).toString('hex')}`) {
+  const ecdh = createECDH('prime256v1')
+  ecdh.generateKeys()
+  return { endpoint, expirationTime: null, keys: { p256dh: ecdh.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') } }
+}
+
+let pool: Pool
+let app: FastifyInstance
+let url: string
+let cookie: string
+let boatId: string
+
+beforeAll(async () => {
+  pool = await testPool()
+  ;({ app, url } = await startServer(pool, { notifyUrls: ['ntfy://topic'] }))
+})
+afterAll(async () => {
+  await app.close()
+  await pool.end()
+})
+beforeEach(async () => {
+  await resetData(pool)
+  await pool.query('DELETE FROM push_subscriptions')
+  boatId = (await upsertBoat(pool, BOAT)).id
+  await pool.query(`UPDATE boats SET name = 'Blue Haven' WHERE id = $1`, [boatId])
+  cookie = await login(url, pool)
+})
+
+describe('Web Push (API)', () => {
+  it('the VAPID key is made once and served publicly', async () => {
+    const a = await call(url, '/api/v1/push/key')
+    expect(a.status).toBe(200)
+    expect((a.body as { publicKey: string }).publicKey).toBe((await vapidKeys(pool)).publicKey)
+    expect((await call(url, '/api/v1/push/key')).body).toEqual(a.body)
+  })
+
+  it('a device subscribes, changes its events, is found by its endpoint and unsubscribes', async () => {
+    const sub = browserSubscription()
+    const params = { boatId }
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, query: { endpoint: sub.endpoint } })).status).toBe(404)
+    const put = await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: sub, events: ['arrived', 'departed'] } })
+    expect(put).toMatchObject({ status: 200, body: { events: ['departed', 'arrived'] } })
+    await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: sub, events: ['offline'] } })
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, query: { endpoint: sub.endpoint } })).body).toEqual({ events: ['offline'] })
+    expect((await pool.query('SELECT count(*)::int AS n FROM push_subscriptions')).rows[0].n).toBe(1)
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'DELETE', query: { endpoint: sub.endpoint } })).status).toBe(204)
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, query: { endpoint: sub.endpoint } })).status).toBe(404)
+  })
+
+  it('refuses http endpoints, unknown kinds and strangers', async () => {
+    const params = { boatId }
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: browserSubscription('http://push.example/x'), events: [] } })).status).toBe(400)
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: browserSubscription(), events: ['engineOn'] } })).status).toBe(400)
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { params, method: 'PUT', body: { subscription: browserSubscription(), events: [] } })).status).toBe(401)
+    await setPassword(pool, 'stranger', PASSWORD)
+    const res = await call(url, '/api/v1/session', { method: 'POST', body: { username: 'stranger', password: PASSWORD } })
+    const other = res.headers.get('set-cookie')!.split(';')[0]!
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie: other, params, method: 'PUT', body: { subscription: browserSubscription(), events: [] } })).status).toBe(404)
+    expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie: other, params })).status).toBe(404)
+  })
+
+  it('the owner chooses the server channels\' events', async () => {
+    const params = { boatId }
+    expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params })).body).toEqual({
+      serverChannels: true,
+      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true },
+    })
+    const put = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { online: false } } })
+    expect(put.body).toMatchObject({ events: { offline: true, online: false } })
+    expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { weather: true } } })).status).toBe(400)
+  })
+})
+
+describe('Web Push (dispatcher)', () => {
+  const userId = async () => (await pool.query<{ id: string }>(`SELECT id::text FROM users WHERE username = 'skipper'`)).rows[0]!.id
+  const subscribe = async (events: string[], endpoint?: string) => {
+    const sub = browserSubscription(endpoint)
+    await pool.query(
+      `INSERT INTO push_subscriptions (boat_id, user_id, endpoint, p256dh, auth, origin, events) VALUES ($1, $2, $3, $4, $5, 'https://boat.example', $6)`,
+      [boatId, await userId(), sub.endpoint, sub.keys.p256dh, sub.keys.auth, events],
+    )
+    return sub
+  }
+
+  it('encrypts for each device that chose the event, signs with VAPID, drops gone ones', async () => {
+    const calls: Array<{ url: string; headers: Record<string, string>; body: Buffer }> = []
+    const fake = (async (u: string, init: RequestInit) => {
+      calls.push({ url: String(u), headers: init.headers as Record<string, string>, body: init.body as Buffer })
+      return new Response(null, { status: String(u).endsWith('/gone') ? 410 : 201 })
+    }) as unknown as typeof fetch
+    await subscribe(['departed'], 'https://push.example/a')
+    await subscribe(['departed'], 'https://push.example/gone')
+    await subscribe(['offline'], 'https://push.example/c')
+    await new WebPush({ pool, log: quiet, fetch: fake }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'departed', place: { name: 'Kiel', country: 'DE' } })
+    expect(calls.map((c) => c.url).sort()).toEqual(['https://push.example/a', 'https://push.example/gone'])
+    const keys = await vapidKeys(pool)
+    expect(calls[0]!.headers).toMatchObject({ 'Content-Encoding': 'aes128gcm', TTL: '43200', Urgency: 'normal' })
+    expect(calls[0]!.headers.Authorization).toMatch(new RegExp(`^vapid t=.+, k=${keys.publicKey}$`))
+    expect(calls[0]!.body.length).toBeGreaterThan(100)
+    const left = await pool.query('SELECT endpoint, last_ok_at IS NOT NULL AS ok FROM push_subscriptions ORDER BY endpoint')
+    expect(left.rows).toEqual([
+      { endpoint: 'https://push.example/a', ok: true },
+      { endpoint: 'https://push.example/c', ok: false },
+    ])
+  })
+
+  it('a user who left the crew or was deactivated gets nothing', async () => {
+    const calls: string[] = []
+    const fake = (async (u: string) => {
+      calls.push(String(u))
+      return new Response(null, { status: 201 })
+    }) as unknown as typeof fetch
+    await subscribe(['arrived'])
+    await pool.query('UPDATE boats SET user_id = NULL WHERE id = $1', [boatId])
+    await new WebPush({ pool, log: quiet, fetch: fake }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'arrived', place: null })
+    expect(calls).toEqual([])
+  })
+
+  it('VAPID subject: the https address, else the project page', () => {
+    expect(vapidSubject('https://boat.example')).toBe('https://boat.example')
+    expect(vapidSubject('http://192.168.1.5:3000')).toBe('https://github.com/pbonrad/tellwind-server')
+    expect(vapidSubject('https://localhost:3000')).toBe('https://github.com/pbonrad/tellwind-server')
+  })
+})
