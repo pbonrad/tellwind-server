@@ -108,7 +108,7 @@ Released. 0.13.1 added water current and tide (Open-Meteo's ocean model, stored 
 
 ## Notifications - Release 0.14.0 (tellwind-server)
 
-Released. Also in it: every map full screen (phones above all), and the notification bell in the top bar for owner and crew like on share pages.
+Released as 0.14.1 (0.14.0 has no image: its CI failed because the new bell made pages too wide on some phones). Also in it: every map full screen (phones above all), and the notification bell in the top bar for owner and crew like on share pages.
 
 0.14.0: Decided with it: Web Push is the main channel (a service worker for push only, nothing cached), in Settings → Notifications per device and person: leaves, arrives, offline / back online, low battery (below 30 %), weather warning (gusts from a threshold, default 25 kn, and thunderstorms in the next 12 hours; also shown on the owner's and crew's dashboard, never on share pages). No engine started / stopped. Visitors of a live share link get leaves / arrives only, each visitor decides with a bell (no switch for the owner). Server channels slim: `NOTIFY_URLS` in `.env` with ntfy and an Apprise API (Telegram, e-mail, …); links only with `PUBLIC_URL`. Offline for Signal K boats after one upload interval plus another (at least 5 min); phones keep 30 min.
 
