@@ -13,6 +13,7 @@ export interface Geocoder {
 }
 
 interface PendingLookup {
+  tbl: 'tracks' | 'planned_routes'
   id: string
   side: 'start' | 'end'
   lat: number
@@ -21,8 +22,8 @@ interface PendingLookup {
 }
 
 /**
- * Looks up start places of all tracks and end places of finished tracks whose endpoint has no
- * place yet (or moved to other rounded coordinates). Results are cached by rounded coordinates
+ * Looks up start places of all tracks, end places of finished tracks and both ends of planned routes whose
+ * endpoint has no place yet (or moved to other rounded coordinates). Results are cached by rounded coordinates
  * (~1 km), so rebuilt or nearby tracks cost no extra API calls. Stops at the first failure;
  * the next run retries.
  */
@@ -42,11 +43,17 @@ export async function geocodePending(
               ${key('start_position')} AS skey, ${key('end_position')} AS ekey
          FROM tracks
      )
-     SELECT id::text, 'start' AS side, slat AS lat, slon AS lon, skey AS key FROM t
+     SELECT 'tracks' AS tbl, id::text, 'start' AS side, slat AS lat, slon AS lon, skey AS key FROM t
       WHERE NOT start_place_edited AND start_place_key IS DISTINCT FROM skey
      UNION ALL
-     SELECT id::text, 'end', elat, elon, ekey FROM t
+     SELECT 'tracks', id::text, 'end', elat, elon, ekey FROM t
       WHERE NOT end_place_edited AND finished AND end_place_key IS DISTINCT FROM ekey
+     UNION ALL
+     SELECT 'planned_routes', id::text, 'start', ST_Y(start_position::geometry), ST_X(start_position::geometry), ${key('start_position')}
+       FROM planned_routes WHERE NOT start_place_edited AND start_place_key IS DISTINCT FROM ${key('start_position')}
+     UNION ALL
+     SELECT 'planned_routes', id::text, 'end', ST_Y(end_position::geometry), ST_X(end_position::geometry), ${key('end_position')}
+       FROM planned_routes WHERE NOT end_place_edited AND end_place_key IS DISTINCT FROM ${key('end_position')}
      LIMIT $2`,
     [opts.finishedBefore, opts.limit ?? 50],
   )
@@ -66,7 +73,7 @@ export async function geocodePending(
       ])
     }
     const col = job.side === 'start' ? 'start' : 'end'
-    await pool.query(`UPDATE tracks SET ${col}_place = $2, ${col}_place_key = $3 WHERE id = $1`, [
+    await pool.query(`UPDATE ${job.tbl} SET ${col}_place = $2, ${col}_place_key = $3 WHERE id = $1`, [
       job.id,
       place === null ? null : JSON.stringify(place),
       job.key,

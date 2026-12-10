@@ -1,0 +1,215 @@
+import { strToU8, zipSync } from 'fflate'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { setPassword } from '../src/auth/users.ts'
+import type { Pool } from '../src/db.ts'
+import { storeBatch } from '../src/ingest/store.ts'
+import { createKey, upsertBoat } from '../src/keys.ts'
+import { MAX_ROUTES_PER_FILE, parseRoutes } from '../src/planned/parse.ts'
+import type { Geocoder } from '../src/tracks/geocode.ts'
+import { BackgroundWorker } from '../src/worker.ts'
+import { call, login } from './helpers/api.ts'
+import { resetData, testPool } from './helpers/db.ts'
+import { startServer } from './helpers/server.ts'
+import { voyage } from './helpers/voyage.ts'
+
+type Coord = [number, number]
+const KIEL: Coord = [10.15, 54.35]
+const LABOE: Coord = [10.22, 54.4]
+const MARSTAL: Coord = [10.52, 54.85]
+
+/** Like an export of the Navionics app: routes with a name and a time of their own (epoch seconds), points with made-up names. */
+const navionics = (routes: Array<{ name: string; time: number; points: Coord[] }>) =>
+  `<?xml version="1.0" encoding="UTF-8" ?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Navionics Boating App"><metadata><link href="http://www.navionics.com" /></metadata>${routes
+    .map((r) => `<rte><name>${r.name}</name><time>${r.time}</time>${r.points.map(([lon, lat], i) => `<rtept lat="${lat}" lon="${lon}"><name>WP1ab-${i}</name></rtept>`).join('')}</rte>`)
+    .join('')}</gpx>`
+
+const parse = (s: string, name?: string) => parseRoutes(Buffer.from(s), name)
+
+describe('reading route files', () => {
+  it('Navionics: every route with its name, creator and own time', () => {
+    const file = navionics([
+      { name: 'Kiel - Laboe', time: 1760000000, points: [KIEL, LABOE] },
+      { name: 'Laboe &amp; Marstal', time: 1760000100, points: [LABOE, [10.4, 54.6], MARSTAL] },
+    ])
+    expect(parse(file)).toEqual([
+      { name: 'Kiel - Laboe', creator: 'Navionics Boating App', externalKey: 'Navionics Boating App 2025-10-09T08:53:20.000Z', coordinates: [KIEL, LABOE] },
+      expect.objectContaining({ name: 'Laboe & Marstal', coordinates: [LABOE, [10.4, 54.6], MARSTAL] }),
+    ])
+  })
+
+  it('GPX without names or times, and routes written as tracks', () => {
+    const bare = `<gpx version="1.1" creator="OpenLayers"><rte><rtept lat="54.35" lon="10.15"/><rtept lat="54.4" lon="10.22"/></rte></gpx>`
+    expect(parse(bare)).toEqual([{ name: null, creator: 'OpenLayers', externalKey: null, coordinates: [KIEL, LABOE] }])
+    const trk = `<gpx creator="x"><wpt lat="1" lon="2"/><trk><name>T</name><trkseg><trkpt lat="54.35" lon="10.15"/></trkseg><trkseg><trkpt lat="54.4" lon="10.22"/></trkseg></trk></gpx>`
+    expect(parse(trk)[0]).toMatchObject({ name: 'T', coordinates: [KIEL, LABOE] })
+  })
+
+  it('a time shared by several routes (the export’s time) identifies none of them', () => {
+    const file = navionics([
+      { name: 'a', time: 1760000000, points: [KIEL, LABOE] },
+      { name: 'b', time: 1760000000, points: [LABOE, MARSTAL] },
+    ])
+    expect(parse(file).map((r) => r.externalKey)).toEqual([null, null])
+  })
+
+  it('KML, KMZ, GeoJSON and CSV', () => {
+    const kml = `<kml><Document><Folder><Placemark><name>K</name><LineString><coordinates>10.15,54.35,0 10.22,54.4,0</coordinates></LineString></Placemark></Folder></Document></kml>`
+    expect(parse(kml)).toEqual([{ name: 'K', creator: null, externalKey: null, coordinates: [KIEL, LABOE] }])
+    expect(parseRoutes(Buffer.from(zipSync({ 'doc.kml': strToU8(kml) })))[0]!.coordinates).toEqual([KIEL, LABOE])
+    const feature = { type: 'Feature', properties: { name: 'G' }, geometry: { type: 'LineString', coordinates: [[...KIEL, 0], LABOE] } }
+    expect(parse(JSON.stringify({ type: 'FeatureCollection', features: [feature] }))[0]).toMatchObject({ name: 'G', coordinates: [KIEL, LABOE] })
+    expect(parse('name;Latitude;Longitude\na;54.35;10.15\nb;54.4;10.22\n', 'r.csv')[0]!.coordinates).toEqual([KIEL, LABOE])
+  })
+
+  it('leaves out invalid and repeated points; refuses files without a route', () => {
+    const odd = `<gpx creator="x"><rte><rtept lat="54.35" lon="10.15"/><rtept lat="54.35" lon="10.15"/><rtept lat="99" lon="10"/><rtept lat="" lon="10"/><rtept lat="54.4" lon="10.22"/></rte></gpx>`
+    expect(parse(odd)[0]!.coordinates).toEqual([KIEL, LABOE])
+    for (const bad of ['<gpx creator="x"/>', '<gpx><rte><rtept lat="1" lon="1"/></rte></gpx>', '<html></html>', '{"a":1}', '{', 'hello', '', '<gpx><rte></gpx>']) {
+      expect(() => parse(bad), bad).toThrow(expect.objectContaining({ status: 422 }))
+    }
+    const many = Array.from({ length: MAX_ROUTES_PER_FILE + 1 }, (_, i) => ({ name: `${i}`, time: 1760000000 + i, points: [KIEL, [10 + i / 1000, 55] as Coord] }))
+    expect(() => parse(navionics(many))).toThrow(/more than 100 routes/)
+  })
+})
+
+describe('planned routes', () => {
+  const BOAT = 'urn:mrn:signalk:uuid:eeeeeeee-0000-0000-0000-000000000015'
+  const quiet = { info() {}, warn() {}, error() {}, debug() {} }
+  // nothing at sea: the place is named by its latitude, none north of 55
+  const geocoder: Geocoder = { reverse: async (lat) => ({ place: lat > 55 ? null : { name: `Place ${lat.toFixed(2)}`, country: 'DE' }, raw: {} }) }
+  let pool: Pool
+  let url: string
+  let close: () => Promise<void>
+  let cookie: string
+  let boatId: string
+
+  const LIST = '/api/v1/boats/{boatId}/routes'
+  const ONE = '/api/v1/boats/{boatId}/routes/{routeId}'
+  const req = (template: string, opts: Parameters<typeof call>[2] = {}) => call(url, template, { cookie, ...opts, params: { boatId, ...opts.params } })
+  const send = (body: string, path = LIST, as = cookie) =>
+    req(path, { method: 'POST', body, query: { fileName: 'route.gpx' }, headers: { 'content-type': 'application/octet-stream' }, cookie: as })
+  const list = async () => ((await req(LIST)).body as { routes: any[] }).routes
+
+  beforeAll(async () => {
+    pool = await testPool()
+    const server = await startServer(pool, {}, false, undefined, { geocoder })
+    url = server.url
+    close = () => server.app.close()
+  })
+  afterAll(async () => {
+    await close()
+    await pool.end()
+  })
+  beforeEach(async () => {
+    await resetData(pool)
+    boatId = (await upsertBoat(pool, BOAT, 'Blue Haven')).id
+    cookie = await login(url, pool)
+  })
+
+  const v1 = navionics([{ name: 'Kiel - Laboe', time: 1760000000, points: [KIEL, LABOE] }])
+  const v2 = navionics([{ name: 'Kiel - Marstal', time: 1760000000, points: [KIEL, [10.3, 54.6], MARSTAL] }])
+
+  it('preview stores nothing; importing adds the route with its places and length', async () => {
+    const preview = await send(v1, `${LIST}/preview`)
+    expect(preview.status).toBe(200)
+    expect((preview.body as any).routes).toEqual([
+      expect.objectContaining({ name: 'Kiel - Laboe', creator: 'Navionics Boating App', outcome: 'added', pointCount: 2, end: { position: { latitude: 54.4, longitude: 10.22 }, place: { name: 'Place 54.40', country: 'DE' } } }),
+    ])
+    expect(await list()).toEqual([])
+
+    const res = await send(v1)
+    expect(res.status).toBe(201)
+    const [{ outcome, route }] = (res.body as any).routes
+    expect(outcome).toBe('added')
+    expect(route).toMatchObject({ source: 'file', fileName: 'route.gpx', start: { place: { name: 'Place 54.35' }, placeEdited: false, home: false } })
+    expect(route.distance).toBeGreaterThan(7000)
+    expect(route.distance).toBeLessThan(7500)
+    expect(Math.abs(route.distance - (preview.body as any).routes[0].distance)).toBeLessThan(50)
+    expect((await req(ONE, { params: { routeId: route.id } })).body).toMatchObject({ id: route.id, geometry: { coordinates: [KIEL, LABOE] } })
+  })
+
+  it('the same line again changes nothing; a newer version updates the route and keeps names typed by a user', async () => {
+    const id = ((await send(v1)).body as any).routes[0].route.id
+    expect(((await send(v1)).body as any).routes[0]).toMatchObject({ outcome: 'unchanged', route: { id } })
+    const edited = await req(ONE, { method: 'PATCH', params: { routeId: id }, body: { startPlace: { name: 'Home', country: 'DE' } } })
+    expect(edited.body).toMatchObject({ start: { place: { name: 'Home' }, placeEdited: true } })
+
+    expect(((await send(v2, `${LIST}/preview`)).body as any).routes[0].outcome).toBe('updated')
+    expect(((await send(v2)).body as any).routes[0]).toMatchObject({
+      outcome: 'updated',
+      route: { id, name: 'Kiel - Marstal', pointCount: 3, start: { place: { name: 'Home' } }, end: { place: { name: 'Place 54.85' } } },
+    })
+    expect(await list()).toHaveLength(1)
+
+    await req(ONE, { method: 'PATCH', params: { routeId: id }, body: { name: '  My way ' } })
+    expect(((await send(v1)).body as any).routes[0].route).toMatchObject({ id, name: 'My way', pointCount: 2 })
+  })
+
+  it('lists the newest first; the worker names the ends of larger files, and a name set back to automatic', async () => {
+    await send(v1)
+    const six = Array.from({ length: 6 }, (_, i) => ({ name: `r${i}`, time: 1761000000 + i, points: [LABOE, [10.5, 54.5 + i / 8] as Coord] }))
+    const res = (await send(navionics(six))).body as any
+    expect(res.routes.map((r: any) => r.route.name)).toEqual(six.map((r) => r.name))
+    expect(res.routes[0].route.end.place).toBeNull()
+    expect((await list()).at(-1).name).toBe('Kiel - Laboe')
+
+    const worker = new BackgroundWorker({ pool, log: quiet, geocoder })
+    await worker.runOnce()
+    const named = (await list()).find((r) => r.name === 'r0')
+    expect(named.end.place).toEqual({ name: 'Place 54.50', country: 'DE' })
+    expect((await list()).find((r) => r.name === 'r5').end.place).toBeNull() // nothing there
+    expect((await worker.runOnce()).geocoded).toEqual({ lookedUp: 0, apiCalls: 0 }) // and not asked again
+
+    const params = { routeId: named.id }
+    await req(ONE, { method: 'PATCH', params, body: { endPlace: { name: 'X', country: 'DK' } } })
+    expect((await req(ONE, { method: 'PATCH', params, body: { endPlace: null } })).body).toMatchObject({ end: { place: null, placeEdited: false } })
+    await worker.runOnce()
+    expect((await req(ONE, { params })).body).toMatchObject({ end: { place: { name: 'Place 54.50' } } })
+  })
+
+  it('saves a finished track as a route, once; not one still under way', async () => {
+    const keyId = (await createKey(pool, BOAT)).key.id
+    const upload = (records: ReturnType<typeof voyage>['records']) => storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records })
+    const worker = new BackgroundWorker({ pool, log: quiet, geocoder })
+    await upload(voyage('2026-06-01T08:00:00.000Z', [{ stay: 30 }, { sail: 90, knots: 5, bearing: 45 }, { stay: 30 }]).records)
+    await worker.runOnce()
+    const { rows } = await pool.query<{ id: string; distance_m: number }>('SELECT id::text, distance_m FROM tracks')
+    const save = (trackId: string) => req(`${LIST}/from-track`, { method: 'POST', body: { trackId } })
+    const saved = await save(rows[0]!.id)
+    expect(saved.status).toBe(201)
+    expect(saved.body).toMatchObject({ outcome: 'added', route: { source: 'track', creator: 'Tellwind', name: null, start: { place: { country: 'DE' } } } })
+    expect(Math.abs((saved.body as any).route.distance - rows[0]!.distance_m)).toBeLessThan(100)
+    expect((await save(rows[0]!.id)).body).toMatchObject({ outcome: 'unchanged' })
+    expect((await save('999')).status).toBe(404)
+
+    const start = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60 * 60_000).toISOString()
+    await upload(voyage(start, [{ stay: 10 }, { sail: 50, knots: 5, bearing: 45 }]).records)
+    await worker.runOnce()
+    const running = await pool.query<{ id: string }>('SELECT id::text FROM tracks WHERE NOT ended')
+    expect((await save(running.rows[0]!.id)).status).toBe(409)
+  })
+
+  it('crew may do everything with routes, others see nothing; unknown and invalid requests', async () => {
+    const id = ((await send(v1)).body as any).routes[0].route.id
+    const as = async (username: string) => {
+      await setPassword(pool, username, 'a long enough password')
+      const res = await call(url, '/api/v1/session', { method: 'POST', body: { username, password: 'a long enough password' } })
+      return res.headers.get('set-cookie')!.split(';')[0]!
+    }
+    const crew = await as('anna')
+    const stranger = await as('mallory')
+    await pool.query(`INSERT INTO boat_crew (boat_id, user_id) SELECT $1, id FROM users WHERE username = 'anna'`, [boatId])
+    expect((await req(LIST, { cookie: stranger })).status).toBe(404)
+    expect((await send(v2, LIST, stranger)).status).toBe(404)
+    expect((await req(ONE, { cookie: stranger, method: 'DELETE', params: { routeId: id } })).status).toBe(404)
+    expect((await call(url, LIST, { params: { boatId } })).status).toBe(401)
+    expect((await send(v2, LIST, crew)).status).toBe(201)
+    expect((await req(ONE, { cookie: crew, method: 'DELETE', params: { routeId: id } })).status).toBe(204)
+    expect((await req(ONE, { params: { routeId: id } })).status).toBe(404)
+    expect((await req(ONE, { params: { routeId: 'x' } })).status).toBe(404)
+    expect((await send('<html/>')).status).toBe(422)
+    expect((await req(LIST, { method: 'POST', body: v1, headers: { 'content-type': 'application/gpx+xml' } })).status).toBe(400) // no file name
+    const other = ((await send(v1)).body as any).routes[0].route.id
+    expect((await req(ONE, { method: 'PATCH', params: { routeId: other }, body: { color: 'red' } })).status).toBe(400)
+  })
+})

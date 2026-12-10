@@ -645,6 +645,70 @@ export type TrackUpdate = {
   description?: string
 }
 
+/** A planned route - a line without times, to be sailed in either direction. */
+export type PlannedRoute = {
+  id: string
+  /** The route's own name in its file, or typed by a user. */
+  name: string | null
+  /** The app that made it, e.g. Navionics Boating App; Tellwind for a saved track. */
+  creator: string | null
+  source: "file" | "track"
+  fileName: string | null
+  /** m */
+  distance: number
+  start: RouteEnd
+  end: RouteEnd
+  pointCount: number
+  geometry: LineString
+  createdAt: string
+  updatedAt: string
+}
+
+export type RouteEnd = {
+  position: Position
+  place: Place
+  /** Typed by a user. */
+  placeEdited: boolean
+  /** Within the boat's home harbour. */
+  home: boolean
+}
+
+/** `updated` = a newer version of a known route; `unchanged` = the same line is stored already. */
+export type SaveOutcome = "added" | "updated" | "unchanged"
+
+export type SavedRoute = {
+  outcome: SaveOutcome
+  route: PlannedRoute
+}
+
+export type RoutePreviewEnd = {
+  position: Position
+  place: Place
+}
+
+export type RoutePreview = {
+  name: string | null
+  creator: string | null
+  outcome: SaveOutcome
+  /** m */
+  distance: number
+  start: RoutePreviewEnd
+  end: RoutePreviewEnd
+  pointCount: number
+  geometry: LineString
+}
+
+export type RouteFromTrack = {
+  trackId: string
+}
+
+export type PlannedRouteUpdate = {
+  /** Trimmed; empty or null removes it. */
+  name?: string | null
+  startPlace?: null | PlaceInput
+  endPlace?: null | PlaceInput
+}
+
 export type MultiLineString = {
   type: "MultiLineString"
   coordinates: number[][][]
@@ -2035,6 +2099,98 @@ export interface Operations {
     response: ExportDocument
     responseKind: 'json'
   }
+  listRoutes: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/routes'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      routes: PlannedRoute[]
+    }
+    responseKind: 'json'
+  }
+  importRoutes: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/routes'
+    params: {
+      boatId: string
+    }
+    query: {
+      /** Original file name; its extension selects the format (else the content does). */
+      fileName: string
+    }
+    body: Blob | ArrayBuffer | string
+    response: {
+      routes: SavedRoute[]
+    }
+    responseKind: 'json'
+  }
+  previewRoutes: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/routes/preview'
+    params: {
+      boatId: string
+    }
+    query: {
+      /** Original file name; its extension selects the format (else the content does). */
+      fileName: string
+    }
+    body: Blob | ArrayBuffer | string
+    response: {
+      routes: RoutePreview[]
+    }
+    responseKind: 'json'
+  }
+  routeFromTrack: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/routes/from-track'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: RouteFromTrack
+    response: SavedRoute
+    responseKind: 'json'
+  }
+  getRoute: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}'
+    params: {
+      boatId: string
+      routeId: string
+    }
+    query: {}
+    body: never
+    response: PlannedRoute
+    responseKind: 'json'
+  }
+  deleteRoute: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}'
+    params: {
+      boatId: string
+      routeId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  updateRoute: {
+    method: 'PATCH'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}'
+    params: {
+      boatId: string
+      routeId: string
+    }
+    query: {}
+    body: PlannedRouteUpdate
+    response: PlannedRoute
+    responseKind: 'json'
+  }
   listImports: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/imports'
@@ -2212,6 +2368,13 @@ export const operations = {
   getSharedSeries: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}/records', responseKind: 'json' },
   sharedEvents: { method: 'GET', path: '/api/v1/shared/{token}/events', responseKind: 'stream' },
   exportTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/export', responseKind: 'json' },
+  listRoutes: { method: 'GET', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },
+  importRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },
+  previewRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/preview', responseKind: 'json' },
+  routeFromTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/from-track', responseKind: 'json' },
+  getRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },
+  deleteRoute: { method: 'DELETE', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'none' },
+  updateRoute: { method: 'PATCH', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },
   listImports: { method: 'GET', path: '/api/v1/boats/{boatId}/imports', responseKind: 'json' },
   importFile: { method: 'POST', path: '/api/v1/boats/{boatId}/imports', responseKind: 'json' },
   previewImport: { method: 'POST', path: '/api/v1/boats/{boatId}/imports/preview', responseKind: 'json' },

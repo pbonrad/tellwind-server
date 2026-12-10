@@ -23,7 +23,7 @@ export interface Parsed {
   hadSpeed: boolean
 }
 
-const unprocessable = (message: string) => new HttpError(422, 'unprocessable', message)
+export const unprocessable = (message: string) => new HttpError(422, 'unprocessable', message)
 
 /** By file name, else by content. */
 export function detectFormat(data: Buffer, fileName = ''): ImportFormat {
@@ -59,18 +59,18 @@ export function parseTime(v: unknown): number | undefined {
   return undefined
 }
 
-const toNum = (v: unknown): number | undefined => {
+export const toNum = (v: unknown): number | undefined => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
   return Number.isFinite(n) ? n : undefined
 }
 
-const LAT_KEYS = ['lat', 'latitude']
-const LON_KEYS = ['lon', 'lng', 'long', 'longitude']
+export const LAT_KEYS = ['lat', 'latitude']
+export const LON_KEYS = ['lon', 'lng', 'long', 'longitude']
 const TIME_KEYS = ['fixtime', 'devicetime', 'tst', 'timestamp', 'time', 'recorded_at', 'recordedat', 'datetime', 'date', 'servertime']
 const SPEED_KEYS = ['speed', 'velocity', 'vel']
 
 /** First matching key (case-insensitive) of a plain object. */
-function pick(o: Record<string, unknown>, keys: string[]): unknown {
+export function pick(o: Record<string, unknown>, keys: string[]): unknown {
   const lower = new Map(Object.entries(o).map(([k, v]) => [k.toLowerCase(), v]))
   for (const k of keys) if (lower.has(k)) return lower.get(k)
   return undefined
@@ -86,7 +86,7 @@ function pointFromObject(o: Record<string, unknown>, coords?: [number, number]):
 
 // ---- GPX ------------------------------------------------------------------------------------------
 
-const xmlParser = () =>
+export const xmlParser = () =>
   new XMLParser({
     ignoreAttributes: false,
     removeNSPrefix: true,
@@ -169,7 +169,8 @@ function parseKml(text: string, format: 'kml' | 'kmz'): Parsed {
 /** Largest .kml unpacked from a KMZ (a zip bomb must not fill the memory). */
 export const KMZ_MAX_KML_BYTES = 256 * 1024 * 1024
 
-function parseKmz(data: Buffer): Parsed {
+/** The text of the first .kml in a KMZ. */
+export function unzipKml(data: Buffer): string {
   let files: Record<string, Uint8Array>
   let tooLarge = false
   try {
@@ -190,7 +191,7 @@ function parseKmz(data: Buffer): Parsed {
   if (tooLarge) throw unprocessable('the KML inside the KMZ is too large')
   const name = Object.keys(files)[0]
   if (!name) throw unprocessable('KMZ without a .kml file inside')
-  return parseKml(strFromU8(files[name]!), 'kmz')
+  return strFromU8(files[name]!)
 }
 
 // ---- GeoJSON and other JSON -----------------------------------------------------------------------
@@ -279,7 +280,7 @@ function parseTellwind(text: string): Parsed {
 // ---- CSV ------------------------------------------------------------------------------------------
 
 /** RFC 4180-ish: quoted fields, delimiter , ; or tab (taken from the header line). */
-function csvRows(text: string): string[][] {
+export function csvRows(text: string): string[][] {
   const firstLine = text.split(/\r?\n/, 1)[0] ?? ''
   const delimiter = [',', ';', '\t'].sort((a, b) => firstLine.split(b).length - firstLine.split(a).length)[0]!
   const rows: string[][] = []
@@ -334,7 +335,7 @@ function parseCsv(text: string): Parsed {
 /** Reads a GPS file. Throws 422 for files it cannot use. */
 export function parseImport(data: Buffer, opts: { fileName?: string; format?: ImportFormat } = {}): Parsed {
   const format = opts.format ?? detectFormat(data, opts.fileName)
-  if (format === 'kmz') return parseKmz(data)
+  if (format === 'kmz') return parseKml(unzipKml(data), 'kmz')
   const text = data.toString('utf8').replace(/^﻿/, '')
   switch (format) {
     case 'gpx':

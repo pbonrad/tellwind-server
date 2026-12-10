@@ -1560,6 +1560,150 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/routes:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listRoutes
+      description: Planned routes of the boat (owner and crew), the one added last first; simplified lines.
+      responses:
+        '200':
+          description: The routes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [routes]
+                properties:
+                  routes: { type: array, items: { $ref: '#/components/schemas/PlannedRoute' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: importRoutes
+      description: |
+        Adds the planned routes of a file made by another app: the raw file is the request body (any
+        content type), at most 10 MiB and 100 routes. GPX (`<rte>`, or `<trk>` when there is none), KML/KMZ and GeoJSON
+        lines, CSV with latitude and longitude columns; no times needed. A line already stored is left
+        alone; a route with the same creator and the same `<time>` of its own (Navionics keeps it when a route is
+        edited) is updated. Names typed by a user are kept.
+      parameters: &routeFileParams
+        - name: fileName
+          in: query
+          required: true
+          description: Original file name; its extension selects the format (else the content does).
+          schema: { type: string, minLength: 1, maxLength: 255 }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: What happened to each route, in the file's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [routes]
+                properties:
+                  routes: { type: array, items: { $ref: '#/components/schemas/SavedRoute' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /api/v1/boats/{boatId}/routes/preview:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: previewRoutes
+      description: What `POST /routes` would do with the same file, without storing anything. Places only for files with up to 5 routes.
+      parameters: *routeFileParams
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: The routes in the file.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [routes]
+                properties:
+                  routes: { type: array, items: { $ref: '#/components/schemas/RoutePreview' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /api/v1/boats/{boatId}/routes/from-track:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: routeFromTrack
+      description: Saves a finished track as a planned route, simplified to about 10 m; 409 while the track is under way.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteFromTrack' }
+      responses:
+        '201':
+          description: The route (`unchanged` when it was saved before).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedRoute' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/boats/{boatId}/routes/{routeId}:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: routeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRoute
+      responses:
+        '200':
+          description: The route with its full line.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlannedRoute' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateRoute
+      description: Changes the route's name and/or the names of its ends; a null place is looked up again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlannedRouteUpdate' }
+      responses:
+        '200':
+          description: The changed route.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlannedRoute' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteRoute
+      responses:
+        '204':
+          description: Deleted.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/imports:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
@@ -2640,6 +2784,87 @@ components:
           type: string
           maxLength: 10000
           description: The track's description; trimmed, empty removes it.
+
+    PlannedRoute:
+      type: object
+      description: A planned route - a line without times, to be sailed in either direction.
+      required: [id, name, creator, source, fileName, distance, start, end, pointCount, geometry, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: [string, 'null'], description: "The route's own name in its file, or typed by a user." }
+        creator: { type: [string, 'null'], description: 'The app that made it, e.g. Navionics Boating App; Tellwind for a saved track.' }
+        source: { type: string, enum: [file, track] }
+        fileName: { type: [string, 'null'] }
+        distance: { type: number, description: m }
+        start: { $ref: '#/components/schemas/RouteEnd' }
+        end: { $ref: '#/components/schemas/RouteEnd' }
+        pointCount: { type: integer }
+        geometry: { $ref: '#/components/schemas/LineString' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    RouteEnd:
+      type: object
+      required: [position, place, placeEdited, home]
+      properties:
+        position: { $ref: '#/components/schemas/Position' }
+        place: { $ref: '#/components/schemas/Place' }
+        placeEdited: { type: boolean, description: Typed by a user. }
+        home: { type: boolean, description: Within the boat's home harbour. }
+
+    SaveOutcome:
+      type: string
+      enum: [added, updated, unchanged]
+      description: "`updated` = a newer version of a known route; `unchanged` = the same line is stored already."
+
+    SavedRoute:
+      type: object
+      required: [outcome, route]
+      properties:
+        outcome: { $ref: '#/components/schemas/SaveOutcome' }
+        route: { $ref: '#/components/schemas/PlannedRoute' }
+
+    RoutePreviewEnd:
+      type: object
+      required: [position, place]
+      properties:
+        position: { $ref: '#/components/schemas/Position' }
+        place: { $ref: '#/components/schemas/Place' }
+
+    RoutePreview:
+      type: object
+      required: [name, creator, outcome, distance, start, end, pointCount, geometry]
+      properties:
+        name: { type: [string, 'null'] }
+        creator: { type: [string, 'null'] }
+        outcome: { $ref: '#/components/schemas/SaveOutcome' }
+        distance: { type: number, description: m }
+        start: { $ref: '#/components/schemas/RoutePreviewEnd' }
+        end: { $ref: '#/components/schemas/RoutePreviewEnd' }
+        pointCount: { type: integer }
+        geometry: { $ref: '#/components/schemas/LineString' }
+
+    RouteFromTrack:
+      type: object
+      required: [trackId]
+      additionalProperties: false
+      properties:
+        trackId: { type: string }
+
+    PlannedRouteUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: [string, 'null'], maxLength: 200, description: "Trimmed; empty or null removes it." }
+        startPlace:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PlaceInput'
+        endPlace:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PlaceInput'
 
     MultiLineString:
       type: object
