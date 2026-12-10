@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { zipSync, strToU8 } from 'fflate'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -69,10 +70,12 @@ describe('reading files', () => {
   })
 
   it('KMZ: a .kml declared larger than the cap is refused before unpacking (zip bomb)', () => {
-    const kmz = Buffer.from(zipSync({ 'doc.kml': strToU8('<kml></kml>') }))
+    // random bytes don't compress: enough data that the declared size is possible for deflate (at most
+    // 1032 : 1), else fflate (from 0.8.4) refuses the zip as invalid before our cap is asked
+    const kmz = Buffer.from(zipSync({ 'doc.kml': new Uint8Array(randomBytes(300_000)) }))
     // the unpacked size as the zip declares it: local header (offset 22) and central directory (offset 24)
     kmz.writeUInt32LE(KMZ_MAX_KML_BYTES + 1, 22)
-    kmz.writeUInt32LE(KMZ_MAX_KML_BYTES + 1, kmz.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 24)
+    kmz.writeUInt32LE(KMZ_MAX_KML_BYTES + 1, kmz.lastIndexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 24)
     expect(() => parseImport(kmz, { fileName: 'bomb.kmz' })).toThrow(/too large/)
   })
 

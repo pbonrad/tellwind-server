@@ -86,7 +86,13 @@ describe('settings refresh by themselves', () => {
     const stream = FakeEventSource.instances.find((s) => s.url.endsWith('/api/v1/boats/1/events'))!
     expect(stream).toBeDefined()
     await vi.waitFor(() => expect(server.calls).toContain('/api/v1/boats/1/dashboard'))
-    await act(async () => stream.send('dashboard', { boat: BOAT, status: status(null), latest: null, weather: null, track: null }))
+    await vi.waitFor(() => expect(client.isFetching()).toBe(0))
+    // TanStack Query tells the page in a timer: let it render this state before the upload changes it,
+    // or (slow CI) both arrive as one and the page never sees a change
+    await act(async () => {
+      stream.send('dashboard', { boat: BOAT, status: status(null), latest: null, weather: null, track: null })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
     const keyCalls = () => server.calls.filter((p) => p === '/api/v1/boats/1/api-key').length
     const before = keyCalls()
 
