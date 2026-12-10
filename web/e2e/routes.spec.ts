@@ -25,7 +25,7 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   await page.getByRole('searchbox').fill('laboe')
   await page.getByRole('link', { name: /Kiel → Laboe/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Kiel → Laboe' })).toBeVisible()
-  await expect(page.getByText('plan.gpx')).toBeVisible()
+  await expect(page.getByText('Navionics Boating App')).toBeVisible()
   await page.getByRole('button', { name: 'Delete route' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete route' }).click()
   await expect(page.getByRole('heading', { name: 'No routes yet' })).toBeVisible()

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import type { Boat, PlaceInput, PlannedRoute } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
@@ -17,7 +17,6 @@ import { useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
 
 /** Longest name the server takes (api.yaml PlannedRouteUpdate). */
-const MAX_NAME = 200
 
 /** One planned route: map, distance, both ends (editable), its name and where it came from, delete. */
 export function RoutePage() {
@@ -66,20 +65,10 @@ export function RoutePage() {
           </section>
           <section className="route-about" aria-label={t('route.about')}>
             <dl className="settings-facts">
-              <dt>{t('route.name')}</dt>
-              <dd>
-                <RouteName boatId={boat.id} route={route} />
-              </dd>
               {route.creator ? (
                 <>
                   <dt>{t('route.creator')}</dt>
                   <dd>{route.creator}</dd>
-                </>
-              ) : null}
-              {route.fileName ? (
-                <>
-                  <dt>{t('route.file')}</dt>
-                  <dd>{route.fileName}</dd>
                 </>
               ) : null}
               <dt>{t('route.added')}</dt>
@@ -99,56 +88,6 @@ export function RoutePage() {
         </section>
       </div>
     </div>
-  )
-}
-
-function RouteName({ boatId, route }: { boatId: string; route: PlannedRoute }) {
-  const [editing, setEditing] = useState(false)
-  return (
-    <span className="route-name">
-      {route.name ?? <span className="muted">{t('route.noName')}</span>}
-      <button type="button" className="icon-button" onClick={() => setEditing(true)} aria-label={t('route.editName')} title={t('route.editName')}>
-        <Icon name="pencil" size={15} />
-      </button>
-      {editing ? <NameDialog boatId={boatId} route={route} onClose={() => setEditing(false)} /> : null}
-    </span>
-  )
-}
-
-function NameDialog({ boatId, route, onClose }: { boatId: string; route: PlannedRoute; onClose: () => void }) {
-  const update = useUpdateRoute(boatId, route.id)
-  const [name, setName] = useState(route.name ?? '')
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    update.mutate({ name: name.trim() || null }, { onSuccess: onClose })
-  }
-  return (
-    <Dialog
-      title={t('route.editName')}
-      onClose={onClose}
-      actions={
-        <>
-          <button type="submit" form="route-name-form" className="button-primary" disabled={update.isPending}>
-            {t('route.save')}
-          </button>
-          <button type="button" className="button-quiet" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-        </>
-      }
-    >
-      <form id="route-name-form" onSubmit={submit}>
-        <label className="field">
-          <span>{t('route.name')}</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME} autoFocus />
-        </label>
-        {update.error ? (
-          <p className="form-error" role="alert">
-            {errorText(update.error)}
-          </p>
-        ) : null}
-      </form>
-    </Dialog>
   )
 }
 

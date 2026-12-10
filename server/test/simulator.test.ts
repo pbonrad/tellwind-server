@@ -155,7 +155,7 @@ describe('simulate command', () => {
     // bound for the route's end from the first position on (0.15)
     expect(lines).toContain('destination: the end of kiel-laboe')
     expect(await count(`SELECT count(*)::int AS n FROM boat_destinations d JOIN planned_routes r ON r.id = d.route_id
-                         WHERE d.ended_at IS NULL AND r.name = 'kiel-laboe' AND NOT d.reverse`)).toBe(1)
+                         WHERE d.ended_at IS NULL AND r.external_key = 'Tellwind simulator kiel-laboe' AND NOT d.reverse`)).toBe(1)
   })
 
   it('uses a given key without database access', async () => {

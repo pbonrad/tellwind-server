@@ -76,7 +76,7 @@ for (const theme of ['light', 'dark'] as const) {
     const trackUrl = page.url()
     await page.getByRole('button', { name: 'Save as route' }).click()
     await page.waitForURL(/\/routes\/\d+$/)
-    await page.getByRole('button', { name: 'Edit name' }).waitFor()
+    await page.getByRole('button', { name: 'Delete route' }).waitFor()
     found.push(...(await check(page, 'route')))
     await page.goto(`${base}/routes`)
     await page.locator('.track-card').first().waitFor()

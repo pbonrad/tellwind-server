@@ -37,8 +37,6 @@ export interface DestinationDto extends SharedDestinationDto {
 export interface DestinationProposalDto {
   routeId: string
   reverse: boolean
-  /** The route's own name. */
-  routeName: string | null
   creator: string | null
   /** The end the boat would sail to, and the other one. */
   place: Place | null
@@ -96,7 +94,6 @@ function check(line: number[][], length: number, w: Whereabouts): { problem: Des
 
 interface RouteRow {
   id: string
-  name: string | null
   creator: string | null
   distance_m: number
   line: { coordinates: number[][] }
@@ -107,7 +104,7 @@ interface RouteRow {
 }
 
 /** Lines simplified to about 10 m: they go out with every live update. */
-const ROUTE_COLUMNS = `r.id::text, r.name, r.creator, r.distance_m, r.start_place, r.end_place,
+const ROUTE_COLUMNS = `r.id::text, r.creator, r.distance_m, r.start_place, r.end_place,
   ST_AsGeoJSON(COALESCE(ST_Simplify(r.geom::geometry, 0.0001, true), r.geom::geometry), 6)::json AS line,
   COALESCE(ST_DWithin(r.start_position, b.home_position, ${HOME_RADIUS}), false) AS shome,
   COALESCE(ST_DWithin(r.end_position, b.home_position, ${HOME_RADIUS}), false) AS ehome`
@@ -136,7 +133,7 @@ export async function proposeDestinations(pool: Pool, boatId: string, now = new 
     [false, true].flatMap((reverse) => {
       const { line, from, to } = directed(r, reverse)
       const { problem, distance } = check(line, r.distance_m, w)
-      return problem ? [] : [{ routeId: r.id, reverse, routeName: r.name, creator: r.creator, ...to, from: { place: from.place, position: from.position }, distance, current: r.bound === reverse }]
+      return problem ? [] : [{ routeId: r.id, reverse, creator: r.creator, ...to, from: { place: from.place, position: from.position }, distance, current: r.bound === reverse }]
     }),
   )
 }

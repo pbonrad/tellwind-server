@@ -23,25 +23,25 @@ const navionics = (routes: Array<{ name: string; time: number; points: Coord[] }
     .map((r) => `<rte><name>${r.name}</name><time>${r.time}</time>${r.points.map(([lon, lat], i) => `<rtept lat="${lat}" lon="${lon}"><name>WP1ab-${i}</name></rtept>`).join('')}</rte>`)
     .join('')}</gpx>`
 
-const parse = (s: string, name?: string) => parseRoutes(Buffer.from(s), name)
+const parse = (s: string) => parseRoutes(Buffer.from(s))
 
 describe('reading route files', () => {
-  it('Navionics: every route with its name, creator and own time', () => {
+  it('Navionics: every route with its creator and own time; names in the file are not kept', () => {
     const file = navionics([
       { name: 'Kiel - Laboe', time: 1760000000, points: [KIEL, LABOE] },
       { name: 'Laboe &amp; Marstal', time: 1760000100, points: [LABOE, [10.4, 54.6], MARSTAL] },
     ])
     expect(parse(file)).toEqual([
-      { name: 'Kiel - Laboe', creator: 'Navionics Boating App', externalKey: 'Navionics Boating App 2025-10-09T08:53:20.000Z', coordinates: [KIEL, LABOE] },
-      expect.objectContaining({ name: 'Laboe & Marstal', coordinates: [LABOE, [10.4, 54.6], MARSTAL] }),
+      { creator: 'Navionics Boating App', externalKey: 'Navionics Boating App 2025-10-09T08:53:20.000Z', coordinates: [KIEL, LABOE] },
+      expect.objectContaining({ coordinates: [LABOE, [10.4, 54.6], MARSTAL] }),
     ])
   })
 
   it('GPX without names or times, and routes written as tracks', () => {
     const bare = `<gpx version="1.1" creator="OpenLayers"><rte><rtept lat="54.35" lon="10.15"/><rtept lat="54.4" lon="10.22"/></rte></gpx>`
-    expect(parse(bare)).toEqual([{ name: null, creator: 'OpenLayers', externalKey: null, coordinates: [KIEL, LABOE] }])
+    expect(parse(bare)).toEqual([{ creator: 'OpenLayers', externalKey: null, coordinates: [KIEL, LABOE] }])
     const trk = `<gpx creator="x"><wpt lat="1" lon="2"/><trk><name>T</name><trkseg><trkpt lat="54.35" lon="10.15"/></trkseg><trkseg><trkpt lat="54.4" lon="10.22"/></trkseg></trk></gpx>`
-    expect(parse(trk)[0]).toMatchObject({ name: 'T', coordinates: [KIEL, LABOE] })
+    expect(parse(trk)[0]).toEqual({ creator: 'x', externalKey: null, coordinates: [KIEL, LABOE] })
   })
 
   it('a time shared by several routes (the export’s time) identifies none of them', () => {
@@ -54,11 +54,11 @@ describe('reading route files', () => {
 
   it('KML, KMZ, GeoJSON and CSV', () => {
     const kml = `<kml><Document><Folder><Placemark><name>K</name><LineString><coordinates>10.15,54.35,0 10.22,54.4,0</coordinates></LineString></Placemark></Folder></Document></kml>`
-    expect(parse(kml)).toEqual([{ name: 'K', creator: null, externalKey: null, coordinates: [KIEL, LABOE] }])
+    expect(parse(kml)).toEqual([{ creator: null, externalKey: null, coordinates: [KIEL, LABOE] }])
     expect(parseRoutes(Buffer.from(zipSync({ 'doc.kml': strToU8(kml) })))[0]!.coordinates).toEqual([KIEL, LABOE])
     const feature = { type: 'Feature', properties: { name: 'G' }, geometry: { type: 'LineString', coordinates: [[...KIEL, 0], LABOE] } }
-    expect(parse(JSON.stringify({ type: 'FeatureCollection', features: [feature] }))[0]).toMatchObject({ name: 'G', coordinates: [KIEL, LABOE] })
-    expect(parse('name;Latitude;Longitude\na;54.35;10.15\nb;54.4;10.22\n', 'r.csv')[0]!.coordinates).toEqual([KIEL, LABOE])
+    expect(parse(JSON.stringify({ type: 'FeatureCollection', features: [feature] }))[0]).toEqual({ creator: null, externalKey: null, coordinates: [KIEL, LABOE] })
+    expect(parse('name;Latitude;Longitude\na;54.35;10.15\nb;54.4;10.22\n')[0]!.coordinates).toEqual([KIEL, LABOE])
   })
 
   it('leaves out invalid and repeated points; refuses files without a route', () => {
@@ -87,7 +87,7 @@ describe('planned routes', () => {
   const ONE = '/api/v1/boats/{boatId}/routes/{routeId}'
   const req = (template: string, opts: Parameters<typeof call>[2] = {}) => call(url, template, { cookie, ...opts, params: { boatId, ...opts.params } })
   const send = (body: string, path = LIST, as = cookie) =>
-    req(path, { method: 'POST', body, query: { fileName: 'route.gpx' }, headers: { 'content-type': 'application/octet-stream' }, cookie: as })
+    req(path, { method: 'POST', body, headers: { 'content-type': 'application/octet-stream' }, cookie: as })
   const list = async () => ((await req(LIST)).body as { routes: any[] }).routes
 
   beforeAll(async () => {
@@ -113,7 +113,7 @@ describe('planned routes', () => {
     const preview = await send(v1, `${LIST}/preview`)
     expect(preview.status).toBe(200)
     expect((preview.body as any).routes).toEqual([
-      expect.objectContaining({ name: 'Kiel - Laboe', creator: 'Navionics Boating App', outcome: 'added', pointCount: 2, end: { position: { latitude: 54.4, longitude: 10.22 }, place: { name: 'Place 54.40', country: 'DE' } } }),
+      expect.objectContaining({ creator: 'Navionics Boating App', outcome: 'added', pointCount: 2, end: { position: { latitude: 54.4, longitude: 10.22 }, place: { name: 'Place 54.40', country: 'DE' } } }),
     ])
     expect(await list()).toEqual([])
 
@@ -121,14 +121,14 @@ describe('planned routes', () => {
     expect(res.status).toBe(201)
     const [{ outcome, route }] = (res.body as any).routes
     expect(outcome).toBe('added')
-    expect(route).toMatchObject({ source: 'file', fileName: 'route.gpx', start: { place: { name: 'Place 54.35' }, placeEdited: false, home: false } })
+    expect(route).toMatchObject({ source: 'file', start: { place: { name: 'Place 54.35' }, placeEdited: false, home: false } })
     expect(route.distance).toBeGreaterThan(7000)
     expect(route.distance).toBeLessThan(7500)
     expect(Math.abs(route.distance - (preview.body as any).routes[0].distance)).toBeLessThan(50)
     expect((await req(ONE, { params: { routeId: route.id } })).body).toMatchObject({ id: route.id, geometry: { coordinates: [KIEL, LABOE] } })
   })
 
-  it('the same line again changes nothing; a newer version updates the route and keeps names typed by a user', async () => {
+  it('the same line again changes nothing; a newer version updates the route and keeps place names typed by a user', async () => {
     const id = ((await send(v1)).body as any).routes[0].route.id
     expect(((await send(v1)).body as any).routes[0]).toMatchObject({ outcome: 'unchanged', route: { id } })
     const edited = await req(ONE, { method: 'PATCH', params: { routeId: id }, body: { startPlace: { name: 'Home', country: 'DE' } } })
@@ -137,27 +137,26 @@ describe('planned routes', () => {
     expect(((await send(v2, `${LIST}/preview`)).body as any).routes[0].outcome).toBe('updated')
     expect(((await send(v2)).body as any).routes[0]).toMatchObject({
       outcome: 'updated',
-      route: { id, name: 'Kiel - Marstal', pointCount: 3, start: { place: { name: 'Home' } }, end: { place: { name: 'Place 54.85' } } },
+      route: { id, pointCount: 3, start: { place: { name: 'Home' } }, end: { place: { name: 'Place 54.85' } } },
     })
     expect(await list()).toHaveLength(1)
-
-    await req(ONE, { method: 'PATCH', params: { routeId: id }, body: { name: '  My way ' } })
-    expect(((await send(v1)).body as any).routes[0].route).toMatchObject({ id, name: 'My way', pointCount: 2 })
+    expect((await list())[0]).not.toHaveProperty('name')
   })
 
   it('lists the newest first; the worker names the ends of larger files, and a name set back to automatic', async () => {
     await send(v1)
     const six = Array.from({ length: 6 }, (_, i) => ({ name: `r${i}`, time: 1761000000 + i, points: [LABOE, [10.5, 54.5 + i / 8] as Coord] }))
     const res = (await send(navionics(six))).body as any
-    expect(res.routes.map((r: any) => r.route.name)).toEqual(six.map((r) => r.name))
+    const ids = res.routes.map((r: any) => r.route.id)
+    expect(ids).toHaveLength(6)
     expect(res.routes[0].route.end.place).toBeNull()
-    expect((await list()).at(-1).name).toBe('Kiel - Laboe')
+    expect((await list()).slice(0, 6).map((r) => r.id)).toEqual([...ids].reverse())
 
     const worker = new BackgroundWorker({ pool, log: quiet, geocoder })
     await worker.runOnce()
-    const named = (await list()).find((r) => r.name === 'r0')
+    const named = (await list()).find((r) => r.id === ids[0])
     expect(named.end.place).toEqual({ name: 'Place 54.50', country: 'DE' })
-    expect((await list()).find((r) => r.name === 'r5').end.place).toBeNull() // nothing there
+    expect((await list()).find((r) => r.id === ids[5]).end.place).toBeNull() // nothing there
     expect((await worker.runOnce()).geocoded).toEqual({ lookedUp: 0, apiCalls: 0 }) // and not asked again
 
     const params = { routeId: named.id }
@@ -177,7 +176,7 @@ describe('planned routes', () => {
     const save = (trackId: string) => req(`${LIST}/from-track`, { method: 'POST', body: { trackId } })
     const saved = await save(rows[0]!.id)
     expect(saved.status).toBe(201)
-    expect(saved.body).toMatchObject({ outcome: 'added', route: { source: 'track', creator: 'Tellwind', name: null, start: { place: { country: 'DE' } } } })
+    expect(saved.body).toMatchObject({ outcome: 'added', route: { source: 'track', creator: 'Tellwind', start: { place: { country: 'DE' } } } })
     expect(Math.abs((saved.body as any).route.distance - rows[0]!.distance_m)).toBeLessThan(100)
     expect((await save(rows[0]!.id)).body).toMatchObject({ outcome: 'unchanged' })
     expect((await save('999')).status).toBe(404)
@@ -208,8 +207,8 @@ describe('planned routes', () => {
     expect((await req(ONE, { params: { routeId: id } })).status).toBe(404)
     expect((await req(ONE, { params: { routeId: 'x' } })).status).toBe(404)
     expect((await send('<html/>')).status).toBe(422)
-    expect((await req(LIST, { method: 'POST', body: v1, headers: { 'content-type': 'application/gpx+xml' } })).status).toBe(400) // no file name
     const other = ((await send(v1)).body as any).routes[0].route.id
     expect((await req(ONE, { method: 'PATCH', params: { routeId: other }, body: { color: 'red' } })).status).toBe(400)
+    expect((await req(ONE, { method: 'PATCH', params: { routeId: other }, body: { name: 'My way' } })).status).toBe(400) // named by its ends only
   })
 })

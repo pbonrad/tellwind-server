@@ -143,7 +143,7 @@ describe('notification step (worker)', () => {
   describe('destination on departure (0.15)', () => {
     const north = (metres: number): [number, number] => [KIEL.lon, KIEL.lat + metres * M]
     const withRoute = async () => {
-      const [saved] = await saveRoutes(pool, boatId, [{ name: 'out', creator: null, externalKey: null, coordinates: [north(0), north(9000), north(18_000)] }])
+      const [saved] = await saveRoutes(pool, boatId, [{ creator: null, externalKey: null, coordinates: [north(0), north(9000), north(18_000)] }])
       await updateRoute(pool, boatId, saved!.route.id, { endPlace: { name: 'Laboe', country: 'DE' } })
       return saved!.route.id
     }

@@ -649,12 +649,9 @@ export type TrackUpdate = {
 /** A planned route - a line without times, to be sailed in either direction. */
 export type PlannedRoute = {
   id: string
-  /** The route's own name in its file, or typed by a user. */
-  name: string | null
   /** The app that made it, e.g. Navionics Boating App; Tellwind for a saved track. */
   creator: string | null
   source: "file" | "track"
-  fileName: string | null
   /** m */
   distance: number
   start: RouteEnd
@@ -691,7 +688,6 @@ export type DestinationProblem = "several_routes" | "no_position" | "not_near" |
 export type DestinationProposal = {
   routeId: string
   reverse: boolean
-  routeName: string | null
   creator: string | null
   place: Place
   position: Position
@@ -751,7 +747,6 @@ export type RoutePreviewEnd = {
 }
 
 export type RoutePreview = {
-  name: string | null
   creator: string | null
   outcome: SaveOutcome
   /** m */
@@ -767,8 +762,6 @@ export type RouteFromTrack = {
 }
 
 export type PlannedRouteUpdate = {
-  /** Trimmed; empty or null removes it. */
-  name?: string | null
   startPlace?: null | PlaceInput
   endPlace?: null | PlaceInput
 }
@@ -2276,8 +2269,6 @@ export interface Operations {
       boatId: string
     }
     query: {
-      /** Original file name; its extension selects the format (else the content does). */
-      fileName: string
       /**
        * `true` also makes the file's route the destination (its end, replacing the one there is). Needs exactly
        * one route in the file, passing near the boat; otherwise the routes are only saved.
@@ -2298,10 +2289,7 @@ export interface Operations {
     params: {
       boatId: string
     }
-    query: {
-      /** Original file name; its extension selects the format (else the content does). */
-      fileName: string
-    }
+    query: {}
     body: Blob | ArrayBuffer | string
     response: {
       routes: RoutePreview[]

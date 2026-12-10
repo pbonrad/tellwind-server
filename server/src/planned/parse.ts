@@ -1,8 +1,7 @@
-import { csvRows, detectFormat, LAT_KEYS, LON_KEYS, parseTime, pick, toNum, unprocessable, unzipKml, xmlParser } from '../import/parse.ts'
+import { csvRows, detectFormat, LAT_KEYS, LON_KEYS, parseTime, toNum, unprocessable, unzipKml, xmlParser } from '../import/parse.ts'
 
-/** A planned route as read from a file: a line, no times. */
+/** A planned route as read from a file: a line, no times and no name (it is named by its ends, like a track). */
 export interface ParsedRoute {
-  name: string | null
   /** The app that made the file (GPX `creator`). */
   creator: string | null
   /** creator + the route's own `<time>`: stays the same when the route is edited in Navionics; null without. */
@@ -15,7 +14,7 @@ export const MAX_ROUTES_PER_FILE = 100
 export const MAX_POINTS_PER_ROUTE = 20_000
 const MAX_TEXT = 200
 
-type Raw = { name: unknown; coordinates: Array<[unknown, unknown]>; time?: unknown }
+type Raw = { coordinates: Array<[unknown, unknown]>; time?: unknown }
 
 const text = (v: unknown): string | null => {
   const s = typeof v === 'string' ? v.trim().slice(0, MAX_TEXT) : ''
@@ -43,37 +42,36 @@ const xmlPoint = (p: XmlPoint): [unknown, unknown] => [p['@_lon'], p['@_lat']]
 function readGpx(source: string): { creator: string | null; routes: Raw[] } {
   const gpx = xmlParser().parse(source).gpx
   if (!gpx) throw unprocessable('not a GPX file')
-  const rte = (gpx.rte ?? []) as Array<{ name?: unknown; time?: unknown; rtept?: XmlPoint[] }>
-  const trk = (gpx.trk ?? []) as Array<{ name?: unknown; trkseg?: Array<{ trkpt?: XmlPoint[] }> }>
-  const routes: Raw[] = rte.map((r) => ({ name: r.name, time: r.time, coordinates: (r.rtept ?? []).map(xmlPoint) }))
+  const rte = (gpx.rte ?? []) as Array<{ time?: unknown; rtept?: XmlPoint[] }>
+  const trk = (gpx.trk ?? []) as Array<{ trkseg?: Array<{ trkpt?: XmlPoint[] }> }>
+  const routes: Raw[] = rte.map((r) => ({ time: r.time, coordinates: (r.rtept ?? []).map(xmlPoint) }))
   return {
     creator: text(gpx['@_creator']),
-    routes: routes.length ? routes : trk.map((t) => ({ name: t.name, coordinates: (t.trkseg ?? []).flatMap((s) => (s.trkpt ?? []).map(xmlPoint)) })),
+    routes: routes.length ? routes : trk.map((t) => ({ coordinates: (t.trkseg ?? []).flatMap((s) => (s.trkpt ?? []).map(xmlPoint)) })),
   }
 }
 
 const list = (v: unknown): unknown[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v])
 
-/** Every LineString and gx:Track, named by its Placemark. */
+/** Every LineString and gx:Track. */
 function readKml(source: string): Raw[] {
   const kml = xmlParser().parse(source).kml
   if (!kml) throw unprocessable('not a KML file')
   const routes: Raw[] = []
-  const visit = (node: unknown, name: unknown): void => {
+  const visit = (node: unknown): void => {
     if (!node || typeof node !== 'object') return
     const o = node as Record<string, unknown>
     for (const line of list(o['LineString'])) {
       const coords = String((line as { coordinates?: unknown }).coordinates ?? '').trim().split(/\s+/)
-      routes.push({ name, coordinates: coords.map((c) => c.split(',').slice(0, 2) as [string, string]) })
+      routes.push({ coordinates: coords.map((c) => c.split(',').slice(0, 2) as [string, string]) })
     }
     for (const track of list(o['Track'])) {
       const coords = list((track as { coord?: unknown }).coord)
-      routes.push({ name, coordinates: coords.map((c) => String(c).trim().split(/\s+/).slice(0, 2) as [string, string]) })
+      routes.push({ coordinates: coords.map((c) => String(c).trim().split(/\s+/).slice(0, 2) as [string, string]) })
     }
-    for (const pm of list(o['Placemark'])) visit(pm, (pm as { name?: unknown }).name)
-    for (const key of ['Document', 'Folder', 'MultiGeometry', 'MultiTrack']) for (const child of list(o[key])) visit(child, name)
+    for (const key of ['Placemark', 'Document', 'Folder', 'MultiGeometry', 'MultiTrack']) for (const child of list(o[key])) visit(child)
   }
-  visit(kml, null)
+  visit(kml)
   return routes
 }
 
@@ -86,17 +84,17 @@ function readGeoJson(source: string): Raw[] {
     throw unprocessable('invalid JSON')
   }
   const routes: Raw[] = []
-  const line = (name: unknown, coords: unknown) =>
-    routes.push({ name, coordinates: list(coords).map((c) => (Array.isArray(c) ? [c[0], c[1]] : [undefined, undefined])) })
-  const visit = (v: unknown, name: unknown): void => {
+  const line = (coords: unknown) =>
+    routes.push({ coordinates: list(coords).map((c) => (Array.isArray(c) ? [c[0], c[1]] : [undefined, undefined])) })
+  const visit = (v: unknown): void => {
     if (!v || typeof v !== 'object') return
     const o = v as Record<string, unknown>
-    if (o['type'] === 'FeatureCollection') for (const f of list(o['features'])) visit(f, null)
-    else if (o['type'] === 'Feature') visit(o['geometry'], pick((o['properties'] ?? {}) as Record<string, unknown>, ['name', 'title']))
-    else if (o['type'] === 'LineString') line(name, o['coordinates'])
-    else if (o['type'] === 'MultiLineString') for (const l of list(o['coordinates'])) line(name, l)
+    if (o['type'] === 'FeatureCollection') for (const f of list(o['features'])) visit(f)
+    else if (o['type'] === 'Feature') visit(o['geometry'])
+    else if (o['type'] === 'LineString') line(o['coordinates'])
+    else if (o['type'] === 'MultiLineString') for (const l of list(o['coordinates'])) line(l)
   }
-  visit(doc, null)
+  visit(doc)
   return routes
 }
 
@@ -108,15 +106,16 @@ function readCsv(source: string): Raw[] {
   const lat = col(LAT_KEYS)
   const lon = col(LON_KEYS)
   if (lat < 0 || lon < 0) throw unprocessable('This is not a route file Tellwind can read (GPX, KML, KMZ, GeoJSON, or CSV with latitude and longitude)')
-  return [{ name: null, coordinates: rows.map((r) => [r[lon], r[lat]]) }]
+  return [{ coordinates: rows.map((r) => [r[lon], r[lat]]) }]
 }
 
 /**
  * Reads the routes of a file made for planning (Navionics and other apps): unlike an import of GPS data
- * (import/parse.ts) the points need no times. Throws 422 for files without a usable route.
+ * (import/parse.ts) the points need no times. The format is told by the content, never by a file name.
+ * Throws 422 for files without a usable route.
  */
-export function parseRoutes(data: Buffer, fileName?: string): ParsedRoute[] {
-  const format = detectFormat(data, fileName)
+export function parseRoutes(data: Buffer): ParsedRoute[] {
+  const format = detectFormat(data)
   const source = format === 'kmz' ? unzipKml(data) : data.toString('utf8').replace(/^﻿/, '')
   let creator: string | null = null
   let raw: Raw[]
@@ -141,7 +140,7 @@ export function parseRoutes(data: Buffer, fileName?: string): ParsedRoute[] {
     if (lines.has(line)) continue // the same route twice in a file
     lines.add(line)
     const time = creator ? parseTime(r.time) : undefined
-    routes.push({ name: text(r.name), creator, externalKey: time === undefined ? null : `${creator} ${new Date(time).toISOString()}`, coordinates })
+    routes.push({ creator, externalKey: time === undefined ? null : `${creator} ${new Date(time).toISOString()}`, coordinates })
   }
   if (!routes.length) throw unprocessable('No route found in the file')
   if (routes.length > MAX_ROUTES_PER_FILE) throw unprocessable(`The file has more than ${MAX_ROUTES_PER_FILE} routes`)

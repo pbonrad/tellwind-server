@@ -12,11 +12,11 @@ vi.mock('../src/map/BoatMap.tsx', () => ({ BoatMap: () => <div data-testid="map"
 
 const de = (name: string): Place => ({ name, country: 'DE' })
 
-function route(id: string, from: Place, to: Place, name: string | null = null): PlannedRoute {
+function route(id: string, from: Place | null, to: Place | null): PlannedRoute {
   const at = '2026-06-01T10:00:00Z'
   const end = (place: Place, latitude: number) => ({ position: { latitude, longitude: 10.2 }, place, placeEdited: false, home: false })
   return {
-    id, name, creator: 'Navionics Boating App', source: 'file', fileName: 'plan.gpx', distance: 18520, start: end(from, 54.35), end: end(to, 54.85),
+    id, creator: 'Navionics Boating App', source: 'file', distance: 18520, start: end(from, 54.35), end: end(to, 54.85),
     pointCount: 2, geometry: { type: 'LineString', coordinates: [[10.2, 54.35], [10.2, 54.85]] }, createdAt: at, updatedAt: at,
   }
 }
@@ -48,7 +48,6 @@ function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
         return new Response(null, { status: 204 })
       }
       if (method === 'PATCH') {
-        if ('name' in body) one.name = body.name
         if (body.endPlace) Object.assign(one.end, { place: body.endPlace, placeEdited: true })
       }
       return json(200, one)
@@ -71,14 +70,12 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('planned routes', () => {
   it('title, origin and search words', () => {
-    const named = route('1', de('Kiel'), de('Marstal'), 'Summer plan')
+    const named = route('1', de('Kiel'), de('Marstal'))
     expect(routeTitle(named)).toBe('Kiel → Marstal')
-    expect(routeOrigin(named)).toBe('Summer plan · Navionics Boating App')
+    expect(routeOrigin(named)).toBe('Navionics Boating App')
     expect(routeMatches(named, 'marstal kiel')).toBe(true)
-    expect(routeMatches(named, 'summer laboe')).toBe(false)
-    const unknown = route('2', null, null, 'To the buoy')
-    expect(routeTitle(unknown)).toBe('To the buoy')
-    expect(routeOrigin(unknown)).toBe('Navionics Boating App')
+    expect(routeMatches(named, 'navionics')).toBe(true)
+    expect(routeMatches(named, 'kiel laboe')).toBe(false)
   })
 
   it('lists the routes and filters them while typing', async () => {
@@ -92,7 +89,7 @@ describe('planned routes', () => {
   })
 
   it('shows what is in a file before importing it', async () => {
-    const { id: _i, source: _s, fileName: _f, createdAt: _c, updatedAt: _u, ...rest } = route('9', de('Laboe'), de('Schleimünde'))
+    const { id: _i, source: _s, createdAt: _c, updatedAt: _u, ...rest } = route('9', de('Laboe'), de('Schleimünde'))
     const known = { ...rest, start: { ...rest.start, place: de('Kiel') }, outcome: 'unchanged' as const }
     const calls = fakeServer([], [{ ...rest, outcome: 'added' }, known])
     const user = userEvent.setup()
@@ -111,7 +108,7 @@ describe('planned routes', () => {
     expect(await screen.findByRole('link', { name: /Laboe → Schleimünde/ })).toBeInTheDocument()
   })
 
-  it('one route: correct an end, name it, delete it', async () => {
+  it('one route: correct an end, delete it', async () => {
     const calls = fakeServer([route('1', de('Kiel'), null)])
     const user = userEvent.setup()
     const router = open('/boats/1/routes/1')
@@ -120,17 +117,14 @@ describe('planned routes', () => {
     await user.type(screen.getByLabelText('Country'), 'dk')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('heading', { name: 'Kiel → Marstal' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Edit name' }))
-    await user.type(screen.getByLabelText('Name'), 'Summer plan')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByText('Summer plan')).toBeInTheDocument()
-    expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ endPlace: { name: 'Marstal', country: 'DK' } }, { name: 'Summer plan' }])
+    expect(screen.queryByRole('button', { name: 'Edit name' })).toBeNull() // named by its ends, like a track
+    expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ endPlace: { name: 'Marstal', country: 'DK' } }])
     await user.click(screen.getByRole('button', { name: 'Delete route' }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete route' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1/routes'))
   })
   it('import with "Set as destination": off until ticked', async () => {
-    const { id: _i, source: _s, fileName: _f, createdAt: _c, updatedAt: _u, ...rest } = route('9', de('Laboe'), de('Schleimünde'))
+    const { id: _i, source: _s, createdAt: _c, updatedAt: _u, ...rest } = route('9', de('Laboe'), de('Schleimünde'))
     const calls = fakeServer([], [{ ...rest, outcome: 'added' }])
     const user = userEvent.setup()
     open('/boats/1/routes')

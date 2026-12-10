@@ -81,7 +81,6 @@ async function addRoutes(pool: Pool, boatId: string): Promise<void> {
     pool,
     boatId,
     Object.entries(ROUTES).map(([name, r]) => ({
-      name,
       creator: SIM_CREATOR,
       externalKey: `${SIM_CREATOR} ${name}`,
       coordinates: [r.from, ...r.via].map((p): [number, number] => [p.lon, p.lat]),

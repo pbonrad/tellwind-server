@@ -78,10 +78,10 @@ describe('sending routes from other apps (route upload)', () => {
     const first = await upload(token, near, true)
     expect(first.status).toBe(201)
     expect(first.headers.get('content-type')).toMatch(/^text\/plain/)
-    expect(first.body).toBe('“r0” added and set as destination.\n')
+    expect(first.body).toBe('The route added and set as destination.\n')
     expect((await call(url, '/api/v1/boats/{boatId}/dashboard', { cookie, params: { boatId } })).body).toMatchObject({ destination: { routeId: expect.any(String) } })
-    expect(await upload(token, near)).toMatchObject({ status: 200, body: '“r0” already there.\n' })
-    expect((await upload(token, gpx([at(20), at(30)]), true)).body).toBe('“r0” added, but not set as destination: it does not pass near the boat.\n')
+    expect(await upload(token, near)).toMatchObject({ status: 200, body: 'The route already there.\n' })
+    expect((await upload(token, gpx([at(20), at(30)]), true)).body).toBe('The route added, but not set as destination: it does not pass near the boat.\n')
     expect((await upload(token, gpx([at(0), at(8)], [at(0), at(9)]), true)).body).toBe(
       '2 routes: 2 added, but not set as destination: the file has several routes.\n',
     )

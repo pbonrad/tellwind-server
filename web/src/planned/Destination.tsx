@@ -103,7 +103,7 @@ function EditButton({ onClick }: { onClick: () => void }) {
 
 /** Whether every word typed is in the proposal's place, country or route. */
 function matches(p: DestinationProposal, q: string): boolean {
-  const text = [shortEndName(p), p.place?.state, p.place ? countryName(p.place.country) : null, p.routeName].filter(Boolean).join(' ').toLocaleLowerCase()
+  const text = [shortEndName(p), p.place?.state, p.place ? countryName(p.place.country) : null].filter(Boolean).join(' ').toLocaleLowerCase()
   return q.toLocaleLowerCase().trim().split(/\s+/).every((word) => text.includes(word))
 }
 
@@ -203,7 +203,7 @@ export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId:
                 </span>
                 <span>{formatDistance(p.distance)}</span>
                 <span className="destination-details muted">
-                  {[t('destination.from', { place: shortEndName(p.from) }), p.routeName, p.creator].filter(Boolean).join(' · ')}
+                  {[t('destination.from', { place: shortEndName(p.from) }), p.creator].filter(Boolean).join(' · ')}
                 </span>
               </li>
             ))}

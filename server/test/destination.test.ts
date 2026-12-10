@@ -100,7 +100,7 @@ describe('destination (API)', () => {
   const gpx = (...routes: number[][][]) =>
     `<gpx creator="x">${routes.map((r, i) => `<rte><name>r${i}</name>${r.map(([lon, lat]) => `<rtept lat="${lat}" lon="${lon}"/>`).join('')}</rte>`).join('')}</gpx>`
   const file = (body: string, path = '/routes', query: Record<string, string> = {}) =>
-    req(path, { method: 'POST', body, query: { fileName: 'r.gpx', ...query }, headers: { 'content-type': 'application/gpx+xml' } } as never)
+    req(path, { method: 'POST', body, query, headers: { 'content-type': 'application/gpx+xml' } } as never)
   const addRoute = async (...points: number[][]) => ((await file(gpx(points))).body as any).routes[0].route.id as string
   const set = (routeId: string, reverse = false) => req('/destination', { method: 'PUT', body: { routeId, reverse } })
   const dashboard = async () => (await req('/dashboard')).body as any
@@ -130,7 +130,7 @@ describe('destination (API)', () => {
     await addRoute(at(20), at(40))
     const found = await proposals()
     expect(found.map((p) => [p.routeId, p.reverse])).toEqual([[past, false], [past, true], [away, false]])
-    expect(found[2]).toMatchObject({ routeName: 'r0', home: false, position: { latitude: expect.closeTo(at(10)[1]!, 5) } })
+    expect(found[2]).toMatchObject({ home: false, position: { latitude: expect.closeTo(at(10)[1]!, 5) } })
     expect(found[2].distance / NM).toBeCloseTo(10, 0)
     expect(found[0].distance / NM).toBeCloseTo(9, 0)
   })

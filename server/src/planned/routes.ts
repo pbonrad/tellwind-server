@@ -22,12 +22,9 @@ interface RouteEnd {
 
 export interface PlannedRouteDto {
   id: string
-  /** The route's own name in its file, or typed by a user. */
-  name: string | null
   /** The app that made it, e.g. "Navionics Boating App"; "Tellwind" for one saved from a track. */
   creator: string | null
   source: 'file' | 'track'
-  fileName: string | null
   distance: number
   start: RouteEnd
   end: RouteEnd
@@ -41,7 +38,6 @@ export interface PlannedRouteDto {
 export type SaveOutcome = 'added' | 'updated' | 'unchanged'
 
 export interface RoutePreviewDto {
-  name: string | null
   creator: string | null
   outcome: SaveOutcome
   distance: number
@@ -54,7 +50,7 @@ export interface RoutePreviewDto {
 type Queryable = Pick<PoolClient, 'query'>
 
 const select = (geometry: 'full' | 'simplified') => `
-  SELECT r.id::text, r.name, r.creator, r.source, r.file_name, r.distance_m, r.point_count, r.created_at, r.updated_at,
+  SELECT r.id::text, r.creator, r.source, r.distance_m, r.point_count, r.created_at, r.updated_at,
          r.start_place, r.start_place_edited, r.end_place, r.end_place_edited,
          ST_Y(r.start_position::geometry) AS slat, ST_X(r.start_position::geometry) AS slon,
          ST_Y(r.end_position::geometry) AS elat, ST_X(r.end_position::geometry) AS elon,
@@ -69,10 +65,8 @@ const select = (geometry: 'full' | 'simplified') => `
 
 interface RouteRow {
   id: string
-  name: string | null
   creator: string | null
   source: 'file' | 'track'
-  file_name: string | null
   distance_m: number
   point_count: number
   created_at: Date
@@ -92,10 +86,8 @@ interface RouteRow {
 
 const dto = (r: RouteRow): PlannedRouteDto => ({
   id: r.id,
-  name: r.name,
   creator: r.creator,
   source: r.source,
-  fileName: r.file_name,
   distance: r.distance_m,
   start: { position: { latitude: r.slat, longitude: r.slon }, place: r.start_place, placeEdited: r.start_place_edited, home: r.shome },
   end: { position: { latitude: r.elat, longitude: r.elon }, place: r.end_place, placeEdited: r.end_place_edited, home: r.ehome },
@@ -168,7 +160,6 @@ export async function previewRoutes(pool: Pool, boatId: string, routes: ParsedRo
   for (const [i, r] of routes.entries()) {
     const end = ([lon, lat]: number[], place: Place | null) => ({ position: { latitude: lat!, longitude: lon! }, place })
     out.push({
-      name: r.name,
       creator: r.creator,
       outcome: (await findStored(pool, boatId, hashOf(r.coordinates), r.externalKey))?.outcome ?? 'added',
       distance: lengths[i]!,
@@ -185,14 +176,14 @@ const LINE = `WITH l AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($2), 4326) AS g)`
 
 /**
  * Stores routes read from a file, all or none. A line already there is left alone; a newer version of a known
- * route (same creator and time) replaces its line, while names typed by a user stay. Place names that are
+ * route (same creator and time) replaces its line, while place names typed by a user stay. Place names that are
  * not known yet are filled in by the worker (geocodePending).
  */
 export async function saveRoutes(
   pool: Pool,
   boatId: string,
   routes: ParsedRoute[],
-  opts: { fileName?: string | undefined; geocoder?: Geocoder | undefined } = {},
+  opts: { geocoder?: Geocoder | undefined } = {},
 ): Promise<Array<{ outcome: SaveOutcome; route: PlannedRouteDto }>> {
   const ends = await lookUpEnds(pool, opts.geocoder, boatId, routes)
   const saved = await withTrackLock(pool, boatId, async (client) => {
@@ -214,25 +205,25 @@ export async function saveRoutes(
           `${LINE}
            UPDATE planned_routes SET geom = l.g::geography, point_count = ST_NPoints(l.g), distance_m = ST_Length(l.g::geography),
                   start_position = ST_StartPoint(l.g)::geography, end_position = ST_EndPoint(l.g)::geography,
-                  geom_hash = $3, file_name = $4, name = CASE WHEN name_edited THEN name ELSE $5 END,
-                  start_place = CASE WHEN start_place_edited THEN start_place ELSE $6::jsonb END,
-                  start_place_key = CASE WHEN start_place_edited THEN start_place_key ELSE $7 END,
-                  end_place = CASE WHEN end_place_edited THEN end_place ELSE $8::jsonb END,
-                  end_place_key = CASE WHEN end_place_edited THEN end_place_key ELSE $9 END,
+                  geom_hash = $3,
+                  start_place = CASE WHEN start_place_edited THEN start_place ELSE $4::jsonb END,
+                  start_place_key = CASE WHEN start_place_edited THEN start_place_key ELSE $5 END,
+                  end_place = CASE WHEN end_place_edited THEN end_place ELSE $6::jsonb END,
+                  end_place_key = CASE WHEN end_place_edited THEN end_place_key ELSE $7 END,
                   updated_at = now()
              FROM l WHERE planned_routes.id = $1`,
-          [stored.id, line, hash, opts.fileName ?? null, r.name, ...places],
+          [stored.id, line, hash, ...places],
         )
         done.push(stored)
       } else {
         const { rows } = await client.query<{ id: string }>(
           `${LINE}
-           INSERT INTO planned_routes (boat_id, geom, point_count, distance_m, start_position, end_position, geom_hash, file_name, name,
+           INSERT INTO planned_routes (boat_id, geom, point_count, distance_m, start_position, end_position, geom_hash,
                                        start_place, start_place_key, end_place, end_place_key, creator, external_key, source)
-           SELECT $1, g::geography, ST_NPoints(g), ST_Length(g::geography), ST_StartPoint(g)::geography, ST_EndPoint(g)::geography, $3, $4, $5,
-                  $6::jsonb, $7, $8::jsonb, $9, $10, $11, 'file' FROM l
+           SELECT $1, g::geography, ST_NPoints(g), ST_Length(g::geography), ST_StartPoint(g)::geography, ST_EndPoint(g)::geography, $3,
+                  $4::jsonb, $5, $6::jsonb, $7, $8, $9, 'file' FROM l
            RETURNING id::text`,
-          [boatId, line, hash, opts.fileName ?? null, r.name, ...places, r.creator, r.externalKey],
+          [boatId, line, hash, ...places, r.creator, r.externalKey],
         )
         done.push({ id: rows[0]!.id, outcome: 'added' })
       }
@@ -281,8 +272,6 @@ export async function routeFromTrack(
 }
 
 export interface RouteUpdate {
-  /** Trimmed; empty or null removes it. */
-  name?: string | null
   /** A place sets the name (kept from now on); null returns to automatic reverse geocoding. */
   startPlace?: Place | null
   endPlace?: Place | null
@@ -293,10 +282,6 @@ export async function updateRoute(pool: Pool, boatId: string, routeId: string, u
   if (!ID.test(routeId)) return false
   const sets: string[] = []
   const params: unknown[] = [boatId, routeId]
-  if (update.name !== undefined) {
-    params.push(update.name?.trim() || null)
-    sets.push(`name = $${params.length}, name_edited = true`)
-  }
   for (const side of ['start', 'end'] as const) {
     const value = update[`${side}Place`]
     if (value === undefined) continue
@@ -306,7 +291,7 @@ export async function updateRoute(pool: Pool, boatId: string, routeId: string, u
       sets.push(`${side}_place = $${params.length}, ${side}_place_edited = true`)
     }
   }
-  if (!sets.length) throw new HttpError(400, 'bad_request', 'name, startPlace and/or endPlace required')
+  if (!sets.length) throw new HttpError(400, 'bad_request', 'startPlace and/or endPlace required')
   const { rowCount } = await pool.query(`UPDATE planned_routes SET ${sets.join(', ')}, updated_at = now() WHERE boat_id = $1 AND id = $2`, params)
   return (rowCount ?? 0) > 0
 }

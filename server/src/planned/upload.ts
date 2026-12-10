@@ -26,10 +26,10 @@ const PROBLEM_TEXT: Record<DestinationProblem, string> = {
   there: 'the boat is there already',
 }
 
-/** "Lelystad → Stavoren", else the route's own name, else "The route". */
+/** "Lelystad → Stavoren", like a track; "The route" while neither end has a name yet. */
 function routeLabel(r: PlannedRouteDto): string {
   const [from, to] = [r.start.place?.name, r.end.place?.name]
-  return from && to ? `${from} → ${to}` : to ? `Route to ${to}` : r.name ? `“${r.name}”` : 'The route'
+  return from && to ? `${from} → ${to}` : to ? `Route to ${to}` : from ? `Route from ${from}` : 'The route'
 }
 
 const OUTCOME_TEXT: Record<SaveOutcome, string> = { added: 'added', updated: 'updated', unchanged: 'already there' }

@@ -12,7 +12,7 @@ const at = (latitude: number) => ({ latitude, longitude: 10.2 })
 
 function proposal(name: string, country: string, reverse: boolean, distance: number, current = false): DestinationProposal {
   return {
-    routeId: '1', reverse, routeName: 'Summer', creator: 'Navionics Boating App', place: { name, country }, position: at(55), home: false,
+    routeId: '1', reverse, creator: 'Navionics Boating App', place: { name, country }, position: at(55), home: false,
     from: { place: { name: 'Kiel', country: 'DE' }, position: at(54) }, distance, current,
   }
 }

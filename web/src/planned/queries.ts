@@ -72,7 +72,7 @@ export function useRemoveDestination(boatId: string) {
 export function useRoutesPreview(boatId: string, picked: PickedFile | null) {
   return useQuery({
     queryKey: keys.preview(boatId, picked?.id),
-    queryFn: ({ signal }) => api('previewRoutes', { params: { boatId }, query: { fileName: picked!.file.name }, body: picked!.file, signal }),
+    queryFn: ({ signal }) => api('previewRoutes', { params: { boatId }, body: picked!.file, signal }),
     enabled: picked !== null,
     staleTime: Infinity,
     gcTime: 60_000,
@@ -84,7 +84,7 @@ export function useImportRoutes(boatId: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ file, destination }: { file: File; destination: boolean }) =>
-      api('importRoutes', { params: { boatId }, query: { fileName: file.name, ...(destination ? { destination: 'true' as const } : {}) }, body: file }),
+      api('importRoutes', { params: { boatId }, query: destination ? { destination: 'true' as const } : {}, body: file }),
     onSuccess: () => invalidateRoutes(client, boatId),
   })
 }

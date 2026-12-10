@@ -38,7 +38,7 @@ export async function importRoutes(
   pool: Pool,
   boatId: string,
   routes: ParsedRoute[],
-  opts: { fileName?: string | undefined; geocoder?: Geocoder | undefined; destination: boolean },
+  opts: { geocoder?: Geocoder | undefined; destination: boolean },
 ) {
   const saved = await saveRoutes(pool, boatId, routes, opts)
   if (!opts.destination) return { saved, destination: null }
@@ -132,22 +132,19 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     files.addContentTypeParser('*', { parseAs: 'buffer', bodyLimit: ROUTE_MAX_BYTES }, (_req, body, done) => done(null, body))
 
     const read = (req: FastifyRequest) => {
-      const fileName = (req.query as { fileName?: string }).fileName?.trim()
-      if (!fileName || fileName.length > 255) throw new HttpError(400, 'bad_request', 'fileName required')
       if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, 'bad_request', 'the file is the request body')
-      return { fileName, routes: parseRoutes(req.body, fileName) }
+      return parseRoutes(req.body)
     }
 
     files.post(`${base}/preview`, fileAuth, async (req) => {
       const boat = await boatFor(req)
-      const routes = await previewRoutes(pool, boat.id, read(req).routes, geocoder)
+      const routes = await previewRoutes(pool, boat.id, read(req), geocoder)
       return { routes, destination: asDestination(await checkImport(pool, boat.id, routes)) }
     })
 
     files.post(base, fileAuth, async (req, reply) => {
       const boat = await boatFor(req)
-      const { fileName, routes } = read(req)
-      const { saved, destination } = await importRoutes(pool, boat.id, routes, { fileName, geocoder, destination: (req.query as { destination?: string }).destination === 'true' })
+      const { saved, destination } = await importRoutes(pool, boat.id, read(req), { geocoder, destination: (req.query as { destination?: string }).destination === 'true' })
       req.log.info({ boatId: boat.id, routes: saved.length }, 'routes imported')
       opts.onWorkDue(boat.id)
       opts.onChanged(boat.id)

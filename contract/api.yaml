@@ -1706,15 +1706,11 @@ paths:
       description: |
         Adds the planned routes of a file made by another app: the raw file is the request body (any
         content type), at most 10 MiB and 100 routes. GPX (`<rte>`, or `<trk>` when there is none), KML/KMZ and GeoJSON
-        lines, CSV with latitude and longitude columns; no times needed. A line already stored is left
-        alone; a route with the same creator and the same `<time>` of its own (Navionics keeps it when a route is
-        edited) is updated. Names typed by a user are kept.
+        lines, CSV with latitude and longitude columns; no times needed; the format is told by the content. A line
+        already stored is left alone; a route with the same creator and the same `<time>` of its own (Navionics keeps
+        it when a route is edited) is updated. Place names typed by a user are kept. Routes are named by their ends,
+        like tracks: neither a name in the file nor the file's name is kept.
       parameters:
-        - name: fileName
-          in: query
-          required: true
-          description: Original file name; its extension selects the format (else the content does).
-          schema: { type: string, minLength: 1, maxLength: 255 }
         - name: destination
           in: query
           description: |
@@ -1754,11 +1750,6 @@ paths:
       operationId: previewRoutes
       description: What `POST /routes` would do with the same file, without storing anything. Places only for files with up to 5 routes.
       parameters:
-        - name: fileName
-          in: query
-          required: true
-          description: Original file name; its extension selects the format (else the content does).
-          schema: { type: string, minLength: 1, maxLength: 255 }
       requestBody:
         required: true
         content:
@@ -1820,7 +1811,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       operationId: updateRoute
-      description: Changes the route's name and/or the names of its ends; a null place is looked up again.
+      description: Changes the names of its ends; a null place is looked up again.
       requestBody:
         required: true
         content:
@@ -2935,13 +2926,11 @@ components:
     PlannedRoute:
       type: object
       description: A planned route - a line without times, to be sailed in either direction.
-      required: [id, name, creator, source, fileName, distance, start, end, pointCount, geometry, createdAt, updatedAt]
+      required: [id, creator, source, distance, start, end, pointCount, geometry, createdAt, updatedAt]
       properties:
         id: { type: string }
-        name: { type: [string, 'null'], description: "The route's own name in its file, or typed by a user." }
         creator: { type: [string, 'null'], description: 'The app that made it, e.g. Navionics Boating App; Tellwind for a saved track.' }
         source: { type: string, enum: [file, track] }
-        fileName: { type: [string, 'null'] }
         distance: { type: number, description: m }
         start: { $ref: '#/components/schemas/RouteEnd' }
         end: { $ref: '#/components/schemas/RouteEnd' }
@@ -2984,11 +2973,10 @@ components:
 
     DestinationProposal:
       type: object
-      required: [routeId, reverse, routeName, creator, place, position, home, from, distance, current]
+      required: [routeId, reverse, creator, place, position, home, from, distance, current]
       properties:
         routeId: { type: string }
         reverse: { type: boolean }
-        routeName: { type: [string, 'null'] }
         creator: { type: [string, 'null'] }
         place: { $ref: '#/components/schemas/Place' }
         position: { $ref: '#/components/schemas/Position' }
@@ -3054,9 +3042,8 @@ components:
 
     RoutePreview:
       type: object
-      required: [name, creator, outcome, distance, start, end, pointCount, geometry]
+      required: [creator, outcome, distance, start, end, pointCount, geometry]
       properties:
-        name: { type: [string, 'null'] }
         creator: { type: [string, 'null'] }
         outcome: { $ref: '#/components/schemas/SaveOutcome' }
         distance: { type: number, description: m }
@@ -3077,7 +3064,6 @@ components:
       minProperties: 1
       additionalProperties: false
       properties:
-        name: { type: [string, 'null'], maxLength: 200, description: "Trimmed; empty or null removes it." }
         startPlace:
           oneOf:
             - type: 'null'

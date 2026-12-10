@@ -424,8 +424,8 @@ Good to know:
   still to come and the info box (route, time, speed, wind) can each be switched off. It is made
   in your browser, nothing is uploaded; keep the page open until it is done.
 - **Routes:** the routes you planned, newest first, each with a small map, start and end with
-  flags, distance, its own name and the app that made it; the search finds a place or a route's
-  name. *Import* reads GPX (routes or tracks; times are not needed), KML/KMZ, GeoJSON and CSV
+  flags, distance and the app that made it. Like a track, a route is named by its ends (no name
+  of its own); the search finds a place. *Import* reads GPX (routes or tracks; times are not needed), KML/KMZ, GeoJSON and CSV
   with latitude and longitude, and shows a preview before anything is saved: each route's start,
   end and distance, and which are already there. Sending the same route again from Navionics
   updates it instead of adding it twice. The ends are named after the places there (correct them
