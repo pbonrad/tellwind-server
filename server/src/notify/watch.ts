@@ -1,0 +1,128 @@
+import type { FastifyBaseLogger } from 'fastify'
+import type { Pool } from '../db.ts'
+import { central } from '../records.ts'
+import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
+import { HOME_RADIUS, type TrackParams } from '../tracks/params.ts'
+import { getBoatStatus } from '../tracks/status.ts'
+import { diffAlerts, type AlertSnapshot, type AlertState, type Dispatcher, type NotifyEvent } from './events.ts'
+
+const SOC = /^electrical\.batteries\.([^.]+)\.capacity\.stateOfCharge$/
+
+/** State of charge per battery from a snapshot's values. */
+export function stateOfCharge(data: Record<string, unknown>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [path, value] of Object.entries(data)) {
+    const id = SOC.exec(path)?.[1]
+    const soc = id ? central(value) : null
+    if (id && soc !== null) out[id] = soc
+  }
+  return out
+}
+
+/** The boat as it is now, for diffAlerts, and where to look for its places. */
+export async function alertSnapshot(
+  pool: Pool,
+  boatId: string,
+  params: TrackParams,
+  now: Date,
+): Promise<{ snapshot: AlertSnapshot; track: TrackStart | null; position: { lat: number; lon: number } | null }> {
+  const status = await getBoatStatus(pool, boatId, params, now)
+  const { rows: latest } = await pool.query<{ data: Record<string, unknown>; lat: number | null; lon: number | null }>(
+    `SELECT r.data, ST_Y(p.position::geometry) AS lat, ST_X(p.position::geometry) AS lon
+       FROM (SELECT data FROM records WHERE boat_id = $1 AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1) r
+       LEFT JOIN LATERAL (SELECT position FROM records WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier
+                             AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1) p ON true`,
+    [boatId],
+  )
+  const row = latest[0]
+  let track: TrackStart | null = null
+  if (status.moving) {
+    // the track the boat is on: unended and reaching its newest snapshot
+    const { rows } = await pool.query<TrackStart>(
+      `SELECT ST_Y(start_position::geometry) AS lat, ST_X(start_position::geometry) AS lon, start_place AS place FROM tracks
+        WHERE boat_id = $1 AND NOT ended AND end_ts >= $2 ORDER BY start_ts DESC LIMIT 1`,
+      [boatId, new Date((status.lastRecordAt ?? now).getTime() - params.maxGap)],
+    )
+    track = rows[0] ?? null
+  }
+  return {
+    snapshot: {
+      online: status.state !== 'offline',
+      lastSeenAt: status.lastSeenAt,
+      moving: status.moving,
+      underWay: track !== null,
+      batteries: row ? stateOfCharge(row.data) : {},
+    },
+    track,
+    position: row?.lat != null && row.lon != null ? { lat: row.lat, lon: row.lon } : null,
+  }
+}
+
+interface TrackStart {
+  lat: number
+  lon: number
+  place: Place | null
+}
+
+export interface WatchResult {
+  boats: number
+  events: number
+}
+
+/**
+ * The worker's notification step: for every boat that ever uploaded live, compares the boat now with
+ * what was last notified (boat_alerts), stores the new state first (so an event is sent at most once,
+ * also when a send fails) and hands each event to the dispatchers.
+ */
+export async function watchBoats(
+  pool: Pool,
+  opts: {
+    params: TrackParams
+    geocoder?: Geocoder
+    dispatchers: Dispatcher[]
+    log: Pick<FastifyBaseLogger, 'info' | 'warn'>
+    now: Date
+  },
+): Promise<WatchResult> {
+  const { rows: boats } = await pool.query<{ id: string; name: string; online: boolean | null; moving: boolean | null; battery_low: string[] | null }>(
+    `SELECT b.id::text, coalesce(b.name, 'Boat') AS name, a.online, a.moving, a.battery_low
+       FROM boats b LEFT JOIN boat_alerts a ON a.boat_id = b.id
+      WHERE EXISTS (SELECT 1 FROM ingest_batches i WHERE i.boat_id = b.id AND i.import_id IS NULL)`,
+  )
+  let count = 0
+  for (const boat of boats) {
+    const prev: AlertState | undefined =
+      boat.online === null ? undefined : { online: boat.online, moving: boat.moving, batteryLow: boat.battery_low ?? [] }
+    const { snapshot, track, position } = await alertSnapshot(pool, boat.id, opts.params, opts.now)
+    const { state, events } = diffAlerts(prev, snapshot)
+    if (!prev || events.length || JSON.stringify(state) !== JSON.stringify(prev)) {
+      await pool.query(
+        `INSERT INTO boat_alerts (boat_id, online, moving, battery_low) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (boat_id) DO UPDATE SET online = $2, moving = $3, battery_low = $4, updated_at = now()`,
+        [boat.id, state.online, state.moving, state.batteryLow],
+      )
+    }
+    for (const event of events) {
+      count++
+      // places only for the events that name one (the geocoder is asked on a cache miss only)
+      if (event.kind === 'departed' && track) {
+        event.place = track.place ?? (await placeAt(pool, opts.geocoder, boat.id, track.lat, track.lon, HOME_RADIUS))
+      } else if (event.kind === 'arrived' && position) {
+        event.place = await placeAt(pool, opts.geocoder, boat.id, position.lat, position.lon, HOME_RADIUS)
+      }
+      opts.log.info({ boatId: boat.id, event: event.kind }, 'notification')
+      await dispatch(opts.dispatchers, { id: boat.id, name: boat.name }, event, opts.log)
+    }
+  }
+  return { boats: boats.length, events: count }
+}
+
+async function dispatch(dispatchers: Dispatcher[], boat: { id: string; name: string }, event: NotifyEvent, log: Pick<FastifyBaseLogger, 'warn'>) {
+  for (const d of dispatchers) {
+    try {
+      await d.send(boat, event)
+    } catch (err) {
+      log.warn({ err: { message: (err as Error).message }, boatId: boat.id, event: event.kind }, 'notification not sent')
+    }
+  }
+}
