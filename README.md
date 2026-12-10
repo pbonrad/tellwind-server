@@ -435,7 +435,8 @@ Good to know:
 - **Destination:** always an end of one of your routes, in either direction. *Set destination*
   under "Under way" on the dashboard (or *Set next destination* while moored, for when you
   leave) offers the routes that pass within 5 nm of the boat; type to narrow them down. A route's
-  page has *Set as destination* too, and the import preview a checkbox (off unless you tick it:
+  page has *Sail to …* (one button for each end the boat can head for), and the import preview a
+  checkbox *Sail to …* (off unless you tick it:
   Tellwind never makes a route the destination by itself). Under way the dashboard shows the
   destination with a hollow pin, the estimated time of arrival, the time and the distance to go
   (from the boat along the route to its end; the ETA uses the average speed of the last hour), and

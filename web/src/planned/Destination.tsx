@@ -251,7 +251,7 @@ export function SetAsDestination({ boatId, routeId }: { boatId: string; routeId:
             disabled={set.isPending}
             onClick={() => set.mutate({ routeId, reverse: p.reverse })}
           >
-            {mine.length > 1 ? t('destination.sailTo', { place: shortEndName(p) }) : t('destination.setAs')}
+            {t('destination.sailTo', { place: shortEndName(p) })}
           </button>
         ),
       )}

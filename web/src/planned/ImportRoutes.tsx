@@ -6,6 +6,7 @@ import { formatDistance } from '../format/units.ts'
 import { t, tn, type MessageKey } from '../i18n/index.ts'
 import { DropZone } from '../imports/ImportsPage.tsx'
 import type { PickedFile } from '../imports/queries.ts'
+import { shortEndName } from '../dashboard/values.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { errorText, Loading } from '../pages/misc.tsx'
 import { CountryFlags } from '../stats/flags.tsx'
@@ -36,6 +37,9 @@ export function ImportRoutes({ boatId, onClose, onDone }: { boatId: string; onCl
   const routes = preview.data?.routes
   const asDestination = destination && preview.data?.destination.ok === true
   const fresh = routes?.filter((r) => r.outcome !== 'unchanged').length ?? 0
+  // "Sail to Marstal": the one route's end, once it has a name
+  const end = routes?.length === 1 && routes[0]!.end.place ? shortEndName(routes[0]!.end) : null
+  const sailTo = end ? t('destination.sailTo', { place: end }) : t('destination.sailToEnd')
   return (
     <Dialog
       title={t('routes.importTitle')}
@@ -53,7 +57,7 @@ export function ImportRoutes({ boatId, onClose, onDone }: { boatId: string; onCl
               disabled={!(fresh || asDestination) || run.isPending}
               onClick={() => run.mutate({ file: picked.file, destination: asDestination }, { onSuccess: onDone })}
             >
-              {routes ? (fresh ? tn('routes.run', fresh) : t(asDestination ? 'destination.setAs' : 'routes.nothingNew')) : t('routes.import')}
+              {routes ? (fresh ? tn('routes.run', fresh) : asDestination ? sailTo : t('routes.nothingNew')) : t('routes.import')}
             </button>
           ) : null}
         </>
@@ -86,7 +90,7 @@ export function ImportRoutes({ boatId, onClose, onDone }: { boatId: string; onCl
               <label className="share-details routes-destination">
                 <input type="checkbox" checked={asDestination} disabled={!preview.data.destination.ok} onChange={(e) => setDestination(e.target.checked)} />
                 <span>
-                  {t('destination.setAs')}
+                  {sailTo}
                   {preview.data.destination.problem ? (
                     <span className="muted share-details-hint">{t(PROBLEM[preview.data.destination.problem])}</span>
                   ) : null}

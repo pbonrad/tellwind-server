@@ -100,7 +100,7 @@ describe('planned routes', () => {
     await user.upload(within(dialog).getByLabelText('Choose a file'), new File(['<gpx/>'], 'plan.gpx'))
     expect(await within(dialog).findByText('2 routes in this file')).toBeInTheDocument()
     expect(within(dialog).getByText('Already there')).toBeInTheDocument()
-    expect(within(dialog).getByRole('checkbox', { name: /Set as destination/ })).toBeDisabled()
+    expect(within(dialog).getByRole('checkbox', { name: /Sail to/ })).toBeDisabled()
     expect(within(dialog).getByText('The file has several routes.')).toBeInTheDocument()
     expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/routes'))).toBe(false)
     await user.click(within(dialog).getByRole('button', { name: 'Import 1 route' }))
@@ -123,7 +123,7 @@ describe('planned routes', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete route' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1/routes'))
   })
-  it('import with "Set as destination": off until ticked', async () => {
+  it('import with "Sail to …": off until ticked', async () => {
     const { id: _i, source: _s, createdAt: _c, updatedAt: _u, ...rest } = route('9', de('Laboe'), de('Schleimünde'))
     const calls = fakeServer([], [{ ...rest, outcome: 'added' }])
     const user = userEvent.setup()
@@ -131,7 +131,7 @@ describe('planned routes', () => {
     await user.click(await screen.findByRole('button', { name: 'Import' }))
     const dialog = screen.getByRole('dialog', { name: 'Import routes' })
     await user.upload(within(dialog).getByLabelText('Choose a file'), new File(['<gpx/>'], 'plan.gpx'))
-    const box = await within(dialog).findByRole('checkbox', { name: 'Set as destination' })
+    const box = await within(dialog).findByRole('checkbox', { name: 'Sail to Schleimünde' })
     expect(box).not.toBeChecked()
     await user.click(box)
     await user.click(within(dialog).getByRole('button', { name: 'Import 1 route' }))
