@@ -147,21 +147,14 @@ function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, gho
   }
   if (!map.getSource('motoring')) {
     map.addSource('motoring', { type: 'geojson', data: motoring })
-    // under engine the line turns into dark blue dashes on a light blue band ("two blues", owner's choice in 0.15):
-    // still the boat's own colour, and nothing orange or red to mix up with seamarks, pins or the wind
-    map.addLayer({
-      id: 'motoring-base',
-      type: 'line',
-      source: 'motoring',
-      layout: { 'line-cap': 'butt', 'line-join': 'round' },
-      paint: { 'line-color': colors.motoringBase, 'line-width': 4 },
-    })
+    // under engine the line turns a lighter blue (owner's choice in 0.15): still the boat's own colour, solid like
+    // all of the past, since dashes mean the way ahead to the destination
     map.addLayer({
       id: 'motoring-line',
       type: 'line',
       source: 'motoring',
       layout: { 'line-cap': 'butt', 'line-join': 'round' },
-      paint: { 'line-color': colors.motoring, 'line-width': 4, 'line-dasharray': [2, 1.5] },
+      paint: { 'line-color': colors.motoring, 'line-width': 3.5 },
     })
   }
 }

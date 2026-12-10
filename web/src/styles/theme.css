@@ -43,8 +43,7 @@
   /* chart series (validated: blue/green, light and dark) */
   --series-1: #257de0;
   --series-2: #008a17;
-  --motoring: #0b5cad; /* = MAP_COLORS.motoring: dark blue dashes … */
-  --motoring-base: #93c5fd; /* … on MAP_COLORS.motoringBase, light blue ("two blues") */
+  --motoring: #60a5fa; /* = MAP_COLORS.motoring: a lighter blue than the sailed line */
   --motoring-text: #be123c; /* status text on its tint: 5:1 */
 
   /* weather icons */
@@ -99,7 +98,6 @@
   --series-1: #338ced;
   --series-2: #0aac23;
   --motoring: #93c5fd;
-  --motoring-base: #1e4a78;
   --motoring-text: #fb7185;
 
   --wi-sun: #fbbf24;
@@ -146,7 +144,6 @@
     --series-1: #338ced;
     --series-2: #0aac23;
     --motoring: #93c5fd;
-    --motoring-base: #1e4a78;
     --motoring-text: #fb7185;
 
     --wi-sun: #fbbf24;

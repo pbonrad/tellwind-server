@@ -903,7 +903,7 @@ a.track-card:hover {
   vertical-align: -2px;
 }
 
-/* sailed vs. motored on the track page: a bar by distance, motored dashed like on the map */
+/* sailed vs. motored on the track page: a bar by distance, motored in the lighter blue of the map */
 .engine-split {
   margin: var(--space-3) 0 0;
 }
@@ -923,7 +923,7 @@ a.track-card:hover {
 }
 .engine-bar-motored,
 .engine-swatch-motored {
-  background: repeating-linear-gradient(90deg, var(--motoring) 0 8px, var(--motoring-base) 8px 13px);
+  background: var(--motoring);
 }
 .engine-legend {
   display: flex;
@@ -954,7 +954,7 @@ a.track-card:hover {
   vertical-align: middle;
 }
 .engine-swatch-motored {
-  background: repeating-linear-gradient(90deg, var(--motoring) 0 5px, var(--motoring-base) 5px 8px);
+  background: var(--motoring);
 }
 
 /* A track's description (owner and crew write it; share pages show it read-only). */
