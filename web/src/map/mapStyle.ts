@@ -40,4 +40,4 @@ export const SEAMARK_ATTRIBUTION = '<a href="https://www.openseamap.org" target=
  * Colours drawn on the map (MapLibre paints with values, not CSS variables); made for the light maps.
  * The pins use the CSS variables `--pin-start` / `--pin-end` (theme.css), which hold `start`/`end`.
  */
-export const MAP_COLORS = { track: '#0b5cad', casing: '#ffffff', start: '#12805c', end: '#c2410c', boat: '#0b5cad', motoring: '#e11d48' }
+export const MAP_COLORS = { track: '#0b5cad', casing: '#ffffff', start: '#12805c', end: '#c2410c', boat: '#0b5cad', motoring: '#0b5cad', motoringBase: '#93c5fd' }
