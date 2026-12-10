@@ -8,16 +8,21 @@ import { sendBatch, uploadAll } from './client.ts'
 import { injectGlitches } from './glitches.ts'
 import { liveVoyage, ROUTES, SCENARIOS } from './scenarios.ts'
 import { avgOf } from '../records.ts'
+import { trySetDestination } from '../planned/destination.ts'
+import { saveRoutes } from '../planned/routes.ts'
 
 export const DEMO_BOAT = 'urn:mrn:signalk:uuid:00000000-0000-4000-8000-00000000de00'
 const SIM_KEY_LABEL = 'simulator'
+/** The creator of the Demo Boat's planned routes. */
+const SIM_CREATOR = 'Tellwind simulator'
 
 const USAGE = `Tellwind simulator: sends plugin-like uploads to a Tellwind server, for testing without a boat.
 
   simulate list                          scenarios and routes
   simulate <scenario> [--from YYYY-MM-DD] upload a scenario in the past (like a plugin catching up)
   simulate live [--route <name>] [--speed <x>] [--knots <kn>]
-                                          sail a route now; one record per interval of simulated time,
+                                          sail a route now, bound for its end (the Demo Boat has every
+                                          route as a planned route); one record per interval of simulated time,
                                           sent as that time arrives, sped up by --speed (default 60:
                                           a 1-minute snapshot every second). The simulated clock runs ahead
                                           of the real one, so timestamps lie in the future when --speed > 1.
@@ -66,7 +71,33 @@ async function simulatorKey(pool: Pool, boat: string, reset: boolean, out: Out, 
        AND boat_id = (SELECT id FROM boats WHERE signalk_id = $1)`,
     [boat, SIM_KEY_LABEL],
   )
+  if (boat === DEMO_BOAT) await addRoutes(pool, created.id)
   return (await createKey(pool, boat, SIM_KEY_LABEL)).token
+}
+
+/** The simulator's routes as planned routes of the Demo Boat (once: a route already there stays as it is). */
+async function addRoutes(pool: Pool, boatId: string): Promise<void> {
+  await saveRoutes(
+    pool,
+    boatId,
+    Object.entries(ROUTES).map(([name, r]) => ({
+      name,
+      creator: SIM_CREATOR,
+      externalKey: `${SIM_CREATOR} ${name}`,
+      coordinates: [r.from, ...r.via].map((p): [number, number] => [p.lon, p.lat]),
+    })),
+  )
+}
+
+/** live: the route's end becomes the Demo Boat's destination, once its first position is stored. */
+async function setLiveDestination(pool: Pool, boat: string, route: string, out: Out): Promise<void> {
+  const { rows } = await pool.query<{ boat_id: string; id: string }>(
+    `SELECT r.boat_id::text, r.id::text FROM planned_routes r JOIN boats b ON b.id = r.boat_id WHERE b.signalk_id = $1 AND r.external_key = $2`,
+    [boat, `${SIM_CREATOR} ${route}`],
+  )
+  const found = rows[0]
+  const problem = found ? await trySetDestination(pool, found.boat_id, found.id, false) : 'no route'
+  out(problem ? `destination not set: ${problem}` : `destination: the end of ${route}`)
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -186,6 +217,14 @@ export async function runSimulator(
     const delay = due - Date.now()
     if (delay > 0) await wait(delay)
     await sendBatch(url, key, boat, [rec], deps.fetchFn)
+    if (i === 0 && !values.key && boat === DEMO_BOAT) {
+      const pool = deps.pool ?? createPool(process.env.DATABASE_URL!)
+      try {
+        await setLiveDestination(pool, boat, route, out)
+      } finally {
+        if (!deps.pool) await pool.end()
+      }
+    }
     const pos = rec.values['navigation.position'] as { latitude: number; longitude: number }
     const sog = (avgOf(rec.values['navigation.speedOverGround']) ?? 0) / (1852 / 3600)
     out(

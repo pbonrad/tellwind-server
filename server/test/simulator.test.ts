@@ -4,7 +4,7 @@ import type { Pool } from '../src/db.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { instrumentValues, trueWind } from '../src/sim/instruments.ts'
 import { DEMO_BOAT, runSimulator } from '../src/sim/cli.ts'
-import { SCENARIOS } from '../src/sim/scenarios.ts'
+import { ROUTES, SCENARIOS } from '../src/sim/scenarios.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
@@ -115,6 +115,8 @@ describe('simulate command', () => {
     await runSimulator(['day-trip', '--url', url, '--from', '2026-11-20'], { pool, out })
     expect(lines.at(-1)).toMatch(/^done: 0 new, 169 already stored/)
     expect(await count("SELECT count(*)::int AS n FROM api_keys WHERE revoked_at IS NULL AND label = 'simulator'")).toBe(1)
+    // every simulator route is a planned route of the Demo Boat, once (0.15)
+    expect(await count("SELECT count(*)::int AS n FROM planned_routes WHERE creator = 'Tellwind simulator'")).toBe(Object.keys(ROUTES).length)
   })
 
   it('--reset deletes the boat data first, but never for a boat with real keys', async () => {
@@ -150,6 +152,10 @@ describe('simulate command', () => {
     expect(rows[0]!.ts.toISOString()).toBe('2026-12-01T10:03:00.000Z') // rounded down to the 1-minute interval
     expect(await count('SELECT count(*)::int AS n FROM ingest_batches')).toBe(rows[0]!.n) // one upload per snapshot
     expect(lines.at(-1)).toBe('done')
+    // bound for the route's end from the first position on (0.15)
+    expect(lines).toContain('destination: the end of kiel-laboe')
+    expect(await count(`SELECT count(*)::int AS n FROM boat_destinations d JOIN planned_routes r ON r.id = d.route_id
+                         WHERE d.ended_at IS NULL AND r.name = 'kiel-laboe' AND NOT d.reverse`)).toBe(1)
   })
 
   it('uses a given key without database access', async () => {

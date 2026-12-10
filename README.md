@@ -32,6 +32,10 @@ trips, look back with statistics, and export them as a readable logbook.
 - **Replay and video:** play any track back like it happened live, the boat moving on the map and
   the instruments showing what they showed then, at up to 3000× speed. Download it as a Full HD
   video for YouTube or a slideshow, at the length you choose, made in your browser.
+- **Planned routes and destination:** import the routes you planned in Navionics or another app
+  (or send them from the iPad with a Shortcut), or save a sailed track as a route. Choose one as
+  the destination: the dashboard and share pages show the way ahead on the map, the time of arrival
+  and the distance to go.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
   totals.
 - **Statistics:** per year or all years: miles, time under way, days on the water, a map of every
@@ -417,6 +421,28 @@ Good to know:
   (16:9 Full HD, the whole track on the map, 15 seconds to 10 minutes long). The dashed route
   still to come and the info box (route, time, speed, wind) can each be switched off. It is made
   in your browser, nothing is uploaded; keep the page open until it is done.
+- **Routes:** the routes you planned, newest first, each with a small map, start and end with
+  flags, distance, its own name and the app that made it; the search finds a place or a route's
+  name. *Import* reads GPX (routes or tracks; times are not needed), KML/KMZ, GeoJSON and CSV
+  with latitude and longitude, and shows a preview before anything is saved: each route's start,
+  end and distance, and which are already there. Sending the same route again from Navionics
+  updates it instead of adding it twice. The ends are named after the places there (correct them
+  with the pencil, like a track's). *Save as route* on a finished track's page turns a sailed
+  track into a route, e.g. to sail it again. See also [Send routes from
+  Navionics](#send-routes-from-navionics-ipad-iphone).
+- **Destination:** always an end of one of your routes, in either direction. *Set destination*
+  under "Under way" on the dashboard (or *Set next destination* while moored, for when you
+  leave) offers the routes that pass within 5 nm of the boat; type to narrow them down. A route's
+  page has *Set as destination* too, and the import preview a checkbox (off unless you tick it:
+  Tellwind never makes a route the destination by itself). Under way the dashboard shows the
+  destination with a hollow pin, the estimated time of arrival, the time and the distance to go
+  (from the boat along the route to its end; the ETA uses the average speed of the last hour), and
+  the way ahead dashed on the map. More than 5 nm off the route it shows only the name. While the
+  boat is offline the route and ETA stay, marked with their time, and the distance is hidden.
+  Arriving (lying still within 1 nm of the end, less for short routes) clears the destination;
+  stopping elsewhere, e.g. at a lock, keeps it. Share pages show the destination and the way
+  ahead only while the boat is under way, never what lies behind it or a next destination while
+  moored.
 - **Trips:** a title, a description and a start and end, in the past or planned. Every track
   inside that time belongs to the trip, also tracks sailed later. The trip list shows the flags
   of the countries its tracks started or ended in. Deleting a trip keeps its tracks.
@@ -426,7 +452,7 @@ Good to know:
   - **Track pages for visitors:** you choose whether visitors can open each track of a trip.
   - **Overview:** *Shared links* in the account menu lists everything that is shared.
 - **Settings** (menu under your name), in three tabs: *Boat* (name, when it was last online,
-  how it records, the plugin's API key or the phones), *Instruments* (Signal K boats: what the
+  how it records, the plugin's API key or the phones, the key for sending routes from other apps), *Instruments* (Signal K boats: what the
   boat sends, sailing or motoring) and *Account* (your units and password).
 - **Boat details** (Settings → Boat): model, year built, home harbour, length, beam, draft, air
   height, MMSI and call sign. The owner edits them; crew see them. With Tellwind Logger 0.4.0 or
@@ -721,7 +747,8 @@ Tellwind tells you what the boat does, without anyone watching the dashboard:
 
 | Event | When |
 |---|---|
-| **Leaves** | A track has begun (after about 0.25 nm, so moving to another berth never counts). It names where. |
+| **Leaves** | A track has begun (after about 0.25 nm, so moving to another berth never counts). It names where, and the destination when one is set. |
+| **No destination** | Owner and crew: the boat left without a destination while a share link is live (a trip that is on, or a shared track under way) and the boat has routes. The message opens the dashboard's destination picker. |
 | **Arrives** | The boat lies still again, also when it went offline right on arrival. It names where. |
 | **Offline / back online** | Offline when the next upload is overdue (see [How tracks are made](#how-tracks-are-made)); "back online" only after an "offline" was sent. |
 | **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). Only batteries that report a state of charge. |
@@ -977,8 +1004,10 @@ npm run simulate -- week --reset          # delete the Demo Boat's data first (t
 - **Past scenarios** are uploaded in batches, like the plugin catching up after time offline.
   Tracks and place names follow within seconds; the weather follows from the history step
   (Open-Meteo's history, or simulated with `SIMULATED_WEATHER=true`).
-- **Live mode** sails a route now. Open the dashboard to watch position, track, instruments and
-  status update. Weather is recorded too: from Open-Meteo, or simulated (below). With `--speed`
+- **Live mode** sails a route now, bound for its end: the Demo Boat has every simulator route as a
+  planned route, and `live` makes the one it sails the destination. Open the dashboard to watch
+  position, track, instruments, status and the way ahead update. Weather is recorded too: from
+  Open-Meteo, or simulated (below). With `--speed`
   above 1 the simulated clock runs ahead, so its timestamps
   lie in the future.
 - **Other options:** `--from YYYY-MM-DD` (first day), `--url` (server), `--interval` (minutes),
