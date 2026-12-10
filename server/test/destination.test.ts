@@ -151,6 +151,7 @@ describe('destination (API)', () => {
     const id = await addRoute(at(0), at(10))
     expect((await set(id)).status).toBe(204)
     expect((await set(id)).status).toBe(204) // again: nothing changes
+    expect((await proposals()).map((p) => p.current)).toEqual([true])
     expect((await dashboard()).destination).toMatchObject({ routeId: id, reverse: false, eta: null, line: null, distance: expect.closeTo(10 * NM, -3) })
 
     await store(...sail(50, 0, 14)) // 7 nm

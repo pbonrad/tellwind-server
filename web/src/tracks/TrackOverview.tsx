@@ -55,9 +55,9 @@ type EndKey = 'start' | 'end'
 /**
  * Start and end, one line each: pin (the home harbour's own), flag, name, time. With `boatId`
  * (owner and crew) a pencil corrects a name, or sets it back to automatic. `underway`: the end is
- * the boat, still sailing.
+ * the boat, still sailing. `destination`: the line below it, where the boat is bound for.
  */
-export function TrackEnds({ track, boatId, underway }: { track: Track; boatId?: string; underway: boolean }) {
+export function TrackEnds({ track, boatId, underway, destination }: { track: Track; boatId?: string; underway: boolean; destination?: ReactNode }) {
   const update = useUpdateTrack(boatId ?? '', track.id)
   const row = (key: EndKey) => (
     <EndRow
@@ -82,6 +82,7 @@ export function TrackEnds({ track, boatId, underway }: { track: Track; boatId?: 
         ) : track.ended ? (
           row('end')
         ) : null}
+        {destination}
       </ol>
     </section>
   )

@@ -1,0 +1,262 @@
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import type { Destination, DestinationProposal, SharedDestination } from '../api/schema.gen.ts'
+import { Dialog } from '../components/Dialog.tsx'
+import { Icon } from '../components/Icon.tsx'
+import { PinIcon } from '../components/PinIcon.tsx'
+import { shortEndName } from '../dashboard/values.ts'
+import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
+import { formatDistance, formatDuration } from '../format/units.ts'
+import { t } from '../i18n/index.ts'
+import { errorText, Loading } from '../pages/misc.tsx'
+import { countryName, FlaggedName } from '../stats/flags.tsx'
+import { useDestinations, useRemoveDestination, useSetDestination } from './queries.ts'
+
+/** "14:35", on another day "Fri 02:10". */
+const clock = (iso: string, now: Date) => (dayKey(iso) === dayKey(now) ? formatTime(iso) : formatWeekdayTime(iso))
+
+/**
+ * Where the boat is bound for, as the last line of a track's start and end: hollow pin, name, ETA, then time
+ * and distance to go. Offline the numbers are as of the last position. `action`: the pencil (owner and crew).
+ */
+export function DestinationRow({ destination: d, now, offline, action }: { destination: SharedDestination; now: Date; offline: boolean; action?: ReactNode }) {
+  const left = d.eta && !offline ? (Date.parse(d.eta) - now.getTime()) / 1000 : 0
+  const details = [
+    left >= 60 ? formatDuration(left) : null,
+    d.distance !== null ? formatDistance(d.distance) : null,
+    offline && d.eta && d.asOf ? t('destination.asOf', { time: clock(d.asOf, now) }) : null,
+  ].filter(Boolean)
+  return (
+    <li className="destination-row">
+      <PinIcon kind="destination" home={d.home} />
+      <span className="end-name">
+        <span className="visually-hidden">{t('destination.notThereYet')}: </span>
+        <FlaggedName end={d} />
+        {action}
+      </span>
+      {d.eta ? <span className="end-time">{t('destination.eta', { time: clock(d.eta, now) })}</span> : null}
+      {details.length ? (
+        <span className="destination-details muted">
+          {details.join(' · ')}
+          {left >= 60 || d.distance !== null ? ` ${t('destination.toGo')}` : ''}
+        </span>
+      ) : null}
+    </li>
+  )
+}
+
+/** The destination on its own: no track yet, or a shared trip (which shows no start and end). */
+export function DestinationSection({ children }: { children: ReactNode }) {
+  return (
+    <section className="destination-section" aria-label={t('destination.title')}>
+      <h2 className="section-label">{t('destination.title')}</h2>
+      <ol className="track-ends">{children}</ol>
+    </section>
+  )
+}
+
+/** Owner's and crew's dashboard under way: the row with its pencil, or "Set destination". */
+export function UnderwayDestination({ destination, now, offline, onEdit }: { destination: Destination | null; now: Date; offline: boolean; onEdit: () => void }) {
+  return destination ? (
+    <DestinationRow destination={destination} now={now} offline={offline} action={<EditButton onClick={onEdit} />} />
+  ) : (
+    <li className="destination-row">
+      <PinIcon kind="destination" />
+      <button type="button" className="button-quiet button-small destination-set" onClick={onEdit}>
+        {t('destination.set')}
+      </button>
+    </li>
+  )
+}
+
+/** Mooring mode (owner and crew only): where the boat goes next. */
+export function NextDestination({ destination: d, onEdit }: { destination: Destination | null; onEdit: () => void }) {
+  return d ? (
+    <div className="next-destination">
+      <h2 className="section-label">{t('destination.next')}</h2>
+      <p>
+        <PinIcon kind="destination" home={d.home} />
+        <span className="end-name">
+          <FlaggedName end={d} />
+        </span>
+        {d.distance !== null ? <span className="muted">{formatDistance(d.distance)}</span> : null}
+        <EditButton onClick={onEdit} />
+      </p>
+    </div>
+  ) : (
+    <p className="next-destination">
+      <button type="button" className="button-quiet button-small destination-set" onClick={onEdit}>
+        <Icon name="routes" size={16} />
+        {t('destination.setNext')}
+      </button>
+    </p>
+  )
+}
+
+function EditButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="icon-button end-edit" onClick={onClick} aria-label={t('destination.change')} title={t('destination.change')}>
+      <Icon name="pencil" size={15} />
+    </button>
+  )
+}
+
+/** Whether every word typed is in the proposal's place, country or route. */
+function matches(p: DestinationProposal, q: string): boolean {
+  const text = [shortEndName(p), p.place?.state, p.place ? countryName(p.place.country) : null, p.routeName].filter(Boolean).join(' ').toLocaleLowerCase()
+  return q.toLocaleLowerCase().trim().split(/\s+/).every((word) => text.includes(word))
+}
+
+/**
+ * Chooses the destination: typing filters the ends of the routes that can be taken from here; a click, or
+ * the arrow keys and Enter, sets it. `hasDestination` adds "Remove destination".
+ */
+export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId: string; hasDestination: boolean; onClose: () => void }) {
+  const proposals = useDestinations(boatId)
+  const set = useSetDestination(boatId)
+  const remove = useRemoveDestination(boatId)
+  const [typed, setTyped] = useState('')
+  const [active, setActive] = useState(0)
+  const id = useId()
+  const shown = (proposals.data ?? []).filter((p) => matches(p, typed))
+  const current = Math.min(active, shown.length - 1)
+  const busy = set.isPending || remove.isPending
+  const error = set.error ?? remove.error
+  const choose = (p: DestinationProposal | undefined) => {
+    if (p && !busy) set.mutate({ routeId: p.routeId, reverse: p.reverse }, { onSuccess: onClose })
+  }
+  const move = (to: number) => {
+    setActive(to)
+    document.getElementById(`${id}-${to}`)?.scrollIntoView({ block: 'nearest' })
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown') move(Math.min(current + 1, shown.length - 1))
+    else if (e.key === 'ArrowUp') move(Math.max(current - 1, 0))
+    else if (e.key === 'Enter') choose(shown[current])
+    else return
+    e.preventDefault()
+  }
+  return (
+    <Dialog
+      title={t('destination.choose')}
+      className="dialog-wide"
+      onClose={onClose}
+      actions={
+        <>
+          {hasDestination ? (
+            <button type="button" className="button-quiet destination-remove" disabled={busy} onClick={() => remove.mutate(undefined, { onSuccess: onClose })}>
+              {t('destination.remove')}
+            </button>
+          ) : null}
+          <button type="button" className="button-quiet" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+        </>
+      }
+    >
+      {proposals.isPending ? (
+        <Loading />
+      ) : proposals.isError ? (
+        <p className="form-error" role="alert">
+          {errorText(proposals.error)}
+        </p>
+      ) : proposals.data.length === 0 ? (
+        <p>
+          {t('destination.none')} <Link to={`/boats/${encodeURIComponent(boatId)}/routes`}>{t('destination.toRoutes')}</Link>
+        </p>
+      ) : (
+        <>
+          <label className="field">
+            <span>{t('destination.where')}</span>
+            <input
+              role="combobox"
+              aria-expanded="true"
+              aria-autocomplete="list"
+              aria-controls={`${id}-list`}
+              {...(shown.length ? { 'aria-activedescendant': `${id}-${current}` } : {})}
+              value={typed}
+              placeholder={t('destination.placeholder')}
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus
+              onChange={(e) => {
+                setTyped(e.target.value)
+                setActive(0)
+              }}
+              onKeyDown={onKey}
+            />
+          </label>
+          <ul id={`${id}-list`} className="destination-list" role="listbox" aria-label={t('destination.title')}>
+            {shown.map((p, i) => (
+              <li
+                key={`${p.routeId}-${p.reverse}`}
+                id={`${id}-${i}`}
+                role="option"
+                aria-selected={i === current}
+                onMouseMove={() => setActive(i)}
+                onClick={() => choose(p)}
+              >
+                <PinIcon kind="destination" home={p.home} />
+                <span className="end-name">
+                  <FlaggedName end={p} />
+                  {p.current ? <span className="badge">{t('destination.current')}</span> : null}
+                </span>
+                <span>{formatDistance(p.distance)}</span>
+                <span className="destination-details muted">
+                  {[t('destination.from', { place: shortEndName(p.from) }), p.routeName, p.creator].filter(Boolean).join(' · ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted destination-found" role="status">
+            {shown.length ? '' : t('destination.notFound')}
+          </p>
+        </>
+      )}
+      {error ? (
+        <p className="form-error" role="alert">
+          {errorText(error)}
+        </p>
+      ) : null}
+    </Dialog>
+  )
+}
+
+/**
+ * A route's page: makes one of its ends the destination. Where both directions are possible (the boat lies
+ * along the route) a button for each; none when the route does not pass near the boat.
+ */
+export function SetAsDestination({ boatId, routeId }: { boatId: string; routeId: string }) {
+  const proposals = useDestinations(boatId)
+  const set = useSetDestination(boatId)
+  if (!proposals.data) return null
+  const mine = proposals.data.filter((p) => p.routeId === routeId)
+  if (!mine.length) return <p className="route-not-near muted">{t('destination.routeNotNear')}</p>
+  return (
+    <>
+      {mine.map((p) =>
+        p.current ? (
+          <span key={String(p.reverse)} className="route-is-destination" role="status">
+            <Icon name="check" size={18} />
+            {t('destination.is', { place: shortEndName(p) })}
+          </span>
+        ) : (
+          <button
+            key={String(p.reverse)}
+            type="button"
+            className="button-secondary"
+            disabled={set.isPending}
+            onClick={() => set.mutate({ routeId, reverse: p.reverse })}
+          >
+            {mine.length > 1 ? t('destination.sailTo', { place: shortEndName(p) }) : t('destination.setAs')}
+          </button>
+        ),
+      )}
+      {set.error ? (
+        <p className="form-error" role="alert">
+          {errorText(set.error)}
+        </p>
+      ) : null}
+    </>
+  )
+}

@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api } from '../api/client.ts'
-import type { PlannedRoute, PlannedRouteUpdate } from '../api/schema.gen.ts'
+import { dashboardKey } from '../live/useLiveDashboard.ts'
+import type { DestinationInput, PlannedRoute, PlannedRouteUpdate } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
 
 const keys = {
   all: (boatId: string) => ['routes', boatId] as const,
   list: (boatId: string) => ['routes', boatId, 'list'] as const,
   route: (boatId: string, id: string) => ['routes', boatId, 'route', id] as const,
+  destinations: (boatId: string) => ['destinations', boatId] as const,
   preview: (boatId: string, id: number | undefined) => ['routes-preview', boatId, id] as const,
 }
 
@@ -32,14 +34,45 @@ export function useRoute(boatId: string, routeId: string) {
 
 export function invalidateRoutes(client: QueryClient, boatId: string) {
   void client.invalidateQueries({ queryKey: keys.all(boatId) })
+  invalidateDestination(client, boatId)
+}
+
+/** The dashboard's stream brings a new destination too; this is quicker, and reaches other pages. */
+function invalidateDestination(client: QueryClient, boatId: string) {
+  void client.invalidateQueries({ queryKey: keys.destinations(boatId) })
+  void client.invalidateQueries({ queryKey: dashboardKey(boatId) })
+}
+
+/** What can be the destination from where the boat is now. */
+export function useDestinations(boatId: string) {
+  return useQuery({
+    queryKey: keys.destinations(boatId),
+    queryFn: async ({ signal }) => (await api('listDestinations', { params: { boatId }, signal })).destinations,
+    staleTime: 0, // the boat moves
+  })
+}
+
+export function useSetDestination(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: DestinationInput) => api('setDestination', { params: { boatId }, body }),
+    onSuccess: () => invalidateDestination(client, boatId),
+  })
+}
+
+export function useRemoveDestination(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api('removeDestination', { params: { boatId } }),
+    onSuccess: () => invalidateDestination(client, boatId),
+  })
 }
 
 /** The routes in a file and what importing would do with each; nothing is stored. */
 export function useRoutesPreview(boatId: string, picked: PickedFile | null) {
   return useQuery({
     queryKey: keys.preview(boatId, picked?.id),
-    queryFn: async ({ signal }) =>
-      (await api('previewRoutes', { params: { boatId }, query: { fileName: picked!.file.name }, body: picked!.file, signal })).routes,
+    queryFn: ({ signal }) => api('previewRoutes', { params: { boatId }, query: { fileName: picked!.file.name }, body: picked!.file, signal }),
     enabled: picked !== null,
     staleTime: Infinity,
     gcTime: 60_000,
@@ -50,7 +83,8 @@ export function useRoutesPreview(boatId: string, picked: PickedFile | null) {
 export function useImportRoutes(boatId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async (file: File) => (await api('importRoutes', { params: { boatId }, query: { fileName: file.name }, body: file })).routes,
+    mutationFn: ({ file, destination }: { file: File; destination: boolean }) =>
+      api('importRoutes', { params: { boatId }, query: { fileName: file.name, ...(destination ? { destination: 'true' as const } : {}) }, body: file }),
     onSuccess: () => invalidateRoutes(client, boatId),
   })
 }
@@ -70,6 +104,7 @@ export function useUpdateRoute(boatId: string, routeId: string) {
     onSuccess: (route) => {
       client.setQueryData(keys.route(boatId, routeId), route)
       void client.invalidateQueries({ queryKey: keys.list(boatId) })
+      invalidateDestination(client, boatId) // it may be the destination
     },
   })
 }
@@ -81,6 +116,7 @@ export function useDeleteRoute(boatId: string) {
     onSuccess: (_r, routeId) => {
       client.removeQueries({ queryKey: keys.route(boatId, routeId) })
       void client.invalidateQueries({ queryKey: keys.list(boatId) })
+      invalidateDestination(client, boatId) // it may be the destination
     },
   })
 }

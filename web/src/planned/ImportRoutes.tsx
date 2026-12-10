@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import type { MultiLineString, RoutePreview, SavedRoute } from '../api/schema.gen.ts'
+import type { DestinationCheck, MultiLineString, RoutePreview, SavedRoute } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { formatDistance } from '../format/units.ts'
-import { t, tn } from '../i18n/index.ts'
+import { t, tn, type MessageKey } from '../i18n/index.ts'
 import { DropZone } from '../imports/ImportsPage.tsx'
 import type { PickedFile } from '../imports/queries.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
@@ -12,14 +12,29 @@ import { CountryFlags } from '../stats/flags.tsx'
 import { useImportRoutes, useRoutesPreview } from './queries.ts'
 import { routeCountries, routeOrigin, routeTitle } from './text.ts'
 
+export interface Imported {
+  routes: SavedRoute[]
+  destination: DestinationCheck | null
+}
+
+export const PROBLEM: Record<NonNullable<DestinationCheck['problem']>, MessageKey> = {
+  several_routes: 'destination.problem.several_routes',
+  no_position: 'destination.problem.no_position',
+  not_near: 'destination.problem.not_near',
+  there: 'destination.problem.there',
+}
+
 const ACCEPT = '.gpx,.kml,.kmz,.geojson,.json,.csv'
 
 /** Choose a file, see the routes in it and what happens to each, then import: nothing is stored before. */
-export function ImportRoutes({ boatId, onClose, onDone }: { boatId: string; onClose: () => void; onDone: (saved: SavedRoute[]) => void }) {
+export function ImportRoutes({ boatId, onClose, onDone }: { boatId: string; onClose: () => void; onDone: (imported: Imported) => void }) {
   const [picked, setPicked] = useState<PickedFile | null>(null)
   const preview = useRoutesPreview(boatId, picked)
   const run = useImportRoutes(boatId)
-  const routes = preview.data
+  // only the user makes a route the destination: off until ticked (owner's decision)
+  const [destination, setDestination] = useState(false)
+  const routes = preview.data?.routes
+  const asDestination = destination && preview.data?.destination.ok === true
   const fresh = routes?.filter((r) => r.outcome !== 'unchanged').length ?? 0
   return (
     <Dialog
@@ -35,10 +50,10 @@ export function ImportRoutes({ boatId, onClose, onDone }: { boatId: string; onCl
             <button
               type="button"
               className="button-primary"
-              disabled={!fresh || run.isPending}
-              onClick={() => run.mutate(picked.file, { onSuccess: onDone })}
+              disabled={!(fresh || asDestination) || run.isPending}
+              onClick={() => run.mutate({ file: picked.file, destination: asDestination }, { onSuccess: onDone })}
             >
-              {routes ? (fresh ? tn('routes.run', fresh) : t('routes.nothingNew')) : t('routes.import')}
+              {routes ? (fresh ? tn('routes.run', fresh) : t(asDestination ? 'destination.setAs' : 'routes.nothingNew')) : t('routes.import')}
             </button>
           ) : null}
         </>
@@ -54,6 +69,7 @@ export function ImportRoutes({ boatId, onClose, onDone }: { boatId: string; onCl
               className="button-quiet imports-other"
               onClick={() => {
                 run.reset()
+                setDestination(false)
                 setPicked(null)
               }}
             >
@@ -64,8 +80,19 @@ export function ImportRoutes({ boatId, onClose, onDone }: { boatId: string; onCl
             <p className="form-error" role="alert">
               <strong>{t('imports.cannotRead')}</strong> {errorText(preview.error)}
             </p>
-          ) : routes ? (
-            <Preview routes={routes} fitKey={String(picked.id)} />
+          ) : preview.data && routes ? (
+            <>
+              <Preview routes={routes} fitKey={String(picked.id)} />
+              <label className="share-details routes-destination">
+                <input type="checkbox" checked={asDestination} disabled={!preview.data.destination.ok} onChange={(e) => setDestination(e.target.checked)} />
+                <span>
+                  {t('destination.setAs')}
+                  {preview.data.destination.problem ? (
+                    <span className="muted share-details-hint">{t(PROBLEM[preview.data.destination.problem])}</span>
+                  ) : null}
+                </span>
+              </label>
+            </>
           ) : (
             <Loading />
           )}

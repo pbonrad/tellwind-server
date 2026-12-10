@@ -1,0 +1,72 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DestinationProposal, SharedDestination } from '../src/api/schema.gen.ts'
+import { createQueryClient } from '../src/app/session.ts'
+import { DestinationPicker, DestinationRow } from '../src/planned/Destination.tsx'
+
+const NOW = new Date('2026-06-01T10:00:00Z')
+const at = (latitude: number) => ({ latitude, longitude: 10.2 })
+
+function proposal(name: string, country: string, reverse: boolean, distance: number, current = false): DestinationProposal {
+  return {
+    routeId: '1', reverse, routeName: 'Summer', creator: 'Navionics Boating App', place: { name, country }, position: at(55), home: false,
+    from: { place: { name: 'Kiel', country: 'DE' }, position: at(54) }, distance, current,
+  }
+}
+
+function wrap(ui: React.ReactNode) {
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <MemoryRouter>
+        <ul>{ui}</ul>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('destination', () => {
+  const d: SharedDestination = { place: { name: 'Marstal', country: 'DK' }, position: at(54.85), home: false, distance: 1852 * 12.5, eta: '2026-06-01T12:30:00Z', line: null, asOf: '2026-06-01T09:59:00Z' }
+
+  it('name, ETA and what is left; offline only as of the last position, without distance', () => {
+    wrap(<DestinationRow destination={d} now={NOW} offline={false} />)
+    const row = screen.getByRole('listitem')
+    expect(row).toHaveTextContent('Destination, not there yet: Marstal')
+    expect(row).toHaveTextContent(/ETA \d{1,2}:30/)
+    expect(row).toHaveTextContent('2 h 30 min · 12.5 nm to go')
+  })
+
+  it('offline: as of the last position', () => {
+    wrap(<DestinationRow destination={{ ...d, distance: null }} now={NOW} offline />)
+    expect(screen.getByRole('listitem')).toHaveTextContent(/as of \d{1,2}:59$/)
+  })
+
+  it('the picker filters while typing and sets the chosen end from the keyboard', async () => {
+    const calls: Array<{ method: string; body: unknown }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined })
+        if (String(input).includes('/destinations')) {
+          return new Response(JSON.stringify({ destinations: [proposal('Marstal', 'DK', false, 30_000), proposal('Kiel', 'DE', true, 5000, true)] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return new Response(null, { status: 204 })
+      }),
+    )
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    wrap(<DestinationPicker boatId="1" hasDestination onClose={onClose} />)
+    const box = await screen.findByRole('combobox')
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(2)
+    expect(screen.getByRole('option', { name: /Kiel.*Current/ })).toBeInTheDocument()
+    await user.type(box, 'denm')
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    await user.keyboard('{Enter}')
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(calls.find((c) => c.method === 'PUT')).toEqual({ method: 'PUT', body: { routeId: '1', reverse: false } })
+  })
+})

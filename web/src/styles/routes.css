@@ -40,3 +40,85 @@
   margin: -6px 0;
   color: var(--muted);
 }
+
+/* the destination (Destination.tsx) */
+.destination-details {
+  grid-column: 2 / -1;
+  font-size: 0.8rem;
+}
+.destination-row .end-time {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.destination-set {
+  justify-self: start;
+  margin-left: calc(-1 * var(--space-3));
+  color: var(--primary);
+}
+.destination-row .destination-set {
+  grid-column: 2 / -1;
+}
+.destination-section,
+.next-destination {
+  min-width: 0;
+}
+.next-destination {
+  margin: var(--space-3) 0 0;
+}
+.next-destination p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.next-destination p .icon-button {
+  flex: none;
+  margin: -6px 0;
+}
+.destination-list {
+  display: grid;
+  max-height: min(22rem, 45svh);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.destination-list li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+.destination-list li[aria-selected='true'] {
+  background: var(--surface-2);
+}
+.destination-list .end-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.destination-found {
+  margin: 0;
+}
+.destination-remove {
+  margin-right: auto;
+}
+.routes-destination {
+  margin-top: var(--space-3);
+}
+.route-not-near {
+  flex: 1;
+  align-self: center;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.route-is-destination {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.9rem;
+  font-weight: 600;
+}

@@ -5,7 +5,7 @@ import type { BoatWithStatus, Dashboard } from '../api/schema.gen.ts'
 import { SESSION_KEY } from '../app/session.ts'
 
 /** Sections the server pushes after the initial `dashboard` event (see api.yaml, dashboardEvents). */
-export const DASHBOARD_SECTIONS = ['status', 'latest', 'weather', 'track', 'trackWeather', 'motoring', 'mooring'] as const
+export const DASHBOARD_SECTIONS = ['status', 'latest', 'weather', 'track', 'trackWeather', 'motoring', 'mooring', 'destination'] as const
 type Section = (typeof DASHBOARD_SECTIONS)[number]
 
 /** Applies one event of the dashboard stream to the cached dashboard. */

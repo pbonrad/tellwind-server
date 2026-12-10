@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Mooring, WeatherNow, WeatherObservation } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
@@ -35,6 +35,7 @@ export function MooringPanel({
   trackHref,
   back,
   now,
+  next,
 }: {
   mooring: Mooring
   source: WeatherSource
@@ -45,6 +46,8 @@ export function MooringPanel({
   /** Where the track page's back link leads. */
   back?: BackState['back']
   now: Date
+  /** The owner's / crew's dashboard: the next destination (never on share pages, owner's decision). */
+  next?: ReactNode
 }) {
   const end = { ts: mooring.arrivedAt ?? mooring.position.ts, position: mooring.position, place: mooring.place, home: mooring.home, placeEdited: false }
   return (
@@ -71,6 +74,7 @@ export function MooringPanel({
           </p>
         ) : null}
         {mooring.marked && boatId !== undefined ? <UnderwayAgain boatId={boatId} /> : null}
+        {next}
       </section>
       <WeatherNowCard source={source} position={mooring.position} now={now} />
     </>

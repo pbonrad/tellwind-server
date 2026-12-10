@@ -13,6 +13,7 @@ import type { BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
+import { DestinationPicker, DestinationSection, NextDestination, UnderwayDestination } from '../planned/Destination.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { TrackDescription } from '../tracks/TrackDescription.tsx'
@@ -39,11 +40,14 @@ export function DashboardPage() {
   const dashboard = useLiveDashboard(boat.id)
   const now = useNow()
   const [tab, selectTab] = usePanelTab()
+  const [picking, setPicking] = usePicker()
 
   if (dashboard.isPending) return <Loading />
   if (showError(dashboard) || dashboard.data === undefined) return <ErrorMessage error={dashboard.error} onRetry={() => void dashboard.refetch()} />
   const d = dashboard.data
   const empty = !d.latest && !d.track
+  const pick = () => setPicking(true)
+  const destination = <UnderwayDestination destination={d.destination} now={now} offline={d.status.state === 'offline'} onEdit={pick} />
 
   return (
     <div className="dash">
@@ -76,6 +80,7 @@ export function DashboardPage() {
                   trackHref={d.mooring.lastTrackId ? `/boats/${encodeURIComponent(boat.id)}/tracks/${encodeURIComponent(d.mooring.lastTrackId)}` : null}
                   back={{ to: `/boats/${encodeURIComponent(boat.id)}`, label: t('nav.dashboard') }}
                   now={now}
+                  next={<NextDestination destination={d.destination} onEdit={pick} />}
                 />
               </div>
             ) : (
@@ -89,7 +94,11 @@ export function DashboardPage() {
                       {t('dash.valuesFrom', { time: formatDateTime(d.latest.ts) })}
                     </p>
                   ) : null}
-                  {d.track ? <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} /> : null}
+                  {/* just under way: the track shown is still the last one */}
+                  {d.latest?.position && d.track?.ended !== false ? <DestinationSection>{destination}</DestinationSection> : null}
+                  {d.track ? (
+                    <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} destination={d.track.ended ? null : destination} />
+                  ) : null}
                 </div>
                 <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} />
               </>
@@ -97,8 +106,31 @@ export function DashboardPage() {
           </div>
         </>
       )}
+      {picking ? <DestinationPicker boatId={boat.id} hasDestination={!!d.destination} onClose={() => setPicking(false)} /> : null}
     </div>
   )
+}
+
+/** The destination dialog; `?destination=1` opens it (the reminder's notification). */
+function usePicker(): [boolean, (open: boolean) => void] {
+  const [params, setParams] = useSearchParams()
+  const [open, setOpen] = useState(false)
+  const asked = params.has('destination')
+  return [
+    open || asked,
+    (on) => {
+      setOpen(on)
+      if (!on && asked) {
+        setParams(
+          (p) => {
+            p.delete('destination')
+            return p
+          },
+          { replace: true },
+        )
+      }
+    },
+  ]
 }
 
 /** What the instruments read: also fed by the public share page and the replay. */
@@ -285,6 +317,7 @@ function DashMap({ d }: { d: Dashboard }) {
         endHome={track?.end.home ?? false}
         boat={position ? { position, direction } : null}
         motoring={d.mooring ? null : d.motoring}
+        ahead={d.mooring ? null : d.destination}
         fitKey={d.mooring ? 'mooring' : (track?.id ?? 'none')}
         {...(d.mooring ? { maxZoom: MOORING_ZOOM } : {})}
         wind={{ boatId: d.boat.id }}
@@ -297,7 +330,7 @@ function DashMap({ d }: { d: Dashboard }) {
  * The current (or last) track: the label links to its page, then the same overview and start / end
  * as on the track page, and its description.
  */
-function CurrentTrack({ boatId, track, state }: { boatId: string; track: Track; state: Status['state'] }) {
+function CurrentTrack({ boatId, track, state, destination }: { boatId: string; track: Track; state: Status['state']; destination: ReactNode }) {
   const underway = !track.ended && (state === 'sailing' || state === 'motoring')
   const label = underway ? t('dash.currentTrack') : t('dash.lastTrack')
   return (
@@ -316,7 +349,7 @@ function CurrentTrack({ boatId, track, state }: { boatId: string; track: Track; 
           </Link>
         }
       />
-      <TrackEnds track={track} boatId={boatId} underway={underway} />
+      <TrackEnds track={track} boatId={boatId} underway={underway} destination={destination} />
       <TrackDescription track={track} boatId={boatId} />
     </section>
   )

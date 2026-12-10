@@ -599,7 +599,8 @@ a.track-card:hover {
 }
 /* narrow phones: Share and Export as icons too, so the bar stays one row (names stay for screen readers and as tooltip) */
 @media (max-width: 440px) {
-  .track-actions .button-label {
+  .track-actions .button-label,
+  .tracks-head .button-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -609,6 +610,13 @@ a.track-card:hover {
   }
   .track-actions .button-secondary {
     padding-inline: var(--space-3);
+  }
+  .tracks-head {
+    gap: var(--space-2);
+  }
+  .tracks-head .button-secondary,
+  .tracks-head .button-quiet {
+    padding-inline: var(--space-2);
   }
 }
 .track-actions .menu-popover {

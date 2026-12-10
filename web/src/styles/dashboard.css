@@ -324,6 +324,17 @@ html.map-full body {
   border-radius: 50%;
   background: #fff;
 }
+/* the destination: hollow (a white teardrop in the pin's colour), with a dot or the house in it */
+.map-pin-destination::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  clip-path: path('M11 2.8C6.6 2.8 2.8 6.4 2.8 10.8 2.8 16 11 25.8 11 25.8S19.2 16 19.2 10.8C19.2 6.4 15.4 2.8 11 2.8Z');
+}
+.map-pin-destination::after {
+  background: var(--pin);
+}
 /* home harbour: a house instead of the dot */
 .map-pin-home::after {
   left: 5px;
@@ -1161,6 +1172,31 @@ html.map-full body {
 }
 .forecast-days .forecast-rain-waves {
   text-align: center; /* like the hourly items */
+}
+/* phones: less padding, the day on two lines, smaller text below 360 px; otherwise a day with gusts and
+   waves made the table wider than a 360 px screen */
+@media (max-width: 420px) {
+  .forecast-days th,
+  .forecast-days td {
+    padding-inline: var(--space-1);
+  }
+  .forecast-days th[scope='row'] > span {
+    display: block;
+  }
+}
+@media (max-width: 360px) {
+  .forecast-days {
+    font-size: 0.8rem;
+  }
+  .forecast-days th,
+  .forecast-days td {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 340px) {
+  .weather-wind {
+    white-space: normal; /* "0.5 m every 4 s from 269°" may wrap on the narrowest phones */
+  }
 }
 .forecast-rain-waves > * {
   display: flex;

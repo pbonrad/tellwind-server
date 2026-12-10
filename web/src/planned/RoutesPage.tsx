@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
-import type { Boat, PlannedRoute, SavedRoute } from '../api/schema.gen.ts'
+import type { Boat, PlannedRoute, SaveOutcome } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
 import { usePageTitle } from '../app/title.ts'
 import { Icon } from '../components/Icon.tsx'
+import { shortEndName } from '../dashboard/values.ts'
 import { formatDate } from '../format/time.ts'
 import { formatDistance } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -12,7 +13,7 @@ import { CountryFlags } from '../stats/flags.tsx'
 import { TrackOutline } from '../tracks/TrackOutline.tsx'
 import { MapCredits, SearchField } from '../tracks/TracksPage.tsx'
 import { MapThumb } from '../tracks/TrackThumb.tsx'
-import { ImportRoutes } from './ImportRoutes.tsx'
+import { ImportRoutes, PROBLEM, type Imported } from './ImportRoutes.tsx'
 import { useRoutes } from './queries.ts'
 import { routeCountries, routeMatches, routeOrigin, routeTitle } from './text.ts'
 
@@ -23,7 +24,7 @@ export function RoutesPage() {
   const routes = useRoutes(boat.id)
   const [params, setParams] = useSearchParams()
   const [importing, setImporting] = useState(false)
-  const [done, setDone] = useState<SavedRoute[] | null>(null)
+  const [done, setDone] = useState<Imported | null>(null)
 
   if (routes.isPending) return <ListSkeleton title={t('nav.routes')} rows={3} />
   if (showError(routes) || routes.data === undefined) return <ErrorMessage error={routes.error} onRetry={() => void routes.refetch()} />
@@ -50,7 +51,7 @@ export function RoutesPage() {
         <h1>{t('nav.routes')}</h1>
         {routes.data.length ? importButton : null}
       </div>
-      {done ? <Done saved={done} onClose={() => setDone(null)} /> : null}
+      {done ? <Done imported={done} onClose={() => setDone(null)} /> : null}
 
       {!routes.data.length ? (
         <div className="card empty">
@@ -85,9 +86,9 @@ export function RoutesPage() {
         <ImportRoutes
           boatId={boat.id}
           onClose={() => setImporting(false)}
-          onDone={(saved) => {
+          onDone={(imported) => {
             setImporting(false)
-            setDone(saved)
+            setDone(imported)
           }}
         />
       ) : null}
@@ -95,13 +96,16 @@ export function RoutesPage() {
   )
 }
 
-function Done({ saved, onClose }: { saved: SavedRoute[]; onClose: () => void }) {
-  const count = (outcome: SavedRoute['outcome']) => saved.filter((s) => s.outcome === outcome).length
+function Done({ imported, onClose }: { imported: Imported; onClose: () => void }) {
+  const { routes, destination } = imported
+  const count = (outcome: SaveOutcome) => routes.filter((s) => s.outcome === outcome).length
   return (
     <div className="card imports-done" role="status">
       <Icon name="check" size={20} />
       <p>
-        {count('added') ? tn('routes.doneAdded', count('added')) : null} {count('updated') ? tn('routes.doneUpdated', count('updated')) : null}
+        {count('added') ? tn('routes.doneAdded', count('added')) : null} {count('updated') ? tn('routes.doneUpdated', count('updated')) : null}{' '}
+        {destination?.ok && routes[0] ? t('destination.is', { place: shortEndName(routes[0].route.end) }) : null}
+        {destination?.problem ? t('destination.notSet', { why: t(PROBLEM[destination.problem]) }) : null}
       </p>
       <button type="button" className="icon-button" aria-label={t('common.close')} onClick={onClose}>
         <Icon name="close" size={18} />

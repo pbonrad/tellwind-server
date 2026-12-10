@@ -47,6 +47,8 @@ export interface DestinationProposalDto {
   from: { place: Place | null; position: { latitude: number; longitude: number } }
   /** From the boat along the route (m); the whole route's length when the boat is not near it any more. */
   distance: number
+  /** It is the destination now. */
+  current: boolean
 }
 
 /** Why a route cannot be the destination. */
@@ -123,8 +125,9 @@ export async function proposeDestinations(pool: Pool, boatId: string, now = new 
   const w = await whereabouts(pool, boatId, now)
   if (!w) return []
   const start = w.track?.start ?? w.boat
-  const { rows } = await pool.query<RouteRow>(
-    `SELECT ${ROUTE_COLUMNS} FROM planned_routes r JOIN boats b ON b.id = r.boat_id
+  const { rows } = await pool.query<RouteRow & { bound: boolean | null }>(
+    `SELECT ${ROUTE_COLUMNS}, d.reverse AS bound FROM planned_routes r JOIN boats b ON b.id = r.boat_id
+       LEFT JOIN boat_destinations d ON d.route_id = r.id AND d.ended_at IS NULL
       WHERE r.boat_id = $1 AND (ST_DWithin(r.geom, ST_MakePoint($2, $3)::geography, $6) OR ST_DWithin(r.geom, ST_MakePoint($4, $5)::geography, $6))
       ORDER BY r.created_at DESC, r.id DESC`,
     [boatId, w.boat.lon, w.boat.lat, start.lon, start.lat, NEAR_ROUTE * 1.02], // a little more: check() decides
@@ -133,7 +136,7 @@ export async function proposeDestinations(pool: Pool, boatId: string, now = new 
     [false, true].flatMap((reverse) => {
       const { line, from, to } = directed(r, reverse)
       const { problem, distance } = check(line, r.distance_m, w)
-      return problem ? [] : [{ routeId: r.id, reverse, routeName: r.name, creator: r.creator, ...to, from: { place: from.place, position: from.position }, distance }]
+      return problem ? [] : [{ routeId: r.id, reverse, routeName: r.name, creator: r.creator, ...to, from: { place: from.place, position: from.position }, distance, current: r.bound === reverse }]
     }),
   )
 }

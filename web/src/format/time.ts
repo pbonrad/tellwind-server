@@ -42,6 +42,12 @@ export function formatDay(v: Input, timeZone?: string): string {
   return d ? fmt({ weekday: 'short', day: 'numeric', month: 'short' }, timeZone).format(d) : NONE
 }
 
+/** "Thu" and "10 Dec": a forecast day on two lines (narrow phones). */
+export function formatDayParts(v: Input, timeZone?: string): [string, string] {
+  const d = toDate(v)
+  return d ? [fmt({ weekday: 'short' }, timeZone).format(d), fmt({ day: 'numeric', month: 'short' }, timeZone).format(d)] : [NONE, '']
+}
+
 /** "Thu 16:00" (the wind slider on phones: within the next two days the weekday is enough). */
 export function formatWeekdayTime(v: Input, timeZone?: string): string {
   const d = toDate(v)

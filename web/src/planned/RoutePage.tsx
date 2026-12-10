@@ -12,6 +12,7 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
+import { SetAsDestination } from './Destination.tsx'
 import { useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
 
@@ -93,6 +94,7 @@ export function RoutePage() {
           </section>
         </div>
         <section className="track-actions" aria-label={t('route.actions')}>
+          <SetAsDestination boatId={boat.id} routeId={route.id} />
           <DeleteRoute boatId={boat.id} route={route} base={base} />
         </section>
       </div>

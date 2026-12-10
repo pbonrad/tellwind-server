@@ -17,6 +17,7 @@ import { formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { useNow } from '../live/useLiveDashboard.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
+import { DestinationRow, DestinationSection } from '../planned/Destination.tsx'
 import { ShareNotify } from '../shares/ShareNotify.tsx'
 import { ShareUnitsMenu } from '../shares/ShareUnitsMenu.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
@@ -123,6 +124,8 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
   ) : v.live && weather ? (
     <WeatherCard weather={weather} now={now} />
   ) : null
+  // under way only: the server never sends the next destination of a boat that lies still
+  const destination = v.live && !mooring && v.destination ? <DestinationRow destination={v.destination} now={now} offline={v.status?.state === 'offline'} /> : null
 
   return (
     <div className="dash track-page share-page">
@@ -171,6 +174,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             endHome={last?.end.home ?? false}
             boat={position ? { position, direction } : null}
             motoring={mooring ? null : v.motoring}
+            ahead={v.live && !mooring ? v.destination : null}
             fitKey={mooring ? 'mooring' : String(all.length)}
             {...(mooring ? { maxZoom: MOORING_ZOOM } : {})}
             defaultStyle="standard"
@@ -197,7 +201,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
           {single ? (
             <>
               <TrackOverview track={single} />
-              <TrackEnds track={single} underway={v.live} />
+              <TrackEnds track={single} underway={v.live} destination={destination} />
               <TrackDescription track={single} />
             </>
           ) : (
@@ -210,6 +214,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
               <EngineSplit engine={v.summary.engine} />
             </section>
           )}
+          {!single && destination ? <DestinationSection>{destination}</DestinationSection> : null}
 
           {mooring ? (
             // mooring mode: the weather is above; the trip's tracks below

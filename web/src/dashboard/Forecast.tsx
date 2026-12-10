@@ -1,6 +1,6 @@
 import type { ForecastStep } from '../api/schema.gen.ts'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { dayKey, formatDay, formatTime } from '../format/time.ts'
+import { dayKey, formatDayParts, formatTime } from '../format/time.ts'
 import { format } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { WaveGlyph } from '../tracks/WeatherList.tsx'
@@ -130,7 +130,10 @@ export function Forecast({ steps, now, timeZone, marked = [] }: { steps: Forecas
               const strongest = d.steps.reduce((a, s) => ((s.windSpeed ?? -1) > (a.windSpeed ?? -1) ? s : a))
               return (
                 <tr key={d.key}>
-                  <th scope="row">{formatDay(d.ts, timeZone)}</th>
+                  <th scope="row">
+                    {/* two lines on narrow phones (dashboard.css), so the table fits a 320 px screen */}
+                    <span>{formatDayParts(d.ts, timeZone)[0]}</span> <span>{formatDayParts(d.ts, timeZone)[1]}</span>
+                  </th>
                   <td>
                     <WeatherIcon icon={midday.icon} conditionId={midday.conditionId} size={28} label={midday.description ?? midday.condition ?? undefined} />
                   </td>

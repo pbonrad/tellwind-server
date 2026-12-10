@@ -699,6 +699,8 @@ export type DestinationProposal = {
   from: RoutePreviewEnd
   /** m from the boat along the route; the whole route when the boat is more than 5 nm off it. */
   distance: number
+  /** It is the destination now. */
+  current: boolean
 }
 
 export type SharedDestination = {
