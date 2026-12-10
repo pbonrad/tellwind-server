@@ -720,6 +720,17 @@ select {
 .page-tabs > .tab-panel {
   padding: 0;
 }
+/* phones: the tabs share the width; if they still don't fit, the bar scrolls instead of widening the page */
+@media (max-width: 560px) {
+  .page-tabs .tab-list {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .page-tabs .tab-list [role='tab'] {
+    flex: 1 0 auto;
+    padding: 0 var(--space-2);
+  }
+}
 
 /* boat info next to the boat's name (dashboard, share pages): model and year, ⓘ for all details */
 .boat-info {
