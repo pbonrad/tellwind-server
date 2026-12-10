@@ -6,6 +6,8 @@ import { createQueryClient } from '../src/app/session.ts'
 import { NotificationsCard, ServerChannelsCard } from '../src/settings/NotificationsCard.tsx'
 import type { BoatWithStatus } from '../src/api/schema.gen.ts'
 import { NO_DETAILS } from './boat.ts'
+import { MemoryRouter } from 'react-router'
+import { NotifyBell } from '../src/notify/NotifyBell.tsx'
 
 const boat = (): BoatWithStatus => ({
   id: '1',
@@ -48,6 +50,19 @@ describe('notifications settings', () => {
     renderIt(<NotificationsCard boat={boat()} />)
     expect(screen.getByText('This browser cannot show notifications.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull()
+  })
+
+  it('the bell in the top bar opens the notifications of this device, with a way to Settings', async () => {
+    fakeServer(false)
+    renderIt(
+      <MemoryRouter>
+        <NotifyBell boatId="1" />
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Get notifications' }))
+    expect(screen.getByRole('dialog', { name: 'Notifications' })).toBeTruthy()
+    expect(screen.getByText('This browser cannot show notifications.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /in Settings/ }).getAttribute('href')).toBe('/settings?tab=notifications')
   })
 
   it('server channels: each checkbox saves at once', async () => {

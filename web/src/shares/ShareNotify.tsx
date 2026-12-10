@@ -57,7 +57,7 @@ export function ShareNotify({ token, boatName }: { token: string; boatName: stri
     <>
       <button
         type="button"
-        className={`button-quiet share-notify-button${on ? ' share-notify-on' : ''}`}
+        className={`button-quiet notify-bell${on ? ' notify-bell-on' : ''}`}
         aria-label={on ? t('notify.shareOn') : t('notify.shareButton')}
         title={on ? t('notify.shareOn') : t('notify.shareButton')}
         onClick={() => setOpen(true)}

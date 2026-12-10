@@ -684,8 +684,8 @@ Tellwind tells you what the boat does, without anyone watching the dashboard:
 | **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). Only batteries that report a state of charge. |
 | **Weather warning** | The forecast for the next 12 hours at the boat's position has gusts from a threshold (default 25 kn) or thunderstorms. Once per episode; the dashboard shows the warning too. |
 
-**In the browser (Web Push).** In Settings → *Notifications*, *Turn on notifications* on each phone
-or computer that should get them, and pick the events. They arrive also while Tellwind is closed.
+**In the browser (Web Push).** Press the bell in the top bar (or go to Settings → *Notifications*),
+*Turn on notifications* on each phone or computer that should get them, and pick the events. They arrive also while Tellwind is closed.
 Each person and each device chooses their own. On an iPhone or iPad, add Tellwind to the home screen
 first (Share → *Add to Home Screen*, iOS 16.4 or later) and turn them on there. Web Push needs
 HTTPS (or `localhost`). The server makes its own key pair for this on the first start; the

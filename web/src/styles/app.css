@@ -765,10 +765,13 @@ select {
 }
 
 /* Visitors' notifications on share pages (0.14): the bell is filled with the accent while on */
-.share-notify-button {
+.notify-bell {
   display: inline-flex;
   align-items: center;
 }
-.share-notify-on {
+.notify-more {
+  margin-top: var(--space-4);
+}
+.notify-bell-on {
   color: var(--primary);
 }

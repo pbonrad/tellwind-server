@@ -13,7 +13,7 @@ const errorText = (err: unknown) =>
   err instanceof PermissionError ? t('notify.denied') : isApiError(err) ? err.message : err instanceof Error ? err.message : String(err)
 
 /** This device's choice for the boat: null = no notifications here. */
-function useDevice(boatId: string) {
+export function useDevice(boatId: string) {
   return useQuery({
     queryKey: ['push', boatId],
     queryFn: async () => {
@@ -30,39 +30,50 @@ function useDevice(boatId: string) {
   })
 }
 
+/** Notifications on this device as a Settings card; the bell in the top bar shows the same (`DevicePush`). */
+export function NotificationsCard({ boat }: { boat: BoatWithStatus }) {
+  const headingId = useId()
+  return (
+    <section className="card settings-card" aria-labelledby={headingId}>
+      <h2 id={headingId}>{t('notify.deviceTitle')}</h2>
+      <p className="muted">{t('notify.deviceText')}</p>
+      <DevicePush boatId={boat.id} />
+    </section>
+  )
+}
+
 /**
  * Notifications on this device (owner and crew, release 0.14): Web Push for the boat, the events it wants,
  * a test. Turning on asks the browser's permission; iPhones need the app on the home screen.
  */
-export function NotificationsCard({ boat }: { boat: BoatWithStatus }) {
+export function DevicePush({ boatId }: { boatId: string }) {
   const client = useQueryClient()
-  const device = useDevice(boat.id)
+  const device = useDevice(boatId)
   const [tested, setTested] = useState<string | null>(null)
   const save = useMutation({
     mutationFn: async (events: NotifyKind[] | null) => {
       if (events === null) {
         const sub = await currentSubscription()
-        if (sub) await api('deletePushSubscription', { params: { boatId: boat.id }, query: { endpoint: sub.endpoint } })
+        if (sub) await api('deletePushSubscription', { params: { boatId: boatId }, query: { endpoint: sub.endpoint } })
         return null
       }
       const sub = await subscribe()
-      return (await api('setPushSubscription', { params: { boatId: boat.id }, body: { subscription: subscriptionJson(sub), events } })).events
+      return (await api('setPushSubscription', { params: { boatId: boatId }, body: { subscription: subscriptionJson(sub), events } })).events
     },
-    onSuccess: (events) => client.setQueryData(['push', boat.id], events),
+    onSuccess: (events) => client.setQueryData(['push', boatId], events),
   })
   const test = useMutation({
     mutationFn: async () => {
       const sub = await currentSubscription()
       if (!sub) throw new Error(t('notify.off'))
-      return (await api('testPush', { params: { boatId: boat.id }, body: { endpoint: sub.endpoint } })).result
+      return (await api('testPush', { params: { boatId: boatId }, body: { endpoint: sub.endpoint } })).result
     },
     onSuccess: (result) => {
       setTested(t(`notify.test.${result}`))
-      if (result === 'gone') void client.invalidateQueries({ queryKey: ['push', boat.id] })
+      if (result === 'gone') void client.invalidateQueries({ queryKey: ['push', boatId] })
     },
   })
 
-  const headingId = useId()
   const events = device.data ?? null
   const on = events !== null
   const perm = permission()
@@ -72,9 +83,7 @@ export function NotificationsCard({ boat }: { boat: BoatWithStatus }) {
   }
 
   return (
-    <section className="card settings-card" aria-labelledby={headingId}>
-      <h2 id={headingId}>{t('notify.deviceTitle')}</h2>
-      <p className="muted">{t('notify.deviceText')}</p>
+    <>
       {!pushSupported() ? (
         <p>{needsHomeScreen() ? t('notify.homeScreen') : t('notify.unsupported')}</p>
       ) : (
@@ -107,7 +116,7 @@ export function NotificationsCard({ boat }: { boat: BoatWithStatus }) {
           ) : null}
         </>
       )}
-    </section>
+    </>
   )
 }
 

@@ -351,6 +351,7 @@ export const en = {
   'notify.shareButton': 'Get notifications',
   'notify.shareOn': 'Notifications on',
   'notify.shareTitle': 'Notifications',
+  'notify.moreSettings': 'Weather warnings and server notifications are in Settings',
   'notify.shareText': 'Get a notification on this device when {boat} leaves or arrives, until the trip is over. Nothing else is sent.',
   'notify.serverTitle': 'Server notifications',
   'notify.serverText': 'Which events this server sends to its ntfy or Apprise channels (set in its .env file as NOTIFY_URLS).',
