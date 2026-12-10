@@ -919,7 +919,7 @@ a.track-card:hover {
 }
 .engine-bar-sailed,
 .engine-swatch-sailed {
-  background: var(--series-1);
+  background: var(--sailed);
 }
 .engine-bar-motored,
 .engine-swatch-motored {

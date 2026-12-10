@@ -43,6 +43,7 @@
   /* chart series (validated: blue/green, light and dark) */
   --series-1: #257de0;
   --series-2: #008a17;
+  --sailed: #0b5cad; /* = MAP_COLORS.track: the sailed/motored bar in the map's colours */
   --motoring: #60a5fa; /* = MAP_COLORS.motoring: a lighter blue than the sailed line */
   --motoring-text: #be123c; /* status text on its tint: 5:1 */
 
@@ -97,6 +98,7 @@
 
   --series-1: #338ced;
   --series-2: #0aac23;
+  --sailed: #338ced; /* dark mode: the map's dark blue would vanish on the dark panel */
   --motoring: #93c5fd;
   --motoring-text: #fb7185;
 
@@ -143,6 +145,7 @@
 
     --series-1: #338ced;
     --series-2: #0aac23;
+    --sailed: #338ced;
     --motoring: #93c5fd;
     --motoring-text: #fb7185;
 
