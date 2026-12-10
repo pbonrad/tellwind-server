@@ -80,6 +80,8 @@ trips, look back with statistics, and export them as a readable logbook.
 
 ![Tracks by month, each with a small map](docs/screenshots/tracks-desktop-light.png)
 
+![Planned routes, each with a small map, its ends and distance](docs/screenshots/routes-desktop-light.png)
+
 ![A track with its map, start and end, speed and wind](docs/screenshots/track-desktop-light.png)
 
 ![Statistics of a year: totals, the places on a map, records, countries and the distance per month](docs/screenshots/stats-desktop-light.png)

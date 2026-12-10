@@ -85,7 +85,7 @@ test('tracks: list, merge, rename a place, export, delete', async ({ page }) => 
   await page.getByRole('button', { name: 'Correct name: Start' }).click()
   await page.getByLabel('Place').fill('Kiel Seebad')
   await page.getByLabel('Country').fill('DE')
-  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Kiel Seebad →')
 
   // export: a GPX download
