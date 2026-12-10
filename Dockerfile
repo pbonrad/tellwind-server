@@ -24,6 +24,8 @@ COPY contract contract
 COPY server/migrations server/migrations
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
+# the icon Unraid shows for the container (there is no common label for it)
+LABEL net.unraid.docker.icon="https://raw.githubusercontent.com/pbonrad/tellwind-server/main/web/public/icon-512.png"
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \

@@ -57,7 +57,8 @@ production stack with the app built from the commit (`docker-compose.build.yml`)
 /api/docs answering 404 (no API reference in production), a web app deep link, CLI key creation and a gzip upload; the test job also runs the Playwright tests; publish job (pushes only, after both) builds amd64+arm64 and
 pushes `ghcr.io/pbonrad/tellwind-server` (`edge` from main; `X.Y.Z`, `X.Y`, `X`, `latest` from tags `vX.Y.Z`).
 `.github/dependabot.yml`: weekly npm, Dockerfile, compose and Actions updates (no Node, @types/node or PostgreSQL majors).
-Releases: bump versions, tag `vX.Y.Z`, push the tag, then a GitHub release with notes (`gh release create`).
+Releases: bump versions, push main and wait for its CI to pass, then tag `vX.Y.Z`, push the tag, and once its image is
+published a GitHub release with notes (`gh release create`). (v0.14.0 was tagged before CI had passed: no image exists.)
 Public open-source repo (Apache-2.0): `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting is on),
 issue templates and a PR template in `.github/`; keep them in step with the rules here.
 GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite pushed history) and "CI must pass"
@@ -173,7 +174,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 ## Deployment (README.md has the user-facing guide)
 - `docker-compose.yml` pulls the published images; `docker-compose.build.yml` builds the app from source.
 - `Dockerfile` (repo root context): multi-stage, node:24-alpine, runs `server/dist/main.js` as user
-  `node`, HEALTHCHECK on `/healthz`. Image needs `contract/` (validation) and `server/migrations/`.
+  `node`, HEALTHCHECK on `/healthz`. Label `net.unraid.docker.icon` = `web/public/icon-512.png` on main by URL: keep that path. Image needs `contract/` (validation) and `server/migrations/`.
 - `docker-compose.yml`: production stack (project `tellwind`): `db` (not published) + `app`
   (published on `${TELLWIND_BIND:-127.0.0.1}:${TELLWIND_PORT:-3000}`), migrations on start.
   `POSTGRES_PASSWORD` required in `.env` (URL-safe, it goes into `DATABASE_URL`).
