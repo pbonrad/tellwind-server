@@ -219,6 +219,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   motoringRef.current = lineFeature(motoring)
   const [ready, setReady] = useState(false)
   const windOn = useWindOverlay()
+  const [full, setFull] = useState(false)
 
   // create once
   useEffect(() => {
@@ -377,6 +378,12 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const padding = Math.min(60, Math.round(Math.min(map.getContainer().clientWidth, map.getContainer().clientHeight) / 6))
     map.fitBounds(bounds, { padding, maxZoom: maxZoom ?? 14, animate, duration: animate ? 600 : 0 })
   }
+  // the map got bigger or smaller (full screen): keep showing what the mode shows
+  const resized = () => {
+    mapRef.current?.resize()
+    if (modeRef.current === 'fit') fit(false)
+    else if (modeRef.current === 'follow') center(false)
+  }
   const hasData = !!(pointsOf(track).length || pointsOf(ghost).length || boat || home)
   // the boat alone (mooring mode): "Follow boat" and "Show all" would do the same, so one button centres it
   const onlyBoat = !!boat && !pointsOf(track).length && !pointsOf(ghost).length && !home
@@ -407,7 +414,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   }, [ready, hasData, onlyBoat, fitKey, track, boat, home])
 
   return (
-    <div className={`boat-map ${className ?? ''}`}>
+    <div className={`boat-map ${className ?? ''}${full ? ' boat-map-full' : ''}`}>
       <div ref={container} className="boat-map-canvas" role="region" aria-label={t('map.label')} />
       {hasData && controls ? (
         <div className="map-buttons">
@@ -439,10 +446,39 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
           </button>
         </div>
       ) : null}
+      {controls ? <FullscreenToggle full={full} onChange={(on) => setFull(on)} onResize={resized} /> : null}
       {controls && wind ? <WindToggle /> : null}
       {controls ? <StyleMenu style={mapStyle} /> : null}
       {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} /> : null}
     </div>
+  )
+}
+
+/**
+ * The map over the whole window (owner's wish, mainly for phones), by CSS rather than the Fullscreen API,
+ * which iPhones don't offer for pages. Escape leaves it; the page behind doesn't scroll meanwhile.
+ */
+export function FullscreenToggle({ full, onChange, onResize }: { full: boolean; onChange: (full: boolean) => void; onResize?: () => void }) {
+  useEffect(() => {
+    onResize?.()
+    if (!full) return
+    const root = document.documentElement
+    root.classList.add('map-full')
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onChange(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      root.classList.remove('map-full')
+      window.removeEventListener('keydown', onKey)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [full])
+  const label = t(full ? 'map.fullscreenExit' : 'map.fullscreen')
+  return (
+    <button type="button" className="map-button map-fullscreen-toggle" aria-pressed={full} aria-label={label} title={label} onClick={() => onChange(!full)}>
+      <Icon name={full ? 'fullscreenExit' : 'fullscreen'} size={18} />
+    </button>
   )
 }
 

@@ -53,7 +53,8 @@ trips, look back with statistics, and export them as a readable logbook.
   readable logbook.
 - **Works offline on board:** the boat keeps recording without a connection and catches up when
   it is back online.
-- **For phone and desktop:** light and dark, installable as an app, nautical or standard map.
+- **For phone and desktop:** light and dark, installable as an app, nautical or standard map, every
+  map also full screen.
 - **Your units:** knots or km/h, nautical miles or kilometres, metres, feet or fathoms, °C or °F,
   hPa or inHg, wind in kn, m/s or km/h: a ready-made set or your own mix, per user (Settings).
   Visitors of share pages pick theirs in the page's top bar.

@@ -234,6 +234,28 @@
   width: 32px;
   padding: 0;
 }
+/* full screen: under the zoom buttons; the map then covers the whole window, clear of notches */
+.map-fullscreen-toggle {
+  position: absolute;
+  right: 10px;
+  top: 78px;
+  z-index: 2;
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+.boat-map.boat-map-full {
+  position: fixed;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  z-index: 200;
+  width: auto;
+  height: auto;
+  box-shadow: 0 0 0 100vmax var(--surface-2);
+}
+html.map-full,
+html.map-full body {
+  overflow: hidden;
+}
 .map-style {
   position: absolute;
   right: 10px;

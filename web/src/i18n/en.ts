@@ -508,6 +508,8 @@ export const en = {
   'map.follow': 'Follow boat',
   'map.centreBoat': 'Centre boat',
   'map.style.label': 'Map style',
+  'map.fullscreen': 'Full screen',
+  'map.fullscreenExit': 'Leave full screen',
   'map.wind': 'Wind',
   'map.windHint': 'Wind over the map, the next 48 hours',
   'map.windAt': 'Wind {time}',
