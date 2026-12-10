@@ -244,12 +244,14 @@ curl https://tellwind.example.com/readyz      # {"status":"ok"} when the databas
 
 **Behind Authelia (or another login proxy).** Tellwind has its own login, so a login proxy in
 front is optional. If you use one, let these paths through without its login. Tellwind protects
-them itself: share links with their random token, uploads with the boat's and phones' keys.
+them itself: share links with their random token, uploads with the boat's, phones' and routes keys.
 - **Share links:** `/share/…`, `/api/v1/shared/…`, `/assets/…` and the icons (`/favicon.svg`,
-  `/manifest.webmanifest`, `/apple-touch-icon.png`, `/icon-*.png`).
-- **Uploads:** `/api/v1/ingest`, `/api/v1/traccar` (its key is in the query string) and
-  `/api/v1/owntracks`. The plugin and the phone apps can't log in to a proxy, and the plugin
-  stops uploading after a 401 until it is set up again.
+  `/manifest.webmanifest`, `/apple-touch-icon.png`, `/icon-*.png`); for visitors' notifications
+  also `/sw.js` and `/api/v1/push/key`.
+- **Uploads:** `/api/v1/ingest` and `/api/v1/vessel` (the plugin), `/api/v1/traccar` (its key is in
+  the query string) and `/api/v1/owntracks` (phones), `/api/v1/route-upload` (routes sent from
+  other apps; the rule matches the query string too). The plugin, the phone apps and a Shortcut can't
+  log in to a proxy, and the plugin stops uploading after a 401 until it is set up again.
 
 With Authelia, put these rules in `access_control` **above** the rule that protects the domain
 (the first match wins):
@@ -264,9 +266,13 @@ access_control:
         - '^/api/v1/shared/.*$'
         - '^/assets/.*$'
         - '^/(favicon\.svg|manifest\.webmanifest|apple-touch-icon\.png|icon-[a-z0-9-]+\.png)$'
+        - '^/sw\.js$'
+        - '^/api/v1/push/key$'
         - '^/api/v1/ingest$'
+        - '^/api/v1/vessel$'
         - '^/api/v1/traccar([/?].*)?$'
         - '^/api/v1/owntracks$'
+        - '^/api/v1/route-upload([?].*)?$'
     - domain: 'tellwind.example.com'
       policy: one_factor   # or two_factor
 ```
@@ -628,6 +634,43 @@ The same is available through the API: `POST /api/v1/boats/{id}/imports/preview`
   and recomputes the tracks.
 - **Imports never mark the boat as online.** Their weather is filled in afterwards from
   Open-Meteo's history (see Weather), and undoing an import removes it again.
+
+### Send routes from Navionics (iPad, iPhone)
+
+A route planned in Navionics (or another app that can share a route file) can go straight to
+Tellwind with an iOS Shortcut: share the route, choose *Sail there now* or *Save only*, and a
+notification says what Tellwind did, e.g. "Lelystad → Stavoren added and set as destination."
+Tellwind ships no Shortcut and links to none: you build it once from the steps below, with your
+own address and key. Importing the file on the **Routes** page always works as well.
+
+In Tellwind, open **Settings → Boat**, card **Send routes from other apps**: it shows the two
+addresses (the second one also sets the destination) and **Create key** makes your personal key
+(owner and crew each have their own; it is shown once). Your server needs HTTPS, and behind a login
+proxy `/api/v1/route-upload` must be let through (see *Behind Authelia*).
+
+In the Shortcuts app, make a new Shortcut with these actions:
+1. **Receive** *Apps and Files* **from** *Share Sheet* (in the Shortcut's details: *Show in Share
+   Sheet*); **If there's no input:** *Stop and Respond*.
+2. **Choose from Menu** with two items: *Sail there now* and *Save only*.
+3. Under *Sail there now* a **Text** action with the address that sets the destination; under
+   *Save only* a **Text** action with the other address.
+4. After the menu: **Get Contents of URL**, the URL being the menu's result (*Menu Result*).
+   Method *POST*, header `Authorization` with the value `Bearer ` followed by your key, request
+   body *File* with the Shortcut's input (*Shortcut Input*).
+5. **Show Notification** with *Contents of URL*.
+
+Then in Navionics share a route (its export) and pick the Shortcut. Two separate Shortcuts, one per
+address, work just as well. **Do not pass your finished Shortcut on:** it holds your key. If it
+was, **Replace key** in Settings makes the old one useless.
+
+With *Sail there now*, the route becomes the destination only if the file has exactly one route
+and it passes within 5 nm of the boat; otherwise the route is saved and the answer says why. The
+same works from any tool, e.g.:
+
+```sh
+curl -H "Authorization: Bearer $KEY" --data-binary @route.gpx \
+  "https://tellwind.example.com/api/v1/route-upload?destination=true"
+```
 
 ### Weather
 

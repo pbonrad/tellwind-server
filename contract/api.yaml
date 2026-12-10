@@ -1581,6 +1581,78 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/routes-key:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getRoutesKey
+      description: The logged-in user's key for sending routes from other apps to this boat (release 0.15; owner and crew, each their own).
+      responses:
+        '200':
+          description: The key, or null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key]
+                properties:
+                  key:
+                    oneOf:
+                      - type: 'null'
+                      - $ref: '#/components/schemas/ApiKey'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createRoutesKey
+      description: A new key for `POST /api/v1/route-upload`; the user's old one for this boat stops working. The key is returned only in this response.
+      responses:
+        '201':
+          description: The new key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, key]
+                properties:
+                  token: { type: string, pattern: '^tw_', description: 'The key; shown once.' }
+                  key: { $ref: '#/components/schemas/ApiKey' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteRoutesKey
+      description: Ends the user's key for this boat.
+      responses:
+        '204': { description: Removed, or there was none. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/route-upload:
+    post:
+      operationId: uploadRoutes
+      security: []
+      description: |
+        Release 0.15: a route file sent from another app, e.g. an iOS Shortcut sharing a Navionics export.
+        `Authorization: Bearer <routes key>` (Settings, card "Send routes from other apps"); the file as the body,
+        any Content-Type, its format told by its content (GPX, KML/KMZ, GeoJSON, CSV; at most 10 MiB). Saved like
+        an import on the Routes page. Every answer, errors too, is one sentence of plain text.
+      parameters:
+        - name: destination
+          in: query
+          description: '`true`: the file''s one route becomes the destination (to its end), when it passes within 5 nm of the boat.'
+          schema: { type: string, enum: ['true', 'false'] }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200': { $ref: '#/components/responses/UploadText' }
+        '201': { $ref: '#/components/responses/UploadText' }
+        '400': { $ref: '#/components/responses/UploadText' }
+        '401': { $ref: '#/components/responses/UploadText' }
+        '413': { $ref: '#/components/responses/UploadText' }
+        '422': { $ref: '#/components/responses/UploadText' }
+        '429': { $ref: '#/components/responses/UploadText' }
+
   /api/v1/boats/{boatId}/destination:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     put:
@@ -1974,6 +2046,11 @@ components:
       schema: { type: string, format: date-time }
 
   responses:
+    UploadText:
+      description: 'One sentence, e.g. "Lelystad → Stavoren added and set as destination." (route upload)'
+      content:
+        text/plain:
+          schema: { type: string }
     BadRequest:
       description: Invalid parameters.
       content:

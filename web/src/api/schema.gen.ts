@@ -2183,6 +2183,57 @@ export interface Operations {
     }
     responseKind: 'json'
   }
+  getRoutesKey: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/routes-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      key: null | ApiKey
+    }
+    responseKind: 'json'
+  }
+  createRoutesKey: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/routes-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      /** The key; shown once. */
+      token: string
+      key: ApiKey
+    }
+    responseKind: 'json'
+  }
+  deleteRoutesKey: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/routes-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  uploadRoutes: {
+    method: 'POST'
+    path: '/api/v1/route-upload'
+    params: {}
+    query: {
+      /** `true`: the file's one route becomes the destination (to its end), when it passes within 5 nm of the boat. */
+      destination?: "true" | "false"
+    }
+    body: Blob | ArrayBuffer | string
+    response: string
+    responseKind: 'text'
+  }
   setDestination: {
     method: 'PUT'
     path: '/api/v1/boats/{boatId}/destination'
@@ -2484,6 +2535,10 @@ export const operations = {
   sharedEvents: { method: 'GET', path: '/api/v1/shared/{token}/events', responseKind: 'stream' },
   exportTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/export', responseKind: 'json' },
   listDestinations: { method: 'GET', path: '/api/v1/boats/{boatId}/destinations', responseKind: 'json' },
+  getRoutesKey: { method: 'GET', path: '/api/v1/boats/{boatId}/routes-key', responseKind: 'json' },
+  createRoutesKey: { method: 'POST', path: '/api/v1/boats/{boatId}/routes-key', responseKind: 'json' },
+  deleteRoutesKey: { method: 'DELETE', path: '/api/v1/boats/{boatId}/routes-key', responseKind: 'none' },
+  uploadRoutes: { method: 'POST', path: '/api/v1/route-upload', responseKind: 'text' },
   setDestination: { method: 'PUT', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
   removeDestination: { method: 'DELETE', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
   listRoutes: { method: 'GET', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },

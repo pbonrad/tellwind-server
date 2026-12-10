@@ -18,6 +18,7 @@ import { WebPush } from './notify/push.ts'
 import { notifyRoutes } from './notify/routes.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { plannedRoutes } from './planned/api.ts'
+import { routeUpload } from './planned/upload.ts'
 import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
 import { outlierParams } from './tracks/outliers.ts'
@@ -203,6 +204,13 @@ export function buildApp({
     ...(geocoder ? { geocoder } : {}),
     onWorkDue: (boatId: string) => onIngested?.(boatId), // the worker: place names
     onChanged: (boatId: string) => hub.notify(boatId), // the destination, or the route it belongs to
+  })
+  void app.register(routeUpload, {
+    pool,
+    ...(geocoder ? { geocoder } : {}),
+    rateLimitPerMinute: config.rateLimitPerMinute,
+    onWorkDue: (boatId: string) => onIngested?.(boatId),
+    onChanged: (boatId: string) => hub.notify(boatId),
   })
   // development only: swagger-ui-dist is a dev dependency, not in the production image
   if (config.apiDocs ?? true) void app.register(async (scope) => (await import('./docs/routes.ts')).docsRoutes(scope))

@@ -6,6 +6,7 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
 import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, type DestinationProblem } from './destination.ts'
+import { createRoutesKey, getRoutesKey, removeRoutesKey } from './keys.ts'
 import { parseRoutes, type ParsedRoute } from './parse.ts'
 import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type RouteUpdate } from './routes.ts'
 
@@ -90,6 +91,22 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     if (!saved) throw new HttpError(404, 'not_found', 'Unknown track')
     opts.onWorkDue(boat.id)
     return reply.code(201).send(saved)
+  })
+
+  // this user's key for sending routes from other apps (planned/upload.ts); the token is shown once
+  app.get('/api/v1/boats/:boatId/routes-key', auth, async (req) => ({ key: await getRoutesKey(pool, (await boatFor(req)).id, currentUser(req).id) }))
+
+  app.post('/api/v1/boats/:boatId/routes-key', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    const created = await createRoutesKey(pool, boat.id, currentUser(req).id)
+    req.log.info({ boatId: boat.id, prefix: created.key.prefix }, 'routes key created')
+    return reply.code(201).send(created)
+  })
+
+  app.delete('/api/v1/boats/:boatId/routes-key', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    if (await removeRoutesKey(pool, boat.id, currentUser(req).id)) req.log.info({ boatId: boat.id }, 'routes key removed')
+    return reply.code(204).send()
   })
 
   app.get('/api/v1/boats/:boatId/destinations', auth, async (req) => ({ destinations: await proposeDestinations(pool, (await boatFor(req)).id) }))

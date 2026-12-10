@@ -39,7 +39,7 @@ export interface ApiKeyInfo {
   prefix: string
   label: string | null
   /** signalk = the plugin's key; phone = a tracker app's (label = the phone's name). */
-  kind: 'signalk' | 'phone'
+  kind: 'signalk' | 'phone' | 'routes'
   createdAt: Date
   lastUsedAt: Date | null
   revokedAt: Date | null

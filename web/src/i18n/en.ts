@@ -103,6 +103,23 @@ export const en = {
   'settings.keyGenerate': 'Generate API key',
   'settings.keyRegenerate': 'Generate new key',
   'settings.keyFailed': 'Generating the key did not work: {message}',
+  'routesKey.title': 'Send routes from other apps',
+  'routesKey.text':
+    'Share a route from Navionics or another app straight to Tellwind, for example with an iOS Shortcut: it sends the file to one of these addresses with your personal key. The second address also makes the route the destination.',
+  'routesKey.guide': 'How to set up the Shortcut',
+  'routesKey.address': 'Address',
+  'routesKey.addressDestination': 'Address that also sets the destination',
+  'routesKey.none': 'You have no key yet.',
+  'routesKey.create': 'Create key',
+  'routesKey.replace': 'Replace key',
+  'routesKey.remove': 'Remove key',
+  'routesKey.replaceTitle': 'Replace your key?',
+  'routesKey.removeTitle': 'Remove your key?',
+  'routesKey.endsText': 'Your current key stops working at once: a Shortcut using it can no longer send routes until it has a new key.',
+  'routesKey.newTitle': 'Your new key',
+  'routesKey.key': 'Key',
+  'routesKey.newOnce':
+    'Copy it now: it is shown only this once. Put it in the Shortcut as the header "Authorization" with the value "Bearer " followed by the key. Do not pass the finished Shortcut on: it holds your key.',
   'settings.keyConfirmTitle': 'Replace the API key?',
   'settings.keyConfirmText':
     'The current key stops working at once. The boat cannot send data until you enter the new key in the Tellwind Logger plugin.',
