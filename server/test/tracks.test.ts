@@ -4,7 +4,7 @@ import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { OpenWeatherMapGeocoder } from '../src/openweathermap.ts'
 import type { Geocoder, Place } from '../src/tracks/geocode.ts'
-import { DEFAULT_TRACK_PARAMS } from '../src/tracks/params.ts'
+import { DEFAULT_TRACK_PARAMS, OFFLINE_AFTER, offlineAfter } from '../src/tracks/params.ts'
 import { getBoatStatus } from '../src/tracks/status.ts'
 import { BackgroundWorker as TrackWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
@@ -324,6 +324,45 @@ describe('boat status', () => {
       })(),
     }).records)
     expect((await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, new Date(Date.now() + 60_000))).state).toBe('moored')
+  })
+})
+
+describe('offline by the boat\'s rhythm', () => {
+  it('offlineAfter: one interval plus max(interval, 5 min); without one the fixed 30 min', () => {
+    expect(offlineAfter(300)).toBe(10 * 60_000)
+    expect(offlineAfter(60)).toBe(6 * 60_000)
+    expect(offlineAfter(3600)).toBe(2 * HOUR)
+    expect(offlineAfter(null)).toBe(OFFLINE_AFTER)
+    expect(offlineAfter(0)).toBe(OFFLINE_AFTER)
+  })
+
+  const stateAfter = async (minutes: number) => {
+    const received = (await pool.query('SELECT max(received_at) AS t FROM ingest_batches')).rows[0].t as Date
+    return (await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, new Date(received.getTime() + minutes * 60_000))).state
+  }
+  const still = (start: number, count: number, seconds: number) =>
+    Array.from({ length: count }, (_, i) =>
+      rec(new Date(start + i * seconds * 1000).toISOString(), { 'navigation.position': { latitude: KIEL.lat, longitude: KIEL.lon }, 'navigation.speedOverGround': 0 }, seconds),
+    )
+
+  it('a Signal K boat at 5 min is offline after 10 min, not 30', async () => {
+    await upload(still(Date.parse('2026-06-01T08:00:00Z'), 4, 300))
+    expect(await stateAfter(9)).toBe('moored')
+    expect(await stateAfter(11)).toBe('offline')
+  })
+
+  it('a Signal K boat at 60 min stays online for two hours; the short first record does not count', async () => {
+    const start = Date.parse('2026-06-01T08:00:00Z')
+    await upload([rec(new Date(start).toISOString(), { 'navigation.position': { latitude: KIEL.lat, longitude: KIEL.lon } }, 15), ...still(start + 3600_000, 2, 3600)])
+    expect(await stateAfter(100)).toBe('moored')
+    expect(await stateAfter(121)).toBe('offline')
+  })
+
+  it('a phone keeps the fixed 30 min', async () => {
+    await pool.query(`UPDATE boats SET source = 'phone' WHERE id = $1`, [boatId])
+    await upload(still(Date.parse('2026-06-01T08:00:00Z'), 4, 60))
+    expect(await stateAfter(29)).toBe('moored')
+    expect(await stateAfter(31)).toBe('offline')
   })
 })
 

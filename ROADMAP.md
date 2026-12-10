@@ -108,6 +108,10 @@ Released. 0.13.1 added water current and tide (Open-Meteo's ocean model, stored 
 
 ## Notifications - Release 0.14.0 (tellwind-server)
 
+Released as 0.14.1 (0.14.0 has no image: its CI failed because the new bell made pages too wide on some phones). Also in it: every map full screen (phones above all), and the notification bell in the top bar for owner and crew like on share pages.
+
+0.14.0: Decided with it: Web Push is the main channel (a service worker for push only, nothing cached), in Settings → Notifications per device and person: leaves, arrives, offline / back online, low battery (below 30 %), weather warning (gusts from a threshold, default 25 kn, and thunderstorms in the next 12 hours; also shown on the owner's and crew's dashboard, never on share pages). No engine started / stopped. Visitors of a live share link get leaves / arrives only, each visitor decides with a bell (no switch for the owner). Server channels slim: `NOTIFY_URLS` in `.env` with ntfy and an Apprise API (Telegram, e-mail, …); links only with `PUBLIC_URL`. Offline for Signal K boats after one upload interval plus another (at least 5 min); phones keep 30 min.
+
 - We should know how often we receive new information (at least when using SignalK) based on the settings in the plugin. Using this we could detect much better when the boat goes offline. Do we know this for the mobile apps as well?
 - When the app is opened in a browser then we could send browser notifications in those cases. This should work for owners/crew members and visitors on shared pages.
   - Boat goes offline or online
@@ -116,7 +120,7 @@ Released. 0.13.1 added water current and tide (Open-Meteo's ocean model, stored 
   - Low battery
   - Weather warning (to be defined what this could mean). We would need to fetch weather data in the background.
 - Every notification can be enabled/disabled in the settings.
-- Using a library on the server to send messages from the server. I personally use ntfy but we should offer as much possible as the library can offer (e.g. telegram). This is mainly to be used for the owner/crew having a login while the browser notification would work for the owner/crew and the visitors. We should support the same cases as for the browser notifications, but could think about adding more, like engine started/stopped, …
+- Using a library on the server to send messages from the server. I personally use ntfy but we should offer as much possible as the library can offer (e.g. telegram). This is mainly to be used for the owner/crew having a login while the browser notification would work for the owner/crew and the visitors. We should support the same cases as for the browser notifications, but could think about adding more, like engine started/stopped, … Configuration can be done in the env file.
 
 ## Planned routes - Release 0.15.0 (tellwind-server)
 
@@ -152,6 +156,8 @@ The name (country) of the destination could then already being shown as the end 
 - Setup process after first registering (SignalK, Mobile phones, Boat data, language, units, …)
 - Upload a polar diagram that already exists for the boat
 - Auto trim tracks when finished: whenever a track is finished we could trim it in a way that we make sure there is no time period in the begin/end without movement. The track should start with the first movement and end with the last. Could be a configuration in the settings to turn this on/off or offer this in the track details as a manual action.
+- Show the tides on a graph.
+- Show rain, temperature and wind on a graph
 - Done in 0.13.1 from Open-Meteo's ocean model (sea level, rising / falling, next high and low water; water current), about 8 km, not for navigation. Possibly more exact later: show tides using Open Waters Tides API [Slackwater](https://openwaters.io/api/tides/). That should be the tide at the current location (showing the dashboard) first. Should be stored with the weather data for the history. At some positions there is no tide where this information is left empty.
 
 ## Enhanced engine detection

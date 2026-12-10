@@ -14,6 +14,8 @@ import { sharedRoutes } from './api/shared-routes.ts'
 import { authRoutes, registerOriginCheck } from './auth/routes.ts'
 import { setupCodeFor, type SetupCode } from './auth/setup.ts'
 import { registerErrorHandling } from './errors.ts'
+import { WebPush } from './notify/push.ts'
+import { notifyRoutes } from './notify/routes.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
@@ -41,7 +43,7 @@ declare module 'fastify' {
 
 export interface AppDeps {
   config: Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'> &
-    Partial<Pick<Config, 'apiDocs' | 'importMaxBytes' | 'maxSpeedKnots'>>
+    Partial<Pick<Config, 'apiDocs' | 'importMaxBytes' | 'maxSpeedKnots' | 'notifyUrls'>>
   pool: Pool
   /** `false` silences logging (tests); a stream captures it (tests that inspect logs). */
   logger?: boolean | Writable
@@ -60,6 +62,8 @@ export interface AppDeps {
   geocoder?: Geocoder
   /** Weather and forecast on demand, wind for the map; without one the pages say it is not available. */
   weather?: WeatherService
+  /** The current weather's cache, shared with the worker's weather warnings (made from `weather` when not given). */
+  weatherNow?: WeatherNow
 }
 
 const gzipAsync = promisify(gzip)
@@ -78,8 +82,9 @@ export function buildApp({
   setup = setupCodeFor(undefined),
   geocoder,
   weather,
+  weatherNow: sharedWeatherNow,
 }: AppDeps): FastifyInstance {
-  const weatherNow = weather ? new WeatherNow(weather) : undefined
+  const weatherNow = sharedWeatherNow ?? (weather ? new WeatherNow(weather) : undefined)
   const wind = weather ? new WindFields(weather) : undefined
   const app = Fastify({
     logger: logger
@@ -168,6 +173,12 @@ export function buildApp({
     ...(wind ? { wind } : {}),
     ...(live?.pingMs ? { pingMs: live.pingMs } : {}),
     onWorkDue: (boatId: string) => onIngested?.(boatId), // the worker
+  })
+  void app.register(notifyRoutes, {
+    pool,
+    push: new WebPush({ pool, log: app.log.child({ component: 'push' }) }),
+    serverChannels: (config.notifyUrls ?? []).length > 0,
+    ...(sharedPerMinute ? { sharedPerMinute } : {}),
   })
   void app.register(sharedRoutes, {
     pool,

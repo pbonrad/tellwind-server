@@ -60,8 +60,9 @@ const minOf = (values: Array<number | null>) => {
  * The forecast in 3-hour steps (Open-Meteo, about a week): the next 24 hours step by step, then one row
  * per day with the weather around midday, lowest and highest temperature, strongest wind and gust, the
  * highest waves (at sea) and the chance of rain. Times in the browser's time zone, like everywhere.
+ * `marked`: steps (their `ts`) a weather warning peaks at, outlined.
  */
-export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now: Date; timeZone?: string }) {
+export function Forecast({ steps, now, timeZone, marked = [] }: { steps: ForecastStep[]; now: Date; timeZone?: string; marked?: string[] }) {
   const ahead = steps.filter((s) => Date.parse(s.ts) > now.getTime())
   const hours = ahead.filter((s) => Date.parse(s.ts) <= now.getTime() + HOURS * 3_600_000)
   const days: Day[] = []
@@ -83,8 +84,12 @@ export function Forecast({ steps, now, timeZone }: { steps: ForecastStep[]; now:
         // focusable: it scrolls sideways, keyboard users scroll it with the arrow keys
         <ol className="forecast-hours" aria-label={t('forecast.hours')} tabIndex={0}>
           {hours.map((s) => (
-            <li key={s.ts}>
-              <span className="forecast-time">{formatTime(s.ts, timeZone)}</span>
+            <li key={s.ts} className={marked.includes(s.ts) ? 'forecast-warned' : undefined}>
+              <span className="forecast-time">
+                {formatTime(s.ts, timeZone)}
+                {/* a weather warning's peak (owner and crew dashboard) */}
+                {marked.includes(s.ts) ? <span className="visually-hidden">, {t('warning.title')}</span> : null}
+              </span>
               <WeatherIcon icon={s.icon} conditionId={s.conditionId} size={28} label={s.description ?? s.condition ?? undefined} />
               <span className="forecast-temp">{format('temperature', s.temperature, 0)}</span>
               <Wind speed={s.windSpeed} from={s.windDirection} />

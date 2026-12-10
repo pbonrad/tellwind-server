@@ -1,5 +1,10 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from './db.ts'
+import type { Dispatcher } from './notify/events.ts'
+import { watchBoats, type WatchResult } from './notify/watch.ts'
+import { pruneVisitorSubscriptions } from './notify/push.ts'
+import { WeatherAlerts } from './notify/weather-alerts.ts'
+import type { WeatherNow } from './weather/now.ts'
 import { geocodePending, type Geocoder } from './tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS, type TrackParams } from './tracks/params.ts'
 import { withTrackLock } from './tracks/lock.ts'
@@ -21,12 +26,19 @@ export interface BackgroundWorkerOptions {
   intervalMs?: number
   /** Pause after a failed geocoding/weather step before trying that step again (ms). */
   backoffMs?: number
+  /** Where notifications go (release 0.14); none: events are only logged. */
+  dispatchers?: Dispatcher[]
+  /** The forecast for weather warnings (shared with the dashboards' cache); none: no warnings. */
+  weatherNow?: WeatherNow
   /** Called after each run (e.g. to refresh live dashboards). */
   onRun?: (result: RunResult) => void
 }
 
 export interface RunResult {
   rebuilt: Array<{ boatId: string } & RebuildResult>
+  notified: WatchResult | undefined
+  /** Weather warnings sent. */
+  warned: number | undefined
   weather: { fetched: number } | undefined
   history: HistoryResult | undefined
   marine: MarineResult | undefined
@@ -50,7 +62,9 @@ export class BackgroundWorker {
   readonly #intervalMs: number
   readonly #backoffMs: number
   readonly #onRun: BackgroundWorkerOptions['onRun']
-  readonly #pausedUntil = new Map<'weather' | 'history' | 'marine' | 'geocode', number>()
+  readonly #dispatchers: Dispatcher[]
+  readonly #weatherAlerts: WeatherAlerts | undefined
+  readonly #pausedUntil = new Map<'weather' | 'history' | 'marine' | 'geocode' | 'warnings', number>()
   #timer: NodeJS.Timeout | undefined
   #running: Promise<void> | undefined
   #again = false
@@ -67,6 +81,8 @@ export class BackgroundWorker {
     this.#intervalMs = opts.intervalMs ?? 60_000
     this.#backoffMs = opts.backoffMs ?? 5 * 60_000
     this.#onRun = opts.onRun
+    this.#dispatchers = opts.dispatchers ?? []
+    this.#weatherAlerts = opts.weatherNow ? new WeatherAlerts(opts.pool, opts.weatherNow) : undefined
   }
 
   start(): void {
@@ -110,7 +126,7 @@ export class BackgroundWorker {
   }
 
   /** Runs an external-API step unless it is backing off after a failure. */
-  async #external<T>(step: 'weather' | 'history' | 'marine' | 'geocode', now: Date, fn: () => Promise<T>): Promise<T | undefined> {
+  async #external<T>(step: 'weather' | 'history' | 'marine' | 'geocode' | 'warnings', now: Date, fn: () => Promise<T>): Promise<T | undefined> {
     if ((this.#pausedUntil.get(step) ?? 0) > now.getTime()) return undefined
     try {
       return await fn()
@@ -139,9 +155,33 @@ export class BackgroundWorker {
           geocodePending(this.#pool, this.#geocoder!, { finishedBefore: new Date(now.getTime() - this.#trackParams.maxGap) }),
         )
       : undefined
-    const result = { rebuilt, weather, history, marine, geocoded }
+    // last: the new track exists and its start is named; its own failure never stops the other steps
+    const notified = await this.#notify(now)
+    const warned = this.#weatherAlerts
+      ? await this.#external('warnings', now, () => this.#weatherAlerts!.run({ dispatchers: this.#dispatchers, log: this.#log, now }))
+      : undefined
+    const result = { rebuilt, notified, warned, weather, history, marine, geocoded }
     this.#onRun?.(result)
     return result
+  }
+
+  async #notify(now: Date): Promise<WatchResult | undefined> {
+    try {
+      const result = await watchBoats(this.#pool, {
+        params: this.#trackParams,
+        geocoder: this.#geocoder,
+        dispatchers: this.#dispatchers,
+        log: this.#log,
+        now,
+      })
+      // after the events (a shared track's arrival still reaches its visitors): subscriptions end with their
+      // share (trip over, track finished, link expired)
+      await pruneVisitorSubscriptions(this.#pool, now)
+      return result
+    } catch (err) {
+      this.#log.error({ err }, 'notification step failed')
+      return undefined
+    }
   }
 
   async #rebuildPendingTracks(now: Date): Promise<RunResult['rebuilt']> {

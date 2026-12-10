@@ -46,6 +46,10 @@ const PATHS = {
   file: 'M14 3H6v18h12V7l-4-4zM14 3v4h4',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5',
   close: 'M6 6l12 12M18 6L6 18',
+  warning: 'M12 4 2.5 20h19L12 4zM12 10v5M12 17.5v.5',
+  fullscreen: 'M14 4h6v6M20 4l-6 6M10 20H4v-6M4 20l6-6',
+  fullscreenExit: 'M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2zM10 21h4',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
 } as const
 

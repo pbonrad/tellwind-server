@@ -180,6 +180,8 @@ describe('weather now (API)', () => {
     const res = await own()
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ position: { latitude: KIEL.lat, longitude: KIEL.lon }, simulated: true })
+    // owner and crew: the warnings by the boat's thresholds (an array, often empty)
+    expect(Array.isArray((res.body as { warnings: unknown }).warnings)).toBe(true)
   })
 
   it('pressure trend: observed from the stored weather 3 hours ago nearby, else the forecast', async () => {
@@ -227,6 +229,8 @@ describe('weather now (API)', () => {
     const res = await call(url, '/api/v1/shared/{token}/weather', { params: { token } })
     expect(res.status).toBe(200)
     expect((res.body as { position: { latitude: number } }).position.latitude).toBeCloseTo(KIEL.lat + 0.03, 6)
+    // never on share pages
+    expect(res.body).not.toHaveProperty('warnings')
   })
 
   it('share pages: only in mooring mode of a current trip', async () => {

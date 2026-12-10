@@ -1,0 +1,142 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Pool } from '../src/db.ts'
+import { storeBatch } from '../src/ingest/store.ts'
+import { createKey, upsertBoat } from '../src/keys.ts'
+import { diffAlerts, type AlertSnapshot, type AlertState, type Dispatcher, type NotifyEvent } from '../src/notify/events.ts'
+import { KIEL } from '../src/sim/voyage.ts'
+import { KNOT } from '../src/tracks/params.ts'
+import { BackgroundWorker } from '../src/worker.ts'
+import { resetData, testPool } from './helpers/db.ts'
+import { rec } from './helpers/voyage.ts'
+
+const snap = (over: Partial<AlertSnapshot> = {}): AlertSnapshot => ({
+  online: true,
+  lastSeenAt: new Date('2026-06-01T10:00:00Z'),
+  moving: false,
+  underWay: false,
+  batteries: {},
+  ...over,
+})
+const state = (over: Partial<AlertState> = {}): AlertState => ({ online: true, moving: false, batteryLow: [], ...over })
+const kinds = (r: { events: NotifyEvent[] }) => r.events.map((e) => e.kind)
+
+describe('diffAlerts (pure)', () => {
+  it('the first look only records the state', () => {
+    expect(diffAlerts(undefined, snap({ online: false, moving: true, batteries: { house: 0.1 } }))).toEqual({
+      state: { online: false, moving: true, batteryLow: [] },
+      events: [],
+    })
+    expect(diffAlerts(undefined, snap({ batteries: { house: 0.1, starter: 0.9 } })).state.batteryLow).toEqual(['house'])
+  })
+
+  it('offline, then online only after offline was sent', () => {
+    const off = diffAlerts(state(), snap({ online: false }))
+    expect(kinds(off)).toEqual(['offline'])
+    expect(off.state.online).toBe(false)
+    expect(kinds(diffAlerts(off.state, snap({ online: false })))).toEqual([])
+    expect(kinds(diffAlerts(off.state, snap()))).toEqual(['online'])
+    expect(kinds(diffAlerts(state(), snap()))).toEqual([])
+  })
+
+  it('departed waits for a track under way; arrived when still again, also offline', () => {
+    const waiting = diffAlerts(state(), snap({ moving: true }))
+    expect(kinds(waiting)).toEqual([])
+    expect(waiting.state.moving).toBe(false)
+    const off = diffAlerts(waiting.state, snap({ moving: true, underWay: true }))
+    expect(off.events).toEqual([{ kind: 'departed', place: null }])
+    expect(kinds(diffAlerts(off.state, snap({ moving: true, underWay: true })))).toEqual([])
+    const there = diffAlerts(off.state, snap({ moving: false }))
+    expect(there.events).toEqual([{ kind: 'arrived', place: null }])
+    expect(kinds(diffAlerts(off.state, snap({ online: false, moving: false })))).toEqual(['offline', 'arrived'])
+    // silent under way: no arrival
+    expect(kinds(diffAlerts(off.state, snap({ online: false, moving: true, underWay: false })))).toEqual(['offline'])
+  })
+
+  it('a low battery once, again only after it was charged above 35 %', () => {
+    const low = diffAlerts(state(), snap({ batteries: { house: 0.25, starter: 0.9 } }))
+    expect(low.events).toEqual([{ kind: 'batteryLow', battery: 'house', stateOfCharge: 0.25 }])
+    expect(kinds(diffAlerts(low.state, snap({ batteries: { house: 0.2 } })))).toEqual([])
+    const halfway = diffAlerts(low.state, snap({ batteries: { house: 0.32 } }))
+    expect(halfway.state.batteryLow).toEqual(['house'])
+    const charged = diffAlerts(halfway.state, snap({ batteries: { house: 0.8 } }))
+    expect(charged.state.batteryLow).toEqual([])
+    expect(kinds(diffAlerts(charged.state, snap({ batteries: { house: 0.29 } })))).toEqual(['batteryLow'])
+    // offline: old values, nothing changes
+    expect(diffAlerts(state({ online: false }), snap({ online: false, batteries: { house: 0.1 } })).state.batteryLow).toEqual([])
+  })
+})
+
+describe('notification step (worker)', () => {
+  const BOAT = 'urn:mrn:signalk:uuid:dddddddd-0000-0000-0000-0000000000n1'
+  const quiet = { info() {}, warn() {}, error() {}, debug() {} }
+  const MIN = 60_000
+  const M = 1 / 111_320
+  let pool: Pool
+  let boatId: string
+  let keyId: string
+  let sent: Array<{ boat: string; event: NotifyEvent }>
+  const capture: Dispatcher = {
+    async send(boat, event) {
+      sent.push({ boat: boat.name, event })
+    },
+    async wants() {
+      return true
+    },
+  }
+  const failing: Dispatcher = {
+    async send() {
+      throw new Error('down')
+    },
+    async wants() {
+      return true
+    },
+  }
+
+  beforeAll(async () => {
+    pool = await testPool()
+  })
+  afterAll(async () => {
+    await pool.end()
+  })
+  beforeEach(async () => {
+    await resetData(pool)
+    boatId = (await upsertBoat(pool, BOAT)).id
+    await pool.query(`UPDATE boats SET name = 'Blue Haven' WHERE id = $1`, [boatId])
+    keyId = (await createKey(pool, BOAT)).key.id
+    sent = []
+  })
+
+  const recent = (minutesAgo: number, metresNorth: number, knots: number, extra: Record<string, unknown> = {}) => {
+    const ts = new Date(Date.now() - minutesAgo * MIN)
+    ts.setUTCSeconds(0, 0)
+    return rec(ts.toISOString(), {
+      'navigation.position': { latitude: KIEL.lat + metresNorth * M, longitude: KIEL.lon },
+      'navigation.speedOverGround': knots * KNOT,
+      ...extra,
+    })
+  }
+  const run = async (records: ReturnType<typeof recent>[], now = new Date()) => {
+    if (records.length) await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records })
+    await new BackgroundWorker({ pool, log: quiet, dispatchers: [failing, capture] }).runOnce(now)
+    const out = sent.map((s) => s.event.kind)
+    sent = []
+    return out
+  }
+
+  it('moored → departed → arrived → offline → online with a low battery; a failing dispatcher stops nothing', async () => {
+    expect(await run([recent(70, 0, 0), recent(65, 0, 0)])).toEqual([])
+    // an hour north at 5 kn
+    expect(await run(Array.from({ length: 12 }, (_, i) => recent(60 - i * 5, i * 772, 5)))).toEqual(['departed'])
+    expect(await run([])).toEqual([])
+    expect(await run([recent(2, 8500, 0), recent(1, 8500, 0)])).toEqual(['arrived'])
+    expect(await run([], new Date(Date.now() + 20 * MIN))).toEqual(['offline'])
+    expect(await run([recent(0, 8500, 0, { 'electrical.batteries.house.capacity.stateOfCharge': 0.2 })])).toEqual(['online', 'batteryLow'])
+    const { rows } = await pool.query('SELECT online, moving, battery_low FROM boat_alerts WHERE boat_id = $1', [boatId])
+    expect(rows[0]).toEqual({ online: true, moving: false, battery_low: ['house'] })
+  })
+
+  it('a boat that never uploaded live is not looked at', async () => {
+    await run([])
+    expect((await pool.query('SELECT count(*)::int AS n FROM boat_alerts')).rows[0].n).toBe(0)
+  })
+})

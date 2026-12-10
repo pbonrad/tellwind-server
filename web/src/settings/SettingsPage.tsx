@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
+import { NotificationsCard, ServerChannelsCard, WeatherAlertCard } from './NotificationsCard.tsx'
 import { knownClient, VersionLink } from '../components/Version.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { isApiError } from '../api/client.ts'
@@ -24,7 +25,7 @@ import { useApiKey, useCreateBoat, useGenerateApiKey, useLiveSettings, useRename
 const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanceof Error ? err.message : String(err))
 
 /**
- * `/settings`: the boat chosen in the header in three tabs (Boat, Instruments, Account; see SettingsTabs). A user
+ * `/settings`: the boat chosen in the header in tabs (Boat, Instruments, Notifications, Account; see SettingsTabs). A user
  * without a boat is sent here (routes.tsx, RequireBoat) and sets it up first; nothing else opens until then. On a boat
  * the user is crew on, the Boat tab has a short card; a crew member without a boat of their own can set one up there.
  */
@@ -47,20 +48,21 @@ export function SettingsPage() {
   )
 }
 
-type SettingsTab = 'boat' | 'instruments' | 'account'
+type SettingsTab = 'boat' | 'instruments' | 'notifications' | 'account'
 
-/** `?tab=instruments` / `?tab=account`; the Boat tab without it. Instruments only for Signal K boats. */
+/** `?tab=instruments` / `?tab=notifications` / `?tab=account`; the Boat tab without it. Instruments only for Signal K boats. */
 function useSettingsTab(instruments: boolean): [SettingsTab, (tab: SettingsTab) => void] {
   const [params, setParams] = useSearchParams()
   const raw = params.get('tab')
-  const tab: SettingsTab = raw === 'account' ? 'account' : raw === 'instruments' && instruments ? 'instruments' : 'boat'
+  const tab: SettingsTab =
+    raw === 'account' ? 'account' : raw === 'notifications' ? 'notifications' : raw === 'instruments' && instruments ? 'instruments' : 'boat'
   return [tab, (next) => setParams(next === 'boat' ? {} : { tab: next }, { replace: true })]
 }
 
 /**
  * The boat chosen in the header (an owner has one boat; crew may be aboard others) in tabs: Boat
  * (name, source, API key or phones), Instruments (what the boat sends, sailing or motoring;
- * Signal K boats) and Account (the user's units and password, not the boat's).
+ * Signal K boats), Notifications (this device's Web Push, the owner's server channels) and Account (the user's units and password, not the boat's).
  */
 function SettingsTabs({ boat, ownsBoat }: { boat: BoatWithStatus; ownsBoat: boolean }) {
   useLiveSettings(boat.id)
@@ -91,6 +93,17 @@ function SettingsTabs({ boat, ownsBoat }: { boat: BoatWithStatus; ownsBoat: bool
           },
         ]
       : []),
+    {
+      key: 'notifications',
+      label: t('settings.tab.notifications'),
+      content: () => (
+        <>
+          <NotificationsCard boat={boat} />
+          <WeatherAlertCard boat={boat} />
+          {boat.role === 'owner' ? <ServerChannelsCard boat={boat} /> : null}
+        </>
+      ),
+    },
     {
       key: 'account',
       label: t('settings.tab.account'),

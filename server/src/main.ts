@@ -6,8 +6,12 @@ import { runMigrations } from './migrate.ts'
 import { OpenMeteo } from './openmeteo.ts'
 import { OpenWeatherMapGeocoder } from './openweathermap.ts'
 import { CallBudget } from './weather/budget.ts'
+import { WeatherNow } from './weather/now.ts'
 import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
 import { BackgroundWorker } from './worker.ts'
+import { parseChannel } from './notify/channels/index.ts'
+import { ServerChannels } from './notify/server-channels.ts'
+import { WebPush } from './notify/push.ts'
 import { withTrackLock } from './tracks/lock.ts'
 import { checkAllPositions, outlierParams } from './tracks/outliers.ts'
 import { DEFAULT_TRACK_PARAMS } from './tracks/params.ts'
@@ -28,21 +32,33 @@ const weather = config.simulatedWeather
     ? new OpenMeteo({ apiKey: config.openMeteoApiKey, budget: new CallBudget(config.openMeteoCallsPerDay) })
     : undefined
 const external = { ...(geocoder ? { geocoder } : {}), ...(weather ? { weather } : {}) }
-const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external })
+// one cache for the dashboards' weather and the worker's weather warnings
+const weatherNow = weather ? new WeatherNow(weather) : undefined
+const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...(weatherNow ? { weatherNow } : {}) })
 app.live.start()
 
+const channels = config.notifyUrls.map((u) => parseChannel(u))
 worker = new BackgroundWorker({
   pool,
   log: app.log.child({ component: 'worker' }),
+  dispatchers: [
+    new ServerChannels({ pool, channels, publicUrl: config.publicUrl, log: app.log.child({ component: 'notify' }) }),
+    new WebPush({ pool, log: app.log.child({ component: 'push' }) }),
+  ],
   // tracks, weather and places may have changed: refresh open dashboards
   onRun: () => app.live.notifyAll(),
   ...external,
+  ...(weatherNow ? { weatherNow } : {}),
 })
 if (config.simulatedWeather) {
   app.log.warn(`SIMULATED_WEATHER: weather${owmKey ? '' : ' and place names'} are test data (development only)`)
 }
 if (!owmKey && !config.simulatedWeather) app.log.warn('OPENWEATHERMAP_API_KEY not set: no track place names')
 if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
+if (channels.length) {
+  app.log.info({ channels: channels.map((c) => c.label) }, 'notifications to server channels')
+  if (!config.publicUrl) app.log.info('PUBLIC_URL not set: server notifications have no link to the dashboard')
+}
 
 if (config.migrateOnStart) {
   const applied = await runMigrations(pool)

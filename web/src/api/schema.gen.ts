@@ -297,6 +297,81 @@ export type EngineSetting = {
   threshold: number
 }
 
+/** What happened (release 0.14); `weather` = a weather warning. Visitors on share pages may get departed and arrived only. */
+export type NotifyKind = "offline" | "online" | "departed" | "arrived" | "batteryLow" | "weather"
+
+export type NotifyEvents = {
+  offline: boolean
+  online: boolean
+  departed: boolean
+  arrived: boolean
+  batteryLow: boolean
+  weather: boolean
+}
+
+export type WeatherAlertSettings = {
+  /** Warn of gusts from this speed on (knots). */
+  gustKn: number
+  /** Warn of thunderstorms. */
+  thunder: boolean
+}
+
+export type NotifySettings = {
+  /** The server has NOTIFY_URLS. */
+  serverChannels: boolean
+  events: NotifyEvents
+  weather: WeatherAlertSettings
+}
+
+export type NotifySettingsInput = {
+  events?: {
+    offline?: boolean
+    online?: boolean
+    departed?: boolean
+    arrived?: boolean
+    batteryLow?: boolean
+    weather?: boolean
+  }
+  weather?: {
+    gustKn?: number
+    thunder?: boolean
+  }
+}
+
+/** A warning in the next 12 hours of the forecast, by the owner's thresholds (release 0.14). */
+export type WeatherWarning = {
+  kind: "gusts" | "thunder"
+  /** The first forecast step with it. */
+  from: string
+  /** The strongest gust (gusts) or the first thunderstorm. */
+  peakAt: string
+  /** m/s */
+  gust: number | null
+  /** rad, where the wind comes from */
+  direction: number | null
+}
+
+export type PushEndpoint = {
+  endpoint: string
+}
+
+export type PushInput = {
+  /** `PushSubscription.toJSON()` (expirationTime is ignored). */
+  subscription: {
+    endpoint: string
+    expirationTime?: number | null
+    keys: {
+      p256dh: string
+      auth: string
+    }
+  }
+  events: NotifyKind[]
+}
+
+export type PushSetting = {
+  events: NotifyKind[]
+}
+
 export type BoatWithStatus = UserBoat & {
   status: Status
 }
@@ -445,6 +520,8 @@ export type TideTurn = {
  */
 export type WeatherNow = {
   position: Position
+  /** Weather warnings for the boat (owner and crew, `getWeatherNow` only; never on share pages). */
+  warnings?: WeatherWarning[]
   /**
    * The sea level's way (the next hour against now; steady within 2 cm) and the next high and low
    * water within 25 hours, from the hourly forecast; `high` / `low` only where the sea level moves
@@ -1258,6 +1335,90 @@ export interface Operations {
     response: UserBoat
     responseKind: 'json'
   }
+  getPushKey: {
+    method: 'GET'
+    path: '/api/v1/push/key'
+    params: {}
+    query: {}
+    body: never
+    response: {
+      publicKey: string
+    }
+    responseKind: 'json'
+  }
+  getPushSubscription: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/push'
+    params: {
+      boatId: string
+    }
+    query: {
+      endpoint: string
+    }
+    body: never
+    response: PushSetting
+    responseKind: 'json'
+  }
+  setPushSubscription: {
+    method: 'PUT'
+    path: '/api/v1/boats/{boatId}/push'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: PushInput
+    response: PushSetting
+    responseKind: 'json'
+  }
+  deletePushSubscription: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/push'
+    params: {
+      boatId: string
+    }
+    query: {
+      endpoint: string
+    }
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  testPush: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/push/test'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: PushEndpoint
+    response: {
+      /** gone: the browser dropped the subscription (it was deleted). */
+      result: "sent" | "gone" | "failed"
+    }
+    responseKind: 'json'
+  }
+  getNotifySettings: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/notify'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: NotifySettings
+    responseKind: 'json'
+  }
+  setNotifySettings: {
+    method: 'PUT'
+    path: '/api/v1/boats/{boatId}/notify'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: NotifySettingsInput
+    response: NotifySettings
+    responseKind: 'json'
+  }
   listBatteries: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/batteries'
@@ -1766,6 +1927,43 @@ export interface Operations {
     response: WindField
     responseKind: 'json'
   }
+  getSharedPush: {
+    method: 'GET'
+    path: '/api/v1/shared/{token}/push'
+    params: {
+      token: string
+    }
+    query: {
+      endpoint: string
+    }
+    body: never
+    response: PushSetting
+    responseKind: 'json'
+  }
+  setSharedPush: {
+    method: 'PUT'
+    path: '/api/v1/shared/{token}/push'
+    params: {
+      token: string
+    }
+    query: {}
+    body: PushInput
+    response: PushSetting
+    responseKind: 'json'
+  }
+  deleteSharedPush: {
+    method: 'DELETE'
+    path: '/api/v1/shared/{token}/push'
+    params: {
+      token: string
+    }
+    query: {
+      endpoint: string
+    }
+    body: never
+    response: void
+    responseKind: 'none'
+  }
   getSharedWeatherNow: {
     method: 'GET'
     path: '/api/v1/shared/{token}/weather'
@@ -1961,6 +2159,13 @@ export const operations = {
   clearMoored: { method: 'DELETE', path: '/api/v1/boats/{boatId}/moored', responseKind: 'none' },
   setEngineDetection: { method: 'PUT', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
   clearEngineDetection: { method: 'DELETE', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },
+  getPushKey: { method: 'GET', path: '/api/v1/push/key', responseKind: 'json' },
+  getPushSubscription: { method: 'GET', path: '/api/v1/boats/{boatId}/push', responseKind: 'json' },
+  setPushSubscription: { method: 'PUT', path: '/api/v1/boats/{boatId}/push', responseKind: 'json' },
+  deletePushSubscription: { method: 'DELETE', path: '/api/v1/boats/{boatId}/push', responseKind: 'none' },
+  testPush: { method: 'POST', path: '/api/v1/boats/{boatId}/push/test', responseKind: 'json' },
+  getNotifySettings: { method: 'GET', path: '/api/v1/boats/{boatId}/notify', responseKind: 'json' },
+  setNotifySettings: { method: 'PUT', path: '/api/v1/boats/{boatId}/notify', responseKind: 'json' },
   listBatteries: { method: 'GET', path: '/api/v1/boats/{boatId}/batteries', responseKind: 'json' },
   listReceived: { method: 'GET', path: '/api/v1/boats/{boatId}/received', responseKind: 'json' },
   listPhones: { method: 'GET', path: '/api/v1/boats/{boatId}/phones', responseKind: 'json' },
@@ -1999,6 +2204,9 @@ export const operations = {
   updateShare: { method: 'PATCH', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'json' },
   getShared: { method: 'GET', path: '/api/v1/shared/{token}', responseKind: 'json' },
   getWindField: { method: 'GET', path: '/api/v1/boats/{boatId}/weather/wind', responseKind: 'json' },
+  getSharedPush: { method: 'GET', path: '/api/v1/shared/{token}/push', responseKind: 'json' },
+  setSharedPush: { method: 'PUT', path: '/api/v1/shared/{token}/push', responseKind: 'json' },
+  deleteSharedPush: { method: 'DELETE', path: '/api/v1/shared/{token}/push', responseKind: 'none' },
   getSharedWeatherNow: { method: 'GET', path: '/api/v1/shared/{token}/weather', responseKind: 'json' },
   getSharedTrack: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}', responseKind: 'json' },
   getSharedSeries: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}/records', responseKind: 'json' },

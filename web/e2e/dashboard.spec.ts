@@ -16,7 +16,8 @@ let boats = 0
 /** A boat of its own for each test and run (desktop, phone) with a fresh API key, created through the admin CLI. */
 test.beforeEach(({}, info) => {
   boatId = `urn:mrn:signalk:uuid:${randomUUID()}`
-  boatName = `Dash ${info.project.name} ${++boats}`
+  // a retry runs in a new process, where the count starts again: never reopen the failed attempt's boat
+  boatName = `Dash ${info.project.name} ${++boats}${info.retry ? ` retry ${info.retry}` : ''}`
   const out = execFileSync(process.execPath, ['server/src/cli.ts', 'key', 'create', boatId, '--label', 'e2e', '--name', boatName, '--user', E2E.username], {
     cwd: '..',
     env: { ...process.env, DATABASE_URL: e2eDatabaseUrl() },

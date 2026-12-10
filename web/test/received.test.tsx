@@ -94,12 +94,12 @@ describe('what the boat sends', () => {
     await screen.findByRole('heading', { name: 'Phones' })
     expect(screen.queryByRole('region', { name: 'What the boat sends' })).not.toBeInTheDocument()
     // phones only send positions: no Instruments tab, the link falls back to the Boat tab
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Boat', 'Account'])
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Boat', 'Notifications', 'Account'])
   })
 })
 
 describe('settings in tabs', () => {
-  it('Boat first; Instruments (what the boat sends, sailing or motoring); Account; in the URL', async () => {
+  it('Boat first; Instruments (what the boat sends, sailing or motoring); Notifications; Account; in the URL', async () => {
     fakeServer({ records: 0, from: null, to: null, values: [] })
     const router = createMemoryRouter(routes, { initialEntries: ['/settings'] })
     const client = createQueryClient()
@@ -110,7 +110,7 @@ describe('settings in tabs', () => {
       </QueryClientProvider>,
     )
     expect(await screen.findByRole('region', { name: 'API key' })).toBeInTheDocument()
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Boat', 'Instruments', 'Account'])
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Boat', 'Instruments', 'Notifications', 'Account'])
     expect(screen.queryByRole('region', { name: 'What the boat sends' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Units' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Instruments' }))

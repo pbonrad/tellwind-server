@@ -185,7 +185,7 @@ const STEP = 3 * 3_600_000
 /**
  * Hourly forecast → 3-hour steps (the web app's forecast list): a step at each full 3 hours (UTC) after
  * `now`; values of that hour, rain and snow summed over the 3 hours up to it, the highest gust and chance
- * of precipitation among them.
+ * of precipitation among them, and the sky of a thunderstorm hour among them (else of that hour).
  */
 export function forecastSteps(hours: ForecastHour[], now: Date): ForecastStepDto[] {
   const steps: ForecastStepDto[] = []
@@ -195,6 +195,8 @@ export function forecastSteps(hours: ForecastHour[], now: Date): ForecastStepDto
     const t = h.observedAt.getTime()
     if (t <= now.getTime() || t % STEP !== 0) continue
     const span = hours.slice(Math.max(0, i - 2), i + 1).filter((x) => x.observedAt.getTime() > t - STEP)
+    // a thunderstorm in any of the 3 hours shows (and warns, weather/warnings.ts), not only one on the full hour
+    const sky = span.find((x) => x.conditionId !== null && x.conditionId >= 200 && x.conditionId < 300) ?? h
     steps.push({
       ts: h.observedAt.toISOString(),
       temperature: h.temperature,
@@ -207,10 +209,10 @@ export function forecastSteps(hours: ForecastHour[], now: Date): ForecastStepDto
       precipitation: max(span.map((x) => x.precipitation)),
       rain3h: sum(span.map((x) => x.rain1h)),
       snow3h: sum(span.map((x) => x.snow1h)),
-      conditionId: h.conditionId,
-      condition: h.condition,
-      description: h.description,
-      icon: h.icon,
+      conditionId: sky.conditionId,
+      condition: sky.condition,
+      description: sky.description,
+      icon: sky.icon,
       waveHeight: h.waves?.height ?? null,
     })
   }

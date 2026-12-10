@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { BoatInfo } from '../components/BoatInfo.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
-import { Link, useOutletContext } from 'react-router'
+import { Link, useOutletContext, useSearchParams } from 'react-router'
 import type { Boat, Dashboard, Status, Track, UserBoat, WeatherNow, WeatherObservation } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
@@ -24,6 +24,7 @@ import { WindDial } from './WindDial.tsx'
 import { MarkMoored, MooringPanel, WeatherNowCard } from './MooringPanel.tsx'
 import { WindArrow } from '../components/WindArrow.tsx'
 import { PressureTrend, type PressureTrendValue } from './PressureTrend.tsx'
+import { WeatherWarnings } from './WeatherWarning.tsx'
 
 type Tide = NonNullable<WeatherNow['tide']>
 
@@ -37,6 +38,7 @@ export function DashboardPage() {
   usePageTitle(boatName(boat))
   const dashboard = useLiveDashboard(boat.id)
   const now = useNow()
+  const [tab, selectTab] = usePanelTab()
 
   if (dashboard.isPending) return <Loading />
   if (showError(dashboard) || dashboard.data === undefined) return <ErrorMessage error={dashboard.error} onRetry={() => void dashboard.refetch()} />
@@ -66,6 +68,7 @@ export function DashboardPage() {
             {d.mooring ? (
               // mooring mode: where the boat lies and the weather there, no track
               <div className="dash-mooring">
+                <WeatherWarnings boatId={boat.id} position={d.mooring.position} />
                 <MooringPanel
                   mooring={d.mooring}
                   source={{ boatId: boat.id }}
@@ -79,6 +82,7 @@ export function DashboardPage() {
               <>
                 {/* always visible: how things are now, and the track */}
                 <div className="dash-fixed">
+                  {d.latest?.position ? <WeatherWarnings boatId={boat.id} position={d.latest.position} onOpen={tab === 'weather' ? undefined : () => selectTab('weather')} /> : null}
                   {d.status.state === 'offline' && d.latest ? (
                     <p className="dash-note">
                       <Icon name="clock" size={16} />
@@ -87,7 +91,7 @@ export function DashboardPage() {
                   ) : null}
                   {d.track ? <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} /> : null}
                 </div>
-                <PanelTabs d={d} boatId={boat.id} now={now} />
+                <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} />
               </>
             )}
           </div>
@@ -112,10 +116,22 @@ function storedTab(): PanelTab {
   }
 }
 
-/** Instruments (dial + batteries), history charts and weather as tabs; the choice is remembered. */
-function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date }) {
-  const { engine } = useOutletContext<UserBoat>()
-  const [tab, setTab] = useState<PanelTab>(storedTab)
+const isPanelTab = (v: string | null): v is PanelTab => v === 'instruments' || v === 'history' || v === 'weather'
+
+/**
+ * The panel's tab: `?tab=` first (a weather warning's notification opens `?tab=weather`), else the one
+ * chosen last. Choosing one remembers it and drops `?tab=`.
+ */
+function usePanelTab(): [PanelTab, (tab: PanelTab) => void] {
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('tab')
+  const [tab, setTab] = useState<PanelTab>(() => (isPanelTab(asked) ? asked : storedTab()))
+  const [seen, setSeen] = useState(asked)
+  if (asked !== seen) {
+    // a link to the dashboard with another ?tab= while it is open
+    setSeen(asked)
+    if (isPanelTab(asked)) setTab(asked)
+  }
   const select = (key: PanelTab) => {
     setTab(key)
     try {
@@ -123,7 +139,22 @@ function PanelTabs({ d, boatId, now }: { d: Dashboard; boatId: string; now: Date
     } catch {
       // storage disabled: the choice lasts until the page is left
     }
+    if (params.has('tab')) {
+      setParams(
+        (p) => {
+          p.delete('tab')
+          return p
+        },
+        { replace: true },
+      )
+    }
   }
+  return [tab, select]
+}
+
+/** Instruments (dial + batteries), history charts and weather as tabs; the choice is remembered. */
+function PanelTabs({ d, boatId, now, tab, onSelect: select }: { d: Dashboard; boatId: string; now: Date; tab: PanelTab; onSelect: (tab: PanelTab) => void }) {
+  const { engine } = useOutletContext<UserBoat>()
   const tabs: Array<TabSpec<PanelTab>> = [
     {
       key: 'instruments',

@@ -1,4 +1,5 @@
 import { MIN_SETUP_CODE_LENGTH } from './auth/setup.ts'
+import { parseChannel, splitUrls } from './notify/channels/index.ts'
 
 /** Runtime configuration, read from environment variables only. */
 export interface Config {
@@ -38,6 +39,10 @@ export interface Config {
    * server makes one up and writes it to its log. Useless once an account exists.
    */
   setupCode: string | undefined
+  /** Server channels for notifications (ntfy, Apprise API; release 0.14), checked at start. They hold secrets: never log them. */
+  notifyUrls: string[]
+  /** The address people open Tellwind at (e.g. https://blue-haven.de), for links in server notifications. */
+  publicUrl: string | undefined
 }
 
 export class ConfigError extends Error {}
@@ -77,6 +82,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxSpeedKnots: int('MAX_SPEED_KN', env.MAX_SPEED_KN, 25),
     simulatedWeather: simulatedWeather(env),
     setupCode: setupCode(env.SETUP_CODE),
+    notifyUrls: notifyUrls(env.NOTIFY_URLS),
+    publicUrl: publicUrl(env.PUBLIC_URL),
   }
 }
 
@@ -99,4 +106,32 @@ function simulatedWeather(env: NodeJS.ProcessEnv): boolean {
     throw new ConfigError('SIMULATED_WEATHER is test data for development: not allowed with NODE_ENV=production')
   }
   return on
+}
+
+function notifyUrls(value: string | undefined): string[] {
+  const urls = splitUrls(value)
+  urls.forEach((url, i) => {
+    try {
+      parseChannel(url)
+    } catch (err) {
+      // the entry's number, never the URL: it holds tokens or passwords
+      throw new ConfigError(`NOTIFY_URLS entry ${i + 1}: ${(err as Error).message}`)
+    }
+  })
+  return urls
+}
+
+function publicUrl(value: string | undefined): string | undefined {
+  const v = value?.trim()
+  if (!v) return undefined
+  let url: URL
+  try {
+    url = new URL(v)
+  } catch {
+    throw new ConfigError('PUBLIC_URL must be a URL like https://tellwind.example.org')
+  }
+  if (!/^https?:$/.test(url.protocol) || url.pathname.replace(/\/+$/, '') || url.search || url.hash || url.username) {
+    throw new ConfigError('PUBLIC_URL must be http(s)://host[:port] without a path')
+  }
+  return url.origin
 }

@@ -9,6 +9,7 @@ import { formatRelative } from '../format/time.ts'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { Icon, type IconName } from './Icon.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
+import { NotifyBell } from '../notify/NotifyBell.tsx'
 
 const SECTIONS: Array<{ to: string; label: MessageKey; icon: IconName; end?: boolean }> = [
   { to: '', label: 'nav.dashboard', icon: 'dashboard', end: true },
@@ -35,6 +36,7 @@ export function AppShell({ boat, boats = [], children }: { boat?: Boat | BoatWit
         {boat ? <BoatSwitcher boat={boat} boats={boats} /> : null}
         {boat ? <SectionNav boatId={boat.id} className="nav-top" /> : null}
         <div className="topbar-end">
+          {boat ? <NotifyBell boatId={boat.id} /> : null}
           <ThemeToggle />
           <UserMenu boatId={boat && isOwner(boat) ? boat.id : undefined} />
         </div>

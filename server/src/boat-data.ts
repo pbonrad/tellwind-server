@@ -16,6 +16,7 @@ export const BOAT_DATA = [
   { table: 'tracks', label: 'tracks' },
   { table: 'ingest_batches', label: 'uploads' },
   { table: 'imports', label: 'imports' },
+  { table: 'boat_alerts', label: 'notification state' },
 ] as const
 
 export type BoatDataCounts = Array<{ table: string; label: string; count: number }>

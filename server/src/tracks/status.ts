@@ -1,7 +1,7 @@
 import type { Pool } from '../db.ts'
 import { movingFlags, type TrackPoint } from './detect.ts'
 import { homeOf, mooredMarkOf } from './rebuild.ts'
-import { OFFLINE_AFTER, type TrackParams } from './params.ts'
+import { offlineAfter, type TrackParams } from './params.ts'
 
 export type BoatState = 'sailing' | 'motoring' | 'moored' | 'offline'
 
@@ -19,17 +19,24 @@ export interface BoatStatus {
 }
 
 /**
- * offline: no upload for more than OFFLINE_AFTER; otherwise under way when the newest positioned
+ * offline: no upload for longer than `offlineAfter` of the boat's interval (Signal K boats: the largest
+ * `interval_seconds` of the newest 3 uploaded records, which skips the plugin's short first record; phones:
+ * none, so the fixed OFFLINE_AFTER); otherwise under way when the newest positioned
  * snapshot is moving (same rule as track detection), else moored (also without any position). Under way is motoring when the
  * boat has engine detection and the newest snapshot has its battery above the threshold, else sailing.
  */
 export async function getBoatStatus(pool: Pool, boatId: string, params: TrackParams, now = new Date()): Promise<BoatStatus> {
-  const seen = await pool.query<{ last_seen: Date | null; last_record: Date | null }>(
+  const seen = await pool.query<{ last_seen: Date | null; last_record: Date | null; interval: number | null }>(
     `SELECT (SELECT max(received_at) FROM ingest_batches WHERE boat_id = $1 AND import_id IS NULL) AS last_seen,
-            (SELECT ts FROM records WHERE boat_id = $1 AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1) AS last_record`,
+            (SELECT ts FROM records WHERE boat_id = $1 AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1) AS last_record,
+            (SELECT max(interval_seconds) FROM (
+               SELECT r.interval_seconds FROM records r JOIN ingest_batches b ON b.id = r.batch_id
+                WHERE r.boat_id = $1 AND b.import_id IS NULL ORDER BY r.ts DESC LIMIT 3) newest
+              WHERE (SELECT source FROM boats WHERE id = $1) = 'signalk') AS interval`,
     [boatId],
   )
   const lastSeenAt = seen.rows[0]?.last_seen ?? null
+  const silentFor = offlineAfter(seen.rows[0]?.interval ?? null)
   const lastRecordAt = seen.rows[0]?.last_record ?? null
   const { rows } = await pool.query<{ ts: Date; lat: number; lon: number; sog: number | null }>(
     `SELECT ts, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, sog
@@ -41,7 +48,7 @@ export async function getBoatStatus(pool: Pool, boatId: string, params: TrackPar
   // in the home harbour (or where the boat was marked moored), slow berthing is already moored
   const flags = movingFlags(points, params, await homeOf(pool, boatId), await mooredMarkOf(pool, boatId))
   const moving = points.length ? flags[flags.length - 1]! : null
-  if (!lastSeenAt || now.getTime() - lastSeenAt.getTime() > OFFLINE_AFTER) {
+  if (!lastSeenAt || now.getTime() - lastSeenAt.getTime() > silentFor) {
     return { state: 'offline', lastSeenAt, lastRecordAt, moving }
   }
   if (!moving) return { state: 'moored', lastSeenAt, lastRecordAt, moving }

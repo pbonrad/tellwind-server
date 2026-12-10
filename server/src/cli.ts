@@ -9,6 +9,7 @@ import { deleteImport, listImports, previewImport, runImport, type ImportOptions
 import { clearBoatData, countBoatData } from './boat-data.ts'
 import { createBoat, createKeyFor, listKeys, resolveBoat, revokeKey, setBoatOwner, upsertBoat, type Boat } from './keys.ts'
 import { runMigrations } from './migrate.ts'
+import { parseChannel, splitUrls } from './notify/channels/index.ts'
 
 const USAGE = `Tellwind admin CLI
 
@@ -37,6 +38,7 @@ const USAGE = `Tellwind admin CLI
                                           import GPX / GeoJSON / KML / KMZ / CSV / Tellwind JSON
   import list <boat>
   import delete <boat> <importId>       undo an import (its records only)
+  notify test [<url>]                     send a test message to NOTIFY_URLS (or to the given ntfy / Apprise URL)
 
 Reads DATABASE_URL from the environment.`
 
@@ -225,6 +227,26 @@ export async function runCli(
       out("Tracks follow when the server's background worker runs (within a minute).")
       return 0
     }
+  }
+  if (group === 'notify' && command === 'test') {
+    const urls = arg ? [arg] : splitUrls(process.env.NOTIFY_URLS)
+    if (!urls.length) {
+      err('NOTIFY_URLS is not set: nothing to test (or give a URL)')
+      return 1
+    }
+    let failed = 0
+    for (const [i, url] of urls.entries()) {
+      try {
+        const channel = parseChannel(url)
+        await channel.send({ title: 'Tellwind test', body: 'Notifications from your Tellwind server arrive here.', priority: 'default', tags: ['white_check_mark'] })
+        out(`sent: ${channel.label}`)
+      } catch (e) {
+        failed++
+        // never the URL: it holds secrets
+        err(`entry ${i + 1}: ${(e as Error).message}`)
+      }
+    }
+    return failed ? 1 : 0
   }
   err(USAGE)
   return 1

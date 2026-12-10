@@ -1,0 +1,74 @@
+import type { FastifyBaseLogger } from 'fastify'
+import type { Pool } from '../db.ts'
+import type { WeatherNow } from '../weather/now.ts'
+import { alertSettings, weatherWarnings, type WarningKind, type WeatherAlertSettings } from '../weather/warnings.ts'
+import type { Dispatcher } from './events.ts'
+
+/** How often a boat's forecast is looked at for warnings (ms). */
+export const WEATHER_CHECK_MS = 30 * 60_000
+
+/** The owner's thresholds for a boat. */
+export async function getWeatherAlert(pool: Pool, boatId: string): Promise<WeatherAlertSettings> {
+  const { rows } = await pool.query<{ w: Partial<WeatherAlertSettings> | null }>('SELECT weather_alert AS w FROM boats WHERE id = $1', [boatId])
+  return alertSettings(rows[0]?.w)
+}
+
+/**
+ * Weather warnings (release 0.14), a worker step: every WEATHER_CHECK_MS for each boat someone wants them
+ * for, the forecast at its newest good fix (also while offline: a storm over the harbour matters most then)
+ * through the same WeatherNow cache as the dashboards. A kind is notified when it appears; it is kept in
+ * boat_alerts.weather until the forecast no longer has it, so it is sent once per episode.
+ */
+export class WeatherAlerts {
+  readonly #checked = new Map<string, number>()
+  readonly #pool: Pool
+  readonly #weatherNow: WeatherNow
+
+  constructor(pool: Pool, weatherNow: WeatherNow) {
+    this.#pool = pool
+    this.#weatherNow = weatherNow
+  }
+
+  async run(opts: { dispatchers: Dispatcher[]; log: Pick<FastifyBaseLogger, 'info' | 'warn'>; now: Date }): Promise<number> {
+    const { rows: boats } = await this.#pool.query<{ id: string; name: string; lat: number; lon: number; kinds: WarningKind[] | null }>(
+      `SELECT b.id::text, coalesce(b.name, 'Boat') AS name, ST_Y(p.position::geometry) AS lat, ST_X(p.position::geometry) AS lon,
+              (SELECT array_agg(k) FROM jsonb_array_elements_text(a.weather->'kinds') k) AS kinds
+         FROM boats b JOIN boat_alerts a ON a.boat_id = b.id
+         JOIN LATERAL (SELECT position FROM records WHERE boat_id = b.id AND position IS NOT NULL AND NOT position_outlier
+                         AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1) p ON true`,
+    )
+    let sent = 0
+    for (const boat of boats) {
+      if (opts.now.getTime() - (this.#checked.get(boat.id) ?? 0) < WEATHER_CHECK_MS) continue
+      const wanted = (await Promise.all(opts.dispatchers.map((d) => d.wants(boat.id, 'weather')))).some(Boolean)
+      if (!wanted) continue
+      this.#checked.set(boat.id, opts.now.getTime())
+      const before = boat.kinds ?? []
+      let warnings
+      try {
+        const forecast = await this.#weatherNow.at(boat.lat, boat.lon)
+        warnings = weatherWarnings(forecast.forecast, await getWeatherAlert(this.#pool, boat.id), opts.now, before)
+      } catch (err) {
+        // no forecast this time (budget, outage): try at the next check, keep the episode as it was
+        opts.log.warn({ err: { message: (err as Error).message }, boatId: boat.id }, 'weather warnings not checked')
+        continue
+      }
+      await this.#pool.query('UPDATE boat_alerts SET weather = $2, updated_at = now() WHERE boat_id = $1', [
+        boat.id,
+        JSON.stringify({ kinds: warnings.map((w) => w.kind) }),
+      ])
+      for (const warning of warnings.filter((w) => !before.includes(w.kind))) {
+        sent++
+        opts.log.info({ boatId: boat.id, event: 'weather', warning: warning.kind }, 'notification')
+        for (const d of opts.dispatchers) {
+          try {
+            await d.send({ id: boat.id, name: boat.name }, { kind: 'weather', warning })
+          } catch (err) {
+            opts.log.warn({ err: { message: (err as Error).message }, boatId: boat.id }, 'notification not sent')
+          }
+        }
+      }
+    }
+    return sent
+  }
+}
