@@ -55,6 +55,9 @@ if (config.simulatedWeather) {
 }
 if (!owmKey && !config.simulatedWeather) app.log.warn('OPENWEATHERMAP_API_KEY not set: no track place names')
 if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
+if (config.trustProxy === true) {
+  app.log.warn('TRUST_PROXY=true believes every X-Forwarded-For entry, also ones a client writes itself: set the number of proxies in front instead (1 behind Traefik, Caddy or nginx)')
+}
 if (channels.length) {
   app.log.info({ channels: channels.map((c) => c.label) }, 'notifications to server channels')
   if (!config.publicUrl) app.log.info('PUBLIC_URL not set: server notifications have no link to the dashboard')

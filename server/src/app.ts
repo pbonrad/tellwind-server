@@ -109,7 +109,8 @@ export function buildApp({
           ...(logger === true ? {} : { stream: logger }),
         }
       : false,
-    trustProxy: config.trustProxy,
+    // a number of proxies as the function proxy-addr uses for it (Fastify's types leave numbers out)
+    trustProxy: typeof config.trustProxy === 'number' ? hopsOf(config.trustProxy) : config.trustProxy,
   })
 
   registerErrorHandling(app)
@@ -218,3 +219,6 @@ export function buildApp({
 
   return app
 }
+
+/** Trust the nearest `n` hops: the socket's peer is hop 0, the last X-Forwarded-For entry hop 1, … */
+const hopsOf = (n: number) => (_address: string, hop: number) => hop < n

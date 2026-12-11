@@ -70,7 +70,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 |---|---|
 | `contract/ingest.yaml` | Upload contract (OpenAPI 3.1), copy of the plugin's `openapi/ingest.yaml` |
 | `scripts/contract-sync.mjs` | Compares the contract with the plugin's copy (ignores our leading `#` header) |
-| `server/src/config.ts` | Env config (`DATABASE_URL`, `PORT`, `HOST`, `LOG_LEVEL`, `TRUST_PROXY`, `MIGRATE_ON_START`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`, `OPENWEATHERMAP_API_KEY` (place names only), `WEATHER_SERVICE` (open-meteo \| off), `OPEN_METEO_API_KEY` (paid plan: `customer-` hosts), `OPEN_METEO_CALLS_PER_DAY` (10000), `IMPORT_MAX_BYTES`, `MAX_SPEED_KN`, `SIMULATED_WEATHER`, `SETUP_CODE`, `NOTIFY_URLS` (checked at start, entry number in errors, never the URL), `PUBLIC_URL` (origin only; links in server notifications)) |
+| `server/src/config.ts` | Env config (`DATABASE_URL`, `PORT`, `HOST`, `LOG_LEVEL`, `TRUST_PROXY` (`parseTrustProxy`: false / number of proxies / address or CIDR list; `true` = every hop, warned at start), `MIGRATE_ON_START`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`, `OPENWEATHERMAP_API_KEY` (place names only), `WEATHER_SERVICE` (open-meteo \| off), `OPEN_METEO_API_KEY` (paid plan: `customer-` hosts), `OPEN_METEO_CALLS_PER_DAY` (10000), `IMPORT_MAX_BYTES`, `MAX_SPEED_KN`, `SIMULATED_WEATHER`, `SETUP_CODE`, `NOTIFY_URLS` (checked at start, entry number in errors, never the URL), `PUBLIC_URL` (origin only; links in server notifications)) |
 | `server/src/contract.ts` | Loads `contract/ingest.yaml`, compiles its schemas with Ajv 2020 (`validateIngestRequest`, `MAX_RECORDS`) |
 | `server/src/ingest/route.ts` | `POST /api/v1/ingest`: rate limit → auth (before the body is read) → Content-Type → gunzip with decompressed cap → schemaVersion (2 only) → >1000 records = 413 → Ajv (422) → boatId vs key: a boat without Signal K id takes the first upload's (`bindSignalkId`), else mismatch = 403 → store. Only `kind = 'signalk'` keys; a boat whose `source` is `phone` → 403 |
 | `server/src/records.ts` | v2 record types and readers (`IntervalRecord`, `Linear`, `Circular`, `central`, `avgOf`, `maxOf`, `meanOf`, `positionOf`, `SCHEMA_VERSION`) |
@@ -186,7 +186,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
   (published on `${TELLWIND_BIND:-127.0.0.1}:${TELLWIND_PORT:-3000}`), migrations on start.
   `POSTGRES_PASSWORD` required in `.env` (URL-safe, it goes into `DATABASE_URL`).
 - `docker-compose.traefik.yml`: override with Traefik labels (`TELLWIND_DOMAIN`, `TRAEFIK_NETWORK`,
-  `TRAEFIK_ENTRYPOINT`, `TRAEFIK_CERTRESOLVER`), removes the published port, sets `TRUST_PROXY`.
+  `TRAEFIK_ENTRYPOINT`, `TRAEFIK_CERTRESOLVER`), removes the published port, sets `TRUST_PROXY` to 1.
 - CLI in production: `docker compose exec app node server/dist/cli.js …`.
 - `/healthz` and `/readyz` are not request-logged.
 - README.md is user-facing (features, self-hosting, operations); keep it in sync when behaviour,

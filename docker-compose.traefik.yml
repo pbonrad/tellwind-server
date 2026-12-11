@@ -5,7 +5,7 @@ services:
   app:
     ports: !reset []
     environment:
-      TRUST_PROXY: "true"
+      TRUST_PROXY: "1" # one proxy in front: Traefik (2 with a CDN such as Cloudflare in front of it)
     networks:
       - default
       - traefik

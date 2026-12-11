@@ -229,7 +229,8 @@ docker compose up -d
 ```
 
 The server then listens on `127.0.0.1:3000`; change this with `TELLWIND_BIND` / `TELLWIND_PORT`.
-Point your proxy at that address and set `TRUST_PROXY=true` in `.env`. Allow request bodies of
+Point your proxy at that address and set `TRUST_PROXY=1` in `.env` (the number of proxies in front of
+Tellwind: `2` with a CDN such as Cloudflare in front of your proxy). Allow request bodies of
 at least 2 MB, and don't buffer responses, so the live dashboard updates come through.
 - **nginx:** set `proxy_buffering off` (the server also sends `X-Accel-Buffering: no`) and raise
   `client_max_body_size`, which defaults to 1 MB.
@@ -842,7 +843,7 @@ Set these in `.env`:
 | `TELLWIND_BIND` / `TELLWIND_PORT` | `127.0.0.1` / `3000` | Published HTTP address (not used with the Traefik override) |
 | `TELLWIND_DOMAIN` | | Domain for the Traefik router |
 | `TRAEFIK_NETWORK` / `TRAEFIK_ENTRYPOINT` / `TRAEFIK_CERTRESOLVER` | `traefik` / `websecure` / `letsencrypt` | Your Traefik setup |
-| `TRUST_PROXY` | `false` (`true` with Traefik) | Read the client IP from `X-Forwarded-For` |
+| `TRUST_PROXY` | `false` (`1` with Traefik) | Read the client IP from `X-Forwarded-For`: the number of proxies in front, or their addresses / CIDR ranges (comma-separated). `true` believes every entry, also ones a client writes itself, so per-IP limits could be dodged: use a number |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `MAX_BODY_BYTES` | `2097152` | Cap on the decompressed upload size; larger uploads get `413` |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Uploads per minute per API key (`0` = no limit); above it the server answers `429` |

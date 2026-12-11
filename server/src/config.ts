@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import { MIN_SETUP_CODE_LENGTH } from './auth/setup.ts'
 import { parseChannel, splitUrls } from './notify/channels/index.ts'
 
@@ -7,8 +8,13 @@ export interface Config {
   port: number
   databaseUrl: string
   logLevel: string
-  /** Trust X-Forwarded-* headers (set when running behind a reverse proxy such as Traefik). */
-  trustProxy: boolean
+  /**
+   * Which X-Forwarded-* entries to believe (Fastify's `trustProxy`): `false` none, a number = that many
+   * proxies in front (1 = one reverse proxy such as Traefik: the client is the address it adds), a list
+   * of proxy addresses / CIDR ranges, or `true` = every hop (the leftmost X-Forwarded-For entry, which
+   * a client can write itself unless the proxy replaces the header: per-IP limits can be dodged).
+   */
+  trustProxy: TrustProxy
   /** Apply pending database migrations on startup. */
   migrateOnStart: boolean
   /** Cap on the decompressed ingest body in bytes (gzip bomb guard); above it → 413. */
@@ -45,7 +51,28 @@ export interface Config {
   publicUrl: string | undefined
 }
 
+export type TrustProxy = boolean | number | string[]
+
 export class ConfigError extends Error {}
+
+/** `TRUST_PROXY`: true / false, a number of proxies, or a comma-separated list of addresses or CIDR ranges. */
+export function parseTrustProxy(value: string | undefined): TrustProxy {
+  if (value === undefined || value.trim() === '') return false
+  const v = value.trim()
+  if (/^(true|yes|on)$/i.test(v)) return true
+  if (/^(false|no|off)$/i.test(v)) return false
+  if (/^\d+$/.test(v)) return Number(v) || false
+  const list = v.split(',').map((a) => a.trim()).filter(Boolean)
+  for (const entry of list) {
+    const [address, bits, ...rest] = entry.split('/')
+    const version = isIP(address ?? '')
+    const max = version === 6 ? 128 : 32
+    if (!version || rest.length || (bits !== undefined && !(/^\d+$/.test(bits) && Number(bits) <= max))) {
+      throw new ConfigError(`TRUST_PROXY: "${entry}" is not true, false, a number of proxies or an IP address / CIDR range`)
+    }
+  }
+  return list
+}
 
 function bool(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value === '') return fallback
@@ -69,7 +96,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: int('PORT', env.PORT, 3000),
     databaseUrl,
     logLevel: env.LOG_LEVEL || 'info',
-    trustProxy: bool(env.TRUST_PROXY, false),
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
     migrateOnStart: bool(env.MIGRATE_ON_START, true),
     maxBodyBytes: int('MAX_BODY_BYTES', env.MAX_BODY_BYTES, 2 * 1024 * 1024),
     rateLimitPerMinute: int('RATE_LIMIT_PER_MINUTE', env.RATE_LIMIT_PER_MINUTE, 600),
