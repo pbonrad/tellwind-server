@@ -302,3 +302,16 @@ export function formatDuration(seconds: number | null | undefined): string {
   if (h > 0) return `${h} h ${String(m).padStart(2, '0')} min`
   return `${m} min`
 }
+
+/** A boat speed (m/s) as a form field's text in the user's speed unit, one decimal at most. */
+export function speedInput(ms: number | null): string {
+  if (ms === null) return ''
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false }).format(toDisplay('speed', ms))
+}
+/** A form field's text in the user's speed unit → m/s; '' → null; undefined when it is no number. */
+export function parseSpeed(text: string): number | null | undefined {
+  const s = text.trim().replace(',', '.')
+  if (!s) return null
+  if (!/^\d+(\.\d*)?$|^\.\d+$/.test(s)) return undefined
+  return Number(s) / toDisplay('speed', 1)
+}

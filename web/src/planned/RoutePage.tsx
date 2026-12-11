@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
-import type { Boat, PlaceInput, PlannedRoute } from '../api/schema.gen.ts'
+import type { BoatWithStatus, PlaceInput, PlannedRoute } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
 import { usePageTitle } from '../app/title.ts'
 import { Dialog } from '../components/Dialog.tsx'
@@ -15,14 +15,14 @@ import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
 import { SetAsDestination } from './Destination.tsx'
 import { RouteDuration, RouteHistory } from './RouteHistory.tsx'
+import { RouteWeather, type RouteWeatherMap } from './RouteWeather.tsx'
 import { useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
 
-/** Longest name the server takes (api.yaml PlannedRouteUpdate). */
-
-/** One planned route: map, distance, both ends (editable), its name and where it came from, delete. */
+/** One planned route: map, distance, both ends (editable), where it came from, the weather along it, its history, delete. */
 export function RoutePage() {
-  const boat = useOutletContext<Boat>()
+  const boat = useOutletContext<BoatWithStatus>()
+  const [weatherMap, setWeatherMap] = useState<RouteWeatherMap>({ marks: null, expected: null })
   const { routeId = '' } = useParams()
   const back = backFrom(useLocation().state)
   const query = useRoute(boat.id, routeId)
@@ -59,6 +59,8 @@ export function RoutePage() {
           endHome={route.end.home}
           fitKey={`${route.id}-${route.updatedAt}`}
           pick={{ boatId: boat.id, ...homeFor(boat) }}
+          marks={weatherMap.marks}
+          expected={weatherMap.expected}
         />
       </div>
       <div className="dash-panel">
@@ -87,6 +89,7 @@ export function RoutePage() {
               ) : null}
             </dl>
           </section>
+          <RouteWeather boat={boat} route={route} onMap={setWeatherMap} />
           <RouteHistory boatId={boat.id} route={route} />
         </div>
         <section className="track-actions" aria-label={t('route.actions')}>

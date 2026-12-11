@@ -85,7 +85,7 @@ export function WeatherList({ weather, title }: { weather: WeatherObservation[];
 }
 
 /** An arrow pointing downwind (`from` as in `WindArrow`), the value, and the direction in words for screen readers. */
-function Directed({ from, words, children }: { from: number | null; words: string | null; children: ReactNode }) {
+export function Directed({ from, words, children }: { from: number | null; words: string | null; children: ReactNode }) {
   return (
     <span className="weather-track-directed">
       {from !== null ? <WindArrow from={from} /> : null}

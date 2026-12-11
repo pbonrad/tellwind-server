@@ -1,0 +1,183 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { BoatWithStatus, PlannedRoute, RouteWeather as Answer, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
+import { createQueryClient } from '../src/app/session.ts'
+import { applyUnits } from '../src/format/units.ts'
+import { RouteWeather } from '../src/planned/RouteWeather.tsx'
+import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
+import { expectedAt, forecastStopsAt, markedStretches, routeWeatherQuery, sliceLine, tableRows } from '../src/planned/routeWeather.ts'
+import { NO_DETAILS } from './boat.ts'
+
+vi.mock('../src/charts/TimeChart.tsx', () => ({
+  smallStep: () => 0.5,
+  TimeChart: (p: { label: string; decorate?: { marked?: unknown[] } }) => <div data-testid="chart" aria-label={p.label} data-marked={p.decorate?.marked?.length ?? 0} />,
+}))
+
+const KNOT = 1852 / 3600
+const NM = 1852
+const T0 = Date.UTC(2026, 5, 21, 10, 0)
+const iso = (min: number) => new Date(T0 + min * 60_000).toISOString()
+const NO_FLAGS = { gusts: false, thunder: false, againstCurrent: false }
+
+function values(hourMin: number, v: Partial<RouteWeatherValues> = {}): RouteWeatherValues {
+  return {
+    ts: iso(hourMin), temperature: 288, windSpeed: 6, windDirection: 4, windGust: 9, precipitation: 0.2, rain1h: null,
+    conditionId: 802, description: 'scattered clouds', icon: '03d', waveHeight: 0.6, waveDirection: 4, wavePeriod: 3,
+    currentDrift: null, currentSet: null, ...v,
+  }
+}
+
+/** Points every mile due north from 54° N at 5 kn (12 min apart), weather of the nearest full hour. */
+function points(n: number, at: (i: number) => Partial<RouteWeatherPoint> = () => ({})): RouteWeatherPoint[] {
+  return Array.from({ length: n }, (_, i) => ({
+    along: i * NM,
+    position: { latitude: 54 + i / 60, longitude: 10 },
+    ts: iso(i * 12),
+    weather: values(Math.round((i * 12) / 60) * 60),
+    flags: NO_FLAGS,
+    ...at(i),
+  }))
+}
+
+function answer(pts: RouteWeatherPoint[], timeline: RouteWeatherSample[] = []): Answer {
+  return {
+    reverse: false, depart: iso(0), arrive: pts.at(-1)!.ts, speed: 5 * KNOT, distance: pts.at(-1)!.along, forecastEnd: iso(7 * 24 * 60),
+    settings: { gustKn: 25, thunder: true }, points: pts, timeline, source: 'open-meteo', simulated: false,
+  }
+}
+
+const LINE = [
+  [10, 54],
+  [10, 54 + 10 / 60],
+]
+
+describe('weather along a route (pure)', () => {
+  it('the query: direction, speed, departure only when chosen', () => {
+    expect(routeWeatherQuery({ reverse: true, depart: null, speed: 2.57222 })).toEqual({ reverse: true, speed: 2.5722 })
+    expect(routeWeatherQuery({ reverse: false, depart: iso(60), speed: 3 })).toEqual({ reverse: false, speed: 3, depart: iso(60) })
+  })
+
+  it('one table row per forecast hour, the arrival, and where the marks change', () => {
+    const pts = points(11, (i) => (i === 7 ? { flags: { ...NO_FLAGS, gusts: true } } : {}))
+    // hours: 0,0,0(24 min→0),1(36→60),1,1,1(72→60),1(84→60),2(96→120),2,2(120)
+    expect(tableRows(pts)).toEqual([0, 3, 7, 8, 10])
+  })
+
+  it('marked stretches follow the route, half way to the neighbours; reversed from the end', () => {
+    const pts = points(11, (i) => (i === 4 ? { flags: { ...NO_FLAGS, thunder: true } } : {}))
+    const m = markedStretches(answer(pts), LINE, 10 * NM)!
+    expect(m.coordinates).toHaveLength(1)
+    expect(m.coordinates[0]![0]![1]).toBeCloseTo(54 + 3.5 / 60, 4)
+    expect(m.coordinates[0]!.at(-1)![1]).toBeCloseTo(54 + 4.5 / 60, 4)
+    const back = markedStretches({ ...answer(pts), reverse: true }, LINE, 10 * NM)!
+    // 4 nm from Laboe = 6 nm from Kiel: 5.5 to 6.5 nm along the line
+    expect(back.coordinates[0]![0]![1]).toBeCloseTo(54 + 5.5 / 60, 4)
+    expect(back.coordinates[0]!.at(-1)![1]).toBeCloseTo(54 + 6.5 / 60, 4)
+    expect(markedStretches(answer(points(3)), LINE, 10 * NM)).toBeNull()
+    expect(sliceLine([[10, 54], [10, 54.1], [10.1, 54.1]], 2, 0.5, 1.5)).toHaveLength(3) // keeps the bend
+  })
+
+  it('the outlined boat at a row heads for the next point; where the forecast ends', () => {
+    const pts = points(3)
+    expect(expectedAt(pts, 0)).toEqual({ position: pts[0]!.position, direction: 0 })
+    expect(expectedAt(pts, 2)!.direction).toBeCloseTo(0, 6)
+    expect(forecastStopsAt(pts)).toBeNull()
+    expect(forecastStopsAt(points(3, (i) => (i === 2 ? { weather: null } : {})))).toBe(iso(24))
+  })
+
+  it('chart data in display units; departure, arrival and marked hours', () => {
+    applyUnits(undefined)
+    const sample = (min: number, phase: RouteWeatherSample['phase'], flags = NO_FLAGS): RouteWeatherSample => ({
+      ts: iso(min), phase, along: 0, position: { latitude: 54, longitude: 10 }, direction: 0, weather: values(min, { windSpeed: 10 * KNOT, waveHeight: null }), flags,
+    })
+    const timeline = [sample(-60, 'before'), sample(0, 'passage', { ...NO_FLAGS, gusts: true }), sample(60, 'passage'), sample(120, 'after')]
+    const d = routeChartData(timeline)
+    expect(d.x).toEqual(timeline.map((s) => Date.parse(s.ts) / 1000))
+    expect(d.y.wind![0]).toBeCloseTo(10, 6)
+    expect(d.y.waves).toEqual([null, null, null, null])
+    const deco = routeDecoration({ depart: iso(0), arrive: iso(100), timeline })
+    expect(deco.lines).toEqual([T0 / 1000, T0 / 1000 + 6000])
+    expect(deco.marked).toEqual([[T0 / 1000, T0 / 1000 + 1800]]) // not before departure
+  })
+})
+
+describe('the route page section', () => {
+  const route: PlannedRoute = {
+    id: '5', creator: null, source: 'file', distance: 10 * NM, pointCount: 2, geometry: { type: 'LineString', coordinates: LINE },
+    createdAt: iso(0), updatedAt: iso(0),
+    start: { position: { latitude: 54, longitude: 10 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false, home: false },
+    end: { position: { latitude: 54 + 10 / 60, longitude: 10 }, place: { name: 'Laboe', country: 'DE' }, placeEdited: false, home: false },
+  }
+  const boat: BoatWithStatus = {
+    id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper', engine: null, ...NO_DETAILS,
+    planningSpeed: 6 * KNOT, averageSpeed: 5.4 * KNOT, status: { state: 'moored', lastSeenAt: null, lastRecordAt: null },
+  } as BoatWithStatus
+  let asked: URLSearchParams[] = []
+  let reply: () => Response
+
+  function serve(a: Answer, status = 200) {
+    asked = []
+    reply = () => new Response(JSON.stringify(status === 200 ? a : { error: 'unavailable', message: 'x' }), { status, headers: { 'Content-Type': 'application/json' } })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        asked.push(new URL(String(input), 'http://localhost').searchParams)
+        return reply()
+      }),
+    )
+  }
+  const show = () =>
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouteWeather boat={boat} route={route} onMap={() => {}} />
+      </QueryClientProvider>,
+    )
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("starts from the boat's planning speed, shows the average, the arrival and the marked rows", async () => {
+    applyUnits(undefined)
+    const pts = points(11, (i) => (i === 7 ? { flags: { ...NO_FLAGS, gusts: true } } : {}))
+    const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min), flags: NO_FLAGS }))
+    serve(answer(pts, timeline))
+    show()
+    expect(await screen.findByText(/^Arrives/)).toBeTruthy()
+    expect(asked[0]!.get('speed')).toBe(String(Math.round(6 * KNOT * 1e4) / 1e4))
+    expect(asked[0]!.get('depart')).toBeNull() // now
+    expect((screen.getByLabelText('Speed (kn)') as HTMLInputElement).value).toBe('6')
+    expect(screen.getByText('Average under way: 5.4 kn')).toBeTruthy()
+    expect(screen.getAllByRole('row')).toHaveLength(1 + 5)
+    expect(screen.getByText(/Marked on the map and here: gusts of 25 kn or more/)).toBeTruthy()
+    expect(screen.getAllByTestId('chart')).toHaveLength(2) // wind, waves
+  })
+
+  it('another speed or direction asks again; a speed out of range is not sent', async () => {
+    applyUnits(undefined)
+    serve(answer(points(3)))
+    show()
+    await screen.findByText(/^Arrives/)
+    const speed = screen.getByLabelText('Speed (kn)')
+    await userEvent.clear(speed)
+    await userEvent.type(speed, '7.5')
+    await waitFor(() => expect(asked.at(-1)!.get('speed')).toBe(String(Math.round(7.5 * KNOT * 1e4) / 1e4)))
+    await userEvent.click(screen.getByRole('button', { name: 'Laboe → Kiel' }))
+    await waitFor(() => expect(asked.at(-1)!.get('reverse')).toBe('true'))
+    const n = asked.length
+    await userEvent.clear(speed)
+    await userEvent.type(speed, '99')
+    expect(screen.getByText(/A speed between/)).toBeTruthy()
+    await new Promise((r) => setTimeout(r, 400))
+    expect(asked.slice(n).every((q) => q.get('speed') !== String(99 * KNOT))).toBe(true)
+  })
+
+  it('beyond the forecast, and when the weather is not available', async () => {
+    serve(answer(points(3, (i) => (i === 2 ? { weather: null } : {}))))
+    const { unmount } = show()
+    expect(await screen.findByText(/The forecast ends before the boat gets there/)).toBeTruthy()
+    unmount()
+    serve(answer(points(3)), 503)
+    show()
+    expect(await screen.findByText('Weather not available')).toBeTruthy()
+  })
+})

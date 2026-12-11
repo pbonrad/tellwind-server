@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { api } from '../api/client.ts'
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { api, ApiError } from '../api/client.ts'
+import { routeWeatherQuery, type RouteWeatherChoice } from './routeWeather.ts'
 import { dashboardKey } from '../live/useLiveDashboard.ts'
 import type { DestinationInput, PlannedRoute, PlannedRouteUpdate } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
@@ -40,6 +41,23 @@ export function useRouteHistory(boatId: string, routeId: string) {
   return useQuery({
     queryKey: keys.history(boatId, routeId),
     queryFn: ({ signal }) => api('getRouteHistory', { params: { boatId, routeId }, signal }),
+  })
+}
+
+/**
+ * The weather along a route for a choice of direction, departure and speed (0.16). The server fetches the
+ * forecast once an hour per route, so other choices are cheap; the answer for "now" is fetched again every 10 min.
+ */
+export function useRouteWeather(boatId: string, routeId: string, choice: RouteWeatherChoice) {
+  const query = routeWeatherQuery(choice)
+  return useQuery({
+    queryKey: ['routeWeather', boatId, routeId, query],
+    queryFn: ({ signal }) => api('getRouteWeather', { params: { boatId, routeId }, query, signal }),
+    placeholderData: keepPreviousData,
+    staleTime: 10 * 60_000,
+    refetchInterval: choice.depart ? false : 10 * 60_000,
+    // 503 / 429 / 400 won't change on a quick retry
+    retry: (count, err) => count < 1 && !(err instanceof ApiError),
   })
 }
 

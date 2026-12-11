@@ -170,3 +170,124 @@
   color: var(--primary);
   text-decoration-color: currentColor;
 }
+
+/* the weather along a route (RouteWeather.tsx, 0.16) */
+.route-weather {
+  display: grid;
+  gap: var(--space-3);
+}
+.route-weather .section-label {
+  margin: 0;
+}
+.route-weather-controls {
+  display: grid;
+  gap: var(--space-2);
+}
+.route-weather-controls .segmented {
+  justify-self: start;
+  max-width: 100%;
+}
+.route-weather-controls .segmented button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.route-weather-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.route-weather-depart {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.route-weather-speed input {
+  width: 6rem;
+}
+.route-weather-controls .field-hint {
+  margin: 0;
+  min-height: 1.4em; /* the average or the problem: the page never jumps */
+}
+.route-weather-body {
+  display: grid;
+  gap: var(--space-2);
+  transition: opacity 0.15s;
+}
+.route-weather-body.updating {
+  opacity: 0.6;
+}
+.route-weather-summary,
+.route-weather-beyond,
+.route-weather-legend,
+.route-weather .weather-source {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.route-weather .weather-source {
+  font-size: 0.75rem;
+}
+/* the table's columns: time, distance, sky (icon only), … */
+.route-weather-table th:nth-child(2),
+.route-weather-table td:nth-child(2) {
+  width: auto;
+  line-height: inherit;
+}
+.route-weather-table th:nth-child(3),
+.route-weather-table td:nth-child(3) {
+  width: 24px;
+  line-height: 0;
+}
+.route-weather-table tbody tr {
+  cursor: default;
+}
+.route-weather-table tbody tr.hovered td {
+  background: var(--surface-2);
+}
+.route-weather-gusts {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+/* the same amber as the map's band */
+.route-weather-warn {
+  box-shadow: inset 3px 0 0 #f59e0b;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+}
+.route-weather-table td.route-weather-warn {
+  padding-left: var(--space-2);
+}
+.route-weather-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.route-weather-swatch {
+  flex: none;
+  width: 20px;
+  height: 8px;
+  border-radius: 4px;
+  background: #f59e0b;
+}
+.route-weather-charts {
+  display: grid;
+  gap: var(--space-2);
+}
+.route-weather-charts .history-when {
+  white-space: normal;
+  height: auto;
+  min-height: 1.4em;
+}
+/* grid items may shrink below their content: the table scrolls inside its box instead of widening the page */
+.route-weather > *,
+.route-weather-body > * {
+  min-width: 0;
+}
+.route-weather-table th small {
+  display: block;
+  font-weight: 400;
+}
+.route-weather-table th {
+  vertical-align: bottom;
+}

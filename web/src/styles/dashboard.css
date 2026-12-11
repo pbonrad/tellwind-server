@@ -356,6 +356,12 @@ html.map-full body {
   stroke-linejoin: round;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 40%));
 }
+.map-boat-expected svg {
+  fill: #fff;
+  stroke: var(--boat);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 3px rgb(0 0 0 / 55%));
+}
 .map-boat.no-direction svg path {
   d: path('M16 6 A10 10 0 1 1 15.99 6 Z');
 }

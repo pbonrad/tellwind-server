@@ -120,6 +120,26 @@ describe('boat details', () => {
     expect(patches).toEqual([{ draft: 1.52 }])
   })
 
+  it('planning speed (0.16): 5 kn by default, set in the dialog with the average under way as a hint', async () => {
+    const patches = fakeServer({ ...BOAT, averageSpeed: (5.4 * 1852) / 3600 })
+    renderSettings()
+    const card = await screen.findByRole('region', { name: 'Boat details' })
+    expect(within(card).getByText('5.0 kn (default)')).toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: 'Edit details' }))
+    const dialog = screen.getByRole('dialog', { name: 'Boat details' })
+    const field = within(dialog).getByLabelText('Planning speed (kn)')
+    expect(field).toHaveValue('')
+    expect(field).toHaveAccessibleDescription(/Average under way: 5.4 kn/)
+    await userEvent.type(field, '60')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Planning speed: between')
+    await userEvent.clear(field)
+    await userEvent.type(field, '6,5')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(patches).toHaveLength(1)
+    expect((patches[0] as { planningSpeed: number }).planningSpeed).toBeCloseTo((6.5 * 1852) / 3600, 9)
+  })
+
   it('crew see the details but cannot edit them', async () => {
     fakeServer({ ...BOAT, role: 'crew' })
     renderSettings()

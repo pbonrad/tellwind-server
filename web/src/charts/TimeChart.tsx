@@ -29,6 +29,21 @@ export interface TimeChartProps {
   label: string
   /** Formats an axis time label for this window (Unix seconds). */
   formatX: (seconds: number) => string
+  /** Step between y labels for an axis up to `top` (default `yStep`, for knots); e.g. wave heights in m. */
+  step?: (top: number) => number
+  /**
+   * Drawn behind the lines (the weather along a route): `marked` time ranges in the warning colour, the parts
+   * `outside` [from, to] shaded, and dashed vertical `lines` (departure, arrival). Unix seconds.
+   */
+  decorate?: ChartDecoration
+}
+
+export interface ChartDecoration {
+  lines?: number[]
+  outside?: [number, number]
+  marked?: Array<[number, number]>
+  /** CSS colour of `marked` (default `--warning`). */
+  markedColor?: string
 }
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -44,10 +59,13 @@ function withAlpha(hex: string, alpha: number): string {
 /** Step between y-axis labels for an axis up to `top` (kn): 2, 5 or 10. */
 export const yStep = (top: number) => (top <= 10 ? 2 : top <= 40 ? 5 : 10)
 
+/** Steps for small values (wave heights in m or ft): 0.5, 1 or 2 … */
+export const smallStep = (top: number) => (top <= 2 ? 0.5 : top <= 5 ? 1 : top <= 12 ? 2 : 5)
+
 /** 0 to a round number above the data (kn): 0–6, 0–8, 0–15, 0–20 … */
-export function niceMax(max: number | null): number {
-  if (max === null || !Number.isFinite(max) || max <= 0) return 4
-  const step = yStep(max)
+export function niceMax(max: number | null, stepOf: (top: number) => number = yStep): number {
+  if (max === null || !Number.isFinite(max) || max <= 0) return stepOf(0) * 2
+  const step = stepOf(max)
   const top = Math.max(step, Math.ceil(max / step) * step)
   return max > top * 0.95 ? top + step : top // keep the line off the top edge
 }
@@ -57,7 +75,7 @@ export function niceMax(max: number | null): number {
  * in knots, crosshair shared with charts of the same `syncKey`. Rebuilt when the theme or the
  * series change; data updates go in place.
  */
-export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX }: TimeChartProps) {
+export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate }: TimeChartProps) {
   const box = useRef<HTMLDivElement>(null)
   const plot = useRef<uPlot | undefined>(undefined)
   const scheme = useColorScheme()
@@ -67,6 +85,10 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
   formatRef.current = formatX
   const rangeRef = useRef(range)
   rangeRef.current = range
+  const stepRef = useRef(step)
+  stepRef.current = step
+  const decorateRef = useRef(decorate)
+  decorateRef.current = decorate
   const seriesKey = series.map((s) => `${s.key}:${s.colorVar}:${s.area ? 1 : 0}:${s.band ? 1 : 0}`).join('|')
 
   /** uPlot's columns: x, then per series its line and, with a band, its min and max edges. */
@@ -104,7 +126,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
       },
       scales: {
         x: { time: true, range: () => rangeRef.current },
-        y: { range: (_u, _min, max) => [0, niceMax(max)] },
+        y: { range: (_u, _min, max) => [0, niceMax(max, stepRef.current)] },
       },
       axes: [
         {
@@ -125,10 +147,10 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
           // round steps from 0: 0 2 4 6 8 / 0 5 10 15 …
           splits: (u) => {
             const top = u.scales.y?.max ?? 4
-            const step = yStep(top)
-            return Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => i * step)
+            const step = stepRef.current(top)
+            return Array.from({ length: Math.floor(top / step + 1e-9) + 1 }, (_, i) => i * step)
           },
-          values: (_u, splits) => splits.map((s) => String(Math.round(s))),
+          values: (_u, splits) => splits.map((s) => String(Number.isInteger(s) ? s : s.toFixed(1))),
         },
       ],
       series: [
@@ -144,13 +166,23 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
             spanGaps: false,
           } satisfies uPlot.Series
           // band edges: drawn invisibly, so the band between them can be filled
-          const edge = { stroke: 'transparent', width: 0, points: { show: false }, spanGaps: false } satisfies uPlot.Series
+          const edge = {
+            stroke: 'transparent',
+            width: 0,
+            points: { show: false },
+            spanGaps: false,
+          } satisfies uPlot.Series
           return s.band ? [line, { ...edge, label: `${s.label} min` }, { ...edge, label: `${s.label} max` }] : [line]
         }),
       ],
-      bands: bands.map((b) => ({ series: [b.max, b.min] as [number, number], fill: withAlpha(cssVar(b.colorVar), 0.16) })),
+      bands: bands.map((b) => ({
+        series: [b.max, b.min] as [number, number],
+        fill: withAlpha(cssVar(b.colorVar), 0.16),
+      })),
       hooks: {
         setCursor: [(u) => onHoverRef.current?.(u.cursor.idx ?? null)],
+        // behind everything else: shaded parts, marked ranges, dashed lines
+        drawClear: [(u) => drawDecoration(u, decorateRef.current)],
       },
     }
     const u = new uPlot(opts, toAligned(data), el)
@@ -173,7 +205,39 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
   useEffect(() => {
     plot.current?.setData(toAligned(data))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, range[0], range[1]])
+  }, [data, range[0], range[1], decorate])
 
   return <div ref={box} className="time-chart" role="img" aria-label={label} />
+}
+
+/** The decoration on uPlot's canvas, inside the plot area (canvas pixels). */
+function drawDecoration(u: uPlot, d: ChartDecoration | undefined) {
+  if (!d) return
+  const { left, top, width, height } = u.bbox
+  const x = (v: number) => Math.min(left + width, Math.max(left, u.valToPos(v, 'x', true)))
+  const ctx = u.ctx
+  ctx.save()
+  if (d.outside) {
+    ctx.fillStyle = withAlpha(cssVar('--muted').startsWith('#') ? cssVar('--muted') : '#64748b', 0.1)
+    const [a, b] = [x(d.outside[0]), x(d.outside[1])]
+    if (a > left) ctx.fillRect(left, top, a - left, height)
+    if (b < left + width) ctx.fillRect(b, top, left + width - b, height)
+  }
+  if (d.marked?.length) {
+    ctx.fillStyle = withAlpha(d.markedColor ?? cssVar('--warning'), 0.22)
+    for (const [from, to] of d.marked) ctx.fillRect(x(from), top, Math.max(2, x(to) - x(from)), height)
+  }
+  if (d.lines?.length) {
+    ctx.strokeStyle = cssVar('--muted')
+    ctx.lineWidth = Math.max(1, devicePixelRatio)
+    ctx.setLineDash([4 * devicePixelRatio, 3 * devicePixelRatio])
+    for (const v of d.lines) {
+      const px = Math.round(x(v)) + 0.5
+      ctx.beginPath()
+      ctx.moveTo(px, top)
+      ctx.lineTo(px, top + height)
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
 }
