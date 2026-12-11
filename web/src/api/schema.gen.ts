@@ -516,7 +516,7 @@ export type TideTurn = {
 }
 
 /**
- * Weather at the boat's position now and the forecast, in Signal K units like
+ * Weather at the boat's position (or a point picked on the map) now and the forecast, in Signal K units like
  * `WeatherObservation`; not stored.
  */
 export type WeatherNow = {
@@ -1434,6 +1434,20 @@ export interface Operations {
       boatId: string
     }
     query: {}
+    body: never
+    response: WeatherNow
+    responseKind: 'json'
+  }
+  getWeatherAt: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/weather/at'
+    params: {
+      boatId: string
+    }
+    query: {
+      lat: number
+      lon: number
+    }
     body: never
     response: WeatherNow
     responseKind: 'json'
@@ -2496,6 +2510,7 @@ export const operations = {
   setHome: { method: 'PUT', path: '/api/v1/boats/{boatId}/home', responseKind: 'json' },
   clearHome: { method: 'DELETE', path: '/api/v1/boats/{boatId}/home', responseKind: 'json' },
   getWeatherNow: { method: 'GET', path: '/api/v1/boats/{boatId}/weather/now', responseKind: 'json' },
+  getWeatherAt: { method: 'GET', path: '/api/v1/boats/{boatId}/weather/at', responseKind: 'json' },
   markMoored: { method: 'POST', path: '/api/v1/boats/{boatId}/moored', responseKind: 'none' },
   clearMoored: { method: 'DELETE', path: '/api/v1/boats/{boatId}/moored', responseKind: 'none' },
   setEngineDetection: { method: 'PUT', path: '/api/v1/boats/{boatId}/engine', responseKind: 'json' },

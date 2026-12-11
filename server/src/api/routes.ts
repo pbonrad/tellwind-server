@@ -61,6 +61,8 @@ export interface ApiOptions {
   wind?: WindFields
   /** Wind field requests per minute per user. */
   windPerMinute?: number
+  /** Weather at a picked point: requests a minute per user (default 30). */
+  weatherAtPerMinute?: number
   /** Keep-alive comment interval of event streams; also how often their session is re-checked. */
   pingMs?: number
 }
@@ -273,6 +275,23 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
       [boat.id],
     )
     return { ...w, warnings: weatherWarnings(w.forecast, await getWeatherAlert(pool, boat.id), new Date(), rows[0]?.kinds ?? []) }
+  })
+
+  // the weather at a point picked on the map (owner and crew; dashboard and route page, never share pages): as
+  // /weather/now and from the same cache, but without the boat's warnings and its observed pressure trend
+  const pointLimit = new RateLimiter(opts.weatherAtPerMinute ?? 30)
+  app.get('/api/v1/boats/:boatId/weather/at', auth, async (req) => {
+    await boatFor(req)
+    const q = req.query as Query
+    const latitude = Number(q.lat)
+    const longitude = Number(q.lon)
+    if (!q.lat || !q.lon || !(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) {
+      throw new HttpError(400, 'bad_request', 'lat (−90…90) and lon (−180…180) required')
+    }
+    const wait = pointLimit.hit(currentUser(req).id)
+    if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
+    // the cache answers for its 0.01° place; the answer names the point asked about
+    return { ...(await weatherAt(opts.weatherNow, { latitude, longitude }, req.log)), position: { latitude, longitude } }
   })
 
   // wind over the visible map for the overlay (owner and crew), hourly for 2 days; never on share pages

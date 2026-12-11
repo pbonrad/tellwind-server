@@ -353,6 +353,30 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /api/v1/boats/{boatId}/weather/at:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getWeatherAt
+      description: |
+        The weather now at a point picked on the map, with the forecast (owner and crew; dashboard and route
+        page, never on share pages). Like `getWeatherNow` and from the same memory (rounded to 0.01°, 10 minutes),
+        but without `warnings` and with the pressure trend from the forecast only (the boat's own observations
+        are about another place). `position` is the point asked about. At most 30 requests a minute per user.
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: lon, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+      responses:
+        '200':
+          description: Current weather and forecast at the point.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeatherNow' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/boats/{boatId}/moored:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     post:
@@ -2777,7 +2801,7 @@ components:
     WeatherNow:
       type: object
       description: |
-        Weather at the boat's position now and the forecast, in Signal K units like
+        Weather at the boat's position (or a point picked on the map) now and the forecast, in Signal K units like
         `WeatherObservation`; not stored.
       required: [position, current, sun, forecast, pressureTrend, tide, source, simulated]
       properties:

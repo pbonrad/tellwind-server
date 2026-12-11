@@ -211,6 +211,63 @@ describe('weather now (API)', () => {
     expect(res.headers.get('retry-after')).toBe('60')
   })
 
+  const at = (query: Record<string, string>, base = url, id = boatId) =>
+    call(base, '/api/v1/boats/{boatId}/weather/at', { cookie, params: { boatId: id }, query })
+
+  it('a point on the map: weather and forecast there, without warnings, also before any position', async () => {
+    const res = await at({ lat: '54.5', lon: '10.9' })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ position: { latitude: 54.5, longitude: 10.9 }, simulated: true, pressureTrend: { basis: 'forecast' } })
+    expect((res.body as { forecast: unknown[] }).forecast.length).toBeGreaterThan(0)
+    expect(res.body).not.toHaveProperty('warnings')
+    // another user's boat; not logged in
+    const other = await upsertBoat(pool, `${BOAT}ff`)
+    expect((await at({ lat: '54.5', lon: '10.9' }, url, other.id)).status).toBe(404)
+    expect((await call(url, '/api/v1/boats/{boatId}/weather/at', { params: { boatId }, query: { lat: '54.5', lon: '10.9' } })).status).toBe(401)
+  })
+
+  it('400 for a missing or impossible point; 503 without a weather service', async () => {
+    for (const q of [{ lat: '54.5' }, { lat: '91', lon: '10' }, { lat: '54', lon: '181' }, { lat: 'x', lon: '10' }, { lat: '', lon: '10' }]) {
+      expect((await at(q as Record<string, string>)).status).toBe(400)
+    }
+    const res = await at({ lat: '54.5', lon: '10.9' }, bare.url)
+    expect(res.status).toBe(503)
+    expect(res.headers.get('retry-after')).toBe('60')
+  })
+
+  it('at most 30 a minute per user', async () => {
+    const limited = await startServer(pool, {}, false, undefined, { weather: new SimulatedWeather() })
+    try {
+      const c = await login(limited.url, pool)
+      const ask = () => call(limited.url, '/api/v1/boats/{boatId}/weather/at', { cookie: c, params: { boatId }, query: { lat: '54.5', lon: '10.9' } })
+      for (let i = 0; i < 30; i++) expect((await ask()).status).toBe(200)
+      const res = await ask()
+      expect(res.status).toBe(429)
+      expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
+    } finally {
+      await limited.app.close()
+    }
+  })
+
+  it("shares the boat's weather cache: one fetch for the same place", async () => {
+    const provider = counting()
+    const counted = await startServer(pool, {}, false, undefined, { weather: provider as unknown as WeatherService })
+    try {
+      const c = await login(counted.url, pool)
+      await moored()
+      expect((await call(counted.url, '/api/v1/boats/{boatId}/weather/now', { cookie: c, params: { boatId } })).status).toBe(200)
+      const res = await call(counted.url, '/api/v1/boats/{boatId}/weather/at', {
+        cookie: c,
+        params: { boatId },
+        query: { lat: String(KIEL.lat + 0.001), lon: String(KIEL.lon) },
+      })
+      expect(res.status).toBe(200)
+      expect(provider.calls).toBe(1)
+    } finally {
+      await counted.app.close()
+    }
+  })
+
   it('share pages: also while live under way, with the position inside the trip', async () => {
     const tripId = await createTrip(pool, boatId, {
       title: 'Now',
