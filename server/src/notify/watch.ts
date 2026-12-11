@@ -7,17 +7,23 @@ import { getBoatStatus } from '../tracks/status.ts'
 import { diffAlerts, type AlertSnapshot, type AlertState, type Dispatcher, type NotifyEvent } from './events.ts'
 
 const SOC = /^electrical\.batteries\.([^.]+)\.capacity\.stateOfCharge$/
+const VOLTAGE = /^electrical\.batteries\.([^.]+)\.voltage$/
 
-/** State of charge per battery from a snapshot's values. */
-export function stateOfCharge(data: Record<string, unknown>): Record<string, number> {
+/** A battery value per battery id from a snapshot's values (state of charge or voltage). */
+function perBattery(data: Record<string, unknown>, pattern: RegExp): Record<string, number> {
   const out: Record<string, number> = {}
   for (const [path, value] of Object.entries(data)) {
-    const id = SOC.exec(path)?.[1]
-    const soc = id ? central(value) : null
-    if (id && soc !== null) out[id] = soc
+    const id = pattern.exec(path)?.[1]
+    const v = id ? central(value) : null
+    if (id && v !== null) out[id] = v
   }
   return out
 }
+
+/** State of charge per battery from a snapshot's values. */
+export const stateOfCharge = (data: Record<string, unknown>) => perBattery(data, SOC)
+/** Voltage per battery from a snapshot's values. */
+export const batteryVoltages = (data: Record<string, unknown>) => perBattery(data, VOLTAGE)
 
 /** The boat as it is now, for diffAlerts, and where to look for its places. */
 export async function alertSnapshot(
@@ -52,6 +58,7 @@ export async function alertSnapshot(
       moving: status.moving,
       underWay: track !== null,
       batteries: row ? stateOfCharge(row.data) : {},
+      voltages: row ? batteryVoltages(row.data) : {},
     },
     track,
     position: row?.lat != null && row.lon != null ? { lat: row.lat, lon: row.lon } : null,

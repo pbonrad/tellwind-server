@@ -205,6 +205,7 @@ describe('public share page', () => {
     expect(where).toHaveTextContent('Marstal, Denmark')
     expect(screen.getByText('Moored')).toBeInTheDocument()
     expect(screen.getByText('offline, last seen 2 hours ago')).toBeInTheDocument()
+    expect(screen.queryByText('Live')).not.toBeInTheDocument() // the boat is offline: no "Live" next to it (sailor review S11)
     expect(within(where).getByRole('link', { name: 'Last track' })).toHaveAttribute('href', '/share/abc/tracks/2')
     expect(within(where).queryByRole('button')).toBeNull() // no "Under way again" for visitors
     expect(screen.queryByRole('tablist')).toBeNull()

@@ -175,7 +175,8 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
                 <span className="live-dot" aria-hidden="true" />
                 {t('live.offline')}
               </span>
-            ) : (
+            ) : v.status?.state === 'offline' ? null : (
+              // "LIVE" only while the boat sends: an offline boat says so in its status (sailor review S11)
               <span className="badge-live">{t('shared.live')}</span>
             )
           ) : null}

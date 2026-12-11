@@ -951,6 +951,10 @@ html.map-full body {
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
 }
+.batteries-as-of {
+  margin: calc(-1 * var(--space-1)) 0 var(--space-2);
+  font-size: 0.8rem;
+}
 .batteries ul {
   list-style: none;
   margin: 0;

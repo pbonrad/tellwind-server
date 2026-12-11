@@ -399,11 +399,12 @@ Good to know:
   - **Mooring mode:** while the boat lies still (moored, also when it went offline after
     stopping), the dashboard shows no track. The map shows the boat close up, and next to it
     are the place where it lies, when it arrived there (when its last track ended there) and
-    *Last track*. Below are the weather there now with sunrise and sunset, the chance of rain in
+    *Last track*. Then the batteries (owner and crew only; while the boat is offline with the time
+    of their last values). Below are the weather there now with sunrise and sunset, the chance of rain in
     the next 3 hours and an arrow for the air pressure's trend over 3 hours (from the boat's
     recorded weather while it is online, else from the forecast; steady, slowly, plain or quickly
     rising or falling, as in shipping forecasts), and the forecast: the next 24 hours in 3-hour
-    steps, then a row per day, with wind, rain and wave height. This weather is fetched from
+    steps (with gusts), then a row per day, with wind, rain and wave height. This weather is fetched from
     Open-Meteo when the page opens and every 15 minutes while it is open; it is not stored.
     A boat that went offline while under way keeps its track on the dashboard.
   - **Wind on the map:** the wind button on the dashboard's map (owner and crew, not on share
@@ -775,7 +776,7 @@ Tellwind tells you what the boat does, without anyone watching the dashboard:
 | **No destination** | Owner and crew: the boat left without a destination while a share link is live (a trip that is on, or a shared track under way) and the boat has routes. The message opens the dashboard's destination picker. |
 | **Arrives** | The boat lies still again, also when it went offline right on arrival. It names where. |
 | **Offline / back online** | Offline when the next upload is overdue (see [How tracks are made](#how-tracks-are-made)); "back online" only after an "offline" was sent. |
-| **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). Only batteries that report a state of charge. |
+| **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). A battery that reports only its voltage (e.g. the starter, or a boat without a battery monitor): below 11.9 V, again after it was above 12.4 V (24 V systems: 23.8 / 24.8 V). |
 | **Weather warning** | The forecast for the next 12 hours at the boat's position has gusts from a threshold (default 25 kn) or thunderstorms. Once per episode; the dashboard shows the warning too. |
 
 **In the browser (Web Push).** Press the bell in the top bar (or go to Settings → *Notifications*),

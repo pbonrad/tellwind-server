@@ -10,7 +10,8 @@ export type NotifyEvent =
   | { kind: 'online' }
   | { kind: 'departed'; place: Place | null; destination?: Place | null }
   | { kind: 'arrived'; place: Place | null }
-  | { kind: 'batteryLow'; battery: string; stateOfCharge: number }
+  /** `stateOfCharge` (ratio) when the battery reports one, else its `voltage` (sailor review S14). */
+  | { kind: 'batteryLow'; battery: string; stateOfCharge: number | null; voltage?: number | null }
   | { kind: 'weather'; warning: WeatherWarningDto; place?: Place | null }
   /** Release 0.15: left without a destination while visitors follow a share link (notify/watch.ts). */
   | { kind: 'noDestination' }
@@ -29,6 +30,24 @@ export function linkQuery(kind: NotifyKind): string {
 export const BATTERY_LOW = 0.3
 /** … and notified again only after it was charged above this. */
 export const BATTERY_RECOVERED = 0.35
+/**
+ * A battery without a state of charge (no battery monitor, e.g. the starter): low below this voltage, the
+ * interval's average, for a 12 V battery (a lead battery at rest ≈ 20–30 %; a load pulls it lower, a charger
+ * higher). A 24 V system (above `VOLTAGE_24`) doubles both values.
+ */
+export const VOLTAGE_LOW = 11.9
+/** … and notified again only after it was above this (≈ 50–60 % at rest, or on charge). */
+export const VOLTAGE_RECOVERED = 12.4
+/** Above this a battery is taken for a 24 V system. */
+export const VOLTAGE_24 = 18
+
+/** Whether a battery is low / charged again: by its state of charge, else by its voltage. */
+function batteryLevel(soc: number | undefined, voltage: number | undefined): 'low' | 'recovered' | 'between' | null {
+  if (soc !== undefined) return soc < BATTERY_LOW ? 'low' : soc > BATTERY_RECOVERED ? 'recovered' : 'between'
+  if (voltage === undefined) return null
+  const per12 = voltage > VOLTAGE_24 ? voltage / 2 : voltage
+  return per12 < VOLTAGE_LOW ? 'low' : per12 > VOLTAGE_RECOVERED ? 'recovered' : 'between'
+}
 
 /** What was last notified for a boat (table boat_alerts). */
 export interface AlertState {
@@ -48,6 +67,8 @@ export interface AlertSnapshot {
   underWay: boolean
   /** State of charge (ratio) per battery id that reports one, from the newest snapshot. */
   batteries: Record<string, number>
+  /** Voltage per battery id, from the newest snapshot: used for batteries without a state of charge. */
+  voltages?: Record<string, number>
 }
 
 /**
@@ -58,13 +79,15 @@ export interface AlertSnapshot {
  * - departed: still → moving, once a track under way exists; until then the change waits (state kept).
  * - arrived: moving → still (also by "Mark as moored"), also offline: `moving` comes from the newest snapshot,
  *   so a boat that went silent under way stays moving until data shows it still.
- * - batteryLow: per battery below BATTERY_LOW, once until it is above BATTERY_RECOVERED again; only while
- *   online (an offline boat's values are old). A battery that stops reporting keeps its state.
+ * - batteryLow: per battery below BATTERY_LOW, once until it is above BATTERY_RECOVERED again; a battery without
+ *   a state of charge by its voltage (VOLTAGE_LOW / VOLTAGE_RECOVERED); only while online (an offline boat's
+ *   values are old). A battery that stops reporting keeps its state.
  */
 export function diffAlerts(prev: AlertState | undefined, now: AlertSnapshot): { state: AlertState; events: NotifyEvent[] } {
-  const lowNow = Object.entries(now.batteries)
-    .filter(([, soc]) => soc < BATTERY_LOW)
-    .map(([id]) => id)
+  const voltages = now.voltages ?? {}
+  const ids = [...new Set([...Object.keys(now.batteries), ...Object.keys(voltages)])]
+  const levels = ids.map((id) => ({ id, soc: now.batteries[id], voltage: voltages[id], level: batteryLevel(now.batteries[id], voltages[id]) }))
+  const lowNow = levels.filter((b) => b.level === 'low').map((b) => b.id)
   if (!prev) {
     return { state: { online: now.online, moving: now.moving, batteryLow: now.online ? lowNow.sort() : [] }, events: [] }
   }
@@ -86,12 +109,12 @@ export function diffAlerts(prev: AlertState | undefined, now: AlertSnapshot): { 
   }
 
   if (now.online) {
-    for (const [id, soc] of Object.entries(now.batteries)) {
+    for (const { id, soc, voltage, level } of levels) {
       const notified = state.batteryLow.includes(id)
-      if (soc < BATTERY_LOW && !notified) {
-        events.push({ kind: 'batteryLow', battery: id, stateOfCharge: soc })
+      if (level === 'low' && !notified) {
+        events.push(soc !== undefined ? { kind: 'batteryLow', battery: id, stateOfCharge: soc } : { kind: 'batteryLow', battery: id, stateOfCharge: null, voltage: voltage! })
         state.batteryLow.push(id)
-      } else if (soc > BATTERY_RECOVERED && notified) {
+      } else if (level === 'recovered' && notified) {
         state.batteryLow = state.batteryLow.filter((b) => b !== id)
       }
     }

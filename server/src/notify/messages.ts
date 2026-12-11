@@ -71,7 +71,9 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
     case 'batteryLow':
       return m(
         `${boatName}: ${batteryName(event.battery)} low`,
-        `State of charge ${Math.round(event.stateOfCharge * 100)} %.`,
+        event.stateOfCharge !== null
+          ? `State of charge ${Math.round(event.stateOfCharge * 100)} %.`
+          : `Voltage ${(event.voltage ?? 0).toFixed(1)} V.`,
         'high',
         ['battery'],
       )

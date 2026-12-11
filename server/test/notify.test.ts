@@ -69,6 +69,18 @@ describe('diffAlerts (pure)', () => {
     // offline: old values, nothing changes
     expect(diffAlerts(state({ online: false }), snap({ online: false, batteries: { house: 0.1 } })).state.batteryLow).toEqual([])
   })
+
+  it('batteryLow without a state of charge: by voltage, 24 V systems doubled (sailor review S14)', () => {
+    // the starter reports volts only; the house's state of charge wins over its voltage
+    const low = diffAlerts(state(), snap({ batteries: { house: 0.8 }, voltages: { house: 11.5, starter: 11.7 } }))
+    expect(low.events).toEqual([{ kind: 'batteryLow', battery: 'starter', stateOfCharge: null, voltage: 11.7 }])
+    expect(low.state.batteryLow).toEqual(['starter'])
+    expect(kinds(diffAlerts(low.state, snap({ voltages: { starter: 12.1 } })))).toEqual([]) // not charged enough yet
+    const charged = diffAlerts(low.state, snap({ voltages: { starter: 12.6 } }))
+    expect(charged.state.batteryLow).toEqual([])
+    expect(kinds(diffAlerts(state(), snap({ voltages: { house: 24.8 } })))).toEqual([]) // 24 V, fine
+    expect(kinds(diffAlerts(state(), snap({ voltages: { house: 23.5 } })))).toEqual(['batteryLow']) // 11.75 V per 12
+  })
 })
 
 describe('notification step (worker)', () => {
@@ -135,9 +147,11 @@ describe('notification step (worker)', () => {
     expect(await run([])).toEqual([])
     expect(await run([recent(2, 8500, 0), recent(1, 8500, 0)])).toEqual(['arrived'])
     expect(await run([], new Date(Date.now() + 20 * MIN))).toEqual(['offline'])
-    expect(await run([recent(0, 8500, 0, { 'electrical.batteries.house.capacity.stateOfCharge': 0.2 })])).toEqual(['online', 'batteryLow'])
+    // the house by its state of charge; the starter reports volts only (sailor review S14)
+    const batteries = { 'electrical.batteries.house.capacity.stateOfCharge': 0.2, 'electrical.batteries.house.voltage': 12.2, 'electrical.batteries.starter.voltage': 11.6 }
+    expect(await run([recent(0, 8500, 0, batteries)])).toEqual(['online', 'batteryLow', 'batteryLow'])
     const { rows } = await pool.query('SELECT online, moving, battery_low FROM boat_alerts WHERE boat_id = $1', [boatId])
-    expect(rows[0]).toEqual({ online: true, moving: false, battery_low: ['house'] })
+    expect(rows[0]).toEqual({ online: true, moving: false, battery_low: ['house', 'starter'] })
   })
 
   describe('destination on departure (0.15)', () => {

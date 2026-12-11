@@ -107,6 +107,7 @@ describe('messages', () => {
       body: 'State of charge 24 %.',
       priority: 'high',
     })
+    expect(messageFor('Blue Haven', { kind: 'batteryLow', battery: 'starter', stateOfCharge: null, voltage: 11.74 }, undefined).body).toBe('Voltage 11.7 V.')
   })
   it('the destination on departure, and the reminder linking to the picker (0.15)', () => {
     const kiel = { name: 'Kiel', country: 'DE' }

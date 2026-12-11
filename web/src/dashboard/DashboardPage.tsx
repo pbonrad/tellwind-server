@@ -83,6 +83,8 @@ export function DashboardPage() {
                   back={{ to: `/boats/${encodeURIComponent(boat.id)}`, label: t('nav.dashboard') }}
                   now={now}
                   next={<NextDestination boatId={boat.id} destination={d.destination} onEdit={pick} />}
+                  // the batteries while nobody is aboard (sailor review S10; owner's decision: the one value kept from the instruments)
+                  onBoard={<Batteries d={d} engine={boat.engine} asOf={d.status.state === 'offline' ? (d.latest?.ts ?? null) : null} />}
                 />
               </div>
             ) : (
@@ -470,12 +472,14 @@ export const socLevel = (soc: number): 'ok' | 'low' | 'critical' => (soc < 0.15 
  * One row per battery: state of charge (number and bar), voltage, current with its direction. The
  * battery used for engine detection says whether it shows the engine running (above the threshold).
  */
-export function Batteries({ d, engine = null }: { d: LiveValues; engine?: UserBoat['engine'] }) {
+export function Batteries({ d, engine = null, asOf = null }: { d: LiveValues; engine?: UserBoat['engine']; asOf?: string | null }) {
   const list = batteries(d.latest ?? undefined)
   if (!list.length) return null
   return (
     <section className="batteries" aria-label={t('battery.title')}>
       <h2 className="section-label">{t('battery.title')}</h2>
+      {/* an offline boat's values are old: say how old (mooring mode) */}
+      {asOf ? <p className="batteries-as-of muted">{t('battery.asOf', { time: formatDateTime(asOf) })}</p> : null}
       <ul>
         {list.map((b) => {
           const name = batteryName(b.id)

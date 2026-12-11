@@ -36,6 +36,7 @@ export function MooringPanel({
   back,
   now,
   next,
+  onBoard,
 }: {
   mooring: Mooring
   source: WeatherSource
@@ -48,6 +49,8 @@ export function MooringPanel({
   now: Date
   /** The owner's / crew's dashboard: the next destination (never on share pages, owner's decision). */
   next?: ReactNode
+  /** The owner's / crew's dashboard: what is aboard worth a look while nobody is there (the batteries). */
+  onBoard?: ReactNode
 }) {
   const end = { ts: mooring.arrivedAt ?? mooring.position.ts, position: mooring.position, place: mooring.place, home: mooring.home, placeEdited: false }
   return (
@@ -74,6 +77,7 @@ export function MooringPanel({
         {mooring.marked && boatId !== undefined ? <UnderwayAgain boatId={boatId} /> : null}
         {next}
       </section>
+      {onBoard}
       <WeatherNowCard source={source} position={mooring.position} now={now} />
     </>
   )
