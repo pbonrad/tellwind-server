@@ -166,11 +166,15 @@ function parseKml(text: string, format: 'kml' | 'kmz'): Parsed {
   return { format, points, skipped, hadSpeed: false }
 }
 
-/** Largest .kml unpacked from a KMZ (a zip bomb must not fill the memory). */
-export const KMZ_MAX_KML_BYTES = 256 * 1024 * 1024
+/**
+ * Largest .kml unpacked from an imported KMZ (a zip bomb must not fill the memory): no more than a plain
+ * KML import may be (IMPORT_MAX_BYTES, 64 MiB), since the whole text goes through the XML parser (security
+ * review X4: 256 MiB before could exhaust the heap).
+ */
+export const KMZ_MAX_KML_BYTES = 64 * 1024 * 1024
 
-/** The text of the first .kml in a KMZ. */
-export function unzipKml(data: Buffer): string {
+/** The text of the first .kml in a KMZ, at most `maxBytes` unpacked. */
+export function unzipKml(data: Buffer, maxBytes = KMZ_MAX_KML_BYTES): string {
   let files: Record<string, Uint8Array>
   let tooLarge = false
   try {
@@ -181,7 +185,7 @@ export function unzipKml(data: Buffer): string {
       filter: (f) => {
         if (picked || !f.name.toLowerCase().endsWith('.kml')) return false
         picked = true
-        if (f.originalSize > KMZ_MAX_KML_BYTES) tooLarge = true
+        if (f.originalSize > maxBytes) tooLarge = true
         return !tooLarge
       },
     })

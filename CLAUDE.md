@@ -293,7 +293,7 @@ Contract 2.2.0 (plugin 0.4.0; 2.1 only documents `belowKeel` and that true wind 
 - API keys: one or more per boat, bound to a `boatId`, stored as SHA-256 of a high-entropy secret,
   shown **once** on creation; revoke/regenerate instead of "show again".
 - Cap the **decompressed** body (gzip bombs) → 413. KMZ imports: only the first `.kml` is unpacked, at most
-  `KMZ_MAX_KML_BYTES` (zip bombs) → 422.
+  `KMZ_MAX_KML_BYTES` (64 MiB; route files `ROUTE_KMZ_MAX_KML_BYTES` 40 MiB, security review X4) (zip bombs) → 422.
 - Authentication runs in `onRequest` (session: `requireUser`; ingest: API key), i.e. before any body is read:
   strangers can't make the server take in large uploads (imports allow 64 MiB).
 - Error answers sent before the body was read (413, 401, bad gzip …) first drain the rest of the body

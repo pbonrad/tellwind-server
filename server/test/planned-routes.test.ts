@@ -1,10 +1,11 @@
+import { randomBytes } from 'node:crypto'
 import { strToU8, zipSync } from 'fflate'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { setPassword } from '../src/auth/users.ts'
 import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
-import { MAX_ROUTES_PER_FILE, parseRoutes } from '../src/planned/parse.ts'
+import { MAX_ROUTES_PER_FILE, parseRoutes, ROUTE_KMZ_MAX_KML_BYTES } from '../src/planned/parse.ts'
 import type { Geocoder } from '../src/tracks/geocode.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
@@ -59,6 +60,14 @@ describe('reading route files', () => {
     const feature = { type: 'Feature', properties: { name: 'G' }, geometry: { type: 'LineString', coordinates: [[...KIEL, 0], LABOE] } }
     expect(parse(JSON.stringify({ type: 'FeatureCollection', features: [feature] }))[0]).toEqual({ creator: null, externalKey: null, coordinates: [KIEL, LABOE] })
     expect(parse('name;Latitude;Longitude\na;54.35;10.15\nb;54.4;10.22\n')[0]!.coordinates).toEqual([KIEL, LABOE])
+  })
+
+  it('a route KMZ may unpack to 40 MiB at most, far less than an import (zip bomb, review X4)', () => {
+    // random bytes don't compress, so the declared size stays possible for deflate (see import.test.ts)
+    const kmz = Buffer.from(zipSync({ 'doc.kml': new Uint8Array(randomBytes(60_000)) }))
+    kmz.writeUInt32LE(ROUTE_KMZ_MAX_KML_BYTES + 1, 22)
+    kmz.writeUInt32LE(ROUTE_KMZ_MAX_KML_BYTES + 1, kmz.lastIndexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 24)
+    expect(() => parseRoutes(kmz)).toThrow(/too large/)
   })
 
   it('leaves out invalid and repeated points; refuses files without a route', () => {

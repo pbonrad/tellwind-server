@@ -110,13 +110,19 @@ function readCsv(source: string): Raw[] {
 }
 
 /**
+ * Largest .kml unpacked from a route KMZ: route files are at most ROUTE_MAX_BYTES (10 MiB) as they come,
+ * and anyone with a routes key may send one (security review X4), so far less than an import's cap.
+ */
+export const ROUTE_KMZ_MAX_KML_BYTES = 40 * 1024 * 1024
+
+/**
  * Reads the routes of a file made for planning (Navionics and other apps): unlike an import of GPS data
  * (import/parse.ts) the points need no times. The format is told by the content, never by a file name.
  * Throws 422 for files without a usable route.
  */
 export function parseRoutes(data: Buffer): ParsedRoute[] {
   const format = detectFormat(data)
-  const source = format === 'kmz' ? unzipKml(data) : data.toString('utf8').replace(/^﻿/, '')
+  const source = format === 'kmz' ? unzipKml(data, ROUTE_KMZ_MAX_KML_BYTES) : data.toString('utf8').replace(/^﻿/, '')
   let creator: string | null = null
   let raw: Raw[]
   try {
