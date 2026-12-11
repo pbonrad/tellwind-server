@@ -23,6 +23,8 @@ trips, look back with statistics, and export them as a readable logbook.
   still it switches to mooring mode: where the boat lies, since when, and the weather there.
 - **Wind on the map:** the forecast wind for the next 48 hours, drawn as moving streaks on the
   dashboard's map, with a time slider.
+- **Weather anywhere on the map:** click or tap the dashboard's or a planned route's map to see
+  the weather there now, how far it is from the boat, and with *More* the whole forecast.
 - **Every track, automatically:** tracks are detected from the data, with start and destination
   names, distance, duration and speed and wind charts. Write a few lines about the day, merge tracks
   split by a lock, fix a place name, or delete a track.
@@ -405,6 +407,12 @@ Good to know:
     pages) turns it on and off. It draws the forecast wind around the shown area as moving
     streaks, coloured by strength, with a slider for the next 48 hours. With reduced motion set on
     the device it draws arrows instead.
+  - **Weather at a point:** a click or tap on the dashboard's map (and on a planned route's map)
+    marks the point with a ring and shows the weather there now: sky, temperature, wind, gusts,
+    waves, and on the dashboard the distance and bearing from the boat. *More* opens the whole
+    weather card with the forecast, as for the boat. On a phone the summary sits along the map's
+    bottom. A double-click still zooms; × or Escape closes it. Owner and crew only, never on share
+    pages.
   - **Mark as moored:** when the boat counts as under way but lies still (detection missed the
     stop, e.g. it went offline right on arrival), *Mark as moored* (the anchor next to the status)
     ends the track where the boat stopped. Until the boat leaves that spot (300 m), it counts as moored, and
@@ -718,7 +726,8 @@ units: K, Pa, ratio, m/s and rad.
 
 Dashboards and live share pages also ask Open-Meteo for the weather now and the 7-day forecast
 at the boat's position. That answer is not stored; the server keeps it in memory for 10 minutes
-per place (about 1 km), so open pages add at most a few calls an hour. The wind on the map is
+per place (about 1 km), so open pages add at most a few calls an hour. A point picked on the map
+uses the same memory, and each user can ask for at most 30 points a minute. The wind on the map is
 fetched for a grid of up to 16 × 16 points around the shown area and kept for an hour.
 
 **Late data and imports get weather too.** Snapshots that reach the server late (catching up after
@@ -914,7 +923,8 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
 - **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / motoring / moored /
   offline), the newest snapshot, the latest weather, and the current or last track with its weather
   and its stretches under engine; `mooring` while the boat lies still. `GET …/weather/now` is the
-  weather and forecast at the boat's position (not stored); `GET …/weather/wind?west&south&east&north`
+  weather and forecast at the boat's position (not stored); `GET …/weather/at?lat&lon` the same at
+  any point (owner and crew, without the boat's warnings; 30 a minute per user); `GET …/weather/wind?west&south&east&north`
   the forecast wind on a grid for the next 48 hours (m/s); `POST` / `DELETE …/moored` set and
   remove the "moored" mark.
 - **Live updates:** `GET /api/v1/boats/{id}/events` is a Server-Sent Events stream that pushes

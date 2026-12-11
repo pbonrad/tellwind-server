@@ -124,6 +124,8 @@ Released as 0.14.1 (0.14.0 has no image: its CI failed because the new bell made
 
 ## Planned routes - Release 0.15.0 (tellwind-server)
 
+Released. Decided with it: a destination is always an end of a planned route (either way), chosen by the user, never set by Tellwind; while moored it is the "next destination" (owner and crew only); share pages show it only under way, with the line still ahead. Routes are named by their ends like tracks. Also in it: route history (the tracks that sailed a route, how long it usually takes), sending routes from Navionics with a self-built iOS Shortcut (address and key in Settings), a reminder when under way with a live share link but no destination, motored stretches solid in a lighter blue (dashes only for the way ahead). Locks and bridges moved to a later release.
+
 I want to show the destination on the live dashboards (owner/crew version and the shared). The track to the destination can be shown on the map as a dashed line (same like on the replay). The route can be shown on the map when the boat is online or offline. Furthermore, these information can be shown on the panel:
 
 - Estimated time of arrival
@@ -132,15 +134,21 @@ I want to show the destination on the live dashboards (owner/crew version and th
 
 The name (country) of the destination could then already being shown as the end point (still together with an indication that you are not there yet). The required information comes from routes that are planned within Tellwind:
 
-- We add a new page “Routes” where you can import planned routes that you have created with other tools. These will be same formats as for tracks and have a start and end. Even the list page could look pretty much the same as for tracks. Beside importing new routes you can delete existing ones. Opening a planned route will only give you ver few information. So the side panel can only show very basic information.
-- When importing a route we should store & show the creator of the route.
+- We add a new page “Routes” where you can import planned routes that you have created with other tools. These will be same formats as for tracks and have a start and end. Even the list page could look pretty much the same as for tracks. Beside importing new routes you can delete existing ones. Opening a planned route will only give you very few information. So the side panel can only show very basic information.
+- When importing a route we should store & show the creator of the route (e.g. Navionics Boating).
 - When you are under way you can select the next destination. But even when being moored there should be a possibility to enter the next destination planned. This destination is then set once you start moving again. While being moored there could be a hind: next destination planned.
 - The name of the destination should be selected by typing in the name of the location. This name is checked for all planned routes (start and end as routes work in both directions). While typing you already get proposals. The system knows where you are or come from and then easily can select a planned route between start and destination.
 - When you have a track open, there should be a possibility to store a this track as a planned route.
 - We could send a notification to the owner/crew to enter a destination once started to move and not having a destination yet. But that would only make sense if the track is shared and notifications are already possible.
 - When knowing the destination we could handle situations at locks and bridges better where the track usually would stop and start again.
-- As a next step we could think about creating future trips with planned routes. So you can plan your next holiday that exists of multiple routes planned.
+- As a next step (not now) we could think about creating future trips with planned routes. So you can plan your next holiday that exists of multiple routes planned.
 - It would be great to find a really simple way to get the routes planned on Navionics Boating App into Tellwind. Using/create “Shortcuts” could be an option on the iPad at least.
+
+## Weather on the map - Release 0.15.1 (tellwind-server)
+
+Decided with it: a click or tap on the map shows the weather now at that point, on the owner's and crew's dashboard and on a planned route's page; not on tracks, trips, replays or statistics (they show the past) and never on share pages (anyone could ask for any point). A short summary at the point (on phones at the map's bottom) with the distance from the boat; "More" opens the whole weather card with the forecast. Always the weather now, even while the wind slider shows a later hour.
+
+- Click on the map to show current weather information at the selected point.
 
 ## Using AIS
 

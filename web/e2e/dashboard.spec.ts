@@ -205,3 +205,50 @@ test('"Mark as moored" switches to mooring mode; "Under way again" back', async 
   await expect(page.getByRole('button', { name: 'Show all' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: 'Follow boat' })).toBeVisible()
 })
+
+test('a click on the map shows the weather there, "More" the whole card; never on share pages', async ({ page, browser, baseURL }, info) => {
+  await stubMapHosts(page)
+  await upload(page, snapshots(20, new Date(Date.now() - 60_000)))
+  await openDashboard(page)
+  await expect(page.getByText('Sailing', { exact: true })).toBeVisible({ timeout: 15_000 })
+
+  const canvas = page.locator('.boat-map-canvas canvas')
+  const box = (await canvas.boundingBox())!
+  // away from the boat, the track and the map's buttons
+  const at = { x: box.width * 0.25, y: box.height * 0.55 }
+  await canvas.click({ position: at })
+  const pick = page.getByRole('region', { name: 'Weather at the picked point' })
+  await expect(pick).toBeVisible({ timeout: 10_000 })
+  await expect(pick.getByText(/from the boat$/)).toBeVisible()
+  await expect(pick.getByText('Wind')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByRole('img', { name: 'Picked point' })).toBeVisible()
+  // phones: a sheet along the map's bottom instead of a popup beside the point
+  await expect(page.locator(info.project.name === 'phone' ? '.pick-sheet' : '.pick-popup')).toHaveCount(1)
+
+  await pick.getByRole('button', { name: 'More' }).click()
+  const dialog = page.getByRole('dialog', { name: /^Weather at / })
+  await expect(dialog.getByText('Feels like')).toBeVisible({ timeout: 10_000 })
+  await expect(dialog.getByRole('region', { name: 'Forecast' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(pick).toBeVisible() // Escape closed the dialog only
+  await page.keyboard.press('Escape')
+  await expect(pick).toBeHidden()
+  await expect(page.getByRole('img', { name: 'Picked point' })).toHaveCount(0)
+
+  // a visitor of the track's share link: the map takes no clicks
+  const { track } = (await (await page.request.get(`/api/v1${new URL(page.url()).pathname}/dashboard`)).json()) as { track: { id: string } }
+  const res = await page.request.post(`/api/v1${new URL(page.url()).pathname}/tracks/${track.id}/shares`, { data: {} })
+  expect(res.status()).toBe(201)
+  const { token } = (await res.json()) as { token: string }
+  const context = await browser.newContext({ viewport: page.viewportSize()! })
+  const visitor = await context.newPage()
+  await stubMapHosts(visitor)
+  await visitor.goto(`${baseURL}/share/${token}`)
+  await visitor.getByRole('heading', { level: 1 }).waitFor()
+  const shared = visitor.locator('.boat-map-canvas canvas')
+  await shared.click({ position: { x: (await shared.boundingBox())!.width * 0.25, y: (await shared.boundingBox())!.height * 0.55 } })
+  await visitor.waitForTimeout(800)
+  await expect(visitor.getByRole('region', { name: 'Weather at the picked point' })).toHaveCount(0)
+  await context.close()
+})
