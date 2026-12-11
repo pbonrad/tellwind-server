@@ -31,6 +31,10 @@ them, for people and coding agents alike. Read the parts that touch your change.
 - **Add or adjust tests.** Server tests run against a real PostgreSQL database and check every
   response against the OpenAPI contract.
 - **Keep the README in sync** when behaviour, configuration or commands change.
+- **Optional: a role review.** With Claude Code, `/role-review <roles> "<focus>"` looks at a change as a
+  sailor, UX designer, security officer, quality engineer, self-hoster, share-link visitor or marketer
+  (`.claude/agents/`); browser roles use a local review server with simulator data (`npm run review:env`).
+  Reports land in `reviews/` and are not committed.
 
 ### Rules that matter here
 

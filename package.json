@@ -13,6 +13,7 @@
     "test": "npm test -w server && npm test -w web",
     "e2e": "npm run e2e -w web",
     "screenshots": "node web/screenshots/take.ts",
+    "review:env": "node web/review/env.ts",
     "gen:api": "npm run gen:api -w web",
     "dev:web": "npm run dev -w web",
     "check:contract": "node scripts/contract-sync.mjs",

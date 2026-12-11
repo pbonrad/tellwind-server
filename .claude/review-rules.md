@@ -1,0 +1,53 @@
+# Rules for every role review
+
+Read by each reviewer agent in `.claude/agents/` before it starts. The `/role-review` skill
+(`.claude/skills/role-review/SKILL.md`) runs them.
+
+## Before you look
+- Read `README.md`, `ROADMAP.md` and the rows of `CLAUDE.md` that touch your area. CLAUDE.md records
+  many **owner's decisions** ("owner's decision", "owner's wish", "owner's choice"). Respect them: a
+  finding never asks to undo one. If you disagree, argue it only under "Challenges an earlier
+  decision" in your report.
+- `CONTEXT.md` is the owner's private notes: do not read or quote it.
+- The prompt names a focus (a release, a page, a diff such as `git diff v0.15.0..HEAD`) and, for
+  browser roles, the review server's address, login and share links. Stay within the focus when one
+  is given; mention big problems outside it in one line at most.
+
+## What you may do
+- Read the code, docs and git history. Run read-only commands (`git log`, `git diff`, `grep`,
+  `npm audit`, `npm test`, `npm run typecheck` where your role says so).
+- Use the built-in browser **only on the review server** (`http://127.0.0.1:3500`, from
+  `npm run review:env`), never on the owner's real deployment or other people's sites (web search is
+  fine where your role allows it). Open your own tab with `tabs_create` and close it at the end.
+- Screenshots: save the ones you rely on under `review-screenshots/<YYYY-MM-DD>-<role>/` (gitignored,
+  kept for the owner). Simulator data only: never real positions.
+- Write exactly one file: your report, `reviews/<YYYY-MM-DD>/<role>.md`. Do not edit code, docs,
+  config or git state; do not commit, push, open issues or post anything anywhere.
+- Security findings stay in `reviews/` (see `SECURITY.md`): never anywhere public.
+
+## Report format
+```
+# <Role> review — <YYYY-MM-DD>, Tellwind <version from server/package.json>
+Focus: <focus or "whole app">
+
+## Summary
+Three lines: the overall impression and the most important point.
+
+## Findings
+### [<R>1] <short title> — severity high|medium|low · effort S|M|L
+- Where: `path/file.ts:123` or the page URL (+ screenshot path)
+- What I saw: facts, reproducible
+- Why it matters: for your role's person, concretely
+- Suggestion: what to change, as specific as you can (text, code direction, test case)
+
+(ranked by severity; <R> = your role letter: S sailor, U UX, X security, Q quality, H self-hoster,
+V visitor, M marketing)
+
+## Challenges an earlier decision
+Only owner's decisions you would revisit, each with the CLAUDE.md wording and your reason. Empty is fine.
+
+## Things that work well
+Short list: what to keep as it is.
+```
+Fewer, well-founded findings beat many shallow ones. Check a claim in the code or the app before
+writing it down; say "unverified" when you could not.

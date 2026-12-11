@@ -11,3 +11,6 @@ web/test-results/
 
 # screenshots taken to check changes (kept for the owner, never committed)
 review-screenshots/
+
+# role reviews (/role-review): reports stay local
+reviews/

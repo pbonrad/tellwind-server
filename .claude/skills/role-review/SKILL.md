@@ -1,0 +1,70 @@
+---
+name: role-review
+description: Review Tellwind through reviewer roles (sailor, ux, security, qa, self-hoster, visitor, marketing) — starts a simulator-only review server when needed, runs the role agents from .claude/agents/, writes reports to reviews/<date>/ and a merged summary. Use when the owner asks for a role review, "/role-review", or a review "as a sailor / designer / security officer / …".
+---
+
+# /role-review [roles…] [focus]
+
+Examples: `/role-review security` · `/role-review sailor ux "release 0.15.1"` ·
+`/role-review all` · `/role-review visitor "share pages"`.
+
+| Role word | Agent (`.claude/agents/`) | Letter | Needs the review server |
+|---|---|---|---|
+| sailor | `sailor` | S | yes |
+| ux | `ux-designer` | U | yes |
+| security | `security-officer` | X | optional (curl to confirm) |
+| qa | `quality-engineer` | Q | no |
+| self-hoster | `self-hoster` | H | yes |
+| visitor | `share-visitor` | V | yes |
+| marketing | `marketing` | M | yes (first-run path) |
+
+## 1. Roles and focus
+- Roles: the words given; `all` = every role (meant before a release).
+- **Cost guard**: no roles and no focus given → look at `git diff --stat $(git describe --tags --abbrev=0)..HEAD`,
+  propose the roles that fit those changes (e.g. `server/src/shares/` → security + visitor; CSS and
+  components → ux; deployment files and README → self-hoster + marketing) and ask the owner before
+  starting. Say that each role is a separate agent run.
+- Focus: the quoted text, if any. A release (`release 0.15.1`, `since v0.15.0`) becomes
+  "the changes in `git diff v0.15.0..HEAD` (or the tag before it) and the features they touch".
+- Date: today, `YYYY-MM-DD`. Reports go to `reviews/<date>/` (gitignored); create the folder.
+
+## 2. Review server (only if a selected role needs it)
+1. Check `npm run db:up` has a database (`docker compose -f docker-compose.dev.yml ps db`); start it if not.
+2. Build when `web/dist` is missing or older than the newest file in `web/src` (`npm run build -w web`).
+3. Start `npm run review:env` **in the background** (Bash `run_in_background`), wait for `READY` in its
+   output (about a minute: it uploads a week, a day trip and starts sailing live), then read the
+   address, login and share links from the lines above `READY`.
+4. It keeps the Demo Boat sailing until stopped; keep it running until the last browser role is done.
+
+## 3. Run the agents
+Prompt for each agent (Agent tool, `subagent_type` = the agent's name):
+
+> Role review of Tellwind on <date>. Focus: <focus or "whole app">. Version: <server/package.json>.
+> Read `.claude/review-rules.md` first. Write your report to `reviews/<date>/<agent name>.md`.
+> Screenshots to `review-screenshots/<date>-<agent name>/`.
+> [Browser roles:] Review server: <address>, login <user> / <password>. Share links: live <…>,
+> past <…>, expired <…>. Open your own tab and close it when done; reset the viewport to desktop.
+> [Visitor:] Use only the share links; never log in.
+
+- Code-only roles (security, qa) run **in parallel**, started first.
+- Browser roles (sailor, ux, self-hoster, visitor, marketing) run **one after another**: the built-in
+  browser is one pane, and two agents driving it at once disturb each other.
+- An agent's report is not proof: open each report file and check it exists and follows the format.
+  If one is missing, say so; do not write it yourself.
+
+## 4. Summary
+Write `reviews/<date>/summary.md`:
+- Header: date, version, focus, roles run.
+- **Top items**: findings across roles merged where they describe the same problem (keep every role's
+  id, e.g. `S2 = U4`), ranked by severity, then by how many roles saw it; effort next to each.
+- **Conflicts between roles** (e.g. UX wants less on the dashboard, the sailor wants more).
+- **Challenges to earlier decisions**, collected, with the roles that raised them.
+- **Compared with the last review**: if an earlier `reviews/*/summary.md` exists, mark each item new /
+  still open / fixed (check fixed ones in the code).
+- Links to each role's report.
+
+## 5. Finish
+- Stop the review server (stop its background task) if you started it.
+- Tell the owner the 3–5 most important items in plain words and the summary's path, then ask which
+  to turn into work. Do not change code, open issues, commit or push as part of the review.
+- Security findings never leave `reviews/` (see `SECURITY.md`).
