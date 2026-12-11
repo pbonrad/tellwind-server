@@ -459,8 +459,10 @@ Good to know:
   arrows). The passage shows when the boat leaves and arrives at the boat's planning speed, which the
   owner sets in Settings → Boat (the boat's average under way is shown there as a hint; 5 kn until
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
-  50) and takes the forecast for that hour there. Two charts, wind with gusts and waves, run from
-  6 hours before departure to 6 hours after arrival, so leaving earlier or later can be judged;
+  50) and takes the forecast for that hour there. Under the passage three tiles sum it up: the lowest
+  and highest wind, the strongest gust (amber from your gust threshold) and the highest waves on the way. Two charts, wind with gusts and waves, run from
+  an hour before departure to 6 hours after arrival, so leaving earlier or later can be judged
+  (stepping the departure moves the charts along with it);
   pointing at them moves an outlined boat along the route on the map. The table has a row per
   forecast hour, grouped by day (time and distance, sky, wind and gusts, waves, current, chance of
   rain).

@@ -19,8 +19,12 @@ const RAD = Math.PI / 180
 export const ROUTE_POINTS = 50
 /** Points no closer than this (m): the models are no finer. */
 export const MIN_SPACING = NM
-/** Hours shown before departure and after arrival. */
-export const MARGIN_HOURS = 6
+/** Hours shown before departure (owner's wish: 1; the forecast starts at the current hour, so more would be empty
+ * for a departure now). The web app's charts keep the window even where
+ * the forecast has not begun (`ROUTE_BEFORE_HOURS` / `ROUTE_AFTER_HOURS` in planned/RouteWeatherCharts.tsx). */
+export const MARGIN_HOURS = 1
+/** Hours shown after arrival. */
+export const AFTER_HOURS = 6
 /** Hours of forecast fetched (as the weather card's forecast). */
 export const SERIES_HOURS = 7 * 24
 /** The planning speed while the owner has set none (m/s). */
@@ -204,7 +208,7 @@ function hourIndex(times: Date[], at: number): number {
 
 /**
  * When the boat passes each point and the forecast hour nearest that time there; and hourly samples from
- * MARGIN_HOURS before departure to MARGIN_HOURS after arrival (within the forecast) at the expected position.
+ * MARGIN_HOURS before departure to AFTER_HOURS after arrival (within the forecast) at the expected position.
  * Pure. `series.points` in the order of `points` (start to end, as `routePoints` gives them).
  */
 export function passage(points: RoutePoint[], series: ForecastSeries, opts: PassageOptions, settings: WeatherAlertSettings): Passage {
@@ -246,7 +250,7 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
   const last = series.times.at(-1)?.getTime()
   if (first !== undefined && last !== undefined && sailed.length) {
     const startHour = Math.max(first, Math.floor((depart - MARGIN_HOURS * HOUR) / HOUR) * HOUR)
-    const endHour = Math.min(last, Math.ceil((arrive + MARGIN_HOURS * HOUR) / HOUR) * HOUR)
+    const endHour = Math.min(last, Math.ceil((arrive + AFTER_HOURS * HOUR) / HOUR) * HOUR)
     for (let t = startHour; t <= endHour; t += HOUR) {
       const phase = t < depart ? 'before' : t > arrive ? 'after' : 'passage'
       const along = phase === 'before' ? 0 : phase === 'after' ? distance : ((t - depart) / 1000) * opts.speed

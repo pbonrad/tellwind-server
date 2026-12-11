@@ -8,7 +8,7 @@ import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
-import { expectedAt, forecastStopsAt, markedStretches, routeWeatherQuery, sliceLine, tableRows } from '../src/planned/routeWeather.ts'
+import { expectedAt, forecastStopsAt, markedStretches, passageExtremes, routeWeatherQuery, sliceLine, tableRows } from '../src/planned/routeWeather.ts'
 import { NO_DETAILS } from './boat.ts'
 
 vi.mock('../src/charts/TimeChart.tsx', () => ({
@@ -88,6 +88,15 @@ describe('weather along a route (pure)', () => {
     expect(forecastStopsAt(points(3, (i) => (i === 2 ? { weather: null } : {})))).toBe(iso(24))
   })
 
+  it('the passage’s extremes: lowest and highest wind, strongest gust, highest waves; points without weather left out', () => {
+    const pts = points(4, (i) => ({
+      weather: i === 3 ? null : values(0, { windSpeed: [4, 8, 6][i]!, windGust: [9, 14, null][i]!, waveHeight: i === 0 ? null : 0.4 * i }),
+    }))
+    expect(passageExtremes(pts)).toEqual({ windMin: 4, windMax: 8, gustMax: 14, waveMax: 0.8 })
+    expect(passageExtremes(points(2, () => ({ weather: null })))).toBeNull()
+    expect(passageExtremes(points(2, () => ({ weather: values(0, { waveHeight: null }) })))!.waveMax).toBeNull()
+  })
+
   it('chart data in display units; departure, arrival and marked hours', () => {
     applyUnits(undefined)
     const sample = (min: number, phase: RouteWeatherSample['phase'], flags = NO_FLAGS): RouteWeatherSample => ({
@@ -146,6 +155,10 @@ describe('the route page section', () => {
     serve(answer(pts, timeline))
     show()
     expect(await screen.findByText(/^Arrives/)).toBeTruthy()
+    // the passage at a glance: tiles, the gust below the boat's threshold (25 kn) not marked
+    const tiles = [...document.querySelectorAll('.route-passage-extremes .weather-tile')].map((el) => [el.querySelector('dt')!.textContent, el.querySelector('.weather-tile-value')!.textContent])
+    expect(tiles).toEqual([['Wind', '12 kn'], ['Max gusts', '17 kn'], ['Max waves', '0.6 m']])
+    expect(document.querySelector('.weather-tile-warned')).toBeNull()
     expect(asked[0]!.get('speed')).toBe(String(Math.round(6 * KNOT * 1e4) / 1e4))
     expect(asked[0]!.get('depart')).toBeNull() // now
     expect(screen.queryByRole('textbox')).toBeNull() // the speed is set in Settings only (owner's decision)

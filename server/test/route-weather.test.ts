@@ -4,6 +4,7 @@ import { upsertBoat } from '../src/keys.ts'
 import { OpenMeteo } from '../src/openmeteo.ts'
 import {
   DEFAULT_PLANNING_SPEED,
+  AFTER_HOURS,
   MARGIN_HOURS,
   MIN_SPACING,
   passage,
@@ -141,7 +142,7 @@ describe('the passage (pure)', () => {
     expect(at11.position.latitude).toBeCloseTo(54 + 5 / 60, 3)
     expect(t.at(-1)).toMatchObject({ phase: 'after', along: p.distance })
     expect(t.at(-1)!.weather!.windSpeed).toBe(10) // at the end
-    expect(t.at(-1)!.ts).toBe(new Date(NOW + (13 + MARGIN_HOURS) * HOUR).toISOString())
+    expect(t.at(-1)!.ts).toBe(new Date(NOW + (13 + AFTER_HOURS) * HOUR).toISOString())
     // departing now: no hours before the forecast's first
     expect(passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT).timeline[0]!.ts).toBe(new Date(NOW).toISOString())
   })

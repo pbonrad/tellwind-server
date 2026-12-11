@@ -1856,7 +1856,7 @@ paths:
         The weather along a planned route (release 0.16; owner and crew, never on share pages; for planning, not for
         navigation): at most 50 points evenly along the route (1 nm apart at least), when the boat passes each from
         `depart` at `speed`, and the forecast hour nearest that time there (null beyond the forecast); `timeline` =
-        hourly samples from 6 hours before departure (at the start) to 6 hours after arrival (at the end), within the
+        hourly samples from 1 hour before departure (at the start) to 6 hours after arrival (at the end), within the
         forecast. Marks: gusts and thunderstorms by the boat's weather warning settings, wind against current (wind
         from within 45° of where the current flows, ≥ 10 kn, current ≥ 0.5 kn). The forecast for a route's points is
         fetched once an hour; other directions, departures and speeds use it. At most 30 requests a minute per user.

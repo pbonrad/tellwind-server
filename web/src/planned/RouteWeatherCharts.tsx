@@ -46,6 +46,10 @@ export function routeChartData(timeline: RouteWeatherSample[]): ChartData {
   }
 }
 
+/** Hours shown before departure and after arrival: the server's `MARGIN_HOURS` / `AFTER_HOURS` (planned/weather.ts). */
+export const ROUTE_BEFORE_HOURS = 1
+export const ROUTE_AFTER_HOURS = 6
+
 /** Departure and arrival lines, the hours before and after shaded, and the marked hours (± half an hour). */
 export function routeDecoration(answer: Pick<RouteWeather, 'depart' | 'arrive' | 'timeline'>): ChartDecoration {
   const [depart, arrive] = [Date.parse(answer.depart) / 1000, Date.parse(answer.arrive) / 1000]
@@ -73,7 +77,12 @@ export function RouteWeatherCharts({ answer, hovered, onHover }: { answer: Route
   const data = useMemo(() => routeChartData(answer.timeline), [answer.timeline, unitsKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const decorate = useMemo(() => routeDecoration(answer), [answer])
   if (data.x.length < 2) return null
-  const range: [number, number] = [data.x[0]!, data.x.at(-1)!]
+  // always the passage with the same hours around it, also where the forecast has not begun yet (departure now):
+  // stepping the departure moves the charts, departure and arrival keep their place (owner's wish)
+  const range: [number, number] = [
+    Date.parse(answer.depart) / 1000 - ROUTE_BEFORE_HOURS * 3600,
+    Date.parse(answer.arrive) / 1000 + ROUTE_AFTER_HOURS * 3600,
+  ]
   const formatX = (s: number) =>
     new Intl.DateTimeFormat(
       formatLocale(),

@@ -16,7 +16,7 @@ import { useDebounced } from '../tracks/TracksPage.tsx'
 import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { useRouteWeather } from './queries.ts'
 import { RouteWeatherCharts } from './RouteWeatherCharts.tsx'
-import { expectedAt, forecastStopsAt, isMarked, markedStretches, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
+import { expectedAt, forecastStopsAt, isMarked, markedStretches, passageExtremes, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
 
 export interface RouteWeatherMap {
   marks: MultiLineString | null
@@ -248,7 +248,49 @@ function Passage({ answer, from, to, reverse, boat }: { answer: RouteWeatherAnsw
         {' · '}
         <PlanningSpeed boat={boat} />
       </p>
+      <Extremes answer={answer} />
     </div>
+  )
+}
+
+/**
+ * The passage at a glance (owner's wish), as tiles like the weather card's: wind lowest to highest (the lowest says
+ * whether it is a motor), the strongest gust (amber from the boat's gust threshold, like the marked hours) and the
+ * highest waves, as the boat passes each point. Whole kn like the table.
+ */
+function Extremes({ answer }: { answer: RouteWeatherAnswer }) {
+  const x = passageExtremes(answer.points)
+  if (!x || (x.windMax === null && x.gustMax === null && x.waveMax === null)) return null
+  const wind = (v: number) => measure('windSpeed', v, 0).value
+  const strong = x.gustMax !== null && x.gustMax >= answer.settings.gustKn * (1852 / 3600)
+  return (
+    <dl className="weather-tiles route-passage-extremes" aria-label={t('routeWeather.extremes')}>
+      {x.windMin !== null && x.windMax !== null ? (
+        <div className="weather-tile">
+          <dt>{t('weather.wind')}</dt>
+          <dd className="weather-tile-value">
+            {wind(x.windMin) === wind(x.windMax)
+              ? format('windSpeed', x.windMax, 0)
+              : t('routeWeather.windRange', { min: wind(x.windMin), max: wind(x.windMax), unit: unitOf('windSpeed') })}
+          </dd>
+        </div>
+      ) : null}
+      {x.gustMax !== null ? (
+        <div className={strong ? 'weather-tile weather-tile-warned' : 'weather-tile'}>
+          <dt>{t('routeWeather.maxGusts')}</dt>
+          <dd className="weather-tile-value">
+            {format('windSpeed', x.gustMax, 0)}
+            {strong ? <span className="visually-hidden">, {t('routeWeather.gustsWarn')}</span> : null}
+          </dd>
+        </div>
+      ) : null}
+      {x.waveMax !== null ? (
+        <div className="weather-tile">
+          <dt>{t('routeWeather.maxWaves')}</dt>
+          <dd className="weather-tile-value">{format('waveHeight', x.waveMax)}</dd>
+        </div>
+      ) : null}
+    </dl>
   )
 }
 
