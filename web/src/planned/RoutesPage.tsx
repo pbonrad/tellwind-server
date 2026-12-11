@@ -14,7 +14,7 @@ import { TrackOutline } from '../tracks/TrackOutline.tsx'
 import { MapCredits, SearchField } from '../tracks/TracksPage.tsx'
 import { MapThumb } from '../tracks/TrackThumb.tsx'
 import { ImportRoutes, PROBLEM, type Imported } from './ImportRoutes.tsx'
-import { useDestinationSentence, useRoutes } from './queries.ts'
+import { useDestinationSentence, useDestinations, useRoutes } from './queries.ts'
 import { routeCountries, routeMatches, routeOrigin, routeTitle } from './text.ts'
 
 /** Planned routes, newest first: cards like the tracks', a search, and the import (owner and crew). */
@@ -23,6 +23,9 @@ export function RoutesPage() {
   usePageTitle(t('nav.routes'), boatName(boat))
   const routes = useRoutes(boat.id)
   const [params, setParams] = useSearchParams()
+  const near = params.get('near') === '1'
+  // the routes the boat can take from where it is: the same rule as the destination picker's
+  const nearby = useDestinations(boat.id, near)
   const [importing, setImporting] = useState(false)
   const [done, setDone] = useState<Imported | null>(null)
 
@@ -30,7 +33,15 @@ export function RoutesPage() {
   if (showError(routes) || routes.data === undefined) return <ErrorMessage error={routes.error} onRetry={() => void routes.refetch()} />
   const typed = params.get('q') ?? ''
   const q = typed.trim()
-  const shown = q ? routes.data.filter((r) => routeMatches(r, q)) : routes.data
+  const nearIds = near && nearby.data ? new Set(nearby.data.map((d) => d.routeId)) : null
+  const shown = routes.data.filter((r) => (!q || routeMatches(r, q)) && (!nearIds || nearIds.has(r.id)))
+  const filtered = q !== '' || near
+  const setParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
   const importButton = (
     <button
       type="button"
@@ -64,16 +75,30 @@ export function RoutesPage() {
           <div className="tracks-filters">
             <SearchField
               value={typed}
-              onChange={(v) => setParams(v ? { q: v } : {}, { replace: true })}
+              onChange={(v) => setParam('q', v)}
               label={t('routes.search')}
               placeholder={t('routes.searchPlaceholder')}
             />
+            <select aria-label={t('routes.filterNear')} value={near ? '1' : ''} onChange={(e) => setParam('near', e.target.value)}>
+              <option value="">{t('routes.allRoutes')}</option>
+              <option value="1">{t('routes.nearBoat')}</option>
+            </select>
           </div>
           <p className="routes-count muted" aria-live="polite">
-            {!q ? tn('routes.count', shown.length) : shown.length ? tn('routes.found', shown.length) : t('routes.notFound')}
+            {near && nearby.isPending
+              ? t('routes.nearLoading')
+              : near && nearby.isError
+                ? t('routes.nearFailed')
+                : !filtered
+                  ? tn('routes.count', shown.length)
+                  : shown.length
+                    ? tn('routes.found', shown.length)
+                    : near
+                      ? t('routes.noneNear')
+                      : t('routes.notFound')}
           </p>
           <ul className="track-list">
-            {shown.map((r) => (
+            {(near && !nearIds ? [] : shown).map((r) => (
               <li key={r.id}>
                 <RouteCard route={r} to={`/boats/${encodeURIComponent(boat.id)}/routes/${encodeURIComponent(r.id)}`} />
               </li>

@@ -22,6 +22,8 @@ function route(id: string, from: Place | null, to: Place | null): PlannedRoute {
 }
 
 let history: unknown = { sailings: [], expected: null }
+/** The routes the server proposes as destinations from where the boat is. */
+let nearby: string[] = []
 
 function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
   const calls: Array<{ method: string; path: string; body: unknown }> = []
@@ -36,6 +38,7 @@ function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
       if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
       if (p === '/api/v1/boats') return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, status: { state: 'moored', lastSeenAt: null, lastRecordAt: null } }] })
       if (p.endsWith('/sailings')) return json(200, history)
+      if (p.endsWith('/destinations')) return json(200, { destinations: nearby.flatMap((routeId) => [{ routeId, reverse: false }, { routeId, reverse: true }]) })
       if (p.endsWith('/routes/preview')) return json(200, { routes: preview, destination: preview.length === 1 ? { ok: true, problem: null } : { ok: false, problem: 'several_routes' } })
       if (p.endsWith('/routes') && method === 'POST') {
         const added = route('9', de('Laboe'), de('Schleimünde'))
@@ -89,6 +92,29 @@ describe('planned routes', () => {
     await user.type(screen.getByRole('searchbox'), 'ecker')
     expect(screen.queryByRole('link', { name: /Kiel ↔ Marstal/ })).toBeNull()
     expect(screen.getByText('1 route found')).toBeInTheDocument()
+  })
+
+  it('"Near the boat": only the routes the boat can take from where it is, with the search too', async () => {
+    nearby = ['2', '3']
+    fakeServer([route('1', de('Kiel'), de('Marstal')), route('2', de('Laboe'), de('Eckernförde')), route('3', de('Laboe'), de('Marstal'))])
+    const user = userEvent.setup()
+    const router = open('/boats/1/routes')
+    await screen.findByRole('link', { name: /Kiel ↔ Marstal/ })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Which routes' }), 'Near the boat')
+    expect(await screen.findByText('2 routes found')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Kiel ↔ Marstal/ })).toBeNull()
+    expect(router.state.location.search).toBe('?near=1')
+    await user.type(screen.getByRole('searchbox'), 'marstal')
+    expect(screen.getByText('1 route found')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Laboe ↔ Marstal/ })).toBeInTheDocument()
+    nearby = []
+  })
+
+  it('"Near the boat" without any: says so', async () => {
+    fakeServer([route('1', de('Kiel'), de('Marstal'))])
+    open('/boats/1/routes?near=1')
+    expect(await screen.findByText('No routes near the boat')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Kiel ↔ Marstal/ })).toBeNull()
   })
 
   it('shows what is in a file before importing it', async () => {

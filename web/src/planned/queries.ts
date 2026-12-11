@@ -55,8 +55,9 @@ function invalidateDestination(client: QueryClient, boatId: string) {
 }
 
 /** What can be the destination from where the boat is now. */
-export function useDestinations(boatId: string) {
+export function useDestinations(boatId: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: keys.destinations(boatId),
     queryFn: async ({ signal }) => (await api('listDestinations', { params: { boatId }, signal })).destinations,
     staleTime: 0, // the boat moves
