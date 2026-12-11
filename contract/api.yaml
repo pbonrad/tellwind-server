@@ -302,18 +302,25 @@ paths:
     put:
       operationId: setHome
       description: |
-        Home harbour (owner only): the boat's newest position (the one the dashboard shows, also while
-        the boat is offline), for when it lies at its berth. Its
-        name (`details.homePort`) is looked up like track ends' (geocoding, else the names of tracks
-        starting or ending there); a typed name stays when nothing is found.
+        Home harbour (owner only): a point picked on the map (body), or without a body the boat's newest
+        position (the one the dashboard shows, also while the boat is offline), for when it lies at its
+        berth. Its name (`details.homePort`) is looked up like track ends' (geocoding, else the names of
+        tracks starting or ending there); when nothing is found, a typed name stays the first time, while
+        a moved home harbour loses the old one.
         Within 300 m of it, slow movement counts as moored, moves that never leave it are no
         tracks (new data only; existing tracks stay) and track ends there are marked.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HomeInput' }
       responses:
         '200':
           description: The boat with its home harbour.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UserBoat' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3160,6 +3167,15 @@ components:
       type: string
       enum: [planned, current, past]
       description: planned = starts in the future; current = now is within [start, end]; past = ended.
+
+    HomeInput:
+      type: object
+      description: The home harbour picked on the map.
+      required: [latitude, longitude]
+      additionalProperties: false
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
 
     TripInput:
       type: object

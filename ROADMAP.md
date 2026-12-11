@@ -146,9 +146,10 @@ The name (country) of the destination could then already being shown as the end 
 
 ## Weather on the map - Release 0.15.1 (tellwind-server)
 
-Decided with it: a click or tap on the map shows the weather now at that point, on the owner's and crew's dashboard and on a planned route's page; not on tracks, trips, replays or statistics (they show the past) and never on share pages (anyone could ask for any point). A short summary at the point (on phones at the map's bottom) with the distance from the boat; "More" opens the whole weather card with the forecast. Always the weather now, even while the wind slider shows a later hour.
+Decided with it: a click or tap on the map shows the weather now at that point, on the owner's and crew's dashboard and on a planned route's page; not on tracks, trips, replays or statistics (they show the past) and never on share pages (anyone could ask for any point). A short summary at the point (on phones at the map's bottom) with the distance from the boat: wind with gusts, waves and the chance of rain as three small readings; "Forecast and more" opens the whole weather card with the forecast. Always the weather now, even while the wind slider shows a later hour.
 
 - Click on the map to show current weather information at the selected point.
+- Select home harbour on the map (or by selecting a track start/end). Decided: only from the map's weather popup (owner only), as a small link that always asks first; not in Settings and not from track ends.
 
 ## Using AIS
 
@@ -160,7 +161,6 @@ Decided with it: a click or tap on the map shows the weather now at that point, 
 ## Further improvements for later
 
 - Translations and preferred language settings per user (default browser language)
-- Select home harbour on the map (or by selecting a track start/end)
 - Setup process after first registering (SignalK, Mobile phones, Boat data, language, units, …)
 - Upload a polar diagram that already exists for the boat
 - Auto trim tracks when finished: whenever a track is finished we could trim it in a way that we make sure there is no time period in the begin/end without movement. The track should start with the first movement and end with the last. Could be a configuration in the settings to turn this on/off or offer this in the track details as a manual action.

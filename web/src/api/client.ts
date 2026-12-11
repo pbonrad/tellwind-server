@@ -27,7 +27,9 @@ type Query<O extends OperationId> = {} extends Operations[O]['query']
   : { query: Operations[O]['query'] }
 type Body<O extends OperationId> = [Operations[O]['body']] extends [never]
   ? { body?: undefined }
-  : { body: Operations[O]['body'] }
+  : undefined extends Operations[O]['body']
+    ? { body?: Operations[O]['body'] }
+    : { body: Operations[O]['body'] }
 
 export type Request<O extends OperationId> = Params<O> & Query<O> & Body<O> & { signal?: AbortSignal }
 type Args<O extends OperationId> = {} extends Request<O> ? [request?: Request<O>] : [request: Request<O>]

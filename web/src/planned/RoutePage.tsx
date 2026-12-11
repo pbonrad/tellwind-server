@@ -9,6 +9,7 @@ import { formatDate } from '../format/time.ts'
 import { formatDistance } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
+import { homeFor } from '../map/PointWeather.tsx'
 import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
@@ -57,7 +58,7 @@ export function RoutePage() {
           startHome={route.start.home}
           endHome={route.end.home}
           fitKey={`${route.id}-${route.updatedAt}`}
-          pick={{ boatId: boat.id }}
+          pick={{ boatId: boat.id, ...homeFor(boat) }}
         />
       </div>
       <div className="dash-panel">

@@ -12,6 +12,7 @@ import { format, measure, type Quantity } from '../format/units.ts'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
+import { homeFor } from '../map/PointWeather.tsx'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { DestinationPicker, DestinationSection, NextDestination, UnderwayDestination } from '../planned/Destination.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
@@ -302,6 +303,7 @@ function DashHeader({
 export const MOORING_ZOOM = 16
 
 function DashMap({ d }: { d: Dashboard }) {
+  const boat = useOutletContext<UserBoat>()
   // mooring mode: the boat alone, close up; under way: the track and the boat
   const track = d.mooring ? null : d.track
   const position = d.mooring?.position ?? d.latest?.position ?? null
@@ -321,7 +323,7 @@ function DashMap({ d }: { d: Dashboard }) {
         fitKey={d.mooring ? 'mooring' : (track?.id ?? 'none')}
         {...(d.mooring ? { maxZoom: MOORING_ZOOM } : {})}
         wind={{ boatId: d.boat.id }}
-        pick={{ boatId: d.boat.id, from: position }}
+        pick={{ boatId: d.boat.id, from: position, ...homeFor(boat) }}
       />
     </div>
   )

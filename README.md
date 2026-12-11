@@ -24,7 +24,8 @@ trips, look back with statistics, and export them as a readable logbook.
 - **Wind on the map:** the forecast wind for the next 48 hours, drawn as moving streaks on the
   dashboard's map, with a time slider.
 - **Weather anywhere on the map:** click or tap the dashboard's or a planned route's map to see
-  the weather there now, how far it is from the boat, and with *More* the whole forecast.
+  the weather there now and how far it is from the boat, then the whole forecast. Pick the home
+  harbour the same way.
 - **Every track, automatically:** tracks are detected from the data, with start and destination
   names, distance, duration and speed and wind charts. Write a few lines about the day, merge tracks
   split by a lock, fix a place name, or delete a track.
@@ -408,9 +409,10 @@ Good to know:
     streaks, coloured by strength, with a slider for the next 48 hours. With reduced motion set on
     the device it draws arrows instead.
   - **Weather at a point:** a click or tap on the dashboard's map (and on a planned route's map)
-    marks the point with a ring and shows the weather there now: sky, temperature, wind, gusts,
-    waves, and on the dashboard the distance and bearing from the boat. *More* opens the whole
-    weather card with the forecast, as for the boat. On a phone the summary sits along the map's
+    marks the point with a ring and shows the weather there now: sky and temperature, then wind
+    (with gusts), waves (with their period) and the chance of rain in the next 3 hours, and on the
+    dashboard the distance and bearing from the boat. *Forecast and more* opens the whole weather
+    card with the forecast, as for the boat. The owner can also make the point the home harbour. On a phone the summary sits along the map's
     bottom. A double-click still zooms; × or Escape closes it. Owner and crew only, never on share
     pages.
   - **Mark as moored:** when the boat counts as under way but lies still (detection missed the
@@ -480,7 +482,10 @@ Good to know:
   clicks *Use the boat's current position* while the boat lies at its berth (also while it is
   offline: then its last position, the one the dashboard shows, after a note how old it is), and the harbour is
   named after it (OpenWeatherMap, else the name your tracks there have; a typed name stays when
-  nothing is found). The card shows it on a small map. While a position is set, the name stays
+  nothing is found). Or pick it on the map: click the berth on the dashboard's (or a route's) map
+  and choose *Set as home harbour* at the bottom of the weather popup (*Move home harbour here*
+  once one is set; it asks first). A moved home harbour loses its old name when nothing is found
+  at the new place. The card shows it on a small map. While a position is set, the name stays
   as it is; *Remove* clears both, then a name can be typed again. Tracks that start or end within 300 m of it get a violet house pin on every map
   (earlier tracks too). Slow movement there (below 2 kn: berthing,
   moving to the fuel dock) counts as moored, and from then on moves that stay inside the

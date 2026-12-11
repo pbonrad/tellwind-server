@@ -99,6 +99,7 @@ const validateCrewUpdate = apiSpec.compile({ $ref: '#/components/schemas/CrewUpd
 const validateSource = apiSpec.compile({ $ref: '#/components/schemas/SourceInput' })
 const validateEngine = apiSpec.compile({ $ref: '#/components/schemas/EngineSetting' })
 const validatePhone = apiSpec.compile({ $ref: '#/components/schemas/PhoneInput' })
+const validateHome = apiSpec.compile({ $ref: '#/components/schemas/HomeInput' })
 
 /** Users own one boat for now (several may follow); crew on other boats doesn't count. */
 export const MAX_BOATS_PER_USER = 1
@@ -234,14 +235,23 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
   // (owner's decision in 0.13.1: it lies at its berth with the plugin off; the web app asks first then)
   app.put('/api/v1/boats/:boatId/home', auth, async (req) => {
     const boat = await ownBoatFor(req)
-    const { rowCount } = await pool.query(
-      `UPDATE boats b SET home_position = r.position, home_set_at = now()
-         FROM (SELECT position FROM records
-                WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier AND NOT is_hidden(boat_id, ts)
-                ORDER BY ts DESC LIMIT 1) r
-        WHERE b.id = $1`,
-      [boat.id],
-    )
+    // a point picked on the map (0.15.1), else the boat's newest position (Settings)
+    const point = req.body == null ? null : validBody<{ latitude: number; longitude: number }>(validateHome, req.body)
+    const before = await pool.query<{ had: boolean }>('SELECT home_position IS NOT NULL AS had FROM boats WHERE id = $1', [boat.id])
+    const { rowCount } = point
+      ? await pool.query(`UPDATE boats SET home_position = ST_MakePoint($2, $3)::geography, home_set_at = now() WHERE id = $1`, [
+          boat.id,
+          point.longitude,
+          point.latitude,
+        ])
+      : await pool.query(
+          `UPDATE boats b SET home_position = r.position, home_set_at = now()
+             FROM (SELECT position FROM records
+                    WHERE boat_id = $1 AND position IS NOT NULL AND NOT position_outlier AND NOT is_hidden(boat_id, ts)
+                    ORDER BY ts DESC LIMIT 1) r
+            WHERE b.id = $1`,
+          [boat.id],
+        )
     if (!rowCount) throw new HttpError(409, 'conflict', 'The boat has reported no position yet')
     // its name from geocoding (else the tracks' names there); a typed name stays when nothing is found
     const { rows } = await pool.query<{ lat: number; lon: number }>(
@@ -249,8 +259,9 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
       [boat.id],
     )
     const place = await placeAt(pool, opts.geocoder, boat.id, rows[0]!.lat, rows[0]!.lon, HOME_RADIUS)
-    if (place) await updateDetails(pool, boat.id, { homePort: place.name })
-    req.log.info({ boatNumber: boat.id, named: place !== null }, 'home harbour set')
+    // moved: the old harbour's name would name the wrong place (a typed name stays only the first time)
+    if (place || before.rows[0]?.had) await updateDetails(pool, boat.id, { homePort: place?.name ?? null })
+    req.log.info({ boatNumber: boat.id, named: place !== null, picked: point !== null }, 'home harbour set')
     hub.notify(boat.id)
     return (await getUserBoat(pool, boat.id, currentUser(req).id))!
   })

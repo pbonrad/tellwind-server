@@ -68,7 +68,26 @@ const weather = (): WeatherNow => ({
   pressureTrend: { change: -100, basis: 'forecast' },
   tide: null,
   source: 'open-meteo',
-  forecast: [],
+  forecast: [
+    {
+      ts: new Date(Date.now() + 3_600_000).toISOString(),
+      temperature: 291,
+      windSpeed: 7,
+      windDirection: rad(240),
+      windGust: 11,
+      pressure: 101_300,
+      humidity: 0.7,
+      clouds: 0.4,
+      precipitation: 0.6,
+      rain3h: 1.2,
+      snow3h: null,
+      conditionId: 500,
+      condition: 'Rain',
+      description: 'light rain',
+      icon: '10d',
+      waveHeight: 0.8,
+    },
+  ],
   simulated: false,
 })
 
@@ -90,14 +109,18 @@ function fakeMap(width = 800) {
 }
 
 let requests: URL[] = []
+let bodies: unknown[] = []
 
-function setup(answer: () => Response, width = 800) {
+function setup(answer: () => Response, width = 800, home?: { position: { latitude: number; longitude: number } | null; name: string | null }) {
   requests = []
+  bodies = []
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), 'http://localhost')
       requests.push(url)
+      if (init?.body) bodies.push(JSON.parse(String(init.body)))
+      if (url.pathname.endsWith('/home')) return json({})
       return answer()
     }),
   )
@@ -106,7 +129,7 @@ function setup(answer: () => Response, width = 800) {
   const fake = fakeMap(width)
   render(
     <QueryClientProvider client={client}>
-      <PointPick map={fake.map as never} boatId="7" from={{ latitude: 54.42, longitude: 10.22 }} />
+      <PointPick map={fake.map as never} boatId="7" from={{ latitude: 54.42, longitude: 10.22 }} {...(home ? { home } : {})} />
     </QueryClientProvider>,
   )
   return fake
@@ -136,13 +159,19 @@ describe('weather at a picked point', () => {
     expect(within(popup).getByText(/from the boat/)).toBeTruthy()
     await within(popup).findByText('Scattered clouds', { exact: false })
     expect(popup.textContent).toContain('14.0 kn') // wind 7.2 m/s
-    expect(popup.textContent).toContain('21.4 kn') // gusts
+    expect(popup.textContent).toContain('gusts 21.4 kn') // under the wind, sharing its arrow
+    expect(popup.textContent).toContain('every 4 s') // the waves' period
+    expect(popup.textContent).toContain('60 %') // chance of rain in the next 3 hours
+    expect(popup.textContent).toContain('next 3 hours') // dry now
+    expect(popup.querySelectorAll('.wind-arrow')).toHaveLength(2)
+    // crew (no `home`): nothing about the home harbour
+    expect(within(popup).queryByRole('button', { name: /home harbour/ })).toBeNull()
     expect(popup.textContent).toContain('0.8 m') // waves
     expect(requests[0]!.pathname).toBe('/api/v1/boats/7/weather/at')
     expect(requests[0]!.searchParams.get('lat')).toBe('54.5')
     expect(requests[0]!.searchParams.get('lon')).toBe('10.9')
 
-    await user.click(within(popup).getByRole('button', { name: 'More' }))
+    await user.click(within(popup).getByRole('button', { name: 'Forecast and more' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Feels like')).toBeTruthy()
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
@@ -197,5 +226,37 @@ describe('weather at a picked point', () => {
     const again = setup(() => json({ error: 'rate_limited', message: 'Too many requests' }, 429))
     act(() => again.click(54.5, 10.9))
     await waitFor(() => expect(screen.getByText('Too many requests. Try again in a minute.')).toBeTruthy())
+  })
+
+  it('the owner without a home harbour: a button, confirmed, sends the point', async () => {
+    const user = userEvent.setup()
+    const fake = setup(() => json(weather()), 800, { position: null, name: null })
+    act(() => fake.click(54.5, 10.9))
+    const popup = await screen.findByRole('region', { name: 'Weather at the picked point' })
+    await user.click(within(popup).getByRole('button', { name: 'Set as home harbour' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set the home harbour here?' })
+    expect(dialog.textContent).not.toContain('replaces')
+    await user.click(within(dialog).getByRole('button', { name: 'Set home harbour' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const put = requests.find((r) => r.pathname === '/api/v1/boats/7/home')!
+    expect(put).toBeTruthy()
+    expect(bodies.at(-1)).toEqual({ latitude: 54.5, longitude: 10.9 })
+  })
+
+  it('the owner with a home harbour: a quieter link that names the one it replaces; at the home harbour just a line', async () => {
+    const user = userEvent.setup()
+    const fake = setup(() => json(weather()), 800, { position: { latitude: 54.3795, longitude: 10.1612 }, name: 'Kiel' })
+    act(() => fake.click(54.5, 10.9))
+    const popup = await screen.findByRole('region', { name: 'Weather at the picked point' })
+    const link = within(popup).getByRole('button', { name: 'Move home harbour here' })
+    await user.click(link)
+    const dialog = await screen.findByRole('dialog', { name: 'Move the home harbour here?' })
+    expect(dialog.textContent).toContain('It replaces Kiel.')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(requests.some((r) => r.pathname.endsWith('/home'))).toBe(false)
+    // a click at the home harbour itself
+    act(() => fake.click(54.37951, 10.16121))
+    await within(popup).findByText('Home harbour: Kiel')
+    expect(within(popup).queryByRole('button', { name: /home harbour/ })).toBeNull()
   })
 })

@@ -11,13 +11,20 @@ const HOURS = 24
 /** A rain chance below this is not worth a word. */
 const RAIN_SHOWN = 0.2
 
+/** The raindrop drawn before a chance of rain (here and in the map's weather popup). */
+export function RainDrop() {
+  return (
+    <svg className="rain-drop" width="9" height="12" viewBox="0 0 9 12" aria-hidden="true">
+      <path d="M4.5 1C3 3.6 1 5.8 1 7.9a3.5 3.5 0 0 0 7 0C8 5.8 6 3.6 4.5 1z" fill="currentColor" />
+    </svg>
+  )
+}
+
 /** A raindrop before the chance of rain, so the bare percentage reads as one. */
 function RainChance({ chance }: { chance: number }) {
   return (
     <span className="forecast-rain" title={t('forecast.rainChance')}>
-      <svg className="rain-drop" width="9" height="12" viewBox="0 0 9 12" aria-hidden="true">
-        <path d="M4.5 1C3 3.6 1 5.8 1 7.9a3.5 3.5 0 0 0 7 0C8 5.8 6 3.6 4.5 1z" fill="currentColor" />
-      </svg>
+      <RainDrop />
       <span className="visually-hidden">{t('forecast.rainChance')}: </span>
       {format('percent', chance)}
     </span>

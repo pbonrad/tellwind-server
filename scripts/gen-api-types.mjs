@@ -117,8 +117,10 @@ function responseOf(op) {
 function bodyOf(op) {
   const content = op.requestBody?.content
   if (!content) return 'never'
-  if (content['application/json']) return ts(content['application/json'].schema, 2)
-  return 'Blob | ArrayBuffer | string'
+  // a body the contract doesn't require may be left out (e.g. setHome: the boat's position instead of a picked point)
+  const optional = op.requestBody.required ? '' : ' | undefined'
+  if (content['application/json']) return ts(content['application/json'].schema, 2) + optional
+  return 'Blob | ArrayBuffer | string' + optional
 }
 
 let out = `// Generated from contract/api.yaml by scripts/gen-api-types.mjs (npm run gen:api -w web). Do not edit.

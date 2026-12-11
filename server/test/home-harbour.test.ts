@@ -8,6 +8,7 @@ import { detectTracks, movingFlags } from '../src/tracks/detect.ts'
 import { DEFAULT_TRACK_PARAMS, KNOT } from '../src/tracks/params.ts'
 import { getBoatStatus } from '../src/tracks/status.ts'
 import { BackgroundWorker } from '../src/worker.ts'
+import { setPassword } from '../src/auth/users.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
@@ -161,6 +162,32 @@ describe('home harbour (API)', () => {
       await ok.app.close()
       await failing.app.close()
     }
+  })
+
+  const pick = (body: unknown, c = cookie) => call(url, '/api/v1/boats/{boatId}/home', { cookie: c, method: 'PUT', params: { boatId }, body })
+
+  it('a point picked on the map: also before any position; moving it drops a name not found there', async () => {
+    await pool.query(`INSERT INTO geocode_cache (key, result) VALUES ('54.38,10.16', $1)`, [JSON.stringify({ name: 'Kiel', country: 'DE' })])
+    // no record yet: a picked point needs none
+    const set = await pick({ latitude: 54.3795, longitude: 10.1612 })
+    expect(set.status).toBe(200)
+    expect((set.body as any).home).toMatchObject({ latitude: 54.3795, longitude: 10.1612 })
+    expect((set.body as any).details.homePort).toBe('Kiel')
+    // moved to a place nothing is known about: "Kiel" would name the wrong place
+    const moved = await pick({ latitude: 55.1, longitude: 10.9 })
+    expect((moved.body as any).home).toMatchObject({ latitude: 55.1, longitude: 10.9 })
+    expect((moved.body as any).details.homePort).toBeNull()
+  })
+
+  it('a picked point: 400 when impossible, 403 for crew', async () => {
+    for (const body of [{ latitude: 91, longitude: 10 }, { latitude: 54 }, { latitude: 54, longitude: 10, extra: 1 }, { latitude: '54', longitude: 10 }]) {
+      expect((await pick(body)).status, JSON.stringify(body)).toBe(400)
+    }
+    await setPassword(pool, 'crew', 'another long password')
+    await pool.query(`INSERT INTO boat_crew (boat_id, user_id) SELECT $1, id FROM users WHERE username = 'crew'`, [boatId])
+    const res = await call(url, '/api/v1/session', { method: 'POST', body: { username: 'crew', password: 'another long password' } })
+    const crew = res.headers.get('set-cookie')!.split(';')[0]!
+    expect((await pick({ latitude: 54.3795, longitude: 10.1612 }, crew)).status).toBe(403)
   })
 
   it("refused without any position; an offline boat gives its last one (the dashboard's)", async () => {

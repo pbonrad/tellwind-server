@@ -2,13 +2,18 @@ import { Marker, Popup, type Map as MapLibreMap, type MapMouseEvent } from 'mapl
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiError } from '../api/client.ts'
-import type { Position } from '../api/schema.gen.ts'
+import type { Boat, Position, UserBoat } from '../api/schema.gen.ts'
+import { isOwner } from '../app/boats.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
+import { PinIcon } from '../components/PinIcon.tsx'
+import { errorText } from '../pages/misc.tsx'
+import { useSetHomeAt } from '../settings/queries.ts'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { WindArrow } from '../components/WindArrow.tsx'
 import { useWeatherNow } from '../dashboard/mooring.ts'
+import { RainDrop } from '../dashboard/Forecast.tsx'
 import { WeatherNowCard } from '../dashboard/MooringPanel.tsx'
 import { format, formatPosition } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
@@ -28,7 +33,22 @@ const SHEET_HEIGHT_PX = 200
 export interface PickOptions {
   boatId: string
   from?: Position | null
+  /** The owner only: the home harbour can be set (or moved) to the picked point; its current place and name. */
+  home?: HomeNow
 }
+
+/** The boat's home harbour as the popup needs it; `position` null = none set yet. */
+export interface HomeNow {
+  position: { latitude: number; longitude: number } | null
+  name: string | null
+}
+
+/** The owner may set the home harbour from a point picked on the map (0.15.1); crew may not. */
+export const homeFor = (boat: Boat | UserBoat): { home?: HomeNow } =>
+  isOwner(boat) ? { home: { position: (boat as UserBoat).home ?? null, name: (boat as UserBoat).details?.homePort ?? null } } : {}
+
+/** A point this close to the home harbour is the home harbour (no "Move here"). */
+const AT_HOME_M = 50
 
 /**
  * Weather at a point picked on the map (0.15.1; owner and crew, dashboard and route page, never share pages):
@@ -36,7 +56,7 @@ export interface PickOptions {
  * now; "More" opens the whole weather card with the forecast. Another click moves it, × or Escape closes it.
  * The popup is the place for more actions on a picked point later (e.g. setting the home harbour).
  */
-export function PointPick({ map, boatId, from }: { map: MapLibreMap } & PickOptions) {
+export function PointPick({ map, boatId, from, home }: { map: MapLibreMap } & PickOptions) {
   // `docked`: on a narrow map (phones) no popup fits beside the point, so the summary is a sheet at the map's bottom
   const [pick, setPick] = useState<{ point: Point; docked: boolean } | null>(null)
   const point = pick?.point ?? null
@@ -96,7 +116,7 @@ export function PointPick({ map, boatId, from }: { map: MapLibreMap } & PickOpti
         if (y > free) map.panBy([0, y - free], { duration: 300 })
       }
     } else if (!popup.current) {
-      popup.current = new Popup({ closeButton: false, closeOnClick: false, closeOnMove: false, focusAfterOpen: false, offset: 14, maxWidth: '260px', className: 'pick-popup' })
+      popup.current = new Popup({ closeButton: false, closeOnClick: false, closeOnMove: false, focusAfterOpen: false, offset: 14, maxWidth: '330px', className: 'pick-popup' })
         .setDOMContent(node)
         .setLngLat(at)
         .addTo(map)
@@ -124,7 +144,7 @@ export function PointPick({ map, boatId, from }: { map: MapLibreMap } & PickOpti
   }, [point, more])
 
   if (!pick || !point) return null
-  const summary = <PointSummary boatId={boatId} point={point} from={from ?? null} onMore={() => setMore(true)} onClose={close} />
+  const summary = <PointSummary boatId={boatId} point={point} from={from ?? null} home={home} onMore={() => setMore(true)} onClose={close} />
   return (
     <>
       {pick.docked ? (
@@ -163,10 +183,25 @@ export function fromBoatText(from: Position, point: Point): string | null {
 }
 
 /** The popup: where, the weather there now in a few values, "More". */
-export function PointSummary({ boatId, point, from, onMore, onClose }: { boatId: string; point: Point; from: Position | null; onMore: () => void; onClose: () => void }) {
+export function PointSummary({
+  boatId,
+  point,
+  from,
+  home,
+  onMore,
+  onClose,
+}: {
+  boatId: string
+  point: Point
+  from: Position | null
+  home?: HomeNow | undefined
+  onMore: () => void
+  onClose: () => void
+}) {
   const weather = useWeatherNow({ boatId, at: point }, point)
   const away = from ? fromBoatText(from, point) : null
   const w = weather.data?.current
+  const rainChance = weather.data?.forecast[0]?.precipitation ?? null
   return (
     <section className="pick" aria-label={t('pick.label')}>
       <header className="pick-head">
@@ -193,44 +228,120 @@ export function PointSummary({ boatId, point, from, onMore, onClose }: { boatId:
             <span className="pick-temp">{format('temperature', w.temperature)}</span>
             {w.description ? <span className="pick-desc">{w.description}</span> : null}
           </p>
-          <dl className="pick-values">
-            {w.windSpeed !== null ? (
-              <div>
-                <dt>{t('weather.wind')}</dt>
-                <dd className="weather-wind">
-                  <WindArrow from={w.windDirection} />
-                  {format('windSpeed', w.windSpeed)}
-                  {w.windDirection !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', w.windDirection)}</span> : null}
-                </dd>
-              </div>
-            ) : null}
-            {w.windGust !== null ? (
-              <div>
-                <dt>{t('weather.gusts')}</dt>
-                <dd>{format('windSpeed', w.windGust)}</dd>
-              </div>
-            ) : null}
-            {w.waves?.height != null ? (
-              <div>
-                <dt>{t('weather.waves')}</dt>
-                <dd className="weather-wind">
-                  <WindArrow from={w.waves.direction} />
-                  {format('waveHeight', w.waves.height)}
-                  {w.waves.direction !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', w.waves.direction)}</span> : null}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-          <p className="pick-foot">
-            <button type="button" className="button-quiet button-small" onClick={onMore}>
-              {t('pick.more')}
-            </button>
-            <span className="pick-credit muted">
+          {/* wind and waves as two small readings; the gusts share the wind's arrow */}
+          {w.windSpeed !== null || w.waves?.height != null || rainChance !== null ? (
+            <dl className="pick-tiles">
+              {w.windSpeed !== null ? (
+                <div className="pick-tile">
+                  <dt>{t('weather.wind')}</dt>
+                  <dd className="pick-tile-value">
+                    <WindArrow from={w.windDirection} />
+                    {format('windSpeed', w.windSpeed)}
+                    {w.windDirection !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', w.windDirection)}</span> : null}
+                  </dd>
+                  {w.windGust !== null ? <dd className="pick-tile-sub">{t('pick.gusts', { speed: format('windSpeed', w.windGust) })}</dd> : null}
+                </div>
+              ) : null}
+              {w.waves?.height != null ? (
+                <div className="pick-tile">
+                  <dt>{t('weather.waves')}</dt>
+                  <dd className="pick-tile-value">
+                    <WindArrow from={w.waves.direction} />
+                    {format('waveHeight', w.waves.height)}
+                    {w.waves.direction !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', w.waves.direction)}</span> : null}
+                  </dd>
+                  {w.waves.period !== null ? <dd className="pick-tile-sub">{t('pick.period', { period: format('period', w.waves.period) })}</dd> : null}
+                </div>
+              ) : null}
+              {rainChance !== null ? (
+                <div className="pick-tile">
+                  {/* the chance in the next 3 hours (the card's "Chance of rain"); what falls now below it */}
+                  <dt>{t('weather.rain')}</dt>
+                  <dd className="pick-tile-value">
+                    <RainDrop />
+                    {format('percent', rainChance)}
+                  </dd>
+                  <dd className="pick-tile-sub">{w.rain1h ? t('pick.rainNow', { amount: format('precipitation', w.rain1h) }) : t('pick.rainNext')}</dd>
+                </div>
+              ) : null}
+            </dl>
+          ) : null}
+          {weather.data!.source !== 'simulated' ? (
+            <p className="pick-credit muted">
               <WeatherCredit source={weather.data!.source} />
-            </span>
-          </p>
+            </p>
+          ) : null}
         </>
       )}
+      {/* one line: the owner's quiet home harbour link on the left, the way to the whole weather on the right */}
+      {home || w ? (
+        <div className="pick-foot">
+          {home ? <HomeAction boatId={boatId} point={point} home={home} /> : null}
+          {w ? (
+            <button type="button" className="pick-more" onClick={onMore}>
+              {t('pick.more')}
+              <Icon name="chevron" size={13} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </section>
+  )
+}
+
+/**
+ * The owner's home harbour from the popup (0.15.1): a small link at the bottom ("Set as home harbour", or "Move home
+ * harbour here" when one exists; owner's wish: not prominent), a plain line at the home harbour itself. Always confirmed.
+ */
+function HomeAction({ boatId, point, home }: { boatId: string; point: Point; home: HomeNow }) {
+  const [asking, setAsking] = useState(false)
+  const set = useSetHomeAt(boatId)
+  const close = () => {
+    setAsking(false)
+    set.reset()
+  }
+  const here = home.position && distanceBetween(home.position.latitude, home.position.longitude, point.latitude, point.longitude) < AT_HOME_M
+  if (here) {
+    return (
+      <p className="pick-home pick-is-home">
+        <PinIcon kind="end" home size={14} />
+        {home.name ? t('pick.isHomeNamed', { name: home.name }) : t('pick.isHome')}
+      </p>
+    )
+  }
+  const moving = home.position !== null
+  return (
+    <div className="pick-home">
+      {/* quiet (owner's wish): the weather is what the popup is for */}
+      <button type="button" className="link-button pick-home-link" onClick={() => setAsking(true)}>
+        <PinIcon kind="end" home size={13} />
+        {t(moving ? 'pick.moveHome' : 'pick.setHome')}
+      </button>
+      {asking ? (
+        <Dialog
+          title={t(moving ? 'pick.moveHomeTitle' : 'pick.setHomeTitle')}
+          onClose={close}
+          actions={
+            <>
+              <button type="button" className="button-quiet" onClick={close}>
+                {t('common.cancel')}
+              </button>
+              <button type="button" className="button-primary" disabled={set.isPending} onClick={() => set.mutate(point, { onSuccess: close })}>
+                {t(moving ? 'pick.moveConfirm' : 'pick.homeConfirm')}
+              </button>
+            </>
+          }
+        >
+          <p className="muted">{formatPosition(point.latitude, point.longitude)}</p>
+          <p>{t('pick.homeText')}</p>
+          {moving ? <p>{home.name ? t('pick.replaces', { name: home.name }) : t('pick.replacesUnnamed')}</p> : null}
+          {set.isError ? (
+            <p className="form-error" role="alert">
+              {errorText(set.error)}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
+    </div>
   )
 }

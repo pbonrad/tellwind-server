@@ -461,29 +461,91 @@ html.map-full body {
 .pick-desc::first-letter {
   text-transform: uppercase;
 }
-.pick-values {
+.pick-tiles {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: var(--space-2);
   margin: var(--space-2) 0;
 }
-.pick-values > div {
-  display: contents;
+.pick-tile {
+  padding: var(--space-1) var(--space-2) 6px;
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
 }
-.pick-values dt {
+.pick-tile dt {
   color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.pick-values dd {
+.pick-tile dd {
   margin: 0;
+}
+.pick-tile-value {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 1.05rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.pick-tile-sub {
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 .pick-foot {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-2);
+}
+.pick-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pick-more:hover {
+  text-decoration: underline;
 }
 .pick-credit {
+  margin: 0 0 var(--space-1);
   font-size: 0.75rem;
+}
+/* the owner's home harbour from the popup: small and quiet under the weather (owner's wish) */
+.pick-home {
+  font-size: 0.8rem;
+}
+.pick-home .pick-home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary); /* a link, but lighter than "Forecast and more" (normal weight, smaller) */
+  font-size: inherit;
+  font-weight: 400;
+  text-decoration: none;
+}
+.pick-home .pick-home-link:hover,
+.pick-home .pick-home-link:focus-visible {
+  text-decoration: underline;
+}
+.pick-is-home {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
 }
 
 /* MapLibre controls in the app's colours */

@@ -793,6 +793,12 @@ export type MultiLineString = {
 /** planned = starts in the future; current = now is within [start, end]; past = ended. */
 export type TripState = "planned" | "current" | "past"
 
+/** The home harbour picked on the map. */
+export type HomeInput = {
+  latitude: number
+  longitude: number
+}
+
 export type TripInput = {
   title: string
   description?: string
@@ -1412,7 +1418,7 @@ export interface Operations {
       boatId: string
     }
     query: {}
-    body: never
+    body: HomeInput | undefined
     response: UserBoat
     responseKind: 'json'
   }
@@ -1705,7 +1711,7 @@ export interface Operations {
       boatId: string
     }
     query: {}
-    body: InviteCreate
+    body: InviteCreate | undefined
     response: Invite & {
       /** The invite link; shown once. */
       url: string
@@ -1742,7 +1748,7 @@ export interface Operations {
       token: string
     }
     query: {}
-    body: InviteAccept
+    body: InviteAccept | undefined
     response: {
       boatId: string
       user: {
@@ -1948,7 +1954,7 @@ export interface Operations {
       trackId: string
     }
     query: {}
-    body: ShareCreate
+    body: ShareCreate | undefined
     response: ShareLink
     responseKind: 'json'
   }
@@ -2020,7 +2026,7 @@ export interface Operations {
       tripId: string
     }
     query: {}
-    body: ShareCreate
+    body: ShareCreate | undefined
     response: ShareLink
     responseKind: 'json'
   }

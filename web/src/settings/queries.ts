@@ -54,6 +54,15 @@ export function useSetHome(boatId: string) {
   })
 }
 
+/** The home harbour at a point picked on the map (0.15.1, owner): everything is refreshed, like `useSetHome`. */
+export function useSetHomeAt(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (point: { latitude: number; longitude: number }) => api('setHome', { params: { boatId }, body: point }),
+    onSuccess: () => void client.invalidateQueries(),
+  })
+}
+
 /** The boat's active API key: prefix and dates only (the key itself is stored hashed). */
 export function useApiKey(boatId: string) {
   return useQuery({
