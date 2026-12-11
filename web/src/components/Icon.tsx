@@ -5,7 +5,8 @@ const PATHS = {
   routes: 'M12 3v18M9 21h6M12 5h6l2.5 2.5L18 10h-6M12 11H6l-2.5 2.5L6 16h6',
   trips: 'M5 21V4M5 4h11l-2 4 2 4H5',
   stats: 'M4 20h16M7 20v-7M12 20V5M17 20v-10',
-  imports: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  // arrow up onto a base: data going in; `download` (exports) points down, `share` lifts out of an open box
+  imports: 'M12 16V4M7 9l5-5 5 5M5 20h14',
   logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4.5-6 8-6s7 2 8 6',
   crew: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c.8-3.5 3.6-5.5 7-5.5s6.2 2 7 5.5M15.5 4.3a3.5 3.5 0 0 1 0 6.4M17.5 14.8c2.3.6 3.9 2.5 4.5 5.2',

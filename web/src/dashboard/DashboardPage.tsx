@@ -361,18 +361,43 @@ function CurrentTrack({ boatId, track, state, destination }: { boatId: string; t
 
 /**
  * A label as its usual short name (SOG, HDG, …); the full name as tooltip and for screen readers.
+ * With `plain` (share pages) an everyday word first and the short name small after it ("Speed · SOG"),
+ * for visitors who sail and those who don't; a short name that is only the word again is left out.
  */
-function Short({ text, full }: { text: string; full: string }) {
+function Short({ text, full, plain }: { text: string; full: string; plain?: string | undefined }) {
   return (
     <span title={full}>
-      <span aria-hidden="true">{text}</span>
+      <span aria-hidden="true">
+        {plain === undefined ? (
+          text
+        ) : (
+          <>
+            {plain}
+            {text.toLowerCase() === plain.toLowerCase() ? null : <small className="side-abbr"> · {text}</small>}
+          </>
+        )}
+      </span>
       <span className="visually-hidden">{full}</span>
     </span>
   )
 }
 
 /** A value beside the dial: number, unit, short name. */
-function Side({ corner, quantity, si, short, full }: { corner: string; quantity: Quantity; si: number | null; short: string; full: string }) {
+function Side({
+  corner,
+  quantity,
+  si,
+  short,
+  full,
+  plain,
+}: {
+  corner: string
+  quantity: Quantity
+  si: number | null
+  short: string
+  full: string
+  plain?: string | undefined
+}) {
   const m = measure(quantity, si)
   return (
     <div className={`instrument-side instrument-${corner}`}>
@@ -381,7 +406,7 @@ function Side({ corner, quantity, si, short, full }: { corner: string; quantity:
         {m.value === '—' ? null : m.unit === '°' ? '°' : <small> {m.unit}</small>}
       </span>
       <span className="side-label">
-        <Short text={short} full={full} />
+        <Short text={short} full={full} plain={plain} />
       </span>
     </div>
   )
@@ -389,31 +414,33 @@ function Side({ corner, quantity, si, short, full }: { corner: string; quantity:
 
 /**
  * The wind dial with a value in each corner, like the instruments on board: SOG and depth above,
- * true wind speed and heading below. `plain` (share pages): everyday words (Speed, Wind …) instead of
- * the abbreviations sailors know, for visitors who don't.
+ * true wind speed and heading below. `plain` (share pages): everyday words (Speed, Wind …) next to
+ * the abbreviations, since visitors may or may not sail.
  */
 export function Instruments({ d, plain = false }: { d: LiveValues; plain?: boolean }) {
   const latest = d.latest ?? undefined
   const headingTrue = value(latest, PATHS.headingTrue)
   const heading = headingTrue ?? value(latest, PATHS.headingMagnetic)
   const hdgFull = heading !== null ? (headingTrue !== null ? t('dash.heading') : t('dash.headingMagnetic')) : t('dash.cog')
-  const hdgShort = plain ? (heading !== null ? t('dash.heading') : t('dash.cog')) : heading !== null ? t('dash.heading.short') : t('dash.cog.short')
+  const hdgShort = heading !== null ? t('dash.heading.short') : t('dash.cog.short')
+  const word = (key: MessageKey) => (plain ? t(key) : undefined)
   const depth = depthOf(latest)
   // true wind from the boat's instruments, else the weather report
   const tws = value(latest, PATHS.tws) ?? d.weather?.windSpeed ?? null
   return (
     <section className="instruments" aria-label={t('dash.instruments')}>
-      <Side corner="tl" quantity="speed" si={value(latest, PATHS.sog)} short={plain ? t('dash.sog') : t('dash.sog.short')} full={t('dash.sog')} />
-      <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} plain={plain} />
+      <Side corner="tl" quantity="speed" si={value(latest, PATHS.sog)} short={t('dash.sog.short')} full={t('dash.sog')} plain={word('dash.sog')} />
+      <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} />
       <Side
         corner="tr"
         quantity="depth"
         si={depth?.value ?? null}
-        short={plain ? t('dash.depth') : t('dash.depth.short')}
+        short={t('dash.depth.short')}
         full={depth ? t(`dash.depth.${depth.kind}`) : t('dash.depth')}
+        plain={word('dash.depth')}
       />
-      <Side corner="bl" quantity="windSpeed" si={tws} short={plain ? t('dash.wind.plain') : t('dash.tws.short')} full={t('dash.tws')} />
-      <Side corner="br" quantity="bearing" si={heading ?? value(latest, PATHS.cog)} short={hdgShort} full={hdgFull} />
+      <Side corner="bl" quantity="windSpeed" si={tws} short={t('dash.tws.short')} full={t('dash.tws')} plain={word('dash.wind.plain')} />
+      <Side corner="br" quantity="bearing" si={heading ?? value(latest, PATHS.cog)} short={hdgShort} full={hdgFull} plain={word(heading !== null ? 'dash.heading' : 'dash.cog')} />
     </section>
   )
 }

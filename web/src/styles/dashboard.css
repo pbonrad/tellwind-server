@@ -623,6 +623,11 @@ html.map-full body {
   font-weight: 500;
   color: var(--muted);
 }
+/* share pages: "Speed · SOG", the abbreviation after the everyday word */
+.side-label .side-abbr {
+  font-size: 0.9em;
+  letter-spacing: 0.02em;
+}
 .stat-label,
 .side-label {
   font-size: 0.75rem;

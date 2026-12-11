@@ -1,0 +1,32 @@
+/*
+ * Touch targets on phones (UX review U2): at least 44 px to tap, used one-handed on a moving boat.
+ * Loaded last (main.tsx), so these win over the page styles of the same specificity.
+ * - Bars and buttons that are already near 44 px simply grow to it.
+ * - Small glyph controls (pencils, ⓘ, ‹ ›, map buttons, "Change", the anchor) keep their look:
+ *   an invisible frame around them takes the tap. Sideways it reaches only 2 px, so neighbours
+ *   a few pixels apart never take each other's taps.
+ */
+@media (pointer: coarse), (max-width: 720px) {
+  .button-quiet:not(.button-small, .settings-row-action *),
+  .button-secondary,
+  .button-danger,
+  .tab-list [role='tab'],
+  .menu-popover.user-popover button {
+    min-height: 44px;
+  }
+
+  .icon-button,
+  .button-small,
+  .settings-row-action .button-quiet,
+  .map-button:not(.map-wind-toggle, .map-fullscreen-toggle) {
+    position: relative;
+  }
+  .icon-button::after,
+  .button-small::after,
+  .settings-row-action .button-quiet::after,
+  .map-button::after {
+    content: '';
+    position: absolute;
+    inset: -6px -2px;
+  }
+}

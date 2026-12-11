@@ -629,7 +629,8 @@ a.track-card:hover {
   }
 }
 @media (max-width: 440px) {
-  .tracks-head .button-label {
+  /* Import keeps its word: next to Export all's icon an arrow alone is ambiguous (review U1) */
+  .tracks-head :not(.tracks-import) > .button-label {
     position: absolute;
     width: 1px;
     height: 1px;

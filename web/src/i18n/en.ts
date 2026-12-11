@@ -260,7 +260,6 @@ export const en = {
   'dash.values': 'Boat values',
 
   'wind.aws': 'AWS',
-  'wind.awsPlain': 'felt aboard',
   'wind.port': 'port',
   'wind.starboard': 'starboard',
   'wind.noData': 'Apparent wind: no data',

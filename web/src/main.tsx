@@ -14,6 +14,7 @@ import './styles/settings.css'
 import './styles/trips.css'
 import './styles/routes.css'
 import './styles/stats.css'
+import './styles/touch.css'
 
 document.documentElement.lang = i18n.language
 initTheme()
