@@ -200,7 +200,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     req.log.info({ boatNumber: boat.id, user: user.username }, 'boat created')
     return reply
       .code(201)
-      .send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId, source: 'signalk' as const, role: 'owner' as const, owner: user.username, engine: null, ...mergeDetailsEmpty(), signalkDetails: null, home: null }))
+      .send(await withStatus(pool, { id: boat.id, name: boat.name, signalkId: boat.signalkId, source: 'signalk' as const, role: 'owner' as const, owner: user.username, engine: null, ...mergeDetailsEmpty(), signalkDetails: null, home: null, planningSpeed: null, averageSpeed: null }))
   })
 
   app.get('/api/v1/boats/:boatId', auth, async (req) => boatFor(req))

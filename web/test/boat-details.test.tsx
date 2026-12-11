@@ -21,6 +21,8 @@ const BOAT: UserBoat = {
   detailsFromSignalK: ['draft', 'mmsi'],
   signalkDetails: null,
   home: null,
+  planningSpeed: null,
+  averageSpeed: null,
 }
 
 vi.mock('../src/map/BoatMap.tsx', () => ({

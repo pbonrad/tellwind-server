@@ -2,7 +2,7 @@ import { getDestination, type DestinationDto } from '../planned/destination.ts'
 import type { WaterCurrent, Waves } from '../weather/provider.ts'
 import type { Pool } from '../db.ts'
 import { HOME_RADIUS } from '../tracks/params.ts'
-import { mergeDetails, type BoatDetails, type DetailField } from '../boats/details.ts'
+import { mergeDetails, planningSpeedOf, type BoatDetails, type DetailField } from '../boats/details.ts'
 import type { BoatRole } from '../crew/crew.ts'
 import type { Place } from '../tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
@@ -122,9 +122,13 @@ export interface UserBoatDto extends BoatDto {
   signalkDetails: { values: Partial<Record<DetailField, string | number>>; reportedAt: string } | null
   /** The home harbour (its berth); null = not set. */
   home: { latitude: number; longitude: number; setAt: string } | null
+  /** The owner's planning speed (m/s) for the weather along a route (release 0.16); null = unset (the web app assumes 5 kn). */
+  planningSpeed: number | null
+  /** Distance over time of all the boat's finished tracks (m/s), a hint for the planning speed; null without any. */
+  averageSpeed: number | null
 }
 
-type UserBoatRow = Omit<UserBoatDto, 'details' | 'detailsFromSignalK' | 'signalkDetails' | 'home'> & {
+type UserBoatRow = Omit<UserBoatDto, 'details' | 'detailsFromSignalK' | 'signalkDetails' | 'home' | 'planningSpeed'> & {
   own_details: Record<string, unknown>
   reported_details: Record<string, unknown>
   reported_at: Date | null
@@ -141,6 +145,7 @@ function userBoatDto({ own_details, reported_details, reported_at, home_lat, hom
     detailsFromSignalK: fromSignalK,
     signalkDetails: b.role === 'owner' && reported_at ? { values: reported_details, reportedAt: reported_at.toISOString() } : null,
     home: home_lat !== null && home_lon !== null && home_set_at ? { latitude: home_lat, longitude: home_lon, setAt: home_set_at.toISOString() } : null,
+    planningSpeed: planningSpeedOf(own_details),
   }
 }
 
@@ -154,7 +159,9 @@ const userBoatSelect = `SELECT b.id::text, b.name, b.signalk_id AS "signalkId", 
             ELSE json_build_object('battery', b.engine_battery, 'threshold', b.engine_threshold::numeric) END AS engine,
        CASE WHEN b.user_id = $1 THEN 'owner' ELSE 'crew' END AS role, o.username AS owner,
        b.details AS own_details, b.signalk_details AS reported_details, b.signalk_details_at AS reported_at,
-       ST_Y(b.home_position::geometry) AS home_lat, ST_X(b.home_position::geometry) AS home_lon, b.home_set_at
+       ST_Y(b.home_position::geometry) AS home_lat, ST_X(b.home_position::geometry) AS home_lon, b.home_set_at,
+       (SELECT sum(t.distance_m) / nullif(sum(extract(epoch FROM t.end_ts - t.start_ts)), 0)
+          FROM tracks t WHERE t.boat_id = b.id AND (t.ended OR t.end_ts < now() - interval '30 minutes'))::float8 AS "averageSpeed"
   FROM boats b LEFT JOIN users o ON o.id = b.user_id
  WHERE (b.user_id = $1 OR EXISTS (SELECT 1 FROM boat_crew c WHERE c.boat_id = b.id AND c.user_id = $1))`
 

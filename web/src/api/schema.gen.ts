@@ -228,6 +228,10 @@ export type ApiKey = {
 
 /** A boat as the logged-in user sees it. */
 export type UserBoat = Boat & {
+  /** m/s: the owner's planning speed for the weather along a planned route (release 0.16); null = unset (the web app assumes 5 kn). Set with `PATCH …/details`. */
+  planningSpeed: number | null
+  /** m/s: distance over time of all the boat's finished tracks, shown as a hint where the planning speed is entered; null without tracks. */
+  averageSpeed: number | null
   /** What the boat's Signal K reported last, also where the owner's values differ (owner only; null for crew or before a report). */
   signalkDetails: null | {
     values: {
@@ -290,6 +294,8 @@ export type BoatDetailsChange = {
   beam?: number | null
   draft?: number | null
   airHeight?: number | null
+  /** m/s, 0.5 … 25: the speed the weather along a planned route assumes (a setting, not shown with the details). */
+  planningSpeed?: number | null
 }
 
 export type EngineSetting = {

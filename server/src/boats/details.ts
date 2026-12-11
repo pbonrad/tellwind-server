@@ -23,7 +23,16 @@ export type DetailField = keyof BoatDetails
 
 type Rule = { kind: 'text'; max: number; pattern?: RegExp } | { kind: 'int' | 'number'; min: number; max: number }
 
-const RULES: Record<DetailField, Rule> = {
+/**
+ * Settings kept with the details but not about the boat itself, so never shown with them (dashboard,
+ * share pages): `planningSpeed` (m/s, release 0.16) = the speed the weather along a planned route assumes.
+ */
+export type SettingField = 'planningSpeed'
+export type ChangeField = DetailField | SettingField
+/** m/s: 0.5 … 25 (1 … 48 kn). */
+export const PLANNING_SPEED = { min: 0.5, max: 25 } as const
+
+const RULES: Record<ChangeField, Rule> = {
   model: { kind: 'text', max: 100 },
   homePort: { kind: 'text', max: 100 },
   yearBuilt: { kind: 'int', min: 1800, max: 2100 },
@@ -34,14 +43,15 @@ const RULES: Record<DetailField, Rule> = {
   beam: { kind: 'number', min: 0.3, max: 50 },
   draft: { kind: 'number', min: 0.1, max: 20 },
   airHeight: { kind: 'number', min: 0.3, max: 100 },
+  planningSpeed: { kind: 'number', ...PLANNING_SPEED },
 }
 
-export const DETAIL_FIELDS = Object.keys(RULES) as DetailField[]
+export const DETAIL_FIELDS = (Object.keys(RULES) as ChangeField[]).filter((f): f is DetailField => f !== 'planningSpeed')
 /** What Signal K knows about a vessel (the plugin sends these). */
 export const SIGNALK_FIELDS: DetailField[] = ['mmsi', 'callsign', 'length', 'beam', 'draft', 'airHeight']
 
 /** A field's value, cleaned (text trimmed, numbers rounded to cm), or an error message. */
-export function cleanValue(field: DetailField, v: unknown): { value: string | number | null } | { error: string } {
+export function cleanValue(field: ChangeField, v: unknown): { value: string | number | null } | { error: string } {
   if (v === null || v === undefined || v === '') return { value: null }
   const rule = RULES[field]
   if (rule.kind === 'text') {
@@ -55,21 +65,22 @@ export function cleanValue(field: DetailField, v: unknown): { value: string | nu
   if (typeof v !== 'number' || !Number.isFinite(v)) return { error: `${field}: number expected` }
   if (rule.kind === 'int' && !Number.isInteger(v)) return { error: `${field}: a whole number` }
   if (v < rule.min || v > rule.max) return { error: `${field}: ${rule.min} … ${rule.max}` }
-  return { value: rule.kind === 'int' ? v : Math.round(v * 100) / 100 }
+  // lengths to the cm; a speed keeps more digits (1 kn = 0.5144… m/s, so whole knots stay whole)
+  return { value: rule.kind === 'int' ? v : field === 'planningSpeed' ? Math.round(v * 1e4) / 1e4 : Math.round(v * 100) / 100 }
 }
 
 /**
  * The owner's change (PATCH): only the given fields; null or '' clears one. Throws a message
  * for the first invalid value or unknown field.
  */
-export function cleanChange(body: unknown): Partial<Record<DetailField, string | number | null>> {
+export function cleanChange(body: unknown): Partial<Record<ChangeField, string | number | null>> {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error('body must be an object')
-  const out: Partial<Record<DetailField, string | number | null>> = {}
+  const out: Partial<Record<ChangeField, string | number | null>> = {}
   for (const [k, v] of Object.entries(body)) {
     if (!(k in RULES)) throw new Error(`unknown field ${k}`)
-    const r = cleanValue(k as DetailField, v)
+    const r = cleanValue(k as ChangeField, v)
     if ('error' in r) throw new Error(r.error)
-    out[k as DetailField] = r.value
+    out[k as ChangeField] = r.value
   }
   return out
 }
@@ -100,12 +111,18 @@ export function mergeDetails(own: Record<string, unknown>, reported: Record<stri
 }
 
 /** The owner's change: merged into the stored details, cleared fields removed. */
-export async function updateDetails(pool: Pool, boatId: string, change: Partial<Record<DetailField, string | number | null>>): Promise<void> {
+export async function updateDetails(pool: Pool, boatId: string, change: Partial<Record<ChangeField, string | number | null>>): Promise<void> {
   const set = Object.fromEntries(Object.entries(change).filter(([, v]) => v !== null))
   const clear = Object.entries(change)
     .filter(([, v]) => v === null)
     .map(([k]) => k)
   await pool.query('UPDATE boats SET details = (details || $2::jsonb) - $3::text[] WHERE id = $1', [boatId, JSON.stringify(set), clear])
+}
+
+/** The owner's planning speed (m/s) from the stored details; null = unset or not valid any more. */
+export function planningSpeedOf(own: Record<string, unknown>): number | null {
+  const v = own.planningSpeed
+  return typeof v === 'number' && v >= PLANNING_SPEED.min && v <= PLANNING_SPEED.max ? v : null
 }
 
 /** What the boat's Signal K reports now (replaces the last report). */

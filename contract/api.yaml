@@ -2436,8 +2436,17 @@ components:
       allOf:
         - $ref: '#/components/schemas/Boat'
         - type: object
-          required: [role, owner, source, engine, details, detailsFromSignalK, signalkDetails, home]
+          required: [role, owner, source, engine, details, detailsFromSignalK, signalkDetails, home, planningSpeed, averageSpeed]
           properties:
+            planningSpeed:
+              type: [number, 'null']
+              minimum: 0.5
+              maximum: 25
+              description: "m/s: the owner's planning speed for the weather along a planned route (release 0.16); null = unset (the web app assumes 5 kn). Set with `PATCH …/details`."
+            averageSpeed:
+              type: [number, 'null']
+              minimum: 0
+              description: "m/s: distance over time of all the boat's finished tracks, shown as a hint where the planning speed is entered; null without tracks."
             signalkDetails:
               description: "What the boat's Signal K reported last, also where the owner's values differ (owner only; null for crew or before a report)."
               oneOf:
@@ -2522,6 +2531,7 @@ components:
         beam: { type: [number, 'null'] }
         draft: { type: [number, 'null'] }
         airHeight: { type: [number, 'null'] }
+        planningSpeed: { type: [number, 'null'], description: 'm/s, 0.5 … 25: the speed the weather along a planned route assumes (a setting, not shown with the details).' }
 
     EngineSetting:
       type: object

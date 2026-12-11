@@ -97,6 +97,34 @@ describe('boat details', () => {
     expect((await boat()).details).toMatchObject({ mmsi: '211234560', length: null, beam: null })
   })
 
+  it('planning speed (0.16): a setting the owner keeps with the details, never shown with them', async () => {
+    expect((await boat()).planningSpeed).toBeNull()
+    const res = await patch({ planningSpeed: 6 * 1852 / 3600 })
+    expect(res.status).toBe(200)
+    expect((res.body as any).planningSpeed).toBeCloseTo(3.0867, 4)
+    expect((res.body as any).details).not.toHaveProperty('planningSpeed')
+    for (const planningSpeed of [0.4, 26, 'fast']) expect((await patch({ planningSpeed })).status, String(planningSpeed)).toBe(400)
+    await patch({ planningSpeed: null })
+    expect((await boat()).planningSpeed).toBeNull()
+  })
+
+  it('average speed: distance over time of the finished tracks', async () => {
+    expect((await boat()).averageSpeed).toBeNull()
+    const track = (start: string, hours: number, metres: number, ended = true) =>
+      pool.query(
+        `INSERT INTO tracks (boat_id, start_ts, end_ts, geom, point_count, distance_m, start_position, end_position, ended)
+         VALUES ($1, $2::timestamptz, $2::timestamptz + make_interval(secs => $3::float8 * 3600), 'LINESTRING(10 54, 10.1 54)', 2, $4,
+                 'POINT(10 54)', 'POINT(10.1 54)', $5)`,
+        [boatId, start, hours, metres, ended],
+      )
+    await track('2026-06-01T08:00:00Z', 2, 18_000)
+    await track('2026-06-02T08:00:00Z', 4, 54_000)
+    expect((await boat()).averageSpeed).toBeCloseTo(72_000 / (6 * 3600), 6)
+    // a track still under way does not count
+    await track(new Date(Date.now() - 40 * 60_000).toISOString(), 0.5, 99_000, false)
+    expect((await boat()).averageSpeed).toBeCloseTo(72_000 / (6 * 3600), 6)
+  })
+
   it('the plugin endpoint: API key required, the boat must match, odd values dropped', async () => {
     expect((await vessel({ boatId: BOAT }, 'tw_nonsense')).status).toBe(401)
     expect((await vessel({ boatId: 'urn:mrn:signalk:uuid:other' })).status).toBe(403)
@@ -108,7 +136,7 @@ describe('boat details', () => {
 
 describe('share pages', () => {
   it('show the same details as the dashboard, never MMSI or call sign', async () => {
-    await patch({ model: 'Hallberg-Rassy 31', yearBuilt: 1985, homePort: 'Kiel', mmsi: '211234560', callsign: 'DABC2' })
+    await patch({ model: 'Hallberg-Rassy 31', yearBuilt: 1985, homePort: 'Kiel', mmsi: '211234560', callsign: 'DABC2', planningSpeed: 3 })
     await vessel({ boatId: BOAT, length: 9.42, mmsi: '211234569' })
     const params = { boatId }
     const trip = await call(url, '/api/v1/boats/{boatId}/trips', { cookie, method: 'POST', params, body: { title: 'Summer', start: '2026-06-01T00:00:00Z', end: '2026-06-30T00:00:00Z' } })
