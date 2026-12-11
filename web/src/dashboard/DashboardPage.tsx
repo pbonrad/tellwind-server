@@ -27,6 +27,7 @@ import { MarkMoored, MooringPanel, WeatherNowCard } from './MooringPanel.tsx'
 import { WindArrow } from '../components/WindArrow.tsx'
 import { PressureTrend, type PressureTrendValue } from './PressureTrend.tsx'
 import { WeatherWarnings } from './WeatherWarning.tsx'
+import { WeatherTiles } from './WeatherTiles.tsx'
 
 type Tide = NonNullable<WeatherNow['tide']>
 
@@ -494,6 +495,8 @@ export function Batteries({ d, engine = null }: { d: LiveValues; engine?: UserBo
 
 export function WeatherCard({
   weather,
+  heading,
+  sourceBelow = false,
   now,
   sun,
   pressureTrend,
@@ -501,20 +504,27 @@ export function WeatherCard({
   tide,
 }: {
   weather: WeatherObservation
+  /** A section label above it ("Weather now"), where it stands between other sections. */
+  heading?: string
+  /** The source line is shown by the caller (below the forecast). */
+  sourceBelow?: boolean
   now: Date
   sun?: { rise: string | null; set: string | null }
   /** Weather now: the sea level's way and the next high and low water (0.13.1). */
   tide?: Tide | null
   /** Mooring mode: the barometric tendency, shown as an arrow after the pressure. */
   pressureTrend?: PressureTrendValue | null
-  /** Mooring mode: the chance of rain in the next 3 hours (0..1) from the forecast; replaces the cloud cover. */
+  /** Weather now: the chance of rain in the next 3 hours (0..1) from the forecast; replaces the cloud cover. */
   rainChance?: number | null
 }) {
-  type Row = [MessageKey, ReactNode]
-  // two columns (owner's wish: wind above gusts, waves above swell): the left one for the air, the right one
-  // for wind, rain and the sea
-  const left: Row[] = [
-    ['weather.feelsLike', format('temperature', weather.feelsLike)],
+  // owner's wish (0.15.1): less dense. Wind, waves and rain as readings at the top (like the map's popup), the rest in
+  // three columns side by side (Air, Sea, Tide), each value under its label, so everything lines up. Tide, waves and
+  // current are missing in many places (inland, no tidal range): the columns keep their place, a group without
+  // values is left out and its column stays empty
+  // [label, value, a muted addition after it]
+  type Item = [MessageKey, ReactNode, ReactNode?]
+  // feels like goes with the temperature in the headline, so each column has three values at most
+  const air: Item[] = [
     [
       'weather.pressure',
       weather.pressure === null ? null : (
@@ -527,67 +537,92 @@ export function WeatherCard({
     ],
     ['weather.humidity', format('percent', weather.humidity)],
     ['weather.visibility', weather.visibility === null ? null : format('distance', weather.visibility)],
+    // a stored observation has no chance of rain: its cloud cover instead
+    ['weather.clouds', rainChance === undefined ? format('percent', weather.clouds) : null],
+  ]
+  const sea: Item[] = [
     ['weather.seaTemperature', format('temperature', weather.seaTemperature)],
-    ['weather.highWater', tide?.high ? tideTime(tide.high.ts, now) : null],
-    ['weather.lowWater', tide?.low ? tideTime(tide.low.ts, now) : null],
-    // mooring mode: today's sun at the position (times in the browser's time zone, like everywhere)
-    ['weather.sun', sun && (sun.rise || sun.set) ? <SunTimes rise={sun.rise} set={sun.set} /> : null],
-  ]
-  const right: Row[] = [
     [
-      'weather.wind',
-      weather.windSpeed === null ? null : (
-        <span className="weather-wind">
-          <WindArrow from={weather.windDirection} />
-          {format('windSpeed', weather.windSpeed)}
-          {weather.windDirection !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', weather.windDirection)}</span> : null}
-        </span>
-      ),
+      'weather.swell',
+      waveRow(weather.waves?.swellHeight ?? null, null, weather.waves?.swellDirection ?? null),
+      weather.waves?.swellPeriod != null ? t('pick.period', { period: format('period', weather.waves.swellPeriod) }) : null,
     ],
-    ['weather.gusts', format('windSpeed', weather.windGust)],
-    rainChance === undefined ? ['weather.clouds', format('percent', weather.clouds)] : ['weather.rainChance', format('percent', rainChance)],
-    ['weather.rain', format('precipitation', weather.rain1h)],
-    ['weather.waves', waveRow(weather.waves?.height ?? null, weather.waves?.period ?? null, weather.waves?.direction ?? null)],
-    ['weather.swell', waveRow(weather.waves?.swellHeight ?? null, weather.waves?.swellPeriod ?? null, weather.waves?.swellDirection ?? null)],
     ['weather.current', currentRow(weather.waterCurrent)],
-    ['weather.tide', tideRow(weather.seaLevel, tide?.trend ?? null)],
   ]
-  const shown = (r: Row[]) => r.filter(([, v]) => v !== null && v !== '—')
-  const columns = [shown(left), shown(right)]
-  // line by line (the reading order), each row in its own column
-  const lines = Array.from({ length: Math.max(columns[0]!.length, columns[1]!.length) }, (_, i) =>
-    columns.flatMap((c, col) => (c[i] ? [{ row: c[i], col }] : [])),
-  ).flat()
+  const tides: Item[] = [
+    [tide?.trend ? `weather.tideNow.${tide.trend}` : 'weather.seaLevel', tideRow(weather.seaLevel, tide?.trend ?? null)],
+    ['weather.high', tide?.high ? tideTime(tide.high.ts, now) : null],
+    ['weather.low', tide?.low ? tideTime(tide.low.ts, now) : null],
+  ]
+  const feelsLike = format('temperature', weather.feelsLike)
+  const shown = (items: Item[]) => items.filter(([, v]) => v !== null && v !== '—')
+  // [heading, column, items]
+  const groups = (
+    [
+      ['weather.group.air', 1, shown(air)],
+      ['weather.group.sea', 2, shown(sea)],
+      ['weather.tide', 3, shown(tides)],
+    ] as Array<[MessageKey, number, Item[]]>
+  ).filter(([, , items]) => items.length > 0)
   return (
     <section className="weather card-flat" aria-label={t('weather.title')}>
-      <p className="weather-headline">
+      {heading ? <h3 className="section-label">{heading}</h3> : null}
+      {/* a band of two lines (owner's choice): the temperature big at the left, then the description over feels like,
+          each line level with today's sunrise / sunset at the right */}
+      <div className="weather-headline">
         <WeatherIcon icon={weather.icon} conditionId={weather.conditionId} size={44} />
         <span className="weather-temp">{format('temperature', weather.temperature)}</span>
         {weather.description ? <span className="weather-desc">{weather.description}</span> : null}
-      </p>
-      <dl className="weather-list">
-        {lines.map(({ row: [k, v], col }) => (
-          <div key={k} className={col ? 'weather-col-2' : 'weather-col-1'}>
-            <dt>{t(k)}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="weather-source muted">
-        {weather.simulated
-          ? t('weather.sourceSimulated', { when: formatRelative(weather.observedAt, i18n.language, now) })
-          : weather.kind === 'history'
-            ? t('weather.sourceHistory')
-            : // short ("15 min. ago"): with the credit it fits one line in the panel (owner's wish)
-              t('weather.source', { when: formatRelative(weather.observedAt, i18n.language, now, 'short') })}
-        {weather.source === 'simulated' ? null : (
-          <>
-            {' · '}
-            <WeatherCredit source={weather.source} />
-          </>
-        )}
-      </p>
+        {feelsLike !== '—' ? <span className="weather-feels">{t('weather.feelsLikeValue', { value: feelsLike })}</span> : null}
+        {/* weather now: today's sun at the position (times in the browser's time zone, like everywhere) */}
+        {sun && (sun.rise || sun.set) ? <SunTimes rise={sun.rise} set={sun.set} /> : null}
+      </div>
+      <WeatherTiles weather={weather} rainChance={rainChance} />
+      {groups.length ? (
+        <dl className="weather-groups">
+          {groups.map(([group, column, items]) => (
+            <div key={group} className="weather-group" style={{ gridColumn: column }}>
+              <dt>{t(group)}</dt>
+              <dd>
+                <dl className="weather-items">
+                  {items.map(([k, v, sub]) => (
+                    <div key={k}>
+                      <dt>{t(k)}</dt>
+                      <dd>
+                        {v}
+                        {/* muted on the same line, so the rows of the three columns stay level */}
+                        {sub ? <span className="weather-item-sub">{sub}</span> : null}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {sourceBelow ? null : <WeatherSourceLine weather={weather} now={now} />}
     </section>
+  )
+}
+
+/** Where and when the weather is from, and its credit. Below the forecast where one follows (owner's wish: at the very bottom). */
+export function WeatherSourceLine({ weather, now }: { weather: Pick<WeatherObservation, 'simulated' | 'kind' | 'observedAt' | 'source'>; now: Date }) {
+  return (
+    <p className="weather-source muted">
+      {weather.simulated
+        ? t('weather.sourceSimulated', { when: formatRelative(weather.observedAt, i18n.language, now) })
+        : weather.kind === 'history'
+          ? t('weather.sourceHistory')
+          : // short ("15 min. ago"): with the credit it fits one line in the panel (owner's wish)
+            t('weather.source', { when: formatRelative(weather.observedAt, i18n.language, now, 'short') })}
+      {weather.source === 'simulated' ? null : (
+        <>
+          {' · '}
+          <WeatherCredit source={weather.source} />
+        </>
+      )}
+    </p>
   )
 }
 
@@ -615,17 +650,16 @@ function currentRow(c: WeatherObservation['waterCurrent']): ReactNode {
   )
 }
 
-/** Sea level above mean sea level, signed, with an arrow up or down while it rises or falls. */
+/** Sea level above mean sea level, signed, with an arrow up or down while it rises or falls (its label says which). */
 function tideRow(level: number | null, trend: Tide['trend'] | null): ReactNode {
   if (level === null) return null
   // WindArrow points away from `from`: from the south = up
   const from = trend === 'rising' ? Math.PI : trend === 'falling' ? 0 : null
   return (
-    <span className="weather-wind" title={trend ? t(`weather.tide.${trend}`) : undefined}>
+    <span className="weather-wind">
       {from !== null ? <WindArrow from={from} /> : null}
       {level > 0 ? '+' : ''}
       {format('waveHeight', level)}
-      {trend ? <span className="visually-hidden"> {t(`weather.tide.${trend}`)}</span> : null}
     </span>
   )
 }

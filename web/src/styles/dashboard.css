@@ -467,44 +467,6 @@ html.map-full body {
 .pick-desc::first-letter {
   text-transform: uppercase;
 }
-/* always one row, equal columns (centred, owner's wish) */
-.pick-tiles {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 6px;
-  margin: var(--space-2) 0;
-}
-.pick-tile {
-  padding: var(--space-1) 4px 6px;
-  text-align: center;
-  border-radius: var(--radius-small);
-  background: var(--surface-2);
-}
-.pick-tile dt {
-  color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.pick-tile dd {
-  margin: 0;
-}
-.pick-tile-value {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  font-size: 1.05rem;
-  font-weight: 650;
-  white-space: nowrap;
-}
-.pick-tile-sub {
-  color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.25;
-}
 /* one line always (owner's wish): when tight, the home harbour link gives way ("…"), never the forecast link */
 .pick-foot {
   display: flex;
@@ -1072,44 +1034,170 @@ html.map-full body {
   --wi-cloud-fill: var(--bg);
 }
 .weather-headline {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
   align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-2);
+  gap: 2px var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.weather-headline > .weather-icon,
+.weather-temp {
+  grid-row: 1 / span 2;
 }
 .weather-temp {
+  grid-column: 2;
   font-size: 1.6rem;
   font-weight: 650;
   white-space: nowrap;
 }
+.weather-desc {
+  grid-row: 1;
+  grid-column: 3;
+}
 .weather-desc::first-letter {
   text-transform: uppercase;
 }
-.weather-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1) var(--space-4);
-  margin: 0 0 var(--space-2);
-}
-.weather-list div {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
+.weather-feels {
+  grid-row: 2;
+  grid-column: 3;
+  color: var(--muted);
   font-size: 0.9rem;
 }
-.weather-list .weather-col-1 {
-  grid-column: 1;
+/* sunrise level with the description, sunset with feels like */
+.weather-headline > .sun-times {
+  display: contents;
 }
-.weather-list .weather-col-2 {
-  grid-column: 2;
-}
-.weather-list dt {
+.weather-headline > .sun-times > span {
+  grid-column: 4;
   color: var(--muted);
+  font-size: 0.85rem;
 }
-.weather-list dd {
-  margin: 0;
+.weather-headline > .sun-times > span:last-child {
+  grid-row: 2;
+}
+.weather-headline > .sun-times > span:first-child {
+  grid-row: 1;
+}
+/* the narrowest phones: no room for a third column, so description and feels like go under the temperature */
+.weather {
+  container: weather / inline-size;
+}
+@container weather (max-width: 330px) {
+  .weather-headline {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto;
+  }
+  .weather-headline > .weather-icon {
+    grid-row: 1 / span 3;
+  }
+  .weather-temp {
+    grid-row: 1;
+  }
+  .weather-desc {
+    grid-row: 2;
+    grid-column: 2;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .weather-feels {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  .weather-headline > .sun-times > span {
+    grid-column: 3;
+  }
+}
+/* wind, waves and rain (weather card and the map's popup): always one row, equal columns, centred (owner's wish) */
+.weather-tiles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: var(--space-2) 0;
+}
+.weather-tile {
+  padding: var(--space-1) 4px 6px;
+  text-align: center;
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+}
+.weather-tile dt {
+  color: var(--muted);
+  font-size: 0.7rem;
   font-weight: 600;
-  text-align: right;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.weather-tile dd {
+  margin: 0;
+}
+.weather-tile-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 1.05rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.weather-tile-sub {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+.weather .weather-tiles {
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+.weather .weather-tile {
+  padding: var(--space-2) 4px;
+}
+.weather .weather-tile-value {
+  font-size: 1.2rem;
+}
+/* the rest in columns side by side (Air, Sea, Tide): a small heading, then each value under its label, so all lines up */
+/* always three columns: a missing group (no tide, inland) leaves its place empty instead of stretching the others */
+.weather-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+.weather-group > dt {
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.weather-group > dd {
+  margin: 0;
+}
+.weather-items {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+}
+.weather-items dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.weather-items dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 5px;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.weather-items .weather-item-sub {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
 }
 .weather-wind,
 .sun-times,
@@ -1263,6 +1351,12 @@ html.map-full body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
+}
+/* Location, Weather now and Forecast as clearly separate sections (owner's wish): a line and the same space between */
+.dash-mooring > .mooring-weather,
+.mooring-weather > .forecast {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
 }
 .button-small {
   display: inline-flex;

@@ -11,9 +11,8 @@ import { errorText } from '../pages/misc.tsx'
 import { useSetHomeAt } from '../settings/queries.ts'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { WindArrow } from '../components/WindArrow.tsx'
 import { useWeatherNow } from '../dashboard/mooring.ts'
-import { RainDrop } from '../dashboard/Forecast.tsx'
+import { WeatherTiles } from '../dashboard/WeatherTiles.tsx'
 import { WeatherNowCard } from '../dashboard/MooringPanel.tsx'
 import { format, formatPosition } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
@@ -39,9 +38,6 @@ export interface PickOptions {
 
 /** The owner may set the home harbour from a point picked on the map (0.15.1) until one is set; crew never. */
 export const homeFor = (boat: Boat | UserBoat): { setHome?: boolean } => (isOwner(boat) && !(boat as UserBoat).home ? { setHome: true } : {})
-
-/** A value and its unit never split over two lines (a narrow tile breaks after "gusts" instead). */
-const together = (text: string) => text.replace(/ /g, '\u00a0')
 
 /**
  * Weather at a point picked on the map (0.15.1; owner and crew, dashboard and route page, never share pages):
@@ -233,44 +229,7 @@ export function PointSummary({
             <span className="pick-temp">{format('temperature', w.temperature)}</span>
             {w.description ? <span className="pick-desc">{w.description}</span> : null}
           </p>
-          {/* wind and waves as two small readings; the gusts share the wind's arrow */}
-          {w.windSpeed !== null || w.waves?.height != null || rainChance !== null ? (
-            <dl className="pick-tiles">
-              {w.windSpeed !== null ? (
-                <div className="pick-tile">
-                  <dt>{t('weather.wind')}</dt>
-                  <dd className="pick-tile-value">
-                    <WindArrow from={w.windDirection} />
-                    {format('windSpeed', w.windSpeed)}
-                    {w.windDirection !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', w.windDirection)}</span> : null}
-                  </dd>
-                  {w.windGust !== null ? <dd className="pick-tile-sub">{t('pick.gusts', { speed: together(format('windSpeed', w.windGust)) })}</dd> : null}
-                </div>
-              ) : null}
-              {w.waves?.height != null ? (
-                <div className="pick-tile">
-                  <dt>{t('weather.waves')}</dt>
-                  <dd className="pick-tile-value">
-                    <WindArrow from={w.waves.direction} />
-                    {format('waveHeight', w.waves.height)}
-                    {w.waves.direction !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', w.waves.direction)}</span> : null}
-                  </dd>
-                  {w.waves.period !== null ? <dd className="pick-tile-sub">{t('pick.period', { period: together(format('period', w.waves.period)) })}</dd> : null}
-                </div>
-              ) : null}
-              {rainChance !== null ? (
-                <div className="pick-tile">
-                  {/* the chance in the next 3 hours (the card's "Chance of rain"); what falls now below it */}
-                  <dt>{t('weather.rain')}</dt>
-                  <dd className="pick-tile-value">
-                    <RainDrop />
-                    {format('percent', rainChance)}
-                  </dd>
-                  <dd className="pick-tile-sub">{w.rain1h ? t('pick.rainNow', { amount: together(format('precipitation', w.rain1h)) }) : t('pick.rainNext')}</dd>
-                </div>
-              ) : null}
-            </dl>
-          ) : null}
+          <WeatherTiles weather={w} rainChance={rainChance} />
           {weather.data!.source !== 'simulated' ? (
             <p className="pick-credit muted">
               <WeatherCredit source={weather.data!.source} />

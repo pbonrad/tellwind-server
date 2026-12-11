@@ -9,7 +9,7 @@ import { i18n, t } from '../i18n/index.ts'
 import { errorText } from '../pages/misc.tsx'
 import { FlaggedName } from '../stats/flags.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
-import { WeatherCard } from './DashboardPage.tsx'
+import { WeatherCard, WeatherSourceLine } from './DashboardPage.tsx'
 import { Forecast } from './Forecast.tsx'
 import { useMooredMark, useWeatherNow, type WeatherSource } from './mooring.ts'
 
@@ -110,6 +110,8 @@ export function WeatherNowCard({
     <div className="mooring-weather">
       <WeatherCard
         weather={asObservation(weather.data)}
+        heading={t('weather.now')}
+        sourceBelow
         now={now}
         sun={weather.data.sun}
         pressureTrend={weather.data.pressureTrend}
@@ -117,6 +119,7 @@ export function WeatherNowCard({
         tide={weather.data.tide}
       />
       <Forecast steps={weather.data.forecast} now={now} marked={weather.data.warnings?.map((w) => w.peakAt)} />
+      <WeatherSourceLine weather={asObservation(weather.data)} now={now} />
     </div>
   )
 }

@@ -301,21 +301,23 @@ describe('dashboard', () => {
     expect(weather.querySelector('svg.weather-icon')).toHaveAttribute('data-kind', 'scattered')
     expect(weather).toHaveTextContent('1,013 hPa')
     expect(weather).toHaveTextContent('9.7 kn from 250°')
-    expect(weather).toHaveTextContent('Waves0.6 m every 4 s from 270°')
-    expect(weather).toHaveTextContent('Swell0.2 m every 7 s')
+    expect(weather).toHaveTextContent('Waves0.6 m from 270°every 4 s')
+    expect(weather).toHaveTextContent(/Swell0.2 m( from [0-9]+°)?every 7 s/)
     expect(weather).toHaveTextContent('Water14.0 °C')
     // the current flows to 120° (its arrow points there), the tide rises, high water in 2 hours (0.13.1)
     expect(weather).toHaveTextContent('Current0.8 kn flowing to 120°')
-    expect(weather).toHaveTextContent('Tide+0.4 m rising')
-    expect(within(weather).getByText('High water')).toBeInTheDocument()
-    expect(within(weather).queryByText('Low water')).toBeNull()
-    // waves above swell in the right column
-    const right = [...weather.querySelectorAll('.weather-list .weather-col-2 dt')].map((dt) => dt.textContent)
-    expect(right.indexOf('Swell')).toBe(right.indexOf('Waves') + 1)
-    expect(right.slice(0, 2)).toEqual(['Wind', 'Gusts']) // wind above gusts
-    expect(right.indexOf('Waves')).toBeGreaterThan(0)
-    expect(weather).toHaveTextContent('At the boat, ')
-    expect(within(weather).getByRole('link', { name: 'Weather data by Open-Meteo.com' })).toHaveAttribute('href', 'https://open-meteo.com/')
+    expect(weather).toHaveTextContent('Rising+0.4 m')
+    expect(within(weather).getByText('High')).toBeInTheDocument()
+    expect(within(weather).queryByText('Low')).toBeNull()
+    // wind, waves and rain as readings at the top, then the rest in groups (0.15.1, owner's wish: less dense)
+    const dts = (selector: string) => [...weather.querySelectorAll(selector)].map((dt) => dt.textContent)
+    expect(dts('.weather-tile > dt')).toEqual(['Wind', 'Waves', 'Rain'])
+    expect(dts('.weather-group > dt')).toEqual(['Air', 'Sea', 'Tide'])
+    expect(weather).toHaveTextContent('gusts')
+    // the source and credit below the forecast, not in the card
+    expect(weather).not.toHaveTextContent('At the boat, ')
+    expect(screen.getByText(/^At the boat, /)).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'Weather data by Open-Meteo.com' })[0]).toHaveAttribute('href', 'https://open-meteo.com/')
     expect(screen.getByRole('region', { name: 'Forecast' })).toHaveTextContent('Waves')
     // below it the weather along the track
     expect(screen.getByRole('region', { name: 'Along the track' })).toHaveTextContent('17.0 °C')
@@ -476,7 +478,10 @@ describe('dashboard', () => {
   it('simulated weather says so', async () => {
     renderDashboard(dashboard(), BOAT, { weatherNow: { ...weatherNow(), source: 'simulated', simulated: true } })
     await userEvent.click(await screen.findByRole('tab', { name: 'Weather' }))
-    expect(await screen.findByRole('region', { name: 'Weather' })).toHaveTextContent('Simulated weather (test data from a development server)')
+    await screen.findByRole('region', { name: 'Weather' })
+    // the source line at the very bottom, after the forecast (owner's wish)
+    const line = screen.getByText(/^Simulated weather \(test data from a development server\)/)
+    expect(screen.getByRole('region', { name: 'Forecast' }).compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('without weather (WEATHER_SERVICE=off): no weather card, no connection banner; true wind only from the boat', async () => {
@@ -600,14 +605,15 @@ describe('mooring mode', () => {
 
     const weather = await screen.findByRole('region', { name: 'Weather' })
     expect(weather).toHaveTextContent('scattered clouds')
-    // sunrise and sunset share a row; the wind has an arrow, its direction in words for screen readers
-    expect(within(weather).getByText('Sun')).toBeInTheDocument()
+    // sunrise and sunset under the description; the wind has an arrow, its direction in words for screen readers
+    expect(weather.querySelector('.weather-headline .sun-times')).not.toBeNull()
     expect(weather).toHaveTextContent('Sunrise')
     expect(weather).toHaveTextContent('Sunset')
-    expect(weather.querySelector('.weather-wind .wind-arrow')).not.toBeNull()
+    expect(weather.querySelector('.weather-tile-value .wind-arrow')).not.toBeNull()
     // the pressure's tendency as an arrow with words; the chance of rain instead of the cloud cover
     expect(weather).toHaveTextContent('falling, 2.5 hPa in the last 3 hours')
-    expect(within(weather).getByText('Chance of rain')).toBeInTheDocument()
+    expect(weather).toHaveTextContent('Rain')
+    expect(weather).toHaveTextContent('next 3 hours')
     expect(within(weather).queryByText('Clouds')).toBeNull()
     const forecast = screen.getByRole('region', { name: 'Forecast' })
     const hours = within(forecast).getByRole('list', { name: 'Next 24 hours' })

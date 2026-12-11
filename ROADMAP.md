@@ -150,6 +150,17 @@ Decided with it: a click or tap on the map shows the weather now at that point, 
 
 - Click on the map to show current weather information at the selected point.
 - Select home harbour on the map (or by selecting a track start/end). Decided: only from the map's weather popup (owner only), as a small link that always asks first, and only while no home harbour is set (hardly ever changed: to move it, remove it in Settings first); not from track ends.
+- The weather card (moored dashboard, Weather tab, share pages) made less dense: wind, waves and rain as three readings like the popup; the rest in three columns Air / Sea / Tide (a column stays empty where there is no data, e.g. no tide); clear sections Location / Weather now / Forecast; the credit at the very bottom.
+
+## Wave overlay on the map
+
+Discussed with 0.15.1, a candidate for a later release (about the size of the wind overlay in 0.13):
+
+- Show the waves on the dashboard's map like the wind: Open-Meteo's marine forecast (height, direction, period per hour) on the same kind of grid as the wind, behind a route like `…/weather/waves` (owner and crew only, never share pages), with the wind overlay's hour slider, scale and caching.
+- Drawn as a colour field by wave height (in the user's units) with marks for where the waves come from, maybe a slow drift along them; not particles like the wind.
+- Only at sea: the marine model has no values on land and is coarse near the coast (about 5–25 km), so in a harbour or at the moored dashboard's zoom it shows almost nothing; useful once zoomed out to open water.
+- Its own share of the Open-Meteo call budget (a map view is a few hundred points; wind and waves together roughly double the calls).
+- One overlay at a time: the wind button becomes a small choice off / wind / waves.
 
 ## Using AIS
 
