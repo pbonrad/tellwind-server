@@ -483,9 +483,9 @@ Good to know:
   offline: then its last position, the one the dashboard shows, after a note how old it is), and the harbour is
   named after it (OpenWeatherMap, else the name your tracks there have; a typed name stays when
   nothing is found). Or pick it on the map: click the berth on the dashboard's (or a route's) map
-  and choose *Set as home harbour* at the bottom of the weather popup (*Move home harbour here*
-  once one is set; it asks first). A moved home harbour loses its old name when nothing is found
-  at the new place. The card shows it on a small map. While a position is set, the name stays
+  and choose *Set as home harbour* at the bottom of the weather popup (it asks first). The map
+  offers this only while no home harbour is set: to move it, *Remove* it in Settings first. A
+  moved home harbour loses its old name when nothing is found at the new place. The card shows it on a small map. While a position is set, the name stays
   as it is; *Remove* clears both, then a name can be typed again. Tracks that start or end within 300 m of it get a violet house pin on every map
   (earlier tracks too). Slow movement there (below 2 kn: berthing,
   moving to the fuel dock) counts as moored, and from then on moves that stay inside the

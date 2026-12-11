@@ -149,7 +149,7 @@ The name (country) of the destination could then already being shown as the end 
 Decided with it: a click or tap on the map shows the weather now at that point, on the owner's and crew's dashboard and on a planned route's page; not on tracks, trips, replays or statistics (they show the past) and never on share pages (anyone could ask for any point). A short summary at the point (on phones at the map's bottom) with the distance from the boat: wind with gusts, waves and the chance of rain as three small readings; "Forecast" opens the whole weather card with the forecast. Always the weather now, even while the wind slider shows a later hour.
 
 - Click on the map to show current weather information at the selected point.
-- Select home harbour on the map (or by selecting a track start/end). Decided: only from the map's weather popup (owner only), as a small link that always asks first; not in Settings and not from track ends.
+- Select home harbour on the map (or by selecting a track start/end). Decided: only from the map's weather popup (owner only), as a small link that always asks first, and only while no home harbour is set (hardly ever changed: to move it, remove it in Settings first); not from track ends.
 
 ## Using AIS
 

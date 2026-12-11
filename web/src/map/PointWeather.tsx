@@ -33,25 +33,15 @@ const SHEET_HEIGHT_PX = 200
 export interface PickOptions {
   boatId: string
   from?: Position | null
-  /** The owner only: the home harbour can be set (or moved) to the picked point; its current place and name. */
-  home?: HomeNow
+  /** The owner, while no home harbour is set: it can be set at the picked point (owner's decision: hardly ever changed). */
+  setHome?: boolean
 }
 
-/** The boat's home harbour as the popup needs it; `position` null = none set yet. */
-export interface HomeNow {
-  position: { latitude: number; longitude: number } | null
-  name: string | null
-}
-
-/** The owner may set the home harbour from a point picked on the map (0.15.1); crew may not. */
-export const homeFor = (boat: Boat | UserBoat): { home?: HomeNow } =>
-  isOwner(boat) ? { home: { position: (boat as UserBoat).home ?? null, name: (boat as UserBoat).details?.homePort ?? null } } : {}
+/** The owner may set the home harbour from a point picked on the map (0.15.1) until one is set; crew never. */
+export const homeFor = (boat: Boat | UserBoat): { setHome?: boolean } => (isOwner(boat) && !(boat as UserBoat).home ? { setHome: true } : {})
 
 /** A value and its unit never split over two lines (a narrow tile breaks after "gusts" instead). */
 const together = (text: string) => text.replace(/ /g, '\u00a0')
-
-/** A point this close to the home harbour is the home harbour (no "Move here"). */
-const AT_HOME_M = 50
 
 /**
  * Weather at a point picked on the map (0.15.1; owner and crew, dashboard and route page, never share pages):
@@ -59,7 +49,7 @@ const AT_HOME_M = 50
  * now; "More" opens the whole weather card with the forecast. Another click moves it, × or Escape closes it.
  * The popup is the place for more actions on a picked point later (e.g. setting the home harbour).
  */
-export function PointPick({ map, boatId, from, home }: { map: MapLibreMap } & PickOptions) {
+export function PointPick({ map, boatId, from, setHome = false }: { map: MapLibreMap } & PickOptions) {
   // `docked`: on a narrow map (phones) no popup fits beside the point, so the summary is a sheet at the map's bottom
   const [pick, setPick] = useState<{ point: Point; docked: boolean } | null>(null)
   const point = pick?.point ?? null
@@ -159,7 +149,7 @@ export function PointPick({ map, boatId, from, home }: { map: MapLibreMap } & Pi
   }, [point, more])
 
   if (!pick || !point) return null
-  const summary = <PointSummary boatId={boatId} point={point} from={from ?? null} home={home} onMore={() => setMore(true)} onClose={close} />
+  const summary = <PointSummary boatId={boatId} point={point} from={from ?? null} setHome={setHome} onMore={() => setMore(true)} onClose={close} />
   return (
     <>
       {pick.docked ? (
@@ -202,14 +192,14 @@ export function PointSummary({
   boatId,
   point,
   from,
-  home,
+  setHome = false,
   onMore,
   onClose,
 }: {
   boatId: string
   point: Point
   from: Position | null
-  home?: HomeNow | undefined
+  setHome?: boolean
   onMore: () => void
   onClose: () => void
 }) {
@@ -288,10 +278,10 @@ export function PointSummary({
           ) : null}
         </>
       )}
-      {/* one line: the owner's quiet home harbour link on the left, the way to the whole weather on the right */}
-      {home || w ? (
+      {/* one line: the owner's quiet home harbour link on the left (until one is set), the whole weather on the right */}
+      {setHome || w ? (
         <div className="pick-foot">
-          {home ? <HomeAction boatId={boatId} point={point} home={home} /> : null}
+          {setHome ? <HomeAction boatId={boatId} point={point} /> : null}
           {w ? (
             <button type="button" className="pick-more" onClick={onMore}>
               {t('pick.more')}
@@ -305,36 +295,25 @@ export function PointSummary({
 }
 
 /**
- * The owner's home harbour from the popup (0.15.1): a small link at the bottom ("Set as home harbour", or "Move home
- * harbour here" when one exists; owner's wish: not prominent), a plain line at the home harbour itself. Always confirmed.
+ * The owner's home harbour from the popup (0.15.1): a small link at the bottom while none is set (owner's decisions: not
+ * prominent; hardly ever changed, so to move it: Settings → Remove, then pick again). Always confirmed.
  */
-function HomeAction({ boatId, point, home }: { boatId: string; point: Point; home: HomeNow }) {
+function HomeAction({ boatId, point }: { boatId: string; point: Point }) {
   const [asking, setAsking] = useState(false)
   const set = useSetHomeAt(boatId)
   const close = () => {
     setAsking(false)
     set.reset()
   }
-  const here = home.position && distanceBetween(home.position.latitude, home.position.longitude, point.latitude, point.longitude) < AT_HOME_M
-  if (here) {
-    return (
-      <p className="pick-home pick-is-home">
-        <PinIcon kind="end" home size={14} />
-        {home.name ? t('pick.isHomeNamed', { name: home.name }) : t('pick.isHome')}
-      </p>
-    )
-  }
-  const moving = home.position !== null
   return (
     <div className="pick-home">
-      {/* quiet (owner's wish): the weather is what the popup is for */}
       <button type="button" className="link-button pick-home-link" onClick={() => setAsking(true)}>
         <PinIcon kind="end" home size={13} />
-        <span className="pick-home-text">{t(moving ? 'pick.moveHome' : 'pick.setHome')}</span>
+        <span className="pick-home-text">{t('pick.setHome')}</span>
       </button>
       {asking ? (
         <Dialog
-          title={t(moving ? 'pick.moveHomeTitle' : 'pick.setHomeTitle')}
+          title={t('pick.setHomeTitle')}
           onClose={close}
           actions={
             <>
@@ -342,14 +321,13 @@ function HomeAction({ boatId, point, home }: { boatId: string; point: Point; hom
                 {t('common.cancel')}
               </button>
               <button type="button" className="button-primary" disabled={set.isPending} onClick={() => set.mutate(point, { onSuccess: close })}>
-                {t(moving ? 'pick.moveConfirm' : 'pick.homeConfirm')}
+                {t('pick.homeConfirm')}
               </button>
             </>
           }
         >
           <p className="muted">{formatPosition(point.latitude, point.longitude)}</p>
           <p>{t('pick.homeText')}</p>
-          {moving ? <p>{home.name ? t('pick.replaces', { name: home.name }) : t('pick.replacesUnnamed')}</p> : null}
           {set.isError ? (
             <p className="form-error" role="alert">
               {errorText(set.error)}

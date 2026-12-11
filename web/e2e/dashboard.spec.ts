@@ -236,16 +236,19 @@ test('a click on the map shows the weather there, "More" the whole card; never o
   await expect(pick).toBeHidden()
   await expect(page.getByRole('img', { name: 'Picked point' })).toHaveCount(0)
 
-  // the owner sets the home harbour there; the popup then says so instead of offering it
+  // the owner sets the home harbour there; once set, the popup no longer offers it
   await canvas.click({ position: at })
   await pick.getByRole('button', { name: 'Set as home harbour' }).click()
   const confirm = page.getByRole('dialog', { name: 'Set the home harbour here?' })
   await confirm.getByRole('button', { name: 'Set home harbour' }).click()
   await expect(confirm).toBeHidden()
-  await expect(pick.getByText(/^Home harbour/)).toBeVisible({ timeout: 10_000 })
-  await expect(pick.getByRole('button', { name: /home harbour/ })).toHaveCount(0)
+  await expect(pick.getByRole('button', { name: /home harbour/ })).toHaveCount(0, { timeout: 10_000 })
   const { boats } = (await (await page.request.get('/api/v1/boats')).json()) as { boats: Array<{ name: string; home: unknown }> }
   expect(boats.find((b) => b.name === boatName)!.home).not.toBeNull()
+  await page.keyboard.press('Escape')
+  await canvas.click({ position: at })
+  await expect(pick.getByRole('button', { name: 'Forecast', exact: true })).toBeVisible()
+  await expect(pick.getByRole('button', { name: /home harbour/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // a visitor of the track's share link: the map takes no clicks

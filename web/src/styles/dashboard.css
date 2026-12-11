@@ -567,13 +567,6 @@ html.map-full body {
 .pick-home .pick-home-link:focus-visible {
   text-decoration: underline;
 }
-.pick-is-home {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  color: var(--muted);
-}
 
 /* MapLibre controls in the app's colours */
 .maplibregl-ctrl-group {

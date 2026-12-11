@@ -493,7 +493,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {controls && wind ? <WindToggle /> : null}
       {controls ? <StyleMenu style={mapStyle} /> : null}
       {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} /> : null}
-      {pick && controls && ready && mapRef.current ? <PointPick map={mapRef.current} boatId={pick.boatId} from={pick.from ?? null} {...(pick.home ? { home: pick.home } : {})} /> : null}
+      {pick && controls && ready && mapRef.current ? <PointPick map={mapRef.current} boatId={pick.boatId} from={pick.from ?? null} {...(pick.setHome ? { setHome: true } : {})} /> : null}
     </div>
   )
 }

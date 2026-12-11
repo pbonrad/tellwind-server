@@ -72,7 +72,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('dialog').getByRole('region', { name: 'Forecast' }).waitFor()
     found.push(...(await check(page, 'weather at a picked point: more')))
     await page.keyboard.press('Escape')
-    // the owner's home harbour from the popup: the confirmation, cancelled (the boat keeps its home harbour)
+    // the owner's home harbour from the popup (offered while none is set): the confirmation, cancelled
     await page.getByRole('region', { name: 'Weather at the picked point' }).getByRole('button', { name: /home harbour/ }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).waitFor()
     found.push(...(await check(page, 'home harbour from the map: confirm')))
