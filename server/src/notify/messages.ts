@@ -76,18 +76,14 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
         ['battery'],
       )
     case 'weather': {
+      // short: a phone's or Mac's banner shows about 30 characters of the title and two lines of the body
       const w = event.warning
       const when = inAbout(Date.parse(w.peakAt) - now.getTime())
-      const where = event.place ? event.place.name : 'where the boat is'
-      const gust = w.gust === null ? null : `${Math.round(w.gust / (1852 / 3600))} kn${w.direction === null ? '' : ` from ${compass(w.direction)}`}`
+      const who = event.place ? `${boatName}, ${event.place.name}` : boatName
+      const gust = w.gust === null ? null : `${Math.round(w.gust / (1852 / 3600))} kn${w.direction === null ? '' : ` ${compass(w.direction)}`}`
       return w.kind === 'gusts'
-        ? m(`${boatName}: gusts up to ${gust}`, `Strongest ${when}, in the forecast for ${where}.`, 'high', ['warning', 'dash'])
-        : m(
-            `${boatName}: thunderstorms expected`,
-            `First ${when}, in the forecast for ${where}${gust ? `; gusts ${gust}` : ''}.`,
-            'high',
-            ['warning', 'zap'],
-          )
+        ? m(`Gusts up to ${gust}`, `${who}: strongest ${when}.`, 'high', ['warning', 'dash'])
+        : m(`Thunderstorms expected`, `${who}: first ${when}${gust ? `, gusts ${gust}` : ''}.`, 'high', ['warning', 'zap'])
     }
   }
 }

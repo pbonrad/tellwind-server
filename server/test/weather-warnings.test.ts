@@ -59,10 +59,10 @@ describe('weatherWarnings (pure)', () => {
 
   it('messages say how strong, from where and when', () => {
     const gusts = messageFor('Blue Haven', { kind: 'weather', warning: { kind: 'gusts', from: step(6).ts, peakAt: step(5).ts, gust: 31 * KNOT, direction: (225 * Math.PI) / 180 }, place: { name: 'Kiel', country: 'DE' } }, 'https://b/boats/1?tab=weather', NOW)
-    expect(gusts).toMatchObject({ title: 'Blue Haven: gusts up to 31 kn from SW', body: 'Strongest in about 5 hours, in the forecast for Kiel.', priority: 'high' })
+    expect(gusts).toMatchObject({ title: 'Gusts up to 31 kn SW', body: 'Blue Haven, Kiel: strongest in about 5 hours.', priority: 'high' })
     const thunder = messageFor('Blue Haven', { kind: 'weather', warning: { kind: 'thunder', from: step(1).ts, peakAt: step(1).ts, gust: null, direction: null } }, undefined, NOW)
-    expect(thunder.title).toBe('Blue Haven: thunderstorms expected')
-    expect(thunder.body).toBe('First in about 1 hour, in the forecast for where the boat is.')
+    expect(thunder.title).toBe('Thunderstorms expected')
+    expect(thunder.body).toBe('Blue Haven: first in about 1 hour.')
   })
 })
 
