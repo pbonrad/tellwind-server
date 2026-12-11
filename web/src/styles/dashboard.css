@@ -1426,6 +1426,10 @@ html.map-full body {
   min-width: 64px;
   padding: var(--space-1) var(--space-2) var(--space-2);
   border-top: 3px solid transparent; /* room for the warning's bar, so marked and plain steps line up */
+  /* each hour a quiet box of its own (owner's wish); a warned one is the same box, tinted */
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+  --wi-cloud-fill: var(--surface-2);
   font-size: 0.85rem;
   text-align: center;
 }
@@ -1467,7 +1471,7 @@ html.map-full body {
 }
 .forecast-days {
   width: 100%;
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
   border-collapse: collapse;
   font-size: 0.9rem;
 }
