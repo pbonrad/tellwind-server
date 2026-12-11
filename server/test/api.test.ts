@@ -118,6 +118,8 @@ describe('boats', () => {
       detailsFromSignalK: [],
       signalkDetails: null,
       home: null,
+      planningSpeed: null,
+      averageSpeed: expect.any(Number),
     })
   })
 

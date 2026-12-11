@@ -168,9 +168,11 @@ Discussed with 0.15.1, a candidate for a later release (about the size of the wi
   - Fetched in chunks of 50 that are kept as they arrive, with the web app retrying a 503 after a minute, like the wind since the fix of 2026-12-11 (a full grid is more than a minute's share).
 - One overlay at a time: the wind button becomes a small choice off / wind / waves.
 
-## Weather along a planned route
+## Weather along a planned route - Release 0.16.0 (tellwind-server)
 
-Discussed on 2026-12-11, a candidate for a later release:
+Built, not released yet. Decided with it (2026-12-11): a chart of wind, gusts and waves linked to the map (pointing at it moves an outlined boat along the route) with the table below; the charts reach 6 hours before departure and after arrival; wind against current marked (wind from within 45° of where the current flows, ≥ 10 kn over ≥ 0.5 kn); the planning speed only (no "as usual" from the route's history), set by the owner in the boat details (5 kn while unset), with the boat's average speed under way shown as a hint wherever it is entered. Left for later: under way with this route as destination, the forecast following the boat's real position and the line still ahead.
+
+Discussed on 2026-12-11:
 
 - On a route's page: a departure time, now by default, changeable within the 7-day forecast; see the forecast at the hour the boat passes each point of the route, in both directions the route can be sailed.
 - Speed: a default planning speed in the boat's settings (like Navionics), in the user's speed unit; changeable on the route page for one look without saving. Open: whether the route's history (how long it usually takes) should be offered as well where the route was sailed before.

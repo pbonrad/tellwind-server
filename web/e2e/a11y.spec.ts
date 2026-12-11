@@ -93,6 +93,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Save as route' }).click()
     await page.waitForURL(/\/routes\/\d+$/)
     await page.getByRole('button', { name: 'Delete route' }).waitFor()
+    await page.getByText(/^Arrives/).waitFor() // the weather along the route (0.16)
     found.push(...(await check(page, 'route')))
     await page.goto(`${base}/routes`)
     await page.locator('.track-card').first().waitFor()

@@ -39,6 +39,10 @@ trips, look back with statistics, and export them as a readable logbook.
   (or send them from the iPad with a Shortcut), or save a sailed track as a route. Choose one as
   the destination: the dashboard and share pages show the way ahead on the map, the time of arrival
   and the distance to go.
+- **Weather along a planned route:** pick a departure (now or any time in the next week) and a
+  speed, and see when you pass each part of the route and the forecast there: wind, gusts and waves
+  as charts from hours before departure to hours after arrival, linked to the map, and as a table.
+  Gusts above your warning threshold, thunderstorms and wind against current are marked.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
   totals.
 - **Statistics:** per year or all years: miles, time under way, days on the water, a map of every
@@ -449,6 +453,19 @@ Good to know:
   you added the route; next to its distance the page says how long the route takes (from two
   sailings on the median). On the dashboard the destination's name opens its route. See
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
+- **Weather along the route** (a route's page, owner and crew; never on share pages): choose the
+  direction, the departure (now, or any time within the 7-day forecast) and the speed (the boat's
+  planning speed from Settings → Boat, 5 kn until set; change it here for one look; the boat's
+  average under way is shown as a hint). Tellwind works out when the boat passes points every mile
+  or more along the route (at most 50) and takes the forecast for that hour there. Two charts, wind
+  with gusts and waves, run from 6 hours before departure to 6 hours after arrival, so leaving
+  earlier or later can be judged; pointing at them moves an outlined boat along the route on the
+  map. The table has a row per forecast hour (time, distance, sky, wind and gusts, waves, chance of
+  rain, current). Gusts from your warning threshold (Settings → Notifications), thunderstorms and
+  wind against current (wind from within 45° of where the current flows, 10 kn or more over half a
+  knot or more: steep waves) are marked amber in the charts, the table and along the route on the
+  map. The forecast for a route is fetched once an hour; other directions, departures and speeds
+  reuse it. A model forecast for planning, not for navigation.
 - **Destination:** always an end of one of your routes, in either direction. *Set destination*
   under "Under way" on the dashboard (or *Set next destination* while moored, for when you
   leave) offers the routes that pass within 5 nm of the boat; type to narrow them down. A route's
@@ -475,7 +492,8 @@ Good to know:
   how it records, the plugin's API key or the phones, the key for sending routes from other apps), *Instruments* (Signal K boats: what the
   boat sends, sailing or motoring) and *Account* (your units and password).
 - **Boat details** (Settings → Boat): model, year built, home harbour, length, beam, draft, air
-  height, MMSI and call sign. The owner edits them; crew see them. With Tellwind Logger 0.4.0 or
+  height, MMSI and call sign, and the planning speed for the weather along a route (with the boat's
+  average under way as a hint; never on share pages). The owner edits them; crew see them. With Tellwind Logger 0.4.0 or
   newer, MMSI, call sign and dimensions come from Signal K (*Server → Settings → Vessel*) for
   every field you leave empty, marked "from Signal K"; your own entries always win. Where
   Signal K says something else than you entered, the card shows its value with *Use this*.

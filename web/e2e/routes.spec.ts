@@ -26,6 +26,23 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   await page.getByRole('link', { name: /Kiel ↔ Laboe/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Kiel ↔ Laboe' })).toBeVisible()
   await expect(page.getByText('Navionics Boating App')).toBeVisible()
+
+  // the weather along the route (0.16, simulated weather): arrival from the planning speed, a faster look arrives
+  // sooner, the charts move an outlined boat along the route on the map
+  const weather = page.getByRole('region', { name: 'Weather along the route' })
+  const arrives = weather.getByText(/^Arrives/)
+  await expect(arrives).toBeVisible()
+  const before = await weather.locator('.route-weather-summary').textContent()
+  await weather.getByLabel('Speed (kn)').fill('10')
+  await expect(weather.locator('.route-weather-summary')).not.toHaveText(before!)
+  await weather.getByRole('button', { name: 'Laboe → Kiel' }).click()
+  await expect(weather.getByRole('button', { name: 'Laboe → Kiel' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(weather.locator('.route-weather-table tbody tr').first()).toBeVisible()
+  const chart = weather.locator('.time-chart').first()
+  await chart.scrollIntoViewIfNeeded()
+  const box = (await chart.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(page.locator('.map-boat-expected')).toHaveCount(1)
   await page.getByRole('button', { name: 'Delete route' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete route' }).click()
   await expect(page.getByRole('heading', { name: 'No routes yet' })).toBeVisible()
