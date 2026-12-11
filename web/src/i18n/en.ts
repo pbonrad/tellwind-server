@@ -946,6 +946,7 @@ export const en = {
   'route.sailed_one': 'Sailed once',
   'route.sailed_other': 'Sailed {count} times',
   'route.usually': 'Usually about {duration}',
+  'route.takes': 'Takes about {duration}',
   'route.range': '({min} to {max})',
   'route.notSailed': 'No track has gone from one end of this route to the other yet.',
   'route.added': 'Added',

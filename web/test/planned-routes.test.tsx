@@ -136,6 +136,18 @@ describe('planned routes', () => {
     history = { sailings: [], expected: null }
   })
 
+  it('one sailing: "takes about", without a range', async () => {
+    const r = route('x', de('Kiel'), de('Marstal'))
+    const track = { id: '20', start: { ...r.start, ts: '2026-05-10T08:00:00Z' }, end: { ...r.end, ts: '2026-05-10T10:00:00Z' }, ended: true, locked: false, description: '', durationSeconds: 7200, distance: 18520, avgSpeed: 2.5, maxSpeed: 3, trueWind: null, pointCount: 3, geometry: r.geometry, engine: null }
+    history = { sailings: [{ reverse: false, track }], expected: { medianSeconds: 7200, minSeconds: 7200, maxSeconds: 7200, count: 1 } }
+    fakeServer([route('1', de('Kiel'), de('Marstal'))])
+    open('/boats/1/routes/1')
+    expect(await screen.findByRole('heading', { name: 'Sailed once' })).toBeInTheDocument()
+    expect(screen.getByText('Takes about 2 h 00 min')).toBeInTheDocument()
+    expect(screen.queryByText(/min to /)).toBeNull()
+    history = { sailings: [], expected: null }
+  })
+
   it('one route: correct an end, delete it', async () => {
     const calls = fakeServer([route('1', de('Kiel'), null)])
     const user = userEvent.setup()

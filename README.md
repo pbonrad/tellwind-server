@@ -432,8 +432,8 @@ Good to know:
   with the pencil, like a track's). *Save as route* on a finished track's page turns a sailed
   track into a route, e.g. to sail it again. A route's page lists every track that went from one
   of its ends to the other, either way and whatever the course between, also tracks from before
-  you added the route; from two of them on it says how long the route usually takes (the median,
-  with the shortest and longest). On the dashboard the destination's name opens its route. See
+  you added the route, and how long the route takes (from two sailings on the median, with the
+  shortest and longest). On the dashboard the destination's name opens its route. See
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
 - **Destination:** always an end of one of your routes, in either direction. *Set destination*
   under "Under way" on the dashboard (or *Set next destination* while moored, for when you

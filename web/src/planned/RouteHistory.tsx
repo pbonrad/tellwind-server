@@ -25,11 +25,13 @@ export function RouteHistory({ boatId, route }: { boatId: string; route: Planned
       <h2 className="section-label" id="route-history-title">
         {sailings.length ? tn('route.sailed', sailings.length) : t('route.history')}
       </h2>
-      {/* "usually" from two sailings on: one is just that track, shown right below */}
-      {expected && expected.count > 1 ? (
+      {/* one sailing: "takes about"; from two on "usually about", with the shortest and longest */}
+      {expected ? (
         <p className="route-expected">
-          <strong>{t('route.usually', { duration: formatDuration(expected.medianSeconds) })}</strong>
-          <span className="muted">{t('route.range', { min: formatDuration(expected.minSeconds), max: formatDuration(expected.maxSeconds) })}</span>
+          <strong>{t(expected.count > 1 ? 'route.usually' : 'route.takes', { duration: formatDuration(expected.medianSeconds) })}</strong>
+          {expected.count > 1 ? (
+            <span className="muted">{t('route.range', { min: formatDuration(expected.minSeconds), max: formatDuration(expected.maxSeconds) })}</span>
+          ) : null}
         </p>
       ) : null}
       {sailings.length ? (

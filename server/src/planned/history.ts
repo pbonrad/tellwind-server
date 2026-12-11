@@ -14,7 +14,7 @@ export interface RouteSailingDto {
   track: TrackDto
 }
 
-/** What a sailing of the route usually takes: the median, so one slow day does not count for much (the web app shows it from two sailings on). */
+/** What a sailing of the route usually takes: the median, so one slow day does not count for much (the web app: "takes about" for one sailing, "usually about" with the range from two on). */
 export interface ExpectedDurationDto {
   medianSeconds: number
   minSeconds: number
