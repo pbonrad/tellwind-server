@@ -77,8 +77,9 @@ export function MooringPanel({
         {mooring.marked && boatId !== undefined ? <UnderwayAgain boatId={boatId} /> : null}
         {next}
       </section>
-      {onBoard}
       <WeatherNowCard source={source} position={mooring.position} now={now} />
+      {/* below the forecast (owner's wish) */}
+      {onBoard}
     </>
   )
 }
