@@ -10,7 +10,7 @@ import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
 import { Instruments, lastSeenText, MOORING_ZOOM, shownState, STATUS_LABEL, WeatherCard } from '../dashboard/DashboardPage.tsx'
 import { MooringPanel, WeatherNowCard } from '../dashboard/MooringPanel.tsx'
-import { firstValue, PATHS, trackCountries, trackRoute } from '../dashboard/values.ts'
+import { firstValue, PATHS, shortEndName, trackCountries, trackRoute } from '../dashboard/values.ts'
 import { CountryFlags } from '../stats/flags.tsx'
 import { formatDate, formatDateRange, formatDateTime, formatTime } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
@@ -36,7 +36,10 @@ export function SharePage() {
   const { token = '' } = useParams()
   const view = useSharedView(token)
   return (
-    <ShareShell notify={view.data?.live ? { token, boatName: view.data.boat.name ?? t('app.name') } : undefined}>
+    <ShareShell
+      notify={view.data?.live ? { token, boatName: view.data.boat.name ?? t('app.name') } : undefined}
+      units={view.data !== undefined}
+    >
       {view.isPending ? (
         <Loading />
       ) : showError(view) || view.data === undefined ? (
@@ -49,8 +52,16 @@ export function SharePage() {
 }
 
 /** Frame of the public pages: brand and the light/dark switch, no navigation, no account. */
-/** `notify`: a live share's bell (visitors' notifications, release 0.14). */
-export function ShareShell({ children, notify }: { children: ReactNode; notify?: { token: string; boatName: string } | undefined }) {
+/** `notify`: a live share's bell (visitors' notifications, release 0.14); `units`: the units menu, not on a dead link's page. */
+export function ShareShell({
+  children,
+  notify,
+  units = true,
+}: {
+  children: ReactNode
+  notify?: { token: string; boatName: string } | undefined
+  units?: boolean
+}) {
   return (
     <div className="shell share-shell">
       <header className="topbar">
@@ -60,7 +71,7 @@ export function ShareShell({ children, notify }: { children: ReactNode; notify?:
         </div>
         <div className="topbar-end">
           {notify ? <ShareNotify token={notify.token} boatName={notify.boatName} /> : null}
-          <ShareUnitsMenu />
+          {units ? <ShareUnitsMenu /> : null}
           <ThemeToggle />
         </div>
       </header>
@@ -149,6 +160,13 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             </span>
             {v.trip?.state === 'planned' ? <span className="badge">{t('trips.plannedBadge')}</span> : null}
           </p>
+          {v.trip?.state === 'past' && last?.ended ? (
+            // a plain ending for visitors: the trip is over and where the boat ended up
+            <p className="share-ended">
+              <Icon name="anchor" size={16} />
+              {t(last.end.home ? 'shared.tripOverHome' : 'shared.tripOver', { place: shortEndName(last.end) })}
+            </p>
+          ) : null}
         </div>
         <span role="status">
           {v.live ? (
@@ -222,13 +240,13 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
           ) : v.trip && v.live && v.latest ? (
             // a trip under way: what the boat does now, its weather and the tracks, one tap apart
             <LiveTripTabs
-              instruments={<Instruments d={values} />}
+              instruments={<Instruments d={values} plain />}
               weather={liveWeather ?? <p className="tab-empty muted">{t('weather.unavailable')}</p>}
               tracks={<TripTracks v={v} all={all} token={token} />}
             />
           ) : (
             <>
-              {v.trip && v.live && v.latest ? <Instruments d={values} /> : null}
+              {v.trip && v.live && v.latest ? <Instruments d={values} plain /> : null}
               {v.trip ? <TripTracks v={v} all={all} token={token} /> : null}
               {v.trip ? liveWeather : null}
               {single ? (
@@ -236,7 +254,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
                 <TrackTabs
                   source={v.trackDetails ? { token, trackId: single.id } : null}
                   track={{ ...single, weather: v.weather }}
-                  {...(v.live && v.latest ? { instruments: <Instruments d={values} /> } : {})}
+                  {...(v.live && v.latest ? { instruments: <Instruments d={values} plain /> } : {})}
                   {...(liveWeather ? { weatherNow: liveWeather } : {})}
                 />
               ) : null}

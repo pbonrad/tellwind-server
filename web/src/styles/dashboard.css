@@ -885,7 +885,9 @@ html.map-full body {
 }
 .history-legend {
   display: flex;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -895,6 +897,7 @@ html.map-full body {
   align-items: center;
   gap: 6px;
   font-size: 0.8rem;
+  white-space: nowrap; /* "avg 5.7 kn" and "max 6.5" stay whole; the items wrap instead */
 }
 .legend-value {
   font-weight: 650;

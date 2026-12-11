@@ -299,6 +299,13 @@
 .share-page .dash-status {
   flex-wrap: wrap;
 }
+.share-ended {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  font-weight: 600;
+}
 .share-page .track-stats.share-trip-stats {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }

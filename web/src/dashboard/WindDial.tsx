@@ -32,7 +32,8 @@ export const dialAngle = (rad: number) => ((((deg(rad) + 180) % 360) + 360) % 36
 const TICKS = Array.from({ length: 36 }, (_, i) => i * 10)
 const LABELS = [30, 60, 90, 120, 150]
 
-export function WindDial({ angle, speed }: { angle: number | null; speed: number | null }) {
+/** `plain` (share pages): the apparent wind named in everyday words ("felt aboard") instead of AWS. */
+export function WindDial({ angle, speed, plain = false }: { angle: number | null; speed: number | null; plain?: boolean }) {
   const aws = measure('windSpeed', speed) // one decimal, like every wind value
   const a = angle === null ? null : dialAngle(angle)
   const side = a === null ? '' : a < 0 ? t('wind.port') : a > 0 ? t('wind.starboard') : ''
@@ -84,7 +85,7 @@ export function WindDial({ angle, speed }: { angle: number | null; speed: number
         {aws.value}
       </text>
       <text className="dial-unit" x="0" y="22" textAnchor="middle" dominantBaseline="central">
-        {t('wind.aws')} {aws.unit}
+        {plain ? `${aws.unit} ${t('wind.awsPlain')}` : `${t('wind.aws')} ${aws.unit}`}
       </text>
     </svg>
   )

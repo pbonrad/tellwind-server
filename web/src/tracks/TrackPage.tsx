@@ -179,6 +179,7 @@ export function TrackTabs({
         <section className="history" aria-label={t('history.title')}>
           <SpeedWindCharts source={source} from={new Date(track.start.ts)} to={new Date(Date.parse(track.end.ts) + 1000)} cacheKey={`track-${track.id}`}
             idleHint={track.ended ? t('history.atEnd') : t('history.latest')}
+            whole={track.ended}
           />
         </section>
       ),

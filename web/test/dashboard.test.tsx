@@ -7,6 +7,7 @@ import type { Boat, Dashboard, Track, UserBoat, WeatherNow } from '../src/api/sc
 import { useConnection } from '../src/app/connection.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { DashboardPage } from '../src/dashboard/DashboardPage.tsx'
+import { SpeedWindCharts } from '../src/dashboard/HistoryCharts.tsx'
 import { arc, dialAngle, polar } from '../src/dashboard/WindDial.tsx'
 import { applyDashboardEvent } from '../src/live/useLiveDashboard.ts'
 import { readFileSync } from 'node:fs'
@@ -337,9 +338,9 @@ describe('dashboard', () => {
     expect(charts[0]).toHaveAttribute('data-points', '10')
     expect(charts[0]).toHaveAccessibleName('Speed: SOG average 4.9 kn, highest 5.8 kn')
     // legend: newest values with their interval's highest, for every series (also when it equals the average)
-    expect(history).toHaveTextContent('5.8 kn↑5.8SOG')
-    expect(history).toHaveTextContent('14.0 kn↑16.0AWS')
-    expect(history).toHaveTextContent('11.0 kn↑15.2TWS')
+    expect(history).toHaveTextContent('5.8 knmax 5.8SOG')
+    expect(history).toHaveTextContent('14.0 knmax 16.0AWS')
+    expect(history).toHaveTextContent('11.0 knmax 15.2TWS')
     // the request: the track's window, all five paths, at most 300 points
     const q = seriesRequests[0]!.searchParams
     expect(q.get('paths')).toBe(
@@ -353,6 +354,19 @@ describe('dashboard', () => {
     await waitFor(() => expect(seriesRequests.length).toBe(2))
     const span = Date.parse(seriesRequests[1]!.searchParams.get('to')!) - Date.parse(seriesRequests[1]!.searchParams.get('from')!)
     expect(span / 3_600_000).toBeCloseTo(6, 1)
+  })
+
+  it('history of a finished track: the legend shows the average and top over the whole track', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(SERIES), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <SpeedWindCharts source={{ boatId: '1' }} from={new Date('2026-06-01T08:30:00Z')} to={new Date('2026-06-01T10:00:00Z')} whole />
+      </QueryClientProvider>,
+    )
+    const chart = (await screen.findAllByTestId('chart'))[0]!
+    expect(chart).toHaveAccessibleName('Speed: SOG average 4.9 kn, highest 5.8 kn')
+    // not the last interval's value (5.8): the average over the window, and its highest value
+    expect(document.body).toHaveTextContent(/avg 4\.9 knmax 5\.\dSOG/)
   })
 
   it('live: the stream replaces sections as they change', async () => {

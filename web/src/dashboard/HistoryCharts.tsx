@@ -95,6 +95,7 @@ export function SpeedWindCharts({
   to: toDate,
   cacheKey = '',
   idleHint = t('history.latest'),
+  whole = false,
 }: {
   source: SeriesSource
   from: Date
@@ -102,6 +103,8 @@ export function SpeedWindCharts({
   cacheKey?: string
   /** Shown above the charts when nothing is pointed at (what the legend's values are). */
   idleHint?: string
+  /** A finished track: when nothing is pointed at, the legend shows the whole window's average and top, not its last values. */
+  whole?: boolean
 }) {
   const from = new Date(Math.floor(fromDate.getTime() / 60_000) * 60_000).toISOString()
   const to = new Date(Math.ceil(toDate.getTime() / 60_000) * 60_000).toISOString()
@@ -169,13 +172,13 @@ export function SpeedWindCharts({
       ) : (
         <div className={series.isPlaceholderData ? 'history-charts refreshing' : 'history-charts'}>
           {speed.length ? (
-            <Chart title={t('history.speed')} series={speed} data={data} index={index} range={xRange} formatX={formatX} onHover={setHover} />
+            <Chart title={t('history.speed')} series={speed} data={data} index={index} whole={whole} range={xRange} formatX={formatX} onHover={setHover} />
           ) : null}
           {wind.length ? (
-            <Chart title={t('history.wind')} series={wind} data={data} index={index} range={xRange} formatX={formatX} onHover={setHover} />
+            <Chart title={t('history.wind')} series={wind} data={data} index={index} whole={whole} range={xRange} formatX={formatX} onHover={setHover} />
           ) : null}
           {heel.length ? (
-            <Chart title={t('history.heel')} series={heel} data={data} index={index} range={xRange} formatX={formatX} onHover={setHover} />
+            <Chart title={t('history.heel')} series={heel} data={data} index={index} whole={whole} range={xRange} formatX={formatX} onHover={setHover} />
           ) : null}
         </div>
       )}
@@ -194,12 +197,19 @@ function summary(values: (number | null)[]): { avg: number; max: number } | null
   return { avg: v.reduce((a, b) => a + b, 0) / v.length, max: Math.max(...v) }
 }
 
-/** Legend with values (at the crosshair, else the newest) above one chart. */
+/** Top of a series over the whole window: its interval maxima (gusts for the wind), else its averages. */
+function peak(data: ChartData, key: string): number | null {
+  const v = (data.y[maxKey(key)] ?? data.y[key] ?? []).filter((x): x is number => x !== null && Number.isFinite(x))
+  return v.length ? Math.max(...v) : null
+}
+
+/** Legend with values (at the crosshair, else the newest, or with `whole` the window's average and top) above one chart. */
 function Chart({
   title,
   series,
   data,
   index,
+  whole,
   range,
   formatX,
   onHover,
@@ -208,6 +218,7 @@ function Chart({
   series: ChartSeries[]
   data: ChartData
   index: number | null
+  whole: boolean
   range: [number, number]
   formatX: (s: number) => string
   onHover: (i: number | null) => void
@@ -231,20 +242,23 @@ function Chart({
         <span className="history-title">{title}</span>
         <ul className="history-legend">
           {series.map((s) => {
-            // at the crosshair, else the newest interval with a value: its average and its maximum
+            // at the crosshair, else the newest interval with a value: its average and its maximum;
+            // a finished track (whole): the average and the top over the whole track
+            const overall = index === null && whole ? summary(data.y[s.key]!) : null
             const i = index ?? lastIndex(data.y[s.key]!)
-            const m = knots(i === null ? null : (data.y[s.key]![i] ?? null))
-            const top = i === null ? null : (data.y[maxKey(s.key)]?.[i] ?? null)
+            const m = knots(overall ? overall.avg : i === null ? null : (data.y[s.key]![i] ?? null))
+            const top = overall ? peak(data, s.key) : i === null ? null : (data.y[maxKey(s.key)]?.[i] ?? null)
             return (
               <li key={s.key}>
                 <span className={s.area || s.band ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
                 <span className="legend-value">
+                  {overall && m.value !== '—' ? <small>{t('history.avg')} </small> : null}
                   {m.value}
                   {m.value !== '—' ? <small> {m.unit}</small> : null}
                 </span>
                 {top !== null && m.value !== '—' ? (
                   <span className="legend-max" title={t('history.maxHint')}>
-                    ↑{knots(top).value}
+                    {t('history.max')} {knots(top).value}
                   </span>
                 ) : null}
                 <span className="legend-name">{s.label}</span>

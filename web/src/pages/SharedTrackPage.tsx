@@ -37,7 +37,7 @@ export function SharedTrackPage() {
   }
   if (showError(track) || track.data === undefined) {
     return (
-      <ShareShell>
+      <ShareShell units={false}>
         <ShareError error={track.error} onRetry={() => void track.refetch()} />
       </ShareShell>
     )

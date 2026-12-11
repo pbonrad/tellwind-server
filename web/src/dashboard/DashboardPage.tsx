@@ -389,29 +389,30 @@ function Side({ corner, quantity, si, short, full }: { corner: string; quantity:
 
 /**
  * The wind dial with a value in each corner, like the instruments on board: SOG and depth above,
- * true wind speed and heading below.
+ * true wind speed and heading below. `plain` (share pages): everyday words (Speed, Wind …) instead of
+ * the abbreviations sailors know, for visitors who don't.
  */
-export function Instruments({ d }: { d: LiveValues }) {
+export function Instruments({ d, plain = false }: { d: LiveValues; plain?: boolean }) {
   const latest = d.latest ?? undefined
   const headingTrue = value(latest, PATHS.headingTrue)
   const heading = headingTrue ?? value(latest, PATHS.headingMagnetic)
   const hdgFull = heading !== null ? (headingTrue !== null ? t('dash.heading') : t('dash.headingMagnetic')) : t('dash.cog')
-  const hdgShort = heading !== null ? t('dash.heading.short') : t('dash.cog.short')
+  const hdgShort = plain ? (heading !== null ? t('dash.heading') : t('dash.cog')) : heading !== null ? t('dash.heading.short') : t('dash.cog.short')
   const depth = depthOf(latest)
   // true wind from the boat's instruments, else the weather report
   const tws = value(latest, PATHS.tws) ?? d.weather?.windSpeed ?? null
   return (
     <section className="instruments" aria-label={t('dash.instruments')}>
-      <Side corner="tl" quantity="speed" si={value(latest, PATHS.sog)} short={t('dash.sog.short')} full={t('dash.sog')} />
-      <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} />
+      <Side corner="tl" quantity="speed" si={value(latest, PATHS.sog)} short={plain ? t('dash.sog') : t('dash.sog.short')} full={t('dash.sog')} />
+      <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} plain={plain} />
       <Side
         corner="tr"
         quantity="depth"
         si={depth?.value ?? null}
-        short={t('dash.depth.short')}
+        short={plain ? t('dash.depth') : t('dash.depth.short')}
         full={depth ? t(`dash.depth.${depth.kind}`) : t('dash.depth')}
       />
-      <Side corner="bl" quantity="windSpeed" si={tws} short={t('dash.tws.short')} full={t('dash.tws')} />
+      <Side corner="bl" quantity="windSpeed" si={tws} short={plain ? t('dash.wind.plain') : t('dash.tws.short')} full={t('dash.tws')} />
       <Side corner="br" quantity="bearing" si={heading ?? value(latest, PATHS.cog)} short={hdgShort} full={hdgFull} />
     </section>
   )
