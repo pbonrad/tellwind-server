@@ -801,6 +801,9 @@ PUBLIC_URL=https://tellwind.example.org                                  # links
 - **ntfy:** `ntfy://` is plain HTTP, `ntfys://` HTTPS; `user:password@host/topic` or `?token=`.
 - **Apprise:** run an [Apprise API](https://github.com/caronc/apprise-api) container and store your
   services (Telegram, e-mail, Signal, Matrix, Pushover, …) under a key; Tellwind posts to
+  On the public ntfy.sh anyone who knows or guesses a topic can read it, and the messages name the
+  boat and its harbours ("Blue Haven left Laboe"). Use a long random topic there (e.g. from
+  `openssl rand -hex 12`), or better your own ntfy server with a token.
   `/notify/<key>`.
 - The owner picks which events the server sends in Settings → *Notifications*. They go out for every
   boat on the server (usually one).

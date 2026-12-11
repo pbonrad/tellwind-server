@@ -91,9 +91,9 @@ describe('first-run setup API', () => {
   })
   // last: the limiter stays used up for this server
   it('a wrong code is refused (403) and counted: after the limit 429, even with the right code', async () => {
-    for (let i = 0; i < 3; i++) {
-      expect((await setup({ code: 'guess-guess', username: 'x', password: 'a-long-password' })).status).toBe(403)
-    }
+    // sent at once: each guess is counted before the next one is checked, so only the limit gets through
+    const guesses = await Promise.all(Array.from({ length: 6 }, () => setup({ code: 'guess-guess', username: 'x', password: 'a-long-password' })))
+    expect(guesses.map((r) => r.status).sort()).toEqual([403, 403, 403, 429, 429, 429])
     const blocked = await setup({ code: CODE, username: 'skipper', password: 'a-long-password' })
     expect(blocked.status).toBe(429)
     expect(blocked.headers.get('retry-after')).toMatch(/^\d+$/)

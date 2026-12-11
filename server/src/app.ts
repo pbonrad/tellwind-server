@@ -27,7 +27,8 @@ import { inviteRoutes } from './crew/invite-routes.ts'
 
 /**
  * Tokens in URLs stay out of the logs: share links (`/api/v1/shared/<token>`, page `/share/<token>`)
- * and invites (`/api/v1/invites/<token>`, page `/invite/<token>`) → `…/***`.
+ * and invites (`/api/v1/invites/<token>`, page `/invite/<token>`) → `…/***`; phone keys and Web Push
+ * addresses (`?endpoint=`, a capability URL) in query strings → `=***`.
  */
 export function maskShareTokens(url: string): string {
   return url
@@ -35,6 +36,8 @@ export function maskShareTokens(url: string): string {
     // older Traccar Clients send the phone's key as a query parameter
     .replace(/([?&](?:id|deviceid)=)[^&#]*/gi, '$1***')
 }
+    // a device's push address, by which this device's subscription is looked up or removed
+    .replace(/([?&]endpoint=)[^&#]*/gi, '$1***')
 
 declare module 'fastify' {
   interface FastifyInstance {

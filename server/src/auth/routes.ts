@@ -13,7 +13,7 @@ import {
   sessionCookie,
   sessionUser,
 } from './sessions.ts'
-import { changePassword, checkLogin, PasswordRuleError, type User } from './users.ts'
+import { changePassword, checkLogin, PasswordRuleError, USERNAME_PATTERN, type User } from './users.ts'
 import { createFirstUser, SetupInputError, setupCodeMatches, setupNeeded, type SetupCode } from './setup.ts'
 import { getUnits, saveUnits, type Units } from './units.ts'
 
@@ -84,12 +84,13 @@ export async function authRoutes(
   app.get('/api/v1/setup', async () => ({ needed: await setupNeeded(pool), codeFrom: setup.from }))
 
   app.post('/api/v1/setup', async (req, reply) => {
+    if (!validateSetup(req.body)) throw new HttpError(400, 'bad_request', 'code, username and password required')
+    if (!(await setupNeeded(pool))) throw new HttpError(409, 'conflict', 'An account exists already: log in')
+    // limit, code check and counting with no await between them: parallel guesses are counted one by one
     const retryAfter = setupLimiter.blocked(req.ip)
     if (retryAfter !== undefined) {
       throw new HttpError(429, 'rate_limited', 'Too many attempts', { 'Retry-After': String(retryAfter) })
     }
-    if (!validateSetup(req.body)) throw new HttpError(400, 'bad_request', 'code, username and password required')
-    if (!(await setupNeeded(pool))) throw new HttpError(409, 'conflict', 'An account exists already: log in')
     const { code, username, password } = req.body as { code: string; username: string; password: string }
     if (!setupCodeMatches(setup, code)) {
       setupLimiter.hit(req.ip)
@@ -110,17 +111,26 @@ export async function authRoutes(
   })
 
   app.post('/api/v1/session', async (req, reply) => {
-    // only failed attempts count (password guessing); logging in works until they are used up
-    const retryAfter = limiter.blocked(req.ip)
+    // only failed attempts count (password guessing); logging in works until they are used up.
+    // Each attempt is counted before the (slow) password check and given back when it succeeds, so
+    // parallel guesses cannot all pass the limit before the first failure is counted.
+    if (!validateLogin(req.body)) throw new HttpError(400, 'bad_request', 'username and password required')
+    const retryAfter = limiter.hit(req.ip)
     if (retryAfter !== undefined) {
       throw new HttpError(429, 'rate_limited', 'Too many login attempts', { 'Retry-After': String(retryAfter) })
     }
-    if (!validateLogin(req.body)) throw new HttpError(400, 'bad_request', 'username and password required')
     const { username, password } = req.body as { username: string; password: string }
-    const user = await checkLogin(pool, username, password)
-    if (!user) {
-      limiter.hit(req.ip)
-      req.log.info({ username }, 'login failed')
+    let user
+    try {
+      user = await checkLogin(pool, username, password)
+    } catch (err) {
+      limiter.release(req.ip) // not a failed attempt (database down)
+      throw err
+    }
+    if (user) limiter.release(req.ip)
+    else {
+      // what was typed: a username, or sometimes a password in the wrong field (never logged)
+      req.log.info({ username: USERNAME_PATTERN.test(username) ? username : '(invalid)' }, 'login failed')
       throw new HttpError(401, 'unauthorized', 'Wrong username or password')
     }
     // told only with the right password, so it gives nothing away
@@ -142,22 +152,24 @@ export async function authRoutes(
   // Change your own password. A wrong current password counts as a failed login (403, not 401:
   // the session itself is fine). Every session ends; this device gets a new one.
   app.post('/api/v1/session/password', { onRequest: requireUser(pool) }, async (req, reply) => {
-    const retryAfter = limiter.blocked(req.ip)
+    if (!validatePasswordChange(req.body)) throw new HttpError(400, 'bad_request', 'currentPassword and newPassword required')
+    // counted before the check, given back unless the current password was wrong (as for logins)
+    const retryAfter = limiter.hit(req.ip)
     if (retryAfter !== undefined) {
       throw new HttpError(429, 'rate_limited', 'Too many attempts', { 'Retry-After': String(retryAfter) })
     }
-    if (!validatePasswordChange(req.body)) throw new HttpError(400, 'bad_request', 'currentPassword and newPassword required')
     const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string }
     const user = currentUser(req)
-    let ok: boolean
+    let ok = true
     try {
       ok = await changePassword(pool, user.id, currentPassword, newPassword)
     } catch (err) {
       if (err instanceof PasswordRuleError) throw new HttpError(400, 'bad_request', err.message)
       throw err
+    } finally {
+      if (ok) limiter.release(req.ip)
     }
     if (!ok) {
-      limiter.hit(req.ip)
       req.log.info({ username: user.username }, 'password change: wrong current password')
       throw new HttpError(403, 'forbidden', 'The current password is wrong')
     }

@@ -36,6 +36,16 @@ export class RateLimiter {
     return Math.max(1, Math.ceil((w.start + this.#windowMs - now) / 1000))
   }
 
+  /**
+   * Gives back one counted request (still in the same window). For limits on failed attempts: count
+   * each attempt before its slow check (so parallel attempts cannot all pass the check first) and
+   * give it back when it succeeds.
+   */
+  release(key: string): void {
+    const w = this.#windows.get(key)
+    if (w && this.#now() - w.start < this.#windowMs && w.count > 0) w.count--
+  }
+
   #sweep(now: number): void {
     for (const [key, w] of this.#windows) if (now - w.start >= this.#windowMs) this.#windows.delete(key)
   }

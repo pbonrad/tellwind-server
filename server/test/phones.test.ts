@@ -238,6 +238,11 @@ describe('helpers', () => {
     expect(maskShareTokens('/api/v1/traccar?lat=1&deviceid=tw_secret')).toBe('/api/v1/traccar?lat=1&deviceid=***')
   })
 
+  it('push addresses in query strings stay out of the logs', () => {
+    expect(maskShareTokens('/api/v1/boats/1/push?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fabc')).toBe('/api/v1/boats/1/push?endpoint=***')
+    expect(maskShareTokens('/api/v1/shared/tok/push?endpoint=https%3A%2F%2Fx')).toBe('/api/v1/shared/***/push?endpoint=***')
+  })
+
   it('reads the apps\' times', () => {
     expect(parseTime(1780308000)).toBe(1780308000_000)
     expect(parseTime('1780308000000')).toBe(1780308000_000)

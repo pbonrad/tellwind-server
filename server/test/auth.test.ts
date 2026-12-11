@@ -186,6 +186,52 @@ describe('session API', () => {
     }
   })
 
+  it('counts failed logins sent at the same time: only the limit gets a password check', async () => {
+    const server = await startServer(pool, {}, false, undefined, { loginAttemptsPer5Min: 3 })
+    try {
+      await setPassword(pool, USER, PASSWORD)
+      const wrong = () => call(server.url, '/api/v1/session', { method: 'POST', body: { username: USER, password: 'not-the-password' } })
+      const results = await Promise.all(Array.from({ length: 8 }, wrong))
+      expect(results.map((r) => r.status).sort()).toEqual([401, 401, 401, 429, 429, 429, 429, 429])
+    } finally {
+      await server.app.close()
+    }
+  })
+
+  it('counts a wrong current password at the same time as other attempts', async () => {
+    const server = await startServer(pool, {}, false, undefined, { loginAttemptsPer5Min: 3 })
+    try {
+      const cookie = await login(server.url, pool)
+      const change = () =>
+        call(server.url, '/api/v1/session/password', {
+          method: 'POST',
+          cookie,
+          body: { currentPassword: 'not-the-password', newPassword: 'a-new-long-password' },
+        })
+      const results = await Promise.all(Array.from({ length: 6 }, change))
+      expect(results.map((r) => r.status).sort()).toEqual([403, 403, 403, 429, 429, 429])
+    } finally {
+      await server.app.close()
+    }
+  })
+
+  it('TRUST_PROXY=1: the client is the address the proxy added, not one the client wrote', async () => {
+    const server = await startServer(pool, { trustProxy: 1 }, false, undefined, { loginAttemptsPer5Min: 3 })
+    try {
+      // a client writing a new X-Forwarded-For each time; the proxy appends the real address
+      const attempt = (i: number) =>
+        call(server.url, '/api/v1/session', {
+          method: 'POST',
+          body: { username: 'a', password: 'b' },
+          headers: { 'x-forwarded-for': `10.0.0.${i}, 203.0.113.7` },
+        })
+      for (let i = 0; i < 3; i++) expect((await attempt(i)).status).toBe(401)
+      expect((await attempt(99)).status).toBe(429)
+    } finally {
+      await server.app.close()
+    }
+  })
+
   it('sets Secure when served over HTTPS behind a proxy', async () => {
     const server = await startServer(pool, { trustProxy: true })
     try {
@@ -246,7 +292,12 @@ describe('protection', () => {
       const cookie = await login(server.url, pool)
       await call(server.url, '/api/v1/session', { cookie })
       await call(server.url, '/api/v1/session', { method: 'POST', body: { username: USER, password: 'wrong password!' } })
+      // a password typed into the username field is not a username: not logged
+      await call(server.url, '/api/v1/session', { method: 'POST', body: { username: 'Secret pass#1', password: 'x' } })
       expect(logs).toContain('"msg":"login"')
+      expect(logs).toContain(`"username":"${USER}","msg":"login failed"`)
+      expect(logs).toContain('"username":"(invalid)","msg":"login failed"')
+      expect(logs).not.toContain('Secret pass#1')
       expect(logs).not.toContain(PASSWORD)
       expect(logs).not.toContain('wrong password!')
       expect(logs).not.toContain(cookie.split('=')[1]!)
