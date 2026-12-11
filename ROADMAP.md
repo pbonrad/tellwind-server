@@ -159,7 +159,13 @@ Discussed with 0.15.1, a candidate for a later release (about the size of the wi
 - Show the waves on the dashboard's map like the wind: Open-Meteo's marine forecast (height, direction, period per hour) on the same kind of grid as the wind, behind a route like `…/weather/waves` (owner and crew only, never share pages), with the wind overlay's hour slider, scale and caching.
 - Drawn as a colour field by wave height (in the user's units) with marks for where the waves come from, maybe a slow drift along them; not particles like the wind.
 - Only at sea: the marine model has no values on land and is coarse near the coast (about 5–25 km), so in a harbour or at the moored dashboard's zoom it shows almost nothing; useful once zoomed out to open water.
-- Its own share of the Open-Meteo call budget (a map view is a few hundred points; wind and waves together roughly double the calls).
+- Open-Meteo calls (worked out on 2026-12-11, free plan: 10,000 a day, 5,000 an hour, 600 a minute):
+  - Built like the wind, a map view costs up to 256 calls (16 × 16 points; usually 50–256 depending on zoom and map shape). Three variables count as one call per point, and points on land cost a call too, although they come back empty.
+  - The cache is per point and hour, so every visible point is fetched again each full hour, although one fetch holds 48 hours.
+  - The wind alone may use 30 % of the budget: 3,000 a day, 1,500 an hour, 180 a minute, i.e. about 12–20 fresh full views a day. If someone keeps an overlay open all day, waves would add about 1,500–4,500 calls a day on top of the wind's. Live weather is small next to that (about 200 a day per boat).
+  - The shares cap total use, they don't reserve room: waves at 0.3 too would compete with the wind under the same 30 % line, so the overlays' ceiling has to go up (for example 0.5 for both).
+  - Cheaper: a coarser grid for waves (8 × 8 = 64 points, enough for a 5–25 km model: a quarter of the calls); remember points that came back empty (land stays land) and never ask again; reuse a point's 48 hours for about 3 hours instead of refetching hourly (for the wind too: about a third of the calls). With the coarser grid and the 3-hour reuse, waves would cost about 20–60 calls per view and hour instead of 256.
+  - Fetched in chunks of 50 that are kept as they arrive, with the web app retrying a 503 after a minute, like the wind since the fix of 2026-12-11 (a full grid is more than a minute's share).
 - One overlay at a time: the wind button becomes a small choice off / wind / waves.
 
 ## Using AIS
