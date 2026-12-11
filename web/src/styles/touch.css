@@ -11,13 +11,17 @@
   .button-secondary,
   .button-danger,
   .tab-list [role='tab'],
-  .menu-popover.user-popover button {
+  .menu-popover.user-popover button,
+  .weather-warning {
     min-height: 44px;
   }
 
   .icon-button,
   .button-small,
   .settings-row-action .button-quiet,
+  .back-link,
+  .section-label-link,
+  .route-name-link,
   .map-button:not(.map-wind-toggle, .map-fullscreen-toggle) {
     position: relative;
   }
@@ -28,5 +32,41 @@
     content: '';
     position: absolute;
     inset: -6px -2px;
+  }
+  /* links that are a line of text: "‹ Tracks" (20 px), "Current track ›" (15 px), a destination's name (22 px) */
+  .back-link::after,
+  .section-label-link::after,
+  .route-name-link::after {
+    content: '';
+    position: absolute;
+    inset: -12px -2px;
+  }
+  .section-label-link::after {
+    inset: -15px -2px;
+  }
+
+  /* MapLibre's zoom buttons (29 px): 36 px, the frame reaching outwards only, so + and − never overlap;
+     the full-screen button below them moves down to match */
+  .maplibregl-ctrl-group button {
+    position: relative;
+    width: 36px;
+    height: 36px;
+  }
+  .maplibregl-ctrl-group button:first-child::after,
+  .maplibregl-ctrl-group button:last-child::after {
+    content: '';
+    position: absolute;
+    inset: 0 -4px;
+  }
+  .maplibregl-ctrl-group button:first-child::after {
+    top: -8px;
+  }
+  .maplibregl-ctrl-group button:last-child::after {
+    bottom: -8px;
+  }
+  .map-fullscreen-toggle {
+    top: 96px;
+    width: 36px;
+    min-height: 36px;
   }
 }
