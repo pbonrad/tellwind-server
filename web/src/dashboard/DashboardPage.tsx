@@ -425,8 +425,10 @@ export function Instruments({ d, plain = false }: { d: LiveValues; plain?: boole
   const hdgShort = heading !== null ? t('dash.heading.short') : t('dash.cog.short')
   const word = (key: MessageKey) => (plain ? t(key) : undefined)
   const depth = depthOf(latest)
-  // true wind from the boat's instruments, else the weather report
-  const tws = value(latest, PATHS.tws) ?? d.weather?.windSpeed ?? null
+  // true wind from the boat's instruments, else the weather model's, labelled as such: never passed off as measured
+  const measuredTws = value(latest, PATHS.tws)
+  const forecastWind = measuredTws === null ? (d.weather?.windSpeed ?? null) : null
+  const tws = measuredTws ?? forecastWind
   return (
     <section className="instruments" aria-label={t('dash.instruments')}>
       <Side corner="tl" quantity="speed" si={value(latest, PATHS.sog)} short={t('dash.sog.short')} full={t('dash.sog')} plain={word('dash.sog')} />
@@ -439,7 +441,14 @@ export function Instruments({ d, plain = false }: { d: LiveValues; plain?: boole
         full={depth ? t(`dash.depth.${depth.kind}`) : t('dash.depth')}
         plain={word('dash.depth')}
       />
-      <Side corner="bl" quantity="windSpeed" si={tws} short={t('dash.tws.short')} full={t('dash.tws')} plain={word('dash.wind.plain')} />
+      <Side
+        corner="bl"
+        quantity="windSpeed"
+        si={tws}
+        short={forecastWind !== null ? t('dash.windForecast.short') : t('dash.tws.short')}
+        full={forecastWind !== null ? t('dash.windForecast') : t('dash.tws')}
+        plain={word('dash.wind.plain')}
+      />
       <Side corner="br" quantity="bearing" si={heading ?? value(latest, PATHS.cog)} short={hdgShort} full={hdgFull} plain={word(heading !== null ? 'dash.heading' : 'dash.cog')} />
     </section>
   )

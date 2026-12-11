@@ -72,6 +72,7 @@ const minOf = (values: Array<number | null>) => {
 export function Forecast({ steps, now, timeZone, marked = [] }: { steps: ForecastStep[]; now: Date; timeZone?: string; marked?: string[] }) {
   const ahead = steps.filter((s) => Date.parse(s.ts) > now.getTime())
   const hours = ahead.filter((s) => Date.parse(s.ts) <= now.getTime() + HOURS * 3_600_000)
+  const anyGust = hours.some((s) => s.windGust !== null)
   const days: Day[] = []
   const today = dayKey(now, timeZone)
   for (const s of ahead) {
@@ -100,6 +101,8 @@ export function Forecast({ steps, now, timeZone, marked = [] }: { steps: Forecas
               <WeatherIcon icon={s.icon} conditionId={s.conditionId} size={28} label={s.description ?? s.condition ?? undefined} />
               <span className="forecast-temp">{format('temperature', s.temperature, 0)}</span>
               <Wind speed={s.windSpeed} from={s.windDirection} />
+              {/* gusts under the wind (the warnings are about gusts); a step without one keeps its line, so the rows below stay level */}
+              {anyGust ? <span className="forecast-gust muted">{s.windGust !== null ? t('forecast.gustsShort', { gust: format('windSpeed', s.windGust) }) : '\u00a0'}</span> : null}
               {/* every step, 0 % too: the waves below stay on one line across the steps */}
               {s.precipitation !== null ? <RainChance chance={s.precipitation} /> : null}
               {s.waveHeight !== null ? <Waves height={s.waveHeight} /> : null}

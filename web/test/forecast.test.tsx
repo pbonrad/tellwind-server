@@ -39,6 +39,7 @@ describe('Forecast', () => {
     expect(items[0]).toHaveTextContent('12:00')
     expect(items[0]).toHaveTextContent('15 °C')
     expect(items[0]).toHaveTextContent('9.7 kn from 180°')
+    expect(items[0]).toHaveTextContent('gusts 15.6 kn') // under the wind, as the warnings speak of gusts (sailor review S5)
     expect(items[0]).toHaveTextContent('0 %') // every step, so the waves below line up
 
     const days = within(screen.getByRole('table', { name: 'Next days' })).getAllByRole('row').slice(1)

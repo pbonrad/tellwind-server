@@ -387,7 +387,8 @@ Good to know:
     (correct a wrong place name with the pencil) and its description. *Current track* (or *Last
     track*) opens the track's page. Below are three tabs:
     - *Instruments:* the wind instrument with speed over ground and depth above, true wind speed
-      and heading below, then the batteries. Depth is the depth below surface, else below the
+      and heading below, then the batteries. A boat without a wind sensor shows the forecast's
+      wind there instead, labelled *Forecast*. Depth is the depth below surface, else below the
       transducer, else below the keel, whichever the depth instrument reports; hover over
       *Depth* to see which.
     - *History:* speed, wind and heel charts over the track or the last 6 or 24 hours (heel when

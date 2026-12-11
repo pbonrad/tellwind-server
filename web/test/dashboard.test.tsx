@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Boat, Dashboard, Track, UserBoat, WeatherNow } from '../src/api/schema.gen.ts'
 import { useConnection } from '../src/app/connection.ts'
 import { createQueryClient } from '../src/app/session.ts'
-import { DashboardPage } from '../src/dashboard/DashboardPage.tsx'
+import { DashboardPage, Instruments } from '../src/dashboard/DashboardPage.tsx'
 import { SpeedWindCharts } from '../src/dashboard/HistoryCharts.tsx'
 import { arc, dialAngle, polar } from '../src/dashboard/WindDial.tsx'
 import { applyDashboardEvent } from '../src/live/useLiveDashboard.ts'
@@ -265,6 +265,20 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('dashboard', () => {
+  it('without the boat\'s true wind the corner shows the forecast\'s, named as such (sailor review S1)', () => {
+    const d = dashboard()
+    const values = { ...d.latest!.values, 'environment.wind.speedTrue': null }
+    const { unmount } = render(<Instruments d={{ ...d, latest: { ...d.latest!, values } }} />)
+    const instruments = screen.getByRole('region', { name: 'Instruments' })
+    expect(instruments).toHaveTextContent('9.7 knForecast') // the weather's wind, never "TWS"
+    expect(within(instruments).getByTitle('Wind from the weather forecast, not measured on board')).toHaveTextContent('Forecast')
+    expect(within(instruments).queryByText('TWS')).toBeNull()
+    unmount()
+    // share pages: the everyday word, then "forecast" where the abbreviation stands
+    render(<Instruments d={{ ...d, latest: { ...d.latest!, values } }} plain />)
+    expect(screen.getByRole('region', { name: 'Instruments' })).toHaveTextContent('9.7 knWind · Forecast')
+  })
+
   it('shows status, the track like the track page, the instruments around the dial and weather', async () => {
     renderDashboard(dashboard({ trackWeather: [{ ...dashboard().weather!, recordTs: '2026-06-01T09:00:00Z', temperature: 290.15 }] }))
     expect(await screen.findByRole('heading', { name: 'Blue Haven' })).toBeInTheDocument()

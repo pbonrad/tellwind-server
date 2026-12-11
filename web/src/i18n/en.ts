@@ -232,6 +232,8 @@ export const en = {
   'dash.tws': 'True wind speed',
   'dash.tws.short': 'TWS',
   'dash.wind.plain': 'Wind',
+  'dash.windForecast': 'Wind from the weather forecast, not measured on board',
+  'dash.windForecast.short': 'Forecast',
   'dash.weatherAlong': 'Along the track',
   'mooring.title': 'Moored at',
   'mooring.arrived': 'Arrived {time} ({ago})',
