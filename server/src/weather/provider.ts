@@ -94,6 +94,15 @@ export interface WindField {
   points: Array<{ u: Array<number | null>; v: Array<number | null> }>
 }
 
+/**
+ * The hourly forecast at many points (the weather along a planned route, release 0.16): per point one entry per
+ * hour of `times`, null where the model has none for that hour.
+ */
+export interface ForecastSeries {
+  times: Date[]
+  points: Array<Array<ForecastHour | null>>
+}
+
 export interface WeatherService {
   readonly source: WeatherSource
   /** The weather now, with waves where the sea has them. */
@@ -113,6 +122,8 @@ export interface WeatherService {
   marine(points: HistoryPoint[]): Promise<Array<MarineValues | null>>
   /** Wind at many points for the next `hours` hours (map overlay). */
   wind(points: Array<{ lat: number; lon: number }>, hours: number): Promise<WindField>
+  /** The hourly forecast at many points for the next `hours` hours, waves and current where the sea has them. */
+  series(points: Array<{ lat: number; lon: number }>, hours: number): Promise<ForecastSeries>
 }
 
 /** Wind speed and the direction it comes from → u/v (towards east / north). */

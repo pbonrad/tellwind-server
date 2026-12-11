@@ -4,10 +4,10 @@
  * 10 variables count proportionally more (Open-Meteo's own rule). Uses have shares of every limit, so the
  * wind overlay or a history fill never leave the live weather without calls.
  */
-export type WeatherUse = 'current' | 'wind' | 'history'
+export type WeatherUse = 'current' | 'wind' | 'history' | 'route'
 
 /** Share of each limit a use may take (together with what the others already took). */
-const SHARE: Record<WeatherUse, number> = { current: 1, wind: 0.3, history: 0.5 }
+const SHARE: Record<WeatherUse, number> = { current: 1, wind: 0.3, history: 0.5, route: 0.3 }
 
 const WINDOWS = { minute: 60_000, hour: 3_600_000, day: 86_400_000 } as const
 type Window = keyof typeof WINDOWS

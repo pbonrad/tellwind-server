@@ -19,6 +19,7 @@ import type { ResolveHost } from './notify/endpoint.ts'
 import { notifyRoutes } from './notify/routes.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { plannedRoutes } from './planned/api.ts'
+import { RouteForecasts } from './planned/weather.ts'
 import { routeUpload } from './planned/upload.ts'
 import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
@@ -95,6 +96,7 @@ export function buildApp({
 }: AppDeps): FastifyInstance {
   const weatherNow = sharedWeatherNow ?? (weather ? new WeatherNow(weather) : undefined)
   const wind = weather ? new WindFields(weather) : undefined
+  const routeForecasts = weather ? new RouteForecasts(weather) : undefined
   const app = Fastify({
     logger: logger
       ? {
@@ -212,6 +214,7 @@ export function buildApp({
     ...(geocoder ? { geocoder } : {}),
     onWorkDue: (boatId: string) => onIngested?.(boatId), // the worker: place names
     onChanged: (boatId: string) => hub.notify(boatId), // the destination, or the route it belongs to
+    ...(routeForecasts ? { routeForecasts } : {}),
   })
   void app.register(routeUpload, {
     pool,

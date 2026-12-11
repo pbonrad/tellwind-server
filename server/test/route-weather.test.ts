@@ -1,0 +1,305 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Pool } from '../src/db.ts'
+import { upsertBoat } from '../src/keys.ts'
+import { OpenMeteo } from '../src/openmeteo.ts'
+import {
+  DEFAULT_PLANNING_SPEED,
+  MARGIN_HOURS,
+  MIN_SPACING,
+  passage,
+  ROUTE_POINTS,
+  RouteForecasts,
+  routePoints,
+  SERIES_HOURS,
+  type RoutePoint,
+} from '../src/planned/weather.ts'
+import { SimulatedWeather } from '../src/sim/fake-weather.ts'
+import { haversine } from '../src/tracks/geo.ts'
+import { KNOT } from '../src/tracks/params.ts'
+import type { ForecastHour, ForecastSeries, WeatherService } from '../src/weather/provider.ts'
+import { DEFAULT_WEATHER_ALERT } from '../src/weather/warnings.ts'
+import { call, login } from './helpers/api.ts'
+import { resetData, testPool } from './helpers/db.ts'
+import { startServer } from './helpers/server.ts'
+import { weatherValues } from './helpers/weather.ts'
+
+const HOUR = 3_600_000
+const NOW = Date.UTC(2026, 5, 21, 10, 0)
+const RAD = Math.PI / 180
+const NM = 1852
+
+/** Due north from 54° N, 10° E for `nm` nautical miles, as [lon, lat] (one minute of latitude ≈ 1 nm). */
+const north = (nm: number, steps = 2) => Array.from({ length: steps }, (_, i) => [10, 54 + (nm / 60) * (i / (steps - 1))])
+
+const hour = (at: Date, v: Partial<ForecastHour> = {}): ForecastHour => ({ ...weatherValues(at), precipitation: null, ...v })
+
+/** A series of `hours` from NOW at each point, values from `at(point index, hour index)`. */
+function series(points: RoutePoint[], hours: number, at: (p: number, h: number) => Partial<ForecastHour> = () => ({})): ForecastSeries {
+  const times = Array.from({ length: hours }, (_, i) => new Date(NOW + i * HOUR))
+  return { times, points: points.map((_, p) => times.map((t, h) => hour(t, at(p, h)))) }
+}
+
+describe('points along a route', () => {
+  it('evenly spaced, at least a mile apart, first and last at the ends', () => {
+    const pts = routePoints(north(10, 5))
+    expect(pts).toHaveLength(11)
+    expect(pts[0]).toMatchObject({ lat: 54, lon: 10, along: 0 })
+    expect(pts.at(-1)!.lat).toBeCloseTo(54 + 10 / 60, 9)
+    expect(pts[1]!.along).toBeCloseTo(pts.at(-1)!.along / 10, 6)
+    expect(pts[1]!.along).toBeGreaterThanOrEqual(MIN_SPACING * 0.99)
+    expect(pts.every((p) => Math.abs(p.bearing) < 1e-6 || Math.abs(p.bearing - 2 * Math.PI) < 1e-6)).toBe(true)
+  })
+
+  it('at most 50 on a long passage; scaled to the stored length; two on a short one', () => {
+    const long = routePoints(north(300, 40), 560_000)
+    expect(long).toHaveLength(ROUTE_POINTS)
+    expect(long.at(-1)!.along).toBeCloseTo(560_000, 3)
+    expect(routePoints(north(0.3))).toHaveLength(2)
+  })
+
+  it('a round trip: the way out and back are both covered', () => {
+    const line = [
+      [10, 54],
+      [10, 54.1],
+      [10, 54],
+    ]
+    const pts = routePoints(line)
+    const middle = pts[Math.floor(pts.length / 2)]!
+    expect(middle.lat).toBeCloseTo(54.1, 2)
+    expect(pts.at(-1)!.lat).toBeCloseTo(54, 9)
+    expect(pts.at(-1)!.bearing).toBeCloseTo(Math.PI, 6)
+    expect(haversine(pts[0]!, pts.at(-1)!)).toBeLessThan(1)
+  })
+})
+
+describe('the passage (pure)', () => {
+  const pts = routePoints(north(10, 2))
+  const length = pts.at(-1)!.along
+  const speed = 5 * KNOT
+
+  it('when the boat passes each point, and the forecast hour nearest that time there', () => {
+    // wind = point index + hour index / 100, so each value says where and when it came from
+    const s = series(pts, 24, (p, h) => ({ windSpeed: p + h / 100 }))
+    const p = passage(pts, s, { depart: new Date(NOW + 30 * 60_000), speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    expect(p.distance).toBeCloseTo(length, 6)
+    expect(p.arrive.getTime()).toBeCloseTo(NOW + 30 * 60_000 + (length / speed) * 1000, -1)
+    expect(p.points).toHaveLength(11)
+    expect(p.points[0]).toMatchObject({ along: 0, ts: new Date(NOW + 30 * 60_000).toISOString() })
+    // 1 nm at 5 kn = 12 min: 10:42 → the 11:00 hour at point 1
+    expect(p.points[1]!.weather!.windSpeed).toBeCloseTo(1.01, 6)
+    // the last point at 12:30 → 13:00 (nearest; 12:30 rounds up)
+    expect(p.points[10]!.weather).toMatchObject({ ts: new Date(NOW + 3 * HOUR).toISOString() })
+    expect(p.points[10]!.weather!.windSpeed).toBeCloseTo(10.03, 6)
+  })
+
+  it('the other way: from the end, the points in the order sailed', () => {
+    const s = series(pts, 24, (p) => ({ windSpeed: p }))
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: true }, DEFAULT_WEATHER_ALERT)
+    expect(p.points[0]!.position.latitude).toBeCloseTo(54 + 10 / 60, 9)
+    expect(p.points.map((x) => x.weather!.windSpeed)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
+    expect(p.timeline.find((x) => x.phase === 'passage')!.direction).toBeCloseTo(Math.PI, 6)
+  })
+
+  it('no weather beyond the forecast', () => {
+    const s = series(pts, 2)
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    expect(p.points[0]!.weather).not.toBeNull()
+    expect(p.points.at(-1)!.weather).toBeNull() // 12:00, the forecast ends at 11:00
+  })
+
+  it('marks gusts and thunder by the warning settings, and wind against current', () => {
+    const s = series(pts, 24, (p) =>
+      p === 2
+        ? { windGust: 25 * KNOT }
+        : p === 4
+          ? { conditionId: 211 }
+          : p === 6
+            ? { windSpeed: 12 * KNOT, windDirection: 120 * RAD, waterCurrent: { drift: 0.8 * KNOT, set: 100 * RAD } }
+            : p === 8 // with the current
+              ? { windSpeed: 12 * KNOT, windDirection: 300 * RAD, waterCurrent: { drift: 0.8 * KNOT, set: 100 * RAD } }
+              : {},
+    )
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const marked = (k: 'gusts' | 'thunder' | 'againstCurrent') => p.points.flatMap((x, i) => (x.flags[k] ? [i] : []))
+    expect(marked('gusts')).toEqual([2])
+    expect(marked('thunder')).toEqual([4])
+    expect(marked('againstCurrent')).toEqual([6])
+    const quieter = passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, { gustKn: 30, thunder: false })
+    expect(quieter.points.some((x) => x.flags.gusts || x.flags.thunder)).toBe(false)
+  })
+
+  it('a timeline from hours before departure to hours after arrival, within the forecast', () => {
+    const s = series(pts, SERIES_HOURS, (p) => ({ windSpeed: p }))
+    const depart = new Date(NOW + 10 * HOUR)
+    const p = passage(pts, s, { depart, speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const t = p.timeline
+    expect(t[0]).toMatchObject({ ts: new Date(NOW + (10 - MARGIN_HOURS) * HOUR).toISOString(), phase: 'before', along: 0 })
+    expect(t[0]!.weather!.windSpeed).toBe(0) // at the start
+    expect(t.filter((x) => x.phase === 'passage').map((x) => x.ts)).toEqual([10, 11, 12].map((h) => new Date(NOW + h * HOUR).toISOString()))
+    const at11 = t.find((x) => x.ts === new Date(NOW + 11 * HOUR).toISOString())!
+    expect(at11.along).toBeCloseTo(5 * NM, 0)
+    expect(at11.position.latitude).toBeCloseTo(54 + 5 / 60, 3)
+    expect(t.at(-1)).toMatchObject({ phase: 'after', along: p.distance })
+    expect(t.at(-1)!.weather!.windSpeed).toBe(10) // at the end
+    expect(t.at(-1)!.ts).toBe(new Date(NOW + (13 + MARGIN_HOURS) * HOUR).toISOString())
+    // departing now: no hours before the forecast's first
+    expect(passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT).timeline[0]!.ts).toBe(new Date(NOW).toISOString())
+  })
+
+  it('from a point along the way (kept open for following the boat under way)', () => {
+    const s = series(pts, 24)
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false, from: length / 2 }, DEFAULT_WEATHER_ALERT)
+    expect(p.points).toHaveLength(6)
+    expect(p.distance).toBeCloseTo(length / 2, 6)
+  })
+})
+
+describe('forecasts along routes (cache)', () => {
+  function counting() {
+    const sim = new SimulatedWeather(() => new Date(NOW))
+    const service = {
+      source: 'simulated' as const,
+      calls: 0,
+      fail: false,
+      async series(points: Array<{ lat: number; lon: number }>, hours: number) {
+        service.calls++
+        if (service.fail) throw new Error('Open-Meteo forecast failed: HTTP 500')
+        return sim.series(points, hours)
+      },
+    }
+    return service
+  }
+
+  it('one fetch per route and hour; failures are not kept', async () => {
+    let now = NOW + 5 * 60_000
+    const service = counting()
+    const cache = new RouteForecasts(service, () => now)
+    const pts = routePoints(north(10))
+    const f = await cache.forecast(pts)
+    expect(f.series.times).toHaveLength(SERIES_HOURS)
+    expect(f.series.points).toHaveLength(pts.length)
+    await cache.forecast(routePoints(north(10)))
+    expect(service.calls).toBe(1)
+    now += 60 * 60_000 // the next hour
+    await cache.forecast(pts)
+    expect(service.calls).toBe(2)
+    service.fail = true
+    now += 60 * 60_000
+    await expect(cache.forecast(pts)).rejects.toThrow(/HTTP 500/)
+    service.fail = false
+    await cache.forecast(pts)
+    expect(service.calls).toBe(4)
+  })
+})
+
+describe('Open-Meteo series', () => {
+  it('forecast and marine data in chunks of 50; a failing marine request leaves out only the sea', async () => {
+    const asked: Array<{ host: string; n: number }> = []
+    const fetch = (async (url: URL) => {
+      const n = url.searchParams.get('latitude')!.split(',').length
+      asked.push({ host: url.hostname, n })
+      if (url.hostname.startsWith('marine')) return new Response(JSON.stringify({ reason: 'down' }), { status: 500 })
+      const time = [NOW / 1000, NOW / 1000 + 3600]
+      const one = { hourly: { time, wind_speed_10m: [5, 6], wind_gusts_10m: [8, 9], precipitation_probability: [10, 80], weather_code: [3, 95], is_day: [1, 1] } }
+      return new Response(JSON.stringify(n === 1 ? one : Array.from({ length: n }, () => one)))
+    }) as unknown as typeof globalThis.fetch
+    const om = new OpenMeteo({ fetch })
+    const points = Array.from({ length: 60 }, (_, i) => ({ lat: 54 + i / 100, lon: 10 }))
+    const s = await om.series(points, 2)
+    expect(asked.filter((a) => a.host.startsWith('api')).map((a) => a.n)).toEqual([50, 10])
+    expect(s.times.map((t) => t.getTime())).toEqual([NOW, NOW + HOUR])
+    expect(s.points).toHaveLength(60)
+    expect(s.points[59]![1]).toMatchObject({ windSpeed: 6, windGust: 9, precipitation: 0.8, conditionId: 211, waves: null, waterCurrent: null })
+  })
+})
+
+describe('GET …/routes/{routeId}/weather', () => {
+  const BOAT = 'urn:mrn:signalk:uuid:eeeeeeee-0000-0000-0000-000000000016'
+  let pool: Pool
+  let url: string
+  let bare: { url: string; close: () => Promise<void> }
+  let close: () => Promise<void>
+  let cookie: string
+  let boatId: string
+  let routeId: string
+  const gpx = `<gpx version="1.1" creator="test"><rte><rtept lat="54.35" lon="10.15"/><rtept lat="54.5" lon="10.3"/><rtept lat="54.85" lon="10.52"/></rte></gpx>`
+  const ask = (query: Record<string, string> = {}, base = url, c = cookie, id = routeId) =>
+    call(base, '/api/v1/boats/{boatId}/routes/{routeId}/weather', { cookie: c, params: { boatId, routeId: id }, query })
+
+  beforeAll(async () => {
+    pool = await testPool()
+    const server = await startServer(pool, {}, false, undefined, { weather: new SimulatedWeather() })
+    url = server.url
+    close = () => server.app.close()
+    const b = await startServer(pool)
+    bare = { url: b.url, close: () => b.app.close() }
+  })
+  afterAll(async () => {
+    await close()
+    await bare.close()
+    await pool.end()
+  })
+  beforeEach(async () => {
+    await resetData(pool)
+    boatId = (await upsertBoat(pool, BOAT, 'Blue Haven')).id
+    cookie = await login(url, pool)
+    const res = await call(url, '/api/v1/boats/{boatId}/routes', { cookie, method: 'POST', params: { boatId }, body: gpx, headers: { 'content-type': 'application/octet-stream' } })
+    routeId = (res.body as { routes: Array<{ route: { id: string } }> }).routes[0]!.route.id
+  })
+
+  it("now at the boat's planning speed (5 kn while unset), points and a timeline, as the contract says", async () => {
+    const res = await ask()
+    expect(res.status).toBe(200)
+    const body = res.body as any
+    expect(body).toMatchObject({ reverse: false, speed: DEFAULT_PLANNING_SPEED, simulated: true, settings: DEFAULT_WEATHER_ALERT })
+    expect(body.points.length).toBeGreaterThan(20)
+    expect(body.points[0].position).toEqual({ latitude: 54.35, longitude: 10.15 })
+    expect(body.points.every((p: any) => p.weather !== null)).toBe(true)
+    expect(Date.parse(body.arrive) - Date.parse(body.depart)).toBeCloseTo((body.distance / DEFAULT_PLANNING_SPEED) * 1000, -3)
+
+    await call(url, '/api/v1/boats/{boatId}/details', { cookie, method: 'PATCH', params: { boatId }, body: { planningSpeed: 3 } })
+    expect(((await ask()).body as any).speed).toBe(3)
+    const reverse = (await ask({ reverse: 'true', speed: '4', depart: new Date(Date.now() + 24 * HOUR).toISOString() })).body as any
+    expect(reverse).toMatchObject({ reverse: true, speed: 4 })
+    expect(reverse.points[0].position).toEqual({ latitude: 54.85, longitude: 10.52 })
+    expect(reverse.timeline[0].phase).toBe('before')
+  })
+
+  it('400 for odd choices, 404 for unknown routes and boats, crew may look', async () => {
+    const odd: Array<Record<string, string>> = [{ speed: '0.1' }, { speed: 'x' }, { reverse: 'yes' }, { depart: 'soon' }, { depart: new Date(Date.now() - 3 * HOUR).toISOString() }, { depart: new Date(Date.now() + 9 * 86_400_000).toISOString() }]
+    for (const q of odd) {
+      expect((await ask(q)).status, JSON.stringify(q)).toBe(400)
+    }
+    expect((await ask({}, url, cookie, '999999')).status).toBe(404)
+    const other = await upsertBoat(pool, `${BOAT}ff`)
+    expect((await call(url, '/api/v1/boats/{boatId}/routes/{routeId}/weather', { cookie, params: { boatId: other.id, routeId } })).status).toBe(404)
+  })
+
+  it('503 without a weather service', async () => {
+    const c = await login(bare.url, pool)
+    const res = await ask({}, bare.url, c)
+    expect(res.status).toBe(503)
+    expect(res.headers.get('retry-after')).toBe('60')
+  })
+
+  it('another speed, direction or departure costs no new call; at most 30 a minute per user', async () => {
+    const sim = new SimulatedWeather()
+    let calls = 0
+    const service = { source: 'simulated' as const, series: (p: Array<{ lat: number; lon: number }>, h: number) => (calls++, sim.series(p, h)) }
+    const counted = await startServer(pool, {}, false, undefined, { weather: { ...sim, current: sim.current.bind(sim), forecast: sim.forecast.bind(sim), ...service } as unknown as WeatherService })
+    try {
+      const c = await login(counted.url, pool)
+      const q = (query: Record<string, string>) => ask(query, counted.url, c)
+      expect((await q({})).status).toBe(200)
+      expect((await q({ speed: '2' })).status).toBe(200)
+      expect((await q({ reverse: 'true' })).status).toBe(200)
+      expect(calls).toBe(1)
+      for (let i = 3; i < 30; i++) expect((await q({})).status).toBe(200)
+      const res = await q({})
+      expect(res.status).toBe(429)
+      expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
+    } finally {
+      await counted.app.close()
+    }
+  })
+})

@@ -3,6 +3,7 @@ import { haversine } from '../tracks/geo.ts'
 import type {
   Forecast,
   ForecastHour,
+  ForecastSeries,
   HistoryPoint,
   MarineValues,
   WeatherReading,
@@ -38,11 +39,7 @@ export class SimulatedWeather implements WeatherService {
   async forecast(lat: number, lon: number): Promise<Forecast> {
     const now = this.#now().getTime()
     const first = Math.floor(now / HOUR) * HOUR
-    const hours = Array.from({ length: 7 * 24 }, (_, i): ForecastHour => {
-      const w = simulatedWeather(lat, lon, new Date(first + i * HOUR))
-      const clouds = w.clouds ?? 0
-      return { ...w, precipitation: w.rain1h ? 0.8 : round(Math.max(0, (clouds - 0.6) / 0.6), 2) }
-    })
+    const hours = Array.from({ length: 7 * 24 }, (_, i) => forecastHour(lat, lon, new Date(first + i * HOUR)))
     const sun = sunTimes(lat, lon, new Date(now))
     const date = (s: number | undefined) => (s === undefined ? null : new Date(s * 1000))
     return { hours, sun: { rise: date(sun.rise), set: date(sun.set) }, source: 'simulated' }
@@ -60,6 +57,12 @@ export class SimulatedWeather implements WeatherService {
     })
   }
 
+  async series(points: Array<{ lat: number; lon: number }>, hours: number): Promise<ForecastSeries> {
+    const first = Math.floor(this.#now().getTime() / HOUR) * HOUR
+    const times = Array.from({ length: hours }, (_, i) => new Date(first + i * HOUR))
+    return { times, points: points.map((p) => times.map((t) => forecastHour(p.lat, p.lon, t))) }
+  }
+
   async wind(points: Array<{ lat: number; lon: number }>, hours: number): Promise<WindField> {
     const first = Math.floor(this.#now().getTime() / HOUR) * HOUR
     const times = Array.from({ length: hours }, (_, i) => new Date(first + i * HOUR))
@@ -74,6 +77,13 @@ export class SimulatedWeather implements WeatherService {
       }),
     }
   }
+}
+
+/** A forecast hour: the simulated weather with a chance of rain. */
+function forecastHour(lat: number, lon: number, at: Date): ForecastHour {
+  const w = simulatedWeather(lat, lon, at)
+  const clouds = w.clouds ?? 0
+  return { ...w, precipitation: w.rain1h ? 0.8 : round(Math.max(0, (clouds - 0.6) / 0.6), 2) }
 }
 
 function reading(lat: number, lon: number, at: Date): WeatherReading {

@@ -1,0 +1,317 @@
+import { createHash } from 'node:crypto'
+import { haversine } from '../tracks/geo.ts'
+import { KNOT } from '../tracks/params.ts'
+import type { ForecastHour, ForecastSeries, WeatherService, WeatherSource } from '../weather/provider.ts'
+import { isThunder, type WeatherAlertSettings } from '../weather/warnings.ts'
+
+/**
+ * The weather along a planned route (release 0.16, owner's decisions): from a departure and a speed, when the
+ * boat passes each point of the route and the forecast for that hour there; hours before departure and after
+ * arrival as well (at the start / the end), so leaving earlier or later can be judged. Owner and crew only,
+ * never share pages; for planning, not for navigation. Nothing stored.
+ */
+
+const NM = 1852
+const HOUR = 3_600_000
+const RAD = Math.PI / 180
+
+/** Points along a route at most (one Open-Meteo request each for forecast and marine data). */
+export const ROUTE_POINTS = 50
+/** Points no closer than this (m): the models are no finer. */
+export const MIN_SPACING = NM
+/** Hours shown before departure and after arrival. */
+export const MARGIN_HOURS = 6
+/** Hours of forecast fetched (as the weather card's forecast). */
+export const SERIES_HOURS = 7 * 24
+/** The planning speed while the owner has set none (m/s). */
+export const DEFAULT_PLANNING_SPEED = 5 * KNOT
+
+/**
+ * Wind against current (steep, short waves): the wind comes from within AGAINST_ANGLE of where the current
+ * flows to, at AGAINST_MIN_WIND or more, over a current of AGAINST_MIN_DRIFT or more.
+ */
+export const AGAINST_ANGLE = 45 * RAD
+export const AGAINST_MIN_WIND = 10 * KNOT
+export const AGAINST_MIN_DRIFT = 0.5 * KNOT
+
+export interface RoutePoint {
+  lat: number
+  lon: number
+  /** From the route's start along it (m), scaled to the stored length. */
+  along: number
+  /** The route's direction there, start to end (rad, true). */
+  bearing: number
+}
+
+const bearingOf = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const [φ1, φ2, Δλ] = [a.lat * RAD, b.lat * RAD, (b.lon - a.lon) * RAD]
+  const y = Math.sin(Δλ) * Math.cos(φ2)
+  const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ)
+  return (Math.atan2(y, x) + 2 * Math.PI) % (2 * Math.PI)
+}
+
+/**
+ * Points evenly along a route ([lon, lat] from start to end): at most ROUTE_POINTS, no closer than
+ * MIN_SPACING, the first at the start and the last at the end. `length`: the route's stored length, so the
+ * distances agree with the ones shown elsewhere.
+ */
+export function routePoints(line: number[][], length?: number): RoutePoint[] {
+  const pts = line.map(([lon, lat]) => ({ lat: lat!, lon: lon! }))
+  const cum = [0]
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1]! + haversine(pts[i - 1]!, pts[i]!))
+  const total = cum.at(-1)!
+  const scale = length && total ? length / total : 1
+  const n = total > 0 ? Math.min(ROUTE_POINTS, Math.max(2, Math.floor(total / MIN_SPACING) + 1)) : 1
+  const out: RoutePoint[] = []
+  let seg = 1
+  for (let k = 0; k < n; k++) {
+    const d = n === 1 ? 0 : (total * k) / (n - 1)
+    while (seg < pts.length - 1 && cum[seg]! < d) seg++
+    const [a, b] = [pts[Math.max(0, seg - 1)]!, pts[Math.min(seg, pts.length - 1)]!]
+    const span = cum[seg]! - cum[Math.max(0, seg - 1)]!
+    const f = span > 0 ? Math.min(1, Math.max(0, (d - cum[seg - 1]!) / span)) : 0
+    out.push({ lat: a.lat + f * (b.lat - a.lat), lon: a.lon + f * (b.lon - a.lon), along: d * scale, bearing: bearingOf(a, b) })
+  }
+  return out
+}
+
+/** What a row and a chart sample carry: the forecast hour's values (Signal K units). */
+export interface RouteWeatherValuesDto {
+  /** The forecast hour these values are for. */
+  ts: string
+  temperature: number | null
+  windSpeed: number | null
+  windDirection: number | null
+  windGust: number | null
+  /** Probability of precipitation, 0..1. */
+  precipitation: number | null
+  /** Rain and snow (water) in the hour (mm). */
+  rain1h: number | null
+  conditionId: number | null
+  description: string | null
+  icon: string | null
+  waveHeight: number | null
+  waveDirection: number | null
+  wavePeriod: number | null
+  /** The water's flow: speed (m/s) and where it flows to (rad). */
+  currentDrift: number | null
+  currentSet: number | null
+}
+
+export interface RouteWeatherFlagsDto {
+  /** Gusts at or above the boat's warning threshold. */
+  gusts: boolean
+  thunder: boolean
+  againstCurrent: boolean
+}
+
+export interface RouteWeatherPointDto {
+  /** From the departure along the route (m). */
+  along: number
+  position: { latitude: number; longitude: number }
+  /** When the boat passes the point. */
+  ts: string
+  /** Null beyond the forecast. */
+  weather: RouteWeatherValuesDto | null
+  flags: RouteWeatherFlagsDto
+}
+
+export interface RouteWeatherSampleDto {
+  /** A full hour. */
+  ts: string
+  phase: 'before' | 'passage' | 'after'
+  along: number
+  /** Where the boat is expected: the start before departure, the end after arrival. */
+  position: { latitude: number; longitude: number }
+  /** The direction it sails there (rad). */
+  direction: number
+  weather: RouteWeatherValuesDto | null
+  flags: RouteWeatherFlagsDto
+}
+
+export interface PassageOptions {
+  depart: Date
+  /** m/s */
+  speed: number
+  /** Sailed from the route's end to its start. */
+  reverse: boolean
+  /**
+   * Where along the route (m, in the direction sailed) the boat sets out: 0 = the start. Kept open for
+   * following the boat under way (a later release).
+   */
+  from?: number
+}
+
+export interface Passage {
+  arrive: Date
+  /** m, from `from` to the end. */
+  distance: number
+  points: RouteWeatherPointDto[]
+  timeline: RouteWeatherSampleDto[]
+}
+
+const NO_FLAGS: RouteWeatherFlagsDto = { gusts: false, thunder: false, againstCurrent: false }
+
+/** The smaller angle between two directions (rad). */
+const angleBetween = (a: number, b: number) => {
+  const d = Math.abs((((a - b) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI))
+  return d > Math.PI ? 2 * Math.PI - d : d
+}
+
+export function flagsOf(h: ForecastHour | null, settings: WeatherAlertSettings): RouteWeatherFlagsDto {
+  if (!h) return NO_FLAGS
+  const c = h.waterCurrent
+  return {
+    gusts: h.windGust !== null && h.windGust >= settings.gustKn * KNOT,
+    thunder: settings.thunder && isThunder(h.conditionId),
+    againstCurrent:
+      h.windSpeed !== null &&
+      h.windDirection !== null &&
+      c?.drift != null &&
+      c.set !== null &&
+      h.windSpeed >= AGAINST_MIN_WIND &&
+      c.drift >= AGAINST_MIN_DRIFT &&
+      angleBetween(h.windDirection, c.set) <= AGAINST_ANGLE,
+  }
+}
+
+function valuesDto(h: ForecastHour): RouteWeatherValuesDto {
+  return {
+    ts: h.observedAt.toISOString(),
+    temperature: h.temperature,
+    windSpeed: h.windSpeed,
+    windDirection: h.windDirection,
+    windGust: h.windGust,
+    precipitation: h.precipitation,
+    rain1h: h.rain1h,
+    conditionId: h.conditionId,
+    description: h.description,
+    icon: h.icon,
+    waveHeight: h.waves?.height ?? null,
+    waveDirection: h.waves?.direction ?? null,
+    wavePeriod: h.waves?.period ?? null,
+    currentDrift: h.waterCurrent?.drift ?? null,
+    currentSet: h.waterCurrent?.set ?? null,
+  }
+}
+
+/** The index of the series hour nearest `at`; -1 outside the series (more than half an hour off its ends). */
+function hourIndex(times: Date[], at: number): number {
+  if (!times.length) return -1
+  const i = Math.round((at - times[0]!.getTime()) / HOUR)
+  return i >= 0 && i < times.length ? i : -1
+}
+
+/**
+ * When the boat passes each point and the forecast hour nearest that time there; and hourly samples from
+ * MARGIN_HOURS before departure to MARGIN_HOURS after arrival (within the forecast) at the expected position.
+ * Pure. `series.points` in the order of `points` (start to end, as `routePoints` gives them).
+ */
+export function passage(points: RoutePoint[], series: ForecastSeries, opts: PassageOptions, settings: WeatherAlertSettings): Passage {
+  const length = points.at(-1)?.along ?? 0
+  const from = Math.min(Math.max(0, opts.from ?? 0), length)
+  // in the direction sailed: distance from the departure, and the direction sailed
+  const sailed = points
+    .map((p, i) => ({
+      p,
+      i,
+      along: (opts.reverse ? length - p.along : p.along) - from,
+      direction: opts.reverse ? (p.bearing + Math.PI) % (2 * Math.PI) : p.bearing,
+    }))
+    .filter((x) => x.along >= -1e-6)
+    .sort((a, b) => a.along - b.along)
+  const depart = opts.depart.getTime()
+  const distance = length - from
+  const arrive = depart + (distance / opts.speed) * 1000
+  const hourAt = (i: number, at: number) => {
+    const k = hourIndex(series.times, at)
+    return k < 0 ? null : (series.points[i]?.[k] ?? null)
+  }
+
+  const rows = sailed.map(({ p, i, along }): RouteWeatherPointDto => {
+    const ts = depart + (along / opts.speed) * 1000
+    const h = hourAt(i, ts)
+    return {
+      along: Math.max(0, along),
+      position: { latitude: p.lat, longitude: p.lon },
+      ts: new Date(ts).toISOString(),
+      weather: h && valuesDto(h),
+      flags: flagsOf(h, settings),
+    }
+  })
+
+  // hourly samples: the position by distance sailed, the weather of the nearest point
+  const timeline: RouteWeatherSampleDto[] = []
+  const first = series.times[0]?.getTime()
+  const last = series.times.at(-1)?.getTime()
+  if (first !== undefined && last !== undefined && sailed.length) {
+    const startHour = Math.max(first, Math.floor((depart - MARGIN_HOURS * HOUR) / HOUR) * HOUR)
+    const endHour = Math.min(last, Math.ceil((arrive + MARGIN_HOURS * HOUR) / HOUR) * HOUR)
+    for (let t = startHour; t <= endHour; t += HOUR) {
+      const phase = t < depart ? 'before' : t > arrive ? 'after' : 'passage'
+      const along = phase === 'before' ? 0 : phase === 'after' ? distance : ((t - depart) / 1000) * opts.speed
+      // the stretch between two points the boat is on
+      let j = sailed.findIndex((x) => x.along >= along)
+      if (j < 0) j = sailed.length - 1
+      const b = sailed[j]!
+      const a = sailed[Math.max(0, j - 1)]!
+      const f = b.along > a.along ? Math.min(1, Math.max(0, (along - a.along) / (b.along - a.along))) : 0
+      const nearest = f < 0.5 ? a : b
+      const h = hourAt(nearest.i, t)
+      timeline.push({
+        ts: new Date(t).toISOString(),
+        phase,
+        along,
+        position: { latitude: a.p.lat + f * (b.p.lat - a.p.lat), longitude: a.p.lon + f * (b.p.lon - a.p.lon) },
+        direction: (j === 0 ? sailed[Math.min(1, sailed.length - 1)]! : b).direction,
+        weather: h && valuesDto(h),
+        flags: flagsOf(h, settings),
+      })
+    }
+  }
+  return { arrive: new Date(arrive), distance, points: rows, timeline }
+}
+
+/** The forecast for a route's points, kept for an hour (Open-Meteo's models change hourly). */
+export const ROUTE_FORECAST_TTL = HOUR
+const MAX_ENTRIES = 100
+
+export interface RouteForecast {
+  points: RoutePoint[]
+  series: ForecastSeries
+  source: WeatherSource
+}
+
+/**
+ * Forecasts along routes by their points, cached per hour; both directions and every departure and speed use
+ * the same answer, so a look with other choices costs no call. Requests for the same points while one is under
+ * way share it. Failures are not cached.
+ */
+export class RouteForecasts {
+  readonly #service: Pick<WeatherService, 'series' | 'source'>
+  readonly #now: () => number
+  readonly #cache = new Map<string, { at: number; value: Promise<RouteForecast> }>()
+
+  constructor(service: Pick<WeatherService, 'series' | 'source'>, now: () => number = Date.now) {
+    this.#service = service
+    this.#now = now
+  }
+
+  forecast(points: RoutePoint[]): Promise<RouteForecast> {
+    const k = createHash('sha256')
+      .update(points.map((p) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join(';'))
+      .digest('base64url')
+    const now = this.#now()
+    const hit = this.#cache.get(k)
+    // a new full hour = the next forecast hour; the old answer would start an hour back
+    if (hit && now - hit.at < ROUTE_FORECAST_TTL && Math.floor(hit.at / HOUR) === Math.floor(now / HOUR)) return hit.value
+    const value = this.#service.series(points, SERIES_HOURS).then((series) => ({ points, series, source: this.#service.source }))
+    this.#cache.delete(k)
+    this.#cache.set(k, { at: now, value })
+    value.catch(() => {
+      if (this.#cache.get(k)?.value === value) this.#cache.delete(k)
+    })
+    while (this.#cache.size > MAX_ENTRIES) this.#cache.delete(this.#cache.keys().next().value!)
+    return value
+  }
+}

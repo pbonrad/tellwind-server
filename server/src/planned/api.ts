@@ -4,12 +4,16 @@ import { currentUser, requireUser } from '../auth/routes.ts'
 import { apiSpec, describeErrors } from '../contract.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
+import { getWeatherAlert } from '../notify/weather-alerts.ts'
+import { RateLimiter } from '../rate-limit.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
 import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, type DestinationProblem } from './destination.ts'
 import { routeHistory } from './history.ts'
 import { createRoutesKey, getRoutesKey, removeRoutesKey } from './keys.ts'
 import { parseRoutes, type ParsedRoute } from './parse.ts'
 import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type RouteUpdate } from './routes.ts'
+import { DEFAULT_PLANNING_SPEED, passage, routePoints, type RouteForecasts } from './weather.ts'
+import { PLANNING_SPEED } from '../boats/details.ts'
 
 /** Largest route file: planned routes are small (Navionics: about 70 bytes a point). */
 export const ROUTE_MAX_BYTES = 10 * 1024 * 1024
@@ -21,7 +25,14 @@ export interface PlannedRouteOptions {
   onWorkDue: (boatId: string) => void
   /** The destination may look different: refreshes live dashboards and share pages. */
   onChanged: (boatId: string) => void
+  /** The forecast along routes; without it the weather along a route is not available (503). */
+  routeForecasts?: RouteForecasts
+  /** Requests per minute per user for the weather along a route (default 30). */
+  routeWeatherPerMinute?: number
 }
+
+/** A departure may lie this far back (the page was left open). */
+const DEPART_PAST_MS = 3_600_000
 
 const validateUpdate = apiSpec.compile({ $ref: '#/components/schemas/PlannedRouteUpdate' })
 const validateDestination = apiSpec.compile({ $ref: '#/components/schemas/DestinationInput' })
@@ -73,6 +84,53 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const history = await routeHistory(pool, (await boatFor(req)).id, routeId(req))
     if (!history) throw unknown()
     return history
+  })
+
+  // the weather along a route (0.16; owner and crew, never share pages): when the boat passes each point at a
+  // departure and a speed, and the forecast for that hour there
+  const weatherLimit = new RateLimiter(opts.routeWeatherPerMinute ?? 30)
+  app.get(`${base}/:routeId/weather`, auth, async (req) => {
+    const boat = await boatFor(req)
+    const q = req.query as { reverse?: string; depart?: string; speed?: string }
+    const now = Date.now()
+    const depart = q.depart === undefined ? new Date(now) : new Date(q.depart)
+    const speed = q.speed === undefined ? (boat.planningSpeed ?? DEFAULT_PLANNING_SPEED) : Number(q.speed)
+    if (q.reverse !== undefined && q.reverse !== 'true' && q.reverse !== 'false') throw new HttpError(400, 'bad_request', 'reverse: true or false')
+    if (Number.isNaN(depart.getTime()) || depart.getTime() < now - DEPART_PAST_MS) throw new HttpError(400, 'bad_request', 'depart: a time from an hour ago on')
+    if (!(speed >= PLANNING_SPEED.min && speed <= PLANNING_SPEED.max)) throw new HttpError(400, 'bad_request', `speed: ${PLANNING_SPEED.min} … ${PLANNING_SPEED.max} m/s`)
+    const route = await getRoute(pool, boat.id, routeId(req))
+    if (!route) throw unknown()
+    const wait = weatherLimit.hit(currentUser(req).id)
+    if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
+    const unavailable = () => new HttpError(503, 'unavailable', 'Weather is not available', { 'Retry-After': '60' })
+    if (!opts.routeForecasts) throw unavailable()
+    const points = routePoints(route.geometry.coordinates, route.distance)
+    let forecast
+    try {
+      forecast = await opts.routeForecasts.forecast(points)
+    } catch (err) {
+      // the client's errors never contain the URL or a key (openmeteo.ts)
+      req.log.warn({ err: { message: (err as Error).message } }, 'route weather failed')
+      throw unavailable()
+    }
+    const end = forecast.series.times.at(-1)
+    if (!end || depart.getTime() > end.getTime()) throw new HttpError(400, 'bad_request', 'depart: within the forecast')
+    const settings = await getWeatherAlert(pool, boat.id)
+    const reverse = q.reverse === 'true'
+    const p = passage(points, forecast.series, { depart, speed, reverse }, settings)
+    return {
+      reverse,
+      depart: depart.toISOString(),
+      arrive: p.arrive.toISOString(),
+      speed,
+      distance: p.distance,
+      forecastEnd: end.toISOString(),
+      settings,
+      points: p.points,
+      timeline: p.timeline,
+      source: forecast.source,
+      simulated: forecast.source === 'simulated',
+    }
   })
 
   app.patch(`${base}/:routeId`, auth, async (req) => {

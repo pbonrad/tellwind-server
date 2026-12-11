@@ -1846,6 +1846,36 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/routes/{routeId}/weather:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: routeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRouteWeather
+      description: |
+        The weather along a planned route (release 0.16; owner and crew, never on share pages; for planning, not for
+        navigation): at most 50 points evenly along the route (1 nm apart at least), when the boat passes each from
+        `depart` at `speed`, and the forecast hour nearest that time there (null beyond the forecast); `timeline` =
+        hourly samples from 6 hours before departure (at the start) to 6 hours after arrival (at the end), within the
+        forecast. Marks: gusts and thunderstorms by the boat's weather warning settings, wind against current (wind
+        from within 45° of where the current flows, ≥ 10 kn, current ≥ 0.5 kn). The forecast for a route's points is
+        fetched once an hour; other directions, departures and speeds use it. At most 30 requests a minute per user.
+      parameters:
+        - { name: reverse, in: query, schema: { type: boolean, default: false }, description: 'Sailed from the end to the start.' }
+        - { name: depart, in: query, schema: { type: string, format: date-time }, description: 'Default now; from an hour ago up to the end of the forecast.' }
+        - { name: speed, in: query, schema: { type: number, minimum: 0.5, maximum: 25 }, description: "m/s; default the boat's planning speed, else 5 kn." }
+      responses:
+        '200':
+          description: The passage and its weather.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteWeather' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/boats/{boatId}/routes/{routeId}:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -2566,6 +2596,85 @@ components:
       properties:
         gustKn: { type: number, minimum: 10, maximum: 80, description: 'Warn of gusts from this speed on (knots).' }
         thunder: { type: boolean, description: 'Warn of thunderstorms.' }
+
+    RouteWeatherValues:
+      type: object
+      description: One forecast hour's values (Signal K units).
+      additionalProperties: false
+      required: [ts, temperature, windSpeed, windDirection, windGust, precipitation, rain1h, conditionId, description, icon, waveHeight, waveDirection, wavePeriod, currentDrift, currentSet]
+      properties:
+        ts: { type: string, format: date-time, description: The forecast hour. }
+        temperature: { type: [number, 'null'], description: K }
+        windSpeed: { type: [number, 'null'], description: m/s }
+        windDirection: { type: [number, 'null'], description: 'rad, where the wind comes from' }
+        windGust: { type: [number, 'null'], description: m/s }
+        precipitation: { type: [number, 'null'], description: 'Chance of precipitation, 0..1.' }
+        rain1h: { type: [number, 'null'], description: 'mm in the hour' }
+        conditionId: { type: [integer, 'null'] }
+        description: { type: [string, 'null'] }
+        icon: { type: [string, 'null'] }
+        waveHeight: { type: [number, 'null'], description: m }
+        waveDirection: { type: [number, 'null'], description: 'rad, where the waves come from' }
+        wavePeriod: { type: [number, 'null'], description: s }
+        currentDrift: { type: [number, 'null'], description: 'm/s (model estimate)' }
+        currentSet: { type: [number, 'null'], description: 'rad, where the current flows to' }
+
+    RouteWeatherFlags:
+      type: object
+      additionalProperties: false
+      required: [gusts, thunder, againstCurrent]
+      properties:
+        gusts: { type: boolean, description: "Gusts at or above the boat's warning threshold." }
+        thunder: { type: boolean }
+        againstCurrent: { type: boolean, description: 'Wind against current (steep waves).' }
+
+    RouteWeatherPoint:
+      type: object
+      additionalProperties: false
+      required: [along, position, ts, weather, flags]
+      properties:
+        along: { type: number, minimum: 0, description: 'm from the departure along the route' }
+        position: { $ref: '#/components/schemas/Position' }
+        ts: { type: string, format: date-time, description: When the boat passes. }
+        weather:
+          description: Null beyond the forecast.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/RouteWeatherValues'
+        flags: { $ref: '#/components/schemas/RouteWeatherFlags' }
+
+    RouteWeatherSample:
+      type: object
+      additionalProperties: false
+      required: [ts, phase, along, position, direction, weather, flags]
+      properties:
+        ts: { type: string, format: date-time, description: A full hour. }
+        phase: { type: string, enum: [before, passage, after] }
+        along: { type: number, minimum: 0, description: 'm from the departure' }
+        position: { $ref: '#/components/schemas/Position' }
+        direction: { type: number, description: 'rad: the direction sailed there' }
+        weather:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/RouteWeatherValues'
+        flags: { $ref: '#/components/schemas/RouteWeatherFlags' }
+
+    RouteWeather:
+      type: object
+      additionalProperties: false
+      required: [reverse, depart, arrive, speed, distance, forecastEnd, settings, points, timeline, source, simulated]
+      properties:
+        reverse: { type: boolean }
+        depart: { type: string, format: date-time }
+        arrive: { type: string, format: date-time }
+        speed: { type: number, description: m/s }
+        distance: { type: number, description: m }
+        forecastEnd: { type: string, format: date-time, description: The last forecast hour. }
+        settings: { $ref: '#/components/schemas/WeatherAlertSettings' }
+        points: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/RouteWeatherPoint' } }
+        timeline: { type: array, items: { $ref: '#/components/schemas/RouteWeatherSample' } }
+        source: { type: string, enum: [open-meteo, simulated] }
+        simulated: { type: boolean }
 
     NotifySettings:
       type: object

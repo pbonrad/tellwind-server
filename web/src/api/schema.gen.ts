@@ -325,6 +325,86 @@ export type WeatherAlertSettings = {
   thunder: boolean
 }
 
+/** One forecast hour's values (Signal K units). */
+export type RouteWeatherValues = {
+  /** The forecast hour. */
+  ts: string
+  /** K */
+  temperature: number | null
+  /** m/s */
+  windSpeed: number | null
+  /** rad, where the wind comes from */
+  windDirection: number | null
+  /** m/s */
+  windGust: number | null
+  /** Chance of precipitation, 0..1. */
+  precipitation: number | null
+  /** mm in the hour */
+  rain1h: number | null
+  conditionId: number | null
+  description: string | null
+  icon: string | null
+  /** m */
+  waveHeight: number | null
+  /** rad, where the waves come from */
+  waveDirection: number | null
+  /** s */
+  wavePeriod: number | null
+  /** m/s (model estimate) */
+  currentDrift: number | null
+  /** rad, where the current flows to */
+  currentSet: number | null
+}
+
+export type RouteWeatherFlags = {
+  /** Gusts at or above the boat's warning threshold. */
+  gusts: boolean
+  thunder: boolean
+  /** Wind against current (steep waves). */
+  againstCurrent: boolean
+}
+
+export type RouteWeatherPoint = {
+  /** m from the departure along the route */
+  along: number
+  position: Position
+  /** When the boat passes. */
+  ts: string
+  /** Null beyond the forecast. */
+  weather: null | RouteWeatherValues
+  flags: RouteWeatherFlags
+}
+
+export type RouteWeatherSample = {
+  /** A full hour. */
+  ts: string
+  phase: "before" | "passage" | "after"
+  /** m from the departure */
+  along: number
+  position: Position
+  /** rad: the direction sailed there */
+  direction: number
+  weather: null | RouteWeatherValues
+  flags: RouteWeatherFlags
+}
+
+export type RouteWeather = {
+  reverse: boolean
+  depart: string
+  arrive: string
+  /** m/s */
+  speed: number
+  /** m */
+  distance: number
+  /** The last forecast hour. */
+  forecastEnd: string
+  settings: WeatherAlertSettings
+  points: RouteWeatherPoint[]
+  timeline: RouteWeatherSample[]
+  source: "open-meteo" | "simulated"
+  simulated: boolean
+}
+
 export type NotifySettings = {
   /** The server has NOTIFY_URLS. */
   serverChannels: boolean
@@ -2368,6 +2448,25 @@ export interface Operations {
     response: RouteHistory
     responseKind: 'json'
   }
+  getRouteWeather: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}/weather'
+    params: {
+      boatId: string
+      routeId: string
+    }
+    query: {
+      /** Sailed from the end to the start. */
+      reverse?: boolean
+      /** Default now; from an hour ago up to the end of the forecast. */
+      depart?: string
+      /** m/s; default the boat's planning speed, else 5 kn. */
+      speed?: number
+    }
+    body: never
+    response: RouteWeather
+    responseKind: 'json'
+  }
   getRoute: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/routes/{routeId}'
@@ -2594,6 +2693,7 @@ export const operations = {
   previewRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/preview', responseKind: 'json' },
   routeFromTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/from-track', responseKind: 'json' },
   getRouteHistory: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/sailings', responseKind: 'json' },
+  getRouteWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/weather', responseKind: 'json' },
   getRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },
   deleteRoute: { method: 'DELETE', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'none' },
   updateRoute: { method: 'PATCH', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },

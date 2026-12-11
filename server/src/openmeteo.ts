@@ -2,6 +2,7 @@ import { callCost, type CallBudget, type WeatherUse } from './weather/budget.ts'
 import type {
   Forecast,
   ForecastHour,
+  ForecastSeries,
   HistoryPoint,
   MarineValues,
   Waves,
@@ -372,6 +373,43 @@ export class OpenMeteo implements WeatherService {
           out[pi] = { waves: wavesFrom(m), seaTemperature: scale(m.sea_surface_temperature, 1, KELVIN), waterCurrent: currentFrom(m), seaLevel: num(m.sea_level_height_msl) }
         })
       }
+    }
+    return out
+  }
+
+  /**
+   * The hourly forecast at many points (weather along a planned route): forecast and marine API, chunks of
+   * MAX_LOCATIONS. A failing marine request only leaves out the sea values.
+   */
+  async series(points: Array<{ lat: number; lon: number }>, hours: number): Promise<ForecastSeries> {
+    const out: ForecastSeries = { times: [], points: [] }
+    const vars = [...WEATHER_VARS, 'precipitation_probability']
+    for (let s = 0; s < points.length; s += MAX_LOCATIONS) {
+      const chunk = points.slice(s, s + MAX_LOCATIONS)
+      const params = {
+        latitude: chunk.map((p) => p.lat).join(','),
+        longitude: chunk.map((p) => p.lon).join(','),
+        forecast_hours: String(hours),
+      }
+      const [weather, marine] = await Promise.all([
+        this.#get('forecast', { ...params, hourly: vars.join(',') }, 'route', callCost(chunk.length, vars.length)),
+        this.#marine({ ...params, hourly: MARINE_VARS.join(',') }, 'route', callCost(chunk.length, MARINE_VARS.length)),
+      ])
+      chunk.forEach((_, n) => {
+        const h = weather[n]?.hourly
+        if (!out.times.length && h && Array.isArray(h.time)) out.times = h.time.map((t) => new Date(t * 1000))
+        const mh = marine?.[n]?.hourly
+        out.points.push(
+          out.times.map((t) => {
+            const sec = t.getTime() / 1000
+            const i = h && Array.isArray(h.time) ? h.time.indexOf(sec) : -1
+            if (i < 0) return null
+            const row = rowAt(h, i)
+            const j = mh && Array.isArray(mh.time) ? mh.time.indexOf(sec) : -1
+            return { ...valuesFrom(row, j >= 0 ? rowAt(mh, j) : undefined, t), precipitation: ratio(row.precipitation_probability) }
+          }),
+        )
+      })
     }
     return out
   }
