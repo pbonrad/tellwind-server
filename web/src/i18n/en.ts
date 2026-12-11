@@ -513,6 +513,7 @@ export const en = {
   'pressure.forecast': '{trend} in the next 3 hours (forecast)',
   'pressure.forecastChange': '{trend}, {change} in the next 3 hours (forecast)',
   'weather.source': 'At the boat, {when}',
+  'weather.sourcePoint': 'At this point, {when}',
   'weather.sourceHistory': 'At the boat, from history',
   'weather.sourceSimulated': 'Simulated weather (test data from a development server), {when}',
   'weather.credit': 'Weather data by Open-Meteo.com',

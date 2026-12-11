@@ -175,6 +175,9 @@ describe('weather at a picked point', () => {
     await user.click(within(popup).getByRole('button', { name: 'Forecast' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/feels like /i)).toBeTruthy()
+    // the source line names the point, not the boat
+    expect(dialog.textContent).toContain('At this point,')
+    expect(dialog.textContent).not.toContain('At the boat')
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
 

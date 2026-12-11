@@ -124,7 +124,7 @@ export function WeatherNowCard({
         tide={weather.data.tide}
       />
       <Forecast steps={weather.data.forecast} now={now} marked={weather.data.warnings?.map((w) => w.peakAt)} />
-      <WeatherSourceLine weather={asObservation(weather.data)} now={now} />
+      <WeatherSourceLine weather={asObservation(weather.data)} now={now} atPoint={'at' in source && source.at !== undefined} />
     </div>
   )
 }

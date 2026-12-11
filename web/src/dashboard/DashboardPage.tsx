@@ -648,7 +648,16 @@ export function WeatherCard({
 }
 
 /** Where and when the weather is from, and its credit. Below the forecast where one follows (owner's wish: at the very bottom). */
-export function WeatherSourceLine({ weather, now }: { weather: Pick<WeatherObservation, 'simulated' | 'kind' | 'observedAt' | 'source'>; now: Date }) {
+export function WeatherSourceLine({
+  weather,
+  now,
+  atPoint = false,
+}: {
+  weather: Pick<WeatherObservation, 'simulated' | 'kind' | 'observedAt' | 'source'>
+  now: Date
+  /** The weather of a point picked on the map, not the boat's. */
+  atPoint?: boolean
+}) {
   return (
     <p className="weather-source muted">
       {weather.simulated
@@ -656,7 +665,7 @@ export function WeatherSourceLine({ weather, now }: { weather: Pick<WeatherObser
         : weather.kind === 'history'
           ? t('weather.sourceHistory')
           : // short ("15 min. ago"): with the credit it fits one line in the panel (owner's wish)
-            t('weather.source', { when: formatRelative(weather.observedAt, i18n.language, now, 'short') })}
+            t(atPoint ? 'weather.sourcePoint' : 'weather.source', { when: formatRelative(weather.observedAt, i18n.language, now, 'short') })}
       {weather.source === 'simulated' ? null : (
         <>
           {' · '}
