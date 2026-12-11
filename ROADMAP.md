@@ -168,6 +168,21 @@ Discussed with 0.15.1, a candidate for a later release (about the size of the wi
   - Fetched in chunks of 50 that are kept as they arrive, with the web app retrying a 503 after a minute, like the wind since the fix of 2026-12-11 (a full grid is more than a minute's share).
 - One overlay at a time: the wind button becomes a small choice off / wind / waves.
 
+## Weather along a planned route
+
+Discussed on 2026-12-11, a candidate for a later release:
+
+- On a route's page: a departure time, now by default, changeable within the 7-day forecast; see the forecast at the hour the boat passes each point of the route, in both directions the route can be sailed.
+- Speed: a default planning speed in the boat's settings (like Navionics), in the user's speed unit; changeable on the route page for one look without saving. Open: whether the route's history (how long it usually takes) should be offered as well where the route was sailed before.
+- Points every few nm along the route (at most 50, so one or two Open-Meteo calls per look), each with its passing time from `locate` / the planning speed; the forecast's hour at that time.
+- Shown as a table like the weather along a track (time, distance, wind with gusts, waves, rain) and on the map along the line; where gusts or thunderstorms reach the weather warning settings of 0.14, marked on both.
+- Owner and crew only, never share pages (like the wind overlay); not for navigation. No "best time to leave" for now.
+- Ideas to be discussed (seen in Orca's weather along a route, 2026-12-11):
+  - Instead of (or next to) the table: a chart of wind, gusts and waves over the passage, linked to the map by time: scrubbing the chart moves the boat's expected position along the route and shows the forecast there (like `TimeChart`'s shared crosshair and the replay's boat).
+  - Wind against current: Open-Meteo's water current is already there; mark the stretches where wind and current run against each other (steep waves).
+  - The chart reaching some hours before departure and after arrival, so leaving earlier or later can be judged without a "best time to leave".
+  - Under way with this route as destination: the forecast follows the boat's real position and the line still ahead.
+
 ## Using AIS
 
 - In case the boat goes offline we could use the [ShipFinder API](https://www.shipfinder.com/ais-data-api) or [Open Waters AIS](https://openwaters.io/api/ais/) to at least track the boat so that we can show the current position. Once the boat comes back offline, delete/ignore those data from AIS as the one from the boat might be better (at least more complete in case of SignalK).
