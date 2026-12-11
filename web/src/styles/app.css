@@ -169,6 +169,12 @@ button:disabled {
   font-size: 0.875rem;
   font-weight: 600;
 }
+/* a hint under a field or a form: smaller and quieter than what it explains */
+.field-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
 input,
 select {
   font: inherit;

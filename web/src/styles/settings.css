@@ -521,3 +521,19 @@
   display: block;
   font-size: 0.8rem;
 }
+
+/* the planning speed: a short number, its field no wider than it needs */
+.planning-inline input {
+  flex: 0 1 8rem;
+}
+.planning-inline {
+  flex-wrap: nowrap;
+}
+/* the card ends with its field: no room kept below for a "Saved" line (it stands next to Save) */
+.planning-form .field {
+  margin-bottom: 0;
+}
+.planning-inline .settings-saved {
+  min-height: 0;
+  margin: 0;
+}

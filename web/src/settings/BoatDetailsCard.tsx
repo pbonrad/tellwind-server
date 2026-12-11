@@ -3,7 +3,7 @@ import type { BoatDetailField, BoatDetails, BoatDetailsChange, BoatWithStatus } 
 import { isOwner } from '../app/boats.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { errorText } from '../pages/misc.tsx'
-import { boatLengthInput, boatLengthUnit, formatBoatLength, formatSpeed, parseBoatLength, parseSpeed, speedInput, unitOf } from '../format/units.ts'
+import { boatLengthInput, boatLengthUnit, formatBoatLength, parseBoatLength } from '../format/units.ts'
 import { i18n, t } from '../i18n/index.ts'
 import { formatRelative } from '../format/time.ts'
 import { isApiError } from '../api/client.ts'
@@ -11,10 +11,6 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import { useSetHome, useUpdateBoatDetails } from './queries.ts'
 
 type LengthField = 'length' | 'beam' | 'draft' | 'airHeight'
-
-/** m/s: what the route weather assumes while none is set (server: DEFAULT_PLANNING_SPEED), and the server's limits. */
-export const DEFAULT_PLANNING_SPEED = (5 * 1852) / 3600
-const PLANNING_SPEED = { min: 0.5, max: 25 }
 
 /** In the order shown: what the boat is, then its dimensions, then radio. */
 const FIELDS: BoatDetailField[] = ['model', 'yearBuilt', 'homePort', 'length', 'beam', 'draft', 'airHeight', 'mmsi', 'callsign']
@@ -55,7 +51,7 @@ export function BoatDetailsCard({ boat }: { boat: BoatWithStatus }) {
   return (
     <section className="card settings-card" aria-labelledby={headingId}>
       <h2 id={headingId}>{t('details.title')}</h2>
-      {rows.length || home || boat.planningSpeed !== null ? null : <p className="muted">{owner && boat.source === 'signalk' ? t('details.noneSignalK') : t('details.none')}</p>}
+      {rows.length || home ? null : <p className="muted">{owner && boat.source === 'signalk' ? t('details.noneSignalK') : t('details.none')}</p>}
       {rows.length ? (
         <div className="details-groups">
           {[ABOUT, LENGTHS].map((group) => {
@@ -82,10 +78,6 @@ export function BoatDetailsCard({ boat }: { boat: BoatWithStatus }) {
           })}
         </div>
       ) : null}
-      <dl className="settings-facts details-facts">
-        <dt>{t('details.planningSpeed')}</dt>
-        <dd>{boat.planningSpeed !== null ? formatSpeed(boat.planningSpeed) : t('details.planningSpeedDefault', { speed: formatSpeed(DEFAULT_PLANNING_SPEED) })}</dd>
-      </dl>
       {/* the home harbour: tracks starting or ending within 300 m of it get a house */}
       {home ? (
         <div className="home-map">
@@ -224,8 +216,6 @@ function DetailsDialog({ boat, onClose }: { boat: BoatWithStatus; onClose: () =>
   const [problem, setProblem] = useState<string | null>(null)
   const formId = useId()
   const unit = boatLengthUnit()
-  const initialSpeed = speedInput(boat.planningSpeed)
-  const [speed, setSpeed] = useState(initialSpeed)
 
   const set = (f: BoatDetailField, v: string) => {
     setForm((old) => ({ ...old, [f]: v }))
@@ -258,13 +248,6 @@ function DetailsDialog({ boat, onClose }: { boat: BoatWithStatus; onClose: () =>
     const homeLocked = boat.home !== null && boat.details.homePort !== null
     if (changed('homePort') && !homeLocked) body.homePort = form.homePort.trim() || null
     if (changed('callsign')) body.callsign = form.callsign.trim() || null
-    if (speed !== initialSpeed) {
-      const v = parseSpeed(speed)
-      if (v === undefined || (v !== null && (v < PLANNING_SPEED.min || v > PLANNING_SPEED.max))) {
-        return setProblem(t('details.badSpeed', { min: formatSpeed(PLANNING_SPEED.min), max: formatSpeed(PLANNING_SPEED.max, 0) }))
-      }
-      body.planningSpeed = v
-    }
     if (Object.keys(body).length === 0) return onClose()
     update.mutate(body, { onSuccess: onClose })
   }
@@ -314,15 +297,6 @@ function DetailsDialog({ boat, onClose }: { boat: BoatWithStatus; onClose: () =>
           {field('mmsi', { inputMode: 'numeric', maxLength: 11 })}
           {field('callsign', { maxLength: 20 })}
         </div>
-        <PlanningSpeedField
-          boat={boat}
-          value={speed}
-          onChange={(v) => {
-            setSpeed(v)
-            setProblem(null)
-            update.reset()
-          }}
-        />
         {boat.detailsFromSignalK.length ? <p className="field-hint">{t('details.placeholderHint')}</p> : null}
         <p className="field-hint">{t('details.shareHint')}</p>
         {message ? (
@@ -332,37 +306,5 @@ function DetailsDialog({ boat, onClose }: { boat: BoatWithStatus; onClose: () =>
         ) : null}
       </form>
     </Dialog>
-  )
-}
-
-/** The planning speed in the user's speed unit, with the boat's average under way as a hint (owner's wish). */
-function PlanningSpeedField({ boat, value, onChange }: { boat: BoatWithStatus; value: string; onChange: (v: string) => void }) {
-  const hintId = useId()
-  return (
-    <div className="details-row">
-      <label className="field">
-        <span>
-          {t('details.planningSpeed')} ({unitOf('speed')})
-        </span>
-        <input
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          inputMode="decimal"
-          maxLength={5}
-          placeholder={speedInput(DEFAULT_PLANNING_SPEED)}
-          autoComplete="off"
-          aria-describedby={hintId}
-        />
-      </label>
-      <p className="field-hint planning-speed-hint" id={hintId}>
-        {boat.averageSpeed !== null ? (
-          <>
-            {t('details.averageSpeed', { speed: formatSpeed(boat.averageSpeed) })}
-            <br />
-          </>
-        ) : null}
-        {t('details.planningSpeedHint', { speed: formatSpeed(DEFAULT_PLANNING_SPEED) })}
-      </p>
-    </div>
   )
 }
