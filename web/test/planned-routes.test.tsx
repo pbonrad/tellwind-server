@@ -130,21 +130,21 @@ describe('planned routes', () => {
     fakeServer([route('1', de('Kiel'), de('Marstal'))])
     open('/boats/1/routes/1')
     expect(await screen.findByRole('heading', { name: 'Sailed 2 times' })).toBeInTheDocument()
-    expect(screen.getByText(/Usually about 1 h 30 min/)).toBeInTheDocument()
+    expect(await screen.findByText(/usually about 1 h 30 min/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Marstal → Kiel/ })).toHaveAttribute('href', '/boats/1/tracks/21')
     expect(screen.getByRole('link', { name: /Kiel → Marstal/ })).toHaveAttribute('href', '/boats/1/tracks/20')
     history = { sailings: [], expected: null }
   })
 
-  it('one sailing: "takes about", without a range', async () => {
+  it('one sailing: "takes about" in the header, without a range', async () => {
     const r = route('x', de('Kiel'), de('Marstal'))
     const track = { id: '20', start: { ...r.start, ts: '2026-05-10T08:00:00Z' }, end: { ...r.end, ts: '2026-05-10T10:00:00Z' }, ended: true, locked: false, description: '', durationSeconds: 7200, distance: 18520, avgSpeed: 2.5, maxSpeed: 3, trueWind: null, pointCount: 3, geometry: r.geometry, engine: null }
     history = { sailings: [{ reverse: false, track }], expected: { medianSeconds: 7200, minSeconds: 7200, maxSeconds: 7200, count: 1 } }
     fakeServer([route('1', de('Kiel'), de('Marstal'))])
     open('/boats/1/routes/1')
     expect(await screen.findByRole('heading', { name: 'Sailed once' })).toBeInTheDocument()
-    expect(screen.getByText('Takes about 2 h 00 min')).toBeInTheDocument()
-    expect(screen.queryByText(/min to /)).toBeNull()
+    expect(await screen.findByText(/takes about 2 h 00 min/)).toBeInTheDocument()
+    expect(screen.queryByText(/shortest/)).toBeNull()
     history = { sailings: [], expected: null }
   })
 

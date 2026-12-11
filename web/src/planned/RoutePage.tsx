@@ -13,7 +13,7 @@ import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
 import { SetAsDestination } from './Destination.tsx'
-import { RouteHistory } from './RouteHistory.tsx'
+import { RouteDuration, RouteHistory } from './RouteHistory.tsx'
 import { useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
 
@@ -42,7 +42,10 @@ export function RoutePage() {
             {back?.label ?? t('nav.routes')}
           </Link>
           <h1>{routeTitle(route)}</h1>
-          <p className="muted track-date">{formatDistance(route.distance)}</p>
+          <p className="muted track-date">
+            {formatDistance(route.distance)}
+            <RouteDuration boatId={boat.id} routeId={route.id} />
+          </p>
         </div>
       </header>
       <div className="dash-map">

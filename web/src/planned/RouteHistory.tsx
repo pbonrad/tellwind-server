@@ -11,13 +11,27 @@ import { useRouteHistory } from './queries.ts'
 import { routeTitle } from './text.ts'
 
 /**
- * The route's history (release 0.15): every track from one of its ends to the other, either way, also from
- * before the route was added, newest first; above them what a sailing usually takes (the median).
+ * What the route takes, after its distance in the page's header: "takes about" after one sailing, "usually
+ * about" (the median) from two on, with the shortest and longest as tooltip. Nothing before the first sailing.
  */
+export function RouteDuration({ boatId, routeId }: { boatId: string; routeId: string }) {
+  const expected = useRouteHistory(boatId, routeId).data?.expected
+  if (!expected) return null
+  const range = expected.count > 1 ? t('route.range', { min: formatDuration(expected.minSeconds), max: formatDuration(expected.maxSeconds) }) : undefined
+  return (
+    <span title={range}>
+      {' · '}
+      {t(expected.count > 1 ? 'route.usually' : 'route.takes', { duration: formatDuration(expected.medianSeconds) })}
+      {range ? <span className="visually-hidden"> {range}</span> : null}
+    </span>
+  )
+}
+
+/** The route's history (release 0.15): every track from one of its ends to the other, either way, also from before the route was added, newest first. */
 export function RouteHistory({ boatId, route }: { boatId: string; route: PlannedRoute }) {
   const history = useRouteHistory(boatId, route.id)
   if (!history.data) return null // quietly: the route page is complete without it
-  const { sailings, expected } = history.data
+  const { sailings } = history.data
   const base = `/boats/${encodeURIComponent(boatId)}`
   const back: BackState = { back: { to: `${base}/routes/${encodeURIComponent(route.id)}`, label: routeTitle(route) } }
   return (
@@ -25,15 +39,6 @@ export function RouteHistory({ boatId, route }: { boatId: string; route: Planned
       <h2 className="section-label" id="route-history-title">
         {sailings.length ? tn('route.sailed', sailings.length) : t('route.history')}
       </h2>
-      {/* one sailing: "takes about"; from two on "usually about", with the shortest and longest */}
-      {expected ? (
-        <p className="route-expected">
-          <strong>{t(expected.count > 1 ? 'route.usually' : 'route.takes', { duration: formatDuration(expected.medianSeconds) })}</strong>
-          {expected.count > 1 ? (
-            <span className="muted">{t('route.range', { min: formatDuration(expected.minSeconds), max: formatDuration(expected.maxSeconds) })}</span>
-          ) : null}
-        </p>
-      ) : null}
       {sailings.length ? (
         <ol>
           {sailings.map(({ track }) => (

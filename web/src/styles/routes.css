@@ -159,13 +159,6 @@
 .route-history {
   margin-top: var(--space-4);
 }
-.route-expected {
-  margin: 0 0 var(--space-2);
-}
-.route-expected .muted {
-  display: block; /* the range on its own line, so it never wraps mid-way on phones */
-  font-size: 0.9rem;
-}
 /* the destination's name opens its route: the text stays as it is, a quiet underline says it is a link */
 .route-name-link {
   color: inherit;
