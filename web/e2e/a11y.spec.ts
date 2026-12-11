@@ -66,9 +66,9 @@ for (const theme of ['light', 'dark'] as const) {
     const mapCanvas = page.locator('.boat-map-canvas canvas')
     const mapBox = (await mapCanvas.boundingBox())!
     await mapCanvas.click({ position: { x: mapBox.width * 0.25, y: mapBox.height * 0.55 } })
-    await page.getByRole('region', { name: 'Weather at the picked point' }).getByRole('button', { name: 'Forecast and more' }).waitFor()
+    await page.getByRole('region', { name: 'Weather at the picked point' }).getByRole('button', { name: 'Forecast', exact: true }).waitFor()
     found.push(...(await check(page, 'weather at a picked point')))
-    await page.getByRole('region', { name: 'Weather at the picked point' }).getByRole('button', { name: 'Forecast and more' }).click()
+    await page.getByRole('region', { name: 'Weather at the picked point' }).getByRole('button', { name: 'Forecast', exact: true }).click()
     await page.getByRole('dialog').getByRole('region', { name: 'Forecast' }).waitFor()
     found.push(...(await check(page, 'weather at a picked point: more')))
     await page.keyboard.press('Escape')

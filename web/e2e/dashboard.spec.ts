@@ -225,7 +225,7 @@ test('a click on the map shows the weather there, "More" the whole card; never o
   // phones: a sheet along the map's bottom instead of a popup beside the point
   await expect(page.locator(info.project.name === 'phone' ? '.pick-sheet' : '.pick-popup')).toHaveCount(1)
 
-  await pick.getByRole('button', { name: 'Forecast and more' }).click()
+  await pick.getByRole('button', { name: 'Forecast', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: /^Weather at / })
   await expect(dialog.getByText('Feels like')).toBeVisible({ timeout: 10_000 })
   await expect(dialog.getByRole('region', { name: 'Forecast' })).toBeVisible()

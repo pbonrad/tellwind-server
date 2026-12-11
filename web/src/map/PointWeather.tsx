@@ -47,6 +47,9 @@ export interface HomeNow {
 export const homeFor = (boat: Boat | UserBoat): { home?: HomeNow } =>
   isOwner(boat) ? { home: { position: (boat as UserBoat).home ?? null, name: (boat as UserBoat).details?.homePort ?? null } } : {}
 
+/** A value and its unit never split over two lines (a narrow tile breaks after "gusts" instead). */
+const together = (text: string) => text.replace(/ /g, '\u00a0')
+
 /** A point this close to the home harbour is the home harbour (no "Move here"). */
 const AT_HOME_M = 50
 
@@ -130,6 +133,18 @@ export function PointPick({ map, boatId, from, home }: { map: MapLibreMap } & Pi
     },
     [],
   )
+
+  // MapLibre places a popup above or below its point when it opens (then just "Loading…"); once the weather is
+  // in, it is taller: place it again, so it doesn't run off the map's top or bottom
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      const p = popup.current
+      if (p?.isOpen()) p.setLngLat(p.getLngLat())
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [node])
 
   // Escape closes the popup before anything else listening (the full-screen map); a dialog handles its own
   useEffect(() => {
@@ -239,7 +254,7 @@ export function PointSummary({
                     {format('windSpeed', w.windSpeed)}
                     {w.windDirection !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', w.windDirection)}</span> : null}
                   </dd>
-                  {w.windGust !== null ? <dd className="pick-tile-sub">{t('pick.gusts', { speed: format('windSpeed', w.windGust) })}</dd> : null}
+                  {w.windGust !== null ? <dd className="pick-tile-sub">{t('pick.gusts', { speed: together(format('windSpeed', w.windGust)) })}</dd> : null}
                 </div>
               ) : null}
               {w.waves?.height != null ? (
@@ -250,7 +265,7 @@ export function PointSummary({
                     {format('waveHeight', w.waves.height)}
                     {w.waves.direction !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', w.waves.direction)}</span> : null}
                   </dd>
-                  {w.waves.period !== null ? <dd className="pick-tile-sub">{t('pick.period', { period: format('period', w.waves.period) })}</dd> : null}
+                  {w.waves.period !== null ? <dd className="pick-tile-sub">{t('pick.period', { period: together(format('period', w.waves.period)) })}</dd> : null}
                 </div>
               ) : null}
               {rainChance !== null ? (
@@ -261,7 +276,7 @@ export function PointSummary({
                     <RainDrop />
                     {format('percent', rainChance)}
                   </dd>
-                  <dd className="pick-tile-sub">{w.rain1h ? t('pick.rainNow', { amount: format('precipitation', w.rain1h) }) : t('pick.rainNext')}</dd>
+                  <dd className="pick-tile-sub">{w.rain1h ? t('pick.rainNow', { amount: together(format('precipitation', w.rain1h)) }) : t('pick.rainNext')}</dd>
                 </div>
               ) : null}
             </dl>
@@ -315,7 +330,7 @@ function HomeAction({ boatId, point, home }: { boatId: string; point: Point; hom
       {/* quiet (owner's wish): the weather is what the popup is for */}
       <button type="button" className="link-button pick-home-link" onClick={() => setAsking(true)}>
         <PinIcon kind="end" home size={13} />
-        {t(moving ? 'pick.moveHome' : 'pick.setHome')}
+        <span className="pick-home-text">{t(moving ? 'pick.moveHome' : 'pick.setHome')}</span>
       </button>
       {asking ? (
         <Dialog

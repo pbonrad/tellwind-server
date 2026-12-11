@@ -541,7 +541,7 @@ export const en = {
   'pick.marker': 'Picked point',
   'pick.title': 'Weather at {position}',
   'pick.fromBoat': '{distance} · {bearing} from the boat',
-  'pick.more': 'Forecast and more',
+  'pick.more': 'Forecast',
   'pick.gusts': 'gusts {speed}',
   'pick.period': 'every {period}',
   'pick.rainNext': 'next 3 hours',

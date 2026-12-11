@@ -411,7 +411,7 @@ Good to know:
   - **Weather at a point:** a click or tap on the dashboard's map (and on a planned route's map)
     marks the point with a ring and shows the weather there now: sky and temperature, then wind
     (with gusts), waves (with their period) and the chance of rain in the next 3 hours, and on the
-    dashboard the distance and bearing from the boat. *Forecast and more* opens the whole weather
+    dashboard the distance and bearing from the boat. *Forecast* opens the whole weather
     card with the forecast, as for the boat. The owner can also make the point the home harbour. On a phone the summary sits along the map's
     bottom. A double-click still zooms; × or Escape closes it. Owner and crew only, never on share
     pages.

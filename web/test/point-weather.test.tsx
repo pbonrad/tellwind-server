@@ -159,8 +159,9 @@ describe('weather at a picked point', () => {
     expect(within(popup).getByText(/from the boat/)).toBeTruthy()
     await within(popup).findByText('Scattered clouds', { exact: false })
     expect(popup.textContent).toContain('14.0 kn') // wind 7.2 m/s
-    expect(popup.textContent).toContain('gusts 21.4 kn') // under the wind, sharing its arrow
-    expect(popup.textContent).toContain('every 4 s') // the waves' period
+    // under the wind, sharing its arrow; value and unit kept together (no-break space)
+    expect(popup.textContent).toContain('gusts 21.4\u00a0kn')
+    expect(popup.textContent).toContain('every 4\u00a0s') // the waves' period
     expect(popup.textContent).toContain('60 %') // chance of rain in the next 3 hours
     expect(popup.textContent).toContain('next 3 hours') // dry now
     expect(popup.querySelectorAll('.wind-arrow')).toHaveLength(2)
@@ -171,7 +172,7 @@ describe('weather at a picked point', () => {
     expect(requests[0]!.searchParams.get('lat')).toBe('54.5')
     expect(requests[0]!.searchParams.get('lon')).toBe('10.9')
 
-    await user.click(within(popup).getByRole('button', { name: 'Forecast and more' }))
+    await user.click(within(popup).getByRole('button', { name: 'Forecast' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Feels like')).toBeTruthy()
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
