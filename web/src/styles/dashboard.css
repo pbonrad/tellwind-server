@@ -360,6 +360,132 @@ html.map-full body {
   d: path('M16 6 A10 10 0 1 1 15.99 6 Z');
 }
 
+/* a point picked on the map (0.15.1): a ring, not a pin, so it is never taken for a start, end or home; the map is
+   always light, so fixed dark colours with a white halo */
+.map-pick {
+  width: 22px;
+  height: 22px;
+  border: 3px solid #1f2933;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #fff,
+    inset 0 0 0 2px #fff;
+  cursor: default;
+}
+.map-pick::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #1f2933;
+}
+/* the popup is app UI, so it follows the theme (unlike the map) */
+.pick-popup .maplibregl-popup-content {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  box-shadow: var(--shadow);
+}
+.pick-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.pick-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.pick-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--surface);
+}
+.pick-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.pick-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.pick-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--surface);
+}
+.pick-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--surface);
+}
+.pick-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--surface);
+}
+.pick {
+  min-width: 190px;
+}
+/* narrow maps (phones): a sheet along the map's bottom instead of a popup beside the point */
+.pick-sheet {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.875rem;
+  box-shadow: var(--shadow);
+}
+.pick p {
+  margin: 0;
+}
+.pick-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.pick-position {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.pick-away {
+  font-size: 0.8rem;
+}
+.pick-close {
+  margin: -4px -8px 0 0;
+}
+.pick-headline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pick-temp {
+  font-size: 1.25rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.pick-desc::first-letter {
+  text-transform: uppercase;
+}
+.pick-values {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px var(--space-3);
+  margin: var(--space-2) 0;
+}
+.pick-values > div {
+  display: contents;
+}
+.pick-values dt {
+  color: var(--muted);
+}
+.pick-values dd {
+  margin: 0;
+}
+.pick-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.pick-credit {
+  font-size: 0.75rem;
+}
+
 /* MapLibre controls in the app's colours */
 .maplibregl-ctrl-group {
   background: var(--surface) !important;
@@ -872,6 +998,7 @@ html.map-full body {
 .weather-temp {
   font-size: 1.6rem;
   font-weight: 650;
+  white-space: nowrap;
 }
 .weather-desc::first-letter {
   text-transform: uppercase;

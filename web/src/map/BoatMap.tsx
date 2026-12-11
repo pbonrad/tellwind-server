@@ -12,6 +12,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useId, useRef, useState } from 'react'
 import { setWindOverlay, useWindOverlay } from './windField.ts'
 import { WindOverlay } from './WindOverlay.tsx'
+import { PointPick, type PickOptions } from './PointWeather.tsx'
 import type { LineString, MultiLineString, Position, SharedDestination } from '../api/schema.gen.ts'
 import { pointsOf } from './geometry.ts'
 import { Icon } from '../components/Icon.tsx'
@@ -59,6 +60,11 @@ export interface BoatMapProps {
   controls?: boolean
   /** The owner's / crew's dashboard: a wind button on the map turns the wind overlay on and off. */
   wind?: { boatId: string }
+  /**
+   * The owner's / crew's dashboard and route page: a click on the map shows the weather there now (0.15.1;
+   * never on share pages). `from` = the boat's position, for "… from the boat".
+   */
+  pick?: PickOptions
   className?: string
 }
 
@@ -222,7 +228,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, instant = false, controls = true, wind }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, instant = false, controls = true, wind, pick }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker }>({})
@@ -487,6 +493,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {controls && wind ? <WindToggle /> : null}
       {controls ? <StyleMenu style={mapStyle} /> : null}
       {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} /> : null}
+      {pick && controls && ready && mapRef.current ? <PointPick map={mapRef.current} boatId={pick.boatId} from={pick.from ?? null} /> : null}
     </div>
   )
 }

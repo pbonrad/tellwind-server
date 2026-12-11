@@ -1,5 +1,6 @@
 import type { Latest, LineString, Position, Track, WeatherObservation } from '../api/schema.gen.ts'
 import { firstValue, PATHS } from '../dashboard/values.ts'
+import { bearingBetween, distanceBetween } from '../map/geometry.ts'
 
 /** A snapshot of the track as the dashboard's `latest` would have shown it (never null here). */
 export type Snapshot = NonNullable<Latest>
@@ -43,22 +44,6 @@ export interface Frame {
   weather: WeatherObservation | null
 }
 
-const R = 6_371_008.8
-const rad = Math.PI / 180
-
-function haversine(aLat: number, aLon: number, bLat: number, bLon: number): number {
-  const dLat = (bLat - aLat) * rad
-  const dLon = (bLon - aLon) * rad
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLon / 2) ** 2
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)))
-}
-
-function bearing(aLat: number, aLon: number, bLat: number, bLon: number): number {
-  const y = Math.sin((bLon - aLon) * rad) * Math.cos(bLat * rad)
-  const x = Math.cos(aLat * rad) * Math.sin(bLat * rad) - Math.sin(aLat * rad) * Math.cos(bLat * rad) * Math.cos((bLon - aLon) * rad)
-  return (Math.atan2(y, x) + 2 * Math.PI) % (2 * Math.PI)
-}
-
 /** Index of the last element ≤ ms (−1 when all are later). */
 function lastAtOrBefore(sorted: number[], ms: number): number {
   let lo = 0
@@ -86,7 +71,7 @@ export function prepareReplay(track: Pick<Track, 'start' | 'end'>, snapshots: Sn
     const prev = fixes[fixes.length - 1]
     const ms = Date.parse(s.ts)
     if (prev && prev.ms === ms) continue
-    const run = prev ? prev.run + haversine(prev.lat, prev.lon, p.latitude, p.longitude) : 0
+    const run = prev ? prev.run + distanceBetween(prev.lat, prev.lon, p.latitude, p.longitude) : 0
     fixes.push({ ms, lon: p.longitude, lat: p.latitude, run })
   }
   const sortedWeather = [...weather].sort((a, b) => Date.parse(a.recordTs) - Date.parse(b.recordTs))
@@ -124,7 +109,7 @@ export function frameAt(r: Replay, at: number): Frame {
       position = { latitude: lat, longitude: lon }
       distance = a.run + (b.run - a.run) * f
       if (f > 0) coordinates.push([lon, lat])
-      if (b.lat !== a.lat || b.lon !== a.lon) moveDirection = bearing(a.lat, a.lon, b.lat, b.lon)
+      if (b.lat !== a.lat || b.lon !== a.lon) moveDirection = bearingBetween(a.lat, a.lon, b.lat, b.lon)
     } else {
       position = { latitude: a.lat, longitude: a.lon }
       distance = a.run

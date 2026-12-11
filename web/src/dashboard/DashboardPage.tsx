@@ -321,6 +321,7 @@ function DashMap({ d }: { d: Dashboard }) {
         fitKey={d.mooring ? 'mooring' : (track?.id ?? 'none')}
         {...(d.mooring ? { maxZoom: MOORING_ZOOM } : {})}
         wind={{ boatId: d.boat.id }}
+        pick={{ boatId: d.boat.id, from: position }}
       />
     </div>
   )

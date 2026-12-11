@@ -57,6 +57,7 @@ export function RoutePage() {
           startHome={route.start.home}
           endHome={route.end.home}
           fitKey={`${route.id}-${route.updatedAt}`}
+          pick={{ boatId: boat.id }}
         />
       </div>
       <div className="dash-panel">

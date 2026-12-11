@@ -130,6 +130,19 @@
 .dialog.dialog-wide {
   width: min(36rem, calc(100vw - 2 * var(--space-4)));
 }
+/* the whole weather card (a point picked on the map): as wide as the dashboard's panel, nearly the screen on phones */
+.dialog.dialog-weather {
+  width: min(32rem, calc(100vw - 2 * var(--space-2)));
+}
+@media (max-width: 520px) {
+  .dialog.dialog-weather {
+    width: calc(100vw - 8px);
+    max-width: none; /* the browser's own cap for modal dialogs leaves 2em on each side */
+  }
+  .dialog.dialog-weather .dialog-body {
+    padding: var(--space-4) var(--space-3);
+  }
+}
 .dialog::backdrop {
   background: rgb(8 16 24 / 55%);
 }
