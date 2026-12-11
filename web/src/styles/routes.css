@@ -184,30 +184,23 @@
   gap: var(--space-2);
 }
 .route-weather-controls .segmented {
-  justify-self: start;
-  max-width: 100%;
+  display: flex;
+  width: 100%;
+}
+.route-weather-controls .segmented button {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .route-weather-controls .segmented button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.route-weather-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-}
-.route-weather-depart {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.route-weather-speed input {
-  width: 6rem;
+.route-speed-link {
+  white-space: nowrap;
 }
 .route-weather-controls .field-hint {
   margin: 0;
-  min-height: 1.4em; /* the average or the problem: the page never jumps */
 }
 .route-weather-body {
   display: grid;
@@ -217,7 +210,6 @@
 .route-weather-body.updating {
   opacity: 0.6;
 }
-.route-weather-summary,
 .route-weather-beyond,
 .route-weather-legend,
 .route-weather .weather-source {
@@ -227,37 +219,10 @@
 .route-weather .weather-source {
   font-size: 0.75rem;
 }
-/* the table's columns: time, distance, sky (icon only), … */
-.route-weather-table th:nth-child(2),
-.route-weather-table td:nth-child(2) {
-  width: auto;
-  line-height: inherit;
-}
-.route-weather-table th:nth-child(3),
-.route-weather-table td:nth-child(3) {
-  width: 24px;
-  line-height: 0;
-}
 .route-weather-table tbody tr {
   cursor: default;
 }
-.route-weather-table tbody tr.hovered td {
-  background: var(--surface-2);
-}
-.route-weather-gusts {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 400;
-  color: var(--muted);
-}
-/* the same amber as the map's band */
-.route-weather-warn {
-  box-shadow: inset 3px 0 0 #f59e0b;
-  background: color-mix(in srgb, #f59e0b 14%, transparent);
-}
-.route-weather-table td.route-weather-warn {
-  padding-left: var(--space-2);
-}
+
 .route-weather-legend {
   display: flex;
   align-items: center;
@@ -276,8 +241,9 @@
 }
 .route-weather-charts .history-when {
   white-space: normal;
-  height: auto;
-  min-height: 1.4em;
+  height: 2.8em; /* the hint's two lines, also while it shows the hovered hour's one: the charts never jump */
+  display: flex;
+  align-items: flex-end; /* one line sits right above the charts it belongs to */
 }
 /* grid items may shrink below their content: the table scrolls inside its box instead of widening the page */
 .route-weather > *,
@@ -290,4 +256,235 @@
 }
 .route-weather-table th {
   vertical-align: bottom;
+}
+
+/* the departure: ‹ written day and time › (the browser's picker under the text), "Now" after it */
+.route-depart {
+  display: grid;
+  gap: var(--space-1);
+}
+.route-depart-row {
+  display: flex;
+  gap: var(--space-2);
+}
+.route-depart-row .route-depart-stepper {
+  flex: 1;
+  min-width: 0;
+}
+/* framed like the stepper, its own control */
+.route-depart-now {
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 500;
+}
+.route-depart-now:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.route-depart-now:disabled {
+  color: var(--muted);
+}
+.route-depart-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.route-depart-stepper {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.route-depart-stepper .icon-button {
+  border-radius: 7px;
+}
+.route-depart-when {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem var(--space-2);
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-inline: 1px solid var(--border);
+  cursor: pointer;
+}
+.route-depart-when input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+}
+.route-depart-when:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+/* where from, where to, when: like a track's ends */
+.route-passage {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.route-passage-ends {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.route-passage-ends li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.route-passage-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.route-passage-when {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.route-passage-facts {
+  margin: 0;
+  font-size: 0.85rem;
+}
+/* the table: a heading per day, numbers right-aligned, marked values bold with a sign */
+.route-weather-table .num {
+  text-align: right;
+}
+.route-weather-table {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+.route-weather-table th,
+.route-weather-table td {
+  border-bottom: 0;
+}
+.route-weather-table thead th {
+  padding-top: var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+/* light stripes instead of a line under every row */
+.route-weather-table tbody tr.stripe td {
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+.route-weather-table .route-weather-day th {
+  padding: var(--space-3) 0 var(--space-1);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.route-weather-table td.route-weather-sky {
+  line-height: 0;
+  vertical-align: middle; /* the hour's sky for the whole row, between its two lines */
+}
+.route-weather-warn {
+  color: var(--text); /* a marked gust: the row's text colour instead of muted, not bold */
+}
+
+/* labels on one line, units under them; the arrow at a fixed place, the number right-aligned after it */
+.route-weather-table thead th {
+  vertical-align: top;
+}
+.route-weather-table .weather-track-directed {
+  justify-content: space-between;
+  min-width: 2.4em;
+}
+.route-weather-table tbody tr.hovered td {
+  background: var(--surface-2);
+}
+
+/* airy rows (owner's wish); on narrow panels less room between the columns, still no sideways scrolling */
+.route-weather-table td {
+  padding-block: 0.5rem;
+  vertical-align: top;
+}
+.route-weather-table th + th,
+.route-weather-table td + td {
+  padding-left: var(--space-4);
+}
+.route-weather-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+@container route-weather (max-width: 420px) {
+  .route-weather-table {
+    padding-inline: var(--space-2);
+  }
+  .route-weather-table th + th,
+  .route-weather-table td + td {
+    padding-left: var(--space-3);
+  }
+  }
+.route-weather {
+  container: route-weather / inline-size;
+}
+
+/* a warned hour: tinted with a bar, like a warned step of the dashboard's forecast (owner's wish) */
+.route-weather-table tbody tr.warned td {
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface, transparent));
+}
+.route-weather-table tbody tr.warned td:first-child {
+  box-shadow: inset 3px 0 0 var(--warning);
+}
+.route-weather-table tbody tr.warned.hovered td {
+  background: color-mix(in srgb, var(--warning) 20%, var(--surface, transparent));
+}
+/* the outer columns' text clear of the stripes' edges and the bar */
+.route-weather-table th:first-child,
+.route-weather-table td:first-child {
+  padding-left: var(--space-2);
+}
+.route-weather-table th:last-child,
+.route-weather-table td:last-child {
+  padding-right: var(--space-2);
+}
+
+/* even gaps: time and sky set, the value columns share the rest equally, so the right-aligned numbers stand
+   at the same distance from each other whatever their headers are */
+.route-weather-table table {
+  table-layout: fixed;
+}
+.route-weather-table .route-col-time {
+  width: 4.6rem;
+}
+.route-weather-table th.route-col-sky {
+  width: 2.75rem;
+}
+.route-weather-table .route-col-wind {
+  width: 24%; /* "gusts 29" under the wind */
+}
+@container route-weather (max-width: 420px) {
+  .route-weather-table .route-col-time {
+    width: 4rem;
+  }
+  .route-weather-table th.route-col-sky {
+    width: 2.4rem;
+  }
+  .route-weather-table .route-col-wind {
+    width: 22%;
+  }
+  .route-weather-table th + th,
+  .route-weather-table td + td {
+    padding-left: var(--space-2);
+  }
 }

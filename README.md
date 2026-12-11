@@ -453,19 +453,21 @@ Good to know:
   you added the route; next to its distance the page says how long the route takes (from two
   sailings on the median). On the dashboard the destination's name opens its route. See
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
-- **Weather along the route** (a route's page, owner and crew; never on share pages): choose the
-  direction, the departure (now, or any time within the 7-day forecast) and the speed (the boat's
-  planning speed from Settings → Boat, 5 kn until set; change it here for one look; the boat's
-  average under way is shown as a hint). Tellwind works out when the boat passes points every mile
-  or more along the route (at most 50) and takes the forecast for that hour there. Two charts, wind
-  with gusts and waves, run from 6 hours before departure to 6 hours after arrival, so leaving
-  earlier or later can be judged; pointing at them moves an outlined boat along the route on the
-  map. The table has a row per forecast hour (time, distance, sky, wind and gusts, waves, chance of
-  rain, current). Gusts from your warning threshold (Settings → Notifications), thunderstorms and
-  wind against current (wind from within 45° of where the current flows, 10 kn or more over half a
-  knot or more: steep waves) are marked amber in the charts, the table and along the route on the
-  map. The forecast for a route is fetched once an hour; other directions, departures and speeds
-  reuse it. A model forecast for planning, not for navigation.
+- **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
+  two tabs under the route's name, ends and distance, *History* (open first) and *Weather*. Choose the direction
+  and the departure (now, any time within the 7-day forecast, or an hour earlier or later with the
+  arrows). The passage shows when the boat leaves and arrives at the boat's planning speed, which the
+  owner sets in Settings → Boat (the boat's average under way is shown there as a hint; 5 kn until
+  set). Tellwind works out when the boat passes points every mile or more along the route (at most
+  50) and takes the forecast for that hour there. Two charts, wind with gusts and waves, run from
+  6 hours before departure to 6 hours after arrival, so leaving earlier or later can be judged;
+  pointing at them moves an outlined boat along the route on the map. The table has a row per
+  forecast hour, grouped by day (time and distance, sky, wind and gusts, waves, current, chance of
+  rain).
+  Gusts from your warning threshold (Settings → Notifications), thunderstorms and wind against
+  current (wind from within 45° of where the current flows, 10 kn or more over half a knot or more:
+  steep waves) are marked amber in the charts, the table and along the route on the map. The forecast for a route is fetched once an hour; other directions and
+  departures reuse it. A model forecast for planning, not for navigation.
 - **Destination:** always an end of one of your routes, in either direction. *Set destination*
   under "Under way" on the dashboard (or *Set next destination* while moored, for when you
   leave) offers the routes that pass within 5 nm of the boat; type to narrow them down. A route's

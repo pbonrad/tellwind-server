@@ -27,22 +27,29 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   await expect(page.getByRole('heading', { level: 1, name: 'Kiel ↔ Laboe' })).toBeVisible()
   await expect(page.getByText('Navionics Boating App')).toBeVisible()
 
-  // the weather along the route (0.16, simulated weather): arrival from the planning speed, a faster look arrives
-  // sooner, the charts move an outlined boat along the route on the map
+  // the history first and open; the weather along the route (0.16, simulated weather) in the second tab: arrival from the planning speed (set in
+  // Settings only), the charts move an outlined boat along the route on the map
+  await expect(page.getByRole('tab', { name: 'History', selected: true })).toBeVisible()
+  await expect(page.getByText('No track has gone from one end of this route to the other yet.')).toBeVisible()
+  await page.getByRole('tab', { name: 'Weather' }).click()
+  await expect(page).toHaveURL(/\?tab=weather$/)
   const weather = page.getByRole('region', { name: 'Weather along the route' })
   const arrives = weather.getByText(/^Arrives/)
   await expect(arrives).toBeVisible()
-  const before = await weather.locator('.route-weather-summary').textContent()
-  await weather.getByLabel('Speed (kn)').fill('10')
-  await expect(weather.locator('.route-weather-summary')).not.toHaveText(before!)
+  await expect(weather.getByRole('link', { name: '5.0 kn: no planning speed is set for the boat. Change it in Settings.' })).toHaveAttribute('href', '/settings')
   await weather.getByRole('button', { name: 'Laboe → Kiel' }).click()
   await expect(weather.getByRole('button', { name: 'Laboe → Kiel' })).toHaveAttribute('aria-pressed', 'true')
   await expect(weather.locator('.route-weather-table tbody tr').first()).toBeVisible()
   const chart = weather.locator('.time-chart').first()
-  await chart.scrollIntoViewIfNeeded()
+  await chart.evaluate((el) => el.scrollIntoView({ block: 'center' })) // not behind the action bar fixed to the bottom
   const box = (await chart.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await expect(page.locator('.map-boat-expected')).toHaveCount(1)
+  // back to the history, the header stays; the map loses the weather's marks
+  await page.getByRole('tab', { name: 'History' }).click()
+  await expect(page).not.toHaveURL(/tab=/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Kiel ↔ Laboe' })).toBeVisible()
+  await expect(page.locator('.map-boat-expected')).toHaveCount(0)
   await page.getByRole('button', { name: 'Delete route' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete route' }).click()
   await expect(page.getByRole('heading', { name: 'No routes yet' })).toBeVisible()

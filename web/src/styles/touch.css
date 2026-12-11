@@ -22,6 +22,7 @@
   .back-link,
   .section-label-link,
   .route-name-link,
+  .route-speed-link,
   .map-button:not(.map-wind-toggle, .map-fullscreen-toggle) {
     position: relative;
   }
@@ -36,7 +37,8 @@
   /* links that are a line of text: "‹ Tracks" (20 px), "Current track ›" (15 px), a destination's name (22 px) */
   .back-link::after,
   .section-label-link::after,
-  .route-name-link::after {
+  .route-name-link::after,
+  .route-speed-link::after {
     content: '';
     position: absolute;
     inset: -12px -2px;

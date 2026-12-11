@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router'
 import type { BoatWithStatus, PlannedRoute, RouteWeather as Answer, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
@@ -128,15 +129,17 @@ describe('the route page section', () => {
       }),
     )
   }
-  const show = () =>
+  const show = (b: BoatWithStatus = boat) =>
     render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouteWeather boat={boat} route={route} onMap={() => {}} />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={createQueryClient()}>
+          <RouteWeather boat={b} route={route} onMap={() => {}} />
+        </QueryClientProvider>
+      </MemoryRouter>,
     )
   afterEach(() => vi.unstubAllGlobals())
 
-  it("starts from the boat's planning speed, shows the average, the arrival and the marked rows", async () => {
+  it("asks with the boat's planning speed and says so, shows the arrival and the marked rows", async () => {
     applyUnits(undefined)
     const pts = points(11, (i) => (i === 7 ? { flags: { ...NO_FLAGS, gusts: true } } : {}))
     const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min), flags: NO_FLAGS }))
@@ -145,30 +148,49 @@ describe('the route page section', () => {
     expect(await screen.findByText(/^Arrives/)).toBeTruthy()
     expect(asked[0]!.get('speed')).toBe(String(Math.round(6 * KNOT * 1e4) / 1e4))
     expect(asked[0]!.get('depart')).toBeNull() // now
-    expect((screen.getByLabelText('Speed (kn)') as HTMLInputElement).value).toBe('6')
-    expect(screen.getByText('Average under way: 5.4 kn')).toBeTruthy()
-    expect(screen.getAllByRole('row')).toHaveLength(1 + 5)
+    expect(screen.queryByRole('textbox')).toBeNull() // the speed is set in Settings only (owner's decision)
+    // the speed in the arrival line; the owner's links to Settings
+    expect(screen.getByRole('link', { name: '6.0 kn: the boat’s planning speed. Change it in Settings.' }).getAttribute('href')).toBe('/settings')
+    expect(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')).toHaveLength(5)
+    expect(screen.getByText('strong gusts', { exact: false })).toBeTruthy() // the marked value's reason, for screen readers
     expect(screen.getByText(/Marked on the map and here: gusts of 25 kn or more/)).toBeTruthy()
     expect(screen.getAllByTestId('chart')).toHaveLength(2) // wind, waves
   })
 
-  it('another speed or direction asks again; a speed out of range is not sent', async () => {
+  it('another direction asks again; without a planning speed the default, said so; crew get no Settings link', async () => {
     applyUnits(undefined)
     serve(answer(points(3)))
-    show()
+    const { unmount } = show()
     await screen.findByText(/^Arrives/)
-    const speed = screen.getByLabelText('Speed (kn)')
-    await userEvent.clear(speed)
-    await userEvent.type(speed, '7.5')
-    await waitFor(() => expect(asked.at(-1)!.get('speed')).toBe(String(Math.round(7.5 * KNOT * 1e4) / 1e4)))
     await userEvent.click(screen.getByRole('button', { name: 'Laboe → Kiel' }))
     await waitFor(() => expect(asked.at(-1)!.get('reverse')).toBe('true'))
-    const n = asked.length
-    await userEvent.clear(speed)
-    await userEvent.type(speed, '99')
-    expect(screen.getByText(/A speed between/)).toBeTruthy()
-    await new Promise((r) => setTimeout(r, 400))
-    expect(asked.slice(n).every((q) => q.get('speed') !== String(99 * KNOT))).toBe(true)
+    unmount()
+    serve(answer(points(3)))
+    show({ ...boat, planningSpeed: null, role: 'crew' })
+    await screen.findByText(/^Arrives/)
+    expect(asked[0]!.get('speed')).toBe(String(Math.round(5 * KNOT * 1e4) / 1e4))
+    expect(screen.getByText(/no planning speed is set/)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Change it in Settings/ })).toBeNull()
+  })
+
+  it('an hour later or earlier; never before now nor past the forecast', async () => {
+    applyUnits(undefined)
+    serve({ ...answer(points(3)), forecastEnd: new Date(Date.now() + 2.5 * 3_600_000).toISOString() })
+    show()
+    await screen.findByText(/^Arrives/)
+    const earlier = screen.getByRole('button', { name: 'An hour earlier' })
+    expect(earlier).toBeDisabled() // now
+    await userEvent.click(screen.getByRole('button', { name: 'An hour later' }))
+    await userEvent.click(screen.getByRole('button', { name: 'An hour later' }))
+    await waitFor(() => expect(asked.at(-1)!.get('depart')).not.toBeNull())
+    const later = Date.parse(asked.at(-1)!.get('depart')!)
+    expect((later - Date.now()) / 3_600_000).toBeGreaterThan(1.9)
+    expect((later - Date.now()) / 3_600_000).toBeLessThan(2.1)
+    expect(screen.getByRole('button', { name: 'An hour later' })).toBeDisabled() // the forecast ends in 2.5 h
+    await userEvent.click(earlier)
+    await userEvent.click(earlier)
+    expect(earlier).toBeDisabled() // back to now (its answer is cached: no new request)
+    expect(screen.getByRole('button', { name: 'Now' })).toBeDisabled()
   })
 
   it('beyond the forecast, and when the weather is not available', async () => {

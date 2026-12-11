@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import type { BoatWithStatus, PlaceInput, PlannedRoute } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
 import { usePageTitle } from '../app/title.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
+import { Tabs } from '../components/Tabs.tsx'
 import { formatDate } from '../format/time.ts'
 import { formatDistance } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
@@ -19,7 +20,13 @@ import { RouteWeather, type RouteWeatherMap } from './RouteWeather.tsx'
 import { useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
 
-/** One planned route: map, distance, both ends (editable), where it came from, the weather along it, its history, delete. */
+type RouteTab = 'weather' | 'history'
+
+/**
+ * One planned route: map, distance, both ends (editable), where it came from, then tabs (owner's decisions: both
+ * together were too much for one page; fixed names, the count inside; History first and open) History / Weather
+ * (`?tab=weather`), delete.
+ */
 export function RoutePage() {
   const boat = useOutletContext<BoatWithStatus>()
   const [weatherMap, setWeatherMap] = useState<RouteWeatherMap>({ marks: null, expected: null })
@@ -28,6 +35,8 @@ export function RoutePage() {
   const query = useRoute(boat.id, routeId)
   const update = useUpdateRoute(boat.id, routeId)
   const route = query.data
+  const [params, setParams] = useSearchParams()
+  const tab: RouteTab = params.get('tab') === 'weather' ? 'weather' : 'history'
   usePageTitle(route ? routeTitle(route) : t('nav.routes'), boatName(boat))
   if (query.isPending) return <Loading />
   if (showError(query) || !route) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
@@ -59,8 +68,8 @@ export function RoutePage() {
           endHome={route.end.home}
           fitKey={`${route.id}-${route.updatedAt}`}
           pick={{ boatId: boat.id, ...homeFor(boat) }}
-          marks={weatherMap.marks}
-          expected={weatherMap.expected}
+          marks={tab === 'weather' ? weatherMap.marks : null}
+          expected={tab === 'weather' ? weatherMap.expected : null}
         />
       </div>
       <div className="dash-panel">
@@ -89,8 +98,16 @@ export function RoutePage() {
               ) : null}
             </dl>
           </section>
-          <RouteWeather boat={boat} route={route} onMap={setWeatherMap} />
-          <RouteHistory boatId={boat.id} route={route} />
+          <Tabs
+            tabs={[
+              { key: 'history', label: t('tabs.history'), content: () => <RouteHistory boatId={boat.id} route={route} /> },
+              { key: 'weather', label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} /> },
+            ]}
+            selected={tab}
+            onSelect={(next: RouteTab) => setParams(next === 'history' ? {} : { tab: next }, { replace: true })}
+            label={t('tabs.label')}
+            className="track-tabs"
+          />
         </div>
         <section className="track-actions" aria-label={t('route.actions')}>
           <SetAsDestination boatId={boat.id} routeId={route.id} />

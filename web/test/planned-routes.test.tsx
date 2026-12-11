@@ -154,8 +154,14 @@ describe('planned routes', () => {
       expected: { medianSeconds: 5400, minSeconds: 3600, maxSeconds: 7200, count: 2 },
     }
     fakeServer([route('1', de('Kiel'), de('Marstal'))])
-    open('/boats/1/routes/1')
+    const router = open('/boats/1/routes/1')
+    // History first and open, Weather second (owner's decisions: two tabs, the header above both, fixed names)
+    expect(await screen.findByRole('tab', { name: 'History', selected: true })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Sailed 2 times' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
+    expect(router.state.location.search).toBe('?tab=weather')
+    await userEvent.click(screen.getByRole('tab', { name: 'History' }))
+    expect(router.state.location.search).toBe('')
     expect(await screen.findByText(/usually about 1 h 30 min/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Marstal → Kiel/ })).toHaveAttribute('href', '/boats/1/tracks/21')
     expect(screen.getByRole('link', { name: /Kiel → Marstal/ })).toHaveAttribute('href', '/boats/1/tracks/20')
@@ -169,6 +175,7 @@ describe('planned routes', () => {
     fakeServer([route('1', de('Kiel'), de('Marstal'))])
     open('/boats/1/routes/1')
     expect(await screen.findByRole('heading', { name: 'Sailed once' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'History', selected: true })).toBeInTheDocument()
     expect(await screen.findByText(/takes about 2 h 00 min/)).toBeInTheDocument()
     expect(screen.queryByText(/shortest/)).toBeNull()
     history = { sailings: [], expected: null }

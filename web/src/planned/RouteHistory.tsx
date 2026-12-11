@@ -35,10 +35,8 @@ export function RouteHistory({ boatId, route }: { boatId: string; route: Planned
   const base = `/boats/${encodeURIComponent(boatId)}`
   const back: BackState = { back: { to: `${base}/routes/${encodeURIComponent(route.id)}`, label: routeTitle(route) } }
   return (
-    <section className="trip-tracks route-history" aria-labelledby="route-history-title">
-      <h2 className="section-label" id="route-history-title">
-        {sailings.length ? tn('route.sailed', sailings.length) : t('route.history')}
-      </h2>
+    <section className="trip-tracks route-history" aria-label={t('route.history')}>
+      {sailings.length ? <h2 className="section-label">{tn('route.sailed', sailings.length)}</h2> : null}
       {sailings.length ? (
         <ol>
           {sailings.map(({ track }) => (

@@ -1,21 +1,22 @@
-import { useEffect, useId, useMemo, useState } from 'react'
-import type { MultiLineString, PlannedRoute, Position, RouteWeather as RouteWeatherAnswer, RouteWeatherPoint, UserBoat } from '../api/schema.gen.ts'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import type { MultiLineString, PlannedRoute, Position, RouteEnd, RouteWeather as RouteWeatherAnswer, RouteWeatherPoint, UserBoat } from '../api/schema.gen.ts'
 import { ApiError } from '../api/client.ts'
 import { shortEndName } from '../dashboard/values.ts'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { formatTime, formatWeekdayTime, fromLocalInput, toLocalInput } from '../format/time.ts'
-import { format, formatDistance, formatDuration, formatSpeed, measure, parseSpeed, speedInput, unitOf } from '../format/units.ts'
+import { Icon } from '../components/Icon.tsx'
+import { PinIcon } from '../components/PinIcon.tsx'
+import { formatDay, formatTime, formatWeekdayTime, fromLocalInput, toLocalInput } from '../format/time.ts'
+import { format, formatDistance, formatDuration, formatSpeed, measure, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
+import { isOwner } from '../app/boats.ts'
 import { Directed } from '../tracks/WeatherList.tsx'
 import { useDebounced } from '../tracks/TracksPage.tsx'
 import { DEFAULT_PLANNING_SPEED } from '../settings/BoatDetailsCard.tsx'
 import { useRouteWeather } from './queries.ts'
 import { RouteWeatherCharts } from './RouteWeatherCharts.tsx'
 import { expectedAt, forecastStopsAt, isMarked, markedStretches, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
-
-/** m/s, as the server takes them. */
-const SPEED = { min: 0.5, max: 25 }
 
 export interface RouteWeatherMap {
   marks: MultiLineString | null
@@ -24,21 +25,42 @@ export interface RouteWeatherMap {
 
 /**
  * The weather along a planned route (release 0.16, owner's decisions): a direction, a departure (now, or within
- * the forecast) and a speed (the boat's planning speed, changeable here for one look; the boat's average under
- * way as a hint), then when the boat passes each point and the forecast there. Marked stretches and the
+ * the forecast) and the boat's planning speed (owner's decision: set by the owner in Settings only; shown here as
+ * text, the owner gets a link to change it), then when the boat passes each point and the forecast there. Marked stretches and the
  * expected position go to the page's map through `onMap`. Owner and crew only; not for navigation.
  */
+/**
+ * The speed the passage is worked out with, in the arrival line (owner's decision: set in Settings only, never
+ * here): the boat's planning speed or the default; for the owner a link to Settings, where it is changed.
+ */
+function PlanningSpeed({ boat }: { boat: UserBoat }) {
+  const speed = formatSpeed(boat.planningSpeed ?? DEFAULT_PLANNING_SPEED)
+  const what = t(boat.planningSpeed === null ? 'routeWeather.speedDefault' : 'routeWeather.speedSet', { speed })
+  return isOwner(boat) ? (
+    <Link
+      className="route-speed-link"
+      to="/settings"
+      title={`${what} ${t('routeWeather.speedChange')}`}
+      aria-label={`${what} ${t('routeWeather.speedChange')}`}
+    >
+      {speed}
+    </Link>
+  ) : (
+    <span title={what}>
+      {speed}
+      <span className="visually-hidden"> ({what})</span>
+    </span>
+  )
+}
+
 export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: PlannedRoute; onMap: (m: RouteWeatherMap) => void }) {
   const [reverse, setReverse] = useState(false)
   const [departText, setDepartText] = useState('') // '' = now
   const now = useNowMinute()
-  const [speedText, setSpeedText] = useState(() => speedInput(boat.planningSpeed ?? DEFAULT_PLANNING_SPEED))
-  const typedSpeed = parseSpeed(speedText)
-  const speedOk = typeof typedSpeed === 'number' && typedSpeed >= SPEED.min && typedSpeed <= SPEED.max
   const choice: RouteWeatherChoice = {
     reverse,
     depart: (departText && fromLocalInput(departText)) || null,
-    speed: speedOk ? typedSpeed : (boat.planningSpeed ?? DEFAULT_PLANNING_SPEED),
+    speed: boat.planningSpeed ?? DEFAULT_PLANNING_SPEED,
   }
   // a string, so the same choice is the same value (an object would be new on every render)
   const asked = useDebounced(JSON.stringify(choice), 300)
@@ -62,8 +84,15 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
           : null
   useEffect(() => onMap({ marks, expected }), [marks, expected?.position.latitude, expected?.position.longitude]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ids = { title: useId(), speedHint: useId() }
   const [from, to] = reverse ? [route.end, route.start] : [route.start, route.end]
+  // −1 h / +1 h (owner's wish: leaving earlier or later is the question; the date field is fiddly on phones):
+  // never before now (back to "now" instead), never past the forecast's end
+  const departAt = departText ? (fromLocalInput(departText) ?? now.toISOString()) : now.toISOString()
+  const shift = (hours: number) => {
+    const next = Date.parse(departAt) + hours * 3_600_000
+    setDepartText(next <= Date.now() ? '' : toLocalInput(new Date(next)))
+  }
+  const laterOk = !data || Date.parse(departAt) + 3_600_000 <= Date.parse(data.forecastEnd)
   const directions = [
     {
       reverse: false,
@@ -76,10 +105,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   ]
 
   return (
-    <section className="route-weather" aria-labelledby={ids.title}>
-      <h2 className="section-label" id={ids.title}>
-        {t('routeWeather.title')}
-      </h2>
+    <section className="route-weather" aria-label={t('routeWeather.title')}>
       <div className="route-weather-controls">
         <div className="segmented" role="group" aria-label={t('routeWeather.direction')}>
           {directions.map((d) => (
@@ -88,63 +114,11 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
             </button>
           ))}
         </div>
-        <div className="route-weather-fields">
-          <label className="field">
-            <span>{t('routeWeather.depart')}</span>
-            <span className="route-weather-depart">
-              <input
-                type="datetime-local"
-                value={departText || toLocalInput(now)}
-                min={toLocalInput(new Date())}
-                max={data ? toLocalInput(data.forecastEnd) : undefined}
-                onChange={(e) => setDepartText(e.target.value)}
-              />
-              <button type="button" className="button-small" onClick={() => setDepartText('')} disabled={!departText}>
-                {t('routeWeather.now')}
-              </button>
-            </span>
-          </label>
-          <label className="field route-weather-speed">
-            <span>{t('routeWeather.speed', { unit: unitOf('speed') })}</span>
-            <input
-              value={speedText}
-              onChange={(e) => setSpeedText(e.target.value)}
-              inputMode="decimal"
-              maxLength={5}
-              aria-invalid={!speedOk}
-              aria-describedby={ids.speedHint}
-            />
-          </label>
-        </div>
-        <p className="field-hint" id={ids.speedHint}>
-          {!speedOk
-            ? t('routeWeather.badSpeed', {
-                min: formatSpeed(SPEED.min),
-                max: formatSpeed(SPEED.max, 0),
-              })
-            : boat.averageSpeed !== null
-              ? t('routeWeather.average', {
-                  speed: formatSpeed(boat.averageSpeed),
-                })
-              : null}
-        </p>
+        <Departure departAt={departAt} chosen={departText !== ''} laterOk={laterOk} max={data?.forecastEnd} onText={setDepartText} onShift={shift} />
       </div>
       {data ? (
         <div className={query.isPlaceholderData ? 'route-weather-body updating' : 'route-weather-body'} aria-busy={query.isFetching}>
-          <p className="route-weather-summary">
-            <strong>
-              {t('routeWeather.arrives', {
-                when: formatWeekdayTime(data.arrive),
-              })}
-            </strong>
-            {' · '}
-            {shortEndName(from)} → {shortEndName(to)}
-            {' · '}
-            {t('routeWeather.summary', {
-              distance: formatDistance(data.distance),
-              duration: formatDuration((Date.parse(data.arrive) - Date.parse(data.depart)) / 1000),
-            })}
-          </p>
+          <Passage answer={data} from={from} to={to} reverse={reverse} boat={boat} />
           {forecastStopsAt(data.points) ? (
             <p className="route-weather-beyond muted">
               {t('routeWeather.beyond', {
@@ -182,6 +156,102 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   )
 }
 
+/**
+ * The departure (owner's wishes: easy to shift by an hour, calmer than a form): ‹ the day and time written out ›,
+ * the written time opens the browser's date picker (an invisible `datetime-local` over it), "Now" back to now (its own button after the stepper, greyed while the departure is now, so nothing moves); both the direction and
+ * the departure span the panel.
+ */
+function Departure({
+  departAt,
+  chosen,
+  laterOk,
+  max,
+  onText,
+  onShift,
+}: {
+  departAt: string
+  chosen: boolean
+  laterOk: boolean
+  max: string | undefined
+  onText: (text: string) => void
+  onShift: (hours: number) => void
+}) {
+  return (
+    <div className="route-depart" role="group" aria-label={t('routeWeather.depart')}>
+      <span className="route-depart-label">{t('routeWeather.depart')}</span>
+      <div className="route-depart-row">
+        <div className="route-depart-stepper">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => onShift(-1)}
+            disabled={!chosen}
+            aria-label={t('routeWeather.earlier')}
+            title={t('routeWeather.earlier')}
+          >
+            <Icon name="back" size={18} />
+          </button>
+          <label className="route-depart-when">
+            <span aria-hidden="true">
+              {chosen ? `${formatDay(departAt)}, ${formatTime(departAt)}` : t('routeWeather.departNow', { time: formatTime(departAt) })}
+            </span>
+            <input
+              type="datetime-local"
+              aria-label={t('routeWeather.depart')}
+              value={toLocalInput(departAt)}
+              min={toLocalInput(new Date())}
+              max={max ? toLocalInput(max) : undefined}
+              onChange={(e) => onText(e.target.value)}
+              onClick={(e) => (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.()}
+            />
+          </label>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => onShift(1)}
+            disabled={!laterOk}
+            aria-label={t('routeWeather.later')}
+            title={t('routeWeather.later')}
+          >
+            <Icon name="chevron" size={18} />
+          </button>
+        </div>
+        <button type="button" className="route-depart-now" onClick={() => onText('')} disabled={!chosen}>
+          {t('routeWeather.now')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Where from and when, where to and when (pins as on the map), then distance, time under way and the speed. */
+function Passage({ answer, from, to, reverse, boat }: { answer: RouteWeatherAnswer; from: RouteEnd; to: RouteEnd; reverse: boolean; boat: UserBoat }) {
+  return (
+    <div className="route-passage">
+      <ol className="route-passage-ends">
+        <li>
+          <PinIcon kind={reverse ? 'end' : 'start'} home={from.home} />
+          <span className="route-passage-place">{shortEndName(from)}</span>
+          <span className="route-passage-when">{t('routeWeather.departs', { when: formatWeekdayTime(answer.depart) })}</span>
+        </li>
+        <li>
+          <PinIcon kind={reverse ? 'start' : 'end'} home={to.home} />
+          <span className="route-passage-place">{shortEndName(to)}</span>
+          <strong className="route-passage-when">{t('routeWeather.arrives', { when: formatWeekdayTime(answer.arrive) })}</strong>
+        </li>
+      </ol>
+      <p className="route-passage-facts muted">
+        {t('routeWeather.summary', {
+          distance: formatDistance(answer.distance),
+          duration: formatDuration((Date.parse(answer.arrive) - Date.parse(answer.depart)) / 1000),
+        })}
+        {' · '}
+        <PlanningSpeed boat={boat} />
+      </p>
+    </div>
+  )
+}
+
 /** The time now, to the minute, for the departure field while it says "now". */
 function useNowMinute(): Date {
   const [now, setNow] = useState(() => new Date())
@@ -192,66 +262,98 @@ function useNowMinute(): Date {
   return now
 }
 
-/** One row per forecast hour (`tableRows`): when the boat passes, how far from departure, and the forecast there. */
+/**
+ * One row per forecast hour (`tableRows`) under a heading per day: when the boat passes (how far from departure
+ * small under it), the sky, wind (gusts small under it), waves next to the current, the chance of rain last (owner's
+ * choices: airy, five value columns, so a phone needs no sideways scrolling). Whole knots and miles (a model's
+ * forecast, no false precision); a marked hour's row is tinted with a bar like a warned step of the dashboard's forecast (owner's wish), the
+ * reason for screen readers.
+ */
 export function RouteWeatherTable({ answer, hovered, onHover }: { answer: RouteWeatherAnswer; hovered: number | null; onHover: (i: number | null) => void }) {
   const points = answer.points
   const waves = points.some((p) => p.weather?.waveHeight != null)
   const current = points.some((p) => p.weather?.currentDrift != null)
-  const departDay = new Date(answer.depart).toDateString()
+  const columns = 4 + (waves ? 1 : 0) + (current ? 1 : 0)
+  let day = ''
+  let n = 0 // hour rows so far: every second one striped, whatever day headings come between
   return (
     <div className="weather-track route-weather-table" onMouseLeave={() => onHover(null)}>
       <table aria-label={t('routeWeather.tableTitle')}>
         <thead>
           <tr>
-            <th scope="col">{t('weather.time')}</th>
-            <th scope="col">
-              {t('routeWeather.along')}
-              <small>{unitOf('distance')}</small>
+            <th scope="col" className="route-col-time">
+              {t('weather.time')}
             </th>
-            <th scope="col">
+            <th scope="col" className="route-col-sky">
               <span className="visually-hidden">{t('weather.sky')}</span>
             </th>
-            <th scope="col">
+            <th scope="col" className="num route-col-wind">
               {t('weather.wind')}
               <small>{unitOf('windSpeed')}</small>
             </th>
             {waves ? (
-              <th scope="col">
+              <th scope="col" className="num">
                 {t('weather.waves')}
                 <small>{measure('waveHeight', 1).unit}</small>
               </th>
             ) : null}
-            <th scope="col">
-              {t('routeWeather.rainChance')}
-              <small>%</small>
-            </th>
             {current ? (
-              <th scope="col" title={t('weather.currentHint')}>
+              <th scope="col" className="num" title={t('weather.currentHint')}>
                 {t('weather.current')}
                 <small>{unitOf('speed')}</small>
               </th>
             ) : null}
+            <th scope="col" className="num">
+              {t('routeWeather.rainChance')}
+              <small>%</small>
+            </th>
           </tr>
         </thead>
         <tbody>
-          {tableRows(points).map((i) => {
+          {tableRows(points).flatMap((i) => {
             const p = points[i]!
-            return (
+            const rows = []
+            const thisDay = formatDay(p.ts)
+            if (thisDay !== day) {
+              day = thisDay
+              rows.push(
+                <tr key={`day-${thisDay}`} className="route-weather-day">
+                  <th scope="rowgroup" colSpan={columns}>
+                    {thisDay}
+                  </th>
+                </tr>,
+              )
+            }
+            rows.push(
               <tr
                 key={p.along}
-                className={hovered === i ? 'hovered' : undefined}
+                className={[hovered === i && 'hovered', n++ % 2 === 1 && 'stripe', isMarked(p.flags) && 'warned'].filter(Boolean).join(' ') || undefined}
                 onMouseEnter={() => onHover(i)}
                 onClick={() => onHover(hovered === i ? null : i)}
               >
-                <td>{new Date(p.ts).toDateString() === departDay ? formatTime(p.ts) : formatWeekdayTime(p.ts)}</td>
-                <td>{measure('distance', p.along, 1).value}</td>
+                <td>
+                  {formatTime(p.ts)}
+                  <small className="route-weather-sub">{format('distance', p.along, 0)}</small>
+                </td>
                 <PointCells point={p} waves={waves} current={current} />
-              </tr>
+              </tr>,
             )
+            return rows
           })}
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** A marked value: in its row tinted like a warned step of the forecast, plain text (not bold, owner's wish); the reason for screen readers. */
+function Warn({ on, why, children }: { on: boolean; why: string; children: ReactNode }) {
+  if (!on) return <>{children}</>
+  return (
+    <span className="route-weather-warn">
+      {children}
+      <span className="visually-hidden"> ({why})</span>
+    </span>
   )
 }
 
@@ -264,29 +366,28 @@ function PointCells({ point, waves, current }: { point: RouteWeatherPoint; waves
         –
       </td>
     )
+  const sky = join(w.description, w.temperature !== null && format('temperature', w.temperature))
   return (
     <>
-      <td className={f.thunder ? 'route-weather-warn' : undefined} title={join(w.description, w.temperature !== null && format('temperature', w.temperature))}>
-        <WeatherIcon
-          icon={w.icon}
-          conditionId={w.conditionId}
-          size={24}
-          label={join(w.description, w.temperature !== null && format('temperature', w.temperature))}
-        />
-        {f.thunder ? <span className="visually-hidden">{t('routeWeather.thunder')}</span> : null}
+      <td className="route-weather-sky" title={sky}>
+        <Warn on={f.thunder} why={t('routeWeather.thunder')}>
+          <WeatherIcon icon={w.icon} conditionId={w.conditionId} size={24} label={sky} />
+        </Warn>
       </td>
-      <td className={`weather-track-strong weather-track-wind${f.gusts ? ' route-weather-warn' : ''}`}>
+      <td className="num">
         <Directed from={w.windDirection} words={w.windDirection !== null ? `${t('weather.from')} ${format('bearing', w.windDirection)}` : null}>
-          {measure('windSpeed', w.windSpeed).value}
+          {measure('windSpeed', w.windSpeed, 0).value}
         </Directed>
         {w.windGust !== null ? (
-          <span className="route-weather-gusts">
-            {t('weather.gusts').toLowerCase()} {measure('windSpeed', w.windGust).value}
-          </span>
+          <small className="route-weather-sub">
+            <Warn on={f.gusts} why={t('routeWeather.gustsWarn')}>
+              {t('routeWeather.gustsValue', { speed: measure('windSpeed', w.windGust, 0).value })}
+            </Warn>
+          </small>
         ) : null}
       </td>
       {waves ? (
-        <td>
+        <td className="num">
           {w.waveHeight !== null ? (
             <Directed from={w.waveDirection} words={w.waveDirection !== null ? `${t('weather.from')} ${format('bearing', w.waveDirection)}` : null}>
               {measure('waveHeight', w.waveHeight).value}
@@ -294,21 +395,22 @@ function PointCells({ point, waves, current }: { point: RouteWeatherPoint; waves
           ) : null}
         </td>
       ) : null}
-      <td>{w.precipitation !== null ? measure('percent', w.precipitation).value : null}</td>
       {current ? (
-        <td className={f.againstCurrent ? 'route-weather-warn' : undefined} title={t('weather.currentHint')}>
+        <td className="num" title={t('weather.currentHint')}>
           {w.currentDrift !== null ? (
-            // the current's set is where it flows to; the arrow takes where it comes from
-            <Directed
-              from={w.currentSet === null ? null : w.currentSet + Math.PI}
-              words={w.currentSet !== null ? `${t('weather.currentTo')} ${format('bearing', w.currentSet)}` : null}
-            >
-              {measure('speed', w.currentDrift).value}
-            </Directed>
+            <Warn on={f.againstCurrent} why={t('routeWeather.againstCurrent')}>
+              {/* the current's set is where it flows to; the arrow takes where it comes from */}
+              <Directed
+                from={w.currentSet === null ? null : w.currentSet + Math.PI}
+                words={w.currentSet !== null ? `${t('weather.currentTo')} ${format('bearing', w.currentSet)}` : null}
+              >
+                {measure('speed', w.currentDrift).value}
+              </Directed>
+            </Warn>
           ) : null}
-          {f.againstCurrent ? <span className="visually-hidden">, {t('routeWeather.againstCurrent')}</span> : null}
         </td>
       ) : null}
+      <td className="num">{w.precipitation !== null ? measure('percent', w.precipitation).value : null}</td>
     </>
   )
 }
