@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
+import { BudgetExceeded } from '../src/weather/budget.ts'
 import { WIND_HOURS, WindFields, windGrid } from '../src/weather/wind.ts'
 import type { WindField } from '../src/weather/provider.ts'
 import { call, login } from './helpers/api.ts'
@@ -28,12 +29,17 @@ describe('wind fields', () => {
     const sim = new SimulatedWeather(() => new Date(NOW))
     const asked: number[] = []
     let fail = false
+    /** Points still allowed, like the call budget's share of a minute. */
+    let allowance = Infinity
     return {
       asked,
       setFail: (v: boolean) => (fail = v),
+      setAllowance: (n: number) => (allowance = n),
       async wind(points: Array<{ lat: number; lon: number }>, hours: number): Promise<WindField> {
         asked.push(points.length)
         if (fail) throw new Error('Open-Meteo forecast failed: HTTP 429')
+        if (points.length > allowance) throw new BudgetExceeded('wind')
+        allowance -= points.length
         return sim.wind(points, hours)
       },
     }
@@ -58,6 +64,19 @@ describe('wind fields', () => {
     now += 3_600_000
     await fields.field(box)
     expect(service.asked).toEqual([30, 5, 30])
+  })
+
+  it('a large grid in chunks; what came before the budget ran out is kept', async () => {
+    const service = counting()
+    const fields = new WindFields(service, () => NOW)
+    const box = { west: -40, south: 30, east: 20, north: 70 } // 16 × 16 = 256 points
+    service.setAllowance(180) // the wind's share of a minute on the free plan
+    await expect(fields.field(box)).rejects.toBeInstanceOf(BudgetExceeded)
+    expect(service.asked).toEqual([50, 50, 50, 50])
+    service.setAllowance(180) // the next minute: only the rest
+    const f = (await fields.field(box))!
+    expect(service.asked.slice(4)).toEqual([50, 50, 6])
+    expect(f.u[0]!.every((x) => typeof x === 'number')).toBe(true)
   })
 
   it('a failure is not kept', async () => {

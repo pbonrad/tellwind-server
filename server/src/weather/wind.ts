@@ -11,6 +11,12 @@ export const WIND_HOURS = 48
 export const WIND_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2] as const
 /** Points per side at most. */
 export const WIND_MAX_SIDE = 16
+/**
+ * Points per call to the service (Open-Meteo's MAX_LOCATIONS). Each chunk is kept as soon as it arrives,
+ * so when the call budget stops a large grid part way, the calls already made are not lost: the next
+ * request fetches only the rest (a full 16 × 16 grid is more than the wind's share of a minute).
+ */
+export const WIND_CHUNK = 50
 const MAX_ENTRIES = 20_000
 const HOUR = 3_600_000
 
@@ -92,11 +98,15 @@ export class WindFields {
     }
     const missing = points.filter((p) => !this.#cache.has(p.key) && !this.#pending.has(p.key))
     if (missing.length) {
-      const fetching = this.#service.wind(missing, WIND_HOURS).then((f) => {
-        const times = f.times.map((t) => t.getTime())
-        f.points.forEach((pt, i) => this.#cache.set(missing[i]!.key, { u: pt.u, v: pt.v, times }))
-        while (this.#cache.size > MAX_ENTRIES) this.#cache.delete(this.#cache.keys().next().value!)
-      })
+      const fetching = (async () => {
+        for (let s = 0; s < missing.length; s += WIND_CHUNK) {
+          const chunk = missing.slice(s, s + WIND_CHUNK)
+          const f = await this.#service.wind(chunk, WIND_HOURS)
+          const times = f.times.map((t) => t.getTime())
+          f.points.forEach((pt, i) => this.#cache.set(chunk[i]!.key, { u: pt.u, v: pt.v, times }))
+          while (this.#cache.size > MAX_ENTRIES) this.#cache.delete(this.#cache.keys().next().value!)
+        }
+      })()
       for (const p of missing) this.#pending.set(p.key, fetching)
       void fetching.catch(() => {}).finally(() => missing.forEach((p) => this.#pending.delete(p.key)))
     }

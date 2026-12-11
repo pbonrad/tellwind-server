@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { api } from '../api/client.ts'
+import { api, isApiError } from '../api/client.ts'
 import type { WindField } from '../api/schema.gen.ts'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
 import { formatDay, formatTime, formatWeekdayTime } from '../format/time.ts'
@@ -75,7 +75,9 @@ export function WindOverlay({ map, boatId }: { map: MapLibreMap; boatId: string 
     queryFn: ({ signal }) => api('getWindField', { params: { boatId }, query: box, signal }),
     staleTime: 10 * 60_000,
     placeholderData: keepPreviousData,
-    retry: false,
+    // 503 = Open-Meteo or the call budget: a large grid may need the next minute's calls to complete
+    retry: (failures, err) => isApiError(err) && err.status === 503 && failures < 3,
+    retryDelay: 60_000,
   })
   const field = query.data
   const shownHour = field ? Math.min(hour ?? currentHour(field.times, Date.now()), field.times.length - 1) : 0
