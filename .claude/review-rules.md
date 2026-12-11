@@ -19,8 +19,17 @@ Read by each reviewer agent in `.claude/agents/` before it starts. The `/role-re
 - Use the built-in browser **only on the review server** (`http://127.0.0.1:3500`, from
   `npm run review:env`), never on the owner's real deployment or other people's sites (web search is
   fine where your role allows it). Open your own tab with `tabs_create` and close it at the end.
-- Screenshots: save the ones you rely on under `review-screenshots/<YYYY-MM-DD>-<role>/` (gitignored,
-  kept for the owner). Simulator data only: never real positions.
+- Screenshots (browser roles, required: the owner looks at them): every finding about something
+  visible gets at least one, and so does each page or state you judged. The browser's `screenshot`
+  (and `zoom`) result names its file: `[Image: source: /…/tool-results/mcp-Claude_Browser-blob-….jpg]`.
+  Copy that file right after taking it, with Bash, under a name that says what it shows:
+  `mkdir -p review-screenshots/<YYYY-MM-DD>-<role> && cp '<source path>' review-screenshots/<YYYY-MM-DD>-<role>/<NN>-<page>-<what>.jpg`
+  (`NN` = 01, 02 … in the order taken; e.g. `03-dashboard-moored-phone-dark.jpg`). Bash is for this,
+  `mkdir` and the read-only commands above only. In the report, link each screenshot where it belongs
+  (`- Where: … ([03](../../review-screenshots/<date>-<role>/03-….jpg))`) and end with a "Screenshots"
+  list: file name and one line on what it shows. If a screenshot result names no file, take it again
+  (a `zoom` of the part works too) and say under "Not covered" which views have none. Folder gitignored, kept for the owner; simulator data
+  only, never real positions.
 - Write exactly one file: your report, `reviews/<YYYY-MM-DD>/<role>.md`. Do not edit code, docs,
   config or git state; do not commit, push, open issues or post anything anywhere.
 - Security findings stay in `reviews/` (see `SECURITY.md`): never anywhere public.
@@ -35,19 +44,22 @@ Three lines: the overall impression and the most important point.
 
 ## Findings
 ### [<R>1] <short title> — severity high|medium|low · effort S|M|L
-- Where: `path/file.ts:123` or the page URL (+ screenshot path)
+- Where: `path/file.ts:123` or the page URL (+ link to the screenshot)
 - What I saw: facts, reproducible
 - Why it matters: for your role's person, concretely
 - Suggestion: what to change, as specific as you can (text, code direction, test case)
 
-(ranked by severity; <R> = your role letter: S sailor, U UX, X security, Q quality, H self-hoster,
-V visitor, M marketing)
+(ranked by severity; <R> = your role letter: S sailor, U UX, X security, Q quality, C maintainer,
+H self-hoster, V visitor, M marketing)
 
 ## Challenges an earlier decision
 Only owner's decisions you would revisit, each with the CLAUDE.md wording and your reason. Empty is fine.
 
 ## Things that work well
 Short list: what to keep as it is.
+
+## Screenshots
+(browser roles) `NN-….jpg` — what it shows, one line each.
 ```
 Fewer, well-founded findings beat many shallow ones. Check a claim in the code or the app before
 writing it down; say "unverified" when you could not.

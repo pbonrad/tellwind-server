@@ -1,6 +1,6 @@
 ---
 name: role-review
-description: Review Tellwind through reviewer roles (sailor, ux, security, qa, self-hoster, visitor, marketing) — starts a simulator-only review server when needed, runs the role agents from .claude/agents/, writes reports to reviews/<date>/ and a merged summary. Use when the owner asks for a role review, "/role-review", or a review "as a sailor / designer / security officer / …".
+description: Review Tellwind through reviewer roles (sailor, ux, security, qa, maintainer, self-hoster, visitor, marketing) — starts a simulator-only review server when needed, runs the role agents from .claude/agents/, writes reports to reviews/<date>/ and a merged summary. Use when the owner asks for a role review, "/role-review", or a review "as a sailor / designer / security officer / …".
 ---
 
 # /role-review [roles…] [focus]
@@ -14,12 +14,14 @@ Examples: `/role-review security` · `/role-review sailor ux "release 0.15.1"` �
 | ux | `ux-designer` | U | yes |
 | security | `security-officer` | X | optional (curl to confirm) |
 | qa | `quality-engineer` | Q | no |
+| maintainer | `maintainer` | C | no |
 | self-hoster | `self-hoster` | H | yes |
 | visitor | `share-visitor` | V | yes |
 | marketing | `marketing` | M | yes (first-run path) |
 
 ## 1. Roles and focus
-- Roles: the words given; `all` = every role (meant before a release).
+- Roles: the words given; `all` = every role (meant before a release). The maintainer is costly (it reads
+  much of the code): run it before a release or every few releases, not with every review.
 - **Cost guard**: no roles and no focus given → look at `git diff --stat $(git describe --tags --abbrev=0)..HEAD`,
   propose the roles that fit those changes (e.g. `server/src/shares/` → security + visitor; CSS and
   components → ux; deployment files and README → self-hoster + marketing) and ask the owner before
@@ -45,16 +47,19 @@ Prompt for each agent (Agent tool, `subagent_type` = the agent's name):
 
 > Role review of Tellwind on <date>. Focus: <focus or "whole app">. Version: <server/package.json>.
 > Read `.claude/review-rules.md` first. Write your report to `reviews/<date>/<agent name>.md`.
-> Screenshots to `review-screenshots/<date>-<agent name>/`.
+> Screenshots: copy each one to `review-screenshots/<date>-<agent name>/` as the rules say, link them in the report.
 > [Browser roles:] Review server: <address>, login <user> / <password>. Share links: live <…>,
 > past <…>, expired <…>. Open your own tab and close it when done; reset the viewport to desktop.
 > [Visitor:] Use only the share links; never log in.
 
-- Code-only roles (security, qa) run **in parallel**, started first.
+- Code-only roles (security, qa, maintainer) run **in parallel**, started first.
 - Browser roles (sailor, ux, self-hoster, visitor, marketing) run **one after another**: the built-in
   browser is one pane, and two agents driving it at once disturb each other.
 - An agent's report is not proof: open each report file and check it exists and follows the format.
   If one is missing, say so; do not write it yourself.
+- Browser roles: check `review-screenshots/<date>-<agent name>/` has the screenshots the report links
+  (`ls`); open two or three to see they show what the report says. If the folder is empty or links are
+  broken, send the agent back (SendMessage) to copy them before writing the summary.
 
 ## 4. Summary
 Write `reviews/<date>/summary.md`:
@@ -65,10 +70,10 @@ Write `reviews/<date>/summary.md`:
 - **Challenges to earlier decisions**, collected, with the roles that raised them.
 - **Compared with the last review**: if an earlier `reviews/*/summary.md` exists, mark each item new /
   still open / fixed (check fixed ones in the code).
-- Links to each role's report.
+- Links to each role's report and its screenshot folder; a top item links its screenshot.
 
 ## 5. Finish
 - Stop the review server (stop its background task) if you started it.
-- Tell the owner the 3–5 most important items in plain words and the summary's path, then ask which
-  to turn into work. Do not change code, open issues, commit or push as part of the review.
+- Tell the owner the 3–5 most important items in plain words and the summary's path, show the
+  screenshots of those items with SendUserFile (`display: render`), then ask which to turn into work. Do not change code, open issues, commit or push as part of the review.
 - Security findings never leave `reviews/` (see `SECURITY.md`).
