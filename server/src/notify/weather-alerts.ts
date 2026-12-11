@@ -1,5 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from '../db.ts'
+import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
+import { HOME_RADIUS } from '../tracks/params.ts'
 import type { WeatherNow } from '../weather/now.ts'
 import { alertSettings, weatherWarnings, type WarningKind, type WeatherAlertSettings } from '../weather/warnings.ts'
 import type { Dispatcher } from './events.ts'
@@ -17,16 +19,19 @@ export async function getWeatherAlert(pool: Pool, boatId: string): Promise<Weath
  * Weather warnings (release 0.14), a worker step: every WEATHER_CHECK_MS for each boat someone wants them
  * for, the forecast at its newest good fix (also while offline: a storm over the harbour matters most then)
  * through the same WeatherNow cache as the dashboards. A kind is notified when it appears; it is kept in
- * boat_alerts.weather until the forecast no longer has it, so it is sent once per episode.
+ * boat_alerts.weather until the forecast no longer has it, so it is sent once per episode. Messages name the
+ * place of that fix (looked up only when something is sent), else "where the boat is".
  */
 export class WeatherAlerts {
   readonly #checked = new Map<string, number>()
   readonly #pool: Pool
   readonly #weatherNow: WeatherNow
+  readonly #geocoder: Geocoder | undefined
 
-  constructor(pool: Pool, weatherNow: WeatherNow) {
+  constructor(pool: Pool, weatherNow: WeatherNow, geocoder?: Geocoder) {
     this.#pool = pool
     this.#weatherNow = weatherNow
+    this.#geocoder = geocoder
   }
 
   async run(opts: { dispatchers: Dispatcher[]; log: Pick<FastifyBaseLogger, 'info' | 'warn'>; now: Date }): Promise<number> {
@@ -57,12 +62,14 @@ export class WeatherAlerts {
         boat.id,
         JSON.stringify({ kinds: warnings.map((w) => w.kind) }),
       ])
-      for (const warning of warnings.filter((w) => !before.includes(w.kind))) {
+      const fresh = warnings.filter((w) => !before.includes(w.kind))
+      const place: Place | null = fresh.length ? await placeAt(this.#pool, this.#geocoder, boat.id, boat.lat, boat.lon, HOME_RADIUS) : null
+      for (const warning of fresh) {
         sent++
         opts.log.info({ boatId: boat.id, event: 'weather', warning: warning.kind }, 'notification')
         for (const d of opts.dispatchers) {
           try {
-            await d.send({ id: boat.id, name: boat.name }, { kind: 'weather', warning })
+            await d.send({ id: boat.id, name: boat.name }, { kind: 'weather', warning, place })
           } catch (err) {
             opts.log.warn({ err: { message: (err as Error).message }, boatId: boat.id }, 'notification not sent')
           }

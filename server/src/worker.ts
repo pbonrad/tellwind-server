@@ -85,7 +85,7 @@ export class BackgroundWorker {
     this.#backoffMs = opts.backoffMs ?? 5 * 60_000
     this.#onRun = opts.onRun
     this.#dispatchers = opts.dispatchers ?? []
-    this.#weatherAlerts = opts.weatherNow ? new WeatherAlerts(opts.pool, opts.weatherNow) : undefined
+    this.#weatherAlerts = opts.weatherNow ? new WeatherAlerts(opts.pool, opts.weatherNow, opts.geocoder) : undefined
   }
 
   start(): void {

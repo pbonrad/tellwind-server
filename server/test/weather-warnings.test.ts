@@ -58,8 +58,8 @@ describe('weatherWarnings (pure)', () => {
   })
 
   it('messages say how strong, from where and when', () => {
-    const gusts = messageFor('Blue Haven', { kind: 'weather', warning: { kind: 'gusts', from: step(6).ts, peakAt: step(5).ts, gust: 31 * KNOT, direction: (225 * Math.PI) / 180 } }, 'https://b/boats/1?tab=weather', NOW)
-    expect(gusts).toMatchObject({ title: 'Blue Haven: gusts up to 31 kn from SW', body: 'Strongest in about 5 hours, in the forecast for where the boat is.', priority: 'high' })
+    const gusts = messageFor('Blue Haven', { kind: 'weather', warning: { kind: 'gusts', from: step(6).ts, peakAt: step(5).ts, gust: 31 * KNOT, direction: (225 * Math.PI) / 180 }, place: { name: 'Kiel', country: 'DE' } }, 'https://b/boats/1?tab=weather', NOW)
+    expect(gusts).toMatchObject({ title: 'Blue Haven: gusts up to 31 kn from SW', body: 'Strongest in about 5 hours, in the forecast for Kiel.', priority: 'high' })
     const thunder = messageFor('Blue Haven', { kind: 'weather', warning: { kind: 'thunder', from: step(1).ts, peakAt: step(1).ts, gust: null, direction: null } }, undefined, NOW)
     expect(thunder.title).toBe('Blue Haven: thunderstorms expected')
     expect(thunder.body).toBe('First in about 1 hour, in the forecast for where the boat is.')
@@ -107,12 +107,13 @@ describe('weather warnings (worker step)', () => {
   })
 
   it('once per episode, again after the forecast was clear; every 30 min at most; only when wanted', async () => {
-    const alerts = new WeatherAlerts(pool, fakeNow)
+    const alerts = new WeatherAlerts(pool, fakeNow, { reverse: async () => ({ place: { name: 'Kiel', country: 'DE' }, raw: null }) })
     const run = (at: Date) => alerts.run({ dispatchers: [capture], log: quiet, now: at })
     const later = (n: number) => new Date(NOW.getTime() + n * WEATHER_CHECK_MS)
     forecast = [step(3, { windGust: 30 * KNOT })]
     expect(await run(NOW)).toBe(1)
     expect(sent.map((e) => e.kind === 'weather' && e.warning.kind)).toEqual(['gusts'])
+    expect(sent[0]).toMatchObject({ place: { name: 'Kiel' } }) // the place of the fix the forecast is for
     forecast = [step(3, { windGust: 35 * KNOT, conditionId: 211 })]
     expect(await run(new Date(NOW.getTime() + 60_000))).toBe(0) // checked 1 min ago
     expect(await run(later(1))).toBe(1) // thunder is new, gusts go on

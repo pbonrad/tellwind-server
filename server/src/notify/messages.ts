@@ -78,12 +78,13 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
     case 'weather': {
       const w = event.warning
       const when = inAbout(Date.parse(w.peakAt) - now.getTime())
+      const where = event.place ? event.place.name : 'where the boat is'
       const gust = w.gust === null ? null : `${Math.round(w.gust / (1852 / 3600))} kn${w.direction === null ? '' : ` from ${compass(w.direction)}`}`
       return w.kind === 'gusts'
-        ? m(`${boatName}: gusts up to ${gust}`, `Strongest ${when}, in the forecast for where the boat is.`, 'high', ['warning', 'dash'])
+        ? m(`${boatName}: gusts up to ${gust}`, `Strongest ${when}, in the forecast for ${where}.`, 'high', ['warning', 'dash'])
         : m(
             `${boatName}: thunderstorms expected`,
-            `First ${when}, in the forecast for where the boat is${gust ? `; gusts ${gust}` : ''}.`,
+            `First ${when}, in the forecast for ${where}${gust ? `; gusts ${gust}` : ''}.`,
             'high',
             ['warning', 'zap'],
           )
