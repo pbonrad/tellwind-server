@@ -28,6 +28,8 @@ export type CrewMember = {
   active: boolean
   /** The account belongs to this boat alone (owns no boat, crew nowhere else), so the owner may deactivate or delete it; otherwise only take it off this boat. */
   manageable: boolean
+  /** Share links this member made on this boat (working or expired). Deactivating or removing the member deletes them. */
+  shareLinks: number
 }
 
 export type Invite = {

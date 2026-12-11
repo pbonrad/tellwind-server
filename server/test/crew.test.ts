@@ -191,6 +191,44 @@ describe('crew', () => {
     expect((await call(url, '/api/v1/boats/{boatId}', { cookie: anna, params: { boatId } })).status).toBe(404)
   })
 
+  it("a member's share links go when they are deactivated or removed; others' links stay (review X3)", async () => {
+    const hour = 3600_000
+    const trip = async (cookie: string, title: string) =>
+      ((await call(url, '/api/v1/boats/{boatId}/trips', {
+        cookie,
+        method: 'POST',
+        params: { boatId },
+        body: { title, description: '', start: new Date(Date.now() - hour).toISOString(), end: new Date(Date.now() + hour).toISOString() },
+      })).body as { id: string }).id
+    const share = async (cookie: string, tripId: string) => {
+      const res = await call(url, '/api/v1/boats/{boatId}/trips/{tripId}/shares', { cookie, method: 'POST', params: { boatId, tripId }, body: {} })
+      expect(res.status).toBe(201)
+      return (res.body as { url: string }).url.split('/share/')[1]!
+    }
+    const opens = async (token: string) => (await call(url, '/api/v1/shared/{token}', { params: { token } })).status
+
+    const anna = await join()
+    const ownersLink = await share(owner, await trip(owner, 'Family'))
+    const annasLink = await share(anna, await trip(anna, 'Friends'))
+    const { userId } = (await crew()).members[0]!
+    expect((await crew()).members[0]).toMatchObject({ shareLinks: 1 })
+    expect(await opens(annasLink)).toBe(200)
+
+    await call(url, '/api/v1/boats/{boatId}/crew/{userId}', { cookie: owner, method: 'PATCH', params: { boatId, userId }, body: { active: false } })
+    expect(await opens(annasLink)).toBe(404)
+    expect(await opens(ownersLink)).toBe(200)
+    expect((await crew()).members[0]).toMatchObject({ shareLinks: 0 })
+
+    // someone with a boat of their own is only taken off this one: their links here go too
+    const bob = await join('bob')
+    await call(url, '/api/v1/boats', { cookie: bob, method: 'POST', body: { name: 'Bobs boat' } })
+    const bobsLink = await share(bob, await trip(bob, 'Regatta'))
+    const bobId = (await crew()).members.find((m) => m.username === 'bob')!.userId
+    expect((await call(url, '/api/v1/boats/{boatId}/crew/{userId}', { cookie: owner, method: 'DELETE', params: { boatId, userId: bobId } })).status).toBe(204)
+    expect(await opens(bobsLink)).toBe(404)
+    expect(await opens(ownersLink)).toBe(200)
+  })
+
   it('another owner can not see or manage this crew', async () => {
     await join()
     const { userId } = (await crew()).members[0]!

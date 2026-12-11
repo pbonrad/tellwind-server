@@ -7,7 +7,7 @@ import { usePageTitle } from '../app/title.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { formatDate, formatDateTime, formatRelative } from '../format/time.ts'
-import { i18n, t } from '../i18n/index.ts'
+import { i18n, t, tn } from '../i18n/index.ts'
 import { Loading } from '../pages/misc.tsx'
 import { useCreateInvite, useCrew, useDeleteInvite, useRemoveCrew, useSetCrewActive } from './queries.ts'
 
@@ -86,8 +86,11 @@ export function CrewCard({ boat }: { boat: BoatWithStatus }) {
 function Member({ boat, member }: { boat: BoatWithStatus; member: CrewMember }) {
   const setActive = useSetCrewActive(boat.id)
   const remove = useRemoveCrew(boat.id)
-  const [confirming, setConfirming] = useState(false)
+  // deactivating is confirmed only when it deletes share links; deleting / removing always
+  const [confirming, setConfirming] = useState<'remove' | 'deactivate' | null>(null)
   const name = member.username
+  const linksGo = member.shareLinks > 0 ? <p>{tn('crew.linksGo', member.shareLinks, { name })}</p> : null
+  const deactivating = confirming === 'deactivate'
   const failed = setActive.error ?? remove.error
   return (
     <li className="crew-row">
@@ -117,36 +120,49 @@ function Member({ boat, member }: { boat: BoatWithStatus; member: CrewMember }) 
             className="button-quiet"
             disabled={setActive.isPending}
             title={member.active ? t('crew.deactivateHint') : undefined}
-            onClick={() => setActive.mutate({ userId: member.userId, active: !member.active })}
+            onClick={() =>
+              member.active && member.shareLinks > 0 ? setConfirming('deactivate') : setActive.mutate({ userId: member.userId, active: !member.active })
+            }
           >
             {member.active ? t('crew.deactivate') : t('crew.reactivate')}
           </button>
         ) : null}
-        <button type="button" className="button-quiet button-quiet-danger" onClick={() => setConfirming(true)}>
+        <button type="button" className="button-quiet button-quiet-danger" onClick={() => setConfirming('remove')}>
           {member.manageable ? t('crew.delete') : t('crew.remove')}
         </button>
       </div>
       {confirming ? (
         <Dialog
-          title={member.manageable ? t('crew.deleteTitle', { name }) : t('crew.removeTitle', { name })}
-          onClose={() => setConfirming(false)}
+          title={deactivating ? t('crew.deactivateTitle', { name }) : member.manageable ? t('crew.deleteTitle', { name }) : t('crew.removeTitle', { name })}
+          onClose={() => setConfirming(null)}
           actions={
             <>
-              <button type="button" className="button-quiet" onClick={() => setConfirming(false)}>
+              <button type="button" className="button-quiet" onClick={() => setConfirming(null)}>
                 {t('common.cancel')}
               </button>
               <button
                 type="button"
                 className="button-danger"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(member.userId, { onSettled: () => setConfirming(false) })}
+                disabled={remove.isPending || setActive.isPending}
+                onClick={() =>
+                  deactivating
+                    ? setActive.mutate({ userId: member.userId, active: false }, { onSettled: () => setConfirming(null) })
+                    : remove.mutate(member.userId, { onSettled: () => setConfirming(null) })
+                }
               >
-                {member.manageable ? t('crew.delete') : t('crew.remove')}
+                {deactivating ? t('crew.deactivate') : member.manageable ? t('crew.delete') : t('crew.remove')}
               </button>
             </>
           }
         >
-          <p>{member.manageable ? t('crew.deleteText', { name }) : t('crew.removeText', { name, boat: boatName(boat) })}</p>
+          <p>
+            {deactivating
+              ? t('crew.deactivateText', { name })
+              : member.manageable
+                ? t('crew.deleteText', { name })
+                : t('crew.removeText', { name, boat: boatName(boat) })}
+          </p>
+          {linksGo}
         </Dialog>
       ) : null}
     </li>

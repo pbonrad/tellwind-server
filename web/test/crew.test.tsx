@@ -52,7 +52,7 @@ function fakeServer(opts: { boats?: UserBoat[]; loggedIn?: string | null; member
     if (crew) {
       const i = members.findIndex((m) => m.userId === crew[1])
       if (method === 'DELETE') members.splice(i, 1)
-      else members[i] = { ...members[i]!, active: body.active }
+      else members[i] = { ...members[i]!, active: body.active, ...(body.active ? {} : { shareLinks: 0 }) }
       return new Response(null, { status: 204 })
     }
     if (/\/dashboard$/.test(path)) return json(200, { boat: BLUE, status: offline, latest: null, weather: null, track: null })
@@ -81,6 +81,7 @@ const member = (over: Partial<CrewMember> = {}): CrewMember => ({
   lastSeenAt: null,
   active: true,
   manageable: true,
+  shareLinks: 0,
   ...over,
 })
 
@@ -130,6 +131,23 @@ describe('crew page (owner)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     expect(await within(card).findByText('Nobody on the crew yet.')).toBeInTheDocument()
     expect(server.calls).toContain('DELETE /api/v1/boats/1/crew/5')
+  })
+
+  it('deactivating someone who made share links asks first and says the links go', async () => {
+    const server = fakeServer({ members: [member({ shareLinks: 2 })] })
+    renderApp('/boats/1/crew')
+    const card = await screen.findByRole('region', { name: 'Members' })
+    await userEvent.click(await within(card).findByRole('button', { name: 'Deactivate' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Deactivate anna?' })
+    expect(within(dialog).getByText('The 2 share links anna made are deleted too: whoever has them can no longer open them.')).toBeInTheDocument()
+    expect(server.calls).not.toContain('PATCH /api/v1/boats/1/crew/5')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Deactivate' }))
+    expect(await within(card).findByText('Deactivated')).toBeInTheDocument()
+    expect(server.calls).toContain('PATCH /api/v1/boats/1/crew/5')
+
+    await userEvent.click(within(card).getByRole('button', { name: 'Delete' }))
+    const remove = await screen.findByRole('dialog', { name: 'Delete anna?' })
+    expect(within(remove).queryByText(/share link/)).toBeNull() // none left
   })
 
   it('a member with other boats can only be removed from this one', async () => {

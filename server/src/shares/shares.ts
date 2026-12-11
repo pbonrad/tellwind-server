@@ -89,6 +89,8 @@ export async function createShare(
   expiresAt: Date | null,
   trackDetails = true,
   now = new Date(),
+  /** The user making it: their links go when they leave the crew (crew/crew.ts). */
+  createdBy: string | null = null,
 ): Promise<ShareRow> {
   checkExpiry(expiresAt, now)
   const trip = 'tripId' in target
@@ -105,9 +107,9 @@ export async function createShare(
       throw new HttpError(409, 'conflict', `This ${trip ? 'trip' : 'track'} already has a link; change its expiry or delete it first`)
     }
     const { rows } = await client.query<ShareRow>(
-      `INSERT INTO share_links (boat_id, token, trip_id, track_id, expires_at, track_details)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLUMNS}`,
-      [boatId, newToken(), trip ? id : null, trip ? null : id, expiresAt, trackDetails],
+      `INSERT INTO share_links (boat_id, token, trip_id, track_id, expires_at, track_details, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${COLUMNS}`,
+      [boatId, newToken(), trip ? id : null, trip ? null : id, expiresAt, trackDetails, createdBy],
     )
     await client.query('COMMIT')
     return rows[0]!

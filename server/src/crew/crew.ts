@@ -162,6 +162,8 @@ export interface CrewMemberDto {
    * deactivate or delete it. Otherwise the owner can only take it off this boat.
    */
   manageable: boolean
+  /** Share links they made on this boat: deactivating or removing them deletes these. */
+  shareLinks: number
 }
 
 const manageableSql = `NOT EXISTS (SELECT 1 FROM boats o WHERE o.user_id = c.user_id)
@@ -172,9 +174,10 @@ export async function listCrew(pool: Pool, boatId: string): Promise<{ owner: str
     'SELECT u.username FROM boats b LEFT JOIN users u ON u.id = b.user_id WHERE b.id = $1',
     [boatId],
   )
-  const { rows } = await pool.query<{ user_id: string; username: string; added_at: Date; last_seen: Date | null; disabled_at: Date | null; manageable: boolean }>(
+  const { rows } = await pool.query<{ user_id: string; username: string; added_at: Date; last_seen: Date | null; disabled_at: Date | null; manageable: boolean; share_links: number }>(
     `SELECT c.user_id::text, u.username, c.added_at, u.disabled_at,
             (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = c.user_id) AS last_seen,
+            (SELECT count(*)::int FROM share_links l WHERE l.boat_id = c.boat_id AND l.created_by = c.user_id) AS share_links,
             ${manageableSql} AS manageable
        FROM boat_crew c JOIN users u ON u.id = c.user_id
       WHERE c.boat_id = $1 ORDER BY lower(u.username)`,
@@ -189,6 +192,7 @@ export async function listCrew(pool: Pool, boatId: string): Promise<{ owner: str
       lastSeenAt: r.last_seen ? r.last_seen.toISOString() : null,
       active: r.disabled_at === null,
       manageable: r.manageable,
+      shareLinks: r.share_links,
     })),
   }
 }
@@ -205,6 +209,15 @@ async function member(pool: Pool | PoolClient, boatId: string, userId: string): 
 export class CrewError extends Error {}
 
 /**
+ * The share links a member made on this boat, deleted when they are deactivated or leave the crew (owner's
+ * decision, security review X3): they could otherwise keep following the boat through them. Links made
+ * before 0.15.2 have no creator and stay. Visitors' notifications go with the links (cascade).
+ */
+async function deleteLinksBy(c: PoolClient, boatId: string, userId: string): Promise<void> {
+  await c.query('DELETE FROM share_links WHERE boat_id = $1 AND created_by = $2', [boatId, userId])
+}
+
+/**
  * Deactivates (all sessions end, logging in is refused) or reactivates a crew member's account.
  * Only for accounts that belong to this boat alone. False when not on the crew.
  */
@@ -214,7 +227,10 @@ export async function setCrewActive(pool: Pool, boatId: string, userId: string, 
     if (!m) return false
     if (!m.manageable) throw new CrewError('This account also has other boats: it can only be taken off this one')
     await c.query('UPDATE users SET disabled_at = CASE WHEN $2 THEN NULL ELSE coalesce(disabled_at, now()) END WHERE id = $1', [userId, active])
-    if (!active) await c.query('DELETE FROM sessions WHERE user_id = $1', [userId])
+    if (!active) {
+      await c.query('DELETE FROM sessions WHERE user_id = $1', [userId])
+      await deleteLinksBy(c, boatId, userId)
+    }
     return true
   })
 }
@@ -227,6 +243,7 @@ export async function removeCrew(pool: Pool, boatId: string, userId: string): Pr
   return inTransaction(pool, async (c) => {
     const m = await member(c, boatId, userId)
     if (!m) return undefined
+    await deleteLinksBy(c, boatId, userId)
     if (m.manageable) {
       await c.query('DELETE FROM users WHERE id = $1', [userId])
       return 'account'

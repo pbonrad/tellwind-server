@@ -501,7 +501,9 @@ Good to know:
   For each member the crew list shows when they joined and were last online, with *Deactivate*
   (they can't log in until you reactivate them; logged-in devices are logged out at once) and
   *Delete*. A member who also has a boat of their own, or is crew elsewhere, can only be *removed
-  from the boat*; their account stays. Crew can set up a boat of their own in Settings.
+  from the boat*; their account stays. Deactivating or removing someone also deletes the share links
+  they made, so they can't keep following the boat through them (links made before 0.15.2 aren't
+  traced and stay). Crew can set up a boat of their own in Settings.
 - **Users:** each user owns one boat for now, and sees it plus the boats they are crew on.
 
 ### Trim or split a track
@@ -799,11 +801,11 @@ PUBLIC_URL=https://tellwind.example.org                                  # links
 ```
 
 - **ntfy:** `ntfy://` is plain HTTP, `ntfys://` HTTPS; `user:password@host/topic` or `?token=`.
-- **Apprise:** run an [Apprise API](https://github.com/caronc/apprise-api) container and store your
-  services (Telegram, e-mail, Signal, Matrix, Pushover, …) under a key; Tellwind posts to
   On the public ntfy.sh anyone who knows or guesses a topic can read it, and the messages name the
   boat and its harbours ("Blue Haven left Laboe"). Use a long random topic there (e.g. from
   `openssl rand -hex 12`), or better your own ntfy server with a token.
+- **Apprise:** run an [Apprise API](https://github.com/caronc/apprise-api) container and store your
+  services (Telegram, e-mail, Signal, Matrix, Pushover, …) under a key; Tellwind posts to
   `/notify/<key>`.
 - The owner picks which events the server sends in Settings → *Notifications*. They go out for every
   boat on the server (usually one).

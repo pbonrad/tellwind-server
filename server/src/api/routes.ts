@@ -439,6 +439,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
       throw err
     }
     req.log.info({ boatNumber: boat.id, userId, active }, active ? 'crew member reactivated' : 'crew member deactivated')
+    if (!active) hub.notify(boat.id) // their share links are gone: pages open on them end
     return reply.code(204).send()
   })
 
@@ -448,6 +449,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const removed = await removeCrew(pool, boat.id, userId)
     if (!removed) throw new HttpError(404, 'not_found', 'Not on the crew')
     req.log.info({ boatNumber: boat.id, userId, removed }, removed === 'account' ? 'crew member deleted' : 'crew member taken off the boat')
+    hub.notify(boat.id) // their share links are gone: pages open on them end
     return reply.code(204).send()
   })
 
@@ -628,13 +630,13 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
 
   app.post('/api/v1/boats/:boatId/trips/:tripId/shares', auth, async (req, reply) => {
     const boat = await boatFor(req)
-    const row = await createShare(pool, boat.id, { tripId: (req.params as { tripId: string }).tripId }, ...shareInput(req.body))
+    const row = await createShare(pool, boat.id, { tripId: (req.params as { tripId: string }).tripId }, ...shareInput(req.body), new Date(), currentUser(req).id)
     return reply.code(201).send(shareDto(row, baseUrl(req)))
   })
 
   app.post('/api/v1/boats/:boatId/tracks/:trackId/shares', auth, async (req, reply) => {
     const boat = await boatFor(req)
-    const row = await createShare(pool, boat.id, { trackId: (req.params as { trackId: string }).trackId }, ...shareInput(req.body))
+    const row = await createShare(pool, boat.id, { trackId: (req.params as { trackId: string }).trackId }, ...shareInput(req.body), new Date(), currentUser(req).id)
     return reply.code(201).send(shareDto(row, baseUrl(req)))
   })
 
