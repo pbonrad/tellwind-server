@@ -9,7 +9,7 @@ import { createShare } from '../src/shares/shares.ts'
 import { createTrip } from '../src/trips/trips.ts'
 import { call, login, PASSWORD } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
-import { startServer } from './helpers/server.ts'
+import { publicHost, startServer } from './helpers/server.ts'
 
 const BOAT = 'urn:mrn:signalk:uuid:dddddddd-0000-0000-0000-0000000000p1'
 const quiet = { info() {}, warn() {} }
@@ -103,6 +103,40 @@ describe('Web Push (dispatcher)', () => {
     return sub
   }
 
+  it('refuses push addresses inside the server\'s network (owner and visitors)', async () => {
+    const params = { boatId }
+    for (const endpoint of ['https://10.0.0.1/x', 'https://[::1]/x', 'https://nas.local/x', 'https://router/x']) {
+      const res = await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: browserSubscription(endpoint), events: [] } })
+      expect(res.status, endpoint).toBe(400)
+    }
+    const hour = 3600_000
+    const tripId = await createTrip(pool, boatId, { title: 'Summer', start: new Date(Date.now() - hour).toISOString(), end: new Date(Date.now() + hour).toISOString() })
+    const share = await createShare(pool, boatId, { tripId }, null, true, new Date(Date.now() - hour))
+    const visitor = await call(url, '/api/v1/shared/{token}/push', {
+      params: { token: share.token },
+      method: 'PUT',
+      body: { subscription: browserSubscription('https://192.168.1.1/x'), events: ['arrived'] },
+    })
+    expect(visitor.status).toBe(400)
+    expect((await pool.query('SELECT count(*)::int AS n FROM push_subscriptions')).rows[0].n).toBe(0)
+  })
+
+  it('checks the address again before sending: a host now pointing inside is dropped; no redirects', async () => {
+    await subscribe(['departed'], 'https://push.example/a')
+    await subscribe(['departed'], 'https://moved.example/b')
+    const inits: RequestInit[] = []
+    const fake = (async (_u: string, init: RequestInit) => {
+      inits.push(init)
+      return new Response(null, { status: 201 })
+    }) as unknown as typeof fetch
+    const resolve = async (host: string) => (host === 'moved.example' ? ['192.168.1.20'] : ['93.184.215.14'])
+    await new WebPush({ pool, log: quiet, fetch: fake, resolve }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'departed', place: null })
+    expect(inits).toHaveLength(1)
+    expect(inits[0]!.redirect).toBe('error')
+    const left = await pool.query('SELECT endpoint FROM push_subscriptions')
+    expect(left.rows).toEqual([{ endpoint: 'https://push.example/a' }])
+  })
+
   it('encrypts for each device that chose the event, signs with VAPID, drops gone ones', async () => {
     const calls: Array<{ url: string; headers: Record<string, string>; body: Buffer }> = []
     const fake = (async (u: string, init: RequestInit) => {
@@ -112,7 +146,7 @@ describe('Web Push (dispatcher)', () => {
     await subscribe(['departed'], 'https://push.example/a')
     await subscribe(['departed'], 'https://push.example/gone')
     await subscribe(['offline'], 'https://push.example/c')
-    await new WebPush({ pool, log: quiet, fetch: fake }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'departed', place: { name: 'Kiel', country: 'DE' } })
+    await new WebPush({ pool, log: quiet, fetch: fake, resolve: publicHost }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'departed', place: { name: 'Kiel', country: 'DE' } })
     expect(calls.map((c) => c.url).sort()).toEqual(['https://push.example/a', 'https://push.example/gone'])
     const keys = await vapidKeys(pool)
     expect(calls[0]!.headers).toMatchObject({ 'Content-Encoding': 'aes128gcm', TTL: '43200', Urgency: 'normal' })
@@ -133,7 +167,7 @@ describe('Web Push (dispatcher)', () => {
     }) as unknown as typeof fetch
     await subscribe(['arrived'])
     await pool.query('UPDATE boats SET user_id = NULL WHERE id = $1', [boatId])
-    await new WebPush({ pool, log: quiet, fetch: fake }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'arrived', place: null })
+    await new WebPush({ pool, log: quiet, fetch: fake, resolve: publicHost }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'arrived', place: null })
     expect(calls).toEqual([])
   })
 
@@ -172,7 +206,7 @@ describe('Web Push for visitors of a share link', () => {
       bodies.push(String(u))
       return new Response(null, { status: 201 })
     }) as unknown as typeof fetch
-    const push = new WebPush({ pool, log: quiet, fetch: fake })
+    const push = new WebPush({ pool, log: quiet, fetch: fake, resolve: publicHost })
     await push.send({ id: boatId, name: 'Blue Haven' }, { kind: 'batteryLow', battery: 'house', stateOfCharge: 0.2 })
     expect(bodies).toEqual([])
     await push.send({ id: boatId, name: 'Blue Haven' }, { kind: 'arrived', place: null })

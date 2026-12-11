@@ -15,6 +15,7 @@ import { authRoutes, registerOriginCheck } from './auth/routes.ts'
 import { setupCodeFor, type SetupCode } from './auth/setup.ts'
 import { registerErrorHandling } from './errors.ts'
 import { WebPush } from './notify/push.ts'
+import type { ResolveHost } from './notify/endpoint.ts'
 import { notifyRoutes } from './notify/routes.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { plannedRoutes } from './planned/api.ts'
@@ -35,9 +36,9 @@ export function maskShareTokens(url: string): string {
     .replace(/(\/(?:shared|share|invites|invite)\/)[^/?#]+/g, '$1***')
     // older Traccar Clients send the phone's key as a query parameter
     .replace(/([?&](?:id|deviceid)=)[^&#]*/gi, '$1***')
-}
     // a device's push address, by which this device's subscription is looked up or removed
     .replace(/([?&]endpoint=)[^&#]*/gi, '$1***')
+}
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -69,6 +70,8 @@ export interface AppDeps {
   weather?: WeatherService
   /** The current weather's cache, shared with the worker's weather warnings (made from `weather` when not given). */
   weatherNow?: WeatherNow
+  /** Name lookup for push addresses (tests: fake push hosts); default DNS. */
+  resolveHost?: ResolveHost
 }
 
 const gzipAsync = promisify(gzip)
@@ -88,6 +91,7 @@ export function buildApp({
   geocoder,
   weather,
   weatherNow: sharedWeatherNow,
+  resolveHost,
 }: AppDeps): FastifyInstance {
   const weatherNow = sharedWeatherNow ?? (weather ? new WeatherNow(weather) : undefined)
   const wind = weather ? new WindFields(weather) : undefined
@@ -182,7 +186,7 @@ export function buildApp({
   })
   void app.register(notifyRoutes, {
     pool,
-    push: new WebPush({ pool, log: app.log.child({ component: 'push' }) }),
+    push: new WebPush({ pool, log: app.log.child({ component: 'push' }), ...(resolveHost ? { resolve: resolveHost } : {}) }),
     serverChannels: (config.notifyUrls ?? []).length > 0,
     ...(sharedPerMinute ? { sharedPerMinute } : {}),
   })

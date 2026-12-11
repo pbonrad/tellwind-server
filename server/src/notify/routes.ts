@@ -57,6 +57,12 @@ export async function notifyRoutes(
     return boat
   }
   const endpointOf = (req: FastifyRequest) => valid<{ endpoint: string }>(validateEndpoint, req.query).endpoint
+  /** Only a public push service (security review X5: no requests into the server's own network). */
+  async function allowedEndpoint(endpoint: string) {
+    const check = await push.checkEndpoint(endpoint)
+    if (check === 'internal') throw new HttpError(400, 'bad_request', 'This is not the address of a push service')
+    if (check === 'unresolved') throw new HttpError(400, 'bad_request', 'The push service could not be found: try again')
+  }
 
   // public: visitors on share pages subscribe with it too
   app.get('/api/v1/push/key', async () => ({ publicKey: (await vapidKeys(pool)).publicKey }))
@@ -73,6 +79,7 @@ export async function notifyRoutes(
     const user = currentUser(req)
     const body = valid<{ subscription: BrowserSubscription; events: NotifyKind[] }>(validatePush, req.body)
     const events = NOTIFY_KINDS.filter((k) => body.events.includes(k))
+    await allowedEndpoint(body.subscription.endpoint)
     const known = await findUserSubscription(pool, boat.id, body.subscription.endpoint)
     if (!known) {
       const { rows } = await pool.query<{ n: number }>(
@@ -149,6 +156,7 @@ export async function notifyRoutes(
     const body = valid<{ subscription: BrowserSubscription; events: NotifyKind[] }>(validatePush, req.body)
     const events = VISITOR_KINDS.filter((k) => body.events.includes(k))
     if (!(await sharedView(pool, share))?.live) throw new HttpError(409, 'conflict', 'Notifications only while the boat is under way on this trip or track')
+    await allowedEndpoint(body.subscription.endpoint)
     const known = await findVisitorSubscription(pool, share.id, body.subscription.endpoint)
     if (!known && (await countVisitorSubscriptions(pool, share.id)) >= MAX_VISITORS) {
       throw new HttpError(409, 'conflict', 'Too many devices follow this link')

@@ -1,3 +1,4 @@
+import { checkEndpoint, resolveHost, type EndpointCheck, type ResolveHost } from './endpoint.ts'
 import type { FastifyBaseLogger } from 'fastify'
 import { generateRequestDetails, generateVAPIDKeys } from 'web-push'
 import type { Pool } from '../db.ts'
@@ -66,6 +67,8 @@ export async function pushTo(
       method: 'POST',
       headers: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, String(v)])),
       body: req.body,
+      // push services answer directly; a redirect could lead into the server's own network (review X5)
+      redirect: 'error',
       signal: AbortSignal.timeout(15_000),
     })
     await res.body?.cancel().catch(() => {})
@@ -103,11 +106,18 @@ export class WebPush implements Dispatcher {
   readonly #pool: Pool
   readonly #log: Pick<FastifyBaseLogger, 'info' | 'warn'>
   readonly #fetch: typeof fetch
+  readonly #resolve: ResolveHost
 
-  constructor(opts: { pool: Pool; log: Pick<FastifyBaseLogger, 'info' | 'warn'>; fetch?: typeof fetch }) {
+  constructor(opts: { pool: Pool; log: Pick<FastifyBaseLogger, 'info' | 'warn'>; fetch?: typeof fetch; resolve?: ResolveHost }) {
     this.#pool = opts.pool
     this.#log = opts.log
     this.#fetch = opts.fetch ?? fetch
+    this.#resolve = opts.resolve ?? resolveHost
+  }
+
+  /** May this push address be used (a public push service, not the server's own network)? `endpoint.ts`. */
+  checkEndpoint(endpoint: string): Promise<EndpointCheck> {
+    return checkEndpoint(endpoint, this.#resolve)
   }
 
   async wants(boatId: string, kind: NotifyKind): Promise<boolean> {
@@ -146,7 +156,10 @@ export class WebPush implements Dispatcher {
     const keys = await vapidKeys(this.#pool)
     return Promise.all(
       rows.map(async (s) => {
-        const result = await pushTo({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth }, origin: s.origin }, payload, keys, this.#fetch, urgency)
+        // checked again: a host name may point into the server's network by now (internal = dropped like a gone one)
+        const check = await this.checkEndpoint(s.endpoint)
+        const result: PushResult =
+          check === 'internal' ? 'gone' : check === 'unresolved' ? 'failed' : await pushTo({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth }, origin: s.origin }, payload, keys, this.#fetch, urgency)
         if (result === 'gone') {
           await this.#pool.query('DELETE FROM push_subscriptions WHERE id = $1', [s.id])
           this.#log.info({ subscription: s.id }, 'push subscription gone')

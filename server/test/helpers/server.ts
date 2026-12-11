@@ -22,7 +22,7 @@ export async function startServer(
   config: Partial<AppConfig> = {},
   logger: boolean | Writable = false,
   onIngested?: (boatId: string) => void,
-  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min' | 'sharedPerMinute' | 'webDir' | 'setup' | 'geocoder' | 'weather'> = {},
+  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min' | 'sharedPerMinute' | 'webDir' | 'setup' | 'geocoder' | 'weather' | 'resolveHost'> = {},
 ): Promise<{ app: FastifyInstance; url: string }> {
   const app = buildApp({
     config: { ...defaultTestConfig, ...config },
@@ -35,6 +35,8 @@ export async function startServer(
     ...(extra.setup ? { setup: extra.setup } : {}),
     ...(extra.geocoder ? { geocoder: extra.geocoder } : {}),
     ...(extra.weather ? { weather: extra.weather } : {}),
+    // test push hosts (push.example) resolve to a public address; real DNS is never asked
+    resolveHost: extra.resolveHost ?? publicHost,
     // API tests don't depend on whether the web app was built locally
     webDir: extra.webDir ?? false,
   })
@@ -73,3 +75,6 @@ export async function postIngest(url: string, body: unknown, opts: PostOptions =
   expectSpecResponse(result)
   return result
 }
+
+/** A name lookup for tests: every host is a public address (TEST-NET would count as internal). */
+export const publicHost = async () => ['93.184.215.14']
