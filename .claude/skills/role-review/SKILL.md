@@ -33,7 +33,11 @@ Examples: `/role-review security` Â· `/role-review sailor ux "release 0.15.1"` Â
 2. Build when `web/dist` is missing or older than the newest file in `web/src` (`npm run build -w web`).
 3. Start `npm run review:env` **in the background** (Bash `run_in_background`), wait for `READY` in its
    output (about a minute: it uploads a week, a day trip and starts sailing live), then read the
-   address, login and share links from the lines above `READY`.
+   address, login and share links from the lines above `READY`. The sailor runs against
+   `npm run review:env -- --state home` instead (the Demo Boat at its home berth: moored and online for
+   20 minutes, then offline; the `at home:` line gives both times; pass them in the sailor's prompt):
+   run it after the other browser roles, on a restarted server. Its under-way flows were reviewed with
+   `--state underway`; add `under way` to the sailor's focus to run that state instead.
 4. It keeps the Demo Boat sailing until stopped; keep it running until the last browser role is done.
 
 ## 3. Run the agents

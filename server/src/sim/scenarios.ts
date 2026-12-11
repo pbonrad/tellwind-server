@@ -225,6 +225,11 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 }
 
+/** Lying at a berth from now on, for `minutes` (live: the boat at home, online and moored). */
+export function mooredVoyage(harbour: keyof typeof HARBOURS, start: Date, opts: { interval: number; seed: number; minutes: number }) {
+  return new Itinerary(start, HARBOURS[harbour], opts).stay(Math.max(opts.interval, Math.floor(opts.minutes / opts.interval) * opts.interval)).records
+}
+
 /** A live voyage starting now: a short stay, the route, a short stay at the destination. */
 export function liveVoyage(route: keyof typeof ROUTES, start: Date, opts: { interval: number; seed: number; knots: number }) {
   return new Itinerary(start, ROUTES[route]!.from, opts)

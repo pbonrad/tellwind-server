@@ -39,7 +39,7 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add [<signalkI
 npm run cli -w server -- notify test [<url>]   # test message to NOTIFY_URLS
 npm run cli -w server -- boat owner <boat> <username> | boat clear <boat> [--yes]   # clear: delete a boat's data, keep boat + keys (dry run without --yes)
 # <boat> = number from `boat list` or Signal K id; new boats belong to --user, default the only user (else error)
-npm run simulate -- list | day-trip | lock | week | passage | live [--speed 60]   # Demo Boat test data
+npm run simulate -- list | day-trip | lock | week | passage | live [--speed 60] | moored [--harbour kiel --minutes 60]   # Demo Boat test data
 npm run demo:up [-- --local-plugin ../signalk-tellwind]   # Signal K + plugin in Docker → dev server
 npm run demo:down | demo:reset
 npm run dev:web          # Vite dev server :5173, proxies /api to :3000 (no changeOrigin: same-origin check passes)
@@ -47,7 +47,7 @@ npm run gen:api          # contract/api.yaml → web/src/api/schema.gen.ts (type
 npm run check:sim-routes # simulator harbours/routes on the water (Chrome + OpenFreeMap tiles); new routes: scripts/sim-routes/build.mjs
 npm run screenshots      # docs/screenshots/*.png for the README (simulator data only; own server :3400 + DB tellwind_screenshots)
 npm run e2e              # Playwright (needs db:up + build; DB tellwind_e2e; PLAYWRIGHT_CHANNEL=chrome locally)
-npm run review:env       # review server for /role-review (simulator data only; :3500, DB tellwind_review, sails live until Ctrl-C)
+npm run review:env       # review server for /role-review (simulator data only; :3500, DB tellwind_review, sails live until Ctrl-C; -- --state home: moored at the home berth, offline after --online minutes)
 ```
 `npm test`, `npm run typecheck` and `npm run build` cover both workspaces.
 

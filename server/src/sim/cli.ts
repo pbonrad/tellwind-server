@@ -6,7 +6,7 @@ import { ownerFor } from '../auth/users.ts'
 import { runMigrations } from '../migrate.ts'
 import { sendBatch, uploadAll } from './client.ts'
 import { injectGlitches } from './glitches.ts'
-import { liveVoyage, ROUTES, SCENARIOS } from './scenarios.ts'
+import { HARBOURS, liveVoyage, mooredVoyage, ROUTES, SCENARIOS } from './scenarios.ts'
 import { avgOf } from '../records.ts'
 import { trySetDestination } from '../planned/destination.ts'
 import { saveRoutes } from '../planned/routes.ts'
@@ -26,6 +26,9 @@ const USAGE = `Tellwind simulator: sends plugin-like uploads to a Tellwind serve
                                           sent as that time arrives, sped up by --speed (default 60:
                                           a 1-minute snapshot every second). The simulated clock runs ahead
                                           of the real one, so timestamps lie in the future when --speed > 1.
+  simulate moored [--harbour <name>] [--minutes <n>] [--speed <x>]
+                                          lie at a berth from now on (default kiel, 60 minutes, --speed 1:
+                                          real time), so the boat is online and moored; offline once it ends.
 
 Options:
   --url <url>        server (default http://127.0.0.1:$PORT or :3000)
@@ -122,6 +125,8 @@ export async function runSimulator(
       interval: { type: 'string' },
       seed: { type: 'string' },
       glitches: { type: 'string' },
+      harbour: { type: 'string' },
+      minutes: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -135,10 +140,12 @@ export async function runSimulator(
     for (const [name, s] of Object.entries(SCENARIOS)) out(`  ${name.padEnd(10)} ${s.description} (default: ${s.daysAgo} day(s) ago)`)
     out('Routes (live):')
     for (const name of Object.keys(ROUTES)) out(`  ${name}`)
+    out(`Harbours (moored): ${Object.keys(HARBOURS).join(', ')}`)
     return 0
   }
 
-  const live = command === 'live'
+  const moored = command === 'moored'
+  const live = command === 'live' || moored
   const scenario = SCENARIOS[command]
   if (!live && !scenario) {
     out(`unknown scenario "${command}"; see: simulate list`)
@@ -194,29 +201,37 @@ export async function runSimulator(
   }
 
   const route = values.route ?? 'kiel-lighthouse-laboe'
-  if (!ROUTES[route]) {
+  const harbour = values.harbour ?? 'kiel'
+  if (moored && !(harbour in HARBOURS)) {
+    out(`unknown harbour "${harbour}"; see: simulate list`)
+    return 1
+  }
+  if (!moored && !ROUTES[route]) {
     out(`unknown route "${route}"; see: simulate list`)
     return 1
   }
-  const speed = Number(values.speed ?? 60)
+  const speed = Number(values.speed ?? (moored ? 1 : 60))
+  const minutes = Number(values.minutes ?? 60)
   const knots = Number(values.knots ?? 6)
-  if (!(speed > 0) || !(knots > 0)) {
-    out('--speed and --knots must be > 0')
+  if (!(speed > 0) || !(knots > 0) || !(minutes > 0)) {
+    out('--speed, --knots and --minutes must be > 0')
     return 1
   }
   const step = interval * 60_000
   const start = new Date(Math.floor(now().getTime() / step) * step)
-  const records = liveVoyage(route, start, { interval, seed, knots })
+  const records = moored
+    ? mooredVoyage(harbour as keyof typeof HARBOURS, start, { interval, seed, minutes })
+    : liveVoyage(route, start, { interval, seed, knots })
   const glitched = new Set(injectGlitches(records, glitches, seed))
   const t0 = Date.now()
   const wait = deps.sleep ?? sleep
-  out(`live: ${route}, ${records.length} records, one every ${interval} min simulated = every ${((interval * 60) / speed).toFixed(1)} s → ${url}`)
+  out(`${moored ? `moored: ${harbour}` : `live: ${route}`}, ${records.length} records, one every ${interval} min simulated = every ${((interval * 60) / speed).toFixed(1)} s → ${url}`)
   for (const [i, rec] of records.entries()) {
     const due = t0 + (Date.parse(rec.ts) - start.getTime()) / speed
     const delay = due - Date.now()
     if (delay > 0) await wait(delay)
     await sendBatch(url, key, boat, [rec], deps.fetchFn)
-    if (i === 0 && !values.key && boat === DEMO_BOAT) {
+    if (i === 0 && !moored && !values.key && boat === DEMO_BOAT) {
       const pool = deps.pool ?? createPool(process.env.DATABASE_URL!)
       try {
         await setLiveDestination(pool, boat, route, out)

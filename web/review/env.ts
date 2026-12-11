@@ -3,11 +3,15 @@
  * only: never from a real boat or the dev database.
  *
  *   npm run build && npm run review:env [-- --route kiel-oslo --speed 20]
+ *   npm run build && npm run review:env -- --state home [--online 20]
  *
  * Starts its own server (port 3500, database `tellwind_review` next to the test databases, simulated
  * weather), uploads last week's harbour hopping and yesterday's day trip, sets the boat's details and
- * home harbour, creates trips and share links (live, past, expired), then sails the Demo Boat live
- * until stopped (Ctrl-C). Prints the address, the login and the share links. Needs `npm run db:up`.
+ * home harbour, creates trips and share links (live, past, expired), then, with `--state underway`
+ * (default), sails the Demo Boat live until stopped (Ctrl-C). With `--state home` the Demo Boat lies at
+ * its home berth in Kiel instead, sending a still snapshot every minute for `--online` minutes
+ * (moored, online), then nothing (offline about 6 minutes later), as an owner sees it from home.
+ * Prints the address, the login and the share links. Needs `npm run db:up`.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { resolve } from 'node:path'
@@ -24,6 +28,8 @@ const { values: args } = parseArgs({
   options: {
     route: { type: 'string', default: 'kiel-oslo' }, // long enough to stay under way during a review
     speed: { type: 'string', default: '20' },
+    state: { type: 'string', default: 'underway' }, // underway | home
+    online: { type: 'string', default: '20' }, // home: minutes of uploads before the boat goes quiet
   },
 })
 
@@ -91,7 +97,7 @@ const dayStart = (ms: number, end = false) => {
 }
 
 /** Boat details, home harbour (the Kiel berth), trips and share links. */
-async function setUp() {
+async function setUp(home: boolean) {
   const call = await ownerApi()
   const { boats } = await call<{ boats: Array<{ id: string }> }>('GET', '/boats')
   const boatId = boats[0]!.id
@@ -113,8 +119,8 @@ async function setUp() {
     end: dayStart(Math.max(...week.map((t) => Date.parse(t.end.ts))), true),
   })
   const passage = await call<{ id: string }>('POST', `/boats/${boatId}/trips`, {
-    title: 'Passage north',
-    description: 'Under way now: follow along.',
+    title: home ? 'Winter in Kiel' : 'Passage north',
+    description: home ? 'She lies at her berth at home: have a look now and then.' : 'Under way now: follow along.',
     start: dayStart(now),
     end: dayStart(now + 7 * 864e5, true),
   })
@@ -132,6 +138,10 @@ async function setUp() {
 }
 
 async function main() {
+  const home = args.state === 'home'
+  if (!home && args.state !== 'underway') throw new Error(`--state must be underway or home, not ${args.state}`)
+  const online = Number(args.online)
+  if (!(online > 0)) throw new Error('--online must be a number of minutes > 0')
   await freshDatabase()
   const procs: ChildProcess[] = []
   const stop = () => {
@@ -146,14 +156,19 @@ async function main() {
     node(['server/src/sim/cli.ts', 'week', '--url', BASE])
     node(['server/src/sim/cli.ts', 'day-trip', '--url', BASE])
     await sleep(6000) // tracks and place names
-    const live = spawn(process.execPath, ['server/src/sim/cli.ts', 'live', '--url', BASE, '--route', args.route, '--speed', args.speed], {
+    const simArgs = home
+      ? ['moored', '--url', BASE, '--harbour', 'kiel', '--minutes', String(online)]
+      : ['live', '--url', BASE, '--route', args.route, '--speed', args.speed]
+    const quietAt = new Date(Date.now() + online * 60_000)
+    const live = spawn(process.execPath, ['server/src/sim/cli.ts', ...simArgs], {
       cwd: ROOT,
       env,
       stdio: 'ignore',
     })
     procs.push(live)
-    await sleep(20_000) // under way: a track has begun
-    const { boatId, links } = await setUp()
+    await sleep(home ? 5000 : 20_000) // under way: a track has begun; home: the first still snapshots are in
+    const { boatId, links } = await setUp(home)
+    const time = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
     console.log(
       [
         '',
@@ -163,7 +178,9 @@ async function main() {
         `  share, live:    ${links.live}`,
         `  share, past:    ${links.past}`,
         `  share, expired: ${links.expired}`,
-        `  sailing live:   ${args.route} at ${args.speed}× until stopped (Ctrl-C)`,
+        home
+          ? `  at home:        moored at the Kiel berth, online until ${time(quietAt)}, offline from about ${time(new Date(quietAt.getTime() + 7 * 60_000))} (server runs until Ctrl-C)`
+          : `  sailing live:   ${args.route} at ${args.speed}× until stopped (Ctrl-C)`,
         'READY',
         '',
       ].join('\n'),

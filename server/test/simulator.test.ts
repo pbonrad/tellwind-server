@@ -158,6 +158,24 @@ describe('simulate command', () => {
                          WHERE d.ended_at IS NULL AND r.external_key = 'Tellwind simulator kiel-laboe' AND NOT d.reverse`)).toBe(1)
   })
 
+  it('moored: lies at a berth from now on, one still snapshot per minute in real time', async () => {
+    const now = new Date('2026-12-01T10:03:30Z')
+    const code = await runSimulator(['moored', '--url', url, '--harbour', 'laboe', '--minutes', '10'], {
+      pool,
+      out,
+      now: () => now,
+      sleep: async () => {},
+    })
+    expect(code).toBe(0)
+    const { rows } = await pool.query<{ n: number; places: number; fastest: number }>(
+      `SELECT count(*)::int AS n, count(DISTINCT round(ST_Y(position::geometry)::numeric, 3))::int AS places, max(sog) AS fastest FROM records`,
+    )
+    expect(rows[0]).toMatchObject({ n: 11, places: 1 }) // 10:03 … 10:13, all at Laboe
+    expect(rows[0]!.fastest).toBeLessThan(0.3) // still
+    expect(lines).not.toContain('destination: the end of kiel-laboe') // no route, no destination
+    expect(await runSimulator(['moored', '--url', url, '--harbour', 'atlantis'], { pool, out })).toBe(1)
+  })
+
   it('uses a given key without database access', async () => {
     await upsertBoat(pool, DEMO_BOAT)
     const { token } = await createKey(pool, DEMO_BOAT, 'simulator')
