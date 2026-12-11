@@ -47,7 +47,7 @@ export function DashboardPage() {
   const d = dashboard.data
   const empty = !d.latest && !d.track
   const pick = () => setPicking(true)
-  const destination = <UnderwayDestination destination={d.destination} now={now} offline={d.status.state === 'offline'} onEdit={pick} />
+  const destination = <UnderwayDestination boatId={boat.id} destination={d.destination} now={now} offline={d.status.state === 'offline'} onEdit={pick} />
 
   return (
     <div className="dash">
@@ -80,7 +80,7 @@ export function DashboardPage() {
                   trackHref={d.mooring.lastTrackId ? `/boats/${encodeURIComponent(boat.id)}/tracks/${encodeURIComponent(d.mooring.lastTrackId)}` : null}
                   back={{ to: `/boats/${encodeURIComponent(boat.id)}`, label: t('nav.dashboard') }}
                   now={now}
-                  next={<NextDestination destination={d.destination} onEdit={pick} />}
+                  next={<NextDestination boatId={boat.id} destination={d.destination} onEdit={pick} />}
                 />
               </div>
             ) : (

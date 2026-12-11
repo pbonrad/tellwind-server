@@ -21,6 +21,8 @@ function route(id: string, from: Place | null, to: Place | null): PlannedRoute {
   }
 }
 
+let history: unknown = { sailings: [], expected: null }
+
 function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
   const calls: Array<{ method: string; path: string; body: unknown }> = []
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -33,6 +35,7 @@ function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
       calls.push({ method, path: p, body })
       if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
       if (p === '/api/v1/boats') return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, status: { state: 'moored', lastSeenAt: null, lastRecordAt: null } }] })
+      if (p.endsWith('/sailings')) return json(200, history)
       if (p.endsWith('/routes/preview')) return json(200, { routes: preview, destination: preview.length === 1 ? { ok: true, problem: null } : { ok: false, problem: 'several_routes' } })
       if (p.endsWith('/routes') && method === 'POST') {
         const added = route('9', de('Laboe'), de('Schleimünde'))
@@ -106,6 +109,31 @@ describe('planned routes', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Import 1 route' }))
     expect(await screen.findByText('1 route added.')).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /Laboe ↔ Schleimünde/ })).toBeInTheDocument()
+  })
+
+  it('a route page shows the tracks that sailed it, either way, and what it usually takes', async () => {
+    const sailed = (id: string, start: string, hours: number, from: string, to: string) => {
+      const r = route('x', de(from), de(to))
+      return {
+        id, start: { ...r.start, ts: start }, end: { ...r.end, ts: new Date(Date.parse(start) + hours * 3_600_000).toISOString() }, ended: true,
+        locked: false, description: '', durationSeconds: hours * 3600, distance: 18520, avgSpeed: 2.5, maxSpeed: 3, trueWind: null,
+        pointCount: 3, geometry: r.geometry, engine: null,
+      }
+    }
+    history = {
+      sailings: [
+        { reverse: true, track: sailed('21', '2026-05-20T08:00:00Z', 2, 'Marstal', 'Kiel') },
+        { reverse: false, track: sailed('20', '2026-05-10T08:00:00Z', 1, 'Kiel', 'Marstal') },
+      ],
+      expected: { medianSeconds: 5400, minSeconds: 3600, maxSeconds: 7200, count: 2 },
+    }
+    fakeServer([route('1', de('Kiel'), de('Marstal'))])
+    open('/boats/1/routes/1')
+    expect(await screen.findByRole('heading', { name: 'Sailed 2 times' })).toBeInTheDocument()
+    expect(screen.getByText(/Usually about 1 h 30 min/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Marstal → Kiel/ })).toHaveAttribute('href', '/boats/1/tracks/21')
+    expect(screen.getByRole('link', { name: /Kiel → Marstal/ })).toHaveAttribute('href', '/boats/1/tracks/20')
+    history = { sailings: [], expected: null }
   })
 
   it('one route: correct an end, delete it', async () => {

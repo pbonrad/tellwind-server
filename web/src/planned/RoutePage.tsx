@@ -13,6 +13,7 @@ import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
 import { SetAsDestination } from './Destination.tsx'
+import { RouteHistory } from './RouteHistory.tsx'
 import { useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
 
@@ -81,6 +82,7 @@ export function RoutePage() {
               ) : null}
             </dl>
           </section>
+          <RouteHistory boatId={boat.id} route={route} />
         </div>
         <section className="track-actions" aria-label={t('route.actions')}>
           <SetAsDestination boatId={boat.id} routeId={route.id} />

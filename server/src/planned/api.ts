@@ -6,6 +6,7 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
 import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, type DestinationProblem } from './destination.ts'
+import { routeHistory } from './history.ts'
 import { createRoutesKey, getRoutesKey, removeRoutesKey } from './keys.ts'
 import { parseRoutes, type ParsedRoute } from './parse.ts'
 import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type RouteUpdate } from './routes.ts'
@@ -66,6 +67,12 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const route = await getRoute(pool, (await boatFor(req)).id, routeId(req))
     if (!route) throw unknown()
     return route
+  })
+
+  app.get(`${base}/:routeId/sailings`, auth, async (req) => {
+    const history = await routeHistory(pool, (await boatFor(req)).id, routeId(req))
+    if (!history) throw unknown()
+    return history
   })
 
   app.patch(`${base}/:routeId`, auth, async (req) => {

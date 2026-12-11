@@ -154,3 +154,26 @@
   font-size: 0.9rem;
   font-weight: 600;
 }
+
+/* the route's history: the usual duration above the tracks that sailed it */
+.route-history {
+  margin-top: var(--space-4);
+}
+.route-expected {
+  margin: 0 0 var(--space-2);
+}
+.route-expected .muted {
+  display: block; /* the range on its own line, so it never wraps mid-way on phones */
+  font-size: 0.9rem;
+}
+/* the destination's name opens its route: the text stays as it is, a quiet underline says it is a link */
+.route-name-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+.route-name-link:hover {
+  color: var(--primary);
+  text-decoration-color: currentColor;
+}

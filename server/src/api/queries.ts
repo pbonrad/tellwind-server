@@ -534,6 +534,31 @@ export async function listTracksByIds(pool: Pool, boatId: string, ids: string[],
   return rows.map(trackDto)
 }
 
+interface LatLon {
+  latitude: number
+  longitude: number
+}
+
+/**
+ * Finished tracks from one place to another, either way: the start within `radius` m of one point and the
+ * end within it of the other (a planned route's history, release 0.15), newest first.
+ */
+export async function listTracksBetween(pool: Pool, boatId: string, a: LatLon, b: LatLon, radius: number, now = new Date()): Promise<TrackDto[]> {
+  const { rows } = await pool.query<TrackRow>(
+    `${trackSelect('simplified')}
+     WHERE t.boat_id = $2 AND (t.ended OR t.end_ts < $1) AND t.id IN (
+       -- the ends first, so the wind and engine sums are only made for these
+       SELECT m.id FROM tracks m,
+              LATERAL (SELECT ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography AS a, ST_SetSRID(ST_MakePoint($5, $6), 4326)::geography AS b) p
+        WHERE m.boat_id = $2
+          AND ((ST_DWithin(m.start_position, p.a, $7) AND ST_DWithin(m.end_position, p.b, $7))
+            OR (ST_DWithin(m.start_position, p.b, $7) AND ST_DWithin(m.end_position, p.a, $7))))
+     ORDER BY t.start_ts DESC LIMIT 500`,
+    [finishedBefore(now), boatId, a.longitude, a.latitude, b.longitude, b.latitude, radius],
+  )
+  return rows.map(trackDto)
+}
+
 /** One track with full geometry, without weather and shares. */
 export async function getTrackOnly(pool: Pool, boatId: string, trackId: string, now = new Date()): Promise<TrackDto | undefined> {
   if (!/^\d{1,18}$/.test(trackId)) return undefined

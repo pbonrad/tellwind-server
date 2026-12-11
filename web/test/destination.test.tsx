@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DestinationProposal, SharedDestination } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
-import { DestinationPicker, DestinationRow } from '../src/planned/Destination.tsx'
+import { DestinationPicker, DestinationRow, NextDestination, UnderwayDestination } from '../src/planned/Destination.tsx'
 
 const NOW = new Date('2026-06-01T10:00:00Z')
 const at = (latitude: number) => ({ latitude, longitude: 10.2 })
@@ -38,6 +38,20 @@ describe('destination', () => {
     expect(row).toHaveTextContent('Destination, not there yet: Marstal')
     expect(row).toHaveTextContent(/ETA \d{1,2}:30/)
     expect(row).toHaveTextContent('2 h 30 min · 12.5 nm to go')
+  })
+
+  it('the destination name leads from the dashboard to its route, moored and under way', () => {
+    const own = { ...d, routeId: '7', reverse: false, setAt: '2026-06-01T09:00:00Z' }
+    wrap(
+      <>
+        <UnderwayDestination boatId="1" destination={own} now={NOW} offline={false} onEdit={() => {}} />
+        <li>
+          <NextDestination boatId="1" destination={own} onEdit={() => {}} />
+        </li>
+      </>,
+    )
+    const links = screen.getAllByRole('link', { name: /Marstal/ })
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/boats/1/routes/7', '/boats/1/routes/7'])
   })
 
   it('offline: as of the last position', () => {

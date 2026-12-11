@@ -1795,6 +1795,26 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /api/v1/boats/{boatId}/routes/{routeId}/sailings:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: routeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRouteHistory
+      description: |
+        The route's history (release 0.15; owner and crew): the finished tracks that started at one end of the route
+        and ended at the other, either way, each end within the destination's arrival radius (300 m to 1 nm, a quarter
+        of the route's length); the course between does not matter. Tracks from before the route was added count too.
+        Newest first, at most 500. Worked out on each request.
+      responses:
+        '200':
+          description: The sailings and what one usually takes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteHistory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/routes/{routeId}:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -2938,6 +2958,30 @@ components:
         geometry: { $ref: '#/components/schemas/LineString' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+
+    RouteHistory:
+      type: object
+      required: [sailings, expected]
+      properties:
+        sailings: { type: array, items: { $ref: '#/components/schemas/RouteSailing' } }
+        expected: { $ref: '#/components/schemas/ExpectedDuration' }
+
+    RouteSailing:
+      type: object
+      required: [reverse, track]
+      properties:
+        reverse: { type: boolean, description: "Sailed from the route's end to its start." }
+        track: { $ref: '#/components/schemas/Track' }
+
+    ExpectedDuration:
+      type: [object, 'null']
+      description: What a sailing of the route usually takes (the median of the sailings); null before the first one.
+      required: [medianSeconds, minSeconds, maxSeconds, count]
+      properties:
+        medianSeconds: { type: number }
+        minSeconds: { type: number }
+        maxSeconds: { type: number }
+        count: { type: integer, minimum: 1 }
 
     RouteEnd:
       type: object

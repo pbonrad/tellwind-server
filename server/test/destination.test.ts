@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
+import { expectedDuration } from '../src/planned/history.ts'
 import { arrivalRadius, etaAt, locate } from '../src/planned/progress.ts'
 import { createShare } from '../src/shares/shares.ts'
 import { KIEL } from '../src/sim/voyage.ts'
@@ -59,6 +60,13 @@ describe('on a route (pure)', () => {
     const here = locate(line, { lat: 0, lon: 179.95 }, 0)
     expect(here.offset).toBeLessThan(1)
     expect(here.remaining).toBeCloseTo(0.15 * 111_195, -2)
+  })
+
+  it('expected duration: the median, with the shortest and longest', () => {
+    expect(expectedDuration([])).toBeNull()
+    expect(expectedDuration([300])).toEqual({ medianSeconds: 300, minSeconds: 300, maxSeconds: 300, count: 1 })
+    expect(expectedDuration([500, 100, 9000])).toMatchObject({ medianSeconds: 500, minSeconds: 100, maxSeconds: 9000, count: 3 })
+    expect(expectedDuration([100, 200, 300, 401])?.medianSeconds).toBe(250)
   })
 
   it('ETA, none below 1 kn; a smaller arrival circle on short routes', () => {
@@ -164,6 +172,28 @@ describe('destination (API)', () => {
     expect((await store(...sail(20, 7, 5), recent(15, 9.6, 0), recent(10, 9.6, 0))).arrived).toEqual([boatId])
     expect((await dashboard()).destination).toBeNull()
     expect(await history()).toEqual(['arrived'])
+  })
+
+  it('history: tracks from one end to the other, either way, also from before the route; the usual duration', async () => {
+    // out to 10 nm north in 100 min, a stop, back in 50 min (at 12 kn), then a short trip that ends elsewhere
+    const back = (minutesAgo: number, from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => recent(minutesAgo + (count - 1 - i) * 5, from - (i + 1), 12))
+    await store(recent(400, 0, 0), recent(395, 0, 0), ...sail(295, 0, 20), recent(290, 10, 0), recent(250, 10, 0))
+    await store(...back(195, 10, 10), recent(190, 0, 0), recent(150, 0, 0))
+    await store(...sail(105, 0, 6), recent(100, 3, 0), recent(60, 3, 0))
+    const id = await addRoute(at(0), at(5, 0.3), at(10))
+    const { status, body } = await req(`/routes/{routeId}/sailings`, { params: { routeId: id } } as never)
+    expect(status).toBe(200)
+    const h = body as any
+    expect(h.sailings.map((s: any) => s.reverse)).toEqual([true, false]) // newest first: back, then out
+    expect(h.sailings[0].track.end.position.latitude).toBeCloseTo(at(0)[1]!, 2)
+    const [backTrack, outTrack] = h.sailings.map((s: any) => s.track.durationSeconds)
+    expect(backTrack).toBeLessThan(outTrack) // back at twice the speed
+    expect(h.expected).toEqual({ count: 2, minSeconds: backTrack, maxSeconds: outTrack, medianSeconds: Math.round((backTrack + outTrack) / 2) })
+
+    const elsewhere = await addRoute(at(20), at(40))
+    expect((await req(`/routes/{routeId}/sailings`, { params: { routeId: elsewhere } } as never)).body).toEqual({ sailings: [], expected: null })
+    expect((await req(`/routes/{routeId}/sailings`, { params: { routeId: '999' } } as never)).status).toBe(404)
   })
 
   it('a stop short of it keeps the destination', async () => {

@@ -10,6 +10,7 @@ import { formatDistance, formatDuration } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { errorText, Loading } from '../pages/misc.tsx'
 import { countryName, FlaggedName } from '../stats/flags.tsx'
+import type { BackState } from '../tracks/TrackPage.tsx'
 import { useDestinationSentence, useDestinations, useRemoveDestination, useSetDestination } from './queries.ts'
 
 /** "14:35", on another day "Fri 02:10". */
@@ -19,7 +20,20 @@ const clock = (iso: string, now: Date) => (dayKey(iso) === dayKey(now) ? formatT
  * Where the boat is bound for, as the last line of a track's start and end: hollow pin, name, ETA, then time
  * and distance to go. Offline the numbers are as of the last position. `action`: the pencil (owner and crew).
  */
-export function DestinationRow({ destination: d, now, offline, action }: { destination: SharedDestination; now: Date; offline: boolean; action?: ReactNode }) {
+export function DestinationRow({
+  destination: d,
+  now,
+  offline,
+  action,
+  route,
+}: {
+  destination: SharedDestination
+  now: Date
+  offline: boolean
+  action?: ReactNode
+  /** Owner and crew: the name opens the destination's route. */
+  route?: { boatId: string; routeId: string }
+}) {
   const left = d.eta && !offline ? (Date.parse(d.eta) - now.getTime()) / 1000 : 0
   const details = [
     left >= 60 ? formatDuration(left) : null,
@@ -31,7 +45,13 @@ export function DestinationRow({ destination: d, now, offline, action }: { desti
       <PinIcon kind="destination" home={d.home} />
       <span className="end-name">
         <span className="visually-hidden">{t('destination.notThereYet')}: </span>
-        <FlaggedName end={d} />
+        {route ? (
+          <RouteName {...route}>
+            <FlaggedName end={d} />
+          </RouteName>
+        ) : (
+          <FlaggedName end={d} />
+        )}
         {action}
       </span>
       {d.eta ? <span className="end-time">{t('destination.eta', { time: clock(d.eta, now) })}</span> : null}
@@ -55,10 +75,43 @@ export function DestinationSection({ children }: { children: ReactNode }) {
   )
 }
 
-/** Owner's and crew's dashboard under way: the row with its pencil, or "Set destination". */
-export function UnderwayDestination({ destination, now, offline, onEdit }: { destination: Destination | null; now: Date; offline: boolean; onEdit: () => void }) {
+/** The destination's name as a link to its route (dashboard); the route page's back link then leads to the dashboard. */
+function RouteName({ boatId, routeId, children }: { boatId: string; routeId: string; children: ReactNode }) {
+  const dashboard = `/boats/${encodeURIComponent(boatId)}`
+  return (
+    <Link
+      className="route-name-link"
+      to={`${dashboard}/routes/${encodeURIComponent(routeId)}`}
+      state={{ back: { to: dashboard, label: t('nav.dashboard') } } satisfies BackState}
+      title={t('destination.openRoute')}
+    >
+      {children}
+    </Link>
+  )
+}
+
+/** Owner's and crew's dashboard under way: the row with its pencil (the name opens the route), or "Set destination". */
+export function UnderwayDestination({
+  boatId,
+  destination,
+  now,
+  offline,
+  onEdit,
+}: {
+  boatId: string
+  destination: Destination | null
+  now: Date
+  offline: boolean
+  onEdit: () => void
+}) {
   return destination ? (
-    <DestinationRow destination={destination} now={now} offline={offline} action={<EditButton onClick={onEdit} />} />
+    <DestinationRow
+      destination={destination}
+      now={now}
+      offline={offline}
+      action={<EditButton onClick={onEdit} />}
+      route={{ boatId, routeId: destination.routeId }}
+    />
   ) : (
     <li className="destination-row">
       <PinIcon kind="destination" />
@@ -70,7 +123,7 @@ export function UnderwayDestination({ destination, now, offline, onEdit }: { des
 }
 
 /** Mooring mode (owner and crew only): where the boat goes next. */
-export function NextDestination({ destination: d, onEdit }: { destination: Destination | null; onEdit: () => void }) {
+export function NextDestination({ boatId, destination: d, onEdit }: { boatId: string; destination: Destination | null; onEdit: () => void }) {
   return d ? (
     <div className="next-destination">
       <PinIcon kind="destination" home={d.home} size={20} />
@@ -78,7 +131,9 @@ export function NextDestination({ destination: d, onEdit }: { destination: Desti
         <h2 className="next-destination-label">{t('destination.next')}</h2>
         <p>
           <span className="end-name">
-            <FlaggedName end={d} />
+            <RouteName boatId={boatId} routeId={d.routeId}>
+              <FlaggedName end={d} />
+            </RouteName>
           </span>
           {d.distance !== null ? <span className="muted">{formatDistance(d.distance)}</span> : null}
         </p>

@@ -10,6 +10,7 @@ const keys = {
   all: (boatId: string) => ['routes', boatId] as const,
   list: (boatId: string) => ['routes', boatId, 'list'] as const,
   route: (boatId: string, id: string) => ['routes', boatId, 'route', id] as const,
+  history: (boatId: string, id: string) => ['routes', boatId, 'history', id] as const,
   destinations: (boatId: string) => ['destinations', boatId] as const,
   preview: (boatId: string, id: number | undefined) => ['routes-preview', boatId, id] as const,
 }
@@ -31,6 +32,14 @@ export function useRoute(boatId: string, routeId: string) {
     queryKey: keys.route(boatId, routeId),
     queryFn: ({ signal }) => api('getRoute', { params: { boatId, routeId }, signal }),
     refetchInterval: (q) => (q.state.data && beingNamed(q.state.data) ? 5_000 : false),
+  })
+}
+
+/** The tracks that sailed the route, and what it usually takes. */
+export function useRouteHistory(boatId: string, routeId: string) {
+  return useQuery({
+    queryKey: keys.history(boatId, routeId),
+    queryFn: ({ signal }) => api('getRouteHistory', { params: { boatId, routeId }, signal }),
   })
 }
 

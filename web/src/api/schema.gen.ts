@@ -662,6 +662,25 @@ export type PlannedRoute = {
   updatedAt: string
 }
 
+export type RouteHistory = {
+  sailings: RouteSailing[]
+  expected: ExpectedDuration
+}
+
+export type RouteSailing = {
+  /** Sailed from the route's end to its start. */
+  reverse: boolean
+  track: Track
+}
+
+/** What a sailing of the route usually takes (the median of the sailings); null before the first one. */
+export type ExpectedDuration = {
+  medianSeconds: number
+  minSeconds: number
+  maxSeconds: number
+  count: number
+} | null
+
 export type RouteEnd = {
   position: Position
   place: Place
@@ -2309,6 +2328,18 @@ export interface Operations {
     response: SavedRoute
     responseKind: 'json'
   }
+  getRouteHistory: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}/sailings'
+    params: {
+      boatId: string
+      routeId: string
+    }
+    query: {}
+    body: never
+    response: RouteHistory
+    responseKind: 'json'
+  }
   getRoute: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/routes/{routeId}'
@@ -2533,6 +2564,7 @@ export const operations = {
   importRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },
   previewRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/preview', responseKind: 'json' },
   routeFromTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/from-track', responseKind: 'json' },
+  getRouteHistory: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/sailings', responseKind: 'json' },
   getRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },
   deleteRoute: { method: 'DELETE', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'none' },
   updateRoute: { method: 'PATCH', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },
