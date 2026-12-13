@@ -13,6 +13,8 @@ export interface ChartSeries {
   area?: boolean
   /** Draw the interval's range (`<key>:min` … `<key>:max` in the data) as a light band around the line. */
   band?: boolean
+  /** An angle drawn −180…180: the line breaks where it crosses ±180 (a gybe) instead of running across the chart. */
+  wrap?: boolean
 }
 
 export interface TimeChartProps {
@@ -41,6 +43,8 @@ export interface TimeChartProps {
    * highest: temperatures (below 0 too), a fixed 0–100 for percentages. Labels at `step` multiples inside it.
    */
   yRange?: (min: number | null, max: number | null) => [number, number]
+  /** y axis labels (default the number); e.g. a wind angle's "60 S" / "60 P". */
+  formatY?: (value: number) => string
 }
 
 export interface ChartDecoration {
@@ -80,7 +84,7 @@ export function niceMax(max: number | null, stepOf: (top: number) => number = yS
  * in knots, crosshair shared with charts of the same `syncKey`. Rebuilt when the theme or the
  * series change; data updates go in place.
  */
-export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange }: TimeChartProps) {
+export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange, formatY }: TimeChartProps) {
   const box = useRef<HTMLDivElement>(null)
   const plot = useRef<uPlot | undefined>(undefined)
   const scheme = useColorScheme()
@@ -96,7 +100,10 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
   decorateRef.current = decorate
   const yRangeRef = useRef(yRange)
   yRangeRef.current = yRange
-  const seriesKey = series.map((s) => `${s.key}:${s.colorVar}:${s.area ? 1 : 0}:${s.band ? 1 : 0}`).join('|')
+  const formatYRef = useRef(formatY)
+  formatYRef.current = formatY
+  const labelled = !!formatY
+  const seriesKey = series.map((s) => `${s.key}:${s.colorVar}:${s.area ? 1 : 0}:${s.band ? 1 : 0}:${s.wrap ? 1 : 0}`).join('|')
 
   /** uPlot's columns: x, then per series its line and, with a band, its min and max edges. */
   const columns = series.flatMap((s) => (s.band ? [s.key, minKey(s.key), maxKey(s.key)] : [s.key]))
@@ -150,7 +157,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
           font,
           grid: { stroke: grid, width: 1 },
           ticks: { show: false },
-          size: 30,
+          size: labelled ? 40 : 30,
           // round steps from 0: 0 2 4 6 8 / 0 5 10 15 …; with `yRange` the multiples inside it (−5 0 5 10)
           splits: (u) => {
             const top = u.scales.y?.max ?? 4
@@ -159,7 +166,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
             const first = Math.ceil(bottom / step - 1e-9) * step
             return Array.from({ length: Math.floor((top - first) / step + 1e-9) + 1 }, (_, i) => first + i * step)
           },
-          values: (_u, splits) => splits.map((s) => String(Number.isInteger(s) ? s : s.toFixed(1))),
+          values: (_u, splits) => splits.map((s) => formatYRef.current?.(s) ?? String(Number.isInteger(s) ? s : s.toFixed(1))),
         },
       ],
       series: [
@@ -173,6 +180,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
             fill: s.area ? withAlpha(color, 0.14) : undefined,
             points: { show: false },
             spanGaps: false,
+            ...(s.wrap ? { gaps: wrapGaps } : {}),
           } satisfies uPlot.Series
           // band edges: drawn invisibly, so the band between them can be filled
           const edge = {
@@ -208,7 +216,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     }
     // data updates are handled below; rebuild only for theme, series, size or sync changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scheme, seriesKey, height, syncKey])
+  }, [scheme, seriesKey, height, syncKey, labelled])
 
   // data
   useEffect(() => {
@@ -217,6 +225,20 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
   }, [data, range[0], range[1], decorate])
 
   return <div ref={box} className="time-chart" role="img" aria-label={label} />
+}
+
+/** Gaps where an angle jumps by more than half the circle between two points (−175° → 175°: across dead astern). */
+const wrapGaps: uPlot.Series.GapsRefiner = (u, seriesIdx, idx0, idx1, nullGaps) => {
+  const xs = u.data[0]
+  const ys = u.data[seriesIdx]!
+  const gaps: uPlot.Series.Gaps = [...nullGaps]
+  for (let i = idx0 + 1; i <= idx1; i++) {
+    const a = ys[i - 1]
+    const b = ys[i]
+    if (a == null || b == null || Math.abs(b - a) <= 180) continue
+    gaps.push([Math.round(u.valToPos(xs[i - 1]!, 'x', true)), Math.round(u.valToPos(xs[i]!, 'x', true))])
+  }
+  return gaps.sort((p, q) => p[0] - q[0])
 }
 
 /** The decoration on uPlot's canvas, inside the plot area (canvas pixels). */

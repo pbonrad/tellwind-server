@@ -99,6 +99,7 @@ describe('the passage (pure)', () => {
     expect(p.points[0]!.position.latitude).toBeCloseTo(54 + 10 / 60, 9)
     expect(p.points.map((x) => x.weather!.windSpeed)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
     expect(p.timeline.find((x) => x.phase === 'passage')!.direction).toBeCloseTo(Math.PI, 6)
+    for (const x of p.points) expect(x.direction).toBeCloseTo(Math.PI, 6) // each point too: south (0.17, the wind's angle)
   })
 
   it('no weather beyond the forecast', () => {

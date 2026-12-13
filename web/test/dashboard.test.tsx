@@ -372,7 +372,7 @@ describe('dashboard', () => {
     // the request: the track's window, all five paths, at most 300 points
     const q = seriesRequests[0]!.searchParams
     expect(q.get('paths')).toBe(
-      'navigation.speedOverGround,navigation.speedThroughWater,environment.wind.speedApparent,environment.wind.speedTrue,navigation.attitude.roll',
+      'navigation.speedOverGround,navigation.speedThroughWater,environment.wind.speedApparent,environment.wind.speedTrue,environment.wind.angleTrueWater,navigation.attitude.roll',
     )
     expect(q.get('from')).toBe('2026-06-01T08:30:00.000Z')
     expect(q.get('maxPoints')).toBe('300')
@@ -395,6 +395,26 @@ describe('dashboard', () => {
     expect(chart).toHaveAccessibleName('Speed: SOG average 4.9 kn, highest 5.8 kn')
     // not the last interval's value (5.8): the average over the window, and its highest value
     expect(document.body).toHaveTextContent(/4\.9 knmax 5\.\dSOG/)
+  })
+
+  it('history: the true wind angle as its size, side and band (0.17)', async () => {
+    const deg = (d: number) => (d * Math.PI) / 180
+    const withAngle = {
+      ...SERIES,
+      values: { ...SERIES.values, 'environment.wind.angleTrueWater': SERIES.ts.map((_, i) => (i < 5 ? deg(-45) : deg(100))) },
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(withAngle), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <SpeedWindCharts source={{ boatId: '1' }} from={new Date('2026-06-01T08:30:00Z')} to={new Date('2026-06-01T10:00:00Z')} />
+      </QueryClientProvider>,
+    )
+    const charts = await screen.findAllByTestId('chart')
+    expect(charts.map((c) => c.getAttribute('data-series'))).toEqual(['SOG', 'AWS,TWS', 'Wind angle'])
+    // at rest the newest: 100° on starboard, reaching; pointing at the fourth: 45° on port, upwind
+    expect(document.body).toHaveTextContent('100° starboard · reaching')
+    await userEvent.click(screen.getAllByTestId('point')[0]!)
+    expect(document.body).toHaveTextContent('45° port · upwind')
   })
 
   it('history: pointing at a chart tells where the boat was, for the map (0.17)', async () => {

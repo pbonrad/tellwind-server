@@ -2631,11 +2631,12 @@ components:
     RouteWeatherPoint:
       type: object
       additionalProperties: false
-      required: [along, position, ts, weather, flags]
+      required: [along, position, ts, direction, weather, flags]
       properties:
         along: { type: number, minimum: 0, description: 'm from the departure along the route' }
         position: { $ref: '#/components/schemas/Position' }
         ts: { type: string, format: date-time, description: When the boat passes. }
+        direction: { type: number, description: 'rad: the direction sailed there (0.17: the wind angle to the course)' }
         weather:
           description: Null beyond the forecast.
           oneOf:

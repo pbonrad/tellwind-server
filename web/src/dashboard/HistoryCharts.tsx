@@ -6,6 +6,7 @@ import { TimeChart, type ChartSeries } from '../charts/TimeChart.tsx'
 import { formatDateTime, formatTime } from '../format/time.ts'
 import { currentUnitsKey, formatLocale, measureDisplay, toDisplay, unitOf } from '../format/units.ts'
 import { t, type MessageKey } from '../i18n/index.ts'
+import { ANGLE_AXIS, AngleLegend } from '../weather/WeatherCharts.tsx'
 import { PATHS } from './values.ts'
 
 // every line with its interval range (min–max) as a light band
@@ -20,7 +21,24 @@ const WIND: ChartSeries[] = [
 ]
 // heel: how far the boat leans, to either side (the roll's size); no band, the peak in the legend
 const heelSeries = (): ChartSeries[] => [{ key: PATHS.roll, label: t('history.heel'), colorVar: '--series-1' }]
-const PATH_LIST = [PATHS.sog, PATHS.stw, PATHS.aws, PATHS.tws, PATHS.roll]
+// the true wind angle the boat measured (0.17, owner's decision: a track's point of sail belongs to its history):
+// degrees as Signal K signs them (starboard positive: above the axis' 0, port below), the side kept for the legend
+const angleSeries = (): ChartSeries[] => [{ key: PATHS.twa, label: t('pointOfSail.title'), colorVar: '--series-1', wrap: true }]
+const SIDE = `${PATHS.twa}:side`
+const PATH_LIST = [PATHS.sog, PATHS.stw, PATHS.aws, PATHS.tws, PATHS.twa, PATHS.roll]
+
+/** Signed true wind angle (degrees, starboard positive as in Signal K) → its side, for the legend. */
+function angleOf(data: ChartData): ChartData {
+  const signed = data.y[PATHS.twa]
+  if (!signed) return data
+  return {
+    ...data,
+    y: {
+      ...data.y,
+      [SIDE]: signed.map((v) => (v === null ? null : Math.round(Math.abs(v)) % 180 === 0 ? 0 : Math.sign(v))),
+    },
+  }
+}
 
 /** Roll (signed, port negative) → heel in degrees: the average's size, the peak = the larger side. */
 function heelOf(data: ChartData): ChartData {
@@ -131,9 +149,11 @@ export function SpeedWindCharts({
   const data = useMemo(
     () =>
       series.data
-        ? heelOf(
-            toChartData(series.data, PATH_LIST, (v, path) =>
-              path === PATHS.roll ? (v * 180) / Math.PI : toDisplay(WIND_PATHS.has(path) ? 'windSpeed' : 'speed', v),
+        ? angleOf(
+            heelOf(
+              toChartData(series.data, PATH_LIST, (v, path) =>
+                path === PATHS.roll || path === PATHS.twa ? (v * 180) / Math.PI : toDisplay(WIND_PATHS.has(path) ? 'windSpeed' : 'speed', v),
+              ),
             ),
           )
         : undefined,
@@ -162,6 +182,7 @@ export function SpeedWindCharts({
   const speed = SPEED.filter((s) => hasValues(data?.y[s.key]))
   const wind = WIND.filter((s) => hasValues(data?.y[s.key]))
   const heel = heelSeries().filter((s) => hasValues(data?.y[s.key]))
+  const angle = angleSeries().filter((s) => hasValues(data?.y[s.key]))
   const index = hover !== null && data && hover < data.x.length ? hover : null
   const when = index !== null && data ? formatDateTime(new Date(data.x[index]! * 1000)) : null
   const at = index !== null ? (data?.positions?.[index] ?? null) : null
@@ -188,6 +209,9 @@ export function SpeedWindCharts({
           ) : null}
           {wind.length ? (
             <Chart title={t('history.wind')} series={wind} data={data} index={index} whole={whole} range={xRange} formatX={formatX} onHover={setHover} />
+          ) : null}
+          {angle.length ? (
+            <Chart title={t('pointOfSail.title')} series={angle} data={data} index={index} whole={whole} range={xRange} formatX={formatX} onHover={setHover} />
           ) : null}
           {heel.length ? (
             <Chart title={t('history.heel')} series={heel} data={data} index={index} whole={whole} range={xRange} formatX={formatX} onHover={setHover} />
@@ -236,7 +260,8 @@ function Chart({
   onHover: (i: number | null) => void
 }) {
   // chart values are in display units already; one chart holds one kind (speed or wind)
-  const heel = series.some((s) => s.key === PATHS.roll)
+  const heel = series.some((s) => s.key === PATHS.roll || s.key === PATHS.twa)
+  const windAngle = series.some((s) => s.key === PATHS.twa)
   const quantity = series.some((s) => WIND_PATHS.has(s.key)) ? 'windSpeed' : 'speed'
   // heel in whole degrees, speeds in the user's units
   const knots = (v: number | null) =>
@@ -244,7 +269,8 @@ function Chart({
   const unit = heel ? '°' : unitOf(quantity)
   const label = `${title}: ${series
     .map((s) => {
-      const sum = summary(data.y[s.key]!)
+      // a wind angle by its size: port and starboard alike
+      const sum = summary(windAngle ? data.y[s.key]!.map((v) => (v === null ? null : Math.abs(v))) : data.y[s.key]!)
       return sum ? t('history.summary', { name: s.label, avg: sum.avg.toFixed(1), max: sum.max.toFixed(1), unit }) : s.label
     })
     .join('; ')}`
@@ -254,6 +280,18 @@ function Chart({
         <span className="history-title">{title}</span>
         <ul className="history-legend">
           {series.map((s) => {
+            if (windAngle) {
+              // under the pointer (or the newest) its size, side and band; a finished track at rest its average size
+              const overall = index === null && whole ? summary(data.y[s.key]!.map((v) => (v === null ? null : Math.abs(v)))) : null
+              const i = index ?? lastIndex(data.y[s.key]!)
+              return (
+                <AngleLegend
+                  key={s.key}
+                  angle={overall ? overall.avg : i === null ? null : (data.y[s.key]![i] ?? null)}
+                  side={overall || i === null ? null : (data.y[SIDE]?.[i] ?? null)}
+                />
+              )
+            }
             // at the crosshair, else the newest interval with a value: its average and its maximum;
             // a finished track (whole): the average and the top over the whole track
             const overall = index === null && whole ? summary(data.y[s.key]!) : null
@@ -281,7 +319,16 @@ function Chart({
           })}
         </ul>
       </figcaption>
-      <TimeChart data={data} series={series} range={range} syncKey="history" onHover={onHover} label={label} formatX={formatX} />
+      <TimeChart
+        data={data}
+        series={series}
+        range={range}
+        syncKey="history"
+        onHover={onHover}
+        label={label}
+        formatX={formatX}
+        {...(windAngle ? ANGLE_AXIS : {})}
+      />
     </figure>
   )
 }

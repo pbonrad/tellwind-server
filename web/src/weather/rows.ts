@@ -11,6 +11,8 @@ export interface WeatherRow {
   /** m from the start; null where unknown (before a track's first fix). */
   along: number | null
   position: { latitude: number; longitude: number }
+  /** rad: where the boat goes there (a route's direction); null for a track, whose wind angle the boat measures itself. */
+  course: number | null
   weather: {
     icon: string | null
     conditionId: number | null
@@ -36,6 +38,7 @@ export function routeRows(points: RouteWeatherPoint[]): WeatherRow[] {
     ts: p.ts,
     along: p.along,
     position: p.position,
+    course: p.direction,
     flags: p.flags,
     weather: p.weather
       ? {
@@ -63,6 +66,7 @@ export function observationRows(weather: WeatherObservation[]): WeatherRow[] {
     ts: w.recordTs,
     along: w.along ?? null,
     position: w.position,
+    course: null, // a track's wind angle is the boat's own, in its History tab (owner's decision)
     weather: {
       icon: w.icon,
       conditionId: w.conditionId,

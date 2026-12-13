@@ -36,6 +36,7 @@ function points(n: number, at: (i: number) => Partial<RouteWeatherPoint> = () =>
     along: i * NM,
     position: { latitude: 54 + i / 60, longitude: 10 },
     ts: iso(i * 12),
+    direction: 0,
     weather: values(Math.round((i * 12) / 60) * 60),
     flags: NO_FLAGS,
     ...at(i),
@@ -102,11 +103,20 @@ describe('weather along a route (pure)', () => {
     const sample = (min: number, phase: RouteWeatherSample['phase'], flags = NO_FLAGS): RouteWeatherSample => ({
       ts: iso(min), phase, along: 0, position: { latitude: 54, longitude: 10 }, direction: 0, weather: values(min, { windSpeed: 10 * KNOT, waveHeight: null }), flags,
     })
-    const timeline = [sample(-60, 'before'), sample(0, 'passage', { ...NO_FLAGS, gusts: true }), sample(60, 'passage'), sample(120, 'after')]
+    const timeline = [
+      sample(-120, 'before'),
+      sample(-60, 'before'),
+      sample(0, 'passage', { ...NO_FLAGS, gusts: true }),
+      sample(60, 'passage'),
+      sample(120, 'after'),
+      sample(180, 'after'),
+    ]
     const d = routeChartData(timeline)
     expect(d.x).toEqual(timeline.map((s) => Date.parse(s.ts) / 1000))
     expect(d.y.wind![0]).toBeCloseTo(10, 6)
-    expect(d.y.waves).toEqual([null, null, null, null])
+    expect(d.y.waves).toEqual([null, null, null, null, null, null])
+    // the wind angle (wind from 4 rad, sailing north) while sailing and in the hours just around departure and arrival
+    expect(d.y.angle!.map((v) => v !== null)).toEqual([false, true, true, true, true, false])
     const deco = routeDecoration({ depart: iso(0), arrive: iso(100), timeline })
     expect(deco.lines).toEqual([T0 / 1000, T0 / 1000 + 6000])
     expect(deco.marked).toEqual([[T0 / 1000, T0 / 1000 + 1800]]) // not before departure
@@ -167,7 +177,7 @@ describe('the route page section', () => {
     expect(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')).toHaveLength(5)
     expect(screen.getByText('strong gusts', { exact: false })).toBeTruthy() // the marked value's reason, for screen readers
     expect(screen.getByText(/Marked on the map and here: gusts of 25 kn or more/)).toBeTruthy()
-    expect(screen.getAllByTestId('chart')).toHaveLength(2) // wind, waves
+    expect(screen.getAllByTestId('chart')).toHaveLength(3) // wind, waves, wind angle (0.17)
   })
 
   it('another direction asks again; without a planning speed the default, said so; crew get no Settings link', async () => {

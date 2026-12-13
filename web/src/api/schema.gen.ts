@@ -370,6 +370,8 @@ export type RouteWeatherPoint = {
   position: Position
   /** When the boat passes. */
   ts: string
+  /** rad: the direction sailed there (0.17: the wind angle to the course) */
+  direction: number
   /** Null beyond the forecast. */
   weather: null | RouteWeatherValues
   flags: RouteWeatherFlags

@@ -115,6 +115,8 @@ export interface RouteWeatherPointDto {
   position: { latitude: number; longitude: number }
   /** When the boat passes the point. */
   ts: string
+  /** rad: the direction sailed there (0.17: the wind's angle to the course). */
+  direction: number
   /** Null beyond the forecast. */
   weather: RouteWeatherValuesDto | null
   flags: RouteWeatherFlagsDto
@@ -232,13 +234,14 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
     return k < 0 ? null : (series.points[i]?.[k] ?? null)
   }
 
-  const rows = sailed.map(({ p, i, along }): RouteWeatherPointDto => {
+  const rows = sailed.map(({ p, i, along, direction }): RouteWeatherPointDto => {
     const ts = depart + (along / opts.speed) * 1000
     const h = hourAt(i, ts)
     return {
       along: Math.max(0, along),
       position: { latitude: p.lat, longitude: p.lon },
       ts: new Date(ts).toISOString(),
+      direction,
       weather: h && valuesDto(h),
       flags: flagsOf(h, settings),
     }
