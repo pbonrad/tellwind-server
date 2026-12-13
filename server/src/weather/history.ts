@@ -3,7 +3,7 @@ import { haversine } from '../tracks/geo.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { BudgetExceeded } from './budget.ts'
 import { DEFAULT_WEATHER_PARAMS, storeObservation, type WeatherParams } from './observe.ts'
-import type { HistoryPoint, WeatherService } from './provider.ts'
+import type { HistoryPoint, WeatherReading, WeatherService } from './provider.ts'
 
 /**
  * Weather from the archives for data that arrived late (release 0.13): catch-up uploads after time
@@ -105,6 +105,19 @@ export interface HistoryResult {
   more: boolean
 }
 
+/**
+ * Waits before asking again for points that got no weather (h): the archives answer later or a gap on their side
+ * closes (owner's production data: a day of the forecast API's past with waves but every weather value empty).
+ * After the last one the batch is done with what it has.
+ */
+export const RETRY_HOURS = [6, 12, 24, 48]
+
+/** A reading with weather in it: wind or temperature. Waves alone (the marine API answered, the weather API sent
+ * empty values) are no reading; storing them would count as weather there and nothing would ask again. */
+export function hasWeather(r: WeatherReading | null): r is WeatherReading {
+  return r !== null && (r.values.windSpeed !== null || r.values.temperature !== null)
+}
+
 export async function fillWeatherHistory(
   pool: Pool,
   service: Pick<WeatherService, 'history'>,
@@ -113,10 +126,11 @@ export async function fillWeatherHistory(
   live: WeatherParams = DEFAULT_WEATHER_PARAMS,
 ): Promise<HistoryResult> {
   const freshFrom = new Date(now.getTime() - live.maxAge)
-  const { rows: batches } = await pool.query<{ id: string; boat_id: string; min_ts: Date; max_ts: Date }>(
-    `SELECT id::text, boat_id::text, min_ts, max_ts FROM ingest_batches
-      WHERE weather_processed_at IS NULL AND min_ts < $2 ORDER BY id DESC LIMIT $1`,
-    [params.maxBatches, freshFrom],
+  const { rows: batches } = await pool.query<{ id: string; boat_id: string; min_ts: Date; max_ts: Date; weather_attempts: number }>(
+    `SELECT id::text, boat_id::text, min_ts, max_ts, weather_attempts FROM ingest_batches
+      WHERE weather_processed_at IS NULL AND min_ts < $2 AND (weather_retry_at IS NULL OR weather_retry_at <= $3)
+      ORDER BY id DESC LIMIT $1`,
+    [params.maxBatches, freshFrom, now],
   )
   const result: HistoryResult = { stored: 0, batches: 0, more: false }
   let budget = params.maxPoints
@@ -144,7 +158,7 @@ export async function fillWeatherHistory(
       points = pickHistoryPoints(fixes.rows, existing.rows, params, tracks.rows)
     }
     const chunk = points.slice(0, budget)
-    let found = true
+    let missed = 0
     if (chunk.length) {
       let readings
       try {
@@ -155,15 +169,28 @@ export async function fillWeatherHistory(
       }
       for (const [i, r] of readings.entries()) {
         const p = chunk[i]!
-        if (r && (await storeObservation(pool, b.boat_id, p.ts, p.lat, p.lon, r, 'history'))) result.stored++
+        if (!hasWeather(r)) missed++
+        else if (await storeObservation(pool, b.boat_id, p.ts, p.lat, p.lon, r, 'history')) result.stored++
       }
       budget -= chunk.length
-      found = readings.some((r) => r !== null)
     }
-    // the rest next run, unless no archive reaches these fixes (they would come first again)
-    if (chunk.length < points.length && found) return { ...result, more: true }
+    // the rest next run, as long as this part found something (else the same points would come first again)
+    if (chunk.length < points.length && missed < chunk.length) return { ...result, more: true }
+    if (missed > 0 || chunk.length < points.length) {
+      // points without weather: asked again later, a few times
+      const attempt = b.weather_attempts
+      if (attempt < RETRY_HOURS.length) {
+        await pool.query('UPDATE ingest_batches SET weather_attempts = $2, weather_retry_at = $3 WHERE id = $1', [
+          b.id,
+          attempt + 1,
+          new Date(now.getTime() + RETRY_HOURS[attempt]! * 3_600_000),
+        ])
+        if (budget <= 0) return { ...result, more: true }
+        continue
+      }
+    }
     if (b.max_ts >= freshFrom) continue // its fresh fixes: the live weather's turn first
-    await pool.query('UPDATE ingest_batches SET weather_processed_at = now() WHERE id = $1', [b.id])
+    await pool.query('UPDATE ingest_batches SET weather_processed_at = now(), weather_retry_at = NULL WHERE id = $1', [b.id])
     result.batches++
     if (budget <= 0) return { ...result, more: batches.length > result.batches }
   }

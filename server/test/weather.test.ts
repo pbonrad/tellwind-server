@@ -230,6 +230,42 @@ describe('weather history', () => {
     expect(await pending()).toBe(0)
   })
 
+  it('an answer with waves but no weather is no reading; the batch is asked again after 6, 12, 24, 48 hours', async () => {
+    let empty = true
+    const fake = fakeWeather((p) => (empty && p.at.getUTCHours() >= 9 ? { waves: sample.waves } : hourly(p)))
+    const worker = new BackgroundWorker({ pool, log: log(), weather: fake.provider })
+    await upload(voyage('2026-06-01T08:00:00.000Z', [{ stay: 180 }]).records)
+    const batch = async () =>
+      (await pool.query('SELECT weather_processed_at, weather_attempts, weather_retry_at FROM ingest_batches')).rows[0]
+    const times = async () => (await observations()).map((o) => o.record_ts.toISOString().slice(11, 16))
+
+    let at = new Date('2026-06-03T12:00:00Z')
+    expect((await worker.runOnce(at)).history).toEqual({ stored: 1, batches: 0, more: false })
+    expect(await times()).toEqual(['08:00']) // 09:00 … 11:00 came back without weather
+    expect(await batch()).toMatchObject({ weather_processed_at: null, weather_attempts: 1, weather_retry_at: new Date('2026-06-03T18:00:00Z') })
+    // not before the retry is due
+    expect((await worker.runOnce(new Date('2026-06-03T17:59:00Z'))).history).toEqual({ stored: 0, batches: 0, more: false })
+    for (const [hours, attempts] of [[6, 2], [12, 3], [24, 4]] as const) {
+      at = new Date(at.getTime() + hours * 3_600_000)
+      await worker.runOnce(at)
+      expect(await batch()).toMatchObject({ weather_processed_at: null, weather_attempts: attempts })
+    }
+    // the gap closed on Open-Meteo's side: the missing hours come, the batch is done
+    empty = false
+    at = new Date(at.getTime() + 48 * 3_600_000)
+    expect((await worker.runOnce(at)).history).toEqual({ stored: 3, batches: 1, more: false })
+    expect(await times()).toEqual(['08:00', '09:00', '10:00', '11:00'])
+  })
+
+  it('after the last retry the batch is done with what it has', async () => {
+    const fake = fakeWeather(() => ({ waves: sample.waves }))
+    const worker = new BackgroundWorker({ pool, log: log(), weather: fake.provider })
+    await upload(voyage('2026-06-01T08:00:00.000Z', [{ stay: 60 }]).records)
+    await pool.query(`UPDATE ingest_batches SET weather_attempts = 4`)
+    expect((await worker.runOnce(new Date('2026-06-03T12:00:00Z'))).history).toEqual({ stored: 0, batches: 1, more: false })
+    expect(await observations()).toEqual([])
+  })
+
   it('old live uploads of one record each get weather from the history (min = max, 0.13.1)', async () => {
     const fake = fakeWeather(hourly)
     const worker = new BackgroundWorker({ pool, log: log(), weather: fake.provider })
