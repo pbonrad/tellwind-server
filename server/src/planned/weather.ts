@@ -247,14 +247,20 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
     }
   })
 
-  // hourly samples: the position by distance sailed, the weather of the nearest point
+  // hourly samples (and the departure and arrival): the position by distance sailed, the weather of the nearest point
   const timeline: RouteWeatherSampleDto[] = []
   const first = series.times[0]?.getTime()
   const last = series.times.at(-1)?.getTime()
   if (first !== undefined && last !== undefined && sailed.length) {
     const startHour = Math.max(first, Math.floor((depart - MARGIN_HOURS * HOUR) / HOUR) * HOUR)
     const endHour = Math.min(last, Math.ceil((arrive + AFTER_HOURS * HOUR) / HOUR) * HOUR)
-    for (let t = startHour; t <= endHour; t += HOUR) {
+    // full hours, and the departure and arrival themselves (0.17, owner's wish: the charts' lines, the wind angle's
+    // too, reach exactly to them), each within the forecast
+    const times: number[] = []
+    for (let t = startHour; t <= endHour; t += HOUR) times.push(t)
+    for (const t of [depart, arrive]) if (t >= first && t <= last && !times.includes(t)) times.push(t)
+    times.sort((x, y) => x - y)
+    for (const t of times) {
       const phase = t < depart ? 'before' : t > arrive ? 'after' : 'passage'
       const along = phase === 'before' ? 0 : phase === 'after' ? distance : ((t - depart) / 1000) * opts.speed
       // the stretch between two points the boat is on

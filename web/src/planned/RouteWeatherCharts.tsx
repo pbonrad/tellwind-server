@@ -11,15 +11,15 @@ import { isMarked } from './routeWeather.ts'
 /** The timeline → chart columns, in display units. */
 export function routeChartData(timeline: RouteWeatherSample[]): ChartData {
   return weatherChartData(
-    timeline.map((s, i) => ({
+    timeline.map((s) => ({
       ts: s.ts,
       windSpeed: s.weather?.windSpeed ?? null,
       windGust: s.weather?.windGust ?? null,
       waveHeight: s.weather?.waveHeight ?? null,
       windDirection: s.weather?.windDirection ?? null,
-      // the wind's angle to the course only while sailing (before departure and after arrival the boat lies still),
-      // and the hours just around both ends, so the line reaches the departure and arrival between two full hours
-      course: s.phase === 'passage' || timeline[i + 1]?.phase === 'passage' || timeline[i - 1]?.phase === 'passage' ? s.direction : null,
+      // the wind's angle to the course before departure (to the first leg: as if leaving at that hour) and under way;
+      // it stops at arrival (owner's decision: a moored boat has no course), whose own sample ends the line
+      course: s.phase === 'after' ? null : s.direction,
     })),
   )
 }

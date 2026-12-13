@@ -7,7 +7,7 @@ import type { Boat, Dashboard, Track, UserBoat, WeatherNow } from '../src/api/sc
 import { useConnection } from '../src/app/connection.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { DashboardPage, Instruments } from '../src/dashboard/DashboardPage.tsx'
-import { SpeedWindCharts } from '../src/dashboard/HistoryCharts.tsx'
+import { boatAtIndex, SpeedWindCharts } from '../src/dashboard/HistoryCharts.tsx'
 import { arc, dialAngle, polar } from '../src/dashboard/WindDial.tsx'
 import { applyDashboardEvent } from '../src/live/useLiveDashboard.ts'
 import { readFileSync } from 'node:fs'
@@ -410,7 +410,7 @@ describe('dashboard', () => {
       </QueryClientProvider>,
     )
     const charts = await screen.findAllByTestId('chart')
-    expect(charts.map((c) => c.getAttribute('data-series'))).toEqual(['SOG', 'AWS,TWS', 'Wind angle'])
+    expect(charts.map((c) => c.getAttribute('data-series'))).toEqual(['SOG', 'AWS,TWS', 'Port,Starboard']) // the wind angle: one line per side
     // at rest the newest: 100° on starboard, reaching; pointing at the fourth: 45° on port, upwind
     expect(document.body).toHaveTextContent('100° starboard · reaching')
     await userEvent.click(screen.getAllByTestId('point')[0]!)
@@ -427,9 +427,26 @@ describe('dashboard', () => {
     )
     await screen.findAllByTestId('chart')
     await userEvent.click(screen.getAllByTestId('point')[0]!)
-    await waitFor(() => expect(onPosition).toHaveBeenLastCalledWith({ latitude: 54.33, longitude: 10.1 }))
+    // heading north to the next fix; no wind without the boat's TWA
+    await waitFor(() => expect(onPosition).toHaveBeenLastCalledWith({ position: { latitude: 54.33, longitude: 10.1 }, direction: 0, wind: null }))
     await userEvent.click(screen.getAllByTestId('leave')[0]!)
     await waitFor(() => expect(onPosition).toHaveBeenLastCalledWith(null)) // after the short delay for crossing to the next chart
+  })
+
+  it('history: the boat on the map gets its measured wind, from = course + TWA, and the wind angle (0.17)', () => {
+    const data = {
+      x: [0, 300, 600],
+      y: { 'environment.wind.speedTrue': [10, 10, 10], 'environment.wind.angleTrueWater': [-50, -50, 120] },
+      positions: [[54.3, 10.1], [54.31, 10.1], null] as Array<[number, number] | null>,
+    }
+    const first = boatAtIndex(data, 0)!
+    expect(first.direction).toBeCloseTo(0, 6) // north
+    expect((first.wind!.from * 180) / Math.PI).toBeCloseTo(310, 6) // 50° on port: from the north-west
+    expect(first.wind!.speed).toBeCloseTo(10 * KN, 6) // shown in kn, handed over in m/s
+    expect(first.wind!.angle).toMatchObject({ side: 'port', band: 'upwind' })
+    expect(first.wind!.measured).toBe(true)
+    expect(boatAtIndex(data, 1)!.direction).toBeCloseTo(0, 6) // at the end: from the fix before
+    expect(boatAtIndex(data, 2)).toBeNull() // no fix
   })
 
   it('live: the stream replaces sections as they change', async () => {

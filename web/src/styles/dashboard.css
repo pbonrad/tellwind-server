@@ -384,6 +384,38 @@ html.map-full body {
   stroke-width: 3;
   filter: drop-shadow(0 0 3px rgb(0 0 0 / 55%));
 }
+.map-expected-wind {
+  /* Windy-like (0.17): the forecast wind at the outlined boat, an arrow blowing downwind and the speed; maps are
+     always light, so fixed light colours */
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px 2px 5px;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f2937;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+  pointer-events: none;
+}
+.map-expected-wind svg {
+  display: block;
+  flex: none;
+}
+.map-expected-angle {
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid #d1d5db;
+}
+/* the light theme's port and starboard: the maps are always light */
+.map-expected-angle[data-side='port'] {
+  color: #d92d20;
+}
+.map-expected-angle[data-side='starboard'] {
+  color: #12805c;
+}
 .map-boat.no-direction svg path {
   d: path('M16 6 A10 10 0 1 1 15.99 6 Z');
 }
@@ -961,6 +993,12 @@ html.map-full body {
   height: 10px;
   border-top: 2px solid var(--key);
   background: color-mix(in srgb, var(--key) 14%, transparent);
+}
+.legend-key[data-color='--port'] {
+  --key: var(--port);
+}
+.legend-key[data-color='--starboard'] {
+  --key: var(--starboard);
 }
 .legend-key[data-color='--series-1'] {
   --key: var(--series-1);

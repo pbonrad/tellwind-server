@@ -1,9 +1,10 @@
 import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import type { MultiLineString, PlannedRoute, Position, RouteEnd, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
+import type { MultiLineString, PlannedRoute, RouteEnd, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
 import { ApiError } from '../api/client.ts'
 import { shortEndName } from '../dashboard/values.ts'
+import type { ExpectedBoat } from '../map/BoatMap.tsx'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
@@ -16,13 +17,14 @@ import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { useRouteWeather } from './queries.ts'
 import { RouteWeatherCharts } from './RouteWeatherCharts.tsx'
 import { routeRows } from '../weather/rows.ts'
+import { pointOfSail } from '../weather/pointOfSail.ts'
 import { WeatherExtremes } from '../weather/WeatherExtremes.tsx'
 import { WeatherTable } from '../weather/WeatherTable.tsx'
-import { expectedAt, forecastStopsAt, isMarked, markedStretches, passageExtremes, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
+import { forecastStopsAt, positionAlong, isMarked, markedStretches, passageExtremes, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
 
 export interface RouteWeatherMap {
   marks: MultiLineString | null
-  expected: { position: Position; direction: number | null } | null
+  expected: ExpectedBoat | null
 }
 
 /**
@@ -75,16 +77,22 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   } | null>(null)
 
   const marks = useMemo(() => (data ? markedStretches(data, route.geometry.coordinates, route.distance) : null), [data, route])
-  const sample = data && hovered?.on === 'sample' ? data.timeline[hovered.i] : undefined
-  const expected =
-    !data || !hovered
-      ? null
-      : sample
-        ? { position: sample.position, direction: sample.direction }
-        : hovered.on === 'point'
-          ? expectedAt(data.points, hovered.i)
-          : null
-  useEffect(() => onMap({ marks, expected }), [marks, expected?.position.latitude, expected?.position.longitude]) // eslint-disable-line react-hooks/exhaustive-deps
+  // on the route's own line, with the wind there (Windy-like: an arrow and its speed)
+  const at = !data || !hovered ? undefined : hovered.on === 'sample' ? data.timeline[hovered.i] : data.points[hovered.i]
+  const boatAt = data && at ? positionAlong(data.reverse, route.geometry.coordinates, route.distance, at.along) : null
+  // the wind angle like the chart's: to the sample's course, before departure and under way, not after arrival
+  const after = hovered?.on === 'sample' && data?.timeline[hovered.i]?.phase === 'after'
+  const expected: ExpectedBoat | null =
+    boatAt && at
+      ? {
+          ...boatAt,
+          wind:
+            at.weather?.windDirection != null && at.weather.windSpeed != null
+              ? { from: at.weather.windDirection, speed: at.weather.windSpeed, angle: after ? null : pointOfSail(at.weather.windDirection, at.direction) }
+              : null,
+        }
+      : null
+  useEffect(() => onMap({ marks, expected }), [marks, expected?.position.latitude, expected?.position.longitude, expected?.wind?.from, expected?.wind?.speed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [from, to] = reverse ? [route.end, route.start] : [route.start, route.end]
   // −1 h / +1 h (owner's wish: leaving earlier or later is the question; the date field is fiddly on phones):

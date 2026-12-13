@@ -137,7 +137,11 @@ describe('the passage (pure)', () => {
     const t = p.timeline
     expect(t[0]).toMatchObject({ ts: new Date(NOW + (10 - MARGIN_HOURS) * HOUR).toISOString(), phase: 'before', along: 0 })
     expect(t[0]!.weather!.windSpeed).toBe(0) // at the start
-    expect(t.filter((x) => x.phase === 'passage').map((x) => x.ts)).toEqual([10, 11, 12].map((h) => new Date(NOW + h * HOUR).toISOString()))
+    // the full hours, and the arrival itself (seconds after 12:00: the route is a little over 10 nm)
+    expect(t.filter((x) => x.phase === 'passage').map((x) => x.ts)).toEqual([
+      ...[10, 11, 12].map((h) => new Date(NOW + h * HOUR).toISOString()),
+      p.arrive.toISOString(),
+    ])
     const at11 = t.find((x) => x.ts === new Date(NOW + 11 * HOUR).toISOString())!
     expect(at11.along).toBeCloseTo(5 * NM, 0)
     expect(at11.position.latitude).toBeCloseTo(54 + 5 / 60, 3)
@@ -146,6 +150,24 @@ describe('the passage (pure)', () => {
     expect(t.at(-1)!.ts).toBe(new Date(NOW + (13 + AFTER_HOURS) * HOUR).toISOString())
     // departing now: no hours before the forecast's first
     expect(passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT).timeline[0]!.ts).toBe(new Date(NOW).toISOString())
+  })
+
+  it('the departure and arrival themselves between two full hours (0.17)', () => {
+    const s = series(pts, SERIES_HOURS, (p) => ({ windSpeed: p }))
+    const depart = new Date(NOW + 10 * HOUR + 20 * 60_000) // 10:20, 2 h at 5 kn: arrival 12:20
+    const p = passage(pts, s, { depart, speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const t = p.timeline
+    const at = (d: Date) => t.find((x) => x.ts === d.toISOString())
+    expect(at(depart)).toMatchObject({ phase: 'passage', along: 0 })
+    expect(at(p.arrive)).toMatchObject({ phase: 'passage' })
+    expect(at(p.arrive)!.along).toBeCloseTo(p.distance, 3)
+    expect(t.map((x) => x.ts)).toEqual([...t.map((x) => x.ts)].sort()) // in time order
+    expect(t.filter((x) => x.phase === 'passage').map((x) => x.ts)).toEqual([
+      depart.toISOString(),
+      new Date(NOW + 11 * HOUR).toISOString(),
+      new Date(NOW + 12 * HOUR).toISOString(),
+      p.arrive.toISOString(),
+    ])
   })
 
   it('from a point along the way (kept open for following the boat under way)', () => {

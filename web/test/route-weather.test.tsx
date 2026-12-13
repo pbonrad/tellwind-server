@@ -8,7 +8,7 @@ import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
-import { expectedAt, forecastStopsAt, markedStretches, passageExtremes, routeWeatherQuery, sliceLine, tableRows } from '../src/planned/routeWeather.ts'
+import { forecastStopsAt, positionAlong, markedStretches, passageExtremes, routeWeatherQuery, sliceLine, tableRows } from '../src/planned/routeWeather.ts'
 import { NO_DETAILS } from './boat.ts'
 
 vi.mock('../src/charts/TimeChart.tsx', () => ({
@@ -81,10 +81,20 @@ describe('weather along a route (pure)', () => {
     expect(sliceLine([[10, 54], [10, 54.1], [10.1, 54.1]], 2, 0.5, 1.5)).toHaveLength(3) // keeps the bend
   })
 
-  it('the outlined boat at a row heads for the next point; where the forecast ends', () => {
+  it('the outlined boat sits on the route’s own line, heading the way it sails; where the forecast ends', () => {
+    // north 1 nm, then east: 1.5 nm along lies on the second leg, not on a straight line from start to end
+    const bend = [[10, 54], [10, 54 + 1 / 60], [10 + 1 / 60 / Math.cos((54 * Math.PI) / 180), 54 + 1 / 60]]
+    const length = 2 * NM
+    const mid = positionAlong(false, bend, length, 1.5 * NM)
+    expect(mid.position.latitude).toBeCloseTo(54 + 1 / 60, 6)
+    expect(mid.position.longitude).toBeGreaterThan(10.005)
+    expect(mid.direction!).toBeCloseTo(Math.PI / 2, 1) // east
+    const back = positionAlong(true, bend, length, 0.5 * NM) // from the end: the same spot, sailed west
+    expect(back.position.longitude).toBeCloseTo(mid.position.longitude, 6)
+    expect(back.direction!).toBeCloseTo((3 * Math.PI) / 2, 1)
+    expect(positionAlong(false, bend, length, 0).direction).toBeCloseTo(0, 6) // north from the start
+    expect(positionAlong(false, bend, length, 5 * NM).position.latitude).toBeCloseTo(54 + 1 / 60, 6) // beyond the end: the end
     const pts = points(3)
-    expect(expectedAt(pts, 0)).toEqual({ position: pts[0]!.position, direction: 0 })
-    expect(expectedAt(pts, 2)!.direction).toBeCloseTo(0, 6)
     expect(forecastStopsAt(pts)).toBeNull()
     expect(forecastStopsAt(points(3, (i) => (i === 2 ? { weather: null } : {})))).toBe(iso(24))
   })
@@ -115,8 +125,8 @@ describe('weather along a route (pure)', () => {
     expect(d.x).toEqual(timeline.map((s) => Date.parse(s.ts) / 1000))
     expect(d.y.wind![0]).toBeCloseTo(10, 6)
     expect(d.y.waves).toEqual([null, null, null, null, null, null])
-    // the wind angle (wind from 4 rad, sailing north) while sailing and in the hours just around departure and arrival
-    expect(d.y.angle!.map((v) => v !== null)).toEqual([false, true, true, true, true, false])
+    // the wind angle (wind from 4 rad, sailing north) before departure and under way; none after arrival
+    expect(d.y.angle!.map((v) => v !== null)).toEqual([true, true, true, true, false, false])
     const deco = routeDecoration({ depart: iso(0), arrive: iso(100), timeline })
     expect(deco.lines).toEqual([T0 / 1000, T0 / 1000 + 6000])
     expect(deco.marked).toEqual([[T0 / 1000, T0 / 1000 + 1800]]) // not before departure

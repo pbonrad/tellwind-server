@@ -66,7 +66,7 @@ export function observationRows(weather: WeatherObservation[]): WeatherRow[] {
     ts: w.recordTs,
     along: w.along ?? null,
     position: w.position,
-    course: null, // a track's wind angle is the boat's own, in its History tab (owner's decision)
+    course: null, // no angle column for a track; the map's badge works its angle out from the track's line (TrackWeather)
     weather: {
       icon: w.icon,
       conditionId: w.conditionId,

@@ -17,6 +17,8 @@ import type { LineString, MultiLineString, Position, SharedDestination } from '.
 import { pointsOf } from './geometry.ts'
 import { Icon } from '../components/Icon.tsx'
 import { t } from '../i18n/index.ts'
+import { format } from '../format/units.ts'
+import type { PointOfSail } from '../weather/pointOfSail.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
 import { MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
 
@@ -52,9 +54,10 @@ export interface BoatMapProps {
   marks?: MultiLineString | null
   /**
    * Where the boat is expected at a moment (the weather along a planned route): an outlined boat, never taken for
-   * the real one; null hides it. Never fitted to.
+   * the real one, and with `wind` a badge next to it, Windy-like: an arrow blowing downwind and the speed (0.17).
+   * Null hides it. Never fitted to.
    */
-  expected?: { position: Position; direction: number | null } | null
+  expected?: ExpectedBoat | null
   /**
    * Many updates a second (the replay): following moves without animation, and "fit" fits only
    * when `fitKey` changes, so the view stays still while the line grows.
@@ -210,6 +213,33 @@ function destinationElement(): HTMLElement {
   return el
 }
 
+/**
+ * The outlined boat: where, heading which way, and the forecast wind there (`from` rad, `speed` m/s; `angle` = the
+ * wind angle to the course where the page has one: a route before departure and under way, never after arrival;
+ * `measured` = the boat's own wind, a track's History).
+ */
+export interface ExpectedBoat {
+  position: Position
+  direction: number | null
+  wind?: { from: number; speed: number; angle?: PointOfSail | null; measured?: boolean } | null
+}
+
+/** The wind at the outlined boat: an arrow pointing downwind (as `WindArrow`) and the speed in the user's unit. */
+function windElement(): HTMLElement {
+  const el = document.createElement('div')
+  el.className = 'map-expected-wind'
+  el.setAttribute('role', 'img')
+  el.innerHTML =
+    '<svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M6 1v9M2.5 6.5 6 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg><span></span><span class="map-expected-angle"></span>'
+  return el
+}
+
+/** "52° starboard"; dead ahead or astern without a side. */
+function angleText(p: PointOfSail): string {
+  const degrees = `${Math.round(p.angle)}°`
+  return p.side ? `${degrees} ${t(p.side === 'port' ? 'pointOfSail.onPort' : 'pointOfSail.onStarboard')}` : degrees
+}
+
 function boatElement(expected = false): HTMLElement {
   const el = document.createElement('div')
   el.className = expected ? 'map-boat map-boat-expected' : 'map-boat'
@@ -252,7 +282,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
 export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, marks, expected, instant = false, controls = true, wind, pick }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
-  const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker; expected?: Marker }>({})
+  const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker; expected?: Marker; wind?: Marker }>({})
   const [mode, setModeState] = useState<FollowMode>('fit')
   const modeRef = useRef<FollowMode>('fit')
   const boatRef = useRef(boat)
@@ -370,7 +400,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const place = (key: 'start' | 'end' | 'boat' | 'home' | 'destination' | 'expected', position: Position | null | undefined, make: () => HTMLElement, rotation = 0) => {
+    const place = (key: 'start' | 'end' | 'boat' | 'home' | 'destination' | 'expected' | 'wind', position: Position | null | undefined, make: () => HTMLElement, rotation = 0) => {
       const existing = markers.current[key]
       if (!position) {
         existing?.remove()
@@ -385,7 +415,9 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
           element: make(),
           rotation,
           rotationAlignment: 'map',
-          anchor: key === 'boat' || key === 'expected' ? 'center' : 'bottom',
+          // the wind badge to the right of the outlined boat, never turned with it
+          anchor: key === 'boat' || key === 'expected' ? 'center' : key === 'wind' ? 'left' : 'bottom',
+          ...(key === 'wind' ? { offset: [20, 0] as [number, number] } : {}),
         })
           .setLngLat(lngLat)
           .addTo(map)
@@ -415,6 +447,21 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const expectedDirection = expected?.direction
     place('expected', expected?.position, () => boatElement(true), expectedDirection == null ? 0 : (expectedDirection * 180) / Math.PI)
     markers.current.expected?.getElement().classList.toggle('no-direction', expectedDirection == null)
+    const wind = expected?.wind
+    place('wind', wind ? expected.position : null, windElement)
+    const windEl = markers.current.wind?.getElement()
+    if (windEl && wind) {
+      windEl.querySelector('svg')!.style.transform = `rotate(${(wind.from * 180) / Math.PI}deg)`
+      const speed = format('windSpeed', wind.speed, 0)
+      windEl.querySelector('span')!.textContent = speed
+      const angleEl = windEl.querySelector<HTMLElement>('.map-expected-angle')!
+      const angle = wind.angle ? angleText(wind.angle) : ''
+      angleEl.textContent = angle
+      angleEl.dataset.side = wind.angle?.side ?? ''
+      angleEl.hidden = !angle
+      const label = t(wind.measured ? 'map.measuredWind' : 'map.expectedWind', { speed, from: format('bearing', wind.from) })
+      windEl.setAttribute('aria-label', angle ? `${label}, ${angle}` : label)
+    }
   }, [start, end, startHome, endHome, home, boat, ahead, expected, ready, mapStyle])
 
   /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */

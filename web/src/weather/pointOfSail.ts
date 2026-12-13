@@ -35,3 +35,31 @@ export function bandOf(angle: number): Band {
   const a = Math.round(angle)
   return a < UPWIND_BELOW ? 'upwind' : a <= DOWNWIND_ABOVE ? 'reaching' : 'downwind'
 }
+
+/** The side of a signed angle in degrees (starboard positive): +1, −1, or 0 dead ahead or astern (by whole degrees). */
+export function sideOf(signed: number): 1 | -1 | 0 {
+  const a = Math.round(Math.abs(signed))
+  return a === 0 || a === 180 ? 0 : signed > 0 ? 1 : -1
+}
+
+/**
+ * Signed angles (degrees, starboard positive) → their size on two lines, one per side (0.17, owner's choice: 0–180 with
+ * the side as colour, so the line never breaks). Where the side changes (a tack, a gybe) the new side's line starts at
+ * the point before, so the two join; dead ahead or astern belong to both.
+ */
+export function splitBySide(signed: Array<number | null>): { port: Array<number | null>; starboard: Array<number | null> } {
+  const port: Array<number | null> = signed.map(() => null)
+  const starboard: Array<number | null> = signed.map(() => null)
+  signed.forEach((v, i) => {
+    if (v === null) return
+    const side = sideOf(v)
+    if (side <= 0) port[i] = Math.abs(v)
+    if (side >= 0) starboard[i] = Math.abs(v)
+    const prev = i > 0 ? signed[i - 1] : null
+    if (prev === null || prev === undefined) return
+    const before = sideOf(prev)
+    if (side === -1 && before === 1) port[i - 1] = Math.abs(prev)
+    if (side === 1 && before === -1) starboard[i - 1] = Math.abs(prev)
+  })
+  return { port, starboard }
+}

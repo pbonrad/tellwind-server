@@ -31,8 +31,20 @@ describe('wind angle to the course', () => {
       { ts: '2026-06-01T10:00:00Z', windSpeed: 5, windGust: 7, waveHeight: null, windDirection: deg(300), course: 0 },
       { ts: '2026-06-01T11:00:00Z', windSpeed: 5, windGust: 7, waveHeight: null, windDirection: deg(300), course: null },
     ])
-    expect(data.y.angle![0]).toBeCloseTo(-60, 6) // port below the axis' 0
-    expect(data.y['angle:side']).toEqual([-1, null]) // port; none where the boat lies still
-    expect(data.y.angle![1]).toBeNull()
+    expect(data.y.angle![0]).toBeCloseTo(-60, 6) // signed: port negative (for the legend)
+    expect(data.y.angle![1]).toBeNull() // none without a course
+    // drawn as its size on the port line
+    expect(data.y['angle:port']![0]).toBeCloseTo(60, 6)
+    expect(data.y['angle:starboard']).toEqual([null, null])
+  })
+})
+
+describe('the angle on two lines, one per side', () => {
+  it('sizes split by side; a change of side joins at the point before', async () => {
+    const { splitBySide } = await import('../src/weather/pointOfSail.ts')
+    // starboard 40, 50, then port 60, 70 (a tack), then dead astern (both), then starboard
+    const { port, starboard } = splitBySide([40, 50, -60, -70, 180, 150, null, -30])
+    expect(starboard).toEqual([40, 50, null, null, 180, 150, null, null])
+    expect(port).toEqual([null, 50, 60, 70, 180, null, null, 30]) // joins from 50; after a gap no join
   })
 })

@@ -75,13 +75,22 @@ export function markedStretches(answer: Pick<RouteWeather, 'points' | 'distance'
   return parts.length ? { type: 'MultiLineString', coordinates: parts } : null
 }
 
-/** The outlined boat at a table row: its position, heading for the next point. */
-export function expectedAt(points: RouteWeatherPoint[], i: number): { position: Position; direction: number | null } | null {
-  const p = points[i]
-  if (!p) return null
-  const [a, b] = i < points.length - 1 ? [p, points[i + 1]!] : [points[i - 1] ?? p, p]
-  const direction = a === b ? null : bearingBetween(a.position.latitude, a.position.longitude, b.position.latitude, b.position.longitude)
-  return { position: p.position, direction }
+/**
+ * Where the boat is `along` m from the departure, on the route's own line (0.17: the forecast points lie up to a few
+ * nm apart, so a straight line between them cuts corners), heading the way it sails there.
+ */
+export function positionAlong(reverse: boolean, line: number[][], length: number, along: number): { position: Position; direction: number | null } {
+  const cum = cumulative(line, length)
+  const d = Math.max(0, Math.min(length, reverse ? length - along : along))
+  const [lon, lat] = pointAt(line, cum, d)
+  // the segment the point lies on (the first one with any length from there)
+  const found = cum.findIndex((c) => c >= d)
+  let i = found < 0 ? line.length - 1 : Math.max(1, found)
+  while (i < line.length - 1 && cum[i]! - cum[i - 1]! <= 0) i++
+  const [a, b] = [line[i - 1]!, line[i]!]
+  const bearing = a[0] === b[0] && a[1] === b[1] ? null : bearingBetween(a[1]!, a[0]!, b[1]!, b[0]!)
+  const direction = bearing === null ? null : reverse ? (bearing + Math.PI) % (2 * Math.PI) : bearing
+  return { position: { latitude: lat!, longitude: lon! }, direction }
 }
 
 /** The passage's extremes (owner's wish): lowest and highest wind, highest gust and waves, from each point's weather

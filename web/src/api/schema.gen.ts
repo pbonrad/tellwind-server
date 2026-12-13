@@ -378,7 +378,7 @@ export type RouteWeatherPoint = {
 }
 
 export type RouteWeatherSample = {
-  /** A full hour. */
+  /** A full hour, or the departure or arrival itself (0.17). */
   ts: string
   phase: "before" | "passage" | "after"
   /** m from the departure */

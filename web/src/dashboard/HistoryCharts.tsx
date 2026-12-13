@@ -6,8 +6,11 @@ import { TimeChart, type ChartSeries } from '../charts/TimeChart.tsx'
 import { formatDateTime, formatTime } from '../format/time.ts'
 import { currentUnitsKey, formatLocale, measureDisplay, toDisplay, unitOf } from '../format/units.ts'
 import { t, type MessageKey } from '../i18n/index.ts'
-import { ANGLE_AXIS, AngleLegend } from '../weather/WeatherCharts.tsx'
+import { ANGLE_AXIS, AngleLegend, angleColumns, angleSeries } from '../weather/WeatherCharts.tsx'
 import { PATHS } from './values.ts'
+import type { ExpectedBoat } from '../map/BoatMap.tsx'
+import { bearingBetween } from '../map/geometry.ts'
+import { pointOfSail } from '../weather/pointOfSail.ts'
 
 // every line with its interval range (min–max) as a light band
 const SPEED: ChartSeries[] = [
@@ -22,22 +25,14 @@ const WIND: ChartSeries[] = [
 // heel: how far the boat leans, to either side (the roll's size); no band, the peak in the legend
 const heelSeries = (): ChartSeries[] => [{ key: PATHS.roll, label: t('history.heel'), colorVar: '--series-1' }]
 // the true wind angle the boat measured (0.17, owner's decision: a track's point of sail belongs to its history):
-// degrees as Signal K signs them (starboard positive: above the axis' 0, port below), the side kept for the legend
-const angleSeries = (): ChartSeries[] => [{ key: PATHS.twa, label: t('pointOfSail.title'), colorVar: '--series-1', wrap: true }]
-const SIDE = `${PATHS.twa}:side`
+// its size off the bow, one line per side in the port / starboard colours; the signed degrees (Signal K: starboard
+// positive) stay in the data for the legend
 const PATH_LIST = [PATHS.sog, PATHS.stw, PATHS.aws, PATHS.tws, PATHS.twa, PATHS.roll]
 
-/** Signed true wind angle (degrees, starboard positive as in Signal K) → its side, for the legend. */
+/** Signed true wind angle (degrees, starboard positive as in Signal K) → its two side lines. */
 function angleOf(data: ChartData): ChartData {
   const signed = data.y[PATHS.twa]
-  if (!signed) return data
-  return {
-    ...data,
-    y: {
-      ...data.y,
-      [SIDE]: signed.map((v) => (v === null ? null : Math.round(Math.abs(v)) % 180 === 0 ? 0 : Math.sign(v))),
-    },
-  }
+  return signed ? { ...data, y: { ...data.y, ...angleColumns(PATHS.twa, signed) } } : data
 }
 
 /** Roll (signed, port negative) → heel in degrees: the average's size, the peak = the larger side. */
@@ -62,13 +57,36 @@ const RANGES: Array<{ key: RangeKey; label: MessageKey }> = [
   { key: '24h', label: 'history.24h' },
 ]
 
+/**
+ * The boat at a chart index for the map (0.17): its fix, heading for the next one (the one before at the end), and the
+ * wind it measured, like the route's badge: TWS, from = course + TWA, and the wind angle. Without TWA no wind.
+ */
+export function boatAtIndex(data: ChartData, index: number): ExpectedBoat | null {
+  const positions = data.positions
+  const at = positions?.[index]
+  if (!positions || !at) return null
+  const later = positions.slice(index + 1).find((p) => p && (p[0] !== at[0] || p[1] !== at[1]))
+  const earlier = positions.slice(0, index).reverse().find((p) => p && (p[0] !== at[0] || p[1] !== at[1]))
+  const direction = later ? bearingBetween(at[0], at[1], later[0], later[1]) : earlier ? bearingBetween(earlier[0], earlier[1], at[0], at[1]) : null
+  const tws = data.y[PATHS.tws]?.[index] // in the user's unit
+  const twa = data.y[PATHS.twa]?.[index] // degrees, + = starboard
+  const wind =
+    tws != null && twa != null && direction !== null
+      ? (() => {
+          const from = (((direction + (twa * Math.PI) / 180) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
+          return { from, speed: tws / toDisplay('windSpeed', 1), angle: pointOfSail(from, direction), measured: true }
+        })()
+      : null
+  return { position: { latitude: at[0], longitude: at[1] }, direction, wind }
+}
+
 export interface HistoryChartsProps {
   boatId: string
   track: { id: string; start: string; end: string; underway: boolean } | null
   newest: string | null
   now: Date
-  /** The boat's position at the crosshair, for the map. */
-  onPosition?: (p: { latitude: number; longitude: number } | null) => void
+  /** The boat at the crosshair, for the map. */
+  onPosition?: (p: ExpectedBoat | null) => void
 }
 
 /**
@@ -126,8 +144,8 @@ export function SpeedWindCharts({
   idleHint?: string
   /** A finished track: when nothing is pointed at, the legend shows the whole window's average and top, not its last values. */
   whole?: boolean
-  /** The boat's position at the crosshair (null when nothing is pointed at or without a fix): for the map. */
-  onPosition?: (p: { latitude: number; longitude: number } | null) => void
+  /** The boat at the crosshair (null when nothing is pointed at or without a fix): for the map, with its own wind. */
+  onPosition?: (p: ExpectedBoat | null) => void
 }) {
   const from = new Date(Math.floor(fromDate.getTime() / 60_000) * 60_000).toISOString()
   const to = new Date(Math.ceil(toDate.getTime() / 60_000) * 60_000).toISOString()
@@ -182,15 +200,13 @@ export function SpeedWindCharts({
   const speed = SPEED.filter((s) => hasValues(data?.y[s.key]))
   const wind = WIND.filter((s) => hasValues(data?.y[s.key]))
   const heel = heelSeries().filter((s) => hasValues(data?.y[s.key]))
-  const angle = angleSeries().filter((s) => hasValues(data?.y[s.key]))
+  const angle = hasValues(data?.y[PATHS.twa]) ? angleSeries(PATHS.twa) : []
   const index = hover !== null && data && hover < data.x.length ? hover : null
   const when = index !== null && data ? formatDateTime(new Date(data.x[index]! * 1000)) : null
-  const at = index !== null ? (data?.positions?.[index] ?? null) : null
-  const lat = at?.[0]
-  const lon = at?.[1]
+  const boatAt = index !== null && data ? boatAtIndex(data, index) : null
   useEffect(() => {
-    onPosition?.(lat === undefined || lon === undefined ? null : { latitude: lat, longitude: lon })
-  }, [lat, lon, onPosition])
+    onPosition?.(boatAt)
+  }, [index, data, onPosition]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onPosition?.(null), [onPosition])
 
   return (
@@ -260,18 +276,19 @@ function Chart({
   onHover: (i: number | null) => void
 }) {
   // chart values are in display units already; one chart holds one kind (speed or wind)
-  const heel = series.some((s) => s.key === PATHS.roll || s.key === PATHS.twa)
-  const windAngle = series.some((s) => s.key === PATHS.twa)
+  const windAngle = series.some((s) => s.key.startsWith(`${PATHS.twa}:`))
+  const heel = windAngle || series.some((s) => s.key === PATHS.roll)
   const quantity = series.some((s) => WIND_PATHS.has(s.key)) ? 'windSpeed' : 'speed'
   // heel in whole degrees, speeds in the user's units
   const knots = (v: number | null) =>
     heel ? { value: v === null || !Number.isFinite(v) ? '—' : String(Math.round(v)), unit: '°' } : measureDisplay(quantity, v)
   const unit = heel ? '°' : unitOf(quantity)
-  const label = `${title}: ${series
-    .map((s) => {
-      // a wind angle by its size: port and starboard alike
-      const sum = summary(windAngle ? data.y[s.key]!.map((v) => (v === null ? null : Math.abs(v))) : data.y[s.key]!)
-      return sum ? t('history.summary', { name: s.label, avg: sum.avg.toFixed(1), max: sum.max.toFixed(1), unit }) : s.label
+  // a wind angle by its size, port and starboard alike: one summary
+  const sizes = windAngle ? data.y[PATHS.twa]!.map((v) => (v === null ? null : Math.abs(v))) : null
+  const label = `${title}: ${(sizes ? [{ label: title, values: sizes }] : series.map((s) => ({ label: s.label, values: data.y[s.key]! })))
+    .map(({ label: name, values }) => {
+      const sum = summary(values)
+      return sum ? t('history.summary', { name, avg: sum.avg.toFixed(1), max: sum.max.toFixed(1), unit }) : name
     })
     .join('; ')}`
   return (
@@ -279,19 +296,15 @@ function Chart({
       <figcaption>
         <span className="history-title">{title}</span>
         <ul className="history-legend">
-          {series.map((s) => {
-            if (windAngle) {
-              // under the pointer (or the newest) its size, side and band; a finished track at rest its average size
-              const overall = index === null && whole ? summary(data.y[s.key]!.map((v) => (v === null ? null : Math.abs(v)))) : null
-              const i = index ?? lastIndex(data.y[s.key]!)
-              return (
-                <AngleLegend
-                  key={s.key}
-                  angle={overall ? overall.avg : i === null ? null : (data.y[s.key]![i] ?? null)}
-                  side={overall || i === null ? null : (data.y[SIDE]?.[i] ?? null)}
-                />
-              )
-            }
+          {sizes ? (
+            // under the pointer (or the newest) its size, side and band; a finished track at rest its average size
+            index === null && whole ? (
+              <AngleLegend angle={summary(sizes)?.avg ?? null} side={false} />
+            ) : (
+              <AngleLegend angle={data.y[PATHS.twa]![index ?? lastIndex(data.y[PATHS.twa]!) ?? -1] ?? null} />
+            )
+          ) : null}
+          {sizes ? null : series.map((s) => {
             // at the crosshair, else the newest interval with a value: its average and its maximum;
             // a finished track (whole): the average and the top over the whole track
             const overall = index === null && whole ? summary(data.y[s.key]!) : null

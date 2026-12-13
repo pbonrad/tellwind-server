@@ -182,6 +182,19 @@
 .route-weather-controls {
   display: grid;
   gap: var(--space-2);
+  /* direction and departure stay in reach while the charts and the table scroll by (owner's wish in 0.17):
+     under the top bar where the page scrolls, at the panel's top where the panel does */
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 3;
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-2) var(--space-1);
+  background: var(--bg);
+}
+@media (min-width: 900px) {
+  .route-weather-controls {
+    top: calc(-1 * var(--space-4)); /* over the scrolling tab panel's top padding, so nothing shows above it */
+  }
 }
 .route-weather-controls .segmented {
   display: flex;

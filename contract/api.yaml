@@ -2649,7 +2649,7 @@ components:
       additionalProperties: false
       required: [ts, phase, along, position, direction, weather, flags]
       properties:
-        ts: { type: string, format: date-time, description: A full hour. }
+        ts: { type: string, format: date-time, description: 'A full hour, or the departure or arrival itself (0.17).' }
         phase: { type: string, enum: [before, passage, after] }
         along: { type: number, minimum: 0, description: 'm from the departure' }
         position: { $ref: '#/components/schemas/Position' }

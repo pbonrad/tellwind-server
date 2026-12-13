@@ -158,7 +158,7 @@ export function TrackTabs({
   onExpected,
 }: {
   source: SeriesSource | null
-  track: Pick<TrackDetail, 'id' | 'start' | 'end' | 'ended' | 'weather'>
+  track: Pick<TrackDetail, 'id' | 'start' | 'end' | 'ended' | 'weather' | 'geometry' | 'distance'>
   instruments?: ReactNode
   weatherNow?: ReactNode
   /** Where the page's map shows the boat for the chart, weather or row the pointer is at (0.17). */
@@ -166,7 +166,7 @@ export function TrackTabs({
 }) {
   const [chosen, setTab] = useState<TrackTab | 'instruments' | null>(null)
   // the History charts' crosshair on the map, like the weather's
-  const onPosition = useCallback((p: Position | null) => onExpected?.(p ? { position: p, direction: null } : null), [onExpected])
+  const onPosition = useCallback((p: ExpectedAt) => onExpected?.(p), [onExpected])
   const select = (key: TrackTab | 'instruments') => {
     setTab(key)
     if (key === 'instruments') return
@@ -202,7 +202,7 @@ export function TrackTabs({
           {weatherNow}
           {track.weather.length ? (
             // tiles, charts and the table like a route's weather (0.17); under way the table's newest row first
-            <TrackWeather weather={track.weather} start={track.start.ts} end={track.end.ts} newestFirst={!!weatherNow} {...(onExpected ? { onExpected } : {})} />
+            <TrackWeather weather={track.weather} line={track.geometry.coordinates} distance={track.distance} start={track.start.ts} end={track.end.ts} newestFirst={!!weatherNow} {...(onExpected ? { onExpected } : {})} />
           ) : null}
         </>
       ) : (
