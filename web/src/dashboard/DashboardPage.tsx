@@ -41,7 +41,8 @@ export function DashboardPage() {
   usePageTitle(boatName(boat))
   const dashboard = useLiveDashboard(boat.id)
   const now = useNow()
-  const [tab, selectTab] = usePanelTab()
+  const moored = !!dashboard.data?.mooring
+  const [tab, selectTab] = usePanelTab(moored)
   const [picking, setPicking] = usePicker()
 
   if (dashboard.isPending) return <Loading />
@@ -71,32 +72,27 @@ export function DashboardPage() {
           <DashMap d={d} />
           <div className="dash-panel">
             {d.mooring ? (
-              // mooring mode: where the boat lies and the weather there, no track
-              <div className="dash-mooring">
-                <WeatherWarnings boatId={boat.id} position={d.mooring.position} />
-                <MooringPanel
-                  mooring={d.mooring}
-                  source={{ boatId: boat.id }}
-                  boatId={boat.id}
-                  trackHref={d.mooring.lastTrackId ? `/boats/${encodeURIComponent(boat.id)}/tracks/${encodeURIComponent(d.mooring.lastTrackId)}` : null}
-                  back={{ to: `/boats/${encodeURIComponent(boat.id)}`, label: t('nav.dashboard') }}
-                  now={now}
-                  next={<NextDestination boatId={boat.id} destination={d.destination} onEdit={pick} />}
-                  // the batteries while nobody is aboard (sailor review S10; owner's decision: the one value kept from the instruments)
-                  onBoard={<Batteries d={d} engine={boat.engine} asOf={d.status.state === 'offline' ? (d.latest?.ts ?? null) : null} />}
-                />
-              </div>
+              // mooring mode: where the boat lies, no track; then the tabs as under way, without History (0.17)
+              <>
+                <div className="dash-fixed">
+                  <WeatherWarnings boatId={boat.id} position={d.mooring.position} onOpen={tab === 'weather' ? undefined : () => selectTab('weather')} />
+                  <MooringPanel
+                    mooring={d.mooring}
+                    boatId={boat.id}
+                    trackHref={d.mooring.lastTrackId ? `/boats/${encodeURIComponent(boat.id)}/tracks/${encodeURIComponent(d.mooring.lastTrackId)}` : null}
+                    back={{ to: `/boats/${encodeURIComponent(boat.id)}`, label: t('nav.dashboard') }}
+                    now={now}
+                    next={<NextDestination boatId={boat.id} destination={d.destination} onEdit={pick} />}
+                  />
+                </div>
+                <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} />
+              </>
             ) : (
               <>
                 {/* always visible: how things are now, and the track */}
                 <div className="dash-fixed">
                   {d.latest?.position ? <WeatherWarnings boatId={boat.id} position={d.latest.position} onOpen={tab === 'weather' ? undefined : () => selectTab('weather')} /> : null}
-                  {d.status.state === 'offline' && d.latest ? (
-                    <p className="dash-note">
-                      <Icon name="clock" size={16} />
-                      {t('dash.valuesFrom', { time: formatDateTime(d.latest.ts) })}
-                    </p>
-                  ) : null}
+                  {d.status.state === 'offline' && d.latest ? <ValuesFrom ts={d.latest.ts} /> : null}
                   {/* just under way: the track shown is still the last one */}
                   {d.latest?.position && d.track?.ended !== false ? <DestinationSection>{destination}</DestinationSection> : null}
                   {d.track ? (
@@ -136,18 +132,31 @@ function usePicker(): [boolean, (open: boolean) => void] {
   ]
 }
 
+/** "The boat is offline. Values from …": shown wherever old instrument values are (dashboard, share pages). */
+export function ValuesFrom({ ts }: { ts: string }) {
+  return (
+    <p className="dash-note">
+      <Icon name="clock" size={16} />
+      {t('dash.valuesFrom', { time: formatDateTime(ts) })}
+    </p>
+  )
+}
+
 /** What the instruments read: also fed by the public share page and the replay. */
 export type LiveValues = Pick<Dashboard, 'latest' | 'weather' | 'track'>
 
 type PanelTab = 'instruments' | 'history' | 'weather'
 const TAB_KEY = 'tellwind.dashboardTab'
+/** Moored, the choice is kept apart (0.17): Weather first there, Instruments first under way. */
+const MOORED_TAB_KEY = 'tellwind.mooredTab'
 
-function storedTab(): PanelTab {
+function storedTab(moored: boolean): PanelTab {
   try {
-    const v = localStorage.getItem(TAB_KEY)
+    const v = localStorage.getItem(moored ? MOORED_TAB_KEY : TAB_KEY)
+    if (moored) return v === 'instruments' ? v : 'weather'
     return v === 'history' || v === 'weather' ? v : 'instruments'
   } catch {
-    return 'instruments'
+    return moored ? 'weather' : 'instruments'
   }
 }
 
@@ -155,22 +164,25 @@ const isPanelTab = (v: string | null): v is PanelTab => v === 'instruments' || v
 
 /**
  * The panel's tab: `?tab=` first (a weather warning's notification opens `?tab=weather`), else the one
- * chosen last. Choosing one remembers it and drops `?tab=`.
+ * chosen last in this mode (moored: Instruments / Weather, Weather first; under way: Instruments first). Choosing
+ * one remembers it for the mode and drops `?tab=`.
  */
-function usePanelTab(): [PanelTab, (tab: PanelTab) => void] {
+function usePanelTab(moored: boolean): [PanelTab, (tab: PanelTab) => void] {
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab')
-  const [tab, setTab] = useState<PanelTab>(() => (isPanelTab(asked) ? asked : storedTab()))
+  const fromLink = (m: boolean) => (isPanelTab(asked) && !(m && asked === 'history') ? asked : null)
+  const [tabs, setTabs] = useState(() => ({ under: fromLink(false) ?? storedTab(false), moored: fromLink(true) ?? storedTab(true) }))
   const [seen, setSeen] = useState(asked)
   if (asked !== seen) {
     // a link to the dashboard with another ?tab= while it is open
     setSeen(asked)
-    if (isPanelTab(asked)) setTab(asked)
+    setTabs((prev) => ({ under: fromLink(false) ?? prev.under, moored: fromLink(true) ?? prev.moored }))
   }
+  const tab = moored ? tabs.moored : tabs.under
   const select = (key: PanelTab) => {
-    setTab(key)
+    setTabs((prev) => (moored ? { ...prev, moored: key } : { ...prev, under: key }))
     try {
-      localStorage.setItem(TAB_KEY, key)
+      localStorage.setItem(moored ? MOORED_TAB_KEY : TAB_KEY, key)
     } catch {
       // storage disabled: the choice lasts until the page is left
     }
@@ -187,9 +199,37 @@ function usePanelTab(): [PanelTab, (tab: PanelTab) => void] {
   return [tab, select]
 }
 
-/** Instruments (dial + batteries), history charts and weather as tabs; the choice is remembered. */
+/**
+ * Instruments (dial + batteries), history charts and weather as tabs; the choice is remembered. Moored (0.17):
+ * Instruments and Weather only, in the same order (owner's decision: the tabs keep their place), the weather at the
+ * mooring and the instruments' age while offline (under way that note is above the tabs).
+ */
 function PanelTabs({ d, boatId, now, tab, onSelect: select }: { d: Dashboard; boatId: string; now: Date; tab: PanelTab; onSelect: (tab: PanelTab) => void }) {
   const { engine } = useOutletContext<UserBoat>()
+  if (d.mooring) {
+    const tabs: Array<TabSpec<PanelTab>> = [
+      {
+        key: 'instruments',
+        label: t('tabs.instruments'),
+        content: () =>
+          d.latest ? (
+            <>
+              {d.status.state === 'offline' ? <ValuesFrom ts={d.latest.ts} /> : null}
+              <Instruments d={d} />
+              <Batteries d={d} engine={engine} />
+            </>
+          ) : (
+            <p className="tab-empty muted">{t('dash.noInstruments')}</p>
+          ),
+      },
+      {
+        key: 'weather',
+        label: t('tabs.weather'),
+        content: () => <WeatherNowCard source={{ boatId }} position={d.mooring!.position} now={now} />,
+      },
+    ]
+    return <Tabs tabs={tabs} selected={tab === 'history' ? 'weather' : tab} onSelect={select} label={t('tabs.label')} className="dash-tabs" />
+  }
   const tabs: Array<TabSpec<PanelTab>> = [
     {
       key: 'instruments',

@@ -210,6 +210,7 @@ export const en = {
   'dash.noData.text':
     'The map, track and instruments appear once the Tellwind Logger plugin on board has uploaded its first snapshots.',
   'dash.valuesFrom': 'The boat is offline. Values from {time}.',
+  'dash.noInstruments': 'No instrument values from the boat yet.',
   'dash.trueWind': 'True wind',
   'dash.depth': 'Depth',
   'dash.depth.surface': 'Depth below surface',

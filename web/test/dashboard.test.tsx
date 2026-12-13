@@ -210,7 +210,7 @@ const weatherNow = (): WeatherNow => {
 /** Requests besides the dashboard's: method and path. */
 let otherRequests: string[] = []
 
-function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBoat = BOAT, opts: { weatherNow?: WeatherNow | 'unavailable' } = {}) {
+function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBoat = BOAT, opts: { weatherNow?: WeatherNow | 'unavailable'; url?: string } = {}) {
   seriesRequests = []
   otherRequests = []
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -247,7 +247,7 @@ function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBo
         ],
       },
     ],
-    { initialEntries: ['/boats/7'] },
+    { initialEntries: [opts.url ?? '/boats/7'] },
   )
   const client = createQueryClient()
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } })
@@ -631,19 +631,13 @@ describe('mooring mode', () => {
     expect(screen.getByText('Moored')).toBeInTheDocument()
     expect(screen.getByText('Offline')).toBeInTheDocument()
     expect(screen.getByText('last seen 3 hours ago')).toBeInTheDocument()
-    expect(screen.queryByText(/The boat is offline. Values from/)).toBeNull()
     expect(where).toHaveTextContent('Strande, Germany')
     expect(where).toHaveTextContent(/Arrived .*2026/)
-    // no track summary, no instruments or history; the batteries stay, with their age while offline (sailor review S10)
-    const batteries = screen.getByRole('region', { name: 'Batteries' })
-    expect(batteries).toHaveTextContent('House87 %')
-    expect(batteries).toHaveTextContent(/Last known, .*2026/)
-    // below the forecast (owner's wish)
-    const forecastRegion = await screen.findByRole('region', { name: 'Forecast' })
-    expect(forecastRegion.compareDocumentPosition(batteries) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.queryByRole('region', { name: 'Instruments' })).toBeNull()
+    // no track summary; tabs as under way without History, same order, Weather first while moored (0.17)
     expect(screen.queryByRole('region', { name: 'Last track' })).toBeNull()
-    expect(screen.queryByRole('tab')).toBeNull()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Instruments', 'Weather'])
+    expect(screen.getByRole('tab', { name: 'Weather' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('region', { name: 'Batteries' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Mark as moored' })).toBeNull()
 
     const weather = await screen.findByRole('region', { name: 'Weather' })
@@ -668,16 +662,31 @@ describe('mooring mode', () => {
     expect(map).toHaveAttribute('data-points', '0') // the boat alone
     expect(map).toHaveAttribute('data-boat', 'yes')
 
+    // the instruments and batteries one tab away, with their age while offline; the choice kept for moored mode
+    await userEvent.click(screen.getByRole('tab', { name: 'Instruments' }))
+    expect(screen.getByText(/The boat is offline. Values from/)).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Instruments' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Batteries' })).toHaveTextContent('House87 %')
+    expect(localStorage.getItem('tellwind.mooredTab')).toBe('instruments')
+    expect(localStorage.getItem('tellwind.dashboardTab')).toBeNull()
+
     // the last track's page, with the way back
     await userEvent.click(within(where).getByRole('link', { name: 'Last track' }))
     expect(await screen.findByTestId('back')).toHaveTextContent('Dashboard → /boats/7')
   })
 
-  it('online: the batteries without "last known"', async () => {
+  it('online: the instruments without their age; a remembered History tab under way opens Weather moored', async () => {
+    localStorage.setItem('tellwind.dashboardTab', 'history')
+    localStorage.setItem('tellwind.mooredTab', 'instruments')
     renderDashboard(moored({ status: { state: 'moored', online: true, activity: 'moored', lastSeenAt: new Date().toISOString(), lastRecordAt: '2026-06-01T09:35:00Z' } }))
-    const batteries = await screen.findByRole('region', { name: 'Batteries' })
-    expect(batteries).toHaveTextContent('House87 %')
-    expect(batteries).not.toHaveTextContent('Last known')
+    expect(await screen.findByRole('tab', { name: 'Instruments' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('region', { name: 'Batteries' })).toHaveTextContent('House87 %')
+    expect(screen.queryByText(/The boat is offline/)).toBeNull()
+  })
+
+  it('?tab=history while moored opens the Weather tab', async () => {
+    renderDashboard(moored(), BOAT, { url: '/boats/7?tab=history' })
+    expect(await screen.findByRole('tab', { name: 'Weather' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('weather not available: says so, the rest stays', async () => {

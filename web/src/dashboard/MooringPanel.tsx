@@ -25,21 +25,19 @@ const asObservation = (w: WeatherNow): WeatherObservation => ({
 
 /**
  * Mooring mode (release 0.12): while the boat lies still, online or offline, the panel shows where
- * it is and since when instead of a track, then the weather there now and the forecast, fetched
- * when the page opens. On the dashboard (`boatId`) a mark set by hand can be taken back.
+ * it is and since when instead of a track. Since 0.17 the weather and the instruments are tabs below it, as
+ * under way (owner's decision: dashboard and share pages alike). On the dashboard (`boatId`) a mark set by hand
+ * can be taken back.
  */
 export function MooringPanel({
   mooring,
-  source,
   boatId,
   trackHref,
   back,
   now,
   next,
-  onBoard,
 }: {
   mooring: Mooring
-  source: WeatherSource
   /** The owner's / crew's dashboard: "Under way again" for a mark set by hand. */
   boatId?: string
   /** The last track's page, when the viewer may open it. */
@@ -49,38 +47,31 @@ export function MooringPanel({
   now: Date
   /** The owner's / crew's dashboard: the next destination (never on share pages, owner's decision). */
   next?: ReactNode
-  /** The owner's / crew's dashboard: what is aboard worth a look while nobody is there (the batteries). */
-  onBoard?: ReactNode
 }) {
   const end = { ts: mooring.arrivedAt ?? mooring.position.ts, position: mooring.position, place: mooring.place, home: mooring.home, placeEdited: false }
   return (
-    <>
-      <section className="mooring" aria-labelledby="mooring-title">
-        <h2 id="mooring-title" className="section-label">
-          {t('mooring.title')}
-        </h2>
-        <p className="mooring-place">
-          <PinIcon kind="end" home={mooring.home} size={20} />
-          <FlaggedName end={end} />
+    <section className="mooring" aria-labelledby="mooring-title">
+      <h2 id="mooring-title" className="section-label">
+        {t('mooring.title')}
+      </h2>
+      <p className="mooring-place">
+        <PinIcon kind="end" home={mooring.home} size={20} />
+        <FlaggedName end={end} />
+      </p>
+      {mooring.arrivedAt || trackHref ? (
+        <p className="mooring-since muted">
+          {mooring.arrivedAt ? <span>{t('mooring.arrived', { time: formatDateTime(mooring.arrivedAt), ago: formatRelative(mooring.arrivedAt, i18n.language, now) })}</span> : null}
+          {trackHref ? (
+            <Link className="mooring-track" to={trackHref} state={back ? ({ back } satisfies BackState) : undefined}>
+              {t('dash.lastTrack')}
+              <Icon name="chevron" size={13} />
+            </Link>
+          ) : null}
         </p>
-        {mooring.arrivedAt || trackHref ? (
-          <p className="mooring-since muted">
-            {mooring.arrivedAt ? <span>{t('mooring.arrived', { time: formatDateTime(mooring.arrivedAt), ago: formatRelative(mooring.arrivedAt, i18n.language, now) })}</span> : null}
-            {trackHref ? (
-              <Link className="mooring-track" to={trackHref} state={back ? ({ back } satisfies BackState) : undefined}>
-                {t('dash.lastTrack')}
-                <Icon name="chevron" size={13} />
-              </Link>
-            ) : null}
-          </p>
-        ) : null}
-        {mooring.marked && boatId !== undefined ? <UnderwayAgain boatId={boatId} /> : null}
-        {next}
-      </section>
-      <WeatherNowCard source={source} position={mooring.position} now={now} />
-      {/* below the forecast (owner's wish) */}
-      {onBoard}
-    </>
+      ) : null}
+      {mooring.marked && boatId !== undefined ? <UnderwayAgain boatId={boatId} /> : null}
+      {next}
+    </section>
   )
 }
 

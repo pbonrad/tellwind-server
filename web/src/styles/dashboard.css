@@ -1369,14 +1369,7 @@ html.map-full body {
   background: color-mix(in srgb, var(--motoring-text) 14%, transparent);
 }
 
-/* mooring mode (dashboard/MooringPanel.tsx): where the boat lies, the weather there, the forecast */
-.dash-mooring {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--space-4);
-  padding: var(--space-4);
-}
+/* mooring mode (dashboard/MooringPanel.tsx): where the boat lies; the weather and instruments are tabs below (0.17) */
 .mooring .section-label {
   margin-bottom: var(--space-1);
 }
@@ -1424,8 +1417,7 @@ html.map-full body {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
-/* Location, Weather now and Forecast as clearly separate sections (owner's wish): a line and the same space between */
-.dash-mooring > .mooring-weather,
+/* Weather now and Forecast as clearly separate sections (owner's wish): a line and the same space between */
 .mooring-weather > .forecast {
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);
@@ -1609,14 +1601,6 @@ html.map-full body {
 }
 .forecast-days td:last-child {
   padding-right: 0; /* the gusts no longer wrap: keep the table inside the panel */
-}
-@media (min-width: 900px) {
-  /* the mooring panel scrolls as one */
-  .dash-mooring {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
 }
 
 /* Weather warnings (0.14): owner and crew dashboard only */

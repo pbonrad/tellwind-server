@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
-import { BoatStatusLabels, Instruments, MOORING_ZOOM, WeatherCard } from '../dashboard/DashboardPage.tsx'
+import { BoatStatusLabels, Instruments, MOORING_ZOOM, ValuesFrom, WeatherCard } from '../dashboard/DashboardPage.tsx'
 import { MooringPanel, WeatherNowCard } from '../dashboard/MooringPanel.tsx'
 import { firstValue, PATHS, shortEndName, trackCountries, trackRoute } from '../dashboard/values.ts'
 import { CountryFlags } from '../stats/flags.tsx'
@@ -200,17 +200,11 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
           {mooring ? (
             <MooringPanel
               mooring={mooring}
-              source={{ token }}
               trackHref={v.trackDetails && mooring.lastTrackId ? `/share/${encodeURIComponent(token)}/tracks/${encodeURIComponent(mooring.lastTrackId)}` : null}
               now={now}
             />
           ) : null}
-          {!mooring && v.live && v.latest && v.status?.state === 'offline' ? (
-            <p className="dash-note">
-              <Icon name="clock" size={16} />
-              {t('dash.valuesFrom', { time: formatDateTime(v.latest.ts) })}
-            </p>
-          ) : null}
+          {!mooring && v.live && v.latest && v.status?.state === 'offline' ? <ValuesFrom ts={v.latest.ts} /> : null}
           {single ? (
             <>
               <TrackOverview track={single} />
@@ -230,11 +224,27 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
           {!single && destination ? <DestinationSection>{destination}</DestinationSection> : null}
 
           {mooring ? (
-            // mooring mode: the weather is above; the trip's tracks below
-            <TripTracks v={v} all={all} token={token} />
+            // mooring mode (0.17, owner's decision: as under way): the same tabs in the same order, Weather first
+            <LiveTripTabs
+              key="moored"
+              first="weather"
+              instruments={
+                v.latest ? (
+                  <>
+                    {v.status?.state === 'offline' ? <ValuesFrom ts={v.latest.ts} /> : null}
+                    <Instruments d={values} plain />
+                  </>
+                ) : (
+                  <p className="tab-empty muted">{t('dash.noInstruments')}</p>
+                )
+              }
+              weather={<WeatherNowCard source={{ token }} position={mooring.position} now={now} />}
+              tracks={<TripTracks v={v} all={all} token={token} />}
+            />
           ) : v.trip && v.live && v.latest ? (
             // a trip under way: what the boat does now, its weather and the tracks, one tap apart
             <LiveTripTabs
+              key="underway"
               instruments={<Instruments d={values} plain />}
               weather={liveWeather ?? <p className="tab-empty muted">{t('weather.unavailable')}</p>}
               tracks={<TripTracks v={v} all={all} token={token} />}
@@ -267,9 +277,12 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
 
 type LiveTab = 'instruments' | 'weather' | 'tracks'
 
-/** Tabs of a shared trip while it is live; visitors start on the instruments (not remembered). */
-function LiveTripTabs({ instruments, weather, tracks }: { instruments: ReactNode; weather: ReactNode; tracks: ReactNode }) {
-  const [tab, setTab] = useState<LiveTab>('instruments')
+/**
+ * Tabs of a shared trip while it is live; visitors start on the instruments under way, on the weather while the boat
+ * lies moored (`first`); nothing remembered.
+ */
+function LiveTripTabs({ instruments, weather, tracks, first = 'instruments' }: { instruments: ReactNode; weather: ReactNode; tracks: ReactNode; first?: LiveTab }) {
+  const [tab, setTab] = useState<LiveTab>(first)
   const tabs: Array<TabSpec<LiveTab>> = [
     { key: 'instruments', label: t('tabs.instruments'), content: () => instruments },
     { key: 'weather', label: t('tabs.weather'), content: () => weather },

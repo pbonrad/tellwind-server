@@ -183,7 +183,7 @@ describe('public share page', () => {
     expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Laboe → Marstal')
   })
 
-  it('a live trip while the boat lies still: where it lies and the weather there, then the tracks; no tabs', async () => {
+  it('a live trip while the boat lies still: where it lies, then the tabs as under way with Weather first', async () => {
     vi.stubGlobal('EventSource', QuietEventSource)
     const lastSeen = new Date(Date.now() - 2 * 3_600_000).toISOString()
     const view: SharedView = {
@@ -209,12 +209,18 @@ describe('public share page', () => {
     expect(screen.queryByText('Live')).not.toBeInTheDocument() // the boat is offline: no "Live" next to it (sailor review S11)
     expect(within(where).getByRole('link', { name: 'Last track' })).toHaveAttribute('href', '/share/abc/tracks/2')
     expect(within(where).queryByRole('button')).toBeNull() // no "Under way again" for visitors
-    expect(screen.queryByRole('tablist')).toBeNull()
-    expect(screen.getByRole('region', { name: '2 tracks' })).toBeInTheDocument()
+    // the same tabs in the same order as under way (0.17, owner's decision), Weather first while moored
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Instruments', 'Weather', 'Tracks'])
+    expect(screen.getByRole('tab', { name: 'Weather' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('map')).toBeInTheDocument()
     // the weather where the boat lies comes from the share link (this fake server has none)
     expect(await screen.findByText('Weather not available', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(calls).toContain('/api/v1/shared/abc/weather')
+    await userEvent.click(screen.getByRole('tab', { name: 'Instruments' }))
+    expect(screen.getByText(/The boat is offline. Values from/)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Batteries' })).toBeNull() // never on share pages
+    await userEvent.click(screen.getByRole('tab', { name: 'Tracks' }))
+    expect(screen.getByRole('region', { name: '2 tracks' })).toBeInTheDocument()
   })
 
   it('a live trip without tracks yet says so in its Tracks tab', async () => {
