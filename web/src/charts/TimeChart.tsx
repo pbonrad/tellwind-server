@@ -36,6 +36,11 @@ export interface TimeChartProps {
    * `outside` [from, to] shaded, and dashed vertical `lines` (departure, arrival). Unix seconds.
    */
   decorate?: ChartDecoration
+  /**
+   * The y axis from the data's lowest and highest value (display units) instead of 0 to a round number above the
+   * highest: temperatures (below 0 too), a fixed 0–100 for percentages. Labels at `step` multiples inside it.
+   */
+  yRange?: (min: number | null, max: number | null) => [number, number]
 }
 
 export interface ChartDecoration {
@@ -75,7 +80,7 @@ export function niceMax(max: number | null, stepOf: (top: number) => number = yS
  * in knots, crosshair shared with charts of the same `syncKey`. Rebuilt when the theme or the
  * series change; data updates go in place.
  */
-export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate }: TimeChartProps) {
+export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange }: TimeChartProps) {
   const box = useRef<HTMLDivElement>(null)
   const plot = useRef<uPlot | undefined>(undefined)
   const scheme = useColorScheme()
@@ -89,6 +94,8 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
   stepRef.current = step
   const decorateRef = useRef(decorate)
   decorateRef.current = decorate
+  const yRangeRef = useRef(yRange)
+  yRangeRef.current = yRange
   const seriesKey = series.map((s) => `${s.key}:${s.colorVar}:${s.area ? 1 : 0}:${s.band ? 1 : 0}`).join('|')
 
   /** uPlot's columns: x, then per series its line and, with a band, its min and max edges. */
@@ -126,7 +133,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
       },
       scales: {
         x: { time: true, range: () => rangeRef.current },
-        y: { range: (_u, _min, max) => [0, niceMax(max, stepRef.current)] },
+        y: { range: (_u, min, max) => yRangeRef.current?.(min, max) ?? [0, niceMax(max, stepRef.current)] },
       },
       axes: [
         {
@@ -144,11 +151,13 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
           grid: { stroke: grid, width: 1 },
           ticks: { show: false },
           size: 30,
-          // round steps from 0: 0 2 4 6 8 / 0 5 10 15 …
+          // round steps from 0: 0 2 4 6 8 / 0 5 10 15 …; with `yRange` the multiples inside it (−5 0 5 10)
           splits: (u) => {
             const top = u.scales.y?.max ?? 4
-            const step = stepRef.current(top)
-            return Array.from({ length: Math.floor(top / step + 1e-9) + 1 }, (_, i) => i * step)
+            const bottom = u.scales.y?.min ?? 0
+            const step = stepRef.current(top - bottom)
+            const first = Math.ceil(bottom / step - 1e-9) * step
+            return Array.from({ length: Math.floor((top - first) / step + 1e-9) + 1 }, (_, i) => first + i * step)
           },
           values: (_u, splits) => splits.map((s) => String(Number.isInteger(s) ? s : s.toFixed(1))),
         },

@@ -260,6 +260,10 @@ export const en = {
   'forecast.waves': 'Waves',
   'forecast.rainWaves': 'Chance of rain and waves',
   'forecast.wavesShort': 'waves {height}',
+  'forecast.view': 'Show the forecast as',
+  'forecast.view.list': 'List',
+  'forecast.view.chart': 'Chart',
+  'forecast.chartHint': 'Point at the charts for a time. Dashed: midnight.',
   'dash.values': 'Boat values',
 
   'wind.aws': 'AWS',

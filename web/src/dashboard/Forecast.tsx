@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ForecastStep } from '../api/schema.gen.ts'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { dayKey, formatDayParts, formatTime } from '../format/time.ts'
@@ -5,6 +6,19 @@ import { format } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { WaveGlyph } from '../tracks/WeatherList.tsx'
 import { WindArrow } from '../components/WindArrow.tsx'
+import { ForecastCharts } from './ForecastCharts.tsx'
+
+type View = 'list' | 'chart'
+const VIEW_KEY = 'tellwind.forecastView'
+
+/** The List / Chart choice, remembered in the browser (owner's decision in 0.17). */
+function storedView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'chart' ? 'chart' : 'list'
+  } catch {
+    return 'list'
+  }
+}
 
 /** Hours shown one by one; later days are summed up per day. */
 const HOURS = 24
@@ -70,6 +84,15 @@ const minOf = (values: Array<number | null>) => {
  * `marked`: steps (their `ts`) a weather warning peaks at, outlined.
  */
 export function Forecast({ steps, now, timeZone, marked = [] }: { steps: ForecastStep[]; now: Date; timeZone?: string; marked?: string[] }) {
+  const [view, setView] = useState<View>(storedView)
+  const choose = (v: View) => {
+    setView(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      // private mode: the choice lasts for this page only
+    }
+  }
   const ahead = steps.filter((s) => Date.parse(s.ts) > now.getTime())
   const hours = ahead.filter((s) => Date.parse(s.ts) <= now.getTime() + HOURS * 3_600_000)
   const anyGust = hours.some((s) => s.windGust !== null)
@@ -87,8 +110,18 @@ export function Forecast({ steps, now, timeZone, marked = [] }: { steps: Forecas
   if (!hours.length && !fullDays.length) return null
   return (
     <section className="forecast card-flat" aria-label={t('forecast.title')}>
-      <h3 className="section-label">{t('forecast.title')}</h3>
-      {hours.length ? (
+      <div className="forecast-top">
+        <h3 className="section-label">{t('forecast.title')}</h3>
+        <div className="segmented" role="group" aria-label={t('forecast.view')}>
+          {(['list', 'chart'] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => choose(v)}>
+              {t(`forecast.view.${v}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === 'chart' ? <ForecastCharts steps={ahead} marked={marked} {...(timeZone ? { timeZone } : {})} /> : null}
+      {view === 'list' && hours.length ? (
         // focusable: it scrolls sideways, keyboard users scroll it with the arrow keys
         <ol className="forecast-hours" aria-label={t('forecast.hours')} tabIndex={0}>
           {hours.map((s) => (
@@ -110,7 +143,7 @@ export function Forecast({ steps, now, timeZone, marked = [] }: { steps: Forecas
           ))}
         </ol>
       ) : null}
-      {fullDays.length ? (
+      {view === 'list' && fullDays.length ? (
         <table className="forecast-days">
           <caption className="visually-hidden">{t('forecast.days')}</caption>
           <thead className="forecast-head">

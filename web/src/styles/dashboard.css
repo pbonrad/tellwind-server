@@ -1461,6 +1461,17 @@ html.map-full body {
   --wi-cloud-fill: var(--bg);
   min-width: 0;
 }
+/* "Forecast" with the List / Chart switch at the right (0.17) */
+.forecast-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.forecast-top .section-label {
+  margin: 0;
+}
 .forecast-hours {
   position: relative; /* holds the visually hidden texts of its items, so they scroll with it instead of widening the page */
   display: grid;
