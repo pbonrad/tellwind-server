@@ -63,8 +63,30 @@
 .status-moored {
   --status: var(--moored);
 }
-.status-offline {
-  --status: var(--offline);
+.status-underway {
+  --status: var(--sailing);
+}
+
+/* Online / Offline next to the pill (0.17): a plain label with the top bar's dot colours */
+.connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.connection-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--offline);
+}
+.connection-online {
+  color: var(--text);
+}
+.connection-online .connection-dot {
+  border-color: var(--sailing);
+  background: var(--sailing);
 }
 
 .live-badge {

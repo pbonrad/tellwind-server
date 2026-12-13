@@ -480,11 +480,20 @@ export type Place = null | {
 
 export type Status = {
   /**
-   * offline = no upload for 30 min; under way when the newest snapshot is moving: motoring when
+   * offline = no upload for one upload interval plus another (at least 5 min; phones and boats
+   * without records 30 min); under way when the newest snapshot is moving: motoring when
    * engine detection is on and the newest snapshot has its battery above the threshold, else
    * sailing; otherwise moored.
    */
   state: "sailing" | "motoring" | "moored" | "offline"
+  /** Whether the boat uploads: `state` is not offline. */
+  online: boolean
+  /**
+   * What the boat does, also while offline (release 0.17): online the same as `state`; offline
+   * `moored` when the newest positioned snapshot is still, `underway` when it is moving (sailing or
+   * motoring can't be told from old data), null without any position.
+   */
+  activity: "sailing" | "motoring" | "moored" | "underway" | null
   /** Last upload received. */
   lastSeenAt: string | null
   /** Newest snapshot. */

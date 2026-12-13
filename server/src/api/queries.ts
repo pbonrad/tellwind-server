@@ -6,7 +6,7 @@ import { mergeDetails, planningSpeedOf, type BoatDetails, type DetailField } fro
 import type { BoatRole } from '../crew/crew.ts'
 import type { Place } from '../tracks/geocode.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
-import { getBoatStatus, type BoatState, type BoatStatus } from '../tracks/status.ts'
+import { getBoatStatus, type BoatActivity, type BoatState, type BoatStatus } from '../tracks/status.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
 import { getMooring, type MooringDto } from '../tracks/moored.ts'
 
@@ -20,6 +20,8 @@ export interface BoatDto {
 
 export interface StatusDto {
   state: BoatState
+  online: boolean
+  activity: BoatActivity | null
   lastSeenAt: string | null
   lastRecordAt: string | null
 }
@@ -216,7 +218,13 @@ export async function getStatus(pool: Pool, boatId: string, now = new Date()): P
   return statusDto(await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, now))
 }
 
-export const statusDto = (s: BoatStatus): StatusDto => ({ state: s.state, lastSeenAt: iso(s.lastSeenAt), lastRecordAt: iso(s.lastRecordAt) })
+export const statusDto = (s: BoatStatus): StatusDto => ({
+  state: s.state,
+  online: s.online,
+  activity: s.activity,
+  lastSeenAt: iso(s.lastSeenAt),
+  lastRecordAt: iso(s.lastRecordAt),
+})
 
 export async function getLatest(pool: Pool, boatId: string): Promise<LatestDto | null> {
   const { rows } = await pool.query<{ ts: Date; interval_seconds: number; data: Record<string, unknown>; position_outlier: boolean }>(

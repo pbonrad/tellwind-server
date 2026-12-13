@@ -18,7 +18,7 @@ const boat = (): BoatWithStatus => ({
   owner: 'skipper',
   engine: null,
   ...NO_DETAILS,
-  status: { state: 'moored', lastSeenAt: null, lastRecordAt: null },
+  status: { state: 'moored', online: true, activity: 'moored', lastSeenAt: null, lastRecordAt: null },
 })
 
 function fakeServer(serverChannels: boolean) {

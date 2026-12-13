@@ -146,7 +146,7 @@ describe('public share page', () => {
       trip: { ...TRIP.trip!, state: 'current' },
       summary: { trackCount: tracks.length, distance: 1852 * 10 * tracks.length, underwaySeconds: 3600 * tracks.length, engine: null },
       tracks,
-      status: { state: 'sailing', lastSeenAt: now, lastRecordAt: now },
+      status: { state: 'sailing', online: true, activity: 'sailing', lastSeenAt: now, lastRecordAt: now },
       latest: {
         ts: now,
         intervalSeconds: 300,
@@ -189,7 +189,7 @@ describe('public share page', () => {
     const view: SharedView = {
       ...liveTrip(TRIP.tracks),
       trackDetails: true,
-      status: { state: 'offline', lastSeenAt: lastSeen, lastRecordAt: lastSeen },
+      status: { state: 'offline', online: false, activity: 'moored', lastSeenAt: lastSeen, lastRecordAt: lastSeen },
       mooring: {
         position: { latitude: 54.4, longitude: 10.2, ts: lastSeen },
         place: { name: 'Marstal', country: 'DK' },
@@ -204,7 +204,8 @@ describe('public share page', () => {
     const where = await screen.findByRole('region', { name: 'Moored at' })
     expect(where).toHaveTextContent('Marstal, Denmark')
     expect(screen.getByText('Moored')).toBeInTheDocument()
-    expect(screen.getByText('offline, last seen 2 hours ago')).toBeInTheDocument()
+    expect(screen.getByText('Offline')).toBeInTheDocument()
+    expect(screen.getByText('last seen 2 hours ago')).toBeInTheDocument()
     expect(screen.queryByText('Live')).not.toBeInTheDocument() // the boat is offline: no "Live" next to it (sailor review S11)
     expect(within(where).getByRole('link', { name: 'Last track' })).toHaveAttribute('href', '/share/abc/tracks/2')
     expect(within(where).queryByRole('button')).toBeNull() // no "Under way again" for visitors

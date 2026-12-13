@@ -56,7 +56,6 @@ export function DashboardPage() {
       <DashHeader
         boat={boat}
         status={d.status}
-        moored={!!d.mooring}
         live={dashboard.live}
         now={now}
         // the boat counts as under way: detection may have missed its stop (next to the status it corrects)
@@ -236,43 +235,57 @@ function PanelTabs({ d, boatId, now, tab, onSelect: select }: { d: Dashboard; bo
   return <Tabs tabs={tabs} selected={tab} onSelect={select} label={t('tabs.label')} className="dash-tabs" />
 }
 
-export const STATUS_LABEL: Record<Status['state'], MessageKey> = {
+const ACTIVITY_LABEL: Record<NonNullable<Status['activity']>, MessageKey> = {
   sailing: 'status.sailing',
   motoring: 'status.motoring',
   moored: 'status.moored',
-  offline: 'status.offline',
+  underway: 'status.underway',
 }
 
 /**
- * The status as the pill shows it: in mooring mode "Moored" also while offline (the line next to it
- * says offline and since when).
+ * The status line's labels (release 0.17, owner's decision: two labels): a pill with what the boat does (also
+ * while offline: "Moored", or "Under way" when it went silent moving), then Online / Offline on its own, then
+ * when the last upload came (`lastSeen`: always on the dashboard; share pages only while offline).
  */
-export const shownState = (status: Status, moored: boolean): Status['state'] => (moored ? 'moored' : status.state)
+export function BoatStatusLabels({ status, now, lastSeen = 'always' }: { status: Status; now: Date; lastSeen?: 'always' | 'offline' }) {
+  const showSeen = lastSeen === 'always' || !status.online
+  return (
+    <>
+      {status.activity ? (
+        <span className={`status-pill status-${status.activity}`}>
+          <span className="status-dot" aria-hidden="true" />
+          {t(ACTIVITY_LABEL[status.activity])}
+        </span>
+      ) : null}
+      <span className={status.online ? 'connection connection-online' : 'connection'}>
+        <span className="connection-dot" aria-hidden="true" />
+        {t(status.online ? 'status.online' : 'status.offline')}
+      </span>
+      {showSeen ? <span className="muted">{lastSeenText(status, now)}</span> : null}
+    </>
+  )
+}
 
-/** "last seen 5 minutes ago", or "offline, last seen 3 hours ago" when the pill says moored but the boat is offline. */
-export function lastSeenText(status: Status, moored: boolean, now: Date): string {
+/** "last seen 5 minutes ago", or "no data received yet". */
+export function lastSeenText(status: Status, now: Date): string {
   if (!status.lastSeenAt) return t('status.neverSeen')
-  const when = formatRelative(status.lastSeenAt, i18n.language, now)
-  return moored && status.state === 'offline' ? t('status.offlineLastSeen', { when }) : t('status.lastSeen', { when })
+  return t('status.lastSeen', { when: formatRelative(status.lastSeenAt, i18n.language, now) })
 }
 
 function DashHeader({
   boat,
   status,
-  moored,
   live,
   now,
   action,
 }: {
   boat: UserBoat
   status: Status
-  moored: boolean
   live: LiveState
   now: Date
   /** At the end of the status line: "Mark as moored" while under way. */
   action?: ReactNode
 }) {
-  const state = shownState(status, moored)
   return (
     <header className="dash-header">
       <div className="dash-title">
@@ -281,11 +294,7 @@ function DashHeader({
           <BoatInfo name={boatName(boat)} details={boat.details} />
         </div>
         <p className="dash-status">
-          <span className={`status-pill status-${state}`}>
-            <span className="status-dot" aria-hidden="true" />
-            {t(STATUS_LABEL[state])}
-          </span>
-          <span className="muted">{lastSeenText(status, moored, now)}</span>
+          <BoatStatusLabels status={status} now={now} />
           {action}
         </p>
       </div>

@@ -5,8 +5,18 @@ import { offlineAfter, type TrackParams } from './params.ts'
 
 export type BoatState = 'sailing' | 'motoring' | 'moored' | 'offline'
 
+/**
+ * What the boat does, also while offline (release 0.17: the dashboard's pill, next to a separate online /
+ * offline label): under way while offline, since sailing or motoring can't be told from old data; null
+ * without any position while offline.
+ */
+export type BoatActivity = 'sailing' | 'motoring' | 'moored' | 'underway'
+
 export interface BoatStatus {
   state: BoatState
+  /** Whether the boat uploads (not offline). */
+  online: boolean
+  activity: BoatActivity | null
   /** Last upload received from the boat (null: never). */
   lastSeenAt: Date | null
   /** Time of the newest snapshot. */
@@ -49,10 +59,12 @@ export async function getBoatStatus(pool: Pool, boatId: string, params: TrackPar
   const flags = movingFlags(points, params, await homeOf(pool, boatId), await mooredMarkOf(pool, boatId))
   const moving = points.length ? flags[flags.length - 1]! : null
   if (!lastSeenAt || now.getTime() - lastSeenAt.getTime() > silentFor) {
-    return { state: 'offline', lastSeenAt, lastRecordAt, moving }
+    const activity = moving === null ? null : moving ? 'underway' : 'moored'
+    return { state: 'offline', online: false, activity, lastSeenAt, lastRecordAt, moving }
   }
-  if (!moving) return { state: 'moored', lastSeenAt, lastRecordAt, moving }
-  return { state: (await engineRunning(pool, boatId)) ? 'motoring' : 'sailing', lastSeenAt, lastRecordAt, moving }
+  if (!moving) return { state: 'moored', online: true, activity: 'moored', lastSeenAt, lastRecordAt, moving }
+  const state = (await engineRunning(pool, boatId)) ? 'motoring' : 'sailing'
+  return { state, online: true, activity: state, lastSeenAt, lastRecordAt, moving }
 }
 
 /** Whether the newest snapshot shows the engine running (false without engine detection or a value). */

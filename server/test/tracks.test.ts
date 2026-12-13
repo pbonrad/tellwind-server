@@ -305,7 +305,7 @@ describe('reverse geocoding', () => {
 describe('boat status', () => {
   it('is offline without uploads, sailing while moving, moored when still', async () => {
     const now = (iso: string) => new Date(iso)
-    expect((await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS)).state).toBe('offline')
+    expect(await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS)).toMatchObject({ state: 'offline', online: false, activity: null })
 
     const { records } = voyage('2026-06-01T08:00:00.000Z', [{ stay: 30 }, { sail: 60, knots: 5, bearing: 0 }])
     await upload(records)
@@ -313,9 +313,16 @@ describe('boat status', () => {
     const soon = new Date(received.getTime() + 60_000)
     expect(await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, soon)).toMatchObject({
       state: 'sailing',
+      online: true,
+      activity: 'sailing',
       lastRecordAt: now(records[records.length - 1]!.ts),
     })
-    expect((await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, new Date(received.getTime() + HOUR))).state).toBe('offline')
+    // went silent under way: offline, still under way (not sailing: old data)
+    expect(await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, new Date(received.getTime() + HOUR))).toMatchObject({
+      state: 'offline',
+      online: false,
+      activity: 'underway',
+    })
 
     await upload(voyage(new Date(Date.parse(records[records.length - 1]!.ts) + 300_000).toISOString(), [{ stay: 10 }], {
       from: (() => {
@@ -323,7 +330,17 @@ describe('boat status', () => {
         return { lat: p.latitude, lon: p.longitude }
       })(),
     }).records)
-    expect((await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, new Date(Date.now() + 60_000))).state).toBe('moored')
+    expect(await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, new Date(Date.now() + 60_000))).toMatchObject({
+      state: 'moored',
+      online: true,
+      activity: 'moored',
+    })
+    // offline while still: moored, offline
+    expect(await getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, new Date(Date.now() + 2 * HOUR))).toMatchObject({
+      state: 'offline',
+      online: false,
+      activity: 'moored',
+    })
   })
 })
 

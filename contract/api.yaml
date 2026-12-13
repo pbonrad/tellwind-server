@@ -2785,15 +2785,24 @@ components:
 
     Status:
       type: object
-      required: [state, lastSeenAt, lastRecordAt]
+      required: [state, online, activity, lastSeenAt, lastRecordAt]
       properties:
         state:
           type: string
           enum: [sailing, motoring, moored, offline]
           description: |
-            offline = no upload for 30 min; under way when the newest snapshot is moving: motoring when
+            offline = no upload for one upload interval plus another (at least 5 min; phones and boats
+            without records 30 min); under way when the newest snapshot is moving: motoring when
             engine detection is on and the newest snapshot has its battery above the threshold, else
             sailing; otherwise moored.
+        online: { type: boolean, description: 'Whether the boat uploads: `state` is not offline.' }
+        activity:
+          type: [string, 'null']
+          enum: [sailing, motoring, moored, underway, null]
+          description: |
+            What the boat does, also while offline (release 0.17): online the same as `state`; offline
+            `moored` when the newest positioned snapshot is still, `underway` when it is moving (sailing or
+            motoring can't be told from old data), null without any position.
         lastSeenAt: { type: [string, 'null'], format: date-time, description: Last upload received. }
         lastRecordAt: { type: [string, 'null'], format: date-time, description: Newest snapshot. }
 

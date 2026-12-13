@@ -197,9 +197,10 @@ export const en = {
   'status.sailing': 'Sailing',
   'status.motoring': 'Motoring',
   'status.moored': 'Moored',
+  'status.underway': 'Under way',
+  'status.online': 'Online',
   'status.offline': 'Offline',
   'status.lastSeen': 'last seen {when}',
-  'status.offlineLastSeen': 'offline, last seen {when}',
   'status.neverSeen': 'no data received yet',
 
   'live.offline': 'Reconnecting…',

@@ -80,7 +80,7 @@ const track: Track = {
 
 const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
   boat: BOAT,
-  status: { state: 'sailing', lastSeenAt: new Date(Date.now() - 2 * 60_000).toISOString(), lastRecordAt: '2026-06-01T09:35:00Z' },
+  status: { state: 'sailing', online: true, activity: 'sailing', lastSeenAt: new Date(Date.now() - 2 * 60_000).toISOString(), lastRecordAt: '2026-06-01T09:35:00Z' },
   latest: {
     ts: '2026-06-01T09:35:00Z',
     intervalSeconds: 300,
@@ -283,6 +283,7 @@ describe('dashboard', () => {
     renderDashboard(dashboard({ trackWeather: [{ ...dashboard().weather!, recordTs: '2026-06-01T09:00:00Z', temperature: 290.15 }] }))
     expect(await screen.findByRole('heading', { name: 'Blue Haven' })).toBeInTheDocument()
     expect(screen.getByText('Sailing')).toBeInTheDocument()
+    expect(screen.getByText('Online')).toBeInTheDocument()
     expect(screen.getByText('last seen 2 minutes ago')).toBeInTheDocument()
     // no row of conditions and no tiles any more: the dial carries depth and true wind
     expect(screen.queryByRole('region', { name: 'Conditions' })).toBeNull()
@@ -406,7 +407,7 @@ describe('dashboard', () => {
     await waitFor(() => expect(instruments).toHaveTextContent('7.1'))
     expect(within(instruments).getByRole('img', { name: 'Apparent wind 50° starboard, 14.0 kn' })).toBeInTheDocument()
 
-    act(() => source.emit('status', { ...d.status, state: 'moored' }))
+    act(() => source.emit('status', { ...d.status, state: 'moored', activity: 'moored' }))
     expect(await screen.findByText('Moored')).toBeInTheDocument()
     act(() => source.emit('track', { ...track, ended: true, end: { ...track.end, place: { name: 'Laboe', country: 'DE' } } }))
     expect(await screen.findByRole('region', { name: 'Last track' })).toHaveTextContent('End: Laboe, Germany')
@@ -475,7 +476,7 @@ describe('dashboard', () => {
     const d = dashboard()
     const values = (starter: number) => ({ ...d.latest!.values, 'electrical.batteries.starter.voltage': lin(starter) })
     const boat: UserBoat = { ...BOAT, source: 'signalk', role: 'owner', owner: 'skipper', engine: { battery: 'starter', threshold: 13.3 }, ...NO_DETAILS }
-    renderDashboard({ ...d, status: { ...d.status, state: 'motoring' }, latest: { ...d.latest!, values: values(14.1) } }, boat)
+    renderDashboard({ ...d, status: { ...d.status, state: 'motoring', activity: 'motoring' }, latest: { ...d.latest!, values: values(14.1) } }, boat)
     expect(await screen.findByText('Motoring')).toHaveClass('status-motoring')
     const rows = within(screen.getByRole('region', { name: 'Batteries' })).getAllByRole('listitem')
     expect(within(rows[0]!).queryByText(/^Engine/)).toBeNull() // house: not the engine's battery
@@ -498,8 +499,10 @@ describe('dashboard', () => {
   })
 
   it('offline: says how old the values are', async () => {
-    renderDashboard(dashboard({ status: { state: 'offline', lastSeenAt: '2026-06-01T10:00:00Z', lastRecordAt: '2026-06-01T09:35:00Z' } }))
-    expect(await screen.findByText('Offline')).toBeInTheDocument()
+    renderDashboard(dashboard({ status: { state: 'offline', online: false, activity: 'underway', lastSeenAt: '2026-06-01T10:00:00Z', lastRecordAt: '2026-06-01T09:35:00Z' } }))
+    // went silent under way: the pill says so, Offline on its own
+    expect(await screen.findByText('Under way')).toBeInTheDocument()
+    expect(screen.getByText('Offline')).toBeInTheDocument()
     expect(screen.getByText(/^The boat is offline\. Values from/)).toBeInTheDocument()
   })
 
@@ -541,7 +544,7 @@ describe('dashboard', () => {
   })
 
   it('no data yet: explains what will appear', async () => {
-    renderDashboard(dashboard({ latest: null, track: null, weather: null, status: { state: 'offline', lastSeenAt: null, lastRecordAt: null } }))
+    renderDashboard(dashboard({ latest: null, track: null, weather: null, status: { state: 'offline', online: false, activity: null, lastSeenAt: null, lastRecordAt: null } }))
     expect(await screen.findByRole('heading', { name: 'No data from the boat yet' })).toBeInTheDocument()
     expect(screen.getByText('no data received yet')).toBeInTheDocument()
     expect(screen.queryByTestId('map')).toBeNull()
@@ -583,7 +586,7 @@ describe('applyDashboardEvent', () => {
     const d = dashboard()
     expect(applyDashboardEvent(undefined, 'dashboard', d)).toBe(d)
     expect(applyDashboardEvent(undefined, 'status', d.status)).toBeUndefined()
-    const moored = applyDashboardEvent(d, 'status', { ...d.status, state: 'moored' })!
+    const moored = applyDashboardEvent(d, 'status', { ...d.status, state: 'moored', activity: 'moored' })!
     expect(moored.status.state).toBe('moored')
     expect(moored.track).toBe(d.track)
     expect(applyDashboardEvent(d, 'boat', { id: 'x' })).toBe(d)
@@ -604,7 +607,7 @@ describe('wind dial geometry', () => {
 describe('mooring mode', () => {
   const moored = (over: Partial<Dashboard> = {}) =>
     dashboard({
-      status: { state: 'offline', lastSeenAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), lastRecordAt: '2026-06-01T09:35:00Z' },
+      status: { state: 'offline', online: false, activity: 'moored', lastSeenAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), lastRecordAt: '2026-06-01T09:35:00Z' },
       track: { ...track, ended: true, end: { ...track.end, place: { name: 'Strande', country: 'DE' } } },
       mooring: {
         position: { latitude: 54.42, longitude: 10.22, ts: '2026-06-01T09:35:00Z' },
@@ -622,7 +625,8 @@ describe('mooring mode', () => {
     const where = await screen.findByRole('region', { name: 'Moored at' })
     // moored, also while offline; the line beside it says offline
     expect(screen.getByText('Moored')).toBeInTheDocument()
-    expect(screen.getByText('offline, last seen 3 hours ago')).toBeInTheDocument()
+    expect(screen.getByText('Offline')).toBeInTheDocument()
+    expect(screen.getByText('last seen 3 hours ago')).toBeInTheDocument()
     expect(screen.queryByText(/The boat is offline. Values from/)).toBeNull()
     expect(where).toHaveTextContent('Strande, Germany')
     expect(where).toHaveTextContent(/Arrived .*2026/)
@@ -666,7 +670,7 @@ describe('mooring mode', () => {
   })
 
   it('online: the batteries without "last known"', async () => {
-    renderDashboard(moored({ status: { state: 'moored', lastSeenAt: new Date().toISOString(), lastRecordAt: '2026-06-01T09:35:00Z' } }))
+    renderDashboard(moored({ status: { state: 'moored', online: true, activity: 'moored', lastSeenAt: new Date().toISOString(), lastRecordAt: '2026-06-01T09:35:00Z' } }))
     const batteries = await screen.findByRole('region', { name: 'Batteries' })
     expect(batteries).toHaveTextContent('House87 %')
     expect(batteries).not.toHaveTextContent('Last known')

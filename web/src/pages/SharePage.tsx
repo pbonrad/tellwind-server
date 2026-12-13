@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
-import { Instruments, lastSeenText, MOORING_ZOOM, shownState, STATUS_LABEL, WeatherCard } from '../dashboard/DashboardPage.tsx'
+import { BoatStatusLabels, Instruments, MOORING_ZOOM, WeatherCard } from '../dashboard/DashboardPage.tsx'
 import { MooringPanel, WeatherNowCard } from '../dashboard/MooringPanel.tsx'
 import { firstValue, PATHS, shortEndName, trackCountries, trackRoute } from '../dashboard/values.ts'
 import { CountryFlags } from '../stats/flags.tsx'
@@ -148,13 +148,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
           </p>
           <h1>{title}</h1>
           <p className="dash-status">
-            {v.live && v.status ? (
-              <span className={`status-pill status-${shownState(v.status, !!mooring)}`}>
-                <span className="status-dot" aria-hidden="true" />
-                {t(STATUS_LABEL[shownState(v.status, !!mooring)])}
-              </span>
-            ) : null}
-            {mooring && v.status?.state === 'offline' ? <span className="muted">{lastSeenText(v.status, true, now)}</span> : null}
+            {v.live && v.status ? <BoatStatusLabels status={v.status} now={now} lastSeen="offline" /> : null}
             <span className="muted">
               {v.trip ? formatDateRange(v.trip.start, v.trip.end) : single ? formatDate(single.start.ts) : null}
             </span>
