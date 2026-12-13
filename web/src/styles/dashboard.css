@@ -1198,11 +1198,43 @@ html.map-full body {
 }
 /* the rest in columns side by side (Air, Sea, Tide): a small heading, then each value under its label, so all lines up */
 /* always three columns: a missing group (no tide, inland) leaves its place empty instead of stretching the others */
+/* Air / Sea / Tide behind a plain disclosure, closed at first (0.17, owner's decision) */
+.weather-more {
+  margin: 0 0 var(--space-3);
+}
+.weather-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: var(--radius-small);
+}
+.weather-more > summary::-webkit-details-marker {
+  display: none;
+}
+.weather-more > summary:hover {
+  color: var(--text);
+}
+.weather-more > summary .icon {
+  transition: transform 0.15s;
+}
+.weather-more[open] > summary .icon {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .weather-more > summary .icon {
+    transition: none;
+  }
+}
 .weather-groups {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3);
-  margin: 0 0 var(--space-3);
+  margin: var(--space-2) 0 0;
 }
 .weather-group > dt {
   padding-bottom: var(--space-1);

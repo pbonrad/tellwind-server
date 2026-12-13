@@ -12,7 +12,8 @@
   .button-danger,
   .tab-list [role='tab'],
   .menu-popover.user-popover button,
-  .weather-warning {
+  .weather-warning,
+  .weather-more > summary {
     min-height: 44px;
   }
 

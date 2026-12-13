@@ -329,6 +329,10 @@ describe('dashboard', () => {
     const dts = (selector: string) => [...weather.querySelectorAll(selector)].map((dt) => dt.textContent)
     expect(dts('.weather-tile > dt')).toEqual(['Wind', 'Waves', 'Rain'])
     expect(dts('.weather-group > dt')).toEqual(['Air', 'Sea', 'Tide'])
+    // the groups behind a plain disclosure, closed at first (0.17, owner's decision)
+    const more = weather.querySelector('details.weather-more') as HTMLDetailsElement
+    expect(more.open).toBe(false)
+    expect(more.querySelector('summary')).toHaveTextContent(/^Air · Sea · Tide$/)
     expect(weather).toHaveTextContent('gusts')
     // the source and credit below the forecast, not in the card
     expect(weather).not.toHaveTextContent('At the boat, ')

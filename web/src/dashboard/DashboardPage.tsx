@@ -629,27 +629,34 @@ export function WeatherCard({
       </div>
       <WeatherTiles weather={weather} rainChance={rainChance} />
       {groups.length ? (
-        <dl className="weather-groups">
-          {groups.map(([group, column, items]) => (
-            <div key={group} className="weather-group" style={{ gridColumn: column }}>
-              <dt>{t(group)}</dt>
-              <dd>
-                <dl className="weather-items">
-                  {items.map(([k, v, sub]) => (
-                    <div key={k}>
-                      <dt>{t(k)}</dt>
-                      <dd>
-                        {v}
-                        {/* muted on the same line, so the rows of the three columns stay level */}
-                        {sub ? <span className="weather-item-sub">{sub}</span> : null}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </dd>
-            </div>
-          ))}
-        </dl>
+        // closed at first, always (owner's decision in 0.17: the tiles say what matters; a plain summary, no hints)
+        <details className="weather-more">
+          <summary>
+            <Icon name="chevron" size={14} />
+            {groups.map(([group]) => t(group)).join(' · ')}
+          </summary>
+          <dl className="weather-groups">
+            {groups.map(([group, column, items]) => (
+              <div key={group} className="weather-group" style={{ gridColumn: column }}>
+                <dt>{t(group)}</dt>
+                <dd>
+                  <dl className="weather-items">
+                    {items.map(([k, v, sub]) => (
+                      <div key={k}>
+                        <dt>{t(k)}</dt>
+                        <dd>
+                          {v}
+                          {/* muted on the same line, so the rows of the three columns stay level */}
+                          {sub ? <span className="weather-item-sub">{sub}</span> : null}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       ) : null}
       {sourceBelow ? null : <WeatherSourceLine weather={weather} now={now} />}
     </section>
