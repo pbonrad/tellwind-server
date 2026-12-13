@@ -170,7 +170,7 @@ Discussed with 0.15.1, a candidate for a later release (about the size of the wi
 
 ## Weather along a planned route - Release 0.16.0 (tellwind-server)
 
-Built, not released yet. Decided with it (2026-12-11): a chart of wind, gusts and waves linked to the map (pointing at it moves an outlined boat along the route) with the table below; the charts reach 6 hours before departure and after arrival; wind against current marked (wind from within 45° of where the current flows, ≥ 10 kn over ≥ 0.5 kn); the planning speed only (no "as usual" from the route's history), set by the owner in the boat details (5 kn while unset), with the boat's average speed under way shown as a hint wherever it is entered. Left for later: under way with this route as destination, the forecast following the boat's real position and the line still ahead.
+Released. Decided with it (2026-12-11): a chart of wind, gusts and waves linked to the map (pointing at it moves an outlined boat along the route) with the table below; the charts reach 6 hours before departure and after arrival; wind against current marked (wind from within 45° of where the current flows, ≥ 10 kn over ≥ 0.5 kn); the planning speed only (no "as usual" from the route's history), set by the owner in the boat details (5 kn while unset), with the boat's average speed under way shown as a hint wherever it is entered. Left for later: under way with this route as destination, the forecast following the boat's real position and the line still ahead.
 
 Discussed on 2026-12-11:
 
@@ -186,6 +186,8 @@ Discussed on 2026-12-11:
   - Under way with this route as destination: the forecast follows the boat's real position and the line still ahead.
 
 ## Maintainance Release - Release 0.17.0 (tellwind-server)
+
+Released. Decided with it (2026-12-13): the status says in a pill what the boat does (*Under way* while offline and moving, *Moored* also offline) with *Online* / *Offline* as a label of its own, on the dashboard and share pages. Air, sea and tide sit behind a plain disclosure, always closed at first. The forecast has a List / Chart switch, remembered. Mooring mode got tabs like under way, *Instruments* and *Weather* in a fixed order, Weather open first while moored; the batteries moved into Instruments (share pages: Instruments, Weather, Tracks). A track's weather looks like a route's (tiles, charts, table by day with the distance sailed); pointing at any chart (History or Weather) shows the boat on the map. The wind's angle to the course: on a route from the forecast wind and the route's direction, on a track only from the boat's own true wind angle in its History tab (never from the weather); 0 in the middle, starboard above, port below; no angle column in the route table (too narrow on phones). Smaller: no share of the records in Settings → Instruments, a taller phone tab bar, weather errors with *Try again*, a route's duration in its History tab instead of the header. Whether a route can be sailed (polar) stays for later.
 
 ### Dashboard
 

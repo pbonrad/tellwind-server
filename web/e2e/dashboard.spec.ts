@@ -179,12 +179,13 @@ test('"Mark as moored" switches to mooring mode; "Under way again" back', async 
   await dialog.getByRole('button', { name: 'Mark as moored' }).click()
   await expect(dialog).toBeHidden()
 
-  // where it lies, the weather and forecast there; no track, no tabs
+  // where it lies, the weather and forecast there; no track; tabs Instruments / Weather, Weather open first (0.17)
   const where = page.getByRole('region', { name: 'Moored at' })
   await expect(where).toBeVisible({ timeout: 10_000 })
   await expect(page.getByText('Moored', { exact: true })).toBeVisible()
+  await expect(page.getByRole('tab')).toHaveText(['Instruments', 'Weather'])
+  await expect(page.getByRole('tab', { name: 'Weather', selected: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Forecast' })).toBeVisible({ timeout: 10_000 })
-  await expect(page.getByRole('tab')).toHaveCount(0)
   await expect(page.getByRole('img', { name: 'Boat' })).toBeVisible()
   // the boat alone on the map: one button centres it
   await expect(page.getByRole('button', { name: 'Centre boat' })).toBeVisible()

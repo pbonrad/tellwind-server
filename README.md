@@ -379,8 +379,8 @@ Good to know:
 
 ## Using Tellwind
 
-- **Dashboard:** the boat's status (*Sailing*, *Moored* or *Offline*) and when it was last
-  online, and a map with the current or last track and the boat pointing where it heads.
+- **Dashboard:** what the boat does (*Sailing*, *Motoring*, *Moored*, or *Under way* while it is
+  offline and was moving), whether it is *Online* or *Offline* and when it was last seen, and a map with the current or last track and the boat pointing where it heads.
   - **Map:** it shows the whole track first. Zooming keeps the boat in the centre (*Follow boat*),
     dragging lets you look around, and *Show all* brings the whole track back.
   - **Map styles:** *Nautical* has buoys, lights and fairways on a colourful map, like openseamap.org; *Standard* is a regular road map
@@ -395,22 +395,27 @@ Good to know:
       wind there instead, labelled *Forecast*. Depth is the depth below surface, else below the
       transducer, else below the keel, whichever the depth instrument reports; hover over
       *Depth* to see which.
-    - *History:* speed, wind and heel charts over the track or the last 6 or 24 hours (heel when
-      the boat sends it).
-    - *Weather:* the weather at the boat's position now with waves, swell, water temperature,
-      current and tide (at sea: sea level against mean sea level, rising or falling, and the next high and
-      low water where the tide is at least 30 cm), and the forecast, then the weather along the track.
+    - *History:* speed, wind, wind angle and heel charts over the track or the last 6 or 24 hours
+      (wind angle and heel when the boat sends them). The wind angle is the true wind's angle off the
+      bow, starboard above the middle line and port below, with upwind, reaching or downwind named
+      under the pointer. Pointing at a chart shows the boat on the map where it was then.
+    - *Weather:* the weather at the boat's position now, with air (pressure, humidity, visibility),
+      sea (water temperature, swell, current) and tide (at sea: sea level against mean sea level, rising or
+      falling, and the next high and low water where the tide is at least 30 cm) folded away under a
+      line naming them; then the forecast as a list or as charts (wind and gusts, waves, temperature,
+      chance of rain; your choice is remembered), then the weather along the track. When the weather
+      service doesn't answer, *Try again* asks once more.
   - **Mooring mode:** while the boat lies still (moored, also when it went offline after
     stopping), the dashboard shows no track. The map shows the boat close up, and next to it
     are the place where it lies, when it arrived there (when its last track ended there) and
-    *Last track*. Below are the weather there now with sunrise and sunset, the chance of rain in
+    *Last track*. Below are two tabs in the same order as under way, *Instruments* (the wind
+    instrument and the batteries; while the boat is offline with the time of their last values) and
+    *Weather* (open first while moored): the weather there now with sunrise and sunset, the chance of rain in
     the next 3 hours and an arrow for the air pressure's trend over 3 hours (from the boat's
     recorded weather while it is online, else from the forecast; steady, slowly, plain or quickly
     rising or falling, as in shipping forecasts), and the forecast: the next 24 hours in 3-hour
     steps (with gusts), then a row per day, with wind, rain and wave height. This weather is fetched from
     Open-Meteo when the page opens and every 15 minutes while it is open; it is not stored.
-    Below the forecast are the batteries (owner and crew only; while the boat is offline with the
-    time of their last values).
     A boat that went offline while under way keeps its track on the dashboard.
   - **Wind on the map:** the wind button on the dashboard's map (owner and crew, not on share
     pages) turns it on and off. It draws the forecast wind around the shown area as moving
@@ -433,7 +438,11 @@ Good to know:
   and month filters next to it narrow the list and the search (*Show all* resets both). Flags
   show the countries a track started and ended in.
   *Select* merges consecutive tracks or exports several at once. A track's page has the map,
-  the same overview as the dashboard, speed, wind and heel charts, the weather along the way,
+  the same overview as the dashboard, speed, wind, wind angle and heel charts (pointing at them
+  shows the boat on the map), the weather along the way like a planned route's (tiles with the
+  lowest and highest wind, the strongest gust and the highest waves; wind and wave charts; a table
+  by day with the distance sailed, temperature, wind and gusts, waves, current and rain; pointing at
+  a chart or a row shows the boat on the map),
   start and end (correct a wrong place name there), export and delete; the arrows next to its
   name open the track before or after it. **Replay** (▷) plays a finished track like the live dashboard: the
   boat moves along its route and the instruments show what they showed then, at 10× to 3000×
@@ -450,8 +459,8 @@ Good to know:
   with the pencil, like a track's). *Save as route* on a finished track's page turns a sailed
   track into a route, e.g. to sail it again. A route's page lists every track that went from one
   of its ends to the other, either way and whatever the course between, also tracks from before
-  you added the route; next to its distance the page says how long the route takes (from two
-  sailings on the median). On the dashboard the destination's name opens its route. See
+  you added the route, and under their count how long the route takes (from two sailings on the
+  median, with the shortest and longest). On the dashboard the destination's name opens its route. See
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
 - **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
   two tabs under the route's name, ends and distance, *History* (open first) and *Weather*. Choose the direction
@@ -460,7 +469,7 @@ Good to know:
   owner sets in Settings → Boat (the boat's average under way is shown there as a hint; 5 kn until
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
   50) and takes the forecast for that hour there. Under the passage three tiles sum it up: the lowest
-  and highest wind, the strongest gust (amber from your gust threshold) and the highest waves on the way. Two charts, wind with gusts and waves, run from
+  and highest wind, the strongest gust (amber from your gust threshold) and the highest waves on the way. Three charts, wind with gusts, waves and the wind's angle to the course (starboard above the middle line, port below), run from
   an hour before departure to 6 hours after arrival, so leaving earlier or later can be judged
   (stepping the departure moves the charts along with it);
   pointing at them moves an outlined boat along the route on the map. The table has a row per
