@@ -162,13 +162,15 @@ describe('planned routes', () => {
     expect(router.state.location.search).toBe('?tab=weather')
     await userEvent.click(screen.getByRole('tab', { name: 'History' }))
     expect(router.state.location.search).toBe('')
-    expect(await screen.findByText(/usually about 1 h 30 min/)).toBeInTheDocument()
+    // what it takes: in the History tab under the count, not in the header (0.17), shortest and longest written out
+    expect(await screen.findByText('Usually about 1 h 30 min (shortest 1 h 00 min, longest 2 h 00 min)')).toBeInTheDocument()
+    expect(document.querySelector('.track-date')).toHaveTextContent(/^10\.0 nm$/)
     expect(screen.getByRole('link', { name: /Marstal → Kiel/ })).toHaveAttribute('href', '/boats/1/tracks/21')
     expect(screen.getByRole('link', { name: /Kiel → Marstal/ })).toHaveAttribute('href', '/boats/1/tracks/20')
     history = { sailings: [], expected: null }
   })
 
-  it('one sailing: "takes about" in the header, without a range', async () => {
+  it('one sailing: "takes about", without a range', async () => {
     const r = route('x', de('Kiel'), de('Marstal'))
     const track = { id: '20', start: { ...r.start, ts: '2026-05-10T08:00:00Z' }, end: { ...r.end, ts: '2026-05-10T10:00:00Z' }, ended: true, locked: false, description: '', durationSeconds: 7200, distance: 18520, avgSpeed: 2.5, maxSpeed: 3, trueWind: null, pointCount: 3, geometry: r.geometry, engine: null }
     history = { sailings: [{ reverse: false, track }], expected: { medianSeconds: 7200, minSeconds: 7200, maxSeconds: 7200, count: 1 } }
@@ -176,7 +178,7 @@ describe('planned routes', () => {
     open('/boats/1/routes/1')
     expect(await screen.findByRole('heading', { name: 'Sailed once' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'History', selected: true })).toBeInTheDocument()
-    expect(await screen.findByText(/takes about 2 h 00 min/)).toBeInTheDocument()
+    expect(await screen.findByText('Takes about 2 h 00 min')).toBeInTheDocument()
     expect(screen.queryByText(/shortest/)).toBeNull()
     history = { sailings: [], expected: null }
   })

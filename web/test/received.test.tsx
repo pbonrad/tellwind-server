@@ -74,8 +74,8 @@ describe('what the boat sends', () => {
     expect(row(card, 'Speed through water (STW)')).toHaveTextContent('Needs a log')
     // apparent wind there, true wind missing: an older plugin
     expect(row(card, 'True wind speed (TWS)')).toHaveTextContent('Tellwind Logger 0.3.0 or later calculates it')
-    // part of the time only
-    expect(row(card, 'Below transducer')).toHaveTextContent('4.2 m · in 40 % of the records')
+    // the newest value only, also when it came in part of the time (0.17: no share any more)
+    expect(row(card, 'Below transducer')).toHaveTextContent(/^Below transducer4\.2 m$/)
     expect(row(card, 'Heel')).toHaveTextContent('Needs a sensor that reports the boat’s attitude')
     expect(row(card, 'House')).toHaveTextContent('12.8 V · 85 %')
     expect(within(card).getByText('propulsion.main.revolutions')).toBeInTheDocument()

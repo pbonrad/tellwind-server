@@ -1,3 +1,4 @@
+import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -261,9 +262,19 @@ export function WindOverlay({ map, boatId }: { map: MapLibreMap; boatId: string 
             </p>
           </>
         ) : (
-          <p className="wind-note" role="status">
-            {query.isError ? t('map.windUnavailable') : t('map.windLoading')}
-          </p>
+          query.isError ? (
+            <WeatherUnavailable
+              compact
+              title={t('map.windUnavailable')}
+              error={query.error}
+              onRetry={() => void query.refetch()}
+              retrying={query.isFetching}
+            />
+          ) : (
+            <p className="wind-note" role="status">
+              {t('map.windLoading')}
+            </p>
+          )
         )}
       </div>
     </>

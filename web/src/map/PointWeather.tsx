@@ -1,3 +1,4 @@
+import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { Marker, Popup, type Map as MapLibreMap, type MapMouseEvent } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -219,9 +220,7 @@ export function PointSummary({
           {t('mooring.weatherLoading')}
         </p>
       ) : !w ? (
-        <p className="muted" role="status">
-          {weather.error instanceof ApiError && weather.error.status === 429 ? t('pick.tooMany') : t('weather.unavailable')}
-        </p>
+        <WeatherUnavailable error={weather.error} onRetry={() => void weather.refetch()} retrying={weather.isFetching} />
       ) : (
         <>
           <p className="pick-headline">

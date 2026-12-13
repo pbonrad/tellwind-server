@@ -1,3 +1,4 @@
+import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Mooring, WeatherNow, WeatherObservation } from '../api/schema.gen.ts'
@@ -100,7 +101,11 @@ export function WeatherNowCard({
     )
   }
   if (!weather.data) {
-    return fallback ? <WeatherCard weather={fallback} now={now} /> : <p className="tab-empty muted">{t('weather.unavailable')}</p>
+    return fallback ? (
+      <WeatherCard weather={fallback} now={now} />
+    ) : (
+      <WeatherUnavailable error={weather.error} onRetry={() => void weather.refetch()} retrying={weather.isFetching} />
+    )
   }
   return (
     <div className="mooring-weather">

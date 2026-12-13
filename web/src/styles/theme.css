@@ -66,7 +66,7 @@
   --space-6: 32px;
 
   --topbar-height: 56px;
-  --tabbar-height: 60px;
+  --tabbar-height: 64px;
 }
 
 /* Dark: chosen with the menu bar switch, or the device setting (app/theme.ts sets data-theme). */

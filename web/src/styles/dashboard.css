@@ -1648,3 +1648,42 @@ button.weather-warning:hover {
   border-radius: var(--radius-small);
   background: color-mix(in srgb, var(--warning) 12%, var(--surface, transparent));
 }
+
+/* weather that could not be loaded (components/WeatherUnavailable.tsx): what, why, "Try again" */
+.weather-unavailable {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.weather-unavailable > svg {
+  flex: none;
+  color: var(--muted);
+}
+.weather-unavailable > div {
+  flex: 1;
+  min-width: 0;
+}
+.weather-unavailable p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+.weather-unavailable-title {
+  font-weight: 600;
+}
+.weather-unavailable > button {
+  flex: none;
+}
+.weather-unavailable.compact {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.weather-unavailable.compact p {
+  font-size: 0.8rem;
+}

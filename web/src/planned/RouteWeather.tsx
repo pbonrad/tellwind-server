@@ -1,3 +1,4 @@
+import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import type { MultiLineString, PlannedRoute, Position, RouteEnd, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
@@ -149,7 +150,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
           </p>
         </div>
       ) : query.isError ? (
-        <p className="muted">{query.error instanceof ApiError && query.error.status === 429 ? t('pick.tooMany') : t('weather.unavailable')}</p>
+        <WeatherUnavailable error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
       ) : (
         <p className="muted">{t('routeWeather.loading')}</p>
       )}

@@ -733,19 +733,26 @@ describe('mooring mode', () => {
     expect(await screen.findByRole('tab', { name: 'Weather' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('weather not available: says so, the rest stays', async () => {
+  it('weather not available: says so and why, the rest stays; "Try again" asks again (0.17)', async () => {
     renderDashboard(moored())
+    let answering = false
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) =>
         String(input).includes('/weather/now')
-          ? new Response(JSON.stringify({ error: 'unavailable', message: 'Weather is not available' }), { status: 503, headers: { 'Content-Type': 'application/json' } })
+          ? answering
+            ? new Response(JSON.stringify(weatherNow()), { status: 200, headers: { 'Content-Type': 'application/json' } })
+            : new Response(JSON.stringify({ error: 'unavailable', message: 'Weather is not available' }), { status: 503, headers: { 'Content-Type': 'application/json' } })
           : new Response(JSON.stringify(moored()), { status: 200, headers: { 'Content-Type': 'application/json' } }),
       ),
     )
     expect(await screen.findByRole('region', { name: 'Moored at' })).toBeInTheDocument()
     // after one retry
     expect(await screen.findByText('Weather not available', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByText('The weather service isn’t answering right now.')).toBeInTheDocument()
+    answering = true
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Weather now' })).toBeInTheDocument()
   })
 
   it('"Mark as moored" while under way, after a confirmation; a mark set by hand can be taken back', async () => {

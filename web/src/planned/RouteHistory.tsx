@@ -11,19 +11,18 @@ import { useRouteHistory } from './queries.ts'
 import { routeTitle } from './text.ts'
 
 /**
- * What the route takes, after its distance in the page's header: "takes about" after one sailing, "usually
- * about" (the median) from two on, with the shortest and longest as tooltip. Nothing before the first sailing.
+ * What the route takes, under "Sailed N times" in its History tab (0.17, owner's wish: the header showed it without
+ * saying where it came from): "takes about" after one sailing, "usually about" (the median) from two on, with the
+ * shortest and longest written out. The Weather tab has its own, at the planning speed.
  */
-export function RouteDuration({ boatId, routeId }: { boatId: string; routeId: string }) {
-  const expected = useRouteHistory(boatId, routeId).data?.expected
-  if (!expected) return null
-  const range = expected.count > 1 ? t('route.range', { min: formatDuration(expected.minSeconds), max: formatDuration(expected.maxSeconds) }) : undefined
+function RouteDuration({ expected }: { expected: { medianSeconds: number; minSeconds: number; maxSeconds: number; count: number } }) {
+  const duration = formatDuration(expected.medianSeconds)
+  if (expected.count < 2) return <p className="muted route-duration">{t('route.takes', { duration })}</p>
   return (
-    <span title={range}>
-      {' · '}
-      {t(expected.count > 1 ? 'route.usually' : 'route.takes', { duration: formatDuration(expected.medianSeconds) })}
-      {range ? <span className="visually-hidden"> {range}</span> : null}
-    </span>
+    <p className="muted route-duration">
+      {t('route.usually', { duration })}{' '}
+      ({t('route.range', { min: formatDuration(expected.minSeconds), max: formatDuration(expected.maxSeconds) })})
+    </p>
   )
 }
 
@@ -37,6 +36,7 @@ export function RouteHistory({ boatId, route }: { boatId: string; route: Planned
   return (
     <section className="trip-tracks route-history" aria-label={t('route.history')}>
       {sailings.length ? <h2 className="section-label">{tn('route.sailed', sailings.length)}</h2> : null}
+      {history.data.expected ? <RouteDuration expected={history.data.expected} /> : null}
       {sailings.length ? (
         <ol>
           {sailings.map(({ track }) => (

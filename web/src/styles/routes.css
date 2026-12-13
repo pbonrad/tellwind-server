@@ -504,3 +504,9 @@
     padding-left: var(--space-2);
   }
 }
+
+/* what the route takes, under "Sailed N times" */
+.route-history .route-duration {
+  margin: calc(-1 * var(--space-1)) 0 var(--space-2);
+  font-size: 0.875rem;
+}

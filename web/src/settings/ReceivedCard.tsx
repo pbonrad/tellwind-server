@@ -111,12 +111,12 @@ export function ReceivedCard({ boat }: { boat: Boat }) {
               {g.values.map((k) => {
                 const v = byPath.get(k.path)
                 const hint = v ? null : typeof k.hint === 'function' ? k.hint(has) : (k.hint ?? null)
-                return <Row key={k.path} name={t(k.name)} received={v} total={r.records} quantity={k.quantity} hint={hint ? t(hint) : null} />
+                return <Row key={k.path} name={t(k.name)} received={v} quantity={k.quantity} hint={hint ? t(hint) : null} />
               })}
             </Group>
           ))}
-          <Batteries values={r.values} total={r.records} />
-          <Others values={r.values.filter((v) => !KNOWN_PATHS.has(v.path) && !BATTERY.test(v.path))} total={r.records} />
+          <Batteries values={r.values} />
+          <Others values={r.values.filter((v) => !KNOWN_PATHS.has(v.path) && !BATTERY.test(v.path))} />
         </>
       )}
     </section>
@@ -133,7 +133,7 @@ function Group({ title, note, children }: { title: string; note?: string | undef
   )
 }
 
-/** "12.3 kn", or "received" for a position; a share when it came in only part of the time. */
+/** "12.3 kn", or "received" for a position. */
 function shown(v: Received, quantity: Quantity | null): string {
   if (quantity === null) return t('received.yes')
   return format(quantity, central(v.latest))
@@ -142,29 +142,24 @@ function shown(v: Received, quantity: Quantity | null): string {
 function Row({
   name,
   received,
-  total,
   quantity,
   hint,
   value,
 }: {
   name: string
   received: Received | undefined
-  total: number
   quantity: Quantity | null
   hint: string | null
   /** Shown instead of the received value (batteries: several values in one row). */
   value?: string
 }) {
-  const share = received ? Math.round((received.records / total) * 100) : 0
   return (
     <li className={received ? 'received-row' : 'received-row received-missing'}>
       <span className="received-name">{name}</span>
       <span className="received-value">
+        {/* the newest value only: how often it came in said little (owner's decision in 0.17) */}
         {received ? (
-          <>
-            {value ?? shown(received, quantity)}
-            {share < 90 ? <span className="muted"> · {t('received.share', { percent: String(share) })}</span> : null}
-          </>
+          (value ?? shown(received, quantity))
         ) : (
           t('received.no')
         )}
@@ -175,13 +170,13 @@ function Row({
 }
 
 /** One row per battery: voltage, current, state of charge. */
-function Batteries({ values, total }: { values: Received[]; total: number }) {
+function Batteries({ values }: { values: Received[] }) {
   const ids = [...new Set(values.flatMap((v) => BATTERY.exec(v.path)?.[1] ?? []))].sort()
   const of = (id: string, field: string) => values.find((v) => v.path === `electrical.batteries.${id}.${field}`)
   return (
     <Group title={t('received.group.batteries')}>
       {ids.length === 0 ? (
-        <Row name={t('received.batteries')} received={undefined} total={total} quantity={null} hint={t('received.hint.battery')} />
+        <Row name={t('received.batteries')} received={undefined} quantity={null} hint={t('received.hint.battery')} />
       ) : (
         ids.map((id) => {
           const parts = [
@@ -193,13 +188,11 @@ function Batteries({ values, total }: { values: Received[]; total: number }) {
             const v = of(id, field)
             return v ? [format(q, central(v.latest))] : []
           })
-          const newest = values.filter((v) => v.path.startsWith(`electrical.batteries.${id}.`)).reduce((a, b) => Math.max(a, b.records), 0)
           return (
             <Row
               key={id}
               name={batteryName(id)}
-              received={{ path: id, records: newest, lastSeen: '', latest: null }}
-              total={total}
+              received={{ path: id, records: 0, lastSeen: '', latest: null }}
               quantity={null}
               hint={null}
               value={text.join(' · ')}
@@ -212,12 +205,12 @@ function Batteries({ values, total }: { values: Received[]; total: number }) {
 }
 
 /** Paths the plugin doesn't know by name (sent by a newer plugin): listed as they are. */
-function Others({ values, total }: { values: Received[]; total: number }) {
+function Others({ values }: { values: Received[] }) {
   if (!values.length) return null
   return (
     <Group title={t('received.group.other')}>
       {values.map((v) => (
-        <Row key={v.path} name={v.path} received={v} total={total} quantity={null} hint={null} />
+        <Row key={v.path} name={v.path} received={v} quantity={null} hint={null} />
       ))}
     </Group>
   )
