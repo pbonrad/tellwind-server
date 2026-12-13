@@ -185,6 +185,40 @@ Discussed on 2026-12-11:
   - The chart reaching some hours before departure and after arrival, so leaving earlier or later can be judged without a "best time to leave".
   - Under way with this route as destination: the forecast follows the boat's real position and the line still ahead.
 
+## Maintainance Release - Release 0.17.0 (tellwind-server)
+
+### Dashboard
+
+- Show on the dashboard on a label if the boat is online/offline.
+- I would not show the information about Air, Sea and Tides as we do today. Maybe hide them first and show only wants needed?
+- I would like to show a graph for Wind, Waves, Rain and temperature. But only on a click action.
+- When the boat is online and moored, it would be cool to see the wind information from the instruments somewhere.
+
+### Weather on track and planned routes
+
+- The weather on a track could look like the weather on the route planning
+  - 3 tiles: wind min/max, max gusts, max waves
+  - Graphs for wind & waves
+  - Show point on map when hovering over the graphs
+  - Table with conditions (grouped by day)
+    - Time
+    - Distance
+    - Weather icon (condition)
+    - Temperature
+    - Wind & gusts
+    - Waves (if available)
+    - Current (if available)
+    - Rain
+  - Maybe adding another graph for the wind direction. It is pretty important to know the wind angle in relation to the boat. Maybe in a later release we could use the polar diagram to even see if the route is possible to sail.
+  - The charts (speed, heel) on the history of the track could also show a point on the map on hovering
+
+### Other
+
+- In the settings on the instruments. I would drop the information about percentage of the records.
+- The bottom bar on mobile seem to be too small for the buttons
+- In case the weather information can’t be loaded, I would show a nice error and give the possibility to try again.
+- We show a duration in the header based on the history and another duration based on the planned average speed. That is a bit confusing.
+
 ## Using AIS
 
 - In case the boat goes offline we could use the [ShipFinder API](https://www.shipfinder.com/ais-data-api) or [Open Waters AIS](https://openwaters.io/api/ais/) to at least track the boat so that we can show the current position. Once the boat comes back offline, delete/ignore those data from AIS as the one from the boat might be better (at least more complete in case of SignalK).
