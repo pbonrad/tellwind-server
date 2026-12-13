@@ -272,6 +272,9 @@ describe('records', () => {
     expect(s.min['navigation.speedOverGround']![2]).toBeCloseTo((5 * 1852) / 3600, 3)
     expect(s.max['navigation.speedOverGround']![2]).toBeCloseTo((5 * 1852) / 3600, 3)
     expect(s.values['environment.depth.belowSurface']).toEqual([null, null, null, null, null])
+    // each record's own fix, for the map under a chart's crosshair (0.17)
+    expect(s.positions).toHaveLength(5)
+    for (const p of s.positions) expect(p).toEqual([expect.any(Number), expect.any(Number)])
   })
 
   it('averages into buckets above maxPoints', async () => {
@@ -286,6 +289,10 @@ describe('records', () => {
     // the bucket's range: from moored (0) to under way
     expect(s.min['navigation.speedOverGround']![2]).toBe(0)
     expect(s.max['navigation.speedOverGround']![2]).toBeCloseTo((5 * 1852) / 3600, 3)
+    // a bucket's first fix: moored all of 06:00–07:00, under way and further on by 10:00
+    expect(s.positions).toHaveLength(10)
+    expect(s.positions[0]).toEqual(s.positions[1])
+    expect(s.positions[4]).not.toEqual(s.positions[3])
   })
 
   it('averages angles circularly', async () => {

@@ -7,6 +7,8 @@ import type { Series } from '../api/schema.gen.ts'
 export interface ChartData {
   x: number[]
   y: Record<string, (number | null)[]>
+  /** Where the boat was at each x ([latitude, longitude]; null in a break or without a fix), when the server sent them. */
+  positions?: Array<[number, number] | null>
 }
 
 export const minKey = (path: string) => `${path}:min`
@@ -32,21 +34,25 @@ export function toChartData(series: Series, paths: string[], convert: (v: number
   }
   const x: number[] = []
   const y: Record<string, (number | null)[]> = Object.fromEntries(sources.map(([k]) => [k, []]))
+  const positions: Array<[number, number] | null> = []
   let prev: number | undefined
   series.ts.forEach((ts, i) => {
     const t = Date.parse(ts) / 1000
     if (prev !== undefined && t - prev > gap) {
       x.push(prev + 1)
       for (const [k] of sources) y[k]!.push(null)
+      positions.push(null)
     }
     x.push(t)
+    const p = series.positions?.[i]
+    positions.push(p && p.length === 2 ? [p[0]!, p[1]!] : null)
     for (const [k, values, path] of sources) {
       const v = values?.[i]
       y[k]!.push(v === null || v === undefined || !Number.isFinite(v) ? null : convert(v, path))
     }
     prev = t
   })
-  return { x, y }
+  return series.positions ? { x, y, positions } : { x, y }
 }
 
 /** True when a series has at least one value (series without any are left out of the chart). */

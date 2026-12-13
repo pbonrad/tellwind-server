@@ -3,6 +3,7 @@ import { mergeDetails, type BoatDetails } from '../boats/details.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import {
+  alongTrack,
   getLatest,
   statusDto,
   getTrack,
@@ -294,7 +295,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date(), 
       ? []
       : share.trip_id
         ? [await latestWeatherIn(pool, boatId, windowStart, weatherEnd)].filter((w) => w !== null)
-        : await listWeather(pool, boatId, windowStart, weatherEnd)
+        : await alongTrack(pool, boatId, windowStart, weatherEnd, await listWeather(pool, boatId, windowStart, weatherEnd))
   const shown = share.trip_id ? null : (current ?? finished[0] ?? null)
   const motoring = shown?.engine?.motorSeconds ? await motoringLines(pool, boatId, new Date(shown.start.ts), new Date(shown.end.ts)) : null
 

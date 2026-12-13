@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { api, isApiError } from '../api/client.ts'
@@ -7,6 +8,7 @@ import { t } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
 import { TrackTabs } from '../tracks/TrackPage.tsx'
+import type { ExpectedAt } from '../tracks/TrackWeather.tsx'
 import { TrackDescription } from '../tracks/TrackDescription.tsx'
 import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
 import { Loading, showError } from './misc.tsx'
@@ -25,6 +27,7 @@ export function SharedTrackPage() {
     queryFn: ({ signal }) => api('getSharedTrack', { params: { token, trackId }, signal }),
     retry: (count, error) => count < 2 && !isApiError(error, 404),
   })
+  const [expected, setExpected] = useState<ExpectedAt>(null)
   const title = track.data ? trackRoute(track.data) : ''
   usePageTitle(title, view.data?.boat.name)
 
@@ -74,6 +77,7 @@ export function SharedTrackPage() {
             motoring={tr.motoring}
             fitKey={tr.id}
             defaultStyle="standard"
+            expected={expected}
           />
         </div>
         <div className="dash-panel">
@@ -81,7 +85,7 @@ export function SharedTrackPage() {
             <TrackOverview track={tr} />
             <TrackEnds track={tr} underway={false} />
             <TrackDescription track={tr} />
-            <TrackTabs source={{ token, trackId: tr.id }} track={tr} />
+            <TrackTabs source={{ token, trackId: tr.id }} track={tr} onExpected={setExpected} />
           </div>
         </div>
       </div>

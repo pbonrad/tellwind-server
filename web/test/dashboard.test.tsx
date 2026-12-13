@@ -17,8 +17,13 @@ import { NO_DETAILS } from './boat.ts'
 
 // jsdom has no canvas: charts are replaced by a stand-in that shows what they were given.
 vi.mock('../src/charts/TimeChart.tsx', () => ({
-  TimeChart: (p: { series: Array<{ label: string }>; label: string; data: { x: number[] } }) => (
-    <div data-testid="chart" role="img" aria-label={p.label} data-series={p.series.map((s) => s.label).join(',')} data-points={p.data.x.length} />
+  TimeChart: (p: { series: Array<{ label: string }>; label: string; data: { x: number[] }; onHover?: (i: number | null) => void }) => (
+    <>
+      <div data-testid="chart" role="img" aria-label={p.label} data-series={p.series.map((s) => s.label).join(',')} data-points={p.data.x.length} />
+      {/* stands in for pointing at the chart's fourth point, and leaving it */}
+      <button type="button" data-testid="point" onClick={() => p.onHover?.(3)} />
+      <button type="button" data-testid="leave" onClick={() => p.onHover?.(null)} />
+    </>
   ),
 }))
 
@@ -160,6 +165,7 @@ const SERIES = {
     'environment.wind.speedApparent': Array.from({ length: 10 }, () => 16 * KN),
     'environment.wind.speedTrue': Array.from({ length: 10 }, () => 15.2 * KN),
   },
+  positions: Array.from({ length: 10 }, (_, i) => [54.3 + i * 0.01, 10.1] as [number, number]),
 }
 
 /** Stands in for the track page: shows where its back link would lead. */
@@ -339,8 +345,11 @@ describe('dashboard', () => {
     expect(screen.getByText(/^At the boat, /)).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Weather data by Open-Meteo.com' })[0]).toHaveAttribute('href', 'https://open-meteo.com/')
     expect(screen.getByRole('region', { name: 'Forecast' })).toHaveTextContent('Waves')
-    // below it the weather along the track
-    expect(screen.getByRole('region', { name: 'Along the track' })).toHaveTextContent('17.0 °C')
+    // below it the weather along the track: the table only (0.17), newest first
+    const along = screen.getByRole('region', { name: 'Along the track' })
+    expect(within(along).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Time', 'Weather', 'Windkn'])
+    expect(along.querySelector('tbody tr:not(.route-weather-day)')).toHaveTextContent('17')
+    expect(screen.queryByLabelText('The weather on this track at a glance')).toBeNull()
 
     const map = screen.getByTestId('map')
     expect(map).toHaveAttribute('data-points', '3')
@@ -385,7 +394,22 @@ describe('dashboard', () => {
     const chart = (await screen.findAllByTestId('chart'))[0]!
     expect(chart).toHaveAccessibleName('Speed: SOG average 4.9 kn, highest 5.8 kn')
     // not the last interval's value (5.8): the average over the window, and its highest value
-    expect(document.body).toHaveTextContent(/avg 4\.9 knmax 5\.\dSOG/)
+    expect(document.body).toHaveTextContent(/4\.9 knmax 5\.\dSOG/)
+  })
+
+  it('history: pointing at a chart tells where the boat was, for the map (0.17)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(SERIES), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    const onPosition = vi.fn()
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <SpeedWindCharts source={{ boatId: '1' }} from={new Date('2026-06-01T08:30:00Z')} to={new Date('2026-06-01T10:00:00Z')} whole onPosition={onPosition} />
+      </QueryClientProvider>,
+    )
+    await screen.findAllByTestId('chart')
+    await userEvent.click(screen.getAllByTestId('point')[0]!)
+    await waitFor(() => expect(onPosition).toHaveBeenLastCalledWith({ latitude: 54.33, longitude: 10.1 }))
+    await userEvent.click(screen.getAllByTestId('leave')[0]!)
+    await waitFor(() => expect(onPosition).toHaveBeenLastCalledWith(null)) // after the short delay for crossing to the next chart
   })
 
   it('live: the stream replaces sections as they change', async () => {

@@ -8,7 +8,7 @@ const iso = (min: number) => new Date(t0 + min * 60_000).toISOString()
 describe('chart data', () => {
   it('converts values and breaks the line at long pauses', () => {
     const data = toChartData(
-      { from: iso(0), to: iso(100), bucketSeconds: 0, ts: [iso(0), iso(5), iso(60), iso(65)], values: { a: [1, null, 3, 4] }, min: { a: [0, null, 2, 3] }, max: { a: [2, null, 5, 6] } },
+      { from: iso(0), to: iso(100), bucketSeconds: 0, ts: [iso(0), iso(5), iso(60), iso(65)], values: { a: [1, null, 3, 4] }, min: { a: [0, null, 2, 3] }, max: { a: [2, null, 5, 6] }, positions: [[54, 10], null, [54.1, 10.1], [54.2, 10.2]] },
       ['a'],
       (v) => v * 10,
     )
@@ -18,11 +18,13 @@ describe('chart data', () => {
     expect(data.y.a).toEqual([10, null, null, 30, 40])
     expect(data.y['a:min']).toEqual([0, null, null, 20, 30]) // the band's edges, converted and broken alike
     expect(data.y['a:max']).toEqual([20, null, null, 50, 60])
+    // where the boat was at each x, for the map; none in the break
+    expect(data.positions).toEqual([[54, 10], null, null, [54.1, 10.1], [54.2, 10.2]])
   })
 
   it('averaged buckets: gaps only when longer than three buckets', () => {
     const data = toChartData(
-      { from: iso(0), to: iso(200), bucketSeconds: 1800, ts: [iso(0), iso(30), iso(60), iso(200)], values: { a: [1, 2, 3, 4] }, min: {}, max: {} },
+      { from: iso(0), to: iso(200), bucketSeconds: 1800, ts: [iso(0), iso(30), iso(60), iso(200)], values: { a: [1, 2, 3, 4] }, min: {}, max: {}, positions: [null, null, null, null] },
       ['a'],
       (v) => v,
     )

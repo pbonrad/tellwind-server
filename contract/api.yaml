@@ -2873,6 +2873,12 @@ components:
         recordTs: { type: string, format: date-time, description: Snapshot the weather was fetched for. }
         observedAt: { type: string, format: date-time, description: The weather service's time for the values. }
         position: { $ref: '#/components/schemas/Position' }
+        along:
+          type: [number, 'null']
+          minimum: 0
+          description: |
+            A track's weather only (track detail, the dashboard's current track, a shared track; 0.17): metres
+            sailed from the track's start up to `recordTs`; null before its first fix.
         temperature: { type: [number, 'null'] }
         feelsLike: { type: [number, 'null'] }
         pressure: { type: [number, 'null'] }
@@ -3878,7 +3884,7 @@ components:
 
     Series:
       type: object
-      required: [from, to, bucketSeconds, ts, values, min, max]
+      required: [from, to, bucketSeconds, ts, values, min, max, positions]
       properties:
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
@@ -3904,3 +3910,15 @@ components:
           additionalProperties:
             type: array
             items: { type: [number, 'null'] }
+        positions:
+          type: array
+          description: |
+            Where the boat was, aligned with `ts`: the record's own fix, or a bucket's first; [latitude, longitude],
+            null without a good fix (none, or a GPS glitch). For showing a chart's crosshair on the map.
+          items:
+            oneOf:
+              - type: array
+                items: { type: number }
+                minItems: 2
+                maxItems: 2
+              - type: 'null'

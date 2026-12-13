@@ -22,6 +22,7 @@ import { ShareNotify } from '../shares/ShareNotify.tsx'
 import { ShareUnitsMenu } from '../shares/ShareUnitsMenu.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
 import { TrackTabs } from '../tracks/TrackPage.tsx'
+import type { ExpectedAt } from '../tracks/TrackWeather.tsx'
 import { TrackDescription } from '../tracks/TrackDescription.tsx'
 import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
 import { Loading, showError } from './misc.tsx'
@@ -107,6 +108,8 @@ export { trackRoute }
 
 function Shared({ token, v, offline }: { token: string; v: SharedView; offline: boolean }) {
   const now = useNow()
+  // a shared track's weather: the boat where the pointer is on its charts or table (0.17)
+  const [expected, setExpected] = useState<ExpectedAt>(null)
   // finished tracks and the one under way, oldest first
   const all = useMemo(() => (v.track ? [...v.tracks, v.track] : v.tracks), [v.tracks, v.track])
   const first = all[0]
@@ -191,6 +194,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             fitKey={mooring ? 'mooring' : String(all.length)}
             {...(mooring ? { maxZoom: MOORING_ZOOM } : {})}
             defaultStyle="standard"
+            expected={expected}
           />
         </div>
       ) : null}
@@ -261,6 +265,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
                   track={{ ...single, weather: v.weather }}
                   {...(v.live && v.latest ? { instruments: <Instruments d={values} plain /> } : {})}
                   {...(liveWeather ? { weatherNow: liveWeather } : {})}
+                  onExpected={setExpected}
                 />
               ) : null}
             </>

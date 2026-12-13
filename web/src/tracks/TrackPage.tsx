@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { TrackEnds, TrackOverview } from './TrackOverview.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
 import { trackRoute } from '../dashboard/values.ts'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
-import type { Boat, TrackDetail, Trip } from '../api/schema.gen.ts'
+import type { Boat, Position, TrackDetail, Trip } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { Icon } from '../components/Icon.tsx'
@@ -18,7 +18,7 @@ import { ShareButton, SharedBadge } from '../shares/ShareButton.tsx'
 import { sharedTripsWith, useTrips } from '../trips/queries.ts'
 import { SaveAsRoute } from '../planned/SaveAsRoute.tsx'
 import { ExportMenu } from './ExportMenu.tsx'
-import { WeatherList } from './WeatherList.tsx'
+import { TrackWeather, type ExpectedAt } from './TrackWeather.tsx'
 import { TrackDescription } from './TrackDescription.tsx'
 import { useDeleteTrack, useTrack } from './queries.ts'
 
@@ -40,6 +40,7 @@ export function TrackPage() {
   const trips = useTrips(boat.id)
   const query = useTrack(boat.id, trackId)
   const track = query.data
+  const [expected, setExpected] = useState<ExpectedAt>(null)
 
   usePageTitle(track ? trackRoute(track) : t('nav.tracks'), boatName(boat))
   if (query.isPending) return <Loading />
@@ -86,6 +87,7 @@ export function TrackPage() {
           endHome={track.end.home}
           motoring={track.motoring}
           fitKey={track.id}
+          expected={expected}
         />
       </div>
       <div className="dash-panel">
@@ -93,7 +95,7 @@ export function TrackPage() {
           <TrackOverview track={track} />
           <TrackEnds track={track} boatId={boat.id} underway={!track.ended} />
           <TrackDescription track={track} boatId={boat.id} />
-          <TrackTabs source={{ boatId: boat.id }} track={track} />
+          <TrackTabs source={{ boatId: boat.id }} track={track} onExpected={setExpected} />
         </div>
         {/* outside what scrolls: always at the bottom */}
         <Actions boatId={boat.id} track={track} base={base} inSharedTrips={inSharedTrips} />
@@ -153,13 +155,18 @@ export function TrackTabs({
   track,
   instruments,
   weatherNow,
+  onExpected,
 }: {
   source: SeriesSource | null
   track: Pick<TrackDetail, 'id' | 'start' | 'end' | 'ended' | 'weather'>
   instruments?: ReactNode
   weatherNow?: ReactNode
+  /** Where the page's map shows the boat for the chart, weather or row the pointer is at (0.17). */
+  onExpected?: (at: ExpectedAt) => void
 }) {
   const [chosen, setTab] = useState<TrackTab | 'instruments' | null>(null)
+  // the History charts' crosshair on the map, like the weather's
+  const onPosition = useCallback((p: Position | null) => onExpected?.(p ? { position: p, direction: null } : null), [onExpected])
   const select = (key: TrackTab | 'instruments') => {
     setTab(key)
     if (key === 'instruments') return
@@ -180,6 +187,7 @@ export function TrackTabs({
           <SpeedWindCharts source={source} from={new Date(track.start.ts)} to={new Date(Date.parse(track.end.ts) + 1000)} cacheKey={`track-${track.id}`}
             idleHint={track.ended ? t('history.atEnd') : t('history.latest')}
             whole={track.ended}
+            onPosition={onPosition}
           />
         </section>
       ),
@@ -193,8 +201,8 @@ export function TrackTabs({
         <>
           {weatherNow}
           {track.weather.length ? (
-            // under way the newest first, under the current weather; a finished track in its order
-            <WeatherList weather={weatherNow ? [...track.weather].reverse() : track.weather} title={weatherNow ? t('dash.weatherAlong') : undefined} />
+            // tiles, charts and the table like a route's weather (0.17); under way the table's newest row first
+            <TrackWeather weather={track.weather} start={track.start.ts} end={track.end.ts} newestFirst={!!weatherNow} {...(onExpected ? { onExpected } : {})} />
           ) : null}
         </>
       ) : (

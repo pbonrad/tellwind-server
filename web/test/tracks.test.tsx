@@ -9,8 +9,12 @@ import { createQueryClient } from '../src/app/session.ts'
 import { outlinePoints } from '../src/tracks/TrackOutline.tsx'
 
 // jsdom has no WebGL and no canvas
-vi.mock('../src/map/BoatMap.tsx', () => ({ BoatMap: () => <div data-testid="map" /> }))
-vi.mock('../src/charts/TimeChart.tsx', () => ({ TimeChart: () => <div data-testid="chart" /> }))
+vi.mock('../src/map/BoatMap.tsx', () => ({
+  BoatMap: (p: { expected?: { position: { latitude: number; longitude: number } } | null }) => (
+    <div data-testid="map" data-expected={p.expected ? `${p.expected.position.latitude},${p.expected.position.longitude}` : undefined} />
+  ),
+}))
+vi.mock('../src/charts/TimeChart.tsx', () => ({ smallStep: () => 0.5, TimeChart: () => <div data-testid="chart" /> }))
 
 const KN = 1852 / 3600
 const BOAT: Boat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1' }
@@ -366,21 +370,27 @@ describe('track page', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
     const weather = screen.getByRole('region', { name: 'Weather on the way' })
-    // a table: a header naming the columns (current only since an observation has one; no waves), a row each
-    expect(within(weather).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Time', 'Weather', 'Temp', 'Wind', 'Current'])
-    const [, first, second] = within(weather).getAllByRole('row')
-    expect(weather.querySelectorAll('tbody tr')).toHaveLength(2)
-    expect(weather).toHaveTextContent('10.9 °C')
-    // the wind's direction as an arrow; the degrees only for screen readers
-    const wind = weather.querySelector('.weather-track-wind')!
+    // like a route's weather (0.17): tiles, then the table by day; units in the header; current only since an
+    // observation has one; no waves, no rain (none recorded)
+    const tiles = screen.getByLabelText('The weather on this track at a glance')
+    expect(tiles).toHaveTextContent('Wind10 kn')
+    expect(tiles).toHaveTextContent('Max gusts14 kn')
+    const table = within(weather).getByRole('table')
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Time', 'Weather', 'Windkn', 'Currentkn'])
+    const rows = table.querySelectorAll('tbody tr:not(.route-weather-day)')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.querySelectorAll('td')[1]).toHaveTextContent('11°') // temperature, whole degrees, under the sky
+    // the wind's direction as an arrow; the degrees only for screen readers; gusts under it
+    const wind = rows[0]!.querySelectorAll('td')[2]!
     expect(wind.querySelector('svg.wind-arrow')).not.toBeNull()
     expect(wind.querySelector('.visually-hidden')).toHaveTextContent('from 269°')
-    // tooltips with the whole reading
-    expect(wind.getAttribute('title')).toMatch(/^Wind 9\.7 kn, from 269°, gusts 13\.6 kn$/)
+    expect(wind).toHaveTextContent('gusts 14')
     // the water current where there is one, flowing to its bearing
-    expect(first!.querySelectorAll('td')[4]).toHaveTextContent(/^$/)
-    expect(second!.querySelectorAll('td')[4]).toHaveTextContent('1.0 kn flowing to 090°')
-    expect(second!.querySelectorAll('td')[4]!.getAttribute('title')).toBe('Current 1.0 kn, flowing to 090°. Estimate from a model of about 8 km: not for navigation')
+    expect(rows[0]!.querySelectorAll('td')[3]).toHaveTextContent(/^$/)
+    expect(rows[1]!.querySelectorAll('td')[3]).toHaveTextContent('1.0 flowing to 090°')
+    // a row shows where the boat was on the map
+    await userEvent.hover(rows[1]!)
+    expect(screen.getByTestId('map')).toHaveAttribute('data-expected', '54.36,10.18')
     expect(screen.getByRole('region', { name: 'Track actions' })).toBeInTheDocument() // export and delete stay below
     cleanup()
 

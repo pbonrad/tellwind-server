@@ -1,3 +1,4 @@
+import { extremesOf, routeRows, type Extremes } from '../weather/rows.ts'
 import type { MultiLineString, Position, RouteWeather, RouteWeatherFlags, RouteWeatherPoint } from '../api/schema.gen.ts'
 import { bearingBetween, distanceBetween } from '../map/geometry.ts'
 
@@ -85,24 +86,8 @@ export function expectedAt(points: RouteWeatherPoint[], i: number): { position: 
 
 /** The passage's extremes (owner's wish): lowest and highest wind, highest gust and waves, from each point's weather
  * when the boat passes it (so not the hours before or after); null without any weather. */
-export interface PassageExtremes {
-  windMin: number | null
-  windMax: number | null
-  gustMax: number | null
-  waveMax: number | null
-}
-export function passageExtremes(points: RouteWeatherPoint[]): PassageExtremes | null {
-  const weather = points.flatMap((p) => (p.weather ? [p.weather] : []))
-  if (!weather.length) return null
-  const values = (pick: (w: (typeof weather)[number]) => number | null) => weather.map(pick).filter((v): v is number => v !== null)
-  const [wind, gusts, waves] = [values((w) => w.windSpeed), values((w) => w.windGust), values((w) => w.waveHeight)]
-  return {
-    windMin: wind.length ? Math.min(...wind) : null,
-    windMax: wind.length ? Math.max(...wind) : null,
-    gustMax: gusts.length ? Math.max(...gusts) : null,
-    waveMax: waves.length ? Math.max(...waves) : null,
-  }
-}
+export type PassageExtremes = Extremes
+export const passageExtremes = (points: RouteWeatherPoint[]): PassageExtremes | null => extremesOf(routeRows(points))
 
 /** The forecast stops before the boat gets there: the time of the first point without weather, else null. */
 export const forecastStopsAt = (points: RouteWeatherPoint[]): string | null => points.find((p) => p.weather === null)?.ts ?? null

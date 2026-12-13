@@ -37,6 +37,11 @@ export interface SeriesDto {
   /** Linear paths only: lowest and highest value within each interval (or bucket). */
   min: Record<string, Array<number | null>>
   max: Record<string, Array<number | null>>
+  /**
+   * Where the boat was, aligned with `ts` (0.17: a chart's crosshair shown on the map): the record's own fix, or a
+   * bucket's first; [latitude, longitude], null without a good fix (none, or a GPS glitch).
+   */
+  positions: Array<[number, number] | null>
 }
 
 /** Bucket width giving at most `maxPoints` buckets, rounded up to whole minutes. */
@@ -93,6 +98,13 @@ export async function getSeries(
       `max(${part(i, 'max')}) AS hi${i}`,
     )
   })
+  const good = 'position IS NOT NULL AND NOT position_outlier'
+  if (raw) columns.push(`CASE WHEN ${good} THEN ST_Y(position::geometry) END AS lat`, `CASE WHEN ${good} THEN ST_X(position::geometry) END AS lon`)
+  else
+    columns.push(
+      `(array_agg(ST_Y(position::geometry) ORDER BY ts) FILTER (WHERE ${good}))[1] AS lat`,
+      `(array_agg(ST_X(position::geometry) ORDER BY ts) FILTER (WHERE ${good}))[1] AS lon`,
+    )
   const sql = raw
     ? `SELECT ts, ${columns.join(', ')} FROM records WHERE boat_id = $1 AND ts >= $2 AND ts < $3
          AND NOT is_hidden(boat_id, ts) ORDER BY ts`
@@ -112,5 +124,6 @@ export async function getSeries(
       max[p] = column(`hi${i}`)
     }
   })
-  return { from: from.toISOString(), to: to.toISOString(), bucketSeconds, ts: rows.map((r) => r.ts.toISOString()), values, min, max }
+  const positions = rows.map((r) => (r.lat == null || r.lon == null ? null : ([r.lat as number, r.lon as number] as [number, number])))
+  return { from: from.toISOString(), to: to.toISOString(), bucketSeconds, ts: rows.map((r) => r.ts.toISOString()), values, min, max, positions }
 }

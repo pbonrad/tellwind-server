@@ -36,7 +36,7 @@ function heelOf(data: ChartData): ChartData {
     const b = abs(max?.[i])
     return a === null ? b : b === null ? a : Math.max(a, b)
   })
-  return { x: data.x, y }
+  return { ...data, y }
 }
 const RANGES: Array<{ key: RangeKey; label: MessageKey }> = [
   { key: 'track', label: 'history.track' },
@@ -49,13 +49,15 @@ export interface HistoryChartsProps {
   track: { id: string; start: string; end: string; underway: boolean } | null
   newest: string | null
   now: Date
+  /** The boat's position at the crosshair, for the map. */
+  onPosition?: (p: { latitude: number; longitude: number } | null) => void
 }
 
 /**
  * Speed (SOG, STW) and wind (AWS, TWS) over the shown track or the last hours: two charts on
  * one time axis with a shared crosshair. Refreshed as the dashboard updates (at most every 30 s).
  */
-export function HistoryCharts({ boatId, track, newest, now }: HistoryChartsProps) {
+export function HistoryCharts({ boatId, track, newest, now, onPosition }: HistoryChartsProps) {
   const [chosen, setChosen] = useState<RangeKey>('track')
   const range: RangeKey = chosen === 'track' && !track ? '6h' : chosen
   const span = rangeWindow(range, now, newest, track)
@@ -76,7 +78,7 @@ export function HistoryCharts({ boatId, track, newest, now }: HistoryChartsProps
           ))}
         </div>
       </div>
-      <SpeedWindCharts source={{ boatId }} from={span.from} to={span.to} cacheKey={range} />
+      <SpeedWindCharts source={{ boatId }} from={span.from} to={span.to} cacheKey={range} {...(onPosition ? { onPosition } : {})} />
     </section>
   )
 }
@@ -96,6 +98,7 @@ export function SpeedWindCharts({
   cacheKey = '',
   idleHint = t('history.latest'),
   whole = false,
+  onPosition,
 }: {
   source: SeriesSource
   from: Date
@@ -105,6 +108,8 @@ export function SpeedWindCharts({
   idleHint?: string
   /** A finished track: when nothing is pointed at, the legend shows the whole window's average and top, not its last values. */
   whole?: boolean
+  /** The boat's position at the crosshair (null when nothing is pointed at or without a fix): for the map. */
+  onPosition?: (p: { latitude: number; longitude: number } | null) => void
 }) {
   const from = new Date(Math.floor(fromDate.getTime() / 60_000) * 60_000).toISOString()
   const to = new Date(Math.ceil(toDate.getTime() / 60_000) * 60_000).toISOString()
@@ -159,6 +164,13 @@ export function SpeedWindCharts({
   const heel = heelSeries().filter((s) => hasValues(data?.y[s.key]))
   const index = hover !== null && data && hover < data.x.length ? hover : null
   const when = index !== null && data ? formatDateTime(new Date(data.x[index]! * 1000)) : null
+  const at = index !== null ? (data?.positions?.[index] ?? null) : null
+  const lat = at?.[0]
+  const lon = at?.[1]
+  useEffect(() => {
+    onPosition?.(lat === undefined || lon === undefined ? null : { latitude: lat, longitude: lon })
+  }, [lat, lon, onPosition])
+  useEffect(() => () => onPosition?.(null), [onPosition])
 
   return (
     <>
@@ -251,14 +263,16 @@ function Chart({
             return (
               <li key={s.key}>
                 <span className={s.area || s.band ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
+                {/* the same shape at rest and under the pointer, numbers in a fixed width: the legend never wraps
+                    differently while the pointer moves, so the charts stay put (the line above says what a finished
+                    track's values at rest are) */}
                 <span className="legend-value">
-                  {overall && m.value !== '—' ? <small>{t('history.avg')} </small> : null}
-                  {m.value}
+                  <span className="legend-num">{m.value}</span>
                   {m.value !== '—' ? <small> {m.unit}</small> : null}
                 </span>
                 {top !== null && m.value !== '—' ? (
                   <span className="legend-max" title={t('history.maxHint')}>
-                    {t('history.max')} {knots(top).value}
+                    {t('history.max')} <span className="legend-num">{knots(top).value}</span>
                   </span>
                 ) : null}
                 <span className="legend-name">{s.label}</span>

@@ -1,21 +1,22 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import type { MultiLineString, PlannedRoute, Position, RouteEnd, RouteWeather as RouteWeatherAnswer, RouteWeatherPoint, UserBoat } from '../api/schema.gen.ts'
+import type { MultiLineString, PlannedRoute, Position, RouteEnd, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
 import { ApiError } from '../api/client.ts'
 import { shortEndName } from '../dashboard/values.ts'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
-import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
 import { formatDay, formatTime, formatWeekdayTime, fromLocalInput, toLocalInput } from '../format/time.ts'
-import { format, formatDistance, formatDuration, formatSpeed, measure, unitOf } from '../format/units.ts'
+import { format, formatDistance, formatDuration, formatSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { isOwner } from '../app/boats.ts'
-import { Directed } from '../tracks/WeatherList.tsx'
 import { useDebounced } from '../tracks/TracksPage.tsx'
 import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { useRouteWeather } from './queries.ts'
 import { RouteWeatherCharts } from './RouteWeatherCharts.tsx'
+import { routeRows } from '../weather/rows.ts'
+import { WeatherExtremes } from '../weather/WeatherExtremes.tsx'
+import { WeatherTable } from '../weather/WeatherTable.tsx'
 import { expectedAt, forecastStopsAt, isMarked, markedStretches, passageExtremes, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
 
 export interface RouteWeatherMap {
@@ -253,45 +254,9 @@ function Passage({ answer, from, to, reverse, boat }: { answer: RouteWeatherAnsw
   )
 }
 
-/**
- * The passage at a glance (owner's wish), as tiles like the weather card's: wind lowest to highest (the lowest says
- * whether it is a motor), the strongest gust (amber from the boat's gust threshold, like the marked hours) and the
- * highest waves, as the boat passes each point. Whole kn like the table.
- */
+/** The passage at a glance as tiles (owner's wish): see `WeatherExtremes`; gusts amber from the boat's threshold. */
 function Extremes({ answer }: { answer: RouteWeatherAnswer }) {
-  const x = passageExtremes(answer.points)
-  if (!x || (x.windMax === null && x.gustMax === null && x.waveMax === null)) return null
-  const wind = (v: number) => measure('windSpeed', v, 0).value
-  const strong = x.gustMax !== null && x.gustMax >= answer.settings.gustKn * (1852 / 3600)
-  return (
-    <dl className="weather-tiles route-passage-extremes" aria-label={t('routeWeather.extremes')}>
-      {x.windMin !== null && x.windMax !== null ? (
-        <div className="weather-tile">
-          <dt>{t('weather.wind')}</dt>
-          <dd className="weather-tile-value">
-            {wind(x.windMin) === wind(x.windMax)
-              ? format('windSpeed', x.windMax, 0)
-              : t('routeWeather.windRange', { min: wind(x.windMin), max: wind(x.windMax), unit: unitOf('windSpeed') })}
-          </dd>
-        </div>
-      ) : null}
-      {x.gustMax !== null ? (
-        <div className={strong ? 'weather-tile weather-tile-warned' : 'weather-tile'}>
-          <dt>{t('routeWeather.maxGusts')}</dt>
-          <dd className="weather-tile-value">
-            {format('windSpeed', x.gustMax, 0)}
-            {strong ? <span className="visually-hidden">, {t('routeWeather.gustsWarn')}</span> : null}
-          </dd>
-        </div>
-      ) : null}
-      {x.waveMax !== null ? (
-        <div className="weather-tile">
-          <dt>{t('routeWeather.maxWaves')}</dt>
-          <dd className="weather-tile-value">{format('waveHeight', x.waveMax)}</dd>
-        </div>
-      ) : null}
-    </dl>
-  )
+  return <WeatherExtremes x={passageExtremes(answer.points)} label={t('routeWeather.extremes')} gustWarn={answer.settings.gustKn * (1852 / 3600)} />
 }
 
 /** The time now, to the minute, for the departure field while it says "now". */
@@ -305,159 +270,23 @@ function useNowMinute(): Date {
 }
 
 /**
- * One row per forecast hour (`tableRows`) under a heading per day: when the boat passes (how far from departure
- * small under it), the sky, wind (gusts small under it), waves next to the current, the chance of rain last (owner's
- * choices: airy, five value columns, so a phone needs no sideways scrolling). Whole knots and miles (a model's
- * forecast, no false precision); a marked hour's row is tinted with a bar like a warned step of the dashboard's forecast (owner's wish), the
- * reason for screen readers.
+ * One row per forecast hour (`tableRows`) under a heading per day: see `WeatherTable`; the chance of rain, whole
+ * miles under the time.
  */
 export function RouteWeatherTable({ answer, hovered, onHover }: { answer: RouteWeatherAnswer; hovered: number | null; onHover: (i: number | null) => void }) {
-  const points = answer.points
-  const waves = points.some((p) => p.weather?.waveHeight != null)
-  const current = points.some((p) => p.weather?.currentDrift != null)
-  const columns = 4 + (waves ? 1 : 0) + (current ? 1 : 0)
-  let day = ''
-  let n = 0 // hour rows so far: every second one striped, whatever day headings come between
+  const rows = useMemo(() => routeRows(answer.points), [answer.points])
   return (
-    <div className="weather-track route-weather-table" onMouseLeave={() => onHover(null)}>
-      <table aria-label={t('routeWeather.tableTitle')}>
-        <thead>
-          <tr>
-            <th scope="col" className="route-col-time">
-              {t('weather.time')}
-            </th>
-            <th scope="col" className="route-col-sky">
-              <span className="visually-hidden">{t('weather.sky')}</span>
-            </th>
-            <th scope="col" className="num route-col-wind">
-              {t('weather.wind')}
-              <small>{unitOf('windSpeed')}</small>
-            </th>
-            {waves ? (
-              <th scope="col" className="num">
-                {t('weather.waves')}
-                <small>{measure('waveHeight', 1).unit}</small>
-              </th>
-            ) : null}
-            {current ? (
-              <th scope="col" className="num" title={t('weather.currentHint')}>
-                {t('weather.current')}
-                <small>{unitOf('speed')}</small>
-              </th>
-            ) : null}
-            <th scope="col" className="num">
-              {t('routeWeather.rainChance')}
-              <small>%</small>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {tableRows(points).flatMap((i) => {
-            const p = points[i]!
-            const rows = []
-            const thisDay = formatDay(p.ts)
-            if (thisDay !== day) {
-              day = thisDay
-              rows.push(
-                <tr key={`day-${thisDay}`} className="route-weather-day">
-                  <th scope="rowgroup" colSpan={columns}>
-                    {thisDay}
-                  </th>
-                </tr>,
-              )
-            }
-            rows.push(
-              <tr
-                key={p.along}
-                className={[hovered === i && 'hovered', n++ % 2 === 1 && 'stripe', isMarked(p.flags) && 'warned'].filter(Boolean).join(' ') || undefined}
-                onMouseEnter={() => onHover(i)}
-                onClick={() => onHover(hovered === i ? null : i)}
-              >
-                <td>
-                  {formatTime(p.ts)}
-                  <small className="route-weather-sub">{format('distance', p.along, 0)}</small>
-                </td>
-                <PointCells point={p} waves={waves} current={current} />
-              </tr>,
-            )
-            return rows
-          })}
-        </tbody>
-      </table>
-    </div>
+    <WeatherTable
+      rows={rows}
+      shown={tableRows(answer.points)}
+      rain="chance"
+      distanceDigits={0}
+      label={t('routeWeather.tableTitle')}
+      hovered={hovered}
+      onHover={onHover}
+    />
   )
 }
-
-/** A marked value: in its row tinted like a warned step of the forecast, plain text (not bold, owner's wish); the reason for screen readers. */
-function Warn({ on, why, children }: { on: boolean; why: string; children: ReactNode }) {
-  if (!on) return <>{children}</>
-  return (
-    <span className="route-weather-warn">
-      {children}
-      <span className="visually-hidden"> ({why})</span>
-    </span>
-  )
-}
-
-function PointCells({ point, waves, current }: { point: RouteWeatherPoint; waves: boolean; current: boolean }) {
-  const w = point.weather
-  const f = point.flags
-  if (!w)
-    return (
-      <td colSpan={3 + (waves ? 1 : 0) + (current ? 1 : 0)} className="muted">
-        –
-      </td>
-    )
-  const sky = join(w.description, w.temperature !== null && format('temperature', w.temperature))
-  return (
-    <>
-      <td className="route-weather-sky" title={sky}>
-        <Warn on={f.thunder} why={t('routeWeather.thunder')}>
-          <WeatherIcon icon={w.icon} conditionId={w.conditionId} size={24} label={sky} />
-        </Warn>
-      </td>
-      <td className="num">
-        <Directed from={w.windDirection} words={w.windDirection !== null ? `${t('weather.from')} ${format('bearing', w.windDirection)}` : null}>
-          {measure('windSpeed', w.windSpeed, 0).value}
-        </Directed>
-        {w.windGust !== null ? (
-          <small className="route-weather-sub">
-            <Warn on={f.gusts} why={t('routeWeather.gustsWarn')}>
-              {t('routeWeather.gustsValue', { speed: measure('windSpeed', w.windGust, 0).value })}
-            </Warn>
-          </small>
-        ) : null}
-      </td>
-      {waves ? (
-        <td className="num">
-          {w.waveHeight !== null ? (
-            <Directed from={w.waveDirection} words={w.waveDirection !== null ? `${t('weather.from')} ${format('bearing', w.waveDirection)}` : null}>
-              {measure('waveHeight', w.waveHeight).value}
-            </Directed>
-          ) : null}
-        </td>
-      ) : null}
-      {current ? (
-        <td className="num" title={t('weather.currentHint')}>
-          {w.currentDrift !== null ? (
-            <Warn on={f.againstCurrent} why={t('routeWeather.againstCurrent')}>
-              {/* the current's set is where it flows to; the arrow takes where it comes from */}
-              <Directed
-                from={w.currentSet === null ? null : w.currentSet + Math.PI}
-                words={w.currentSet !== null ? `${t('weather.currentTo')} ${format('bearing', w.currentSet)}` : null}
-              >
-                {measure('speed', w.currentDrift).value}
-              </Directed>
-            </Warn>
-          ) : null}
-        </td>
-      ) : null}
-      <td className="num">{w.precipitation !== null ? measure('percent', w.precipitation).value : null}</td>
-    </>
-  )
-}
-
-const join = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(', ') || undefined
 
 /** What the amber marks mean, only when something is marked. */
 function MarkedLegend({ answer }: { answer: RouteWeatherAnswer }) {

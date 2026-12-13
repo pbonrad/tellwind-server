@@ -550,6 +550,11 @@ export type WeatherObservation = {
   /** The weather service's time for the values. */
   observedAt: string
   position: Position
+  /**
+   * A track's weather only (track detail, the dashboard's current track, a shared track; 0.17): metres
+   * sailed from the track's start up to `recordTs`; null before its first fix.
+   */
+  along?: number | null
   temperature: number | null
   feelsLike: number | null
   pressure: number | null
@@ -1345,6 +1350,11 @@ export type Series = {
   min: { [key: string]: (number | null)[] }
   /** Linear paths only (no angles), aligned with `ts`; the highest value (e.g. gusts) in each interval or bucket. */
   max: { [key: string]: (number | null)[] }
+  /**
+   * Where the boat was, aligned with `ts`: the record's own fix, or a bucket's first; [latitude, longitude],
+   * null without a good fix (none, or a GPS glitch). For showing a chart's crosshair on the map.
+   */
+  positions: (number[] | null)[]
 }
 
 /** Every operation of the read API, by operationId. */

@@ -936,6 +936,11 @@ html.map-full body {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
+.legend-num {
+  display: inline-block;
+  min-width: 2.2em; /* "16.9": the pointer's values never widen the legend */
+  text-align: right;
+}
 .legend-max {
   font-size: 0.75rem;
   font-weight: 600;

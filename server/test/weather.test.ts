@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Pool } from '../src/db.ts'
+import { alongTrack, listWeather } from '../src/api/queries.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { BudgetExceeded } from '../src/weather/budget.ts'
@@ -338,5 +339,33 @@ describe('current and sea level for older observations (0.13.1)', () => {
     expect((await worker.runOnce(new Date('2026-06-05T00:01:00Z'))).marine).toBeUndefined()
     expect(l.warn).toHaveBeenCalledWith({ err: { message: 'Open-Meteo marine failed: HTTP 500' } }, 'marine failed; retrying later')
     expect((await rows())[0].marine_checked_at).toBeNull()
+  })
+})
+
+describe('a track\'s weather with the distance sailed (0.17)', () => {
+  it('sums the steps between good fixes up to each observation, also back over the same water', async () => {
+    // out 30 min north at 6 kn, back 30 min south: 6 nm, passing the middle twice
+    const { records } = voyage('2026-06-01T08:00:00.000Z', [{ sail: 30, knots: 6, bearing: 0 }, { sail: 30, knots: 6, bearing: 180 }])
+    await upload(records)
+    for (const ts of ['2026-06-01T07:00:00Z', '2026-06-01T08:15:00Z', '2026-06-01T08:45:00Z', '2026-06-01T09:00:00Z']) {
+      await pool.query(
+        `INSERT INTO weather_observations (boat_id, record_ts, observed_at, position, temperature, data)
+         VALUES ($1, $2, $2, ST_SetSRID(ST_MakePoint(10.2, 54.4), 4326)::geography, 280, '{}')`,
+        [boatId, ts],
+      )
+    }
+    const from = new Date('2026-06-01T07:00:00Z')
+    const to = new Date('2026-06-01T09:00:00Z')
+    const along = (await alongTrack(pool, boatId, from, to, await listWeather(pool, boatId, from, new Date(to.getTime() + 1)))).map((w) => w.along)
+    expect(along[0]).toBeNull() // before the first fix
+    const nm = along.slice(1).map((m) => m! / 1852)
+    // 15, 45 and 60 minutes at 6 kn
+    expect(nm[0]).toBeCloseTo(1.5, 1)
+    expect(nm[1]! - nm[0]!).toBeCloseTo(3, 1) // back over the same water still adds up
+    expect(nm[2]! - nm[1]!).toBeCloseTo(1.5, 1)
+  })
+
+  it('without weather: nothing asked', async () => {
+    expect(await alongTrack(pool, boatId, new Date(0), new Date(), [])).toEqual([])
   })
 })

@@ -3,7 +3,7 @@ import { BoatInfo } from '../components/BoatInfo.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
-import type { Boat, Dashboard, Status, Track, UserBoat, WeatherNow, WeatherObservation } from '../api/schema.gen.ts'
+import type { Boat, Dashboard, Position, Status, Track, UserBoat, WeatherNow, WeatherObservation } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
@@ -44,6 +44,7 @@ export function DashboardPage() {
   const moored = !!dashboard.data?.mooring
   const [tab, selectTab] = usePanelTab(moored)
   const [picking, setPicking] = usePicker()
+  const [expected, setExpected] = useState<Position | null>(null)
 
   if (dashboard.isPending) return <Loading />
   if (showError(dashboard) || dashboard.data === undefined) return <ErrorMessage error={dashboard.error} onRetry={() => void dashboard.refetch()} />
@@ -69,7 +70,7 @@ export function DashboardPage() {
         </section>
       ) : (
         <>
-          <DashMap d={d} />
+          <DashMap d={d} expected={expected} />
           <div className="dash-panel">
             {d.mooring ? (
               // mooring mode: where the boat lies, no track; then the tabs as under way, without History (0.17)
@@ -85,7 +86,7 @@ export function DashboardPage() {
                     next={<NextDestination boatId={boat.id} destination={d.destination} onEdit={pick} />}
                   />
                 </div>
-                <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} />
+                <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} onPosition={setExpected} />
               </>
             ) : (
               <>
@@ -99,7 +100,7 @@ export function DashboardPage() {
                     <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} destination={d.track.ended ? null : destination} />
                   ) : null}
                 </div>
-                <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} />
+                <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} onPosition={setExpected} />
               </>
             )}
           </div>
@@ -204,7 +205,22 @@ function usePanelTab(moored: boolean): [PanelTab, (tab: PanelTab) => void] {
  * Instruments and Weather only, in the same order (owner's decision: the tabs keep their place), the weather at the
  * mooring and the instruments' age while offline (under way that note is above the tabs).
  */
-function PanelTabs({ d, boatId, now, tab, onSelect: select }: { d: Dashboard; boatId: string; now: Date; tab: PanelTab; onSelect: (tab: PanelTab) => void }) {
+function PanelTabs({
+  d,
+  boatId,
+  now,
+  tab,
+  onSelect: select,
+  onPosition,
+}: {
+  d: Dashboard
+  boatId: string
+  now: Date
+  tab: PanelTab
+  onSelect: (tab: PanelTab) => void
+  /** The History charts' crosshair: where the boat was, for the map (0.17). */
+  onPosition: (p: Position | null) => void
+}) {
   const { engine } = useOutletContext<UserBoat>()
   if (d.mooring) {
     const tabs: Array<TabSpec<PanelTab>> = [
@@ -250,6 +266,7 @@ function PanelTabs({ d, boatId, now, tab, onSelect: select }: { d: Dashboard; bo
           track={d.track ? { id: d.track.id, start: d.track.start.ts, end: d.track.end.ts, underway: !d.track.ended } : null}
           newest={d.latest?.ts ?? null}
           now={now}
+          onPosition={onPosition}
         />
       ),
     },
@@ -265,7 +282,7 @@ function PanelTabs({ d, boatId, now, tab, onSelect: select }: { d: Dashboard; bo
             ) : d.weather ? (
               <WeatherCard weather={d.weather} now={now} />
             ) : null}
-            {d.trackWeather.length ? <WeatherList weather={[...d.trackWeather].reverse()} title={t('dash.weatherAlong')} /> : null}
+            {d.trackWeather.length ? <WeatherList weather={d.trackWeather} newestFirst title={t('dash.weatherAlong')} /> : null}
           </>
         ) : (
           <p className="tab-empty muted">{t('weather.unavailable')}</p>
@@ -354,7 +371,7 @@ function DashHeader({
 /** Mooring mode's map: about 0.2 nm around the boat on a phone, more on a wide screen (16: the harbour around it, owner's wish). */
 export const MOORING_ZOOM = 16
 
-function DashMap({ d }: { d: Dashboard }) {
+function DashMap({ d, expected }: { d: Dashboard; expected: Position | null }) {
   const boat = useOutletContext<UserBoat>()
   // mooring mode: the boat alone, close up; under way: the track and the boat
   const track = d.mooring ? null : d.track
@@ -376,6 +393,7 @@ function DashMap({ d }: { d: Dashboard }) {
         {...(d.mooring ? { maxZoom: MOORING_ZOOM } : {})}
         wind={{ boatId: d.boat.id }}
         pick={{ boatId: d.boat.id, from: position, ...homeFor(boat) }}
+        expected={expected ? { position: expected, direction: null } : null}
       />
     </div>
   )

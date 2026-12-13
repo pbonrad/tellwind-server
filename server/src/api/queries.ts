@@ -38,6 +38,8 @@ export interface WeatherDto {
   recordTs: string
   observedAt: string
   position: { latitude: number; longitude: number }
+  /** A track's weather only (0.17): metres sailed from the track's start up to `recordTs`. */
+  along?: number | null
   temperature: number | null
   feelsLike: number | null
   pressure: number | null
@@ -347,6 +349,40 @@ export async function latestWeatherIn(pool: Pool, boatId: string, from: Date, to
   return rows[0] ? weatherDto(rows[0]) : null
 }
 
+/**
+ * A track's weather with `along` (0.17): the distance sailed from `from` (the track's start) up to each observation,
+ * summed over the steps between the visible, good fixes in [from, to] like the track's own distance, so a round trip
+ * passing a spot twice still counts right. Null before the first fix.
+ */
+export async function alongTrack(pool: Pool, boatId: string, from: Date, to: Date, weather: WeatherDto[]): Promise<WeatherDto[]> {
+  if (!weather.length) return weather
+  const { rows } = await pool.query<{ ts: Date; along: number }>(
+    `SELECT ts, sum(step) OVER (ORDER BY ts) AS along
+       FROM (SELECT ts, coalesce(ST_Distance(position, lag(position) OVER (ORDER BY ts)), 0) AS step
+               FROM records
+              WHERE boat_id = $1 AND ts >= $2 AND ts <= $3 AND position IS NOT NULL
+                AND NOT position_outlier AND NOT is_hidden(boat_id, ts)) steps
+      ORDER BY ts`,
+    [boatId, from, to],
+  )
+  const times = rows.map((r) => r.ts.getTime())
+  return weather.map((w) => {
+    // the newest fix at or before the observation's snapshot
+    const t = Date.parse(w.recordTs)
+    let lo = 0
+    let hi = times.length - 1
+    let found = -1
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1
+      if (times[mid]! <= t) {
+        found = mid
+        lo = mid + 1
+      } else hi = mid - 1
+    }
+    return { ...w, along: found < 0 ? null : Number(rows[found]!.along) }
+  })
+}
+
 export async function listWeather(pool: Pool, boatId: string, from: Date, to: Date): Promise<WeatherDto[]> {
   const { rows } = await pool.query<WeatherRow>(
     `${weatherSelect} WHERE boat_id = $1 AND record_ts >= $2 AND record_ts < $3 AND NOT is_hidden(boat_id, record_ts)
@@ -634,7 +670,11 @@ export async function getTrack(
     [boatId, row.start_ts, row.end_ts],
   )
   const dto = trackDto(row)
-  return { ...dto, weather: weather.rows.map(weatherDto), motoring: dto.engine?.motorSeconds ? await motoringLines(pool, boatId, row.start_ts, row.end_ts) : null }
+  return {
+    ...dto,
+    weather: await alongTrack(pool, boatId, row.start_ts, row.end_ts, weather.rows.map(weatherDto)),
+    motoring: dto.engine?.motorSeconds ? await motoringLines(pool, boatId, row.start_ts, row.end_ts) : null,
+  }
 }
 
 /** The track before and after another one (by start), for the track page's arrows. */
@@ -783,7 +823,9 @@ export async function getDashboard(pool: Pool, boat: BoatDto, opts: { now?: Date
   // the track's weather (Weather tab) and its stretches under engine (map)
   const [trackWeather, motoring] = track
     ? await Promise.all([
-        listWeather(pool, boat.id, new Date(track.start.ts), new Date(Date.parse(track.end.ts) + 1)),
+        listWeather(pool, boat.id, new Date(track.start.ts), new Date(Date.parse(track.end.ts) + 1)).then((w) =>
+          alongTrack(pool, boat.id, new Date(track.start.ts), new Date(track.end.ts), w),
+        ),
         track.engine?.motorSeconds ? motoringLines(pool, boat.id, new Date(track.start.ts), new Date(track.end.ts)) : null,
       ])
     : [[], null]

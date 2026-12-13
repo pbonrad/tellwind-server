@@ -405,6 +405,9 @@
   line-height: 0;
   vertical-align: middle; /* the hour's sky for the whole row, between its two lines */
 }
+.route-weather-sky .route-weather-sub {
+  line-height: normal; /* a recording's temperature under the icon */
+}
 .route-weather-warn {
   color: var(--text); /* a marked gust: the row's text colour instead of muted, not bold */
 }
@@ -446,7 +449,9 @@
     padding-left: var(--space-3);
   }
   }
-.route-weather {
+/* the route's panel and a track's weather list (track page, dashboard, share pages) narrow the table alike */
+.route-weather,
+.weather-along {
   container: route-weather / inline-size;
 }
 
