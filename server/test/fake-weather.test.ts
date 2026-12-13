@@ -118,9 +118,12 @@ describe('through the worker (as the dev server runs it)', () => {
     const worker = new BackgroundWorker({ pool, log: quiet, weather: new SimulatedWeather(() => now), geocoder: new SimulatedGeocoder() })
     const result = await worker.runOnce(now)
     expect(result.weather).toEqual({ fetched: 1 })
-    // the older fixes of the upload (more than 15 minutes old) come from the history, hourly; the batch
-    // stays pending until its newest fix is that old too
-    expect(result.history).toEqual({ stored: 2, batches: 0, more: false })
+    // the older fixes of the upload (more than 15 minutes old) come from the history, hourly or every 5 km
+    // and at the track's ends; the batch stays pending until its newest fix is that old too
+    expect(result.history).toEqual({ stored: 4, batches: 0, more: false })
+    const h = await pool.query(`SELECT record_ts FROM weather_observations WHERE kind = 'history' ORDER BY 1`)
+    // the berth, the track's start, 5 km on, the track's end
+    expect(h.rows.map((r) => r.record_ts.toISOString().slice(11, 16))).toEqual(['08:00', '08:20', '08:55', '09:30'])
     expect(result.geocoded).toMatchObject({ lookedUp: 2 }) // start and end
 
     const w = await pool.query(`SELECT description, temperature, wind_speed FROM weather_observations WHERE kind = 'live'`)

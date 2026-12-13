@@ -261,6 +261,21 @@ describe('weather history', () => {
     // far away counts as new
     expect(pickHistoryPoints([at(0), at(0.25, 54.1)], [], { interval: 60 * MIN, distance: 5000 })).toHaveLength(2)
   })
+
+  it('pickHistoryPoints: a track gets weather at its start and end, not from the berth', () => {
+    const at = (h: number) => ({ ts: new Date(Date.UTC(2026, 5, 1, 0, h * 60)), lat: 54, lon: 10 })
+    const minutes = (fs: { ts: Date }[]) => fs.map((f) => f.ts.getUTCHours() * 60 + f.ts.getUTCMinutes())
+    const params = { interval: 60 * MIN, distance: 5000 }
+    // berth 00:00 … 00:30, under way 00:40 … 02:20, berth again until 03:00 (all fixes within 5 km)
+    const fixes = [0, 0.25, 0.5, 40 / 60, 1, 1.5, 2, 140 / 60, 2.5, 3].map(at)
+    const track = { start: at(40 / 60).ts, end: at(140 / 60).ts, ended: true }
+    expect(minutes(pickHistoryPoints(fixes, [], params))).toEqual([0, 60, 120, 180])
+    expect(minutes(pickHistoryPoints(fixes, [], params, [track]))).toEqual([0, 40, 120, 140, 150])
+    // an observation inside the track within 15 min of its start covers it; one at the berth does not
+    expect(minutes(pickHistoryPoints(fixes, [at(0.5), at(50 / 60)], params, [track]))).toEqual([120, 140, 150])
+    // a track still under way: its end is not one
+    expect(minutes(pickHistoryPoints(fixes.slice(0, 8), [], params, [{ ...track, ended: false }]))).toEqual([0, 40, 120])
+  })
 })
 
 describe('current and sea level for older observations (0.13.1)', () => {

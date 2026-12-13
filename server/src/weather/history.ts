@@ -1,5 +1,6 @@
 import type { Pool } from '../db.ts'
 import { haversine } from '../tracks/geo.ts'
+import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { BudgetExceeded } from './budget.ts'
 import { DEFAULT_WEATHER_PARAMS, storeObservation, type WeatherParams } from './observe.ts'
 import type { HistoryPoint, WeatherService } from './provider.ts'
@@ -37,20 +38,64 @@ interface Fix {
   lon: number
 }
 
-/** The fixes of [from, to] that need weather: none within `interval` and `distance`, in either direction. */
-export function pickHistoryPoints(fixes: Fix[], existing: Fix[], params: Pick<HistoryParams, 'interval' | 'distance'>): Fix[] {
-  const taken = [...existing].sort((a, b) => a.ts.getTime() - b.ts.getTime())
-  const near = (f: Fix, o: Fix) => Math.abs(f.ts.getTime() - o.ts.getTime()) < params.interval && haversine(f, o) <= params.distance
-  const picked: Fix[] = []
+/** A track's time, so that its weather comes from within it. */
+export interface TrackSpan {
+  start: Date
+  end: Date
+  /** Finished: its end is fixed and gets weather too. */
+  ended: boolean
+}
+
+/** At a track's start and end a reading at most this far inside it (ms): the live weather's interval. */
+export const TRACK_EDGE = 15 * 60_000
+
+/**
+ * The fixes of [from, to] that need weather: none within `interval` and `distance`, in either direction.
+ * A track only shows the observations within its own time, so an observation counts only for fixes on the
+ * same side of each track's start and end; and a track's first fix (and, once finished, its last) needs one
+ * within `TRACK_EDGE` of it inside the track. Before, a pick at the berth covered the first hour under way and
+ * nothing made sure of the last, so imported tracks lacked weather at both ends.
+ */
+export function pickHistoryPoints(
+  fixes: Fix[],
+  existing: Fix[],
+  params: Pick<HistoryParams, 'interval' | 'distance'>,
+  tracks: TrackSpan[] = [],
+): Fix[] {
+  const spans = [...tracks].sort((a, b) => a.start.getTime() - b.start.getTime())
+  // the stretch a time lies in: inside track i = 2i + 1, before it (after track i − 1) = 2i
+  const segment = (t: number) => {
+    let s = 0
+    for (const span of spans) {
+      if (t < span.start.getTime()) return s
+      if (t <= span.end.getTime()) return s + 1
+      s += 2
+    }
+    return s
+  }
+  const edges = new Set<Fix>()
+  for (const span of spans) {
+    const inside = fixes.filter((f) => f.ts >= span.start && f.ts <= span.end)
+    const first = inside[0]
+    const last = inside[inside.length - 1]
+    if (first && first.ts.getTime() === span.start.getTime()) edges.add(first)
+    if (span.ended && last && last.ts.getTime() === span.end.getTime()) edges.add(last)
+  }
+  const taken = [...existing].sort((a, b) => a.ts.getTime() - b.ts.getTime()).map((f) => ({ f, s: segment(f.ts.getTime()) }))
+  const picked: { f: Fix; s: number }[] = []
   let i = 0
   for (const f of fixes) {
     const t = f.ts.getTime()
-    while (i < taken.length && taken[i]!.ts.getTime() <= t - params.interval) i++
-    let covered = picked.length > 0 && near(f, picked[picked.length - 1]!)
-    for (let j = i; !covered && j < taken.length && taken[j]!.ts.getTime() < t + params.interval; j++) covered = near(f, taken[j]!)
-    if (!covered) picked.push(f)
+    const s = segment(t)
+    const within = edges.has(f) ? TRACK_EDGE : params.interval
+    const near = (o: { f: Fix; s: number }) =>
+      o.s === s && Math.abs(t - o.f.ts.getTime()) < within && haversine(f, o.f) <= params.distance
+    while (i < taken.length && taken[i]!.f.ts.getTime() <= t - params.interval) i++
+    let covered = picked.length > 0 && near(picked[picked.length - 1]!)
+    for (let j = i; !covered && j < taken.length && taken[j]!.f.ts.getTime() < t + params.interval; j++) covered = near(taken[j]!)
+    if (!covered) picked.push({ f, s })
   }
-  return picked
+  return picked.map((p) => p.f)
 }
 
 export interface HistoryResult {
@@ -91,7 +136,12 @@ export async function fillWeatherHistory(
           WHERE boat_id = $1 AND record_ts > $2 AND record_ts < $3`,
         [b.boat_id, new Date(b.min_ts.getTime() - params.interval), new Date(b.max_ts.getTime() + params.interval)],
       )
-      points = pickHistoryPoints(fixes.rows, existing.rows, params)
+      const tracks = await pool.query<TrackSpan>(
+        `SELECT start_ts AS start, end_ts AS "end", (ended OR end_ts < $4) AS ended FROM tracks
+          WHERE boat_id = $1 AND start_ts <= $3 AND end_ts >= $2`,
+        [b.boat_id, b.min_ts, b.max_ts, new Date(now.getTime() - DEFAULT_TRACK_PARAMS.maxGap)],
+      )
+      points = pickHistoryPoints(fixes.rows, existing.rows, params, tracks.rows)
     }
     const chunk = points.slice(0, budget)
     let found = true
