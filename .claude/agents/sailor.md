@@ -64,7 +64,9 @@ Check the moored-online view first, then come back for the offline view once its
   (routes, history of a route, forecast), see afterwards how a passage went, and keep a logbook you
   would show the harbour master or the insurer?
 - **Missing**: what would you expect from planning, reviewing, a logbook and a way to watch the boat that is not there
-  (compare with ROADMAP.md before calling it missing)? Never ask for navigation features (live
+  (compare with ROADMAP.md before calling it missing; its goal "Plan the trip" says how a planning flow
+  should work along a whole passage: route, stops, departure times, weather, tides and currents, and
+  whether the route is safe and comfortable for the boat and crew)? Never ask for navigation features (live
   routing, chart-plotter functions, instrument values for trimming or collision avoidance): Tellwind
   leaves those to the boat's own equipment. Wrong or misleading numbers are still findings, since
   people trust what they read.

@@ -48,6 +48,7 @@ When the prompt is a feature brief, follow "Planning consult" in `.claude/review
 - What does it duplicate, and which copy should win?
 - What is the smallest first step that can ship and be tested alone?
 
-Rank by what costs the most on the next releases (see ROADMAP.md for what is coming), not by how
+Rank by what costs the most on the next releases (see ROADMAP.md for what is coming, and its goal
+"Plan the trip" when judging new features), not by how
 untidy it looks. Every finding names the concrete change and its effort; no refactoring for its own
 sake, and never undo an owner's decision (argue it under "Challenges an earlier decision").

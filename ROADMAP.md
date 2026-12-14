@@ -1,5 +1,19 @@
 # Roadmap
 
+## Goal - Plan the trip
+
+Every trip starts with two questions: where to go, and what the conditions will be on the way. Tellwind should help the owner answer both on one set of screens, with the planned route as the common thread. Today that means piecing together charts, forecasts, tides and currents by hand, which gets hard on longer passages.
+
+Use this goal to judge new features and to review the app:
+
+- Does the feature help choose a route, a stop, a departure time, or check a plan made for one? Features that only show the boat now or a past trip serve other goals first.
+- Plan routes that are safe and comfortable for the boat and crew: they keep clear of shallow water and known hazards, avoid wind and tide against each other where possible, stay within what the boat and crew can take in wind and waves, and leave time to reach a safe place before dark. Show the conditions that make a route safe or uncomfortable, so the owner can compare routes and departure times.
+- Read weather, tides and currents along the route, not only at the boat or one point. Compare points along the passage and several departure times.
+- A feature must work for a long passage as well as a day sail: more days, more places, more data to keep in view.
+- Show where a number is a forecast or an estimate, and say "not for navigation" where a sailor might take it as a fix.
+
+Roles: the sailor review checks whether a planning flow makes sense aboard and at home, and the maintainer review ranks planning work by its cost on the next releases.
+
 ## Boat data - Release 0.9.0 (tellwind-server)
 
 Released.
@@ -220,6 +234,28 @@ Released. Decided with it (2026-12-13): the status says in a pill what the boat 
 - The bottom bar on mobile seem to be too small for the buttons
 - In case the weather information can’t be loaded, I would show a nice error and give the possibility to try again.
 - We show a duration in the header based on the history and another duration based on the planned average speed. That is a bit confusing.
+
+## Improved weather planning - Release 0.18.0 (tellwind-server)
+
+### Route planning weather
+
+The idea is, to plan a route which is safe and comfortable.
+
+- While planning a route, I am interested in those things:
+  - Wind: Is it good to sail on this route? Speed and direction matters!
+  - Waves: How big are the waves. Big waves can quickly turn a nice trip into a bad one. Height and direction matters.
+  - Current: In some regions, the current plays a big role. In others it doesn't matter at all. I want to see/check if there is a strong current agains me. Speed and direction matters!
+  - Rain: Will it rain and how much?
+  - Tides: In places where there is a bigger tide, this is important to plan.
+  - Temperature: how to I need to dress up?
+- I like how [Orca Navigation](https://getorca.com/blog/introducing-a-brand-new-weather-experience/) is doing this. When doing the weather planning for a route, you can focus on each above at a time. Not as we, try to do everything at the same time. Maybe we should follow a similar approach. But the graphs seem to start and end with the planned route. There is nothing shown before and after.
+- I have seen on [OhMyWind](https://ohmywind.fr/) that they show a list of warnings (Strong wind, moderate sea, Short chop, strong currents, ...): 5 alerts: wind, sea, current. Maybe we could something similar.
+- I still like our overview about the planned trip with wind, gusts and waves. Maybe we can add rain and current (min/max if available) as well? So you have an overview but you can dive into each one if necessary. Maybe we can mark those that have a alert.
+- Maybe we can skip the table completely and simply show somehow all the data when hovering over the chart: see the conditions at that point of time and not listed all together.
+- I really like the idea of showing the direction (wind, waves, current, ...) above the chart with the speed. So you can easily see speed and direction together (as an arrow). Furthermore, show on top the day and the hour. Below you can use for extra information, like the wave period.
+- We could show multiple markers on the map along the track with information about the selected topic (wind, waves, ..) without hovering. We could still off the hover experience when there are more points than shown on the map.
+- Are we able to add a weather model selection: Auto by default, doing what we do today?
+- Show an arrow and the value on the map (depends on the focus: wind, waves, ...)? Would be great to additionally see the angle to the boat.
 
 ## Using AIS
 
