@@ -1,0 +1,54 @@
+# Tellwind server — history and decisions
+
+Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not re-litigate them without the owner.
+
+## Decisions for later phases
+- Tracks are derived from records; deleting a track deletes the track and **hides** its records.
+- Dates in the UI use the browser's time zone.
+- Reverse geocoding: OpenWeatherMap geocoding API (start and end of each track), key from settings.
+- Permissions (owner's decision): crew may do everything except the owner's things (boat name, API key,
+  imports, crew and invites); the web app hides those for crew (`isOwner` in app/boats.ts), the server answers 403.
+- Share links (phase 5, step 2): for trips **and** single tracks. Public read-only page like the
+  dashboard. Live updates (SSE) only while current: a trip while now is within [start, end] (or no
+  end); a track while the boat is still under way on it. At the end the server sends a final update
+  and closes the stream; old trips/tracks load once and get no stream (server refuses it).
+  Server-side privacy: only data inside the shared time window, never the position before/after;
+  battery/electrical values (`electrical.*`) are never served on shared pages. Expired links = not
+  found; deleting a link ends open streams. Tokens random ≥ 128 bit, rate-limited, stored in plain
+  text so the owner can copy the link again (read-only access to data the owner chose to share).
+- Imports (phase 5, step 5): sources mainly Traccar and Dawarich, but any GPS export. Formats GPX,
+  GeoJSON (Dawarich default), KML and CSV (Traccar positions API), Tellwind JSON; not XLSX. Phone
+  trackers follow the person, not the boat: import only a chosen time range, preview the resulting
+  tracks before storing, each import undoable as a unit. One reader per format converting to Signal K
+  units (Traccar speed is knots). Waiting for sample exports from the owner.
+- Imports: reported speeds are ignored (units vary; Dawarich ~3.6× off), SOG/COG derived from positions
+  (no speed across gaps > max(15 min, 3 × the file's spacing)); one record per point, not grouped into
+  intervals (owner's decision: files keep their own timestamps; other users' trackers have other rhythms,
+  so limits follow each file's spacing instead of fixed values); `ingest_batches.import_id` links an import's records (undo deletes only
+  those); imports don't count for "last seen". Traccar KML/KMZ have no times → 422. Sample exports from
+  the owner live in `server/test/fixtures/import/`, anonymized (longitude −25°, which keeps all distances;
+  times −1000 days; device names, places and geodata removed). Never commit un-anonymized location data.
+- Exports include electrical values (owner only); hidden ranges never. Tellwind JSON is the import
+  round-trip format for step 5.
+- Phase 5 order: 1 track editing (merge, delete = hide records, edit places) ✅ · 2 trips + share links ✅ ·
+  3 settings: boat settings ✅ (web app `/settings`, from the account menu: name, last online, API key
+  generate-only, a new key replaces the old one after a warning; first login without a boat = setup, owner's
+  decisions); other configuration stays in `.env` · 4 exports ✅ · 5 imports ✅ ·
+  6 statistics ✅ (owner's decisions: a year or all years, the current year first; no record count; countries =
+  where tracks started or ended; flags bundled (`flag-icons`, MIT), not emoji, since Windows shows letters).
+
+- Phase 6 (web app), owner's decisions: web app before deploying to the boat; React (no preference,
+  recommendation taken); MapLibre GL + OpenFreeMap tiles + OpenSeaMap seamarks (hosts in `APP_CSP`); maps always light; English with all texts in `i18n/` so German can follow; **units per user** (migration 0014 `users.units` jsonb, NULL = default kn, nm, m, °C, hPa; `server/src/auth/units.ts`; session carries them, `PUT /api/v1/session/units`; share pages don't use the owner's units: visitors pick a ready-made set, nautical by default (owner's decision); presets + Custom, no Beaufort (owner's decision); exports stay SI / nautical),
+  conversions only in `format/units.ts`. Same origin: served by this server from the same image.
+  Dashboard layout inspired by sailserver.com's app (owner's wish): own design, no assets taken; follows the
+  device's light/dark (owner's decision), with a sun/moon switch in the menu bar to override it (owner's wish). Sea temperature isn't recorded by the plugin: depth takes its slot. Depth = `depthOf` in dashboard/values.ts: below surface, else below transducer, else below keel (owner's decision: label "Depth" like on board, which one in a tooltip via `Short`); the TXT export uses the same order.
+  Step 3 (owner's decisions): track outlines first, later map thumbnails (drawn in the browser, stored there, not on the server; line only; the track under way = a small live map, at most one per boat); share buttons wait for step 4; detail
+  charts speed + wind only.
+  Steps: 1 foundation ✅ · 2 dashboard (live map, status, sailing data, weather; SSE) ✅ · 3 tracks ✅ · 4 trips ✅,
+  share links ✅, public `/share/:token` page ✅ · 5 imports ✅ · 6 polish (installable, empty/error/offline
+  states, accessibility). Then deploy to blue-haven.de.
+
+## Phases
+0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
+(+ weather recording) · 4 read API, login, live dashboard events · 5 trips, sharing, settings, merge/delete
+tracks, exports + imports (GPX, Tellwind JSON, maybe CSV; undoable per import), statistics · 6 web app.

@@ -25,3 +25,11 @@ Never log in.
   describe from the code: `ConnectionBanner`)?
 - **Privacy felt from outside**: could you see where they were before or after the trip, battery
   values, the boat's MMSI or call sign? (You may notice; the security officer checks the code.)
+
+## Planning consult (feature brief)
+When the prompt is a feature brief, follow "Planning consult" in `.claude/review-rules.md`, and answer:
+- Would a non-sailing family member understand this on a phone in ten seconds, without a tooltip?
+- Does it show anything new about where the boat or the people on it are, or when?
+- If it needs a permission or a setting from the visitor, what does the prompt say, and what happens
+  when they say no?
+- What does an expired or finished link show for it?

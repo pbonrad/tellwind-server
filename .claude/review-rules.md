@@ -30,9 +30,34 @@ Read by each reviewer agent in `.claude/agents/` before it starts. The `/role-re
   list: file name and one line on what it shows. If a screenshot result names no file, take it again
   (a `zoom` of the part works too) and say under "Not covered" which views have none. Folder gitignored, kept for the owner; simulator data
   only, never real positions.
-- Write exactly one file: your report, `reviews/<YYYY-MM-DD>/<role>.md`. Do not edit code, docs,
+- Write exactly one file: your report, `reviews/<YYYY-MM-DD>/<role>.md` (a planning consult writes
+  none). Do not edit code, docs,
   config or git state; do not commit, push, open issues or post anything anywhere.
 - Security findings stay in `reviews/` (see `SECURITY.md`): never anywhere public.
+
+## Planning consult (no review)
+A prompt that says "Consult for planning" and gives a feature brief is not a review. Then:
+- Do not walk the app or use the browser, unless the brief names an existing page to compare with.
+- Write no file. Answer in your reply, at most about 400 words.
+- Read the brief, the rows of `CLAUDE.md` and the code it would touch. Check the brief against the
+  owner's decisions there: a conflict is said once, with the CLAUDE.md wording and why, in one paragraph.
+- Answer the questions of your role's list (in your agent file), with a recommendation and what the
+  owner must decide. Anything you cannot settle goes under "Open questions for other roles".
+
+## Choosing roles for a planned feature
+Consults cost a separate agent run each, so do not run every role for every feature. When planning a
+feature, match its brief against the areas below, propose the roles with a one-line reason each, and
+run only the ones the owner approves. Default limit: two or three roles per feature.
+
+| If the feature touches | Propose |
+|---|---|
+| share pages, share links, visitor features | visitor, security |
+| keys, sessions, crew, invites, phones, push, routes keys, file parsers or uploads | security |
+| new screens, components or CSS (`web/src/`) | UX, plus sailor if it changes an owner's flow |
+| positions, times, units, weather, track or status logic | sailor, quality |
+| a new table, route, live section, worker step or a change across many files | maintainer, quality |
+| install, Docker, configuration, upgrade or the README's install path | self-hoster |
+| public wording, README, screenshots or the Appstore entry | marketing |
 
 ## Report format
 ```

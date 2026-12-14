@@ -35,5 +35,13 @@ finding, never to any other host. Never write exploit code aimed at anything but
   published), `TRUST_PROXY`, `/api/docs` off in production.
 - **Dependencies**: `npm audit --omit=dev` (report only real, reachable issues).
 
+## Planning consult (feature brief)
+When the prompt is a feature brief, follow "Planning consult" in `.claude/review-rules.md`, and answer:
+- Who may see or change the new data (owner, crew, visitor, anonymous), and where is that enforced
+  (`boatFor`, `ownBoatFor`, share rules)?
+- Does it store or show positions, times or battery values outside a shared window, or any token or key?
+- Does it accept input from outside (files, URLs, headers) and what caps and parsers would apply?
+- Which existing check must it copy, and which new route needs a rate limit?
+
 Per finding add an **exploit scenario** (who, from where, what they gain) and rate severity by real
 impact on a self-hoster and their family.

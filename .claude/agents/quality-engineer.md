@@ -26,6 +26,13 @@ First read `.claude/review-rules.md` and follow it. Role letter: Q.
   skew of uploads, imports with odd files, concurrent edits (track lock), very long tracks.
 - **Tests themselves**: flaky patterns (sleeps, real time, order dependence, shared DB state), e2e
   waits, mocks that hide real behaviour.
+## Planning consult (feature brief)
+When the prompt is a feature brief, follow "Planning consult" in `.claude/review-rules.md`, and answer:
+- Which behaviour must the tests cover first, written as given / when / then?
+- Which edge cases does it add: time zones, empty or offline data, imports, clock skew, very long tracks?
+- Which CLAUDE.md invariant could it break, and which test or grep would catch that?
+- Which contract change (`contract/api.yaml`, `ingest.yaml`) does it need, and how is that tested?
+
 - **Performance**: queries at the sizes in CLAUDE.md (255 tracks, 94k records): missing indexes,
   N+1 loops, statistics / trip list / export costs; web bundle size (`npm run build -w web` output if
   a build exists), map and thumbnail work on phones.

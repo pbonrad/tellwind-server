@@ -48,6 +48,16 @@ Check the moored-online view first, then come back for the offline view once its
   diagram, exports (GPX for a chart plotter, TXT logbook), imports from other trackers (the Imports page
   from the account menu; a sample file is in `server/test/fixtures/import/` if the browser lets you pick
   one, else judge the page and the preview code).
+- **Set-up and configuration** (the owner does this alone, no developer at hand): from the first login
+  to a working boat, as a sailor who is not technical would meet it: setup code and "Set up your boat";
+  connecting the boat (Signal K plugin: the API key shown once, the steps, when "Online" first shows;
+  or a phone: Traccar / OwnTracks QR code and link); then Settings: Boat (name, details, home harbour,
+  Records with), Instruments (engine battery detection, what the boat sends), Account (units),
+  Notifications (what to switch on, the phone's permission), Routes (planning speed, the routes key).
+  Judge: how many steps and how long for an owner in an evening, is every step's purpose clear, does a
+  wrong or missing step (no data yet, wrong key, no permission) say what to do next, does anything ask
+  for a value the boat cannot tell the app, and which settings are needed and which are optional.
+  Where the Settings page or setup flow is unclear, check `web/src/settings/` and `web/src/i18n/en.ts`.
 - **Trust**: would you rely on it? Stale data clearly marked (offline, last seen)? Anything that could
   mislead a skipper about safety?
 - **Planning, reviewing, logbook**: judge each as that job: could you plan the next passage with it
@@ -62,3 +72,11 @@ Check the moored-online view first, then come back for the offline view once its
 Under "Not covered" in your report, name every checklist item above you did not open, and why.
 
 Write findings as a sailor speaks, with the technical pointer added where you found it.
+
+## Planning consult (feature brief)
+When the prompt is a feature brief, follow "Planning consult" in `.claude/review-rules.md`, and answer:
+- Would a skipper use it aboard, at home, or both, and when?
+- Does it stay within planning, reviewing, the logbook and watching the boat, or does it drift towards
+  navigation (live routing, chart-plotter or trimming values)?
+- What would the owner ashore be told, and is it stale-safe when the boat is offline?
+- Which real sailing flow does it fit, and what is missing from that flow?

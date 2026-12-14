@@ -24,7 +24,8 @@ Examples: `/role-review security` · `/role-review sailor ux "release 0.15.1"` �
   much of the code): run it before a release or every few releases, not with every review.
 - **Cost guard**: no roles and no focus given → look at `git diff --stat $(git describe --tags --abbrev=0)..HEAD`,
   propose the roles that fit those changes (e.g. `server/src/shares/` → security + visitor; CSS and
-  components → ux; deployment files and README → self-hoster + marketing) and ask the owner before
+  components → ux; deployment files and README → self-hoster + marketing; `web/src/settings/`, setup and phone or plugin
+  connection → sailor, which checks the owner's set-up) and ask the owner before
   starting. Say that each role is a separate agent run.
 - Focus: the quoted text, if any. A release (`release 0.15.1`, `since v0.15.0`) becomes
   "the changes in `git diff v0.15.0..HEAD` (or the tag before it) and the features they touch".
@@ -67,6 +68,8 @@ Write `reviews/<date>/summary.md`:
 - **Top items**: findings across roles merged where they describe the same problem (keep every role's
   id, e.g. `S2 = U4`), ranked by severity, then by how many roles saw it; effort next to each.
 - **Conflicts between roles** (e.g. UX wants less on the dashboard, the sailor wants more).
+- **Open questions for other roles**, collected from each report's section of that name: answer each one
+  from the reports or the code, marking it answered (with the source) or passed to the owner.
 - **Challenges to earlier decisions**, collected, with the roles that raised them.
 - **Compared with the last review**: if an earlier `reviews/*/summary.md` exists, mark each item new /
   still open / fixed (check fixed ones in the code).
@@ -77,3 +80,12 @@ Write `reviews/<date>/summary.md`:
 - Tell the owner the 3–5 most important items in plain words and the summary's path, show the
   screenshots of those items with SendUserFile (`display: render`), then ask which to turn into work. Do not change code, open issues, commit or push as part of the review.
 - Security findings never leave `reviews/` (see `SECURITY.md`).
+
+## 6. Planning a feature (consults, not reviews)
+Used when the owner gives a feature brief to plan, not a review focus.
+- Match the brief against the table "Choosing roles for a planned feature" in `.claude/review-rules.md`.
+- Propose the matching roles to the owner, one line each with the reason, at most two or three. Wait for a yes.
+- Run only the approved roles as a planning consult: the prompt is "Consult for planning: <brief>", and
+  each agent follows "Planning consult" in `review-rules.md`. The UX agent has its own consult mode.
+  Consults use no browser, so the approved roles can run in parallel; they write no report files and answer in reply.
+- Collect the answers in the plan, with each role's open questions, and show the owner which choices remain.

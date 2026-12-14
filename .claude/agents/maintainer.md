@@ -39,6 +39,15 @@ First read `.claude/review-rules.md` and follow it. Role letter: C.
 - **Tests as documentation**: test names that no longer say what they check, helpers duplicated
   across test files, fixtures nobody uses.
 
+## Planning consult (feature brief)
+When the prompt is a feature brief, follow "Planning consult" in `.claude/review-rules.md`, and answer:
+- Which existing modules must change, and does the brief fit an existing seam or need a new one?
+- Which new table, route, live section or worker step does it need, and does CLAUDE.md's list of
+  rules for those (`BOAT_DATA`, `live.notify`, the migrations rule) cover it? The rules are in
+  CLAUDE.md's "Invariants"; the module table is `docs/layout.md`, the tables `docs/database.md`.
+- What does it duplicate, and which copy should win?
+- What is the smallest first step that can ship and be tested alone?
+
 Rank by what costs the most on the next releases (see ROADMAP.md for what is coming), not by how
 untidy it looks. Every finding names the concrete change and its effort; no refactoring for its own
 sake, and never undo an owner's decision (argue it under "Challenges an earlier decision").
