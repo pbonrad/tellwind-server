@@ -467,7 +467,7 @@ Good to know:
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
 - **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
   two tabs under the route's name, ends and distance, *History* (open first) and *Weather*. Choose the direction
-  and the departure (now, any time within the 7-day forecast, or an hour earlier or later with the
+  (one button, "⇄ → Oslo", sails the other way) and the departure (now, any time within the 7-day forecast, or an hour earlier or later with the
   arrows; past the forecast the page says how far it reaches). The passage shows when the boat leaves and arrives at the boat's planning speed, which the
   owner sets in Settings → Boat (the boat's average under way is shown there as a hint; 5 kn until
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
@@ -486,8 +486,10 @@ Good to know:
     worst), the most important first: those that set or raise the level (strong wind from 22 kn,
     a moderate sea from 1.25 m or a rough sea from 2.5 m, wind against tide, short chop), then
     thunderstorms, gusts of 26 kn or more (with the mean wind), heavy rain (4 mm in an hour), poor
-    visibility (under 1 nm) and arriving after dark (with the sunset). A tap shows its topic and puts its worst
-    moment on the charts and the map.
+    visibility (under 1 nm) and arriving after dark (with the sunset). With more than three, the
+    ones that neither set the level nor are thunderstorms fold into one line that names them
+    ("Also: gusts to 29 kn, rain 5.2 mm/h"); a tap opens it. A tap on an alert shows its topic and
+    puts its worst moment on the charts and the map.
   - **Topics:** six tiles sum up the passage and choose what the charts, table and map show: wind
     (lowest to highest, strongest gust), temperature (air, feels like), rain (chance, most in an
     hour), waves (highest, period), current (strongest) and tide (the next high or low water after

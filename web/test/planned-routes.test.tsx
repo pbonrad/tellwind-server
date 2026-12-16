@@ -164,7 +164,8 @@ describe('planned routes', () => {
     expect(router.state.location.search).toBe('')
     // what it takes: in the History tab under the count, not in the header (0.17), shortest and longest written out
     expect(await screen.findByText('Usually about 1 h 30 min (shortest 1 h 00 min, longest 2 h 00 min)')).toBeInTheDocument()
-    expect(document.querySelector('.track-date')).toHaveTextContent(/^10\.0 nm$/)
+    // under the title: distance · added · made with (0.18.1, owner's idea: no block of facts above the tabs)
+    expect(document.querySelector('.track-date')).toHaveTextContent(/^10\.0 nm · added .+ · made with Navionics Boating App$/)
     expect(screen.getByRole('link', { name: /Marstal → Kiel/ })).toHaveAttribute('href', '/boats/1/tracks/21')
     expect(screen.getByRole('link', { name: /Kiel → Marstal/ })).toHaveAttribute('href', '/boats/1/tracks/20')
     history = { sailings: [], expected: null }

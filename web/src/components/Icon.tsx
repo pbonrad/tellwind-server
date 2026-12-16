@@ -29,6 +29,7 @@ const PATHS = {
   replay: 'M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M10 9v6l5-3z',
   merge: 'M6 4v5a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v3M18 4v5a4 4 0 0 1-4 4M6 20v-3',
   chevron: 'M9 6l6 6-6 6',
+  swap: 'M7 4 4 7l3 3M4 7h13M17 14l3 3-3 3M20 17H7',
   back: 'M15 6l-6 6 6 6',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
   pencil: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',

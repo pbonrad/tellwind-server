@@ -13,7 +13,7 @@ import { forecastStopsAt, levelStretches, markerSamples, nearestSample, position
 import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
 import { angleText, TopicTable } from '../src/weather/TopicTable.tsx'
-import { alertText, alertWhen, mergeAlerts, mergedWhen } from '../src/weather/AlertsList.tsx'
+import { AlertsList, alertText, alertWhen, mergeAlerts, mergedWhen } from '../src/weather/AlertsList.tsx'
 import { extremesOf, routeRows } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
 
@@ -481,6 +481,29 @@ describe('the route page section', () => {
     expect(mergedWhen(merged[2]!)).toBe(alertWhen(merged[2]!))
   })
 
+  it('more than three: those that count and thunder in rows, the rest folded into one line naming them (0.18.1)', async () => {
+    applyUnits(undefined)
+    const w = (kind: RouteRatingWarning['kind'], peak: number | null, counts = false): RouteRatingWarning => ({
+      kind, from: iso(0), to: iso(60), fromAlong: 0, toAlong: 0, peak, peakAt: iso(30), counts,
+    })
+    const picks: string[] = []
+    const { rerender } = render(
+      <AlertsList warnings={[w('wind', 23 * KNOT, true), w('thunder', null), w('gusts', 29 * KNOT), w('rain', 5), w('darkArrival', null)]} picked={null} onPick={(_, k) => picks.push(k)} />,
+    )
+    const rows = () => [...document.querySelectorAll('.alerts > .alerts-list .alert-text')].map((x) => x.textContent)
+    expect(rows()).toEqual(['Strong wind, up to 23 kn', 'Thunderstorms'])
+    const more = document.querySelector('details.alerts-more')!
+    expect(more.querySelector('summary')!.textContent).toBe('Also: gusts to 29 kn, rain 5.0 mm/h, arrival after dark')
+    expect(more.hasAttribute('open')).toBe(false)
+    await userEvent.click(more.querySelector('summary')!)
+    await userEvent.click(screen.getByRole('button', { name: /^Heavy rain/ }))
+    expect(picks).toEqual(['rain-false'])
+    // three or fewer: every one in its own row
+    rerender(<AlertsList warnings={[w('gusts', 29 * KNOT), w('rain', 5), w('darkArrival', null)]} picked={null} onPick={() => {}} />)
+    expect(document.querySelector('details.alerts-more')).toBeNull()
+    expect(rows()).toHaveLength(3)
+  })
+
   it('the server\'s order (by importance, 0.18.1) is kept; gusts name the mean wind at their worst', () => {
     applyUnits(undefined)
     const w = (kind: RouteRatingWarning['kind'], from: number, peak: number, v: Partial<RouteRatingWarning> = {}): RouteRatingWarning => ({
@@ -565,8 +588,12 @@ describe('the route page section', () => {
     serve(answer(points(3)))
     const { unmount } = show()
     await screen.findByText(/^Arrives/)
-    await userEvent.click(screen.getByRole('button', { name: 'Laboe → Kiel' }))
+    // one button (0.18.1, one pinned row): "⇄ → Laboe", a tap sails the other way
+    const direction = screen.getByRole('button', { name: 'Kiel → Laboe. Sail Laboe → Kiel instead' })
+    expect(direction.textContent).toBe('→ Laboe')
+    await userEvent.click(direction)
     await waitFor(() => expect(asked.at(-1)!.get('reverse')).toBe('true'))
+    expect(screen.getByRole('button', { name: 'Laboe → Kiel. Sail Kiel → Laboe instead' }).textContent).toBe('→ Kiel')
     unmount()
     serve(answer(points(3)))
     show({ ...boat, planningSpeed: null, role: 'crew' })

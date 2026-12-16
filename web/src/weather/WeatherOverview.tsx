@@ -77,16 +77,20 @@ export function RatingBadge({ rating }: { rating: RouteRating }) {
               <span className="rating-dot" aria-hidden="true" />
               <strong>{level}</strong>
               <span>{t(`rating.label.${level}` as 'rating.label.1')}</span>
-              <span>
-                {t('rating.band.wind', { range: bandRange(WIND_BANDS_KN, level, kn) })} ·{' '}
-                {t('rating.band.waves', { range: bandRange(SEA_BANDS_M, level, m) })}
+              <span className="rating-band">
+                <span>{t('rating.band.wind', { range: bandRange(WIND_BANDS_KN, level, kn) })}</span> ·{' '}
+                <span>{t('rating.band.waves', { range: bandRange(SEA_BANDS_M, level, m) })}</span>
               </span>
             </li>
           ))}
         </ul>
         <p className="rating-key">
-          <span className="alert-mark counts" aria-hidden="true" /> {t('rating.key.counts')}{' '}
-          <span className="alert-mark" aria-hidden="true" /> {t('rating.key.alert')}
+          <span>
+            <span className="alert-mark counts" aria-hidden="true" /> {t('rating.key.counts')}
+          </span>
+          <span>
+            <span className="alert-mark" aria-hidden="true" /> {t('rating.key.alert')}
+          </span>
         </p>
         <p>{t('rating.notForNavigation')}</p>
       </div>

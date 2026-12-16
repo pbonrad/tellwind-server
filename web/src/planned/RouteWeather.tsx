@@ -8,7 +8,7 @@ import type { ExpectedBoat, MapBadge } from '../map/BoatMap.tsx'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
-import { formatDay, formatTime, formatWeekdayTime, fromLocalInput, toLocalInput } from '../format/time.ts'
+import { formatDay, formatTime, formatWeekdayDayTime, formatWeekdayTime, fromLocalInput, toLocalInput } from '../format/time.ts'
 import { format, formatDistance, formatDuration, formatSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { isOwner } from '../app/boats.ts'
@@ -137,16 +137,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const beyondEnd = beyondForecast(query.error)
   const forecastEnd = data?.forecastEnd ?? beyondEnd ?? undefined
   const laterOk = !forecastEnd || Date.parse(departAt) + 3_600_000 <= Date.parse(forecastEnd)
-  const directions = [
-    {
-      reverse: false,
-      label: `${shortEndName(route.start)} → ${shortEndName(route.end)}`,
-    },
-    {
-      reverse: true,
-      label: `${shortEndName(route.end)} → ${shortEndName(route.start)}`,
-    },
-  ]
+  const directionLabel = (r: boolean) => (r ? `${shortEndName(route.end)} → ${shortEndName(route.start)}` : `${shortEndName(route.start)} → ${shortEndName(route.end)}`)
 
   // between the level and the tiles (owner's wish after the UX review): the level's reasons under it, the tiles
   // right above the charts they choose
@@ -169,14 +160,19 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
 
   return (
     <section className="route-weather" aria-label={t('routeWeather.title')}>
+      {/* one pinned row (0.18.1, UX review U1: two rows took 115 px of a phone): the direction as "⇄ → Oslo", a tap
+          sails the other way; then the departure */}
       <div className="route-weather-controls" ref={controls}>
-        <div className="segmented" role="group" aria-label={t('routeWeather.direction')}>
-          {directions.map((d) => (
-            <button key={String(d.reverse)} type="button" aria-pressed={reverse === d.reverse} onClick={() => setReverse(d.reverse)}>
-              {d.label}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          className="route-direction"
+          onClick={() => setReverse((r) => !r)}
+          aria-label={t('routeWeather.directionSwap', { direction: directionLabel(reverse), other: directionLabel(!reverse) })}
+          title={t('routeWeather.directionSwap', { direction: directionLabel(reverse), other: directionLabel(!reverse) })}
+        >
+          <Icon name="swap" size={16} />
+          <span className="route-direction-to">→ {shortEndName(to)}</span>
+        </button>
         <Departure departAt={departAt} chosen={departText !== ''} laterOk={laterOk} max={forecastEnd} onText={setDepartText} onShift={shift} />
       </div>
       {data ? (
@@ -260,7 +256,7 @@ function Departure({
 }) {
   return (
     <div className="route-depart" role="group" aria-label={t('routeWeather.depart')}>
-      <span className="route-depart-label">{t('routeWeather.depart')}</span>
+      <span className="visually-hidden">{t('routeWeather.depart')}</span>
       <div className="route-depart-row">
         <div className="route-depart-stepper">
           <button
@@ -275,7 +271,7 @@ function Departure({
           </button>
           <label className="route-depart-when">
             <span aria-hidden="true">
-              {chosen ? `${formatDay(departAt)}, ${formatTime(departAt)}` : t('routeWeather.departNow', { time: formatTime(departAt) })}
+              {chosen ? formatWeekdayDayTime(departAt) : t('routeWeather.departNow', { time: formatTime(departAt) })}
             </span>
             <input
               type="datetime-local"

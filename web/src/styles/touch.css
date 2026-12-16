@@ -13,8 +13,17 @@
   .tab-list [role='tab'],
   .menu-popover.user-popover button,
   .weather-warning,
-  .weather-more > summary {
+  .weather-more > summary,
+  .route-direction,
+  .route-depart-now,
+  .route-depart-stepper {
     min-height: 44px;
+  }
+  /* the departure's ‹ ›: the whole height of the stepper and 44 px wide (0.18.1, UX review U5) */
+  .route-depart-stepper .icon-button {
+    align-self: stretch;
+    width: 40px;
+    height: auto;
   }
 
   .icon-button,

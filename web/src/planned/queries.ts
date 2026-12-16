@@ -155,9 +155,10 @@ export function useDeleteRoute(boatId: string) {
  * "Marstal is the next destination." while the boat lies still (moored, or offline), "… is the destination."
  * under way: the sentence a route page and the import say once a destination is set.
  */
-export function useDestinationSentence(boatId: string): (place: string) => string {
+export function useDestinationSentence(boatId: string, short = false): (place: string) => string {
   const boats = useBoats()
   const state = boats.data?.find((b) => b.id === boatId)?.status.state
   const underway = state === 'sailing' || state === 'motoring'
+  if (short) return (place) => t(underway ? 'destination.isShort' : 'destination.isNextShort', { place })
   return (place) => t(underway ? 'destination.is' : 'destination.isNext', { place })
 }

@@ -151,8 +151,29 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-width: 0;
   font-size: 0.9rem;
   font-weight: 600;
+}
+/* the route page's action bar is one row on any width (0.18.1, UX review U1: the delete button wrapped to a second
+   row, 121 px over the charts): the destination's name gives way first */
+.route-page .track-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.route-is-destination-text,
+.route-page .route-sail-to {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.route-page .track-actions .button-danger {
+  flex: none;
+}
+/* under the title: distance · added · made with, wrapping between the parts only */
+.route-facts span {
+  white-space: nowrap;
 }
 
 /* the route's history: the usual duration above the tracks that sailed it */
@@ -180,10 +201,11 @@
   margin: 0;
 }
 .route-weather-controls {
-  display: grid;
+  display: flex;
+  align-items: stretch;
   gap: var(--space-2);
-  /* direction and departure stay in reach while the charts and the table scroll by (owner's wish in 0.17):
-     under the top bar where the page scrolls, at the panel's top where the panel does */
+  /* direction and departure stay in reach while the charts and the table scroll by (owner's wish in 0.17), on one
+     row since 0.18.1 (UX review U1): under the top bar where the page scrolls, at the panel's top where the panel does */
   position: sticky;
   top: var(--topbar-height);
   z-index: 3;
@@ -196,18 +218,38 @@
     top: calc(-1 * var(--space-4)); /* over the scrolling tab panel's top padding, so nothing shows above it */
   }
 }
-.route-weather-controls .segmented {
-  display: flex;
-  width: 100%;
-}
-.route-weather-controls .segmented button {
-  flex: 1 1 0;
+/* "⇄ → Oslo": framed like the stepper; the name gives way before the departure does */
+.route-direction {
+  display: inline-flex;
+  flex: 0 100 auto;
+  align-items: center;
+  gap: 3px;
   min-width: 0;
+  max-width: 45%;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--primary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
 }
-.route-weather-controls .segmented button {
+.route-direction:hover {
+  background: var(--surface-2);
+}
+.route-direction svg {
+  flex: none;
+}
+.route-direction-to {
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* the departure never shrinks below its text: the direction's name gives way first (the time is what is read) */
+.route-weather-controls .route-depart {
+  flex: 1 0 auto;
 }
 .route-speed-link {
   white-space: nowrap;
@@ -254,11 +296,12 @@
 
 /* the departure: ‹ written day and time › (the browser's picker under the text), "Now" after it */
 .route-depart {
-  display: grid;
-  gap: var(--space-1);
+  display: flex;
 }
 .route-depart-row {
   display: flex;
+  flex: 1;
+  min-width: 0;
   gap: var(--space-2);
 }
 .route-depart-row .route-depart-stepper {
@@ -267,7 +310,8 @@
 }
 /* framed like the stepper, its own control */
 .route-depart-now {
-  padding: 0 var(--space-4);
+  flex: none;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
@@ -278,11 +322,6 @@
   background: var(--surface-2);
 }
 .route-depart-now:disabled {
-  color: var(--muted);
-}
-.route-depart-label {
-  font-size: 0.75rem;
-  font-weight: 500;
   color: var(--muted);
 }
 .route-depart-stepper {
@@ -297,14 +336,24 @@
 }
 .route-depart-when {
   position: relative;
+  display: grid;
+  place-items: center;
   flex: 1;
   min-width: 0;
-  padding: 0.35rem var(--space-2);
+  padding: 0.35rem var(--space-1);
   text-align: center;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   border-inline: 1px solid var(--border);
   cursor: pointer;
+}
+/* one line on any width (0.18.1): cut rather than wrap, so the pinned row stays one row */
+.route-depart-when > span {
+  max-width: 100%;
+  font-size: 0.95rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .route-depart-when input {
   position: absolute;
@@ -567,9 +616,16 @@
 .rating-bands li[data-level='3'] { --level: var(--level-3); }
 .rating-bands li[data-level='4'] { --level: var(--level-4); }
 .rating-bands li[data-level='5'] { --level: var(--level-5); }
+.rating-key {
+  display: grid;
+}
 .rating-key .alert-mark {
   display: inline-block;
   vertical-align: middle;
+}
+/* wind and waves break between each other only */
+.rating-band > span {
+  white-space: nowrap;
 }
 .rating-badge {
   --level: var(--level-1);
@@ -675,6 +731,11 @@
 }
 
 /* the passage's alerts (0.18): a line each, the time after it; a tap shows the moment on charts and map */
+.alerts {
+  container: alerts / inline-size;
+  display: grid;
+  gap: 2px;
+}
 .alerts .section-label {
   margin: 0 0 var(--space-1);
 }
@@ -742,6 +803,75 @@
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
+/* wide enough: the time at the right of the text's line, one row each (0.18.1, UX review's challenge, owner's
+   decision: a 440 px window gives the list 382 px; below, and in the desktop panel, it stays under the text) */
+@container alerts (min-width: 380px) {
+  /* text and time on one line where both fit; else the time goes under the text, never cutting it */
+  .alert-row {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-3);
+    padding-left: calc(var(--space-2) + 8px + var(--space-2));
+  }
+  .alert-row .alert-mark {
+    position: absolute;
+    left: var(--space-2);
+    top: calc(6px + 0.45em);
+  }
+  .alert-text {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .alert-when {
+    margin-left: auto;
+  }
+}
+/* the alerts that neither count nor are thunder, folded into one line that names them (0.18.1) */
+.alerts-more > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-height: 44px;
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface));
+  font-size: 0.9rem;
+  cursor: pointer;
+  list-style: none;
+}
+.alerts-more > summary::-webkit-details-marker {
+  display: none;
+}
+.alerts-more > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+.alerts-more[open] > summary::after {
+  transform: rotate(-135deg);
+}
+.alerts-more > summary .alert-mark {
+  grid-row: 1;
+}
+/* the names may take two lines on a phone: cut, they would hide what the line is for */
+.alerts-more-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.alerts-more > .alerts-list {
+  margin-top: 2px;
+}
 .alerts-none {
   margin: 0;
   font-size: 0.85rem;
@@ -770,6 +900,13 @@
 .map-topic-badge svg {
   width: 11px;
   height: 11px;
+}
+/* narrow maps (phones): the badges piled up and hid the level colours they sit on (0.18.1, UX review U4, owner's
+   decision): only the outlined boat's badge, which follows the charts and the table */
+@media (max-width: 599px) {
+  .map-topic-badge {
+    display: none;
+  }
 }
 .map-topic-badge.alert {
   outline: 2px solid #f59e0b; /* = MAP_COLORS.warning */

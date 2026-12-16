@@ -52,7 +52,7 @@ export function RoutePage() {
             {back?.label ?? t('nav.routes')}
           </Link>
           <h1>{routeTitle(route)}</h1>
-          <p className="muted track-date">{formatDistance(route.distance)}</p>
+          <RouteFacts route={route} />
         </div>
       </header>
       <div className="dash-map">
@@ -78,24 +78,6 @@ export function RoutePage() {
               <EndRow kind="end" end={route.end} onSave={saveEnd('endPlace')} />
             </ol>
           </section>
-          <section className="route-about" aria-label={t('route.about')}>
-            <dl className="settings-facts">
-              {route.creator ? (
-                <>
-                  <dt>{t('route.creator')}</dt>
-                  <dd>{route.creator}</dd>
-                </>
-              ) : null}
-              <dt>{t('route.added')}</dt>
-              <dd>{formatDate(route.createdAt)}</dd>
-              {formatDate(route.updatedAt) !== formatDate(route.createdAt) ? (
-                <>
-                  <dt>{t('route.updated')}</dt>
-                  <dd>{formatDate(route.updatedAt)}</dd>
-                </>
-              ) : null}
-            </dl>
-          </section>
           <Tabs
             tabs={[
               { key: 'history', label: t('tabs.history'), content: () => <RouteHistory boatId={boat.id} route={route} /> },
@@ -113,6 +95,28 @@ export function RoutePage() {
         </section>
       </div>
     </div>
+  )
+}
+
+/**
+ * Under the title: the distance, when the route was added and what it was made with (0.18.1, owner's idea: before,
+ * a block of facts under the ends pushed the weather below a phone's first screen); "updated" as the added date's
+ * tooltip where it differs.
+ */
+function RouteFacts({ route }: { route: PlannedRoute }) {
+  const updated = formatDate(route.updatedAt) !== formatDate(route.createdAt) ? t('route.updatedOn', { date: formatDate(route.updatedAt) }) : undefined
+  return (
+    <p className="muted track-date route-facts">
+      <span>{formatDistance(route.distance)}</span>
+      {' · '}
+      <span title={updated}>{t('routes.added', { date: formatDate(route.createdAt) })}</span>
+      {route.creator ? (
+        <>
+          {' · '}
+          <span>{t('route.madeWith', { creator: route.creator })}</span>
+        </>
+      ) : null}
+    </p>
   )
 }
 

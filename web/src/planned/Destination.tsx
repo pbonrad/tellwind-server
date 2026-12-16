@@ -286,7 +286,8 @@ export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId:
 export function SetAsDestination({ boatId, routeId }: { boatId: string; routeId: string }) {
   const proposals = useDestinations(boatId)
   const set = useSetDestination(boatId)
-  const sentence = useDestinationSentence(boatId)
+  // short: the route page's action bar stays one row on a phone (0.18.1, UX review U1)
+  const sentence = useDestinationSentence(boatId, true)
   if (!proposals.data) return null
   const mine = proposals.data.filter((p) => p.routeId === routeId)
   if (!mine.length) return <p className="route-not-near muted">{t('destination.routeNotNear')}</p>
@@ -296,15 +297,16 @@ export function SetAsDestination({ boatId, routeId }: { boatId: string; routeId:
         p.current ? (
           <span key={String(p.reverse)} className="route-is-destination" role="status">
             <Icon name="check" size={18} />
-            {sentence(shortEndName(p))}
+            <span className="route-is-destination-text">{sentence(shortEndName(p))}</span>
           </span>
         ) : (
           <button
             key={String(p.reverse)}
             type="button"
-            className="button-secondary"
+            className="button-secondary route-sail-to"
             disabled={set.isPending}
             onClick={() => set.mutate({ routeId, reverse: p.reverse })}
+            title={t('destination.sailTo', { place: shortEndName(p) })}
           >
             {t('destination.sailTo', { place: shortEndName(p) })}
           </button>
