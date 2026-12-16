@@ -3,13 +3,15 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
-import type { BoatWithStatus, PlannedRoute, RouteWeather as Answer, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
+import type { BoatWithStatus, PlannedRoute, RouteRatingWarning, RouteWeather as Answer, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
-import { forecastStopsAt, positionAlong, markedStretches, passageExtremes, routeWeatherQuery, sliceLine, tableRows } from '../src/planned/routeWeather.ts'
+import { forecastStopsAt, positionAlong, markedStretches, routeWeatherQuery, sliceLine, tableRows } from '../src/planned/routeWeather.ts'
+import { extremesOf, routeRows } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
+import { topicHasData, topicSummary } from '../src/weather/topics.ts'
 
 vi.mock('../src/charts/TimeChart.tsx', () => ({
   smallStep: () => 0.5,
@@ -107,9 +109,9 @@ describe('weather along a route (pure)', () => {
     const pts = points(4, (i) => ({
       weather: i === 3 ? null : values(0, { windSpeed: [4, 8, 6][i]!, windGust: [9, 14, null][i]!, waveHeight: i === 0 ? null : 0.4 * i }),
     }))
-    expect(passageExtremes(pts)).toEqual({ windMin: 4, windMax: 8, gustMax: 14, waveMax: 0.8 })
-    expect(passageExtremes(points(2, () => ({ weather: null })))).toBeNull()
-    expect(passageExtremes(points(2, () => ({ weather: values(0, { waveHeight: null }) })))!.waveMax).toBeNull()
+    expect(extremesOf(routeRows(pts))).toEqual({ windMin: 4, windMax: 8, gustMax: 14, waveMax: 0.8 })
+    expect(extremesOf(routeRows(points(2, () => ({ weather: null }))))).toBeNull()
+    expect(extremesOf(routeRows(points(2, () => ({ weather: values(0, { waveHeight: null }) }))))!.waveMax).toBeNull()
   })
 
   it('chart data in display units; departure, arrival and marked hours', () => {
@@ -134,6 +136,34 @@ describe('weather along a route (pure)', () => {
     const deco = routeDecoration({ depart: iso(0), arrive: iso(100), timeline })
     expect(deco.lines).toEqual([T0 / 1000, T0 / 1000 + 6000])
     expect(deco.marked).toEqual([[T0 / 1000, T0 / 1000 + 1800]]) // not before departure
+  })
+})
+
+describe('the overview (0.18, pure)', () => {
+  it('over the passing times: ranges, highs, the peak period of the highest wave, the tide at the harbours', () => {
+    const vs = [
+      values(0, { windSpeed: 4, windGust: 7, waveHeight: 0.5, wavePeakPeriod: 3, precipitation: 0.1, rain1h: 0.2, temperature: 285, feelsLike: 283, seaLevel: -0.2, currentDrift: 0.3 }),
+      values(60, { windSpeed: 8, windGust: 12, waveHeight: 1.1, wavePeakPeriod: 5, precipitation: 0.6, rain1h: null, temperature: 289, feelsLike: 288, seaLevel: 0.5, currentDrift: 0.7 }),
+      null,
+    ]
+    const turn = (kind: 'high' | 'low', min: number) => ({ kind, ts: iso(min), height: kind === 'high' ? 1 : -1 })
+    const warn = (kind: RouteRatingWarning['kind']) => ({ kind, from: iso(0), to: iso(0), fromAlong: 0, toAlong: 0, peak: null, peakAt: null, counts: false })
+    const s = topicSummary(vs, { departure: { before: turn('low', -100), after: turn('high', 200) }, arrival: { before: turn('high', 300), after: turn('low', 600) } }, iso(400), [
+      warn('gusts'),
+      warn('shortChop'),
+      warn('darkArrival'),
+    ])
+    expect(s.wind).toEqual({ min: 4, max: 8, gust: 12 })
+    expect(s.waves).toEqual({ max: 1.1, period: 5 })
+    expect(s.current).toEqual({ max: 0.7 })
+    expect(s.rain).toEqual({ chance: 0.6, amount: 0.2 })
+    expect(s.temperature).toEqual({ min: 285, max: 289, feelsMin: 283 })
+    expect(s.tide!.departure).toMatchObject({ kind: 'high' }) // the first after the departure
+    expect(s.tide!.arrival).toMatchObject({ kind: 'high' }) // the nearer one: 100 min before, not 200 after
+    expect(s.tide!.range).toBeCloseTo(0.7, 6)
+    expect(s.alerts).toEqual(['wind', 'waves'])
+    expect(topicHasData(vs, 'current')).toBe(true)
+    expect(topicHasData([values(0)], 'tide')).toBe(false)
   })
 })
 
@@ -179,9 +209,22 @@ describe('the route page section', () => {
     serve(answer(pts, timeline))
     show()
     expect(await screen.findByText(/^Arrives/)).toBeTruthy()
-    // the passage at a glance: tiles, the gust below the boat's threshold (25 kn) not marked
-    const tiles = [...document.querySelectorAll('.route-passage-extremes .weather-tile')].map((el) => [el.querySelector('dt')!.textContent, el.querySelector('.weather-tile-value')!.textContent])
-    expect(tiles).toEqual([['Wind', '12 kn'], ['Max gusts', '17 kn'], ['Max waves', '0.6 m']])
+    // the passage at a glance (0.18): the level, a tile per topic; no data, greyed out; no alert, nothing marked
+    expect(document.querySelector('.rating-badge')!.textContent).toBe('Level 2Moderate')
+    const tiles = [...document.querySelectorAll('.topic-tile')].map((el) => [
+      el.querySelector('.topic-tile-name')!.textContent,
+      el.querySelector('.weather-tile-value')!.textContent,
+      el.querySelector('.weather-tile-sub')!.textContent,
+      (el as HTMLButtonElement).disabled,
+    ])
+    expect(tiles).toEqual([
+      ['Wind', '12 kn', 'gusts 17 kn', false],
+      ['Waves', '0.6 m', '4 s', false],
+      ['Current', '—', 'No data on this route', true],
+      ['Rain', '20 %', '\u00a0', false],
+      ['Temperature', '15 °C', 'feels 14 °C', false],
+      ['Tide', '—', 'No data on this route', true],
+    ])
     expect(document.querySelector('.weather-tile-warned')).toBeNull()
     expect(asked[0]!.get('speed')).toBe(String(Math.round(6 * KNOT * 1e4) / 1e4))
     expect(asked[0]!.get('depart')).toBeNull() // now
@@ -191,7 +234,40 @@ describe('the route page section', () => {
     expect(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')).toHaveLength(5)
     expect(screen.getByText('strong gusts', { exact: false })).toBeTruthy() // the marked value's reason, for screen readers
     expect(screen.getByText(/Marked on the map and here: gusts of 25 kn or more/)).toBeTruthy()
-    expect(screen.getAllByTestId('chart')).toHaveLength(3) // wind, waves, wind angle (0.17)
+    expect(screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Wind', 'Wind angle']) // the wind topic (0.18)
+  })
+
+  it('a tile or a tab chooses the topic; a topic without data cannot be chosen; alerts mark their tile (0.18)', async () => {
+    applyUnits(undefined)
+    const pts = points(3, () => ({ weather: values(0, { seaLevel: 0.4 }) }))
+    const timeline = [0, 60].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min, { seaLevel: 0.2 + min / 300 }), flags: NO_FLAGS }))
+    const warn = { kind: 'rain' as const, from: iso(0), to: iso(0), fromAlong: 0, toAlong: 0, peak: 5, peakAt: iso(0), counts: false }
+    serve({
+      ...answer(pts, timeline),
+      rating: { level: 3, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: iso(30), warnings: [warn] },
+      harbourTides: { departure: { before: null, after: { kind: 'high', ts: iso(200), height: 0.9 } }, arrival: null },
+    })
+    show()
+    await screen.findByText(/^Arrives/)
+    expect(document.querySelector('.rating-badge')!.textContent).toMatch(/^Level 3Sustaineduntil .+, where the forecast ends$/)
+    expect(document.querySelector('.weather-tile-warned .topic-tile-name')!.textContent).toBe('Rain')
+    await userEvent.click(screen.getByRole('tab', { name: 'Temperature' }))
+    expect(screen.getByRole('tab', { name: 'Temperature' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Temperature'])
+    await userEvent.click(screen.getByRole('button', { name: /^Tide/ }))
+    expect(screen.getByRole('tab', { name: 'Tide' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Sea level'])
+    expect(screen.getByText('Leaving Kiel').nextElementSibling!.textContent).toMatch(/^HW .+ 0\.9 m$/)
+    expect(screen.getByText('Arriving at Laboe').nextElementSibling!.textContent).toBe('No tide to speak of')
+    // no current anywhere: its tab stays, greyed, and does nothing
+    const current = screen.getByRole('tab', { name: 'Current' })
+    expect(current.getAttribute('aria-disabled')).toBe('true')
+    await userEvent.click(current)
+    expect(screen.getByRole('tab', { name: 'Tide' }).getAttribute('aria-selected')).toBe('true')
+    // arrow keys skip it
+    screen.getByRole('tab', { name: 'Tide' }).focus()
+    await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}')
+    expect(screen.getByRole('tab', { name: 'Rain' }).getAttribute('aria-selected')).toBe('true')
   })
 
   it('another direction asks again; without a planning speed the default, said so; crew get no Settings link', async () => {

@@ -18,9 +18,11 @@ import { useRouteWeather } from './queries.ts'
 import { RouteWeatherCharts } from './RouteWeatherCharts.tsx'
 import { routeRows } from '../weather/rows.ts'
 import { pointOfSail } from '../weather/pointOfSail.ts'
-import { WeatherExtremes } from '../weather/WeatherExtremes.tsx'
+import { RatingBadge, TopicTiles } from '../weather/WeatherOverview.tsx'
+import { TopicTabs } from '../weather/TopicTabs.tsx'
+import { TOPICS, topicHasData, topicSummary, type Topic } from '../weather/topics.ts'
 import { WeatherTable } from '../weather/WeatherTable.tsx'
-import { forecastStopsAt, positionAlong, isMarked, markedStretches, passageExtremes, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
+import { forecastStopsAt, positionAlong, isMarked, markedStretches, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
 
 export interface RouteWeatherMap {
   marks: MultiLineString | null
@@ -70,6 +72,12 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const asked = useDebounced(JSON.stringify(choice), 300)
   const query = useRouteWeather(boat.id, route.id, JSON.parse(asked) as RouteWeatherChoice)
   const data = query.data
+  // the topic the charts show (0.18, owner's decision: one at a time); not remembered
+  const [chosenTopic, setTopic] = useState<Topic>('wind')
+  const values = useMemo(() => (data ? [...data.points.map((p) => p.weather), ...data.timeline.map((s) => s.weather)] : []), [data])
+  const enabled = (k: Topic) => topicHasData(values, k)
+  // a topic that has no data on this answer (another route, the forecast's end): the first that has
+  const topic = !data || enabled(chosenTopic) ? chosenTopic : (TOPICS.find(enabled) ?? 'wind')
   // a table row (points) or a moment on the charts (timeline): the outlined boat on the map
   const [hovered, setHovered] = useState<{
     on: 'point' | 'sample'
@@ -128,7 +136,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
       </div>
       {data ? (
         <div className={query.isPlaceholderData ? 'route-weather-body updating' : 'route-weather-body'} aria-busy={query.isFetching}>
-          <Passage answer={data} from={from} to={to} reverse={reverse} boat={boat} />
+          <Passage answer={data} from={from} to={to} reverse={reverse} boat={boat} topic={topic} onTopic={setTopic} />
           {forecastStopsAt(data.points) ? (
             <p className="route-weather-beyond muted">
               {t('routeWeather.beyond', {
@@ -136,11 +144,15 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
               })}
             </p>
           ) : null}
-          <RouteWeatherCharts
-            answer={data}
-            hovered={hovered?.on === 'sample' ? hovered.i : null}
-            onHover={(i) => setHovered(i === null ? null : { on: 'sample', i })}
-          />
+          <TopicTabs topic={topic} onTopic={setTopic} enabled={enabled}>
+            <RouteWeatherCharts
+              answer={data}
+              topic={topic}
+              hovered={hovered?.on === 'sample' ? hovered.i : null}
+              onHover={(i) => setHovered(i === null ? null : { on: 'sample', i })}
+            />
+            {topic === 'tide' ? <HarbourTides answer={data} from={from} to={to} /> : null}
+          </TopicTabs>
           <RouteWeatherTable
             answer={data}
             hovered={hovered?.on === 'point' ? hovered.i : null}
@@ -235,7 +247,23 @@ function Departure({
 }
 
 /** Where from and when, where to and when (pins as on the map), then distance, time under way and the speed. */
-function Passage({ answer, from, to, reverse, boat }: { answer: RouteWeatherAnswer; from: RouteEnd; to: RouteEnd; reverse: boolean; boat: UserBoat }) {
+function Passage({
+  answer,
+  from,
+  to,
+  reverse,
+  boat,
+  topic,
+  onTopic,
+}: {
+  answer: RouteWeatherAnswer
+  from: RouteEnd
+  to: RouteEnd
+  reverse: boolean
+  boat: UserBoat
+  topic: Topic
+  onTopic: (t: Topic) => void
+}) {
   return (
     <div className="route-passage">
       <ol className="route-passage-ends">
@@ -258,14 +286,55 @@ function Passage({ answer, from, to, reverse, boat }: { answer: RouteWeatherAnsw
         {' · '}
         <PlanningSpeed boat={boat} />
       </p>
-      <Extremes answer={answer} />
+      <Overview answer={answer} topic={topic} onTopic={onTopic} />
     </div>
   )
 }
 
-/** The passage at a glance as tiles (owner's wish): see `WeatherExtremes`; gusts amber from the boat's threshold. */
-function Extremes({ answer }: { answer: RouteWeatherAnswer }) {
-  return <WeatherExtremes x={passageExtremes(answer.points)} label={t('routeWeather.extremes')} gustWarn={answer.settings.gustKn * (1852 / 3600)} />
+/**
+ * The passage at a glance under a hairline (0.18, owner's decisions): how demanding it is, then a tile per topic
+ * over the passing times (alerts mark theirs); a tile chooses its topic like the tabs below.
+ */
+function Overview({ answer, topic, onTopic }: { answer: RouteWeatherAnswer; topic: Topic; onTopic: (t: Topic) => void }) {
+  const summary = useMemo(
+    () => topicSummary(answer.points.map((p) => p.weather), answer.harbourTides, answer.arrive, answer.rating.warnings),
+    [answer],
+  )
+  return (
+    <div className="route-passage-overview">
+      <RatingBadge rating={answer.rating} />
+      <TopicTiles summary={summary} topic={topic} onTopic={onTopic} label={t('routeWeather.extremes')} />
+    </div>
+  )
+}
+
+/**
+ * High and low water around the departure and the arrival (0.18, owner's decision), under the tide's chart: the one
+ * before and the one after at each harbour. Said so where the sea level there hardly moves.
+ */
+function HarbourTides({ answer, from, to }: { answer: RouteWeatherAnswer; from: RouteEnd; to: RouteEnd }) {
+  const harbour = (end: RouteEnd, h: RouteWeatherAnswer['harbourTides']['departure'], label: 'departure' | 'arrival') => (
+    <div>
+      <dt>{t(`topic.tide.${label}Harbour`, { place: shortEndName(end) })}</dt>
+      <dd>
+        {h && (h.before || h.after)
+          ? [h.before, h.after]
+              .filter((x) => x !== null)
+              .map((x) => `${t(`topic.tide.${x.kind}`, { time: formatWeekdayTime(x.ts) })} ${format('waveHeight', x.height, 1)}`)
+              .join(' · ')
+          : t('topic.tide.none')}
+      </dd>
+    </div>
+  )
+  return (
+    <div className="harbour-tides">
+      <dl>
+        {harbour(from, answer.harbourTides.departure, 'departure')}
+        {harbour(to, answer.harbourTides.arrival, 'arrival')}
+      </dl>
+      <p className="muted">{t('weather.currentHint')}</p>
+    </div>
+  )
 }
 
 /** The time now, to the minute, for the departure field while it says "now". */

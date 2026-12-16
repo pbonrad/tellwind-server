@@ -523,3 +523,130 @@
   margin: calc(-1 * var(--space-1)) 0 var(--space-2);
   font-size: 0.875rem;
 }
+
+/* how demanding the passage is (0.18): at the top of the overview, a dot in the level's colour on its tint */
+.route-passage-overview {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.rating-badge {
+  --level: var(--level-1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+  justify-self: start;
+  margin: 0;
+  padding: 2px var(--space-3) 2px var(--space-2);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--level) 16%, var(--surface));
+  font-size: 0.9rem;
+}
+.rating-badge[data-level='2'] { --level: var(--level-2); }
+.rating-badge[data-level='3'] { --level: var(--level-3); }
+.rating-badge[data-level='4'] { --level: var(--level-4); }
+.rating-badge[data-level='5'] { --level: var(--level-5); }
+.rating-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--level);
+}
+.rating-covered {
+  font-size: 0.8rem;
+}
+/* a tile per topic (0.18): three a row, a button that chooses the topic; the chosen one outlined */
+.route-passage .topic-tiles {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.topic-tile {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-content: start;
+  gap: 1px;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.topic-tile-name {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.topic-tile.selected {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.topic-tile:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.topic-tile .weather-tile-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the topic tabs over the charts: like the page's tabs, scrolling sideways when they don't fit */
+.topic-tab-list {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
+}
+.topic-tab-list [role='tab'] {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.topic-tab-list [role='tab']:hover {
+  color: var(--text);
+}
+.topic-tab-list [role='tab'][aria-selected='true'] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.topic-tab-list [role='tab'][aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+.topic-tabs [role='tabpanel'] {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+/* high and low water at the two harbours, under the tide's chart */
+.harbour-tides dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+.harbour-tides dt {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.harbour-tides dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.harbour-tides p {
+  margin: var(--space-1) 0 0;
+  font-size: 0.8rem;
+}

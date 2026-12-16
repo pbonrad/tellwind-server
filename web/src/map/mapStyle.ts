@@ -41,3 +41,5 @@ export const SEAMARK_ATTRIBUTION = '<a href="https://www.openseamap.org" target=
  * The pins use the CSS variables `--pin-start` / `--pin-end` (theme.css), which hold `start`/`end`.
  */
 export const MAP_COLORS = { track: '#0b5cad', casing: '#ffffff', start: '#12805c', end: '#c2410c', boat: '#0b5cad', motoring: '#60a5fa', warning: '#f59e0b' }
+/** How demanding each stretch of a planned route is (0.18): level 1 … 5, calm to red; = `--level-1` … in theme.css. */
+export const LEVEL_COLORS = ['#16a34a', '#65a30d', '#ca8a04', '#ea580c', '#dc2626'] as const

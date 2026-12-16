@@ -3,12 +3,30 @@ import type { ChartData } from '../charts/series.ts'
 import { boatLengthUnit, convert, formatLocale, toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { bandOf, pointOfSail, sideOf, splitBySide } from './pointOfSail.ts'
+import type { Topic } from './topics.ts'
 
 const WIND: ChartSeries[] = [
   { key: 'wind', label: t('weather.wind'), colorVar: '--series-1', area: true },
   { key: 'gusts', label: t('weather.gusts'), colorVar: '--series-2' },
 ]
 const WAVES: ChartSeries[] = [{ key: 'waves', label: t('weather.waves'), colorVar: '--series-1', area: true }]
+// the other topics (0.18)
+const CURRENT: ChartSeries[] = [{ key: 'current', label: t('topic.current'), colorVar: '--series-1', area: true }]
+const RAIN_CHANCE: ChartSeries[] = [{ key: 'rainChance', label: t('topic.rainChance'), colorVar: '--series-1', area: true }]
+const RAIN_AMOUNT: ChartSeries[] = [{ key: 'rain', label: t('topic.rainAmount'), colorVar: '--series-1', area: true }]
+const TEMPERATURE: ChartSeries[] = [
+  { key: 'temperature', label: t('topic.air'), colorVar: '--series-1' },
+  { key: 'feelsLike', label: t('weather.feelsLike'), colorVar: '--series-2' },
+]
+const TIDE: ChartSeries[] = [{ key: 'seaLevel', label: t('topic.seaLevel'), colorVar: '--series-1' }]
+/** An axis around the values (they may be below 0), at least `span` high, on multiples of `unit`. */
+const around =
+  (unit: number, span: number) =>
+  (min: number | null, max: number | null): [number, number] => {
+    const lo = Math.floor((min ?? 0) / unit) * unit
+    const hi = Math.max(Math.ceil((max ?? 0) / unit) * unit, lo + span)
+    return [lo, hi]
+  }
 /**
  * The wind angle as a chart (0.17, owner's choice): its size off the bow, 0 (head to wind) to 180 (dead astern), with
  * lines at the bands' edges (60°, 120°); one line in the port colour, one in the starboard colour (`angleColumns`).
@@ -43,6 +61,13 @@ export function weatherChartData(
     waveHeight: number | null
     windDirection?: number | null
     course?: number | null
+    /** The other topics' values (0.18, routes): SI, chance 0..1, mm. */
+    currentDrift?: number | null
+    rainChance?: number | null
+    rain?: number | null
+    temperature?: number | null
+    feelsLike?: number | null
+    seaLevel?: number | null
   }>,
 ): ChartData {
   const sail = rows.map((r) => pointOfSail(r.windDirection, r.course))
@@ -57,6 +82,12 @@ export function weatherChartData(
       wind: col((r) => r.windSpeed, (x) => toDisplay('windSpeed', x)),
       gusts: col((r) => r.windGust, (x) => toDisplay('windSpeed', x)),
       waves: col((r) => r.waveHeight, waveDisplay),
+      current: col((r) => r.currentDrift ?? null, (x) => toDisplay('speed', x)),
+      rainChance: col((r) => r.rainChance ?? null, (x) => x * 100),
+      rain: col((r) => r.rain ?? null, (x) => x),
+      temperature: col((r) => r.temperature ?? null, (x) => toDisplay('temperature', x)),
+      feelsLike: col((r) => r.feelsLike ?? null, (x) => toDisplay('temperature', x)),
+      seaLevel: col((r) => r.seaLevel ?? null, waveDisplay),
       ...angleColumns(
         'angle',
         sail.map((p) => (p ? (p.side === 'port' ? -p.angle : p.angle) : null)),
@@ -87,6 +118,7 @@ export function WeatherCharts({
   onHover,
   caption,
   syncKey,
+  topic,
 }: {
   data: ChartData
   range: [number, number]
@@ -95,25 +127,12 @@ export function WeatherCharts({
   onHover: (i: number | null) => void
   caption: string
   syncKey: string
+  /** Only this topic's charts (0.18, routes); without: wind, waves and the wind angle (tracks). */
+  topic?: Topic
 }) {
   if (data.x.length < 2) return null
-  const waves = data.y.waves!.some((v) => v !== null)
-  const gusts = data.y.gusts!.some((v) => v !== null)
-  const angle = !!data.y.angle?.some((v) => v !== null)
+  const charts = chartsOf(data, topic)
   const formatX = weatherFormatX(range)
-  const charts: Array<{
-    title: string
-    series: ChartSeries[]
-    unit: string
-    step?: (top: number) => number
-    yRange?: (min: number | null, max: number | null) => [number, number]
-    /** The signed wind angle's column: one legend for both side lines. */
-    angle?: string
-  }> = [
-    { title: t('weather.wind'), series: gusts ? WIND : WIND.slice(0, 1), unit: unitOf('windSpeed') },
-    ...(waves ? [{ title: t('weather.waves'), series: WAVES, unit: boatLengthUnit(), step: smallStep }] : []),
-    ...(angle ? [{ title: t('pointOfSail.title'), series: angleSeries('angle'), unit: '°', angle: 'angle', ...ANGLE_AXIS }] : []),
-  ]
   return (
     <div className="route-weather-charts">
       <p className="history-when muted" aria-live="polite">
@@ -131,7 +150,7 @@ export function WeatherCharts({
                   <li key={s.key}>
                     <span className={s.area ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
                     <span className="legend-value">
-                      {value === null ? '—' : value.toFixed(1)}
+                      {value === null ? '—' : value.toFixed(c.digits ?? 1)}
                       {value !== null ? <small> {c.unit}</small> : null}
                     </span>
                     {c.series.length > 1 ? <span className="legend-name">{s.label}</span> : null}
@@ -157,6 +176,48 @@ export function WeatherCharts({
       ))}
     </div>
   )
+}
+
+interface ChartSpec {
+  title: string
+  series: ChartSeries[]
+  unit: string
+  step?: (top: number) => number
+  yRange?: (min: number | null, max: number | null) => [number, number]
+  /** The signed wind angle's column: one legend for both side lines. */
+  angle?: string
+  /** Decimals in the legend (default 1). */
+  digits?: number
+}
+
+/** The charts of a topic, those with values only; without a topic the tracks' set (wind, waves, wind angle). */
+function chartsOf(data: ChartData, topic: Topic | undefined): ChartSpec[] {
+  const has = (key: string) => !!data.y[key]?.some((v) => v !== null)
+  const wind: ChartSpec = { title: t('weather.wind'), series: has('gusts') ? WIND : WIND.slice(0, 1), unit: unitOf('windSpeed') }
+  const waves: ChartSpec = { title: t('weather.waves'), series: WAVES, unit: boatLengthUnit(), step: smallStep }
+  const angle: ChartSpec = { title: t('pointOfSail.title'), series: angleSeries('angle'), unit: '°', angle: 'angle', ...ANGLE_AXIS }
+  const specs: ChartSpec[] = (() => {
+    switch (topic) {
+      case undefined:
+        return [wind, ...(has('waves') ? [waves] : []), ...(has('angle') ? [angle] : [])]
+      case 'wind':
+        return [wind, ...(has('angle') ? [angle] : [])]
+      case 'waves':
+        return [waves]
+      case 'current':
+        return [{ title: t('topic.current'), series: CURRENT, unit: unitOf('speed'), step: smallStep }]
+      case 'rain':
+        return [
+          { title: t('topic.rainChance'), series: RAIN_CHANCE, unit: '%', yRange: () => [0, 100], step: () => 25, digits: 0 },
+          { title: t('topic.rainAmount'), series: RAIN_AMOUNT, unit: 'mm', step: smallStep },
+        ]
+      case 'temperature':
+        return [{ title: t('topic.temperature'), series: has('feelsLike') ? TEMPERATURE : TEMPERATURE.slice(0, 1), unit: unitOf('temperature'), yRange: around(2, 6), step: (top) => (top > 20 ? 5 : 2) }]
+      case 'tide':
+        return [{ title: t('topic.seaLevel'), series: TIDE, unit: boatLengthUnit(), yRange: around(0.5, 1), step: smallStep, digits: 2 }]
+    }
+  })()
+  return specs.filter((c) => c.angle || has(c.series[0]!.key))
 }
 
 /**

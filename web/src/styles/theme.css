@@ -35,6 +35,13 @@
   --pin-start: #12805c;
   --pin-end: #c2410c;
   --pin-home: #6d28d9; /* violet: the track and the boat are blue */
+  /* how demanding a passage is (0.18): 1 easy … 5 dangerous, calm to red. One set in light and dark (the map is
+     always light); keep in sync with LEVEL_COLORS in map/mapStyle.ts */
+  --level-1: #16a34a;
+  --level-2: #65a30d;
+  --level-3: #ca8a04;
+  --level-4: #ea580c;
+  --level-5: #dc2626;
   --instrument-bg: #e9eef3;
   --dial-face: #ffffff;
   --dial-ring: #b8c4d0;

@@ -1,4 +1,3 @@
-import { extremesOf, routeRows, type Extremes } from '../weather/rows.ts'
 import type { MultiLineString, Position, RouteWeather, RouteWeatherFlags, RouteWeatherPoint } from '../api/schema.gen.ts'
 import { bearingBetween, distanceBetween } from '../map/geometry.ts'
 
@@ -92,11 +91,6 @@ export function positionAlong(reverse: boolean, line: number[][], length: number
   const direction = bearing === null ? null : reverse ? (bearing + Math.PI) % (2 * Math.PI) : bearing
   return { position: { latitude: lat!, longitude: lon! }, direction }
 }
-
-/** The passage's extremes (owner's wish): lowest and highest wind, highest gust and waves, from each point's weather
- * when the boat passes it (so not the hours before or after); null without any weather. */
-export type PassageExtremes = Extremes
-export const passageExtremes = (points: RouteWeatherPoint[]): PassageExtremes | null => extremesOf(routeRows(points))
 
 /** The forecast stops before the boat gets there: the time of the first point without weather, else null. */
 export const forecastStopsAt = (points: RouteWeatherPoint[]): string | null => points.find((p) => p.weather === null)?.ts ?? null

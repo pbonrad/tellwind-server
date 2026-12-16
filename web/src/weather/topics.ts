@@ -1,0 +1,123 @@
+import type { HarbourTide, HarbourTideTurn, RouteRatingWarning, RouteWeatherValues } from '../api/schema.gen.ts'
+
+/**
+ * The weather topics a passage is looked at by, one at a time (release 0.18, owner's decision, after Orca): the
+ * overview's tiles and the tabs choose one for the charts (later the table and the map's markers too). Shared, so
+ * tracks and the dashboard can use them later (0.19).
+ */
+export const TOPICS = ['wind', 'waves', 'current', 'rain', 'temperature', 'tide'] as const
+export type Topic = (typeof TOPICS)[number]
+
+/** Which topic an alert belongs to (its tile is marked); null: an alert of the whole passage (darkness). */
+export function topicOfWarning(kind: RouteRatingWarning['kind']): Topic | null {
+  switch (kind) {
+    case 'wind':
+    case 'gusts':
+      return 'wind'
+    case 'sea':
+    case 'shortChop':
+      return 'waves'
+    case 'windAgainstTide':
+      return 'current'
+    case 'rain':
+    case 'thunder':
+    case 'visibility':
+      return 'rain'
+    case 'darkArrival':
+      return null
+  }
+}
+
+type Values = Pick<
+  RouteWeatherValues,
+  | 'windSpeed'
+  | 'windGust'
+  | 'waveHeight'
+  | 'wavePeriod'
+  | 'wavePeakPeriod'
+  | 'currentDrift'
+  | 'precipitation'
+  | 'rain1h'
+  | 'temperature'
+  | 'feelsLike'
+  | 'seaLevel'
+>
+
+/** The value a topic needs at all: without one anywhere the topic is greyed out ("no data on this route"). */
+const KEY: Record<Topic, keyof Values> = {
+  wind: 'windSpeed',
+  waves: 'waveHeight',
+  current: 'currentDrift',
+  rain: 'precipitation',
+  temperature: 'temperature',
+  tide: 'seaLevel',
+}
+
+export const topicHasData = (values: Array<Values | null>, topic: Topic) => values.some((v) => v != null && v[KEY[topic]] != null)
+
+/** What the overview's tiles show (Signal K units); null fields where there is no value. */
+export interface TopicSummary {
+  wind: { min: number; max: number; gust: number | null } | null
+  waves: { max: number; period: number | null } | null
+  current: { max: number } | null
+  rain: { chance: number; amount: number | null } | null
+  temperature: { min: number; max: number; feelsMin: number | null } | null
+  /**
+   * High or low water: the first after the departure (at the start) and the one nearest the arrival (at the
+   * destination); `range` = how far the sea level moves along the passage (no tide where both turns are null).
+   */
+  tide: { departure: HarbourTideTurn | null; arrival: HarbourTideTurn | null; range: number } | null
+  /** Topics with an alert. */
+  alerts: Topic[]
+}
+
+const lowest = (xs: number[]) => (xs.length ? Math.min(...xs) : null)
+const highest = (xs: number[]) => (xs.length ? Math.max(...xs) : null)
+
+/** The turn nearer `at` (ms) of a harbour's two. */
+function nearest(h: HarbourTide | null, at: number): HarbourTideTurn | null {
+  if (!h) return null
+  const turns = [h.before, h.after].filter((x): x is HarbourTideTurn => x !== null)
+  return turns.sort((a, b) => Math.abs(Date.parse(a.ts) - at) - Math.abs(Date.parse(b.ts) - at))[0] ?? null
+}
+
+/**
+ * The overview over the passing times (`values`, in order), the harbours' tide and the rating's alerts. Pure.
+ */
+export function topicSummary(
+  values: Array<Values | null>,
+  harbourTides: { departure: HarbourTide | null; arrival: HarbourTide | null },
+  arrive: string,
+  warnings: RouteRatingWarning[],
+): TopicSummary {
+  const all = values.filter((v): v is Values => v !== null)
+  const pick = (k: keyof Values) => all.map((v) => v[k]).filter((x): x is number => x !== null)
+  const [wind, gusts, waves, drift, chance, rain, temp, feels, sea] = [
+    pick('windSpeed'),
+    pick('windGust'),
+    pick('waveHeight'),
+    pick('currentDrift'),
+    pick('precipitation'),
+    pick('rain1h'),
+    pick('temperature'),
+    pick('feelsLike'),
+    pick('seaLevel'),
+  ]
+  const highWave = all.reduce<Values | null>((m, v) => (v.waveHeight !== null && (m === null || v.waveHeight > m.waveHeight!) ? v : m), null)
+  const alerts = [...new Set(warnings.map((w) => topicOfWarning(w.kind)).filter((x): x is Topic => x !== null))]
+  return {
+    wind: wind.length ? { min: lowest(wind)!, max: highest(wind)!, gust: highest(gusts) } : null,
+    waves: highWave ? { max: highWave.waveHeight!, period: highWave.wavePeakPeriod ?? highWave.wavePeriod } : null,
+    current: drift.length ? { max: highest(drift)! } : null,
+    rain: chance.length ? { chance: highest(chance)!, amount: highest(rain) } : null,
+    temperature: temp.length ? { min: lowest(temp)!, max: highest(temp)!, feelsMin: lowest(feels) } : null,
+    tide: sea.length
+      ? {
+          departure: harbourTides.departure?.after ?? harbourTides.departure?.before ?? null,
+          arrival: nearest(harbourTides.arrival, Date.parse(arrive)),
+          range: highest(sea)! - lowest(sea)!,
+        }
+      : null,
+    alerts,
+  }
+}
