@@ -302,6 +302,7 @@ describe('alerts (0.18, pure)', () => {
   it('in the user units, following chop said so, the sunset of a dark arrival', () => {
     applyUnits(undefined)
     expect(alertText(warn('wind', { peak: 22 * KNOT, counts: true }))).toBe('Strong wind, up to 22 kn')
+    expect(alertText(warn('wind', { peak: 21.6 * KNOT, counts: true }))).toBe('Strong wind, up to 22 kn') // the server alerts by the rounded knot
     expect(alertText(warn('sea', { peak: 1.8 }))).toBe('Moderate sea, waves up to 1.8 m')
     expect(alertText(warn('sea', { peak: 2.5 }))).toBe('Rough sea, waves up to 2.5 m')
     expect(alertText(warn('windAgainstTide', { peak: 1.7 * KNOT }))).toBe('Wind against tide, current up to 1.7 kn')
@@ -471,7 +472,7 @@ describe('the route page section', () => {
   it('one alert line per kind: the worst peak and its time, how often (0.18, owner\u2019s decision)', () => {
     applyUnits(undefined)
     const w = (kind: RouteRatingWarning['kind'], from: number, peak: number, counts = false): RouteRatingWarning => ({
-      kind, from: iso(from), to: iso(from + 60), fromAlong: 0, toAlong: 0, peak, peakAt: iso(from + 30), counts,
+      kind, from: iso(from), to: iso(from + 60), fromAlong: from * 100, toAlong: (from + 60) * 100, peak, peakAt: iso(from + 30), counts,
     })
     const merged = mergeAlerts([w('gusts', 0, 14), w('visibility', 30, 1500), w('gusts', 600, 15), w('visibility', 900, 900), w('shortChop', 100, 1, true), w('shortChop', 200, 1.2)])
     expect(merged.map((m) => [m.kind, m.times, m.peak, m.counts])).toEqual([
@@ -482,6 +483,7 @@ describe('the route page section', () => {
     ])
     expect(merged[0]!.from).toBe(iso(0))
     expect(merged[0]!.to).toBe(iso(660))
+    expect([merged[0]!.fromAlong, merged[0]!.toAlong]).toEqual([0, 66_000]) // the distance spans every run too (QA Q9)
     expect(alertWhen(merged[0]!)).toBe(formatWeekdayTime(iso(630))) // the worst run's peak
   })
 

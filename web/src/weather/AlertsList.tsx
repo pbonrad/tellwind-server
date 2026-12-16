@@ -70,16 +70,17 @@ export function mergeAlerts(warnings: RouteRatingWarning[]): MergedAlert[] {
       continue
     }
     m.times += 1
+    // the time and the distance along both span every run (0.18.1, QA review Q9: the distance was the worst run's)
     if (Date.parse(w.from) < Date.parse(m.from)) m.from = w.from
     if (Date.parse(w.to) > Date.parse(m.to)) m.to = w.to
+    m.fromAlong = Math.min(m.fromAlong, w.fromAlong)
+    m.toAlong = Math.max(m.toAlong, w.toAlong)
     m.counts ||= w.counts
     const worse = w.peak !== null && (m.peak === null || (LOWEST.has(w.kind) ? w.peak < m.peak : w.peak > m.peak))
     if (worse) {
       m.peak = w.peak
       m.peakAt = w.peakAt
       m.wind = w.wind
-      m.fromAlong = w.fromAlong
-      m.toAlong = w.toAlong
     }
   }
   return [...groups.values()]

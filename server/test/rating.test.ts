@@ -142,6 +142,34 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
     expect(rating.coveredUntil).toBeNull() // the last sample has a forecast
   })
 
+  it('edge cases: inland (no waves), no forecast at all, no course (QA review)', () => {
+    // inland: the wind alone, no sea level, no sea alerts
+    const inland = rate(samples([{ windSpeed: 18 * KNOT }, { windSpeed: 12 * KNOT }])).rating
+    expect(inland).toMatchObject({ level: 3, windLevel: 3, seaLevel: null, broken: false, setBy: { wind: 18 * KNOT, waveHeight: null, broken: null } })
+    expect(inland.warnings).toEqual([])
+    // no forecast anywhere (or only empty hours): no level, only the darkness, which needs none
+    const night = { ts: new Date(Date.UTC(2026, 11, 21, 22, 0)).toISOString(), along: 2 * NM, latitude: 54.5, longitude: 10.3 }
+    for (const empty of [samples([null, null, null]), samples([{}, {}])]) {
+      const { rating, levels } = rate(empty, night)
+      expect(rating).toMatchObject({ level: null, setBy: null, windLevel: null, seaLevel: null, broken: false })
+      expect(rating.warnings.map((w) => w.kind)).toEqual(['darkArrival'])
+      expect(levels.every((l) => l === null)).toBe(true)
+    }
+    // no course (a point with no direction): chop is never "following", so it counts
+    const chop = { windSpeed: 12 * KNOT, windDirection: 180 * RAD, waveHeight: 1.2, wavePeakPeriod: 4 }
+    const noCourse = rate(samples([chop]).map((x) => ({ ...x, course: null }))).rating
+    expect(noCourse.level).toBe(3) // light (12 kn, 1.2 m) + 1
+    expect(noCourse.warnings.find((w) => w.kind === 'shortChop')!.counts).toBe(true)
+    expect(rate(samples([chop])).rating.level).toBe(2) // sailing north before a southerly: following, no extra level
+  })
+
+  it('the strong-wind alert by the rounded knot, its peak raw: 21.6 kn alerts, as "22 kn" on the page', () => {
+    const w = rate(samples([{ windSpeed: 21.6 * KNOT }, { windSpeed: 21.4 * KNOT }])).rating.warnings
+    expect(w.map((x) => x.kind)).toEqual(['wind'])
+    expect(w[0]!.peak).toBeCloseTo(21.6 * KNOT, 9)
+    expect(w[0]!.to).toBe(w[0]!.from) // 21.4 kn rounds to 21: not strong
+  })
+
   it('an arrival after dark, with the sunset before it; none by day', () => {
     // Kiel in midwinter: the sun sets about 15:00 UTC
     const kiel = { latitude: 54.33, longitude: 10.15, along: 10 * NM }
