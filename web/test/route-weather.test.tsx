@@ -230,7 +230,7 @@ describe('the map (0.18, pure)', () => {
   it("a topic's badge: arrow, value, angle (PT / STBD), the tide's way", () => {
     applyUnits(undefined)
     const w = values(0, { windSpeed: 6, windGust: 9, windDirection: 40 * RADIANS, currentDrift: 0.8, currentSet: Math.PI, seaLevel: 0.3 })
-    expect(topicBadge('wind', w, 0)).toMatchObject({ from: 40 * RADIANS, text: '12 (17) kn', angle: '40° STBD', side: 'starboard' })
+    expect(topicBadge('wind', w, 0)).toMatchObject({ from: 40 * RADIANS, text: '12 (17) kn', angle: '40° STBD' })
     expect(topicBadge('wind', w, null)!.angle).toBeNull() // after arrival
     expect(topicBadge('current', w, 0)).toMatchObject({ from: 2 * Math.PI, text: '1.6 kn', angle: '0°' }) // the angle alone, no "against" (owner's wish)
     expect(topicBadge('tide', w, 0, 0.5)).toMatchObject({ tide: 'up', text: '0.3 m' })

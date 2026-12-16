@@ -1,7 +1,6 @@
 import type { RouteWeatherValues } from '../api/schema.gen.ts'
 import { format, measure } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
-import { pointOfSail, type Side } from './pointOfSail.ts'
 import { angleText } from './TopicTable.tsx'
 import type { Topic } from './topics.ts'
 
@@ -18,9 +17,8 @@ export interface TopicBadge {
   tide?: 'up' | 'down'
   /** The value, in the user's units: "12 (18) kn", "0.8 m". */
   text: string
-  /** The angle to the course ("52° STBD"); null without. */
+  /** The angle to the course ("52° STBD", plain text: on the route map red and green are the levels'); null without. */
   angle: string | null
-  side: Side
   /** All of it in words, for screen readers and the tooltip. */
   label: string
 }
@@ -28,10 +26,7 @@ export interface TopicBadge {
 /** The sea level changing less than this (m) in an hour counts as still (the tide's way). */
 const TIDE_STILL = 0.02
 
-const angleOf = (from: number | null, course: number | null): { text: string | null; side: Side } => ({
-  text: angleText(from, course),
-  side: pointOfSail(from, course)?.side ?? null,
-})
+const angleOf = (from: number | null, course: number | null): { text: string | null } => ({ text: angleText(from, course) })
 
 /** How far (rad, clockwise) a downward arrow turns to show a badge: the way it goes; the tide up or down; null without. */
 export function badgeTurn(b: TopicBadge): number | null {
@@ -52,13 +47,13 @@ export function topicBadge(topic: Topic, w: RouteWeatherValues | null, course: n
       const gust = w.windGust === null ? null : measure('windSpeed', w.windGust, 0).value
       const a = angleOf(w.windDirection, course)
       const text = gust === null ? `${speed.value} ${speed.unit}` : `${speed.value} (${gust}) ${speed.unit}`
-      return { from: w.windDirection, text, angle: a.text, side: a.side, label: [`${t('weather.wind')} ${text}${from(w.windDirection)}`, a.text].filter(Boolean).join(', ') }
+      return { from: w.windDirection, text, angle: a.text, label: [`${t('weather.wind')} ${text}${from(w.windDirection)}`, a.text].filter(Boolean).join(', ') }
     }
     case 'waves': {
       if (w.waveHeight === null) return null
       const text = format('waveHeight', w.waveHeight)
       const a = angleOf(w.waveDirection, course)
-      return { from: w.waveDirection, text, angle: a.text, side: a.side, label: [`${t('weather.waves')} ${text}${from(w.waveDirection)}`, a.text].filter(Boolean).join(', ') }
+      return { from: w.waveDirection, text, angle: a.text, label: [`${t('weather.waves')} ${text}${from(w.waveDirection)}`, a.text].filter(Boolean).join(', ') }
     }
     case 'current': {
       if (w.currentDrift === null) return null
@@ -68,27 +63,27 @@ export function topicBadge(topic: Topic, w: RouteWeatherValues | null, course: n
       const a = angleOf(comes, course)
       const angle = a.text
       const to = w.currentSet === null ? '' : `, ${t('weather.currentTo')} ${format('bearing', w.currentSet)}`
-      return { from: comes, text, angle, side: a.side, label: [`${t('weather.current')} ${text}${to}`, angle].filter(Boolean).join(', ') }
+      return { from: comes, text, angle, label: [`${t('weather.current')} ${text}${to}`, angle].filter(Boolean).join(', ') }
     }
     case 'rain': {
       if (w.precipitation === null) return null
       const chance = format('percent', w.precipitation)
       const amount = w.rain1h ? format('precipitation', w.rain1h) : null
       const text = amount ? `${chance} · ${amount}` : chance
-      return { from: null, text, angle: null, side: null, label: `${t('topic.rainChance')} ${text}` }
+      return { from: null, text, angle: null, label: `${t('topic.rainChance')} ${text}` }
     }
     case 'temperature': {
       if (w.temperature === null) return null
       const text = format('temperature', w.temperature, 0)
       const feels = w.feelsLike === null ? '' : `, ${t('topic.feelsLike', { value: format('temperature', w.feelsLike, 0) })}`
-      return { from: null, text, angle: null, side: null, label: `${t('topic.air')} ${text}${feels}` }
+      return { from: null, text, angle: null, label: `${t('topic.air')} ${text}${feels}` }
     }
     case 'tide': {
       if (w.seaLevel === null) return null
       const text = format('waveHeight', w.seaLevel, 1)
       const way = nextSeaLevel == null || Math.abs(nextSeaLevel - w.seaLevel) < TIDE_STILL ? undefined : nextSeaLevel > w.seaLevel ? 'up' : 'down'
       const words = way ? `, ${t(way === 'up' ? 'weather.tide.rising' : 'weather.tide.falling')}` : ''
-      return { from: null, ...(way ? { tide: way } : {}), text, angle: null, side: null, label: `${t('topic.seaLevel')} ${text}${words}` }
+      return { from: null, ...(way ? { tide: way } : {}), text, angle: null, label: `${t('topic.seaLevel')} ${text}${words}` }
     }
   }
 }

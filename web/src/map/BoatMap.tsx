@@ -261,7 +261,7 @@ function fillBadge(el: HTMLElement, b: TopicBadge): void {
   el.querySelector('span')!.textContent = b.text
   const angleEl = el.querySelector<HTMLElement>('.map-expected-angle')!
   angleEl.textContent = b.angle ?? ''
-  angleEl.dataset.side = b.side ?? ''
+  delete angleEl.dataset.side // plain text: on the route map red and green are the levels' (owner's choice)
   angleEl.hidden = !b.angle
 }
 
