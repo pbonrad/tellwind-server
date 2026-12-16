@@ -390,7 +390,10 @@ export type RouteRating = {
   warnings: RouteRatingWarning[]
 }
 
-/** An alert over a stretch of the passage (0.18), in order of time. */
+/**
+ * An alert over a stretch of the passage (0.18). In order of importance (0.18.1): those that count first, then
+ * thunder, gusts, shortChop from astern, rain, visibility, darkArrival; within each by time.
+ */
 export type RouteRatingWarning = {
   /**
    * wind ≥ 22 kn, sea ≥ 1.25 m, windAgainstTide (a current flowing 120° or more from where the wind blows
@@ -411,6 +414,8 @@ export type RouteRatingWarning = {
   peakAt: string | null
   /** It sets or raises the level (wind, sea, wind against tide, short chop that is not following). */
   counts: boolean
+  /** gusts only (0.18.1): the mean wind (m/s) where the gusts peak; null where unknown. */
+  wind?: number | null
 }
 
 /** High and low water at a harbour of the passage (0.18): the turn last before and the first after the departure or arrival, within 13 hours; null where the sea level there moves less than 0.3 m or is unknown. */

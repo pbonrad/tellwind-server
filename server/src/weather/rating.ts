@@ -100,6 +100,8 @@ export interface RatingWarningDto {
   peakAt: string | null
   /** It sets or raises the level (wind, sea, wind against tide, short chop not following). */
   counts: boolean
+  /** Gusts only: the mean wind where the gusts peak (m/s; null where unknown), "Gusts up to 29 kn, wind 20 kn". */
+  wind?: number | null
 }
 
 export interface RatingDto {
@@ -201,16 +203,17 @@ function runsOf(samples: RatingSample[], rule: Rule): RatingWarningDto[] {
   const close = () => {
     if (!run.length) return
     let peak: number | null = null
-    let peakAt: string | null = null
+    let peakSample: RatingSample | null = null
     for (const s of run) {
       const x = rule.value?.(s.weather!) ?? null
       if (x !== null && (peak === null || (rule.lowest ? x < peak : x > peak))) {
         peak = x
-        peakAt = s.ts
+        peakSample = s
       }
     }
     const first = run[0]!
     const last = run.at(-1)!
+    const peakAt = peakSample?.ts ?? null
     out.push({
       kind: rule.kind,
       from: first.ts,
@@ -220,6 +223,7 @@ function runsOf(samples: RatingSample[], rule: Rule): RatingWarningDto[] {
       peak,
       peakAt: peakAt ?? first.ts,
       counts: rule.counts(run),
+      ...(rule.kind === 'gusts' ? { wind: (peakSample ?? first).weather!.windSpeed } : {}),
     })
     run = []
   }
@@ -230,6 +234,14 @@ function runsOf(samples: RatingSample[], rule: Rule): RatingWarningDto[] {
   close()
   return out
 }
+
+/**
+ * The order alerts are read in (0.18.1, sailor review, owner's decision): those that set or raise the level first,
+ * then thunderstorms (never folded away), gusts, short chop from astern, rain, visibility, an arrival after dark;
+ * within each by time.
+ */
+const ORDER: RatingWarningKind[] = ['thunder', 'gusts', 'shortChop', 'rain', 'visibility', 'darkArrival']
+const importance = (w: RatingWarningDto) => (w.counts ? 0 : 1 + ORDER.indexOf(w.kind))
 
 /**
  * The level and alerts over a passage's samples (in order), and each sample's own level. `arrival`: when and
@@ -266,7 +278,7 @@ export function rate(
       })
     }
   }
-  warnings.sort((a, b) => Date.parse(a.from) - Date.parse(b.from))
+  warnings.sort((a, b) => importance(a) - importance(b) || Date.parse(a.from) - Date.parse(b.from))
   return {
     rating: { level, windLevel: wind, seaLevel: sea, broken, coveredUntil, warnings },
     levels: samples.map(sampleLevel),

@@ -2655,7 +2655,9 @@ components:
     RouteRatingWarning:
       type: object
       additionalProperties: false
-      description: An alert over a stretch of the passage (0.18), in order of time.
+      description: |
+        An alert over a stretch of the passage (0.18). In order of importance (0.18.1): those that count first, then
+        thunder, gusts, shortChop from astern, rain, visibility, darkArrival; within each by time.
       required: [kind, from, to, fromAlong, toAlong, peak, peakAt, counts]
       properties:
         kind:
@@ -2673,6 +2675,7 @@ components:
         peak: { type: [number, 'null'], description: 'The strongest value (Signal K units; the lowest for visibility); null for thunder and darkArrival.' }
         peakAt: { type: [string, 'null'], format: date-time, description: 'When it is reached; for darkArrival the sunset before the arrival (null in a polar night).' }
         counts: { type: boolean, description: 'It sets or raises the level (wind, sea, wind against tide, short chop that is not following).' }
+        wind: { type: [number, 'null'], minimum: 0, description: 'gusts only (0.18.1): the mean wind (m/s) where the gusts peak; null where unknown.' }
 
     HarbourTide:
       description: 'High and low water at a harbour of the passage (0.18): the turn last before and the first after the departure or arrival, within 13 hours; null where the sea level there moves less than 0.3 m or is unknown.'

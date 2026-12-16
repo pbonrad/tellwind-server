@@ -634,6 +634,7 @@ export const en = {
   'alert.shortChop': 'Short chop, up to {value}',
   'alert.shortChopFollowing': 'Short chop from astern, up to {value}',
   'alert.gusts': 'Gusts up to {value}',
+  'alert.gustsWind': 'Gusts up to {value}, wind {wind}',
   'alert.thunder': 'Thunderstorms',
   'alert.rain': 'Heavy rain, up to {value}',
   'alert.visibility': 'Poor visibility, down to {value}',

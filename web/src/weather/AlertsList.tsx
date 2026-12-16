@@ -22,7 +22,9 @@ export function alertText(w: RouteRatingWarning): string {
     case 'shortChop':
       return t(w.counts ? 'alert.shortChop' : 'alert.shortChopFollowing', { value: format('waveHeight', peak) })
     case 'gusts':
-      return t('alert.gusts', { value: format('windSpeed', peak, 0) })
+      return w.wind != null
+        ? t('alert.gustsWind', { value: format('windSpeed', peak, 0), wind: format('windSpeed', w.wind, 0) })
+        : t('alert.gusts', { value: format('windSpeed', peak, 0) })
     case 'thunder':
       return t('alert.thunder')
     case 'rain':
@@ -52,8 +54,8 @@ const LOWEST: ReadonlySet<RouteRatingWarning['kind']> = new Set(['visibility'])
 
 /**
  * One alert per kind (owner's decision: a 3-day passage listed every run, 13 lines): from the first run's start to
- * the last one's end, the worst peak and its time; short chop from astern apart from the chop that counts. In order
- * of the first run.
+ * the last one's end, the worst peak and its time; short chop from astern apart from the chop that counts. In the
+ * server's order (by importance, 0.18.1), a kind where its first run stands.
  */
 export function mergeAlerts(warnings: RouteRatingWarning[]): MergedAlert[] {
   const groups = new Map<string, MergedAlert>()
@@ -72,11 +74,12 @@ export function mergeAlerts(warnings: RouteRatingWarning[]): MergedAlert[] {
     if (worse) {
       m.peak = w.peak
       m.peakAt = w.peakAt
+      m.wind = w.wind
       m.fromAlong = w.fromAlong
       m.toAlong = w.toAlong
     }
   }
-  return [...groups.values()].sort((a, b) => Date.parse(a.from) - Date.parse(b.from))
+  return [...groups.values()]
 }
 
 /** When, for a merged alert: its one run's time, or "3 times, worst at Thu 06:00". */
@@ -86,8 +89,8 @@ export function mergedWhen(m: MergedAlert): string {
 }
 
 /**
- * The passage's alerts above the charts (release 0.18, owner's decisions after OhMyWind): a line per kind, in order
- * of time, with its time; a tap shows the worst moment on the charts and the map (`onPick`) and marks the line
+ * The passage's alerts above the charts (release 0.18, owner's decisions after OhMyWind): a line per kind, by
+ * importance (the server's order, 0.18.1), with its time; a tap shows the worst moment on the charts and the map (`onPick`) and marks the line
  * while that moment shows (`picked`). Those that set or raise the level carry the level's mark, the others the alert
  * colour. Says so when there are none.
  */

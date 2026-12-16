@@ -83,13 +83,27 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
     )
     expect(rating.level).toBe(1)
     expect(rating.warnings.map((w) => [w.kind, w.counts, w.peak])).toEqual([
+      ['thunder', false, null], // thunder before gusts, though later (0.18.1)
       ['gusts', false, 26 * KNOT],
-      ['thunder', false, null],
       ['rain', false, 4],
       ['visibility', false, 600],
     ])
     const vis = rating.warnings.find((w) => w.kind === 'visibility')!
     expect([vis.fromAlong, vis.toAlong, vis.peakAt]).toEqual([3 * NM, 4 * NM, new Date(T0 + 4 * HOUR).toISOString()])
+  })
+
+  it('alerts by importance: those that count first, then thunder, gusts, rain …; within each by time (0.18.1)', () => {
+    const { rating } = rate(
+      samples([
+        { windSpeed: 18 * KNOT, windGust: 29 * KNOT, rain1h: 5 }, // gusts and rain first in time
+        { windSpeed: 20 * KNOT, windGust: 28 * KNOT, conditionId: 211 },
+        { windSpeed: 23 * KNOT, waveHeight: 1.5 }, // strong wind and a moderate sea, later
+      ]),
+    )
+    expect(rating.warnings.map((w) => w.kind)).toEqual(['wind', 'sea', 'thunder', 'gusts', 'rain'])
+    const gusts = rating.warnings.find((w) => w.kind === 'gusts')!
+    expect([gusts.peak, gusts.wind]).toEqual([29 * KNOT, 18 * KNOT]) // the mean wind where the gusts peak
+    expect(rating.warnings.find((w) => w.kind === 'rain')!.wind).toBeUndefined()
   })
 
   it('separate stretches are separate alerts; hours without a forecast break them', () => {

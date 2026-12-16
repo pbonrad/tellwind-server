@@ -480,9 +480,10 @@ Good to know:
     or more that are steep for their peak period; not when they come from astern). The ⓘ next to it explains this. Where the forecast ends before the arrival, the
     level covers the part up to there and says until when.
   - **Alerts:** under the level, one line per kind with its time (or how often and when it is
-    worst): those that set or raise the level (strong wind from 22 kn, a moderate sea from 1.25 m
-    or a rough sea from 2.5 m, wind against tide, short chop), and gusts of 26 kn or more, thunderstorms, heavy rain (4 mm in an hour), poor visibility
-    (under 1 nm) and arriving after dark (with the sunset). A tap shows its topic and puts its worst
+    worst), the most important first: those that set or raise the level (strong wind from 22 kn,
+    a moderate sea from 1.25 m or a rough sea from 2.5 m, wind against tide, short chop), then
+    thunderstorms, gusts of 26 kn or more (with the mean wind), heavy rain (4 mm in an hour), poor
+    visibility (under 1 nm) and arriving after dark (with the sunset). A tap shows its topic and puts its worst
     moment on the charts and the map.
   - **Topics:** six tiles sum up the passage and choose what the charts, table and map show: wind
     (lowest to highest, strongest gust), temperature (air, feels like), rain (chance, most in an

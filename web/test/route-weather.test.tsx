@@ -434,6 +434,22 @@ describe('the route page section', () => {
     expect(mergedWhen(merged[2]!)).toBe(alertWhen(merged[2]!))
   })
 
+  it('the server\'s order (by importance, 0.18.1) is kept; gusts name the mean wind at their worst', () => {
+    applyUnits(undefined)
+    const w = (kind: RouteRatingWarning['kind'], from: number, peak: number, v: Partial<RouteRatingWarning> = {}): RouteRatingWarning => ({
+      kind, from: iso(from), to: iso(from + 60), fromAlong: 0, toAlong: 0, peak, peakAt: iso(from + 30), counts: false, ...v,
+    })
+    // a counting wind alert later than the gusts still comes first, as the server sent it
+    const merged = mergeAlerts([
+      w('wind', 300, 23 * KNOT, { counts: true }),
+      w('gusts', 0, 27 * KNOT, { wind: 18 * KNOT }),
+      w('gusts', 600, 29 * KNOT, { wind: 20 * KNOT }),
+    ])
+    expect(merged.map((m) => m.kind)).toEqual(['wind', 'gusts'])
+    expect(alertText(merged[1]!)).toBe('Gusts up to 29 kn, wind 20 kn')
+    expect(alertText(w('gusts', 0, 27 * KNOT))).toBe('Gusts up to 27 kn') // without the mean wind
+  })
+
   it("the table's columns follow the topic; a row's moment goes to the charts (0.18)", async () => {
     applyUnits(undefined)
     const pts = points(3)
