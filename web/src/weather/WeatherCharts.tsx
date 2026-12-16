@@ -206,7 +206,7 @@ function chartsOf(data: ChartData, topic: Topic | undefined): ChartSpec[] {
       case undefined:
         return [wind, ...(has('waves') ? [waves] : []), ...(has('angle') ? [angle] : [])]
       case 'wind':
-        return [wind, ...(has('angle') ? [angle] : [])]
+        return [wind] // the angle to the course in the table and on the map, no chart of its own (owner's wish, 0.18)
       case 'waves':
         return [waves]
       case 'current':

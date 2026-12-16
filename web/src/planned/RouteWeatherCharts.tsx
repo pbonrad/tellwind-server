@@ -18,9 +18,6 @@ export function routeChartData(timeline: RouteWeatherSample[]): ChartData {
       windGust: s.weather?.windGust ?? null,
       waveHeight: s.weather?.waveHeight ?? null,
       windDirection: s.weather?.windDirection ?? null,
-      // the wind's angle to the course before departure (to the first leg: as if leaving at that hour) and under way;
-      // it stops at arrival (owner's decision: a moored boat has no course), whose own sample ends the line
-      course: s.phase === 'after' ? null : s.direction,
       currentDrift: s.weather?.currentDrift ?? null,
       rainChance: s.weather?.precipitation ?? null,
       rain: s.weather?.rain1h ?? null,

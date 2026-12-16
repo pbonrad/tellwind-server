@@ -174,8 +174,7 @@ describe('weather along a route (pure)', () => {
     expect(d.x).toEqual(timeline.map((s) => Date.parse(s.ts) / 1000))
     expect(d.y.wind![0]).toBeCloseTo(10, 6)
     expect(d.y.waves).toEqual([null, null, null, null, null, null])
-    // the wind angle (wind from 4 rad, sailing north) before departure and under way; none after arrival
-    expect(d.y.angle!.map((v) => v !== null)).toEqual([true, true, true, true, false, false])
+    expect(d.y.angle!.every((v) => v === null)).toBe(true) // no wind angle chart on routes (owner's wish, 0.18): the table and the map say it
     const deco = routeDecoration({ depart: iso(0), arrive: iso(100) }, [[T0 - 1_800_000, T0 + 1_800_000], [T0 + 200 * 60_000, T0 + 260 * 60_000]])
     expect(deco.lines).toEqual([T0 / 1000, T0 / 1000 + 6000])
     expect(deco.marked).toEqual([[T0 / 1000, T0 / 1000 + 1800]]) // not before departure; none after arrival
@@ -349,7 +348,7 @@ describe('the route page section', () => {
     expect(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')).toHaveLength(2)
     expect([...document.querySelectorAll('.route-weather-table thead th')].map((th) => th.textContent)).toEqual(['Time', 'Weather', 'Windkn', 'Angle'])
     expect(screen.queryByText(/Marked on the map/)).toBeNull() // 0.16's legend: the alerts say it now (0.18)
-    expect(screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Wind', 'Wind angle']) // the wind topic (0.18)
+    expect(screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Wind']) // the wind topic (0.18), the angle in the table and on the map
   })
 
   it('a tile chooses the topic; a topic without data cannot be chosen; alerts mark their tile; the level explained on a tap (0.18)', async () => {
