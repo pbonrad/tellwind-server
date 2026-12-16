@@ -623,8 +623,6 @@ export const en = {
   'topic.stbd': 'STBD',
   'topic.height': 'Height',
   'topic.period': 'Period',
-  'topic.current.against': 'against',
-  'topic.current.with': 'with',
   'alert.title': 'Alerts',
   'alert.none': 'No alerts on this passage.',
   'alert.counts': 'counts towards the level',

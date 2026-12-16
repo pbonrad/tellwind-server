@@ -20,9 +20,6 @@ export interface TopicRow {
   alert: boolean
 }
 
-/** The current within this many degrees of the bow or the stern runs against or with the boat (0.18, owner's decision). */
-export const CURRENT_AHEAD_DEG = 60
-
 /**
  * The angle of something coming from `from` (rad) to the course, "52° STBD" (0.18: PT / STBD, owner's wish); null
  * where either is missing. Dead ahead or astern: no side.
@@ -31,16 +28,6 @@ export function angleText(from: number | null, course: number | null): string | 
   const p = pointOfSail(from, course)
   if (!p) return null
   return p.side ? t('topic.angle', { angle: Math.round(p.angle), side: t(p.side === 'port' ? 'topic.pt' : 'topic.stbd') }) : `${Math.round(p.angle)}°`
-}
-
-/**
- * Whether the current runs against the boat (comes from within CURRENT_AHEAD_DEG of the bow) or with it (of the
- * stern); null across or unknown. `set` is where it flows to.
- */
-export function currentRuns(set: number | null, course: number | null): 'against' | 'with' | null {
-  const p = pointOfSail(set === null ? null : set + Math.PI, course)
-  if (!p) return null
-  return p.angle <= CURRENT_AHEAD_DEG ? 'against' : p.angle >= 180 - CURRENT_AHEAD_DEG ? 'with' : null
 }
 
 interface Column {
@@ -121,15 +108,8 @@ function columnsOf(topic: Topic): Column[] {
         {
           key: 'angle',
           head: t('topic.angleHead'),
-          cell: (w, r) => {
-            const runs = currentRuns(w.currentSet, r.course)
-            return (
-              <>
-                {angleText(w.currentSet === null ? null : w.currentSet + Math.PI, r.course)}
-                {sub(runs && t(`topic.current.${runs}`))}
-              </>
-            )
-          },
+          // the angle alone, no "against" / "with" (owner's wish after trying it, 0.18)
+          cell: (w, r) => angleText(w.currentSet === null ? null : w.currentSet + Math.PI, r.course),
         },
       ]
     case 'rain':

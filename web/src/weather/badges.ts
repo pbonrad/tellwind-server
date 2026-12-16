@@ -2,7 +2,7 @@ import type { RouteWeatherValues } from '../api/schema.gen.ts'
 import { format, measure } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { pointOfSail, type Side } from './pointOfSail.ts'
-import { angleText, currentRuns } from './TopicTable.tsx'
+import { angleText } from './TopicTable.tsx'
 import type { Topic } from './topics.ts'
 
 /**
@@ -18,7 +18,7 @@ export interface TopicBadge {
   tide?: 'up' | 'down'
   /** The value, in the user's units: "12 (18) kn", "0.8 m". */
   text: string
-  /** The angle to the course ("52° STBD", the current "… · against"); null without. */
+  /** The angle to the course ("52° STBD"); null without. */
   angle: string | null
   side: Side
   /** All of it in words, for screen readers and the tooltip. */
@@ -66,8 +66,7 @@ export function topicBadge(topic: Topic, w: RouteWeatherValues | null, course: n
       // the set is where it flows to: the arrow comes from the other side
       const comes = w.currentSet === null ? null : w.currentSet + Math.PI
       const a = angleOf(comes, course)
-      const runs = currentRuns(w.currentSet, course)
-      const angle = [a.text, runs && t(`topic.current.${runs}`)].filter(Boolean).join(' · ') || null
+      const angle = a.text
       const to = w.currentSet === null ? '' : `, ${t('weather.currentTo')} ${format('bearing', w.currentSet)}`
       return { from: comes, text, angle, side: a.side, label: [`${t('weather.current')} ${text}${to}`, angle].filter(Boolean).join(', ') }
     }

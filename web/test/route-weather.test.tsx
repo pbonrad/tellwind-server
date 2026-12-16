@@ -12,7 +12,7 @@ import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherChar
 import { forecastStopsAt, levelStretches, markerSamples, nearestSample, positionAlong, alertWindows, inWindows, routeWeatherQuery, sliceLine } from '../src/planned/routeWeather.ts'
 import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
-import { angleText, currentRuns } from '../src/weather/TopicTable.tsx'
+import { angleText } from '../src/weather/TopicTable.tsx'
 import { alertText, alertWhen, mergeAlerts, mergedWhen } from '../src/weather/AlertsList.tsx'
 import { extremesOf, routeRows } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
@@ -103,17 +103,11 @@ describe('weather along a route (pure)', () => {
     expect(markerSamples({ ...long, timeline: [] })).toEqual([])
   })
 
-  it('angles to the course with PT / STBD; the current against or with the boat (0.18)', () => {
+  it('angles to the course with PT / STBD (0.18)', () => {
     expect(angleText(40 * RADIANS, 0)).toBe('40° STBD')
     expect(angleText(-100 * RADIANS, 0)).toBe('100° PT')
     expect(angleText(Math.PI, 0)).toBe('180°')
     expect(angleText(null, 0)).toBeNull()
-    // the set is where it flows to: flowing south against a boat sailing north
-    expect(currentRuns(Math.PI, 0)).toBe('against')
-    expect(currentRuns(130 * RADIANS, 0)).toBe('against') // from 310°: 50° off the bow
-    expect(currentRuns(20 * RADIANS, 0)).toBe('with')
-    expect(currentRuns(Math.PI / 2, 0)).toBeNull() // across
-    expect(currentRuns(null, 0)).toBeNull()
   })
 
   it('the hours a topic’s alerts cover, half an hour either side (0.18)', () => {
@@ -233,12 +227,12 @@ describe('the map (0.18, pure)', () => {
     expect(levelStretches({ points: [], reverse: false }, LINE, 10 * NM)).toEqual([])
   })
 
-  it("a topic's badge: arrow, value, angle (PT / STBD), the current against, the tide's way", () => {
+  it("a topic's badge: arrow, value, angle (PT / STBD), the tide's way", () => {
     applyUnits(undefined)
     const w = values(0, { windSpeed: 6, windGust: 9, windDirection: 40 * RADIANS, currentDrift: 0.8, currentSet: Math.PI, seaLevel: 0.3 })
     expect(topicBadge('wind', w, 0)).toMatchObject({ from: 40 * RADIANS, text: '12 (17) kn', angle: '40° STBD', side: 'starboard' })
     expect(topicBadge('wind', w, null)!.angle).toBeNull() // after arrival
-    expect(topicBadge('current', w, 0)).toMatchObject({ from: 2 * Math.PI, text: '1.6 kn', angle: '0° · against' })
+    expect(topicBadge('current', w, 0)).toMatchObject({ from: 2 * Math.PI, text: '1.6 kn', angle: '0°' }) // the angle alone, no "against" (owner's wish)
     expect(topicBadge('tide', w, 0, 0.5)).toMatchObject({ tide: 'up', text: '0.3 m' })
     expect(topicBadge('tide', w, 0, 0.31)!.tide).toBeUndefined() // hardly moving
     // the chart's arrows: a downward arrow turned the way it goes; the tide up or down; none without a way
@@ -439,7 +433,7 @@ describe('the route page section', () => {
     await userEvent.click(tile('Current'))
     expect(heads()).toEqual(['Time', 'Currentkn', 'Angle'])
     // flowing south against a boat sailing north (the arrow's words for screen readers in the cell)
-    expect(cells(0)[2]).toBe('0°against')
+    expect(cells(0)[2]).toBe('0°') // flowing south against a boat sailing north: the angle alone
     await userEvent.click(tile('Tide'))
     expect(heads()).toEqual(['Time', 'Sea levelm', 'Tide'])
     expect(cells(0)[2]).toBe('rising')
