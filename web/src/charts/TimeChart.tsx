@@ -125,6 +125,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     const text = cssVar('--muted')
     const grid = cssVar('--border')
     const font = `11px ${cssVar('--font') || 'system-ui'}`
+    let ready = false
     const opts: uPlot.Options = {
       width: Math.max(200, el.clientWidth),
       height,
@@ -194,7 +195,10 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
         fill: withAlpha(cssVar(b.colorVar), 0.16),
       })),
       hooks: {
-        setCursor: [(u) => onHoverRef.current?.(u.cursor.idx ?? null)],
+        // not while uPlot builds itself: its first cursor (none) would clear an hour set from outside in the same
+        // render (a tapped alert switching the topic)
+        ready: [() => (ready = true)],
+        setCursor: [(u) => (ready ? onHoverRef.current?.(u.cursor.idx ?? null) : undefined)],
         // behind everything else: shaded parts, marked ranges, dashed lines
         drawClear: [(u) => drawDecoration(u, decorateRef.current)],
       },
@@ -222,12 +226,18 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
   }, [data, range[0], range[1], decorate])
 
   // the crosshair from outside: only when it isn't already there (the pointer's own moves come back as `cursorAt`)
+  // On the next frame: a chart built in this same render (a topic switch together with the hour) sets its scales
+  // in a microtask, and `valToPos` before that puts the crosshair on the last hour.
   useEffect(() => {
     const u = plot.current
-    if (!u || cursorAt === undefined || (u.cursor.idx ?? null) === cursorAt) return
-    const x = cursorAt === null ? undefined : data.x[cursorAt]
-    if (x === undefined) u.setCursor({ left: -10, top: -10 })
-    else u.setCursor({ left: u.valToPos(x, 'x'), top: u.over.clientHeight / 2 })
+    if (!u || cursorAt === undefined) return
+    const frame = requestAnimationFrame(() => {
+      if (plot.current !== u || (u.cursor.idx ?? null) === cursorAt) return
+      const x = cursorAt === null ? undefined : data.x[cursorAt]
+      if (x === undefined) u.setCursor({ left: -10, top: -10 })
+      else u.setCursor({ left: u.valToPos(x, 'x'), top: u.over.clientHeight / 2 })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [cursorAt, data])
 
   return <div ref={box} className="time-chart" role="img" aria-label={label} />
