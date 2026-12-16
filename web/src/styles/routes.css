@@ -218,38 +218,8 @@
     top: calc(-1 * var(--space-4)); /* over the scrolling tab panel's top padding, so nothing shows above it */
   }
 }
-/* "⇄ → Oslo": framed like the stepper; the name gives way before the departure does */
-.route-direction {
-  display: inline-flex;
-  flex: 0 100 auto;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-  max-width: 45%;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--primary);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-.route-direction:hover {
-  background: var(--surface-2);
-}
-.route-direction svg {
-  flex: none;
-}
-.route-direction-to {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-/* the departure never shrinks below its text: the direction's name gives way first (the time is what is read) */
 .route-weather-controls .route-depart {
-  flex: 1 0 auto;
+  flex: 1;
 }
 .route-speed-link {
   white-space: nowrap;
@@ -377,6 +347,28 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
+}
+/* the two ends with ⇅ beside them */
+.route-passage-trip {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-1); /* close to the times, so "Sønderborg" still fits beside "Arrives Wed 21:25" at 360 px */
+}
+.route-swap {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--primary);
+  cursor: pointer;
+}
+.route-swap:hover {
+  background: var(--surface-2);
 }
 .route-passage-ends {
   list-style: none;

@@ -587,12 +587,13 @@ describe('the route page section', () => {
     serve(answer(points(3)))
     const { unmount } = show()
     await screen.findByText(/^Arrives/)
-    // one button (0.18.1, one pinned row): "⇄ → Laboe", a tap sails the other way
+    // ⇅ beside the passage's two ends (0.18.1), a tap sails the other way; the pinned row holds the departure only
     const direction = screen.getByRole('button', { name: 'Kiel → Laboe. Sail Laboe → Kiel instead' })
-    expect(direction.textContent).toBe('→ Laboe')
+    expect(direction.closest('.route-passage')).not.toBeNull()
+    expect(document.querySelector('.route-weather-controls')!.contains(direction)).toBe(false)
     await userEvent.click(direction)
     await waitFor(() => expect(asked.at(-1)!.get('reverse')).toBe('true'))
-    expect(screen.getByRole('button', { name: 'Laboe → Kiel. Sail Kiel → Laboe instead' }).textContent).toBe('→ Kiel')
+    expect(await screen.findByRole('button', { name: 'Laboe → Kiel. Sail Kiel → Laboe instead' })).toBeTruthy()
     unmount()
     serve(answer(points(3)))
     show({ ...boat, planningSpeed: null, role: 'crew' })

@@ -14,10 +14,18 @@
   .menu-popover.user-popover button,
   .weather-warning,
   .weather-more > summary,
-  .route-direction,
   .route-depart-now,
   .route-depart-stepper {
     min-height: 44px;
+  }
+  /* ⇅ keeps its 36 px so the harbour names keep their room at 360 px; a frame takes the tap to 44 px */
+  .route-swap {
+    position: relative;
+  }
+  .route-swap::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
   }
   /* the departure's ‹ ›: the whole height of the stepper and 44 px wide (0.18.1, UX review U5) */
   .route-depart-stepper .icon-button {

@@ -160,24 +160,26 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
 
   return (
     <section className="route-weather" aria-label={t('routeWeather.title')}>
-      {/* one pinned row (0.18.1, UX review U1: two rows took 115 px of a phone): the direction as "⇄ → Oslo", a tap
-          sails the other way; then the departure */}
+      {/* the departure pinned (0.17), on one row since 0.18.1 (UX review U1); the direction is swapped in the
+          passage, where its ends are (owner's decision) */}
       <div className="route-weather-controls" ref={controls}>
-        <button
-          type="button"
-          className="route-direction"
-          onClick={() => setReverse((r) => !r)}
-          aria-label={t('routeWeather.directionSwap', { direction: directionLabel(reverse), other: directionLabel(!reverse) })}
-          title={t('routeWeather.directionSwap', { direction: directionLabel(reverse), other: directionLabel(!reverse) })}
-        >
-          <Icon name="swap" size={16} />
-          <span className="route-direction-to">→ {shortEndName(to)}</span>
-        </button>
         <Departure departAt={departAt} chosen={departText !== ''} laterOk={laterOk} max={forecastEnd} onText={setDepartText} onShift={shift} />
       </div>
       {data ? (
         <div className={query.isPlaceholderData ? 'route-weather-body updating' : 'route-weather-body'} aria-busy={query.isFetching}>
-          <Passage answer={data} from={from} to={to} reverse={reverse} boat={boat} topic={topic} onTopic={chooseTopic} enabled={enabled} alerts={alerts} />
+          <Passage
+            answer={data}
+            from={from}
+            to={to}
+            reverse={reverse}
+            onSwap={() => setReverse((r) => !r)}
+            swapLabel={t('routeWeather.directionSwap', { direction: directionLabel(reverse), other: directionLabel(!reverse) })}
+            boat={boat}
+            topic={topic}
+            onTopic={chooseTopic}
+            enabled={enabled}
+            alerts={alerts}
+          />
           {forecastStopsAt(data.points) ? (
             <p className="route-weather-beyond muted">
               {t('routeWeather.beyond', {
@@ -308,6 +310,8 @@ function Passage({
   from,
   to,
   reverse,
+  onSwap,
+  swapLabel,
   boat,
   topic,
   onTopic,
@@ -318,6 +322,8 @@ function Passage({
   from: RouteEnd
   to: RouteEnd
   reverse: boolean
+  onSwap: () => void
+  swapLabel: string
   boat: UserBoat
   topic: Topic
   onTopic: (t: Topic) => void
@@ -326,18 +332,24 @@ function Passage({
 }) {
   return (
     <div className="route-passage">
-      <ol className="route-passage-ends">
-        <li>
-          <PinIcon kind={reverse ? 'end' : 'start'} home={from.home} />
-          <span className="route-passage-place">{shortEndName(from)}</span>
-          <span className="route-passage-when">{t('routeWeather.departs', { when: formatWeekdayTime(answer.depart) })}</span>
-        </li>
-        <li>
-          <PinIcon kind={reverse ? 'start' : 'end'} home={to.home} />
-          <span className="route-passage-place">{shortEndName(to)}</span>
-          <strong className="route-passage-when">{t('routeWeather.arrives', { when: formatWeekdayTime(answer.arrive) })}</strong>
-        </li>
-      </ol>
+      {/* ⇅ beside the two ends sails the other way, as in map apps (0.18.1, owner's decision) */}
+      <div className="route-passage-trip">
+        <ol className="route-passage-ends">
+          <li>
+            <PinIcon kind={reverse ? 'end' : 'start'} home={from.home} />
+            <span className="route-passage-place">{shortEndName(from)}</span>
+            <span className="route-passage-when">{t('routeWeather.departs', { when: formatWeekdayTime(answer.depart) })}</span>
+          </li>
+          <li>
+            <PinIcon kind={reverse ? 'start' : 'end'} home={to.home} />
+            <span className="route-passage-place">{shortEndName(to)}</span>
+            <strong className="route-passage-when">{t('routeWeather.arrives', { when: formatWeekdayTime(answer.arrive) })}</strong>
+          </li>
+        </ol>
+        <button type="button" className="route-swap" onClick={onSwap} aria-label={swapLabel} title={swapLabel}>
+          <Icon name="swap" size={18} />
+        </button>
+      </div>
       <p className="route-passage-facts muted">
         {t('routeWeather.summary', {
           distance: formatDistance(answer.distance),
