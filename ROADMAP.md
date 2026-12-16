@@ -46,6 +46,7 @@ themselves.
 Released. Also changed with it: the replay shows the same instruments (no tiles, no conditions row); the "Motoring" status and "Engine on" use the rose red too.
 
 Layout agreed on 2026-12-09 with an HTML mockup (review-screenshots/2026-12-09-0.11-mockup/):
+
 - Motored stretches in rose red (#e11d48), dashed, instead of the blue line (not on top of it); on the dashboard map too.
 - Track page: previous / next arrows next to the title; under the title "date, start – end time", no status
   (first planned, then dropped).
@@ -255,7 +256,8 @@ The idea is, to plan a route which is safe and comfortable.
 - I really like the idea of showing the direction (wind, waves, current, ...) above the chart with the speed. So you can easily see speed and direction together (as an arrow). Furthermore, show on top the day and the hour. Below you can use for extra information, like the wave period.
 - We could show multiple markers on the map along the track with information about the selected topic (wind, waves, ..) without hovering. We could still off the hover experience when there are more points than shown on the map.
 - Are we able to add a weather model selection: Auto by default, doing what we do today?
-- Show an arrow and the value on the map (depends on the focus: wind, waves, ...)? Would be great to additionally see the angle to the boat.
+- Show an arrow and the value on the map (depends on the focus: wind, waves, ...)? Would be great to additionally see the angle to the boat. Maybe with a shortcut: PT and STBD.
+- Maybe we could even color coding the track for the route? It shows the colors of the selected/focus topic (wind, waves, ...).
 
 ## Using AIS
 
