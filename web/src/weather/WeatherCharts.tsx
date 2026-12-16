@@ -115,6 +115,9 @@ export function weatherFormatX(range: [number, number]) {
     ).format(new Date(s * 1000))
 }
 
+/** One topic's chart (a route's Weather tab, 0.18.1, owner's decision): taller than the 150 px of stacked charts. */
+export const TOPIC_CHART_HEIGHT = 200
+
 /**
  * Wind with gusts and, where the sea has them, waves over a way (route weather in 0.16, a track's weather since 0.17):
  * two charts, one axis each, sharing the crosshair; `onHover` gives the index into the data, which the page turns into
@@ -179,6 +182,7 @@ export function WeatherCharts({
             syncKey={syncKey}
             onHover={onHover}
             cursorAt={hovered}
+            {...(topic ? { height: TOPIC_CHART_HEIGHT } : {})}
             // a wind angle by its size: port and starboard alike
             label={
               c.angle
