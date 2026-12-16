@@ -86,6 +86,9 @@ export function mergeAlerts(warnings: RouteRatingWarning[]): MergedAlert[] {
   return [...groups.values()]
 }
 
+/** A number keeps its unit on a wrapped line ("2.2 / kn" read badly, 0.18.1). */
+const keepUnits = (text: string) => text.replace(/(\d) (?=\S)/g, '$1\u00a0')
+
 /** More rows than this, and the alerts that neither count nor are thunder fold into one line (0.18.1). */
 const ALWAYS_SHOWN = 3
 
@@ -143,7 +146,7 @@ export function AlertsList({
           onClick={() => onPick(w, key)}
         >
           <span className="alert-mark" aria-hidden="true" />
-          <span className="alert-text">{alertText(w)}</span>
+          <span className="alert-text">{keepUnits(alertText(w))}</span>
           {alertWhen(w) ? <span className="alert-when muted">{alertWhen(w)}</span> : null}
           {w.counts ? <span className="visually-hidden">, {t('alert.counts')}</span> : null}
         </button>

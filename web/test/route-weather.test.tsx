@@ -457,7 +457,7 @@ describe('the route page section', () => {
     const sea = { kind: 'sea' as const, from: iso(30), to: iso(90), fromAlong: 0, toAlong: NM, peak: 1.6, peakAt: iso(60), counts: true }
     serve({ ...answer(pts, timeline), rating: { level: 3, setBy: null, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })
     show()
-    const alert = await screen.findByRole('button', { name: /^Moderate sea, waves up to 1.6 m/ })
+    const alert = await screen.findByRole('button', { name: /^Moderate sea, waves up to 1.6\sm/ })
     expect(alert.textContent).toContain('counts towards the level')
     expect(document.querySelector('.history-when')!.textContent).toMatch(/^Point at or tap a chart/)
     await userEvent.click(alert)
@@ -497,7 +497,7 @@ describe('the route page section', () => {
     const { rerender } = render(
       <AlertsList warnings={[w('wind', 23 * KNOT, true), w('thunder', null), w('gusts', 29 * KNOT), w('rain', 5), w('darkArrival', null)]} picked={null} onPick={(_, k) => picks.push(k)} />,
     )
-    const rows = () => [...document.querySelectorAll('.alerts > .alerts-list .alert-text')].map((x) => x.textContent)
+    const rows = () => [...document.querySelectorAll('.alerts > .alerts-list .alert-text')].map((x) => x.textContent!.replaceAll('\u00a0', ' ')) // a number keeps its unit (non-breaking space)
     expect(rows()).toEqual(['Strong wind, up to 23 kn', 'Thunderstorms'])
     const more = document.querySelector('details.alerts-more')!
     expect(more.querySelector('summary')!.textContent).toBe('Also: gusts to 29 kn, rain 5.0 mm/h, arrival after dark')

@@ -743,11 +743,10 @@
   list-style: none;
 }
 .alert-row {
-  /* the text, then the time of its worst moment at the right (0.18.1, owner's decision: one short time); where both
-     do not fit the time goes under the text, never cutting it */
+  /* the text, then the time of its worst moment at the right on the first line (0.18.1, owner's decisions: one short
+     time; where both do not fit the text wraps in its own column, the time stays put, so every row looks alike) */
   position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   column-gap: var(--space-3);
   width: 100%;
@@ -788,10 +787,12 @@
   top: calc(6px + 0.45em);
 }
 .alert-text {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
+  text-wrap: balance; /* two lines of about equal length, not one word left over */
 }
 .alert-when {
+  flex: none;
   margin-left: auto;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;

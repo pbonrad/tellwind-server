@@ -82,7 +82,7 @@ test('route weather: a tapped alert puts its worst moment on the charts and the 
     })
     await page.goto(`/boats/${boatId}/routes/${routeId}?tab=weather`)
     const weather = page.getByRole('region', { name: 'Weather along the route' })
-    const alert = weather.getByRole('button', { name: /^Gusts up to 29 kn/ })
+    const alert = weather.getByRole('button', { name: /^Gusts up to 29\skn/ })
     await expect(alert).toBeVisible()
     const when = (await alert.locator('.alert-when').textContent())!
     await alert.click()
