@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router'
 import type { BoatWithStatus, PlannedRoute, RouteRating, RouteRatingWarning, RouteWeather as Answer, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
-import { formatWeekdayTime } from '../src/format/time.ts'
+import { formatDay, formatTime, formatWeekdayTime, toLocalInput } from '../src/format/time.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
 import { forecastStopsAt, levelStretches, markerSamples, nearestSample, positionAlong, alertWindows, inWindows, routeWeatherQuery, sliceLine } from '../src/planned/routeWeather.ts'
@@ -573,7 +573,17 @@ describe('the route page section', () => {
     expect(await screen.findByText(/The forecast ends before the boat gets there/)).toBeTruthy()
     unmount()
     serve(answer(points(3)), 503)
-    show()
+    const second = show()
     expect(await screen.findByText('Weather not available')).toBeTruthy()
+    second.unmount()
+    // past the forecast (0.18.1): how far it reaches and "Now", not "the weather service isn't answering"
+    const end = iso(7 * 24 * 60)
+    serve(answer(points(3)))
+    reply = () => new Response(JSON.stringify({ error: 'beyond_forecast', message: 'depart: within the forecast', forecastEnd: end }), { status: 400, headers: { 'Content-Type': 'application/json' } })
+    show()
+    expect(await screen.findByText(`The forecast reaches to ${formatDay(end)}, ${formatTime(end)}.`)).toBeTruthy()
+    expect(screen.queryByText('Weather not available')).toBeNull()
+    expect(screen.getByText('Pick an earlier departure.')).toBeTruthy()
+    expect((screen.getByLabelText('Departure', { selector: 'input' }) as HTMLInputElement).max).toBe(toLocalInput(end))
   })
 })

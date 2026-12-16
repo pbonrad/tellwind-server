@@ -8,11 +8,14 @@ type ResponseKind = 'json' | 'text' | 'stream' | 'none'
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
-  constructor(status: number, code: string, message: string) {
+  /** The answer's other fields (e.g. `forecastEnd` with `beyond_forecast`). */
+  readonly details: Record<string, unknown>
+  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.details = details
   }
 }
 
@@ -110,7 +113,8 @@ export async function api<O extends OperationId>(op: O, ...[request]: Args<O>): 
     } catch {
       // not JSON (e.g. a proxy's error page)
     }
-    throw new ApiError(res.status, error.error ?? 'http_error', error.message ?? res.statusText ?? `HTTP ${res.status}`)
+    const { error: code, message, ...details } = error as Partial<ErrorBody> & Record<string, unknown>
+    throw new ApiError(res.status, code ?? 'http_error', message ?? res.statusText ?? `HTTP ${res.status}`, details)
   }
   if (responseKind === 'none' || res.status === 204) return undefined as Response<O>
   if (responseKind === 'text') return (await res.text()) as unknown as Response<O>

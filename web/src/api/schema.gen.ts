@@ -2570,7 +2570,7 @@ export interface Operations {
     query: {
       /** Sailed from the end to the start. */
       reverse?: boolean
-      /** Default now; from an hour ago up to the end of the forecast. */
+      /** Default now; from an hour ago up to the end of the forecast. Before the forecast's first hour the passage starts at that hour (0.18.1; `depart` in the answer says so). */
       depart?: string
       /** m/s; default the boat's planning speed, else 5 kn. */
       speed?: number

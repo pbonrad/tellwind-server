@@ -132,7 +132,11 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
     const next = Date.parse(departAt) + hours * 3_600_000
     setDepartText(next <= Date.now() ? '' : toLocalInput(new Date(next)))
   }
-  const laterOk = !data || Date.parse(departAt) + 3_600_000 <= Date.parse(data.forecastEnd)
+  // past the forecast the server says how far it reaches (0.18.1, sailor review S1): the page says so, and the
+  // stepper and the date field stop there
+  const beyondEnd = beyondForecast(query.error)
+  const forecastEnd = data?.forecastEnd ?? beyondEnd ?? undefined
+  const laterOk = !forecastEnd || Date.parse(departAt) + 3_600_000 <= Date.parse(forecastEnd)
   const directions = [
     {
       reverse: false,
@@ -173,7 +177,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
             </button>
           ))}
         </div>
-        <Departure departAt={departAt} chosen={departText !== ''} laterOk={laterOk} max={data?.forecastEnd} onText={setDepartText} onShift={shift} />
+        <Departure departAt={departAt} chosen={departText !== ''} laterOk={laterOk} max={forecastEnd} onText={setDepartText} onShift={shift} />
       </div>
       {data ? (
         <div className={query.isPlaceholderData ? 'route-weather-body updating' : 'route-weather-body'} aria-busy={query.isFetching}>
@@ -200,12 +204,37 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
             )}
           </p>
         </div>
+      ) : beyondEnd ? (
+        <BeyondForecast end={beyondEnd} onNow={() => setDepartText('')} />
       ) : query.isError ? (
         <WeatherUnavailable error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
       ) : (
         <p className="muted">{t('routeWeather.loading')}</p>
       )}
     </section>
+  )
+}
+
+/** The forecast's end where the departure lies past it (`beyond_forecast`); else null. */
+export function beyondForecast(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.code !== 'beyond_forecast') return null
+  const end = error.details.forecastEnd
+  return typeof end === 'string' ? end : null
+}
+
+/** A departure past the forecast (0.18.1): how far it reaches and "Now", not "the weather service isn't answering". */
+function BeyondForecast({ end, onNow }: { end: string; onNow: () => void }) {
+  return (
+    <div className="weather-unavailable" role="status">
+      <Icon name="info" size={20} />
+      <div>
+        <p className="weather-unavailable-title">{t('routeWeather.beyondForecast', { when: `${formatDay(end)}, ${formatTime(end)}` })}</p>
+        <p className="muted">{t('routeWeather.beyondForecastHint')}</p>
+      </div>
+      <button type="button" className="button-small" onClick={onNow}>
+        {t('routeWeather.now')}
+      </button>
+    </div>
   )
 }
 

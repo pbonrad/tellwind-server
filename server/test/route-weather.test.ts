@@ -396,6 +396,32 @@ describe('GET …/routes/{routeId}/weather', () => {
     expect((await call(url, '/api/v1/boats/{boatId}/routes/{routeId}/weather', { cookie, params: { boatId: other.id, routeId } })).status).toBe(404)
   })
 
+  it('past the forecast: its own code and the forecast\'s end (0.18.1)', async () => {
+    const res = await ask({ depart: new Date(Date.now() + 9 * 86_400_000).toISOString() })
+    expect(res.status).toBe(400)
+    const body = res.body as { error: string; forecastEnd: string }
+    expect(body.error).toBe('beyond_forecast')
+    const end = Date.parse(body.forecastEnd)
+    expect(end).toBeGreaterThan(Date.now() + 6 * 86_400_000)
+    expect(end % HOUR).toBe(0) // the last forecast hour
+    expect(((await ask({ depart: new Date(Date.now() - 3 * HOUR).toISOString() })).body as { error: string }).error).toBe('bad_request')
+  })
+
+  it('a departure before the forecast\'s first hour starts at that hour (0.18.1)', async () => {
+    // a forecast that begins two hours from now
+    const ahead = await startServer(pool, {}, false, undefined, { weather: new SimulatedWeather(() => new Date(Date.now() + 2 * HOUR)) })
+    try {
+      const first = Math.floor((Date.now() + 2 * HOUR) / HOUR) * HOUR
+      const res = await ask({}, ahead.url)
+      expect(res.status).toBe(200)
+      const body = res.body as { depart: string; rating: { coveredUntil: string | null } }
+      expect(Date.parse(body.depart)).toBe(first)
+      expect(body.rating.coveredUntil).toBeNull() // the whole passage is rated
+    } finally {
+      await ahead.app.close()
+    }
+  })
+
   it('503 without a weather service', async () => {
     const c = await login(bare.url, pool)
     const res = await ask({}, bare.url, c)

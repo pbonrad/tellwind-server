@@ -468,7 +468,7 @@ Good to know:
 - **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
   two tabs under the route's name, ends and distance, *History* (open first) and *Weather*. Choose the direction
   and the departure (now, any time within the 7-day forecast, or an hour earlier or later with the
-  arrows). The passage shows when the boat leaves and arrives at the boat's planning speed, which the
+  arrows; past the forecast the page says how far it reaches). The passage shows when the boat leaves and arrives at the boat's planning speed, which the
   owner sets in Settings → Boat (the boat's average under way is shown there as a hint; 5 kn until
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
   50) and takes the forecast for that hour there.

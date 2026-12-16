@@ -92,7 +92,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const boat = await boatFor(req)
     const q = req.query as { reverse?: string; depart?: string; speed?: string }
     const now = Date.now()
-    const depart = q.depart === undefined ? new Date(now) : new Date(q.depart)
+    let depart = q.depart === undefined ? new Date(now) : new Date(q.depart)
     const speed = q.speed === undefined ? (boat.planningSpeed ?? DEFAULT_PLANNING_SPEED) : Number(q.speed)
     if (q.reverse !== undefined && q.reverse !== 'true' && q.reverse !== 'false') throw new HttpError(400, 'bad_request', 'reverse: true or false')
     if (Number.isNaN(depart.getTime()) || depart.getTime() < now - DEPART_PAST_MS) throw new HttpError(400, 'bad_request', 'depart: a time from an hour ago on')
@@ -113,7 +113,16 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       throw unavailable()
     }
     const end = forecast.series.times.at(-1)
-    if (!end || depart.getTime() > end.getTime()) throw new HttpError(400, 'bad_request', 'depart: within the forecast')
+    if (!end) throw unavailable()
+    // past the forecast: its own code with the forecast's end, so the page can say how far it reaches (0.18.1,
+    // sailor review S1: it said the weather service was not answering)
+    if (depart.getTime() > end.getTime()) {
+      throw new HttpError(400, 'beyond_forecast', 'depart: within the forecast', {}, { forecastEnd: end.toISOString() })
+    }
+    // before the forecast's first hour (up to an hour back is allowed): from that hour, so the whole passage is
+    // rated (0.18.1, QA review Q2, owner's decision)
+    const first = forecast.series.times[0]!
+    if (depart.getTime() < first.getTime()) depart = first
     const reverse = q.reverse === 'true'
     const p = passage(points, forecast.series, { depart, speed, reverse })
     return {

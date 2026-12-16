@@ -6,12 +6,15 @@ export class HttpError extends Error {
   readonly status: number
   readonly code: string
   readonly headers: Record<string, string>
+  /** More fields for the answer's body, beside `error` and `message` (e.g. `forecastEnd`). */
+  readonly extra: Record<string, unknown>
 
-  constructor(status: number, code: string, message?: string, headers: Record<string, string> = {}) {
+  constructor(status: number, code: string, message?: string, headers: Record<string, string> = {}, extra: Record<string, unknown> = {}) {
     super(message ?? code)
     this.status = status
     this.code = code
     this.headers = headers
+    this.extra = extra
   }
 }
 
@@ -95,7 +98,7 @@ export function registerErrorHandling(app: FastifyInstance): void {
 
   app.setErrorHandler(async (err: FastifyError, req, reply) => {
     if (err instanceof HttpError) {
-      return sendError(req, reply, err.status, { error: err.code, message: err.message }, err.headers)
+      return sendError(req, reply, err.status, { ...err.extra, error: err.code, message: err.message }, err.headers)
     }
     if (isDbUnavailable(err)) {
       req.log.warn({ err: { code: err.code, message: err.message } }, 'database unavailable')

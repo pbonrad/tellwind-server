@@ -577,6 +577,8 @@ export const en = {
   'routeWeather.againstCurrent': 'wind against current (steep waves)',
   'routeWeather.notForNavigation': 'Model forecast for planning, not for navigation.',
   'routeWeather.loading': 'Looking up the forecast…',
+  'routeWeather.beyondForecast': 'The forecast reaches to {when}.',
+  'routeWeather.beyondForecastHint': 'Pick an earlier departure.',
   'routeWeather.tableTitle': 'When the boat passes',
   'pointOfSail.title': 'Wind angle',
   'pointOfSail.port': 'Port',

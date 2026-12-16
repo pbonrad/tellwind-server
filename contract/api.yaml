@@ -1864,7 +1864,7 @@ paths:
         fetched once an hour; other directions, departures and speeds use it. At most 30 requests a minute per user.
       parameters:
         - { name: reverse, in: query, schema: { type: boolean, default: false }, description: 'Sailed from the end to the start.' }
-        - { name: depart, in: query, schema: { type: string, format: date-time }, description: 'Default now; from an hour ago up to the end of the forecast.' }
+        - { name: depart, in: query, schema: { type: string, format: date-time }, description: "Default now; from an hour ago up to the end of the forecast. Before the forecast's first hour the passage starts at that hour (0.18.1; `depart` in the answer says so)." }
         - { name: speed, in: query, schema: { type: number, minimum: 0.5, maximum: 25 }, description: "m/s; default the boat's planning speed, else 5 kn." }
       responses:
         '200':
@@ -1872,7 +1872,19 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RouteWeather' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+        '400':
+          description: |
+            Invalid parameters; `beyond_forecast` (0.18.1) where `depart` lies past the forecast's end, with
+            `forecastEnd`, the last forecast hour.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: { type: string }
+                  message: { type: string }
+                  forecastEnd: { type: string, format: date-time }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
