@@ -3,6 +3,7 @@ import { haversine } from '../tracks/geo.ts'
 import { KNOT } from '../tracks/params.ts'
 import type { ForecastHour, ForecastSeries, WeatherService, WeatherSource } from '../weather/provider.ts'
 import { isTidal, tideTurns, type TideTurn } from '../weather/tide.ts'
+import { againstTide, GUST_KN, gusty, rate, type RatingDto } from '../weather/rating.ts'
 import { isThunder, type WeatherAlertSettings } from '../weather/warnings.ts'
 
 /**
@@ -32,12 +33,10 @@ export const SERIES_HOURS = 7 * 24
 export const DEFAULT_PLANNING_SPEED = 5 * KNOT
 
 /**
- * Wind against current (steep, short waves): the wind comes from within AGAINST_ANGLE of where the current
- * flows to, at AGAINST_MIN_WIND or more, over a current of AGAINST_MIN_DRIFT or more.
+ * The alert settings a route uses (0.18, owner's decision): gusts from GUST_KN and thunder, whatever the boat's
+ * moored warning settings say (those are for the boat in harbour).
  */
-export const AGAINST_ANGLE = 45 * RAD
-export const AGAINST_MIN_WIND = 10 * KNOT
-export const AGAINST_MIN_DRIFT = 0.5 * KNOT
+export const ROUTE_ALERT: WeatherAlertSettings = { gustKn: GUST_KN, thunder: true }
 
 export interface RoutePoint {
   lat: number
@@ -125,9 +124,10 @@ export interface HarbourTideDto {
 export const TIDE_WINDOW_HOURS = 13
 
 export interface RouteWeatherFlagsDto {
-  /** Gusts at or above the boat's warning threshold. */
+  /** Gusts from GUST_KN (26 kn; 0.18, before the boat's warning threshold). */
   gusts: boolean
   thunder: boolean
+  /** Wind against tide, the rating's rule (0.18; before: wind within 45° of the set, ≥ 10 kn, ≥ 0.5 kn). */
   againstCurrent: boolean
 }
 
@@ -142,6 +142,8 @@ export interface RouteWeatherPointDto {
   /** Null beyond the forecast. */
   weather: RouteWeatherValuesDto | null
   flags: RouteWeatherFlagsDto
+  /** The rating's level there (1 easy … 5 dangerous; 0.18), the route line's colour; null beyond the forecast. */
+  level: number | null
 }
 
 export interface RouteWeatherSampleDto {
@@ -178,31 +180,16 @@ export interface Passage {
   timeline: RouteWeatherSampleDto[]
   /** At the start (where the boat sets out) around the departure, at the end around the arrival. */
   harbourTides: { departure: HarbourTideDto | null; arrival: HarbourTideDto | null }
+  /** How demanding the passage is and its alerts (0.18), over the passing times at the points. */
+  rating: RatingDto
 }
 
 const NO_FLAGS: RouteWeatherFlagsDto = { gusts: false, thunder: false, againstCurrent: false }
 
-/** The smaller angle between two directions (rad). */
-const angleBetween = (a: number, b: number) => {
-  const d = Math.abs((((a - b) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI))
-  return d > Math.PI ? 2 * Math.PI - d : d
-}
-
-export function flagsOf(h: ForecastHour | null, settings: WeatherAlertSettings): RouteWeatherFlagsDto {
-  if (!h) return NO_FLAGS
-  const c = h.waterCurrent
-  return {
-    gusts: h.windGust !== null && h.windGust >= settings.gustKn * KNOT,
-    thunder: settings.thunder && isThunder(h.conditionId),
-    againstCurrent:
-      h.windSpeed !== null &&
-      h.windDirection !== null &&
-      c?.drift != null &&
-      c.set !== null &&
-      h.windSpeed >= AGAINST_MIN_WIND &&
-      c.drift >= AGAINST_MIN_DRIFT &&
-      angleBetween(h.windDirection, c.set) <= AGAINST_ANGLE,
-  }
+/** An hour's marks, by the rating's rules (weather/rating.ts; 0.18): gusts, thunder, wind against tide. */
+export function flagsOf(v: RouteWeatherValuesDto | null): RouteWeatherFlagsDto {
+  if (!v) return NO_FLAGS
+  return { gusts: gusty(v), thunder: isThunder(v.conditionId), againstCurrent: againstTide(v) }
 }
 
 function valuesDto(h: ForecastHour): RouteWeatherValuesDto {
@@ -254,7 +241,7 @@ function hourIndex(times: Date[], at: number): number {
  * MARGIN_HOURS before departure to AFTER_HOURS after arrival (within the forecast) at the expected position.
  * Pure. `series.points` in the order of `points` (start to end, as `routePoints` gives them).
  */
-export function passage(points: RoutePoint[], series: ForecastSeries, opts: PassageOptions, settings: WeatherAlertSettings): Passage {
+export function passage(points: RoutePoint[], series: ForecastSeries, opts: PassageOptions): Passage {
   const length = points.at(-1)?.along ?? 0
   const from = Math.min(Math.max(0, opts.from ?? 0), length)
   // in the direction sailed: distance from the departure, and the direction sailed
@@ -275,18 +262,25 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
     return k < 0 ? null : (series.points[i]?.[k] ?? null)
   }
 
-  const rows = sailed.map(({ p, i, along, direction }): RouteWeatherPointDto => {
+  const passing = sailed.map(({ p, i, along, direction }) => {
     const ts = depart + (along / opts.speed) * 1000
     const h = hourAt(i, ts)
+    const weather = h && valuesDto(h)
     return {
       along: Math.max(0, along),
       position: { latitude: p.lat, longitude: p.lon },
       ts: new Date(ts).toISOString(),
       direction,
-      weather: h && valuesDto(h),
-      flags: flagsOf(h, settings),
+      weather,
+      flags: flagsOf(weather),
     }
   })
+  const end = passing.at(-1)
+  const { rating, levels } = rate(
+    passing.map((x) => ({ ts: x.ts, along: x.along, course: x.direction, weather: x.weather })),
+    end && { ts: new Date(arrive).toISOString(), along: distance, ...end.position },
+  )
+  const rows: RouteWeatherPointDto[] = passing.map((x, k) => ({ ...x, level: levels[k] ?? null }))
 
   // hourly samples (and the departure and arrival): the position by distance sailed, the weather of the nearest point
   const timeline: RouteWeatherSampleDto[] = []
@@ -312,14 +306,15 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
       const f = b.along > a.along ? Math.min(1, Math.max(0, (along - a.along) / (b.along - a.along))) : 0
       const nearest = f < 0.5 ? a : b
       const h = hourAt(nearest.i, t)
+      const weather = h && valuesDto(h)
       timeline.push({
         ts: new Date(t).toISOString(),
         phase,
         along,
         position: { latitude: a.p.lat + f * (b.p.lat - a.p.lat), longitude: a.p.lon + f * (b.p.lon - a.p.lon) },
         direction: (j === 0 ? sailed[Math.min(1, sailed.length - 1)]! : b).direction,
-        weather: h && valuesDto(h),
-        flags: flagsOf(h, settings),
+        weather,
+        flags: flagsOf(weather),
       })
     }
   }
@@ -329,7 +324,7 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
     departure: setOut ? harbourTide(series.times, series.points[setOut.i], depart) : null,
     arrival: landfall ? harbourTide(series.times, series.points[landfall.i], arrive) : null,
   }
-  return { arrive: new Date(arrive), distance, points: rows, timeline, harbourTides }
+  return { arrive: new Date(arrive), distance, points: rows, timeline, harbourTides, rating }
 }
 
 /** The forecast for a route's points, kept for an hour (Open-Meteo's models change hourly). */

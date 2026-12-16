@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import { KNOT } from '../src/tracks/params.ts'
+import { againstTide, rate, seaLevel, shortChop, windLevel, type RatingSample, type RatingValues } from '../src/weather/rating.ts'
+import { darkAt, sunTimes } from '../src/weather/sun.ts'
+
+const RAD = Math.PI / 180
+const NM = 1852
+const HOUR = 3_600_000
+const T0 = Date.UTC(2026, 5, 21, 10, 0)
+
+const values = (v: Partial<RatingValues> = {}): RatingValues => ({
+  windSpeed: null,
+  windDirection: null,
+  windGust: null,
+  waveHeight: null,
+  wavePeriod: null,
+  wavePeakPeriod: null,
+  currentDrift: null,
+  currentSet: null,
+  rain1h: null,
+  visibility: null,
+  conditionId: null,
+  ...v,
+})
+
+/** One sample an hour, a mile apart, sailing north. */
+const samples = (vs: Array<Partial<RatingValues> | null>): RatingSample[] =>
+  vs.map((v, i) => ({ ts: new Date(T0 + i * HOUR).toISOString(), along: i * NM, course: 0, weather: v && values(v) }))
+
+describe('the rating (OhMyWind\'s bands)', () => {
+  it('wind in whole knots: under 10 / 15 / 20 / 25 / from 25', () => {
+    const lv = (kn: number) => windLevel(values({ windSpeed: kn * KNOT }))
+    expect([9.4, 9.5, 14.4, 15, 19.9, 20, 24.4, 25, 40].map(lv)).toEqual([1, 2, 2, 3, 4, 4, 4, 5, 5])
+    expect(windLevel(values())).toBeNull()
+  })
+
+  it('sea by the Douglas bands: under 0.5 / 1.25 / 2.5 / 4 m / from 4', () => {
+    const lv = (m: number) => seaLevel(values({ waveHeight: m }))
+    expect([0.2, 0.5, 1.2, 1.25, 2.49, 2.5, 3.9, 4].map(lv)).toEqual([1, 2, 2, 3, 3, 4, 4, 5])
+  })
+
+  it('wind against tide: 1.5 kn or more flowing against where the wind blows (wind from where it flows to)', () => {
+    const v = (from: number, set: number, drift = 1.5, wind = 12) =>
+      againstTide(values({ windSpeed: wind * KNOT, windDirection: from * RAD, currentDrift: drift * KNOT, currentSet: set * RAD }))
+    expect(v(0, 0)).toBe(true) // wind from the north, the current flows north: straight against it
+    expect(v(0, 60)).toBe(true) // 120° off where the wind blows to
+    expect(v(0, 61)).toBe(false)
+    expect(v(0, 180)).toBe(false) // with it
+    expect(v(0, 0, 1.4)).toBe(false)
+    expect(v(0, 0, 3, 8)).toBe(false) // hardly any wind
+  })
+
+  it('short chop: from 0.8 m and steeper than 0.05 (peak period, else the mean)', () => {
+    expect(shortChop(values({ waveHeight: 0.8, wavePeakPeriod: 3.9 }))).toBe(true)
+    expect(shortChop(values({ waveHeight: 0.8, wavePeakPeriod: 4 }))).toBe(false) // exactly 0.05
+    expect(shortChop(values({ waveHeight: 0.7, wavePeakPeriod: 2 }))).toBe(false)
+    expect(shortChop(values({ waveHeight: 1, wavePeriod: 4 }))).toBe(true)
+    expect(shortChop(values({ waveHeight: 1, wavePeriod: 4, wavePeakPeriod: 6 }))).toBe(false)
+  })
+
+  it('one level more for a broken sea, at most 5 and only once', () => {
+    const chop = { windSpeed: 26 * KNOT, windDirection: 0, waveHeight: 2, wavePeakPeriod: 5 }
+    const against = { windSpeed: 12 * KNOT, windDirection: 0, currentDrift: 2 * KNOT, currentSet: 0 }
+    expect(rate(samples([chop])).rating).toMatchObject({ level: 5, windLevel: 5, broken: true })
+    expect(rate(samples([against, { ...against, waveHeight: 1, wavePeakPeriod: 4 }])).rating).toMatchObject({ level: 3, broken: true })
+  })
+
+  it('alerts that do not change the level: gusts from 26 kn, thunder, rain from 4 mm, visibility under 1 nm', () => {
+    const { rating } = rate(
+      samples([{ windSpeed: 5 * KNOT, windGust: 26 * KNOT }, { conditionId: 211 }, { rain1h: 4 }, { visibility: 900 }, { visibility: 600 }, { rain1h: 3.9, visibility: 1852 }]),
+    )
+    expect(rating.level).toBe(1)
+    expect(rating.warnings.map((w) => [w.kind, w.counts, w.peak])).toEqual([
+      ['gusts', false, 26 * KNOT],
+      ['thunder', false, null],
+      ['rain', false, 4],
+      ['visibility', false, 600],
+    ])
+    const vis = rating.warnings.find((w) => w.kind === 'visibility')!
+    expect([vis.fromAlong, vis.toAlong, vis.peakAt]).toEqual([3 * NM, 4 * NM, new Date(T0 + 4 * HOUR).toISOString()])
+  })
+
+  it('separate stretches are separate alerts; hours without a forecast break them', () => {
+    const { rating } = rate(samples([{ rain1h: 5 }, { rain1h: 1 }, { rain1h: 6 }, null, { rain1h: 7 }]))
+    expect(rating.warnings.map((w) => [w.fromAlong / NM, w.toAlong / NM])).toEqual([
+      [0, 0],
+      [2, 2],
+      [4, 4],
+    ])
+    expect(rating.coveredUntil).toBeNull() // the last sample has a forecast
+  })
+
+  it('an arrival after dark, with the sunset before it; none by day', () => {
+    // Kiel in midwinter: the sun sets about 15:00 UTC
+    const kiel = { latitude: 54.33, longitude: 10.15, along: 10 * NM }
+    const evening = rate([], { ...kiel, ts: '2026-12-21T18:00:00Z' }).rating.warnings
+    expect(evening).toHaveLength(1)
+    expect(evening[0]).toMatchObject({ kind: 'darkArrival', from: '2026-12-21T18:00:00Z', counts: false })
+    const sunset = Date.parse(evening[0]!.peakAt!)
+    expect(sunset).toBeGreaterThan(Date.parse('2026-12-21T14:30:00Z'))
+    expect(sunset).toBeLessThan(Date.parse('2026-12-21T15:15:00Z'))
+    expect(rate([], { ...kiel, ts: '2026-12-21T12:00:00Z' }).rating.warnings).toEqual([])
+    // before sunrise: the sunset of the day before
+    const early = rate([], { ...kiel, ts: '2026-12-22T05:00:00Z' }).rating.warnings[0]!
+    expect(Date.parse(early.peakAt!)).toBeLessThan(Date.parse('2026-12-21T15:15:00Z'))
+  })
+})
+
+describe('sun times', () => {
+  it('polar day and night', () => {
+    expect(sunTimes(78, 15, new Date('2026-06-21T12:00:00Z'))).toMatchObject({ polar: 'day' })
+    expect(darkAt(78, 15, Date.parse('2026-06-21T00:00:00Z'))).toEqual({ dark: false, sunset: null })
+    expect(darkAt(78, 15, Date.parse('2026-12-21T12:00:00Z'))).toEqual({ dark: true, sunset: null })
+  })
+
+  it('far from Greenwich: a local evening in the next UTC day is still the evening (Fiji, 178° E)', () => {
+    // 19:00 local (UTC+12) = 07:00 UTC; 13:00 local = 01:00 UTC
+    expect(darkAt(-18, 178, Date.parse('2026-06-21T07:00:00Z')).dark).toBe(true)
+    expect(darkAt(-18, 178, Date.parse('2026-06-21T01:00:00Z')).dark).toBe(false)
+  })
+})

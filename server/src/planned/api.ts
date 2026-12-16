@@ -4,7 +4,6 @@ import { currentUser, requireUser } from '../auth/routes.ts'
 import { apiSpec, describeErrors } from '../contract.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
-import { getWeatherAlert } from '../notify/weather-alerts.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
 import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, type DestinationProblem } from './destination.ts'
@@ -12,7 +11,7 @@ import { routeHistory } from './history.ts'
 import { createRoutesKey, getRoutesKey, removeRoutesKey } from './keys.ts'
 import { parseRoutes, type ParsedRoute } from './parse.ts'
 import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type RouteUpdate } from './routes.ts'
-import { DEFAULT_PLANNING_SPEED, passage, routePoints, type RouteForecasts } from './weather.ts'
+import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
 
 /** Largest route file: planned routes are small (Navionics: about 70 bytes a point). */
@@ -115,9 +114,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     }
     const end = forecast.series.times.at(-1)
     if (!end || depart.getTime() > end.getTime()) throw new HttpError(400, 'bad_request', 'depart: within the forecast')
-    const settings = await getWeatherAlert(pool, boat.id)
     const reverse = q.reverse === 'true'
-    const p = passage(points, forecast.series, { depart, speed, reverse }, settings)
+    const p = passage(points, forecast.series, { depart, speed, reverse })
     return {
       reverse,
       depart: depart.toISOString(),
@@ -125,10 +123,11 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       speed,
       distance: p.distance,
       forecastEnd: end.toISOString(),
-      settings,
+      settings: ROUTE_ALERT,
       points: p.points,
       timeline: p.timeline,
       harbourTides: p.harbourTides,
+      rating: p.rating,
       source: forecast.source,
       simulated: forecast.source === 'simulated',
     }

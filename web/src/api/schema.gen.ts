@@ -371,6 +371,46 @@ export type HarbourTideTurn = {
   height: number
 }
 
+/**
+ * How demanding a passage is (release 0.18; for planning, not for navigation), over the passing times at the
+ * points: the stronger of the wind (strongest sustained wind in whole knots: under 10 / 15 / 20 / 25 / over)
+ * and the sea (highest wave, Douglas: under 0.5 / 1.25 / 2.5 / 4 m / over), plus one level, at most 5, for a
+ * broken sea (wind against tide or short chop that is not following).
+ */
+export type RouteRating = {
+  /** 1 easy, 2 moderate, 3 sustained, 4 demanding, 5 dangerous; null without any forecast on the passage. */
+  level: number | null
+  windLevel: number | null
+  seaLevel: number | null
+  /** Wind against tide or short chop (not following) somewhere: one level added. */
+  broken: boolean
+  /** The last passing time with a forecast, where the forecast ends before the arrival. */
+  coveredUntil: string | null
+  warnings: RouteRatingWarning[]
+}
+
+/** An alert over a stretch of the passage (0.18), in order of time. */
+export type RouteRatingWarning = {
+  /**
+   * wind ≥ 20 kn, sea ≥ 1.25 m, windAgainstTide (current ≥ 1.5 kn flowing 120° or more from where a wind of
+   * ≥ 10 kn blows to), shortChop (waves ≥ 0.8 m, height / peak period² > 0.05), gusts ≥ 26 kn, thunder,
+   * rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise).
+   */
+  kind: "wind" | "sea" | "windAgainstTide" | "shortChop" | "gusts" | "thunder" | "rain" | "visibility" | "darkArrival"
+  /** The first passing time with it (the arrival for darkArrival). */
+  from: string
+  to: string
+  /** m from the departure */
+  fromAlong: number
+  toAlong: number
+  /** The strongest value (Signal K units; the lowest for visibility); null for thunder and darkArrival. */
+  peak: number | null
+  /** When it is reached; for darkArrival the sunset before the arrival (null in a polar night). */
+  peakAt: string | null
+  /** It sets or raises the level (wind, sea, wind against tide, short chop that is not following). */
+  counts: boolean
+}
+
 /** High and low water at a harbour of the passage (0.18): the turn last before and the first after the departure or arrival, within 13 hours; null where the sea level there moves less than 0.3 m or is unknown. */
 export type HarbourTide = null | {
   before: null | HarbourTideTurn
@@ -378,10 +418,10 @@ export type HarbourTide = null | {
 }
 
 export type RouteWeatherFlags = {
-  /** Gusts at or above the boat's warning threshold. */
+  /** Gusts from 26 kn (0.18; before: the boat's warning threshold). */
   gusts: boolean
   thunder: boolean
-  /** Wind against current (steep waves). */
+  /** Wind against tide (steep waves): the rating's rule (0.18). */
   againstCurrent: boolean
 }
 
@@ -396,6 +436,8 @@ export type RouteWeatherPoint = {
   /** Null beyond the forecast. */
   weather: null | RouteWeatherValues
   flags: RouteWeatherFlags
+  /** The rating's level there (0.18), the route line's colour; null beyond the forecast. */
+  level: number | null
 }
 
 export type RouteWeatherSample = {
@@ -428,6 +470,7 @@ export type RouteWeather = {
     departure: HarbourTide
     arrival: HarbourTide
   }
+  rating: RouteRating
   source: "open-meteo" | "simulated"
   simulated: boolean
 }

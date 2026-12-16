@@ -12,6 +12,7 @@ import type {
   WindField,
 } from '../weather/provider.ts'
 import { windVector } from '../weather/provider.ts'
+import { sunTimes } from '../weather/sun.ts'
 import { HARBOURS } from './scenarios.ts'
 
 /**
@@ -165,28 +166,6 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
     waterCurrent: { drift: round(0.05 + 0.35 * Math.abs(Math.cos(phase)) + 0.01 * speed), set: (rising ? 120 : 300) * RAD },
     seaLevel: round(0.4 * Math.sin(phase)),
   }
-}
-
-/**
- * Sunrise and sunset (Unix seconds) of the UTC day of `at`, by the usual low-precision formula
- * (a minute or two off): enough for test data. Undefined during polar day or night.
- */
-export function sunTimes(lat: number, lon: number, at: Date): { rise: number | undefined; set: number | undefined } {
-  const rad = Math.PI / 180
-  const day = Math.floor(at.getTime() / 86_400_000) // days since 1970-01-01 (UTC)
-  const n = day - 10_957 + 0.0008 // days since J2000 (2000-01-01 12:00), close enough
-  const transit0 = n - lon / 360
-  const m = (357.5291 + 0.98560028 * transit0) % 360
-  const c = 1.9148 * Math.sin(m * rad) + 0.02 * Math.sin(2 * m * rad) + 0.0003 * Math.sin(3 * m * rad)
-  const lambda = (m + c + 180 + 102.9372) % 360
-  const transit = 2_451_545 + transit0 + 0.0053 * Math.sin(m * rad) - 0.0069 * Math.sin(2 * lambda * rad)
-  const decl = Math.asin(Math.sin(lambda * rad) * Math.sin(23.44 * rad))
-  const cosH = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(decl)) / (Math.cos(lat * rad) * Math.cos(decl))
-  const toUnix = (jd: number) => Math.round((jd - 2_440_587.5) * 86_400)
-  const h = Math.abs(cosH) <= 1 ? Math.acos(cosH) / rad / 360 : undefined
-  const rise = h === undefined ? undefined : toUnix(transit - h)
-  const set = h === undefined ? undefined : toUnix(transit + h)
-  return { rise, set }
 }
 
 /** Display names of the simulator's harbours. */

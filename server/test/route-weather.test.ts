@@ -18,7 +18,6 @@ import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { haversine } from '../src/tracks/geo.ts'
 import { KNOT } from '../src/tracks/params.ts'
 import type { ForecastHour, ForecastSeries, WeatherService } from '../src/weather/provider.ts'
-import { DEFAULT_WEATHER_ALERT } from '../src/weather/warnings.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
@@ -81,7 +80,7 @@ describe('the passage (pure)', () => {
   it('when the boat passes each point, and the forecast hour nearest that time there', () => {
     // wind = point index + hour index / 100, so each value says where and when it came from
     const s = series(pts, 24, (p, h) => ({ windSpeed: p + h / 100 }))
-    const p = passage(pts, s, { depart: new Date(NOW + 30 * 60_000), speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const p = passage(pts, s, { depart: new Date(NOW + 30 * 60_000), speed, reverse: false })
     expect(p.distance).toBeCloseTo(length, 6)
     expect(p.arrive.getTime()).toBeCloseTo(NOW + 30 * 60_000 + (length / speed) * 1000, -1)
     expect(p.points).toHaveLength(11)
@@ -95,7 +94,7 @@ describe('the passage (pure)', () => {
 
   it('the other way: from the end, the points in the order sailed', () => {
     const s = series(pts, 24, (p) => ({ windSpeed: p }))
-    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: true }, DEFAULT_WEATHER_ALERT)
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: true })
     expect(p.points[0]!.position.latitude).toBeCloseTo(54 + 10 / 60, 9)
     expect(p.points.map((x) => x.weather!.windSpeed)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
     expect(p.timeline.find((x) => x.phase === 'passage')!.direction).toBeCloseTo(Math.PI, 6)
@@ -104,30 +103,67 @@ describe('the passage (pure)', () => {
 
   it('no weather beyond the forecast', () => {
     const s = series(pts, 2)
-    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false })
     expect(p.points[0]!.weather).not.toBeNull()
     expect(p.points.at(-1)!.weather).toBeNull() // 12:00, the forecast ends at 11:00
   })
 
-  it('marks gusts and thunder by the warning settings, and wind against current', () => {
+  it("marks gusts from 26 kn, thunder and wind against tide by the rating's rules (0.18)", () => {
     const s = series(pts, 24, (p) =>
       p === 2
-        ? { windGust: 25 * KNOT }
-        : p === 4
-          ? { conditionId: 211 }
-          : p === 6
-            ? { windSpeed: 12 * KNOT, windDirection: 120 * RAD, waterCurrent: { drift: 0.8 * KNOT, set: 100 * RAD } }
-            : p === 8 // with the current
-              ? { windSpeed: 12 * KNOT, windDirection: 300 * RAD, waterCurrent: { drift: 0.8 * KNOT, set: 100 * RAD } }
-              : {},
+        ? { windGust: 26 * KNOT }
+        : p === 3
+          ? { windGust: 25.5 * KNOT } // the boat's moored setting (25 kn) is not used under way
+          : p === 4
+            ? { conditionId: 211 }
+            : p === 6 // wind from 120°, the current flows towards 100°: against it, 1.6 kn
+              ? { windSpeed: 12 * KNOT, windDirection: 120 * RAD, waterCurrent: { drift: 1.6 * KNOT, set: 100 * RAD } }
+              : p === 7 // as strong a current against it, but only 0.8 kn (0.16 would have marked it)
+                ? { windSpeed: 12 * KNOT, windDirection: 120 * RAD, waterCurrent: { drift: 0.8 * KNOT, set: 100 * RAD } }
+                : p === 8 // with the current
+                  ? { windSpeed: 12 * KNOT, windDirection: 300 * RAD, waterCurrent: { drift: 1.6 * KNOT, set: 100 * RAD } }
+                  : {},
     )
-    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false })
     const marked = (k: 'gusts' | 'thunder' | 'againstCurrent') => p.points.flatMap((x, i) => (x.flags[k] ? [i] : []))
     expect(marked('gusts')).toEqual([2])
     expect(marked('thunder')).toEqual([4])
     expect(marked('againstCurrent')).toEqual([6])
-    const quieter = passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, { gustKn: 30, thunder: false })
-    expect(quieter.points.some((x) => x.flags.gusts || x.flags.thunder)).toBe(false)
+  })
+
+  it("rates the passage: its level, each point's level and the alerts (0.18)", () => {
+    // 12 kn everywhere (moderate, 2); 1.5 m waves at points 4–5 (moderate sea, 3); short chop at 5
+    const s = series(pts, 24, (p) => ({
+      windSpeed: 12 * KNOT,
+      windDirection: 0, // from the north: on the nose, sailing north
+      waves:
+        p === 4 || p === 5
+          ? { height: 1.5, direction: 0, period: 4, swellHeight: null, swellDirection: null, swellPeriod: null, peakPeriod: p === 5 ? 5 : 8 }
+          : null,
+    }))
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false })
+    // 1.5 / 5² = 0.06 > 0.05 and not following: + 1
+    expect(p.rating).toMatchObject({ level: 4, windLevel: 2, seaLevel: 3, broken: true, coveredUntil: null })
+    expect(p.points.map((x) => x.level)).toEqual([2, 2, 2, 2, 3, 4, 2, 2, 2, 2, 2])
+    expect(p.rating.warnings.map((w) => [w.kind, Math.round(w.fromAlong / NM), Math.round(w.toAlong / NM), w.counts])).toEqual([
+      ['sea', 4, 5, true],
+      ['shortChop', 5, 5, true],
+    ])
+    expect(p.rating.warnings.map((w) => w.peak)).toEqual([1.5, 1.5])
+
+    // the other way the wind is astern: the chop is following, an alert that does not count
+    const back = passage(pts, s, { depart: new Date(NOW), speed, reverse: true })
+    expect(back.rating).toMatchObject({ level: 3, broken: false })
+    expect(back.rating.warnings.find((w) => w.kind === 'shortChop')).toMatchObject({ counts: false })
+  })
+
+  it('rates only what the forecast covers and says until when (0.18)', () => {
+    const p = passage(pts, series(pts, 2, () => ({ windSpeed: 22 * KNOT })), { depart: new Date(NOW), speed, reverse: false })
+    expect(p.rating.level).toBe(4)
+    expect(p.rating.coveredUntil).toBe(p.points.filter((x) => x.weather).at(-1)!.ts)
+    expect(p.points.at(-1)!.level).toBeNull()
+    expect(p.rating.warnings[0]).toMatchObject({ kind: 'wind', counts: true, peak: 22 * KNOT })
+    expect(passage(pts, series(pts, 0), { depart: new Date(NOW), speed, reverse: false }).rating).toMatchObject({ level: null, warnings: [] })
   })
 
   it('feels like, visibility, the peak period and the sea level with each hour (0.18)', () => {
@@ -137,11 +173,11 @@ describe('the passage (pure)', () => {
       seaLevel: -0.3,
       waves: { height: 1, direction: 1, period: 4, swellHeight: null, swellDirection: null, swellPeriod: null, peakPeriod: 5.5 },
     }))
-    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false })
     expect(p.points[3]!.weather).toMatchObject({ feelsLike: 280, visibility: 1500, seaLevel: -0.3, wavePeriod: 4, wavePeakPeriod: 5.5 })
     expect(p.timeline[0]!.weather).toMatchObject({ feelsLike: 280, wavePeakPeriod: 5.5 })
     // no peak period (as the marine calls other than the route's give it): null
-    expect(passage(pts, series(pts, 24), { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT).points[0]!.weather!.wavePeakPeriod).toBeNull()
+    expect(passage(pts, series(pts, 24), { depart: new Date(NOW), speed, reverse: false }).points[0]!.weather!.wavePeakPeriod).toBeNull()
   })
 
   it('high and low water around the departure and the arrival; none where the sea level hardly moves (0.18)', () => {
@@ -149,7 +185,7 @@ describe('the passage (pure)', () => {
     const tide = (amp: number) => (h: number) => amp * Math.sin((2 * Math.PI * h) / 12.42)
     const s = series(pts, 48, (p, h) => ({ seaLevel: (p === 0 ? tide(0.5) : tide(0.1))(h) }))
     const depart = new Date(NOW + 10 * HOUR)
-    const p = passage(pts, s, { depart, speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const p = passage(pts, s, { depart, speed, reverse: false })
     const { departure, arrival } = p.harbourTides
     // low water at 9.315 h before, high water at 15.525 h after
     expect(departure!.before).toMatchObject({ kind: 'low' })
@@ -160,17 +196,17 @@ describe('the passage (pure)', () => {
     expect(arrival).toBeNull()
 
     // the other way: the end is where the boat sets out, the start where it arrives
-    const back = passage(pts, s, { depart, speed, reverse: true }, DEFAULT_WEATHER_ALERT)
+    const back = passage(pts, s, { depart, speed, reverse: true })
     expect(back.harbourTides.departure).toBeNull()
     expect(back.harbourTides.arrival!.before!.kind).toBe('low')
     // no sea level at all (land, lakes): none
-    expect(passage(pts, series(pts, 48), { depart, speed, reverse: false }, DEFAULT_WEATHER_ALERT).harbourTides).toEqual({ departure: null, arrival: null })
+    expect(passage(pts, series(pts, 48), { depart, speed, reverse: false }).harbourTides).toEqual({ departure: null, arrival: null })
   })
 
   it('a timeline from hours before departure to hours after arrival, within the forecast', () => {
     const s = series(pts, SERIES_HOURS, (p) => ({ windSpeed: p }))
     const depart = new Date(NOW + 10 * HOUR)
-    const p = passage(pts, s, { depart, speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const p = passage(pts, s, { depart, speed, reverse: false })
     const t = p.timeline
     expect(t[0]).toMatchObject({ ts: new Date(NOW + (10 - MARGIN_HOURS) * HOUR).toISOString(), phase: 'before', along: 0 })
     expect(t[0]!.weather!.windSpeed).toBe(0) // at the start
@@ -186,13 +222,13 @@ describe('the passage (pure)', () => {
     expect(t.at(-1)!.weather!.windSpeed).toBe(10) // at the end
     expect(t.at(-1)!.ts).toBe(new Date(NOW + (13 + AFTER_HOURS) * HOUR).toISOString())
     // departing now: no hours before the forecast's first
-    expect(passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT).timeline[0]!.ts).toBe(new Date(NOW).toISOString())
+    expect(passage(pts, s, { depart: new Date(NOW), speed, reverse: false }).timeline[0]!.ts).toBe(new Date(NOW).toISOString())
   })
 
   it('the departure and arrival themselves between two full hours (0.17)', () => {
     const s = series(pts, SERIES_HOURS, (p) => ({ windSpeed: p }))
     const depart = new Date(NOW + 10 * HOUR + 20 * 60_000) // 10:20, 2 h at 5 kn: arrival 12:20
-    const p = passage(pts, s, { depart, speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const p = passage(pts, s, { depart, speed, reverse: false })
     const t = p.timeline
     const at = (d: Date) => t.find((x) => x.ts === d.toISOString())
     expect(at(depart)).toMatchObject({ phase: 'passage', along: 0 })
@@ -209,7 +245,7 @@ describe('the passage (pure)', () => {
 
   it('from a point along the way (kept open for following the boat under way)', () => {
     const s = series(pts, 24)
-    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false, from: length / 2 }, DEFAULT_WEATHER_ALERT)
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false, from: length / 2 })
     expect(p.points).toHaveLength(6)
     expect(p.distance).toBeCloseTo(length / 2, 6)
   })
@@ -330,7 +366,9 @@ describe('GET …/routes/{routeId}/weather', () => {
     const res = await ask()
     expect(res.status).toBe(200)
     const body = res.body as any
-    expect(body).toMatchObject({ reverse: false, speed: DEFAULT_PLANNING_SPEED, simulated: true, settings: DEFAULT_WEATHER_ALERT })
+    expect(body).toMatchObject({ reverse: false, speed: DEFAULT_PLANNING_SPEED, simulated: true, settings: { gustKn: 26, thunder: true } })
+    expect(body.rating.level).toEqual(expect.any(Number))
+    expect(body.points.every((p: any) => p.level >= 1 && p.level <= 5)).toBe(true)
     expect(body.points.length).toBeGreaterThan(20)
     expect(body.points[0].position).toEqual({ latitude: 54.35, longitude: 10.15 })
     expect(body.points.every((p: any) => p.weather !== null)).toBe(true)
