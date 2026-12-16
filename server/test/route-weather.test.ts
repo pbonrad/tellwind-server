@@ -116,12 +116,12 @@ describe('the passage (pure)', () => {
           ? { windGust: 25.5 * KNOT } // the boat's moored setting (25 kn) is not used under way
           : p === 4
             ? { conditionId: 211 }
-            : p === 6 // wind from 120°, the current flows towards 100°: against it, 1.6 kn
-              ? { windSpeed: 12 * KNOT, windDirection: 120 * RAD, waterCurrent: { drift: 1.6 * KNOT, set: 100 * RAD } }
+            : p === 6 // wind (16 kn) from 120°, the current flows towards 100°: against it, 1.6 kn
+              ? { windSpeed: 16 * KNOT, windDirection: 120 * RAD, waterCurrent: { drift: 1.6 * KNOT, set: 100 * RAD } }
               : p === 7 // as strong a current against it, but only 0.8 kn (0.16 would have marked it)
-                ? { windSpeed: 12 * KNOT, windDirection: 120 * RAD, waterCurrent: { drift: 0.8 * KNOT, set: 100 * RAD } }
+                ? { windSpeed: 16 * KNOT, windDirection: 120 * RAD, waterCurrent: { drift: 0.8 * KNOT, set: 100 * RAD } }
                 : p === 8 // with the current
-                  ? { windSpeed: 12 * KNOT, windDirection: 300 * RAD, waterCurrent: { drift: 1.6 * KNOT, set: 100 * RAD } }
+                  ? { windSpeed: 16 * KNOT, windDirection: 300 * RAD, waterCurrent: { drift: 1.6 * KNOT, set: 100 * RAD } }
                   : {},
     )
     const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false })
@@ -132,17 +132,17 @@ describe('the passage (pure)', () => {
   })
 
   it("rates the passage: its level, each point's level and the alerts (0.18)", () => {
-    // 12 kn everywhere (moderate, 2); 1.5 m waves at points 4–5 (moderate sea, 3); short chop at 5
+    // 12 kn everywhere (light, 2); 1.5 m waves at points 4–5 (moderate sea, 3); short chop at 5
     const s = series(pts, 24, (p) => ({
       windSpeed: 12 * KNOT,
       windDirection: 0, // from the north: on the nose, sailing north
       waves:
         p === 4 || p === 5
-          ? { height: 1.5, direction: 0, period: 4, swellHeight: null, swellDirection: null, swellPeriod: null, peakPeriod: p === 5 ? 5 : 8 }
+          ? { height: 1.5, direction: 0, period: 4, swellHeight: null, swellDirection: null, swellPeriod: null, peakPeriod: p === 5 ? 4.5 : 8 }
           : null,
     }))
     const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false })
-    // 1.5 / 5² = 0.06 > 0.05 and not following: + 1
+    // 1.5 / 4.5² = 0.074 > 0.06 and not following: + 1
     expect(p.rating).toMatchObject({ level: 4, windLevel: 2, seaLevel: 3, broken: true, coveredUntil: null })
     expect(p.points.map((x) => x.level)).toEqual([2, 2, 2, 2, 3, 4, 2, 2, 2, 2, 2])
     expect(p.rating.warnings.map((w) => [w.kind, Math.round(w.fromAlong / NM), Math.round(w.toAlong / NM), w.counts])).toEqual([

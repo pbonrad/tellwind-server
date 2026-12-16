@@ -372,13 +372,14 @@ export type HarbourTideTurn = {
 }
 
 /**
- * How demanding a passage is (release 0.18; for planning, not for navigation), over the passing times at the
- * points: the stronger of the wind (strongest sustained wind in whole knots: under 10 / 15 / 20 / 25 / over)
+ * How demanding a passage is (release 0.18, numbers tuned in 0.18.1; for planning, not for navigation), over
+ * the passing times at the points: the stronger of the wind (strongest sustained wind in whole knots, on
+ * Beaufort's edges: under 11 / 17 / 22 / 28 / over)
  * and the sea (highest wave, Douglas: under 0.5 / 1.25 / 2.5 / 4 m / over), plus one level, at most 5, for a
  * broken sea (wind against tide or short chop that is not following).
  */
 export type RouteRating = {
-  /** 1 easy, 2 moderate, 3 sustained, 4 demanding, 5 dangerous; null without any forecast on the passage. */
+  /** 1 easy, 2 light, 3 sustained, 4 demanding, 5 dangerous; null without any forecast on the passage. */
   level: number | null
   windLevel: number | null
   seaLevel: number | null
@@ -392,8 +393,9 @@ export type RouteRating = {
 /** An alert over a stretch of the passage (0.18), in order of time. */
 export type RouteRatingWarning = {
   /**
-   * wind ≥ 20 kn, sea ≥ 1.25 m, windAgainstTide (current ≥ 1.5 kn flowing 120° or more from where a wind of
-   * ≥ 10 kn blows to), shortChop (waves ≥ 0.8 m, height / peak period² > 0.05), gusts ≥ 26 kn, thunder,
+   * wind ≥ 22 kn, sea ≥ 1.25 m, windAgainstTide (a current flowing 120° or more from where the wind blows
+   * to: ≥ 1 kn under a wind of ≥ 15 kn, or ≥ 2 kn under ≥ 10 kn), shortChop (waves ≥ 1 m, height / peak
+   * period² > 0.06; not rated without a peak period), gusts ≥ 26 kn, thunder,
    * rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise).
    */
   kind: "wind" | "sea" | "windAgainstTide" | "shortChop" | "gusts" | "thunder" | "rain" | "visibility" | "darkArrival"

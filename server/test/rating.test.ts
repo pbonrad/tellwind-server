@@ -27,10 +27,12 @@ const values = (v: Partial<RatingValues> = {}): RatingValues => ({
 const samples = (vs: Array<Partial<RatingValues> | null>): RatingSample[] =>
   vs.map((v, i) => ({ ts: new Date(T0 + i * HOUR).toISOString(), along: i * NM, course: 0, weather: v && values(v) }))
 
-describe('the rating (OhMyWind\'s bands)', () => {
-  it('wind in whole knots: under 10 / 15 / 20 / 25 / from 25', () => {
+describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
+  it('wind in whole knots on Beaufort\'s edges: under 11 / 17 / 22 / 28 / from 28', () => {
     const lv = (kn: number) => windLevel(values({ windSpeed: kn * KNOT }))
-    expect([9.4, 9.5, 14.4, 15, 19.9, 20, 24.4, 25, 40].map(lv)).toEqual([1, 2, 2, 3, 4, 4, 4, 5, 5])
+    expect([10.4, 10.5, 16.4, 17, 21.4, 21.5, 27.4, 28, 40].map(lv)).toEqual([1, 2, 2, 3, 3, 4, 4, 5, 5])
+    // 0.18's harsh spots: a reefed F5 (20 kn) is no longer "demanding", 25 kn no longer "dangerous"
+    expect([20, 25].map(lv)).toEqual([3, 4])
     expect(windLevel(values())).toBeNull()
   })
 
@@ -39,30 +41,40 @@ describe('the rating (OhMyWind\'s bands)', () => {
     expect([0.2, 0.5, 1.2, 1.25, 2.49, 2.5, 3.9, 4].map(lv)).toEqual([1, 2, 2, 3, 3, 4, 4, 5])
   })
 
-  it('wind against tide: 1.5 kn or more flowing against where the wind blows (wind from where it flows to)', () => {
-    const v = (from: number, set: number, drift = 1.5, wind = 12) =>
+  it('wind against tide: 15 kn over 1 kn, or 10 kn over 2 kn, flowing against where the wind blows', () => {
+    const v = (from: number, set: number, drift = 1, wind = 15) =>
       againstTide(values({ windSpeed: wind * KNOT, windDirection: from * RAD, currentDrift: drift * KNOT, currentSet: set * RAD }))
     expect(v(0, 0)).toBe(true) // wind from the north, the current flows north: straight against it
     expect(v(0, 60)).toBe(true) // 120° off where the wind blows to
     expect(v(0, 61)).toBe(false)
     expect(v(0, 180)).toBe(false) // with it
-    expect(v(0, 0, 1.4)).toBe(false)
-    expect(v(0, 0, 3, 8)).toBe(false) // hardly any wind
+    expect(v(0, 0, 0.9)).toBe(false)
+    expect(v(0, 0, 1.9, 14)).toBe(false) // neither line: 0.18 called 10 kn over 1.5 kn a broken sea
+    expect(v(0, 0, 2, 10)).toBe(true) // a strong stream under less wind
+    expect(v(0, 0, 3, 9)).toBe(false) // hardly any wind
   })
 
-  it('short chop: from 0.8 m and steeper than 0.05 (peak period, else the mean)', () => {
-    expect(shortChop(values({ waveHeight: 0.8, wavePeakPeriod: 3.9 }))).toBe(true)
-    expect(shortChop(values({ waveHeight: 0.8, wavePeakPeriod: 4 }))).toBe(false) // exactly 0.05
-    expect(shortChop(values({ waveHeight: 0.7, wavePeakPeriod: 2 }))).toBe(false)
-    expect(shortChop(values({ waveHeight: 1, wavePeriod: 4 }))).toBe(true)
-    expect(shortChop(values({ waveHeight: 1, wavePeriod: 4, wavePeakPeriod: 6 }))).toBe(false)
+  it('short chop: from 1 m and steeper than 0.06, by the peak period only', () => {
+    expect(shortChop(values({ waveHeight: 1, wavePeakPeriod: 4 }))).toBe(true) // 0.0625
+    expect(shortChop(values({ waveHeight: 1.5, wavePeakPeriod: 5 }))).toBe(false) // exactly 0.06
+    expect(shortChop(values({ waveHeight: 0.9, wavePeakPeriod: 2 }))).toBe(false) // too low
+    expect(shortChop(values({ waveHeight: 0.8, wavePeakPeriod: 3.9 }))).toBe(false) // 0.18 called this chop
+    expect(shortChop(values({ waveHeight: 1, wavePeriod: 3 }))).toBe(false) // only a mean period: skipped
   })
 
   it('one level more for a broken sea, at most 5 and only once', () => {
-    const chop = { windSpeed: 26 * KNOT, windDirection: 0, waveHeight: 2, wavePeakPeriod: 5 }
+    const chop = { windSpeed: 30 * KNOT, windDirection: 0, waveHeight: 2, wavePeakPeriod: 5 }
     const against = { windSpeed: 12 * KNOT, windDirection: 0, currentDrift: 2 * KNOT, currentSet: 0 }
     expect(rate(samples([chop])).rating).toMatchObject({ level: 5, windLevel: 5, broken: true })
     expect(rate(samples([against, { ...against, waveHeight: 1, wavePeakPeriod: 4 }])).rating).toMatchObject({ level: 3, broken: true })
+  })
+
+  it('alerts from F6 (22 kn) and a moderate sea (1.25 m)', () => {
+    const { rating } = rate(samples([{ windSpeed: 21.4 * KNOT, waveHeight: 1.2 }, { windSpeed: 22 * KNOT }, { waveHeight: 1.25 }]))
+    expect(rating.warnings.map((w) => [w.kind, w.counts, w.fromAlong / NM])).toEqual([
+      ['wind', true, 1],
+      ['sea', true, 2],
+    ])
   })
 
   it('alerts that do not change the level: gusts from 26 kn, thunder, rain from 4 mm, visibility under 1 nm', () => {

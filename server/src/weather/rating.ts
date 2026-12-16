@@ -7,34 +7,39 @@ import { isThunder } from './warnings.ts'
  * give the same answer, nothing stored. Routes use it now; tracks and the dashboard may later (0.19), so it
  * knows samples (where and when the boat is, the forecast there), not routes.
  *
- * The level follows OhMyWind's route complexity (numbers and rules only; their code is AGPL-3.0, this is
- * ours): the stronger of a wind axis (strongest sustained wind, whole knots: under 10 / 15 / 20 / 25 / over)
- * and a sea axis (highest significant wave, Douglas: under 0.5 / 1.25 / 2.5 / 4 m / over), 1 easy …
- * 5 dangerous, plus one level (at most 5, once) for a broken sea: wind against tide or short chop that is not
- * following. Gusts, thunder, heavy rain, poor visibility and an arrival after dark are alerts only. For
+ * The level follows OhMyWind's route complexity (its rules; their code is AGPL-3.0, this is ours): the
+ * stronger of a wind axis (strongest sustained wind, whole knots, on Beaufort's edges: under 11 / 17 / 22 / 28 /
+ * over, i.e. F4 / F5 / F6 / F7) and a sea axis (highest significant wave, Douglas: under 0.5 / 1.25 / 2.5 / 4 m /
+ * over), 1 easy … 5 dangerous, plus one level (at most 5, once) for a broken sea: wind against tide or short
+ * chop that is not following. The numbers were tuned for a cruiser in 0.18.1 (sailor review, owner's decision;
+ * 0.18 used OhMyWind's 10 / 15 / 20 / 25 kn, chop from 0.8 m, wind against tide from 10 kn over 1.5 kn). Gusts, thunder, heavy rain, poor visibility and an arrival after dark are alerts only. For
  * planning, not for navigation.
  */
 
 const RAD = Math.PI / 180
 
 /** Wind bands (kn): below the first = 1 calm, … , from the last = 5 very strong. */
-export const WIND_BANDS_KN = [10, 15, 20, 25] as const
+export const WIND_BANDS_KN = [11, 17, 22, 28] as const
 /** Sea bands (m, Douglas): below the first = 1 flat, … , from the last = 5 very rough. */
 export const SEA_BANDS_M = [0.5, 1.25, 2.5, 4] as const
-/** Wind from this (kn; the "strong" band) is an alert. */
-export const STRONG_WIND_KN = 20
-/** Waves from this (m; "moderate" sea) are an alert. */
-export const ROUGH_SEA_M = 1.25
-/** Wind against tide: a current from this speed (kn) … */
-export const AGAINST_TIDE_DRIFT_KN = 1.5
-/** … flowing at least this far (rad) from where the wind blows to … */
+/** Wind from this (kn; F6, "strong breeze") is an alert. */
+export const STRONG_WIND_KN = 22
+/** Waves from this (m; Douglas "moderate" sea) are an alert; the web says "rough" from 2.5 m. */
+export const MODERATE_SEA_M = 1.25
+/**
+ * Wind against tide: a wind from `windKn` with a current from `driftKn` (either line), the current flowing
+ * at least AGAINST_TIDE_ANGLE from where the wind blows to. Against a breath of wind a current makes no steep
+ * sea; a strong stream does it under less wind.
+ */
+export const AGAINST_TIDE = [
+  { windKn: 15, driftKn: 1 },
+  { windKn: 10, driftKn: 2 },
+] as const
 export const AGAINST_TIDE_ANGLE = 120 * RAD
-/** … under a wind from this speed (kn): against a breath of wind a current makes no steep sea. */
-export const AGAINST_TIDE_WIND_KN = 10
 /** Short chop: waves from this height (m) … */
-export const CHOP_HEIGHT_M = 0.8
-/** … steeper than this (height / peak period², m/s²). */
-export const CHOP_STEEPNESS = 0.05
+export const CHOP_HEIGHT_M = 1
+/** … steeper than this (height / peak period², m/s²); only with a peak period (a mean one is shorter). */
+export const CHOP_STEEPNESS = 0.06
 /** Chop counts as following (alert, no extra level) where the course runs at least this far (rad) off the wind. */
 export const FOLLOWING_ANGLE = 120 * RAD
 /** Gusts from this speed (kn) are an alert under way (the boat's moored gust setting is not used here). */
@@ -98,7 +103,7 @@ export interface RatingWarningDto {
 }
 
 export interface RatingDto {
-  /** 1 easy · 2 moderate · 3 sustained · 4 demanding · 5 dangerous; null without any forecast on the passage. */
+  /** 1 easy · 2 light · 3 sustained · 4 demanding · 5 dangerous; null without any forecast on the passage. */
   level: number | null
   windLevel: number | null
   seaLevel: number | null
@@ -123,16 +128,20 @@ export const seaLevel = (v: RatingValues) => (v.waveHeight === null ? null : ban
 /** Wind against tide: the current flows against where the wind blows to (the wind comes from where it flows to). */
 export function againstTide(v: RatingValues): boolean {
   if (v.windSpeed === null || v.windDirection === null || v.currentDrift === null || v.currentSet === null) return false
+  const wind = v.windSpeed
+  const drift = v.currentDrift
   return (
-    v.windSpeed >= AGAINST_TIDE_WIND_KN * KNOT &&
-    v.currentDrift >= AGAINST_TIDE_DRIFT_KN * KNOT &&
+    AGAINST_TIDE.some((l) => wind >= l.windKn * KNOT && drift >= l.driftKn * KNOT) &&
     angleBetween(v.windDirection, v.currentSet) <= Math.PI - AGAINST_TIDE_ANGLE
   )
 }
 
-/** Short chop: high and steep waves; the peak period, else the mean one (shorter: errs towards warning). */
+/**
+ * Short chop: high and steep waves, by the peak period. Without one the rule is skipped: the mean period is
+ * shorter and would make almost any wind sea "steep" (sailor review, 0.18.1).
+ */
 export function shortChop(v: RatingValues): boolean {
-  const period = v.wavePeakPeriod ?? v.wavePeriod
+  const period = v.wavePeakPeriod
   if (v.waveHeight === null || period === null || period <= 0) return false
   return v.waveHeight >= CHOP_HEIGHT_M && v.waveHeight / (period * period) > CHOP_STEEPNESS
 }
@@ -165,7 +174,7 @@ interface Rule {
 
 const RULES: Rule[] = [
   { kind: 'wind', on: (v) => v.windSpeed !== null && Math.round(v.windSpeed / KNOT) >= STRONG_WIND_KN, value: (v) => v.windSpeed, counts: () => true },
-  { kind: 'sea', on: (v) => v.waveHeight !== null && v.waveHeight >= ROUGH_SEA_M, value: (v) => v.waveHeight, counts: () => true },
+  { kind: 'sea', on: (v) => v.waveHeight !== null && v.waveHeight >= MODERATE_SEA_M, value: (v) => v.waveHeight, counts: () => true },
   { kind: 'windAgainstTide', on: againstTide, value: (v) => v.currentDrift, counts: () => true },
   {
     kind: 'shortChop',

@@ -268,7 +268,8 @@ describe('alerts (0.18, pure)', () => {
   it('in the user units, following chop said so, the sunset of a dark arrival', () => {
     applyUnits(undefined)
     expect(alertText(warn('wind', { peak: 22 * KNOT, counts: true }))).toBe('Strong wind, up to 22 kn')
-    expect(alertText(warn('sea', { peak: 1.8 }))).toBe('Rough sea, waves up to 1.8 m')
+    expect(alertText(warn('sea', { peak: 1.8 }))).toBe('Moderate sea, waves up to 1.8 m')
+    expect(alertText(warn('sea', { peak: 2.5 }))).toBe('Rough sea, waves up to 2.5 m')
     expect(alertText(warn('windAgainstTide', { peak: 1.7 * KNOT }))).toBe('Wind against tide, current up to 1.7 kn')
     expect(alertText(warn('shortChop', { peak: 1, counts: false }))).toBe('Short chop from astern, up to 1.0 m')
     expect(alertText(warn('visibility', { peak: 926 }))).toBe('Poor visibility, down to 0.50 nm')
@@ -331,7 +332,7 @@ describe('the route page section', () => {
     show()
     expect(await screen.findByText(/^Arrives/)).toBeTruthy()
     // the passage at a glance (0.18): the level, a tile per topic; no data, greyed out; no alert, nothing marked
-    expect(document.querySelector('.rating-badge')!.textContent).toBe('Level 2Moderate')
+    expect(document.querySelector('.rating-badge')!.textContent).toBe('Level 2Light')
     const tiles = [...document.querySelectorAll('.topic-tile')].map((el) => [
       el.querySelector('.topic-tile-name')!.textContent,
       el.querySelector('.weather-tile-value')!.textContent,
@@ -402,7 +403,7 @@ describe('the route page section', () => {
     const sea = { kind: 'sea' as const, from: iso(30), to: iso(90), fromAlong: 0, toAlong: NM, peak: 1.6, peakAt: iso(60), counts: true }
     serve({ ...answer(pts, timeline), rating: { level: 3, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })
     show()
-    const alert = await screen.findByRole('button', { name: /^Rough sea, waves up to 1.6 m/ })
+    const alert = await screen.findByRole('button', { name: /^Moderate sea, waves up to 1.6 m/ })
     expect(alert.textContent).toContain('counts towards the level')
     expect(document.querySelector('.history-when')!.textContent).toMatch(/^Point at or tap a chart/)
     await userEvent.click(alert)

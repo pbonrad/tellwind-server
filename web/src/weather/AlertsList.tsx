@@ -3,14 +3,20 @@ import { formatDay, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { format } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 
-/** What an alert says, in the user's units: "Rough sea, up to 1.8 m". */
+/**
+ * Douglas calls 2.5–4 m a rough sea; below it (from 1.25 m, where the sea alert starts) the sea is moderate.
+ * The level does not depend on the word (server weather/rating.ts, `SEA_BANDS_M`).
+ */
+const ROUGH_SEA_M = 2.5
+
+/** What an alert says, in the user's units: "Moderate sea, waves up to 1.8 m". */
 export function alertText(w: RouteRatingWarning): string {
   const peak = w.peak
   switch (w.kind) {
     case 'wind':
       return t('alert.wind', { value: format('windSpeed', peak, 0) })
     case 'sea':
-      return t('alert.sea', { value: format('waveHeight', peak) })
+      return t(peak !== null && peak >= ROUGH_SEA_M ? 'alert.seaRough' : 'alert.sea', { value: format('waveHeight', peak) })
     case 'windAgainstTide':
       return t('alert.windAgainstTide', { value: format('speed', peak) })
     case 'shortChop':
