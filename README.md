@@ -473,12 +473,15 @@ Good to know:
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
   50) and takes the forecast for that hour there.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,
-    dangerous): the stronger of the strongest wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4,
-    5, 6 and 7; gusts not counted) and the highest waves (significant wave height, bands at 0.5, 1.25,
-    2.5 and 4 m), one level more for a broken sea: wind against tide (a current running against the
-    wind, 1 kn or more under 15 kn of wind, or 2 kn or more under 10 kn) or short chop (waves of 1 m
-    or more that are steep for their peak period; not when they come from astern). The ⓘ next to it explains this. Where the forecast ends before the arrival, the
-    level covers the part up to there and says until when.
+    dangerous), the level of its worst stretch: each place along the route gets the stronger of
+    its wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4, 5, 6 and 7; gusts not counted) and
+    its waves (significant wave height, bands at 0.5, 1.25, 2.5 and 4 m), one level more where the
+    sea is broken there: wind against tide (a current running against the wind, 1 kn or more
+    under 15 kn of wind, or 2 kn or more under 10 kn) or short chop (waves of 1 m or more that are
+    steep for their peak period; not when they come from astern). A line under the level says
+    what set it and when ("Set by wind 23 kn (Thu 14:00)"); the ⓘ next to it lists the bands in
+    your units and explains the alert marks and the line's colours. Where the forecast ends
+    before the arrival, the level covers the part up to there and says until when.
   - **Alerts:** under the level, one line per kind with its time (or how often and when it is
     worst), the most important first: those that set or raise the level (strong wind from 22 kn,
     a moderate sea from 1.25 m or a rough sea from 2.5 m, wind against tide, short chop), then

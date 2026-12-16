@@ -62,6 +62,30 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
     expect(shortChop(values({ waveHeight: 1, wavePeriod: 3 }))).toBe(false) // only a mean period: skipped
   })
 
+  it('the badge is the worst stretch: a broken sea raises only its own stretch (0.18.1, owner\'s decision)', () => {
+    // A: 23 kn (level 4), no broken sea; B: 12 kn (2) with wind against tide (+1 = 3)
+    const a = { windSpeed: 23 * KNOT, windDirection: 0 }
+    const b = { windSpeed: 12 * KNOT, windDirection: 0, currentDrift: 2 * KNOT, currentSet: 0 }
+    const { rating, levels } = rate(samples([a, b]))
+    expect(levels).toEqual([4, 3])
+    expect(rating).toMatchObject({ level: 4, windLevel: 4, broken: true }) // 0.18 said 5
+    expect(rating.setBy).toEqual({ ts: samples([a])[0]!.ts, along: 0, wind: 23 * KNOT, waveHeight: null, broken: null })
+  })
+
+  it('what set the level: the first sample with it, its axes at the base level and the broken sea there', () => {
+    const calm = { windSpeed: 8 * KNOT, waveHeight: 0.3 }
+    const both = { windSpeed: 18 * KNOT, windDirection: 0, waveHeight: 1.3 } // wind 3, sea 3
+    const against = { windSpeed: 15 * KNOT, windDirection: 0, waveHeight: 0.6, currentDrift: 1.2 * KNOT, currentSet: 0 } // 2 + 1
+    const r1 = rate(samples([calm, against, both, both])).rating
+    expect(r1.level).toBe(3)
+    expect(r1.setBy).toMatchObject({ along: NM, wind: 15 * KNOT, waveHeight: 0.6, broken: 'windAgainstTide' }) // the first with 3
+    const r2 = rate(samples([calm, both])).rating
+    expect(r2.setBy).toMatchObject({ along: NM, wind: 18 * KNOT, waveHeight: 1.3, broken: null })
+    expect(rate(samples([null])).rating).toMatchObject({ level: null, setBy: null })
+    // at 5 already a broken sea adds nothing, so it is not named
+    expect(rate(samples([{ ...against, windSpeed: 30 * KNOT }])).rating.setBy).toMatchObject({ wind: 30 * KNOT, waveHeight: null, broken: null })
+  })
+
   it('one level more for a broken sea, at most 5 and only once', () => {
     const chop = { windSpeed: 30 * KNOT, windDirection: 0, waveHeight: 2, wavePeakPeriod: 5 }
     const against = { windSpeed: 12 * KNOT, windDirection: 0, currentDrift: 2 * KNOT, currentSet: 0 }

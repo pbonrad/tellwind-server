@@ -376,14 +376,30 @@ export type HarbourTideTurn = {
  * the passing times at the points: the stronger of the wind (strongest sustained wind in whole knots, on
  * Beaufort's edges: under 11 / 17 / 22 / 28 / over)
  * and the sea (highest wave, Douglas: under 0.5 / 1.25 / 2.5 / 4 m / over), plus one level, at most 5, for a
- * broken sea (wind against tide or short chop that is not following).
+ * broken sea (wind against tide or short chop that is not following). Since 0.18.1 per passing point: the
+ * level is the worst point's own (the `level` of RouteWeatherPoint, the line's colour), so the two agree.
  */
 export type RouteRating = {
   /** 1 easy, 2 light, 3 sustained, 4 demanding, 5 dangerous; null without any forecast on the passage. */
   level: number | null
+  /** What set the level (0.18.1): the first point with it; null with the level. */
+  setBy: null | {
+    /** When the boat passes it. */
+    ts: string
+    /** m from the departure */
+    along: number
+    /** The sustained wind there (m/s), where the wind sets the base level; else null. */
+    wind: number | null
+    /** The significant wave height there (m), where the sea sets the base level; else null. */
+    waveHeight: number | null
+    /** The broken sea that adds one there; null where none (or the base level is already 5). */
+    broken: "windAgainstTide" | "shortChop" | null
+  }
+  /** The wind axis at its worst on the passage. */
   windLevel: number | null
+  /** The sea axis at its worst on the passage. */
   seaLevel: number | null
-  /** Wind against tide or short chop (not following) somewhere: one level added. */
+  /** Wind against tide or short chop (not following) somewhere: one level added there. */
   broken: boolean
   /** The last passing time with a forecast, where the forecast ends before the arrival. */
   coveredUntil: string | null

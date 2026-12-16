@@ -533,8 +533,43 @@
   color: var(--muted);
 }
 .rating-hint {
+  display: grid;
+  gap: var(--space-2);
   margin: 0;
   font-size: 0.85rem;
+}
+.rating-hint[hidden] {
+  display: none;
+}
+.rating-hint p {
+  margin: 0;
+}
+/* what set the level (0.18.1): one quiet line under the badge */
+.rating-set-by {
+  margin: 0;
+  font-size: 0.85rem;
+}
+/* the bands in the ⓘ: a dot in the level's colour (the line's), number, name, wind and waves */
+.rating-bands {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr;
+  gap: 2px var(--space-2);
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rating-bands li {
+  display: contents;
+  --level: var(--level-1);
+}
+.rating-bands li[data-level='2'] { --level: var(--level-2); }
+.rating-bands li[data-level='3'] { --level: var(--level-3); }
+.rating-bands li[data-level='4'] { --level: var(--level-4); }
+.rating-bands li[data-level='5'] { --level: var(--level-5); }
+.rating-key .alert-mark {
+  display: inline-block;
+  vertical-align: middle;
 }
 .rating-badge {
   --level: var(--level-1);
@@ -688,7 +723,8 @@
   background: var(--warning);
 }
 /* those that set or raise the level: a square, so the difference does not rest on colour alone */
-.alert-row.counts .alert-mark {
+.alert-row.counts .alert-mark,
+.alert-mark.counts {
   border-radius: 2px;
   background: var(--level-4);
 }

@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
-import type { BoatWithStatus, PlannedRoute, RouteRatingWarning, RouteWeather as Answer, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
+import type { BoatWithStatus, PlannedRoute, RouteRating, RouteRatingWarning, RouteWeather as Answer, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
 import { formatWeekdayTime } from '../src/format/time.ts'
@@ -20,7 +20,7 @@ import { NO_DETAILS } from './boat.ts'
 /** A topic's tile (its name first in its accessible name). */
 const tile = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
 import { topicHasData, topicSummary } from '../src/weather/topics.ts'
-import { tileText } from '../src/weather/WeatherOverview.tsx'
+import { setByText, tileText } from '../src/weather/WeatherOverview.tsx'
 
 vi.mock('../src/charts/TimeChart.tsx', () => ({
   smallStep: () => 0.5,
@@ -63,7 +63,7 @@ function answer(pts: RouteWeatherPoint[], timeline: RouteWeatherSample[] = []): 
     reverse: false, depart: iso(0), arrive: pts.at(-1)!.ts, speed: 5 * KNOT, distance: pts.at(-1)!.along, forecastEnd: iso(7 * 24 * 60),
     settings: { gustKn: 25, thunder: true }, points: pts, timeline,
     harbourTides: { departure: null, arrival: null },
-    rating: { level: 2, windLevel: 2, seaLevel: 2, broken: false, coveredUntil: null, warnings: [] },
+    rating: { level: 2, setBy: null, windLevel: 2, seaLevel: 2, broken: false, coveredUntil: null, warnings: [] },
     source: 'open-meteo', simulated: false,
   }
 }
@@ -276,6 +276,14 @@ describe('alerts (0.18, pure)', () => {
     expect(alertText(warn('darkArrival', { peakAt: iso(-90) }))).toMatch(/^Arrival after dark \(sunset .+\)$/)
     expect(alertText(warn('darkArrival'))).toBe('Arrival in the polar night')
   })
+  it('what set the level: the axes at its base, the broken sea there (0.18.1)', () => {
+    applyUnits(undefined)
+    const by = (v: Partial<NonNullable<RouteRating['setBy']>>) => setByText({ ts: iso(0), along: 0, wind: null, waveHeight: null, broken: null, ...v })
+    const when = formatWeekdayTime(iso(0))
+    expect(by({ wind: 23 * KNOT })).toBe(`Set by wind 23 kn (${when})`)
+    expect(by({ wind: 18 * KNOT, waveHeight: 1.3 })).toBe(`Set by wind 18 kn and waves 1.3 m (${when})`)
+    expect(by({ wind: 12 * KNOT, broken: 'windAgainstTide' })).toBe(`Set by wind 12 kn plus wind against tide (${when})`)
+  })
   it('one time, or from–to with the day again only where it changes', () => {
     expect(alertWhen(warn('rain'))).not.toContain('–')
     expect(alertWhen(warn('rain', { to: iso(120) })).split('–')[1]).not.toMatch(/[A-Za-z]{3}/)
@@ -368,7 +376,7 @@ describe('the route page section', () => {
     const warn = { kind: 'rain' as const, from: iso(0), to: iso(0), fromAlong: 0, toAlong: 0, peak: 5, peakAt: iso(0), counts: false }
     serve({
       ...answer(pts, timeline),
-      rating: { level: 3, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: iso(30), warnings: [warn] },
+      rating: { level: 3, setBy: { ts: iso(30), along: 0, wind: null, waveHeight: 1.4, broken: null }, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: iso(30), warnings: [warn] },
       harbourTides: { departure: { before: null, after: { kind: 'high', ts: iso(200), height: 0.9 } }, arrival: null },
     })
     show()
@@ -379,6 +387,16 @@ describe('the route page section', () => {
     await userEvent.click(explain)
     expect(explain.getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelector('.rating-hint')!.hasAttribute('hidden')).toBe(false)
+    // what set the level, under the badge; the bands per level and the key to the marks in the ⓘ (0.18.1)
+    expect(document.querySelector('.rating-set-by')!.textContent).toBe(`Set by waves 1.4 m (${formatWeekdayTime(iso(30))})`)
+    expect([...document.querySelectorAll('.rating-bands li')].map((li) => li.textContent)).toEqual([
+      '1Easywind under 11 kn · waves under 0.5 m',
+      '2Lightwind 11 kn to 17 kn · waves 0.5 m to 1.25 m',
+      '3Sustainedwind 17 kn to 22 kn · waves 1.25 m to 2.5 m',
+      '4Demandingwind 22 kn to 28 kn · waves 2.5 m to 4.0 m',
+      '5Dangerouswind from 28 kn · waves from 4.0 m',
+    ])
+    expect(document.querySelector('.rating-key')!.textContent).toContain('Square mark: the alert sets or raises the level.')
     // the level, its alerts, then the tiles right above the charts (owner's wish after the UX review)
     expect([...document.querySelector('.route-passage-overview')!.children].map((c) => c.className)).toEqual(['rating', 'alerts', 'weather-tiles topic-tiles'])
     expect(document.querySelector('.weather-tile-warned .topic-tile-name')!.textContent).toBe('Rain')
@@ -401,7 +419,7 @@ describe('the route page section', () => {
     const pts = points(3)
     const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min), flags: NO_FLAGS }))
     const sea = { kind: 'sea' as const, from: iso(30), to: iso(90), fromAlong: 0, toAlong: NM, peak: 1.6, peakAt: iso(60), counts: true }
-    serve({ ...answer(pts, timeline), rating: { level: 3, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })
+    serve({ ...answer(pts, timeline), rating: { level: 3, setBy: null, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })
     show()
     const alert = await screen.findByRole('button', { name: /^Moderate sea, waves up to 1.6 m/ })
     expect(alert.textContent).toContain('counts towards the level')
@@ -480,7 +498,7 @@ describe('the route page section', () => {
       ts: iso(min), phase: 'passage', along: (min / 60) * NM, position: pts[0]!.position, direction: 0, weather: values(min, { waveHeight: 0.5 + min / 100 }), flags: NO_FLAGS,
     }))
     const sea = { kind: 'sea' as const, from: iso(120), to: iso(120), fromAlong: 0, toAlong: 0, peak: 1.7, peakAt: iso(120), counts: true }
-    serve({ ...answer(pts, timeline), arrive: iso(120), rating: { level: 3, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })
+    serve({ ...answer(pts, timeline), arrive: iso(120), rating: { level: 3, setBy: null, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })
     const maps: RouteWeatherMap[] = []
     show(boat, (m) => maps.push(m))
     await screen.findByText(/^Arrives/)

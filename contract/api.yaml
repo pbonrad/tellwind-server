@@ -2642,13 +2642,27 @@ components:
         the passing times at the points: the stronger of the wind (strongest sustained wind in whole knots, on
         Beaufort's edges: under 11 / 17 / 22 / 28 / over)
         and the sea (highest wave, Douglas: under 0.5 / 1.25 / 2.5 / 4 m / over), plus one level, at most 5, for a
-        broken sea (wind against tide or short chop that is not following).
-      required: [level, windLevel, seaLevel, broken, coveredUntil, warnings]
+        broken sea (wind against tide or short chop that is not following). Since 0.18.1 per passing point: the
+        level is the worst point's own (the `level` of RouteWeatherPoint, the line's colour), so the two agree.
+      required: [level, setBy, windLevel, seaLevel, broken, coveredUntil, warnings]
       properties:
         level: { type: [integer, 'null'], minimum: 1, maximum: 5, description: '1 easy, 2 light, 3 sustained, 4 demanding, 5 dangerous; null without any forecast on the passage.' }
-        windLevel: { type: [integer, 'null'], minimum: 1, maximum: 5 }
-        seaLevel: { type: [integer, 'null'], minimum: 1, maximum: 5 }
-        broken: { type: boolean, description: 'Wind against tide or short chop (not following) somewhere: one level added.' }
+        setBy:
+          description: 'What set the level (0.18.1): the first point with it; null with the level.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [ts, along, wind, waveHeight, broken]
+              properties:
+                ts: { type: string, format: date-time, description: When the boat passes it. }
+                along: { type: number, minimum: 0, description: m from the departure }
+                wind: { type: [number, 'null'], minimum: 0, description: 'The sustained wind there (m/s), where the wind sets the base level; else null.' }
+                waveHeight: { type: [number, 'null'], minimum: 0, description: 'The significant wave height there (m), where the sea sets the base level; else null.' }
+                broken: { type: [string, 'null'], enum: [windAgainstTide, shortChop, null], description: 'The broken sea that adds one there; null where none (or the base level is already 5).' }
+        windLevel: { type: [integer, 'null'], minimum: 1, maximum: 5, description: 'The wind axis at its worst on the passage.' }
+        seaLevel: { type: [integer, 'null'], minimum: 1, maximum: 5, description: 'The sea axis at its worst on the passage.' }
+        broken: { type: boolean, description: 'Wind against tide or short chop (not following) somewhere: one level added there.' }
         coveredUntil: { type: [string, 'null'], format: date-time, description: 'The last passing time with a forecast, where the forecast ends before the arrival.' }
         warnings: { type: array, items: { $ref: '#/components/schemas/RouteRatingWarning' } }
 

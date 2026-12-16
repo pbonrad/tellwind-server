@@ -7,15 +7,46 @@ import { t } from '../i18n/index.ts'
 import { TOPICS, type Topic, type TopicSummary } from './topics.ts'
 
 /**
+ * The rating's bands, as the server's weather/rating.ts has them (`WIND_BANDS_KN`, `SEA_BANDS_M`; 0.18.1): kept in
+ * step by hand until the shared constants move to one source (maintainer review C6, with 0.19).
+ */
+const KNOT = 1852 / 3600
+const WIND_BANDS_KN = [11, 17, 22, 28]
+const SEA_BANDS_M = [0.5, 1.25, 2.5, 4]
+
+/** A band's range in the user's units: "under 11 kn", "11 to 17 kn", "from 28 kn". */
+function bandRange(edges: number[], level: number, text: (v: number) => string): string {
+  const lo = edges[level - 2]
+  const hi = edges[level - 1]
+  if (lo === undefined) return t('rating.band.under', { value: text(hi!) })
+  if (hi === undefined) return t('rating.band.from', { value: text(lo) })
+  return t('rating.band.range', { from: text(lo), to: text(hi) })
+}
+
+/** What set the level, in the user's units: "Set by wind 23 kn (Thu 14:00)". */
+export function setByText(setBy: NonNullable<RouteRating['setBy']>): string {
+  const parts = [
+    setBy.wind !== null ? t('rating.by.wind', { value: format('windSpeed', setBy.wind, 0) }) : null,
+    setBy.waveHeight !== null ? t('rating.by.waves', { value: format('waveHeight', setBy.waveHeight) }) : null,
+  ].filter((x): x is string => x !== null)
+  const axes = parts.length === 2 ? t('rating.by.and', { a: parts[0]!, b: parts[1]! }) : (parts[0] ?? '')
+  const what = setBy.broken ? t(`rating.by.${setBy.broken}`, { what: axes }) : axes
+  return t('rating.setBy', { what, when: formatWeekdayTime(setBy.ts) })
+}
+
+/**
  * How demanding the passage is (release 0.18, owner's decisions): "Level 3 · Sustained" in the level's colour
  * (calm to red, the route line's too) at the top of the overview; where the forecast ends before the arrival,
- * until when it is rated. An info button shows what the level means (phones have no hover, UX review). Nothing
- * without a forecast.
+ * until when it is rated. Under it what set the level (0.18.1, sailor and UX review). An info button shows what
+ * the level means: the bands per level in the user's units, the key to the alert marks and the line's colours
+ * (phones have no hover, UX review). Nothing without a forecast.
  */
 export function RatingBadge({ rating }: { rating: RouteRating }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   if (rating.level === null) return null
+  const kn = (v: number) => format('windSpeed', v * KNOT, 0)
+  const m = (v: number) => format('waveHeight', v, Number.isInteger(v * 10) ? 1 : 2) // 1.25 m, not 1.3
   return (
     <div className="rating">
       <div className="rating-row">
@@ -37,9 +68,28 @@ export function RatingBadge({ rating }: { rating: RouteRating }) {
           <Icon name="info" size={18} />
         </button>
       </div>
-      <p id={id} className="rating-hint muted" hidden={!open}>
-        {t('rating.hint')}
-      </p>
+      {rating.setBy ? <p className="rating-set-by muted">{setByText(rating.setBy)}</p> : null}
+      <div id={id} className="rating-hint muted" hidden={!open}>
+        <p>{t('rating.hint')}</p>
+        <ul className="rating-bands">
+          {[1, 2, 3, 4, 5].map((level) => (
+            <li key={level} data-level={level}>
+              <span className="rating-dot" aria-hidden="true" />
+              <strong>{level}</strong>
+              <span>{t(`rating.label.${level}` as 'rating.label.1')}</span>
+              <span>
+                {t('rating.band.wind', { range: bandRange(WIND_BANDS_KN, level, kn) })} ·{' '}
+                {t('rating.band.waves', { range: bandRange(SEA_BANDS_M, level, m) })}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="rating-key">
+          <span className="alert-mark counts" aria-hidden="true" /> {t('rating.key.counts')}{' '}
+          <span className="alert-mark" aria-hidden="true" /> {t('rating.key.alert')}
+        </p>
+        <p>{t('rating.notForNavigation')}</p>
+      </div>
     </div>
   )
 }

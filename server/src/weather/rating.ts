@@ -7,13 +7,15 @@ import { isThunder } from './warnings.ts'
  * give the same answer, nothing stored. Routes use it now; tracks and the dashboard may later (0.19), so it
  * knows samples (where and when the boat is, the forecast there), not routes.
  *
- * The level follows OhMyWind's route complexity (its rules; their code is AGPL-3.0, this is ours): the
- * stronger of a wind axis (strongest sustained wind, whole knots, on Beaufort's edges: under 11 / 17 / 22 / 28 /
- * over, i.e. F4 / F5 / F6 / F7) and a sea axis (highest significant wave, Douglas: under 0.5 / 1.25 / 2.5 / 4 m /
- * over), 1 easy … 5 dangerous, plus one level (at most 5, once) for a broken sea: wind against tide or short
- * chop that is not following. The numbers were tuned for a cruiser in 0.18.1 (sailor review, owner's decision;
- * 0.18 used OhMyWind's 10 / 15 / 20 / 25 kn, chop from 0.8 m, wind against tide from 10 kn over 1.5 kn). Gusts, thunder, heavy rain, poor visibility and an arrival after dark are alerts only. For
- * planning, not for navigation.
+ * The level follows OhMyWind's route complexity (its rules; their code is AGPL-3.0, this is ours). Each sample's
+ * level is the stronger of a wind axis (sustained wind, whole knots, on Beaufort's edges: under 11 / 17 / 22 /
+ * 28 / over, i.e. F4 / F5 / F6 / F7) and a sea axis (significant wave height, Douglas: under 0.5 / 1.25 / 2.5 /
+ * 4 m / over), 1 easy … 5 dangerous, plus one (at most 5) where the sea there is broken: wind against tide or
+ * short chop that is not following. The passage's level is its worst sample's, so the badge and the line agree
+ * (0.18.1, owner's decision; 0.18 added the +1 for a broken sea anywhere to the worst axis anywhere, OhMyWind's
+ * way). The numbers were tuned for a cruiser in 0.18.1 (sailor review, owner's decision; 0.18 used OhMyWind's
+ * 10 / 15 / 20 / 25 kn, chop from 0.8 m, wind against tide from 10 kn over 1.5 kn). Gusts, thunder, heavy rain,
+ * poor visibility and an arrival after dark are alerts only. For planning, not for navigation.
  */
 
 const RAD = Math.PI / 180
@@ -104,12 +106,31 @@ export interface RatingWarningDto {
   wind?: number | null
 }
 
+/**
+ * The sample that sets the level (0.18.1): the first with the passage's level, and why it has it: the axis or
+ * axes at its base level with their values, and the broken sea that adds one there (null where it added nothing).
+ */
+export interface RatingSetByDto {
+  ts: string
+  along: number
+  /** The sustained wind there (m/s), where the wind axis is at the base level; else null. */
+  wind: number | null
+  /** The significant wave height there (m), where the sea axis is at the base level; else null. */
+  waveHeight: number | null
+  broken: 'windAgainstTide' | 'shortChop' | null
+}
+
 export interface RatingDto {
-  /** 1 easy · 2 light · 3 sustained · 4 demanding · 5 dangerous; null without any forecast on the passage. */
+  /**
+   * 1 easy · 2 light · 3 sustained · 4 demanding · 5 dangerous; null without any forecast on the passage. The worst
+   * sample's own level (0.18.1, owner's decision: the badge is the worst stretch of the line).
+   */
   level: number | null
+  /** What set the level; null with it. */
+  setBy: RatingSetByDto | null
   windLevel: number | null
   seaLevel: number | null
-  /** Wind against tide or short chop (not following) somewhere: one level added. */
+  /** Wind against tide or short chop (not following) somewhere: one level added there. */
   broken: boolean
   /** The last sample with a forecast, where the forecast ends before the arrival; else null. */
   coveredUntil: string | null
@@ -154,16 +175,29 @@ export const following = (v: RatingValues, course: number | null) =>
 
 export const gusty = (v: RatingValues) => v.windGust !== null && v.windGust >= GUST_KN * KNOT
 
-/** A sample's own level (the line's colour there): its axes, plus one for a broken sea there. */
-export function sampleLevel(s: RatingSample): number | null {
+/** A sample's own level and why: the stronger axis, plus one (at most 5) for a broken sea there. */
+function sampleRating(s: RatingSample): { level: number; setBy: RatingSetByDto } | null {
   const v = s.weather
   if (!v) return null
   const w = windLevel(v)
   const sea = seaLevel(v)
   if (w === null && sea === null) return null
-  const broken = againstTide(v) || (shortChop(v) && !following(v, s.course))
-  return Math.min(5, Math.max(w ?? 1, sea ?? 1) + (broken ? 1 : 0))
+  const base = Math.max(w ?? 1, sea ?? 1)
+  const broken = base >= 5 ? null : againstTide(v) ? 'windAgainstTide' : shortChop(v) && !following(v, s.course) ? 'shortChop' : null
+  return {
+    level: base + (broken ? 1 : 0),
+    setBy: {
+      ts: s.ts,
+      along: s.along,
+      wind: w === base ? v.windSpeed : null,
+      waveHeight: sea === base ? v.waveHeight : null,
+      broken,
+    },
+  }
 }
+
+/** A sample's own level (the line's colour there): its axes, plus one for a broken sea there. */
+export const sampleLevel = (s: RatingSample): number | null => sampleRating(s)?.level ?? null
 
 interface Rule {
   kind: RatingWarningKind
@@ -256,8 +290,10 @@ export function rate(
   const wind = max(covered.map((s) => windLevel(s.weather!)))
   const sea = max(covered.map((s) => seaLevel(s.weather!)))
   const broken = covered.some((s) => againstTide(s.weather!) || (shortChop(s.weather!) && !following(s.weather!, s.course)))
-  const base = max([wind, sea])
-  const level = base === null ? null : Math.min(5, base + (broken ? 1 : 0))
+  // the worst stretch, the first where there are several (the badge and the line agree, 0.18.1)
+  const rated = samples.map(sampleRating)
+  const worst = rated.reduce<(typeof rated)[number]>((m, x) => (x && (!m || x.level > m.level) ? x : m), null)
+  const level = worst?.level ?? null
   const lastCovered = covered.at(-1)
   const coveredUntil = lastCovered && samples.at(-1)!.weather === null ? lastCovered.ts : null
 
@@ -280,7 +316,7 @@ export function rate(
   }
   warnings.sort((a, b) => importance(a) - importance(b) || Date.parse(a.from) - Date.parse(b.from))
   return {
-    rating: { level, windLevel: wind, seaLevel: sea, broken, coveredUntil, warnings },
-    levels: samples.map(sampleLevel),
+    rating: { level, setBy: worst?.setBy ?? null, windLevel: wind, seaLevel: sea, broken, coveredUntil, warnings },
+    levels: rated.map((x) => x?.level ?? null),
   }
 }
