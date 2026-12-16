@@ -9,7 +9,9 @@ import { applyUnits } from '../src/format/units.ts'
 import { formatWeekdayTime } from '../src/format/time.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
-import { forecastStopsAt, markerSamples, nearestSample, positionAlong, markedStretches, routeWeatherQuery, sliceLine } from '../src/planned/routeWeather.ts'
+import { forecastStopsAt, levelStretches, markerSamples, nearestSample, positionAlong, markedStretches, routeWeatherQuery, sliceLine } from '../src/planned/routeWeather.ts'
+import { topicBadge } from '../src/weather/badges.ts'
+import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
 import { angleText, currentRuns } from '../src/weather/TopicTable.tsx'
 import { alertText, alertWhen } from '../src/weather/AlertsList.tsx'
 import { extremesOf, routeRows } from '../src/weather/rows.ts'
@@ -202,6 +204,36 @@ describe('the overview (0.18, pure)', () => {
   })
 })
 
+describe('the map (0.18, pure)', () => {
+  it('the route line by level: half way to the neighbours, the same levels joined, beyond the forecast 0; reversed from the end', () => {
+    const pts = points(5, (i) => ({ level: [2, 2, 4, null, null][i]! }))
+    const stretches = levelStretches({ points: pts, reverse: false }, LINE, 10 * NM)
+    expect(stretches.map((x) => x.properties.level)).toEqual([2, 4, 0])
+    const lat = (x: (typeof stretches)[number], end: 0 | -1) => (end === 0 ? x.geometry.coordinates[0]![1]! : x.geometry.coordinates.at(-1)![1]!)
+    expect(lat(stretches[0]!, -1)).toBeCloseTo(54 + 1.5 / 60, 4)
+    expect(lat(stretches[1]!, 0)).toBeCloseTo(54 + 1.5 / 60, 4)
+    expect(lat(stretches[1]!, -1)).toBeCloseTo(54 + 2.5 / 60, 4)
+    const back = levelStretches({ points: pts, reverse: true }, LINE, 10 * NM)
+    // sailed from the route's end: the first stretch lies at its end (its line runs the route's way)
+    expect(lat(back[0]!, -1)).toBeCloseTo(54 + 10 / 60, 4)
+    expect(lat(back[0]!, 0)).toBeCloseTo(54 + 8.5 / 60, 4)
+    expect(levelStretches({ points: [], reverse: false }, LINE, 10 * NM)).toEqual([])
+  })
+
+  it("a topic's badge: arrow, value, angle (PT / STBD), the current against, the tide's way", () => {
+    applyUnits(undefined)
+    const w = values(0, { windSpeed: 6, windGust: 9, windDirection: 40 * RADIANS, currentDrift: 0.8, currentSet: Math.PI, seaLevel: 0.3 })
+    expect(topicBadge('wind', w, 0)).toMatchObject({ from: 40 * RADIANS, text: '12 (17) kn', short: '12', angle: '40° STBD', side: 'starboard' })
+    expect(topicBadge('wind', w, null)!.angle).toBeNull() // after arrival
+    expect(topicBadge('current', w, 0)).toMatchObject({ from: 2 * Math.PI, text: '1.6 kn', angle: '0° · against' })
+    expect(topicBadge('tide', w, 0, 0.5)).toMatchObject({ tide: 'up', text: '0.3 m' })
+    expect(topicBadge('tide', w, 0, 0.31)!.tide).toBeUndefined() // hardly moving
+    expect(topicBadge('rain', w, 0)).toMatchObject({ from: null, text: '20 %' })
+    expect(topicBadge('waves', values(0, { waveHeight: null }), 0)).toBeNull()
+    expect(topicBadge('wind', null, 0)).toBeNull()
+  })
+})
+
 describe('alerts (0.18, pure)', () => {
   const warn = (kind: RouteRatingWarning['kind'], v: Partial<RouteRatingWarning> = {}): RouteRatingWarning => ({
     kind, from: iso(0), to: iso(0), fromAlong: 0, toAlong: 0, peak: null, peakAt: null, counts: false, ...v,
@@ -254,11 +286,11 @@ describe('the route page section', () => {
       }),
     )
   }
-  const show = (b: BoatWithStatus = boat) =>
+  const show = (b: BoatWithStatus = boat, onMap: (m: RouteWeatherMap) => void = () => {}) =>
     render(
       <MemoryRouter>
         <QueryClientProvider client={createQueryClient()}>
-          <RouteWeather boat={b} route={route} onMap={() => {}} />
+          <RouteWeather boat={b} route={route} onMap={onMap} />
         </QueryClientProvider>
       </MemoryRouter>,
     )
@@ -370,6 +402,30 @@ describe('the route page section', () => {
     expect(cells(0)[2]).toBe('rising')
     await userEvent.click(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[1]!)
     expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(120))} · under way`)
+  })
+
+  it("to the map: the line by level, the topic's markers at the table's places (alerts marked), the boat with the topic's badge (0.18)", async () => {
+    applyUnits(undefined)
+    const pts = points(3, (i) => ({ level: i + 1 }))
+    const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({
+      ts: iso(min), phase: 'passage', along: (min / 60) * NM, position: pts[0]!.position, direction: 0, weather: values(min, { waveHeight: 0.5 + min / 100 }), flags: NO_FLAGS,
+    }))
+    const sea = { kind: 'sea' as const, from: iso(120), to: iso(120), fromAlong: 0, toAlong: 0, peak: 1.7, peakAt: iso(120), counts: true }
+    serve({ ...answer(pts, timeline), arrive: iso(120), rating: { level: 3, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })
+    const maps: RouteWeatherMap[] = []
+    show(boat, (m) => maps.push(m))
+    await screen.findByText(/^Arrives/)
+    await waitFor(() => expect(maps.at(-1)!.badges).not.toBeNull())
+    expect(maps.at(-1)!.levels!.map((x) => x.properties.level)).toEqual([1, 2, 3])
+    expect(maps.at(-1)!.badges!.map((b) => [b.badge.short, b.alert])).toEqual([['12', false], ['12', false]])
+    await userEvent.click(screen.getByRole('tab', { name: 'Waves' }))
+    await waitFor(() => expect(maps.at(-1)!.badges!.map((b) => [b.badge.short, b.alert])).toEqual([['0.5', false], ['1.7', true]]))
+    // a table row: the outlined boat there, with the waves' badge
+    await userEvent.click(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[1]!)
+    await waitFor(() => expect(maps.at(-1)!.expected!.badge!.text).toBe('1.7 m'))
+    expect(maps.at(-1)!.expected!.position.latitude).toBeCloseTo(54 + 2 / 60, 4)
+    // the arrows above the charts, one per marker place
+    expect([...document.querySelectorAll('.topic-strip-item > span')].map((x) => x.textContent)).toEqual(['0.5', '1.7'])
   })
 
   it('says so when there are no alerts', async () => {

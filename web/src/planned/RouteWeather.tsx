@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import type { MultiLineString, PlannedRoute, RouteEnd, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
 import { ApiError } from '../api/client.ts'
 import { shortEndName } from '../dashboard/values.ts'
-import type { ExpectedBoat } from '../map/BoatMap.tsx'
+import type { ExpectedBoat, MapBadge } from '../map/BoatMap.tsx'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
@@ -16,17 +16,21 @@ import { useDebounced } from '../tracks/TracksPage.tsx'
 import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { useRouteWeather } from './queries.ts'
 import { RouteWeatherCharts } from './RouteWeatherCharts.tsx'
-import { pointOfSail } from '../weather/pointOfSail.ts'
 import { RatingBadge, TopicTiles } from '../weather/WeatherOverview.tsx'
 import { TopicTabs } from '../weather/TopicTabs.tsx'
 import { TOPICS, topicHasData, topicOfWarning, topicSummary, type Topic } from '../weather/topics.ts'
 import { AlertsList } from '../weather/AlertsList.tsx'
 import { TopicTable } from '../weather/TopicTable.tsx'
-import { forecastStopsAt, positionAlong, isMarked, markedStretches, markerSamples, nearestSample, type RouteWeatherChoice } from './routeWeather.ts'
+import { forecastStopsAt, levelStretches, positionAlong, isMarked, markedStretches, markerSamples, nearestSample, type LevelStretch, type RouteWeatherChoice } from './routeWeather.ts'
+import { topicBadge } from '../weather/badges.ts'
 
 export interface RouteWeatherMap {
   marks: MultiLineString | null
   expected: ExpectedBoat | null
+  /** The route by how demanding each stretch is (0.18). */
+  levels: LevelStretch[] | null
+  /** The chosen topic's markers along the route (0.18). */
+  badges: MapBadge[] | null
 }
 
 /**
@@ -82,22 +86,34 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const [hovered, setHovered] = useState<number | null>(null)
 
   const marks = useMemo(() => (data ? markedStretches(data, route.geometry.coordinates, route.distance) : null), [data, route])
-  // on the route's own line, with the wind there (Windy-like: an arrow and its speed)
+  const levels = useMemo(() => (data ? levelStretches(data, route.geometry.coordinates, route.distance) : null), [data, route])
+  // the chosen topic at the marker places (the table's rows), on the route's own line; the alert colour where an
+  // alert of that topic covers the hour
+  const badges = useMemo((): MapBadge[] | null => {
+    if (!data) return null
+    return markerSamples(data).flatMap((i) => {
+      const s = data.timeline[i]!
+      const badge = topicBadge(topic, s.weather, s.phase === 'after' ? null : s.direction, data.timeline[i + 1]?.weather?.seaLevel)
+      if (!badge) return []
+      const t = Date.parse(s.ts)
+      const alert = data.rating.warnings.some(
+        (w) => topicOfWarning(w.kind) === topic && Date.parse(w.from) - 1_800_000 <= t && t <= Date.parse(w.to) + 1_800_000,
+      )
+      return [{ position: positionAlong(data.reverse, route.geometry.coordinates, route.distance, s.along).position, ts: s.ts, badge, alert }]
+    })
+  }, [data, route, topic])
+  // the outlined boat on the route's own line, with the chosen topic's badge (0.18; the wind's before), its angle to
+  // the sample's course before departure and under way, not after arrival
   const at = !data || hovered === null ? undefined : data.timeline[hovered]
   const boatAt = data && at ? positionAlong(data.reverse, route.geometry.coordinates, route.distance, at.along) : null
-  // the wind angle like the chart's: to the sample's course, before departure and under way, not after arrival
-  const after = at?.phase === 'after'
-  const expected: ExpectedBoat | null =
-    boatAt && at
-      ? {
-          ...boatAt,
-          wind:
-            at.weather?.windDirection != null && at.weather.windSpeed != null
-              ? { from: at.weather.windDirection, speed: at.weather.windSpeed, angle: after ? null : pointOfSail(at.weather.windDirection, at.direction) }
-              : null,
-        }
-      : null
-  useEffect(() => onMap({ marks, expected }), [marks, expected?.position.latitude, expected?.position.longitude, expected?.wind?.from, expected?.wind?.speed]) // eslint-disable-line react-hooks/exhaustive-deps
+  const badge = data && at && hovered !== null ? topicBadge(topic, at.weather, at.phase === 'after' ? null : at.direction, data.timeline[hovered + 1]?.weather?.seaLevel) : null
+  const expected: ExpectedBoat | null = boatAt ? { ...boatAt, badge } : null
+  useEffect(
+    () => {
+      onMap({ marks, expected, levels, badges })
+    },
+    [marks, levels, badges, expected?.position.latitude, expected?.position.longitude, badge?.label], // eslint-disable-line react-hooks/exhaustive-deps
+  )
 
   const [from, to] = reverse ? [route.end, route.start] : [route.start, route.end]
   // −1 h / +1 h (owner's wish: leaving earlier or later is the question; the date field is fiddly on phones):

@@ -29,7 +29,7 @@ type RouteTab = 'weather' | 'history'
  */
 export function RoutePage() {
   const boat = useOutletContext<BoatWithStatus>()
-  const [weatherMap, setWeatherMap] = useState<RouteWeatherMap>({ marks: null, expected: null })
+  const [weatherMap, setWeatherMap] = useState<RouteWeatherMap>({ marks: null, expected: null, levels: null, badges: null })
   const { routeId = '' } = useParams()
   const back = backFrom(useLocation().state)
   const query = useRoute(boat.id, routeId)
@@ -67,6 +67,8 @@ export function RoutePage() {
           pick={{ boatId: boat.id, ...homeFor(boat) }}
           marks={tab === 'weather' ? weatherMap.marks : null}
           expected={tab === 'weather' ? weatherMap.expected : null}
+          levels={tab === 'weather' ? weatherMap.levels : null}
+          badges={tab === 'weather' ? weatherMap.badges : null}
         />
       </div>
       <div className="dash-panel">

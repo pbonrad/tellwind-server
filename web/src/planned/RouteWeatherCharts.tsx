@@ -2,11 +2,13 @@ import { useMemo } from 'react'
 import type { RouteWeather, RouteWeatherSample } from '../api/schema.gen.ts'
 import type { ChartDecoration } from '../charts/TimeChart.tsx'
 import type { ChartData } from '../charts/series.ts'
-import { currentUnitsKey, format } from '../format/units.ts'
+import { currentUnitsKey, format, formatLocale } from '../format/units.ts'
 import { formatWeekdayTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
 import { WeatherCharts, weatherChartData } from '../weather/WeatherCharts.tsx'
 import type { Topic } from '../weather/topics.ts'
+import { topicBadge, type TopicBadge } from '../weather/badges.ts'
+import { markerSamples } from './routeWeather.ts'
 import { isMarked } from './routeWeather.ts'
 
 /** The timeline → chart columns, in display units. */
@@ -113,6 +115,52 @@ export function RouteWeatherCharts({
       }
       syncKey="route-weather"
       topic={topic}
+      strip={<TopicStrip answer={answer} topic={topic} range={range} />}
     />
+  )
+}
+
+/** The arrow of a badge: the way it goes (`WindArrow`'s), the tide's up or down; nothing without one. */
+export function BadgeArrow({ badge }: { badge: TopicBadge }) {
+  const turn = badge.from !== null ? (badge.from * 180) / Math.PI : badge.tide === 'up' ? 180 : badge.tide === 'down' ? 0 : null
+  if (turn === null) return null
+  return (
+    <svg className="wind-arrow" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ transform: `rotate(${turn}deg)` }}>
+      <path d="M6 1v9M2.5 6.5 6 10l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+/**
+ * Above the charts (0.18, owner's wish after Orca): at each marker place its hour (the day where it changes), the
+ * topic's arrow and its number, so direction and size read together. Placed by time over the charts' plot area; for
+ * the eye only (the table says the same in words).
+ */
+function TopicStrip({ answer, topic, range }: { answer: RouteWeather; topic: Topic; range: [number, number] }) {
+  const items = markerSamples(answer).flatMap((i) => {
+    const s = answer.timeline[i]!
+    const badge = topicBadge(topic, s.weather, s.phase === 'after' ? null : s.direction, answer.timeline[i + 1]?.weather?.seaLevel)
+    const x = (Date.parse(s.ts) / 1000 - range[0]) / (range[1] - range[0])
+    return badge && x >= 0 && x <= 1 ? [{ ts: s.ts, badge, x }] : []
+  })
+  if (!items.length) return null
+  const hour = new Intl.DateTimeFormat(formatLocale(), { hour: 'numeric', minute: '2-digit' })
+  const day = new Intl.DateTimeFormat(formatLocale(), { weekday: 'short' })
+  let last = ''
+  return (
+    <div className="topic-strip" aria-hidden="true">
+      {items.map((it) => {
+        const d = day.format(new Date(it.ts))
+        const showDay = d !== last
+        last = d
+        return (
+          <span key={it.ts} className="topic-strip-item" style={{ left: `${it.x * 100}%` }}>
+            <small>{showDay ? `${d} ${hour.format(new Date(it.ts))}` : hour.format(new Date(it.ts))}</small>
+            <BadgeArrow badge={it.badge} />
+            <span>{it.badge.short}</span>
+          </span>
+        )
+      })}
+    </div>
   )
 }

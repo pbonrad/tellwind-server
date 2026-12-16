@@ -702,3 +702,63 @@
   margin: 0;
   font-size: 0.85rem;
 }
+
+/* the topic's markers along a route (0.18): the outlined boat's badge, smaller, with a tail to its place; maps are
+   always light, so fixed light colours; the alert colour's ring where an alert covers the hour */
+.map-topic-badge {
+  position: relative;
+  padding: 1px 6px 1px 4px;
+  font-size: 0.72rem;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+}
+.map-topic-badge::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: #fff;
+  transform: rotate(45deg);
+  z-index: -1;
+}
+.map-topic-badge svg {
+  width: 11px;
+  height: 11px;
+}
+.map-topic-badge.alert {
+  outline: 2px solid #f59e0b; /* = MAP_COLORS.warning */
+}
+.map-topic-badge.covered {
+  visibility: hidden;
+}
+/* above the charts: each marker place's hour, arrow and number, over the plot area (the y axis is 30 px wide) */
+.topic-strip {
+  position: relative;
+  height: 44px;
+  margin: 0 8px 0 30px;
+}
+.topic-strip-item {
+  position: absolute;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.topic-strip-item small {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+/* on narrow screens every other hour only, so the labels don't run into each other */
+@media (max-width: 599px) {
+  .topic-strip-item:nth-child(even) small {
+    visibility: hidden;
+  }
+}

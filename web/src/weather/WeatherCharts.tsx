@@ -4,6 +4,7 @@ import { boatLengthUnit, convert, formatLocale, toDisplay, unitOf } from '../for
 import { t } from '../i18n/index.ts'
 import { bandOf, pointOfSail, sideOf, splitBySide } from './pointOfSail.ts'
 import type { Topic } from './topics.ts'
+import type { ReactNode } from 'react'
 
 const WIND: ChartSeries[] = [
   { key: 'wind', label: t('weather.wind'), colorVar: '--series-1', area: true },
@@ -119,6 +120,7 @@ export function WeatherCharts({
   caption,
   syncKey,
   topic,
+  strip,
 }: {
   data: ChartData
   range: [number, number]
@@ -129,6 +131,8 @@ export function WeatherCharts({
   syncKey: string
   /** Only this topic's charts (0.18, routes); without: wind, waves and the wind angle (tracks). */
   topic?: Topic
+  /** Above the charts, under the caption (0.18: a route's arrows and values at its marker places). */
+  strip?: ReactNode
 }) {
   if (data.x.length < 2) return null
   const charts = chartsOf(data, topic)
@@ -138,6 +142,7 @@ export function WeatherCharts({
       <p className="history-when muted" aria-live="polite">
         {caption}
       </p>
+      {strip}
       {charts.map((c) => (
         <figure className="history-chart" key={c.title}>
           <figcaption>

@@ -74,6 +74,35 @@ export function markedStretches(answer: Pick<RouteWeather, 'points' | 'distance'
   return parts.length ? { type: 'MultiLineString', coordinates: parts } : null
 }
 
+/** A stretch of the route in one colour: its level (1 … 5), 0 where the forecast does not reach. */
+export interface LevelStretch {
+  type: 'Feature'
+  properties: { level: number }
+  geometry: { type: 'LineString'; coordinates: number[][] }
+}
+
+/**
+ * The route line by how demanding each stretch is (0.18, owner's decision: for every topic the same): each point's
+ * level from half way to the point before to half way to the next, along the route's own line; neighbours of the
+ * same level joined. Empty without points.
+ */
+export function levelStretches(answer: Pick<RouteWeather, 'points' | 'reverse'>, line: number[][], length: number): LevelStretch[] {
+  const { points } = answer
+  const forward = (along: number) => (answer.reverse ? length - along : along)
+  const runs: Array<{ level: number; from: number; to: number }> = []
+  points.forEach((p, i) => {
+    const before = i > 0 ? (points[i - 1]!.along + p.along) / 2 : p.along
+    const after = i < points.length - 1 ? (points[i + 1]!.along + p.along) / 2 : p.along
+    const level = p.level ?? 0
+    const last = runs.at(-1)
+    if (last && last.level === level) last.to = after
+    else runs.push({ level, from: before, to: after })
+  })
+  return runs
+    .filter((r) => r.to > r.from)
+    .map((r) => ({ type: 'Feature', properties: { level: r.level }, geometry: { type: 'LineString', coordinates: sliceLine(line, length, forward(r.from), forward(r.to)) } }))
+}
+
 /**
  * Where the boat is `along` m from the departure, on the route's own line (0.17: the forecast points lie up to a few
  * nm apart, so a straight line between them cuts corners), heading the way it sails there.

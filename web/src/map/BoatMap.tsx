@@ -19,8 +19,10 @@ import { Icon } from '../components/Icon.tsx'
 import { t } from '../i18n/index.ts'
 import { format } from '../format/units.ts'
 import type { PointOfSail } from '../weather/pointOfSail.ts'
+import type { TopicBadge } from '../weather/badges.ts'
+import { formatWeekdayTime } from '../format/time.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
-import { MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
+import { LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
 
 // The worker is bundled as a file of its own (/assets/…): served by this server like the app.
 setWorkerUrl(workerUrl)
@@ -59,6 +61,16 @@ export interface BoatMapProps {
    */
   expected?: ExpectedBoat | null
   /**
+   * The route line by how demanding each stretch is (0.18): drawn over the line in the level's colour (1 … 5,
+   * calm to red; 0 = beyond the forecast, grey). Empty or null: the line as it is.
+   */
+  levels?: Array<{ type: 'Feature'; properties: { level: number }; geometry: { type: 'LineString'; coordinates: number[][] } }> | null
+  /**
+   * What the chosen topic says along a planned route (0.18): a small badge at each marker place, the alert colour
+   * where it has one; those the outlined boat's badge would cover are hidden while it shows.
+   */
+  badges?: MapBadge[] | null
+  /**
    * Many updates a second (the replay): following moves without animation, and "fit" fits only
    * when `fitKey` changes, so the view stays still while the line grows.
    */
@@ -90,6 +102,14 @@ const EMPTY_LINE: LineFeature = {
   geometry: { type: 'LineString', coordinates: [] },
 }
 
+interface LevelCollection {
+  type: 'FeatureCollection'
+  features: NonNullable<BoatMapProps['levels']>
+}
+const levelCollection = (levels: BoatMapProps['levels']): LevelCollection => ({ type: 'FeatureCollection', features: levels ?? [] })
+/** A stretch beyond the forecast: no level, grey. */
+const LEVEL_NONE = '#94a3b8'
+
 const lineFeature = (track: LineString | MultiLineString | null | undefined): LineFeature =>
   !track || pointsOf(track).length < 2
     ? EMPTY_LINE
@@ -111,7 +131,7 @@ export function boundsOf(points: number[][]): LngLatBoundsLike | undefined {
 }
 
 /** Our layers on top of the base map (added again after every style change). */
-function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, ghost: LineFeature, motoring: LineFeature, ahead: LineFeature, marks: LineFeature) {
+function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, ghost: LineFeature, motoring: LineFeature, ahead: LineFeature, marks: LineFeature, levels: LevelCollection) {
   const colors = MAP_COLORS
   if (seamarks && !map.getSource('seamarks')) {
     map.addSource('seamarks', { type: 'raster', tiles: [SEAMARK_TILES], tileSize: 256, maxzoom: 18, attribution: SEAMARK_ATTRIBUTION })
@@ -159,6 +179,20 @@ function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, gho
       source: 'track',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': colors.track, 'line-width': 3.5 },
+    })
+  }
+  if (!map.getSource('levels')) {
+    map.addSource('levels', { type: 'geojson', data: levels })
+    // over the line, as wide: the route in the colour of its level (0.18)
+    map.addLayer({
+      id: 'levels-line',
+      type: 'line',
+      source: 'levels',
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: {
+        'line-color': ['match', ['get', 'level'], 1, LEVEL_COLORS[0], 2, LEVEL_COLORS[1], 3, LEVEL_COLORS[2], 4, LEVEL_COLORS[3], 5, LEVEL_COLORS[4], LEVEL_NONE],
+        'line-width': 4,
+      },
     })
   }
   if (!map.getSource('motoring')) {
@@ -222,7 +256,45 @@ export interface ExpectedBoat {
   position: Position
   direction: number | null
   wind?: { from: number; speed: number; angle?: PointOfSail | null; measured?: boolean } | null
+  /** Instead of `wind`: the chosen topic's badge (a route, 0.18), as on the markers. */
+  badge?: TopicBadge | null
 }
+
+/** A marker along a planned route (0.18): the topic's badge at a place and the time the boat is there. */
+export interface MapBadge {
+  position: Position
+  ts: string
+  badge: TopicBadge
+  alert: boolean
+}
+
+/** The arrow, the value and the angle of a topic badge into a badge element (`windElement`'s layout). */
+function fillBadge(el: HTMLElement, b: TopicBadge): void {
+  const svg = el.querySelector('svg')!
+  const turn = b.from !== null ? (b.from * 180) / Math.PI : b.tide === 'up' ? 180 : b.tide === 'down' ? 0 : null
+  svg.style.display = turn === null ? 'none' : ''
+  if (turn !== null) svg.style.transform = `rotate(${turn}deg)`
+  el.querySelector('span')!.textContent = b.text
+  const angleEl = el.querySelector<HTMLElement>('.map-expected-angle')!
+  angleEl.textContent = b.angle ?? ''
+  angleEl.dataset.side = b.side ?? ''
+  angleEl.hidden = !b.angle
+}
+
+/** A marker's badge: the outlined boat's badge, a little smaller, with a tail to its place. */
+function badgeElement(m: MapBadge): HTMLElement {
+  const el = windElement()
+  el.classList.add('map-topic-badge')
+  el.classList.toggle('alert', m.alert)
+  fillBadge(el, m.badge)
+  const label = `${formatWeekdayTime(m.ts)}: ${m.badge.label}`
+  el.setAttribute('aria-label', label)
+  el.title = label
+  return el
+}
+
+/** Badges this close (px) to the outlined boat's are hidden while it shows. */
+const BADGE_CLEAR = { x: 90, y: 36 }
 
 /** The wind at the outlined boat: an arrow pointing downwind (as `WindArrow`) and the speed in the user's unit. */
 function windElement(): HTMLElement {
@@ -279,10 +351,11 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, marks, expected, instant = false, controls = true, wind, pick }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, marks, expected, levels, badges, instant = false, controls = true, wind, pick }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker; expected?: Marker; wind?: Marker }>({})
+  const badgeMarkers = useRef<Marker[]>([])
   const [mode, setModeState] = useState<FollowMode>('fit')
   const modeRef = useRef<FollowMode>('fit')
   const boatRef = useRef(boat)
@@ -300,6 +373,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   motoringRef.current = lineFeature(motoring)
   const marksRef = useRef(lineFeature(marks))
   marksRef.current = lineFeature(marks)
+  const levelsRef = useRef(levelCollection(levels))
+  levelsRef.current = levelCollection(levels)
   const [ready, setReady] = useState(false)
   const windOn = useWindOverlay()
   const [full, setFull] = useState(false)
@@ -323,7 +398,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     } else map.scrollZoom.disable()
     map.on('style.load', () => {
-      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, marksRef.current)
+      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, marksRef.current, levelsRef.current)
       setReady(true)
     })
     // attribution folded behind its (i) button, so it doesn't cover the map on phones
@@ -352,6 +427,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       map.remove()
       mapRef.current = undefined
       markers.current = {}
+      badgeMarkers.current = []
     }
   }, [])
 
@@ -364,6 +440,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     map.setStyle(MAP_STYLES[mapStyle].url)
     for (const m of Object.values(markers.current)) m?.remove()
     markers.current = {}
+    for (const m of badgeMarkers.current) m.remove()
+    badgeMarkers.current = []
   }, [mapStyle])
 
   // the whole route under the replay's line
@@ -389,6 +467,23 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const source = mapRef.current?.getSource('marks') as GeoJSONSource | undefined
     source?.setData(lineFeature(marks))
   }, [marks, ready])
+
+  // the route by level (0.18)
+  useEffect(() => {
+    const source = mapRef.current?.getSource('levels') as GeoJSONSource | undefined
+    source?.setData(levelCollection(levels))
+  }, [levels, ready])
+
+  // the topic's badges along a route (0.18): few (at most 12), made anew when they change
+  useEffect(() => {
+    const map = mapRef.current
+    for (const m of badgeMarkers.current) m.remove()
+    badgeMarkers.current = []
+    if (!map || !ready || !badges) return
+    badgeMarkers.current = badges.map((b) =>
+      new Marker({ element: badgeElement(b), anchor: 'bottom', offset: [0, -6] }).setLngLat([b.position.longitude, b.position.latitude]).addTo(map),
+    )
+  }, [badges, ready, mapStyle])
 
   // track line
   useEffect(() => {
@@ -447,9 +542,20 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const expectedDirection = expected?.direction
     place('expected', expected?.position, () => boatElement(true), expectedDirection == null ? 0 : (expectedDirection * 180) / Math.PI)
     markers.current.expected?.getElement().classList.toggle('no-direction', expectedDirection == null)
-    const wind = expected?.wind
-    place('wind', wind ? expected.position : null, windElement)
+    const wind = expected?.badge ? null : expected?.wind
+    const badge = expected?.badge
+    place('wind', wind || badge ? expected!.position : null, windElement)
     const windEl = markers.current.wind?.getElement()
+    if (windEl && badge) {
+      fillBadge(windEl, badge)
+      windEl.setAttribute('aria-label', badge.label)
+    }
+    // the markers the outlined boat's badge would cover: hidden while it shows
+    const at = expected && map.project([expected.position.longitude, expected.position.latitude])
+    for (const m of badgeMarkers.current) {
+      const p = at && map.project(m.getLngLat())
+      m.getElement().classList.toggle('covered', !!p && !!at && Math.abs(p.x - at.x) < BADGE_CLEAR.x && Math.abs(p.y - at.y) < BADGE_CLEAR.y)
+    }
     if (windEl && wind) {
       windEl.querySelector('svg')!.style.transform = `rotate(${(wind.from * 180) / Math.PI}deg)`
       const speed = format('windSpeed', wind.speed, 0)
@@ -462,7 +568,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       const label = t(wind.measured ? 'map.measuredWind' : 'map.expectedWind', { speed, from: format('bearing', wind.from) })
       windEl.setAttribute('aria-label', angle ? `${label}, ${angle}` : label)
     }
-  }, [start, end, startHome, endHome, home, boat, ahead, expected, ready, mapStyle])
+  }, [start, end, startHome, endHome, home, boat, ahead, expected, badges, ready, mapStyle])
 
   /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */
   function applyZoomAround(map: MapLibreMap, m: FollowMode) {
