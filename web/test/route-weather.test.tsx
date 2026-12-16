@@ -14,7 +14,7 @@ import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
 import { angleText, TopicTable } from '../src/weather/TopicTable.tsx'
 import { AlertsList, alertText, alertWhen, mergeAlerts } from '../src/weather/AlertsList.tsx'
-import { extremesOf, routeRows } from '../src/weather/rows.ts'
+import { extremesOf, type WeatherRow } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
 
 /** A topic's tile (its name first in its accessible name). */
@@ -33,7 +33,6 @@ const KNOT = 1852 / 3600
 const NM = 1852
 const T0 = Date.UTC(2026, 5, 21, 10, 0)
 const iso = (min: number) => new Date(T0 + min * 60_000).toISOString()
-const NO_FLAGS = { gusts: false, thunder: false, againstCurrent: false }
 const RADIANS = Math.PI / 180
 
 function values(hourMin: number, v: Partial<RouteWeatherValues> = {}): RouteWeatherValues {
@@ -52,7 +51,6 @@ function points(n: number, at: (i: number) => Partial<RouteWeatherPoint> = () =>
     ts: iso(i * 12),
     direction: 0,
     weather: values(Math.round((i * 12) / 60) * 60),
-    flags: NO_FLAGS,
     level: 2,
     ...at(i),
   }))
@@ -157,24 +155,29 @@ describe('weather along a route (pure)', () => {
     expect(forecastStopsAt(points(3, (i) => (i === 2 ? { weather: null } : {})))).toBe(iso(24))
   })
 
-  it('the passage’s extremes: lowest and highest wind, strongest gust, highest waves; points without weather left out', () => {
+  it('the extremes (a track’s tiles): lowest and highest wind, strongest gust, highest waves; points without weather left out', () => {
     const pts = points(4, (i) => ({
       weather: i === 3 ? null : values(0, { windSpeed: [4, 8, 6][i]!, windGust: [9, 14, null][i]!, waveHeight: i === 0 ? null : 0.4 * i }),
     }))
-    expect(extremesOf(routeRows(pts))).toEqual({ windMin: 4, windMax: 8, gustMax: 14, waveMax: 0.8 })
-    expect(extremesOf(routeRows(points(2, () => ({ weather: null }))))).toBeNull()
-    expect(extremesOf(routeRows(points(2, () => ({ weather: values(0, { waveHeight: null }) }))))!.waveMax).toBeNull()
+    const rows = (ps: RouteWeatherPoint[]): WeatherRow[] =>
+      ps.map((p) => ({
+        key: p.ts, ts: p.ts, along: p.along, position: p.position, course: null,
+        weather: p.weather && { ...p.weather, rain: p.weather.rain1h },
+      }))
+    expect(extremesOf(rows(pts))).toEqual({ windMin: 4, windMax: 8, gustMax: 14, waveMax: 0.8 })
+    expect(extremesOf(rows(points(2, () => ({ weather: null }))))).toBeNull()
+    expect(extremesOf(rows(points(2, () => ({ weather: values(0, { waveHeight: null }) }))))!.waveMax).toBeNull()
   })
 
   it('chart data in display units; departure, arrival and the alert hours inside the passage', () => {
     applyUnits(undefined)
-    const sample = (min: number, phase: RouteWeatherSample['phase'], flags = NO_FLAGS): RouteWeatherSample => ({
-      ts: iso(min), phase, along: 0, position: { latitude: 54, longitude: 10 }, direction: 0, weather: values(min, { windSpeed: 10 * KNOT, waveHeight: null }), flags,
+    const sample = (min: number, phase: RouteWeatherSample['phase']): RouteWeatherSample => ({
+      ts: iso(min), phase, along: 0, position: { latitude: 54, longitude: 10 }, direction: 0, weather: values(min, { windSpeed: 10 * KNOT, waveHeight: null }),
     })
     const timeline = [
       sample(-120, 'before'),
       sample(-60, 'before'),
-      sample(0, 'passage', { ...NO_FLAGS, gusts: true }),
+      sample(0, 'passage'),
       sample(60, 'passage'),
       sample(120, 'after'),
       sample(180, 'after'),
@@ -368,10 +371,10 @@ describe('the route page section', () => {
     )
   afterEach(() => vi.unstubAllGlobals())
 
-  it("asks with the boat's planning speed and says so, shows the arrival and the marked rows", async () => {
+  it("asks with the boat's planning speed and says so, shows the arrival, the level and the tiles", async () => {
     applyUnits(undefined)
-    const pts = points(11, (i) => (i === 7 ? { flags: { ...NO_FLAGS, gusts: true } } : {}))
-    const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min), flags: NO_FLAGS }))
+    const pts = points(11)
+    const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min) }))
     serve(answer(pts, timeline))
     show()
     expect(await screen.findByText(/^Arrives/)).toBeTruthy()
@@ -408,7 +411,7 @@ describe('the route page section', () => {
   it('a tile chooses the topic; a topic without data cannot be chosen; alerts mark their tile; the level explained on a tap (0.18)', async () => {
     applyUnits(undefined)
     const pts = points(3, () => ({ weather: values(0, { seaLevel: 0.4 }) }))
-    const timeline = [0, 60].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min, { seaLevel: 0.2 + min / 300 }), flags: NO_FLAGS }))
+    const timeline = [0, 60].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min, { seaLevel: 0.2 + min / 300 }) }))
     const warn = { kind: 'rain' as const, from: iso(0), to: iso(0), fromAlong: 0, toAlong: 0, peak: 5, peakAt: iso(0), counts: false }
     serve({
       ...answer(pts, timeline),
@@ -453,7 +456,7 @@ describe('the route page section', () => {
   it('the alerts above the charts: a tap chooses its topic and shows its moment (0.18)', async () => {
     applyUnits(undefined)
     const pts = points(3)
-    const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min), flags: NO_FLAGS }))
+    const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min) }))
     const sea = { kind: 'sea' as const, from: iso(30), to: iso(90), fromAlong: 0, toAlong: NM, peak: 1.6, peakAt: iso(60), counts: true }
     serve({ ...answer(pts, timeline), rating: { level: 3, setBy: null, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })
     show()
@@ -532,7 +535,7 @@ describe('the route page section', () => {
     const pts = points(3)
     const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({
       ts: iso(min), phase: 'passage', along: (min / 60) * NM, position: pts[0]!.position, direction: 0,
-      weather: values(min, { currentDrift: 0.8, currentSet: Math.PI, seaLevel: min / 100 }), flags: NO_FLAGS,
+      weather: values(min, { currentDrift: 0.8, currentSet: Math.PI, seaLevel: min / 100 }),
     }))
     serve({ ...answer(pts, timeline), arrive: iso(120) })
     show()
@@ -554,7 +557,7 @@ describe('the route page section', () => {
     applyUnits(undefined)
     const pts = points(3, (i) => ({ level: i + 1 }))
     const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({
-      ts: iso(min), phase: 'passage', along: (min / 60) * NM, position: pts[0]!.position, direction: 0, weather: values(min, { waveHeight: 0.5 + min / 100 }), flags: NO_FLAGS,
+      ts: iso(min), phase: 'passage', along: (min / 60) * NM, position: pts[0]!.position, direction: 0, weather: values(min, { waveHeight: 0.5 + min / 100 }),
     }))
     const sea = { kind: 'sea' as const, from: iso(120), to: iso(120), fromAlong: 0, toAlong: 0, peak: 1.7, peakAt: iso(120), counts: true }
     serve({ ...answer(pts, timeline), arrive: iso(120), rating: { level: 3, setBy: null, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })

@@ -1859,9 +1859,8 @@ paths:
         hour's sky; null beyond the forecast); `timeline` = hourly samples from 1 hour before departure (at the start)
         to 6 hours after arrival (at the end), within the forecast, plus each point's passing time under way (0.18.1);
         with the high and low water around the departure and the arrival (0.18). `rating` (0.18): how
-        demanding the passage is (1 easy … 5 dangerous, OhMyWind's route complexity) and its alerts. Marks: gusts
-        from 26 kn, thunderstorms, wind against tide by the rating's rule (0.18; the boat's moored warning settings
-        are not used here). The forecast for a route's points is
+        demanding the passage is (1 easy … 5 dangerous, OhMyWind's route complexity) and its alerts (gusts
+        from 26 kn and thunder whatever the boat's moored warning settings, which `settings` reports). The forecast for a route's points is
         fetched once an hour; other directions, departures and speeds use it. At most 30 requests a minute per user.
       parameters:
         - { name: reverse, in: query, schema: { type: boolean, default: false }, description: 'Sailed from the end to the start.' }
@@ -2697,7 +2696,7 @@ components:
             rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise).
         from: { type: string, format: date-time, description: The first passing time with it (the arrival for darkArrival). }
         to: { type: string, format: date-time }
-        fromAlong: { type: number, minimum: 0, description: m from the departure }
+        fromAlong: { type: number, minimum: 0, description: 'm from the departure; not shown yet, kept for marking the stretch on a map (0.19, weather on tracks).' }
         toAlong: { type: number, minimum: 0 }
         peak: { type: [number, 'null'], description: 'The strongest value (Signal K units; the lowest for visibility); null for thunder and darkArrival.' }
         peakAt: { type: [string, 'null'], format: date-time, description: 'When it is reached; for darkArrival the sunset before the arrival (null in a polar night).' }
@@ -2715,19 +2714,10 @@ components:
             before: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/HarbourTideTurn' }] }
             after: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/HarbourTideTurn' }] }
 
-    RouteWeatherFlags:
-      type: object
-      additionalProperties: false
-      required: [gusts, thunder, againstCurrent]
-      properties:
-        gusts: { type: boolean, description: 'Gusts from 26 kn (0.18; before: the boat''s warning threshold).' }
-        thunder: { type: boolean }
-        againstCurrent: { type: boolean, description: 'Wind against tide (steep waves): the rating''s rule (0.18).' }
-
     RouteWeatherPoint:
       type: object
       additionalProperties: false
-      required: [along, position, ts, direction, weather, flags, level]
+      required: [along, position, ts, direction, weather, level]
       properties:
         along: { type: number, minimum: 0, description: 'm from the departure along the route' }
         position: { $ref: '#/components/schemas/Position' }
@@ -2738,15 +2728,14 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/RouteWeatherValues'
-        flags: { $ref: '#/components/schemas/RouteWeatherFlags' }
         level: { type: [integer, 'null'], minimum: 1, maximum: 5, description: "The rating's level there (0.18), the route line's colour; null beyond the forecast." }
 
     RouteWeatherSample:
       type: object
       additionalProperties: false
-      required: [ts, phase, along, position, direction, weather, flags]
+      required: [ts, phase, along, position, direction, weather]
       properties:
-        ts: { type: string, format: date-time, description: 'A full hour, or the departure or arrival itself (0.17).' }
+        ts: { type: string, format: date-time, description: 'A full hour, the departure or arrival itself (0.17), or a point''s passing time under way (0.18.1).' }
         phase: { type: string, enum: [before, passage, after] }
         along: { type: number, minimum: 0, description: 'm from the departure' }
         position: { $ref: '#/components/schemas/Position' }
@@ -2755,7 +2744,6 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/RouteWeatherValues'
-        flags: { $ref: '#/components/schemas/RouteWeatherFlags' }
 
     RouteWeather:
       type: object

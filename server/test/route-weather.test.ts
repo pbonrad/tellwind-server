@@ -146,7 +146,7 @@ describe('the passage (pure)', () => {
     expect(p.points.at(-1)!.weather).toBeNull() // 12:00, the forecast ends at 11:00
   })
 
-  it("marks gusts from 26 kn, thunder and wind against tide by the rating's rules (0.18)", () => {
+  it("alerts gusts from 26 kn, thunder and wind against tide by the rating's rules (0.18)", () => {
     const s = series(pts, 24, (p) =>
       p === 2
         ? { windGust: 26 * KNOT }
@@ -163,10 +163,12 @@ describe('the passage (pure)', () => {
                   : {},
     )
     const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false })
-    const marked = (k: 'gusts' | 'thunder' | 'againstCurrent') => p.points.flatMap((x, i) => (x.flags[k] ? [i] : []))
-    expect(marked('gusts')).toEqual([2])
-    expect(marked('thunder')).toEqual([4])
-    expect(marked('againstCurrent')).toEqual([6])
+    // the alerts' stretches (0.18.1: the points' own flags were dropped, nothing read them)
+    const at = (kind: string) => p.rating.warnings.filter((w) => w.kind === kind).map((w) => [w.fromAlong, w.toAlong])
+    const point = (i: number) => [p.points[i]!.along, p.points[i]!.along]
+    expect(at('gusts')).toEqual([point(2)])
+    expect(at('thunder')).toEqual([point(4)])
+    expect(at('windAgainstTide')).toEqual([point(6)])
   })
 
   it("rates the passage: its level, each point's level and the alerts (0.18)", () => {

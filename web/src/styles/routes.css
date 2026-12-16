@@ -443,9 +443,6 @@
 .route-weather-sky .route-weather-sub {
   line-height: normal; /* a recording's temperature under the icon */
 }
-.route-weather-warn {
-  color: var(--text); /* a marked gust: the row's text colour instead of muted, not bold */
-}
 
 /* labels on one line, units under them; the arrow at a fixed place, the number right-aligned after it */
 .route-weather-table thead th {
@@ -490,7 +487,7 @@
   container: route-weather / inline-size;
 }
 
-/* a warned hour: tinted with a bar, like a warned step of the dashboard's forecast (owner's wish) */
+/* an hour an alert covers (TopicTable): tinted with a bar, like a warned step of the dashboard's forecast (owner's wish) */
 .route-weather-table tbody tr.warned td {
   background: color-mix(in srgb, var(--warning) 12%, var(--surface, transparent));
 }

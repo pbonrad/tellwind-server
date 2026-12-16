@@ -33,8 +33,6 @@ export function WeatherList({
       <WeatherTable
         rows={rows}
         {...(order ? { shown: order } : {})}
-        rain="amount"
-        temperature
         label={title ?? t('track.weather')}
         hovered={hovered}
         onHover={onHover}

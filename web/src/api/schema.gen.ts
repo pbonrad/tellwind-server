@@ -420,7 +420,7 @@ export type RouteRatingWarning = {
   /** The first passing time with it (the arrival for darkArrival). */
   from: string
   to: string
-  /** m from the departure */
+  /** m from the departure; not shown yet, kept for marking the stretch on a map (0.19, weather on tracks). */
   fromAlong: number
   toAlong: number
   /** The strongest value (Signal K units; the lowest for visibility); null for thunder and darkArrival. */
@@ -439,14 +439,6 @@ export type HarbourTide = null | {
   after: null | HarbourTideTurn
 }
 
-export type RouteWeatherFlags = {
-  /** Gusts from 26 kn (0.18; before: the boat's warning threshold). */
-  gusts: boolean
-  thunder: boolean
-  /** Wind against tide (steep waves): the rating's rule (0.18). */
-  againstCurrent: boolean
-}
-
 export type RouteWeatherPoint = {
   /** m from the departure along the route */
   along: number
@@ -457,13 +449,12 @@ export type RouteWeatherPoint = {
   direction: number
   /** Null beyond the forecast. */
   weather: null | RouteWeatherValues
-  flags: RouteWeatherFlags
   /** The rating's level there (0.18), the route line's colour; null beyond the forecast. */
   level: number | null
 }
 
 export type RouteWeatherSample = {
-  /** A full hour, or the departure or arrival itself (0.17). */
+  /** A full hour, the departure or arrival itself (0.17), or a point's passing time under way (0.18.1). */
   ts: string
   phase: "before" | "passage" | "after"
   /** m from the departure */
@@ -472,7 +463,6 @@ export type RouteWeatherSample = {
   /** rad: the direction sailed there */
   direction: number
   weather: null | RouteWeatherValues
-  flags: RouteWeatherFlags
 }
 
 export type RouteWeather = {

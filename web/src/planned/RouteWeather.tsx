@@ -32,12 +32,6 @@ export interface RouteWeatherMap {
 }
 
 /**
- * The weather along a planned route (release 0.16, owner's decisions): a direction, a departure (now, or within
- * the forecast) and the boat's planning speed (owner's decision: set by the owner in Settings only; shown here as
- * text, the owner gets a link to change it), then when the boat passes each point and the forecast there. Marked stretches and the
- * expected position go to the page's map through `onMap`. Owner and crew only; not for navigation.
- */
-/**
  * The speed the passage is worked out with, in the arrival line (owner's decision: set in Settings only, never
  * here): the boat's planning speed or the default; for the owner a link to Settings, where it is changed.
  */
@@ -61,6 +55,13 @@ function PlanningSpeed({ boat }: { boat: UserBoat }) {
   )
 }
 
+/**
+ * The weather along a planned route (release 0.16, owner's decisions): a departure (now, or within the forecast), the
+ * direction (⇅ in the passage) and the boat's planning speed (owner's decision: set by the owner in Settings only;
+ * shown here as text, the owner gets a link to change it), then the passage, its level, alerts and topics. The level
+ * colours, the topic's markers and the expected position go to the page's map through `onMap`. Owner and crew only;
+ * not for navigation.
+ */
 export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: PlannedRoute; onMap: (m: RouteWeatherMap) => void }) {
   const [reverse, setReverse] = useState(false)
   const [departText, setDepartText] = useState('') // '' = now

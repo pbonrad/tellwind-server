@@ -155,8 +155,8 @@ function columnsOf(topic: Topic): Column[] {
 
 /**
  * The passage at its marker places as a table (release 0.18, owner's decisions; before: a row per forecast hour, up to
- * 50): Time (the distance small under it), then the chosen topic's columns, in the user's units. A marked row (gusts,
- * thunder, wind against tide) is tinted; pointing at or tapping a row shows its moment on the charts and the map.
+ * 50): Time (the distance small under it), then the chosen topic's columns, in the user's units. A row an alert of the
+ * topic covers is tinted (`alert`); pointing at or tapping a row shows its moment on the charts and the map.
  * `next` (the sample after a row, for the tide's way) comes with the rows.
  */
 export function TopicTable({

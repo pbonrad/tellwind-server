@@ -3,14 +3,13 @@ import { t } from '../i18n/index.ts'
 import type { Extremes } from './rows.ts'
 
 /**
- * The way at a glance as tiles like the weather card's (owner's wish, route weather in 0.16; tracks too since 0.17):
- * wind lowest to highest (the lowest says whether it was a motor), the strongest gust (amber from `gustWarn`, m/s,
- * the boat's gust threshold where it is known) and the highest waves. Whole kn like the table.
+ * A track's weather at a glance as tiles like the weather card's (owner's wish, route weather in 0.16, which has its
+ * topic tiles since 0.18): wind lowest to highest (the lowest says whether it was a motor), the strongest gust and the
+ * highest waves. Whole kn like the table.
  */
-export function WeatherExtremes({ x, label, gustWarn = null }: { x: Extremes | null; label: string; gustWarn?: number | null }) {
+export function WeatherExtremes({ x, label }: { x: Extremes | null; label: string }) {
   if (!x || (x.windMax === null && x.gustMax === null && x.waveMax === null)) return null
   const wind = (v: number) => measure('windSpeed', v, 0).value
-  const strong = gustWarn !== null && x.gustMax !== null && x.gustMax >= gustWarn
   return (
     <dl className="weather-tiles route-passage-extremes" aria-label={label}>
       {x.windMin !== null && x.windMax !== null ? (
@@ -24,12 +23,9 @@ export function WeatherExtremes({ x, label, gustWarn = null }: { x: Extremes | n
         </div>
       ) : null}
       {x.gustMax !== null ? (
-        <div className={strong ? 'weather-tile weather-tile-warned' : 'weather-tile'}>
+        <div className="weather-tile">
           <dt>{t('routeWeather.maxGusts')}</dt>
-          <dd className="weather-tile-value">
-            {format('windSpeed', x.gustMax, 0)}
-            {strong ? <span className="visually-hidden">, {t('routeWeather.gustsWarn')}</span> : null}
-          </dd>
+          <dd className="weather-tile-value">{format('windSpeed', x.gustMax, 0)}</dd>
         </div>
       ) : null}
       {x.waveMax !== null ? (

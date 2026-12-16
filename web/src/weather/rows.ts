@@ -1,9 +1,8 @@
-import type { RouteWeatherFlags, RouteWeatherPoint, WeatherObservation } from '../api/schema.gen.ts'
+import type { WeatherObservation } from '../api/schema.gen.ts'
 
 /**
- * One row of weather along a way (release 0.17: the route's forecast and a track's recorded weather share the tiles,
- * the charts and the table): when, how far from the start, and the values, flat and in Signal K units. `rain` is a
- * chance (0..1) for a forecast and mm in the hour for a recording, as the table's header says.
+ * One row of a track's recorded weather (release 0.17; the route's forecast had rows too until its own table and tiles
+ * in 0.18): when, how far from the start, and the values, flat and in Signal K units; `rain` in mm in the hour.
  */
 export interface WeatherRow {
   key: string
@@ -27,36 +26,6 @@ export interface WeatherRow {
     currentSet: number | null
     rain: number | null
   } | null
-  /** A route's marks (gusts from the boat's threshold, thunder, wind against current); none for a track. */
-  flags?: RouteWeatherFlags
-}
-
-/** A route's points as rows (the forecast's chance of rain). */
-export function routeRows(points: RouteWeatherPoint[]): WeatherRow[] {
-  return points.map((p) => ({
-    key: String(p.along),
-    ts: p.ts,
-    along: p.along,
-    position: p.position,
-    course: p.direction,
-    flags: p.flags,
-    weather: p.weather
-      ? {
-          icon: p.weather.icon,
-          conditionId: p.weather.conditionId,
-          description: p.weather.description,
-          temperature: p.weather.temperature,
-          windSpeed: p.weather.windSpeed,
-          windDirection: p.weather.windDirection,
-          windGust: p.weather.windGust,
-          waveHeight: p.weather.waveHeight,
-          waveDirection: p.weather.waveDirection,
-          currentDrift: p.weather.currentDrift,
-          currentSet: p.weather.currentSet,
-          rain: p.weather.precipitation,
-        }
-      : null,
-  }))
 }
 
 /** A track's observations as rows (rain and snow of the hour, mm). */
