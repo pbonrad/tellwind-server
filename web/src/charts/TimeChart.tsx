@@ -14,8 +14,9 @@ export interface ChartSeries {
   /** Draw the interval's range (`<key>:min` … `<key>:max` in the data) as a light band around the line. */
   band?: boolean
   /**
-   * Draw as bars (0.18.1, rain in the hour, owner's wish): each value a bar over the `barSeconds` before its time
-   * (an amount summed over the hour that ends there), `barSeconds` × 0.8 wide; null values draw nothing.
+   * Draw as bars (0.18.1, rain in the hour, owner's wish): each value a bar centred on its time, `barSeconds` × 0.8
+   * wide, so the crosshair's dot sits on it (over the hour before it, the dot stood beside it: owner's wish); null
+   * values draw nothing.
    */
   bars?: boolean
   /** On the right-hand axis (`TimeChartProps.right`), e.g. a chance in % next to an amount. */
@@ -242,15 +243,15 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
             ...(s.right ? { scale: 'y2' } : {}),
           }
           if (s.bars) {
-            // a fixed width over the hour before each time: uPlot's own width follows the smallest gap between
-            // points, and a route's timeline has the departure and arrival minutes from the whole hours
+            // a fixed width, centred on each time: uPlot's own width follows the smallest gap between points, and a
+            // route's timeline has the departure and arrival minutes from the whole hours
             Object.assign(line, {
               stroke: withAlpha(color, 0.9),
               width: 1,
               fill: withAlpha(color, 0.45),
               paths: uPlot.paths.bars!({
                 disp: {
-                  x0: { unit: 1, values: (u: uPlot) => (u.data[0] as number[]).map((x) => x - barSeconds * 0.9) },
+                  x0: { unit: 1, values: (u: uPlot) => (u.data[0] as number[]).map((x) => x - barSeconds * 0.4) },
                   size: { unit: 1, values: () => [barSeconds * 0.8] },
                 },
               }),
