@@ -106,7 +106,7 @@ export function AlertsList({
               <li key={key}>
                 <button
                   type="button"
-                  className={['alert', w.counts && 'counts', picked === key && 'picked'].filter(Boolean).join(' ')}
+                  className={['alert-row', w.counts && 'counts', picked === key && 'picked'].filter(Boolean).join(' ')}
                   aria-current={picked === key || undefined}
                   onClick={() => onPick(w, key)}
                 >

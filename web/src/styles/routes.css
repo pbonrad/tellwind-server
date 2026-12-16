@@ -642,7 +642,7 @@
   padding: 0;
   list-style: none;
 }
-.alert {
+.alert-row {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
@@ -659,11 +659,11 @@
   text-align: left;
   cursor: pointer;
 }
-.alert:hover {
+.alert-row:hover {
   background: color-mix(in srgb, var(--warning) 18%, var(--surface));
 }
 /* the tapped one, while its moment shows */
-.alert.picked {
+.alert-row.picked {
   box-shadow: inset 3px 0 0 var(--warning);
   background: color-mix(in srgb, var(--warning) 22%, var(--surface));
 }
@@ -674,7 +674,7 @@
   background: var(--warning);
 }
 /* those that set or raise the level: a square, so the difference does not rest on colour alone */
-.alert.counts .alert-mark {
+.alert-row.counts .alert-mark {
   border-radius: 2px;
   background: var(--level-4);
 }
