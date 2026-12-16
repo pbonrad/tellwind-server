@@ -2,10 +2,12 @@ import type { HarbourTide, HarbourTideTurn, RouteRatingWarning, RouteWeatherValu
 
 /**
  * The weather topics a passage is looked at by, one at a time (release 0.18, owner's decision, after Orca): the
- * overview's tiles and the tabs choose one for the charts (later the table and the map's markers too). Shared, so
- * tracks and the dashboard can use them later (0.19).
+ * overview's tiles choose one for the charts, the table and the map's markers. In the tiles' order (owner's wish
+ * after the UX review): the weather first (wind, temperature, rain: values everywhere), then the sea (waves, current,
+ * tide: missing inland, so a missing one greys its own row). Shared, so tracks and the dashboard can use them later
+ * (0.19).
  */
-export const TOPICS = ['wind', 'waves', 'current', 'rain', 'temperature', 'tide'] as const
+export const TOPICS = ['wind', 'temperature', 'rain', 'waves', 'current', 'tide'] as const
 export type Topic = (typeof TOPICS)[number]
 
 /** Which topic an alert belongs to (its tile is marked); null: an alert of the whole passage (darkness). */

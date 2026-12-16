@@ -315,11 +315,12 @@ describe('the route page section', () => {
       (el as HTMLButtonElement).disabled,
     ])
     expect(tiles).toEqual([
+      // the weather on top, the sea below (owner's wish)
       ['Wind', '12 kn', 'gusts 17 kn', false],
+      ['Temperature', '15 °C', 'feels 14 °C', false],
+      ['Rain', '20 %', '\u00a0', false],
       ['Waves', '0.6 m', '4 s', false],
       ['Current', '—', 'No data on this route', true],
-      ['Rain', '20 %', '\u00a0', false],
-      ['Temperature', '15 °C', 'feels 14 °C', false],
       ['Tide', '—', 'No data on this route', true],
     ])
     expect(document.querySelector('.weather-tile-warned')).toBeNull()
