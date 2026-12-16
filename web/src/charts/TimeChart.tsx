@@ -251,7 +251,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
               fill: withAlpha(color, 0.45),
               paths: uPlot.paths.bars!({
                 disp: {
-                  x0: { unit: 1, values: (u: uPlot) => (u.data[0] as number[]).map((x) => x - barSeconds * 0.4) },
+                  x0: { unit: 1, values: (u: uPlot) => u.data[0] as number[] }, // uPlot centres a bar on its x0 (measured)
                   size: { unit: 1, values: () => [barSeconds * 0.8] },
                 },
               }),
