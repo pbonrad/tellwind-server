@@ -641,10 +641,13 @@
   cursor: default;
   opacity: 0.55;
 }
+/* up to two lines (a tide's "then LW Sat 12:24" at 360 px), cut only past that (0.18.1, UX U3) */
 .topic-tile .weather-tile-sub {
-  white-space: nowrap;
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 /* the chosen topic's charts, tide list and table (0.18) */
 .topic-panel {

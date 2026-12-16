@@ -490,8 +490,8 @@ Good to know:
     moment on the charts and the map.
   - **Topics:** six tiles sum up the passage and choose what the charts, table and map show: wind
     (lowest to highest, strongest gust), temperature (air, feels like), rain (chance, most in an
-    hour), waves (highest, period), current (strongest) and tide (high or low water nearest the
-    departure and the arrival). A topic without any value on the route is greyed out.
+    hour), waves (highest, period), current (strongest) and tide (the next high or low water after
+    the departure, then the one nearest the arrival, with the day where it isn't today). A topic without any value on the route is greyed out.
   - **Charts:** from an hour before departure (or the forecast's first hour) to 6 hours after
     arrival, so leaving earlier or later can be judged, with an arrow every hour for where the wind,
     waves or current go and the tide rising or falling. Rain shows the amount in the hour as bars

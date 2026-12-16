@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import type { RouteRating } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
-import { formatTime, formatWeekdayTime } from '../format/time.ts'
+import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { format, measure, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { TOPICS, type Topic, type TopicSummary } from './topics.ts'
@@ -95,7 +95,7 @@ export function RatingBadge({ rating }: { rating: RouteRating }) {
 }
 
 /** A tile's value and the small line under it, in the user's units. */
-export function tileText(topic: Topic, s: TopicSummary): { value: string; sub: string | null } | null {
+export function tileText(topic: Topic, s: TopicSummary, now: Date = new Date()): { value: string; sub: string | null } | null {
   const whole = (v: number) => measure('windSpeed', v, 0).value
   switch (topic) {
     case 'wind': {
@@ -109,13 +109,13 @@ export function tileText(topic: Topic, s: TopicSummary): { value: string; sub: s
     case 'waves':
       return s.waves ? { value: format('waveHeight', s.waves.max), sub: s.waves.period === null ? null : format('period', s.waves.period) } : null
     case 'current':
-      return s.current ? { value: format('speed', s.current.max), sub: null } : null
+      return s.current ? { value: t('topic.max', { value: format('speed', s.current.max) }), sub: null } : null
     case 'rain':
       // the most in an hour always, also none (owner's wish: a chance with no amount read as a missing one)
       return s.rain
         ? {
             value: format('percent', s.rain.chance),
-            sub: s.rain.amount === null ? null : s.rain.amount > 0 ? t('topic.rainUpTo', { value: format('precipitation', s.rain.amount) }) : format('precipitation', 0, 0),
+            sub: s.rain.amount === null ? null : s.rain.amount > 0 ? t('topic.max', { value: format('precipitation', s.rain.amount) }) : format('precipitation', 0, 0),
           }
         : null
     case 'temperature': {
@@ -130,7 +130,10 @@ export function tileText(topic: Topic, s: TopicSummary): { value: string; sub: s
     case 'tide': {
       const x = s.tide
       if (!x) return null
-      const turn = (k: 'high' | 'low', ts: string) => t(`topic.tide.${k}`, { time: formatTime(ts) })
+      // the day where it is not today (0.18.1, UX U3 / QA Q6: "HW 02:10" read as the past)
+      const today = dayKey(now)
+      const when = (ts: string) => (dayKey(ts) === today ? formatTime(ts) : formatWeekdayTime(ts))
+      const turn = (k: 'high' | 'low', ts: string) => t(`topic.tide.${k}`, { time: when(ts) })
       if (!x.departure && !x.arrival) return { value: format('waveHeight', x.range), sub: t('topic.tide.none') }
       return {
         value: x.departure ? turn(x.departure.kind, x.departure.ts) : '—',

@@ -194,7 +194,7 @@ describe('the overview (0.18, pure)', () => {
   it('the rain tile: the highest chance, and the most in an hour always, none too (owner\u2019s wish)', () => {
     applyUnits(undefined)
     const rain = (amount: number | null) => tileText('rain', { rain: { chance: 0.37, amount } } as Parameters<typeof tileText>[1])
-    expect(rain(1.4)).toEqual({ value: '37 %', sub: 'up to 1.4 mm/h' })
+    expect(rain(1.4)).toEqual({ value: '37 %', sub: 'max 1.4 mm/h' })
     expect(rain(0)).toEqual({ value: '37 %', sub: '0 mm/h' })
     expect(rain(null)).toEqual({ value: '37 %', sub: null }) // no amount in the forecast
   })
@@ -218,11 +218,40 @@ describe('the overview (0.18, pure)', () => {
     expect(s.rain).toEqual({ chance: 0.6, amount: 0.2 })
     expect(s.temperature).toEqual({ min: 285, max: 289, feelsMin: 283 })
     expect(s.tide!.departure).toMatchObject({ kind: 'high' }) // the first after the departure
-    expect(s.tide!.arrival).toMatchObject({ kind: 'high' }) // the nearer one: 100 min before, not 200 after
+    // the nearest to the arrival is the high water 100 min after the departure's: the same tide, so the next one
+    expect(s.tide!.arrival).toMatchObject({ kind: 'low', ts: iso(600) })
     expect(s.tide!.range).toBeCloseTo(0.7, 6)
     expect(s.alerts).toEqual(['wind', 'waves'])
     expect(topicHasData(vs, 'current')).toBe(true)
     expect(topicHasData([values(0)], 'tide')).toBe(false)
+  })
+
+  it('the tide tile: never a turn before the departure, never the same twice, the day where not today (0.18.1)', () => {
+    applyUnits(undefined)
+    const turn = (kind: 'high' | 'low', min: number) => ({ kind, ts: iso(min), height: 1 })
+    const sum = (departure: Parameters<typeof topicSummary>[1]['departure'], arrival: Parameters<typeof topicSummary>[1]['arrival'], arrive = 400) =>
+      topicSummary([values(0, { seaLevel: 0.4 })], { departure, arrival }, iso(arrive), [])
+    // the forecast ends before a turn after the departure: none, not the one before it
+    expect(sum({ before: turn('high', -100), after: null }, null).tide!.departure).toBeNull()
+    // a short hop: the same high water at both ends, and nothing after the arrival: shown once
+    expect(sum({ before: null, after: turn('high', 200) }, { before: turn('high', 230), after: turn('high', 260) }).tide!.arrival).toBeNull()
+    // a long passage: the nearest at the arrival, another tide
+    expect(sum({ before: null, after: turn('high', 200) }, { before: turn('low', 3000), after: turn('high', 3400) }, 3100).tide!.arrival).toMatchObject({ kind: 'low' })
+    // today the time, another day with the weekday (from local noon: no time zone puts midnight in between)
+    const noon = new Date(2026, 5, 21, 12, 0)
+    const at = (h: number) => new Date(noon.getTime() + h * 3_600_000).toISOString()
+    const tile = tileText(
+      'tide',
+      topicSummary([values(0, { seaLevel: 0.4 })], { departure: { before: null, after: { kind: 'high', ts: at(2), height: 1 } }, arrival: { before: { kind: 'low', ts: at(48), height: 0 }, after: null } }, at(48), []),
+      noon,
+    )!
+    expect(tile.value).toBe(`HW ${formatTime(at(2))}`)
+    expect(tile.sub).toBe(`then LW ${formatWeekdayTime(at(48))}`)
+  })
+
+  it('the current tile says it is the most (0.18.1)', () => {
+    applyUnits(undefined)
+    expect(tileText('current', { current: { max: 0.514444 } } as Parameters<typeof tileText>[1])).toEqual({ value: 'max 1.0 kn', sub: null })
   })
 })
 

@@ -65,8 +65,10 @@ export interface TopicSummary {
   rain: { chance: number; amount: number | null } | null
   temperature: { min: number; max: number; feelsMin: number | null } | null
   /**
-   * High or low water: the first after the departure (at the start) and the one nearest the arrival (at the
-   * destination); `range` = how far the sea level moves along the passage (no tide where both turns are null).
+   * High or low water: the first after the departure (at the start; never one before it, 0.18.1) and the one
+   * nearest the arrival (at the destination), or the one after that where it is the departure's turn again (a short
+   * hop: the same high water at both ends, UX review U3); `range` = how far the sea level moves along the passage
+   * (no tide where both turns are null).
    */
   tide: { departure: HarbourTideTurn | null; arrival: HarbourTideTurn | null; range: number } | null
   /** Topics with an alert. */
@@ -81,6 +83,20 @@ function nearest(h: HarbourTide | null, at: number): HarbourTideTurn | null {
   if (!h) return null
   const turns = [h.before, h.after].filter((x): x is HarbourTideTurn => x !== null)
   return turns.sort((a, b) => Math.abs(Date.parse(a.ts) - at) - Math.abs(Date.parse(b.ts) - at))[0] ?? null
+}
+
+/** Within this of each other, the same kind of turn at both harbours is the same tide (hours, ms). */
+const SAME_TURN_MS = 3 * 3_600_000
+
+const sameTurn = (a: HarbourTideTurn | null, b: HarbourTideTurn | null) =>
+  a !== null && b !== null && a.kind === b.kind && Math.abs(Date.parse(a.ts) - Date.parse(b.ts)) < SAME_TURN_MS
+
+/** The arrival's turn: the nearest, but not the departure's again (then the one after the arrival, if another). */
+function arrivalTurn(h: HarbourTide | null, arrive: number, departure: HarbourTideTurn | null): HarbourTideTurn | null {
+  const turn = nearest(h, arrive)
+  if (!sameTurn(turn, departure)) return turn
+  const after = h?.after ?? null
+  return after && !sameTurn(after, departure) ? after : null
 }
 
 /**
@@ -115,8 +131,8 @@ export function topicSummary(
     temperature: temp.length ? { min: lowest(temp)!, max: highest(temp)!, feelsMin: lowest(feels) } : null,
     tide: sea.length
       ? {
-          departure: harbourTides.departure?.after ?? harbourTides.departure?.before ?? null,
-          arrival: nearest(harbourTides.arrival, Date.parse(arrive)),
+          departure: harbourTides.departure?.after ?? null,
+          arrival: arrivalTurn(harbourTides.arrival, Date.parse(arrive), harbourTides.departure?.after ?? null),
           range: highest(sea)! - lowest(sea)!,
         }
       : null,
