@@ -500,11 +500,13 @@ Good to know:
     waves or current go and the tide rising or falling. Rain shows the amount in the hour as bars
     and the chance as a line; the tide its sea level, with the harbours' high and low water under
     it. Hours an alert of the topic covers are amber. Pointing at a chart moves an outlined boat
-    along the route on the map, with the topic's values next to it.
+    along the route on the map, with the topic's values next to it. Each place along the route takes the
+    forecast blended from the two hours around the moment the boat passes, so a short peak in a narrows shows.
   - **Table and map:** a row at most every 2 hours sailed (12 at most, grouped by day), with the
     topic's values and the angle to the course (PT / STBD). The map shows the same places as
     markers with the topic's values (amber ring where an alert covers the hour), and the route's
-    line coloured by level stretch by stretch (green to red, grey beyond the forecast).
+    line coloured by level stretch by stretch (green to red, grey beyond the forecast). On a phone the departure
+    stays pinned at the top while scrolling, and the map shows the values only next to the outlined boat.
 
   The forecast for a route is fetched once an hour; other directions and departures reuse it. A
   model forecast for planning, not for navigation.

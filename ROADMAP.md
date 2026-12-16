@@ -261,6 +261,10 @@ The idea is, to plan a route which is safe and comfortable.
 - Show an arrow and the value on the map (depends on the focus: wind, waves, ...)? Would be great to additionally see the angle to the boat. Maybe with a shortcut: PT and STBD.
 - ~~Maybe we could even color coding the track for the route? It shows the colors of the selected/focus topic (wind, waves, ...).~~ Dropped: the line is coloured by level.
 
+## Route weather, tuned - Release 0.18.1 (tellwind-server)
+
+Decided with it (2026-12-16, after the role reviews of that day): a cruiser's thresholds for every boat (strong wind from 22 kn; wind against tide 15 kn over 1 kn or 10 kn over 2 kn; short chop by the peak period), level 2 called "Light", and the badge is the worst stretch of the coloured line. "Set by" says what sets the level ("wind up to 20 kn and waves up to 1.4 m"). Alerts come by importance with one time each (to 10 minutes); beyond three, the minor ones fold into one "Also: …" line. An arrival in the twilight is "after sunset", later "after dark" with the sunrise. The tide tile never shows a turn twice and gives the day where it is not today; a departure past the forecast says how far it reaches. The charts are taller (200 px), smooth between the hours, and show short peaks the tiles and alerts name. On phones the departure alone stays pinned (⇅ to swap the direction sits beside the passage's harbours), targets are 44 px, the map shows only the boat's badge, and "added" / "made with" moved under the title. Left for later: the side a current comes from, the forecast's age, a quick "tomorrow morning". The weather pieces (topic panel, tiles, table, timeline) now sit in `weather/`, ready for weather on tracks.
+
 ## Using AIS
 
 - In case the boat goes offline we could use the [ShipFinder API](https://www.shipfinder.com/ais-data-api) or [Open Waters AIS](https://openwaters.io/api/ais/) to at least track the boat so that we can show the current position. Once the boat comes back offline, delete/ignore those data from AIS as the one from the boat might be better (at least more complete in case of SignalK).

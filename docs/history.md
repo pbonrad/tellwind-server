@@ -54,6 +54,19 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   marker points every 2 h sailed) instead of a row per forecast hour; tiles choose the topic (no topic tabs); no
   wind-angle chart and no "against / with" on routes, the angle as PT / STBD in plain text; rain as one chart (the
   amount as bars, the chance as a line); the route line is coloured by level, never by topic.
+- Route weather tuned (release 0.18.1, owner's decisions 2026-12-16, after the role reviews of that day): the
+  sailor's thresholds for every boat (wind bands 11 / 17 / 22 / 28 kn, strong-wind alert from 22 kn; wind against
+  tide 15 kn over 1 kn or 10 kn over 2 kn; short chop from 1 m and steeper than 0.06 by the peak period only);
+  level 2 is "Light"; the level is the worst stretch of the line (a broken sea raises only its own stretch); "Set
+  by" names every axis that reaches the level with its worst value, no time; alerts by importance, one short time
+  each (the worst moment, to 10 minutes), the minor ones folded into "Also: …" beyond three; a departure before the
+  forecast's first hour starts there, one past its end says how far the forecast reaches; a double high water is
+  two turns and a tide must repeat; each point takes the forecast between the two hours around it, and the charts
+  draw each point's passing time (short peaks show; the line is smooth); an arrival in the twilight is "after
+  sunset", past civil dusk "after dark" with the sunrise. Phones: the departure alone pinned, ⇅ beside the
+  passage's ends, 44 px targets, only the boat's badge on the map below 600 px, "added" and "made with" under the
+  title. The per-point `flags` left the API. Left out: the current's side, the forecast's age, a quick "tomorrow
+  morning", tiles in two rows on phones (S8, S9, S11, U6, U7, U10).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
