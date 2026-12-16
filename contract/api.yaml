@@ -1855,9 +1855,10 @@ paths:
       description: |
         The weather along a planned route (release 0.16; owner and crew, never on share pages; for planning, not for
         navigation): at most 50 points evenly along the route (1 nm apart at least), when the boat passes each from
-        `depart` at `speed`, and the forecast hour nearest that time there (null beyond the forecast); `timeline` =
-        hourly samples from 1 hour before departure (at the start) to 6 hours after arrival (at the end), within the
-        forecast; with the high and low water around the departure and the arrival (0.18). `rating` (0.18): how
+        `depart` at `speed`, and the forecast there at that time, between the two hours around it (0.18.1; the nearer
+        hour's sky; null beyond the forecast); `timeline` = hourly samples from 1 hour before departure (at the start)
+        to 6 hours after arrival (at the end), within the forecast, plus each point's passing time under way (0.18.1);
+        with the high and low water around the departure and the arrival (0.18). `rating` (0.18): how
         demanding the passage is (1 easy … 5 dangerous, OhMyWind's route complexity) and its alerts. Marks: gusts
         from 26 kn, thunderstorms, wind against tide by the rating's rule (0.18; the boat's moored warning settings
         are not used here). The forecast for a route's points is

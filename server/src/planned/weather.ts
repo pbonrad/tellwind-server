@@ -92,7 +92,7 @@ export function routePoints(line: number[][], length?: number): RoutePoint[] {
 
 /** What a row and a chart sample carry: the forecast hour's values (Signal K units). */
 export interface RouteWeatherValuesDto {
-  /** The forecast hour these values are for. */
+  /** The forecast hour these values are for: the nearer one where they lie between two (0.18.1). */
   ts: string
   temperature: number | null
   /** Air temperature as it feels, wind and humidity included (K; 0.18). */
@@ -227,6 +227,35 @@ function valuesDto(h: ForecastHour): RouteWeatherValuesDto {
   }
 }
 
+const ANGLES = new Set<keyof RouteWeatherValuesDto>(['windDirection', 'waveDirection', 'currentSet'])
+const LINEAR: Array<keyof RouteWeatherValuesDto> = [
+  'temperature', 'feelsLike', 'windSpeed', 'windGust', 'precipitation', 'rain1h', 'visibility',
+  'waveHeight', 'wavePeriod', 'wavePeakPeriod', 'currentDrift', 'seaLevel',
+]
+
+/**
+ * The weather a fraction `f` of the way from one forecast hour to the next (0.18.1, owner's decision: the charts
+ * moved in steps where the nearest hour changed between two points). Amounts linearly, directions the short way
+ * round; the sky (condition, description, icon) and `ts` are the nearer hour's. Where one hour lacks a value, the
+ * nearer hour's. Pure.
+ */
+export function between(a: RouteWeatherValuesDto, b: RouteWeatherValuesDto, f: number): RouteWeatherValuesDto {
+  const near = f < 0.5 ? a : b
+  const out: RouteWeatherValuesDto = { ...near }
+  for (const k of [...LINEAR, ...ANGLES]) {
+    const [x, y] = [a[k] as number | null, b[k] as number | null]
+    if (x === null || y === null) continue
+    let v: number
+    if (ANGLES.has(k)) {
+      const d = ((((y - x) % TAU) + 3 * Math.PI) % TAU) - Math.PI
+      v = (((x + f * d) % TAU) + TAU) % TAU
+    } else v = x + f * (y - x)
+    ;(out as unknown as Record<string, number>)[k] = v
+  }
+  return out
+}
+const TAU = 2 * Math.PI
+
 /** High and low water around `at` (ms) in a point's hours; see HarbourTideDto. Pure. */
 export function harbourTide(times: Date[], hours: Array<ForecastHour | null> | undefined, at: number): HarbourTideDto | null {
   if (!hours) return null
@@ -248,7 +277,7 @@ function hourIndex(times: Date[], at: number): number {
 }
 
 /**
- * When the boat passes each point and the forecast hour nearest that time there; and hourly samples from
+ * When the boat passes each point and the forecast there then (between two hours); and hourly samples from
  * MARGIN_HOURS before departure to AFTER_HOURS after arrival (within the forecast) at the expected position.
  * Pure. `series.points` in the order of `points` (start to end, as `routePoints` gives them).
  */
@@ -268,15 +297,23 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
   const depart = opts.depart.getTime()
   const distance = length - from
   const arrive = depart + (distance / opts.speed) * 1000
-  const hourAt = (i: number, at: number) => {
+  // the weather at point i at a time: between the two forecast hours around it (0.18.1), the nearest hour at the
+  // forecast's edges (half an hour either side) or where the other is missing
+  const weatherAt = (i: number, at: number): RouteWeatherValuesDto | null => {
     const k = hourIndex(series.times, at)
-    return k < 0 ? null : (series.points[i]?.[k] ?? null)
+    if (k < 0) return null
+    const hours = series.points[i]
+    const near = hours?.[k]
+    if (!near) return null
+    const lo = Math.floor((at - series.times[0]!.getTime()) / HOUR)
+    const [a, b] = [hours[lo], hours[lo + 1]]
+    if (lo < 0 || !a || !b) return valuesDto(near)
+    return between(valuesDto(a), valuesDto(b), (at - series.times[lo]!.getTime()) / HOUR)
   }
 
   const passing = sailed.map(({ p, i, along, direction }) => {
     const ts = depart + (along / opts.speed) * 1000
-    const h = hourAt(i, ts)
-    const weather = h && valuesDto(h)
+    const weather = weatherAt(i, ts)
     return {
       along: Math.max(0, along),
       position: { latitude: p.lat, longitude: p.lon },
@@ -322,8 +359,7 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
       const a = sailed[Math.max(0, j - 1)]!
       const f = b.along > a.along ? Math.min(1, Math.max(0, (along - a.along) / (b.along - a.along))) : 0
       const nearest = f < 0.5 ? a : b
-      const h = hourAt(nearest.i, t)
-      const weather = h && valuesDto(h)
+      const weather = weatherAt(nearest.i, t)
       timeline.push({
         ts: new Date(t).toISOString(),
         phase,

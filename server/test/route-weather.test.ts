@@ -11,6 +11,8 @@ import {
   ROUTE_POINTS,
   RouteForecasts,
   routePoints,
+  between,
+  type RouteWeatherValuesDto,
   lonBetween,
   SERIES_HOURS,
   type RoutePoint,
@@ -94,7 +96,7 @@ describe('the passage (pure)', () => {
   const length = pts.at(-1)!.along
   const speed = 5 * KNOT
 
-  it('when the boat passes each point, and the forecast hour nearest that time there', () => {
+  it('when the boat passes each point, and the forecast there then, between two hours', () => {
     // wind = point index + hour index / 100, so each value says where and when it came from
     const s = series(pts, 24, (p, h) => ({ windSpeed: p + h / 100 }))
     const p = passage(pts, s, { depart: new Date(NOW + 30 * 60_000), speed, reverse: false })
@@ -102,11 +104,30 @@ describe('the passage (pure)', () => {
     expect(p.arrive.getTime()).toBeCloseTo(NOW + 30 * 60_000 + (length / speed) * 1000, -1)
     expect(p.points).toHaveLength(11)
     expect(p.points[0]).toMatchObject({ along: 0, ts: new Date(NOW + 30 * 60_000).toISOString() })
-    // 1 nm at 5 kn = 12 min: 10:42 → the 11:00 hour at point 1
-    expect(p.points[1]!.weather!.windSpeed).toBeCloseTo(1.01, 6)
-    // the last point at 12:30 → 13:00 (nearest; 12:30 rounds up)
-    expect(p.points[10]!.weather).toMatchObject({ ts: new Date(NOW + 3 * HOUR).toISOString() })
-    expect(p.points[10]!.weather!.windSpeed).toBeCloseTo(10.03, 6)
+    // between the two hours around the passing time (0.18.1): 1 nm at 5 kn = 12 min, point 1 at 10:42, 0.7 of the way
+    // from the 10:00 hour to the 11:00 one; its ts the nearer hour's
+    const hoursIn = (x: { ts: string }) => (Date.parse(x.ts) - NOW) / HOUR
+    expect(hoursIn(p.points[1]!)).toBeCloseTo(0.7, 1)
+    expect(p.points[1]!.weather!.windSpeed).toBeCloseTo(1 + hoursIn(p.points[1]!) / 100, 6)
+    expect(p.points[1]!.weather!.ts).toBe(new Date(NOW + HOUR).toISOString())
+    for (const [k, x] of p.points.entries()) expect(x.weather!.windSpeed).toBeCloseTo(k + hoursIn(x) / 100, 6)
+  })
+
+  it('between two hours: amounts linearly, directions the short way round, the sky from the nearer (0.18.1)', () => {
+    const v = (at: number, x: Partial<RouteWeatherValuesDto>): RouteWeatherValuesDto => ({
+      ts: new Date(at).toISOString(), temperature: null, feelsLike: null, windSpeed: null, windDirection: null, windGust: null,
+      precipitation: null, rain1h: null, conditionId: null, description: null, icon: null, visibility: null, waveHeight: null,
+      waveDirection: null, wavePeriod: null, wavePeakPeriod: null, currentDrift: null, currentSet: null, seaLevel: null, ...x,
+    })
+    const a = v(NOW, { windSpeed: 4, windDirection: 350 * RAD, currentSet: 10 * RAD, conditionId: 800, icon: '01d', waveHeight: 1 })
+    const b = v(NOW + HOUR, { windSpeed: 8, windDirection: 10 * RAD, currentSet: 350 * RAD, conditionId: 211, icon: '11d', waveHeight: null })
+    const q = between(a, b, 0.25)
+    expect(q.windSpeed).toBe(5)
+    expect(q.windDirection! / RAD).toBeCloseTo(355, 9) // across north, not through south
+    expect(q.currentSet! / RAD).toBeCloseTo(5, 9)
+    expect(q).toMatchObject({ conditionId: 800, icon: '01d', ts: a.ts, waveHeight: 1 }) // the nearer hour's; a value one lacks: the nearer's
+    expect(between(a, b, 0.5)).toMatchObject({ conditionId: 211, ts: b.ts, waveHeight: null })
+    expect(between(a, b, 0.5).windDirection).toBeCloseTo(0, 9)
   })
 
   it('the other way: from the end, the points in the order sailed', () => {
@@ -500,11 +521,13 @@ describe('GET …/routes/{routeId}/weather', () => {
       expect(by.thunder).toMatchObject({ peak: null, counts: false })
       expect(by.darkArrival).toMatchObject({ peak: null, from: arrive, to: arrive })
       expect(Date.parse(by.darkArrival.peakAt)).toBeLessThan(Date.parse(arrive)) // the sunset before it
-      expect(by.gusts.peak).toBeCloseTo(30 * KNOT, 6)
-      expect(by.gusts.wind).toBeCloseTo(24 * KNOT, 6)
-      expect(by.visibility.peak).toBe(900)
-      expect(by.sea.peak).toBe(1.5)
-      expect(by.windAgainstTide.peak).toBeCloseTo(1.2 * KNOT, 6)
+      // the points are passed between the hours, so the peaks lie between the hours' values (0.18.1)
+      const within = (x: number, lo: number, hi: number) => expect(x >= lo - 1e-9 && x <= hi + 1e-9, `${x} in ${lo}…${hi}`).toBe(true)
+      within(by.gusts.peak, 26 * KNOT, 30 * KNOT)
+      within(by.gusts.wind, 8 * KNOT, 24 * KNOT)
+      within(by.visibility.peak, 900, 1852)
+      within(by.sea.peak, 1.25, 1.5)
+      within(by.windAgainstTide.peak, 1 * KNOT, 1.2 * KNOT)
       for (const w of rating.warnings) expect(w.fromAlong).toBeLessThanOrEqual(w.toAlong)
       expect(rating.broken).toBe(true)
       // 24 kn = level 4; the broken sea is at 12 / 16 kn and 1.5 m, so it raises those stretches to 3, not the passage
