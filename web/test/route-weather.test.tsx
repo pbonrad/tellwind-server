@@ -9,7 +9,8 @@ import { applyUnits } from '../src/format/units.ts'
 import { formatWeekdayTime } from '../src/format/time.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
-import { forecastStopsAt, nearestSample, positionAlong, markedStretches, routeWeatherQuery, sliceLine, tableRows } from '../src/planned/routeWeather.ts'
+import { forecastStopsAt, markerSamples, nearestSample, positionAlong, markedStretches, routeWeatherQuery, sliceLine } from '../src/planned/routeWeather.ts'
+import { angleText, currentRuns } from '../src/weather/TopicTable.tsx'
 import { alertText, alertWhen } from '../src/weather/AlertsList.tsx'
 import { extremesOf, routeRows } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
@@ -25,6 +26,7 @@ const NM = 1852
 const T0 = Date.UTC(2026, 5, 21, 10, 0)
 const iso = (min: number) => new Date(T0 + min * 60_000).toISOString()
 const NO_FLAGS = { gusts: false, thunder: false, againstCurrent: false }
+const RADIANS = Math.PI / 180
 
 function values(hourMin: number, v: Partial<RouteWeatherValues> = {}): RouteWeatherValues {
   return {
@@ -69,10 +71,41 @@ describe('weather along a route (pure)', () => {
     expect(routeWeatherQuery({ reverse: false, depart: iso(60), speed: 3 })).toEqual({ reverse: false, speed: 3, depart: iso(60) })
   })
 
-  it('one table row per forecast hour, the arrival, and where the marks change', () => {
-    const pts = points(11, (i) => (i === 7 ? { flags: { ...NO_FLAGS, gusts: true } } : {}))
-    // hours: 0,0,0(24 min→0),1(36→60),1,1,1(72→60),1(84→60),2(96→120),2,2(120)
-    expect(tableRows(pts)).toEqual([0, 3, 7, 8, 10])
+  it('marker places (0.18): the departure, every 2 hours sailed, the arrival; at most 12, more apart on long passages', () => {
+    // a timeline from 1 h before a departure at 10:30 to 6 h after an arrival `hours` later, hourly and at both
+    const tl = (hours: number) => {
+      const depart = T0 + 30 * 60_000
+      const arrive = depart + hours * 3_600_000
+      const ts = [T0 - 3_600_000, depart]
+      for (let t = T0 + 3_600_000; t < arrive; t += 3_600_000) ts.push(t)
+      ts.push(arrive, arrive + 3_600_000)
+      return {
+        depart: new Date(depart).toISOString(),
+        arrive: new Date(arrive).toISOString(),
+        timeline: ts.map((t) => ({ ts: new Date(t).toISOString(), phase: t < depart ? 'before' : t > arrive ? 'after' : 'passage' }) as RouteWeatherSample),
+      }
+    }
+    const hoursOf = (a: ReturnType<typeof tl>) => markerSamples(a).map((i) => (Date.parse(a.timeline[i]!.ts) - Date.parse(a.depart)) / 3_600_000)
+    expect(hoursOf(tl(1.5))).toEqual([0, 1.5]) // departure and arrival only
+    expect(hoursOf(tl(7))).toEqual([0, 1.5, 3.5, 5.5, 7]) // full hours nearest 2, 4, 6 h (10:30 + 2 h → 12:00 and 13:00 tie: the first)
+    const long = tl(66) // every 6 h (66 / 11): 0, 5.5 … 59.5, 66
+    expect(markerSamples(long)).toHaveLength(12)
+    expect(hoursOf(long).at(-1)).toBe(66)
+    expect(markerSamples(tl(160)).length).toBeLessThanOrEqual(12)
+    expect(markerSamples({ ...long, timeline: [] })).toEqual([])
+  })
+
+  it('angles to the course with PT / STBD; the current against or with the boat (0.18)', () => {
+    expect(angleText(40 * RADIANS, 0)).toBe('40° STBD')
+    expect(angleText(-100 * RADIANS, 0)).toBe('100° PT')
+    expect(angleText(Math.PI, 0)).toBe('180°')
+    expect(angleText(null, 0)).toBeNull()
+    // the set is where it flows to: flowing south against a boat sailing north
+    expect(currentRuns(Math.PI, 0)).toBe('against')
+    expect(currentRuns(130 * RADIANS, 0)).toBe('against') // from 310°: 50° off the bow
+    expect(currentRuns(20 * RADIANS, 0)).toBe('with')
+    expect(currentRuns(Math.PI / 2, 0)).toBeNull() // across
+    expect(currentRuns(null, 0)).toBeNull()
   })
 
   it('marked stretches follow the route, half way to the neighbours; reversed from the end', () => {
@@ -260,8 +293,9 @@ describe('the route page section', () => {
     expect(screen.queryByRole('textbox')).toBeNull() // the speed is set in Settings only (owner's decision)
     // the speed in the arrival line; the owner's links to Settings
     expect(screen.getByRole('link', { name: '6.0 kn: the boat’s planning speed. Change it in Settings.' }).getAttribute('href')).toBe('/settings')
-    expect(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')).toHaveLength(5)
-    expect(screen.getByText('strong gusts', { exact: false })).toBeTruthy() // the marked value's reason, for screen readers
+    // the table at the marker places (0.18): a 2-hour passage, the departure and the arrival; the wind topic's columns
+    expect(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')).toHaveLength(2)
+    expect([...document.querySelectorAll('.route-weather-table thead th')].map((th) => th.textContent)).toEqual(['Time', 'Weather', 'Windkn', 'Angle'])
     expect(screen.getByText(/Marked on the map and here: gusts of 25 kn or more/)).toBeTruthy()
     expect(screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Wind', 'Wind angle']) // the wind topic (0.18)
   })
@@ -313,6 +347,29 @@ describe('the route page section', () => {
     expect(screen.getByRole('tab', { name: 'Waves' }).getAttribute('aria-selected')).toBe('true')
     // the peak's hour, and where the waves come from and their period (wind from 4 rad = 229°, peak period 4 s)
     expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(60))} · under way · from 229°, 4 s`)
+  })
+
+  it("the table's columns follow the topic; a row's moment goes to the charts (0.18)", async () => {
+    applyUnits(undefined)
+    const pts = points(3)
+    const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({
+      ts: iso(min), phase: 'passage', along: (min / 60) * NM, position: pts[0]!.position, direction: 0,
+      weather: values(min, { currentDrift: 0.8, currentSet: Math.PI, seaLevel: min / 100 }), flags: NO_FLAGS,
+    }))
+    serve({ ...answer(pts, timeline), arrive: iso(120) })
+    show()
+    await screen.findByText(/^Arrives/)
+    const heads = () => [...document.querySelectorAll('.route-weather-table thead th')].map((th) => th.textContent)
+    const cells = (r: number) => [...document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[r]!.querySelectorAll('td')].map((td) => td.textContent)
+    await userEvent.click(screen.getByRole('tab', { name: 'Current' }))
+    expect(heads()).toEqual(['Time', 'Currentkn', 'Angle'])
+    // flowing south against a boat sailing north (the arrow's words for screen readers in the cell)
+    expect(cells(0)[2]).toBe('0°against')
+    await userEvent.click(screen.getByRole('tab', { name: 'Tide' }))
+    expect(heads()).toEqual(['Time', 'Sea levelm', 'Tide'])
+    expect(cells(0)[2]).toBe('rising')
+    await userEvent.click(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[1]!)
+    expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(120))} · under way`)
   })
 
   it('says so when there are no alerts', async () => {

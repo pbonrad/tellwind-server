@@ -95,18 +95,31 @@ export function positionAlong(reverse: boolean, line: number[][], length: number
 /** The forecast stops before the boat gets there: the time of the first point without weather, else null. */
 export const forecastStopsAt = (points: RouteWeatherPoint[]): string | null => points.find((p) => p.weather === null)?.ts ?? null
 
+/** Hours sailed between two markers at least, and markers at most (0.18, owner's decisions; to be judged on screenshots). */
+export const MARKER_HOURS = 2
+export const MAX_MARKERS = 12
+
 /**
- * The table's rows: the first point of each forecast hour (more would repeat the same values), the arrival, and
- * any point whose marks differ from the row before. Indexes into `points`.
+ * The marker places along the passage (0.18): the table's rows and, later, the map's markers. They depend only on
+ * the route, the departure and the speed, never on the topic: the departure, then one every MARKER_HOURS sailed
+ * (more apart on a long passage, so there are at most MAX_MARKERS), and the arrival. Indexes into `timeline` (its
+ * passage samples, the departure's and the arrival's own included), in order.
  */
-export function tableRows(points: RouteWeatherPoint[]): number[] {
-  const rows: number[] = []
-  const key = (p: RouteWeatherPoint) => `${p.flags.gusts}${p.flags.thunder}${p.flags.againstCurrent}`
-  points.forEach((p, i) => {
-    const last = rows.length ? points[rows.at(-1)!]! : undefined
-    if (!last || i === points.length - 1 || (p.weather?.ts ?? null) !== (last.weather?.ts ?? null) || key(p) !== key(last)) rows.push(i)
-  })
-  return rows
+export function markerSamples(answer: Pick<RouteWeather, 'depart' | 'arrive' | 'timeline'>): number[] {
+  const passage = answer.timeline.flatMap((s, i) => (s.phase === 'passage' ? [i] : []))
+  if (!passage.length) return []
+  const [depart, arrive] = [Date.parse(answer.depart), Date.parse(answer.arrive)]
+  const hours = (arrive - depart) / 3_600_000
+  const every = Math.max(MARKER_HOURS, Math.ceil(hours / (MAX_MARKERS - 1)))
+  const nearest = (at: number) =>
+    passage.reduce((best, i) =>
+      Math.abs(Date.parse(answer.timeline[i]!.ts) - at) < Math.abs(Date.parse(answer.timeline[best]!.ts) - at) ? i : best,
+    )
+  const picks = [passage[0]!]
+  // not closer to the arrival than half a step: it has a marker of its own
+  for (let k = 1; k * every <= hours - every / 2; k++) picks.push(nearest(depart + k * every * 3_600_000))
+  picks.push(passage.at(-1)!)
+  return [...new Set(picks)].sort((x, y) => x - y)
 }
 
 /** The timeline's sample nearest a time, null without any. */

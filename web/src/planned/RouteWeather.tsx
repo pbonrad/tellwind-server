@@ -16,14 +16,13 @@ import { useDebounced } from '../tracks/TracksPage.tsx'
 import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { useRouteWeather } from './queries.ts'
 import { RouteWeatherCharts } from './RouteWeatherCharts.tsx'
-import { routeRows } from '../weather/rows.ts'
 import { pointOfSail } from '../weather/pointOfSail.ts'
 import { RatingBadge, TopicTiles } from '../weather/WeatherOverview.tsx'
 import { TopicTabs } from '../weather/TopicTabs.tsx'
 import { TOPICS, topicHasData, topicOfWarning, topicSummary, type Topic } from '../weather/topics.ts'
 import { AlertsList } from '../weather/AlertsList.tsx'
-import { WeatherTable } from '../weather/WeatherTable.tsx'
-import { forecastStopsAt, positionAlong, isMarked, markedStretches, nearestSample, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
+import { TopicTable } from '../weather/TopicTable.tsx'
+import { forecastStopsAt, positionAlong, isMarked, markedStretches, markerSamples, nearestSample, type RouteWeatherChoice } from './routeWeather.ts'
 
 export interface RouteWeatherMap {
   marks: MultiLineString | null
@@ -79,18 +78,15 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const enabled = (k: Topic) => topicHasData(values, k)
   // a topic that has no data on this answer (another route, the forecast's end): the first that has
   const topic = !data || enabled(chosenTopic) ? chosenTopic : (TOPICS.find(enabled) ?? 'wind')
-  // a table row (points) or a moment on the charts (timeline): the outlined boat on the map
-  const [hovered, setHovered] = useState<{
-    on: 'point' | 'sample'
-    i: number
-  } | null>(null)
+  // a moment of the timeline (the charts, a table row, an alert, 0.18): the outlined boat on the map
+  const [hovered, setHovered] = useState<number | null>(null)
 
   const marks = useMemo(() => (data ? markedStretches(data, route.geometry.coordinates, route.distance) : null), [data, route])
   // on the route's own line, with the wind there (Windy-like: an arrow and its speed)
-  const at = !data || !hovered ? undefined : hovered.on === 'sample' ? data.timeline[hovered.i] : data.points[hovered.i]
+  const at = !data || hovered === null ? undefined : data.timeline[hovered]
   const boatAt = data && at ? positionAlong(data.reverse, route.geometry.coordinates, route.distance, at.along) : null
   // the wind angle like the chart's: to the sample's course, before departure and under way, not after arrival
-  const after = hovered?.on === 'sample' && data?.timeline[hovered.i]?.phase === 'after'
+  const after = at?.phase === 'after'
   const expected: ExpectedBoat | null =
     boatAt && at
       ? {
@@ -152,23 +148,24 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
               const k = topicOfWarning(w.kind)
               if (k && enabled(k)) setTopic(k)
               const i = nearestSample(data.timeline, w.kind === 'darkArrival' ? w.to : (w.peakAt ?? w.from))
-              setHovered(i === null ? null : { on: 'sample', i })
+              setHovered(i)
             }}
           />
           <TopicTabs topic={topic} onTopic={setTopic} enabled={enabled}>
             <RouteWeatherCharts
               answer={data}
               topic={topic}
-              hovered={hovered?.on === 'sample' ? hovered.i : null}
-              onHover={(i) => setHovered(i === null ? null : { on: 'sample', i })}
+              hovered={hovered}
+              onHover={setHovered}
             />
             {topic === 'tide' ? <HarbourTides answer={data} from={from} to={to} /> : null}
+            <RouteTopicTable
+              answer={data}
+              topic={topic}
+              hovered={hovered}
+              onHover={setHovered}
+            />
           </TopicTabs>
-          <RouteWeatherTable
-            answer={data}
-            hovered={hovered?.on === 'point' ? hovered.i : null}
-            onHover={(i) => setHovered(i === null ? null : { on: 'point', i })}
-          />
           <MarkedLegend answer={data} />
           <p className="weather-source muted">
             {t('routeWeather.notForNavigation')}
@@ -359,22 +356,18 @@ function useNowMinute(): Date {
 }
 
 /**
- * One row per forecast hour (`tableRows`) under a heading per day: see `WeatherTable`; the chance of rain, whole
- * miles under the time.
+ * The table at the marker places (0.18, owner's decisions: at most 12 rows, the chosen topic's columns); its rows
+ * are timeline samples, so a row's moment is the charts' too.
  */
-export function RouteWeatherTable({ answer, hovered, onHover }: { answer: RouteWeatherAnswer; hovered: number | null; onHover: (i: number | null) => void }) {
-  const rows = useMemo(() => routeRows(answer.points), [answer.points])
-  return (
-    <WeatherTable
-      rows={rows}
-      shown={tableRows(answer.points)}
-      rain="chance"
-      distanceDigits={0}
-      label={t('routeWeather.tableTitle')}
-      hovered={hovered}
-      onHover={onHover}
-    />
-  )
+function RouteTopicTable({ answer, topic, hovered, onHover }: { answer: RouteWeatherAnswer; topic: Topic; hovered: number | null; onHover: (i: number | null) => void }) {
+  const rows = useMemo(() => {
+    const row = (i: number) => {
+      const s = answer.timeline[i]
+      return s && { ts: s.ts, along: s.along, course: s.phase === 'after' ? null : s.direction, weather: s.weather, flags: s.flags }
+    }
+    return markerSamples(answer).map((i) => ({ i, row: row(i)!, next: row(i + 1) }))
+  }, [answer])
+  return <TopicTable rows={rows} topic={topic} label={t('routeWeather.tableTitle')} hovered={hovered} onHover={onHover} />
 }
 
 /** What the amber marks mean, only when something is marked. */
