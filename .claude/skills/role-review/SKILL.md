@@ -61,6 +61,9 @@ Prompt for each agent (Agent tool, `subagent_type` = the agent's name):
 - Browser roles: check `review-screenshots/<date>-<agent name>/` has the screenshots the report links
   (`ls`); open two or three to see they show what the report says. If the folder is empty or links are
   broken, send the agent back (SendMessage) to copy them before writing the summary.
+- UX: check its Coverage table has the "Stability" column done for the pages in focus (the measured
+  checks in `ux-designer.md`). If it had no browser or left them out, tell the owner at once and offer a
+  rerun: the summary does not count that run as having checked layout stability, wrapping or alignment.
 
 ## 4. Summary
 Write `reviews/<date>/summary.md`:

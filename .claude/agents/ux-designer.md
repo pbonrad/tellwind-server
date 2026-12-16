@@ -85,6 +85,57 @@ marked done, partial or not done (with why).
   per screen and per section; flag anything that is dense, repeated or shown when the user did not ask
   for it (see Context).
 - **Usability**: can users understand what the page does and complete the main task?
+- **Layout stability and craft**: measured, see the next section. Required for every page in focus.
+
+## Layout stability and craft (measure, do not eyeball)
+Still screenshots hide these, and the owner found each of them by hand after a review had passed the
+page: a page that jumps when a tile is picked, the whole window scrolling past a side panel, a gap
+between a control and its charts that changes per topic, alert text wrapping onto a second line,
+degrees that do not line up in a table column. Measure them with `javascript_tool`. Paste this helper
+once per page load:
+```js
+window.__ux = {
+  scroller(el) { for (let e = el; e; e = e.parentElement) { if (/(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight) return e } return document.scrollingElement },
+  // anchor: the control (tiles, tabs, a segmented switch); below: the first thing it changes (e.g. '.topic-panel .u-over', a chart's plot)
+  snap(anchor, below) {
+    const a = document.querySelector(anchor), b = below && document.querySelector(below), s = this.scroller(a)
+    return { pageTaller: document.documentElement.scrollHeight - innerHeight, windowY: Math.round(scrollY), scrollTop: Math.round(s.scrollTop), scrollMax: s.scrollHeight - s.clientHeight,
+      anchorY: Math.round(a.getBoundingClientRect().top), gap: b ? Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom) : null }
+  },
+  toEnd(anchor) { const s = this.scroller(document.querySelector(anchor)); s.scrollTop = s.scrollHeight },
+  // elements whose text runs over two lines or is cut off (ellipsis); text: put a longer string in first, e.g. the longest from en.ts
+  wraps(sel, text) { const r = document.createRange(); return [...document.querySelectorAll(sel)].filter((e) => { if (text) e.textContent = text; r.selectNodeContents(e)
+    return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1 || e.scrollWidth > e.clientWidth }).map((e) => e.textContent.trim().slice(0, 60)) },
+}
+```
+For each switch on the page (tiles, tabs, segmented buttons, steppers, an alert or row that changes the view):
+1. **No jump.** Take `__ux.snap(anchor, below)`, click an option with the `computer` tool (a real click, not
+   `element.click()`), wait a second, snap again: `anchorY`, `scrollTop` and `windowY` must not change
+   (±1 px). Do this three times: at the top, with the control in the middle of the screen, and after
+   scrolling **all the way down** (`__ux.toEnd(anchor)`, or the mouse wheel), going from the option with
+   the most content to the one with the least. Where the control is then out of view (phones), scroll
+   back up only until it shows.
+2. **The window stays put.** On desktop layouts where a panel scrolls (dashboard, track and route pages
+   from 900 px wide), `pageTaller` must be 0 for every option and tab: otherwise the wheel scrolls the
+   whole page once the panel ends. A positive value: look for `position: absolute` children
+   (`.visually-hidden` texts) inside a scrolling box that is not positioned.
+3. **Same distance for every option.** `gap` must be the same (±2 px) for each option of one switch.
+   Say which part differs (an arrow band, a caption, a hint line) with the per-option numbers.
+4. **One line where one line is meant.** At 360 and 375 px run `__ux.wraps(sel)` on list rows,
+   tiles, badges, table cells, buttons and segmented labels, and run it again with the longest text of
+   that kind from `web/src/i18n/en.ts` filled in (the simulator does not produce every alert or label).
+   An undocumented ellipsis is also a finding. `wraps(sel, text)` overwrites the page's text: reload after.
+5. **Columns line up.** In tables, numbers in a column share their alignment edge: a label after a
+   number on the same line ("162° STBD" under "98° PT") shifts the digits. Check with `zoom`.
+6. **Combined states.** Check every combination one element can show at once (selected × warned ×
+   disabled × hover × focus), in light and dark, in a `zoom`: two markers fighting on one edge is a finding.
+
+Put the numbers in the finding ("tiles at 196 px before, 266 px after picking Waves, scrolled to the end").
+In the Coverage table add a column "Stability" (done / partial / not done) per page.
+
+**No browser, no review of these.** If the browser tools are missing or fail, say so in the report's
+first line, mark every stability check "not done" in Coverage, and do not judge motion, scrolling or
+wrapping from screenshots, which cannot show them.
 
 ## Consult mode (planning a feature)
 When the prompt gives a feature brief instead of a review focus ("Consult for planning: <brief>"),
