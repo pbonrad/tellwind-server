@@ -22,15 +22,27 @@ export interface SeaLevelAt {
   v: number
 }
 
-/** Whether the sea level in `series` moves enough to call its turns a tide. */
+/**
+ * Whether the sea level in `series` moves like a tide: by TIDAL_RANGE or more, and more than once (0.18.1, QA and
+ * sailor review, owner's decision): at least two rises or falls of TIDAL_RANGE from turn to turn, the series'
+ * ends counting as turns. A wind surge in the Baltic that lifts the sea 0.5 m in one slow rise is no tide; a
+ * semidiurnal or diurnal tide over a day passes. A surge that rises and falls within the series still passes:
+ * a day of hours cannot tell it from a diurnal tide.
+ */
 export const isTidal = (series: SeaLevelAt[]) => {
+  if (series.length <= 2) return false
   const values = series.map((p) => p.v)
-  return values.length > 2 && Math.max(...values) - Math.min(...values) >= TIDAL_RANGE
+  if (Math.max(...values) - Math.min(...values) < TIDAL_RANGE) return false
+  const levels = [values[0]!, ...tideTurns(series).map((x) => x.height), values.at(-1)!]
+  let swings = 0
+  for (let i = 1; i < levels.length; i++) if (Math.abs(levels[i]! - levels[i - 1]!) >= TIDAL_RANGE) swings++
+  return swings >= 2
 }
 
 /**
  * Every high and low water in `series` (ascending times), in order; times between the hours by a parabola
- * through three neighbours.
+ * through three neighbours. A double high water (two maxima a couple of hours apart, as in the Solent) gives two
+ * highs with the low between them (owner's decision, 0.18.1). The ends are never turns.
  */
 export function tideTurns(series: SeaLevelAt[]): TideTurn[] {
   const turns: TideTurn[] = []
