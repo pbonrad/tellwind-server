@@ -228,17 +228,16 @@ async function main() {
       await page.locator('a.track-card', { hasText: 'Bagenkop' }).first().click()
       await page.getByRole('tab', { name: 'Weather' }).click()
       await page.locator('.topic-panel .u-over').waitFor()
-      // the side panel scrolled so the level sits just under the pinned direction and departure
+      // the side panel scrolled so the passage (its two ends, then the level) sits just under the pinned departure
       await page.evaluate(() => {
-        const rating = document.querySelector('.rating')!
-        let box = rating.parentElement
+        const passage = document.querySelector('.route-passage')!
+        let box = passage.parentElement
         while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement
         if (!box) return
-        // twice: the controls stick (and cover the top) only once the panel has scrolled
-        for (let i = 0; i < 2; i++) {
-          const pinned = document.querySelector('.route-weather-controls')!.getBoundingClientRect().bottom
-          box.scrollTop += rating.getBoundingClientRect().top - Math.max(pinned, box.getBoundingClientRect().top) - 12
-        }
+        // where the departure will stick once the panel has scrolled (its sticky `top` under the panel's top)
+        const controls = document.querySelector('.route-weather-controls')!
+        const pinned = box.getBoundingClientRect().top + (parseFloat(getComputedStyle(controls).top) || 0) + controls.getBoundingClientRect().height
+        box.scrollTop += passage.getBoundingClientRect().top - pinned - 12
       })
       const plot = (await page.locator('.topic-panel .u-over').boundingBox())!
       await page.mouse.move(plot.x + plot.width * 0.45, plot.y + plot.height / 2)
