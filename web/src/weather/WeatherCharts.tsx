@@ -1,4 +1,4 @@
-import { smallStep, TimeChart, type ChartArrows, type ChartDecoration, type ChartSeries } from '../charts/TimeChart.tsx'
+import { niceMax, smallStep, TimeChart, type ChartArrows, type ChartDecoration, type ChartSeries, type RightAxis } from '../charts/TimeChart.tsx'
 import type { ChartData } from '../charts/series.ts'
 import { boatLengthUnit, convert, formatLocale, toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
@@ -12,8 +12,15 @@ const WIND: ChartSeries[] = [
 const WAVES: ChartSeries[] = [{ key: 'waves', label: t('weather.waves'), colorVar: '--series-1', area: true }]
 // the other topics (0.18)
 const CURRENT: ChartSeries[] = [{ key: 'current', label: t('topic.current'), colorVar: '--series-1', area: true }]
-const RAIN_CHANCE: ChartSeries[] = [{ key: 'rainChance', label: t('topic.rainChance'), colorVar: '--series-1', area: true }]
-const RAIN_AMOUNT: ChartSeries[] = [{ key: 'rain', label: t('topic.rainAmount'), colorVar: '--series-1', area: true }]
+/**
+ * Rain as one chart (0.18.1, owner's wish; two before): the amount in the hour as bars (left axis, mm; drawn from
+ * `rain:bars`, whole hours only, the legend reads `rain`), the chance as a line on a 0–100 % axis on the right.
+ */
+const RAIN: LegendSeries[] = [
+  { key: 'rain:bars', valueKey: 'rain', label: t('topic.rainAmount'), colorVar: '--series-1', bars: true, unit: 'mm', digits: 1 },
+  { key: 'rainChance', label: t('topic.rainChance'), colorVar: '--series-2', right: true, unit: '%', digits: 0 },
+]
+const PERCENT_AXIS: RightAxis = { range: [0, 100], splits: [0, 50, 100], suffix: '%' }
 const TEMPERATURE: ChartSeries[] = [
   { key: 'temperature', label: t('topic.air'), colorVar: '--series-1' },
   { key: 'feelsLike', label: t('weather.feelsLike'), colorVar: '--series-2' },
@@ -85,6 +92,9 @@ export function weatherChartData(
       current: col((r) => r.currentDrift ?? null, (x) => toDisplay('speed', x)),
       rainChance: col((r) => r.rainChance ?? null, (x) => x * 100),
       rain: col((r) => r.rain ?? null, (x) => x),
+      // the bars: an amount per whole hour (the hour that ends there); the departure's and arrival's own samples
+      // between the hours would draw a second, overlapping bar
+      'rain:bars': rows.map((r) => (r.rain === undefined || r.rain === null || Date.parse(r.ts) % 3_600_000 !== 0 ? null : r.rain)),
       temperature: col((r) => r.temperature ?? null, (x) => toDisplay('temperature', x)),
       feelsLike: col((r) => r.feelsLike ?? null, (x) => toDisplay('temperature', x)),
       seaLevel: col((r) => r.seaLevel ?? null, waveDisplay),
@@ -148,13 +158,13 @@ export function WeatherCharts({
             <ul className="history-legend">
               {c.angle ? <AngleLegend angle={hovered === null ? null : (data.y[c.angle]?.[hovered] ?? null)} /> : null}
               {c.angle ? null : c.series.map((s) => {
-                const value = hovered === null ? null : (data.y[s.key]?.[hovered] ?? null)
+                const value = hovered === null ? null : (data.y[s.valueKey ?? s.key]?.[hovered] ?? null)
                 return (
                   <li key={s.key}>
-                    <span className={s.area ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
+                    <span className={s.bars ? 'legend-key legend-bar' : s.area ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
                     <span className="legend-value">
-                      {value === null ? '—' : value.toFixed(c.digits ?? 1)}
-                      {value !== null ? <small> {c.unit}</small> : null}
+                      {value === null ? '—' : value.toFixed(s.digits ?? c.digits ?? 1)}
+                      {value !== null ? <small> {s.unit ?? c.unit}</small> : null}
                     </span>
                     {c.series.length > 1 ? <span className="legend-name">{s.label}</span> : null}
                   </li>
@@ -170,12 +180,20 @@ export function WeatherCharts({
             onHover={onHover}
             cursorAt={hovered}
             // a wind angle by its size: port and starboard alike
-            label={chartLabel(c.title, c.angle ? data.y[c.angle]!.map((v) => (v === null ? null : Math.abs(v))) : data.y[c.series[0]!.key]!, c.unit)}
+            label={
+              c.angle
+                ? chartLabel(c.title, data.y[c.angle]!.map((v) => (v === null ? null : Math.abs(v))), c.unit)
+                : c.series.length > 1 && c.series.some((s) => s.unit)
+                  ? // one range per series where they have their own units (rain: the amount and the chance)
+                    `${c.title}: ${c.series.map((s) => chartLabel(s.label, data.y[s.valueKey ?? s.key] ?? [], s.unit ?? c.unit)).join('; ')}`
+                  : chartLabel(c.title, data.y[c.series[0]!.key]!, c.unit)
+            }
             formatX={formatX}
             {...(decorate ? { decorate } : {})}
             {...(c.step ? { step: c.step } : {})}
             {...(c.yRange ? { yRange: c.yRange } : {})}
             {...(arrows && n === 0 ? { arrows } : {})}
+            {...(c.right ? { right: c.right } : {})}
           />
         </figure>
       ))}
@@ -183,10 +201,16 @@ export function WeatherCharts({
   )
 }
 
+/** A chart's series with what its legend needs: its own unit and decimals where they differ from the chart's, the
+ * column it reads when the drawn one differs (bars). */
+type LegendSeries = ChartSeries & { valueKey?: string; unit?: string; digits?: number }
+
 interface ChartSpec {
   title: string
-  series: ChartSeries[]
+  series: LegendSeries[]
   unit: string
+  /** A second axis on the right for the series marked `right` (rain's chance). */
+  right?: RightAxis
   step?: (top: number) => number
   yRange?: (min: number | null, max: number | null) => [number, number]
   /** The signed wind angle's column: one legend for both side lines. */
@@ -212,17 +236,15 @@ function chartsOf(data: ChartData, topic: Topic | undefined): ChartSpec[] {
       case 'current':
         return [{ title: t('topic.current'), series: CURRENT, unit: unitOf('speed'), step: smallStep }]
       case 'rain':
-        return [
-          { title: t('topic.rainChance'), series: RAIN_CHANCE, unit: '%', yRange: () => [0, 100], step: () => 25, digits: 0 },
-          { title: t('topic.rainAmount'), series: RAIN_AMOUNT, unit: 'mm', step: smallStep },
-        ]
+        // a dry passage still shows the chance: the amount's axis from 0 to at least 1 mm
+        return [{ title: t('topic.rain'), series: RAIN, unit: 'mm', step: smallStep, yRange: (_min, max) => [0, Math.max(1, niceMax(max, smallStep))], right: PERCENT_AXIS }]
       case 'temperature':
         return [{ title: t('topic.temperature'), series: has('feelsLike') ? TEMPERATURE : TEMPERATURE.slice(0, 1), unit: unitOf('temperature'), yRange: around(2, 6), step: (top) => (top > 20 ? 5 : 2) }]
       case 'tide':
         return [{ title: t('topic.seaLevel'), series: TIDE, unit: boatLengthUnit(), yRange: around(0.5, 1), step: smallStep, digits: 2 }]
     }
   })()
-  return specs.filter((c) => c.angle || has(c.series[0]!.key))
+  return specs.filter((c) => c.angle || c.series.some((s) => has(s.valueKey ?? s.key)))
 }
 
 /**

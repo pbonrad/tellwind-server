@@ -179,6 +179,11 @@ describe('weather along a route (pure)', () => {
     expect(d.y.wind![0]).toBeCloseTo(10, 6)
     expect(d.y.waves).toEqual([null, null, null, null, null, null])
     expect(d.y.angle!.every((v) => v === null)).toBe(true) // no wind angle chart on routes (owner's wish, 0.18): the table and the map say it
+    // rain's bars (0.18.1): one per whole hour; a sample between the hours (the departure's own) draws none
+    const wet = [0, 37, 60].map((min) => ({ ...sample(min, 'passage'), weather: values(min, { rain1h: 1.2 }) }))
+    const r = routeChartData(wet)
+    expect(r.y.rain).toEqual([1.2, 1.2, 1.2])
+    expect(r.y['rain:bars']).toEqual([1.2, null, 1.2])
     const deco = routeDecoration({ depart: iso(0), arrive: iso(100) }, [[T0 - 1_800_000, T0 + 1_800_000], [T0 + 200 * 60_000, T0 + 260 * 60_000]])
     expect(deco.lines).toEqual([T0 / 1000, T0 / 1000 + 6000])
     expect(deco.marked).toEqual([[T0 / 1000, T0 / 1000 + 1800]]) // not before departure; none after arrival
@@ -479,6 +484,10 @@ describe('the route page section', () => {
     // the temperature has no way: the band stays (empty), so the chart starts where the others do (owner's wish)
     await userEvent.click(tile('Temperature'))
     await waitFor(() => expect(screen.getAllByTestId('chart')[0]!.getAttribute('data-arrows')).toBe('- - -'))
+    // rain is one chart (0.18.1, owner's wish): the amount and the chance together, each with its range
+    await userEvent.click(tile('Rain'))
+    await waitFor(() => expect(screen.getAllByTestId('chart')).toHaveLength(1))
+    expect(screen.getByTestId('chart').getAttribute('aria-label')).toBe('Rain: Rain in the hour; Chance of rain: 20.0 to 20.0 %') // no amounts here: the name alone
   })
 
   it('says so when there are no alerts', async () => {

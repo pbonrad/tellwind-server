@@ -13,6 +13,20 @@ export interface ChartSeries {
   area?: boolean
   /** Draw the interval's range (`<key>:min` … `<key>:max` in the data) as a light band around the line. */
   band?: boolean
+  /**
+   * Draw as bars (0.18.1, rain in the hour, owner's wish): each value a bar over the `barSeconds` before its time
+   * (an amount summed over the hour that ends there), `barSeconds` × 0.8 wide; null values draw nothing.
+   */
+  bars?: boolean
+  /** On the right-hand axis (`TimeChartProps.right`), e.g. a chance in % next to an amount. */
+  right?: boolean
+}
+
+/** A second y axis on the right (0.18.1): a fixed range, labels at `splits` with `suffix`, no grid of its own. */
+export interface RightAxis {
+  range: [number, number]
+  splits: number[]
+  suffix: string
 }
 
 export interface TimeChartProps {
@@ -51,6 +65,10 @@ export interface TimeChartProps {
    * thinned to every 2, 3, 6 … hours where they would crowd; grey outside `active`.
    */
   arrows?: ChartArrows
+  /** The axis for series with `right` (0.18.1). */
+  right?: RightAxis
+  /** A bar's time span (series with `bars`), default an hour. */
+  barSeconds?: number
 }
 
 export interface ChartArrows {
@@ -103,7 +121,7 @@ export function niceMax(max: number | null, stepOf: (top: number) => number = yS
  * in knots, crosshair shared with charts of the same `syncKey`. Rebuilt when the theme or the
  * series change; data updates go in place.
  */
-export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange, cursorAt, arrows }: TimeChartProps) {
+export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange, cursorAt, arrows, right, barSeconds = 3600 }: TimeChartProps) {
   const box = useRef<HTMLDivElement>(null)
   const plot = useRef<uPlot | undefined>(undefined)
   const scheme = useColorScheme()
@@ -122,7 +140,10 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
   const arrowsRef = useRef(arrows)
   arrowsRef.current = arrows
   const withArrows = arrows !== undefined
-  const seriesKey = series.map((s) => `${s.key}:${s.colorVar}:${s.area ? 1 : 0}:${s.band ? 1 : 0}`).join('|')
+  const rightRef = useRef(right)
+  rightRef.current = right
+  const withRight = right !== undefined
+  const seriesKey = series.map((s) => `${s.key}:${s.colorVar}:${s.area ? 1 : 0}:${s.band ? 1 : 0}:${s.bars ? 1 : 0}:${s.right ? 1 : 0}`).join('|')
 
   /** uPlot's columns: x, then per series its line and, with a band, its min and max edges. */
   const columns = series.flatMap((s) => (s.band ? [s.key, minKey(s.key), maxKey(s.key)] : [s.key]))
@@ -151,7 +172,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
       width: Math.max(200, el.clientWidth),
       height: height + (withArrows ? ARROW_BAND : 0),
       legend: { show: false },
-      padding: [8 + (withArrows ? ARROW_BAND : 0), 8, 0, 0],
+      padding: [8 + (withArrows ? ARROW_BAND : 0), withRight ? 0 : 8, 0, 0],
       cursor: {
         sync: { key: syncKey },
         drag: { x: false, y: false, setScale: false },
@@ -161,6 +182,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
       scales: {
         x: { time: true, range: () => rangeRef.current },
         y: { range: (_u, min, max) => yRangeRef.current?.(min, max) ?? [0, niceMax(max, stepRef.current)] },
+        ...(withRight ? { y2: { range: () => rightRef.current?.range ?? [0, 100] } } : {}),
       },
       axes: [
         {
@@ -188,19 +210,52 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
           },
           values: (_u, splits) => splits.map((s) => String(Number.isInteger(s) ? s : s.toFixed(1))),
         },
+        // the second scale's labels on the right, with their unit (two axes need telling apart); the grid stays the
+        // left axis's
+        ...(withRight
+          ? [
+              {
+                scale: 'y2',
+                side: 1,
+                stroke: text,
+                font,
+                grid: { show: false },
+                ticks: { show: false },
+                size: 40,
+                splits: () => rightRef.current?.splits ?? [],
+                values: (_u: uPlot, splits: number[]) => splits.map((s) => `${s} ${rightRef.current?.suffix ?? ''}`.trim()),
+              } satisfies uPlot.Axis,
+            ]
+          : []),
       ],
       series: [
         {},
         ...series.flatMap((s) => {
           const color = cssVar(s.colorVar)
-          const line = {
+          const line: uPlot.Series = {
             label: s.label,
             stroke: color,
             width: 2,
             fill: s.area ? withAlpha(color, 0.14) : undefined,
             points: { show: false },
             spanGaps: false,
-          } satisfies uPlot.Series
+            ...(s.right ? { scale: 'y2' } : {}),
+          }
+          if (s.bars) {
+            // a fixed width over the hour before each time: uPlot's own width follows the smallest gap between
+            // points, and a route's timeline has the departure and arrival minutes from the whole hours
+            Object.assign(line, {
+              stroke: withAlpha(color, 0.9),
+              width: 1,
+              fill: withAlpha(color, 0.45),
+              paths: uPlot.paths.bars!({
+                disp: {
+                  x0: { unit: 1, values: (u: uPlot) => (u.data[0] as number[]).map((x) => x - barSeconds * 0.9) },
+                  size: { unit: 1, values: () => [barSeconds * 0.8] },
+                },
+              }),
+            })
+          }
           // band edges: drawn invisibly, so the band between them can be filled
           const edge = {
             stroke: 'transparent',
@@ -239,7 +294,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     }
     // data updates are handled below; rebuild only for theme, series, size or sync changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scheme, seriesKey, height, syncKey, withArrows])
+  }, [scheme, seriesKey, height, syncKey, withArrows, withRight])
 
   // data
   useEffect(() => {

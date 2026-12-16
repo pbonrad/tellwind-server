@@ -995,6 +995,14 @@ html.map-full body {
   border-top: 2px solid var(--key);
   background: color-mix(in srgb, var(--key) 14%, transparent);
 }
+/* a bar (rain in the hour, 0.18.1): like the bars, a light fill with its edge */
+.legend-bar {
+  width: 8px;
+  height: 10px;
+  border: 1px solid var(--key);
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--key) 45%, transparent);
+}
 .legend-key[data-color='--port'] {
   --key: var(--port);
 }
