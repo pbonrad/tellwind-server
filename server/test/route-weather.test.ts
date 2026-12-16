@@ -228,10 +228,18 @@ describe('the passage (pure)', () => {
     expect(t[0]).toMatchObject({ ts: new Date(NOW + (10 - MARGIN_HOURS) * HOUR).toISOString(), phase: 'before', along: 0 })
     expect(t[0]!.weather!.windSpeed).toBe(0) // at the start
     // the full hours, and the arrival itself (seconds after 12:00: the route is a little over 10 nm)
-    expect(t.filter((x) => x.phase === 'passage').map((x) => x.ts)).toEqual([
+    const hourly = (x: { ts: string }) => Date.parse(x.ts) % HOUR === 0 || x.ts === p.arrive.toISOString()
+    expect(t.filter((x) => x.phase === 'passage' && hourly(x)).map((x) => x.ts)).toEqual([
       ...[10, 11, 12].map((h) => new Date(NOW + h * HOUR).toISOString()),
       p.arrive.toISOString(),
     ])
+    // and each point's passing time with that point's weather (0.18.1: a short stretch between two hours is drawn)
+    for (const q of p.points.slice(1, -1)) {
+      const x = t.find((y) => y.ts === q.ts)!
+      expect(x.weather).toEqual(q.weather)
+      expect(x.along).toBeCloseTo(q.along, 1)
+    }
+    expect(t.map((x) => x.ts)).toEqual([...t.map((x) => x.ts)].sort())
     const at11 = t.find((x) => x.ts === new Date(NOW + 11 * HOUR).toISOString())!
     expect(at11.along).toBeCloseTo(5 * NM, 0)
     expect(at11.position.latitude).toBeCloseTo(54 + 5 / 60, 3)
@@ -252,7 +260,8 @@ describe('the passage (pure)', () => {
     expect(at(p.arrive)).toMatchObject({ phase: 'passage' })
     expect(at(p.arrive)!.along).toBeCloseTo(p.distance, 3)
     expect(t.map((x) => x.ts)).toEqual([...t.map((x) => x.ts)].sort()) // in time order
-    expect(t.filter((x) => x.phase === 'passage').map((x) => x.ts)).toEqual([
+    const passing = new Set(p.points.map((q) => q.ts).filter((ts) => ts !== depart.toISOString() && ts !== p.arrive.toISOString()))
+    expect(t.filter((x) => x.phase === 'passage' && !passing.has(x.ts)).map((x) => x.ts)).toEqual([
       depart.toISOString(),
       new Date(NOW + 11 * HOUR).toISOString(),
       new Date(NOW + 12 * HOUR).toISOString(),

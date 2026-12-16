@@ -305,12 +305,18 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
     const times: number[] = []
     for (let t = startHour; t <= endHour; t += HOUR) times.push(t)
     for (const t of [depart, arrive]) if (t >= first && t <= last && !times.includes(t)) times.push(t)
+    // and under way each point's passing time, with that point's weather (0.18.1, owner's report: the charts' hours
+    // fell either side of a short stretch, the narrows' 2.2 kn current, that the tiles and the alerts showed)
+    for (const x of passing) {
+      const t = Date.parse(x.ts)
+      if (x.weather && t > depart && t < arrive - 1 && t >= first && t <= last && !times.includes(t)) times.push(t)
+    }
     times.sort((x, y) => x - y)
     for (const t of times) {
       const phase = t < depart ? 'before' : t > arrive ? 'after' : 'passage'
       const along = phase === 'before' ? 0 : phase === 'after' ? distance : ((t - depart) / 1000) * opts.speed
-      // the stretch between two points the boat is on
-      let j = sailed.findIndex((x) => x.along >= along)
+      // the stretch between two points the boat is on (a passing time's own point exactly)
+      let j = sailed.findIndex((x) => x.along >= along - 0.01) // the ISO time drops a fraction of a ms
       if (j < 0) j = sailed.length - 1
       const b = sailed[j]!
       const a = sailed[Math.max(0, j - 1)]!
