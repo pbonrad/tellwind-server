@@ -82,7 +82,8 @@ describe('points along a route', () => {
     const step = haversine(pts[0]!, pts[1]!)
     expect(pts.slice(1).every((p, i) => Math.abs(haversine(pts[i]!, p) - step) < 1)).toBe(true) // evenly apart, none a world away
     expect(pts[1]!.bearing).toBeCloseTo(Math.PI / 2, 1) // east
-    expect(lonBetween(170, -170, 0.5)).toBe(-180)
+    expect(Math.abs(lonBetween(170, -170, 0.5))).toBe(180)
+    expect(lonBetween(10.15, 10.52, 0)).toBe(10.15) // exact where it does not cross
     expect(lonBetween(-170, 170, 0.25)).toBeCloseTo(-175, 9)
     expect(lonBetween(10, 20, 0.5)).toBeCloseTo(15, 9)
   })
@@ -435,6 +436,91 @@ describe('GET …/routes/{routeId}/weather', () => {
       expect(body.rating.coveredUntil).toBeNull() // the whole passage is rated
     } finally {
       await ahead.app.close()
+    }
+  })
+
+  /** A server whose forecast is `at(hours from the first forecast hour)` at every point, `hours` long from the current hour. */
+  async function fixedServer(hours: number, at: (h: number, t: Date) => Partial<ForecastHour>) {
+    const service = {
+      source: 'simulated' as const,
+      series: async (p: Array<{ lat: number; lon: number }>): Promise<ForecastSeries> => {
+        const first = Math.floor(Date.now() / HOUR) * HOUR
+        const times = Array.from({ length: hours }, (_, i) => new Date(first + i * HOUR))
+        return { times, points: p.map(() => times.map((t, h) => hour(t, at(h, t)))) }
+      },
+    }
+    return startServer(pool, {}, false, undefined, { weather: service as unknown as WeatherService })
+  }
+
+  it('every alert kind, as the contract says (0.18.1, QA review): thunder and a dark arrival without a peak', async () => {
+    // depart at 18:00 UTC, at least an hour ahead: 54° N is dark at the arrival ≈ 01:00 UTC any time of year
+    let depart = Math.floor(Date.now() / 86_400_000) * 86_400_000 + 18 * HOUR
+    if (depart < Date.now() + HOUR) depart += 86_400_000
+    const north = 0 // the route sails north-north-east: wind from the north is on the bow (chop not following)
+    const values = (k: number): Partial<ForecastHour> => {
+      const kn = (x: number) => x * KNOT
+      const calm: Partial<ForecastHour> = { windSpeed: kn(8), windDirection: north, waves: { height: 0.3, direction: north, period: 3, peakPeriod: 4, swellHeight: null, swellDirection: null, swellPeriod: null } }
+      switch (k) {
+        case 0: // strong wind with gusts
+          return { ...calm, windSpeed: kn(24), windGust: kn(30) }
+        case 1: // a moderate sea, short and steep: 1.5 m / 4² = 0.094
+          return { ...calm, windSpeed: kn(12), waves: { ...calm.waves!, height: 1.5, period: 3.5, peakPeriod: 4 } }
+        case 2: // thunder with heavy rain
+          return { ...calm, conditionId: 211, rain1h: 6 }
+        case 3: // poor visibility
+          return { ...calm, visibility: 900 }
+        case 4: // 16 kn from the north over 1.2 kn flowing north
+          return { ...calm, windSpeed: kn(16), waterCurrent: { drift: kn(1.2), set: north } }
+        default:
+          return calm
+      }
+    }
+    const first = Math.floor(Date.now() / HOUR) * HOUR
+    const fixed = await fixedServer(SERIES_HOURS, (h) => values(h - (depart - first) / HOUR))
+    try {
+      const res = await ask({ depart: new Date(depart).toISOString() }, fixed.url) // checked against the contract by call()
+      expect(res.status).toBe(200)
+      const { rating, arrive } = res.body as { rating: { level: number; broken: boolean; warnings: any[] }; arrive: string }
+      expect(Date.parse(arrive) - depart).toBeGreaterThan(5 * HOUR)
+      const kinds = rating.warnings.map((w) => w.kind)
+      expect(new Set(kinds)).toEqual(new Set(['wind', 'sea', 'windAgainstTide', 'shortChop', 'gusts', 'thunder', 'rain', 'visibility', 'darkArrival']))
+      // the ones that count first, then thunder, gusts, rain, visibility, darkness
+      expect(kinds.slice(4)).toEqual(['thunder', 'gusts', 'rain', 'visibility', 'darkArrival'])
+      expect(rating.warnings.slice(0, 4).every((w) => w.counts)).toBe(true)
+      const by = Object.fromEntries(rating.warnings.map((w) => [w.kind, w]))
+      expect(by.thunder).toMatchObject({ peak: null, counts: false })
+      expect(by.darkArrival).toMatchObject({ peak: null, from: arrive, to: arrive })
+      expect(Date.parse(by.darkArrival.peakAt)).toBeLessThan(Date.parse(arrive)) // the sunset before it
+      expect(by.gusts.peak).toBeCloseTo(30 * KNOT, 6)
+      expect(by.gusts.wind).toBeCloseTo(24 * KNOT, 6)
+      expect(by.visibility.peak).toBe(900)
+      expect(by.sea.peak).toBe(1.5)
+      expect(by.windAgainstTide.peak).toBeCloseTo(1.2 * KNOT, 6)
+      for (const w of rating.warnings) expect(w.fromAlong).toBeLessThanOrEqual(w.toAlong)
+      expect(rating.broken).toBe(true)
+      // 24 kn = level 4; the broken sea is at 12 / 16 kn and 1.5 m, so it raises those stretches to 3, not the passage
+      expect(rating.level).toBe(4)
+    } finally {
+      await fixed.app.close()
+    }
+  })
+
+  it('a forecast that ends before the arrival: rated up to its end, the rest without weather (0.18.1)', async () => {
+    const fixed = await fixedServer(3, () => ({ windSpeed: 10 * KNOT, windDirection: 0 }))
+    try {
+      const res = await ask({}, fixed.url)
+      expect(res.status).toBe(200)
+      const body = res.body as any
+      expect(Date.parse(body.forecastEnd)).toBe(Math.floor(Date.now() / HOUR) * HOUR + 2 * HOUR)
+      expect(Date.parse(body.arrive)).toBeGreaterThan(Date.parse(body.forecastEnd) + HOUR)
+      expect(body.points[0].weather).not.toBeNull()
+      expect(body.points.at(-1).weather).toBeNull()
+      expect(body.points.at(-1).level).toBeNull()
+      expect(Date.parse(body.rating.coveredUntil)).toBeLessThanOrEqual(Date.parse(body.forecastEnd) + HOUR / 2)
+      expect(body.rating.level).toBe(1)
+      expect(body.timeline.every((s: any) => Date.parse(s.ts) <= Date.parse(body.forecastEnd))).toBe(true)
+    } finally {
+      await fixed.app.close()
     }
   })
 
