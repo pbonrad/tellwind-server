@@ -224,7 +224,6 @@
   opacity: 0.6;
 }
 .route-weather-beyond,
-.route-weather-legend,
 .route-weather .weather-source {
   margin: 0;
   font-size: 0.9rem;
@@ -236,18 +235,6 @@
   cursor: default;
 }
 
-.route-weather-legend {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.route-weather-swatch {
-  flex: none;
-  width: 20px;
-  height: 8px;
-  border-radius: 4px;
-  background: #f59e0b;
-}
 .route-weather-charts {
   display: grid;
   gap: var(--space-2);
@@ -538,6 +525,23 @@
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
 }
+/* the level, an info button after it, what it means under them when opened (phones have no hover) */
+.rating {
+  display: grid;
+  gap: var(--space-1);
+}
+.rating-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.rating-info {
+  color: var(--muted);
+}
+.rating-hint {
+  margin: 0;
+  font-size: 0.85rem;
+}
 .rating-badge {
   --level: var(--level-1);
   display: flex;
@@ -603,40 +607,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* the topic tabs over the charts: like the page's tabs, scrolling sideways when they don't fit */
-.topic-tab-list {
-  display: flex;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--border);
-  scrollbar-width: none;
-}
-.topic-tab-list [role='tab'] {
-  flex: 1 0 auto;
-  min-height: 40px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.topic-tab-list [role='tab']:hover {
-  color: var(--text);
-}
-.topic-tab-list [role='tab'][aria-selected='true'] {
-  color: var(--primary);
-  border-bottom-color: var(--primary);
-}
-.topic-tab-list [role='tab'][aria-disabled='true'] {
-  opacity: 0.45;
-  cursor: default;
-}
-.topic-tabs [role='tabpanel'] {
+/* the chosen topic's charts, tide list and table (0.18) */
+.topic-panel {
   display: grid;
   gap: var(--space-3);
-  padding-top: var(--space-3);
 }
 /* high and low water at the two harbours, under the tide's chart */
 .harbour-tides dl {
@@ -671,9 +645,10 @@
 .alert {
   display: grid;
   grid-template-columns: auto 1fr auto;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
   width: 100%;
+  min-height: 44px; /* a tap target (UX review) */
   padding: 6px var(--space-2);
   border: 0;
   border-radius: var(--radius-small);
@@ -687,12 +662,16 @@
 .alert:hover {
   background: color-mix(in srgb, var(--warning) 18%, var(--surface));
 }
+/* the tapped one, while its moment shows */
+.alert.picked {
+  box-shadow: inset 3px 0 0 var(--warning);
+  background: color-mix(in srgb, var(--warning) 22%, var(--surface));
+}
 .alert-mark {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--warning);
-  transform: translateY(-1px);
 }
 /* those that set or raise the level: a square, so the difference does not rest on colour alone */
 .alert.counts .alert-mark {
@@ -742,7 +721,7 @@
 /* above the charts: each marker place's hour, arrow and number, over the plot area (the y axis is 30 px wide) */
 .topic-strip {
   position: relative;
-  height: 44px;
+  height: 52px;
   margin: 0 8px 0 30px;
 }
 .topic-strip-item {
@@ -752,13 +731,13 @@
   justify-items: center;
   gap: 1px;
   transform: translateX(-50%);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .topic-strip-item small {
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 500;
 }

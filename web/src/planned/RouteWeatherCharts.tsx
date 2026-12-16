@@ -3,13 +3,12 @@ import type { RouteWeather, RouteWeatherSample } from '../api/schema.gen.ts'
 import type { ChartDecoration } from '../charts/TimeChart.tsx'
 import type { ChartData } from '../charts/series.ts'
 import { currentUnitsKey, format, formatLocale } from '../format/units.ts'
-import { formatWeekdayTime } from '../format/time.ts'
+import { formatTime, formatWeekdayTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
 import { WeatherCharts, weatherChartData } from '../weather/WeatherCharts.tsx'
 import type { Topic } from '../weather/topics.ts'
 import { topicBadge, type TopicBadge } from '../weather/badges.ts'
 import { markerSamples } from './routeWeather.ts'
-import { isMarked } from './routeWeather.ts'
 
 /** The timeline → chart columns, in display units. */
 export function routeChartData(timeline: RouteWeatherSample[]): ChartData {
@@ -37,15 +36,15 @@ export function routeChartData(timeline: RouteWeatherSample[]): ChartData {
 export const ROUTE_BEFORE_HOURS = 1
 export const ROUTE_AFTER_HOURS = 6
 
-/** Departure and arrival lines, the hours before and after shaded, and the marked hours (± half an hour). */
-export function routeDecoration(answer: Pick<RouteWeather, 'depart' | 'arrive' | 'timeline'>): ChartDecoration {
+/**
+ * Departure and arrival lines, the hours before and after shaded, and the hours the chosen topic's alerts cover
+ * (`alertWindows`, ms) inside the passage.
+ */
+export function routeDecoration(answer: Pick<RouteWeather, 'depart' | 'arrive'>, windows: Array<[number, number]>): ChartDecoration {
   const [depart, arrive] = [Date.parse(answer.depart) / 1000, Date.parse(answer.arrive) / 1000]
-  const marked: Array<[number, number]> = answer.timeline
-    .filter((s) => s.phase === 'passage' && isMarked(s.flags))
-    .map((s) => {
-      const x = Date.parse(s.ts) / 1000
-      return [Math.max(depart, x - 1800), Math.min(arrive, x + 1800)]
-    })
+  const marked: Array<[number, number]> = windows
+    .map(([a, b]): [number, number] => [Math.max(depart, a / 1000), Math.min(arrive, b / 1000)])
+    .filter(([a, b]) => b > a)
   return {
     lines: [depart, arrive],
     outside: [depart, arrive],
@@ -81,17 +80,19 @@ export function topicDetail(topic: Topic, s: RouteWeatherSample | undefined): st
 export function RouteWeatherCharts({
   answer,
   topic,
+  windows,
   hovered,
   onHover,
 }: {
   answer: RouteWeather
   topic: Topic
+  windows: Array<[number, number]>
   hovered: number | null
   onHover: (i: number | null) => void
 }) {
   const unitsKey = currentUnitsKey()
   const data = useMemo(() => routeChartData(answer.timeline), [answer.timeline, unitsKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const decorate = useMemo(() => routeDecoration(answer), [answer])
+  const decorate = useMemo(() => routeDecoration(answer, windows), [answer, windows])
   // the passage with the same hours around it, so stepping the departure moves the charts and departure / arrival
   // keep their place (owner's wish, 0.16); but from the first forecast hour where the forecast has not begun yet
   // (departure now): no empty left edge (0.18, owner's decision)
@@ -137,7 +138,7 @@ export function BadgeArrow({ badge }: { badge: TopicBadge }) {
  * the eye only (the table says the same in words).
  */
 /** The least distance between two hour labels over the charts, as a share of the plot width ("Wed 08:44" fits). */
-const STRIP_LABEL_GAP = 0.16
+const STRIP_LABEL_GAP = 0.2
 
 function TopicStrip({ answer, topic, range }: { answer: RouteWeather; topic: Topic; range: [number, number] }) {
   const items = markerSamples(answer).flatMap((i) => {
@@ -147,7 +148,6 @@ function TopicStrip({ answer, topic, range }: { answer: RouteWeather; topic: Top
     return badge && x >= 0 && x <= 1 ? [{ ts: s.ts, badge, x }] : []
   })
   if (!items.length) return null
-  const hour = new Intl.DateTimeFormat(formatLocale(), { hour: 'numeric', minute: '2-digit' })
   const day = new Intl.DateTimeFormat(formatLocale(), { weekday: 'short' })
   let lastDay = ''
   let lastX = -1
@@ -158,7 +158,7 @@ function TopicStrip({ answer, topic, range }: { answer: RouteWeather; topic: Top
         // label shown after it changes
         const shown = it.x - lastX >= STRIP_LABEL_GAP
         const d = day.format(new Date(it.ts))
-        const label = shown ? (d !== lastDay ? `${d} ${hour.format(new Date(it.ts))}` : hour.format(new Date(it.ts))) : '\u00a0'
+        const label = shown ? (d !== lastDay ? `${d} ${formatTime(it.ts)}` : formatTime(it.ts)) : '\u00a0'
         if (shown) {
           lastX = it.x
           lastDay = d

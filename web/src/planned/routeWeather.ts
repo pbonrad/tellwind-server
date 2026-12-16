@@ -1,5 +1,6 @@
-import type { MultiLineString, Position, RouteWeather, RouteWeatherFlags, RouteWeatherPoint } from '../api/schema.gen.ts'
+import type { Position, RouteRatingWarning, RouteWeather, RouteWeatherPoint } from '../api/schema.gen.ts'
 import { bearingBetween, distanceBetween } from '../map/geometry.ts'
+import { topicOfWarning, type Topic } from '../weather/topics.ts'
 
 /** The choices on the route page (not saved). `depart` null = now. */
 export interface RouteWeatherChoice {
@@ -22,7 +23,22 @@ export function routeWeatherQuery(c: RouteWeatherChoice): {
   }
 }
 
-export const isMarked = (f: RouteWeatherFlags) => f.gusts || f.thunder || f.againstCurrent
+/** Half an hour either side of an alert's run: its samples are an hour apart. */
+const ALERT_PAD_MS = 1_800_000
+
+/**
+ * The hours a topic's alerts cover (ms, ± half an hour): the one thing the alert colour marks on the charts, in the
+ * table and on the map's badges (0.18, replacing 0.16's marked gusts, thunder and wind against current).
+ */
+export function alertWindows(warnings: RouteRatingWarning[], topic: Topic): Array<[number, number]> {
+  return warnings.filter((w) => topicOfWarning(w.kind) === topic).map((w) => [Date.parse(w.from) - ALERT_PAD_MS, Date.parse(w.to) + ALERT_PAD_MS])
+}
+
+/** Whether a time lies in one of the windows. */
+export function inWindows(windows: Array<[number, number]>, ts: string): boolean {
+  const at = Date.parse(ts)
+  return windows.some(([a, b]) => a <= at && at <= b)
+}
 
 /** Cumulative distances along a line ([lon, lat]), scaled to `length` (the route's stored length). */
 function cumulative(line: number[][], length: number): number[] {
@@ -52,26 +68,6 @@ export function sliceLine(line: number[][], length: number, from: number, to: nu
   const [a, b] = [Math.max(0, Math.min(from, to)), Math.min(length, Math.max(from, to))]
   const inner = line.filter((_, i) => cum[i]! > a && cum[i]! < b)
   return [pointAt(line, cum, a), ...inner, pointAt(line, cum, b)]
-}
-
-/**
- * The stretches of the route around marked points (gusts, thunder, wind against current): from half way to the
- * point before to half way to the next, along the route's own line. Null when nothing is marked.
- */
-export function markedStretches(answer: Pick<RouteWeather, 'points' | 'distance' | 'reverse'>, line: number[][], length: number): MultiLineString | null {
-  const { points } = answer
-  // `along` counts from the departure; the line runs from the route's start
-  const forward = (p: RouteWeatherPoint) => (answer.reverse ? length - p.along : p.along)
-  const parts: number[][][] = []
-  points.forEach((p, i) => {
-    if (!isMarked(p.flags)) return
-    const before = i > 0 ? (points[i - 1]!.along + p.along) / 2 : p.along
-    const after = i < points.length - 1 ? (points[i + 1]!.along + p.along) / 2 : p.along
-    if (after - before <= 0) return
-    const fwd = (along: number) => forward({ ...p, along })
-    parts.push(sliceLine(line, length, fwd(before), fwd(after)))
-  })
-  return parts.length ? { type: 'MultiLineString', coordinates: parts } : null
 }
 
 /** A stretch of the route in one colour: its level (1 … 5), 0 where the forecast does not reach. */

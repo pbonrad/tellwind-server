@@ -52,8 +52,6 @@ export interface BoatMapProps {
   ahead?: Pick<SharedDestination, 'position' | 'home' | 'line'> | null
   /** Stretches under engine, drawn dashed in their own colour over the track. */
   motoring?: MultiLineString | null
-  /** Stretches to look out for (the weather along a planned route: gusts, thunder, wind against current): a warning-coloured band under the line. */
-  marks?: MultiLineString | null
   /**
    * Where the boat is expected at a moment (the weather along a planned route): an outlined boat, never taken for
    * the real one, and with `wind` a badge next to it, Windy-like: an arrow blowing downwind and the speed (0.17).
@@ -131,7 +129,7 @@ export function boundsOf(points: number[][]): LngLatBoundsLike | undefined {
 }
 
 /** Our layers on top of the base map (added again after every style change). */
-function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, ghost: LineFeature, motoring: LineFeature, ahead: LineFeature, marks: LineFeature, levels: LevelCollection) {
+function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, ghost: LineFeature, motoring: LineFeature, ahead: LineFeature, levels: LevelCollection) {
   const colors = MAP_COLORS
   if (seamarks && !map.getSource('seamarks')) {
     map.addSource('seamarks', { type: 'raster', tiles: [SEAMARK_TILES], tileSize: 256, maxzoom: 18, attribution: SEAMARK_ATTRIBUTION })
@@ -206,20 +204,6 @@ function addOverlay(map: MapLibreMap, track: LineFeature, seamarks: boolean, gho
       layout: { 'line-cap': 'butt', 'line-join': 'round' },
       paint: { 'line-color': colors.motoring, 'line-width': 3.5 },
     })
-  }
-  if (!map.getSource('marks')) {
-    map.addSource('marks', { type: 'geojson', data: marks })
-    // a band wider than the line, under it: the line stays the same, its edges turn amber
-    map.addLayer(
-      {
-        id: 'marks-band',
-        type: 'line',
-        source: 'marks',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': colors.warning, 'line-width': 10, 'line-opacity': 0.9 },
-      },
-      'track-line',
-    )
   }
 }
 
@@ -351,7 +335,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, marks, expected, levels, badges, instant = false, controls = true, wind, pick }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, badges, instant = false, controls = true, wind, pick }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker; expected?: Marker; wind?: Marker }>({})
@@ -371,8 +355,6 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   aheadRef.current = lineFeature(ahead?.line)
   const motoringRef = useRef(lineFeature(motoring))
   motoringRef.current = lineFeature(motoring)
-  const marksRef = useRef(lineFeature(marks))
-  marksRef.current = lineFeature(marks)
   const levelsRef = useRef(levelCollection(levels))
   levelsRef.current = levelCollection(levels)
   const [ready, setReady] = useState(false)
@@ -398,7 +380,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     } else map.scrollZoom.disable()
     map.on('style.load', () => {
-      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, marksRef.current, levelsRef.current)
+      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, levelsRef.current)
       setReady(true)
     })
     // attribution folded behind its (i) button, so it doesn't cover the map on phones
@@ -461,12 +443,6 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const source = mapRef.current?.getSource('motoring') as GeoJSONSource | undefined
     source?.setData(lineFeature(motoring))
   }, [motoring, ready])
-
-  // stretches to look out for
-  useEffect(() => {
-    const source = mapRef.current?.getSource('marks') as GeoJSONSource | undefined
-    source?.setData(lineFeature(marks))
-  }, [marks, ready])
 
   // the route by level (0.18)
   useEffect(() => {

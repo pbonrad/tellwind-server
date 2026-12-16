@@ -35,27 +35,89 @@ export function alertWhen(w: RouteRatingWarning): string {
   return `${formatWeekdayTime(w.from)}–${sameDay ? formatTime(w.to) : formatWeekdayTime(w.to)}`
 }
 
+/** Alerts of one kind over the passage, merged (0.18, owner's decision after the UX review). */
+export interface MergedAlert extends RouteRatingWarning {
+  /** How many separate runs were merged. */
+  times: number
+}
+
+/** Kinds whose peak is the lowest value (visibility); the others the highest. */
+const LOWEST: ReadonlySet<RouteRatingWarning['kind']> = new Set(['visibility'])
+
 /**
- * The passage's alerts above the charts (release 0.18, owner's decisions after OhMyWind): one line each, in order
- * of time, with its time; a tap shows that moment on the charts and the map (`onPick`). Those that set or raise the
- * level carry the level's mark, the others the alert colour. Says so when there are none.
+ * One alert per kind (owner's decision: a 3-day passage listed every run, 13 lines): from the first run's start to
+ * the last one's end, the worst peak and its time; short chop from astern apart from the chop that counts. In order
+ * of the first run.
  */
-export function AlertsList({ warnings, onPick }: { warnings: RouteRatingWarning[]; onPick: (w: RouteRatingWarning) => void }) {
+export function mergeAlerts(warnings: RouteRatingWarning[]): MergedAlert[] {
+  const groups = new Map<string, MergedAlert>()
+  for (const w of warnings) {
+    const key = w.kind === 'shortChop' ? `${w.kind}-${w.counts}` : w.kind
+    const m = groups.get(key)
+    if (!m) {
+      groups.set(key, { ...w, times: 1 })
+      continue
+    }
+    m.times += 1
+    if (Date.parse(w.from) < Date.parse(m.from)) m.from = w.from
+    if (Date.parse(w.to) > Date.parse(m.to)) m.to = w.to
+    m.counts ||= w.counts
+    const worse = w.peak !== null && (m.peak === null || (LOWEST.has(w.kind) ? w.peak < m.peak : w.peak > m.peak))
+    if (worse) {
+      m.peak = w.peak
+      m.peakAt = w.peakAt
+      m.fromAlong = w.fromAlong
+      m.toAlong = w.toAlong
+    }
+  }
+  return [...groups.values()].sort((a, b) => Date.parse(a.from) - Date.parse(b.from))
+}
+
+/** When, for a merged alert: its one run's time, or "3 times, worst at Thu 06:00". */
+export function mergedWhen(m: MergedAlert): string {
+  if (m.times === 1) return alertWhen(m)
+  return t('alert.times', { count: m.times, when: formatWeekdayTime(m.peakAt ?? m.from) })
+}
+
+/**
+ * The passage's alerts above the charts (release 0.18, owner's decisions after OhMyWind): a line per kind, in order
+ * of time, with its time; a tap shows the worst moment on the charts and the map (`onPick`) and marks the line
+ * while that moment shows (`picked`). Those that set or raise the level carry the level's mark, the others the alert
+ * colour. Says so when there are none.
+ */
+export function AlertsList({
+  warnings,
+  picked,
+  onPick,
+}: {
+  warnings: RouteRatingWarning[]
+  picked: string | null
+  onPick: (w: MergedAlert, key: string) => void
+}) {
+  const alerts = mergeAlerts(warnings)
   return (
     <section className="alerts" aria-label={t('alert.title')}>
       <h3 className="section-label">{t('alert.title')}</h3>
-      {warnings.length ? (
+      {alerts.length ? (
         <ul className="alerts-list">
-          {warnings.map((w) => (
-            <li key={`${w.kind}-${w.from}`}>
-              <button type="button" className={w.counts ? 'alert counts' : 'alert'} onClick={() => onPick(w)}>
-                <span className="alert-mark" aria-hidden="true" />
-                <span className="alert-text">{alertText(w)}</span>
-                <span className="alert-when muted">{alertWhen(w)}</span>
-                {w.counts ? <span className="visually-hidden">, {t('alert.counts')}</span> : null}
-              </button>
-            </li>
-          ))}
+          {alerts.map((w) => {
+            const key = `${w.kind}-${w.counts}`
+            return (
+              <li key={key}>
+                <button
+                  type="button"
+                  className={['alert', w.counts && 'counts', picked === key && 'picked'].filter(Boolean).join(' ')}
+                  aria-current={picked === key || undefined}
+                  onClick={() => onPick(w, key)}
+                >
+                  <span className="alert-mark" aria-hidden="true" />
+                  <span className="alert-text">{alertText(w)}</span>
+                  <span className="alert-when muted">{mergedWhen(w)}</span>
+                  {w.counts ? <span className="visually-hidden">, {t('alert.counts')}</span> : null}
+                </button>
+              </li>
+            )
+          })}
         </ul>
       ) : (
         <p className="alerts-none muted">{t('alert.none')}</p>

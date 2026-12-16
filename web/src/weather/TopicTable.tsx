@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { RouteWeatherFlags, RouteWeatherValues } from '../api/schema.gen.ts'
+import type { RouteWeatherValues } from '../api/schema.gen.ts'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { formatDay, formatTime } from '../format/time.ts'
 import { format, measure, unitOf } from '../format/units.ts'
@@ -16,7 +16,8 @@ export interface TopicRow {
   /** rad: where the boat goes; null after arrival */
   course: number | null
   weather: RouteWeatherValues | null
-  flags: RouteWeatherFlags
+  /** An alert of the shown topic covers this hour (0.18): the row is tinted. */
+  alert: boolean
 }
 
 /** The current within this many degrees of the bow or the stern runs against or with the boat (0.18, owner's decision). */
@@ -72,13 +73,12 @@ function columnsOf(topic: Topic): Column[] {
           key: 'wind',
           head: t('weather.wind'),
           unit: unitOf('windSpeed'),
-          cell: (w, r) => (
+          cell: (w) => (
             <>
               <Directed from={w.windDirection} words={fromWords(w.windDirection)}>
                 {measure('windSpeed', w.windSpeed, 0).value}
               </Directed>
               {sub(w.windGust === null ? null : t('routeWeather.gustsValue', { speed: measure('windSpeed', w.windGust, 0).value }))}
-              {r.flags.gusts ? <span className="visually-hidden"> ({t('routeWeather.gustsWarn')})</span> : null}
             </>
           ),
         },
@@ -127,7 +127,6 @@ function columnsOf(topic: Topic): Column[] {
               <>
                 {angleText(w.currentSet === null ? null : w.currentSet + Math.PI, r.course)}
                 {sub(runs && t(`topic.current.${runs}`))}
-                {r.flags.againstCurrent ? <span className="visually-hidden"> ({t('routeWeather.againstCurrent')})</span> : null}
               </>
             )
           },
@@ -214,11 +213,10 @@ export function TopicTable({
                 </tr>,
               )
             }
-            const marked = row.flags.gusts || row.flags.thunder || row.flags.againstCurrent
             out.push(
               <tr
                 key={row.ts}
-                className={[hovered === i && 'hovered', n++ % 2 === 1 && 'stripe', marked && 'warned'].filter(Boolean).join(' ') || undefined}
+                className={[hovered === i && 'hovered', n++ % 2 === 1 && 'stripe', row.alert && 'warned'].filter(Boolean).join(' ') || undefined}
                 onMouseEnter={() => onHover(i)}
                 // a tap shows it (phones have no hover); no toggle, as the pointer's hover has already chosen it
                 onClick={() => onHover(i)}
@@ -226,7 +224,7 @@ export function TopicTable({
                 <td>
                   {formatTime(row.ts)}
                   <small className="route-weather-sub">{format('distance', row.along, 0)}</small>
-                  {row.flags.thunder ? <span className="visually-hidden"> ({t('routeWeather.thunder')})</span> : null}
+                  {row.alert ? <span className="visually-hidden"> ({t('topic.alert')})</span> : null}
                 </td>
                 {row.weather ? (
                   columns.map((c) => (
