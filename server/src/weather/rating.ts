@@ -107,16 +107,17 @@ export interface RatingWarningDto {
 }
 
 /**
- * The sample that sets the level (0.18.1): the first with the passage's level, and why it has it: the axis or
- * axes at its base level with their values, and the broken sea that adds one there (null where it added nothing).
+ * What sets the passage's level (0.18.1, owner's decision after trying the first moment with it: that named a wind
+ * the alerts and tiles did not show): every axis that reaches the level, with its worst value on the passage, so
+ * the line agrees with the alerts ("up to 1.4 m") and the tiles. Where only a broken sea lifts the level there, the
+ * axes one below it at those places, with the broken sea.
  */
 export interface RatingSetByDto {
-  ts: string
-  along: number
-  /** The sustained wind there (m/s), where the wind axis is at the base level; else null. */
+  /** The strongest sustained wind (m/s) where the wind sets the level; else null. */
   wind: number | null
-  /** The significant wave height there (m), where the sea axis is at the base level; else null. */
+  /** The highest significant wave (m) where the sea sets the level; else null. */
   waveHeight: number | null
+  /** The broken sea that lifts the level, where no axis reaches it alone; else null. */
   broken: 'windAgainstTide' | 'shortChop' | null
 }
 
@@ -175,24 +176,43 @@ export const following = (v: RatingValues, course: number | null) =>
 
 export const gusty = (v: RatingValues) => v.windGust !== null && v.windGust >= GUST_KN * KNOT
 
+interface SampleRating {
+  level: number
+  values: RatingValues
+  wind: number | null
+  sea: number | null
+  /** The broken sea that adds one there (null where none, or at 5 already). */
+  broken: 'windAgainstTide' | 'shortChop' | null
+}
+
 /** A sample's own level and why: the stronger axis, plus one (at most 5) for a broken sea there. */
-function sampleRating(s: RatingSample): { level: number; setBy: RatingSetByDto } | null {
+function sampleRating(s: RatingSample): SampleRating | null {
   const v = s.weather
   if (!v) return null
-  const w = windLevel(v)
+  const wind = windLevel(v)
   const sea = seaLevel(v)
-  if (w === null && sea === null) return null
-  const base = Math.max(w ?? 1, sea ?? 1)
+  if (wind === null && sea === null) return null
+  const base = Math.max(wind ?? 1, sea ?? 1)
   const broken = base >= 5 ? null : againstTide(v) ? 'windAgainstTide' : shortChop(v) && !following(v, s.course) ? 'shortChop' : null
+  return { level: base + (broken ? 1 : 0), values: v, wind, sea, broken }
+}
+
+/** What sets `level` over the samples' ratings; see RatingSetByDto. */
+function setByOf(rated: Array<SampleRating | null>, level: number): RatingSetByDto {
+  const at = rated.filter((x): x is SampleRating => x !== null && x.level === level)
+  const worst = (xs: SampleRating[], value: (v: RatingValues) => number | null) =>
+    xs.reduce<number | null>((m, x) => {
+      const y = value(x.values)
+      return y === null ? m : m === null ? y : Math.max(m, y)
+    }, null)
+  const wind = worst(at.filter((x) => x.wind === level), (v) => v.windSpeed)
+  const waveHeight = worst(at.filter((x) => x.sea === level), (v) => v.waveHeight)
+  if (wind !== null || waveHeight !== null) return { wind, waveHeight, broken: null }
+  // only a broken sea lifts it: the axes one below at those places, and the broken sea (wind against tide first)
   return {
-    level: base + (broken ? 1 : 0),
-    setBy: {
-      ts: s.ts,
-      along: s.along,
-      wind: w === base ? v.windSpeed : null,
-      waveHeight: sea === base ? v.waveHeight : null,
-      broken,
-    },
+    wind: worst(at.filter((x) => x.wind === level - 1), (v) => v.windSpeed),
+    waveHeight: worst(at.filter((x) => x.sea === level - 1), (v) => v.waveHeight),
+    broken: at.some((x) => x.broken === 'windAgainstTide') ? 'windAgainstTide' : 'shortChop',
   }
 }
 
@@ -290,10 +310,9 @@ export function rate(
   const wind = max(covered.map((s) => windLevel(s.weather!)))
   const sea = max(covered.map((s) => seaLevel(s.weather!)))
   const broken = covered.some((s) => againstTide(s.weather!) || (shortChop(s.weather!) && !following(s.weather!, s.course)))
-  // the worst stretch, the first where there are several (the badge and the line agree, 0.18.1)
+  // the worst stretch (the badge and the line agree, 0.18.1)
   const rated = samples.map(sampleRating)
-  const worst = rated.reduce<(typeof rated)[number]>((m, x) => (x && (!m || x.level > m.level) ? x : m), null)
-  const level = worst?.level ?? null
+  const level = max(rated.map((x) => x?.level ?? null))
   const lastCovered = covered.at(-1)
   const coveredUntil = lastCovered && samples.at(-1)!.weather === null ? lastCovered.ts : null
 
@@ -316,7 +335,7 @@ export function rate(
   }
   warnings.sort((a, b) => importance(a) - importance(b) || Date.parse(a.from) - Date.parse(b.from))
   return {
-    rating: { level, setBy: worst?.setBy ?? null, windLevel: wind, seaLevel: sea, broken, coveredUntil, warnings },
+    rating: { level, setBy: level === null ? null : setByOf(rated, level), windLevel: wind, seaLevel: sea, broken, coveredUntil, warnings },
     levels: rated.map((x) => x?.level ?? null),
   }
 }

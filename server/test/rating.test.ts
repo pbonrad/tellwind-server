@@ -69,21 +69,23 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
     const { rating, levels } = rate(samples([a, b]))
     expect(levels).toEqual([4, 3])
     expect(rating).toMatchObject({ level: 4, windLevel: 4, broken: true }) // 0.18 said 5
-    expect(rating.setBy).toEqual({ ts: samples([a])[0]!.ts, along: 0, wind: 23 * KNOT, waveHeight: null, broken: null })
+    expect(rating.setBy).toEqual({ wind: 23 * KNOT, waveHeight: null, broken: null })
   })
 
-  it('what set the level: the first sample with it, its axes at the base level and the broken sea there', () => {
+  it('what sets the level: every axis that reaches it, with its worst value (0.18.1, owner\'s decision)', () => {
     const calm = { windSpeed: 8 * KNOT, waveHeight: 0.3 }
-    const both = { windSpeed: 18 * KNOT, windDirection: 0, waveHeight: 1.3 } // wind 3, sea 3
-    const against = { windSpeed: 15 * KNOT, windDirection: 0, waveHeight: 0.6, currentDrift: 1.2 * KNOT, currentSet: 0 } // 2 + 1
-    const r1 = rate(samples([calm, against, both, both])).rating
+    // the owner's case: 18 kn at the departure, 20 kn later, waves 1.4 m in between: all level 3
+    const r1 = rate(samples([{ windSpeed: 18 * KNOT, waveHeight: 0.8 }, { windSpeed: 15 * KNOT, waveHeight: 1.4 }, { windSpeed: 20 * KNOT, waveHeight: 1 }, calm])).rating
     expect(r1.level).toBe(3)
-    expect(r1.setBy).toMatchObject({ along: NM, wind: 15 * KNOT, waveHeight: 0.6, broken: 'windAgainstTide' }) // the first with 3
-    const r2 = rate(samples([calm, both])).rating
-    expect(r2.setBy).toMatchObject({ along: NM, wind: 18 * KNOT, waveHeight: 1.3, broken: null })
+    expect(r1.setBy).toEqual({ wind: 20 * KNOT, waveHeight: 1.4, broken: null })
+    // only the sea reaches it: the wind is not named
+    expect(rate(samples([{ windSpeed: 12 * KNOT, waveHeight: 1.6 }])).rating.setBy).toEqual({ wind: null, waveHeight: 1.6, broken: null })
+    // only a broken sea lifts it: the axes one below there, and the broken sea
+    const against = { windSpeed: 15 * KNOT, windDirection: 0, waveHeight: 0.6, currentDrift: 1.2 * KNOT, currentSet: 0 } // 2 + 1
+    expect(rate(samples([calm, against])).rating.setBy).toEqual({ wind: 15 * KNOT, waveHeight: 0.6, broken: 'windAgainstTide' })
+    // an axis reaching the level itself wins over a broken sea elsewhere
+    expect(rate(samples([against, { windSpeed: 19 * KNOT }])).rating.setBy).toEqual({ wind: 19 * KNOT, waveHeight: null, broken: null })
     expect(rate(samples([null])).rating).toMatchObject({ level: null, setBy: null })
-    // at 5 already a broken sea adds nothing, so it is not named
-    expect(rate(samples([{ ...against, windSpeed: 30 * KNOT }])).rating.setBy).toMatchObject({ wind: 30 * KNOT, waveHeight: null, broken: null })
   })
 
   it('one level more for a broken sea, at most 5 and only once', () => {

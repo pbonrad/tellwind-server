@@ -479,7 +479,7 @@ Good to know:
     sea is broken there: wind against tide (a current running against the wind, 1 kn or more
     under 15 kn of wind, or 2 kn or more under 10 kn) or short chop (waves of 1 m or more that are
     steep for their peak period; not when they come from astern). A line under the level says
-    what set it and when ("Set by wind 23 kn (Thu 14:00)"); the ⓘ next to it lists the bands in
+    what sets it ("Set by wind up to 20 kn and waves up to 1.4 m"); the ⓘ next to it lists the bands in
     your units and explains the alert marks and the line's colours. Where the forecast ends
     before the arrival, the level covers the part up to there and says until when.
   - **Alerts:** under the level, one line per kind with its time (or how often and when it is

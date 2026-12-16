@@ -2660,18 +2660,18 @@ components:
       properties:
         level: { type: [integer, 'null'], minimum: 1, maximum: 5, description: '1 easy, 2 light, 3 sustained, 4 demanding, 5 dangerous; null without any forecast on the passage.' }
         setBy:
-          description: 'What set the level (0.18.1): the first point with it; null with the level.'
+          description: |
+            What sets the level (0.18.1): every axis that reaches it, with its worst value on the passage; where
+            only a broken sea lifts the level, the axes one below it there and the broken sea. Null with the level.
           oneOf:
             - type: 'null'
             - type: object
               additionalProperties: false
-              required: [ts, along, wind, waveHeight, broken]
+              required: [wind, waveHeight, broken]
               properties:
-                ts: { type: string, format: date-time, description: When the boat passes it. }
-                along: { type: number, minimum: 0, description: m from the departure }
-                wind: { type: [number, 'null'], minimum: 0, description: 'The sustained wind there (m/s), where the wind sets the base level; else null.' }
-                waveHeight: { type: [number, 'null'], minimum: 0, description: 'The significant wave height there (m), where the sea sets the base level; else null.' }
-                broken: { type: [string, 'null'], enum: [windAgainstTide, shortChop, null], description: 'The broken sea that adds one there; null where none (or the base level is already 5).' }
+                wind: { type: [number, 'null'], minimum: 0, description: 'The strongest sustained wind (m/s) where the wind sets the level; else null.' }
+                waveHeight: { type: [number, 'null'], minimum: 0, description: 'The highest significant wave (m) where the sea sets the level; else null.' }
+                broken: { type: [string, 'null'], enum: [windAgainstTide, shortChop, null], description: 'The broken sea that lifts the level where no axis reaches it alone; else null.' }
         windLevel: { type: [integer, 'null'], minimum: 1, maximum: 5, description: 'The wind axis at its worst on the passage.' }
         seaLevel: { type: [integer, 'null'], minimum: 1, maximum: 5, description: 'The sea axis at its worst on the passage.' }
         broken: { type: boolean, description: 'Wind against tide or short chop (not following) somewhere: one level added there.' }

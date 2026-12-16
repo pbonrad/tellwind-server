@@ -23,7 +23,7 @@ function bandRange(edges: number[], level: number, text: (v: number) => string):
   return t('rating.band.range', { from: text(lo), to: text(hi) })
 }
 
-/** What set the level, in the user's units: "Set by wind 23 kn (Thu 14:00)". */
+/** What sets the level, in the user's units: "Set by wind up to 20 kn and waves up to 1.4 m". */
 export function setByText(setBy: NonNullable<RouteRating['setBy']>): string {
   const parts = [
     setBy.wind !== null ? t('rating.by.wind', { value: format('windSpeed', setBy.wind, 0) }) : null,
@@ -31,7 +31,7 @@ export function setByText(setBy: NonNullable<RouteRating['setBy']>): string {
   ].filter((x): x is string => x !== null)
   const axes = parts.length === 2 ? t('rating.by.and', { a: parts[0]!, b: parts[1]! }) : (parts[0] ?? '')
   const what = setBy.broken ? t(`rating.by.${setBy.broken}`, { what: axes }) : axes
-  return t('rating.setBy', { what, when: formatWeekdayTime(setBy.ts) })
+  return t('rating.setBy', { what })
 }
 
 /**

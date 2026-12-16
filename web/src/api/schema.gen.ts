@@ -382,17 +382,16 @@ export type HarbourTideTurn = {
 export type RouteRating = {
   /** 1 easy, 2 light, 3 sustained, 4 demanding, 5 dangerous; null without any forecast on the passage. */
   level: number | null
-  /** What set the level (0.18.1): the first point with it; null with the level. */
+  /**
+   * What sets the level (0.18.1): every axis that reaches it, with its worst value on the passage; where
+   * only a broken sea lifts the level, the axes one below it there and the broken sea. Null with the level.
+   */
   setBy: null | {
-    /** When the boat passes it. */
-    ts: string
-    /** m from the departure */
-    along: number
-    /** The sustained wind there (m/s), where the wind sets the base level; else null. */
+    /** The strongest sustained wind (m/s) where the wind sets the level; else null. */
     wind: number | null
-    /** The significant wave height there (m), where the sea sets the base level; else null. */
+    /** The highest significant wave (m) where the sea sets the level; else null. */
     waveHeight: number | null
-    /** The broken sea that adds one there; null where none (or the base level is already 5). */
+    /** The broken sea that lifts the level where no axis reaches it alone; else null. */
     broken: "windAgainstTide" | "shortChop" | null
   }
   /** The wind axis at its worst on the passage. */

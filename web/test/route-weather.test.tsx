@@ -305,13 +305,12 @@ describe('alerts (0.18, pure)', () => {
     expect(alertText(warn('darkArrival', { peakAt: iso(-90) }))).toMatch(/^Arrival after dark \(sunset .+\)$/)
     expect(alertText(warn('darkArrival'))).toBe('Arrival in the polar night')
   })
-  it('what set the level: the axes at its base, the broken sea there (0.18.1)', () => {
+  it('what sets the level: each axis at it with its worst value, the broken sea that lifts it (0.18.1)', () => {
     applyUnits(undefined)
-    const by = (v: Partial<NonNullable<RouteRating['setBy']>>) => setByText({ ts: iso(0), along: 0, wind: null, waveHeight: null, broken: null, ...v })
-    const when = formatWeekdayTime(iso(0))
-    expect(by({ wind: 23 * KNOT })).toBe(`Set by wind 23 kn (${when})`)
-    expect(by({ wind: 18 * KNOT, waveHeight: 1.3 })).toBe(`Set by wind 18 kn and waves 1.3 m (${when})`)
-    expect(by({ wind: 12 * KNOT, broken: 'windAgainstTide' })).toBe(`Set by wind 12 kn plus wind against tide (${when})`)
+    const by = (v: Partial<NonNullable<RouteRating['setBy']>>) => setByText({ wind: null, waveHeight: null, broken: null, ...v })
+    expect(by({ wind: 23 * KNOT })).toBe('Set by wind up to 23 kn')
+    expect(by({ wind: 20 * KNOT, waveHeight: 1.4 })).toBe('Set by wind up to 20 kn and waves up to 1.4 m')
+    expect(by({ wind: 15 * KNOT, broken: 'windAgainstTide' })).toBe('Set by wind up to 15 kn plus wind against tide')
   })
   it('one time, or from–to with the day again only where it changes', () => {
     expect(alertWhen(warn('rain'))).not.toContain('–')
@@ -405,7 +404,7 @@ describe('the route page section', () => {
     const warn = { kind: 'rain' as const, from: iso(0), to: iso(0), fromAlong: 0, toAlong: 0, peak: 5, peakAt: iso(0), counts: false }
     serve({
       ...answer(pts, timeline),
-      rating: { level: 3, setBy: { ts: iso(30), along: 0, wind: null, waveHeight: 1.4, broken: null }, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: iso(30), warnings: [warn] },
+      rating: { level: 3, setBy: { wind: null, waveHeight: 1.4, broken: null }, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: iso(30), warnings: [warn] },
       harbourTides: { departure: { before: null, after: { kind: 'high', ts: iso(200), height: 0.9 } }, arrival: null },
     })
     show()
@@ -417,7 +416,7 @@ describe('the route page section', () => {
     expect(explain.getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelector('.rating-hint')!.hasAttribute('hidden')).toBe(false)
     // what set the level, under the badge; the bands per level and the key to the marks in the ⓘ (0.18.1)
-    expect(document.querySelector('.rating-set-by')!.textContent).toBe(`Set by waves 1.4 m (${formatWeekdayTime(iso(30))})`)
+    expect(document.querySelector('.rating-set-by')!.textContent).toBe('Set by waves up to 1.4 m')
     expect([...document.querySelectorAll('.rating-bands li')].map((li) => li.textContent)).toEqual([
       '1Easywind under 11 kn · waves under 0.5 m',
       '2Lightwind 11 kn to 17 kn · waves 0.5 m to 1.25 m',
