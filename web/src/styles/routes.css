@@ -595,7 +595,7 @@
   text-transform: uppercase;
 }
 /* the chosen tile like a tab (the tiles took over the topic tabs' job): a blue bar along the bottom, towards the
-   charts it chooses, and its name in blue; the top edge and the tint stay the warning's, as everywhere else */
+   charts it chooses, and its name and value in blue; the top edge and the tint stay the warning's, as everywhere else */
 .topic-tile.selected {
   box-shadow: inset 0 -3px 0 var(--primary);
 }
@@ -604,7 +604,8 @@
     inset 0 3px 0 var(--warning),
     inset 0 -3px 0 var(--primary);
 }
-.topic-tile.selected .topic-tile-name {
+.topic-tile.selected .topic-tile-name,
+.topic-tile.selected .weather-tile-value {
   color: var(--primary);
 }
 .topic-tile:disabled {
