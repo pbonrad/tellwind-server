@@ -502,6 +502,12 @@
 .route-weather-table .route-col-wind {
   width: 24%; /* "gusts 29" under the wind */
 }
+/* the track table's second column is its sky icon (24 px, line-height 0); in the topic table only Wind has one */
+.topic-table th:nth-child(2):not(.route-col-sky),
+.topic-table td:nth-child(2):not(.route-weather-sky) {
+  width: auto;
+  line-height: inherit;
+}
 @container route-weather (max-width: 420px) {
   .route-weather-table .route-col-time {
     width: 4rem;
@@ -706,7 +712,7 @@
 /* the topic's markers along a route (0.18): the outlined boat's badge, smaller, with a tail to its place; maps are
    always light, so fixed light colours; the alert colour's ring where an alert covers the hour */
 .map-topic-badge {
-  position: relative;
+  /* no position here: MapLibre's .maplibregl-marker is absolute (relative would stretch the badge across the map) */
   padding: 1px 6px 1px 4px;
   font-size: 0.72rem;
   box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
@@ -755,10 +761,4 @@
   color: var(--muted);
   font-size: 0.68rem;
   font-weight: 500;
-}
-/* on narrow screens every other hour only, so the labels don't run into each other */
-@media (max-width: 599px) {
-  .topic-strip-item:nth-child(even) small {
-    visibility: hidden;
-  }
 }

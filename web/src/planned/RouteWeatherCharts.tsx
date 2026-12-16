@@ -136,6 +136,9 @@ export function BadgeArrow({ badge }: { badge: TopicBadge }) {
  * topic's arrow and its number, so direction and size read together. Placed by time over the charts' plot area; for
  * the eye only (the table says the same in words).
  */
+/** The least distance between two hour labels over the charts, as a share of the plot width ("Wed 08:44" fits). */
+const STRIP_LABEL_GAP = 0.16
+
 function TopicStrip({ answer, topic, range }: { answer: RouteWeather; topic: Topic; range: [number, number] }) {
   const items = markerSamples(answer).flatMap((i) => {
     const s = answer.timeline[i]!
@@ -146,16 +149,23 @@ function TopicStrip({ answer, topic, range }: { answer: RouteWeather; topic: Top
   if (!items.length) return null
   const hour = new Intl.DateTimeFormat(formatLocale(), { hour: 'numeric', minute: '2-digit' })
   const day = new Intl.DateTimeFormat(formatLocale(), { weekday: 'short' })
-  let last = ''
+  let lastDay = ''
+  let lastX = -1
   return (
     <div className="topic-strip" aria-hidden="true">
       {items.map((it) => {
+        // a label only where it has room (long passages put the markers close together); the day on the first
+        // label shown after it changes
+        const shown = it.x - lastX >= STRIP_LABEL_GAP
         const d = day.format(new Date(it.ts))
-        const showDay = d !== last
-        last = d
+        const label = shown ? (d !== lastDay ? `${d} ${hour.format(new Date(it.ts))}` : hour.format(new Date(it.ts))) : '\u00a0'
+        if (shown) {
+          lastX = it.x
+          lastDay = d
+        }
         return (
           <span key={it.ts} className="topic-strip-item" style={{ left: `${it.x * 100}%` }}>
-            <small>{showDay ? `${d} ${hour.format(new Date(it.ts))}` : hour.format(new Date(it.ts))}</small>
+            <small>{label}</small>
             <BadgeArrow badge={it.badge} />
             <span>{it.badge.short}</span>
           </span>
