@@ -1,4 +1,4 @@
-import type { LineString, MultiLineString } from '../api/schema.gen.ts'
+import type { LineString, MultiLineString, Position } from '../api/schema.gen.ts'
 
 /** A track's line, or a trip's tracks. */
 export type Lines = LineString | MultiLineString
@@ -23,4 +23,61 @@ export function bearingBetween(aLat: number, aLon: number, bLat: number, bLon: n
   const y = Math.sin((bLon - aLon) * rad) * Math.cos(bLat * rad)
   const x = Math.cos(aLat * rad) * Math.sin(bLat * rad) - Math.sin(aLat * rad) * Math.cos(bLat * rad) * Math.cos((bLon - aLon) * rad)
   return (Math.atan2(y, x) + 2 * Math.PI) % (2 * Math.PI)
+}
+
+/** Cumulative distances along a line ([lon, lat]), scaled to `length` (a route's stored length). */
+function cumulative(line: number[][], length: number): number[] {
+  const cum = [0]
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1]!, line[i]!]
+    cum.push(cum[i - 1]! + distanceBetween(a[1]!, a[0]!, b[1]!, b[0]!))
+  }
+  const total = cum.at(-1)!
+  return total > 0 ? cum.map((d) => (d * length) / total) : cum
+}
+
+/** The longitude a fraction `f` of the way from `a` to `b`, the short way round across the 180° meridian (0.18.1). */
+export function lonBetween(a: number, b: number, f: number): number {
+  // only where it crosses: exact otherwise (a modulo would move 10.15 to 10.149999…)
+  const delta = b - a > 180 ? b - a - 360 : b - a < -180 ? b - a + 360 : b - a
+  const lon = a + f * delta
+  return lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon
+}
+
+/** The point at `d` (m from the start) along the line. */
+function pointAt(line: number[][], cum: number[], d: number): number[] {
+  const found = cum.findIndex((c) => c >= d)
+  if (found < 0) return line.at(-1)!
+  const i = Math.max(1, found)
+  const [a, b] = [line[i - 1]!, line[i]!]
+  const span = cum[i]! - cum[i - 1]!
+  const f = span > 0 ? (d - cum[i - 1]!) / span : 0
+  return [lonBetween(a[0]!, b[0]!, f), a[1]! + f * (b[1]! - a[1]!)]
+}
+
+/** The part of a line from `from` to `to` (m from its start), following its bends. */
+export function sliceLine(line: number[][], length: number, from: number, to: number): number[][] {
+  const cum = cumulative(line, length)
+  const [a, b] = [Math.max(0, Math.min(from, to)), Math.min(length, Math.max(from, to))]
+  const inner = line.filter((_, i) => cum[i]! > a && cum[i]! < b)
+  return [pointAt(line, cum, a), ...inner, pointAt(line, cum, b)]
+}
+
+/**
+ * Where the boat is `along` m from the departure on a line (a route's or a track's; 0.17: the forecast points lie up
+ * to a few nm apart, so a straight line between them cuts corners), heading the way it sails there; `reverse`: sailed
+ * from the line's end.
+ */
+export function positionAlong(reverse: boolean, line: number[][], length: number, along: number): { position: Position; direction: number | null } {
+  const cum = cumulative(line, length)
+  const d = Math.max(0, Math.min(length, reverse ? length - along : along))
+  const [lon, lat] = pointAt(line, cum, d)
+  // the segment the point lies on (the first one with any length from there)
+  const found = cum.findIndex((c) => c >= d)
+  let i = found < 0 ? line.length - 1 : Math.max(1, found)
+  while (i < line.length - 1 && cum[i]! - cum[i - 1]! <= 0) i++
+  const [a, b] = [line[i - 1]!, line[i]!]
+  const bearing = a[0] === b[0] && a[1] === b[1] ? null : bearingBetween(a[1]!, a[0]!, b[1]!, b[0]!)
+  const direction = bearing === null ? null : reverse ? (bearing + Math.PI) % (2 * Math.PI) : bearing
+  return { position: { latitude: lat!, longitude: lon! }, direction }
 }

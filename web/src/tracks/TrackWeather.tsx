@@ -8,7 +8,7 @@ import { extremesOf, observationRows } from '../weather/rows.ts'
 import { WeatherCharts, weatherChartData } from '../weather/WeatherCharts.tsx'
 import { WeatherExtremes } from '../weather/WeatherExtremes.tsx'
 import { WeatherList } from './WeatherList.tsx'
-import { positionAlong } from '../planned/routeWeather.ts'
+import { positionAlong } from '../map/geometry.ts'
 import { pointOfSail } from '../weather/pointOfSail.ts'
 
 /** Where the map shows the boat for a moment of the weather (an outlined boat, as on a route's weather, with the

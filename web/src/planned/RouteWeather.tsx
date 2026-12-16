@@ -17,10 +17,14 @@ import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { useRouteWeather } from './queries.ts'
 import { RouteWeatherCharts } from './RouteWeatherCharts.tsx'
 import { RatingBadge, TopicTiles } from '../weather/WeatherOverview.tsx'
-import { TOPICS, topicHasData, topicOfWarning, topicSummary, type Topic } from '../weather/topics.ts'
+import { topicSummary, type Topic } from '../weather/topics.ts'
+import { useTopicPanel, type TopicSource } from '../weather/useTopicPanel.ts'
+import { TopicPanel } from '../weather/TopicPanel.tsx'
 import { AlertsList } from '../weather/AlertsList.tsx'
 import { TopicTable } from '../weather/TopicTable.tsx'
-import { alertWindows, forecastStopsAt, inWindows, levelStretches, positionAlong, markerSamples, nearestSample, type LevelStretch, type RouteWeatherChoice } from './routeWeather.ts'
+import { forecastStopsAt, levelStretches, type LevelStretch, type RouteWeatherChoice } from './routeWeather.ts'
+import { positionAlong } from '../map/geometry.ts'
+import { inWindows, markerSamples } from '../weather/timeline.ts'
 import { topicBadge } from '../weather/badges.ts'
 
 export interface RouteWeatherMap {
@@ -75,31 +79,13 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const asked = useDebounced(JSON.stringify(choice), 300)
   const query = useRouteWeather(boat.id, route.id, JSON.parse(asked) as RouteWeatherChoice)
   const data = query.data
-  // the topic the charts show (0.18, owner's decision: one at a time); not remembered
-  const [chosenTopic, setTopic] = useState<Topic>('wind')
-  const values = useMemo(() => (data ? [...data.points.map((p) => p.weather), ...data.timeline.map((s) => s.weather)] : []), [data])
-  const enabled = (k: Topic) => topicHasData(values, k)
-  // a topic that has no data on this answer (another route, the forecast's end): the first that has
-  const topic = !data || enabled(chosenTopic) ? chosenTopic : (TOPICS.find(enabled) ?? 'wind')
-  // a moment of the timeline (the charts, a table row, an alert, 0.18): the outlined boat on the map
-  const [hovered, setHovered] = useState<number | null>(null)
-  // the tapped alert, marked while its moment shows
-  const [picked, setPicked] = useState<{ key: string; i: number | null } | null>(null)
-  const charts = useRef<HTMLDivElement>(null)
   const controls = useRef<HTMLDivElement>(null)
-  // another topic never makes the panel shorter (owner's report: scrolled to the end, a topic with fewer charts or rows
-  // shortened the page under the view and it jumped up): it keeps at least the height it had; a new answer (direction,
-  // departure) starts afresh
-  const chooseTopic = (k: Topic) => {
-    const el = charts.current
-    if (el) el.style.minHeight = `${Math.max(el.offsetHeight, parseFloat(el.style.minHeight) || 0)}px`
-    setTopic(k)
-  }
-  useEffect(() => {
-    if (charts.current) charts.current.style.minHeight = ''
-  }, [data])
-  // the hours an alert of the chosen topic covers: marked on the charts, in the table and on the map (0.18)
-  const windows = useMemo(() => (data ? alertWindows(data.rating.warnings, topic) : []), [data, topic])
+  const source = useMemo<TopicSource | null>(
+    () =>
+      data ? { values: [...data.points.map((p) => p.weather), ...data.timeline.map((s) => s.weather)], warnings: data.rating.warnings, timeline: data.timeline } : null,
+    [data],
+  )
+  const { topic, enabled, chooseTopic, hovered, setHovered, pickedKey, pickAlert, windows, panel } = useTopicPanel(source, controls)
   const levels = useMemo(() => (data ? levelStretches(data, route.geometry.coordinates, route.distance) : null), [data, route])
   // the chosen topic at the marker places (the table's rows), on the route's own line; the alert colour where an
   // alert of that topic covers the hour
@@ -142,22 +128,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
 
   // between the level and the tiles (owner's wish after the UX review): the level's reasons under it, the tiles
   // right above the charts they choose
-  const alerts = data ? (
-    <AlertsList
-      warnings={data.rating.warnings}
-      picked={picked && picked.i === hovered ? picked.key : null}
-      onPick={(w, key) => {
-        // its topic, and its worst moment on the charts and the map (the arrival for darkness); the charts
-        // brought into view where they are below the screen (phones)
-        const k = topicOfWarning(w.kind)
-        if (k && enabled(k)) chooseTopic(k)
-        const i = nearestSample(data.timeline, w.kind === 'darkArrival' ? w.to : (w.peakAt ?? w.from))
-        setHovered(i)
-        setPicked({ key, i })
-        if (charts.current) bringIntoView(charts.current, controls.current)
-      }}
-    />
-  ) : null
+  const alerts = data ? <AlertsList warnings={data.rating.warnings} picked={pickedKey} onPick={pickAlert} /> : null
 
   return (
     <section className="route-weather" aria-label={t('routeWeather.title')}>
@@ -188,11 +159,11 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
               })}
             </p>
           ) : null}
-          <div className="topic-panel" ref={charts} role="region" aria-label={t('topic.panel', { topic: t(`topic.${topic}`) })}>
+          <TopicPanel topic={topic} panel={panel}>
             <RouteWeatherCharts answer={data} topic={topic} windows={windows} hovered={hovered} onHover={setHovered} />
             {topic === 'tide' ? <HarbourTides answer={data} from={from} to={to} /> : null}
             <RouteTopicTable answer={data} topic={topic} windows={windows} hovered={hovered} onHover={setHovered} />
-          </div>
+          </TopicPanel>
           <p className="weather-source muted">
             {t('routeWeather.notForNavigation')}
             {data.simulated ? null : (
@@ -422,25 +393,6 @@ function HarbourTides({ answer, from, to }: { answer: RouteWeatherAnswer; from: 
       <p className="muted">{t('weather.currentHint')}</p>
     </div>
   )
-}
-
-/**
- * The charts brought up after a tapped alert (UX review: on phones they sat far below, the tap showed nothing):
- * where their top lies in the lower part of the view, scrolled to just under the pinned direction and departure.
- * The scrolling box is the page on phones, the side panel on wide screens.
- */
-function bringIntoView(el: HTMLElement, pinned: HTMLElement | null) {
-  let box: HTMLElement | null = el.parentElement
-  while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement
-  const top = box ? box.getBoundingClientRect().top : 0
-  const height = box ? box.clientHeight : window.innerHeight
-  const at = el.getBoundingClientRect().top - top
-  if (at < height * 0.4) return
-  // where the pinned controls end once stuck: their sticky offset and their height
-  const style = pinned ? getComputedStyle(pinned) : null
-  const under = pinned && style!.position === 'sticky' ? (parseFloat(style!.top) || 0) + pinned.offsetHeight : 0
-  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  ;(box ?? window).scrollBy({ top: at - under - 8, behavior: smooth ? 'smooth' : 'auto' })
 }
 
 /** The time now, to the minute, for the departure field while it says "now". */
