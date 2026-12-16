@@ -131,12 +131,19 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
             ? [802, 'Clouds', 'scattered clouds', '03']
             : [803, 'Clouds', 'broken clouds', '04']
 
-  // waves: a fetch-limited sea that follows the wind (Baltic-like), a small swell from the north-west
-  const waveHeight = round(0.1 + 0.012 * speed * speed, 2)
   // tide: a semidiurnal one (12.42 h), ±0.4 m; its stream floods towards 120° while the water rises,
   // ebbs towards 300° while it falls, strongest half-way, plus a little wind drift
   const phase = (2 * Math.PI * t) / 12.42
   const rising = Math.cos(phase) >= 0
+  const set = rising ? 120 : 300
+  // the narrows (0.18.1, so reviews see a broken sea): the stream up to 2.5 times as strong, and where the wind
+  // blows against it (it comes from where the stream flows to) the sea higher and shorter: wind against tide
+  // and short chop on the routes from Sønderborg
+  const narrow = narrowsAt(lat, lon)
+  const opposing = Math.max(0, (Math.cos((deg - set) * RAD) - 0.5) / 0.5) // 1 straight against it, 0 from 60° off
+  const steep = narrow * opposing * Math.abs(Math.cos(phase))
+  // waves: a fetch-limited sea that follows the wind (Baltic-like), a small swell from the north-west
+  const waveHeight = round((0.1 + 0.012 * speed * speed) * (1 + 0.35 * steep), 2)
   return {
     observedAt: at,
     temperature: round(temp),
@@ -157,15 +164,24 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
     waves: {
       height: waveHeight,
       direction: Math.round(deg) * RAD,
-      period: round(1.5 + 0.35 * speed, 1),
+      period: round((1.5 + 0.35 * speed) * (1 - 0.5 * steep), 1),
       swellHeight: round(0.15 + 0.1 * Math.sin(t / 19), 2),
       swellDirection: 300 * RAD,
       swellPeriod: round(5 + Math.sin(t / 23), 1),
     },
     seaTemperature: round(base - 1 + 0.5 * Math.sin(t / 240)),
-    waterCurrent: { drift: round(0.05 + 0.35 * Math.abs(Math.cos(phase)) + 0.01 * speed), set: (rising ? 120 : 300) * RAD },
+    waterCurrent: { drift: round((0.05 + 0.35 * Math.abs(Math.cos(phase)) + 0.01 * speed) * (1 + 1.5 * narrow)), set: set * RAD },
     seaLevel: round(0.4 * Math.sin(phase)),
   }
+}
+
+/** Where the simulator's stream runs strong: the mouth of Als Sund, on the routes from Sønderborg (0.18.1). */
+export const NARROWS = { lat: 54.855, lon: 9.94, radius: 8_000 }
+
+/** How much of the narrows a place is in: 1 at their middle, fading smoothly to 0 at `radius`. */
+function narrowsAt(lat: number, lon: number): number {
+  const x = Math.max(0, 1 - haversine({ lat, lon }, NARROWS) / NARROWS.radius)
+  return x * x * (3 - 2 * x)
 }
 
 /** Display names of the simulator's harbours. */

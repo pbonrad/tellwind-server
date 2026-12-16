@@ -3,7 +3,8 @@ import { ConfigError, loadConfig } from '../src/config.ts'
 import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
-import { SimulatedGeocoder, SimulatedWeather, simulatedWeather } from '../src/sim/fake-weather.ts'
+import { NARROWS, SimulatedGeocoder, SimulatedWeather, simulatedWeather } from '../src/sim/fake-weather.ts'
+import { againstTide, shortChop, type RatingValues } from '../src/weather/rating.ts'
 import { HARBOURS, ROUTES } from '../src/sim/scenarios.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { resetData, testPool } from './helpers/db.ts'
@@ -26,6 +27,23 @@ describe('simulated weather', () => {
     expect(w.seaTemperature).toBeGreaterThan(273)
     const r = await new SimulatedWeather(() => at('2026-06-01T12:00:00Z')).current(54.4, 10.2)
     expect(r).toMatchObject({ source: 'simulated', raw: { simulated: true } })
+  })
+
+  it('the narrows off Sønderborg: wind against tide and short chop on some hours of a week, elsewhere neither (0.18.1)', () => {
+    const rated = (lat: number, lon: number) => {
+      const week = Array.from({ length: 7 * 24 }, (_, h) => new Date(Date.parse('2026-06-01T00:00:00Z') + h * 3_600_000))
+      const series = week.map((t) => simulatedWeather(lat, lon, t)).map((w): RatingValues => ({
+        windSpeed: w.windSpeed, windDirection: w.windDirection, windGust: w.windGust, waveHeight: w.waves!.height, wavePeriod: w.waves!.period,
+        wavePeakPeriod: w.waves!.period === null ? null : Math.round(w.waves!.period * 12.5) / 10, // as SimulatedWeather.series
+        currentDrift: w.waterCurrent!.drift, currentSet: w.waterCurrent!.set, rain1h: w.rain1h, visibility: w.visibility, conditionId: w.conditionId,
+      }))
+      return { against: series.filter(againstTide).length, chop: series.filter(shortChop).length }
+    }
+    const narrows = rated(NARROWS.lat, NARROWS.lon)
+    expect(narrows.against).toBeGreaterThan(3)
+    expect(narrows.chop).toBeGreaterThan(3)
+    expect(narrows.against).toBeLessThan(7 * 24 / 3) // a feature of some hours, not the weather there
+    expect(rated(54.4, 10.2)).toEqual({ against: 0, chop: 0 }) // Kiel Bight
   })
 
   it('plausible and smooth over two days: no jumps between 15-minute observations', () => {
