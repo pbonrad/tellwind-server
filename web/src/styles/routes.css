@@ -399,6 +399,10 @@
   line-height: 0;
   vertical-align: middle; /* the hour's sky for the whole row, between its two lines */
 }
+/* PT / STBD under the table's angle: small like the gusts, but in the text colour (a sailor reads the side first) */
+.route-weather-sub.angle-side {
+  color: var(--text);
+}
 .route-weather-sky .route-weather-sub {
   line-height: normal; /* a recording's temperature under the icon */
 }

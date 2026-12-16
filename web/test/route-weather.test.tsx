@@ -12,7 +12,7 @@ import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherChar
 import { forecastStopsAt, levelStretches, markerSamples, nearestSample, positionAlong, alertWindows, inWindows, routeWeatherQuery, sliceLine } from '../src/planned/routeWeather.ts'
 import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
-import { angleText } from '../src/weather/TopicTable.tsx'
+import { angleText, TopicTable } from '../src/weather/TopicTable.tsx'
 import { alertText, alertWhen, mergeAlerts, mergedWhen } from '../src/weather/AlertsList.tsx'
 import { extremesOf, routeRows } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
@@ -108,6 +108,16 @@ describe('weather along a route (pure)', () => {
     expect(angleText(-100 * RADIANS, 0)).toBe('100° PT')
     expect(angleText(Math.PI, 0)).toBe('180°')
     expect(angleText(null, 0)).toBeNull()
+  })
+
+  it("the table's angle: the degrees, PT / STBD small under them (owner's wish)", () => {
+    applyUnits(undefined)
+    const row = (min: number, dir: number) => ({ ts: iso(min), along: 0, course: 0, weather: values(min, { windDirection: dir * RADIANS }), alert: false })
+    const rows = [row(0, 40), row(60, -100), row(120, 180)].map((r, i) => ({ i, row: r, next: undefined }))
+    render(<TopicTable rows={rows} topic="wind" label="Wind" hovered={null} onHover={() => {}} />)
+    const cells = [...document.querySelectorAll('tbody tr')].filter((tr) => tr.children.length > 1).map((tr) => tr.lastElementChild!)
+    expect(cells.map((c) => c.textContent)).toEqual(['40° STBD', '100° PT', '180°'])
+    expect(cells.map((c) => c.querySelector('small.angle-side')?.textContent ?? null)).toEqual(['STBD', 'PT', null])
   })
 
   it('the hours a topic’s alerts cover, half an hour either side (0.18)', () => {

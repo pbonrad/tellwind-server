@@ -30,6 +30,19 @@ export function angleText(from: number | null, course: number | null): string | 
   return p.side ? t('topic.angle', { angle: Math.round(p.angle), side: t(p.side === 'port' ? 'topic.pt' : 'topic.stbd') }) : `${Math.round(p.angle)}°`
 }
 
+/** The table's angle: the degrees, PT / STBD small under them (owner's wish: the degrees line up, like the gusts under
+ * the wind); the map's badges keep `angleText` on one line. */
+function angleCell(from: number | null, course: number | null): ReactNode {
+  const p = pointOfSail(from, course)
+  if (!p) return null
+  return (
+    <>
+      {Math.round(p.angle)}°{p.side ? ' ' : null}
+      {p.side ? <small className="route-weather-sub angle-side">{t(p.side === 'port' ? 'topic.pt' : 'topic.stbd')}</small> : null}
+    </>
+  )
+}
+
 interface Column {
   key: string
   head: ReactNode
@@ -69,7 +82,7 @@ function columnsOf(topic: Topic): Column[] {
             </>
           ),
         },
-        { key: 'angle', head: t('topic.angleHead'), cell: (w, r) => angleText(w.windDirection, r.course) },
+        { key: 'angle', head: t('topic.angleHead'), cell: (w, r) => angleCell(w.windDirection, r.course) },
       ]
     case 'waves':
       return [
@@ -85,7 +98,7 @@ function columnsOf(topic: Topic): Column[] {
             ),
         },
         { key: 'period', head: t('topic.period'), unit: 's', cell: (w) => measure('period', w.wavePeakPeriod ?? w.wavePeriod).value },
-        { key: 'angle', head: t('topic.angleHead'), cell: (w, r) => angleText(w.waveDirection, r.course) },
+        { key: 'angle', head: t('topic.angleHead'), cell: (w, r) => angleCell(w.waveDirection, r.course) },
       ]
     case 'current':
       return [
@@ -109,7 +122,7 @@ function columnsOf(topic: Topic): Column[] {
           key: 'angle',
           head: t('topic.angleHead'),
           // the angle alone, no "against" / "with" (owner's wish after trying it, 0.18)
-          cell: (w, r) => angleText(w.currentSet === null ? null : w.currentSet + Math.PI, r.course),
+          cell: (w, r) => angleCell(w.currentSet === null ? null : w.currentSet + Math.PI, r.course),
         },
       ]
     case 'rain':
