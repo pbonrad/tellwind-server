@@ -30,7 +30,7 @@ export function angleText(from: number | null, course: number | null): string | 
   return p.side ? t('topic.angle', { angle: Math.round(p.angle), side: t(p.side === 'port' ? 'topic.pt' : 'topic.stbd') }) : `${Math.round(p.angle)}°`
 }
 
-/** The table's angle: the degrees, PT / STBD small under them (owner's wish: the degrees line up, like the gusts under
+/** The table's angle: the degrees, PT / STBD small and grey under them like the gusts (owner's wish: the degrees line up, like the gusts under
  * the wind); the map's badges keep `angleText` on one line. */
 function angleCell(from: number | null, course: number | null): ReactNode {
   const p = pointOfSail(from, course)
