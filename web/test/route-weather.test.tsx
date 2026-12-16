@@ -6,9 +6,11 @@ import { MemoryRouter } from 'react-router'
 import type { BoatWithStatus, PlannedRoute, RouteRatingWarning, RouteWeather as Answer, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
+import { formatWeekdayTime } from '../src/format/time.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
-import { forecastStopsAt, positionAlong, markedStretches, routeWeatherQuery, sliceLine, tableRows } from '../src/planned/routeWeather.ts'
+import { forecastStopsAt, nearestSample, positionAlong, markedStretches, routeWeatherQuery, sliceLine, tableRows } from '../src/planned/routeWeather.ts'
+import { alertText, alertWhen } from '../src/weather/AlertsList.tsx'
 import { extremesOf, routeRows } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
 import { topicHasData, topicSummary } from '../src/weather/topics.ts'
@@ -167,6 +169,33 @@ describe('the overview (0.18, pure)', () => {
   })
 })
 
+describe('alerts (0.18, pure)', () => {
+  const warn = (kind: RouteRatingWarning['kind'], v: Partial<RouteRatingWarning> = {}): RouteRatingWarning => ({
+    kind, from: iso(0), to: iso(0), fromAlong: 0, toAlong: 0, peak: null, peakAt: null, counts: false, ...v,
+  })
+  it('in the user units, following chop said so, the sunset of a dark arrival', () => {
+    applyUnits(undefined)
+    expect(alertText(warn('wind', { peak: 22 * KNOT, counts: true }))).toBe('Strong wind, up to 22 kn')
+    expect(alertText(warn('sea', { peak: 1.8 }))).toBe('Rough sea, waves up to 1.8 m')
+    expect(alertText(warn('windAgainstTide', { peak: 1.7 * KNOT }))).toBe('Wind against tide, current up to 1.7 kn')
+    expect(alertText(warn('shortChop', { peak: 1, counts: false }))).toBe('Short chop from astern, waves up to 1.0 m')
+    expect(alertText(warn('visibility', { peak: 926 }))).toBe('Poor visibility, down to 0.50 nm')
+    expect(alertText(warn('darkArrival', { peakAt: iso(-90) }))).toMatch(/^Arrival after dark \(sunset .+\)$/)
+    expect(alertText(warn('darkArrival'))).toBe('Arrival in the polar night')
+  })
+  it('one time, or from–to with the day again only where it changes', () => {
+    expect(alertWhen(warn('rain'))).not.toContain('–')
+    expect(alertWhen(warn('rain', { to: iso(120) })).split('–')[1]).not.toMatch(/[A-Za-z]{3}/)
+    expect(alertWhen(warn('rain', { to: iso(26 * 60) })).split('–')[1]).toMatch(/[A-Za-z]{3}/)
+  })
+  it('the sample nearest a time', () => {
+    const tl = [0, 60, 120].map((m) => ({ ts: iso(m) }) as RouteWeatherSample)
+    expect(nearestSample(tl, iso(80))).toBe(1)
+    expect(nearestSample(tl, iso(500))).toBe(2)
+    expect(nearestSample([], iso(0))).toBeNull()
+  })
+})
+
 describe('the route page section', () => {
   const route: PlannedRoute = {
     id: '5', creator: null, source: 'file', distance: 10 * NM, pointCount: 2, geometry: { type: 'LineString', coordinates: LINE },
@@ -268,6 +297,28 @@ describe('the route page section', () => {
     screen.getByRole('tab', { name: 'Tide' }).focus()
     await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}')
     expect(screen.getByRole('tab', { name: 'Rain' }).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('the alerts above the charts: a tap chooses its topic and shows its moment (0.18)', async () => {
+    applyUnits(undefined)
+    const pts = points(3)
+    const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({ ts: iso(min), phase: 'passage', along: 0, position: pts[0]!.position, direction: 0, weather: values(min), flags: NO_FLAGS }))
+    const sea = { kind: 'sea' as const, from: iso(30), to: iso(90), fromAlong: 0, toAlong: NM, peak: 1.6, peakAt: iso(60), counts: true }
+    serve({ ...answer(pts, timeline), rating: { level: 3, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })
+    show()
+    const alert = await screen.findByRole('button', { name: /^Rough sea, waves up to 1.6 m/ })
+    expect(alert.textContent).toContain('counts towards the level')
+    expect(document.querySelector('.history-when')!.textContent).toMatch(/^Point at the charts/)
+    await userEvent.click(alert)
+    expect(screen.getByRole('tab', { name: 'Waves' }).getAttribute('aria-selected')).toBe('true')
+    // the peak's hour, and where the waves come from and their period (wind from 4 rad = 229°, peak period 4 s)
+    expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(60))} · under way · from 229°, 4 s`)
+  })
+
+  it('says so when there are no alerts', async () => {
+    serve(answer(points(3)))
+    show()
+    expect(await screen.findByText('No alerts on this passage.')).toBeTruthy()
   })
 
   it('another direction asks again; without a planning speed the default, said so; crew get no Settings link', async () => {

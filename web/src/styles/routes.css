@@ -650,3 +650,55 @@
   margin: var(--space-1) 0 0;
   font-size: 0.8rem;
 }
+
+/* the passage's alerts (0.18): a line each, the time after it; a tap shows the moment on charts and map */
+.alerts .section-label {
+  margin: 0 0 var(--space-1);
+}
+.alerts-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.alert {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.alert:hover {
+  background: color-mix(in srgb, var(--warning) 18%, var(--surface));
+}
+.alert-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+  transform: translateY(-1px);
+}
+/* those that set or raise the level: a square, so the difference does not rest on colour alone */
+.alert.counts .alert-mark {
+  border-radius: 2px;
+  background: var(--level-4);
+}
+.alert-when {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.alerts-none {
+  margin: 0;
+  font-size: 0.85rem;
+}

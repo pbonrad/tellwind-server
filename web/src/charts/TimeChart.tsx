@@ -41,6 +41,11 @@ export interface TimeChartProps {
    * highest: temperatures (below 0 too), a fixed 0–100 for percentages. Labels at `step` multiples inside it.
    */
   yRange?: (min: number | null, max: number | null) => [number, number]
+  /**
+   * Index into `data.x` to put the crosshair on from outside (an alert or a table row picked, 0.18); null hides
+   * it. Undefined: only the pointer moves it.
+   */
+  cursorAt?: number | null
 }
 
 export interface ChartDecoration {
@@ -80,7 +85,7 @@ export function niceMax(max: number | null, stepOf: (top: number) => number = yS
  * in knots, crosshair shared with charts of the same `syncKey`. Rebuilt when the theme or the
  * series change; data updates go in place.
  */
-export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange }: TimeChartProps) {
+export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange, cursorAt }: TimeChartProps) {
   const box = useRef<HTMLDivElement>(null)
   const plot = useRef<uPlot | undefined>(undefined)
   const scheme = useColorScheme()
@@ -215,6 +220,15 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     plot.current?.setData(toAligned(data))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, range[0], range[1], decorate])
+
+  // the crosshair from outside: only when it isn't already there (the pointer's own moves come back as `cursorAt`)
+  useEffect(() => {
+    const u = plot.current
+    if (!u || cursorAt === undefined || (u.cursor.idx ?? null) === cursorAt) return
+    const x = cursorAt === null ? undefined : data.x[cursorAt]
+    if (x === undefined) u.setCursor({ left: -10, top: -10 })
+    else u.setCursor({ left: u.valToPos(x, 'x'), top: u.over.clientHeight / 2 })
+  }, [cursorAt, data])
 
   return <div ref={box} className="time-chart" role="img" aria-label={label} />
 }

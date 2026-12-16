@@ -165,6 +165,7 @@ export function WeatherCharts({
             range={range}
             syncKey={syncKey}
             onHover={onHover}
+            cursorAt={hovered}
             // a wind angle by its size: port and starboard alike
             label={chartLabel(c.title, c.angle ? data.y[c.angle]!.map((v) => (v === null ? null : Math.abs(v))) : data.y[c.series[0]!.key]!, c.unit)}
             formatX={formatX}

@@ -108,3 +108,13 @@ export function tableRows(points: RouteWeatherPoint[]): number[] {
   })
   return rows
 }
+
+/** The timeline's sample nearest a time, null without any. */
+export function nearestSample(timeline: RouteWeather['timeline'], ts: string): number | null {
+  const at = Date.parse(ts)
+  let best: number | null = null
+  timeline.forEach((s, i) => {
+    if (best === null || Math.abs(Date.parse(s.ts) - at) < Math.abs(Date.parse(timeline[best]!.ts) - at)) best = i
+  })
+  return best
+}

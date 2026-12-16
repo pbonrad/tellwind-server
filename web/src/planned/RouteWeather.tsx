@@ -20,9 +20,10 @@ import { routeRows } from '../weather/rows.ts'
 import { pointOfSail } from '../weather/pointOfSail.ts'
 import { RatingBadge, TopicTiles } from '../weather/WeatherOverview.tsx'
 import { TopicTabs } from '../weather/TopicTabs.tsx'
-import { TOPICS, topicHasData, topicSummary, type Topic } from '../weather/topics.ts'
+import { TOPICS, topicHasData, topicOfWarning, topicSummary, type Topic } from '../weather/topics.ts'
+import { AlertsList } from '../weather/AlertsList.tsx'
 import { WeatherTable } from '../weather/WeatherTable.tsx'
-import { forecastStopsAt, positionAlong, isMarked, markedStretches, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
+import { forecastStopsAt, positionAlong, isMarked, markedStretches, nearestSample, tableRows, type RouteWeatherChoice } from './routeWeather.ts'
 
 export interface RouteWeatherMap {
   marks: MultiLineString | null
@@ -144,6 +145,16 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
               })}
             </p>
           ) : null}
+          <AlertsList
+            warnings={data.rating.warnings}
+            onPick={(w) => {
+              // its topic, and its moment on the charts and the map (the arrival for darkness, else the peak)
+              const k = topicOfWarning(w.kind)
+              if (k && enabled(k)) setTopic(k)
+              const i = nearestSample(data.timeline, w.kind === 'darkArrival' ? w.to : (w.peakAt ?? w.from))
+              setHovered(i === null ? null : { on: 'sample', i })
+            }}
+          />
           <TopicTabs topic={topic} onTopic={setTopic} enabled={enabled}>
             <RouteWeatherCharts
               answer={data}
