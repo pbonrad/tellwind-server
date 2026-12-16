@@ -732,7 +732,6 @@
 
 /* the passage's alerts (0.18): a line each, the time after it; a tap shows the moment on charts and map */
 .alerts {
-  container: alerts / inline-size;
   display: grid;
   gap: 2px;
 }
@@ -752,16 +751,16 @@
   list-style: none;
 }
 .alert-row {
-  display: grid;
-  /* the text on one line, the time small under it (owner's wish: no alert text over two lines; side by side the
-     time left the text too little room, even on desktop) */
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--space-2);
-  row-gap: 0;
+  /* the text, then the time of its worst moment at the right (0.18.1, owner's decision: one short time); where both
+     do not fit the time goes under the text, never cutting it */
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
   width: 100%;
   min-height: 44px; /* a tap target (UX review) */
-  padding: 6px var(--space-2);
+  padding: 6px var(--space-2) 6px calc(var(--space-2) + 8px + var(--space-2));
   border: 0;
   border-radius: var(--radius-small);
   background: color-mix(in srgb, var(--warning) 10%, var(--surface));
@@ -780,7 +779,6 @@
   background: color-mix(in srgb, var(--warning) 22%, var(--surface));
 }
 .alert-mark {
-  grid-row: 1 / span 2;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -792,41 +790,20 @@
   border-radius: 2px;
   background: var(--level-4);
 }
-.alert-text,
-.alert-when {
-  grid-column: 2;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis; /* only in the narrowest case: the whole text is still read out */
+.alert-row .alert-mark {
+  position: absolute;
+  left: var(--space-2);
+  top: calc(6px + 0.45em);
+}
+.alert-text {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .alert-when {
+  margin-left: auto;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
-}
-/* wide enough: the time at the right of the text's line, one row each (0.18.1, UX review's challenge, owner's
-   decision: a 440 px window gives the list 382 px; below, and in the desktop panel, it stays under the text) */
-@container alerts (min-width: 380px) {
-  /* text and time on one line where both fit; else the time goes under the text, never cutting it */
-  .alert-row {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: var(--space-3);
-    padding-left: calc(var(--space-2) + 8px + var(--space-2));
-  }
-  .alert-row .alert-mark {
-    position: absolute;
-    left: var(--space-2);
-    top: calc(6px + 0.45em);
-  }
-  .alert-text {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-  .alert-when {
-    margin-left: auto;
-  }
+  white-space: nowrap;
 }
 /* the alerts that neither count nor are thunder, folded into one line that names them (0.18.1) */
 .alerts-more > summary {

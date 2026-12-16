@@ -482,8 +482,8 @@ Good to know:
     what sets it ("Set by wind up to 20 kn and waves up to 1.4 m"); the ⓘ next to it lists the bands in
     your units and explains the alert marks and the line's colours. Where the forecast ends
     before the arrival, the level covers the part up to there and says until when.
-  - **Alerts:** under the level, one line per kind with its time (or how often and when it is
-    worst), the most important first: those that set or raise the level (strong wind from 22 kn,
+  - **Alerts:** under the level, one line per kind with the time of its worst moment, the most
+    important first: those that set or raise the level (strong wind from 22 kn,
     a moderate sea from 1.25 m or a rough sea from 2.5 m, wind against tide, short chop), then
     thunderstorms, gusts of 26 kn or more (with the mean wind), heavy rain (4 mm in an hour), poor
     visibility (under 1 nm) and arriving after dark (with the sunset). With more than three, the

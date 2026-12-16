@@ -629,7 +629,6 @@ export const en = {
   'alert.title': 'Alerts',
   'alert.none': 'No alerts on this passage.',
   'alert.counts': 'counts towards the level',
-  'alert.times': '{count} times, worst at {when}',
   'alert.wind': 'Strong wind, up to {value}',
   'alert.sea': 'Moderate sea, waves up to {value}',
   'alert.seaRough': 'Rough sea, waves up to {value}',

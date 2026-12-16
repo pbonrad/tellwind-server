@@ -13,7 +13,7 @@ import { forecastStopsAt, levelStretches, markerSamples, nearestSample, position
 import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
 import { angleText, TopicTable } from '../src/weather/TopicTable.tsx'
-import { AlertsList, alertText, alertWhen, mergeAlerts, mergedWhen } from '../src/weather/AlertsList.tsx'
+import { AlertsList, alertText, alertWhen, mergeAlerts } from '../src/weather/AlertsList.tsx'
 import { extremesOf, routeRows } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
 
@@ -312,10 +312,11 @@ describe('alerts (0.18, pure)', () => {
     expect(by({ wind: 20 * KNOT, waveHeight: 1.4 })).toBe('Set by wind up to 20 kn and waves up to 1.4 m')
     expect(by({ wind: 15 * KNOT, broken: 'windAgainstTide' })).toBe('Set by wind up to 15 kn plus wind against tide')
   })
-  it('one time, or from–to with the day again only where it changes', () => {
-    expect(alertWhen(warn('rain'))).not.toContain('–')
-    expect(alertWhen(warn('rain', { to: iso(120) })).split('–')[1]).not.toMatch(/[A-Za-z]{3}/)
-    expect(alertWhen(warn('rain', { to: iso(26 * 60) })).split('–')[1]).toMatch(/[A-Za-z]{3}/)
+  it('one short time: the worst moment, none for a dark arrival (0.18.1)', () => {
+    // one short time, the worst moment (0.18.1, owner's decision); none for a dark arrival (the arrival shows above)
+    expect(alertWhen(warn('rain', { to: iso(120), peakAt: iso(60) }))).toBe(formatWeekdayTime(iso(60)))
+    expect(alertWhen(warn('thunder', { to: iso(120) }))).toBe(formatWeekdayTime(iso(0))) // no peak: where it starts
+    expect(alertWhen(warn('darkArrival', { peakAt: iso(-90) }))).toBeNull()
   })
   it('the sample nearest a time', () => {
     const tl = [0, 60, 120].map((m) => ({ ts: iso(m) }) as RouteWeatherSample)
@@ -476,8 +477,7 @@ describe('the route page section', () => {
     ])
     expect(merged[0]!.from).toBe(iso(0))
     expect(merged[0]!.to).toBe(iso(660))
-    expect(mergedWhen(merged[0]!)).toBe(`2 times, worst at ${formatWeekdayTime(iso(630))}`)
-    expect(mergedWhen(merged[2]!)).toBe(alertWhen(merged[2]!))
+    expect(alertWhen(merged[0]!)).toBe(formatWeekdayTime(iso(630))) // the worst run's peak
   })
 
   it('more than three: those that count and thunder in rows, the rest folded into one line naming them (0.18.1)', async () => {

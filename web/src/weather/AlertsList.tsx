@@ -1,5 +1,5 @@
 import type { RouteRatingWarning } from '../api/schema.gen.ts'
-import { formatDay, formatTime, formatWeekdayTime } from '../format/time.ts'
+import { formatTime, formatWeekdayTime } from '../format/time.ts'
 import { format } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 
@@ -36,11 +36,14 @@ export function alertText(w: RouteRatingWarning): string {
   }
 }
 
-/** When: one time, or from–to ("Thu 14:00–17:00", the day again where it changes). */
-export function alertWhen(w: RouteRatingWarning): string {
-  if (w.from === w.to) return formatWeekdayTime(w.from)
-  const sameDay = formatDay(w.from) === formatDay(w.to)
-  return `${formatWeekdayTime(w.from)}–${sameDay ? formatTime(w.to) : formatWeekdayTime(w.to)}`
+/**
+ * When, in one short time: the worst moment ("Wed 14:40"; owner's decision in 0.18.1: ranges and "2 times, worst at
+ * …" took a line of their own; the chart shades how long it lasts). None for an arrival after dark: the passage
+ * says when it arrives just above.
+ */
+export function alertWhen(w: RouteRatingWarning): string | null {
+  if (w.kind === 'darkArrival') return null
+  return formatWeekdayTime(w.peakAt ?? w.from)
 }
 
 /** Alerts of one kind over the passage, merged (0.18, owner's decision after the UX review). */
@@ -82,12 +85,6 @@ export function mergeAlerts(warnings: RouteRatingWarning[]): MergedAlert[] {
   return [...groups.values()]
 }
 
-/** When, for a merged alert: its one run's time, or "3 times, worst at Thu 06:00". */
-export function mergedWhen(m: MergedAlert): string {
-  if (m.times === 1) return alertWhen(m)
-  return t('alert.times', { count: m.times, when: formatWeekdayTime(m.peakAt ?? m.from) })
-}
-
 /** More rows than this, and the alerts that neither count nor are thunder fold into one line (0.18.1). */
 const ALWAYS_SHOWN = 3
 
@@ -114,7 +111,8 @@ export function alertShort(w: RouteRatingWarning): string {
 
 /**
  * The passage's alerts above the charts (release 0.18, owner's decisions after OhMyWind): a line per kind, by
- * importance (the server's order, 0.18.1), with its time (under the text; on the same line from 440 px, 0.18.1);
+ * importance (the server's order, 0.18.1), with the time of its worst moment beside the text (under it only where
+ * both do not fit; 0.18.1);
  * a tap shows the worst moment on the charts and the map (`onPick`) and marks the line while that moment shows
  * (`picked`). Those that set or raise the level carry the level's mark, the others the alert colour. With more than
  * three, those that neither count nor are thunder fold into one line that names them ("Also: gusts to 29 kn, rain
@@ -145,7 +143,7 @@ export function AlertsList({
         >
           <span className="alert-mark" aria-hidden="true" />
           <span className="alert-text">{alertText(w)}</span>
-          <span className="alert-when muted">{mergedWhen(w)}</span>
+          {alertWhen(w) ? <span className="alert-when muted">{alertWhen(w)}</span> : null}
           {w.counts ? <span className="visually-hidden">, {t('alert.counts')}</span> : null}
         </button>
       </li>
