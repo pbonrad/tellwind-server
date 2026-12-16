@@ -55,7 +55,9 @@ Prompt for each agent (Agent tool, `subagent_type` = the agent's name):
 
 - Code-only roles (security, qa, maintainer) run **in parallel**, started first.
 - Browser roles (sailor, ux, self-hoster, visitor, marketing) run **one after another**: the built-in
-  browser is one pane, and two agents driving it at once disturb each other.
+  browser is one pane, and two agents driving it at once disturb each other. Without the built-in
+  browser tools (an editor session) they use the Playwright fallback in `review-rules.md`
+  (`.claude/review-browser.mjs`); say so in their prompt, with `REVIEW_DIR` for their screenshot folder.
 - An agent's report is not proof: open each report file and check it exists and follows the format.
   If one is missing, say so; do not write it yourself.
 - Browser roles: check `review-screenshots/<date>-<agent name>/` has the screenshots the report links

@@ -91,7 +91,7 @@ marked done, partial or not done (with why).
 Still screenshots hide these, and the owner found each of them by hand after a review had passed the
 page: a page that jumps when a tile is picked, the whole window scrolling past a side panel, a gap
 between a control and its charts that changes per topic, alert text wrapping onto a second line,
-degrees that do not line up in a table column. Measure them with `javascript_tool`. Paste this helper
+degrees that do not line up in a table column. Measure them with `javascript_tool` (or the Playwright fallback's `ux(page)`). Paste this helper
 once per page load:
 ```js
 window.__ux = {
@@ -133,9 +133,10 @@ For each switch on the page (tiles, tabs, segmented buttons, steppers, an alert 
 Put the numbers in the finding ("tiles at 196 px before, 266 px after picking Waves, scrolled to the end").
 In the Coverage table add a column "Stability" (done / partial / not done) per page.
 
-**No browser, no review of these.** If the browser tools are missing or fail, say so in the report's
-first line, mark every stability check "not done" in Coverage, and do not judge motion, scrolling or
-wrapping from screenshots, which cannot show them.
+**No browser, no review of these.** Without the built-in browser tools use the Playwright fallback
+(review-rules.md, "Browser fallback": `ux(page)` installs this helper, `page.mouse.click` clicks). Only if
+that fails too, say so in the report's first line, mark every stability check "not done" in Coverage,
+and do not judge motion, scrolling or wrapping from screenshots, which cannot show them.
 
 ## Consult mode (planning a feature)
 When the prompt gives a feature brief instead of a review focus ("Consult for planning: <brief>"),

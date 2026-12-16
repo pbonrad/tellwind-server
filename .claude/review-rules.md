@@ -19,19 +19,29 @@ Read by each reviewer agent in `.claude/agents/` before it starts. The `/role-re
 - Use the built-in browser **only on the review server** (`http://127.0.0.1:3500`, from
   `npm run review:env`), never on the owner's real deployment or other people's sites (web search is
   fine where your role allows it). Open your own tab with `tabs_create` and close it at the end.
+- **Browser fallback** (owner's decision, 2026-12-16): when the built-in browser tools are missing (an
+  editor session has none) or fail, drive Chrome with Playwright instead; never stop a browser role for
+  want of them. Write short scripts to `review-screenshots/<YYYY-MM-DD>-<role>/scripts/NN-what.mjs`
+  that import `.claude/review-browser.mjs` by its absolute path (its header shows the use: `open` logged
+  in or not, phone or any viewport, light or dark; `shot`; `ux` = the UX helper), and run them with
+  `REVIEW_DIR=review-screenshots/<YYYY-MM-DD>-<role> node <script>`. Clicks are real (`page.mouse.click`,
+  `locator.click()`), never `element.click()` in `evaluate`. Look at every screenshot you take with Read
+  before you judge it, as you would in the browser. Say in the report's Coverage which way you used.
+  Same limits: the review server only (the helper refuses anything else), simulator data only.
 - Screenshots (browser roles, required: the owner looks at them): every finding about something
   visible gets at least one, and so does each page or state you judged. The browser's `screenshot`
   (and `zoom`) result names its file: `[Image: source: /…/tool-results/mcp-Claude_Browser-blob-….jpg]`.
   Copy that file right after taking it, with Bash, under a name that says what it shows:
   `mkdir -p review-screenshots/<YYYY-MM-DD>-<role> && cp '<source path>' review-screenshots/<YYYY-MM-DD>-<role>/<NN>-<page>-<what>.jpg`
-  (`NN` = 01, 02 … in the order taken; e.g. `03-dashboard-moored-phone-dark.jpg`). Bash is for this,
-  `mkdir` and the read-only commands above only. In the report, link each screenshot where it belongs
+  (`NN` = 01, 02 … in the order taken; e.g. `03-dashboard-moored-phone-dark.jpg`; the fallback's
+  `shot` writes `.png` there itself). Bash is for this, `mkdir`, the fallback's scripts and the
+  read-only commands above only. In the report, link each screenshot where it belongs
   (`- Where: … ([03](../../review-screenshots/<date>-<role>/03-….jpg))`) and end with a "Screenshots"
   list: file name and one line on what it shows. If a screenshot result names no file, take it again
   (a `zoom` of the part works too) and say under "Not covered" which views have none. Folder gitignored, kept for the owner; simulator data
   only, never real positions.
 - Write exactly one file: your report, `reviews/<YYYY-MM-DD>/<role>.md` (a planning consult writes
-  none). Do not edit code, docs,
+  none), besides the fallback's scripts in your screenshot folder. Do not edit code, docs,
   config or git state; do not commit, push, open issues or post anything anywhere.
 - Security findings stay in `reviews/` (see `SECURITY.md`): never anywhere public.
 
