@@ -476,6 +476,9 @@ describe('the route page section', () => {
     expect(charts[0]!.getAttribute('data-arrows')).toBe('4.00 4.00 4.00')
     expect(charts.slice(1).every((c) => !c.hasAttribute('data-arrows'))).toBe(true)
     expect(document.querySelector('.topic-strip')).toBeNull()
+    // the temperature has no way: the band stays (empty), so the chart starts where the others do (owner's wish)
+    await userEvent.click(tile('Temperature'))
+    await waitFor(() => expect(screen.getAllByTestId('chart')[0]!.getAttribute('data-arrows')).toBe('- - -'))
   })
 
   it('says so when there are no alerts', async () => {

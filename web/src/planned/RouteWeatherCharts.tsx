@@ -99,13 +99,14 @@ export function RouteWeatherCharts({
   ]
   const sample = hovered !== null ? answer.timeline[hovered] : undefined
   // the topic's arrow at every hour over its first chart (0.18, owner's wish after a Windy-like app), grey before
-  // departure and after arrival
-  const arrows = useMemo((): ChartArrows | undefined => {
+  // departure and after arrival; the band also where nothing has a direction (rain, temperature), so every topic's
+  // chart starts at the same place under the tiles (owner's wish)
+  const arrows = useMemo((): ChartArrows => {
     const turn = answer.timeline.map((s, i) => {
       const badge = topicBadge(topic, s.weather, s.phase === 'after' ? null : s.direction, answer.timeline[i + 1]?.weather?.seaLevel)
       return badge ? badgeTurn(badge) : null
     })
-    return turn.some((x) => x !== null) ? { turn, active: [Date.parse(answer.depart) / 1000, Date.parse(answer.arrive) / 1000] } : undefined
+    return { turn, active: [Date.parse(answer.depart) / 1000, Date.parse(answer.arrive) / 1000] }
   }, [answer, topic])
   return (
     <WeatherCharts

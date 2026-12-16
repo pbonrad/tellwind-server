@@ -86,6 +86,17 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const [picked, setPicked] = useState<{ key: string; i: number | null } | null>(null)
   const charts = useRef<HTMLDivElement>(null)
   const controls = useRef<HTMLDivElement>(null)
+  // another topic never makes the panel shorter (owner's report: scrolled to the end, a topic with fewer charts or rows
+  // shortened the page under the view and it jumped up): it keeps at least the height it had; a new answer (direction,
+  // departure) starts afresh
+  const chooseTopic = (k: Topic) => {
+    const el = charts.current
+    if (el) el.style.minHeight = `${Math.max(el.offsetHeight, parseFloat(el.style.minHeight) || 0)}px`
+    setTopic(k)
+  }
+  useEffect(() => {
+    if (charts.current) charts.current.style.minHeight = ''
+  }, [data])
   // the hours an alert of the chosen topic covers: marked on the charts, in the table and on the map (0.18)
   const windows = useMemo(() => (data ? alertWindows(data.rating.warnings, topic) : []), [data, topic])
   const levels = useMemo(() => (data ? levelStretches(data, route.geometry.coordinates, route.distance) : null), [data, route])
@@ -143,7 +154,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
         // its topic, and its worst moment on the charts and the map (the arrival for darkness); the charts
         // brought into view where they are below the screen (phones)
         const k = topicOfWarning(w.kind)
-        if (k && enabled(k)) setTopic(k)
+        if (k && enabled(k)) chooseTopic(k)
         const i = nearestSample(data.timeline, w.kind === 'darkArrival' ? w.to : (w.peakAt ?? w.from))
         setHovered(i)
         setPicked({ key, i })
@@ -166,7 +177,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
       </div>
       {data ? (
         <div className={query.isPlaceholderData ? 'route-weather-body updating' : 'route-weather-body'} aria-busy={query.isFetching}>
-          <Passage answer={data} from={from} to={to} reverse={reverse} boat={boat} topic={topic} onTopic={setTopic} enabled={enabled} alerts={alerts} />
+          <Passage answer={data} from={from} to={to} reverse={reverse} boat={boat} topic={topic} onTopic={chooseTopic} enabled={enabled} alerts={alerts} />
           {forecastStopsAt(data.points) ? (
             <p className="route-weather-beyond muted">
               {t('routeWeather.beyond', {

@@ -614,6 +614,7 @@
 /* the chosen topic's charts, tide list and table (0.18) */
 .topic-panel {
   display: grid;
+  align-content: start; /* the height kept from a longer topic stays empty at the bottom, never between the parts */
   gap: var(--space-3);
 }
 /* high and low water at the two harbours, under the tide's chart */
