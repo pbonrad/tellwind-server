@@ -250,8 +250,9 @@ describe('the overview (0.18, pure)', () => {
       topicSummary([values(0, { seaLevel: 0.4 })], { departure: { before: null, after: { kind: 'high', ts: at(2), height: 1 } }, arrival: { before: { kind: 'low', ts: at(48), height: 0 }, after: null } }, at(48), []),
       noon,
     )!
-    expect(tile.value).toBe(`HW ${formatTime(at(2))}`)
-    expect(tile.sub).toBe(`then LW ${formatWeekdayTime(at(48))}`)
+    const nb = (x: string) => x.replaceAll(' ', '\u00a0') // a turn never breaks inside
+    expect(tile.value).toBe(nb(`HW ${formatTime(at(2))}`))
+    expect(tile.sub).toBe(`then ${nb(`LW ${formatWeekdayTime(at(48))}`)}`)
   })
 
   it('the current tile says it is the most (0.18.1)', () => {

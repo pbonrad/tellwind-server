@@ -137,7 +137,8 @@ export function tileText(topic: Topic, s: TopicSummary, now: Date = new Date()):
       // the day where it is not today (0.18.1, UX U3 / QA Q6: "HW 02:10" read as the past)
       const today = dayKey(now)
       const when = (ts: string) => (dayKey(ts) === today ? formatTime(ts) : formatWeekdayTime(ts))
-      const turn = (k: 'high' | 'low', ts: string) => t(`topic.tide.${k}`, { time: when(ts) })
+      // a turn never breaks inside ('then HW Thu' over '04:30'): only after "then"
+      const turn = (k: 'high' | 'low', ts: string) => t(`topic.tide.${k}`, { time: when(ts) }).replaceAll(' ', '\u00a0')
       if (!x.departure && !x.arrival) return { value: format('waveHeight', x.range), sub: t('topic.tide.none') }
       return {
         value: x.departure ? turn(x.departure.kind, x.departure.ts) : '—',
