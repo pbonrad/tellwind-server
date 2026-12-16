@@ -1,10 +1,9 @@
-import { smallStep, TimeChart, type ChartDecoration, type ChartSeries } from '../charts/TimeChart.tsx'
+import { smallStep, TimeChart, type ChartArrows, type ChartDecoration, type ChartSeries } from '../charts/TimeChart.tsx'
 import type { ChartData } from '../charts/series.ts'
 import { boatLengthUnit, convert, formatLocale, toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { bandOf, pointOfSail, sideOf, splitBySide } from './pointOfSail.ts'
 import type { Topic } from './topics.ts'
-import type { ReactNode } from 'react'
 
 const WIND: ChartSeries[] = [
   { key: 'wind', label: t('weather.wind'), colorVar: '--series-1', area: true },
@@ -120,7 +119,7 @@ export function WeatherCharts({
   caption,
   syncKey,
   topic,
-  strip,
+  arrows,
 }: {
   data: ChartData
   range: [number, number]
@@ -131,8 +130,8 @@ export function WeatherCharts({
   syncKey: string
   /** Only this topic's charts (0.18, routes); without: wind, waves and the wind angle (tracks). */
   topic?: Topic
-  /** Above the charts, under the caption (0.18: a route's arrows and values at its marker places). */
-  strip?: ReactNode
+  /** Arrows over the first chart, an hour each (0.18: a route's topic, the way it goes). */
+  arrows?: ChartArrows
 }) {
   if (data.x.length < 2) return null
   const charts = chartsOf(data, topic)
@@ -142,8 +141,7 @@ export function WeatherCharts({
       <p className="history-when muted" aria-live="polite">
         {caption}
       </p>
-      {strip}
-      {charts.map((c) => (
+      {charts.map((c, n) => (
         <figure className="history-chart" key={c.title}>
           <figcaption>
             <span className="history-title">{c.title}</span>
@@ -177,6 +175,7 @@ export function WeatherCharts({
             {...(decorate ? { decorate } : {})}
             {...(c.step ? { step: c.step } : {})}
             {...(c.yRange ? { yRange: c.yRange } : {})}
+            {...(arrows && n === 0 ? { arrows } : {})}
           />
         </figure>
       ))}

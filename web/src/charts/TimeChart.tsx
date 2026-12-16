@@ -46,7 +46,25 @@ export interface TimeChartProps {
    * it. Undefined: only the pointer moves it.
    */
   cursorAt?: number | null
+  /**
+   * Arrows in a band above the plot, one per whole hour of `data.x` (0.18, owner's wish after a Windy-like app):
+   * thinned to every 2, 3, 6 … hours where they would crowd; grey outside `active`.
+   */
+  arrows?: ChartArrows
 }
+
+export interface ChartArrows {
+  /** Per index of `data.x`: how far (rad, clockwise) a downward arrow is turned; null: none. */
+  turn: Array<number | null>
+  /** Unix seconds [from, to] drawn in the text colour (the passage); outside grey. */
+  active?: [number, number]
+}
+
+/** The arrows' band above the plot (css px), and the least room between two arrows. */
+const ARROW_BAND = 20
+const ARROW_GAP = 16
+/** Hours between arrows, the first that leaves `ARROW_GAP`. */
+const ARROW_STEPS = [1, 2, 3, 6, 12, 24]
 
 export interface ChartDecoration {
   lines?: number[]
@@ -85,7 +103,7 @@ export function niceMax(max: number | null, stepOf: (top: number) => number = yS
  * in knots, crosshair shared with charts of the same `syncKey`. Rebuilt when the theme or the
  * series change; data updates go in place.
  */
-export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange, cursorAt }: TimeChartProps) {
+export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange, cursorAt, arrows }: TimeChartProps) {
   const box = useRef<HTMLDivElement>(null)
   const plot = useRef<uPlot | undefined>(undefined)
   const scheme = useColorScheme()
@@ -101,6 +119,9 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
   decorateRef.current = decorate
   const yRangeRef = useRef(yRange)
   yRangeRef.current = yRange
+  const arrowsRef = useRef(arrows)
+  arrowsRef.current = arrows
+  const withArrows = arrows !== undefined
   const seriesKey = series.map((s) => `${s.key}:${s.colorVar}:${s.area ? 1 : 0}:${s.band ? 1 : 0}`).join('|')
 
   /** uPlot's columns: x, then per series its line and, with a band, its min and max edges. */
@@ -128,9 +149,9 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     let ready = false
     const opts: uPlot.Options = {
       width: Math.max(200, el.clientWidth),
-      height,
+      height: height + (withArrows ? ARROW_BAND : 0),
       legend: { show: false },
-      padding: [8, 8, 0, 0],
+      padding: [8 + (withArrows ? ARROW_BAND : 0), 8, 0, 0],
       cursor: {
         sync: { key: syncKey },
         drag: { x: false, y: false, setScale: false },
@@ -201,11 +222,12 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
         setCursor: [(u) => (ready ? onHoverRef.current?.(u.cursor.idx ?? null) : undefined)],
         // behind everything else: shaded parts, marked ranges, dashed lines
         drawClear: [(u) => drawDecoration(u, decorateRef.current)],
+        draw: [(u) => drawArrows(u, arrowsRef.current)],
       },
     }
     const u = new uPlot(opts, toAligned(data), el)
     plot.current = u
-    const resize = new ResizeObserver(() => u.setSize({ width: Math.max(200, el.clientWidth), height }))
+    const resize = new ResizeObserver(() => u.setSize({ width: Math.max(200, el.clientWidth), height: height + (withArrows ? ARROW_BAND : 0) }))
     resize.observe(el)
     const leave = () => onHoverRef.current?.(null)
     el.addEventListener('pointerleave', leave)
@@ -217,13 +239,13 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     }
     // data updates are handled below; rebuild only for theme, series, size or sync changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scheme, seriesKey, height, syncKey])
+  }, [scheme, seriesKey, height, syncKey, withArrows])
 
   // data
   useEffect(() => {
     plot.current?.setData(toAligned(data))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, range[0], range[1], decorate])
+  }, [data, range[0], range[1], decorate, arrows])
 
   // the crosshair from outside: only when it isn't already there (the pointer's own moves come back as `cursorAt`)
   // On the next frame: a chart built in this same render (a topic switch together with the hour) sets its scales
@@ -244,6 +266,44 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
 }
 
 /** The decoration on uPlot's canvas, inside the plot area (canvas pixels). */
+/** The arrows over the plot (`ChartArrows`): in the band above it, at whole hours, thinned so they never touch. */
+function drawArrows(u: uPlot, a: ChartArrows | undefined) {
+  if (!a) return
+  const xs = u.data[0] as number[]
+  const dpr = devicePixelRatio
+  const perHour = Math.abs(u.valToPos(xs[0]! + 3600, 'x') - u.valToPos(xs[0]!, 'x'))
+  const every = ARROW_STEPS.find((h) => h * perHour >= ARROW_GAP) ?? 48
+  const { left, top, width } = u.bbox
+  const y = top - (ARROW_BAND / 2) * dpr
+  const [text, muted] = [cssVar('--text'), cssVar('--muted')]
+  const ctx = u.ctx
+  ctx.save()
+  ctx.lineWidth = 1.6 * dpr
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  xs.forEach((x, i) => {
+    const turn = a.turn[i]
+    if (turn === null || turn === undefined) return
+    const at = new Date(x * 1000)
+    if (at.getMinutes() !== 0 || at.getSeconds() !== 0 || at.getHours() % every !== 0) return // whole hours, every n
+    const px = u.valToPos(x, 'x', true)
+    if (px < left || px > left + width) return
+    ctx.strokeStyle = a.active && (x < a.active[0] || x > a.active[1]) ? muted : text
+    ctx.setTransform(1, 0, 0, 1, px, y)
+    ctx.rotate(turn)
+    // `WindArrow`'s shape, 12 px, pointing down before the turn
+    const k = dpr
+    ctx.beginPath()
+    ctx.moveTo(0, -5 * k)
+    ctx.lineTo(0, 4 * k)
+    ctx.moveTo(-3.5 * k, 0.5 * k)
+    ctx.lineTo(0, 4 * k)
+    ctx.lineTo(3.5 * k, 0.5 * k)
+    ctx.stroke()
+  })
+  ctx.restore()
+}
+
 function drawDecoration(u: uPlot, d: ChartDecoration | undefined) {
   if (!d) return
   const { left, top, width, height } = u.bbox

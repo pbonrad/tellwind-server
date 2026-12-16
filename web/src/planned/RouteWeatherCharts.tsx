@@ -1,14 +1,13 @@
 import { useMemo } from 'react'
 import type { RouteWeather, RouteWeatherSample } from '../api/schema.gen.ts'
-import type { ChartDecoration } from '../charts/TimeChart.tsx'
+import type { ChartArrows, ChartDecoration } from '../charts/TimeChart.tsx'
 import type { ChartData } from '../charts/series.ts'
-import { currentUnitsKey, format, formatLocale } from '../format/units.ts'
-import { formatTime, formatWeekdayTime } from '../format/time.ts'
+import { currentUnitsKey, format } from '../format/units.ts'
+import { formatWeekdayTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
 import { WeatherCharts, weatherChartData } from '../weather/WeatherCharts.tsx'
 import type { Topic } from '../weather/topics.ts'
-import { topicBadge, type TopicBadge } from '../weather/badges.ts'
-import { markerSamples } from './routeWeather.ts'
+import { badgeTurn, topicBadge } from '../weather/badges.ts'
 
 /** The timeline → chart columns, in display units. */
 export function routeChartData(timeline: RouteWeatherSample[]): ChartData {
@@ -102,6 +101,15 @@ export function RouteWeatherCharts({
     Date.parse(answer.arrive) / 1000 + ROUTE_AFTER_HOURS * 3600,
   ]
   const sample = hovered !== null ? answer.timeline[hovered] : undefined
+  // the topic's arrow at every hour over its first chart (0.18, owner's wish after a Windy-like app), grey before
+  // departure and after arrival
+  const arrows = useMemo((): ChartArrows | undefined => {
+    const turn = answer.timeline.map((s, i) => {
+      const badge = topicBadge(topic, s.weather, s.phase === 'after' ? null : s.direction, answer.timeline[i + 1]?.weather?.seaLevel)
+      return badge ? badgeTurn(badge) : null
+    })
+    return turn.some((x) => x !== null) ? { turn, active: [Date.parse(answer.depart) / 1000, Date.parse(answer.arrive) / 1000] } : undefined
+  }, [answer, topic])
   return (
     <WeatherCharts
       data={data}
@@ -116,61 +124,7 @@ export function RouteWeatherCharts({
       }
       syncKey="route-weather"
       topic={topic}
-      strip={<TopicStrip answer={answer} topic={topic} range={range} />}
+      arrows={arrows}
     />
-  )
-}
-
-/** The arrow of a badge: the way it goes (`WindArrow`'s), the tide's up or down; nothing without one. */
-export function BadgeArrow({ badge }: { badge: TopicBadge }) {
-  const turn = badge.from !== null ? (badge.from * 180) / Math.PI : badge.tide === 'up' ? 180 : badge.tide === 'down' ? 0 : null
-  if (turn === null) return null
-  return (
-    <svg className="wind-arrow" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ transform: `rotate(${turn}deg)` }}>
-      <path d="M6 1v9M2.5 6.5 6 10l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-/**
- * Above the charts (0.18, owner's wish after Orca): at each marker place its hour (the day where it changes), the
- * topic's arrow and its number, so direction and size read together. Placed by time over the charts' plot area; for
- * the eye only (the table says the same in words).
- */
-/** The least distance between two hour labels over the charts, as a share of the plot width ("Wed 08:44" fits). */
-const STRIP_LABEL_GAP = 0.2
-
-function TopicStrip({ answer, topic, range }: { answer: RouteWeather; topic: Topic; range: [number, number] }) {
-  const items = markerSamples(answer).flatMap((i) => {
-    const s = answer.timeline[i]!
-    const badge = topicBadge(topic, s.weather, s.phase === 'after' ? null : s.direction, answer.timeline[i + 1]?.weather?.seaLevel)
-    const x = (Date.parse(s.ts) / 1000 - range[0]) / (range[1] - range[0])
-    return badge && x >= 0 && x <= 1 ? [{ ts: s.ts, badge, x }] : []
-  })
-  if (!items.length) return null
-  const day = new Intl.DateTimeFormat(formatLocale(), { weekday: 'short' })
-  let lastDay = ''
-  let lastX = -1
-  return (
-    <div className="topic-strip" aria-hidden="true">
-      {items.map((it) => {
-        // a label only where it has room (long passages put the markers close together); the day on the first
-        // label shown after it changes
-        const shown = it.x - lastX >= STRIP_LABEL_GAP
-        const d = day.format(new Date(it.ts))
-        const label = shown ? (d !== lastDay ? `${d} ${formatTime(it.ts)}` : formatTime(it.ts)) : '\u00a0'
-        if (shown) {
-          lastX = it.x
-          lastDay = d
-        }
-        return (
-          <span key={it.ts} className="topic-strip-item" style={{ left: `${it.x * 100}%` }}>
-            <small>{label}</small>
-            <BadgeArrow badge={it.badge} />
-            <span>{it.badge.short}</span>
-          </span>
-        )
-      })}
-    </div>
   )
 }

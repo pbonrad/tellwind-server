@@ -10,7 +10,7 @@ import { formatWeekdayTime } from '../src/format/time.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
 import { forecastStopsAt, levelStretches, markerSamples, nearestSample, positionAlong, alertWindows, inWindows, routeWeatherQuery, sliceLine } from '../src/planned/routeWeather.ts'
-import { topicBadge } from '../src/weather/badges.ts'
+import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
 import { angleText, currentRuns } from '../src/weather/TopicTable.tsx'
 import { alertText, alertWhen, mergeAlerts, mergedWhen } from '../src/weather/AlertsList.tsx'
@@ -24,7 +24,9 @@ import { tileText } from '../src/weather/WeatherOverview.tsx'
 
 vi.mock('../src/charts/TimeChart.tsx', () => ({
   smallStep: () => 0.5,
-  TimeChart: (p: { label: string; decorate?: { marked?: unknown[] } }) => <div data-testid="chart" aria-label={p.label} data-marked={p.decorate?.marked?.length ?? 0} />,
+  TimeChart: (p: { label: string; decorate?: { marked?: unknown[] }; arrows?: { turn: Array<number | null> } }) => (
+    <div data-testid="chart" aria-label={p.label} data-marked={p.decorate?.marked?.length ?? 0} data-arrows={p.arrows ? p.arrows.turn.map((x) => (x === null ? '-' : x.toFixed(2))).join(' ') : undefined} />
+  ),
 }))
 
 const KNOT = 1852 / 3600
@@ -235,11 +237,16 @@ describe('the map (0.18, pure)', () => {
   it("a topic's badge: arrow, value, angle (PT / STBD), the current against, the tide's way", () => {
     applyUnits(undefined)
     const w = values(0, { windSpeed: 6, windGust: 9, windDirection: 40 * RADIANS, currentDrift: 0.8, currentSet: Math.PI, seaLevel: 0.3 })
-    expect(topicBadge('wind', w, 0)).toMatchObject({ from: 40 * RADIANS, text: '12 (17) kn', short: '12', angle: '40° STBD', side: 'starboard' })
+    expect(topicBadge('wind', w, 0)).toMatchObject({ from: 40 * RADIANS, text: '12 (17) kn', angle: '40° STBD', side: 'starboard' })
     expect(topicBadge('wind', w, null)!.angle).toBeNull() // after arrival
     expect(topicBadge('current', w, 0)).toMatchObject({ from: 2 * Math.PI, text: '1.6 kn', angle: '0° · against' })
     expect(topicBadge('tide', w, 0, 0.5)).toMatchObject({ tide: 'up', text: '0.3 m' })
     expect(topicBadge('tide', w, 0, 0.31)!.tide).toBeUndefined() // hardly moving
+    // the chart's arrows: a downward arrow turned the way it goes; the tide up or down; none without a way
+    expect(badgeTurn(topicBadge('wind', w, 0)!)).toBeCloseTo(40 * RADIANS)
+    expect(badgeTurn(topicBadge('tide', w, 0, 0.5)!)).toBe(Math.PI)
+    expect(badgeTurn(topicBadge('tide', w, 0, 0.1)!)).toBe(0)
+    expect(badgeTurn(topicBadge('rain', w, 0)!)).toBeNull()
     expect(topicBadge('rain', w, 0)).toMatchObject({ from: null, text: '20 %' })
     expect(topicBadge('waves', values(0, { waveHeight: null }), 0)).toBeNull()
     expect(topicBadge('wind', null, 0)).toBeNull()
@@ -389,7 +396,7 @@ describe('the route page section', () => {
     show()
     const alert = await screen.findByRole('button', { name: /^Rough sea, waves up to 1.6 m/ })
     expect(alert.textContent).toContain('counts towards the level')
-    expect(document.querySelector('.history-when')!.textContent).toMatch(/^Point at the charts/)
+    expect(document.querySelector('.history-when')!.textContent).toMatch(/^Point at or tap a chart/)
     await userEvent.click(alert)
     expect(tile('Waves').getAttribute('aria-pressed')).toBe('true')
     expect(alert.getAttribute('aria-current')).toBe('true') // marked while its moment shows
@@ -454,15 +461,18 @@ describe('the route page section', () => {
     await screen.findByText(/^Arrives/)
     await waitFor(() => expect(maps.at(-1)!.badges).not.toBeNull())
     expect(maps.at(-1)!.levels!.map((x) => x.properties.level)).toEqual([1, 2, 3])
-    expect(maps.at(-1)!.badges!.map((b) => [b.badge.short, b.alert])).toEqual([['12', false], ['12', false]])
+    expect(maps.at(-1)!.badges!.map((b) => [b.badge.text, b.alert])).toEqual([['12 (17) kn', false], ['12 (17) kn', false]])
     await userEvent.click(tile('Waves'))
-    await waitFor(() => expect(maps.at(-1)!.badges!.map((b) => [b.badge.short, b.alert])).toEqual([['0.5', false], ['1.7', true]]))
+    await waitFor(() => expect(maps.at(-1)!.badges!.map((b) => [b.badge.text, b.alert])).toEqual([['0.5 m', false], ['1.7 m', true]]))
     // a table row: the outlined boat there, with the waves' badge
     await userEvent.click(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[1]!)
     await waitFor(() => expect(maps.at(-1)!.expected!.badge!.text).toBe('1.7 m'))
     expect(maps.at(-1)!.expected!.position.latitude).toBeCloseTo(54 + 2 / 60, 4)
-    // the arrows above the charts, one per marker place
-    expect([...document.querySelectorAll('.topic-strip-item > span')].map((x) => x.textContent)).toEqual(['0.5', '1.7'])
+    // the arrows over the first chart, one per hour of the timeline: the waves' way (from 4 rad), none on the others
+    const charts = screen.getAllByTestId('chart')
+    expect(charts[0]!.getAttribute('data-arrows')).toBe('4.00 4.00 4.00')
+    expect(charts.slice(1).every((c) => !c.hasAttribute('data-arrows'))).toBe(true)
+    expect(document.querySelector('.topic-strip')).toBeNull()
   })
 
   it('says so when there are no alerts', async () => {

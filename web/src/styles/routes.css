@@ -239,12 +239,6 @@
   display: grid;
   gap: var(--space-2);
 }
-.route-weather-charts .history-when {
-  white-space: normal;
-  height: 2.8em; /* the hint's two lines, also while it shows the hovered hour's one: the charts never jump */
-  display: flex;
-  align-items: flex-end; /* one line sits right above the charts it belongs to */
-}
 /* grid items may shrink below their content: the table scrolls inside its box instead of widening the page */
 .route-weather > *,
 .route-weather-body > * {
@@ -732,27 +726,4 @@
 }
 .map-topic-badge.covered {
   visibility: hidden;
-}
-/* above the charts: each marker place's hour, arrow and number, over the plot area (the y axis is 30 px wide) */
-.topic-strip {
-  position: relative;
-  height: 52px;
-  margin: 0 8px 0 30px;
-}
-.topic-strip-item {
-  position: absolute;
-  top: 0;
-  display: grid;
-  justify-items: center;
-  gap: 1px;
-  transform: translateX(-50%);
-  font-size: 0.875rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.topic-strip-item small {
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 500;
 }
