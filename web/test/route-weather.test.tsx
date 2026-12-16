@@ -255,7 +255,7 @@ describe('alerts (0.18, pure)', () => {
     expect(alertText(warn('wind', { peak: 22 * KNOT, counts: true }))).toBe('Strong wind, up to 22 kn')
     expect(alertText(warn('sea', { peak: 1.8 }))).toBe('Rough sea, waves up to 1.8 m')
     expect(alertText(warn('windAgainstTide', { peak: 1.7 * KNOT }))).toBe('Wind against tide, current up to 1.7 kn')
-    expect(alertText(warn('shortChop', { peak: 1, counts: false }))).toBe('Short chop from astern, waves up to 1.0 m')
+    expect(alertText(warn('shortChop', { peak: 1, counts: false }))).toBe('Short chop from astern, up to 1.0 m')
     expect(alertText(warn('visibility', { peak: 926 }))).toBe('Poor visibility, down to 0.50 nm')
     expect(alertText(warn('darkArrival', { peakAt: iso(-90) }))).toMatch(/^Arrival after dark \(sunset .+\)$/)
     expect(alertText(warn('darkArrival'))).toBe('Arrival in the polar night')

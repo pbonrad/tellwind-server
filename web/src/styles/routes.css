@@ -653,9 +653,12 @@
 }
 .alert-row {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  /* the text on one line, the time small under it (owner's wish: no alert text over two lines; side by side the
+     time left the text too little room, even on desktop) */
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
+  row-gap: 0;
   width: 100%;
   min-height: 44px; /* a tap target (UX review) */
   padding: 6px var(--space-2);
@@ -677,6 +680,7 @@
   background: color-mix(in srgb, var(--warning) 22%, var(--surface));
 }
 .alert-mark {
+  grid-row: 1 / span 2;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -687,10 +691,16 @@
   border-radius: 2px;
   background: var(--level-4);
 }
+.alert-text,
+.alert-when {
+  grid-column: 2;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis; /* only in the narrowest case: the whole text is still read out */
+}
 .alert-when {
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .alerts-none {
   margin: 0;
