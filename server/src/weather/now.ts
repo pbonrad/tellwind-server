@@ -1,6 +1,9 @@
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import type { Forecast, ForecastHour, WaterCurrent, Waves, WeatherReading, WeatherService, WeatherSource } from './provider.ts'
+import { isTidal, tideTurns, type TideTurn, type TideTurnDto } from './tide.ts'
+
+export { TIDAL_RANGE, type TideTurnDto } from './tide.ts'
 
 /** One forecast step (3 hours), Signal K units like stored weather. */
 export interface ForecastStepDto {
@@ -75,14 +78,8 @@ export interface TideDto {
   high: TideTurnDto | null
   low: TideTurnDto | null
 }
-export interface TideTurnDto {
-  ts: string
-  /** m above mean sea level */
-  height: number
-}
 
 export const TIDE_STEADY = 0.02
-export const TIDAL_RANGE = 0.3
 export const TIDE_HOURS = 25
 
 export function tideFrom(now: { at: Date; seaLevel: number | null }, hours: ForecastHour[]): TideDto | null {
@@ -92,27 +89,12 @@ export function tideFrom(now: { at: Date; seaLevel: number | null }, hours: Fore
   const next = series[1]
   const change = next ? next.v - now.seaLevel : 0
   const trend = Math.abs(change) < TIDE_STEADY ? 'steady' : change > 0 ? 'rising' : 'falling'
-  const values = series.map((p) => p.v)
-  const tidal = values.length > 2 && Math.max(...values) - Math.min(...values) >= TIDAL_RANGE
-  let high: TideTurnDto | null = null
-  let low: TideTurnDto | null = null
-  if (tidal) {
-    for (let i = 1; i < series.length - 1; i++) {
-      const [a, b, c] = [series[i - 1]!, series[i]!, series[i + 1]!]
-      const isHigh = b.v > a.v && b.v >= c.v
-      const isLow = b.v < a.v && b.v <= c.v
-      if (!isHigh && !isLow) continue
-      // vertex of the parabola through the three: shift (in steps) and height
-      const curve = a.v - 2 * b.v + c.v
-      const shift = curve === 0 ? 0 : (0.5 * (a.v - c.v)) / curve
-      const step = (c.t - a.t) / 2
-      const turn = { ts: new Date(b.t + shift * step).toISOString(), height: Math.round((b.v - 0.25 * (a.v - c.v) * shift) * 100) / 100 }
-      if (isHigh && !high) high = turn
-      if (isLow && !low) low = turn
-      if (high && low) break
-    }
+  const turns = isTidal(series) ? tideTurns(series) : []
+  const first = (kind: TideTurn['kind']): TideTurnDto | null => {
+    const turn = turns.find((x) => x.kind === kind)
+    return turn ? { ts: turn.ts, height: turn.height } : null
   }
-  return { trend, high, low }
+  return { trend, high: first('high'), low: first('low') }
 }
 
 /**

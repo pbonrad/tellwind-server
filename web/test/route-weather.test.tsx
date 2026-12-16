@@ -24,9 +24,9 @@ const NO_FLAGS = { gusts: false, thunder: false, againstCurrent: false }
 
 function values(hourMin: number, v: Partial<RouteWeatherValues> = {}): RouteWeatherValues {
   return {
-    ts: iso(hourMin), temperature: 288, windSpeed: 6, windDirection: 4, windGust: 9, precipitation: 0.2, rain1h: null,
-    conditionId: 802, description: 'scattered clouds', icon: '03d', waveHeight: 0.6, waveDirection: 4, wavePeriod: 3,
-    currentDrift: null, currentSet: null, ...v,
+    ts: iso(hourMin), temperature: 288, feelsLike: 287, windSpeed: 6, windDirection: 4, windGust: 9, precipitation: 0.2, rain1h: null,
+    conditionId: 802, description: 'scattered clouds', icon: '03d', visibility: 10000, waveHeight: 0.6, waveDirection: 4, wavePeriod: 3,
+    wavePeakPeriod: 4, currentDrift: null, currentSet: null, seaLevel: null, ...v,
   }
 }
 
@@ -46,7 +46,8 @@ function points(n: number, at: (i: number) => Partial<RouteWeatherPoint> = () =>
 function answer(pts: RouteWeatherPoint[], timeline: RouteWeatherSample[] = []): Answer {
   return {
     reverse: false, depart: iso(0), arrive: pts.at(-1)!.ts, speed: 5 * KNOT, distance: pts.at(-1)!.along, forecastEnd: iso(7 * 24 * 60),
-    settings: { gustKn: 25, thunder: true }, points: pts, timeline, source: 'open-meteo', simulated: false,
+    settings: { gustKn: 25, thunder: true }, points: pts, timeline,
+    harbourTides: { departure: null, arrival: null }, source: 'open-meteo', simulated: false,
   }
 }
 

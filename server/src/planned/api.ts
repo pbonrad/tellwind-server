@@ -128,6 +128,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       settings,
       points: p.points,
       timeline: p.timeline,
+      harbourTides: p.harbourTides,
       source: forecast.source,
       simulated: forecast.source === 'simulated',
     }

@@ -50,6 +50,8 @@ const MARINE_VARS = [
   'ocean_current_direction',
   'sea_level_height_msl',
 ] as const
+/** Along a route also the peak period, for short chop (0.18). */
+const ROUTE_MARINE_VARS = [...MARINE_VARS, 'wave_peak_period'] as const
 const RAIN_VARS = ['rain', 'showers', 'snowfall'] as const
 const WIND_VARS = ['wind_speed_10m', 'wind_direction_10m'] as const
 
@@ -120,6 +122,7 @@ function wavesFrom(m: Row | undefined): Waves | null {
     swellHeight: num(m.swell_wave_height),
     swellDirection: scale(m.swell_wave_direction, RAD),
     swellPeriod: num(m.swell_wave_period),
+    ...(m.wave_peak_period !== undefined && { peakPeriod: num(m.wave_peak_period) }),
   }
   return Object.values(waves).some((v) => v !== null) ? waves : null
 }
@@ -393,7 +396,7 @@ export class OpenMeteo implements WeatherService {
       }
       const [weather, marine] = await Promise.all([
         this.#get('forecast', { ...params, hourly: vars.join(',') }, 'route', callCost(chunk.length, vars.length)),
-        this.#marine({ ...params, hourly: MARINE_VARS.join(',') }, 'route', callCost(chunk.length, MARINE_VARS.length)),
+        this.#marine({ ...params, hourly: ROUTE_MARINE_VARS.join(',') }, 'route', callCost(chunk.length, ROUTE_MARINE_VARS.length)),
       ])
       chunk.forEach((_, n) => {
         const h = weather[n]?.hourly

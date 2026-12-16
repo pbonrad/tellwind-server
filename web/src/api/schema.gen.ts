@@ -331,6 +331,8 @@ export type RouteWeatherValues = {
   ts: string
   /** K */
   temperature: number | null
+  /** K, as it feels with wind and humidity (0.18) */
+  feelsLike: number | null
   /** m/s */
   windSpeed: number | null
   /** rad, where the wind comes from */
@@ -344,16 +346,35 @@ export type RouteWeatherValues = {
   conditionId: number | null
   description: string | null
   icon: string | null
+  /** m (0.18) */
+  visibility: number | null
   /** m */
   waveHeight: number | null
   /** rad, where the waves come from */
   waveDirection: number | null
-  /** s */
+  /** Mean period (s). */
   wavePeriod: number | null
+  /** Peak period (s; 0.18). */
+  wavePeakPeriod: number | null
   /** m/s (model estimate) */
   currentDrift: number | null
   /** rad, where the current flows to */
   currentSet: number | null
+  /** m above mean sea level, tides included (0.18; model estimate, not for navigation) */
+  seaLevel: number | null
+}
+
+export type HarbourTideTurn = {
+  kind: "high" | "low"
+  ts: string
+  /** m above mean sea level */
+  height: number
+}
+
+/** High and low water at a harbour of the passage (0.18): the turn last before and the first after the departure or arrival, within 13 hours; null where the sea level there moves less than 0.3 m or is unknown. */
+export type HarbourTide = null | {
+  before: null | HarbourTideTurn
+  after: null | HarbourTideTurn
 }
 
 export type RouteWeatherFlags = {
@@ -403,6 +424,10 @@ export type RouteWeather = {
   settings: WeatherAlertSettings
   points: RouteWeatherPoint[]
   timeline: RouteWeatherSample[]
+  harbourTides: {
+    departure: HarbourTide
+    arrival: HarbourTide
+  }
   source: "open-meteo" | "simulated"
   simulated: boolean
 }

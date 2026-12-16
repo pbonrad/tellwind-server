@@ -16,6 +16,8 @@ export interface Waves {
   swellHeight: number | null
   swellDirection: number | null
   swellPeriod: number | null
+  /** Peak period (s): only the forecast along a route asks for it (0.18, short chop). */
+  peakPeriod?: number | null
 }
 
 /**

@@ -1857,7 +1857,7 @@ paths:
         navigation): at most 50 points evenly along the route (1 nm apart at least), when the boat passes each from
         `depart` at `speed`, and the forecast hour nearest that time there (null beyond the forecast); `timeline` =
         hourly samples from 1 hour before departure (at the start) to 6 hours after arrival (at the end), within the
-        forecast. Marks: gusts and thunderstorms by the boat's weather warning settings, wind against current (wind
+        forecast; with the high and low water around the departure and the arrival (0.18). Marks: gusts and thunderstorms by the boat's weather warning settings, wind against current (wind
         from within 45° of where the current flows, ≥ 10 kn, current ≥ 0.5 kn). The forecast for a route's points is
         fetched once an hour; other directions, departures and speeds use it. At most 30 requests a minute per user.
       parameters:
@@ -2601,10 +2601,11 @@ components:
       type: object
       description: One forecast hour's values (Signal K units).
       additionalProperties: false
-      required: [ts, temperature, windSpeed, windDirection, windGust, precipitation, rain1h, conditionId, description, icon, waveHeight, waveDirection, wavePeriod, currentDrift, currentSet]
+      required: [ts, temperature, feelsLike, windSpeed, windDirection, windGust, precipitation, rain1h, conditionId, description, icon, visibility, waveHeight, waveDirection, wavePeriod, wavePeakPeriod, currentDrift, currentSet, seaLevel]
       properties:
         ts: { type: string, format: date-time, description: The forecast hour. }
         temperature: { type: [number, 'null'], description: K }
+        feelsLike: { type: [number, 'null'], description: 'K, as it feels with wind and humidity (0.18)' }
         windSpeed: { type: [number, 'null'], description: m/s }
         windDirection: { type: [number, 'null'], description: 'rad, where the wind comes from' }
         windGust: { type: [number, 'null'], description: m/s }
@@ -2613,11 +2614,34 @@ components:
         conditionId: { type: [integer, 'null'] }
         description: { type: [string, 'null'] }
         icon: { type: [string, 'null'] }
+        visibility: { type: [number, 'null'], description: 'm (0.18)' }
         waveHeight: { type: [number, 'null'], description: m }
         waveDirection: { type: [number, 'null'], description: 'rad, where the waves come from' }
-        wavePeriod: { type: [number, 'null'], description: s }
+        wavePeriod: { type: [number, 'null'], description: 'Mean period (s).' }
+        wavePeakPeriod: { type: [number, 'null'], description: 'Peak period (s; 0.18).' }
         currentDrift: { type: [number, 'null'], description: 'm/s (model estimate)' }
         currentSet: { type: [number, 'null'], description: 'rad, where the current flows to' }
+        seaLevel: { type: [number, 'null'], description: 'm above mean sea level, tides included (0.18; model estimate, not for navigation)' }
+
+    HarbourTideTurn:
+      type: object
+      additionalProperties: false
+      required: [kind, ts, height]
+      properties:
+        kind: { type: string, enum: [high, low] }
+        ts: { type: string, format: date-time }
+        height: { type: number, description: m above mean sea level }
+
+    HarbourTide:
+      description: 'High and low water at a harbour of the passage (0.18): the turn last before and the first after the departure or arrival, within 13 hours; null where the sea level there moves less than 0.3 m or is unknown.'
+      oneOf:
+        - type: 'null'
+        - type: object
+          additionalProperties: false
+          required: [before, after]
+          properties:
+            before: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/HarbourTideTurn' }] }
+            after: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/HarbourTideTurn' }] }
 
     RouteWeatherFlags:
       type: object
@@ -2663,7 +2687,7 @@ components:
     RouteWeather:
       type: object
       additionalProperties: false
-      required: [reverse, depart, arrive, speed, distance, forecastEnd, settings, points, timeline, source, simulated]
+      required: [reverse, depart, arrive, speed, distance, forecastEnd, settings, points, timeline, harbourTides, source, simulated]
       properties:
         reverse: { type: boolean }
         depart: { type: string, format: date-time }
@@ -2674,6 +2698,13 @@ components:
         settings: { $ref: '#/components/schemas/WeatherAlertSettings' }
         points: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/RouteWeatherPoint' } }
         timeline: { type: array, items: { $ref: '#/components/schemas/RouteWeatherSample' } }
+        harbourTides:
+          type: object
+          additionalProperties: false
+          required: [departure, arrival]
+          properties:
+            departure: { $ref: '#/components/schemas/HarbourTide' }
+            arrival: { $ref: '#/components/schemas/HarbourTide' }
         source: { type: string, enum: [open-meteo, simulated] }
         simulated: { type: boolean }
 

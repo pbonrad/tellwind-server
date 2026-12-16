@@ -130,6 +130,43 @@ describe('the passage (pure)', () => {
     expect(quieter.points.some((x) => x.flags.gusts || x.flags.thunder)).toBe(false)
   })
 
+  it('feels like, visibility, the peak period and the sea level with each hour (0.18)', () => {
+    const s = series(pts, 24, () => ({
+      feelsLike: 280,
+      visibility: 1500,
+      seaLevel: -0.3,
+      waves: { height: 1, direction: 1, period: 4, swellHeight: null, swellDirection: null, swellPeriod: null, peakPeriod: 5.5 },
+    }))
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    expect(p.points[3]!.weather).toMatchObject({ feelsLike: 280, visibility: 1500, seaLevel: -0.3, wavePeriod: 4, wavePeakPeriod: 5.5 })
+    expect(p.timeline[0]!.weather).toMatchObject({ feelsLike: 280, wavePeakPeriod: 5.5 })
+    // no peak period (as the marine calls other than the route's give it): null
+    expect(passage(pts, series(pts, 24), { depart: new Date(NOW), speed, reverse: false }, DEFAULT_WEATHER_ALERT).points[0]!.weather!.wavePeakPeriod).toBeNull()
+  })
+
+  it('high and low water around the departure and the arrival; none where the sea level hardly moves (0.18)', () => {
+    // a semidiurnal tide of ±0.5 m at the start, high water at 3.105 h; ±0.1 m (no tide to speak of) at the end
+    const tide = (amp: number) => (h: number) => amp * Math.sin((2 * Math.PI * h) / 12.42)
+    const s = series(pts, 48, (p, h) => ({ seaLevel: (p === 0 ? tide(0.5) : tide(0.1))(h) }))
+    const depart = new Date(NOW + 10 * HOUR)
+    const p = passage(pts, s, { depart, speed, reverse: false }, DEFAULT_WEATHER_ALERT)
+    const { departure, arrival } = p.harbourTides
+    // low water at 9.315 h before, high water at 15.525 h after
+    expect(departure!.before).toMatchObject({ kind: 'low' })
+    expect(Date.parse(departure!.before!.ts) - NOW).toBeCloseTo(9.315 * HOUR, -5)
+    expect(departure!.before!.height).toBeCloseTo(-0.5, 1)
+    expect(departure!.after).toMatchObject({ kind: 'high' })
+    expect(Date.parse(departure!.after!.ts) - NOW).toBeCloseTo(15.525 * HOUR, -5)
+    expect(arrival).toBeNull()
+
+    // the other way: the end is where the boat sets out, the start where it arrives
+    const back = passage(pts, s, { depart, speed, reverse: true }, DEFAULT_WEATHER_ALERT)
+    expect(back.harbourTides.departure).toBeNull()
+    expect(back.harbourTides.arrival!.before!.kind).toBe('low')
+    // no sea level at all (land, lakes): none
+    expect(passage(pts, series(pts, 48), { depart, speed, reverse: false }, DEFAULT_WEATHER_ALERT).harbourTides).toEqual({ departure: null, arrival: null })
+  })
+
   it('a timeline from hours before departure to hours after arrival, within the forecast', () => {
     const s = series(pts, SERIES_HOURS, (p) => ({ windSpeed: p }))
     const depart = new Date(NOW + 10 * HOUR)
@@ -237,6 +274,24 @@ describe('Open-Meteo series', () => {
   })
 })
 
+describe('Open-Meteo series: the peak period (0.18)', () => {
+  it('the route asks the marine model for the peak period as well', async () => {
+    const asked: URL[] = []
+    const fetch = (async (url: URL) => {
+      asked.push(url)
+      const time = [NOW / 1000]
+      const body = url.hostname.startsWith('marine')
+        ? { hourly: { time, wave_height: [1.2], wave_period: [4], wave_peak_period: [5.6], sea_level_height_msl: [0.4] } }
+        : { hourly: { time, wind_speed_10m: [5], apparent_temperature: [12], visibility: [900], is_day: [1] } }
+      return new Response(JSON.stringify(body))
+    }) as unknown as typeof globalThis.fetch
+    const s = await new OpenMeteo({ fetch }).series([{ lat: 54, lon: 10 }], 1)
+    expect(asked.find((u) => u.hostname.startsWith('marine'))!.searchParams.get('hourly')).toContain('wave_peak_period')
+    expect(s.points[0]![0]).toMatchObject({ visibility: 900, seaLevel: 0.4, waves: { height: 1.2, period: 4, peakPeriod: 5.6 } })
+    expect(s.points[0]![0]!.feelsLike).toBeCloseTo(285.15, 6)
+  })
+})
+
 describe('GET …/routes/{routeId}/weather', () => {
   const BOAT = 'urn:mrn:signalk:uuid:eeeeeeee-0000-0000-0000-000000000016'
   let pool: Pool
@@ -280,6 +335,10 @@ describe('GET …/routes/{routeId}/weather', () => {
     expect(body.points[0].position).toEqual({ latitude: 54.35, longitude: 10.15 })
     expect(body.points.every((p: any) => p.weather !== null)).toBe(true)
     expect(Date.parse(body.arrive) - Date.parse(body.depart)).toBeCloseTo((body.distance / DEFAULT_PLANNING_SPEED) * 1000, -3)
+    // the simulator's tide (±0.4 m, 0.18): high and low water at both harbours
+    expect(body.harbourTides.departure.before ?? body.harbourTides.departure.after).toMatchObject({ kind: expect.stringMatching(/^(high|low)$/) })
+    expect(body.harbourTides.arrival).not.toBeNull()
+    expect(body.points[0].weather).toMatchObject({ seaLevel: expect.any(Number), wavePeakPeriod: expect.any(Number) })
 
     await call(url, '/api/v1/boats/{boatId}/details', { cookie, method: 'PATCH', params: { boatId }, body: { planningSpeed: 3 } })
     expect(((await ask()).body as any).speed).toBe(3)

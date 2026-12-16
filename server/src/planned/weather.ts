@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { haversine } from '../tracks/geo.ts'
 import { KNOT } from '../tracks/params.ts'
 import type { ForecastHour, ForecastSeries, WeatherService, WeatherSource } from '../weather/provider.ts'
+import { isTidal, tideTurns, type TideTurn } from '../weather/tide.ts'
 import { isThunder, type WeatherAlertSettings } from '../weather/warnings.ts'
 
 /**
@@ -84,6 +85,8 @@ export interface RouteWeatherValuesDto {
   /** The forecast hour these values are for. */
   ts: string
   temperature: number | null
+  /** Air temperature as it feels, wind and humidity included (K; 0.18). */
+  feelsLike: number | null
   windSpeed: number | null
   windDirection: number | null
   windGust: number | null
@@ -94,13 +97,32 @@ export interface RouteWeatherValuesDto {
   conditionId: number | null
   description: string | null
   icon: string | null
+  /** m (0.18) */
+  visibility: number | null
   waveHeight: number | null
   waveDirection: number | null
   wavePeriod: number | null
+  /** Peak period (s; 0.18): with the height, how steep the waves are. */
+  wavePeakPeriod: number | null
   /** The water's flow: speed (m/s) and where it flows to (rad). */
   currentDrift: number | null
   currentSet: number | null
+  /** Sea level above mean sea level (m), tides included (0.18); null on land. */
+  seaLevel: number | null
 }
+
+/**
+ * High and low water at a harbour of the passage (0.18): the turn last before and the first after the time the
+ * boat leaves or arrives, within TIDE_WINDOW_HOURS either side; null where the sea level there moves less than
+ * TIDAL_RANGE (no tide to speak of) or is unknown.
+ */
+export interface HarbourTideDto {
+  before: TideTurn | null
+  after: TideTurn | null
+}
+
+/** Hours either side of the departure or arrival searched for high and low water (a little over a tide). */
+export const TIDE_WINDOW_HOURS = 13
 
 export interface RouteWeatherFlagsDto {
   /** Gusts at or above the boat's warning threshold. */
@@ -154,6 +176,8 @@ export interface Passage {
   distance: number
   points: RouteWeatherPointDto[]
   timeline: RouteWeatherSampleDto[]
+  /** At the start (where the boat sets out) around the departure, at the end around the arrival. */
+  harbourTides: { departure: HarbourTideDto | null; arrival: HarbourTideDto | null }
 }
 
 const NO_FLAGS: RouteWeatherFlagsDto = { gusts: false, thunder: false, againstCurrent: false }
@@ -185,6 +209,7 @@ function valuesDto(h: ForecastHour): RouteWeatherValuesDto {
   return {
     ts: h.observedAt.toISOString(),
     temperature: h.temperature,
+    feelsLike: h.feelsLike,
     windSpeed: h.windSpeed,
     windDirection: h.windDirection,
     windGust: h.windGust,
@@ -193,12 +218,28 @@ function valuesDto(h: ForecastHour): RouteWeatherValuesDto {
     conditionId: h.conditionId,
     description: h.description,
     icon: h.icon,
+    visibility: h.visibility,
     waveHeight: h.waves?.height ?? null,
     waveDirection: h.waves?.direction ?? null,
     wavePeriod: h.waves?.period ?? null,
+    wavePeakPeriod: h.waves?.peakPeriod ?? null,
     currentDrift: h.waterCurrent?.drift ?? null,
     currentSet: h.waterCurrent?.set ?? null,
+    seaLevel: h.seaLevel,
   }
+}
+
+/** High and low water around `at` (ms) in a point's hours; see HarbourTideDto. Pure. */
+export function harbourTide(times: Date[], hours: Array<ForecastHour | null> | undefined, at: number): HarbourTideDto | null {
+  if (!hours) return null
+  const span = TIDE_WINDOW_HOURS * HOUR
+  const series = times.flatMap((t, k) => {
+    const v = hours[k]?.seaLevel
+    return v != null && Math.abs(t.getTime() - at) <= span ? [{ t: t.getTime(), v }] : []
+  })
+  if (!isTidal(series)) return null
+  const turns = tideTurns(series)
+  return { before: turns.findLast((x) => Date.parse(x.ts) <= at) ?? null, after: turns.find((x) => Date.parse(x.ts) > at) ?? null }
 }
 
 /** The index of the series hour nearest `at`; -1 outside the series (more than half an hour off its ends). */
@@ -282,7 +323,13 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
       })
     }
   }
-  return { arrive: new Date(arrive), distance, points: rows, timeline }
+  const setOut = sailed[0]
+  const landfall = sailed.at(-1)
+  const harbourTides = {
+    departure: setOut ? harbourTide(series.times, series.points[setOut.i], depart) : null,
+    arrival: landfall ? harbourTide(series.times, series.points[landfall.i], arrive) : null,
+  }
+  return { arrive: new Date(arrive), distance, points: rows, timeline, harbourTides }
 }
 
 /** The forecast for a route's points, kept for an hour (Open-Meteo's models change hourly). */
