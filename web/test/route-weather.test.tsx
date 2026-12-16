@@ -147,6 +147,11 @@ describe('weather along a route (pure)', () => {
     expect(back.direction!).toBeCloseTo((3 * Math.PI) / 2, 1)
     expect(positionAlong(false, bend, length, 0).direction).toBeCloseTo(0, 6) // north from the start
     expect(positionAlong(false, bend, length, 5 * NM).position.latitude).toBeCloseTo(54 + 1 / 60, 6) // beyond the end: the end
+    // across the 180° meridian the short way (0.18.1, QA review)
+    const dateLine = [[179.5, -17], [-179.5, -17]]
+    const half = positionAlong(false, dateLine, 57 * NM, 28.5 * NM).position.longitude
+    expect(Math.abs(half)).toBeCloseTo(180, 6)
+    expect(sliceLine(dateLine, 57 * NM, 14.25 * NM, 42.75 * NM).map(([lon]) => lon)).toEqual([expect.closeTo(179.75, 6), expect.closeTo(-179.75, 6)])
     const pts = points(3)
     expect(forecastStopsAt(pts)).toBeNull()
     expect(forecastStopsAt(points(3, (i) => (i === 2 ? { weather: null } : {})))).toBe(iso(24))

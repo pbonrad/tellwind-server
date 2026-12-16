@@ -55,6 +55,17 @@ const bearingOf = (a: { lat: number; lon: number }, b: { lat: number; lon: numbe
 }
 
 /**
+ * The longitude a fraction `f` of the way from `a` to `b`, the short way round: across the 180° meridian
+ * (179.5 → −179.5) through 180, not round the world (0.18.1, QA review). In −180 … 180.
+ */
+export function lonBetween(a: number, b: number, f: number): number {
+  // only where it crosses: exact otherwise (a modulo would move 10.15 to 10.149999…)
+  const delta = b - a > 180 ? b - a - 360 : b - a < -180 ? b - a + 360 : b - a
+  const lon = a + f * delta
+  return lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon
+}
+
+/**
  * Points evenly along a route ([lon, lat] from start to end): at most ROUTE_POINTS, no closer than
  * MIN_SPACING, the first at the start and the last at the end. `length`: the route's stored length, so the
  * distances agree with the ones shown elsewhere.
@@ -74,7 +85,7 @@ export function routePoints(line: number[][], length?: number): RoutePoint[] {
     const [a, b] = [pts[Math.max(0, seg - 1)]!, pts[Math.min(seg, pts.length - 1)]!]
     const span = cum[seg]! - cum[Math.max(0, seg - 1)]!
     const f = span > 0 ? Math.min(1, Math.max(0, (d - cum[seg - 1]!) / span)) : 0
-    out.push({ lat: a.lat + f * (b.lat - a.lat), lon: a.lon + f * (b.lon - a.lon), along: d * scale, bearing: bearingOf(a, b) })
+    out.push({ lat: a.lat + f * (b.lat - a.lat), lon: lonBetween(a.lon, b.lon, f), along: d * scale, bearing: bearingOf(a, b) })
   }
   return out
 }

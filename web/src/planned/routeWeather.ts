@@ -51,6 +51,14 @@ function cumulative(line: number[][], length: number): number[] {
   return total > 0 ? cum.map((d) => (d * length) / total) : cum
 }
 
+/** The longitude a fraction `f` of the way from `a` to `b`, the short way round across the 180° meridian (0.18.1). */
+export function lonBetween(a: number, b: number, f: number): number {
+  // only where it crosses: exact otherwise (a modulo would move 10.15 to 10.149999…)
+  const delta = b - a > 180 ? b - a - 360 : b - a < -180 ? b - a + 360 : b - a
+  const lon = a + f * delta
+  return lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon
+}
+
 /** The point at `d` (m from the start) along the line. */
 function pointAt(line: number[][], cum: number[], d: number): number[] {
   const found = cum.findIndex((c) => c >= d)
@@ -59,7 +67,7 @@ function pointAt(line: number[][], cum: number[], d: number): number[] {
   const [a, b] = [line[i - 1]!, line[i]!]
   const span = cum[i]! - cum[i - 1]!
   const f = span > 0 ? (d - cum[i - 1]!) / span : 0
-  return [a[0]! + f * (b[0]! - a[0]!), a[1]! + f * (b[1]! - a[1]!)]
+  return [lonBetween(a[0]!, b[0]!, f), a[1]! + f * (b[1]! - a[1]!)]
 }
 
 /** The part of a line from `from` to `to` (m from its start), following its bends. */

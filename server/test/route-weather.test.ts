@@ -11,6 +11,7 @@ import {
   ROUTE_POINTS,
   RouteForecasts,
   routePoints,
+  lonBetween,
   SERIES_HOURS,
   type RoutePoint,
 } from '../src/planned/weather.ts'
@@ -69,6 +70,21 @@ describe('points along a route', () => {
     expect(pts.at(-1)!.lat).toBeCloseTo(54, 9)
     expect(pts.at(-1)!.bearing).toBeCloseTo(Math.PI, 6)
     expect(haversine(pts[0]!, pts.at(-1)!)).toBeLessThan(1)
+  })
+
+  it('across the 180° meridian the short way (0.18.1, QA review): through 180, not round the world', () => {
+    const pts = routePoints([
+      [179.5, -17],
+      [-179.5, -17],
+    ])
+    expect(pts.length).toBeGreaterThan(2)
+    expect(pts.every((p) => Math.abs(p.lon) >= 179.5 - 1e-9 && Math.abs(p.lon) <= 180)).toBe(true)
+    const step = haversine(pts[0]!, pts[1]!)
+    expect(pts.slice(1).every((p, i) => Math.abs(haversine(pts[i]!, p) - step) < 1)).toBe(true) // evenly apart, none a world away
+    expect(pts[1]!.bearing).toBeCloseTo(Math.PI / 2, 1) // east
+    expect(lonBetween(170, -170, 0.5)).toBe(-180)
+    expect(lonBetween(-170, 170, 0.25)).toBeCloseTo(-175, 9)
+    expect(lonBetween(10, 20, 0.5)).toBeCloseTo(15, 9)
   })
 })
 
