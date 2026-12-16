@@ -635,6 +635,11 @@
 .alerts .section-label {
   margin: 0 0 var(--space-1);
 }
+/* in the overview between the level and the tiles: a hairline under them, so the tiles start the topic part */
+.route-passage-overview .alerts {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
 .alerts-list {
   display: grid;
   gap: 2px;

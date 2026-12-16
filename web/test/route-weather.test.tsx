@@ -353,6 +353,8 @@ describe('the route page section', () => {
     await userEvent.click(explain)
     expect(explain.getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelector('.rating-hint')!.hasAttribute('hidden')).toBe(false)
+    // the level, its alerts, then the tiles right above the charts (owner's wish after the UX review)
+    expect([...document.querySelector('.route-passage-overview')!.children].map((c) => c.className)).toEqual(['rating', 'alerts', 'weather-tiles topic-tiles'])
     expect(document.querySelector('.weather-tile-warned .topic-tile-name')!.textContent).toBe('Rain')
     expect(screen.queryByRole('tab')).toBeNull() // the tiles are the only control (owner's decision after the UX review)
     await userEvent.click(tile('Temperature'))

@@ -1,5 +1,5 @@
 import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { PlannedRoute, RouteEnd, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
 import { ApiError } from '../api/client.ts'
@@ -133,6 +133,25 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
     },
   ]
 
+  // between the level and the tiles (owner's wish after the UX review): the level's reasons under it, the tiles
+  // right above the charts they choose
+  const alerts = data ? (
+    <AlertsList
+      warnings={data.rating.warnings}
+      picked={picked && picked.i === hovered ? picked.key : null}
+      onPick={(w, key) => {
+        // its topic, and its worst moment on the charts and the map (the arrival for darkness); the charts
+        // brought into view where they are below the screen (phones)
+        const k = topicOfWarning(w.kind)
+        if (k && enabled(k)) setTopic(k)
+        const i = nearestSample(data.timeline, w.kind === 'darkArrival' ? w.to : (w.peakAt ?? w.from))
+        setHovered(i)
+        setPicked({ key, i })
+        if (charts.current) bringIntoView(charts.current, controls.current)
+      }}
+    />
+  ) : null
+
   return (
     <section className="route-weather" aria-label={t('routeWeather.title')}>
       <div className="route-weather-controls" ref={controls}>
@@ -147,7 +166,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
       </div>
       {data ? (
         <div className={query.isPlaceholderData ? 'route-weather-body updating' : 'route-weather-body'} aria-busy={query.isFetching}>
-          <Passage answer={data} from={from} to={to} reverse={reverse} boat={boat} topic={topic} onTopic={setTopic} enabled={enabled} />
+          <Passage answer={data} from={from} to={to} reverse={reverse} boat={boat} topic={topic} onTopic={setTopic} enabled={enabled} alerts={alerts} />
           {forecastStopsAt(data.points) ? (
             <p className="route-weather-beyond muted">
               {t('routeWeather.beyond', {
@@ -155,20 +174,6 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
               })}
             </p>
           ) : null}
-          <AlertsList
-            warnings={data.rating.warnings}
-            picked={picked && picked.i === hovered ? picked.key : null}
-            onPick={(w, key) => {
-              // its topic, and its worst moment on the charts and the map (the arrival for darkness); the charts
-              // brought into view where they are below the screen (phones)
-              const k = topicOfWarning(w.kind)
-              if (k && enabled(k)) setTopic(k)
-              const i = nearestSample(data.timeline, w.kind === 'darkArrival' ? w.to : (w.peakAt ?? w.from))
-              setHovered(i)
-              setPicked({ key, i })
-              if (charts.current) bringIntoView(charts.current, controls.current)
-            }}
-          />
           <div className="topic-panel" ref={charts} role="region" aria-label={t('topic.panel', { topic: t(`topic.${topic}`) })}>
             <RouteWeatherCharts answer={data} topic={topic} windows={windows} hovered={hovered} onHover={setHovered} />
             {topic === 'tide' ? <HarbourTides answer={data} from={from} to={to} /> : null}
@@ -271,6 +276,7 @@ function Passage({
   topic,
   onTopic,
   enabled,
+  alerts,
 }: {
   answer: RouteWeatherAnswer
   from: RouteEnd
@@ -280,6 +286,7 @@ function Passage({
   topic: Topic
   onTopic: (t: Topic) => void
   enabled: (t: Topic) => boolean
+  alerts: ReactNode
 }) {
   return (
     <div className="route-passage">
@@ -303,16 +310,29 @@ function Passage({
         {' · '}
         <PlanningSpeed boat={boat} />
       </p>
-      <Overview answer={answer} topic={topic} onTopic={onTopic} enabled={enabled} />
+      <Overview answer={answer} topic={topic} onTopic={onTopic} enabled={enabled} alerts={alerts} />
     </div>
   )
 }
 
 /**
- * The passage at a glance under a hairline (0.18, owner's decisions): how demanding it is, then a tile per topic
- * over the passing times (alerts mark theirs); a tile chooses the topic shown below.
+ * The passage at a glance under a hairline (0.18, owner's decisions): how demanding it is, the alerts that make it so
+ * (owner's wish after the UX review), then a tile per topic over the passing times (alerts mark theirs), right above
+ * the charts a tile chooses.
  */
-function Overview({ answer, topic, onTopic, enabled }: { answer: RouteWeatherAnswer; topic: Topic; onTopic: (t: Topic) => void; enabled: (t: Topic) => boolean }) {
+function Overview({
+  answer,
+  topic,
+  onTopic,
+  enabled,
+  alerts,
+}: {
+  answer: RouteWeatherAnswer
+  topic: Topic
+  onTopic: (t: Topic) => void
+  enabled: (t: Topic) => boolean
+  alerts: ReactNode
+}) {
   const summary = useMemo(
     () => topicSummary(answer.points.map((p) => p.weather), answer.harbourTides, answer.arrive, answer.rating.warnings),
     [answer],
@@ -320,6 +340,7 @@ function Overview({ answer, topic, onTopic, enabled }: { answer: RouteWeatherAns
   return (
     <div className="route-passage-overview">
       <RatingBadge rating={answer.rating} />
+      {alerts}
       <TopicTiles summary={summary} topic={topic} onTopic={onTopic} enabled={enabled} label={t('routeWeather.extremes')} />
     </div>
   )
