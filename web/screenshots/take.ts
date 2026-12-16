@@ -221,6 +221,29 @@ async function main() {
       await page.locator('.track-thumb img').nth(4).waitFor({ timeout: 60_000 })
       await page.waitForTimeout(800)
     })
+    // weather along a planned route (0.18): level, alerts and tiles above the wind chart, pointing at the chart puts
+    // the outlined boat with its badge on the map
+    await shot('route-weather-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      await page.getByRole('link', { name: 'Routes' }).first().click()
+      await page.locator('a.track-card', { hasText: 'Bagenkop' }).first().click()
+      await page.getByRole('tab', { name: 'Weather' }).click()
+      await page.locator('.topic-panel .u-over').waitFor()
+      // the side panel scrolled so the level sits just under the pinned direction and departure
+      await page.evaluate(() => {
+        const rating = document.querySelector('.rating')!
+        let box = rating.parentElement
+        while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement
+        if (!box) return
+        // twice: the controls stick (and cover the top) only once the panel has scrolled
+        for (let i = 0; i < 2; i++) {
+          const pinned = document.querySelector('.route-weather-controls')!.getBoundingClientRect().bottom
+          box.scrollTop += rating.getBoundingClientRect().top - Math.max(pinned, box.getBoundingClientRect().top) - 12
+        }
+      })
+      const plot = (await page.locator('.topic-panel .u-over').boundingBox())!
+      await page.mouse.move(plot.x + plot.width * 0.45, plot.y + plot.height / 2)
+      await page.waitForTimeout(3500)
+    })
     await shot('track-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.getByRole('link', { name: 'Tracks' }).first().click()
       await page.locator('a.track-card', { hasText: 'Marstal' }).first().click()

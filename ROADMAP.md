@@ -238,6 +238,8 @@ Released. Decided with it (2026-12-13): the status says in a pill what the boat 
 
 ## Improved weather planning - Release 0.18.0 (tellwind-server)
 
+Released. Decided with it (2026-12-16): a level from 1 (easy) to 5 (dangerous) for the chosen departure, by OhMyWind's method (strongest wind and highest waves in bands, one more for wind against tide or short chop), with an ⓘ that explains it; alerts under it, one line each (the level's warnings plus gusts from 26 kn, thunderstorms, heavy rain, poor visibility, arriving after dark), a tap shows the topic and the moment; six tiles (wind, temperature, rain / waves, current, tide) choose the topic, the selected one with a blue bar; charts with an arrow every hour, from an hour before departure (or the forecast's first hour) to 6 hours after arrival, rain as bars with the chance as a line, the tide with the harbours' high and low water; a table of at most 12 rows at the map's markers; markers every 2 hours sailed with the topic's values and PT / STBD in plain text. The route line is coloured by level, never by topic (the colour-by-topic idea below is dropped); no weather model choice yet; the best departure time and per-boat comfort limits later.
+
 ### Route planning weather
 
 The idea is, to plan a route which is safe and comfortable.
@@ -257,7 +259,7 @@ The idea is, to plan a route which is safe and comfortable.
 - We could show multiple markers on the map along the track with information about the selected topic (wind, waves, ..) without hovering. We could still off the hover experience when there are more points than shown on the map.
 - Are we able to add a weather model selection: Auto by default, doing what we do today?
 - Show an arrow and the value on the map (depends on the focus: wind, waves, ...)? Would be great to additionally see the angle to the boat. Maybe with a shortcut: PT and STBD.
-- Maybe we could even color coding the track for the route? It shows the colors of the selected/focus topic (wind, waves, ...).
+- ~~Maybe we could even color coding the track for the route? It shows the colors of the selected/focus topic (wind, waves, ...).~~ Dropped: the line is coloured by level.
 
 ## Using AIS
 

@@ -39,10 +39,11 @@ trips, look back with statistics, and export them as a readable logbook.
   (or send them from the iPad with a Shortcut), or save a sailed track as a route. Choose one as
   the destination: the dashboard and share pages show the way ahead on the map, the time of arrival
   and the distance to go.
-- **Weather along a planned route:** pick a departure (now or any time in the next week) and a
-  speed, and see when you pass each part of the route and the forecast there: wind, gusts and waves
-  as charts from hours before departure to hours after arrival, linked to the map, and as a table.
-  Gusts above your warning threshold, thunderstorms and wind against current are marked.
+- **Weather along a planned route:** pick a departure (now or any time in the next week) and see
+  what the passage holds: a level from 1 (easy) to 5 (dangerous), alerts such as strong wind, rough
+  sea, wind against tide or arriving after dark, and one topic at a time (wind, temperature, rain,
+  waves, current, tide) as charts with direction arrows, a table and markers along the route, whose
+  line is coloured by level. For planning, not for navigation.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
   totals.
 - **Statistics:** per year or all years: miles, time under way, days on the water, a map of every
@@ -88,6 +89,8 @@ trips, look back with statistics, and export them as a readable logbook.
 ![Tracks by month, each with a small map](docs/screenshots/tracks-desktop-light.png)
 
 ![Planned routes, each with a small map, its ends and distance](docs/screenshots/routes-desktop-light.png)
+
+![Weather along a planned route: the level, alerts, topic tiles, the wind chart with arrows, and markers along the route](docs/screenshots/route-weather-desktop-light.png)
 
 ![A track with its map, start and end, speed and wind](docs/screenshots/track-desktop-light.png)
 
@@ -468,17 +471,36 @@ Good to know:
   arrows). The passage shows when the boat leaves and arrives at the boat's planning speed, which the
   owner sets in Settings → Boat (the boat's average under way is shown there as a hint; 5 kn until
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
-  50) and takes the forecast for that hour there. Under the passage three tiles sum it up: the lowest
-  and highest wind, the strongest gust (amber from your gust threshold) and the highest waves on the way. Three charts, wind with gusts, waves and the wind's angle to the course (starboard above the middle line, port below), run from
-  an hour before departure to 6 hours after arrival, so leaving earlier or later can be judged
-  (stepping the departure moves the charts along with it);
-  pointing at them moves an outlined boat along the route on the map. The table has a row per
-  forecast hour, grouped by day (time and distance, sky, wind and gusts, waves, current, chance of
-  rain).
-  Gusts from your warning threshold (Settings → Notifications), thunderstorms and wind against
-  current (wind from within 45° of where the current flows, 10 kn or more over half a knot or more:
-  steep waves) are marked amber in the charts, the table and along the route on the map. The forecast for a route is fetched once an hour; other directions and
-  departures reuse it. A model forecast for planning, not for navigation.
+  50) and takes the forecast for that hour there.
+  - **Level:** the passage gets a level from 1 to 5 (easy, moderate, sustained, demanding,
+    dangerous): the stronger of the strongest wind (bands at 10, 15, 20 and 25 kn, gusts not
+    counted) and the highest waves (significant wave height, bands at 0.5, 1.25, 2.5 and 4 m), one
+    level more for a broken sea: wind against tide (a current of 1.5 kn or more running against the
+    wind) or short chop (waves of 0.8 m or more that are steep for their period; not when they come
+    from astern). The ⓘ next to it explains this. Where the forecast ends before the arrival, the
+    level covers the part up to there and says until when.
+  - **Alerts:** under the level, one line per kind with its time (or how often and when it is
+    worst): those that set or raise the level (strong wind, rough sea, wind against tide, short
+    chop), and gusts of 26 kn or more, thunderstorms, heavy rain (4 mm in an hour), poor visibility
+    (under 1 nm) and arriving after dark (with the sunset). A tap shows its topic and puts its worst
+    moment on the charts and the map.
+  - **Topics:** six tiles sum up the passage and choose what the charts, table and map show: wind
+    (lowest to highest, strongest gust), temperature (air, feels like), rain (chance, most in an
+    hour), waves (highest, period), current (strongest) and tide (high or low water nearest the
+    departure and the arrival). A topic without any value on the route is greyed out.
+  - **Charts:** from an hour before departure (or the forecast's first hour) to 6 hours after
+    arrival, so leaving earlier or later can be judged, with an arrow every hour for where the wind,
+    waves or current go and the tide rising or falling. Rain shows the amount in the hour as bars
+    and the chance as a line; the tide its sea level, with the harbours' high and low water under
+    it. Hours an alert of the topic covers are amber. Pointing at a chart moves an outlined boat
+    along the route on the map, with the topic's values next to it.
+  - **Table and map:** a row at most every 2 hours sailed (12 at most, grouped by day), with the
+    topic's values and the angle to the course (PT / STBD). The map shows the same places as
+    markers with the topic's values (amber ring where an alert covers the hour), and the route's
+    line coloured by level stretch by stretch (green to red, grey beyond the forecast).
+
+  The forecast for a route is fetched once an hour; other directions and departures reuse it. A
+  model forecast for planning, not for navigation.
 - **Destination:** always an end of one of your routes, in either direction. *Set destination*
   under "Under way" on the dashboard (or *Set next destination* while moored, for when you
   leave) offers the routes that pass within 5 nm of the boat; type to narrow them down. A route's

@@ -47,6 +47,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Steps: 1 foundation ✅ · 2 dashboard (live map, status, sailing data, weather; SSE) ✅ · 3 tracks ✅ · 4 trips ✅,
   share links ✅, public `/share/:token` page ✅ · 5 imports ✅ · 6 polish (installable, empty/error/offline
   states, accessibility). Then deploy to blue-haven.de.
+- Route weather (release 0.18, owner's decisions 2026-12-14 to 16): a level from 1 to 5 by OhMyWind's method
+  (`weather/rating.ts`; same thresholds for every boat, per-boat limits later); the route gust alert is fixed at
+  26 kn (the moored gust setting is no longer used for routes); the 0.16 wind-against-current mark (10 kn, 0.5 kn,
+  45°) is replaced by the rating's wind against tide (≥ 1.5 kn, ≥ 120°); the route table has at most 12 rows (the
+  marker points every 2 h sailed) instead of a row per forecast hour; tiles choose the topic (no topic tabs); no
+  wind-angle chart and no "against / with" on routes, the angle as PT / STBD in plain text; rain as one chart (the
+  amount as bars, the chance as a line); the route line is coloured by level, never by topic.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
