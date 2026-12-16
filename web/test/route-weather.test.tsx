@@ -14,7 +14,8 @@ import { positionAlong, sliceLine } from '../src/map/geometry.ts'
 import { alertWindows, inWindows, markerSamples, nearestSample } from '../src/weather/timeline.ts'
 import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
-import { angleText, TopicTable } from '../src/weather/TopicTable.tsx'
+import { TopicTable } from '../src/weather/TopicTable.tsx'
+import { angleText, currentFrom } from '../src/weather/pointOfSail.ts'
 import { AlertsList, alertText, alertWhen, mergeAlerts } from '../src/weather/AlertsList.tsx'
 import { extremesOf, type WeatherRow } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
@@ -108,6 +109,8 @@ describe('weather along a route (pure)', () => {
     expect(angleText(-100 * RADIANS, 0)).toBe('100° PT')
     expect(angleText(Math.PI, 0)).toBe('180°')
     expect(angleText(null, 0)).toBeNull()
+    expect(currentFrom(0)).toBe(Math.PI) // flows north: comes from the south
+    expect(currentFrom(null)).toBeNull()
   })
 
   it("the table's angle: the degrees, PT / STBD small under them (owner's wish)", () => {

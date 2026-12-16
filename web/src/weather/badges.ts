@@ -1,7 +1,7 @@
 import type { TopicWeather } from './rows.ts'
 import { format, measure } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
-import { angleText } from './TopicTable.tsx'
+import { angleText, currentFrom } from './pointOfSail.ts'
 import type { Topic } from './topics.ts'
 
 /**
@@ -24,7 +24,7 @@ export interface TopicBadge {
 }
 
 /** The sea level changing less than this (m) in an hour counts as still (the tide's way). */
-const TIDE_STILL = 0.02
+export const TIDE_STILL = 0.02
 
 const angleOf = (from: number | null, course: number | null): { text: string | null } => ({ text: angleText(from, course) })
 
@@ -59,7 +59,7 @@ export function topicBadge(topic: Topic, w: TopicWeather | null, course: number 
       if (w.currentDrift === null) return null
       const text = format('speed', w.currentDrift)
       // the set is where it flows to: the arrow comes from the other side
-      const comes = w.currentSet === null ? null : w.currentSet + Math.PI
+      const comes = currentFrom(w.currentSet)
       const a = angleOf(comes, course)
       const angle = a.text
       const to = w.currentSet === null ? '' : `, ${t('weather.currentTo')} ${format('bearing', w.currentSet)}`

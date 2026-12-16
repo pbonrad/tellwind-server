@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts'
 /**
  * The wind's angle to the course (release 0.17, owner's decision: for route and track weather): how far off the bow
  * the wind comes, 0° = head to wind, 180° = dead astern, and from which side. Bands as the plan agreed: upwind below
@@ -63,3 +64,19 @@ export function splitBySide(signed: Array<number | null>): { port: Array<number 
   })
   return { port, starboard }
 }
+
+/**
+ * The angle of something coming from `from` (rad) to the course, "52° STBD" (0.18: PT / STBD, owner's wish; the map's wind badge on history and track maps says "starboard" in full, `BoatMap`, on purpose); null
+ * where either is missing. Dead ahead or astern: no side.
+ */
+export function angleText(from: number | null, course: number | null): string | null {
+  const p = pointOfSail(from, course)
+  if (!p) return null
+  return p.side ? t('topic.angle', { angle: Math.round(p.angle), side: t(p.side === 'port' ? 'topic.pt' : 'topic.stbd') }) : `${Math.round(p.angle)}°`
+}
+
+/**
+ * Where a current comes from (rad), for an arrow drawn like the wind's: Signal K's `set` is where it flows to (0.18.1,
+ * maintainer review C3: written four times before).
+ */
+export const currentFrom = (set: number | null): number | null => (set === null ? null : set + Math.PI)

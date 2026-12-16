@@ -90,7 +90,7 @@ export function weatherChartData(
       gusts: col((r) => r.windGust, (x) => toDisplay('windSpeed', x)),
       waves: col((r) => r.waveHeight, waveDisplay),
       current: col((r) => r.currentDrift ?? null, (x) => toDisplay('speed', x)),
-      rainChance: col((r) => r.rainChance ?? null, (x) => x * 100),
+      rainChance: col((r) => r.rainChance ?? null, convert.percent),
       rain: col((r) => r.rain ?? null, (x) => x),
       // the bars: an amount per whole hour (the hour that ends there); the departure's and arrival's own samples
       // between the hours would draw a second, overlapping bar

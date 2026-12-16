@@ -4,8 +4,9 @@ import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { formatDay, formatTime } from '../format/time.ts'
 import { format, measure, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
-import { Directed } from '../tracks/WeatherList.tsx'
-import { pointOfSail } from './pointOfSail.ts'
+import { Directed } from './Directed.tsx'
+import { currentFrom, pointOfSail } from './pointOfSail.ts'
+import { TIDE_STILL } from './badges.ts'
 import type { Topic } from './topics.ts'
 
 /** A row: where the boat is when (along the passage), the way it sails there and the forecast. */
@@ -18,16 +19,6 @@ export interface TopicRow {
   weather: TopicWeather | null
   /** An alert of the shown topic covers this hour (0.18): the row is tinted. */
   alert: boolean
-}
-
-/**
- * The angle of something coming from `from` (rad) to the course, "52° STBD" (0.18: PT / STBD, owner's wish); null
- * where either is missing. Dead ahead or astern: no side.
- */
-export function angleText(from: number | null, course: number | null): string | null {
-  const p = pointOfSail(from, course)
-  if (!p) return null
-  return p.side ? t('topic.angle', { angle: Math.round(p.angle), side: t(p.side === 'port' ? 'topic.pt' : 'topic.stbd') }) : `${Math.round(p.angle)}°`
 }
 
 /** The table's angle: the degrees, PT / STBD small and grey under them like the gusts (owner's wish: the degrees line up, like the gusts under
@@ -111,7 +102,7 @@ function columnsOf(topic: Topic): Column[] {
             w.currentDrift === null ? null : (
               // the set is where it flows to; the arrow takes where it comes from
               <Directed
-                from={w.currentSet === null ? null : w.currentSet + Math.PI}
+                from={currentFrom(w.currentSet)}
                 words={w.currentSet === null ? null : `${t('weather.currentTo')} ${format('bearing', w.currentSet)}`}
               >
                 {measure('speed', w.currentDrift).value}
@@ -122,7 +113,7 @@ function columnsOf(topic: Topic): Column[] {
           key: 'angle',
           head: t('topic.angleHead'),
           // the angle alone, no "against" / "with" (owner's wish after trying it, 0.18)
-          cell: (w, r) => angleCell(w.currentSet === null ? null : w.currentSet + Math.PI, r.course),
+          cell: (w, r) => angleCell(currentFrom(w.currentSet), r.course),
         },
       ]
     case 'rain':
@@ -145,7 +136,7 @@ function columnsOf(topic: Topic): Column[] {
           head: t('weather.tide'),
           cell: (w, _r, next) => {
             const n = next?.weather?.seaLevel
-            if (w.seaLevel === null || n == null || Math.abs(n - w.seaLevel) < 0.02) return null
+            if (w.seaLevel === null || n == null || Math.abs(n - w.seaLevel) < TIDE_STILL) return null
             return t(n > w.seaLevel ? 'weather.tide.rising' : 'weather.tide.falling')
           },
         },

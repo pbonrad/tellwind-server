@@ -4,7 +4,6 @@ import { t } from '../i18n/index.ts'
 import { observationRows } from '../weather/rows.ts'
 import { WeatherTable } from '../weather/WeatherTable.tsx'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
-import { WindArrow } from '../components/WindArrow.tsx'
 
 /**
  * The weather recorded along a track (track page, dashboard, share pages) as a table like the route weather's (0.17,
@@ -39,17 +38,6 @@ export function WeatherList({
       />
       {credit(weather)}
     </section>
-  )
-}
-
-/** An arrow pointing downwind (`from` as in `WindArrow`), the value, and the direction in words for screen readers. */
-export function Directed({ from, words, children }: { from: number | null; words: string | null; children: ReactNode }) {
-  return (
-    <span className="weather-track-directed">
-      {from !== null ? <WindArrow from={from} /> : null}
-      {children}
-      {words ? <span className="visually-hidden"> {words}</span> : null}
-    </span>
   )
 }
 

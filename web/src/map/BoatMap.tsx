@@ -19,7 +19,7 @@ import { Icon } from '../components/Icon.tsx'
 import { t } from '../i18n/index.ts'
 import { format } from '../format/units.ts'
 import type { PointOfSail } from '../weather/pointOfSail.ts'
-import type { TopicBadge } from '../weather/badges.ts'
+import { badgeTurn, type TopicBadge } from '../weather/badges.ts'
 import { formatWeekdayTime } from '../format/time.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
 import { LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
@@ -255,7 +255,8 @@ export interface MapBadge {
 /** The arrow, the value and the angle of a topic badge into a badge element (`windElement`'s layout). */
 function fillBadge(el: HTMLElement, b: TopicBadge): void {
   const svg = el.querySelector('svg')!
-  const turn = b.from !== null ? (b.from * 180) / Math.PI : b.tide === 'up' ? 180 : b.tide === 'down' ? 0 : null
+  const rad = badgeTurn(b)
+  const turn = rad === null ? null : (rad * 180) / Math.PI
   svg.style.display = turn === null ? 'none' : ''
   if (turn !== null) svg.style.transform = `rotate(${turn}deg)`
   el.querySelector('span')!.textContent = b.text
@@ -290,8 +291,11 @@ function windElement(): HTMLElement {
   return el
 }
 
-/** "52° starboard"; dead ahead or astern without a side. */
-function angleText(p: PointOfSail): string {
+/**
+ * "52° starboard" for the wind badge on history and track maps; dead ahead or astern without a side. On purpose not
+ * `angleText` from pointOfSail.ts ("52° STBD", the route's badges and table, owner's wish there).
+ */
+function angleWords(p: PointOfSail): string {
   const degrees = `${Math.round(p.angle)}°`
   return p.side ? `${degrees} ${t(p.side === 'port' ? 'pointOfSail.onPort' : 'pointOfSail.onStarboard')}` : degrees
 }
@@ -537,7 +541,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       const speed = format('windSpeed', wind.speed, 0)
       windEl.querySelector('span')!.textContent = speed
       const angleEl = windEl.querySelector<HTMLElement>('.map-expected-angle')!
-      const angle = wind.angle ? angleText(wind.angle) : ''
+      const angle = wind.angle ? angleWords(wind.angle) : ''
       angleEl.textContent = angle
       angleEl.dataset.side = wind.angle?.side ?? ''
       angleEl.hidden = !angle

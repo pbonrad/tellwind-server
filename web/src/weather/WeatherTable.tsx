@@ -2,7 +2,8 @@ import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { formatDay, formatTime } from '../format/time.ts'
 import { format, measure, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
-import { Directed } from '../tracks/WeatherList.tsx'
+import { Directed } from './Directed.tsx'
+import { currentFrom } from './pointOfSail.ts'
 import type { WeatherRow } from './rows.ts'
 
 /**
@@ -149,7 +150,7 @@ function RowCells({ row, rain, waves, current }: { row: WeatherRow; rain: boolea
           {w.currentDrift !== null ? (
             // the current's set is where it flows to; the arrow takes where it comes from
             <Directed
-              from={w.currentSet === null ? null : w.currentSet + Math.PI}
+              from={currentFrom(w.currentSet)}
               words={w.currentSet !== null ? `${t('weather.currentTo')} ${format('bearing', w.currentSet)}` : null}
             >
               {measure('speed', w.currentDrift).value}
