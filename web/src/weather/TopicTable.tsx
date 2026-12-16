@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { RouteWeatherValues } from '../api/schema.gen.ts'
+import type { TopicWeather } from './rows.ts'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { formatDay, formatTime } from '../format/time.ts'
 import { format, measure, unitOf } from '../format/units.ts'
@@ -15,7 +15,7 @@ export interface TopicRow {
   along: number
   /** rad: where the boat goes; null after arrival */
   course: number | null
-  weather: RouteWeatherValues | null
+  weather: TopicWeather | null
   /** An alert of the shown topic covers this hour (0.18): the row is tinted. */
   alert: boolean
 }
@@ -49,7 +49,7 @@ interface Column {
   /** The header's unit, small under it. */
   unit?: string
   title?: string
-  cell: (w: RouteWeatherValues, row: TopicRow, next: TopicRow | undefined) => ReactNode
+  cell: (w: TopicWeather, row: TopicRow, next: TopicRow | undefined) => ReactNode
   /** The sky icon column: narrow, no unit. */
   sky?: boolean
 }

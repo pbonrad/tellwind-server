@@ -1,4 +1,4 @@
-import type { RouteWeatherValues } from '../api/schema.gen.ts'
+import type { TopicWeather } from './rows.ts'
 import { format, measure } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { angleText } from './TopicTable.tsx'
@@ -37,7 +37,7 @@ export function badgeTurn(b: TopicBadge): number | null {
  * The badge of `topic` for the forecast `w` where the boat sails `course` (rad; null: no angle, e.g. after
  * arrival); `nextSeaLevel` the hour after's, for the tide's way. Null where the topic has no value there.
  */
-export function topicBadge(topic: Topic, w: RouteWeatherValues | null, course: number | null, nextSeaLevel?: number | null): TopicBadge | null {
+export function topicBadge(topic: Topic, w: TopicWeather | null, course: number | null, nextSeaLevel?: number | null): TopicBadge | null {
   if (!w) return null
   const from = (dir: number | null) => (dir === null ? '' : `, ${t('weather.from')} ${format('bearing', dir)}`)
   switch (topic) {

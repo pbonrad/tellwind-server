@@ -1,4 +1,5 @@
-import type { HarbourTide, HarbourTideTurn, RouteRatingWarning, RouteWeatherValues } from '../api/schema.gen.ts'
+import type { HarbourTide, HarbourTideTurn, RouteRatingWarning } from '../api/schema.gen.ts'
+import type { TopicWeather } from './rows.ts'
 
 /**
  * The weather topics a passage is looked at by, one at a time (release 0.18, owner's decision, after Orca): the
@@ -31,7 +32,7 @@ export function topicOfWarning(kind: RouteRatingWarning['kind']): Topic | null {
 }
 
 type Values = Pick<
-  RouteWeatherValues,
+  TopicWeather,
   | 'windSpeed'
   | 'windGust'
   | 'waveHeight'
