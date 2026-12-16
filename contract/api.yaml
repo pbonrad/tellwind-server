@@ -2693,7 +2693,7 @@ components:
             wind ≥ 22 kn, sea ≥ 1.25 m, windAgainstTide (a current flowing 120° or more from where the wind blows
             to: ≥ 1 kn under a wind of ≥ 15 kn, or ≥ 2 kn under ≥ 10 kn), shortChop (waves ≥ 1 m, height / peak
             period² > 0.06; not rated without a peak period), gusts ≥ 26 kn, thunder,
-            rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise).
+            rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise; `afterDusk` tells the twilight from the dark).
         from: { type: string, format: date-time, description: The first passing time with it (the arrival for darkArrival). }
         to: { type: string, format: date-time }
         fromAlong: { type: number, minimum: 0, description: 'm from the departure; not shown yet, kept for marking the stretch on a map (0.19, weather on tracks).' }
@@ -2702,6 +2702,8 @@ components:
         peakAt: { type: [string, 'null'], format: date-time, description: 'When it is reached; for darkArrival the sunset before the arrival (null in a polar night).' }
         counts: { type: boolean, description: 'It sets or raises the level (wind, sea, wind against tide, short chop that is not following).' }
         wind: { type: [number, 'null'], minimum: 0, description: 'gusts only (0.18.1): the mean wind (m/s) where the gusts peak; null where unknown.' }
+        afterDusk: { type: boolean, description: 'darkArrival only (0.18.1): past civil dusk (sun 6° below the horizon); false in the twilight after sunset.' }
+        sunrise: { type: [string, 'null'], format: date-time, description: 'darkArrival only (0.18.1): the next sunrise; null in a polar night.' }
 
     HarbourTide:
       description: 'High and low water at a harbour of the passage (0.18): the turn last before and the first after the departure or arrival, within 13 hours; null where the sea level there moves less than 0.3 m or is unknown.'

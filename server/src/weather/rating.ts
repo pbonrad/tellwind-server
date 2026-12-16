@@ -104,6 +104,10 @@ export interface RatingWarningDto {
   counts: boolean
   /** Gusts only: the mean wind where the gusts peak (m/s; null where unknown), "Gusts up to 29 kn, wind 20 kn". */
   wind?: number | null
+  /** darkArrival only (0.18.1): past civil dusk; false in the twilight after sunset ("Arrival after sunset"). */
+  afterDusk?: boolean
+  /** darkArrival only (0.18.1): the next sunrise, "dark until 08:07"; null in a polar night. */
+  sunrise?: string | null
 }
 
 /**
@@ -330,6 +334,8 @@ export function rate(
         peak: null,
         peakAt: night.sunset === null ? null : new Date(night.sunset).toISOString(),
         counts: false,
+        afterDusk: night.afterDusk,
+        sunrise: night.sunrise === null ? null : new Date(night.sunrise).toISOString(),
       })
     }
   }

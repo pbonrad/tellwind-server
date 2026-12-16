@@ -32,7 +32,10 @@ export function alertText(w: RouteRatingWarning): string {
     case 'visibility':
       return t('alert.visibility', { value: format('distance', peak) })
     case 'darkArrival':
-      return w.peakAt ? t('alert.darkArrival', { sunset: formatTime(w.peakAt) }) : t('alert.darkArrivalPolar')
+      // in the twilight after sunset (light enough to come in) or past civil dusk, until sunrise (0.18.1, sailor S7)
+      if (!w.peakAt) return t('alert.darkArrivalPolar')
+      if (w.afterDusk === false) return t('alert.sunsetArrival', { sunset: formatTime(w.peakAt) })
+      return w.sunrise ? t('alert.darkArrival', { sunrise: formatTime(w.sunrise) }) : t('alert.darkArrivalSunset', { sunset: formatTime(w.peakAt) })
   }
 }
 
@@ -43,8 +46,12 @@ export function alertText(w: RouteRatingWarning): string {
  */
 export function alertWhen(w: RouteRatingWarning): string | null {
   if (w.kind === 'darkArrival') return null
-  return formatWeekdayTime(w.peakAt ?? w.from)
+  // to 10 minutes (0.18.1, sailor review S10): the points are about 12 minutes apart, so the minute jumped about
+  // while the weather did not
+  const at = Date.parse(w.peakAt ?? w.from)
+  return formatWeekdayTime(new Date(Math.round(at / TEN_MINUTES) * TEN_MINUTES).toISOString())
 }
+const TEN_MINUTES = 600_000
 
 /** Alerts of one kind over the passage, merged (0.18, owner's decision after the UX review). */
 export interface MergedAlert extends RouteRatingWarning {
@@ -105,7 +112,7 @@ export function alertShort(w: RouteRatingWarning): string {
     case 'visibility':
       return t('alert.short.visibility', { value: format('distance', w.peak) })
     case 'darkArrival':
-      return t('alert.short.darkArrival')
+      return t(w.afterDusk === false ? 'alert.short.sunsetArrival' : 'alert.short.darkArrival')
     case 'shortChop':
       return t('alert.short.shortChop')
     default:

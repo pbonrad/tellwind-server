@@ -184,13 +184,30 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
     const early = rate([], { ...kiel, ts: '2026-12-22T05:00:00Z' }).rating.warnings[0]!
     expect(Date.parse(early.peakAt!)).toBeLessThan(Date.parse('2026-12-21T15:15:00Z'))
   })
+
+  it('after sunset until civil dusk, then after dark until sunrise (0.18.1, sailor review S7)', () => {
+    const kiel = { latitude: 54.33, longitude: 10.15, along: 10 * NM }
+    // sunset about 14:55 UTC, civil dusk about 15:40 UTC, sunrise about 07:35 UTC
+    const twilight = rate([], { ...kiel, ts: '2026-12-21T15:15:00Z' }).rating.warnings[0]!
+    expect(twilight).toMatchObject({ kind: 'darkArrival', afterDusk: false })
+    const dark = rate([], { ...kiel, ts: '2026-12-21T16:15:00Z' }).rating.warnings[0]!
+    expect(dark).toMatchObject({ kind: 'darkArrival', afterDusk: true })
+    const sunrise = Date.parse(dark.sunrise!)
+    expect(sunrise).toBeGreaterThan(Date.parse('2026-12-22T07:20:00Z'))
+    expect(sunrise).toBeLessThan(Date.parse('2026-12-22T07:50:00Z'))
+    // before sunrise: that morning's
+    const early = rate([], { ...kiel, ts: '2026-12-22T05:00:00Z' }).rating.warnings[0]!
+    expect(Date.parse(early.sunrise!)).toBe(sunrise)
+  })
 })
 
 describe('sun times', () => {
   it('polar day and night', () => {
     expect(sunTimes(78, 15, new Date('2026-06-21T12:00:00Z'))).toMatchObject({ polar: 'day' })
-    expect(darkAt(78, 15, Date.parse('2026-06-21T00:00:00Z'))).toEqual({ dark: false, sunset: null })
-    expect(darkAt(78, 15, Date.parse('2026-12-21T12:00:00Z'))).toEqual({ dark: true, sunset: null })
+    expect(darkAt(78, 15, Date.parse('2026-06-21T00:00:00Z'))).toEqual({ dark: false, sunset: null, afterDusk: false, sunrise: null })
+    expect(darkAt(78, 15, Date.parse('2026-12-21T12:00:00Z'))).toEqual({ dark: true, sunset: null, afterDusk: true, sunrise: null })
+    // midsummer at Trondheim (63.4° N): the sun sets, but it never gets darker than civil twilight
+    expect(darkAt(63.43, 10.4, Date.parse('2026-06-21T23:00:00Z'))).toMatchObject({ dark: true, afterDusk: false })
   })
 
   it('far from Greenwich: a local evening in the next UTC day is still the evening (Fiji, 178° E)', () => {

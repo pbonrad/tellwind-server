@@ -486,7 +486,8 @@ Good to know:
     important first: those that set or raise the level (strong wind from 22 kn,
     a moderate sea from 1.25 m or a rough sea from 2.5 m, wind against tide, short chop), then
     thunderstorms, gusts of 26 kn or more (with the mean wind), heavy rain (4 mm in an hour), poor
-    visibility (under 1 nm) and arriving after dark (with the sunset). With more than three, the
+    visibility (under 1 nm) and arriving after sunset (in the twilight, until the sun is 6° down) or
+    after dark (with the sunrise). Each alert gives one time, its worst moment, to 10 minutes. With more than three, the
     ones that neither set the level nor are thunderstorms fold into one line that names them
     ("Also: gusts to 29 kn, rain 5.2 mm/h"); a tap opens it. A tap on an alert shows its topic and
     puts its worst moment on the charts and the map.

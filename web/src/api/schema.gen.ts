@@ -414,7 +414,7 @@ export type RouteRatingWarning = {
    * wind ≥ 22 kn, sea ≥ 1.25 m, windAgainstTide (a current flowing 120° or more from where the wind blows
    * to: ≥ 1 kn under a wind of ≥ 15 kn, or ≥ 2 kn under ≥ 10 kn), shortChop (waves ≥ 1 m, height / peak
    * period² > 0.06; not rated without a peak period), gusts ≥ 26 kn, thunder,
-   * rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise).
+   * rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise; `afterDusk` tells the twilight from the dark).
    */
   kind: "wind" | "sea" | "windAgainstTide" | "shortChop" | "gusts" | "thunder" | "rain" | "visibility" | "darkArrival"
   /** The first passing time with it (the arrival for darkArrival). */
@@ -431,6 +431,10 @@ export type RouteRatingWarning = {
   counts: boolean
   /** gusts only (0.18.1): the mean wind (m/s) where the gusts peak; null where unknown. */
   wind?: number | null
+  /** darkArrival only (0.18.1): past civil dusk (sun 6° below the horizon); false in the twilight after sunset. */
+  afterDusk?: boolean
+  /** darkArrival only (0.18.1): the next sunrise; null in a polar night. */
+  sunrise?: string | null
 }
 
 /** High and low water at a harbour of the passage (0.18): the turn last before and the first after the departure or arrival, within 13 hours; null where the sea level there moves less than 0.3 m or is unknown. */

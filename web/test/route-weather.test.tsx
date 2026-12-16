@@ -16,7 +16,7 @@ import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
 import { TopicTable } from '../src/weather/TopicTable.tsx'
 import { angleText, currentFrom } from '../src/weather/pointOfSail.ts'
-import { AlertsList, alertText, alertWhen, mergeAlerts } from '../src/weather/AlertsList.tsx'
+import { AlertsList, alertShort, alertText, alertWhen, mergeAlerts } from '../src/weather/AlertsList.tsx'
 import { extremesOf, type WeatherRow } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
 
@@ -317,7 +317,11 @@ describe('alerts (0.18, pure)', () => {
     expect(alertText(warn('windAgainstTide', { peak: 1.7 * KNOT }))).toBe('Wind against tide, current up to 1.7 kn')
     expect(alertText(warn('shortChop', { peak: 1, counts: false }))).toBe('Short chop from astern, up to 1.0 m')
     expect(alertText(warn('visibility', { peak: 926 }))).toBe('Poor visibility, down to 0.50 nm')
-    expect(alertText(warn('darkArrival', { peakAt: iso(-90) }))).toMatch(/^Arrival after dark \(sunset .+\)$/)
+    expect(alertText(warn('darkArrival', { peakAt: iso(-90) }))).toBe(`Arrival after dark (sunset ${formatTime(iso(-90))})`) // older answers: no sunrise
+    // in the twilight after sunset, then dark until sunrise (0.18.1, sailor review S7)
+    expect(alertText(warn('darkArrival', { peakAt: iso(-30), afterDusk: false, sunrise: iso(900) }))).toBe(`Arrival after sunset (${formatTime(iso(-30))})`)
+    expect(alertText(warn('darkArrival', { peakAt: iso(-90), afterDusk: true, sunrise: iso(900) }))).toBe(`Arrival after dark (sunrise ${formatTime(iso(900))})`)
+    expect(alertShort(warn('darkArrival', { peakAt: iso(-30), afterDusk: false }))).toBe('arrival after sunset')
     expect(alertText(warn('darkArrival'))).toBe('Arrival in the polar night')
   })
   it('what sets the level: each axis at it with its worst value, the broken sea that lifts it (0.18.1)', () => {
@@ -332,6 +336,9 @@ describe('alerts (0.18, pure)', () => {
     expect(alertWhen(warn('rain', { to: iso(120), peakAt: iso(60) }))).toBe(formatWeekdayTime(iso(60)))
     expect(alertWhen(warn('thunder', { to: iso(120) }))).toBe(formatWeekdayTime(iso(0))) // no peak: where it starts
     expect(alertWhen(warn('darkArrival', { peakAt: iso(-90) }))).toBeNull()
+    // to 10 minutes (sailor review S10): the points are 12 minutes apart
+    expect(alertWhen(warn('rain', { peakAt: iso(64) }))).toBe(formatWeekdayTime(iso(60)))
+    expect(alertWhen(warn('rain', { peakAt: iso(66) }))).toBe(formatWeekdayTime(iso(70)))
   })
   it('the sample nearest a time', () => {
     const tl = [0, 60, 120].map((m) => ({ ts: iso(m) }) as RouteWeatherSample)
