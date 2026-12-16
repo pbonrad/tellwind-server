@@ -36,7 +36,7 @@ describe('destination', () => {
     wrap(<DestinationRow destination={d} now={NOW} offline={false} />)
     const row = screen.getByRole('listitem')
     expect(row).toHaveTextContent('Destination, not there yet: Marstal')
-    expect(row).toHaveTextContent(/ETA \d{1,2}:30/)
+    expect(row).toHaveTextContent(/ETA (\w{3} )?\d{1,2}:\d\d/) // the weekday where it falls on another day; minutes vary with the zone (+12:45)
     expect(row).toHaveTextContent('2 h 30 min · 12.5 nm to go')
   })
 
@@ -56,7 +56,7 @@ describe('destination', () => {
 
   it('offline: as of the last position', () => {
     wrap(<DestinationRow destination={{ ...d, distance: null }} now={NOW} offline />)
-    expect(screen.getByRole('listitem')).toHaveTextContent(/as of \d{1,2}:59$/)
+    expect(screen.getByRole('listitem')).toHaveTextContent(/as of (\w{3} )?\d{1,2}:\d\d$/) // any zone: the weekday where it was another day
   })
 
   it('the picker filters while typing and sets the chosen end from the keyboard', async () => {

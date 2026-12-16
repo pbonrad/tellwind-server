@@ -356,7 +356,7 @@ describe('track page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Back to automatic' }))
     expect(await within(places).findByText('Looking up the place…')).toBeInTheDocument()
     server.setGeocoded(true)
-    await waitFor(() => expect(places).toHaveTextContent('Start: Kiel, Germany12 Jun'), { timeout: 4000 })
+    await waitFor(() => expect(places).toHaveTextContent(/Start: Kiel, Germany1[123] Jun/), { timeout: 4000 })
     expect(screen.queryByRole('button', { name: 'Back to automatic' })).toBeNull()
   })
 
@@ -410,7 +410,7 @@ describe('track page', () => {
     renderApp('/boats/1/tracks/1')
     const places = await screen.findByRole('region', { name: 'Start and end' })
     const [start, end] = within(places).getAllByRole('listitem')
-    expect(start).toHaveTextContent('Start: Kiel, Germany12 Jun 2026')
+    expect(start).toHaveTextContent(/Start: Kiel, Germany1[123] Jun 2026/) // the local day: 11 Jun at UTC −11
     expect(start).not.toHaveTextContent("'N") // no coordinates next to a name
     expect(end).toHaveTextContent("54°24.000'N 010°13.200'E") // no name: where it is
     expect(end).not.toHaveTextContent('No place name')
@@ -420,7 +420,9 @@ describe('track page', () => {
     fakeServer()
     renderApp('/boats/1/tracks/2')
     await screen.findByRole('heading', { name: /^Kiel-Holtenau → Rendsburg/, level: 1 })
-    expect(document.querySelector('.track-date')).toHaveTextContent(/^12 Jun 2026, \d\d:\d\d\s*–\s*\d\d:\d\d$/) // one day: the date once
+    // one day: the date once; where 09:00–12:00 UTC runs over midnight (UTC −11, east of +12) both dates
+    const oneDay = new Date('2026-06-12T09:00:00Z').toDateString() === new Date('2026-06-12T12:00:00Z').toDateString()
+    expect(document.querySelector('.track-date')).toHaveTextContent(oneDay ? /^1[123] Jun 2026, \d\d:\d\d\s*–\s*\d\d:\d\d$/ : /^1[123] Jun 2026, \d\d:\d\d\s*–\s*1[123] Jun 2026, \d\d:\d\d$/)
     expect(screen.queryByText('Finished')).toBeNull() // no status on the track page (owner's decision)
     const arrows = screen.getByRole('navigation', { name: 'Tracks' })
     await userEvent.click(within(arrows).getByRole('link', { name: /^Previous track: Kiel → Kiel-Holtenau/ }))
