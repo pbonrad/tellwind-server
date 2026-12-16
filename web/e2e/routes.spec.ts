@@ -37,8 +37,9 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   const arrives = weather.getByText(/^Arrives/)
   await expect(arrives).toBeVisible()
   await expect(weather.getByRole('link', { name: '5.0 kn: no planning speed is set for the boat. Change it in Settings.' })).toHaveAttribute('href', '/settings')
-  await weather.getByRole('button', { name: 'Laboe → Kiel' }).click()
-  await expect(weather.getByRole('button', { name: 'Laboe → Kiel' })).toHaveAttribute('aria-pressed', 'true')
+  // ⇅ beside the passage's ends sails the other way (0.18.1)
+  await weather.getByRole('button', { name: 'Kiel → Laboe. Sail Laboe → Kiel instead' }).click()
+  await expect(weather.getByRole('button', { name: 'Laboe → Kiel. Sail Kiel → Laboe instead' })).toBeVisible()
   await expect(weather.locator('.route-weather-table tbody tr').first()).toBeVisible()
   const chart = weather.locator('.time-chart').first()
   await chart.evaluate((el) => el.scrollIntoView({ block: 'center' })) // not behind the action bar fixed to the bottom
@@ -53,4 +54,50 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   await page.getByRole('button', { name: 'Delete route' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete route' }).click()
   await expect(page.getByRole('heading', { name: 'No routes yet' })).toBeVisible()
+})
+
+test('route weather: a tapped alert puts its worst moment on the charts and the map; phones show only the boat\'s badge', async ({ page }) => {
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const { boats } = (await (await page.request.get('/api/v1/boats')).json()) as { boats: Array<{ id: string }> }
+  const boatId = boats[0]!.id
+  const added = await page.request.post(`/api/v1/boats/${boatId}/routes`, { data: Buffer.from(FILE), headers: { 'content-type': 'application/octet-stream' } })
+  expect(added.status()).toBe(201)
+  const routeId = ((await added.json()) as { routes: Array<{ route: { id: string } }> }).routes[0]!.route.id
+  try {
+    // the simulator's weather, with one known alert put in: gusts peaking at a full hour under way
+    await page.route(/\/routes\/\d+\/weather/, async (route) => {
+      const res = await route.fetch()
+      const body = await res.json()
+      const under = body.timeline.filter((s: { phase: string; ts: string }) => s.phase === 'passage' && new Date(s.ts).getUTCMinutes() === 0)
+      const at = under[Math.floor(under.length / 2)] ?? body.timeline.find((s: { phase: string }) => s.phase === 'passage')
+      body.rating.warnings = [
+        { kind: 'gusts', from: at.ts, to: at.ts, fromAlong: at.along, toAlong: at.along, peak: 15, peakAt: at.ts, counts: false, wind: 10 },
+      ]
+      await route.fulfill({ response: res, json: body })
+    })
+    await page.goto(`/boats/${boatId}/routes/${routeId}?tab=weather`)
+    const weather = page.getByRole('region', { name: 'Weather along the route' })
+    const alert = weather.getByRole('button', { name: /^Gusts up to 29 kn/ })
+    await expect(alert).toBeVisible()
+    const when = (await alert.locator('.alert-when').textContent())!
+    await alert.click()
+    await expect(alert).toHaveAttribute('aria-current', 'true')
+    // the charts' crosshair at that moment (their caption names it) and the outlined boat there on the map
+    const hhmm = when.split(' ').at(-1)!
+    await expect(weather.locator('.topic-panel .history-when')).toContainText(hhmm)
+    await expect(page.locator('.map-boat-expected')).toHaveCount(1)
+    await expect(page.locator('.map-expected-wind:not(.map-topic-badge)')).toHaveCount(1) // the boat's own badge
+    // below 600 px the markers' badges are hidden, only the boat's shows (0.18.1, UX U4); wider they show
+    const narrow = page.viewportSize()!.width < 600
+    if (narrow) await expect(page.locator('.map-topic-badge:visible')).toHaveCount(0)
+    else expect(await page.locator('.map-topic-badge:visible').count()).toBeGreaterThan(0)
+  } finally {
+    await page.unroute(/\/routes\/\d+\/weather/)
+    await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`)
+  }
 })
