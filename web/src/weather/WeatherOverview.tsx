@@ -45,7 +45,7 @@ export function RatingBadge({ rating }: { rating: RouteRating }) {
 }
 
 /** A tile's value and the small line under it, in the user's units. */
-function tileText(topic: Topic, s: TopicSummary): { value: string; sub: string | null } | null {
+export function tileText(topic: Topic, s: TopicSummary): { value: string; sub: string | null } | null {
   const whole = (v: number) => measure('windSpeed', v, 0).value
   switch (topic) {
     case 'wind': {
@@ -61,7 +61,13 @@ function tileText(topic: Topic, s: TopicSummary): { value: string; sub: string |
     case 'current':
       return s.current ? { value: format('speed', s.current.max), sub: null } : null
     case 'rain':
-      return s.rain ? { value: format('percent', s.rain.chance), sub: s.rain.amount ? format('precipitation', s.rain.amount) : null } : null
+      // the most in an hour always, also none (owner's wish: a chance with no amount read as a missing one)
+      return s.rain
+        ? {
+            value: format('percent', s.rain.chance),
+            sub: s.rain.amount === null ? null : s.rain.amount > 0 ? t('topic.rainUpTo', { value: format('precipitation', s.rain.amount) }) : format('precipitation', 0, 0),
+          }
+        : null
     case 'temperature': {
       const x = s.temperature
       if (!x) return null

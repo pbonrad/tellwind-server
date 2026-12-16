@@ -20,6 +20,7 @@ import { NO_DETAILS } from './boat.ts'
 /** A topic's tile (its name first in its accessible name). */
 const tile = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
 import { topicHasData, topicSummary } from '../src/weather/topics.ts'
+import { tileText } from '../src/weather/WeatherOverview.tsx'
 
 vi.mock('../src/charts/TimeChart.tsx', () => ({
   smallStep: () => 0.5,
@@ -180,6 +181,14 @@ describe('weather along a route (pure)', () => {
 })
 
 describe('the overview (0.18, pure)', () => {
+  it('the rain tile: the highest chance, and the most in an hour always, none too (owner\u2019s wish)', () => {
+    applyUnits(undefined)
+    const rain = (amount: number | null) => tileText('rain', { rain: { chance: 0.37, amount } } as Parameters<typeof tileText>[1])
+    expect(rain(1.4)).toEqual({ value: '37 %', sub: 'up to 1.4 mm/h' })
+    expect(rain(0)).toEqual({ value: '37 %', sub: '0 mm/h' })
+    expect(rain(null)).toEqual({ value: '37 %', sub: null }) // no amount in the forecast
+  })
+
   it('over the passing times: ranges, highs, the peak period of the highest wave, the tide at the harbours', () => {
     const vs = [
       values(0, { windSpeed: 4, windGust: 7, waveHeight: 0.5, wavePeakPeriod: 3, precipitation: 0.1, rain1h: 0.2, temperature: 285, feelsLike: 283, seaLevel: -0.2, currentDrift: 0.3 }),

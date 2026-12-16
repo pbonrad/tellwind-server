@@ -604,6 +604,7 @@ export const en = {
   'topic.alert': 'with an alert',
   'topic.panel': '{topic} along the passage',
   'topic.feelsLike': 'feels {value}',
+  'topic.rainUpTo': 'up to {value}',
   'topic.air': 'Air',
   'topic.rainChance': 'Chance of rain',
   'topic.rainAmount': 'Rain in the hour',
