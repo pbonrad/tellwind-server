@@ -1381,6 +1381,8 @@ html.map-full body {
     flex-direction: column;
   }
   .dash-tabs .tab-panel {
+    /* positioned, so absolute children stay inside the scrolling panel (see .track-panel in tracks.css) */
+    position: relative;
     flex: 1;
     min-height: 0;
     overflow-y: auto;

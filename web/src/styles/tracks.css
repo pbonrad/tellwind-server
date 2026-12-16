@@ -667,6 +667,10 @@ a.track-card:hover {
 
 @media (min-width: 900px) {
   .track-page .dash-panel .track-panel {
+    /* positioned, so absolute children (the screen-reader texts in the weather tables' alert rows) stay inside the
+       scrolling panel: otherwise they stretched the page below the window, a wheel at the panel's end scrolled the whole
+       page, and picking another weather topic (fewer of them) made it jump back (owner's report, 0.18) */
+    position: relative;
     flex: 1;
     min-height: 0;
     overflow-y: auto;
