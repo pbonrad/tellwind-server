@@ -181,7 +181,7 @@ export function TopicTiles({
             <button type="button" className={cls} data-topic={k} aria-pressed={k === topic} disabled={!enabled(k)} onClick={() => onTopic(k)}>
               <span className="topic-tile-name">{t(`topic.${k}`)}</span>
               <span className="weather-tile-value">{text ? text.value : '—'}</span>
-              <span className="weather-tile-sub">{text ? (text.sub ?? ' ') : enabled(k) ? '\u00a0' : t('topic.noData')}</span>
+              <span className={text || enabled(k) ? 'weather-tile-sub' : 'weather-tile-sub topic-tile-none'}>{text ? (text.sub ?? ' ') : enabled(k) ? '\u00a0' : t('topic.noData')}</span>
               {alert ? <span className="visually-hidden">, {t('topic.alert')}</span> : null}
             </button>
           </li>

@@ -461,8 +461,8 @@ describe('the route page section', () => {
       ['Temperature', '15 °C', 'feels 14 °C', false],
       ['Rain', '20 %', '\u00a0', false],
       ['Waves', '0.6 m', '4 s', false],
-      ['Current', '—', 'No data on this route', true],
-      ['Tide', '—', 'No data on this route', true],
+      ['Current', '—', 'No data', true],
+      ['Tide', '—', 'No data', true],
     ])
     expect(document.querySelector('.weather-tile-warned')).toBeNull()
     expect(asked[0]!.get('speed')).toBe(String(Math.round(6 * KNOT * 1e4) / 1e4))

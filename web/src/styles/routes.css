@@ -695,6 +695,13 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
+/* "No data" on one line, so a topic without data never makes the tiles taller (2026-12-17, owner's report) */
+.topic-tile .weather-tile-sub.topic-tile-none {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* narrow phones: the tide's second turn a little smaller, so "→ HW Fri 05:23" stays on one line and the tiles low
    (2026-12-17, owner's wish) */
 @media (max-width: 389px) {

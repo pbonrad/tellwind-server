@@ -599,7 +599,7 @@ export const en = {
   'topic.rain': 'Rain',
   'topic.temperature': 'Temperature',
   'topic.tide': 'Tide',
-  'topic.noData': 'No data on this route',
+  'topic.noData': 'No data',
   'topic.alert': 'with an alert',
   'topic.panel': '{topic} along the passage',
   'topic.feelsLike': 'feels {value}',
