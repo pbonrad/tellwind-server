@@ -264,6 +264,37 @@
   vertical-align: bottom;
 }
 
+/* the first answer on its way: words with a spinner over stand-ins shaped like the passage, the tiles and a chart */
+.route-weather-loading {
+  display: grid;
+  gap: var(--space-3);
+}
+.route-weather-loading-text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted);
+}
+.route-weather-loading-shapes {
+  display: grid;
+  gap: var(--space-2);
+}
+.route-weather-loading-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.route-weather-loading-tiles .skeleton-line {
+  block-size: 64px;
+  border-radius: var(--radius);
+}
+.skeleton-line.route-weather-loading-chart {
+  block-size: 160px;
+  margin-top: var(--space-2);
+  border-radius: var(--radius);
+}
 /* the departure: ‹ written day and time › (the browser's picker under the text), "Now" after it */
 .route-depart {
   display: flex;
