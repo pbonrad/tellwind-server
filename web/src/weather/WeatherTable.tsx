@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { realPointer } from '../charts/pointer.ts'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { formatDay, formatTime } from '../format/time.ts'
 import { format, measure, unitOf } from '../format/units.ts'
@@ -31,10 +33,17 @@ export function WeatherTable({
   // older recordings have no rain: no empty column then
   const rained = rows.some((r) => r.weather?.rain != null)
   const columns = 3 + (rained ? 1 : 0) + (waves ? 1 : 0) + (current ? 1 : 0)
+  const [real] = useState(realPointer)
   let day = ''
   let n = 0 // rows so far: every second one striped, whatever day headings come between
   return (
-    <div className="weather-track route-weather-table" onMouseLeave={() => onHover(null)}>
+    <div
+      className="weather-track route-weather-table"
+      // only a real pointer's moves count, not the page scrolling under a resting one (`realPointer`); a finger lifting
+      // is no leaving
+      onPointerMove={(e) => (e.pointerType === 'touch' ? undefined : real.saw())}
+      onPointerLeave={(e) => (e.pointerType !== 'touch' && real.left() ? onHover(null) : undefined)}
+    >
       <table aria-label={label}>
         <thead>
           <tr>
@@ -87,7 +96,7 @@ export function WeatherTable({
               <tr
                 key={r.key}
                 className={[hovered === i && 'hovered', n++ % 2 === 1 && 'stripe'].filter(Boolean).join(' ') || undefined}
-                onMouseEnter={() => onHover(i)}
+                onPointerMove={(e) => (e.pointerType !== 'touch' && hovered !== i ? onHover(i) : undefined)}
                 onClick={() => onHover(hovered === i ? null : i)}
               >
                 <td>

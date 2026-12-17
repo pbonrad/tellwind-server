@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { realPointer } from './pointer.ts'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 import { useColorScheme } from '../app/theme.ts'
@@ -201,6 +202,11 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     const grid = cssVar('--border')
     const font = `11px ${cssVar('--font') || 'system-ui'}`
     let ready = false
+    // when a pointer (mouse, pen, finger) last really moved or pressed on the chart: the cursor follows only that.
+    // While the page scrolls under a resting pointer (a tapped alert brings the charts into view), Chrome sends
+    // enter, leave and mouse events without either, which moved or cleared the tapped moment (CI's phone test,
+    // 2026-12-17); see `realPointer`
+    const real = realPointer()
     const opts: uPlot.Options = {
       width: Math.max(200, el.clientWidth),
       height: height + (withArrows ? ARROW_BAND : 0),
@@ -307,7 +313,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
         // not while uPlot builds itself: its first cursor (none) would clear an hour set from outside in the same
         // render (a tapped alert switching the topic)
         ready: [() => (ready = true)],
-        setCursor: [(u) => (ready ? onHoverRef.current?.(u.cursor.idx ?? null) : undefined)],
+        setCursor: [(u) => (ready && real.recent() ? onHoverRef.current?.(u.cursor.idx ?? null) : undefined)],
         // behind everything else: shaded parts, marked ranges, dashed lines
         drawClear: [(u) => drawDecoration(u, decorateRef.current)],
         draw: [(u) => drawArrows(u, arrowsRef.current)],
@@ -317,10 +323,14 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     plot.current = u
     const resize = new ResizeObserver(() => u.setSize({ width: Math.max(200, el.clientWidth), height: height + (withArrows ? ARROW_BAND : 0) }))
     resize.observe(el)
-    const leave = () => onHoverRef.current?.(null)
+    const leave = () => (real.left() ? onHoverRef.current?.(null) : undefined)
+    el.addEventListener('pointermove', real.saw, true)
+    el.addEventListener('pointerdown', real.saw, true)
     el.addEventListener('pointerleave', leave)
     return () => {
       resize.disconnect()
+      el.removeEventListener('pointermove', real.saw, true)
+      el.removeEventListener('pointerdown', real.saw, true)
       el.removeEventListener('pointerleave', leave)
       u.destroy()
       plot.current = undefined

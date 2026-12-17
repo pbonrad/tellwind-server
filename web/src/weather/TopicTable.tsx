@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { realPointer } from '../charts/pointer.ts'
 import type { TopicWeather } from './rows.ts'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { formatDay, formatTime } from '../format/time.ts'
@@ -164,11 +165,18 @@ export function TopicTable({
   hovered: number | null
   onHover: (i: number | null) => void
 }) {
+  const [real] = useState(realPointer)
   const columns = columnsOf(topic)
   let day = ''
   let n = 0
   return (
-    <div className="weather-track route-weather-table topic-table" onMouseLeave={() => onHover(null)}>
+    <div
+      className="weather-track route-weather-table topic-table"
+      // only a real pointer's moves count, not the page scrolling under a resting one (`realPointer`); a finger lifting
+      // is no leaving
+      onPointerMove={(e) => (e.pointerType === 'touch' ? undefined : real.saw())}
+      onPointerLeave={(e) => (e.pointerType !== 'touch' && real.left() ? onHover(null) : undefined)}
+    >
       <table aria-label={label}>
         <thead>
           <tr>
@@ -201,7 +209,7 @@ export function TopicTable({
               <tr
                 key={row.ts}
                 className={[hovered === i && 'hovered', n++ % 2 === 1 && 'stripe', row.alert && 'warned'].filter(Boolean).join(' ') || undefined}
-                onMouseEnter={() => onHover(i)}
+                onPointerMove={(e) => (e.pointerType !== 'touch' && hovered !== i ? onHover(i) : undefined)}
                 // a tap shows it (phones have no hover); no toggle, as the pointer's hover has already chosen it
                 onClick={() => onHover(i)}
               >
