@@ -305,17 +305,25 @@
   border-radius: 7px;
 }
 .route-depart-when {
-  position: relative;
   display: grid;
   place-items: center;
   flex: 1;
   min-width: 0;
+  min-height: 100%;
   padding: 0.35rem var(--space-1);
+  border: 0;
+  border-inline: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
   text-align: center;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  border-inline: 1px solid var(--border);
   cursor: pointer;
+}
+.route-depart-when:hover,
+.route-depart-when[aria-expanded='true'] {
+  background: var(--surface-2);
 }
 /* one line on any width (0.18.1): cut rather than wrap, so the pinned row stays one row */
 .route-depart-when > span {
@@ -325,19 +333,84 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.route-depart-when input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  border: 0;
-  padding: 0;
+/* the departure's own picker (2026-12-17, owner's report: the browser's could not be closed): under the pinned row,
+   over the page; days, the chosen day's hours, "Done" */
+.route-depart {
+  position: relative;
 }
-.route-depart-when:focus-within {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+.route-depart-picker {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: var(--space-2);
+  max-height: min(80vh, 34rem);
+  overflow-y: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+/* scrolled into view above the route page's action bar (and the tab bar) fixed to the bottom on narrower screens */
+@media (max-width: 899px) {
+  .route-depart-picker {
+    scroll-margin-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 720px) {
+  .route-depart-picker {
+    scroll-margin-bottom: calc(80px + var(--tabbar-height) + env(safe-area-inset-bottom));
+  }
+}
+.route-depart-days,
+.route-depart-hours {
+  display: grid;
+  gap: var(--space-1);
+}
+.route-depart-days {
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.route-depart-hours {
+  grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr)); /* "10:00 PM" whole where the clock has 12 hours */
+}
+.route-depart-days button,
+.route-depart-hours button {
+  min-height: 34px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.route-depart-days button:hover:not(:disabled),
+.route-depart-hours button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.route-depart-days button[aria-pressed='true'],
+.route-depart-hours button[aria-pressed='true'] {
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+.route-depart-days button:disabled,
+.route-depart-hours button:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: default;
+}
+.route-depart-picker-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 /* where from, where to, when: like a track's ends */
 .route-passage {

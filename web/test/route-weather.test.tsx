@@ -1,13 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import type { BoatWithStatus, PlannedRoute, RouteRating, RouteRatingWarning, RouteWeather as Answer, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
-import { formatDay, formatTime, formatWeekdayTime, toLocalInput } from '../src/format/time.ts'
+import { formatDay, formatTime, formatWeekdayTime } from '../src/format/time.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
+import { hourOk, pickerDays } from '../src/planned/DeparturePicker.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
 import { alertStretch, forecastStopsAt, levelStretches, routeWeatherQuery } from '../src/planned/routeWeather.ts'
 import { positionAlong, sliceLine } from '../src/map/geometry.ts'
@@ -726,6 +727,48 @@ describe('the route page section', () => {
     expect(screen.getByRole('button', { name: 'Now' })).toBeDisabled()
   })
 
+  it("the departure's own picker: days to the forecast's end, the day's hours, closed by Done, an hour, Escape or a tap outside (2026-12-17)", async () => {
+    applyUnits(undefined)
+    const end = Date.now() + 2 * 24 * 3_600_000
+    serve({ ...answer(points(3)), forecastEnd: new Date(end).toISOString() })
+    show()
+    await screen.findByText(/^Arrives/)
+    const when = screen.getByRole('button', { name: /^Departure: Now/ })
+    await userEvent.click(when)
+    expect(when).toHaveAttribute('aria-expanded', 'true')
+    const days = within(screen.getByRole('group', { name: 'Day' })).getAllByRole('button')
+    expect(days.map((d) => d.textContent)).toEqual(pickerDays(Date.now(), end).map((d, i) => (i === 0 ? 'Today' : formatDay(new Date(d)))))
+    expect(days[0]).toHaveAttribute('aria-pressed', 'true')
+    // tomorrow at 09:00
+    await userEvent.click(days[1]!)
+    const nine = new Date(pickerDays(Date.now(), end)[1]!)
+    nine.setHours(9)
+    await userEvent.click(within(screen.getByRole('group', { name: 'Hour' })).getByRole('button', { name: formatTime(nine) }))
+    expect(screen.queryByRole('group', { name: 'Hour' })).toBeNull() // an hour closes it
+    await waitFor(() => expect(asked.at(-1)!.get('depart')).toBe(nine.toISOString()))
+    // Done, Escape and a tap outside close it too
+    await userEvent.click(when)
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(when).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(when)
+    await userEvent.keyboard('{Escape}')
+    expect(when).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(when)
+    await userEvent.click(screen.getByText(/^Arrives/))
+    expect(when).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('picker hours: after now, not past the forecast; days up to its end', () => {
+    const now = new Date(2026, 11, 17, 14, 30).getTime()
+    const days = pickerDays(now, new Date(2026, 11, 19, 6).getTime())
+    expect(days.map((d) => new Date(d).getDate())).toEqual([17, 18, 19])
+    expect(hourOk(days[0]!, 14, now, undefined)).toBe(false)
+    expect(hourOk(days[0]!, 15, now, undefined)).toBe(true)
+    expect(hourOk(days[2]!, 6, now, new Date(2026, 11, 19, 6).getTime())).toBe(true)
+    expect(hourOk(days[2]!, 7, now, new Date(2026, 11, 19, 6).getTime())).toBe(false)
+    expect(pickerDays(now, undefined)).toHaveLength(8) // a week ahead while the forecast's end is not known
+  })
+
   it('beyond the forecast, and when the weather is not available', async () => {
     serve(answer(points(3, (i) => (i === 2 ? { weather: null } : {}))))
     const { unmount } = show()
@@ -736,13 +779,15 @@ describe('the route page section', () => {
     expect(await screen.findByText('Weather not available')).toBeTruthy()
     second.unmount()
     // past the forecast (0.18.1): how far it reaches and "Now", not "the weather service isn't answering"
-    const end = iso(7 * 24 * 60)
+    const end = new Date(Date.now() + 3 * 24 * 3_600_000).toISOString()
     serve(answer(points(3)))
     reply = () => new Response(JSON.stringify({ error: 'beyond_forecast', message: 'depart: within the forecast', forecastEnd: end }), { status: 400, headers: { 'Content-Type': 'application/json' } })
     show()
     expect(await screen.findByText(`The forecast reaches to ${formatDay(end)}, ${formatTime(end)}.`)).toBeTruthy()
     expect(screen.queryByText('Weather not available')).toBeNull()
     expect(screen.getByText('Pick an earlier departure.')).toBeTruthy()
-    expect((screen.getByLabelText('Departure', { selector: 'input' }) as HTMLInputElement).max).toBe(toLocalInput(end))
+    // the picker's days stop at the forecast's end
+    await userEvent.click(screen.getByRole('button', { name: /^Departure: Now/ }))
+    expect(within(screen.getByRole('group', { name: 'Day' })).getAllByRole('button').at(-1)!.textContent).toBe(formatDay(end))
   })
 })

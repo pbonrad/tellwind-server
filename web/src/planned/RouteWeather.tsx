@@ -1,5 +1,5 @@
 import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { PlannedRoute, RouteEnd, RouteRatingWarning, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
 import { ApiError } from '../api/client.ts'
@@ -15,6 +15,7 @@ import { isOwner } from '../app/boats.ts'
 import { useDebounced } from '../tracks/TracksPage.tsx'
 import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { useRouteWeather } from './queries.ts'
+import { DeparturePicker } from './DeparturePicker.tsx'
 import { RouteWeatherCharts } from './RouteWeatherCharts.tsx'
 import { RatingBadge, TopicTiles } from '../weather/WeatherOverview.tsx'
 import { topicSummary, type Topic } from '../weather/topics.ts'
@@ -236,7 +237,8 @@ function BeyondForecast({ end, onNow }: { end: string; onNow: () => void }) {
 
 /**
  * The departure (owner's wishes: easy to shift by an hour, calmer than a form): ‹ the day and time written out ›,
- * the written time opens the browser's date picker (an invisible `datetime-local` over it), "Now" back to now (its own button after the stepper, greyed while the departure is now, so nothing moves); both the direction and
+ * the written time opens Tellwind's own picker (`DeparturePicker`, days and hours with "Done"; the browser's had no way
+ * to close it, owner's report 2026-12-17), "Now" back to now (its own button after the stepper, greyed while the departure is now, so nothing moves); both the direction and
  * the departure span the panel.
  */
 function Departure({
@@ -254,6 +256,9 @@ function Departure({
   onText: (text: string) => void
   onShift: (hours: number) => void
 }) {
+  const [open, setOpen] = useState(false)
+  const pickerId = useId()
+  const close = useCallback(() => setOpen(false), [])
   return (
     <div className="route-depart" role="group" aria-label={t('routeWeather.depart')}>
       <span className="visually-hidden">{t('routeWeather.depart')}</span>
@@ -269,20 +274,16 @@ function Departure({
           >
             <Icon name="back" size={18} />
           </button>
-          <label className="route-depart-when">
-            <span aria-hidden="true">
-              {chosen ? formatWeekdayDayTime(departAt) : t('routeWeather.departNow', { time: formatTime(departAt) })}
-            </span>
-            <input
-              type="datetime-local"
-              aria-label={t('routeWeather.depart')}
-              value={toLocalInput(departAt)}
-              min={toLocalInput(new Date())}
-              max={max ? toLocalInput(max) : undefined}
-              onChange={(e) => onText(e.target.value)}
-              onClick={(e) => (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.()}
-            />
-          </label>
+          <button
+            type="button"
+            className="route-depart-when"
+            aria-label={`${t('routeWeather.depart')}: ${chosen ? formatWeekdayDayTime(departAt) : t('routeWeather.departNow', { time: formatTime(departAt) })}`}
+            aria-expanded={open}
+            aria-controls={pickerId}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <span>{chosen ? formatWeekdayDayTime(departAt) : t('routeWeather.departNow', { time: formatTime(departAt) })}</span>
+          </button>
           <button
             type="button"
             className="icon-button"
@@ -298,6 +299,7 @@ function Departure({
           {t('routeWeather.now')}
         </button>
       </div>
+      {open ? <DeparturePicker id={pickerId} departAt={departAt} max={max} onPick={onText} onClose={close} /> : null}
     </div>
   )
 }
