@@ -188,8 +188,9 @@ describe('the passage (pure)', () => {
     expect(p.rating.warnings.map((w) => [w.kind, Math.round(w.fromAlong / NM), Math.round(w.toAlong / NM), w.counts])).toEqual([
       ['sea', 4, 5, true],
       ['shortChop', 5, 5, true],
+      ['upwind', 0, 10, false], // on the nose all the way (2026-12-17): an alert, never the level
     ])
-    expect(p.rating.warnings.map((w) => w.peak)).toEqual([1.5, 1.5])
+    expect(p.rating.warnings.map((w) => w.peak)).toEqual([1.5, 1.5, expect.closeTo(0, 1)])
 
     // the other way the wind is astern: the chop is following, an alert that does not count
     const back = passage(pts, s, { depart: new Date(NOW), speed, reverse: true })
@@ -503,6 +504,9 @@ describe('GET …/routes/{routeId}/weather', () => {
           return { ...calm, visibility: 900 }
         case 4: // 16 kn from the north over 1.2 kn flowing north
           return { ...calm, windSpeed: kn(16), waterCurrent: { drift: kn(1.2), set: north } }
+        case 5: // too little wind to sail (2026-12-17)
+        case 6:
+          return { ...calm, windSpeed: kn(3) }
         default:
           return calm
       }
@@ -515,9 +519,9 @@ describe('GET …/routes/{routeId}/weather', () => {
       const { rating, arrive } = res.body as { rating: { level: number; broken: boolean; warnings: any[] }; arrive: string }
       expect(Date.parse(arrive) - depart).toBeGreaterThan(5 * HOUR)
       const kinds = rating.warnings.map((w) => w.kind)
-      expect(new Set(kinds)).toEqual(new Set(['wind', 'sea', 'windAgainstTide', 'shortChop', 'gusts', 'thunder', 'rain', 'visibility', 'darkArrival']))
-      // the ones that count first, then thunder, gusts, rain, visibility, darkness
-      expect(kinds.slice(4)).toEqual(['thunder', 'gusts', 'rain', 'visibility', 'darkArrival'])
+      expect(new Set(kinds)).toEqual(new Set(['wind', 'sea', 'windAgainstTide', 'shortChop', 'gusts', 'thunder', 'rain', 'visibility', 'darkArrival', 'upwind', 'lightWind']))
+      // the ones that count first, then thunder, a beat, gusts, too little wind, rain, visibility, darkness
+      expect(kinds.slice(4)).toEqual(['thunder', 'upwind', 'gusts', 'lightWind', 'rain', 'visibility', 'darkArrival'])
       expect(rating.warnings.slice(0, 4).every((w) => w.counts)).toBe(true)
       const by = Object.fromEntries(rating.warnings.map((w) => [w.kind, w]))
       expect(by.thunder).toMatchObject({ peak: null, counts: false })

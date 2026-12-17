@@ -16,6 +16,8 @@ export function topicOfWarning(kind: RouteRatingWarning['kind']): Topic | null {
   switch (kind) {
     case 'wind':
     case 'gusts':
+    case 'upwind':
+    case 'lightWind':
       return 'wind'
     case 'sea':
     case 'shortChop':

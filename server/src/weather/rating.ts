@@ -15,7 +15,8 @@ import { isThunder } from './warnings.ts'
  * (0.18.1, owner's decision; 0.18 added the +1 for a broken sea anywhere to the worst axis anywhere, OhMyWind's
  * way). The numbers were tuned for a cruiser in 0.18.1 (sailor review, owner's decision; 0.18 used OhMyWind's
  * 10 / 15 / 20 / 25 kn, chop from 0.8 m, wind against tide from 10 kn over 1.5 kn). Gusts, thunder, heavy rain,
- * poor visibility and an arrival after dark are alerts only. For planning, not for navigation.
+ * poor visibility, an arrival after dark, a beat and too little wind to sail are alerts only. For planning, not
+ * for navigation.
  */
 
 const RAD = Math.PI / 180
@@ -50,6 +51,24 @@ export const GUST_KN = 26
 export const HEAVY_RAIN_MM = 4
 /** Visibility below this (m, 1 nm) is an alert. */
 export const POOR_VISIBILITY_M = 1852
+
+/**
+ * The wind on the course (owner's decisions 2026-12-17, after a route rated "Easy" that was a dead beat): the true
+ * wind closer than BEAT_ANGLE to the bow cannot be sailed straight (a cruiser tacks through about 90°); up to
+ * CLOSE_HAULED_ANGLE close-hauled, to FOLLOWING_ANGLE reaching, beyond downwind. Under LIGHT_WIND_KN (whole knots)
+ * too light to sail, whatever the angle. Alerts only: never the level, which stays about how strong wind and sea are.
+ */
+export const BEAT_ANGLE = 45 * RAD
+export const CLOSE_HAULED_ANGLE = 60 * RAD
+export const LIGHT_WIND_KN = 6
+/**
+ * A beat or a calm shorter than this (m, 2 nm) is no alert: the route's points are about a mile apart, so one point
+ * at a bend would raise one. The summary counts every stretch.
+ */
+export const MIN_SAIL_RUN_M = 2 * 1852
+
+export type Sailing = 'beat' | 'closeHauled' | 'reaching' | 'downwind' | 'light'
+
 
 /** The forecast values the rating reads (Signal K units); a route's `RouteWeatherValuesDto` has them. */
 export interface RatingValues {
@@ -88,6 +107,8 @@ export type RatingWarningKind =
   | 'rain'
   | 'visibility'
   | 'darkArrival'
+  | 'upwind'
+  | 'lightWind'
 
 export interface RatingWarningDto {
   kind: RatingWarningKind
@@ -108,6 +129,8 @@ export interface RatingWarningDto {
   afterDusk?: boolean
   /** darkArrival only (0.18.1): the next sunrise, "dark until 08:07"; null in a polar night. */
   sunrise?: string | null
+  /** upwind and lightWind only: the distance along the passage with it (m). */
+  distance?: number
 }
 
 /**
@@ -180,6 +203,38 @@ export const following = (v: RatingValues, course: number | null) =>
 
 export const gusty = (v: RatingValues) => v.windGust !== null && v.windGust >= GUST_KN * KNOT
 
+/** Too little wind to sail (whole knots, as shown). */
+export const lightWind = (v: RatingValues) => v.windSpeed !== null && Math.round(v.windSpeed / KNOT) < LIGHT_WIND_KN
+
+/** The wind's angle off the bow (rad, 0..π); null where the wind's direction or the course is missing. */
+export const offTheBow = (v: RatingValues, course: number | null) =>
+  course === null || v.windDirection === null ? null : angleBetween(course, v.windDirection)
+
+/** How the boat has the wind there: too light first, then by the angle off the bow; null where unknown. */
+export function sailingOf(v: RatingValues, course: number | null): Sailing | null {
+  if (lightWind(v)) return 'light'
+  if (v.windSpeed === null) return null
+  const a = offTheBow(v, course)
+  if (a === null) return null
+  // by whole degrees, as the page shows the angle (the edges rounded too: 60 · RAD / RAD is not quite 60)
+  const deg = Math.round(a / RAD)
+  const edge = (x: number) => Math.round(x / RAD)
+  return deg < edge(BEAT_ANGLE) ? 'beat' : deg <= edge(CLOSE_HAULED_ANGLE) ? 'closeHauled' : deg <= edge(FOLLOWING_ANGLE) ? 'reaching' : 'downwind'
+}
+
+/**
+ * The stretch of the passage each sample stands for (m): from half way to the sample before to half way to the
+ * next (the route line's colours split the same way, web planned/routeWeather.ts).
+ */
+export function stretches(samples: RatingSample[]): number[] {
+  return samples.map((s, i) => {
+    const before = i > 0 ? (samples[i - 1]!.along + s.along) / 2 : s.along
+    const after = i < samples.length - 1 ? (samples[i + 1]!.along + s.along) / 2 : s.along
+    return Math.max(0, after - before)
+  })
+}
+
+
 interface SampleRating {
   level: number
   values: RatingValues
@@ -226,10 +281,19 @@ export const sampleLevel = (s: RatingSample): number | null => sampleRating(s)?.
 interface Rule {
   kind: RatingWarningKind
   on: (v: RatingValues, s: RatingSample) => boolean
-  value?: (v: RatingValues) => number | null
+  value?: (v: RatingValues, s: RatingSample) => number | null
   /** The peak is the lowest value. */
   lowest?: boolean
   counts: (run: RatingSample[]) => boolean
+  /** The run's own fields (distance) from its samples and their stretches (m); null: no alert. */
+  extra?: (run: RatingSample[], lengths: number[]) => Partial<RatingWarningDto> | null
+}
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+/** The distance of a run; runs shorter than MIN_SAIL_RUN_M are no alert (null). */
+const sailRun = (lengths: number[]): number | null => {
+  const d = sum(lengths)
+  return d >= MIN_SAIL_RUN_M ? d : null
 }
 
 const RULES: Rule[] = [
@@ -246,6 +310,28 @@ const RULES: Rule[] = [
   { kind: 'thunder', on: (v) => isThunder(v.conditionId), counts: () => false },
   { kind: 'rain', on: (v) => v.rain1h !== null && v.rain1h >= HEAVY_RAIN_MM, value: (v) => v.rain1h, counts: () => false },
   {
+    kind: 'upwind',
+    on: (v, s) => sailingOf(v, s.course) === 'beat',
+    value: (v, s) => offTheBow(v, s.course),
+    lowest: true,
+    counts: () => false,
+    extra: (_run, lengths) => {
+      const distance = sailRun(lengths)
+      return distance === null ? null : { distance }
+    },
+  },
+  {
+    kind: 'lightWind',
+    on: lightWind,
+    value: (v) => v.windSpeed,
+    lowest: true,
+    counts: () => false,
+    extra: (_run, lengths) => {
+      const distance = sailRun(lengths)
+      return distance === null ? null : { distance }
+    },
+  },
+  {
     kind: 'visibility',
     on: (v) => v.visibility !== null && v.visibility < POOR_VISIBILITY_M,
     value: (v) => v.visibility,
@@ -255,22 +341,28 @@ const RULES: Rule[] = [
 ]
 
 /** One warning per unbroken run of samples where a rule holds (samples beyond the forecast break a run). */
-function runsOf(samples: RatingSample[], rule: Rule): RatingWarningDto[] {
+function runsOf(samples: RatingSample[], rule: Rule, lengths: number[]): RatingWarningDto[] {
   const out: RatingWarningDto[] = []
-  let run: RatingSample[] = []
+  let run: number[] = []
   const close = () => {
     if (!run.length) return
+    const at = run.map((i) => samples[i]!)
+    const extra = rule.extra ? rule.extra(at, run.map((i) => lengths[i]!)) : {}
+    if (extra === null) {
+      run = []
+      return
+    }
     let peak: number | null = null
     let peakSample: RatingSample | null = null
-    for (const s of run) {
-      const x = rule.value?.(s.weather!) ?? null
+    for (const s of at) {
+      const x = rule.value?.(s.weather!, s) ?? null
       if (x !== null && (peak === null || (rule.lowest ? x < peak : x > peak))) {
         peak = x
         peakSample = s
       }
     }
-    const first = run[0]!
-    const last = run.at(-1)!
+    const first = at[0]!
+    const last = at.at(-1)!
     const peakAt = peakSample?.ts ?? null
     out.push({
       kind: rule.kind,
@@ -280,25 +372,26 @@ function runsOf(samples: RatingSample[], rule: Rule): RatingWarningDto[] {
       toAlong: last.along,
       peak,
       peakAt: peakAt ?? first.ts,
-      counts: rule.counts(run),
+      counts: rule.counts(at),
       ...(rule.kind === 'gusts' ? { wind: (peakSample ?? first).weather!.windSpeed } : {}),
+      ...extra,
     })
     run = []
   }
-  for (const s of samples) {
-    if (s.weather && rule.on(s.weather, s)) run.push(s)
+  samples.forEach((s, i) => {
+    if (s.weather && rule.on(s.weather, s)) run.push(i)
     else close()
-  }
+  })
   close()
   return out
 }
 
 /**
  * The order alerts are read in (0.18.1, sailor review, owner's decision): those that set or raise the level first,
- * then thunderstorms (never folded away), gusts, short chop from astern, rain, visibility, an arrival after dark;
- * within each by time.
+ * then thunderstorms (never folded away), a beat (2026-12-17: the question "can I sail it?" right after them), gusts,
+ * too little wind, short chop from astern, rain, visibility, an arrival after dark; within each by time.
  */
-const ORDER: RatingWarningKind[] = ['thunder', 'gusts', 'shortChop', 'rain', 'visibility', 'darkArrival']
+const ORDER: RatingWarningKind[] = ['thunder', 'upwind', 'gusts', 'lightWind', 'shortChop', 'rain', 'visibility', 'darkArrival']
 const importance = (w: RatingWarningDto) => (w.counts ? 0 : 1 + ORDER.indexOf(w.kind))
 
 /**
@@ -320,7 +413,8 @@ export function rate(
   const lastCovered = covered.at(-1)
   const coveredUntil = lastCovered && samples.at(-1)!.weather === null ? lastCovered.ts : null
 
-  const warnings = RULES.flatMap((r) => runsOf(samples, r))
+  const lengths = stretches(samples)
+  const warnings = RULES.flatMap((r) => runsOf(samples, r, lengths))
   if (arrival) {
     const at = Date.parse(arrival.ts)
     const night = darkAt(arrival.latitude, arrival.longitude, at)

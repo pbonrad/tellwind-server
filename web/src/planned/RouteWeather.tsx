@@ -1,7 +1,7 @@
 import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { PlannedRoute, RouteEnd, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
+import type { PlannedRoute, RouteEnd, RouteRatingWarning, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
 import { ApiError } from '../api/client.ts'
 import { shortEndName } from '../dashboard/values.ts'
 import type { ExpectedBoat, MapBadge } from '../map/BoatMap.tsx'
@@ -22,7 +22,7 @@ import { useTopicPanel, type TopicSource } from '../weather/useTopicPanel.ts'
 import { TopicPanel } from '../weather/TopicPanel.tsx'
 import { AlertsList } from '../weather/AlertsList.tsx'
 import { TopicTable } from '../weather/TopicTable.tsx'
-import { forecastStopsAt, levelStretches, type LevelStretch, type RouteWeatherChoice } from './routeWeather.ts'
+import { alertStretch, forecastStopsAt, levelStretches, type LevelStretch, type MarkedStretch, type RouteWeatherChoice } from './routeWeather.ts'
 import { positionAlong } from '../map/geometry.ts'
 import { inWindows, markerSamples } from '../weather/timeline.ts'
 import { topicBadge } from '../weather/badges.ts'
@@ -31,6 +31,8 @@ export interface RouteWeatherMap {
   expected: ExpectedBoat | null
   /** The route by how demanding each stretch is (0.18). */
   levels: LevelStretch[] | null
+  /** The stretches of the alert hovered, or tapped while its moment shows (2026-12-17); each run of a merged one. */
+  marked: MarkedStretch[] | null
   /** The chosen topic's markers along the route (0.18). */
   badges: MapBadge[] | null
 }
@@ -87,6 +89,20 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   )
   const { topic, enabled, chooseTopic, hovered, setHovered, pickedKey, pickAlert, windows, panel } = useTopicPanel(source, controls)
   const levels = useMemo(() => (data ? levelStretches(data, route.geometry.coordinates, route.distance) : null), [data, route])
+  // an alert's stretches on the map (2026-12-17, owner's wish): while hovered (or focused), else the tapped one's while
+  // its moment shows; a merged alert marks each of its runs, never the gaps between them
+  const [hoverRuns, setHoverRuns] = useState<RouteRatingWarning[] | null>(null)
+  const [pickedRuns, setPickedRuns] = useState<RouteRatingWarning[] | null>(null)
+  // a new answer (another departure or direction) has other alerts
+  useEffect(() => {
+    setHoverRuns(null)
+    setPickedRuns(null)
+  }, [data])
+  const markRuns = hoverRuns ?? (pickedKey ? pickedRuns : null)
+  const marked = useMemo(
+    () => (data && markRuns ? markRuns.flatMap((w) => alertStretch(data, w, route.geometry.coordinates, route.distance)) : null),
+    [data, markRuns, route],
+  )
   // the chosen topic at the marker places (the table's rows), on the route's own line; the alert colour where an
   // alert of that topic covers the hour
   const badges = useMemo((): MapBadge[] | null => {
@@ -106,9 +122,9 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const expected: ExpectedBoat | null = boatAt ? { ...boatAt, badge } : null
   useEffect(
     () => {
-      onMap({ expected, levels, badges })
+      onMap({ expected, levels, marked, badges })
     },
-    [levels, badges, expected?.position.latitude, expected?.position.longitude, badge?.label], // eslint-disable-line react-hooks/exhaustive-deps
+    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   const [from, to] = reverse ? [route.end, route.start] : [route.start, route.end]
@@ -128,7 +144,17 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
 
   // between the level and the tiles (owner's wish after the UX review): the level's reasons under it, the tiles
   // right above the charts they choose
-  const alerts = data ? <AlertsList warnings={data.rating.warnings} picked={pickedKey} onPick={pickAlert} /> : null
+  const alerts = data ? (
+    <AlertsList
+      warnings={data.rating.warnings}
+      picked={pickedKey}
+      onPick={(w, key) => {
+        pickAlert(w, key)
+        setPickedRuns(w.runs)
+      }}
+      onMark={setHoverRuns}
+    />
+  ) : null
 
   return (
     <section className="route-weather" aria-label={t('routeWeather.title')}>

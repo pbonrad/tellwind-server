@@ -646,6 +646,7 @@
 .route-passage .topic-tiles {
   grid-auto-flow: row;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr; /* every tile as tall as the tallest (owner's report: a tide line with the day wrapped, one row grew) */
   margin: 0;
   padding: 0;
   list-style: none;
@@ -686,13 +687,20 @@
   cursor: default;
   opacity: 0.55;
 }
-/* up to two lines (a tide's "then LW Sat 12:24" at 360 px), cut only past that (0.18.1, UX U3) */
+/* up to two lines (a tide's "→ LW Sat 12:24" at 360 px), cut only past that (0.18.1, UX U3) */
 .topic-tile .weather-tile-sub {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+/* narrow phones: the tide's second turn a little smaller, so "→ HW Fri 05:23" stays on one line and the tiles low
+   (2026-12-17, owner's wish) */
+@media (max-width: 389px) {
+  .topic-tile[data-topic='tide'] .weather-tile-sub {
+    font-size: 0.7rem;
+  }
 }
 /* the chosen topic's charts, tide list and table (0.18) */
 .topic-panel {

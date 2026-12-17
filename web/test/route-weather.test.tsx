@@ -9,7 +9,7 @@ import { applyUnits } from '../src/format/units.ts'
 import { formatDay, formatTime, formatWeekdayTime, toLocalInput } from '../src/format/time.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
-import { forecastStopsAt, levelStretches, routeWeatherQuery } from '../src/planned/routeWeather.ts'
+import { alertStretch, forecastStopsAt, levelStretches, routeWeatherQuery } from '../src/planned/routeWeather.ts'
 import { positionAlong, sliceLine } from '../src/map/geometry.ts'
 import { alertWindows, inWindows, markerSamples, nearestSample } from '../src/weather/timeline.ts'
 import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
@@ -260,7 +260,14 @@ describe('the overview (0.18, pure)', () => {
     )!
     const nb = (x: string) => x.replaceAll(' ', '\u00a0') // a turn never breaks inside
     expect(tile.value).toBe(nb(`HW ${formatTime(at(2))}`))
-    expect(tile.sub).toBe(`then ${nb(`LW ${formatWeekdayTime(at(48))}`)}`)
+    expect(tile.sub).toBe(`→ ${nb(`LW ${formatWeekdayTime(at(48))}`)}`)
+    // the second turn on the first one's day (not today): no day again, so the line fits the tile (2026-12-17)
+    const later = tileText(
+      'tide',
+      topicSummary([values(0, { seaLevel: 0.4 })], { departure: { before: null, after: { kind: 'low', ts: at(23), height: 0 } }, arrival: { before: { kind: 'high', ts: at(29), height: 1 }, after: null } }, at(29), []),
+      noon,
+    )!
+    expect([later.value, later.sub]).toEqual([nb(`LW ${formatWeekdayTime(at(23))}`), `→ ${nb(`HW ${formatTime(at(29))}`)}`])
   })
 
   it('the current tile says it is the most (0.18.1)', () => {
@@ -283,6 +290,18 @@ describe('the map (0.18, pure)', () => {
     expect(lat(back[0]!, -1)).toBeCloseTo(54 + 10 / 60, 4)
     expect(lat(back[0]!, 0)).toBeCloseTo(54 + 8.5 / 60, 4)
     expect(levelStretches({ points: [], reverse: false }, LINE, 10 * NM)).toEqual([])
+  })
+
+  it("an alert's stretch: half way to the neighbouring points, so one point shows too; reversed from the end (2026-12-17)", () => {
+    const pts = points(5)
+    const lat = (x: ReturnType<typeof alertStretch>[number], end: 0 | -1) => (end === 0 ? x.geometry.coordinates[0]![1]! : x.geometry.coordinates.at(-1)![1]!)
+    const [run] = alertStretch({ points: pts, reverse: false }, { fromAlong: NM, toAlong: 2 * NM }, LINE, 10 * NM)
+    expect([lat(run!, 0), lat(run!, -1)]).toEqual([expect.closeTo(54 + 0.5 / 60, 4), expect.closeTo(54 + 2.5 / 60, 4)])
+    const [one] = alertStretch({ points: pts, reverse: false }, { fromAlong: 4 * NM, toAlong: 4 * NM }, LINE, 10 * NM)
+    expect([lat(one!, 0), lat(one!, -1)]).toEqual([expect.closeTo(54 + 3.5 / 60, 4), expect.closeTo(54 + 4 / 60, 4)])
+    const [back] = alertStretch({ points: pts, reverse: true }, { fromAlong: 0, toAlong: 0 }, LINE, 10 * NM)
+    expect([lat(back!, 0), lat(back!, -1)]).toEqual([expect.closeTo(54 + 9.5 / 60, 4), expect.closeTo(54 + 10 / 60, 4)])
+    expect(alertStretch({ points: [], reverse: false }, { fromAlong: 0, toAlong: 0 }, LINE, 10 * NM)).toEqual([])
   })
 
   it("a topic's badge: arrow, value, angle (PT / STBD), the tide's way", () => {
@@ -339,6 +358,18 @@ describe('alerts (0.18, pure)', () => {
     // to 10 minutes (sailor review S10): the points are 12 minutes apart
     expect(alertWhen(warn('rain', { peakAt: iso(64) }))).toBe(formatWeekdayTime(iso(60)))
     expect(alertWhen(warn('rain', { peakAt: iso(66) }))).toBe(formatWeekdayTime(iso(70)))
+  })
+  it('the wind on the course: a beat by its distance only (owner\'s wish), a calm; merged runs add up (2026-12-17)', () => {
+    applyUnits(undefined)
+    expect(alertText(warn('upwind', { peak: 30 * RADIANS, distance: 14 * NM }))).toBe('Upwind for 14.0 nm')
+    expect(alertText(warn('lightWind', { peak: 3 * KNOT, distance: 6 * NM }))).toBe('Little wind for 6.0 nm')
+    expect(alertShort(warn('lightWind', { peak: 3 * KNOT, distance: 6 * NM }))).toBe('little wind for 6.0 nm')
+    const merged = mergeAlerts([
+      warn('upwind', { peak: 30 * RADIANS, distance: 4 * NM, peakAt: iso(10) }),
+      warn('upwind', { peak: 10 * RADIANS, distance: 6 * NM, peakAt: iso(90), from: iso(60), to: iso(120) }),
+    ])
+    expect(merged).toHaveLength(1)
+    expect(merged[0]).toMatchObject({ times: 2, peak: 10 * RADIANS, peakAt: iso(90), distance: 10 * NM, to: iso(120) })
   })
   it('the sample nearest a time', () => {
     const tl = [0, 60, 120].map((m) => ({ ts: iso(m) }) as RouteWeatherSample)
@@ -565,6 +596,27 @@ describe('the route page section', () => {
     expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(120))} · under way`)
   })
 
+  it('an alert hovered marks its stretches on the map, each run of a merged one; a tap keeps them while its moment shows (2026-12-17)', async () => {
+    applyUnits(undefined)
+    const pts = points(5)
+    const timeline = [0, 60, 120, 180, 240].map((min): RouteWeatherSample => ({
+      ts: iso(min), phase: 'passage', along: (min / 60) * NM, position: pts[0]!.position, direction: 0, weather: values(min),
+    }))
+    const up = (from: number, to: number) => ({ kind: 'upwind' as const, from: iso(from * 60), to: iso(to * 60), fromAlong: from * NM, toAlong: to * NM, peak: 0.3, peakAt: iso(from * 60), counts: false, distance: (to - from + 1) * NM })
+    serve({ ...answer(pts, timeline), rating: { level: 1, setBy: null, windLevel: 1, seaLevel: 1, broken: false, coveredUntil: null, warnings: [up(0, 1), up(3, 4)] } })
+    const maps: RouteWeatherMap[] = []
+    show(boat, (m) => maps.push(m))
+    const row = await screen.findByRole('button', { name: /^Upwind for 4\.0\snm/ })
+    expect(maps.at(-1)!.marked).toBeNull()
+    await userEvent.hover(row)
+    await waitFor(() => expect(maps.at(-1)!.marked).toHaveLength(2)) // the two beats, not the reach between
+    await userEvent.unhover(row)
+    await waitFor(() => expect(maps.at(-1)!.marked).toBeNull())
+    await userEvent.click(row)
+    await userEvent.unhover(row)
+    await waitFor(() => expect(maps.at(-1)!.marked).toHaveLength(2))
+  })
+
   it("to the map: the line by level, the topic's markers at the table's places (alerts marked), the boat with the topic's badge (0.18)", async () => {
     applyUnits(undefined)
     const pts = points(3, (i) => ({ level: i + 1 }))
@@ -585,6 +637,7 @@ describe('the route page section', () => {
     await userEvent.click(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[1]!)
     await waitFor(() => expect(maps.at(-1)!.expected!.badge!.text).toBe('1.7 m'))
     expect(maps.at(-1)!.expected!.position.latitude).toBeCloseTo(54 + 2 / 60, 4)
+    expect(maps.at(-1)!.marked).toBeNull()
     // the arrows over the first chart, one per hour of the timeline: the waves' way (from 4 rad), none on the others
     const charts = screen.getAllByTestId('chart')
     expect(charts[0]!.getAttribute('data-arrows')).toBe('4.00 4.00 4.00')

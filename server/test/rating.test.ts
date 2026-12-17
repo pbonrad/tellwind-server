@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { KNOT } from '../src/tracks/params.ts'
-import { againstTide, rate, seaLevel, shortChop, windLevel, type RatingSample, type RatingValues } from '../src/weather/rating.ts'
+import {
+  againstTide,
+  rate,
+  sailingOf,
+  seaLevel,
+  shortChop,
+  stretches,
+  windLevel,
+  type RatingSample,
+  type RatingValues,
+} from '../src/weather/rating.ts'
 import { darkAt, sunTimes } from '../src/weather/sun.ts'
 
 const RAD = Math.PI / 180
@@ -198,6 +208,58 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
     // before sunrise: that morning's
     const early = rate([], { ...kiel, ts: '2026-12-22T05:00:00Z' }).rating.warnings[0]!
     expect(Date.parse(early.sunrise!)).toBe(sunrise)
+  })
+})
+
+describe('the wind on the course (2026-12-17, owner\'s decisions)', () => {
+  it('a beat under 45° off the bow, close-hauled to 60°, reaching to 120°, then downwind; too light under 6 kn first', () => {
+    const at = (deg: number, kn = 12) => sailingOf(values({ windSpeed: kn * KNOT, windDirection: deg * RAD }), 0)
+    expect([0, 44, 44.6, 45, 60, 60.4, 61, 120, 121, 180, 315].map((d) => at(d))).toEqual([
+      'beat', 'beat', 'closeHauled', 'closeHauled', 'closeHauled', 'closeHauled', 'reaching', 'reaching', 'downwind', 'downwind', 'closeHauled',
+    ]) // 315°: 45° off the bow, the other side
+    expect([at(0, 5.4), at(0, 5.5), at(0, 5.6)]).toEqual(['light', 'beat', 'beat']) // by the whole knot, as shown
+    expect(sailingOf(values({ windSpeed: 4 * KNOT }), null)).toBe('light') // no direction needed for a calm
+    expect(sailingOf(values({ windSpeed: 12 * KNOT }), 0)).toBeNull() // no direction
+    expect(sailingOf(values({ windSpeed: 12 * KNOT, windDirection: 0 }), null)).toBeNull() // no course
+    expect(sailingOf(values({ windDirection: 0 }), 0)).toBeNull() // no speed
+  })
+
+  it('each sample stands for half the way to its neighbours; they add up to the passage', () => {
+    const s = samples([{}, {}, {}, {}])
+    expect(stretches(s).map((x) => x / NM)).toEqual([0.5, 1, 1, 0.5])
+    expect(stretches([])).toEqual([])
+  })
+
+  it('the owner\'s case: a dead beat in 10 kn stays easy, with an upwind alert', () => {
+    const beat = { windSpeed: 10 * KNOT, windDirection: 0, waveHeight: 0.4 } // from the north, sailing north
+    const { rating } = rate(samples([beat, beat, beat, beat, beat]))
+    expect(rating.level).toBe(1)
+    expect(rating.warnings).toHaveLength(1)
+    const w = rating.warnings[0]!
+    expect(w).toMatchObject({ kind: 'upwind', counts: false, peak: 0, distance: 4 * NM })
+    expect('extra' in w).toBe(false)
+  })
+
+  it('the closest angle is the peak; a beat or a calm under 2 nm is no alert', () => {
+    const wind = (deg: number, kn = 12) => ({ windSpeed: kn * KNOT, windDirection: deg * RAD })
+    // 1 nm apart: 0.5 + 1 + 1 = 2.5 nm of beat, closest 20°, then a reach
+    const long = rate(samples([wind(40), wind(20), wind(30), wind(90), wind(90)])).rating
+    const up = long.warnings.find((w) => w.kind === 'upwind')!
+    expect([up.peak! / RAD, up.distance! / NM, up.peakAt]).toEqual([expect.closeTo(20, 9), 2.5, new Date(T0 + HOUR).toISOString()])
+    // one point at a bend (1 nm), and a calm of 1.5 nm: no alerts
+    const short = rate(samples([wind(90), wind(10), wind(90), wind(90, 4), wind(90, 3)])).rating
+    expect(short.warnings).toEqual([])
+    // a long calm: the lowest wind
+    const calm = rate(samples([wind(90, 5), wind(90, 2), wind(90, 4), wind(90, 5)])).rating
+    expect(calm.warnings.map((w) => [w.kind, w.peak, w.distance! / NM])).toEqual([['lightWind', 2 * KNOT, 3]])
+  })
+
+  it('in the alerts\' order after thunder, before gusts; the calm after gusts; not past the forecast', () => {
+    const up = { windSpeed: 20 * KNOT, windDirection: 0, windGust: 27 * KNOT }
+    const { rating } = rate(samples([{ windSpeed: 2 * KNOT, conditionId: 211 }, { windSpeed: 2 * KNOT }, { windSpeed: 2 * KNOT }, up, up, up, null]))
+    expect(rating.warnings.map((w) => w.kind)).toEqual(['thunder', 'upwind', 'gusts', 'lightWind'])
+    // the last point before the forecast ends: half the way on both sides
+    expect(rating.warnings.find((w) => w.kind === 'upwind')!.distance).toBe(3 * NM)
   })
 })
 

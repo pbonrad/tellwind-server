@@ -36,6 +36,12 @@ export function alertText(w: RouteRatingWarning): string {
       if (!w.peakAt) return t('alert.darkArrivalPolar')
       if (w.afterDusk === false) return t('alert.sunsetArrival', { sunset: formatTime(w.peakAt) })
       return w.sunrise ? t('alert.darkArrival', { sunrise: formatTime(w.sunrise) }) : t('alert.darkArrivalSunset', { sunset: formatTime(w.peakAt) })
+    case 'upwind':
+      // the wind on the course (2026-12-17, owner's wish: lean, the distance only; the wind chart shows the angle)
+      return t('alert.upwind', { distance: format('distance', w.distance ?? null) })
+    case 'lightWind':
+      // lean like the beat (owner's wish 2026-12-17): the distance only; the wind chart shows how little
+      return t('alert.lightWind', { distance: format('distance', w.distance ?? null) })
   }
 }
 
@@ -57,10 +63,12 @@ const TEN_MINUTES = 600_000
 export interface MergedAlert extends RouteRatingWarning {
   /** How many separate runs were merged. */
   times: number
+  /** The runs themselves, in time: each one's stretch is marked on the map (2026-12-17), not the gaps between. */
+  runs: RouteRatingWarning[]
 }
 
 /** Kinds whose peak is the lowest value (visibility); the others the highest. */
-const LOWEST: ReadonlySet<RouteRatingWarning['kind']> = new Set(['visibility'])
+const LOWEST: ReadonlySet<RouteRatingWarning['kind']> = new Set(['visibility', 'upwind', 'lightWind'])
 
 /**
  * One alert per kind (owner's decision: a 3-day passage listed every run, 13 lines): from the first run's start to
@@ -73,16 +81,19 @@ export function mergeAlerts(warnings: RouteRatingWarning[]): MergedAlert[] {
     const key = w.kind === 'shortChop' ? `${w.kind}-${w.counts}` : w.kind
     const m = groups.get(key)
     if (!m) {
-      groups.set(key, { ...w, times: 1 })
+      groups.set(key, { ...w, times: 1, runs: [w] })
       continue
     }
     m.times += 1
+    m.runs.push(w)
     // the time and the distance along both span every run (0.18.1, QA review Q9: the distance was the worst run's)
     if (Date.parse(w.from) < Date.parse(m.from)) m.from = w.from
     if (Date.parse(w.to) > Date.parse(m.to)) m.to = w.to
     m.fromAlong = Math.min(m.fromAlong, w.fromAlong)
     m.toAlong = Math.max(m.toAlong, w.toAlong)
     m.counts ||= w.counts
+    // a beat or a calm: the distances of every run (2026-12-17)
+    if (w.distance !== undefined) m.distance = (m.distance ?? 0) + w.distance
     const worse = w.peak !== null && (m.peak === null || (LOWEST.has(w.kind) ? w.peak < m.peak : w.peak > m.peak))
     if (worse) {
       m.peak = w.peak
@@ -99,8 +110,11 @@ const keepUnits = (text: string) => text.replace(/(\d) (?=\S)/g, '$1\u00a0')
 /** More rows than this, and the alerts that neither count nor are thunder fold into one line (0.18.1). */
 const ALWAYS_SHOWN = 3
 
-/** Whether an alert is always shown: it sets or raises the level, or it is thunder (sailor review: never folded). */
-export const mustShow = (w: RouteRatingWarning) => w.counts || w.kind === 'thunder'
+/**
+ * Whether an alert is always shown: it sets or raises the level, or it is thunder (sailor review: never folded), or
+ * a beat (2026-12-17: "can I sail it?" is the owner's first question, never folded away).
+ */
+export const mustShow = (w: RouteRatingWarning) => w.counts || w.kind === 'thunder' || w.kind === 'upwind'
 
 /** An alert in a few words for the folded line: "gusts to 29 kn", "rain 5 mm/h", "arrival after dark". */
 export function alertShort(w: RouteRatingWarning): string {
@@ -115,6 +129,8 @@ export function alertShort(w: RouteRatingWarning): string {
       return t(w.afterDusk === false ? 'alert.short.sunsetArrival' : 'alert.short.darkArrival')
     case 'shortChop':
       return t('alert.short.shortChop')
+    case 'lightWind':
+      return t('alert.short.lightWind', { distance: format('distance', w.distance ?? null) })
     default:
       return alertText(w)
   }
@@ -133,10 +149,13 @@ export function AlertsList({
   warnings,
   picked,
   onPick,
+  onMark,
 }: {
   warnings: RouteRatingWarning[]
   picked: string | null
   onPick: (w: MergedAlert, key: string) => void
+  /** The runs of the alert under the pointer or the keyboard's focus (their stretches on the map), null when it leaves. */
+  onMark?: (runs: RouteRatingWarning[] | null) => void
 }) {
   const alerts = mergeAlerts(warnings)
   const fold = alerts.length > ALWAYS_SHOWN && alerts.some((w) => !mustShow(w))
@@ -151,6 +170,10 @@ export function AlertsList({
           className={['alert-row', w.counts && 'counts', picked === key && 'picked'].filter(Boolean).join(' ')}
           aria-current={picked === key || undefined}
           onClick={() => onPick(w, key)}
+          onMouseEnter={() => onMark?.(w.runs)}
+          onMouseLeave={() => onMark?.(null)}
+          onFocus={() => onMark?.(w.runs)}
+          onBlur={() => onMark?.(null)}
         >
           <span className="alert-mark" aria-hidden="true" />
           <span className="alert-text">{keepUnits(alertText(w))}</span>

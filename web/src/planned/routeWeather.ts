@@ -1,4 +1,4 @@
-import type { RouteWeather, RouteWeatherPoint } from '../api/schema.gen.ts'
+import type { RouteRatingWarning, RouteWeather, RouteWeatherPoint } from '../api/schema.gen.ts'
 import { sliceLine } from '../map/geometry.ts'
 
 /** The choices on the route page (not saved). `depart` null = now. */
@@ -49,6 +49,37 @@ export function levelStretches(answer: Pick<RouteWeather, 'points' | 'reverse'>,
   return runs
     .filter((r) => r.to > r.from)
     .map((r) => ({ type: 'Feature', properties: { level: r.level }, geometry: { type: 'LineString', coordinates: sliceLine(line, length, forward(r.from), forward(r.to)) } }))
+}
+
+/** An alert's stretch on the map (2026-12-17). */
+export interface MarkedStretch {
+  type: 'Feature'
+  properties: Record<string, never>
+  geometry: { type: 'LineString'; coordinates: number[][] }
+}
+
+/**
+ * The stretch of one alert run on the route's own line (2026-12-17, owner's wish: shown while hovering or after a
+ * tap on the alert): from half way to the point before its first point to half way after its last, as the level
+ * colours split the line, so a run at one point is still seen. Empty without points.
+ */
+export function alertStretch(
+  answer: Pick<RouteWeather, 'points' | 'reverse'>,
+  w: Pick<RouteRatingWarning, 'fromAlong' | 'toAlong'>,
+  line: number[][],
+  length: number,
+): MarkedStretch[] {
+  const along = answer.points.map((p) => p.along)
+  if (!along.length) return []
+  const i = along.findIndex((a) => a >= w.fromAlong - 0.5)
+  const first = i < 0 ? along.length - 1 : i
+  let last = along.findLastIndex((a) => a <= w.toAlong + 0.5)
+  if (last < first) last = first
+  const from = first > 0 ? (along[first - 1]! + along[first]!) / 2 : along[first]!
+  const to = last < along.length - 1 ? (along[last]! + along[last + 1]!) / 2 : along[last]!
+  if (to <= from) return []
+  const forward = (a: number) => (answer.reverse ? length - a : a)
+  return [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: sliceLine(line, length, forward(from), forward(to)) } }]
 }
 
 /** The forecast stops before the boat gets there: the time of the first point without weather, else null. */

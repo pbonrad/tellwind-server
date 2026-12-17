@@ -41,7 +41,7 @@ trips, look back with statistics, and export them as a readable logbook.
   and the distance to go.
 - **Weather along a planned route:** pick a departure (now or any time in the next week) and see
   what the passage holds: a level from 1 (easy) to 5 (dangerous), alerts such as strong wind, rough
-  sea, wind against tide or arriving after dark, and one topic at a time (wind, temperature, rain,
+  sea, wind against tide, a beat (upwind) or arriving after dark, and one topic at a time (wind, temperature, rain,
   waves, current, tide) as charts with direction arrows, a table and markers along the route, whose
   line is coloured by level. For planning, not for navigation.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
@@ -485,12 +485,16 @@ Good to know:
   - **Alerts:** under the level, one line per kind with the time of its worst moment, the most
     important first: those that set or raise the level (strong wind from 22 kn,
     a moderate sea from 1.25 m or a rough sea from 2.5 m, wind against tide, short chop), then
-    thunderstorms, gusts of 26 kn or more (with the mean wind), heavy rain (4 mm in an hour), poor
+    thunderstorms, a beat of 2 nm or more ("Upwind for 14 nm": the wind closer than 45° to the
+    bow, so tacking or the engine; it does not change the level, and the arrival time stays on the
+    straight line), gusts of 26 kn or more (with the mean
+    wind), little wind ("Little wind for 6 nm": under 6 kn for 2 nm or more), heavy rain (4 mm in an hour), poor
     visibility (under 1 nm) and arriving after sunset (in the twilight, until the sun is 6° down) or
     after dark (with the sunrise). Each alert gives one time, its worst moment, to 10 minutes. With more than three, the
-    ones that neither set the level nor are thunderstorms fold into one line that names them
+    ones that neither set the level nor are thunderstorms or a beat fold into one line that names them
     ("Also: gusts to 29 kn, rain 5.2 mm/h"); a tap opens it. A tap on an alert shows its topic and
-    puts its worst moment on the charts and the map.
+    puts its worst moment on the charts and the map. Hovering over an alert (or the tap) marks its
+    stretches on the route: each upwind section of "Upwind for 14 nm", not the parts between them.
   - **Topics:** six tiles sum up the passage and choose what the charts, table and map show: wind
     (lowest to highest, strongest gust), temperature (air, feels like), rain (chance, most in an
     hour), waves (highest, period), current (strongest) and tide (the next high or low water after

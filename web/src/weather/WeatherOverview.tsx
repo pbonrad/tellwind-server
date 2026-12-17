@@ -136,13 +136,16 @@ export function tileText(topic: Topic, s: TopicSummary, now: Date = new Date()):
       if (!x) return null
       // the day where it is not today (0.18.1, UX U3 / QA Q6: "HW 02:10" read as the past)
       const today = dayKey(now)
-      const when = (ts: string) => (dayKey(ts) === today ? formatTime(ts) : formatWeekdayTime(ts))
-      // a turn never breaks inside ('then HW Thu' over '04:30'): only after "then"
-      const turn = (k: 'high' | 'low', ts: string) => t(`topic.tide.${k}`, { time: when(ts) }).replaceAll(' ', '\u00a0')
+      // the second turn without the day where it is the first one's (2026-12-17, owner's wish: "then HW Fri 17:48"
+      // wrapped to a third line and made every tile taller; now "→ HW 17:48" under "LW Fri 11:36")
+      const first = x.departure ? dayKey(x.departure.ts) : today
+      const when = (ts: string, sameAs = today) => (dayKey(ts) === today || dayKey(ts) === sameAs ? formatTime(ts) : formatWeekdayTime(ts))
+      // a turn never breaks inside ('HW Thu' over '04:30')
+      const turn = (k: 'high' | 'low', ts: string, sameAs?: string) => t(`topic.tide.${k}`, { time: when(ts, sameAs) }).replaceAll(' ', '\u00a0')
       if (!x.departure && !x.arrival) return { value: format('waveHeight', x.range), sub: t('topic.tide.none') }
       return {
         value: x.departure ? turn(x.departure.kind, x.departure.ts) : '—',
-        sub: x.arrival ? t('topic.tide.arrival', { turn: turn(x.arrival.kind, x.arrival.ts) }) : null,
+        sub: x.arrival ? t('topic.tide.arrival', { turn: turn(x.arrival.kind, x.arrival.ts, first) }) : null,
       }
     }
   }
@@ -175,7 +178,7 @@ export function TopicTiles({
         const cls = ['weather-tile', 'topic-tile', alert ? 'weather-tile-warned' : '', k === topic ? 'selected' : ''].filter(Boolean).join(' ')
         return (
           <li key={k}>
-            <button type="button" className={cls} aria-pressed={k === topic} disabled={!enabled(k)} onClick={() => onTopic(k)}>
+            <button type="button" className={cls} data-topic={k} aria-pressed={k === topic} disabled={!enabled(k)} onClick={() => onTopic(k)}>
               <span className="topic-tile-name">{t(`topic.${k}`)}</span>
               <span className="weather-tile-value">{text ? text.value : '—'}</span>
               <span className="weather-tile-sub">{text ? (text.sub ?? ' ') : enabled(k) ? '\u00a0' : t('topic.noData')}</span>

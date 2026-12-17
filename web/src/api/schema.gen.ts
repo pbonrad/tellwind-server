@@ -407,23 +407,25 @@ export type RouteRating = {
 
 /**
  * An alert over a stretch of the passage (0.18). In order of importance (0.18.1): those that count first, then
- * thunder, gusts, shortChop from astern, rain, visibility, darkArrival; within each by time.
+ * thunder, upwind, gusts, lightWind, shortChop from astern, rain, visibility, darkArrival; within each by time.
  */
 export type RouteRatingWarning = {
   /**
    * wind ≥ 22 kn, sea ≥ 1.25 m, windAgainstTide (a current flowing 120° or more from where the wind blows
    * to: ≥ 1 kn under a wind of ≥ 15 kn, or ≥ 2 kn under ≥ 10 kn), shortChop (waves ≥ 1 m, height / peak
    * period² > 0.06; not rated without a peak period), gusts ≥ 26 kn, thunder,
-   * rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise; `afterDusk` tells the twilight from the dark).
+   * rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise; `afterDusk` tells the twilight from the dark),
+   * upwind (2026-12-17: the true wind under 45° off the bow, so the course needs tacking), lightWind (sustained
+   * wind under 6 kn); these two only for stretches of at least 2 nm, never counted in the level.
    */
-  kind: "wind" | "sea" | "windAgainstTide" | "shortChop" | "gusts" | "thunder" | "rain" | "visibility" | "darkArrival"
+  kind: "wind" | "sea" | "windAgainstTide" | "shortChop" | "gusts" | "thunder" | "rain" | "visibility" | "darkArrival" | "upwind" | "lightWind"
   /** The first passing time with it (the arrival for darkArrival). */
   from: string
   to: string
   /** m from the departure; not shown yet, kept for marking the stretch on a map (0.19, weather on tracks). */
   fromAlong: number
   toAlong: number
-  /** The strongest value (Signal K units; the lowest for visibility); null for thunder and darkArrival. */
+  /** The strongest value (Signal K units; the lowest for visibility, lightWind and upwind, whose value is the wind's angle off the bow in rad); null for thunder and darkArrival. */
   peak: number | null
   /** When it is reached; for darkArrival the sunset before the arrival (null in a polar night). */
   peakAt: string | null
@@ -435,6 +437,8 @@ export type RouteRatingWarning = {
   afterDusk?: boolean
   /** darkArrival only (0.18.1): the next sunrise; null in a polar night. */
   sunrise?: string | null
+  /** upwind and lightWind only: the distance along the passage with it (m). */
+  distance?: number
 }
 
 /** High and low water at a harbour of the passage (0.18): the turn last before and the first after the departure or arrival, within 13 hours; null where the sea level there moves less than 0.3 m or is unknown. */
