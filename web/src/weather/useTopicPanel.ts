@@ -38,7 +38,7 @@ export function useTopicPanel(source: TopicSource | null, pinned?: RefObject<HTM
   }, [source])
   // the hours an alert of the chosen topic covers: marked on the charts, in the table and on the map (0.18)
   const windows = useMemo(() => (source ? alertWindows(source.warnings, topic) : []), [source, topic])
-  // and its sailing notes' hours, shaded calm on the charts (2026-12-17)
+  // and its sailing notes' hours, hatched calm on the charts (2026-12-17)
   const notes = useMemo(() => (source ? noteWindows(source.warnings, topic) : []), [source, topic])
   /** A tapped alert: its topic (where it has data), its worst moment (a dark arrival's arrival) shown, the panel in view. */
   const pickAlert = (w: RouteRatingWarning, key: string) => {

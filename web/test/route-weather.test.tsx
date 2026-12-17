@@ -138,8 +138,16 @@ describe('weather along a route (pure)', () => {
     // a beat and too little wind are sailing notes (2026-12-17): never the warning colour's hours, the calm ones
     const notes = [...ws, warn('upwind', 200, 260), warn('lightWind', 0, 0)]
     expect(alertWindows(notes, 'wind')).toEqual(wind)
-    expect(noteWindows(notes, 'wind')).toEqual([[T0 + 170 * 60_000, T0 + 290 * 60_000], [T0 - 30 * 60_000, T0 + 30 * 60_000]])
+    expect(noteWindows(notes, 'wind')).toEqual([
+      { from: T0 - 30 * 60_000, to: T0 + 30 * 60_000, kind: 'lightWind' },
+      { from: T0 + 170 * 60_000, to: T0 + 290 * 60_000, kind: 'upwind' },
+    ])
     expect(noteWindows(notes, 'waves')).toEqual([])
+    // one after the other: the margins meet half way, never drawn twice (owner's report: it looked like both)
+    expect(noteWindows([warn('lightWind', 0, 20), warn('upwind', 40, 200)], 'wind')).toEqual([
+      { from: T0 - 30 * 60_000, to: T0 + 30 * 60_000, kind: 'lightWind' },
+      { from: T0 + 30 * 60_000, to: T0 + 230 * 60_000, kind: 'upwind' },
+    ])
     // and no amber wind tile for them
     expect(topicSummary([values(0)], { departure: null, arrival: null }, iso(0), [warn('upwind', 0, 60)]).alerts).toEqual([])
     expect(topicSummary([values(0)], { departure: null, arrival: null }, iso(0), [warn('gusts', 0, 60)]).alerts).toEqual(['wind'])
@@ -209,7 +217,15 @@ describe('weather along a route (pure)', () => {
     expect(deco.lines).toEqual([T0 / 1000, T0 / 1000 + 6000])
     expect(deco.marked).toEqual([[T0 / 1000, T0 / 1000 + 1800]]) // not before departure; none after arrival
     expect(deco.noted).toEqual([])
-    expect(routeDecoration({ depart: iso(0), arrive: iso(100) }, [], [[T0 + 30 * 60_000, T0 + 90 * 60_000]]).noted).toEqual([[T0 / 1000 + 1800, T0 / 1000 + 5400]])
+    const noted = routeDecoration({ depart: iso(0), arrive: iso(100) }, [], [
+      { from: T0 - 30 * 60_000, to: T0 + 30 * 60_000, kind: 'lightWind' },
+      { from: T0 + 30 * 60_000, to: T0 + 200 * 60_000, kind: 'upwind' },
+    ]).noted
+    // inside the passage only; a beat "/", too little wind "\\"
+    expect(noted).toEqual([
+      { from: T0 / 1000, to: T0 / 1000 + 1800, hatch: 'falling' },
+      { from: T0 / 1000 + 1800, to: T0 / 1000 + 6000, hatch: 'rising' },
+    ])
   })
 })
 

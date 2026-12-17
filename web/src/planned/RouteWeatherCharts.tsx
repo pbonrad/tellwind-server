@@ -5,6 +5,7 @@ import type { ChartData } from '../charts/series.ts'
 import { currentUnitsKey, format } from '../format/units.ts'
 import { formatWeekdayTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
+import type { NoteWindow } from '../weather/timeline.ts'
 import { WeatherCharts, weatherChartData } from '../weather/WeatherCharts.tsx'
 import type { Topic } from '../weather/topics.ts'
 import { badgeTurn, topicBadge } from '../weather/badges.ts'
@@ -39,7 +40,7 @@ export const ROUTE_AFTER_HOURS = 6
 export function routeDecoration(
   answer: Pick<RouteWeather, 'depart' | 'arrive'>,
   windows: Array<[number, number]>,
-  notes: Array<[number, number]> = [],
+  notes: NoteWindow[] = [],
 ): ChartDecoration {
   const [depart, arrive] = [Date.parse(answer.depart) / 1000, Date.parse(answer.arrive) / 1000]
   const inside = (ws: Array<[number, number]>) =>
@@ -50,7 +51,9 @@ export function routeDecoration(
     marked: inside(windows),
     markedColor: '#f59e0b',
     // a beat or too little wind: calm, not the warning colour (2026-12-17, owner's decision)
-    noted: inside(notes),
+    noted: notes
+      .map((n) => ({ from: Math.max(depart, n.from / 1000), to: Math.min(arrive, n.to / 1000), hatch: n.kind === 'upwind' ? ('rising' as const) : ('falling' as const) }))
+      .filter((n) => n.to > n.from),
   }
 }
 
@@ -89,8 +92,8 @@ export function RouteWeatherCharts({
   answer: RouteWeather
   topic: Topic
   windows: Array<[number, number]>
-  /** The sailing notes' hours (2026-12-17), shaded calm. */
-  notes?: Array<[number, number]>
+  /** The sailing notes' hours (2026-12-17), hatched calm. */
+  notes?: NoteWindow[]
   hovered: number | null
   onHover: (i: number | null) => void
 }) {

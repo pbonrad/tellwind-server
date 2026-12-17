@@ -495,8 +495,8 @@ Good to know:
     ("Also: gusts to 29 kn, rain 5.2 mm/h"); a tap opens it. A tap on an alert shows its topic and
     puts its worst moment on the charts and the map. Hovering over an alert (or the tap) marks its
     stretches on the route: each upwind section of "Upwind for 14 nm", not the parts between them.
-    A beat and little wind are sailing notes, not warnings: they are drawn in a calm blue-grey, never
-    in the warning colour, and do not mark the wind tile.
+    A beat and little wind are sailing notes, not warnings: they are drawn in a calm blue-grey (hatched on
+    the chart), never in the warning colour, and do not mark the wind tile.
   - **Topics:** six tiles sum up the passage and choose what the charts, table and map show: wind
     (lowest to highest, strongest gust), temperature (air, feels like), rain (chance, most in an
     hour), waves (highest, period), current (strongest) and tide (the next high or low water after

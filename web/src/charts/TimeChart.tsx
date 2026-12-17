@@ -91,13 +91,43 @@ export interface ChartDecoration {
   marked?: Array<[number, number]>
   /** CSS colour of `marked` (default `--warning`). */
   markedColor?: string
-  /** Time ranges in a calm colour (`--note`): a route's sailing notes, a beat or too little wind (2026-12-17). */
-  noted?: Array<[number, number]>
+  /**
+   * Time ranges hatched in a calm colour (`--note`): a route's sailing notes, a beat or too little wind (2026-12-17;
+   * hatched, owner's report: a flat grey read like the hours before departure and after arrival): a beat `rising`
+   * ("/"), too little wind `falling` ("\\"), so the two tell apart (owner's decision).
+   */
+  noted?: Array<{ from: number; to: number; hatch: 'rising' | 'falling' }>
 }
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
 /** `#rrggbb` + alpha → `rgba(...)` (canvas can't use color-mix). */
+/** Diagonal lines in a colour, as a fill (sailing notes on a route's charts, 2026-12-17); null where unsupported. */
+function hatch(ctx: CanvasRenderingContext2D, color: string, falling = false): CanvasPattern | null {
+  const step = Math.round(7 * devicePixelRatio)
+  const tile = document.createElement('canvas')
+  tile.width = tile.height = step
+  const c = tile.getContext('2d')
+  if (!c) return null
+  c.strokeStyle = color
+  c.lineWidth = Math.max(1, devicePixelRatio)
+  // falling ("\\"): the tile mirrored
+  if (falling) {
+    c.translate(step, 0)
+    c.scale(-1, 1)
+  }
+  c.beginPath()
+  // one diagonal per tile, and its ends in the corners, so the lines join across tiles
+  c.moveTo(0, step)
+  c.lineTo(step, 0)
+  c.moveTo(-1, 1)
+  c.lineTo(1, -1)
+  c.moveTo(step - 1, step + 1)
+  c.lineTo(step + 1, step - 1)
+  c.stroke()
+  return ctx.createPattern(tile, 'repeat')
+}
+
 function withAlpha(hex: string, alpha: number): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex)
   if (!m) return hex
@@ -375,8 +405,13 @@ function drawDecoration(u: uPlot, d: ChartDecoration | undefined) {
     if (b < left + width) ctx.fillRect(b, top, left + width - b, height)
   }
   if (d.noted?.length) {
-    ctx.fillStyle = withAlpha(cssVar('--note') || '#64748b', 0.18)
-    for (const [from, to] of d.noted) ctx.fillRect(x(from), top, Math.max(2, x(to) - x(from)), height)
+    const color = withAlpha(cssVar('--note') || '#64748b', 0.25)
+    for (const n of d.noted) {
+      const pattern = hatch(ctx, color, n.hatch === 'falling')
+      if (!pattern) continue
+      ctx.fillStyle = pattern
+      ctx.fillRect(x(n.from), top, Math.max(2, x(n.to) - x(n.from)), height)
+    }
   }
   if (d.marked?.length) {
     ctx.fillStyle = withAlpha(d.markedColor ?? cssVar('--warning'), 0.22)
