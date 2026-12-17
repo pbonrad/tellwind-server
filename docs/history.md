@@ -67,8 +67,18 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   passage's ends, 44 px targets, only the boat's badge on the map below 600 px, "added" and "made with" under the
   title. The per-point `flags` left the API. Left out: the current's side, the forecast's age, a quick "tomorrow
   morning", tiles in two rows on phones (S8, S9, S11, U6, U7, U10).
-- Route page tabs (owner's decision 2026-12-17): Weather first and open, History second (`?tab=history`); 0.16 had
-  History first.
+- Wind on the course (release 0.19.0, owner's decisions 2026-12-17, after a route rated "Easy" without alerts was a
+  dead beat): alerts only, never the level; a beat is the true wind under 45° off the bow, little wind under 6 kn
+  sustained (whole knots and degrees), each from 2 nm; lean texts "Upwind for 14 nm" / "Little wind for 6 nm" (a
+  tacking estimate and a summary bar by point of sail were tried and dropped); the passing times stay on the
+  straight line; a beat is never folded into "Also: …". Both are sailing notes in a calm blue-grey (`--note`), never
+  amber, and leave the tiles, table and map badges unwarned; an arrival after dark stays amber. Their hours are
+  hatched faintly on the charts, a beat "/", little wind "\", their half-hour margins meeting half way. Hovering
+  over any alert (or tapping it while its moment shows) marks its stretches on the map, each run of a merged one,
+  never the gaps. Topic tiles are all as tall as the tallest; the tide tile's second turn drops a day equal to the
+  first's, and its sub line is smaller below 390 px.
+- Route page tabs (release 0.19.0, owner's decision 2026-12-17): Weather first and open, History second
+  (`?tab=history`); 0.16 had History first.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
