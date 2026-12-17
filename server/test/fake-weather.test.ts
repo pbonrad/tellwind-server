@@ -46,6 +46,15 @@ describe('simulated weather', () => {
     expect(rated(54.4, 10.2)).toEqual({ against: 0, chop: 0 }) // Kiel Bight
   })
 
+  it('a squall now and then: gusts far above the wind, a heavy shower, a few hours in two days (0.19.1)', () => {
+    const week = Array.from({ length: 7 * 24 }, (_, h) => simulatedWeather(54.4, 10.2, new Date(Date.parse('2026-06-01T00:00:00Z') + h * 3_600_000)))
+    const squally = week.filter((w) => w.windGust! >= 1.7 * w.windSpeed!)
+    expect(squally.length).toBeGreaterThanOrEqual(3)
+    expect(squally.length).toBeLessThan(7 * 24 / 8)
+    expect(squally.every((w) => w.rain1h! >= 4 && w.conditionId === 521)).toBe(true)
+    expect(week.filter((w) => w.windGust! < 1.46 * w.windSpeed!).length).toBeGreaterThan(7 * 24 * 0.75) // most hours as before
+  })
+
   it('plausible and smooth over two days: no jumps between 15-minute observations', () => {
     let prev = simulatedWeather(54.4, 10.2, at('2026-06-01T00:00:00Z'))
     for (let i = 1; i <= 2 * 96; i++) {

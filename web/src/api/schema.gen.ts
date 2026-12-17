@@ -374,7 +374,8 @@ export type HarbourTideTurn = {
 /**
  * How demanding a passage is (release 0.18, numbers tuned in 0.18.1; for planning, not for navigation), over
  * the passing times at the points: the stronger of the wind (strongest sustained wind in whole knots, on
- * Beaufort's edges: under 11 / 17 / 22 / 28 / over)
+ * Beaufort's edges: under 11 / 17 / 22 / 28 / over; or, since 0.19.1, the strongest gust on bands 1.5 times as
+ * high: under 17 / 26 / 33 / 42 / over, whichever is higher)
  * and the sea (highest wave, Douglas: under 0.5 / 1.25 / 2.5 / 4 m / over), plus one level, at most 5, for a
  * broken sea (wind against tide or short chop that is not following). Since 0.18.1 per passing point: the
  * level is the worst point's own (the `level` of RouteWeatherPoint, the line's colour), so the two agree.
@@ -389,12 +390,14 @@ export type RouteRating = {
   setBy: null | {
     /** The strongest sustained wind (m/s) where the wind sets the level; else null. */
     wind: number | null
+    /** The strongest gust (m/s) where the gusts set the level (0.19.1); else null. */
+    gust: number | null
     /** The highest significant wave (m) where the sea sets the level; else null. */
     waveHeight: number | null
     /** The broken sea that lifts the level where no axis reaches it alone; else null. */
     broken: "windAgainstTide" | "shortChop" | null
   }
-  /** The wind axis at its worst on the passage. */
+  /** The wind axis at its worst on the passage: the sustained wind or the gusts, whichever is higher (0.19.1). */
   windLevel: number | null
   /** The sea axis at its worst on the passage. */
   seaLevel: number | null
@@ -429,7 +432,7 @@ export type RouteRatingWarning = {
   peak: number | null
   /** When it is reached; for darkArrival the sunset before the arrival (null in a polar night). */
   peakAt: string | null
-  /** It sets or raises the level (wind, sea, wind against tide, short chop that is not following). */
+  /** It sets or raises the level (wind, sea, wind against tide, short chop that is not following; gusts where they raise a place's level above its sustained wind and sea, 0.19.1). */
   counts: boolean
   /** gusts only (0.18.1): the mean wind (m/s) where the gusts peak; null where unknown. */
   wind?: number | null

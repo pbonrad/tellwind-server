@@ -473,18 +473,20 @@ Good to know:
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
   50) and takes the forecast for that hour there.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,
-    dangerous), the level of its worst stretch: each place along the route gets the stronger of
-    its wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4, 5, 6 and 7; gusts not counted) and
-    its waves (significant wave height, bands at 0.5, 1.25, 2.5 and 4 m), one level more where the
+    dangerous), the level of its worst stretch: each place along the route gets the strongest of
+    its wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4, 5, 6 and 7), its gusts (bands
+    1.5 times as high: 17, 26, 33 and 42 kn, so ordinary gusts leave the level alone and squally
+    ones raise it) and its waves (significant wave height, bands at 0.5, 1.25, 2.5 and 4 m), one level more where the
     sea is broken there: wind against tide (a current running against the wind, 1 kn or more
     under 15 kn of wind, or 2 kn or more under 10 kn) or short chop (waves of 1 m or more that are
     steep for their peak period; not when they come from astern). A line under the level says
-    what sets it ("Set by wind up to 20 kn and waves up to 1.4 m"); the ⓘ next to it lists the bands in
+    what sets it ("Set by wind up to 20 kn and waves up to 1.4 m", "Set by gusts up to 27 kn"); the ⓘ next to it lists the bands in
     your units and explains the alert marks and the line's colours. Where the forecast ends
     before the arrival, the level covers the part up to there and says until when.
   - **Alerts:** under the level, one line per kind with the time of its worst moment, the most
     important first: those that set or raise the level (strong wind from 22 kn,
-    a moderate sea from 1.25 m or a rough sea from 2.5 m, wind against tide, short chop), then
+    a moderate sea from 1.25 m or a rough sea from 2.5 m, wind against tide, short chop, gusts
+    of 26 kn or more where they lift the level above the wind and the sea), then
     thunderstorms, a beat of 2 nm or more ("Upwind for 14 nm": the wind closer than 45° to the
     bow, so tacking or the engine; it does not change the level, and the arrival time stays on the
     straight line), gusts of 26 kn or more (with the mean

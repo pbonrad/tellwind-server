@@ -77,6 +77,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   over any alert (or tapping it while its moment shows) marks its stretches on the map, each run of a merged one,
   never the gaps. Topic tiles are all as tall as the tallest; the tide tile's second turn drops a day equal to the
   first's, and its sub line is smaller below 390 px.
+- Gusts in the level (release 0.19.1, owner's decision 2026-12-17: 12 kn gusting 27 is no "Light" day): the wind
+  axis is the sustained wind's level or the gusts', whichever is higher, the gusts on bands 1.5 times the wind's
+  (17 / 26 / 33 / 42 kn), no cap. On the wind's own bands the simulator raised 96 % of 1,440 passages (a third by two
+  levels); on 1.5 times none, as ordinary gusts are 1.3 to 1.45 times the wind. "Set by" names gusts; the gust alert
+  (still from 26 kn) counts where the gusts lift a place above its wind and sea. The simulator got a squall every
+  two days or so (gusts up to 1.85 times the wind, a heavy shower) so reviews see it.
 - Route page tabs (release 0.19.0, owner's decision 2026-12-17): Weather first and open, History second
   (`?tab=history`); 0.16 had History first.
 

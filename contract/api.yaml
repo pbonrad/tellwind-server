@@ -2652,7 +2652,8 @@ components:
       description: |
         How demanding a passage is (release 0.18, numbers tuned in 0.18.1; for planning, not for navigation), over
         the passing times at the points: the stronger of the wind (strongest sustained wind in whole knots, on
-        Beaufort's edges: under 11 / 17 / 22 / 28 / over)
+        Beaufort's edges: under 11 / 17 / 22 / 28 / over; or, since 0.19.1, the strongest gust on bands 1.5 times as
+        high: under 17 / 26 / 33 / 42 / over, whichever is higher)
         and the sea (highest wave, Douglas: under 0.5 / 1.25 / 2.5 / 4 m / over), plus one level, at most 5, for a
         broken sea (wind against tide or short chop that is not following). Since 0.18.1 per passing point: the
         level is the worst point's own (the `level` of RouteWeatherPoint, the line's colour), so the two agree.
@@ -2667,12 +2668,13 @@ components:
             - type: 'null'
             - type: object
               additionalProperties: false
-              required: [wind, waveHeight, broken]
+              required: [wind, gust, waveHeight, broken]
               properties:
                 wind: { type: [number, 'null'], minimum: 0, description: 'The strongest sustained wind (m/s) where the wind sets the level; else null.' }
+                gust: { type: [number, 'null'], minimum: 0, description: 'The strongest gust (m/s) where the gusts set the level (0.19.1); else null.' }
                 waveHeight: { type: [number, 'null'], minimum: 0, description: 'The highest significant wave (m) where the sea sets the level; else null.' }
                 broken: { type: [string, 'null'], enum: [windAgainstTide, shortChop, null], description: 'The broken sea that lifts the level where no axis reaches it alone; else null.' }
-        windLevel: { type: [integer, 'null'], minimum: 1, maximum: 5, description: 'The wind axis at its worst on the passage.' }
+        windLevel: { type: [integer, 'null'], minimum: 1, maximum: 5, description: 'The wind axis at its worst on the passage: the sustained wind or the gusts, whichever is higher (0.19.1).' }
         seaLevel: { type: [integer, 'null'], minimum: 1, maximum: 5, description: 'The sea axis at its worst on the passage.' }
         broken: { type: boolean, description: 'Wind against tide or short chop (not following) somewhere: one level added there.' }
         coveredUntil: { type: [string, 'null'], format: date-time, description: 'The last passing time with a forecast, where the forecast ends before the arrival.' }
@@ -2702,7 +2704,7 @@ components:
         toAlong: { type: number, minimum: 0 }
         peak: { type: [number, 'null'], description: 'The strongest value (Signal K units; the lowest for visibility, lightWind and upwind, whose value is the wind''s angle off the bow in rad); null for thunder and darkArrival.' }
         peakAt: { type: [string, 'null'], format: date-time, description: 'When it is reached; for darkArrival the sunset before the arrival (null in a polar night).' }
-        counts: { type: boolean, description: 'It sets or raises the level (wind, sea, wind against tide, short chop that is not following).' }
+        counts: { type: boolean, description: 'It sets or raises the level (wind, sea, wind against tide, short chop that is not following; gusts where they raise a place''s level above its sustained wind and sea, 0.19.1).' }
         wind: { type: [number, 'null'], minimum: 0, description: 'gusts only (0.18.1): the mean wind (m/s) where the gusts peak; null where unknown.' }
         afterDusk: { type: boolean, description: 'darkArrival only (0.18.1): past civil dusk (sun 6° below the horizon); false in the twilight after sunset.' }
         sunrise: { type: [string, 'null'], format: date-time, description: 'darkArrival only (0.18.1): the next sunrise; null in a polar night.' }

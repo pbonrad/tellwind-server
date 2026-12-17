@@ -7,6 +7,7 @@ import {
   seaLevel,
   shortChop,
   stretches,
+  gustLevel,
   windLevel,
   type RatingSample,
   type RatingValues,
@@ -79,7 +80,7 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
     const { rating, levels } = rate(samples([a, b]))
     expect(levels).toEqual([4, 3])
     expect(rating).toMatchObject({ level: 4, windLevel: 4, broken: true }) // 0.18 said 5
-    expect(rating.setBy).toEqual({ wind: 23 * KNOT, waveHeight: null, broken: null })
+    expect(rating.setBy).toEqual({ wind: 23 * KNOT, gust: null, waveHeight: null, broken: null })
   })
 
   it('what sets the level: every axis that reaches it, with its worst value (0.18.1, owner\'s decision)', () => {
@@ -87,15 +88,36 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
     // the owner's case: 18 kn at the departure, 20 kn later, waves 1.4 m in between: all level 3
     const r1 = rate(samples([{ windSpeed: 18 * KNOT, waveHeight: 0.8 }, { windSpeed: 15 * KNOT, waveHeight: 1.4 }, { windSpeed: 20 * KNOT, waveHeight: 1 }, calm])).rating
     expect(r1.level).toBe(3)
-    expect(r1.setBy).toEqual({ wind: 20 * KNOT, waveHeight: 1.4, broken: null })
+    expect(r1.setBy).toEqual({ wind: 20 * KNOT, gust: null, waveHeight: 1.4, broken: null })
     // only the sea reaches it: the wind is not named
-    expect(rate(samples([{ windSpeed: 12 * KNOT, waveHeight: 1.6 }])).rating.setBy).toEqual({ wind: null, waveHeight: 1.6, broken: null })
+    expect(rate(samples([{ windSpeed: 12 * KNOT, waveHeight: 1.6 }])).rating.setBy).toEqual({ wind: null, gust: null, waveHeight: 1.6, broken: null })
     // only a broken sea lifts it: the axes one below there, and the broken sea
     const against = { windSpeed: 15 * KNOT, windDirection: 0, waveHeight: 0.6, currentDrift: 1.2 * KNOT, currentSet: 0 } // 2 + 1
-    expect(rate(samples([calm, against])).rating.setBy).toEqual({ wind: 15 * KNOT, waveHeight: 0.6, broken: 'windAgainstTide' })
+    expect(rate(samples([calm, against])).rating.setBy).toEqual({ wind: 15 * KNOT, gust: null, waveHeight: 0.6, broken: 'windAgainstTide' })
     // an axis reaching the level itself wins over a broken sea elsewhere
-    expect(rate(samples([against, { windSpeed: 19 * KNOT }])).rating.setBy).toEqual({ wind: 19 * KNOT, waveHeight: null, broken: null })
+    expect(rate(samples([against, { windSpeed: 19 * KNOT }])).rating.setBy).toEqual({ wind: 19 * KNOT, gust: null, waveHeight: null, broken: null })
     expect(rate(samples([null])).rating).toMatchObject({ level: null, setBy: null })
+  })
+
+  it('gusts on bands 1.5 times the wind\'s raise the level where they are squally (0.19.1, owner\'s decision)', () => {
+    const lv = (kn: number) => gustLevel(values({ windGust: kn * KNOT }))
+    expect([16.4, 16.5, 25.4, 25.5, 32, 33, 41, 42].map(lv)).toEqual([1, 2, 2, 3, 3, 4, 4, 5])
+    expect(gustLevel(values())).toBeNull()
+    // ordinary gusts (1.45 times the wind) leave it alone
+    expect(rate(samples([{ windSpeed: 16 * KNOT, windGust: 23 * KNOT }])).rating).toMatchObject({ level: 2, windLevel: 2 })
+    // 12 kn gusting 27: no "Light" day; the gusts set it, and their alert counts
+    const squall = rate(samples([{ windSpeed: 12 * KNOT, windGust: 27 * KNOT, waveHeight: 0.6 }, { windSpeed: 10 * KNOT, windGust: 14 * KNOT }]))
+    expect(squall.levels).toEqual([3, 1])
+    expect(squall.rating).toMatchObject({ level: 3, windLevel: 3, seaLevel: 2 })
+    expect(squall.rating.setBy).toEqual({ wind: null, gust: 27 * KNOT, waveHeight: null, broken: null })
+    expect(squall.rating.warnings.map((w) => [w.kind, w.counts])).toEqual([['gusts', true]])
+    // wind and gusts both at the level: both named; gusts where the sea is as high do not count
+    const both = rate(samples([{ windSpeed: 18 * KNOT, windGust: 26 * KNOT }, { windSpeed: 14 * KNOT, windGust: 27 * KNOT, waveHeight: 1.3 }])).rating
+    expect(both.setBy).toEqual({ wind: 18 * KNOT, gust: 27 * KNOT, waveHeight: 1.3, broken: null })
+    expect(both.warnings.find((w) => w.kind === 'gusts')!.counts).toBe(false)
+    // a broken sea on top of gusts: one more, the gusts named one below
+    const against = { windSpeed: 12 * KNOT, windGust: 18 * KNOT, windDirection: 0, currentDrift: 2 * KNOT, currentSet: 0 }
+    expect(rate(samples([against])).rating).toMatchObject({ level: 3, setBy: { wind: 12 * KNOT, gust: 18 * KNOT, waveHeight: null, broken: 'windAgainstTide' } })
   })
 
   it('one level more for a broken sea, at most 5 and only once', () => {
@@ -113,11 +135,11 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
     ])
   })
 
-  it('alerts that do not change the level: gusts from 26 kn, thunder, rain from 4 mm, visibility under 1 nm', () => {
+  it('alerts that do not change the level: gusts from 26 kn (where the wind is as strong), thunder, rain from 4 mm, visibility under 1 nm', () => {
     const { rating } = rate(
-      samples([{ windSpeed: 5 * KNOT, windGust: 26 * KNOT }, { conditionId: 211 }, { rain1h: 4 }, { visibility: 900 }, { visibility: 600 }, { rain1h: 3.9, visibility: 1852 }]),
+      samples([{ windSpeed: 18 * KNOT, windGust: 26 * KNOT }, { conditionId: 211 }, { rain1h: 4 }, { visibility: 900 }, { visibility: 600 }, { rain1h: 3.9, visibility: 1852 }]),
     )
-    expect(rating.level).toBe(1)
+    expect(rating.level).toBe(3) // the sustained wind's
     expect(rating.warnings.map((w) => [w.kind, w.counts, w.peak])).toEqual([
       ['thunder', false, null], // thunder before gusts, though later (0.18.1)
       ['gusts', false, 26 * KNOT],
@@ -155,7 +177,7 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
   it('edge cases: inland (no waves), no forecast at all, no course (QA review)', () => {
     // inland: the wind alone, no sea level, no sea alerts
     const inland = rate(samples([{ windSpeed: 18 * KNOT }, { windSpeed: 12 * KNOT }])).rating
-    expect(inland).toMatchObject({ level: 3, windLevel: 3, seaLevel: null, broken: false, setBy: { wind: 18 * KNOT, waveHeight: null, broken: null } })
+    expect(inland).toMatchObject({ level: 3, windLevel: 3, seaLevel: null, broken: false, setBy: { wind: 18 * KNOT, gust: null, waveHeight: null, broken: null } })
     expect(inland.warnings).toEqual([])
     // no forecast anywhere (or only empty hours): no level, only the darkness, which needs none
     const night = { ts: new Date(Date.UTC(2026, 11, 21, 22, 0)).toISOString(), along: 2 * NM, latitude: 54.5, longitude: 10.3 }

@@ -9,12 +9,14 @@ import { isThunder } from './warnings.ts'
  *
  * The level follows OhMyWind's route complexity (its rules; their code is AGPL-3.0, this is ours). Each sample's
  * level is the stronger of a wind axis (sustained wind, whole knots, on Beaufort's edges: under 11 / 17 / 22 /
- * 28 / over, i.e. F4 / F5 / F6 / F7) and a sea axis (significant wave height, Douglas: under 0.5 / 1.25 / 2.5 /
+ * 28 / over, i.e. F4 / F5 / F6 / F7; or the gusts on bands 1.5 times as high, whichever is higher) and a sea axis (significant wave height, Douglas: under 0.5 / 1.25 / 2.5 /
  * 4 m / over), 1 easy … 5 dangerous, plus one (at most 5) where the sea there is broken: wind against tide or
  * short chop that is not following. The passage's level is its worst sample's, so the badge and the line agree
  * (0.18.1, owner's decision; 0.18 added the +1 for a broken sea anywhere to the worst axis anywhere, OhMyWind's
  * way). The numbers were tuned for a cruiser in 0.18.1 (sailor review, owner's decision; 0.18 used OhMyWind's
- * 10 / 15 / 20 / 25 kn, chop from 0.8 m, wind against tide from 10 kn over 1.5 kn). Gusts, thunder, heavy rain,
+ * 10 / 15 / 20 / 25 kn, chop from 0.8 m, wind against tide from 10 kn over 1.5 kn). Gusts count since 0.19.1 (owner's
+ * decision 2026-12-17: 12 kn gusting 27 is no "Light" day), on their own bands so that ordinary gusts (1.3 to 1.45
+ * times the wind) leave the level alone and only squally ones raise it. Thunder, heavy rain,
  * poor visibility, an arrival after dark, a beat and too little wind to sail are alerts only. For planning, not
  * for navigation.
  */
@@ -23,6 +25,12 @@ const RAD = Math.PI / 180
 
 /** Wind bands (kn): below the first = 1 calm, … , from the last = 5 very strong. */
 export const WIND_BANDS_KN = [11, 17, 22, 28] as const
+/**
+ * Gust bands (kn): the wind bands times 1.5, rounded (0.19.1). Gusts from 26 kn are also the alert (GUST_KN), so a
+ * gust alert always means level 3 or more there. The simulator showed that gusts on the wind's own bands would raise
+ * 96 % of passages, a third of them by two levels.
+ */
+export const GUST_BANDS_KN = [17, 26, 33, 42] as const
 /** Sea bands (m, Douglas): below the first = 1 flat, … , from the last = 5 very rough. */
 export const SEA_BANDS_M = [0.5, 1.25, 2.5, 4] as const
 /** Wind from this (kn; F6, "strong breeze") is an alert. */
@@ -121,7 +129,7 @@ export interface RatingWarningDto {
   peak: number | null
   /** When that value is reached; for `darkArrival` the sunset before the arrival (null in a polar night). */
   peakAt: string | null
-  /** It sets or raises the level (wind, sea, wind against tide, short chop not following). */
+  /** It sets or raises the level (wind, sea, wind against tide, short chop not following, gusts above the wind). */
   counts: boolean
   /** Gusts only: the mean wind where the gusts peak (m/s; null where unknown), "Gusts up to 29 kn, wind 20 kn". */
   wind?: number | null
@@ -142,6 +150,8 @@ export interface RatingWarningDto {
 export interface RatingSetByDto {
   /** The strongest sustained wind (m/s) where the wind sets the level; else null. */
   wind: number | null
+  /** The strongest gust (m/s) where the gusts set the level (0.19.1); else null. */
+  gust: number | null
   /** The highest significant wave (m) where the sea sets the level; else null. */
   waveHeight: number | null
   /** The broken sea that lifts the level, where no axis reaches it alone; else null. */
@@ -156,6 +166,7 @@ export interface RatingDto {
   level: number | null
   /** What set the level; null with it. */
   setBy: RatingSetByDto | null
+  /** The wind axis at its worst: the sustained wind's level or the gusts', whichever is higher (0.19.1). */
   windLevel: number | null
   seaLevel: number | null
   /** Wind against tide or short chop (not following) somewhere: one level added there. */
@@ -174,6 +185,13 @@ export const angleBetween = (a: number, b: number) => {
 const band = (value: number, bands: readonly number[]) => 1 + bands.filter((b) => value >= b).length
 
 export const windLevel = (v: RatingValues) => (v.windSpeed === null ? null : band(Math.round(v.windSpeed / KNOT), WIND_BANDS_KN))
+export const gustLevel = (v: RatingValues) => (v.windGust === null ? null : band(Math.round(v.windGust / KNOT), GUST_BANDS_KN))
+/** The wind axis: the sustained wind's level or the gusts', whichever is higher (0.19.1). */
+export const windAxis = (v: RatingValues) => {
+  const w = windLevel(v)
+  const g = gustLevel(v)
+  return w === null ? g : g === null ? w : Math.max(w, g)
+}
 export const seaLevel = (v: RatingValues) => (v.waveHeight === null ? null : band(v.waveHeight, SEA_BANDS_M))
 
 /** Wind against tide: the current flows against where the wind blows to (the wind comes from where it flows to). */
@@ -239,21 +257,23 @@ interface SampleRating {
   level: number
   values: RatingValues
   wind: number | null
+  gust: number | null
   sea: number | null
   /** The broken sea that adds one there (null where none, or at 5 already). */
   broken: 'windAgainstTide' | 'shortChop' | null
 }
 
-/** A sample's own level and why: the stronger axis, plus one (at most 5) for a broken sea there. */
+/** A sample's own level and why: the stronger axis (wind or gusts, sea), plus one (at most 5) for a broken sea there. */
 function sampleRating(s: RatingSample): SampleRating | null {
   const v = s.weather
   if (!v) return null
   const wind = windLevel(v)
+  const gust = gustLevel(v)
   const sea = seaLevel(v)
-  if (wind === null && sea === null) return null
-  const base = Math.max(wind ?? 1, sea ?? 1)
+  if (wind === null && gust === null && sea === null) return null
+  const base = Math.max(wind ?? 1, gust ?? 1, sea ?? 1)
   const broken = base >= 5 ? null : againstTide(v) ? 'windAgainstTide' : shortChop(v) && !following(v, s.course) ? 'shortChop' : null
-  return { level: base + (broken ? 1 : 0), values: v, wind, sea, broken }
+  return { level: base + (broken ? 1 : 0), values: v, wind, gust, sea, broken }
 }
 
 /** What sets `level` over the samples' ratings; see RatingSetByDto. */
@@ -265,11 +285,13 @@ function setByOf(rated: Array<SampleRating | null>, level: number): RatingSetByD
       return y === null ? m : m === null ? y : Math.max(m, y)
     }, null)
   const wind = worst(at.filter((x) => x.wind === level), (v) => v.windSpeed)
+  const gust = worst(at.filter((x) => x.gust === level), (v) => v.windGust)
   const waveHeight = worst(at.filter((x) => x.sea === level), (v) => v.waveHeight)
-  if (wind !== null || waveHeight !== null) return { wind, waveHeight, broken: null }
+  if (wind !== null || gust !== null || waveHeight !== null) return { wind, gust, waveHeight, broken: null }
   // only a broken sea lifts it: the axes one below at those places, and the broken sea (wind against tide first)
   return {
     wind: worst(at.filter((x) => x.wind === level - 1), (v) => v.windSpeed),
+    gust: worst(at.filter((x) => x.gust === level - 1), (v) => v.windGust),
     waveHeight: worst(at.filter((x) => x.sea === level - 1), (v) => v.waveHeight),
     broken: at.some((x) => x.broken === 'windAgainstTide') ? 'windAgainstTide' : 'shortChop',
   }
@@ -306,7 +328,8 @@ const RULES: Rule[] = [
     value: (v) => v.waveHeight,
     counts: (run) => run.some((s) => !following(s.weather!, s.course)),
   },
-  { kind: 'gusts', on: gusty, value: (v) => v.windGust, counts: () => false },
+  // counts where the gusts raise a place's level above its sustained wind and its sea (0.19.1)
+  { kind: 'gusts', on: gusty, value: (v) => v.windGust, counts: (run) => run.some((s) => (gustLevel(s.weather!) ?? 0) > Math.max(windLevel(s.weather!) ?? 1, seaLevel(s.weather!) ?? 1)) },
   { kind: 'thunder', on: (v) => isThunder(v.conditionId), counts: () => false },
   { kind: 'rain', on: (v) => v.rain1h !== null && v.rain1h >= HEAVY_RAIN_MM, value: (v) => v.rain1h, counts: () => false },
   {
@@ -404,7 +427,7 @@ export function rate(
 ): { rating: RatingDto; levels: Array<number | null> } {
   const covered = samples.filter((s) => s.weather)
   const max = (xs: Array<number | null>) => xs.reduce<number | null>((m, x) => (x === null ? m : m === null ? x : Math.max(m, x)), null)
-  const wind = max(covered.map((s) => windLevel(s.weather!)))
+  const wind = max(covered.map((s) => windAxis(s.weather!)))
   const sea = max(covered.map((s) => seaLevel(s.weather!)))
   const broken = covered.some((s) => againstTide(s.weather!) || (shortChop(s.weather!) && !following(s.weather!, s.course)))
   // the worst stretch (the badge and the line agree, 0.18.1)

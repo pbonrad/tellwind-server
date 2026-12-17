@@ -21,7 +21,8 @@ import { HARBOURS } from './scenarios.ts'
  * the normal path: the worker's live and history steps, the database, live dashboards, the wind overlay.
  *
  * The weather is a smooth function of time and position: a daily temperature curve, wind that
- * veers and freshens over hours, drifting pressure, clouds and the occasional shower, waves that follow
+ * veers and freshens over hours, drifting pressure, clouds and the occasional shower, now and then a squall
+ * (gusts far above the wind, 0.19.1), waves that follow
  * the wind. Any time works (history too); descriptions say "(simulated)".
  */
 export class SimulatedWeather implements WeatherService {
@@ -111,17 +112,23 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
   const base = 288.15 - Math.max(0, Math.abs(lat) - 40) * 0.45
   const temp = base + 4 * Math.cos(((solarHour - 14) / 24) * 2 * Math.PI) + 1.5 * Math.sin(t / 37 + lon)
 
+  // a squall now and then (2026-12-17, so reviews see gusts that lift the rating's level): a few hours every two
+  // days or so, the wind a little fresher, gusts up to 1.85 times it, a heavy shower
+  const squall = squallAt(t, lon)
   // wind: freshens and eases over hours, gusts a bit above it, veering through the west
-  const speed = Math.max(0.5, 6 + 3 * Math.sin(t / 3.1 + lat) + 1.5 * Math.sin(t / 0.83 + lon))
+  const speed = Math.max(0.5, 6 + 3 * Math.sin(t / 3.1 + lat) + 1.5 * Math.sin(t / 0.83 + lon)) + 1.5 * squall
   const deg = (((245 + 45 * Math.sin(t / 5.3) + 15 * Math.sin(t / 1.7 + lat)) % 360) + 360) % 360
 
   const pressure = 1013 + 9 * Math.sin(t / 41) + 2 * Math.sin(t / 7 + lon)
-  const clouds = Math.round(50 + 50 * Math.sin(t / 4.7 + lat / 3))
-  const rain = clouds > 88 ? round(0.2 + (clouds - 88) / 10, 2) : null
+  const clouds = Math.max(Math.round(50 + 50 * Math.sin(t / 4.7 + lat / 3)), squall > 0 ? Math.round(80 + 20 * squall) : 0)
+  const showery = squall >= 0.3
+  const rain = showery ? round(1 + 5 * squall, 2) : clouds > 88 ? round(0.2 + (clouds - 88) / 10, 2) : null
   const humidity = Math.round(Math.min(98, 62 + clouds * 0.25 + (day ? 0 : 8)))
 
   const [id, main, description, icon] =
-    rain !== null
+    showery
+      ? [521, 'Rain', 'shower rain', '09']
+      : rain !== null
       ? [500, 'Rain', 'light rain', '10']
       : clouds < 11
         ? [800, 'Clear', 'clear sky', '01']
@@ -152,7 +159,7 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
     humidity: humidity / 100,
     windSpeed: round(speed),
     windDirection: Math.round(deg) * RAD,
-    windGust: round(speed * 1.45),
+    windGust: round(speed * (1.45 + 0.4 * squall)),
     clouds: clouds / 100,
     visibility: rain !== null ? 6000 : 10000,
     rain1h: rain,
@@ -173,6 +180,16 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
     waterCurrent: { drift: round((0.05 + 0.35 * Math.abs(Math.cos(phase)) + 0.01 * speed) * (1 + 1.5 * narrow)), set: set * RAD },
     seaLevel: round(0.4 * Math.sin(phase)),
   }
+}
+
+/** A squall's period (h) and how much of it is squally (the cosine's top): about 6 hours in 53, moving east. */
+const SQUALL_PERIOD = 53
+const SQUALL_TOP = 0.93
+
+/** How squally it is: 0 most of the time, rising smoothly to 1 at a squall's height and back. */
+export function squallAt(t: number, lon: number): number {
+  const x = Math.max(0, (Math.cos((2 * Math.PI * t) / SQUALL_PERIOD - lon * 0.8) - SQUALL_TOP) / (1 - SQUALL_TOP))
+  return x * x * (3 - 2 * x)
 }
 
 /** Where the simulator's stream runs strong: the mouth of Als Sund, on the routes from Sønderborg (0.18.1). */

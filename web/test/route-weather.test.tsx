@@ -372,10 +372,13 @@ describe('alerts (0.18, pure)', () => {
   })
   it('what sets the level: each axis at it with its worst value, the broken sea that lifts it (0.18.1)', () => {
     applyUnits(undefined)
-    const by = (v: Partial<NonNullable<RouteRating['setBy']>>) => setByText({ wind: null, waveHeight: null, broken: null, ...v })
+    const by = (v: Partial<NonNullable<RouteRating['setBy']>>) => setByText({ wind: null, gust: null, waveHeight: null, broken: null, ...v })
     expect(by({ wind: 23 * KNOT })).toBe('Set by wind up to 23 kn')
     expect(by({ wind: 20 * KNOT, waveHeight: 1.4 })).toBe('Set by wind up to 20 kn and waves up to 1.4 m')
     expect(by({ wind: 15 * KNOT, broken: 'windAgainstTide' })).toBe('Set by wind up to 15 kn plus wind against tide')
+    // gusts (0.19.1)
+    expect(by({ gust: 27 * KNOT })).toBe('Set by gusts up to 27 kn')
+    expect(by({ wind: 18 * KNOT, gust: 27 * KNOT, waveHeight: 1.3 })).toBe('Set by wind up to 18 kn, gusts up to 27 kn and waves up to 1.3 m')
   })
   it('one short time: the worst moment, none for a dark arrival (0.18.1)', () => {
     // one short time, the worst moment (0.18.1, owner's decision); none for a dark arrival (the arrival shows above)
@@ -485,7 +488,7 @@ describe('the route page section', () => {
     const warn = { kind: 'rain' as const, from: iso(0), to: iso(0), fromAlong: 0, toAlong: 0, peak: 5, peakAt: iso(0), counts: false }
     serve({
       ...answer(pts, timeline),
-      rating: { level: 3, setBy: { wind: null, waveHeight: 1.4, broken: null }, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: iso(30), warnings: [warn] },
+      rating: { level: 3, setBy: { wind: null, gust: null, waveHeight: 1.4, broken: null }, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: iso(30), warnings: [warn] },
       harbourTides: { departure: { before: null, after: { kind: 'high', ts: iso(200), height: 0.9 } }, arrival: null },
     })
     show()
@@ -499,11 +502,11 @@ describe('the route page section', () => {
     // what set the level, under the badge; the bands per level and the key to the marks in the ⓘ (0.18.1)
     expect(document.querySelector('.rating-set-by')!.textContent).toBe('Set by waves up to 1.4 m')
     expect([...document.querySelectorAll('.rating-bands li')].map((li) => li.textContent)).toEqual([
-      '1Easywind under 11 kn · waves under 0.5 m',
-      '2Lightwind 11 kn to 17 kn · waves 0.5 m to 1.25 m',
-      '3Sustainedwind 17 kn to 22 kn · waves 1.25 m to 2.5 m',
-      '4Demandingwind 22 kn to 28 kn · waves 2.5 m to 4.0 m',
-      '5Dangerouswind from 28 kn · waves from 4.0 m',
+      '1Easywind under 11 kn · gusts under 17 kn · waves under 0.5 m',
+      '2Lightwind 11 kn to 17 kn · gusts 17 kn to 26 kn · waves 0.5 m to 1.25 m',
+      '3Sustainedwind 17 kn to 22 kn · gusts 26 kn to 33 kn · waves 1.25 m to 2.5 m',
+      '4Demandingwind 22 kn to 28 kn · gusts 33 kn to 42 kn · waves 2.5 m to 4.0 m',
+      '5Dangerouswind from 28 kn · gusts from 42 kn · waves from 4.0 m',
     ])
     expect(document.querySelector('.rating-key')!.textContent).toContain('Square mark: the alert sets or raises the level.')
     // the level, its alerts, then the tiles right above the charts (owner's wish after the UX review)

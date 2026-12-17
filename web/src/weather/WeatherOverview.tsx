@@ -7,11 +7,12 @@ import { t } from '../i18n/index.ts'
 import { TOPICS, type Topic, type TopicSummary } from './topics.ts'
 
 /**
- * The rating's bands, as the server's weather/rating.ts has them (`WIND_BANDS_KN`, `SEA_BANDS_M`; 0.18.1): kept in
+ * The rating's bands, as the server's weather/rating.ts has them (`WIND_BANDS_KN`, `GUST_BANDS_KN` (0.19.1), `SEA_BANDS_M`): kept in
  * step by hand until the shared constants move to one source (maintainer review C6, with 0.19).
  */
 const KNOT = 1852 / 3600
 const WIND_BANDS_KN = [11, 17, 22, 28]
+const GUST_BANDS_KN = [17, 26, 33, 42]
 const SEA_BANDS_M = [0.5, 1.25, 2.5, 4]
 
 /** A band's range in the user's units: "under 11 kn", "11 to 17 kn", "from 28 kn". */
@@ -23,13 +24,14 @@ function bandRange(edges: number[], level: number, text: (v: number) => string):
   return t('rating.band.range', { from: text(lo), to: text(hi) })
 }
 
-/** What sets the level, in the user's units: "Set by wind up to 20 kn and waves up to 1.4 m". */
+/** What sets the level, in the user's units: "Set by wind up to 20 kn, gusts up to 33 kn and waves up to 1.4 m". */
 export function setByText(setBy: NonNullable<RouteRating['setBy']>): string {
   const parts = [
     setBy.wind !== null ? t('rating.by.wind', { value: format('windSpeed', setBy.wind, 0) }) : null,
+    setBy.gust !== null ? t('rating.by.gusts', { value: format('windSpeed', setBy.gust, 0) }) : null,
     setBy.waveHeight !== null ? t('rating.by.waves', { value: format('waveHeight', setBy.waveHeight) }) : null,
   ].filter((x): x is string => x !== null)
-  const axes = parts.length === 2 ? t('rating.by.and', { a: parts[0]!, b: parts[1]! }) : (parts[0] ?? '')
+  const axes = parts.length >= 2 ? t('rating.by.and', { a: parts.slice(0, -1).join(t('rating.by.comma')), b: parts.at(-1)! }) : (parts[0] ?? '')
   const what = setBy.broken ? t(`rating.by.${setBy.broken}`, { what: axes }) : axes
   return t('rating.setBy', { what })
 }
@@ -79,6 +81,7 @@ export function RatingBadge({ rating }: { rating: RouteRating }) {
               <span>{t(`rating.label.${level}` as 'rating.label.1')}</span>
               <span className="rating-band">
                 <span>{t('rating.band.wind', { range: bandRange(WIND_BANDS_KN, level, kn) })}</span> ·{' '}
+                <span>{t('rating.band.gusts', { range: bandRange(GUST_BANDS_KN, level, kn) })}</span> ·{' '}
                 <span>{t('rating.band.waves', { range: bandRange(SEA_BANDS_M, level, m) })}</span>
               </span>
             </li>
