@@ -1,5 +1,5 @@
 import type { RouteRatingWarning } from '../api/schema.gen.ts'
-import { topicOfWarning, type Topic } from './topics.ts'
+import { isSailingNote, topicOfWarning, type Topic } from './topics.ts'
 
 /**
  * A passage's moments, whatever made them (0.18.1, maintainer review C2: out of planned/, for tracks too in 0.19): the
@@ -19,9 +19,14 @@ const ALERT_PAD_MS = 1_800_000
  * The hours a topic's alerts cover (ms, ± half an hour): the one thing the alert colour marks on the charts, in the
  * table and on the map's badges (0.18, replacing 0.16's marked gusts, thunder and wind against current).
  */
-export function alertWindows(warnings: RouteRatingWarning[], topic: Topic): Array<[number, number]> {
-  return warnings.filter((w) => topicOfWarning(w.kind) === topic).map((w) => [Date.parse(w.from) - ALERT_PAD_MS, Date.parse(w.to) + ALERT_PAD_MS])
+export function alertWindows(warnings: RouteRatingWarning[], topic: Topic, notes = false): Array<[number, number]> {
+  return warnings
+    .filter((w) => topicOfWarning(w.kind) === topic && isSailingNote(w.kind) === notes)
+    .map((w) => [Date.parse(w.from) - ALERT_PAD_MS, Date.parse(w.to) + ALERT_PAD_MS])
 }
+
+/** The hours the topic's sailing notes cover (a beat, too little wind; 2026-12-17): shaded calm on the charts only. */
+export const noteWindows = (warnings: RouteRatingWarning[], topic: Topic) => alertWindows(warnings, topic, true)
 
 /** Whether a time lies in one of the windows. */
 export function inWindows(windows: Array<[number, number]>, ts: string): boolean {

@@ -87,7 +87,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
       data ? { values: [...data.points.map((p) => p.weather), ...data.timeline.map((s) => s.weather)], warnings: data.rating.warnings, timeline: data.timeline } : null,
     [data],
   )
-  const { topic, enabled, chooseTopic, hovered, setHovered, pickedKey, pickAlert, windows, panel } = useTopicPanel(source, controls)
+  const { topic, enabled, chooseTopic, hovered, setHovered, pickedKey, pickAlert, windows, notes, panel } = useTopicPanel(source, controls)
   const levels = useMemo(() => (data ? levelStretches(data, route.geometry.coordinates, route.distance) : null), [data, route])
   // an alert's stretches on the map (2026-12-17, owner's wish): while hovered (or focused), else the tapped one's while
   // its moment shows; a merged alert marks each of its runs, never the gaps between them
@@ -186,7 +186,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
             </p>
           ) : null}
           <TopicPanel topic={topic} panel={panel}>
-            <RouteWeatherCharts answer={data} topic={topic} windows={windows} hovered={hovered} onHover={setHovered} />
+            <RouteWeatherCharts answer={data} topic={topic} windows={windows} notes={notes} hovered={hovered} onHover={setHovered} />
             {topic === 'tide' ? <HarbourTides answer={data} from={from} to={to} /> : null}
             <RouteTopicTable answer={data} topic={topic} windows={windows} hovered={hovered} onHover={setHovered} />
           </TopicPanel>

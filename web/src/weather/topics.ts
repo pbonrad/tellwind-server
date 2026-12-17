@@ -11,6 +11,13 @@ import type { TopicWeather } from './rows.ts'
 export const TOPICS = ['wind', 'temperature', 'rain', 'waves', 'current', 'tide'] as const
 export type Topic = (typeof TOPICS)[number]
 
+/**
+ * Sailing notes (2026-12-17, owner's decision): a beat or too little wind say whether the course can be sailed, not
+ * that it is hard, so they are drawn in a calm blue-grey, never the warning colour: not on the tiles, the charts'
+ * alert hours, the table or the map's badges (a green line next to amber read as a contradiction).
+ */
+export const isSailingNote = (kind: RouteRatingWarning['kind']) => kind === 'upwind' || kind === 'lightWind'
+
 /** Which topic an alert belongs to (its tile is marked); null: an alert of the whole passage (darkness). */
 export function topicOfWarning(kind: RouteRatingWarning['kind']): Topic | null {
   switch (kind) {
@@ -125,7 +132,7 @@ export function topicSummary(
     pick('seaLevel'),
   ]
   const highWave = all.reduce<Values | null>((m, v) => (v.waveHeight !== null && (m === null || v.waveHeight > m.waveHeight!) ? v : m), null)
-  const alerts = [...new Set(warnings.map((w) => topicOfWarning(w.kind)).filter((x): x is Topic => x !== null))]
+  const alerts = [...new Set(warnings.filter((w) => !isSailingNote(w.kind)).map((w) => topicOfWarning(w.kind)).filter((x): x is Topic => x !== null))]
   return {
     wind: wind.length ? { min: lowest(wind)!, max: highest(wind)!, gust: highest(gusts) } : null,
     waves: highWave ? { max: highWave.waveHeight!, period: highWave.wavePeakPeriod ?? highWave.wavePeriod } : null,

@@ -36,16 +36,21 @@ export const ROUTE_AFTER_HOURS = 6
  * Departure and arrival lines, the hours before and after shaded, and the hours the chosen topic's alerts cover
  * (`alertWindows`, ms) inside the passage.
  */
-export function routeDecoration(answer: Pick<RouteWeather, 'depart' | 'arrive'>, windows: Array<[number, number]>): ChartDecoration {
+export function routeDecoration(
+  answer: Pick<RouteWeather, 'depart' | 'arrive'>,
+  windows: Array<[number, number]>,
+  notes: Array<[number, number]> = [],
+): ChartDecoration {
   const [depart, arrive] = [Date.parse(answer.depart) / 1000, Date.parse(answer.arrive) / 1000]
-  const marked: Array<[number, number]> = windows
-    .map(([a, b]): [number, number] => [Math.max(depart, a / 1000), Math.min(arrive, b / 1000)])
-    .filter(([a, b]) => b > a)
+  const inside = (ws: Array<[number, number]>) =>
+    ws.map(([a, b]): [number, number] => [Math.max(depart, a / 1000), Math.min(arrive, b / 1000)]).filter(([a, b]) => b > a)
   return {
     lines: [depart, arrive],
     outside: [depart, arrive],
-    marked,
+    marked: inside(windows),
     markedColor: '#f59e0b',
+    // a beat or too little wind: calm, not the warning colour (2026-12-17, owner's decision)
+    noted: inside(notes),
   }
 }
 
@@ -77,18 +82,21 @@ export function RouteWeatherCharts({
   answer,
   topic,
   windows,
+  notes = [],
   hovered,
   onHover,
 }: {
   answer: RouteWeather
   topic: Topic
   windows: Array<[number, number]>
+  /** The sailing notes' hours (2026-12-17), shaded calm. */
+  notes?: Array<[number, number]>
   hovered: number | null
   onHover: (i: number | null) => void
 }) {
   const unitsKey = currentUnitsKey()
   const data = useMemo(() => routeChartData(answer.timeline), [answer.timeline, unitsKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const decorate = useMemo(() => routeDecoration(answer, windows), [answer, windows])
+  const decorate = useMemo(() => routeDecoration(answer, windows, notes), [answer, windows, notes])
   // the passage with the same hours around it, so stepping the departure moves the charts and departure / arrival
   // keep their place (owner's wish, 0.16); but from the first forecast hour where the forecast has not begun yet
   // (departure now): no empty left edge (0.18, owner's decision)

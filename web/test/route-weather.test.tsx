@@ -11,7 +11,7 @@ import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
 import { alertStretch, forecastStopsAt, levelStretches, routeWeatherQuery } from '../src/planned/routeWeather.ts'
 import { positionAlong, sliceLine } from '../src/map/geometry.ts'
-import { alertWindows, inWindows, markerSamples, nearestSample } from '../src/weather/timeline.ts'
+import { alertWindows, inWindows, markerSamples, nearestSample, noteWindows } from '../src/weather/timeline.ts'
 import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
 import { TopicTable } from '../src/weather/TopicTable.tsx'
@@ -135,6 +135,14 @@ describe('weather along a route (pure)', () => {
     expect(alertWindows(ws, 'waves')).toHaveLength(1)
     expect(alertWindows(ws, 'tide')).toEqual([]) // darkness belongs to no topic
     expect(sliceLine([[10, 54], [10, 54.1], [10.1, 54.1]], 2, 0.5, 1.5)).toHaveLength(3) // keeps the bend
+    // a beat and too little wind are sailing notes (2026-12-17): never the warning colour's hours, the calm ones
+    const notes = [...ws, warn('upwind', 200, 260), warn('lightWind', 0, 0)]
+    expect(alertWindows(notes, 'wind')).toEqual(wind)
+    expect(noteWindows(notes, 'wind')).toEqual([[T0 + 170 * 60_000, T0 + 290 * 60_000], [T0 - 30 * 60_000, T0 + 30 * 60_000]])
+    expect(noteWindows(notes, 'waves')).toEqual([])
+    // and no amber wind tile for them
+    expect(topicSummary([values(0)], { departure: null, arrival: null }, iso(0), [warn('upwind', 0, 60)]).alerts).toEqual([])
+    expect(topicSummary([values(0)], { departure: null, arrival: null }, iso(0), [warn('gusts', 0, 60)]).alerts).toEqual(['wind'])
   })
 
   it('the outlined boat sits on the route’s own line, heading the way it sails; where the forecast ends', () => {
@@ -200,6 +208,8 @@ describe('weather along a route (pure)', () => {
     const deco = routeDecoration({ depart: iso(0), arrive: iso(100) }, [[T0 - 1_800_000, T0 + 1_800_000], [T0 + 200 * 60_000, T0 + 260 * 60_000]])
     expect(deco.lines).toEqual([T0 / 1000, T0 / 1000 + 6000])
     expect(deco.marked).toEqual([[T0 / 1000, T0 / 1000 + 1800]]) // not before departure; none after arrival
+    expect(deco.noted).toEqual([])
+    expect(routeDecoration({ depart: iso(0), arrive: iso(100) }, [], [[T0 + 30 * 60_000, T0 + 90 * 60_000]]).noted).toEqual([[T0 / 1000 + 1800, T0 / 1000 + 5400]])
   })
 })
 
@@ -608,6 +618,7 @@ describe('the route page section', () => {
     show(boat, (m) => maps.push(m))
     const row = await screen.findByRole('button', { name: /^Upwind for 4\.0\snm/ })
     expect(maps.at(-1)!.marked).toBeNull()
+    expect(row.classList.contains('note')).toBe(true) // calm, not the warning colour (2026-12-17)
     await userEvent.hover(row)
     await waitFor(() => expect(maps.at(-1)!.marked).toHaveLength(2)) // the two beats, not the reach between
     await userEvent.unhover(row)

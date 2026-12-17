@@ -267,7 +267,7 @@ Decided with it (2026-12-16, after the role reviews of that day): a cruiser's th
 
 ## Wind on the course - next release (tellwind-server)
 
-Decided with it (2026-12-17, after a route rated "Easy" without alerts turned out to be a dead beat): route weather has alerts for a beat ("Upwind for 14 nm": the wind under 45° off the bow) and for little wind (under 6 kn), each from 2 nm, lean on owner's wish; a summary bar by point of sail was tried and dropped. A beat is never folded away; hovering over an alert (or a tap) marks its stretches on the map, each run of a merged one. It never changes the level, which stays about how strong the wind and sea are, and the passing times stay on the straight line. A boat's own tacking angle (its polar) is for later.
+Decided with it (2026-12-17, after a route rated "Easy" without alerts turned out to be a dead beat): route weather has alerts for a beat ("Upwind for 14 nm": the wind under 45° off the bow) and for little wind (under 6 kn), each from 2 nm, lean on owner's wish; a summary bar by point of sail was tried and dropped. Both are sailing notes in a calm blue-grey, never the warning colour (a green line next to amber confused). A beat is never folded away; hovering over an alert (or a tap) marks its stretches on the map, each run of a merged one. It never changes the level, which stays about how strong the wind and sea are, and the passing times stay on the straight line. A boat's own tacking angle (its polar) is for later.
 
 ## Using AIS
 

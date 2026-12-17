@@ -91,6 +91,8 @@ export interface ChartDecoration {
   marked?: Array<[number, number]>
   /** CSS colour of `marked` (default `--warning`). */
   markedColor?: string
+  /** Time ranges in a calm colour (`--note`): a route's sailing notes, a beat or too little wind (2026-12-17). */
+  noted?: Array<[number, number]>
 }
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -371,6 +373,10 @@ function drawDecoration(u: uPlot, d: ChartDecoration | undefined) {
     const [a, b] = [x(d.outside[0]), x(d.outside[1])]
     if (a > left) ctx.fillRect(left, top, a - left, height)
     if (b < left + width) ctx.fillRect(b, top, left + width - b, height)
+  }
+  if (d.noted?.length) {
+    ctx.fillStyle = withAlpha(cssVar('--note') || '#64748b', 0.18)
+    for (const [from, to] of d.noted) ctx.fillRect(x(from), top, Math.max(2, x(to) - x(from)), height)
   }
   if (d.marked?.length) {
     ctx.fillStyle = withAlpha(d.markedColor ?? cssVar('--warning'), 0.22)

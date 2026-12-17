@@ -781,6 +781,20 @@
   background: var(--warning);
 }
 /* those that set or raise the level: a square, so the difference does not rest on colour alone */
+/* a sailing note (a beat, too little wind; 2026-12-17): calm blue-grey, not the warning colour */
+.alert-row.note {
+  background: color-mix(in srgb, var(--note) 10%, var(--surface));
+}
+.alert-row.note:hover {
+  background: color-mix(in srgb, var(--note) 18%, var(--surface));
+}
+.alert-row.note.picked {
+  box-shadow: inset 3px 0 0 var(--note);
+  background: color-mix(in srgb, var(--note) 22%, var(--surface));
+}
+.alert-row.note .alert-mark {
+  background: var(--note);
+}
 .alert-row.counts .alert-mark,
 .alert-mark.counts {
   border-radius: 2px;

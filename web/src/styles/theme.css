@@ -42,6 +42,7 @@
   --level-3: #ca8a04;
   --level-4: #ea580c;
   --level-5: #dc2626;
+  --note: #64748b; /* sailing notes (a beat, too little wind): calm, never the warning colour (2026-12-17) */
   --instrument-bg: #e9eef3;
   --dial-face: #ffffff;
   --dial-ring: #b8c4d0;
@@ -95,6 +96,7 @@
   --moored: #5aa9f0;
   --offline: #8a97a5;
   --warning: #fbbf24;
+  --note: #94a3b8;
 
   --port: #f97066;
   --starboard: #4cc79a;
@@ -142,6 +144,7 @@
     --moored: #5aa9f0;
     --offline: #8a97a5;
     --warning: #fbbf24;
+    --note: #94a3b8;
 
     --port: #f97066;
     --starboard: #4cc79a;

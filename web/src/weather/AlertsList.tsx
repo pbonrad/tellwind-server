@@ -2,6 +2,7 @@ import type { RouteRatingWarning } from '../api/schema.gen.ts'
 import { formatTime, formatWeekdayTime } from '../format/time.ts'
 import { format } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
+import { isSailingNote } from './topics.ts'
 
 /**
  * Douglas calls 2.5–4 m a rough sea; below it (from 1.25 m, where the sea alert starts) the sea is moderate.
@@ -167,7 +168,7 @@ export function AlertsList({
       <li key={key}>
         <button
           type="button"
-          className={['alert-row', w.counts && 'counts', picked === key && 'picked'].filter(Boolean).join(' ')}
+          className={['alert-row', w.counts && 'counts', isSailingNote(w.kind) && 'note', picked === key && 'picked'].filter(Boolean).join(' ')}
           aria-current={picked === key || undefined}
           onClick={() => onPick(w, key)}
           onMouseEnter={() => onMark?.(w.runs)}
