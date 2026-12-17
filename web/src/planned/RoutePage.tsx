@@ -24,8 +24,8 @@ type RouteTab = 'weather' | 'history'
 
 /**
  * One planned route: map, distance, both ends (editable), where it came from, then tabs (owner's decisions: both
- * together were too much for one page; fixed names, the count inside; History first and open) History / Weather
- * (`?tab=weather`), delete.
+ * together were too much for one page; fixed names, the count inside; Weather first and open since 2026-12-17) Weather /
+ * History (`?tab=history`), delete.
  */
 export function RoutePage() {
   const boat = useOutletContext<BoatWithStatus>()
@@ -36,7 +36,7 @@ export function RoutePage() {
   const update = useUpdateRoute(boat.id, routeId)
   const route = query.data
   const [params, setParams] = useSearchParams()
-  const tab: RouteTab = params.get('tab') === 'weather' ? 'weather' : 'history'
+  const tab: RouteTab = params.get('tab') === 'history' ? 'history' : 'weather'
   usePageTitle(route ? routeTitle(route) : t('nav.routes'), boatName(boat))
   if (query.isPending) return <Loading />
   if (showError(query) || !route) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
@@ -81,11 +81,11 @@ export function RoutePage() {
           </section>
           <Tabs
             tabs={[
-              { key: 'history', label: t('tabs.history'), content: () => <RouteHistory boatId={boat.id} route={route} /> },
               { key: 'weather', label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} /> },
+              { key: 'history', label: t('tabs.history'), content: () => <RouteHistory boatId={boat.id} route={route} /> },
             ]}
             selected={tab}
-            onSelect={(next: RouteTab) => setParams(next === 'history' ? {} : { tab: next }, { replace: true })}
+            onSelect={(next: RouteTab) => setParams(next === 'weather' ? {} : { tab: next }, { replace: true })}
             label={t('tabs.label')}
             className="track-tabs"
           />

@@ -27,12 +27,13 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   await expect(page.getByRole('heading', { level: 1, name: 'Kiel ↔ Laboe' })).toBeVisible()
   await expect(page.getByText('Navionics Boating App')).toBeVisible()
 
-  // the history first and open; the weather along the route (0.16, simulated weather) in the second tab: arrival from the planning speed (set in
-  // Settings only), the charts move an outlined boat along the route on the map
-  await expect(page.getByRole('tab', { name: 'History', selected: true })).toBeVisible()
+  // the history in the second tab; the weather along the route (0.16, simulated weather) first and open (2026-12-17): arrival from the planning speed
+  // (set in Settings only), the charts move an outlined boat along the route on the map
+  await page.getByRole('tab', { name: 'History' }).click()
+  await expect(page).toHaveURL(/\?tab=history$/)
   await expect(page.getByText('No track has gone from one end of this route to the other yet.')).toBeVisible()
   await page.getByRole('tab', { name: 'Weather' }).click()
-  await expect(page).toHaveURL(/\?tab=weather$/)
+  await expect(page.getByRole('tab', { name: 'Weather', selected: true })).toBeVisible()
   const weather = page.getByRole('region', { name: 'Weather along the route' })
   const arrives = weather.getByText(/^Arrives/)
   await expect(arrives).toBeVisible()
@@ -48,7 +49,7 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   await expect(page.locator('.map-boat-expected')).toHaveCount(1)
   // back to the history, the header stays; the map loses the weather's marks
   await page.getByRole('tab', { name: 'History' }).click()
-  await expect(page).not.toHaveURL(/tab=/)
+  await expect(page).toHaveURL(/\?tab=history$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Kiel ↔ Laboe' })).toBeVisible()
   await expect(page.locator('.map-boat-expected')).toHaveCount(0)
   await page.getByRole('button', { name: 'Delete route' }).click()
@@ -80,7 +81,7 @@ test('route weather: a tapped alert puts its worst moment on the charts and the 
       ]
       await route.fulfill({ response: res, json: body })
     })
-    await page.goto(`/boats/${boatId}/routes/${routeId}?tab=weather`)
+    await page.goto(`/boats/${boatId}/routes/${routeId}`)
     const weather = page.getByRole('region', { name: 'Weather along the route' })
     const alert = weather.getByRole('button', { name: /^Gusts up to 29\skn/ })
     await expect(alert).toBeVisible()

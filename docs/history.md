@@ -67,6 +67,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   passage's ends, 44 px targets, only the boat's badge on the map below 600 px, "added" and "made with" under the
   title. The per-point `flags` left the API. Left out: the current's side, the forecast's age, a quick "tomorrow
   morning", tiles in two rows on phones (S8, S9, S11, U6, U7, U10).
+- Route page tabs (owner's decision 2026-12-17): Weather first and open, History second (`?tab=history`); 0.16 had
+  History first.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

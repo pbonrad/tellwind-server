@@ -155,13 +155,15 @@ describe('planned routes', () => {
     }
     fakeServer([route('1', de('Kiel'), de('Marstal'))])
     const router = open('/boats/1/routes/1')
-    // History first and open, Weather second (owner's decisions: two tabs, the header above both, fixed names)
-    expect(await screen.findByRole('tab', { name: 'History', selected: true })).toBeInTheDocument()
+    // Weather first and open (owner's decision 2026-12-17), History second (owner's decisions: two tabs, the header above both, fixed names)
+    expect(await screen.findByRole('tab', { name: 'Weather', selected: true })).toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Weather', 'History'])
+    await userEvent.click(screen.getByRole('tab', { name: 'History' }))
+    expect(router.state.location.search).toBe('?tab=history')
     expect(await screen.findByRole('heading', { name: 'Sailed 2 times' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
-    expect(router.state.location.search).toBe('?tab=weather')
-    await userEvent.click(screen.getByRole('tab', { name: 'History' }))
     expect(router.state.location.search).toBe('')
+    await userEvent.click(screen.getByRole('tab', { name: 'History' }))
     // what it takes: in the History tab under the count, not in the header (0.17), shortest and longest written out
     expect(await screen.findByText('Usually about 1 h 30 min (shortest 1 h 00 min, longest 2 h 00 min)')).toBeInTheDocument()
     // under the title: distance · added · made with (0.18.1, owner's idea: no block of facts above the tabs)
@@ -176,7 +178,7 @@ describe('planned routes', () => {
     const track = { id: '20', start: { ...r.start, ts: '2026-05-10T08:00:00Z' }, end: { ...r.end, ts: '2026-05-10T10:00:00Z' }, ended: true, locked: false, description: '', durationSeconds: 7200, distance: 18520, avgSpeed: 2.5, maxSpeed: 3, trueWind: null, pointCount: 3, geometry: r.geometry, engine: null }
     history = { sailings: [{ reverse: false, track }], expected: { medianSeconds: 7200, minSeconds: 7200, maxSeconds: 7200, count: 1 } }
     fakeServer([route('1', de('Kiel'), de('Marstal'))])
-    open('/boats/1/routes/1')
+    open('/boats/1/routes/1?tab=history')
     expect(await screen.findByRole('heading', { name: 'Sailed once' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'History', selected: true })).toBeInTheDocument()
     expect(await screen.findByText('Takes about 2 h 00 min')).toBeInTheDocument()
