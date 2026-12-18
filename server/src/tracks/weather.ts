@@ -207,33 +207,62 @@ export function alongAtSamples(ts: string[], bucketSeconds: number, fixes: { tim
 }
 
 /**
- * High and low water at a track's harbours (0.20): the hourly sea level around the departure and the arrival, from the
- * weather service, kept in memory (the past does not change; a track under way has no arrival). Null on land, before
- * the marine archive (2022), on failures or without a service.
+ * High and low water at a track's harbours (0.20): the hourly sea level around the departure and the arrival, asked
+ * from the weather service once and stored (`harbour_sea_levels`, owner's decision 2026-12-18: the past does not
+ * change; a track under way has no arrival). Null on land, before the marine archive (2022), on failures (not
+ * stored: the next look asks again) or without a service.
  */
 export class TrackTides {
   readonly #service: Pick<WeatherService, 'seaLevels'> | undefined
-  readonly #cache = new Map<string, Promise<HarbourTideDto | null>>()
+  readonly #pool: Pool
+  /** Requests under way, so two looks at once ask once. */
+  readonly #pending = new Map<string, Promise<HarbourTideDto | null>>()
 
-  constructor(service: Pick<WeatherService, 'seaLevels'> | undefined) {
+  constructor(service: Pick<WeatherService, 'seaLevels'> | undefined, pool: Pool) {
     this.#service = service
+    this.#pool = pool
   }
 
-  at(position: { latitude: number; longitude: number }, ts: string): Promise<HarbourTideDto | null> {
+  at(boatId: string, position: { latitude: number; longitude: number }, ts: string): Promise<HarbourTideDto | null> {
     const at = Date.parse(ts)
     if (!this.#service || at < MARINE_FROM) return Promise.resolve(null)
-    const key = `${position.latitude.toFixed(3)},${position.longitude.toFixed(3)},${Math.round(at / 60_000)}`
-    const hit = this.#cache.get(key)
-    if (hit) return hit
+    const place = { lat: Number(position.latitude.toFixed(3)), lon: Number(position.longitude.toFixed(3)), at: new Date(Math.round(at / 60_000) * 60_000) }
+    const key = `${boatId},${place.lat},${place.lon},${place.at.getTime()}`
+    const pending = this.#pending.get(key)
+    if (pending) return pending
+    const value = this.#levels(boatId, position, place)
+      .then((s) => (s ? harbourTide(s.times, s.levels.map((seaLevel) => ({ seaLevel })), at) : null))
+      .catch(() => null)
+      .finally(() => this.#pending.delete(key))
+    this.#pending.set(key, value)
+    return value
+  }
+
+  /** The stored sea levels, else asked and stored; null when the service fails. */
+  async #levels(
+    boatId: string,
+    position: { latitude: number; longitude: number },
+    place: { lat: number; lon: number; at: Date },
+  ): Promise<{ times: Date[]; levels: Array<number | null> } | null> {
+    const { rows } = await this.#pool.query<{ times: Date[]; levels: Array<number | null> }>(
+      'SELECT times, levels FROM harbour_sea_levels WHERE boat_id = $1 AND latitude = $2 AND longitude = $3 AND at = $4',
+      [boatId, place.lat, place.lon, place.at],
+    )
+    if (rows[0]) return rows[0]
     const span = TIDE_WINDOW_HOURS * HOUR
-    const value = this.#service
-      .seaLevels(position.latitude, position.longitude, new Date(at - span), new Date(at + span))
-      .then(({ times, levels }) => harbourTide(times, levels.map((seaLevel) => ({ seaLevel })), at))
-    // failures are not kept: the next look asks again
-    value.catch(() => this.#cache.delete(key))
-    this.#cache.set(key, value)
-    while (this.#cache.size > 500) this.#cache.delete(this.#cache.keys().next().value!)
-    return value.catch(() => null)
+    const at = place.at.getTime()
+    let answer: { times: Date[]; levels: Array<number | null> }
+    try {
+      answer = await this.#service!.seaLevels(position.latitude, position.longitude, new Date(at - span), new Date(at + span))
+    } catch {
+      return null
+    }
+    await this.#pool.query(
+      `INSERT INTO harbour_sea_levels (boat_id, latitude, longitude, at, times, levels) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT DO NOTHING`,
+      [boatId, place.lat, place.lon, place.at, answer.times, answer.levels],
+    )
+    return answer
   }
 }
 
@@ -247,8 +276,8 @@ export async function trackWeather(pool: Pool, boatId: string, track: TrackForWe
   ])
   const { timeline, rating } = trackPassage(series, alongAtSamples(series.ts, series.bucketSeconds, fixes), track)
   const [departure, arrival] = await Promise.all([
-    tides ? tides.at(track.start.position, track.start.ts) : null,
-    tides && track.ended ? tides.at(track.end.position, track.end.ts) : null,
+    tides ? tides.at(boatId, track.start.position, track.start.ts) : null,
+    tides && track.ended ? tides.at(boatId, track.end.position, track.end.ts) : null,
   ])
   const sources = [...new Set(track.weather.map((w) => w.source))]
   return {

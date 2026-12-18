@@ -117,25 +117,62 @@ describe('a track weather (pure)', () => {
     expect(alongAtSamples([iso(T0 + 60_000)], 0, fixes)).toEqual([100]) // records as they are
     expect(alongAtSamples([iso(T0 - 60_000)], 0, fixes)).toEqual([null])
   })
+})
 
-  it('high and low water at a harbour, cached; none before the marine archive or on failure', async () => {
-    let calls = 0
-    const tides = new TrackTides({
-      seaLevels: async (_lat, _lon, from) => {
-        calls++
-        const times = Array.from({ length: 27 }, (_, i) => new Date(from.getTime() + i * HOUR))
-        return { times, levels: times.map((t) => Math.sin(((t.getTime() - T0) / HOUR / 12.4) * 2 * Math.PI)) }
-      },
-    })
-    const at = { latitude: 54.4, longitude: 10.2 }
-    const first = await tides.at(at, iso(T0))
+describe("a track's harbour tides (0.20)", () => {
+  let pool: Pool
+  let boatId: string
+  beforeAll(async () => {
+    pool = await testPool() // shared within the file: the API tests below end it
+  })
+  beforeEach(async () => {
+    await resetData(pool)
+    boatId = (await upsertBoat(pool, 'urn:mrn:signalk:uuid:77ea0000-0000-4000-8000-0000000000f1')).id
+  })
+
+  let calls = 0
+  const service = {
+    seaLevels: async (_lat: number, _lon: number, from: Date) => {
+      calls++
+      const times = Array.from({ length: 27 }, (_, i) => new Date(from.getTime() + i * HOUR))
+      return { times, levels: times.map((t) => Math.sin(((t.getTime() - T0) / HOUR / 12.4) * 2 * Math.PI)) }
+    },
+  }
+  const at = { latitude: 54.4, longitude: 10.2 }
+
+  it('asked once and stored: a restart (a new TrackTides) reads them back without asking (owner\'s decision 2026-12-18)', async () => {
+    calls = 0
+    const first = await new TrackTides(service, pool).at(boatId, at, iso(T0))
     expect(first?.before?.kind ?? first?.after?.kind).toBeDefined()
-    await tides.at(at, iso(T0))
+    const again = new TrackTides(service, pool)
+    expect(await again.at(boatId, { latitude: 54.40004, longitude: 10.19996 }, iso(T0 + 10_000))).toEqual(first) // the same place and minute
     expect(calls).toBe(1)
-    expect(await tides.at(at, '2021-06-01T08:00:00Z')).toBeNull()
-    const failing = new TrackTides({ seaLevels: async () => Promise.reject(new Error('HTTP 429')) })
-    expect(await failing.at(at, iso(T0))).toBeNull()
-    expect(await new TrackTides(undefined).at(at, iso(T0))).toBeNull()
+    const { rows } = await pool.query('SELECT latitude::float8 AS lat, cardinality(levels) AS n FROM harbour_sea_levels WHERE boat_id = $1', [boatId])
+    expect(rows).toEqual([{ lat: 54.4, n: 27 }])
+    // two looks at once ask once
+    calls = 0
+    const tides = new TrackTides(service, pool)
+    await Promise.all([tides.at(boatId, at, iso(T0 + HOUR)), tides.at(boatId, at, iso(T0 + HOUR))])
+    expect(calls).toBe(1)
+  })
+
+  it('an answer without a tide is kept too; a failure is not, the next look asks again', async () => {
+    calls = 0
+    const dry = { seaLevels: async (_a: number, _b: number, from: Date) => (calls++, { times: [from], levels: [null] }) }
+    expect(await new TrackTides(dry, pool).at(boatId, at, iso(T0))).toBeNull()
+    expect(await new TrackTides(dry, pool).at(boatId, at, iso(T0))).toBeNull()
+    expect(calls).toBe(1)
+    const failing = { seaLevels: async () => Promise.reject(new Error('HTTP 429')) }
+    const later = iso(T0 + 2 * HOUR)
+    expect(await new TrackTides(failing, pool).at(boatId, at, later)).toBeNull()
+    expect((await pool.query('SELECT 1 FROM harbour_sea_levels WHERE at = $1', [later])).rowCount).toBe(0)
+    expect(await new TrackTides(service, pool).at(boatId, at, later)).not.toBeNull()
+  })
+
+  it('none before the marine archive or without a service; nothing stored', async () => {
+    expect(await new TrackTides(service, pool).at(boatId, at, '2021-06-01T08:00:00Z')).toBeNull()
+    expect(await new TrackTides(undefined, pool).at(boatId, at, iso(T0))).toBeNull()
+    expect((await pool.query('SELECT 1 FROM harbour_sea_levels')).rowCount).toBe(0)
   })
 })
 

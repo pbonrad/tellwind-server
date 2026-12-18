@@ -99,7 +99,7 @@ export function buildApp({
   const wind = weather ? new WindFields(weather) : undefined
   const routeForecasts = weather ? new RouteForecasts(weather) : undefined
   // high and low water at a track's harbours (0.20), for the owner's and the shared track pages
-  const trackTides = new TrackTides(weather)
+  const trackTides = new TrackTides(weather, pool)
   const app = Fastify({
     logger: logger
       ? {

@@ -58,6 +58,11 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   `swell_*`, `sea_temperature` (null on land or without marine data); `ingest_batches.weather_processed_at`
   (NULL = history still to do). Migration 0023 (0.13.1): `current_drift`, `current_set`, `sea_level` (Open-Meteo marine `ocean_current_*`, `sea_level_height_msl`; MeteoFrance SMOC ~8 km). Migration 0024: `marine_checked_at` (NULL = still to fill, rows before 2022 or with values marked) and every batch's `weather_processed_at` reset once (owner's decision: refill gaps of missed live weather). Migration 0033 (0.18): `ingest_batches.weather_attempts` (smallint, default 0) and `weather_retry_at` (timestamptz): a batch with points that got no weather stays pending until `weather_retry_at` and is asked again after `RETRY_HOURS` 6, 12, 24 and 48 h (`weather/history.ts`), then given up; it also deleted Open-Meteo rows with every weather value empty (only waves and current: some days the forecast API answered empty while the marine one had data) and reset their batches once. Migration 0034 (0.20): `wave_peak_period` (s, Open-Meteo `wave_peak_period`) for live, history and the marine backfill, so a track's rating can judge short chop like a route's; older rows NULL (the rule skips them). It adds a tenth of a call to each marine request (11 variables). Web: `WeatherCredit` (components/) credits Open-Meteo (CC BY 4.0, a link)
   wherever its weather shows, old rows "OpenWeatherMap", none for simulated.
+- `harbour_sea_levels` (migration 0035, release 0.20, owner's decision: asked once, then stored): the hourly sea
+  level Open-Meteo gave around a track's departure or arrival (± `TIDE_WINDOW_HOURS`), raw (`times`, `levels`), so
+  `harbourTide` works the turns out again on every look and a change to it reaches old tracks. Key (boat, place to
+  3 decimals, moment to the minute); an answer without a tide (all NULL) is kept, a failed request is not. In
+  `BOAT_DATA`. `TrackTides` (tracks/weather.ts) reads it before asking.
 - Track rebuild rules: grow the window until it contains every unlocked track it touches and no
   moving snapshot within 30 min of either edge; match detected tracks to existing ones by overlap
   (ids stay stable for URLs); delete leftovers. Worker = one transaction per boat with an advisory lock.

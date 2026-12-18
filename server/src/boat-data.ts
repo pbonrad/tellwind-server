@@ -13,6 +13,7 @@ export const BOAT_DATA = [
   { table: 'boat_destinations', label: 'destinations' },
   { table: 'planned_routes', label: 'planned routes' },
   { table: 'weather_observations', label: 'weather observations' },
+  { table: 'harbour_sea_levels', label: 'tide at track harbours' },
   { table: 'hidden_ranges', label: 'hidden ranges (deleted tracks)' },
   { table: 'records', label: 'snapshots' },
   { table: 'tracks', label: 'tracks' },
