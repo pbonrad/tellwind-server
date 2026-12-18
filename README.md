@@ -27,7 +27,8 @@ trips, look back with statistics, and export them as a readable logbook.
   the weather there now and how far it is from the boat, then the whole forecast. Pick the home
   harbour the same way.
 - **Every track, automatically:** tracks are detected from the data, with start and destination
-  names, distance, duration and speed and wind charts. Write a few lines about the day, merge tracks
+  names, distance, duration, speed and heel, and the weather on the way judged like a planned route's
+  (level, alerts, charts, markers along the line), with the wind the boat measured. Write a few lines about the day, merge tracks
   split by a lock, fix a place name, or delete a track.
 - **Sailed or motored:** if a battery shows when the engine runs (a starter battery charged only by
   the alternator), each track shows how far and how long you sailed and motored, with the
@@ -436,17 +437,26 @@ Good to know:
     ends the track where the boat stopped. Until the boat leaves that spot (300 m), it counts as moored, and
     moving about there (swinging at anchor) starts no track. *Under way again* takes the mark
     back; the track then continues as the data says.
-- **Tracks:** all tracks by month, each with a small map, its route, distance, duration and wind.
+- **Tracks:** all tracks by month, each with a small map, its route, distance, duration and wind,
+  and the level its weather had (from 1, easy, to 5, dangerous, as on its *Weather* tab), so days are easy to
+  compare; trip pages, share pages and a route's sailings show it too.
   The search field finds every track that started or ended at a place, e.g. "Marstal"; the year
   and month filters next to it narrow the list and the search (*Show all* resets both). Flags
   show the countries a track started and ended in.
   *Select* merges consecutive tracks or exports several at once. A track's page has the map,
-  the same overview as the dashboard, speed, wind, wind angle and heel charts (pointing at them
-  shows the boat on the map), the weather along the way like a planned route's (tiles with the
-  lowest and highest wind, the strongest gust and the highest waves; wind and wave charts; a table
-  by day with the distance sailed, temperature, wind and gusts, waves, current and rain; pointing at
-  a chart or a row shows the boat on the map),
-  start and end (correct a wrong place name there), export and delete; the arrows next to its
+  the same overview as the dashboard (without the wind, which the *Weather* tab has), start and end
+  (correct a wrong place name there), its description and two tabs, the one used last open:
+  - *Boat:* tiles for speed (average and top over ground, average through the water) and heel
+    (average under way, the most either side); the chosen one shows its chart and its values on
+    markers along the line, every 2 hours sailed.
+  - *Weather:* the passage's weather like a planned route's: the level, the alerts, tiles for wind,
+    temperature, rain, waves, current and tide, the chosen one's chart and a table at the markers'
+    places, and the line on the map coloured by level. The wind is what the boat measured, where it
+    measured one (the chart also shows Open-Meteo's as a faint *Forecast* line); everything else
+    comes from Open-Meteo.
+  On both tabs pointing at a chart, a row or the line on the map shows that moment everywhere (where a
+  track passes a place twice, the pass nearer the moment already shown). Export and delete sit at the
+  bottom; the arrows next to its
   name open the track before or after it. **Replay** (▷) plays a finished track like the live dashboard: the
   boat moves along its route and the instruments show what they showed then, at 10× to 3000×
   real time, with a timeline to jump to any moment. *Download video* makes an MP4 of it to share
@@ -690,7 +700,8 @@ You can **share** a trip or a single track with a public link, optionally until 
 Visitors need no login and see a read-only page:
 - **Live while current:** a shared trip is live while it is current, and a shared track while
   the boat is under way on it. The page then updates on its own: position, the growing track,
-  status, weather. A live trip shows its instruments, weather and tracks as tabs. While the boat
+  status, weather. A live trip shows its instruments, weather and tracks as tabs. A track page for
+  visitors has the same *Boat* and *Weather* tabs as yours. While the boat
   lies still during a current trip, the page shows mooring mode like the dashboard (where the
   boat lies, the weather and forecast there), then the trip's tracks. When the trip ends or the
   boat arrives, the page gets a final update and stops.

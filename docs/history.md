@@ -116,6 +116,33 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   markers step aside for it. Before, it always sat to the boat's right.
 - Route page tabs (release 0.19.0, owner's decision 2026-12-17): Weather first and open, History second
   (`?tab=history`); 0.16 had History first.
+- Tracks like routes (release 0.20.0, owner's decisions 2026-12-18): a track's page keeps its header, ends and
+  description; its overview drops the wind line (the Weather tab has it; dashboard and share pages keep it). Two tabs,
+  *Boat* first then *Weather*, the one used last open (a stored `history` opens Boat). Boat: tiles Speed (SOG average
+  and top, STW average) and Heel (average under way, the most) choose one chart; markers every 2 h sailed and the
+  outlined boat carry the chosen value; AWS left out; the measured wind moved to Weather. Weather: like a route's
+  without the departs / arrives block: level, alerts, six tiles, the chosen topic's chart and a table at the marker
+  places (at most 12; the row per observation went), the line by level with the topic's markers. The boat's wind
+  first where it measured one (gust = the highest TWS of the interval, direction from TWD), the model's elsewhere;
+  every other topic from Open-Meteo (the plugin records only wind). The same thresholds as routes; the arrival
+  alert only on a finished track; the charts span exactly the track. Scope: the track page and shared track pages,
+  not the dashboard's current track. A share's track weather is that track's past level and alerts in its window,
+  not the boat's weather warnings, so the share-page invariant holds. After trying it (2026-12-18): no source word
+  on the wind tile ("measured" went), no wind angle chart (the measured angle is on the badges and in the table),
+  the model's wind a faint "Forecast" line whose legend has its name only, so the wind chart's legend stays on one
+  line like the other topics'. Hovering the line works on both tabs; where a track passes a place twice, the pass
+  nearer the moment already shown wins. `wave_peak_period` is stored with every observation from now on (old rows
+  have none; short chop skips them). The tide at a track's harbours is asked from Open-Meteo once and stored
+  (`harbour_sea_levels`, raw hourly sea levels; owner's decision: a restart never asks again).
+- Levels in the track lists (release 0.20.0, owner's decisions 2026-12-18): every track list shows a finished track's
+  level, the Tracks list, a trip's, share pages' (the past weather of tracks in the shared window, not a warning) and a
+  route's History, as the full badge ("● Level 3 Sustained", owner's choice over the dot and word). Stored per track by
+  the worker (a list never rates its tracks), shown only while it belongs to the track as it is; none while under way
+  or without weather.
+- Marker badges further out (release 0.20.0, owner's decision 2026-12-18): beside a sloping line a wide badge (a
+  track's wind with its angle) covered the line at every side 10 px away, so most markers hid at any zoom. Each
+  badge now tries every side at 10 px, then 20, 30 and 42 px, with a thin line from its dot; where it fitted before,
+  it stays (routes look as in 0.19.1).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
