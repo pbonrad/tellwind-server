@@ -8,10 +8,15 @@ import { hasMessage, t } from '../i18n/index.ts'
  * seamarks): the Sea chart draws them itself; under Nautical (OpenSeaMap's raster symbols, from the same OpenStreetMap
  * nodes) the same tiles are loaded as invisible hit layers. Standard shows no seamarks and gets none.
  * Only navigation marks count (owner's decision): not moorings, shoreline constructions, piles, pontoons, buildings,
- * nor fairways (their outlines run everywhere in harbours and channels).
- * Not for navigation: the pop-up says so.
+ * nor fairways (their outlines run everywhere in harbours and channels), nor restricted areas (nature reserves among
+ * them) unless entry is prohibited (owner's decision 2026-12-18, 0.23).
+ * 0.23: points are clickable from `POINT_MIN_ZOOM`, exactly those the map draws at that zoom (owner's wish): the Sea
+ * chart's own layers answer only for what they draw, Nautical's hit layers mirror Seamap's rule (`visibleAtZoom`).
  */
+/** Lines and areas (outlines run across much of a chart further out). */
 export const SEAMARK_MIN_ZOOM = 12
+/** Points, as far as the map draws them (Nautical's OpenSeaMap pictures start at 9). */
+export const POINT_MIN_ZOOM = 9
 /**
  * Bridge and lock badges (`SeamarkBadges`) from here, and clickable (owner's wish: further out than the other seamarks).
  * Seamap thins its tiles out further out (a zoom 10 tile around Harlingen has 77 bridges), and lock chambers come
@@ -39,6 +44,46 @@ export const NAV_TYPES: readonly string[] = [
   'signal_station_traffic', 'signal_station_warning', 'rescue_station',
 ]
 const NAV = new Set(NAV_TYPES)
+
+/** Restrictions that keep a restricted area clickable (owner's decision 2026-12-18): entry prohibited. */
+const NO_ENTRY = ['entry_prohibited', 'no_entry']
+
+/** A navigation mark worth a pop-up: a restricted area only where entry is prohibited. */
+export function clickable(p: SeamarkProps): boolean {
+  const type = TYPE_OF(p)
+  if (!type || !NAV.has(type)) return false
+  if (type !== 'restricted_area') return true
+  const r = (str(p['seamark:restricted_area:restriction']) ?? str(p['seamark:restriction']) ?? str(p.restriction) ?? '').toLowerCase()
+  return r.split(';').some((x) => NO_ENTRY.includes(x.trim()))
+}
+
+/** `clickable` as a MapLibre filter (Nautical's hit layers). */
+const CLICKABLE_FILTER = [
+  'all',
+  ['in', ['get', 'type'], ['literal', NAV_TYPES]],
+  [
+    'any',
+    ['!=', ['get', 'type'], 'restricted_area'],
+    ['let', 'r', ['coalesce', ['get', 'seamark:restricted_area:restriction'], ['get', 'seamark:restriction'], ['get', 'restriction'], ''], ['any', ...NO_ENTRY.map((v) => ['in', v, ['var', 'r']])]],
+  ],
+] as unknown as FilterSpecification
+
+/**
+ * Whether Seamap's Sea chart draws a point at the current zoom: the one rule all its seamark symbol layers share
+ * (copied from https://tiles.openwaters.io/seamap/style.json, 2026-12-18): a seamark's `cell_rank` below a limit by
+ * its `family` and zoom (from 13: all). Nautical's hit layers use it, so its clicks find what the chart shows.
+ */
+export const VISIBLE_AT_ZOOM = [
+  '<',
+  ['coalesce', ['get', 'cell_rank'], 0],
+  [
+    'step', ['zoom'],
+    ['match', ['get', 'family'], 'hazard', 2, 'major_aid', 1, 'minor_aid', 1, 'harbour', 1, 'structure', 1, 999],
+    9, ['match', ['get', 'family'], 'hazard', 4, 'major_aid', 3, 'minor_aid', 2, 'harbour', 1, 'structure', 2, 999],
+    11, ['match', ['get', 'family'], 'hazard', 8, 'major_aid', 6, 'minor_aid', 4, 'harbour', 3, 'structure', 4, 999],
+    13, 999,
+  ],
+] as unknown as FilterSpecification
 
 export type SeamarkProps = Record<string, string | number | boolean | null | undefined>
 
@@ -243,12 +288,11 @@ export function seamarkLayers(map: MapLibreMap): string[] {
 
 /** Invisible layers with Seamap's navigation marks, for a style that draws OpenSeaMap's symbols as pictures (Nautical). */
 export function seamarkHitLayers(): LayerSpecification[] {
-  const filter = ['in', ['get', 'type'], ['literal', NAV_TYPES]] as unknown as FilterSpecification
-  // from the badges' zoom: their tiles come from this source on Nautical (clicks on the others from SEAMARK_MIN_ZOOM)
-  const base = { source: SEAMARK_HITS, 'source-layer': 'seamark', minzoom: BADGE_MIN_ZOOM }
+  // the points from POINT_MIN_ZOOM keep the source's tiles loaded for the badges too (they read it on Nautical)
+  const base = { source: SEAMARK_HITS, 'source-layer': 'seamark' }
   return [
-    { ...base, id: 'seamark-hits-points', type: 'circle', filter: ['all', ['==', ['geometry-type'], 'Point'], filter], paint: { 'circle-radius': 8, 'circle-opacity': 0, 'circle-stroke-opacity': 0 } },
-    { ...base, id: 'seamark-hits-lines', type: 'line', filter: ['all', ['!=', ['geometry-type'], 'Point'], filter], paint: { 'line-width': 8, 'line-opacity': 0 } },
+    { ...base, id: 'seamark-hits-points', type: 'circle', minzoom: POINT_MIN_ZOOM, filter: ['all', ['==', ['geometry-type'], 'Point'], CLICKABLE_FILTER, VISIBLE_AT_ZOOM], paint: { 'circle-radius': 8, 'circle-opacity': 0, 'circle-stroke-opacity': 0 } },
+    { ...base, id: 'seamark-hits-lines', type: 'line', minzoom: SEAMARK_MIN_ZOOM, filter: ['all', ['!=', ['geometry-type'], 'Point'], CLICKABLE_FILTER], paint: { 'line-width': 8, 'line-opacity': 0 } },
   ] as LayerSpecification[]
 }
 
@@ -261,7 +305,7 @@ const NOTHING: FilterSpecification = ['==', ['get', 'osm_id'], -1]
  * large area cut into tiles shows no tile edges: MapLibre draws each tile only inside its bounds.
  */
 export function seamarkHoverLayers(source: string): LayerSpecification[] {
-  const base = { source, 'source-layer': 'seamark', minzoom: SEAMARK_MIN_ZOOM, filter: NOTHING }
+  const base = { source, 'source-layer': 'seamark', minzoom: POINT_MIN_ZOOM, filter: NOTHING }
   const areas: FilterSpecification = ['==', ['geometry-type'], 'Polygon']
   const notPoints: FilterSpecification = ['!=', ['geometry-type'], 'Point']
   const points: FilterSpecification = ['==', ['geometry-type'], 'Point']
@@ -359,19 +403,21 @@ function pixelsTo(map: MapLibreMap, f: MapGeoJSONFeature, x: number, y: number):
  */
 export function seamarksAt(map: MapLibreMap, x: number, y: number, reach: number): SeamarkEntry[] {
   const zoom = map.getZoom()
-  if (zoom < BADGE_MIN_ZOOM) return []
-  // further out only the bridge and lock badges
-  const layers = seamarkLayers(map).filter((id) => zoom >= SEAMARK_MIN_ZOOM || id === 'seamark-badges')
+  if (zoom < POINT_MIN_ZOOM) return []
+  // further out only points (those the map draws) and the bridge and lock badges
+  const pointsOnly = zoom < SEAMARK_MIN_ZOOM
+  const layers = seamarkLayers(map)
   if (!layers.length) return []
   const hits = map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers })
   const found = new Map<string, { entry: SeamarkEntry; point: boolean; off: number }>()
   for (const f of hits) {
     const p = f.properties as SeamarkProps
-    const type = TYPE_OF(p)
-    if (!type || !NAV.has(type)) continue
-    // a badge (SeamarkBadges) counts wherever it was hit: the whole disc
-    const off = f.layer?.id === 'seamark-badges' ? 0 : pixelsTo(map, f, x, y)
+    if (!clickable(p)) continue
+    const badge = f.layer?.id === 'seamark-badges'
     const point = f.geometry.type === 'Point'
+    if (pointsOnly && !point && !badge) continue
+    // a badge (SeamarkBadges) counts wherever it was hit: the whole disc
+    const off = badge ? 0 : pixelsTo(map, f, x, y)
     // lines and outlines run across much of a chart (fairways, anchorages, ferry routes): half the reach, so the
     // weather at a point stays easy to pick between them; a buoy is aimed at and gets it all
     if (off > (point ? reach : reach / 2)) continue

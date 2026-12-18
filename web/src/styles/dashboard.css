@@ -159,6 +159,26 @@
   font-size: 0.85rem;
   box-shadow: var(--shadow);
 }
+.map-status {
+  /* seamark tiles loading or failed (0.23): between "Show all" and the zoom buttons */
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 4px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+.map-status-failed {
+  color: var(--danger);
+}
 .wind-canvas {
   position: absolute;
   inset: 0;

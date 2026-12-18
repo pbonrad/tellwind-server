@@ -2,7 +2,8 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { formatBoatLength, formatSpeed } from '../src/format/units.ts'
 import { SeamarkPick } from '../src/map/SeamarkPick.tsx'
-import { isTileCut, lightText, seamarkInfo, seamarksAt, type SeamarkProps } from '../src/map/seamarks.ts'
+import { LOADING_DELAY_MS, SeamarkStatus } from '../src/map/SeamarkStatus.tsx'
+import { clickable, isTileCut, lightText, seamarkHitLayers, seamarkInfo, seamarksAt, type SeamarkProps } from '../src/map/seamarks.ts'
 
 // jsdom has no WebGL: a popup shows its content in the page
 vi.mock(import('maplibre-gl'), async (importOriginal) => {
@@ -168,7 +169,7 @@ describe('seamark pop-ups on the map', () => {
   })
 
   it('nothing when zoomed out, on moorings or fairways only, or where the map takes the click itself', () => {
-    const out = fakeMap(11, [{ properties: CARDINAL, geometry: point }])
+    const out = fakeMap(8.9, [{ properties: CARDINAL, geometry: point }])
     expect(seamarksAt(out.map as never, 300, 200, 8)).toEqual([])
     const moorings = fakeMap(14, [{ properties: MOORING, geometry: point }])
     expect(seamarksAt(moorings.map as never, 300, 200, 8)).toEqual([])
@@ -183,7 +184,7 @@ describe('seamark pop-ups on the map', () => {
 
   it('inside a large area is not on it: only its outline counts', () => {
     // the area's outline runs far from the click (the fake map projects every corner to the click: a degenerate ring)
-    const area = { properties: WATER_SKI, geometry: { type: 'Polygon', coordinates: [[[5, 53], [5.1, 53], [5.1, 53.1], [5, 53]]] } }
+    const area = { properties: { ...WATER_SKI, 'seamark:restricted_area:restriction': 'no_entry' }, geometry: { type: 'Polygon', coordinates: [[[5, 53], [5.1, 53], [5.1, 53.1], [5, 53]]] } }
     const near = fakeMap(14, [area])
     expect(seamarksAt(near.map as never, 300, 200, 8)).toHaveLength(1)
     const far = { ...fakeMap(14, [area]).map, project: ([lng]: [number, number]) => ({ x: lng * 1000, y: 0 }) }
@@ -196,7 +197,7 @@ describe('seamark pop-ups on the map', () => {
     const lat = (u: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * (5348 + u / 4096)) / 2 ** 14))) * 180) / Math.PI
     const square = [[lon(-64), lat(-64)], [lon(4160), lat(-64)], [lon(4160), lat(4160)], [lon(-64), lat(4160)], [lon(-64), lat(-64)]]
     for (let i = 0; i < 4; i++) expect(isTileCut(square[i]!, square[i + 1]!)).toBe(true)
-    const ijsselmeer = { properties: { osm_id: 1, name: 'IJsselmeer', type: 'restricted_area', category: 'nature_reserve' }, geometry: { type: 'Polygon', coordinates: [square] } }
+    const ijsselmeer = { properties: { osm_id: 1, name: 'IJsselmeer', type: 'restricted_area', category: 'nature_reserve', 'seamark:restricted_area:restriction': 'no_entry' }, geometry: { type: 'Polygon', coordinates: [square] } }
     expect(seamarksAt(fakeMap(14, [ijsselmeer]).map as never, 300, 200, 8)).toEqual([])
     // its real outline, slanting, still counts
     expect(isTileCut([5.3, 52.7], [5.31, 52.71])).toBe(false)
@@ -204,18 +205,87 @@ describe('seamark pop-ups on the map', () => {
     expect(seamarksAt(fakeMap(14, [shore]).map as never, 300, 200, 8)).toHaveLength(1)
   })
 
-  it('between zoom 11 and 12 only the bridge and lock badges are clickable', () => {
+  it('between zoom 9 and 12 the points the map draws and the badges, no lines or areas (0.23)', () => {
     const badge = { properties: { osm_id: 7989296449, type: 'bridge', name: 'Wilhelminabrug', badge: 'bridge', badge_key: 'bridge:7989296449' }, geometry: point, layer: { id: 'seamark-badges' } }
     const buoy = { properties: CARDINAL, geometry: point, layer: { id: 'buoys' } }
+    const line = { properties: { osm_id: 5, type: 'ferry_route', name: 'Veer' }, geometry: { type: 'LineString', coordinates: [[5.33, 53.07], [5.34, 53.08]] }, layer: { id: 'buoys' } }
     const map = (zoom: number) => ({
       ...fakeMap(zoom, []).map,
       getStyle: () => ({ layers: [{ id: 'buoys', type: 'symbol', source: 'seamap', 'source-layer': 'seamark' }, { id: 'seamark-badges', type: 'symbol', source: 'seamark-badges' }] }),
       // MapLibre answers for the layers asked
-      queryRenderedFeatures: (_box: unknown, opts: { layers: string[] }) => [badge, buoy].filter((f) => opts.layers.includes(f.layer.id)),
+      queryRenderedFeatures: (_box: unknown, opts: { layers: string[] }) => [badge, buoy, line].filter((f) => opts.layers.includes(f.layer.id)),
     })
-    expect(seamarksAt(map(11.5) as never, 300, 200, 8).map((e) => e.title)).toEqual(['Wilhelminabrug'])
-    expect(seamarksAt(map(12) as never, 300, 200, 8).map((e) => e.title).sort()).toEqual(['SPUI-N', 'Wilhelminabrug'])
-    expect(seamarksAt(map(10.9) as never, 300, 200, 8)).toEqual([])
+    expect(seamarksAt(map(9.5) as never, 300, 200, 8).map((e) => e.title).sort()).toEqual(['SPUI-N', 'Wilhelminabrug'])
+    expect(seamarksAt(map(12) as never, 300, 200, 8).map((e) => e.title).sort()).toEqual(['SPUI-N', 'Veer', 'Wilhelminabrug'])
+    expect(seamarksAt(map(8.9) as never, 300, 200, 8)).toEqual([])
   })
+
+  it('restricted areas only where entry is prohibited; nature reserves not (owner, 0.23)', () => {
+    expect(clickable(WATER_SKI)).toBe(false)
+    expect(clickable({ type: 'restricted_area', category: 'nature_reserve' })).toBe(false)
+    expect(clickable({ type: 'restricted_area', category: 'nature_reserve', 'seamark:restricted_area:restriction': 'no_entry' })).toBe(true)
+    expect(clickable({ type: 'restricted_area', 'seamark:restricted_area:restriction': 'no_anchoring;entry_prohibited' })).toBe(true)
+    expect(clickable({ type: 'restricted_area', 'seamark:restricted_area:restriction': 'entry_restricted' })).toBe(false)
+    expect(clickable(CARDINAL)).toBe(true)
+    expect(clickable(MOORING)).toBe(false)
+    const reserve = fakeMap(14, [{ properties: { type: 'restricted_area', category: 'nature_reserve', name: 'Waddenzee' }, geometry: { type: 'Polygon', coordinates: [[[5.3, 52.7], [5.31, 52.71], [5.3, 52.72], [5.3, 52.7]]] } }])
+    expect(seamarksAt(reserve.map as never, 300, 200, 8)).toEqual([])
+    // Nautical's invisible layers: points from 9 as the chart draws them, lines and areas from 12
+    const [points, lines] = seamarkHitLayers()
+    expect(points!.minzoom).toBe(9)
+    expect(lines!.minzoom).toBe(12)
+    expect(JSON.stringify((points as { filter?: unknown }).filter)).toContain('cell_rank')
+    expect(JSON.stringify((lines as { filter?: unknown }).filter)).toContain('no_entry')
+  })
+
 })
 
+
+describe('seamark loading pill (0.23)', () => {
+  function statusMap(zoom = 13) {
+    const handlers = new Map<string, (e: unknown) => void>()
+    let loaded = true
+    const map = {
+      getSource: (id: string) => (id === 'seamap' ? {} : undefined),
+      isSourceLoaded: () => loaded,
+      getZoom: () => zoom,
+      on: (type: string, h: (e: unknown) => void) => handlers.set(type, h),
+      off: (type: string) => handlers.delete(type),
+    }
+    const fire = (type: string, e: object) => act(() => handlers.get(type)?.(e))
+    return { map, fire, setLoaded: (v: boolean) => (loaded = v) }
+  }
+
+  it('shows while the seamark tiles load, says when they failed, goes once a tile came', () => {
+    vi.useFakeTimers()
+    try {
+      const fake = statusMap()
+      render(<SeamarkStatus map={fake.map as never} />)
+      fake.setLoaded(false)
+      fake.fire('dataloading', { sourceId: 'seamap' })
+      // a quick tile: no pill
+      expect(screen.queryByRole('status')).toBeNull()
+      act(() => void vi.advanceTimersByTime(LOADING_DELAY_MS))
+      expect(screen.getByRole('status').textContent).toBe('Loading seamarks…')
+      // other sources do not count
+      fake.setLoaded(true)
+      fake.fire('sourcedata', { sourceId: 'openmaptiles', tile: {} })
+      expect(screen.getByRole('status')).toBeTruthy()
+      fake.fire('sourcedata', { sourceId: 'seamap', tile: {} })
+      expect(screen.queryByRole('status')).toBeNull()
+      fake.fire('error', { sourceId: 'seamap', error: new Error('503') })
+      expect(screen.getByRole('status').textContent).toBe('Seamarks could not be loaded')
+      fake.fire('sourcedata', { sourceId: 'seamap', tile: {} })
+      expect(screen.queryByRole('status')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('nothing further out than seamarks are clickable', () => {
+    const fake = statusMap(8)
+    render(<SeamarkStatus map={fake.map as never} />)
+    fake.fire('error', { sourceId: 'seamap', error: new Error('503') })
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})

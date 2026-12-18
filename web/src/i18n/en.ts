@@ -1191,6 +1191,8 @@ export const en = {
   'route.fromTrackFailed': 'The route was not saved. Try again.',
   // seamark pop-ups (0.22): kinds and OpenStreetMap values; one missing here is shown as its OpenStreetMap words
   'seamark.popup': 'Seamark',
+  'seamark.loading': 'Loading seamarks…',
+  'seamark.failed': 'Seamarks could not be loaded',
   'seamark.noticeOf': 'Notice: {notice}',
   'seamark.topmark': 'Topmark: {topmark}',
   'seamark.light': 'Light {light}',

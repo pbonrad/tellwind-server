@@ -17,6 +17,7 @@ import { PointPick, type PickOptions } from './PointWeather.tsx'
 import { WayMarkers, type WayMarkersOptions } from './WayMarkers.tsx'
 import { SeamarkPick, seamarkReach } from './SeamarkPick.tsx'
 import { SeamarkBadges } from './SeamarkBadges.tsx'
+import { SeamarkStatus } from './SeamarkStatus.tsx'
 import { SEAMAP_ATTRIBUTION, SEAMARK_HITS, SEAMAP_TILEJSON, seamarkHitLayers, seamarkHoverLayers, seamarksAt } from './seamarks.ts'
 import type { LineString, MultiLineString, Position, SharedDestination } from '../api/schema.gen.ts'
 import { pointsOf } from './geometry.ts'
@@ -1016,6 +1017,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
       {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} {...way} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkBadges map={mapRef.current} exclude={wayPositions} /> : null}
+      {seamarksShown && ready && mapRef.current ? <SeamarkStatus map={mapRef.current} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y)} /> : null}
       {pick && controls && ready && mapRef.current ? (
         <PointPick
