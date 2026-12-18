@@ -288,30 +288,59 @@ Decided with it (2026-12-18): pointing at a track in a trip's list (also on a sh
 
 ## Computed routes
 
-Assessed 2026-12-18, not planned for a release yet. Pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
+Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
 
 Decided with the assessment:
 
 - No API or data source that covers only one country, because Tellwind is built for everyone.
-  - No public API suits this. Commercial ship-routing APIs follow shipping lanes and need contracts. Yacht apps with auto-routing (Navionics, savvy navvy, Orca, PredictWind) offer no API. [signalk-routeiq](https://github.com/marcelrv/signalk-routeiq) covers the Netherlands only.
-  - Tellwind therefore routes itself on open data covering all of Europe:
-    - OpenStreetMap for land, canals, rivers, locks, bridges (clearance against the boat's air height) and seamarks
-    - EMODnet Bathymetry (~115 m) for depth at sea
-- Canals and locks matter: the owner's home waters are in the Netherlands, and EMODnet has no depths for canals, so canals come from OpenStreetMap's waterways.
+  - No public API suits this:
+    - Commercial ship-routing APIs follow shipping lanes and need contracts.
+    - Yacht apps with auto-routing (Navionics, savvy navvy, Orca, PredictWind) offer no API.
+    - [signalk-routeiq](https://github.com/marcelrv/signalk-routeiq) covers the Netherlands only.
+  - Tellwind therefore routes itself, on open data.
+- Depth: [Open Waters Seascape](https://openwaters.io/charts/seascape/), worldwide depth tiles from the provider of the Sea chart.
+  - Seascape is a mosaic: GEBCO as a base, EMODnet, and national surveys such as the Dutch Vaklodingen (20 m), the German WSV tidal reaches (2 m) and the Danish depth model (50 m).
+  - Its tiles mark land, drying areas and water of unknown depth, so they also give the land/water mask.
+  - We use it without asking Open Waters first, because Tellwind is a private open-source project that says "not for navigation" throughout.
+  - Required alongside:
+    - attribution ("© Open Waters: Seascape", "© OpenStreetMap contributors")
+    - a User-Agent naming Tellwind (from 2027)
+    - a correction per source for the depth reference (some sources measure from lowest astronomical tide, others from about mean sea level; the Dutch NAP lies 1–2 m above it in the Wadden Sea)
+- OpenStreetMap for locks, canals and rivers, and bridges. Bridge clearance comes from OpenSeaMap bridge objects and is checked against the boat's air height.
 - Opt-in through a setting in `.env`, because the data needs much more storage. When it is off, nothing is downloaded and the feature is hidden.
 - Data is downloaded per area when required: the area around a route's start and end, the first time it is used, then kept. Never all of Europe up front.
 - The depth margin under the keel is fixed at first and moves into the settings later.
 - A computed route becomes the destination only after it has been saved and checked. Computing never sets one.
 - Start and end are moved to the nearest navigable water. The way into the harbour is marked as an approach to check on the chart.
 
+Learned from the prototype (TypeScript A\* over a depth grid, on the IJsselmeer, the Markermeer and the western Wadden Sea):
+
+- Speed is no problem:
+  - Enkhuizen → Lemmer (16.9 nm), Den Helder → Lemmer through the Stevinsluis (37.1 nm) and Den Helder → Harlingen (50.9 nm) each took 35–180 ms on a grid of 1.5 million cells.
+  - The process used about 190 MB at most.
+  - A Raspberry Pi should still take under 2 s; that is an estimate.
+  - A 500 nm passage would need about 43 million cells, so long passages first need a coarse grid (about 1 km) for the corridor.
+- EMODnet alone is not enough:
+  - It cannot tell land from water in the Netherlands, because polders lie below sea level and dikes are thinner than its 115 m cells.
+  - Harbours, locks and dredged channels look too shallow at that resolution. Harlingen → Markermeer took a 102 nm detour outside the islands instead of about 50 nm through Kornwerderzand.
+  - Seascape fixes both: it is sharp in the Boontjes and marks harbour basins as unknown depth instead of shallow.
+- Locks have to be links in the route, because a dam is solid in a depth grid. OpenStreetMap maps the Dutch locks well, with names.
+- Tidal waters need the tide. Depths refer to low water, so without the height of tide the Wadden Sea routes go outside the islands. Tellwind already gets the sea level from Open-Meteo.
+- OpenStreetMap on Dutch canals:
+  - Bridge clearance is good (59–96 % of OpenSeaMap bridges per province).
+  - Canal depth is almost missing (1–10 % of waterways), so a route on canals warns instead of checking the draft.
+  - Bridge opening hours are practically absent, so a route can only say how many bridges have to open.
+- The public Overpass servers were unreliable, so OpenStreetMap data has to come from downloaded extracts.
+
 Possible steps, each about one release unless noted:
 
 - Draw and edit a route on the map. A computed line is a first draft, and drawing is useful by itself.
-- Land and depth at sea (about two releases).
-- Inland waterways: canals, rivers, locks, and bridges checked against the air height.
+- Open water from Seascape depths, with snapping and approaches (about two releases).
+- The tide in tidal waters: the depth at low water plus the height of tide at the time of passing.
+- Locks, canals and bridges from OpenStreetMap, with clearance against the air height.
 - Seamarks: rocks, wrecks, restricted areas, traffic separation schemes, fairways.
 
-To check first with a prototype: getting EMODnet depths for just one area, how complete OpenStreetMap's depth and clearance data is on Dutch canals, and the time and memory needed on arm64 (a Raspberry Pi).
+Still open: how the OpenStreetMap features reach a server. Either each server downloads Geofabrik extracts by region (slow and large: 37–191 MB per province), or the project builds small routing tiles and publishes them.
 
 ## Using AIS
 
