@@ -87,13 +87,13 @@ trips, look back with statistics, and export them as a readable logbook.
 
 ![Under way: the weather at the boat with waves, the forecast, and the forecast wind over the map](docs/screenshots/weather-desktop-light.png)
 
-![Tracks by month, each with a small map](docs/screenshots/tracks-desktop-light.png)
+![Tracks by month, each with a small map and the level of its weather](docs/screenshots/tracks-desktop-light.png)
 
 ![Planned routes, each with a small map, its ends and distance](docs/screenshots/routes-desktop-light.png)
 
 ![Weather along a planned route: the level, alerts, topic tiles, the wind chart with arrows, and markers along the route](docs/screenshots/route-weather-desktop-light.png)
 
-![A track with its map, start and end, speed and wind](docs/screenshots/track-desktop-light.png)
+![A track's Weather tab: the level, the topic tiles and the wind chart, the line on the map coloured by level with the wind at markers](docs/screenshots/track-desktop-light.png)
 
 ![Statistics of a year: totals, the places on a map, records, countries and the distance per month](docs/screenshots/stats-desktop-light.png)
 

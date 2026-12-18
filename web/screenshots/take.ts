@@ -210,6 +210,17 @@ async function main() {
     await shot('tracks-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.getByRole('link', { name: 'Tracks' }).first().click()
       await page.locator('a.track-card').nth(4).waitFor()
+      // every finished track in view with its level (0.20): the worker rates them a few at a time
+      const rated = () =>
+        page.evaluate(() => {
+          const cards = [...document.querySelectorAll('a.track-card')].slice(0, 6)
+          return cards.every((c) => c.querySelector('.badge-live') || c.querySelector('.level-badge'))
+        })
+      for (let i = 0; i < 30 && !(await rated()); i++) {
+        await page.waitForTimeout(2000)
+        await page.reload()
+        await page.locator('a.track-card').nth(4).waitFor()
+      }
       // map thumbnails are drawn one after another: wait for those in view
       await page.locator('.track-thumb img').nth(4).waitFor({ timeout: 60_000 })
       await page.waitForTimeout(800)
@@ -243,10 +254,22 @@ async function main() {
       await page.mouse.move(plot.x + plot.width * 0.45, plot.y + plot.height / 2)
       await page.waitForTimeout(3500)
     })
+    // a track's Weather tab (0.20): like a route's, the line by level with the topic's markers; the panel scrolled to
+    // the tabs, pointing at the wind chart puts the outlined boat on the map
     await shot('track-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.getByRole('link', { name: 'Tracks' }).first().click()
       await page.locator('a.track-card', { hasText: 'Marstal' }).first().click()
       await page.getByRole('region', { name: 'Summary' }).waitFor()
+      await page.getByRole('tab', { name: 'Weather' }).click()
+      await page.locator('.track-weather .u-over').first().waitFor()
+      await page.evaluate(() => {
+        const tabs = document.querySelector('[role="tablist"]')!
+        let box = tabs.parentElement
+        while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement
+        if (box) box.scrollTop += tabs.getBoundingClientRect().top - box.getBoundingClientRect().top - 8
+      })
+      const plot = (await page.locator('.track-weather .u-over').first().boundingBox())!
+      await page.mouse.move(plot.x + plot.width * 0.55, plot.y + plot.height / 2)
       await page.waitForTimeout(3500)
     })
     await shot('replay-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
