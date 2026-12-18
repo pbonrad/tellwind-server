@@ -288,6 +288,11 @@ export interface ExpectedBoat {
   wind?: { from: number; speed: number; angle?: PointOfSail | null; measured?: boolean } | null
   /** Instead of `wind`: the chosen topic's badge (a route, 0.18), as on the markers. */
   badge?: TopicBadge | null
+  /**
+   * With `badge`: the moment lies in alerts (2026-12-18), a mark on the badge as the alert list draws it (`counts`
+   * square, `alert` round, `note` a ring) and the alerts in words for screen readers.
+   */
+  alert?: { mark: 'counts' | 'alert' | 'note'; label: string } | null
 }
 
 /** A marker along a planned route (0.18): the topic's badge at a place and the time the boat is there. */
@@ -331,7 +336,7 @@ function windElement(): HTMLElement {
   el.className = 'map-expected-wind'
   el.setAttribute('role', 'img')
   el.innerHTML =
-    '<svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M6 1v9M2.5 6.5 6 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg><span></span><span class="map-expected-angle"></span>'
+    '<svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M6 1v9M2.5 6.5 6 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg><span></span><span class="map-expected-angle"></span><span class="map-badge-alert" hidden></span>'
   return el
 }
 
@@ -618,7 +623,11 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const windEl = markers.current.wind?.getElement()
     if (windEl && badge) {
       fillBadge(windEl, badge)
-      windEl.setAttribute('aria-label', badge.label)
+      const alert = expected?.alert
+      const markEl = windEl.querySelector<HTMLElement>('.map-badge-alert')!
+      markEl.hidden = !alert
+      if (alert) markEl.dataset.mark = alert.mark
+      windEl.setAttribute('aria-label', alert ? `${badge.label}. ${t('map.inAlert', { alerts: alert.label })}` : badge.label)
     }
     // the markers the outlined boat's badge would cover: hidden while it shows
     const at = expected && map.project([expected.position.longitude, expected.position.latitude])
@@ -627,6 +636,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       m.getElement().classList.toggle('covered', !!p && !!at && Math.abs(p.x - at.x) < BADGE_CLEAR.x && Math.abs(p.y - at.y) < BADGE_CLEAR.y)
     }
     if (windEl && wind) {
+      windEl.querySelector<HTMLElement>('.map-badge-alert')!.hidden = true
       windEl.querySelector('svg')!.style.transform = `rotate(${(wind.from * 180) / Math.PI}deg)`
       const speed = format('windSpeed', wind.speed, 0)
       windEl.querySelector('span')!.textContent = speed

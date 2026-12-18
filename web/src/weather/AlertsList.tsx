@@ -87,7 +87,7 @@ const LOWEST: ReadonlySet<RouteRatingWarning['kind']> = new Set(['visibility', '
 export function mergeAlerts(warnings: RouteRatingWarning[]): MergedAlert[] {
   const groups = new Map<string, MergedAlert>()
   for (const w of warnings) {
-    const key = w.kind === 'shortChop' ? `${w.kind}-${w.counts}` : w.kind
+    const key = w.kind === 'shortChop' ? alertKey(w) : w.kind
     const m = groups.get(key)
     if (!m) {
       groups.set(key, { ...w, times: 1, runs: [w] })
@@ -112,6 +112,9 @@ export function mergeAlerts(warnings: RouteRatingWarning[]): MergedAlert[] {
   }
   return [...groups.values()]
 }
+
+/** An alert's row: short chop from astern apart from the chop that counts, as `mergeAlerts` keeps them. */
+export const alertKey = (w: Pick<RouteRatingWarning, 'kind' | 'counts'>) => `${w.kind}-${w.counts}`
 
 /** A number keeps its unit on a wrapped line ("2.2 / kn" read badly, 0.18.1). */
 const keepUnits = (text: string) => text.replace(/(\d) (?=\S)/g, '$1\u00a0')
@@ -146,7 +149,8 @@ export function alertShort(w: RouteRatingWarning): string {
  * importance (the server's order, 0.18.1), with the time of its worst moment beside the text (under it only where
  * both do not fit; 0.18.1);
  * a tap shows the worst moment on the charts and the map (`onPick`) and marks the line while that moment shows
- * (`picked`). Those that set or raise the level carry a square mark, the others a round one. Only what the level, the
+ * (`picked`), and lights those the moment shown lies in (`at`: the route's line hovered or tapped on the map, the
+ * charts, the table; 2026-12-18). Those that set or raise the level carry a square mark, the others a round one. Only what the level, the
  * tiles and the charts do not show (`SHOWN_ELSEWHERE`, 2026-12-17). With more than three, those that neither count nor
  * are thunder or a beat fold into one line that names them ("Also: visibility 0.5 nm, arrival after dark"), opening
  * to their rows (0.18.1, sailor's answer to the UX review). Says so when there are none.
@@ -154,11 +158,14 @@ export function alertShort(w: RouteRatingWarning): string {
 export function AlertsList({
   warnings,
   picked,
+  at,
   onPick,
   onMark,
 }: {
   warnings: RouteRatingWarning[]
   picked: string | null
+  /** The keys (`alertKey`) of the alerts the moment shown lies in. */
+  at?: ReadonlySet<string>
   onPick: (w: MergedAlert, key: string) => void
   /** The runs of the alert under the pointer or the keyboard's focus (their stretches on the map), null when it leaves. */
   onMark?: (runs: RouteRatingWarning[] | null) => void
@@ -168,12 +175,12 @@ export function AlertsList({
   const shown = fold ? alerts.filter(mustShow) : alerts
   const folded = fold ? alerts.filter((w) => !mustShow(w)) : []
   const row = (w: MergedAlert) => {
-    const key = `${w.kind}-${w.counts}`
+    const key = alertKey(w)
     return (
       <li key={key}>
         <button
           type="button"
-          className={['alert-row', w.counts && 'counts', isSailingNote(w.kind) && 'note', picked === key && 'picked'].filter(Boolean).join(' ')}
+          className={['alert-row', w.counts && 'counts', isSailingNote(w.kind) && 'note', picked === key && 'picked', at?.has(key) && 'at'].filter(Boolean).join(' ')}
           aria-current={picked === key || undefined}
           onClick={() => onPick(w, key)}
           onMouseEnter={() => onMark?.(w.runs)}
@@ -198,8 +205,9 @@ export function AlertsList({
           {shown.length ? <ul className="alerts-list">{shown.map(row)}</ul> : null}
           {folded.length ? (
             // open while one of its alerts is picked, so the marked row stays in sight
-            <details className="alerts-more" open={folded.some((w) => picked === `${w.kind}-${w.counts}`) || undefined}>
-              <summary>
+            <details className="alerts-more" open={folded.some((w) => picked === alertKey(w)) || undefined}>
+              {/* lit while closed and the moment lies in one of its alerts (opening it then would move the page) */}
+              <summary className={folded.some((w) => at?.has(alertKey(w))) ? 'at' : undefined}>
                 <span className="alert-mark" aria-hidden="true" />
                 <span className="alerts-more-text">{shown.length ? t('alert.also', { list }) : list}</span>
               </summary>

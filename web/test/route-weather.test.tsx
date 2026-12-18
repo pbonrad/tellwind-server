@@ -7,10 +7,10 @@ import type { BoatWithStatus, PlannedRoute, RouteRating, RouteRatingWarning, Rou
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
 import { formatDay, formatTime, formatWeekdayTime } from '../src/format/time.ts'
-import { RouteWeather, sampleAlong } from '../src/planned/RouteWeather.tsx'
+import { alertMark, RouteWeather, sampleAlong } from '../src/planned/RouteWeather.tsx'
 import { hourOk, pickerDays } from '../src/planned/DeparturePicker.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
-import { alertStretch, forecastStopsAt, levelStretches, routeWeatherQuery } from '../src/planned/routeWeather.ts'
+import { alertsAt, alertStretch, forecastStopsAt, levelStretches, routeWeatherQuery } from '../src/planned/routeWeather.ts'
 import { alongNearest, positionAlong, sliceLine } from '../src/map/geometry.ts'
 import { markerSamples, nearestSample, noteWindows } from '../src/weather/timeline.ts'
 import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
@@ -338,6 +338,24 @@ describe('the map (0.18, pure)', () => {
     expect(alertStretch({ points: [], reverse: false }, { fromAlong: 0, toAlong: 0 }, LINE, 10 * NM)).toEqual([])
   })
 
+  it('the alerts a moment under way lies in, by the stretch the map marks; the mark on the boat’s badge (2026-12-18)', () => {
+    applyUnits(undefined)
+    const pts = points(5)
+    const w = (kind: RouteRatingWarning['kind'], fromAlong: number, toAlong: number, counts = false): RouteRatingWarning => ({
+      kind, from: iso(0), to: iso(60), fromAlong, toAlong, peak: 900, peakAt: iso(30), counts,
+    })
+    const alerts = mergeAlerts([w('visibility', NM, NM), w('upwind', 3 * NM, 4 * NM), w('visibility', 4 * NM, 4 * NM)])
+    const at = (along: number, phase = 'passage') => alertsAt({ points: pts }, alerts, { phase, along }).map((a) => [a.alert.kind, a.runs.length])
+    expect(at(1.4 * NM)).toEqual([['visibility', 1]]) // half way to the next point still marked
+    expect(at(1.6 * NM)).toEqual([])
+    expect(at(4 * NM)).toEqual([['visibility', 1], ['upwind', 1]]) // the later run only
+    expect(at(4 * NM, 'after')).toEqual([]) // after arrival: none
+    expect(alertMark([])).toBeNull()
+    expect(alertMark([alerts[1]!])!.mark).toBe('note')
+    expect(alertMark(alerts)!.mark).toBe('alert')
+    expect(alertMark(mergeAlerts([w('windAgainstTide', 0, 0, true), w('upwind', 0, 0)]))!.mark).toBe('counts')
+  })
+
   it("a topic's badge: arrow, value, angle (PT / STBD), the tide's way", () => {
     applyUnits(undefined)
     const w = values(0, { windSpeed: 6, windGust: 9, windDirection: 40 * RADIANS, currentDrift: 0.8, currentSet: Math.PI, seaLevel: 0.3 })
@@ -591,6 +609,11 @@ describe('the route page section', () => {
     rerender(<AlertsList warnings={[w('visibility', 900), w('shortChop', 1.1), w('darkArrival', null)]} picked={null} onPick={() => {}} />)
     expect(document.querySelector('details.alerts-more')).toBeNull()
     expect(rows()).toHaveLength(3)
+    // the moment shown lies in one (2026-12-18): its row lit; a folded one lights the closed line
+    rerender(<AlertsList warnings={[w('visibility', 900), w('shortChop', 1.1), w('darkArrival', null)]} picked={null} at={new Set(['shortChop-false'])} onPick={() => {}} />)
+    expect([...document.querySelectorAll('.alert-row.at .alert-text')].map((x) => x.textContent!.replaceAll('\u00a0', ' '))).toEqual(['Short chop from astern, up to 1.1 m'])
+    rerender(<AlertsList warnings={[w('windAgainstTide', 1.2, true), w('thunder', null), w('visibility', 900), w('shortChop', 1.1)]} picked={null} at={new Set(['visibility-false'])} onPick={() => {}} />)
+    expect(document.querySelector('.alerts-more > summary')!.classList.contains('at')).toBe(true)
     // what the level, the tiles and the charts show is no alert (2026-12-17, owner's decision)
     rerender(<AlertsList warnings={[w('wind', 23 * KNOT, true), w('sea', 1.6, true), w('gusts', 29 * KNOT), w('rain', 5)]} picked={null} onPick={() => {}} />)
     expect(document.querySelector('.alerts-none')!.textContent).toBe('Nothing beyond the level.')

@@ -21,9 +21,10 @@ import { RatingBadge, TopicTiles } from '../weather/WeatherOverview.tsx'
 import { topicSummary, type Topic } from '../weather/topics.ts'
 import { useTopicPanel, type TopicSource } from '../weather/useTopicPanel.ts'
 import { TopicPanel } from '../weather/TopicPanel.tsx'
-import { AlertsList } from '../weather/AlertsList.tsx'
+import { AlertsList, alertKey, alertShort, mergeAlerts, SHOWN_ELSEWHERE, type MergedAlert } from '../weather/AlertsList.tsx'
+import { isSailingNote } from '../weather/topics.ts'
 import { TopicTable } from '../weather/TopicTable.tsx'
-import { alertStretch, forecastStopsAt, levelStretches, type LevelStretch, type MarkedStretch, type RouteWeatherChoice } from './routeWeather.ts'
+import { alertsAt, alertStretch, forecastStopsAt, levelStretches, type LevelStretch, type MarkedStretch, type RouteWeatherChoice } from './routeWeather.ts'
 import { alongNearest, positionAlong } from '../map/geometry.ts'
 import { markerSamples } from '../weather/timeline.ts'
 import { topicBadge } from '../weather/badges.ts'
@@ -62,6 +63,17 @@ function PlanningSpeed({ boat }: { boat: UserBoat }) {
       <span className="visually-hidden"> ({what})</span>
     </span>
   )
+}
+
+/**
+ * The mark on the outlined boat's badge where the moment lies in alerts (2026-12-18, owner's wish), as the alert
+ * list draws them: square where one sets or raises the level, round for another alert, a ring for sailing notes
+ * alone; the alerts in a few words for screen readers. Null in none.
+ */
+export function alertMark(alerts: MergedAlert[]): ExpectedBoat['alert'] {
+  if (!alerts.length) return null
+  const mark = alerts.some((w) => w.counts) ? 'counts' : alerts.some((w) => !isSailingNote(w.kind)) ? 'alert' : 'note'
+  return { mark, label: alerts.map(alertShort).join(', ') }
 }
 
 /** The passage's sample nearest `along` (m from the departure), null without any. */
@@ -110,7 +122,15 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
     setHoverRuns(null)
     setPickedRuns(null)
   }, [data])
-  const markRuns = hoverRuns ?? (pickedKey ? pickedRuns : null)
+  // the alerts the list shows (merged)
+  const listed = useMemo(() => (data ? mergeAlerts(data.rating.warnings.filter((w) => !SHOWN_ELSEWHERE.has(w.kind))) : []), [data])
+  // the listed alerts the moment shown lies in (2026-12-18, owner's wish): their rows lit, the runs holding it marked
+  // on the map when no alert is hovered or tapped, and a mark on the outlined boat's badge
+  const moment = data && hovered !== null ? data.timeline[hovered] : undefined
+  const inAlerts = useMemo(() => (data && moment ? alertsAt(data, listed, moment) : []), [data, listed, moment])
+  const atKeys = useMemo(() => new Set(inAlerts.map((a) => alertKey(a.alert))), [inAlerts])
+  const momentRuns = useMemo(() => (inAlerts.length ? inAlerts.flatMap((a) => a.runs) : null), [inAlerts])
+  const markRuns = hoverRuns ?? (pickedKey ? pickedRuns : null) ?? momentRuns
   const marked = useMemo(
     () => (data && markRuns ? markRuns.flatMap((w) => alertStretch(data, w, route.geometry.coordinates, route.distance)) : null),
     [data, markRuns, route],
@@ -130,7 +150,8 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const at = !data || hovered === null ? undefined : data.timeline[hovered]
   const boatAt = data && at ? positionAlong(data.reverse, route.geometry.coordinates, route.distance, at.along) : null
   const badge = data && at && hovered !== null ? topicBadge(topic, at.weather, at.phase === 'after' ? null : at.direction, data.timeline[hovered + 1]?.weather?.seaLevel) : null
-  const expected: ExpectedBoat | null = boatAt ? { ...boatAt, badge } : null
+  const alert = alertMark(inAlerts.map((a) => a.alert))
+  const expected: ExpectedBoat | null = boatAt ? { ...boatAt, badge, alert } : null
   // the mouse on the route's line (2026-12-18, owner's wish): the passage's sample nearest that point along the route
   const hoverFrom = useRef({ data, route, setHovered })
   hoverFrom.current = { data, route, setHovered }
@@ -143,7 +164,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
     () => {
       onMap({ expected, levels, marked, badges, onHover })
     },
-    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label], // eslint-disable-line react-hooks/exhaustive-deps
+    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   const [from, to] = reverse ? [route.end, route.start] : [route.start, route.end]
@@ -167,6 +188,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
     <AlertsList
       warnings={data.rating.warnings}
       picked={pickedKey}
+      at={atKeys}
       onPick={(w, key) => {
         pickAlert(w, key)
         setPickedRuns(w.runs)

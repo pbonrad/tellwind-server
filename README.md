@@ -497,7 +497,8 @@ Good to know:
     stretches on the route: each upwind section of "Upwind for 14 nm", not the parts between them.
     A beat and little wind are sailing notes, not warnings: a blue-grey ring instead of a mark, and their
     hours hatched on the chart. Colour on the route page means the level alone: alerts carry no colour,
-    and the tiles, charts, table and markers have no alert marks.
+    and the tiles, charts, table and markers have no alert marks. While the moment shown lies in an alert,
+    its row is lit, its stretch marked and the outlined boat carries the alert's mark.
   - **Topics:** six tiles sum up the passage and choose what the charts, table and map show: wind
     (lowest to highest, strongest gust), temperature (air, feels like), rain (chance, most in an
     hour), waves (highest, period), current (strongest) and tide (the next high or low water after
@@ -507,7 +508,8 @@ Good to know:
     waves or current go and the tide rising or falling. Rain shows the amount in the hour as bars
     and the chance as a line; the tide its sea level, with the harbours' high and low water under
     it. Pointing at a chart moves an outlined boat
-    along the route on the map, with the topic's values next to it. Each place along the route takes the
+    along the route on the map, with the topic's values next to it; pointing at the route's line on the map
+    (or tapping it) shows that moment on the charts and the table. Each place along the route takes the
     forecast blended from the two hours around the moment the boat passes, so a short peak in a narrows shows.
   - **Table and map:** a row at most every 2 hours sailed (12 at most, grouped by day), with the
     topic's values and the angle to the course (PT / STBD). The map shows the same places as

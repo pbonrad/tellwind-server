@@ -1,5 +1,6 @@
 import type { RouteRatingWarning, RouteWeather, RouteWeatherPoint } from '../api/schema.gen.ts'
 import { sliceLine } from '../map/geometry.ts'
+import type { MergedAlert } from '../weather/AlertsList.tsx'
 
 /** The choices on the route page (not saved). `depart` null = now. */
 export interface RouteWeatherChoice {
@@ -69,17 +70,38 @@ export function alertStretch(
   line: number[][],
   length: number,
 ): MarkedStretch[] {
+  const span = alertSpan(answer, w)
+  if (!span) return []
+  const forward = (a: number) => (answer.reverse ? length - a : a)
+  return [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: sliceLine(line, length, forward(span.from), forward(span.to)) } }]
+}
+
+/** The part of the passage (m from the departure) `alertStretch` marks for a run, null where it marks none. */
+export function alertSpan(answer: Pick<RouteWeather, 'points'>, w: Pick<RouteRatingWarning, 'fromAlong' | 'toAlong'>): { from: number; to: number } | null {
   const along = answer.points.map((p) => p.along)
-  if (!along.length) return []
+  if (!along.length) return null
   const i = along.findIndex((a) => a >= w.fromAlong - 0.5)
   const first = i < 0 ? along.length - 1 : i
   let last = along.findLastIndex((a) => a <= w.toAlong + 0.5)
   if (last < first) last = first
   const from = first > 0 ? (along[first - 1]! + along[first]!) / 2 : along[first]!
   const to = last < along.length - 1 ? (along[last]! + along[last + 1]!) / 2 : along[last]!
-  if (to <= from) return []
-  const forward = (a: number) => (answer.reverse ? length - a : a)
-  return [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: sliceLine(line, length, forward(from), forward(to)) } }]
+  return to > from ? { from, to } : null
+}
+
+/**
+ * The listed alerts (`AlertsList`'s, merged) whose stretch holds a moment under way (2026-12-18, owner's wish: the
+ * moment shown says it is in an alert), each with the runs that hold it; none before departure or after arrival.
+ */
+export function alertsAt(answer: Pick<RouteWeather, 'points'>, alerts: MergedAlert[], sample: { phase: string; along: number }): Array<{ alert: MergedAlert; runs: RouteRatingWarning[] }> {
+  if (sample.phase !== 'passage') return []
+  return alerts.flatMap((alert) => {
+    const runs = alert.runs.filter((r) => {
+      const span = alertSpan(answer, r)
+      return span !== null && sample.along >= span.from && sample.along <= span.to
+    })
+    return runs.length ? [{ alert, runs }] : []
+  })
 }
 
 /** The forecast stops before the boat gets there: the time of the first point without weather, else null. */

@@ -869,6 +869,11 @@
   box-shadow: inset 3px 0 0 var(--primary);
   background: color-mix(in srgb, var(--primary) 16%, var(--surface));
 }
+/* the moment shown lies in it (2026-12-18: the route's line hovered or tapped, the charts, the table): as hovered */
+.alert-row.at:not(.picked),
+.alerts-more:not([open]) > summary.at {
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
 /* in the text colour: an alert's mark is a shape, not a colour (2026-12-17) */
 .alert-mark {
   width: 8px;
@@ -882,6 +887,9 @@
   background: color-mix(in srgb, var(--note) 10%, var(--surface));
 }
 .alert-row.note:hover {
+  background: color-mix(in srgb, var(--note) 18%, var(--surface));
+}
+.alert-row.note.at:not(.picked) {
   background: color-mix(in srgb, var(--note) 18%, var(--surface));
 }
 .alert-row.note.picked {
@@ -994,6 +1002,27 @@
   .map-topic-badge {
     display: none;
   }
+}
+/* the moment shown lies in alerts (2026-12-18): the alert list's mark after the value, in the badge's text colour
+   (maps are always light): square where one counts, round, a ring for sailing notes alone */
+.map-badge-alert {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.map-badge-alert[hidden] {
+  display: none;
+}
+.map-badge-alert[data-mark='counts'] {
+  border-radius: 2px;
+}
+.map-badge-alert[data-mark='note'] {
+  box-sizing: border-box;
+  border: 2px solid #64748b;
+  background: transparent;
 }
 .map-topic-badge.covered {
   visibility: hidden;

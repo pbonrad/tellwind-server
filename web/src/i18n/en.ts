@@ -551,6 +551,7 @@ export const en = {
   'map.boat': 'Boat',
   'map.expected': 'Where the boat is expected',
   'map.expectedWind': 'Forecast wind there: {speed} from {from}',
+  'map.inAlert': 'Alerts here: {alerts}',
   'map.measuredWind': 'Wind measured on board there: {speed} from {from}',
   'routeWeather.title': 'Weather along the route',
   'routeWeather.direction': 'Direction',
