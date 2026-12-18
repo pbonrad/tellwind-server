@@ -79,8 +79,9 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 - Share pages never serve `electrical.*` values, the boat's position outside the shared window, MMSI or call sign, or owner-only weather warnings.
 - Never log API keys, `Authorization` headers or share and invite tokens (request logs mask them via `maskShareTokens`).
 - Units are converted only in `web/src/format/units.ts`; all UI text lives in `web/src/i18n/`.
-- Weather comes from Open-Meteo; OpenWeatherMap is used for place names only; bridges and locks along routes from
-  Open Waters Seamap tiles the server fetches (`seamap/`, `SEAMAP_ENABLED`). Tests, e2e and screenshots read the tiles
+- Weather comes from Open-Meteo; OpenWeatherMap is used for place names only; bridges and locks along routes and
+  tracks from Open Waters Seamap tiles the server fetches (`seamap/`, `SEAMAP_ENABLED`); borders from the bundled
+  Natural Earth map (`server/data/countries.json.gz`, `geo/countries.ts`), never an online lookup. Tests, e2e and screenshots read the tiles
   in `server/test/fixtures/seamap` (`SEAMAP_TILES_URL=file://…`), never the internet.
 - Tellwind is for planning, reviewing and the logbook, never for navigation. Say "not for navigation" where a sailor might take a number as a fix.
 

@@ -77,8 +77,17 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   stored (it depends on the air height, read on every look). No `boat_id` (cascades with its route), so not in
   `BOAT_DATA`. `planned_routes.features_checked_at`: NULL = still to be looked at (new routes, a changed line,
   every route from before 0.22).
-- `seamap_tiles` (migration 0037): the Seamap z14 tiles fetched for routes, shared by all boats (overlapping routes
-  reuse them), fetched again after 30 days; `data` NULL = no such tile. Holds no boat data.
+  0039 (release 0.23) adds `kind` border (`details {from, to}`, ISO 3166-1 alpha-2, where the line enters `to`) and set
+  every route pending again.
+- `track_features` (migration 0039, release 0.23, owner's decisions 2026-12-18): what a finished track passed, as
+  `route_features` (bridges, locks, the harbours at its ends, borders), worked out by the worker for the line it has
+  now: `tracks.features_key` = `md5(ST_AsBinary(geom))` when looked at (NULL: never), so a rebuild, trim, split or
+  merge makes it due again; readers (the track's `onTheWay`, `TrackEnd.harbour`) use the rows only while the key
+  matches. No `boat_id` (cascades with its track), so not in `BOAT_DATA`.
+- `boat_alerts.country`, `border_notified_at` (migration 0040, release 0.23): the country the boat was last in (the
+  latest fix; international waters keep it) and when a `borderCrossed` notification was last sent (30 min of quiet).
+- `seamap_tiles` (migration 0037): the Seamap z14 tiles fetched for routes and (0.23) tracks, shared by all boats
+  (overlapping lines reuse them), fetched again after 30 days; `data` NULL = no such tile. Holds no boat data.
 - Track rebuild rules: grow the window until it contains every unlocked track it touches and no
   moving snapshot within 30 min of either edge; match detected tracks to existing ones by overlap
   (ids stay stable for URLs); delete leftovers. Worker = one transaction per boat with an advisory lock.

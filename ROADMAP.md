@@ -293,14 +293,18 @@ Decided with it (2026-12-18): the step "bridges and locks along any route" from 
 - Show bridges and locks along the route: a marker on the map with a pop-up of details, and another tab
 - Show information about the seamarks on the map when zoomed in (asked for and decided 2026-12-18): a click or tap on a seamark opens a pop-up with its details, from zoom 12, on the Sea chart and on Nautical (Seamap's seamarks as invisible hit layers under OpenSeaMap's pictures), not on Standard; navigation marks only (no moorings, shoreline constructions, piles); planned route pages only in this release. With it (owner's wishes the same day): the seamark pointed at is outlined (ring, line, or the area tinted), no source note in the pop-ups, and every bridge and lock in view gets a small badge with its icon from zoom 11; fairways are not clickable.
 
-## Harbours at track ends - next release (tellwind-server)
+## Seamarks everywhere, On the way for tracks, borders - Release 0.23.0 (tellwind-server)
 
-Asked for on 2026-12-18 while building 0.22: the start and end pins on the dashboard, track and trip pages and on share pages open a pop-up with the harbour there, as a planned route's pins do since 0.22.
+Decided with it (2026-12-18): the release "Harbours at track ends" folded into the owner's feedback on 0.22. Restricted areas and nature reserves are no longer clickable unless entry is prohibited. Seamarks are clickable from zoom 9, as far as the map draws them, and a quiet pill says when they are still loading or could not be loaded. Seamark pop-ups and badges are on every map, and the start and end pins open the harbour there (its name and kind, as on routes). Tracks get the *On the way* tab: bridges and locks passed, the end harbours and borders, with clearances but no verdict. Share pages don't get the tab. Routes and tracks list the borders they cross, from a bundled Natural Earth map: at sea the nearest coast within 12 nm, further out international waters. The boat entering another country is a notification that owner, crew and visitors may choose. It is off until chosen.
 
-- Look up the Seamap harbour at each track end (the one the end lies in, else the nearest within about 300 m), as for routes: stored with the track and looked up again when its ends change (trim, split, merge, rebuild).
-- Share pages: only the shared tracks' own ends.
-- Still to decide: what else the pop-up shows (place name, departure / arrival time, home harbour).
-- Seamark pop-ups, outlines and bridge and lock badges on all maps (decided 2026-12-18 with 0.22, which has them on route pages): dashboard, tracks, trips and share pages.
+- Remove from clickable: Restricted area, nature reserve, but keep the ones with "no entry"
+- Show when the seamarks are loading (after zooming into a different area nothing seemed clickable)
+- Clickable from a lower zoom, best the seamarks already visible at that zoom
+- The tab "On the way" for tracks as well
+- On the way: crossing a country border
+- A notification when crossing a border
+- Harbours at track ends (planned as its own release): the start and end pins on the dashboard, track and trip pages and on share pages open a pop-up with the harbour there; looked up again when a track's line changes; share pages only the shared tracks' own ends
+- Seamark pop-ups, outlines and bridge and lock badges on all maps (decided 2026-12-18 with 0.22)
 
 ## Computed routes
 

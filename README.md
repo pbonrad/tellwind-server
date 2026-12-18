@@ -50,8 +50,9 @@ trips, look back with statistics, and export them as a readable logbook.
   OpenStreetMap, as markers on the route's map and a list in route order, with each bridge's
   clearance checked against the boat's air height (fits, must open with its VHF channel, or too low).
   A fixed bridge that is too low is flagged on the route and in the routes list. The harbours at
-  the route's start and end are named too.
-- **Seamarks on the route map:** zoomed in, a click on a buoy, beacon, light, notice or other
+  the route's start and end are named too, and the borders it crosses. Every track gets the same list
+  of what it passed, and its start and end pins open the harbour there.
+- **Seamarks on every map:** a click on a buoy, beacon, light, notice or other
   navigation mark shows what it is: its kind, shape and colours, topmark, the light as charts write it
   (*Fl(2) G 6s*), clearances, restrictions and notes from OpenStreetMap. Bridges and locks get a
   badge of their own, so they are easy to find. Not for navigation.
@@ -65,9 +66,10 @@ trips, look back with statistics, and export them as a readable logbook.
   no account. While you are under way they see the boat move, with wind and speed, and how much
   of each track was sailed. Links can expire, and visitors never see battery values or anything
   outside the shared time.
-- **Notifications:** on your phone or computer when the boat leaves or arrives, goes offline or
-  comes back, a battery runs low, or the forecast brings strong gusts or thunderstorms. Visitors of
-  a share link can get told when the boat leaves and arrives. The server can also send to ntfy, or
+- **Notifications:** on your phone or computer when the boat leaves or arrives, enters another
+  country, goes offline or comes back, a battery runs low, or the forecast brings strong gusts or
+  thunderstorms. Visitors of a share link can get told when the boat leaves, arrives and enters
+  another country. The server can also send to ntfy, or
   through an Apprise API to Telegram, e-mail and many more.
 - **Crew:** invite your crew with a link. They get their own login and see and use the boat like
   you do; the boat's API key, imports and the crew stay yours.
@@ -200,9 +202,11 @@ All boat data is stored only on your server. Two kinds of outside services are u
   `WEATHER_SERVICE=off` to switch this off.
 - **OpenWeatherMap** (place names): only if you set a key. The server then sends it the start and
   end positions of tracks.
-- **Open Waters Seamap** (bridges and locks along routes): the server fetches the map tiles along each
-  planned route once (about 0.4 MB for 50 nm, kept for 30 days), which shows Open Waters roughly
-  where the route goes, not who you are. Set `SEAMAP_ENABLED=false` to switch this off.
+- **Open Waters Seamap** (bridges and locks along routes and tracks): the server fetches the map tiles
+  along each planned route and each finished track once (about 0.4 MB for 50 nm, kept for 30 days),
+  which shows Open Waters roughly where the boat sails or plans to, not who you are. Set
+  `SEAMAP_ENABLED=false` to switch this off. (Borders come from a country map in the image: nothing is
+  asked for them.)
 
 Nothing else is contacted, and the app has no tracking or analytics.
 
@@ -563,13 +567,26 @@ Good to know:
   and clearances depend on the water level: check the chart and the almanac, not for navigation.
   The harbour at each end comes first and last in the list, with its name and kind (*Marina ·
   start*): the one the end lies in, else the nearest within about 300 m. The route's start and end
-  pins mark them on the map; a click on a pin or the row opens the details there.
-- **Seamarks:** on a route's map, zoomed in (*Nautical* or *Sea chart*), a click or tap on a seamark
+  pins mark them on the map; a click on a pin or the row opens the details there. The borders the
+  route crosses are listed where the line enters the next country (*Denmark → Germany*, with flags
+  and a marker on the map), from [Natural Earth](https://www.naturalearthdata.com)'s countries: at sea
+  a position belongs to the nearest coast within 12 nm, further out to no country, so a border at
+  sea is approximate.
+- **On the way for tracks:** a track's third tab (after *Boat* and *Weather*) lists the same for
+  what the boat passed: bridges and locks with their clearance (not checked against the air height:
+  the boat got through), the harbours at both ends and the borders crossed. Tellwind looks a track up
+  a few minutes after it ends, and again after it is trimmed, split or merged; years of old tracks
+  are caught up a few a minute after an update. The start and end pins of every map (dashboard,
+  track, trip and share pages) open the harbour there. Share pages don't have the tab.
+- **Seamarks:** on every map (*Nautical* or *Sea chart*), a click or tap on a seamark
   opens its details: name and kind (*Lateral buoy, port*), shape and colours, topmark, the light as
   charts write it (*Oc(2) R 9s*, with height and range), bridge clearances, a notice's meaning,
   a restricted area's rules and speed limit, the depth over a rock or wreck, VHF channel, season and
-  notes, with a link to OpenStreetMap. Moorings, piles, shore constructions and fairways are left
-  out. The
+  notes, with a link to OpenStreetMap. Moorings, piles, shore constructions, fairways and restricted
+  areas (nature reserves among them) are left out, unless entry is prohibited there. Buoys, lights
+  and the other single marks are clickable as soon as the map draws them; lines and areas once
+  zoomed in. While the seamarks of a new area are still loading, a small *Loading seamarks…* says
+  so (and *Seamarks could not be loaded* when Open Waters doesn't answer). The
   pointer turns into a hand over a seamark and outlines it (a ring, its line, or its area tinted); a
   click elsewhere still shows the weather there. Every bridge and lock in view gets a small grey
   badge with its icon from a closer zoom on (the route's own keep their markers); a click on one
@@ -906,6 +923,7 @@ Tellwind tells you what the boat does, without anyone watching the dashboard:
 |---|---|
 | **Leaves** | A track has begun (after about 0.25 nm, so moving to another berth never counts). It names where, and the destination when one is set. |
 | **No destination** | Owner and crew: the boat left without a destination while a share link is live (a trip that is on, or a shared track under way) and the boat has routes. The message opens the dashboard's destination picker. |
+| **Enters another country** | Under way, the boat's position belongs to another country than before (*Blue Haven entered Germany*): on land, rivers and canals the country it lies in, at sea the nearest coast within 12 nm (open sea in between is no country). Then quiet for 30 minutes, for a river along a border. Off until chosen, also for the server channels. |
 | **Arrives** | The boat lies still again, also when it went offline right on arrival. It names where. |
 | **Offline / back online** | Offline when the next upload is overdue (see [How tracks are made](#how-tracks-are-made)); "back online" only after an "offline" was sent. |
 | **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). A battery that reports only its voltage (e.g. the starter, or a boat without a battery monitor): below 11.9 V, again after it was above 12.4 V (24 V systems: 23.8 / 24.8 V). |
@@ -919,7 +937,7 @@ HTTPS (or `localhost`). The server makes its own key pair for this on the first 
 messages go through your browser's push service (Google, Apple, Mozilla), encrypted.
 
 **For visitors.** While a shared trip is on or a shared track is under way, the share page has a bell
-in its top bar: visitors can get told when the boat leaves and arrives, nothing else, until the
+in its top bar: visitors can get told when the boat leaves, arrives and enters another country, nothing else, until the
 trip or track is over or the link is deleted.
 
 **Weather warnings** are set in the same tab (owner): the gust threshold and thunderstorms. The
@@ -994,7 +1012,7 @@ Set these in `.env`:
 | `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
-| `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route. `false` = nothing is fetched and route pages have no *On the way* tab |
+| `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
 
 ### Images and updates
 

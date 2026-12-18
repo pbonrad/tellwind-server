@@ -177,6 +177,18 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   route's; none beside the route's own markers; a click opens the seamark pop-up. Fairways are not clickable (their
   outlines run everywhere in harbours and channels); ferry routes and recommended tracks stay clickable (owner's
   decision).
+- Seamarks everywhere, On the way for tracks, borders (release 0.23.0, owner's decisions 2026-12-18): restricted areas
+  (nature reserves among them) are no longer clickable unless entry is prohibited; points are clickable from zoom 9,
+  as far as the map draws them (the Sea chart's own rule, mirrored for Nautical), lines and areas from 12; a quiet
+  "Loading seamarks…" / "could not be loaded" pill (the owner saw nothing clickable after zooming elsewhere; it did
+  not reproduce: the tiles loaded, 0.22's zoom 11–12 gate was the likely cause). Seamark pop-ups, outlines and badges
+  on the dashboard, track, trip and share maps, and their start / end pins open the harbour there (the "Harbours at
+  track ends" release folded in). The track page gets the On the way tab (bridges and locks passed, the end
+  harbours, borders; clearance shown, no verdict: the boat has passed), not share pages; a track under way gets it
+  after it ends. Borders on routes and tracks from a bundled Natural Earth map (public domain; at sea the nearest
+  coast within 12 nm, further out international waters): "Denmark → Germany" with flags and a marker. A
+  notification when the boat enters another country (`borderCrossed`): owner, crew and visitors may choose it; off
+  for existing devices and the server channels until chosen.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
