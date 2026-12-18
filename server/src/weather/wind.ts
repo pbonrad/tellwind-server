@@ -2,11 +2,16 @@ import type { WeatherService } from './provider.ts'
 
 /**
  * Wind for the map overlay (release 0.13, owner's and crew's dashboards): a grid of points over the visible
- * map, hourly u/v for the next WIND_HOURS. The grid is snapped to fixed spacings, so pans and other users
- * reuse the same points; each point is fetched once per hour (Open-Meteo's models change hourly) and kept
- * in memory.
+ * map, hourly u/v for the next WIND_HOURS (a route's page asks up to WIND_MAX_HOURS, 0.21). The grid is snapped
+ * to fixed spacings, so pans and other users reuse the same points; each point is fetched once per hour
+ * (Open-Meteo's models change hourly) for WIND_MAX_HOURS and kept in memory.
  */
 export const WIND_HOURS = 48
+/**
+ * As far as a route's forecast reaches (`SERIES_HOURS`), so the overlay can show a later departure (0.21). Every
+ * point is fetched for this long: Open-Meteo counts a call by places and variables, not hours, so it costs the same.
+ */
+export const WIND_MAX_HOURS = 7 * 24
 /** Grid spacings (°), finest first; never finer than the weather models (~2 km). */
 export const WIND_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2] as const
 /** Points per side at most. */
@@ -84,7 +89,8 @@ export class WindFields {
     this.#now = now
   }
 
-  async field(bbox: Bbox): Promise<WindFieldDto | undefined> {
+  /** `hours` from now (1 … WIND_MAX_HOURS). */
+  async field(bbox: Bbox, hours = WIND_HOURS): Promise<WindFieldDto | undefined> {
     const grid = windGrid(bbox)
     if (!grid) return undefined
     const hour = Math.floor(this.#now() / HOUR) * HOUR
@@ -101,7 +107,7 @@ export class WindFields {
       const fetching = (async () => {
         for (let s = 0; s < missing.length; s += WIND_CHUNK) {
           const chunk = missing.slice(s, s + WIND_CHUNK)
-          const f = await this.#service.wind(chunk, WIND_HOURS)
+          const f = await this.#service.wind(chunk, WIND_MAX_HOURS)
           const times = f.times.map((t) => t.getTime())
           f.points.forEach((pt, i) => this.#cache.set(chunk[i]!.key, { u: pt.u, v: pt.v, times }))
           while (this.#cache.size > MAX_ENTRIES) this.#cache.delete(this.#cache.keys().next().value!)
@@ -111,7 +117,7 @@ export class WindFields {
       void fetching.catch(() => {}).finally(() => missing.forEach((p) => this.#pending.delete(p.key)))
     }
     await Promise.all(new Set(points.map((p) => this.#pending.get(p.key)).filter((x) => x !== undefined)))
-    const times = Array.from({ length: WIND_HOURS }, (_, i) => hour + i * HOUR)
+    const times = Array.from({ length: Math.min(Math.max(1, Math.floor(hours)), WIND_MAX_HOURS) }, (_, i) => hour + i * HOUR)
     const at = (series: 'u' | 'v') =>
       times.map((t) =>
         points.map((p) => {

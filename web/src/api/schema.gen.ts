@@ -2356,6 +2356,7 @@ export interface Operations {
       south: number
       east: number
       north: number
+      hours?: number
     }
     body: never
     response: WindField

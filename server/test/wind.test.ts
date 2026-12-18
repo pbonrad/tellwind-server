@@ -4,7 +4,8 @@ import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { BudgetExceeded } from '../src/weather/budget.ts'
-import { WIND_HOURS, WindFields, windGrid } from '../src/weather/wind.ts'
+import { WIND_HOURS, WIND_MAX_HOURS, WindFields, windGrid } from '../src/weather/wind.ts'
+import { SERIES_HOURS } from '../src/planned/weather.ts'
 import type { WindField } from '../src/weather/provider.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
@@ -66,6 +67,19 @@ describe('wind fields', () => {
     expect(service.asked).toEqual([30, 5, 30])
   })
 
+  it('up to 7 days when asked (a route, 0.21), from the same calls: each point is fetched for 7 days once', async () => {
+    const service = counting()
+    const fields = new WindFields(service, () => NOW)
+    const box = { west: 10.12, south: 54.31, east: 10.33, north: 54.48 }
+    expect((await fields.field(box))!.times).toHaveLength(WIND_HOURS)
+    const week = (await fields.field(box, WIND_MAX_HOURS))!
+    expect(week.times).toHaveLength(168)
+    expect(week.u[167]!.every((x) => typeof x === 'number')).toBe(true)
+    expect(service.asked).toEqual([30])
+    // as far as a route's forecast
+    expect(WIND_MAX_HOURS).toBe(SERIES_HOURS)
+  })
+
   it('a large grid in chunks; what came before the budget ran out is kept', async () => {
     const service = counting()
     const fields = new WindFields(service, () => NOW)
@@ -125,6 +139,12 @@ describe('wind (API)', () => {
     expect(res.body).toMatchObject({ step: 0.05, nx: 7, ny: 5 })
     expect((await wind({ ...box, east: '10.1' })).status).toBe(400)
     expect((await wind(box, bare.url)).status).toBe(503)
+  })
+
+  it('hours: 48 unless asked, up to 168; anything else 400', async () => {
+    expect(((await wind(box)).body as { times: string[] }).times).toHaveLength(48)
+    expect(((await wind({ ...box, hours: '168' })).body as { times: string[] }).times).toHaveLength(168)
+    for (const hours of ['0', '169', '2.5', 'x']) expect((await wind({ ...box, hours })).status).toBe(400)
   })
 
   it('only for the boat’s owner and crew', async () => {

@@ -1386,7 +1386,8 @@ paths:
       operationId: getWindField
       description: |
         Wind over an area for the map overlay (owner and crew; not on share pages), hourly for the next
-        48 hours, from Open-Meteo. The area is snapped to a grid of at most 16 × 16 points (spacing 0.05°,
+        `hours` hours (48 unless asked; a planned route's page asks for 168, as far as its forecast reaches), from
+        Open-Meteo. The area is snapped to a grid of at most 16 × 16 points (spacing 0.05°,
         0.1°, 0.25°, 0.5°, 1° or 2°, the finest that covers it; larger areas are cut to the 2° grid around
         their centre). Each point is fetched once an hour and shared by everyone asking. At most 30 requests
         a minute per user.
@@ -1395,6 +1396,7 @@ paths:
         - { name: south, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
         - { name: east, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
         - { name: north, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: hours, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 168, default: 48 } }
       responses:
         '200':
           description: The wind field.

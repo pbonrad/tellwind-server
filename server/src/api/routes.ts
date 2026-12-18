@@ -6,7 +6,7 @@ import { clearMoored, markMoored } from '../tracks/moored.ts'
 import { weatherAt, withObservedTrend, type WeatherNow } from '../weather/now.ts'
 import { weatherWarnings, type WarningKind } from '../weather/warnings.ts'
 import { getWeatherAlert } from '../notify/weather-alerts.ts'
-import type { WindFields } from '../weather/wind.ts'
+import { WIND_HOURS, WIND_MAX_HOURS, type WindFields } from '../weather/wind.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import { cleanChange, mergeDetails, updateDetails } from '../boats/details.ts'
 import { getPolar } from '../stats/polar.ts'
@@ -308,7 +308,8 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     return { ...(await weatherAt(opts.weatherNow, { latitude, longitude }, req.log)), position: { latitude, longitude } }
   })
 
-  // wind over the visible map for the overlay (owner and crew), hourly for 2 days; never on share pages
+  // wind over the visible map for the overlay (owner and crew), hourly for 2 days (a route's page: up to 7, 0.21);
+  // never on share pages
   const windLimit = new RateLimiter(opts.windPerMinute ?? 30)
   app.get('/api/v1/boats/:boatId/weather/wind', auth, async (req, reply) => {
     await boatFor(req)
@@ -316,11 +317,13 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
     const q = req.query as Query
     const bbox = { west: Number(q.west), south: Number(q.south), east: Number(q.east), north: Number(q.north) }
+    const hours = q.hours === undefined ? WIND_HOURS : Number(q.hours)
+    if (!Number.isInteger(hours) || hours < 1 || hours > WIND_MAX_HOURS) throw new HttpError(400, 'bad_request', `hours must be a whole number from 1 to ${WIND_MAX_HOURS}`)
     const unavailable = () => new HttpError(503, 'unavailable', 'Wind is not available', { 'Retry-After': '60' })
     if (!opts.wind) throw unavailable()
     let field
     try {
-      field = await opts.wind.field(bbox)
+      field = await opts.wind.field(bbox, hours)
     } catch (err) {
       req.log.warn({ err: { message: (err as Error).message } }, 'wind field failed')
       throw unavailable()
