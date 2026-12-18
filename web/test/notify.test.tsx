@@ -91,7 +91,7 @@ describe('share page bell', () => {
     renderIt(<ShareNotify token="tok" boatName="Blue Haven" />)
     await userEvent.click(screen.getByRole('button', { name: 'Get notifications' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
-    expect(screen.getByText(/when Blue Haven leaves or arrives/)).toBeTruthy()
+    expect(screen.getByText(/when Blue Haven leaves, arrives or enters another country/)).toBeTruthy()
     expect(screen.getByText('This browser cannot show notifications.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull()
   })

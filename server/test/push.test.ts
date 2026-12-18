@@ -79,8 +79,9 @@ describe('Web Push (API)', () => {
   it('the owner chooses the server channels\' events', async () => {
     const params = { boatId }
     expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params })).body).toEqual({
+      // the border crossing (0.23) is off until the owner chooses it
       serverChannels: true,
-      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true, weather: true, noDestination: true },
+      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true, weather: true, noDestination: true, borderCrossed: false },
       weather: { gustKn: 25, thunder: true },
     })
     const put = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { online: false } } })

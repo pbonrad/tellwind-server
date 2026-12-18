@@ -1,3 +1,4 @@
+import { useHarbourPins } from '../map/OnTheWay.tsx'
 import { useMemo, useState } from 'react'
 import { EngineSplit, SailedShare } from '../tracks/EngineSplit.tsx'
 import { usePageTitle } from '../app/title.ts'
@@ -33,6 +34,9 @@ export function TripPage() {
   // the track pointed at in the list (0.21, owner's wish): marked on the map, the others faded
   const [hoverId, setHoverId] = useState<string | null>(null)
   const focus = useMemo(() => trip?.tracks.find((tr) => tr.id === hoverId)?.geometry ?? null, [trip, hoverId])
+  // the pins open the harbour there (0.23): the first track's start, the last one's end
+  const lastTrack = trip?.tracks[trip.tracks.length - 1]
+  const pins = useHarbourPins(trip?.tracks[0]?.start ?? null, lastTrack?.ended ? lastTrack.end : null)
 
   if (query.isPending) return <Loading />
   if (showError(query) || !trip) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
@@ -71,6 +75,8 @@ export function TripPage() {
           endHome={last?.end.home ?? false}
           fitKey={`${trip.id}-${trip.tracks.length}`}
           focus={focus}
+          seamarks
+          way={pins}
         />
       </div>
       <div className="dash-panel">

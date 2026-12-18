@@ -15,8 +15,8 @@ const BOAT: UserBoat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signal
 const MOTORING = { type: 'MultiLineString' as const, coordinates: [[[10.15, 54.3], [10.15, 54.31]]] }
 const TRACK: TrackDetail = {
   id: '7',
-  start: { ts: '2026-06-12T07:00:00Z', position: { latitude: 54.3, longitude: 10.15 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false, home: false },
-  end: { ts: '2026-06-12T09:00:00Z', position: { latitude: 54.4, longitude: 10.15 }, place: { name: 'Laboe', country: 'DE' }, placeEdited: false, home: false },
+  start: { ts: '2026-06-12T07:00:00Z', position: { latitude: 54.3, longitude: 10.15 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false, home: false, harbour: null },
+  end: { ts: '2026-06-12T09:00:00Z', position: { latitude: 54.4, longitude: 10.15 }, place: { name: 'Laboe', country: 'DE' }, placeEdited: false, home: false, harbour: null },
   ended: true,
   locked: false,
   description: '',

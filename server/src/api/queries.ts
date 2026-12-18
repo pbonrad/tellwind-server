@@ -1,6 +1,7 @@
 import { getDestination, type DestinationDto } from '../planned/destination.ts'
 import type { WaterCurrent, Waves } from '../weather/provider.ts'
 import type { Pool } from '../db.ts'
+import { harbourOf, type HarbourDto, type HarbourRow } from '../seamap/on-the-way.ts'
 import { HOME_RADIUS } from '../tracks/params.ts'
 import { mergeDetails, planningSpeedOf, type BoatDetails, type DetailField } from '../boats/details.ts'
 import type { BoatRole } from '../crew/crew.ts'
@@ -68,11 +69,23 @@ export interface WeatherDto {
   simulated: boolean
 }
 
+export interface TrackEndDto {
+  ts: string
+  position: { latitude: number; longitude: number }
+  place: Place | null
+  placeEdited: boolean
+  home: boolean
+  harbour: HarbourDto | null
+}
+
 export interface TrackDto {
   id: string
-  /** `home`: within the boat's home harbour (HOME_RADIUS). */
-  start: { ts: string; position: { latitude: number; longitude: number }; place: Place | null; placeEdited: boolean; home: boolean }
-  end: { ts: string; position: { latitude: number; longitude: number }; place: Place | null; placeEdited: boolean; home: boolean }
+  /**
+   * `home`: within the boat's home harbour (HOME_RADIUS). `harbour` (0.23): the Seamap harbour the end lies in, else the
+   * nearest within 300 m, once the worker has looked at the track as it is (seamap/features.ts); its pin opens it.
+   */
+  start: TrackEndDto
+  end: TrackEndDto
   ended: boolean
   locked: boolean
   /** Written by the owner or crew; empty = none. */
@@ -424,7 +437,7 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
     t.distance_m, t.max_sog, t.start_place, t.end_place, t.start_place_edited, t.end_place_edited, t.description,
     ST_Y(t.start_position::geometry) AS slat, ST_X(t.start_position::geometry) AS slon,
     ST_Y(t.end_position::geometry) AS elat, ST_X(t.end_position::geometry) AS elon,
-    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust, tl.level, e.motor_s, e.motor_m, e.sail_s, e.sail_m,
+    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust, tl.level, e.motor_s, e.motor_m, e.sail_s, e.sail_m, hf.harbours,
     COALESCE(ST_DWithin(t.start_position, hb.home_position, ${HOME_RADIUS}), false) AS shome,
     COALESCE(ST_DWithin(t.end_position, hb.home_position, ${HOME_RADIUS}), false) AS ehome
     FROM tracks t
@@ -440,6 +453,13 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
        WHERE r.boat_id = t.boat_id AND r.ts BETWEEN t.start_ts AND t.end_ts
          AND jsonb_typeof(r.data->'${TWS}'->'avg') = 'number' AND NOT is_hidden(r.boat_id, r.ts)
     ) w ON true
+    -- the harbours at its ends (0.23), only while they belong to the line as it is (seamap/features.ts)
+    LEFT JOIN LATERAL (
+      SELECT jsonb_agg(jsonb_build_object('id', f.id::text, 'osm_id', f.osm_id::text, 'name', f.name, 'lat', ST_Y(f.position::geometry),
+                                          'lon', ST_X(f.position::geometry), 'distance_m', f.distance_m, 'details', f.details)) AS harbours
+        FROM track_features f
+       WHERE f.track_id = t.id AND f.kind = 'harbour' AND t.features_key = md5(ST_AsBinary(t.geom))
+    ) hf ON true
     ${engineJoin('t')}`
 }
 
@@ -535,10 +555,13 @@ interface TrackRow {
   motor_m: number | null
   sail_s: number | null
   sail_m: number | null
+  harbours: HarbourRow[] | null
 }
 
 function trackDto(r: TrackRow): TrackDto {
   const durationSeconds = (r.end_ts.getTime() - r.start_ts.getTime()) / 1000
+  const harbours = (r.harbours ?? []).map(harbourOf)
+  const harbour = (end: 'start' | 'end') => harbours.find((h) => h.end === end) ?? null
   return {
     id: r.id,
     start: {
@@ -547,6 +570,7 @@ function trackDto(r: TrackRow): TrackDto {
       place: r.start_place,
       placeEdited: r.start_place_edited,
       home: r.shome,
+      harbour: harbour('start'),
     },
     end: {
       ts: r.end_ts.toISOString(),
@@ -554,6 +578,7 @@ function trackDto(r: TrackRow): TrackDto {
       place: r.end_place,
       placeEdited: r.end_place_edited,
       home: r.ehome,
+      harbour: harbour('end'),
     },
     ended: r.ended,
     locked: r.locked,

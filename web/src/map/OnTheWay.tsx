@@ -1,9 +1,11 @@
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import type { OnTheWay as OnTheWayData, Position, RouteBridge, RouteHarbour, RouteLock } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, Position, RouteBorder, RouteBridge, RouteHarbour, RouteLock } from '../api/schema.gen.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { formatBoatLength, formatDistance } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { WayMarker } from '../map/WayMarkers.tsx'
+import { countryName, Flag } from '../stats/flags.tsx'
+import type { WayMarker, WayMarkersOptions } from './WayMarkers.tsx'
 
 /**
  * What a planned route passes (release 0.22, owner's decisions 2026-12-18): its bridges and locks in route order, each
@@ -11,8 +13,10 @@ import type { WayMarker } from '../map/WayMarkers.tsx'
  * are markers on the route's map with a pop-up; pointing at a row raises its marker, a click opens its pop-up. From
  * OpenStreetMap: may be incomplete or old, so the tab says to check the chart (not for navigation). The harbours at
  * the start and end come first and last, with their name and kind only (owner's decision 2026-12-18).
+ * 0.23: also on a track's page (what it passed; its bridges are not checked against the air height: the boat passed
+ * them), and the borders a route or track crosses, with both flags (owner's decisions 2026-12-18).
  */
-type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour)
+type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder)
 
 /** The start harbour before anything at the same distance, the end harbour after. */
 const rank = (item: Item) => (item.kind === 'harbour' ? (item.end === 'start' ? 0 : 2) : 1)
@@ -22,13 +26,33 @@ export function wayItems(way: OnTheWayData): Item[] {
     ...way.bridges.map((b) => ({ kind: 'bridge' as const, ...b })),
     ...way.locks.map((l) => ({ kind: 'lock' as const, ...l })),
     ...way.harbours.map((h) => ({ kind: 'harbour' as const, ...h })),
+    ...way.borders.map((b) => ({ kind: 'border' as const, ...b })),
   ].sort((a, b) => (rank(a) !== 1 || rank(b) !== 1 ? rank(a) - rank(b) : 0) || a.distance - b.distance)
 }
 
 const UNNAMED = { bridge: 'way.unnamedBridge', lock: 'way.unnamedLock', harbour: 'way.unnamedHarbour' } as const
-const nameOf = (item: Item) => item.name ?? t(UNNAMED[item.kind])
+/** A border's name: "Netherlands → Germany". */
+const nameOf = (item: Item) => (item.kind === 'border' ? `${countryName(item.from)} → ${countryName(item.to)}` : (item.name ?? t(UNNAMED[item.kind])))
 
-const ICONS: Record<Item['kind'], IconName> = { bridge: 'bridge', lock: 'lock', harbour: 'anchor' }
+const ICONS: Record<Item['kind'], IconName> = { bridge: 'bridge', lock: 'lock', harbour: 'anchor', border: 'trips' }
+
+/** A border: each country's flag before its name, "🇩🇰 Denmark → 🇩🇪 Germany", as in the track lists. */
+function Name({ item }: { item: Item }) {
+  if (item.kind !== 'border') return <>{nameOf(item)}</>
+  return (
+    <span className="way-border">
+      <span className="way-country">
+        <Flag code={item.from} />
+        {countryName(item.from)}
+      </span>
+      <span>→</span>
+      <span className="way-country">
+        <Flag code={item.to} />
+        {countryName(item.to)}
+      </span>
+    </span>
+  )
+}
 
 /** A harbour's kind as people say it: "Marina", "Fishing harbour"; "Harbour" for the rest. */
 function harbourKind(h: RouteHarbour): string {
@@ -47,6 +71,7 @@ function harbourKind(h: RouteHarbour): string {
 export function verdictText(item: Item, inRow = false): string {
   if (item.kind === 'harbour') return `${harbourKind(item)} · ${t(item.end === 'start' ? 'way.atStart' : 'way.atEnd')}`
   if (item.kind === 'lock') return t('way.lock')
+  if (item.kind === 'border') return t('way.border')
   const vhf = item.vhf ? ` · ${t('way.vhf', { channel: item.vhf })}` : ''
   switch (item.verdict) {
     case 'fits':
@@ -109,14 +134,16 @@ export function WayDetails({ way, id }: { way: OnTheWayData; id: string }) {
   return (
     <div className="way-details">
       <p className="way-name">
-        <strong>{nameOf(item)}</strong>
+        <strong>
+          <Name item={item} />
+        </strong>
       </p>
       <p className="way-verdict" data-tone={toneOf(item)}>
         {verdictText(item)}
       </p>
       {item.kind === 'bridge' ? <BridgeFacts bridge={item} /> : null}
       {item.kind !== 'harbour' ? <p className="muted way-facts">{t('way.fromStart', { distance: formatDistance(item.distance) })}</p> : null}
-      {item.kind !== 'lock' && item.osmId !== null && item.osmType ? (
+      {(item.kind === 'bridge' || item.kind === 'harbour') && item.osmId !== null && item.osmType ? (
         <p className="way-facts">
           <a href={`https://www.openstreetmap.org/${item.osmType}/${item.osmId}`} target="_blank" rel="noopener noreferrer" className="way-osm">
             {t('way.osm')}
@@ -141,7 +168,7 @@ export function WayWarning({ way, onShow }: { way: OnTheWayData | undefined; onS
   )
 }
 
-/** The "On the way" tab. */
+/** The "On the way" tab of a route, or (0.23) of a track: what it passed, bridges unchecked (`subject` track). */
 export function OnTheWay({
   way,
   airHeight,
@@ -149,6 +176,7 @@ export function OnTheWay({
   highlighted,
   onHighlight,
   onOpen,
+  subject = 'route',
 }: {
   way: OnTheWayData
   airHeight: number | null
@@ -156,13 +184,16 @@ export function OnTheWay({
   highlighted: string | null
   onHighlight: (id: string | null) => void
   onOpen: (id: string) => void
+  subject?: 'route' | 'track'
 }) {
-  if (way.status === 'pending') return <p className="muted way-pending">{t('way.pending')}</p>
+  const track = subject === 'track'
+  if (way.status === 'underway') return <p className="muted way-pending">{t('way.underway')}</p>
+  if (way.status === 'pending') return <p className="muted way-pending">{t(track ? 'way.pendingTrack' : 'way.pending')}</p>
   const items = wayItems(way)
   return (
     <section className="way" aria-label={t('tabs.way')}>
-      {way.bridges.length + way.locks.length ? null : <p className="muted">{t('way.none')}</p>}
-      {airHeight === null && way.bridges.length ? (
+      {way.bridges.length + way.locks.length ? null : <p className="muted">{t(track ? 'way.noneTrack' : 'way.none')}</p>}
+      {!track && airHeight === null && way.bridges.length ? (
         <p className="muted way-hint">
           {t('way.noAirHeight')} {owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : null}
         </p>
@@ -191,7 +222,9 @@ export function OnTheWay({
                   ) : null}
                 </span>
                 <span className="way-main">
-                  <span className="way-name">{nameOf(item)}</span>
+                  <span className="way-name">
+                    <Name item={item} />
+                  </span>
                   <span className="way-verdict" data-tone={toneOf(item)}>
                     {verdictText(item, true)}
                   </span>
@@ -206,4 +239,33 @@ export function OnTheWay({
       <p className="muted way-source">{t('way.source')}</p>
     </section>
   )
+}
+
+/** A track end as the maps get it: where, and the harbour there (0.23, null: none mapped or not looked up yet). */
+interface PinEnd {
+  position: Position
+  harbour?: RouteHarbour | null
+}
+
+/**
+ * The start and end pins of a track's map open the harbour there (0.23, owner's decision 2026-12-18: as a planned
+ * route's pins do since 0.22), on the dashboard, track, trip and share maps. No markers of their own; `end` null: no
+ * end pin (under way). For `BoatMap`'s `way`.
+ */
+export function useHarbourPins(start: PinEnd | null, end: PinEnd | null): WayMarkersOptions | null {
+  const [opened, setOpened] = useState<string | null>(null)
+  const harbours = [start?.harbour, end?.harbour].filter((h): h is RouteHarbour => !!h)
+  // the data is fetched again now and then: the same harbours keep the same items
+  const key = JSON.stringify([start?.position, end?.position, harbours.map((h) => [h.id, h.end])])
+  const way = useMemo<OnTheWayData | null>(
+    () => (harbours.length ? { status: 'ready', bridges: [], locks: [], harbours, borders: [], tooLow: 0 } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key],
+  )
+  const items = useMemo(
+    () => (way && start ? wayMarkers(way, { start: start.position, end: end?.position ?? start.position }).filter((i) => i.pin !== 'end' || end) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [way],
+  )
+  return way && items?.length ? { items, opened, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> } : null
 }

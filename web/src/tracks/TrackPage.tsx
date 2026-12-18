@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { OnTheWay, WayDetails, wayMarkers } from '../map/OnTheWay.tsx'
+import { useMemo, useState, type ReactNode } from 'react'
 import { TrackEnds, TrackOverview } from './TrackOverview.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
@@ -44,6 +45,14 @@ export function TrackPage() {
   const track = query.data
   // what the open tab shows on the map (0.20): the Boat tab's markers and boat, the Weather tab's level line too
   const [passageMap, setPassageMap] = useState<PassageMap>(NO_PASSAGE_MAP)
+  // what it passed (0.23): the row pointed at, and the item whose pop-up is open
+  const [highlighted, setHighlighted] = useState<string | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
+  const way = track?.onTheWay
+  const markers = useMemo(
+    () => (way && track ? wayMarkers(way, { start: track.start.position, end: track.end.position }) : null),
+    [way, track],
+  )
 
   usePageTitle(track ? trackRoute(track) : t('nav.tracks'), boatName(boat))
   if (query.isPending) return <Loading />
@@ -92,6 +101,12 @@ export function TrackPage() {
           motoring={passageMap.levels?.length ? null : track.motoring}
           fitKey={track.id}
           {...passageMapProps(passageMap)}
+          seamarks
+          way={
+            way && markers?.length
+              ? { items: markers, quiet: !!passageMap.levels?.length, highlighted, opened, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> }
+              : null
+          }
         />
       </div>
       <div className="dash-panel">
@@ -100,7 +115,16 @@ export function TrackPage() {
           <TrackOverview track={track} wind={false} />
           <TrackEnds track={track} boatId={boat.id} underway={!track.ended} />
           <TrackDescription track={track} boatId={boat.id} />
-          <TrackTabs source={{ boatId: boat.id }} track={track} onMap={setPassageMap} />
+          <TrackTabs
+            source={{ boatId: boat.id }}
+            track={track}
+            onMap={setPassageMap}
+            way={
+              way ? (
+                <OnTheWay way={way} airHeight={null} owner={false} highlighted={highlighted} onHighlight={setHighlighted} onOpen={setOpened} subject="track" />
+              ) : undefined
+            }
+          />
         </div>
         {/* outside what scrolls: always at the bottom */}
         <Actions boatId={boat.id} track={track} base={base} inSharedTrips={inSharedTrips} />
@@ -143,13 +167,14 @@ export function passageMapProps(m: PassageMap) {
   return { expected: m.expected, levels: m.levels, marked: m.marked, badges: m.badges, onLineAt: m.onHover ?? undefined }
 }
 
-type TrackTab = 'boat' | 'weather'
+type TrackTab = 'boat' | 'weather' | 'way'
 const TAB_KEY = 'tellwind.trackTab'
 
-/** The tab used last: Boat (History before 0.20) or Weather. */
+/** The tab used last: Boat (History before 0.20), Weather or (0.23) On the way. */
 function storedTab(): TrackTab {
   try {
-    return localStorage.getItem(TAB_KEY) === 'weather' ? 'weather' : 'boat'
+    const stored = localStorage.getItem(TAB_KEY)
+    return stored === 'weather' || stored === 'way' ? stored : 'boat'
   } catch {
     return 'boat'
   }
@@ -166,9 +191,12 @@ export function TrackTabs({
   track,
   instruments,
   weatherNow,
+  way,
   onMap,
 }: {
   source: SeriesSource | null
+  /** The "On the way" tab (0.23, the owner's track page; not on share pages). */
+  way?: ReactNode
   track: Pick<TrackDetail, 'id' | 'start' | 'end' | 'ended' | 'geometry' | 'distance' | 'avgSpeed' | 'maxSpeed'>
   instruments?: ReactNode
   weatherNow?: ReactNode
@@ -201,6 +229,7 @@ export function TrackTabs({
         <p className="tab-empty muted">{t('weather.unavailable')}</p>
       ),
   })
+  if (way) tabs.push({ key: 'way', label: t('tabs.way'), content: () => way })
   const tab = chosen ?? (instruments ? 'instruments' : storedTab())
   return <Tabs tabs={tabs} selected={tabs.some((x) => x.key === tab) ? tab : tabs[0]!.key} onSelect={select} label={t('tabs.label')} className="track-tabs" />
 }

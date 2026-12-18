@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from '../db.ts'
+import { countryAt } from '../geo/countries.ts'
 import { central } from '../records.ts'
 import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
 import { HOME_RADIUS, type TrackParams } from '../tracks/params.ts'
@@ -71,6 +72,9 @@ interface TrackStart {
   place: Place | null
 }
 
+/** After a border notification, another one waits this long (a boat on a border river may flip between countries). */
+export const BORDER_QUIET_MS = 30 * 60_000
+
 export interface WatchResult {
   boats: number
   events: number
@@ -91,8 +95,16 @@ export async function watchBoats(
     now: Date
   },
 ): Promise<WatchResult> {
-  const { rows: boats } = await pool.query<{ id: string; name: string; online: boolean | null; moving: boolean | null; battery_low: string[] | null }>(
-    `SELECT b.id::text, coalesce(b.name, 'Boat') AS name, a.online, a.moving, a.battery_low
+  const { rows: boats } = await pool.query<{
+    id: string
+    name: string
+    online: boolean | null
+    moving: boolean | null
+    battery_low: string[] | null
+    country: string | null
+    border_notified_at: Date | null
+  }>(
+    `SELECT b.id::text, coalesce(b.name, 'Boat') AS name, a.online, a.moving, a.battery_low, a.country, a.border_notified_at
        FROM boats b LEFT JOIN boat_alerts a ON a.boat_id = b.id
       WHERE EXISTS (SELECT 1 FROM ingest_batches i WHERE i.boat_id = b.id AND i.import_id IS NULL)`,
   )
@@ -108,6 +120,14 @@ export async function watchBoats(
          ON CONFLICT (boat_id) DO UPDATE SET online = $2, moving = $3, battery_low = $4, updated_at = now()`,
         [boat.id, state.online, state.moving, state.batteryLow],
       )
+    }
+    // into another country while under way (0.23): international waters keep the country it was in last
+    const here = position ? countryAt(position.lat, position.lon) : null
+    if (here && here !== boat.country) {
+      const quiet = boat.border_notified_at !== null && opts.now.getTime() - boat.border_notified_at.getTime() < BORDER_QUIET_MS
+      const crossed = boat.country !== null && snapshot.underWay && !quiet
+      await pool.query(`UPDATE boat_alerts SET country = $2${crossed ? ', border_notified_at = $3' : ''} WHERE boat_id = $1`, crossed ? [boat.id, here, opts.now] : [boat.id, here])
+      if (crossed) events.push({ kind: 'borderCrossed', from: boat.country!, to: here })
     }
     // leaving: the destination for "departed", and a reminder when there is none (release 0.15)
     const departed = events.find((e) => e.kind === 'departed')

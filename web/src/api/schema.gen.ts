@@ -305,8 +305,8 @@ export type EngineSetting = {
   threshold: number
 }
 
-/** What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes. Visitors on share pages may get departed and arrived only. */
-export type NotifyKind = "offline" | "online" | "departed" | "arrived" | "batteryLow" | "weather" | "noDestination"
+/** What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels). Visitors on share pages may get departed, arrived and borderCrossed only. */
+export type NotifyKind = "offline" | "online" | "departed" | "arrived" | "batteryLow" | "weather" | "noDestination" | "borderCrossed"
 
 export type NotifyEvents = {
   offline: boolean
@@ -316,6 +316,7 @@ export type NotifyEvents = {
   batteryLow: boolean
   weather: boolean
   noDestination: boolean
+  borderCrossed: boolean
 }
 
 export type WeatherAlertSettings = {
@@ -873,6 +874,8 @@ export type LineString = {
 export type TrackEnd = {
   /** Within 300 m of the boat's home harbour. */
   home: boolean
+  /** The harbour the end lies in, else the nearest within about 300 m (0.23, from OpenStreetMap through Open Waters Seamap tiles; its pin opens it); null when none is mapped, or until the server has looked at the track as it is (a few minutes after it ended or changed). */
+  harbour: null | RouteHarbour
   ts: string
   position: Position
   place: Place
@@ -913,15 +916,28 @@ export type PlannedRoute = {
   tooLow?: number
 }
 
-/** A route's bridges and locks in route order and the harbours at its start and end (0.22, the route page only; absent when SEAMAP_ENABLED=false), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m. May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route was saved or changed. */
+/** A route's or (0.23) a track's bridges and locks in order along the line, the harbours at its start and end and (0.23) the borders it crosses (the route and track pages only; absent when SEAMAP_ENABLED=false), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m; borders from Natural Earth (at sea: the nearest coast within 12 nm). May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route or track was saved or changed; underway: a track not ended yet (looked at once it has). A track's bridges are not checked against the air height (the boat has passed them): their verdict is always unknown, and tooLow 0. */
 export type OnTheWay = {
-  status: "pending" | "ready"
+  status: "pending" | "underway" | "ready"
   bridges: RouteBridge[]
   locks: RouteLock[]
   /** The harbour at the start and the one at the end, where mapped (the start first; a round trip has the same at both). */
   harbours: RouteHarbour[]
+  /** Where the line enters another country, in order (international waters in between are left out). */
+  borders: RouteBorder[]
   /** Fixed bridges lower than the boat's air height. */
   tooLow: number
+}
+
+export type RouteBorder = {
+  id: string
+  /** ISO 3166-1 alpha-2 */
+  from: string
+  /** ISO 3166-1 alpha-2 */
+  to: string
+  position: Position
+  /** m from the start along the line */
+  distance: number
 }
 
 export type RouteBridge = {
@@ -961,7 +977,7 @@ export type RouteLock = {
   distance: number
 }
 
-/** The harbour a route end lies in, else the nearest within about 300 m (a named one first): name and kind only. */
+/** The harbour a route or track end lies in, else the nearest within about 300 m (a named one first): name and kind only. */
 export type RouteHarbour = {
   id: string
   name: string | null
@@ -1505,6 +1521,7 @@ export type TrackDetail = Track & {
   next: null | TrackNeighbour
   /** The stretches under engine (for the map); null without any or without engine detection. */
   motoring: null | MultiLineString
+  onTheWay?: OnTheWay
 }
 
 /** Another track of the boat, for the track page's previous / next arrows. */

@@ -27,6 +27,18 @@ const batteryName = (id: string) => (/^\d+$/.test(id) ? `battery ${id}` : `${id}
  * The text of a notification, in English (one place, for translations later). Places by name only, like
  * routes in the web app (owner's decision: no country codes). `url`: the page it links to, if any.
  */
+/** A country's English name ("Germany"); the code when unknown. */
+function country(code: string): string {
+  try {
+    return new Intl.DisplayNames('en', { type: 'region' }).of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
+/** The flag emoji of a country code (regional indicator letters). */
+const flag = (code: string) => (/^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '')
+
 export function messageFor(boatName: string, event: NotifyEvent, url: string | undefined, now = new Date()): Message {
   const m = (title: string, body: string, priority: Message['priority'], tags: string[]): Message => ({
     title,
@@ -61,6 +73,8 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
         'low',
         ['round_pushpin'],
       )
+    case 'borderCrossed':
+      return m(`${boatName} entered ${country(event.to)} ${flag(event.to)}`, `Under way from ${country(event.from)} into ${country(event.to)}.`, 'default', ['world_map'])
     case 'arrived':
       return m(
         event.place ? `${boatName} arrived in ${event.place.name}` : `${boatName} has stopped`,

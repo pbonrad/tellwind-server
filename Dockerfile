@@ -22,6 +22,8 @@ COPY server/package.json server/
 RUN npm ci --omit=dev --workspace server --include-workspace-root && npm cache clean --force
 COPY contract contract
 COPY server/migrations server/migrations
+# the country map for border crossings (0.23, server/src/geo/countries.ts)
+COPY server/data server/data
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
 # the icon Unraid shows for the container (there is no common label for it)

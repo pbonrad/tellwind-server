@@ -6,7 +6,7 @@ import { pruneVisitorSubscriptions } from './notify/push.ts'
 import { WeatherAlerts } from './notify/weather-alerts.ts'
 import type { WeatherNow } from './weather/now.ts'
 import { clearArrived } from './planned/destination.ts'
-import { checkPendingRoutes } from './seamap/features.ts'
+import { checkPendingRoutes, checkPendingTracks } from './seamap/features.ts'
 import type { SeamapTiles } from './seamap/tiles.ts'
 import { geocodePending, type Geocoder } from './tracks/geocode.ts'
 import { fillTrackLevels } from './tracks/levels.ts'
@@ -17,6 +17,9 @@ import { DEFAULT_HISTORY_PARAMS, fillWeatherHistory, type HistoryParams, type Hi
 import { fillMarineHistory, type MarineResult } from './weather/marine.ts'
 import { DEFAULT_WEATHER_PARAMS, recordWeather, type WeatherParams } from './weather/observe.ts'
 import type { WeatherService } from './weather/provider.ts'
+
+/** Finished tracks looked at for bridges, locks, harbours and borders per run (0.23). */
+export const TRACKS_PER_RUN = 3
 
 type Step = 'weather' | 'history' | 'marine' | 'geocode' | 'warnings' | 'seamap'
 
@@ -40,7 +43,7 @@ export interface BackgroundWorkerOptions {
   onRun?: (result: RunResult) => void
   /** Seamap tiles for bridges and locks along planned routes (0.22); none (`SEAMAP_ENABLED=false`): not looked for. */
   seamap?: SeamapTiles
-  /** Bridges and locks of these boats' routes were worked out (to refresh open route pages). */
+  /** Bridges and locks of these boats' routes or tracks were worked out (to refresh open route and track pages). */
   onRoutesChecked?: (boatIds: string[]) => void
 }
 
@@ -190,7 +193,10 @@ export class BackgroundWorker {
     return result
   }
 
-  /** Bridges and locks along new and changed routes (0.22), unless a check is still running; not awaited. */
+  /**
+   * Bridges and locks along new and changed routes (0.22), then a few finished tracks (0.23: `TRACKS_PER_RUN`, so
+   * years of tracks catch up gently), unless a check is still running; not awaited.
+   */
   #checkRoutes(now: Date): void {
     if (!this.#seamap || this.#routes || this.#stopped) return
     const seamap = this.#seamap
@@ -203,9 +209,12 @@ export class BackgroundWorker {
           all.push(...changed)
           this.#onRoutesChecked?.(changed)
         }
-        return all
+        if (this.#stopped) return all
+        const tracks = await checkPendingTracks(this.#pool, seamap, now, TRACKS_PER_RUN)
+        if (tracks.length) this.#onRoutesChecked?.(tracks)
+        return [...all, ...tracks]
       })
-      if (boats?.length) this.#log.info({ boats: [...new Set(boats)] }, 'bridges and locks along routes worked out')
+      if (boats?.length) this.#log.info({ boats: [...new Set(boats)] }, 'bridges and locks along routes and tracks worked out')
     })().finally(() => {
       this.#routes = undefined
     })

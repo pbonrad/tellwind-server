@@ -3,7 +3,7 @@ import type { WeatherWarningDto } from '../weather/warnings.ts'
 
 /**
  * Notifications (release 0.14): what can happen to a boat. Owner and crew may get every kind; visitors on
- * share pages only `departed` and `arrived` (owner's decision).
+ * share pages only `departed`, `arrived` and (0.23) `borderCrossed` (owner's decisions).
  */
 export type NotifyEvent =
   | { kind: 'offline'; lastSeenAt: Date | null }
@@ -15,11 +15,15 @@ export type NotifyEvent =
   | { kind: 'weather'; warning: WeatherWarningDto; place?: Place | null }
   /** Release 0.15: left without a destination while visitors follow a share link (notify/watch.ts). */
   | { kind: 'noDestination' }
+  /** Release 0.23: under way into another country (ISO 3166-1 alpha-2; notify/watch.ts). */
+  | { kind: 'borderCrossed'; from: string; to: string }
 
 export type NotifyKind = NotifyEvent['kind']
-export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather', 'noDestination']
+export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather', 'noDestination', 'borderCrossed']
+/** Kinds added later are off until chosen (owner's decision 2026-12-18), also for the server channels. */
+export const OFF_UNTIL_CHOSEN: readonly NotifyKind[] = ['borderCrossed']
 /** The kinds visitors on share pages may get. */
-export const VISITOR_KINDS: readonly NotifyKind[] = ['departed', 'arrived']
+export const VISITOR_KINDS: readonly NotifyKind[] = ['departed', 'arrived', 'borderCrossed']
 
 /** The dashboard's query for an event's link: the Weather tab for warnings, the destination picker for the reminder. */
 export function linkQuery(kind: NotifyKind): string {

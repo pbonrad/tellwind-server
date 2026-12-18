@@ -9,7 +9,7 @@ import { currentSubscription, needsHomeScreen, permission, PermissionError, push
 import { KindChecks } from '../settings/NotificationsCard.tsx'
 
 /** Visitors may only hear when the boat leaves and arrives (owner's decision). */
-const VISITOR_KINDS: NotifyKind[] = ['departed', 'arrived']
+const VISITOR_KINDS: NotifyKind[] = ['departed', 'borderCrossed', 'arrived']
 
 const errorText = (err: unknown) =>
   err instanceof PermissionError ? t('notify.denied') : isApiError(err) ? err.message : err instanceof Error ? err.message : String(err)

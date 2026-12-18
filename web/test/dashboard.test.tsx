@@ -69,8 +69,8 @@ const circ = (mean: number) => ({ mean, spread: 0.02, n: 300 })
 
 const track: Track = {
   id: '42',
-  start: { ts: '2026-06-01T08:30:00Z', position: { latitude: 54.3233, longitude: 10.1394 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false, home: false },
-  end: { ts: '2026-06-01T09:35:00Z', position: { latitude: 54.42, longitude: 10.22 }, place: null, placeEdited: false, home: false },
+  start: { ts: '2026-06-01T08:30:00Z', position: { latitude: 54.3233, longitude: 10.1394 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false, home: false, harbour: null },
+  end: { ts: '2026-06-01T09:35:00Z', position: { latitude: 54.42, longitude: 10.22 }, place: null, placeEdited: false, home: false, harbour: null },
   ended: false,
   locked: false,
   description: '',

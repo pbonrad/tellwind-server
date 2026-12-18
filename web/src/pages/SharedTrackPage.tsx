@@ -1,3 +1,4 @@
+import { useHarbourPins } from '../map/OnTheWay.tsx'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
@@ -30,6 +31,8 @@ export function SharedTrackPage() {
   const [passageMap, setPassageMap] = useState<PassageMap>(NO_PASSAGE_MAP)
   const title = track.data ? trackRoute(track.data) : ''
   usePageTitle(title, view.data?.boat.name)
+  // the pins open the harbour there (0.23)
+  const pins = useHarbourPins(track.data?.start ?? null, track.data?.ended ? track.data.end : null)
 
   if (track.isPending) {
     return (
@@ -78,6 +81,8 @@ export function SharedTrackPage() {
             fitKey={tr.id}
             defaultStyle="standard"
             {...passageMapProps(passageMap)}
+            seamarks
+            way={pins}
           />
         </div>
         <div className="dash-panel">

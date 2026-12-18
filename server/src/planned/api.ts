@@ -10,7 +10,7 @@ import { checkImport, proposeDestinations, removeDestination, setDestination, tr
 import { routeHistory } from './history.ts'
 import { createRoutesKey, getRoutesKey, removeRoutesKey } from './keys.ts'
 import { parseRoutes, type ParsedRoute } from './parse.ts'
-import { onTheWay, tooLowCounts } from './on-the-way.ts'
+import { onTheWay, tooLowCounts } from '../seamap/on-the-way.ts'
 import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'

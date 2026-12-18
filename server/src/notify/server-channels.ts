@@ -1,16 +1,16 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from '../db.ts'
 import type { Channel } from './channels/index.ts'
-import { linkQuery, NOTIFY_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
+import { linkQuery, NOTIFY_KINDS, OFF_UNTIL_CHOSEN, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
 import { messageFor } from './messages.ts'
 
-/** The owner's choice for the server channels (`boats.notify_events`); unset kinds are on. */
+/** The owner's choice for the server channels (`boats.notify_events`); unset kinds are on, except `OFF_UNTIL_CHOSEN`. */
 export type NotifyEvents = Record<NotifyKind, boolean>
 
 export async function getNotifyEvents(pool: Pool, boatId: string): Promise<NotifyEvents> {
   const { rows } = await pool.query<{ e: Partial<NotifyEvents> | null }>('SELECT notify_events AS e FROM boats WHERE id = $1', [boatId])
   const set = rows[0]?.e ?? {}
-  return Object.fromEntries(NOTIFY_KINDS.map((k) => [k, set[k] ?? true])) as NotifyEvents
+  return Object.fromEntries(NOTIFY_KINDS.map((k) => [k, set[k] ?? !OFF_UNTIL_CHOSEN.includes(k)])) as NotifyEvents
 }
 
 /** The dashboard of a boat (and its tab), when PUBLIC_URL is set. */

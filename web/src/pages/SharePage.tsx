@@ -1,3 +1,4 @@
+import { useHarbourPins } from '../map/OnTheWay.tsx'
 import { useMemo, useState, type ReactNode } from 'react'
 import { BoatInfo } from '../components/BoatInfo.tsx'
 import { EngineSplit, SailedShare } from '../tracks/EngineSplit.tsx'
@@ -132,6 +133,8 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
   const [hoverId, setHoverId] = useState<string | null>(null)
   const focus = useMemo(() => (mooring ? null : (all.find((tr) => tr.id === hoverId)?.geometry ?? null)), [all, hoverId, mooring])
   const direction = firstValue(v.latest ?? undefined, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
+  // the pins open the harbour there (0.23): only the shared tracks' own ends, as the pins are
+  const pins = useHarbourPins(mooring ? null : (first?.start ?? null), !v.live && last?.ended ? last.end : null)
   const weather = v.weather.length ? v.weather[v.weather.length - 1]! : null
   const values = { latest: v.latest, weather: v.live ? weather : null, track: v.track }
   // while live: the weather where the boat is now with the forecast (as on the dashboard), else the newest stored
@@ -199,6 +202,8 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             defaultStyle="standard"
             {...passageMapProps(passageMap)}
             focus={focus}
+            seamarks
+            way={pins}
           />
         </div>
       ) : null}

@@ -21,8 +21,8 @@ const snapshots: Latest[] = Array.from({ length: 10 }, (_, i) => {
 })
 const TRACK: TrackDetail = {
   id: '7',
-  start: { ts: snapshots[0]!.ts, position: { latitude: 54.3, longitude: 10.15 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false, home: false },
-  end: { ts: snapshots[9]!.ts, position: { latitude: 54.345, longitude: 10.15 }, place: { name: 'Laboe', country: 'DE' }, placeEdited: false, home: false },
+  start: { ts: snapshots[0]!.ts, position: { latitude: 54.3, longitude: 10.15 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false, home: false, harbour: null },
+  end: { ts: snapshots[9]!.ts, position: { latitude: 54.345, longitude: 10.15 }, place: { name: 'Laboe', country: 'DE' }, placeEdited: false, home: false, harbour: null },
   ended: true,
   locked: false,
   description: '',

@@ -192,6 +192,25 @@ describe('notification step (worker)', () => {
     })
   })
 
+  it('into another country under way: once, then quiet for half an hour; the first look only records it (0.23)', async () => {
+    // moored in Kiel: Germany recorded, nothing sent
+    expect(await run([recent(70, 0, 0), recent(65, 0, 0)])).toEqual([])
+    const country = async () => (await pool.query('SELECT country FROM boat_alerts WHERE boat_id = $1', [boatId])).rows[0].country
+    expect(await country()).toBe('DE')
+    // as if it had come from Denmark: under way in German waters is a crossing
+    await pool.query(`UPDATE boat_alerts SET country = 'DK' WHERE boat_id = $1`, [boatId])
+    expect(await run(Array.from({ length: 12 }, (_, i) => recent(60 - i * 5, i * 772, 5)))).toEqual(['departed', 'borderCrossed'])
+    expect(await country()).toBe('DE')
+    // flipping back and forth on a border river: quiet for a while
+    await pool.query(`UPDATE boat_alerts SET country = 'DK' WHERE boat_id = $1`, [boatId])
+    expect(await run([recent(0, 9300, 5)])).toEqual([])
+    expect(await country()).toBe('DE')
+    expect(messageFor('Blue Haven', { kind: 'borderCrossed', from: 'NL', to: 'DE' }, undefined)).toMatchObject({
+      title: 'Blue Haven entered Germany 🇩🇪',
+      body: 'Under way from Netherlands into Germany.',
+    })
+  })
+
   it('a boat that never uploaded live is not looked at', async () => {
     await run([])
     expect((await pool.query('SELECT count(*)::int AS n FROM boat_alerts')).rows[0].n).toBe(0)

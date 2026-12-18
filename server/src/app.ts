@@ -183,6 +183,7 @@ export function buildApp({
   void app.register(apiRoutes, {
     pool,
     hub,
+    seamap: config.seamapEnabled ?? true,
     ...(geocoder ? { geocoder } : {}),
     ...(weatherNow ? { weatherNow } : {}),
     ...(wind ? { wind } : {}),

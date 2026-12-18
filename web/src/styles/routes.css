@@ -1272,6 +1272,19 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.way-border {
+  /* a border (0.23): each flag before its country's name, on one line where it fits */
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+.way-country {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
 .way-verdict[data-tone='open'] {
   font-weight: 600;
 }

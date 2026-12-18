@@ -243,6 +243,7 @@ describe('bridges and locks along a route (0.22)', () => {
   const way = (): OnTheWayData => ({
     status: 'ready',
     tooLow: 1,
+    borders: [],
     bridges: [
       bridge('1', 'Kornwerderzand, brug in de A-7', 12_800, { category: 'opening', opens: true, clearance: 5.15, width: 15.74, vhf: '18', verdict: 'mustOpen' }),
       bridge('3', 'Molenbrug', 40_000, { category: 'fixed', opens: false, clearance: 1.65, verdict: 'tooLow', note: 'geen doorvaart' }),
@@ -290,7 +291,7 @@ describe('bridges and locks along a route (0.22)', () => {
   })
 
   it('while the server looks: says so; without an air height: the clearance only, and no warning', async () => {
-    fakeServer([withWay({ status: 'pending', bridges: [], locks: [], harbours: [], tooLow: 0 })])
+    fakeServer([withWay({ status: 'pending', bridges: [], locks: [], harbours: [], borders: [], tooLow: 0 })])
     open('/boats/1/routes/1?tab=way')
     expect(await screen.findByText('Looking for bridges and locks along this route…')).toBeInTheDocument()
     vi.unstubAllGlobals()

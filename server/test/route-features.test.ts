@@ -2,8 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { clearBoatData } from '../src/boat-data.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { verdictOf } from '../src/planned/on-the-way.ts'
-import { bridgeDetails, checkPendingRoutes, decodeTile, groupFound, metres, type Found } from '../src/seamap/features.ts'
+import { verdictOf } from '../src/seamap/on-the-way.ts'
+import { bridgeDetails, checkPendingRoutes, checkPendingTracks, decodeTile, groupFound, metres, type Found } from '../src/seamap/features.ts'
 import { SeamapTiles, tileSource, tilesAlong, type TileSource } from '../src/seamap/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
@@ -160,7 +160,7 @@ describe('bridges and locks along a route', () => {
 
   it('pending after saving; the worker finds them; checked against the air height as it is now', async () => {
     const routeId = await importRoute(KORNWERDERZAND)
-    expect((await route(routeId)).onTheWay).toEqual({ status: 'pending', bridges: [], locks: [], harbours: [], tooLow: 0 })
+    expect((await route(routeId)).onTheWay).toEqual({ status: 'pending', bridges: [], locks: [], harbours: [], borders: [], tooLow: 0 })
 
     const changed: string[][] = []
     const worker = new BackgroundWorker({ pool, log: { info() {}, warn() {}, error() {}, debug() {} } as never, seamap: tiles, onRoutesChecked: (b) => changed.push(b) })
@@ -254,5 +254,97 @@ describe('bridges and locks along a route', () => {
     } finally {
       await off.app.close()
     }
+  })
+
+  describe('what a track passed (0.23) and borders', () => {
+    const TRACK = '/api/v1/boats/{boatId}/tracks/{trackId}'
+    const track = async (trackId: string) => {
+      const res = await call(url, TRACK, { cookie, params: { boatId, trackId } })
+      expect(res.status).toBe(200)
+      return res.body as any
+    }
+    /** A track along `points`, ending `endedAgo` minutes ago (0: still under way). */
+    const insertTrack = async (points: number[][], endedAgo = 120) => {
+      const line = `LINESTRING(${points.map(([x, y]) => `${x} ${y}`).join(',')})`
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO tracks (boat_id, start_ts, end_ts, geom, point_count, distance_m, start_position, end_position, ended)
+         SELECT $1, now() - make_interval(mins => $3 + 60), now() - make_interval(mins => $3), g, $4, ST_Length(g),
+                ST_StartPoint(g::geometry)::geography, ST_EndPoint(g::geometry)::geography, $3 > 0
+           FROM (SELECT ST_GeomFromText($2, 4326)::geography AS g) l
+         RETURNING id::text`,
+        [boatId, line, endedAgo, points.length],
+      )
+      return rows[0]!.id
+    }
+
+    it('under way, then pending, then its bridges (not checked: the boat passed them), locks and end harbours', async () => {
+      await pool.query(`UPDATE boats SET details = '{"airHeight": 14}' WHERE id = $1`, [boatId])
+      const id = await insertTrack(KORNWERDERZAND, 0)
+      expect((await track(id)).onTheWay.status).toBe('underway')
+      expect(await checkPendingTracks(pool, tiles)).toEqual([])
+
+      await pool.query('UPDATE tracks SET ended = true WHERE id = $1', [id])
+      expect((await track(id)).onTheWay).toEqual({ status: 'pending', bridges: [], locks: [], harbours: [], borders: [], tooLow: 0 })
+      expect(await checkPendingTracks(pool, tiles)).toEqual([boatId])
+      const way = (await track(id)).onTheWay
+      expect(way.status).toBe('ready')
+      // the boat has passed it: no verdict against the air height, the clearance only
+      expect(way.bridges).toEqual([expect.objectContaining({ name: 'Kornwerderzand, brug in de A-7', clearance: 5.15, verdict: 'unknown' })])
+      expect(way.tooLow).toBe(0)
+      expect(way.locks.map((l: any) => l.name)).toEqual(['Grote Lorentzsluis'])
+      // done: not looked at again
+      expect(await checkPendingTracks(pool, tiles)).toEqual([])
+    })
+
+    it('the harbours at its ends on its pins; a changed line is looked at again; switched off: no onTheWay', async () => {
+      const id = await insertTrack(HARLINGEN_ENKHUIZEN)
+      expect((await track(id)).start.harbour).toBeNull()
+      await checkPendingTracks(pool, tiles)
+      const t = await track(id)
+      expect(t.start.harbour).toEqual(expect.objectContaining({ name: 'Jachthaven De Leeuwenbrug — Noorderhaven', category: 'marina', end: 'start' }))
+      expect(t.end.harbour).toEqual(expect.objectContaining({ name: 'Buyshaven', end: 'end' }))
+      expect(t.onTheWay.harbours.map((h: any) => h.end)).toEqual(['start', 'end'])
+      // in the month's list too (dashboard, trips and share pages read the same)
+      const range = { from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date().toISOString() }
+      const list = await call(url, '/api/v1/boats/{boatId}/tracks', { cookie, params: { boatId }, query: range })
+      expect((list.body as any).tracks[0].end.harbour.name).toBe('Buyshaven')
+
+      // trimmed (another line): pending again, and its old harbours are not shown meanwhile
+      await pool.query(`UPDATE tracks SET geom = ST_GeomFromText('LINESTRING(5.417 53.1758, 5.4 53.17, 5.35 53.0)', 4326)::geography WHERE id = $1`, [id])
+      const trimmed = await track(id)
+      expect(trimmed.onTheWay.status).toBe('pending')
+      expect(trimmed.end.harbour).toBeNull()
+      expect(await checkPendingTracks(pool, tiles)).toEqual([boatId])
+      expect((await track(id)).end.harbour).toBeNull()
+
+      const off = await startServer(pool, { seamapEnabled: false })
+      try {
+        expect((await call(off.url, TRACK, { cookie, params: { boatId, trackId: id } })).body).not.toHaveProperty('onTheWay')
+      } finally {
+        await off.app.close()
+      }
+    })
+
+    it('borders along a route and a track: where the line enters the next country', async () => {
+      // Harlingen out to sea and east into German waters off Borkum
+      const toBorkum = [[5.41, 53.17], [5.0, 53.35], [5.5, 53.55], [6.4, 53.6], [6.75, 53.58]]
+      const id = await insertTrack(toBorkum)
+      await checkPendingTracks(pool, tiles)
+      const { borders } = (await track(id)).onTheWay
+      expect(borders).toEqual([expect.objectContaining({ from: 'NL', to: 'DE' })])
+      expect(borders[0].distance).toBeGreaterThan(100_000)
+
+      const res = await call(url, '/api/v1/boats/{boatId}/routes', {
+        cookie,
+        params: { boatId },
+        method: 'POST',
+        body: gpx(toBorkum),
+        headers: { 'content-type': 'application/octet-stream' },
+      })
+      const routeId = (res.body as any).routes[0].route.id
+      await checkPendingRoutes(pool, tiles)
+      const route = (await call(url, '/api/v1/boats/{boatId}/routes/{routeId}', { cookie, params: { boatId, routeId } })).body as any
+      expect(route.onTheWay.borders.map((b: any) => `${b.from}→${b.to}`)).toEqual(['NL→DE'])
+    })
   })
 })

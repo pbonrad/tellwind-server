@@ -1,3 +1,4 @@
+import { trackOnTheWay } from '../seamap/on-the-way.ts'
 import { Readable } from 'node:stream'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HOME_RADIUS } from '../tracks/params.ts'
@@ -68,6 +69,8 @@ export interface ApiOptions {
   trackTides?: TrackTides
   /** Keep-alive comment interval of event streams; also how often their session is re-checked. */
   pingMs?: number
+  /** What a track passed (0.23, `SEAMAP_ENABLED`, default on); off: tracks have no `onTheWay`. */
+  seamap?: boolean
 }
 
 type Query = Record<string, string | undefined>
@@ -157,11 +160,12 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
   async function trackDetail(req: FastifyRequest, boatId: string, trackId: string) {
     const track = await getTrack(pool, boatId, trackId)
     if (!track) return undefined
-    const [shares, neighbours] = await Promise.all([
+    const [shares, neighbours, way] = await Promise.all([
       listShares(pool, boatId, { trackId }),
       trackNeighbours(pool, boatId, track.start.ts),
+      opts.seamap === false ? undefined : trackOnTheWay(pool, boatId, trackId),
     ])
-    return { ...track, shares: shares.map((r) => shareDto(r, baseUrl(req))), ...neighbours }
+    return { ...track, shares: shares.map((r) => shareDto(r, baseUrl(req))), ...neighbours, ...(way ? { onTheWay: way } : {}) }
   }
 
   async function tripDetail(req: FastifyRequest, boatId: string, tripId: string) {

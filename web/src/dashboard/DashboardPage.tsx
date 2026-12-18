@@ -1,3 +1,4 @@
+import { useHarbourPins } from '../map/OnTheWay.tsx'
 import { useState, type ReactNode } from 'react'
 import { BoatInfo } from '../components/BoatInfo.tsx'
 import { usePageTitle } from '../app/title.ts'
@@ -377,6 +378,8 @@ function DashMap({ d, expected }: { d: Dashboard; expected: ExpectedBoat | null 
   const track = d.mooring ? null : d.track
   const position = d.mooring?.position ?? d.latest?.position ?? null
   const direction = firstValue(d.latest ?? undefined, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
+  // the pins open the harbour there (0.23)
+  const pins = useHarbourPins(track?.start ?? null, track?.ended ? track.end : null)
   return (
     <div className="dash-map dash-map-main">
       <BoatMap
@@ -394,6 +397,8 @@ function DashMap({ d, expected }: { d: Dashboard; expected: ExpectedBoat | null 
         wind={{ boatId: d.boat.id }}
         pick={{ boatId: d.boat.id, from: position, ...homeFor(boat) }}
         expected={expected}
+        seamarks
+        way={pins}
       />
     </div>
   )
