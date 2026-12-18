@@ -40,6 +40,13 @@ describe('On the way (0.23: tracks and borders)', () => {
     expect(markers.find((m) => m.id === '9')).toMatchObject({ icon: 'trips', label: 'Netherlands → Germany: Border' })
   })
 
+  it('a fixed bridge has the arch, one that opens its own icon', () => {
+    expect(wayMarkers(way()).find((m) => m.id === '1')?.icon).toBe('bridge')
+    const opening = way()
+    opening.bridges[0] = { ...opening.bridges[0]!, category: 'bascule', opens: true }
+    expect(wayMarkers(opening).find((m) => m.id === '1')?.icon).toBe('bridgeOpening')
+  })
+
   it('a track: the clearance only, no air height hint; under way and pending say so', () => {
     show(way())
     expect(screen.getByText(/Clearance/)).toBeTruthy()

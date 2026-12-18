@@ -113,6 +113,19 @@ const num = (v: unknown): number | null => {
   const n = Number(s.replace(',', '.').replace(/\s*m$/i, ''))
   return Number.isFinite(n) ? n : null
 }
+/** OpenStreetMap's bridge categories that open, as the server's `seamap/features.ts` has them. */
+const OPENING = new Set(['opening', 'bascule', 'swing', 'lifting', 'rolling', 'draw', 'transporter', 'tilt', 'retractable', 'pontoon', 'floating', 'moveable', 'movable'])
+
+/**
+ * Whether a bridge seamark opens, decided as the server does (`bridgeDetails`): its category, else a mapped closed or
+ * open clearance (a moving bridge); a plain clearance or no clue at all counts as fixed here (it only picks the icon).
+ */
+export function bridgeOpens(p: SeamarkProps): boolean {
+  const category = str(p['seamark:bridge:category'] ?? p.category)?.toLowerCase().split(';')[0] ?? null
+  if (category) return OPENING.has(category)
+  return num(p['seamark:bridge:clearance_height_closed']) !== null || num(p['seamark:bridge:clearance_height_open']) !== null
+}
+
 const first = (v: unknown) => str(v)?.split(';')[0]?.trim().toLowerCase() ?? null
 
 /** OpenStreetMap's own value ("recreation_zone") as words, where no text of ours fits: data, like a name. */

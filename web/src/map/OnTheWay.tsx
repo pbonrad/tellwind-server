@@ -37,6 +37,8 @@ const UNNAMED = { bridge: 'way.unnamedBridge', lock: 'way.unnamedLock', harbour:
 const nameOf = (item: Item) => (item.kind === 'border' ? `${countryName(item.from)} → ${countryName(item.to)}` : (item.name ?? t(UNNAMED[item.kind])))
 
 const ICONS: Record<Item['kind'], IconName> = { bridge: 'bridge', lock: 'lock', harbour: 'anchor', border: 'trips' }
+/** A bridge that opens has its own icon (both leaves raised); fixed ones and those not known keep the arch. */
+const iconOf = (item: Item): IconName => (item.kind === 'bridge' && item.opens ? 'bridgeOpening' : ICONS[item.kind])
 
 /** A border: each country's flag before its name, "🇩🇰 Denmark → 🇩🇪 Germany", as in the track lists. */
 function Name({ item }: { item: Item }) {
@@ -97,7 +99,7 @@ const toneOf = (item: Item): WayMarker['tone'] => (item.kind === 'bridge' ? (ite
 export function wayMarkers(way: OnTheWayData, ends?: { start: Position; end: Position }): WayMarker[] {
   return wayItems(way).map((item) => ({
     id: item.id,
-    icon: ICONS[item.kind],
+    icon: iconOf(item),
     position: item.kind === 'harbour' ? (ends?.[item.end] ?? item.position) : item.position,
     tone: toneOf(item),
     label: `${nameOf(item)}: ${verdictText(item)}`,
@@ -261,7 +263,7 @@ export function OnTheWay({
 function WayIcon({ item }: { item: Item }) {
   return (
     <span className="way-icon" data-tone={toneOf(item)}>
-      <Icon name={ICONS[item.kind]} size={18} />
+      <Icon name={iconOf(item)} size={18} />
       {item.kind === 'bridge' && item.verdict === 'mustOpen' ? (
         <span className="way-badge" data-tone="open">
           <Icon name="opens" size={10} />

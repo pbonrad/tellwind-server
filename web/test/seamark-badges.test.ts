@@ -24,7 +24,8 @@ describe('bridge and lock badges', () => {
   it('one badge per bridge (its spans together) and per lock (its chambers together)', () => {
     const badges = badgeFeatures(inputs)
     expect(badges.map((b) => [b.properties.badge, b.properties.name ?? null])).toEqual([
-      ['bridge', A7],
+      // the A7 bridge opens (a bascule span, a closed clearance): its own picture; the fixed one the arch
+      ['bridgeOpening', A7],
       ['bridge', null],
       ['lock', 'Grote Lorentzsluis'],
     ])
@@ -36,6 +37,19 @@ describe('bridge and lock badges', () => {
     const lock = seamarkInfo(badges[2]!.properties, 'Point', badges[2]!.geometry.coordinates)
     expect(lock.title).toBe('Grote Lorentzsluis')
     expect(lock.kind).toBe('Lock')
+  })
+
+  it('a bridge with fixed spans and one that opens: the opening span speaks for it (icon and pop-up agree)', () => {
+    // the Schellingwouderbrug (Amsterdam), as the Seamap tiles have it: fixed spans first, the opening span later
+    const span = (osm_id: number, lon: number, extra: Record<string, string>) => ({ layer: 'seamark' as const, properties: { osm_id, type: 'bridge', name: 'Schellingwouderbrug', ...extra }, geometry: point(lon, 52.378) })
+    const badges = badgeFeatures([
+      span(1, 4.9656, { category: 'fixed', 'seamark:bridge:clearance_height': '6.6' }),
+      span(2, 4.9666, { category: 'fixed', 'seamark:bridge:clearance_height': '9.3' }),
+      span(3, 4.9672, { category: 'opening', 'seamark:bridge:clearance_height_closed': '8.6', vhf: '18' }),
+      span(4, 4.9678, { category: 'fixed', 'seamark:bridge:clearance_height': '6.6' }),
+    ])
+    expect(badges).toHaveLength(1)
+    expect(badges[0]!.properties).toMatchObject({ badge: 'bridgeOpening', badge_key: 'bridge:3', category: 'opening', vhf: '18' })
   })
 
   it('none beside the route’s own bridge and lock markers', () => {

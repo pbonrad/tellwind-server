@@ -2,7 +2,7 @@ import type { GeoJSONSource, Map as MapLibreMap, MapSourceDataEvent } from 'mapl
 import { useEffect, useRef } from 'react'
 import type { Position } from '../api/schema.gen.ts'
 import { iconPath } from '../components/Icon.tsx'
-import { BADGE_MIN_ZOOM, SEAMARK_HITS, type SeamarkProps } from './seamarks.ts'
+import { BADGE_MIN_ZOOM, bridgeOpens, SEAMARK_HITS, type SeamarkProps } from './seamarks.ts'
 
 export { BADGE_MIN_ZOOM }
 
@@ -105,8 +105,11 @@ export function badgeFeatures(inputs: BadgeInput[], exclude: Position[] = []) {
   }
   const features = []
   for (const g of groups) {
-    // its details from the member that has most: a mapped seamark with an id and a name, a point
-    const best = [...g].sort((a, b) => Number(osmOf(b.props) !== null) - Number(osmOf(a.props) !== null) || Number(!!nameOf(b.props)) - Number(!!nameOf(a.props)) || Number(b.point) - Number(a.point))[0]!
+    // its details from the member that has most: a span that opens (a bridge with fixed spans and one that opens, such
+    // as the Schellingwouderbrug: its icon and pop-up say it opens, with the VHF channel), a mapped seamark with an id
+    // and a name, a point
+    const opens = (m: Member) => Number(m.kind === 'bridge' && bridgeOpens(m.props))
+    const best = [...g].sort((a, b) => opens(b) - opens(a) || Number(osmOf(b.props) !== null) - Number(osmOf(a.props) !== null) || Number(!!nameOf(b.props)) - Number(!!nameOf(a.props)) || Number(b.point) - Number(a.point))[0]!
     const at: LngLat = best.kind === 'lock' ? [g.reduce((s, m) => s + m.at[0], 0) / g.length, g.reduce((s, m) => s + m.at[1], 0) / g.length] : best.at
     if (exclude.some((e) => metresApart(at, [e.longitude, e.latitude]) <= EXCLUDE_M)) continue
     const name = g.map((m) => nameOf(m.props)).find(Boolean) ?? null
@@ -116,7 +119,8 @@ export function badgeFeatures(inputs: BadgeInput[], exclude: Position[] = []) {
     // a chamber from the water layer: a lock as a seamark
     if (best.kind === 'lock') props.type = props['seamark:type'] = 'lock_basin'
     const id = osmOf(best.props)
-    props.badge = best.kind
+    // a bridge that opens has its own picture (the span that speaks for it opens when any does)
+    props.badge = opens(best) ? 'bridgeOpening' : best.kind
     props.badge_key = id !== null ? `${props.type}:${id}` : `${props.type}:badge:${at[0].toFixed(5)},${at[1].toFixed(5)}`
     features.push({ type: 'Feature' as const, properties: props, geometry: { type: 'Point' as const, coordinates: at } })
   }
@@ -124,7 +128,7 @@ export function badgeFeatures(inputs: BadgeInput[], exclude: Position[] = []) {
 }
 
 /** The badge pictures: a white disc with a grey ring and the icon (drawn, no files to load). */
-function badgeImage(icon: 'bridge' | 'lock'): ImageData | null {
+function badgeImage(icon: 'bridge' | 'bridgeOpening' | 'lock'): ImageData | null {
   try {
     const ratio = 2
     // a little larger than the route's own markers (24 px), quieter in grey (owner's wish: bigger than 22 px)
@@ -166,7 +170,7 @@ export function SeamarkBadges({ map, exclude }: { map: MapLibreMap; exclude: Pos
     const tiles = () => (map.getSource('seamap') ? 'seamap' : map.getSource(SEAMARK_HITS) ? SEAMARK_HITS : null)
     const install = () => {
       if (!tiles()) return
-      for (const icon of ['bridge', 'lock'] as const) {
+      for (const icon of ['bridge', 'bridgeOpening', 'lock'] as const) {
         const image = map.hasImage(`tw-${icon}`) ? null : badgeImage(icon)
         if (image) map.addImage(`tw-${icon}`, image, { pixelRatio: 2 })
       }
@@ -180,7 +184,7 @@ export function SeamarkBadges({ map, exclude }: { map: MapLibreMap; exclude: Pos
           type: 'symbol',
           source: BADGE_SOURCE,
           minzoom: BADGE_MIN_ZOOM,
-          layout: { 'icon-image': ['match', ['get', 'badge'], 'lock', 'tw-lock', 'tw-bridge'], 'icon-allow-overlap': false, 'icon-padding': 1 },
+          layout: { 'icon-image': ['match', ['get', 'badge'], 'lock', 'tw-lock', 'bridgeOpening', 'tw-bridgeOpening', 'tw-bridge'], 'icon-allow-overlap': false, 'icon-padding': 1 },
         })
       }
       later()

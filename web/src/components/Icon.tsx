@@ -56,6 +56,8 @@ const PATHS = {
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   // bridges and locks along a route (0.22): a deck on an arch; a chamber between two gates, the water at two levels
   bridge: 'M2 8h20M4 8v11M20 8v11M4 15a8 6 0 0 1 16 0',
+  // a bridge that opens: two piers, both leaves raised (a bascule bridge, open)
+  bridgeOpening: 'M2 12h2M20 12h2M4 12v8M20 12v8M4 12l4-7.5M20 12l-4-7.5',
   lock: 'M3 5v14h18V5M9 5v14M15 5v14M3 10h6M9 13h6M15 16h6',
   // up and down: a bridge that must open (0.22, on the row's bridge icon)
   opens: 'M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5',
