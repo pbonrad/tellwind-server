@@ -286,6 +286,22 @@ Decided with it (2026-12-18): pointing at a track in a trip's list (also on a sh
 - On the history of a track I would align the flag and the badge to the right. Same as on the track list page
 - Offer the wind overlay on the route planning
 
+## Bridges and locks along routes - Release 0.22.0 (tellwind-server)
+
+Decided with it (2026-12-18): the step "bridges and locks along any route" from the computed routes below, for today's imported routes. They come from Open Waters Seamap tiles, which the server fetches along a route once it is saved and keeps. Markers on the route's map open a pop-up with the details, and a route tab *On the way* lists them in route order. It is not called "Info", because seamarks may join it later. Each bridge's clearance is checked against the air height: fits, must open (with its VHF channel) or too low. A fixed bridge that is too low gets a red warning above the tabs and a sign in the routes list. It is not part of the weather level. The tab gives the distance from the start only, no times. It is on for everyone, and `SEAMAP_ENABLED=false` turns it off. The harbours at the route's start and end come from the same tiles and are listed first and last with their name and kind; the route's own pins mark them on the map (a marker beside each pin was too crowded) and open their pop-up when clicked. The list has no summary line, a bridge that must open shows an amber badge on its icon instead of the words, and the pop-ups leave out the source note, which the tab shows once. Harbours passed on the way, their facilities, and a check of the boat's draft and beam against the harbour's limits are left out.
+
+- Show bridges and locks along the route: a marker on the map with a pop-up of details, and another tab
+- Show information about the seamarks on the map when zoomed in (asked for and decided 2026-12-18): a click or tap on a seamark opens a pop-up with its details, from zoom 12, on the Sea chart and on Nautical (Seamap's seamarks as invisible hit layers under OpenSeaMap's pictures), not on Standard; navigation marks only (no moorings, shoreline constructions, piles); planned route pages only in this release. With it (owner's wishes the same day): the seamark pointed at is outlined (ring, line, or the area tinted), no source note in the pop-ups, and every bridge and lock in view gets a small badge with its icon from zoom 11; fairways are not clickable.
+
+## Harbours at track ends - next release (tellwind-server)
+
+Asked for on 2026-12-18 while building 0.22: the start and end pins on the dashboard, track and trip pages and on share pages open a pop-up with the harbour there, as a planned route's pins do since 0.22.
+
+- Look up the Seamap harbour at each track end (the one the end lies in, else the nearest within about 300 m), as for routes: stored with the track and looked up again when its ends change (trim, split, merge, rebuild).
+- Share pages: only the shared tracks' own ends.
+- Still to decide: what else the pop-up shows (place name, departure / arrival time, home harbour).
+- Seamark pop-ups, outlines and bridge and lock badges on all maps (decided 2026-12-18 with 0.22, which has them on route pages): dashboard, tracks, trips and share pages.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
@@ -357,7 +373,7 @@ Possible steps, each about one release unless noted:
 - Draw and edit a route on the map. A computed line is a first draft, and drawing is useful by itself.
 - Open water from Seascape depths, with snapping and approaches (about two releases).
 - The tide in tidal waters: the depth at low water plus the height of tide at the time of passing. Essential for the Wadden Sea, not optional.
-- Bridges and locks along any route, also the imported routes of today, so this step does not need computed routes:
+- Done in 0.22.0: bridges and locks along any route, also the imported routes of today, so this step does not need computed routes:
   - a list on the route page with each bridge's clearance against the air height ("fits under closed" or "must open, VHF 18") and each lock's name
   - markers on the route's map
   - worked out when a route is saved, then stored

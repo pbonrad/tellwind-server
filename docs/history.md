@@ -152,6 +152,31 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   opens at the departure hour, follows the moment pointed at on the line, charts or table, and its slider reaches as
   far as the route forecast (7 days; the server fetches every wind point for 168 hours, the same Open-Meteo cost;
   the dashboard still asks for 48). One on/off choice for both maps. "Show all" leaves room for the overlay's panel.
+- Bridges and locks along routes (release 0.22.0, owner's decisions 2026-12-18): from Open Waters Seamap tiles
+  (OpenStreetMap; the step "bridges and locks along any route" of the computed-routes roadmap, for today's imported
+  routes too). Markers on the route's map with a pop-up of details, and a route tab "On the way" (Weather · On the
+  way · History; not "Info": seamarks may join it later). A fixed bridge lower than the air height: a red warning
+  above the tabs, a red marker and row, a warning icon in the routes list; not part of the weather alerts or level.
+  On for everyone (the server fetches the tiles along each route once, about 0.4 MB for 50 nm, and keeps them);
+  `SEAMAP_ENABLED=false` turns it off (no download, no tab). Distance from the start only, no times at bridges and
+  locks (maybe later). Worked out after a route is saved or its line changes, then stored. Bridges count within
+  60 m of the line, locks within 100 m (towns have a bridge every 100–200 m); a coarse line drawn past a lock
+  misses it.
+- Seamark pop-ups (release 0.22.0, owner's decisions 2026-12-18): a click or tap on a seamark opens a pop-up with its
+  details (no list of everything in view), from zoom 12, on the Sea chart and on Nautical (OpenSeaMap draws pictures
+  there: Seamap's seamarks from the same OpenStreetMap nodes lie under them as invisible hit layers; the two sources
+  refresh on their own, so a symbol may now and then have none), not on Standard. Navigation marks only: not
+  moorings, shoreline constructions, piles, pontoons, buildings. Planned route pages only in 0.22; the other maps
+  next release. A click on a seamark is not the weather at that point; lines and area outlines count within half
+  the reach of a point (they run across much of a chart), the inside of an area not at all, nor the edges where the
+  tiles cut a large area (the IJsselmeer's nature reserve was "everywhere" before). No source note in the pop-ups
+  (as for the bridges, repeated by the owner): the On the way tab says it once. The seamark pointed at (or opened) is
+  outlined: a ring, its line, or its area tinted with its outline. Bridges and locks get a small quiet badge with
+  their icon from zoom 11, clickable there too (owner's wishes: on the charts they are hard to find, and further out
+  than the other seamarks' 12; Seamap thins its tiles further out), every one in view, not only the
+  route's; none beside the route's own markers; a click opens the seamark pop-up. Fairways are not clickable (their
+  outlines run everywhere in harbours and channels); ferry routes and recommended tracks stay clickable (owner's
+  decision).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

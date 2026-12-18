@@ -68,6 +68,17 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   valid for `track_updated_at` = `tracks.updated_at` only, so `trackSelect` leaves out a level from before a rebuild,
   merge or trim; weather fetched or filled after `computed_at` makes it due again. No `boat_id` (cascades with its
   track), so not in `BOAT_DATA`.
+- `route_features` (migration 0037, release 0.22; `harbour` added by 0038, which also set every route pending again): a
+  planned route's bridges and locks and the harbours at its ends, from Open Waters Seamap tiles
+  (OpenStreetMap data): `kind` bridge | lock | harbour, `osm_id` (bridges, harbours), `name`, `position` (the point
+  nearest the line; a harbour's own point, else a point inside it), `distance_m` along the line from the start (a
+  harbour: 0 or the line's length), `details` jsonb (a bridge's category, `opens`, clearances, width, VHF, opening
+  hours, note, `osmType`; a harbour's `category`, `end` start | end, `osmType`). Worked out by the worker (seamap/features.ts) and replaced as a whole; no verdict
+  stored (it depends on the air height, read on every look). No `boat_id` (cascades with its route), so not in
+  `BOAT_DATA`. `planned_routes.features_checked_at`: NULL = still to be looked at (new routes, a changed line,
+  every route from before 0.22).
+- `seamap_tiles` (migration 0037): the Seamap z14 tiles fetched for routes, shared by all boats (overlapping routes
+  reuse them), fetched again after 30 days; `data` NULL = no such tile. Holds no boat data.
 - Track rebuild rules: grow the window until it contains every unlocked track it touches and no
   moving snapshot within 30 min of either edge; match detected tracks to existing ones by overlap
   (ids stay stable for URLs); delete leftovers. Worker = one transaction per boat with an advisory lock.

@@ -46,6 +46,15 @@ trips, look back with statistics, and export them as a readable logbook.
   don't show, such as wind against tide, short chop, thunderstorms, a beat (upwind) or arriving after dark, and one topic at a time (wind, temperature, rain,
   waves, current, tide) as charts with direction arrows, a table and markers along the route, whose
   line is coloured by level. For planning, not for navigation.
+- **Bridges and locks along a route:** every bridge and lock near a planned route from
+  OpenStreetMap, as markers on the route's map and a list in route order, with each bridge's
+  clearance checked against the boat's air height (fits, must open with its VHF channel, or too low).
+  A fixed bridge that is too low is flagged on the route and in the routes list. The harbours at
+  the route's start and end are named too.
+- **Seamarks on the route map:** zoomed in, a click on a buoy, beacon, light, notice or other
+  navigation mark shows what it is: its kind, shape and colours, topmark, the light as charts write it
+  (*Fl(2) G 6s*), clearances, restrictions and notes from OpenStreetMap. Bridges and locks get a
+  badge of their own, so they are easy to find. Not for navigation.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
   totals.
 - **Statistics:** per year or all years: miles, time under way, days on the water, a map of every
@@ -191,6 +200,9 @@ All boat data is stored only on your server. Two kinds of outside services are u
   `WEATHER_SERVICE=off` to switch this off.
 - **OpenWeatherMap** (place names): only if you set a key. The server then sends it the start and
   end positions of tracks.
+- **Open Waters Seamap** (bridges and locks along routes): the server fetches the map tiles along each
+  planned route once (about 0.4 MB for 50 nm, kept for 30 days), which shows Open Waters roughly
+  where the route goes, not who you are. Set `SEAMAP_ENABLED=false` to switch this off.
 
 Nothing else is contacted, and the app has no tracking or analytics.
 
@@ -479,7 +491,7 @@ Good to know:
   median, with the shortest and longest). On the dashboard the destination's name opens its route. See
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
 - **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
-  two tabs under the route's name, ends and distance, *Weather* (open first) and *History*. Choose the direction
+  three tabs under the route's name, ends and distance, *Weather* (open first), *On the way* and *History*. Choose the direction
   (⇅ beside the two harbours sails the other way) and the departure (now, any time within the 7-day forecast, or an hour earlier or later with the
   arrows; past the forecast the page says how far it reaches). The passage shows when the boat leaves and arrives at the boat's planning speed, which the
   owner sets in Settings → Boat (the boat's average under way is shown there as a hint; 5 kn until
@@ -534,6 +546,37 @@ Good to know:
 
   The forecast for a route is fetched once an hour; other directions and departures reuse it. A
   model forecast for planning, not for navigation.
+- **On the way** (a route's tab between *Weather* and *History*): the bridges and locks along the
+  route from [OpenStreetMap](https://www.openstreetmap.org) through
+  [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles, in route order with the distance
+  from the start. Each bridge shows its clearance against the boat's air height (Settings → Boat →
+  details): *Fits under*, must open (an amber badge on its icon, with the closed clearance and VHF
+  channel), *Too low* (a fixed bridge
+  lower than the air height) or just the clearance when Tellwind can't tell; then its kind, width,
+  the clearance when open, opening hours and notes where mapped. The same bridges and locks are
+  markers on the route's map on every tab (red: too low, amber: must open); pointing at a row
+  outlines its marker, and a click on a row or marker opens the details on the map. A fixed bridge
+  lower than the air height puts a red line above the tabs and a warning sign on the route in the
+  routes list. Tellwind looks them up once after a route is saved or its line changes (*Looking
+  for bridges and locks…* meanwhile). Bridges count within about 60 m of the line and locks within
+  100 m, so draw the route through them. OpenStreetMap may miss a bridge or have an old clearance,
+  and clearances depend on the water level: check the chart and the almanac, not for navigation.
+  The harbour at each end comes first and last in the list, with its name and kind (*Marina ·
+  start*): the one the end lies in, else the nearest within about 300 m. The route's start and end
+  pins mark them on the map; a click on a pin or the row opens the details there.
+- **Seamarks:** on a route's map, zoomed in (*Nautical* or *Sea chart*), a click or tap on a seamark
+  opens its details: name and kind (*Lateral buoy, port*), shape and colours, topmark, the light as
+  charts write it (*Oc(2) R 9s*, with height and range), bridge clearances, a notice's meaning,
+  a restricted area's rules and speed limit, the depth over a rock or wreck, VHF channel, season and
+  notes, with a link to OpenStreetMap. Moorings, piles, shore constructions and fairways are left
+  out. The
+  pointer turns into a hand over a seamark and outlines it (a ring, its line, or its area tinted); a
+  click elsewhere still shows the weather there. Every bridge and lock in view gets a small grey
+  badge with its icon from a closer zoom on (the route's own keep their markers); a click on one
+  opens its details. The
+  details come from OpenStreetMap through Open Waters Seamap (also under *Nautical*, whose symbols
+  are OpenSeaMap's from the same data, so now and then a symbol may have none), as the *On the
+  way* tab says: not for navigation.
 - **Destination:** always an end of one of your routes, in either direction. *Set destination*
   under "Under way" on the dashboard (or *Set next destination* while moored, for when you
   leave) offers the routes that pass within 5 nm of the boat; type to narrow them down. A route's
@@ -951,6 +994,7 @@ Set these in `.env`:
 | `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
+| `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route. `false` = nothing is fetched and route pages have no *On the way* tab |
 
 ### Images and updates
 
