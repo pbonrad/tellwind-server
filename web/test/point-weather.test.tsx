@@ -103,15 +103,15 @@ function fakeMap(width = 800) {
     project: () => ({ x: 100, y: 400 }),
     panBy: ([, y]: [number, number]) => panned.push(y),
   }
-  const click = (lat: number, lng: number, target: Element = document.body) =>
-    handlers.get('click')?.({ originalEvent: { target }, lngLat: { wrap: () => ({ lat, lng }) } })
+  const click = (lat: number, lng: number, target: Element = document.body, point = { x: 300, y: 200 }) =>
+    handlers.get('click')?.({ originalEvent: { target }, point, lngLat: { wrap: () => ({ lat, lng }) } })
   return { map, click, panned, dblclick: () => handlers.get('dblclick')?.({}) }
 }
 
 let requests: URL[] = []
 let bodies: unknown[] = []
 
-function setup(answer: () => Response, width = 800, setHome = false) {
+function setup(answer: () => Response, width = 800, setHome = false, skip?: (x: number, y: number) => boolean) {
   requests = []
   bodies = []
   vi.stubGlobal(
@@ -129,7 +129,7 @@ function setup(answer: () => Response, width = 800, setHome = false) {
   const fake = fakeMap(width)
   render(
     <QueryClientProvider client={client}>
-      <PointPick map={fake.map as never} boatId="7" from={{ latitude: 54.42, longitude: 10.22 }} {...(setHome ? { setHome } : {})} />
+      <PointPick map={fake.map as never} boatId="7" from={{ latitude: 54.42, longitude: 10.22 }} {...(setHome ? { setHome } : {})} {...(skip ? { skip } : {})} />
     </QueryClientProvider>,
   )
   return fake
@@ -219,6 +219,21 @@ describe('weather at a picked point', () => {
       vi.advanceTimersByTime(PICK_DELAY_MS + 10)
     })
     expect(screen.queryByRole('region', { name: 'Weather at the picked point' })).toBeNull()
+  })
+
+  it('a tap the map takes itself (a route’s level line, 2026-12-18) picks nothing; elsewhere it does', () => {
+    vi.useFakeTimers()
+    const fake = setup(() => json(weather()), 800, false, (x) => x < 100)
+    act(() => {
+      fake.click(54.5, 10.9, document.body, { x: 50, y: 200 })
+      vi.advanceTimersByTime(PICK_DELAY_MS + 10)
+    })
+    expect(screen.queryByRole('region', { name: 'Weather at the picked point' })).toBeNull()
+    act(() => {
+      fake.click(54.5, 10.9, document.body, { x: 300, y: 200 })
+      vi.advanceTimersByTime(PICK_DELAY_MS + 10)
+    })
+    expect(screen.getByRole('region', { name: 'Weather at the picked point' })).toBeTruthy()
   })
 
   it('says so when the weather is not available or too many were asked', async () => {

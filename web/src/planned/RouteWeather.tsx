@@ -1,7 +1,7 @@
 import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { PlannedRoute, RouteEnd, RouteRatingWarning, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
+import type { PlannedRoute, Position, RouteEnd, RouteRatingWarning, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
 import { ApiError } from '../api/client.ts'
 import { shortEndName } from '../dashboard/values.ts'
 import type { ExpectedBoat, MapBadge } from '../map/BoatMap.tsx'
@@ -24,7 +24,7 @@ import { TopicPanel } from '../weather/TopicPanel.tsx'
 import { AlertsList } from '../weather/AlertsList.tsx'
 import { TopicTable } from '../weather/TopicTable.tsx'
 import { alertStretch, forecastStopsAt, levelStretches, type LevelStretch, type MarkedStretch, type RouteWeatherChoice } from './routeWeather.ts'
-import { positionAlong } from '../map/geometry.ts'
+import { alongNearest, positionAlong } from '../map/geometry.ts'
 import { markerSamples } from '../weather/timeline.ts'
 import { topicBadge } from '../weather/badges.ts'
 
@@ -36,6 +36,8 @@ export interface RouteWeatherMap {
   marked: MarkedStretch[] | null
   /** The chosen topic's markers along the route (0.18). */
   badges: MapBadge[] | null
+  /** The mouse on the route's level line (2026-12-18): the moment of the passage there shows, as on the chart. */
+  onHover: ((at: Position | null) => void) | null
 }
 
 /**
@@ -60,6 +62,15 @@ function PlanningSpeed({ boat }: { boat: UserBoat }) {
       <span className="visually-hidden"> ({what})</span>
     </span>
   )
+}
+
+/** The passage's sample nearest `along` (m from the departure), null without any. */
+export function sampleAlong(timeline: Array<{ phase: string; along: number }>, along: number): number | null {
+  let best: number | null = null
+  timeline.forEach((s, i) => {
+    if (s.phase === 'passage' && (best === null || Math.abs(s.along - along) < Math.abs(timeline[best]!.along - along))) best = i
+  })
+  return best
 }
 
 /**
@@ -120,9 +131,17 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const boatAt = data && at ? positionAlong(data.reverse, route.geometry.coordinates, route.distance, at.along) : null
   const badge = data && at && hovered !== null ? topicBadge(topic, at.weather, at.phase === 'after' ? null : at.direction, data.timeline[hovered + 1]?.weather?.seaLevel) : null
   const expected: ExpectedBoat | null = boatAt ? { ...boatAt, badge } : null
+  // the mouse on the route's line (2026-12-18, owner's wish): the passage's sample nearest that point along the route
+  const hoverFrom = useRef({ data, route, setHovered })
+  hoverFrom.current = { data, route, setHovered }
+  const onHover = useCallback((p: Position | null) => {
+    const { data, route, setHovered } = hoverFrom.current
+    if (!p || !data) return setHovered(null)
+    setHovered(sampleAlong(data.timeline, alongNearest(data.reverse, route.geometry.coordinates, route.distance, p.longitude, p.latitude)))
+  }, [])
   useEffect(
     () => {
-      onMap({ expected, levels, marked, badges })
+      onMap({ expected, levels, marked, badges, onHover })
     },
     [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label], // eslint-disable-line react-hooks/exhaustive-deps
   )

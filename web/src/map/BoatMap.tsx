@@ -6,6 +6,7 @@ import {
   setWorkerUrl,
   type GeoJSONSource,
   type LngLatBoundsLike,
+  type MapMouseEvent,
 } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
@@ -74,6 +75,11 @@ export interface BoatMapProps {
    */
   badges?: MapBadge[] | null
   /**
+   * The mouse near the `levels` line, or a tap on it (2026-12-18, owner's wish: as on the chart, the moment there
+   * shows): the point, null once the mouse leaves the line. A tap there is not taken as a point to show the weather at.
+   */
+  onLevelsAt?: ((at: { longitude: number; latitude: number } | null) => void) | undefined
+  /**
    * Many updates a second (the replay): following moves without animation, and "fit" fits only
    * when `fitKey` changes, so the view stays still while the line grows.
    */
@@ -115,6 +121,15 @@ interface MarkedCollection {
   features: NonNullable<BoatMapProps['marked']>
 }
 const markedCollection = (marked: BoatMapProps['marked']): MarkedCollection => ({ type: 'FeatureCollection', features: marked ?? [] })
+/** How close (px) the mouse (a finger: twice that) must come to the route's level line to show the moment there. */
+const LINE_REACH = 8
+
+/** Whether a point on the map (px) lies on the route's level line, within `LINE_REACH` (times `stretch`). */
+function onLevelsLine(map: MapLibreMap, x: number, y: number, stretch = 1): boolean {
+  if (!map.getLayer('levels-line')) return false
+  const reach = (window.matchMedia?.('(pointer: coarse)').matches ? 2 : 1) * stretch * LINE_REACH
+  return map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers: ['levels-line'] }).length > 0
+}
 /** A stretch beyond the forecast: no level, grey. */
 const LEVEL_NONE = '#94a3b8'
 
@@ -368,7 +383,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, marked, badges, instant = false, controls = true, wind, pick }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, marked, badges, onLevelsAt, instant = false, controls = true, wind, pick }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker; expected?: Marker; wind?: Marker }>({})
@@ -392,6 +407,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   levelsRef.current = levelCollection(levels)
   const markedRef = useRef(markedCollection(marked))
   markedRef.current = markedCollection(marked)
+  const onLevelsAtRef = useRef(onLevelsAt)
+  onLevelsAtRef.current = onLevelsAt
   const [ready, setReady] = useState(false)
   const windOn = useWindOverlay()
   const [full, setFull] = useState(false)
@@ -484,6 +501,42 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const source = mapRef.current?.getSource('levels') as GeoJSONSource | undefined
     source?.setData(levelCollection(levels))
   }, [levels, ready])
+
+  // the mouse along the route by level, or a tap on it (2026-12-18): within a few pixels of the line, so it is easy
+  // to stay on; null only when the mouse leaves the line, so a moment shown otherwise (a tapped alert) stays while
+  // the mouse is elsewhere
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    let on = false
+    const leave = (e?: MapMouseEvent) => {
+      // onto a marker or badge over the map (the canvas' mouseout): still on the map, not off the line
+      const to = e?.originalEvent?.relatedTarget
+      if (!on || (to instanceof Node && map.getContainer().contains(to))) return
+      on = false
+      map.getCanvas().style.cursor = ''
+      onLevelsAtRef.current?.(null)
+    }
+    const at = (e: MapMouseEvent) => {
+      // once on the line, it takes twice as far to leave it: no flicker at the edge
+      if (!onLevelsAtRef.current || !onLevelsLine(map, e.point.x, e.point.y, on ? 2 : 1)) return false
+      on = true
+      map.getCanvas().style.cursor = 'crosshair'
+      onLevelsAtRef.current({ longitude: e.lngLat.lng, latitude: e.lngLat.lat })
+      return true
+    }
+    const move = (e: MapMouseEvent) => {
+      if (!at(e)) leave()
+    }
+    map.on('mousemove', move)
+    map.on('click', at)
+    map.on('mouseout', leave)
+    return () => {
+      map.off('mousemove', move)
+      map.off('click', at)
+      map.off('mouseout', leave)
+    }
+  }, [ready])
 
   // an alert's stretch (2026-12-17)
   useEffect(() => {
@@ -695,7 +748,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {controls && wind ? <WindToggle /> : null}
       {controls ? <StyleMenu style={mapStyle} /> : null}
       {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} /> : null}
-      {pick && controls && ready && mapRef.current ? <PointPick map={mapRef.current} boatId={pick.boatId} from={pick.from ?? null} {...(pick.setHome ? { setHome: true } : {})} /> : null}
+      {pick && controls && ready && mapRef.current ? <PointPick map={mapRef.current} skip={(x, y) => !!onLevelsAtRef.current && onLevelsLine(mapRef.current!, x, y)} boatId={pick.boatId} from={pick.from ?? null} {...(pick.setHome ? { setHome: true } : {})} /> : null}
     </div>
   )
 }

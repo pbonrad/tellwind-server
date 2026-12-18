@@ -378,6 +378,10 @@ html.map-full body {
   stroke-linejoin: round;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 40%));
 }
+/* never under the mouse: hovering a route's line puts it right at the pointer (2026-12-18, it flickered) */
+.map-boat-expected {
+  pointer-events: none;
+}
 .map-boat-expected svg {
   fill: #fff;
   stroke: var(--boat);

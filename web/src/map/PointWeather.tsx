@@ -42,11 +42,13 @@ export const homeFor = (boat: Boat | UserBoat): { setHome?: boolean } => (isOwne
 
 /**
  * Weather at a point picked on the map (0.15.1; owner and crew, dashboard and route page, never share pages):
- * a click or tap on the map, not on a marker or a popup, puts a ring there with a short summary of the weather
+ * a click or tap on the map, not on a marker, a popup or what `skip` says (a route's level line), puts a ring there with a short summary of the weather
  * now; "More" opens the whole weather card with the forecast. Another click moves it, × or Escape closes it.
  * The popup is the place for more actions on a picked point later (e.g. setting the home harbour).
  */
-export function PointPick({ map, boatId, from, setHome = false }: { map: MapLibreMap } & PickOptions) {
+export function PointPick({ map, boatId, from, setHome = false, skip }: { map: MapLibreMap; skip?: (x: number, y: number) => boolean } & PickOptions) {
+  const skipRef = useRef(skip)
+  skipRef.current = skip
   // `docked`: on a narrow map (phones) no popup fits beside the point, so the summary is a sheet at the map's bottom
   const [pick, setPick] = useState<{ point: Point; docked: boolean } | null>(null)
   const point = pick?.point ?? null
@@ -63,6 +65,8 @@ export function PointPick({ map, boatId, from, setHome = false }: { map: MapLibr
       const target = e.originalEvent.target
       // the boat, pins and the popup itself are not the map
       if (target instanceof Element && target.closest('.maplibregl-marker, .maplibregl-popup')) return
+      // what the map takes itself (a planned route's level line: the moment there, 2026-12-18)
+      if (skipRef.current?.(e.point.x, e.point.y)) return
       // the map repeats sideways: back to −180…180
       const p = e.lngLat.wrap()
       // a double-click zooms: wait whether a second click follows

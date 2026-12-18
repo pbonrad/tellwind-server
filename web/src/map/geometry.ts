@@ -81,3 +81,30 @@ export function positionAlong(reverse: boolean, line: number[][], length: number
   const direction = bearing === null ? null : reverse ? (bearing + Math.PI) % (2 * Math.PI) : bearing
   return { position: { latitude: lat!, longitude: lon! }, direction }
 }
+
+/** From longitude `a` to `b` the short way round (degrees, −180 … 180). */
+const lonDelta = (a: number, b: number) => ((((b - a + 180) % 360) + 360) % 360) - 180
+
+/**
+ * How far along a line (m from the departure; `reverse`: sailed from the line's end) the point on it nearest `lon`/`lat`
+ * lies (2026-12-18: hovering a planned route's line on the map shows that moment). Flat within each segment, which
+ * is close enough for the few nm between a route's points.
+ */
+export function alongNearest(reverse: boolean, line: number[][], length: number, lon: number, lat: number): number {
+  const cum = cumulative(line, length)
+  const k = Math.cos(lat * rad)
+  let best = { dist: Infinity, d: 0 }
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1]!, line[i]!]
+    // in degrees around the point, longitudes scaled down (across the 180° meridian the short way)
+    const ax = lonDelta(lon, a[0]!)
+    const bx = ax + lonDelta(a[0]!, b[0]!)
+    const [x1, y1, x2, y2] = [ax * k, a[1]! - lat, bx * k, b[1]! - lat]
+    const [dx, dy] = [x2 - x1, y2 - y1]
+    const span = dx * dx + dy * dy
+    const f = span > 0 ? Math.max(0, Math.min(1, -(x1 * dx + y1 * dy) / span)) : 0
+    const dist = (x1 + f * dx) ** 2 + (y1 + f * dy) ** 2
+    if (dist < best.dist) best = { dist, d: cum[i - 1]! + f * (cum[i]! - cum[i - 1]!) }
+  }
+  return reverse ? length - best.d : best.d
+}

@@ -7,11 +7,11 @@ import type { BoatWithStatus, PlannedRoute, RouteRating, RouteRatingWarning, Rou
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
 import { formatDay, formatTime, formatWeekdayTime } from '../src/format/time.ts'
-import { RouteWeather } from '../src/planned/RouteWeather.tsx'
+import { RouteWeather, sampleAlong } from '../src/planned/RouteWeather.tsx'
 import { hourOk, pickerDays } from '../src/planned/DeparturePicker.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
 import { alertStretch, forecastStopsAt, levelStretches, routeWeatherQuery } from '../src/planned/routeWeather.ts'
-import { positionAlong, sliceLine } from '../src/map/geometry.ts'
+import { alongNearest, positionAlong, sliceLine } from '../src/map/geometry.ts'
 import { markerSamples, nearestSample, noteWindows } from '../src/weather/timeline.ts'
 import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
@@ -165,6 +165,29 @@ describe('weather along a route (pure)', () => {
     const pts = points(3)
     expect(forecastStopsAt(pts)).toBeNull()
     expect(forecastStopsAt(points(3, (i) => (i === 2 ? { weather: null } : {})))).toBe(iso(24))
+  })
+
+  it('the mouse on the route’s line: the distance along to the nearest point, the passage’s sample nearest it (2026-12-18)', () => {
+    const bend = [[10, 54], [10, 54 + 1 / 60], [10 + 1 / 60 / Math.cos((54 * Math.PI) / 180), 54 + 1 / 60]]
+    const length = 2 * NM
+    // a little off the second leg, halfway along it
+    const mid = positionAlong(false, bend, length, 1.5 * NM).position
+    expect(alongNearest(false, bend, length, mid.longitude, mid.latitude + 0.001) / NM).toBeCloseTo(1.5, 2)
+    expect(alongNearest(true, bend, length, mid.longitude, mid.latitude + 0.001) / NM).toBeCloseTo(0.5, 2)
+    expect(alongNearest(false, bend, length, 9.9, 53.9)).toBe(0) // beyond the start: the start
+    // across the 180° meridian the short way
+    expect(alongNearest(false, [[179.5, -17], [-179.5, -17]], 57 * NM, -179.75, -17) / NM).toBeCloseTo(42.75, 1)
+    const timeline = [
+      { phase: 'before', along: 0 },
+      { phase: 'passage', along: 0 },
+      { phase: 'passage', along: 1000 },
+      { phase: 'passage', along: 2000 },
+      { phase: 'after', along: 2000 },
+    ]
+    expect(sampleAlong(timeline, 0)).toBe(1) // the departure, not the hours before it
+    expect(sampleAlong(timeline, 1400)).toBe(2)
+    expect(sampleAlong(timeline, 5000)).toBe(3)
+    expect(sampleAlong([], 0)).toBeNull()
   })
 
   it('the extremes (a track’s tiles): lowest and highest wind, strongest gust, highest waves; points without weather left out', () => {
