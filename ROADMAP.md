@@ -313,6 +313,13 @@ Decided with it (2026-12-18): many Dutch locks came up as "Lock". An unnamed cha
 - Lock names where the chamber has none
 - Rename and remove bridges and locks on the way, restore removed ones
 
+## Choosing what the Sea chart shows (tellwind-server)
+
+Planned for a later release, decided 2026-12-18. These switches are for the Sea chart only. Nautical draws OpenSeaMap's seamarks as fixed pictures, so it stays as it is, and so does Standard. The switches form a two-level tree: Sea and Land, then groups, each with a checkbox of its own, then the items in each group. They sit in their own "Chart layers" panel: a side panel on wide screens, a bottom sheet on phones. The choices are saved in the browser, like the map style. Everything is on at first, apart from the depth data sources, which Open Waters hides too.
+
+- Sea: lights (lights, light sectors, light descriptions, fog signals), buoys and beacons, depths (shading, seabed relief, contours, soundings, data sources), areas and routes (restricted areas, anchorages, traffic separation, ferry routes, leading lines, cables), harbours, hazards, harbour details (piles, pontoons, shoreline constructions), other marks, Tellwind's bridge and lock badges
+- Land: roads and paths, railways and transport, buildings and land use, labels (places, streets, addresses, water names, points of interest), borders
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
