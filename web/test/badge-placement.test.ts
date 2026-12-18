@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BADGE_GAP, BOAT_BADGE_GAP, badgeOffset, badgeRect, boatBadgeSides, overlaps, placeBadges, placeBoatBadge, preferredSides } from '../src/map/badgePlacement.ts'
+import { BADGE_GAP, BADGE_GAPS, BOAT_BADGE_GAP, badgeOffset, badgePlaces, badgeRect, boatBadgeSides, overlaps, placeBadges, placeBoatBadge, preferredSides } from '../src/map/badgePlacement.ts'
 
 const DEG = Math.PI / 180
 const box = { width: 800, height: 600 }
@@ -21,31 +21,52 @@ describe('route markers beside the line (2026-12-18)', () => {
   })
 
   it('the first side that fits; the other one at the map’s edge', () => {
-    const sides = preferredSides(0)
-    expect(placeBadges([{ x: 400, y: 300, w: 120, h: 20, sides }], box)).toEqual(['right'])
-    expect(placeBadges([{ x: 750, y: 300, w: 120, h: 20, sides }], box)).toEqual(['left'])
+    const places = badgePlaces(preferredSides(0))
+    expect(placeBadges([{ x: 400, y: 300, w: 120, h: 20, places }], box)).toEqual([{ side: 'right', gap: BADGE_GAP }])
+    expect(placeBadges([{ x: 750, y: 300, w: 120, h: 20, places }], box)).toEqual([{ side: 'left', gap: BADGE_GAP }])
   })
 
   it('a badge never covers one placed before it: it takes another side, or the marker is hidden', () => {
-    const sides = preferredSides(0)
+    const places = badgePlaces(preferredSides(0), [BADGE_GAP])
     const items = [
-      { x: 400, y: 300, w: 120, h: 20, sides },
-      { x: 400, y: 310, w: 120, h: 20, sides },
-      { x: 400, y: 305, w: 120, h: 20, sides: ['right' as const, 'left' as const] },
+      { x: 400, y: 300, w: 120, h: 20, places },
+      { x: 400, y: 310, w: 120, h: 20, places },
+      { x: 400, y: 305, w: 120, h: 20, places: badgePlaces(['right', 'left'], [BADGE_GAP]) },
     ]
     const placed = placeBadges(items, box)
-    expect(placed).toEqual(['right', 'left', null])
+    expect(placed.map((p) => p?.side ?? null)).toEqual(['right', 'left', null])
   })
 
   it('keeps clear of the outlined boat and its badge', () => {
-    const sides = preferredSides(0)
+    const places = badgePlaces(preferredSides(0))
     const boatBadge = { x0: 420, y0: 290, x1: 540, y1: 310 }
-    expect(placeBadges([{ x: 400, y: 300, w: 120, h: 20, sides }], box, [boatBadge])).toEqual(['left'])
+    expect(placeBadges([{ x: 400, y: 300, w: 120, h: 20, places }], box, [boatBadge])).toEqual([{ side: 'left', gap: BADGE_GAP }])
     expect(overlaps(badgeRect(400, 300, 120, 20, 'left'), boatBadge)).toBe(false)
   })
 
   it('a place off the map has no side', () => {
-    expect(placeBadges([{ x: -50, y: 300, w: 120, h: 20, sides: ['left'] }], box)).toEqual([null])
+    expect(placeBadges([{ x: -50, y: 300, w: 120, h: 20, places: badgePlaces(['left']) }], box)).toEqual([null])
+  })
+
+  it('beside a sloping line a wide badge moves further out instead of hiding (0.20)', () => {
+    // every side at the near gap first, then a little further out
+    expect(badgePlaces(['above', 'below']).slice(0, 3)).toEqual([
+      { side: 'above', gap: BADGE_GAP },
+      { side: 'below', gap: BADGE_GAP },
+      { side: 'above', gap: BADGE_GAPS[1] },
+    ])
+    // a line through (400, 300) falling 0.25 px a px (about 14°): a 110 px badge above or below covers it at its far
+    // end at the near gap, clear from the line further out
+    const onLine = (r: ReturnType<typeof badgeRect>) => {
+      for (let x = r.x0 + 2; x <= r.x1 - 2; x++) {
+        const y = 300 + 0.25 * (x - 400)
+        if (y > r.y0 + 2 && y < r.y1 - 2) return true
+      }
+      return false
+    }
+    const clear = badgePlaces(preferredSides(80 * DEG)).filter((p) => !onLine(badgeRect(400, 300, 110, 20, p.side, p.gap)))
+    expect(clear.every((p) => p.gap > BADGE_GAP)).toBe(true)
+    expect(placeBadges([{ x: 400, y: 300, w: 110, h: 20, places: clear }], box)).toEqual([{ side: 'above', gap: 20 }])
   })
 
   it("the outlined boat's badge by the same logic: across its course, right where it has none", () => {

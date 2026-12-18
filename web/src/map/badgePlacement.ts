@@ -14,6 +14,23 @@ export interface Rect {
 
 /** Pixels from the place to the badge's near edge (room for the dot and the badge's tail). */
 export const BADGE_GAP = 10
+/**
+ * The gaps a marker's badge tries, nearest first (0.20, owner's decision): beside a sloping line a wide badge (a
+ * track's wind with its measured angle) covers the line at its far end on every side at `BADGE_GAP`, and zooming in
+ * never helps (the slope stays), so it moves out, a longer tail leading back to its dot.
+ */
+export const BADGE_GAPS = [BADGE_GAP, 20, 30, 42]
+
+/** Where a marker's badge goes: a side of its dot, `gap` px away. */
+export interface BadgePlace {
+  side: BadgeSide
+  gap: number
+}
+
+/** The places to try, best first: every side at the nearest gap, then every side a little further out. */
+export function badgePlaces(sides: BadgeSide[], gaps: number[] = BADGE_GAPS): BadgePlace[] {
+  return gaps.flatMap((gap) => sides.map((side) => ({ side, gap })))
+}
 /** The same for the outlined boat's badge: clear of the boat (32 px). */
 export const BOAT_BADGE_GAP = 20
 
@@ -85,24 +102,24 @@ export interface BadgeToPlace {
   y: number
   w: number
   h: number
-  /** Best first (`preferredSides`, only those clear of the line: the caller asks the drawn map). */
-  sides: BadgeSide[]
+  /** Best first (`badgePlaces(preferredSides(…))`, only those clear of the line: the caller asks the drawn map). */
+  places: BadgePlace[]
 }
 
 /**
- * A side per badge, along the route: the first of its `sides` whose rect lies inside the map (`width` × `height`)
+ * A place per badge, along the route: the first of its `places` whose rect lies inside the map (`width` × `height`)
  * and overlaps neither a badge placed before nor anything in `avoid` (the outlined boat and its badge); null where
  * none does (the marker is hidden).
  */
-export function placeBadges(items: BadgeToPlace[], box: { width: number; height: number }, avoid: Rect[] = []): (BadgeSide | null)[] {
+export function placeBadges(items: BadgeToPlace[], box: { width: number; height: number }, avoid: Rect[] = []): (BadgePlace | null)[] {
   const taken = [...avoid]
   return items.map((it) => {
-    for (const side of it.sides) {
-      const r = badgeRect(it.x, it.y, it.w, it.h, side)
+    for (const place of it.places) {
+      const r = badgeRect(it.x, it.y, it.w, it.h, place.side, place.gap)
       if (!insideBox(r, box)) continue
       if (taken.some((t) => overlaps(r, t))) continue
       taken.push(r)
-      return side
+      return place
     }
     return null
   })

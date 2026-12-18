@@ -21,7 +21,7 @@ import { t } from '../i18n/index.ts'
 import { format } from '../format/units.ts'
 import type { PointOfSail } from '../weather/pointOfSail.ts'
 import { badgeTurn, type TopicBadge } from '../weather/badges.ts'
-import { BOAT_BADGE_GAP, badgeOffset, badgeRect, boatBadgeSides, placeBadges, placeBoatBadge, preferredSides, type BadgeSide, type Rect } from './badgePlacement.ts'
+import { BADGE_GAP, BOAT_BADGE_GAP, badgeOffset, badgePlaces, badgeRect, boatBadgeSides, placeBadges, placeBoatBadge, preferredSides, type BadgePlace, type Rect } from './badgePlacement.ts'
 import { formatWeekdayTime } from '../format/time.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
 import { LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
@@ -374,14 +374,15 @@ function onLines(map: MapLibreMap, r: Rect): boolean {
  *   of the line and the pins where it can be, always shown (`placeBoatBadge`).
  * - Then each marker's badge on a side of its dot: across the route's course where it can, clear of the line
  *   (`clear`, worked out again once the map has drawn), of the pins (start, end, home, destination), the outlined
- *   boat with its badge, the other badges and inside the map. A marker with no such side is hidden (zoomed out,
+ *   boat with its badge, the other badges and inside the map; where no side fits at the near gap, a little further
+ *   out with a longer tail (`BADGE_GAPS`, 0.20). A marker with no such place is hidden (zoomed out,
  *   where they crowd: zooming in brings it back; the outlined boat's badge and the table have every place's values).
  */
 function layoutBadges(
   map: MapLibreMap,
   markers: Marker[],
   badges: MapBadge[] | null | undefined,
-  clear: Map<Marker, BadgeSide[]>,
+  clear: Map<Marker, BadgePlace[]>,
   fresh: boolean,
   pins: MapMarkers,
   boatDirection: number | null,
@@ -411,23 +412,28 @@ function layoutBadges(
   const items = markers.map((m, i) => {
     const pill = m.getElement().querySelector<HTMLElement>('.map-topic-badge')!
     const p = map.project(m.getLngLat())
-    return { x: p.x, y: p.y, w: pill.offsetWidth, h: pill.offsetHeight, sides: preferredSides(badges[i]!.direction), marker: m }
+    return { x: p.x, y: p.y, w: pill.offsetWidth, h: pill.offsetHeight, places: badgePlaces(preferredSides(badges[i]!.direction)), marker: m }
   })
   for (const it of items) {
-    let sides = clear.get(it.marker)
-    if (fresh || !sides) {
-      // only the sides whose badge stays off the line
-      sides = it.sides.filter((s) => !onLines(map, badgeRect(it.x, it.y, it.w, it.h, s)))
-      clear.set(it.marker, sides)
+    let places = clear.get(it.marker)
+    if (fresh || !places) {
+      // only the places whose badge stays off the line
+      places = it.places.filter((c) => !onLines(map, badgeRect(it.x, it.y, it.w, it.h, c.side, c.gap)))
+      clear.set(it.marker, places)
     }
-    it.sides = sides
+    it.places = places
   }
-  const sides = placeBadges(items, box, avoid)
+  const placed = placeBadges(items, box, avoid)
   items.forEach((it, i) => {
     const el = it.marker.getElement()
-    const side = sides[i]
-    el.classList.toggle('covered', side === null)
-    if (side) el.querySelector<HTMLElement>('.map-topic-badge')!.dataset.side = side
+    const place = placed[i]
+    el.classList.toggle('covered', place === null)
+    if (!place) return
+    const pill = el.querySelector<HTMLElement>('.map-topic-badge')!
+    pill.dataset.side = place.side
+    // further out (0.20): the CSS moves the badge and draws the longer tail back to the dot
+    pill.style.setProperty('--badge-gap', `${place.gap}px`)
+    pill.toggleAttribute('data-far', place.gap > BADGE_GAP)
   })
 }
 
@@ -495,7 +501,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   const markers = useRef<MapMarkers>({})
   const badgeMarkers = useRef<Marker[]>([])
   // each marker's sides clear of the route's line: worked out again once the map has drawn
-  const badgeSides = useRef(new Map<Marker, BadgeSide[]>())
+  const badgeSides = useRef(new Map<Marker, BadgePlace[]>())
   const badgesRef = useRef(badges)
   badgesRef.current = badges
   const boatDirectionRef = useRef(expected?.direction ?? null)

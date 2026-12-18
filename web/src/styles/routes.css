@@ -1014,22 +1014,22 @@
 }
 /* the gap to the dot = badgePlacement.ts `BADGE_GAP` */
 .map-topic-badge[data-side='right'] {
-  left: 10px;
+  left: var(--badge-gap, 10px);
   top: 0;
   transform: translateY(-50%);
 }
 .map-topic-badge[data-side='left'] {
-  right: 10px;
+  right: var(--badge-gap, 10px);
   top: 0;
   transform: translateY(-50%);
 }
 .map-topic-badge[data-side='above'] {
-  bottom: 10px;
+  bottom: var(--badge-gap, 10px);
   left: 0;
   transform: translateX(-50%);
 }
 .map-topic-badge[data-side='below'] {
-  top: 10px;
+  top: var(--badge-gap, 10px);
   left: 0;
   transform: translateX(-50%);
 }
@@ -1062,6 +1062,40 @@
   top: -3px;
   left: 50%;
   margin-left: -4px;
+}
+/* further out where nothing fits beside a sloping line (0.20, owner's decision): a thin line from the dot's edge to
+   the badge leads the eye back to its place; at the near gap the tail alone does */
+.map-topic-badge[data-far]::before {
+  content: '';
+  position: absolute;
+  background: #334155;
+  z-index: -2;
+}
+.map-topic-badge[data-far][data-side='right']::before,
+.map-topic-badge[data-far][data-side='left']::before {
+  top: 50%;
+  width: calc(var(--badge-gap) - 4px);
+  height: 1.5px;
+  margin-top: -0.75px;
+}
+.map-topic-badge[data-far][data-side='right']::before {
+  right: 100%;
+}
+.map-topic-badge[data-far][data-side='left']::before {
+  left: 100%;
+}
+.map-topic-badge[data-far][data-side='above']::before,
+.map-topic-badge[data-far][data-side='below']::before {
+  left: 50%;
+  width: 1.5px;
+  height: calc(var(--badge-gap) - 4px);
+  margin-left: -0.75px;
+}
+.map-topic-badge[data-far][data-side='above']::before {
+  top: 100%;
+}
+.map-topic-badge[data-far][data-side='below']::before {
+  bottom: 100%;
 }
 .map-topic-badge svg {
   width: 11px;
