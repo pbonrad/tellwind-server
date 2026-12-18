@@ -303,10 +303,14 @@ Decided with the assessment:
   - Its tiles mark land, drying areas and water of unknown depth, so they also give the land/water mask.
   - We use it without asking Open Waters first, because Tellwind is a private open-source project that says "not for navigation" throughout.
   - Required alongside:
-    - attribution ("© Open Waters: Seascape", "© OpenStreetMap contributors")
+    - attribution ("© Open Waters: Seascape", "© OpenStreetMap contributors"; Seamap the same)
     - a User-Agent naming Tellwind (from 2027)
     - a correction per source for the depth reference (some sources measure from lowest astronomical tide, others from about mean sea level; the Dutch NAP lies 1–2 m above it in the Wadden Sea)
-- OpenStreetMap for locks, canals and rivers, and bridges. Bridge clearance comes from OpenSeaMap bridge objects and is checked against the boat's air height.
+- Bridges, locks and seamarks: [Open Waters Seamap](https://openwaters.io/charts/seamap/) vector tiles (owner's decision 2026-12-18; they replace the Geofabrik extracts decided earlier). Seamap is OpenStreetMap's seamarks and waterways as tiles from the provider of the Sea chart.
+  - Bridges come with their clearance (closed and open), width, type and VHF channel. Clearance is checked against the boat's air height.
+  - Locks come as named lock areas, gates and lock basins.
+  - The tiles also hold rocks, wrecks, restricted areas, traffic separation schemes, fairways, buoys and beacons.
+  - A server fetches only the tiles along a route, about 1.6 MB for 51 nm, and keeps them.
 - Opt-in through a setting in `.env`, because the data needs much more storage. When it is off, nothing is downloaded and the feature is hidden.
 - Data is downloaded per area when required: the area around a route's start and end, the first time it is used, then kept. Never all of Europe up front.
 - The depth margin under the keel is fixed at first and moves into the settings later.
@@ -336,21 +340,29 @@ Learned from the prototype (TypeScript A\* over a depth grid, on the IJsselmeer,
   - Bridge clearance is good (59–96 % of OpenSeaMap bridges per province).
   - Canal depth is almost missing (1–10 % of waterways), so a route on canals warns instead of checking the draft.
   - Bridge opening hours are practically absent, so a route can only say how many bridges have to open.
-- The public Overpass servers were unreliable, so OpenStreetMap data has to come from downloaded extracts.
+- The public Overpass servers were unreliable, and Geofabrik extracts are large (37–191 MB per province). Seamap tiles avoid both.
+- Seamap tiles along the computed Harlingen → Markermeer route (237 tiles at zoom 14, 1.6 MB, about 2 minutes one after another) held:
+  - the opening bridge in the A7 at Kornwerderzand: 5.15 m clearance closed, 15.74 m wide, VHF 18
+  - the Lorentzsluizen and the Krabbersgatsluis with their names
+  - traffic signals at the bridge passages
+  - the nature reserves, the water-skiing and kite-surfing zones, buoys and beacons
+- Seamap's limits:
+  - Opening hours exist as a field but are rarely filled.
+  - Canal lines carry no waterway class (CEMT) or boat tags.
+  - One bridge appears in several tiles, so the list removes duplicates by name or OpenStreetMap id.
+  - Only things within about 100 m of the line belong to the route.
 
 Possible steps, each about one release unless noted:
 
 - Draw and edit a route on the map. A computed line is a first draft, and drawing is useful by itself.
 - Open water from Seascape depths, with snapping and approaches (about two releases).
 - The tide in tidal waters: the depth at low water plus the height of tide at the time of passing. Essential for the Wadden Sea, not optional.
-- Locks, canals and bridges from OpenStreetMap, with clearance against the air height.
-- Seamarks: rocks, wrecks, restricted areas, traffic separation schemes, fairways.
-
-OpenStreetMap data: each server downloads the Geofabrik extracts itself (owner's decision 2026-12-18), with no routing tiles built by the project.
-
-- It downloads the smallest regions that cover a route's area (a province is 37–191 MB), keeps only the locks, waterways and bridges, and deletes the extract afterwards.
-- It refreshes them rarely, at most monthly, because Geofabrik asks for sparing use.
-- The first route in a new region therefore takes minutes and shows that it is loading.
+- Bridges and locks along any route, also the imported routes of today, so this step does not need computed routes:
+  - a list on the route page with each bridge's clearance against the air height ("fits under closed" or "must open, VHF 18") and each lock's name
+  - markers on the route's map
+  - worked out when a route is saved, then stored
+- Locks as links for computed routes, and canals as water of unknown depth.
+- Seamarks from the same tiles: rocks, wrecks, restricted areas, traffic separation schemes, fairways.
 
 ## Using AIS
 
