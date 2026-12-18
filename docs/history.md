@@ -92,20 +92,20 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   carry no alert marks at all (owner's decision: the level's colour and the alert list say it, a tapped alert shows its
   topic, moment and stretches); greyed marks there were tried first and looked like the hours outside the passage.
   The dashboard keeps its amber warnings.
-- Alerts only for what the page does not show (owner's decision 2026-12-17, after the alert marks went: "Gusts up to
+- Alerts only for what the page does not show (release 0.19.1, owner's decision 2026-12-17, after the alert marks went: "Gusts up to
   36 kn" stood under "Set by gusts up to 36 kn"): strong wind, the sea, gusts and heavy rain are no longer listed (the
   level's colour, "Set by" and the tiles say them); wind against tide, short chop, thunder, poor visibility, the
   arrival and the sailing notes stay. Filtered in the web app only (`SHOWN_ELSEWHERE`): the server and the API still
   send every kind, so one can come back without a server release.
   Without any, the list says "Nothing beyond the level." (owner's choice: "No alerts on this passage." under a
   dangerous level read as an all-clear).
-- The moment and the route's line (owner's wishes 2026-12-18): hovering or tapping the level line on the map shows
+- The moment and the route's line (release 0.19.1, owner's wishes 2026-12-18): hovering or tapping the level line on the map shows
   the moment there, as the chart does (not every stretch has a marker; a tap there no longer asks for the weather at
   the point). A moment inside a listed alert's stretch lights its row, marks the runs holding it on the map, and puts
   the alert list's mark on the outlined boat's badge and on the map's markers inside an alert. That brings alert marks
   back onto the map's badges, but as the neutral shape of the list (square where one counts, round, a ring for notes
   alone), never a colour: colour still means the level alone.
-- The map's markers beside the line (owner's decisions 2026-12-18; their badges sat on the line and hid the level
+- The map's markers beside the line (release 0.19.1, owner's decisions 2026-12-18; their badges sat on the line and hid the level
   colours they explain): a dot on the line at the place, the badge beside it across the route's course there, with
   its tail to the dot; the badge keeps its one line with the angle (the stacked two-line badge was tried in a
   screenshot, `review-screenshots/2026-12-18-marker-placement/`). A badge never covers the line, the start, end, home
