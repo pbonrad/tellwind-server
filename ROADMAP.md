@@ -286,6 +286,33 @@ Decided with it (2026-12-18): pointing at a track in a trip's list (also on a sh
 - On the history of a track I would align the flag and the badge to the right. Same as on the track list page
 - Offer the wind overlay on the route planning
 
+## Computed routes
+
+Assessed 2026-12-18, not planned for a release yet. Pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
+
+Decided with the assessment:
+
+- No API or data source that covers only one country, because Tellwind is built for everyone.
+  - No public API suits this. Commercial ship-routing APIs follow shipping lanes and need contracts. Yacht apps with auto-routing (Navionics, savvy navvy, Orca, PredictWind) offer no API. [signalk-routeiq](https://github.com/marcelrv/signalk-routeiq) covers the Netherlands only.
+  - Tellwind therefore routes itself on open data covering all of Europe:
+    - OpenStreetMap for land, canals, rivers, locks, bridges (clearance against the boat's air height) and seamarks
+    - EMODnet Bathymetry (~115 m) for depth at sea
+- Canals and locks matter: the owner's home waters are in the Netherlands, and EMODnet has no depths for canals, so canals come from OpenStreetMap's waterways.
+- Opt-in through a setting in `.env`, because the data needs much more storage. When it is off, nothing is downloaded and the feature is hidden.
+- Data is downloaded per area when required: the area around a route's start and end, the first time it is used, then kept. Never all of Europe up front.
+- The depth margin under the keel is fixed at first and moves into the settings later.
+- A computed route becomes the destination only after it has been saved and checked. Computing never sets one.
+- Start and end are moved to the nearest navigable water. The way into the harbour is marked as an approach to check on the chart.
+
+Possible steps, each about one release unless noted:
+
+- Draw and edit a route on the map. A computed line is a first draft, and drawing is useful by itself.
+- Land and depth at sea (about two releases).
+- Inland waterways: canals, rivers, locks, and bridges checked against the air height.
+- Seamarks: rocks, wrecks, restricted areas, traffic separation schemes, fairways.
+
+To check first with a prototype: getting EMODnet depths for just one area, how complete OpenStreetMap's depth and clearance data is on Dutch canals, and the time and memory needed on arm64 (a Raspberry Pi).
+
 ## Using AIS
 
 - In case the boat goes offline we could use the [ShipFinder API](https://www.shipfinder.com/ais-data-api) or [Open Waters AIS](https://openwaters.io/api/ais/) to at least track the boat so that we can show the current position. Once the boat comes back offline, delete/ignore those data from AIS as the one from the boat might be better (at least more complete in case of SignalK).
