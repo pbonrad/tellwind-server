@@ -1,3 +1,4 @@
+import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
 import { trackOnTheWay } from '../seamap/on-the-way.ts'
 import { Readable } from 'node:stream'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -92,6 +93,7 @@ export function dashboardFeed(pool: Pool, boatId: string, geocoder?: Geocoder): 
 export const baseUrl = (req: FastifyRequest) => `${req.protocol}://${req.host}`
 
 const validateTrackUpdate = apiSpec.compile({ $ref: '#/components/schemas/TrackUpdate' })
+const validateWayCorrection = apiSpec.compile({ $ref: '#/components/schemas/WayCorrection' })
 const validateMerge = apiSpec.compile({ $ref: '#/components/schemas/MergeRequest' })
 const validateTrim = apiSpec.compile({ $ref: '#/components/schemas/TrimRequest' })
 const validateSplit = apiSpec.compile({ $ref: '#/components/schemas/SplitRequest' })
@@ -562,6 +564,18 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     // back to automatic: look the name up now, not at the worker's next round
     if (update.startPlace === null || update.endPlace === null) opts.onWorkDue?.(boat.id)
     return (await trackDetail(req, boat.id, trackId))!
+  })
+
+  // a bridge or lock the track passed, renamed, removed or restored for the whole boat (owner's decisions 2026-12-18)
+  app.patch('/api/v1/boats/:boatId/tracks/:trackId/way/:featureId', auth, async (req) => {
+    const boat = await boatFor(req)
+    const { trackId, featureId } = req.params as { trackId: string; featureId: string }
+    if (opts.seamap === false) throw new HttpError(404, 'not_found', 'Unknown bridge or lock')
+    const change = wayChange(validBody<WayChange>(validateWayCorrection, req.body))
+    const result = await correctFeature(pool, 'track_features', boat.id, trackId, featureId, change)
+    if (result === 'not_found') throw new HttpError(404, 'not_found', 'Unknown bridge or lock')
+    if (result === 'not_editable') throw new HttpError(422, 'invalid', 'Only bridges and locks can be changed')
+    return (await trackOnTheWay(pool, boat.id, trackId))!
   })
 
   app.delete('/api/v1/boats/:boatId/tracks/:trackId', auth, async (req, reply) => {

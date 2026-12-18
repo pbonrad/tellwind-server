@@ -10,6 +10,7 @@ import { checkImport, proposeDestinations, removeDestination, setDestination, tr
 import { routeHistory } from './history.ts'
 import { createRoutesKey, getRoutesKey, removeRoutesKey } from './keys.ts'
 import { parseRoutes, type ParsedRoute } from './parse.ts'
+import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
 import { onTheWay, tooLowCounts } from '../seamap/on-the-way.ts'
 import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type RouteForecasts } from './weather.ts'
@@ -37,6 +38,7 @@ export interface PlannedRouteOptions {
 const DEPART_PAST_MS = 3_600_000
 
 const validateUpdate = apiSpec.compile({ $ref: '#/components/schemas/PlannedRouteUpdate' })
+const validateWayCorrection = apiSpec.compile({ $ref: '#/components/schemas/WayCorrection' })
 const validateDestination = apiSpec.compile({ $ref: '#/components/schemas/DestinationInput' })
 const validateFromTrack = apiSpec.compile({ $ref: '#/components/schemas/RouteFromTrack' })
 
@@ -166,6 +168,18 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const route = await getRoute(pool, boat.id, routeId(req))
     if (!route) throw unknown()
     return withWay(boat, route)
+  })
+
+  // a bridge or lock renamed, removed or restored, for the whole boat (owner's decisions 2026-12-18)
+  app.patch(`${base}/:routeId/way/:featureId`, auth, async (req) => {
+    const boat = await boatFor(req)
+    if (!seamap) throw unknown()
+    const change = wayChange(validBody<WayChange>(validateWayCorrection, req.body))
+    const result = await correctFeature(pool, 'route_features', boat.id, routeId(req), (req.params as { featureId: string }).featureId, change)
+    if (result === 'not_found') throw new HttpError(404, 'not_found', 'Unknown bridge or lock')
+    if (result === 'not_editable') throw new HttpError(422, 'invalid', 'Only bridges and locks can be changed')
+    opts.onChanged(boat.id)
+    return onTheWay(pool, routeId(req), boat.details.airHeight)
   })
 
   app.delete(`${base}/:routeId`, auth, async (req, reply) => {

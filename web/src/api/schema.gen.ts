@@ -916,7 +916,7 @@ export type PlannedRoute = {
   tooLow?: number
 }
 
-/** A route's or (0.23) a track's bridges and locks in order along the line, the harbours at its start and end and (0.23) the borders it crosses (the route and track pages only; absent when SEAMAP_ENABLED=false), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m; borders from Natural Earth (at sea: the nearest coast within 12 nm). May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route or track was saved or changed; underway: a track not ended yet (looked at once it has). A track's bridges are not checked against the air height (the boat has passed them): their verdict is always unknown, and tooLow 0. */
+/** A route's or (0.23) a track's bridges and locks in order along the line, the harbours at its start and end and (0.23) the borders it crosses (the route and track pages only; absent when SEAMAP_ENABLED=false), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m; borders from Natural Earth (at sea: the nearest coast within 12 nm). May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route or track was saved or changed; underway: a track not ended yet (looked at once it has). A track's bridges are not checked against the air height (the boat has passed them): their verdict is always unknown, and tooLow 0. Bridges and locks come with the boat's corrections (renamed, or removed: then only in removed, and not counted in tooLow). */
 export type OnTheWay = {
   status: "pending" | "underway" | "ready"
   bridges: RouteBridge[]
@@ -925,8 +925,25 @@ export type OnTheWay = {
   harbours: RouteHarbour[]
   /** Where the line enters another country, in order (international waters in between are left out). */
   borders: RouteBorder[]
+  /** Bridges and locks the owner or crew removed (wrong, or listed twice), in order along the line; can be restored. */
+  removed: RemovedWayItem[]
   /** Fixed bridges lower than the boat's air height. */
   tooLow: number
+}
+
+export type RemovedWayItem = {
+  id: string
+  kind: "bridge" | "lock"
+  name: string | null
+  /** m from the start along the line */
+  distance: number
+}
+
+export type WayCorrection = {
+  /** The boat's own name (trimmed; must not be blank); null goes back to the name as mapped. */
+  name?: string | null
+  /** true: removed from the list (wrong, or listed twice); false: restored. */
+  hidden?: boolean
 }
 
 export type RouteBorder = {
@@ -942,7 +959,10 @@ export type RouteBorder = {
 
 export type RouteBridge = {
   id: string
+  /** The boat's own name where renamed, else as mapped. */
   name: string | null
+  /** The name as mapped in OpenStreetMap. */
+  mappedName: string | null
   position: Position
   /** m from the route's start along its line */
   distance: number
@@ -971,7 +991,10 @@ export type RouteBridge = {
 
 export type RouteLock = {
   id: string
+  /** The boat's own name where renamed, else as mapped: the chamber's, or for an unnamed chamber the lock's name from the canal through it, its gates or the bridge over it. */
   name: string | null
+  /** The name as mapped (see name). */
+  mappedName: string | null
   position: Position
   /** m from the route's start along its line */
   distance: number
@@ -2271,6 +2294,20 @@ export interface Operations {
     response: TrackDetail
     responseKind: 'json'
   }
+  correctTrackWay: {
+    method: 'PATCH'
+    path: '/api/v1/boats/{boatId}/tracks/{trackId}/way/{featureId}'
+    params: {
+      boatId: string
+      trackId: string
+      /** The id of a bridge or lock in the track's onTheWay (bridges, locks or removed). */
+      featureId: string
+    }
+    query: {}
+    body: WayCorrection
+    response: OnTheWay
+    responseKind: 'json'
+  }
   trimTrack: {
     method: 'POST'
     path: '/api/v1/boats/{boatId}/tracks/{trackId}/trim'
@@ -2779,6 +2816,20 @@ export interface Operations {
     response: PlannedRoute
     responseKind: 'json'
   }
+  correctRouteWay: {
+    method: 'PATCH'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}/way/{featureId}'
+    params: {
+      boatId: string
+      routeId: string
+      /** The id of a bridge or lock in the route's onTheWay (bridges, locks or removed). */
+      featureId: string
+    }
+    query: {}
+    body: WayCorrection
+    response: OnTheWay
+    responseKind: 'json'
+  }
   listImports: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/imports'
@@ -2936,6 +2987,7 @@ export const operations = {
   deleteTrack: { method: 'DELETE', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'none' },
   updateTrack: { method: 'PATCH', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'json' },
   mergeTracks: { method: 'POST', path: '/api/v1/boats/{boatId}/tracks/merge', responseKind: 'json' },
+  correctTrackWay: { method: 'PATCH', path: '/api/v1/boats/{boatId}/tracks/{trackId}/way/{featureId}', responseKind: 'json' },
   trimTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/tracks/{trackId}/trim', responseKind: 'json' },
   splitTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/tracks/{trackId}/split', responseKind: 'json' },
   shareTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/tracks/{trackId}/shares', responseKind: 'json' },
@@ -2975,6 +3027,7 @@ export const operations = {
   getRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },
   deleteRoute: { method: 'DELETE', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'none' },
   updateRoute: { method: 'PATCH', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },
+  correctRouteWay: { method: 'PATCH', path: '/api/v1/boats/{boatId}/routes/{routeId}/way/{featureId}', responseKind: 'json' },
   listImports: { method: 'GET', path: '/api/v1/boats/{boatId}/imports', responseKind: 'json' },
   importFile: { method: 'POST', path: '/api/v1/boats/{boatId}/imports', responseKind: 'json' },
   previewImport: { method: 'POST', path: '/api/v1/boats/{boatId}/imports/preview', responseKind: 'json' },

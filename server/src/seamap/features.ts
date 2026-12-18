@@ -52,6 +52,11 @@ export interface BridgeDetails {
   osmType: 'node' | 'way' | null
 }
 
+/** A lock's chamber (the one nearest the line): a point inside it, [longitude, latitude]. */
+export interface LockDetails {
+  anchor?: [number, number]
+}
+
 export interface HarbourDetails {
   /** OpenStreetMap's `seamark:harbour:category`: marina, fishing, ferry … */
   category: string | null
@@ -64,7 +69,7 @@ export interface Candidate {
   kind: 'bridge' | 'lock' | 'harbour'
   osmId: number | null
   name: string | null
-  details: BridgeDetails | Omit<HarbourDetails, 'end'> | Record<string, never>
+  details: BridgeDetails | Omit<HarbourDetails, 'end'> | LockDetails | Record<string, never>
   geometry: object
 }
 
@@ -158,13 +163,119 @@ export function decodeTile(data: Uint8Array, x: number, y: number, z = SEAMAP_ZO
     })
   }
   const water = tile.layers.water
+  let namers: Namer[] | undefined
   for (let i = 0; water && i < water.length; i++) {
     const f = water.feature(i)
     const p = f.properties as Props
     if (p.water !== 'lock') continue
-    out.push({ kind: 'lock', osmId: null, name: text(p.name), details: {}, geometry: f.toGeoJSON(x, y, z).geometry })
+    let name = text(p.name)
+    if (!name) {
+      namers ??= lockNamers(tile)
+      name = nameFromAround(f.loadGeometry(), namers, LOCK_NAME_NEAR_M / tileMetres(y, z, water.extent))
+    }
+    out.push({ kind: 'lock', osmId: null, name, details: {}, geometry: f.toGeoJSON(x, y, z).geometry })
   }
   return out
+}
+
+/**
+ * Names for unnamed lock chambers (owner's wish 2026-12-18: many Dutch locks came up as "Lock"). In OpenStreetMap the
+ * chamber's area is often unnamed; the name sits on the canal way through it (`lock_name`, which the tiles drop, but
+ * its `name` is usually the chamber's), the lock gates, a lock basin, or the bridge over the lock head. Nearby names
+ * are often something else ("Rommelhaven", "Leeuwenbrug", "IJsselmeer"), so a name only counts when it contains a lock
+ * word, and a gate's or bridge's only in the "<lock>, <part>" form ("Grote Sluis, Harlingen, brug over binnenhoofd").
+ */
+const LOCK_WORDS = /sluis|sluiz|kolk|schleuse|lock|ecluse|sluse|sluss|sluza|chiusa|esclusa/
+/** A feature names a chamber when all of it lies inside or within this distance of the chamber. */
+const LOCK_NAME_NEAR_M = 15
+
+/** Where a name comes from: a line in the chamber (canal, river, fairway, lock basin) or a part of it (gate, bridge). */
+export type LockNameSource = 'water' | 'part'
+
+/** A lock's name from a nearby feature's name, or null when it does not name a lock. */
+export function lockNameFrom(name: string | null, source: LockNameSource): string | null {
+  if (!name) return null
+  const plain = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  if (!LOCK_WORDS.test(plain.replace(/ś/g, 's'))) return null
+  const comma = name.indexOf(',')
+  if (source === 'part' && comma < 0) return null
+  return text(comma < 0 ? name : name.slice(0, comma))
+}
+
+type Pt = { x: number; y: number }
+interface Namer {
+  name: string
+  rank: number
+  points: Pt[]
+}
+
+/** Metres per tile unit at the tile's latitude. */
+function tileMetres(y: number, z: number, extent: number): number {
+  const lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / 2 ** z)))
+  return (40_075_016 * Math.cos(lat)) / 2 ** z / extent
+}
+
+/** The tile's named features that may name a lock, best first: lines in a chamber, then gates and basins, then bridges. */
+function lockNamers(tile: VectorTile): Namer[] {
+  const out: Namer[] = []
+  const add = (raw: unknown, source: LockNameSource, rank: number, geometry: Pt[][]) => {
+    const name = lockNameFrom(text(raw), source)
+    if (name) out.push({ name, rank, points: geometry.flat() })
+  }
+  const ways = tile.layers.waterway
+  for (let i = 0; ways && i < ways.length; i++) {
+    const f = ways.feature(i)
+    const c = f.properties.category
+    if (c === 'canal' || c === 'river' || c === 'fairway') add(f.properties.name, 'water', 0, f.loadGeometry())
+    else if (c === 'lock_gate') add(f.properties.name, 'part', 1, f.loadGeometry())
+  }
+  const seamark = tile.layers.seamark
+  for (let i = 0; seamark && i < seamark.length; i++) {
+    const f = seamark.feature(i)
+    const p = f.properties as Props
+    const type = p['seamark:type'] ?? p.type
+    const name = p.name ?? p['seamark:name']
+    if (type === 'lock_basin') add(name, 'water', 1, f.loadGeometry())
+    else if (type === 'gate') add(name, 'part', 1, f.loadGeometry())
+    else if (type === 'bridge') add(name, 'part', 2, f.loadGeometry())
+  }
+  return out.sort((a, b) => a.rank - b.rank)
+}
+
+function inRings(rings: Pt[][], p: Pt): boolean {
+  let inside = false
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i]!
+      const b = ring[j]!
+      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+    }
+  }
+  return inside
+}
+
+function toRings(rings: Pt[][], p: Pt): number {
+  let best = Infinity
+  for (const ring of rings) {
+    for (let i = 1; i < ring.length; i++) {
+      const a = ring[i - 1]!
+      const b = ring[i]!
+      const dx = b.x - a.x
+      const dy = b.y - a.y
+      const l = dx * dx + dy * dy
+      const t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0
+      best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy))
+    }
+  }
+  return best
+}
+
+/** The best name among the features lying wholly in or at the chamber (`near` in tile units). */
+function nameFromAround(rings: Pt[][], namers: Namer[], near: number): string | null {
+  for (const n of namers) {
+    if (n.points.length && n.points.every((p) => inRings(rings, p) || toRings(rings, p) <= near)) return n.name
+  }
+  return null
 }
 
 /** Metres between two positions (good enough at these distances). */
@@ -224,21 +335,30 @@ const lineJson = (line: number[][]) => JSON.stringify({ type: 'LineString', coor
 async function nearLine(pool: Pool, line: number[][], all: Candidate[]): Promise<Found[]> {
   const candidates = all.filter((c) => c.kind !== 'harbour')
   if (!candidates.length) return []
-  const { rows } = await pool.query<{ i: number; off: number; along: number; lat: number; lon: number }>(
+  const { rows } = await pool.query<{ i: number; off: number; along: number; lat: number; lon: number; clat: number; clon: number }>(
     `WITH r AS (SELECT ${LINE} AS g),
           c AS (SELECT n::int - 1 AS i, ST_SetSRID(ST_GeomFromGeoJSON(e), 4326) AS f
                   FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS a(e, n)),
           near AS (SELECT c.i, c.f, r.g, ST_Distance(c.f::geography, r.g::geography) AS off FROM c, r
                     WHERE ST_DWithin(c.f::geography, r.g::geography, $3))
      SELECT i, off, ST_Length(ST_LineSubstring(g, 0, ST_LineLocatePoint(g, ST_ClosestPoint(g, f)))::geography) AS along,
-            ST_Y(ST_ClosestPoint(f, g)) AS lat, ST_X(ST_ClosestPoint(f, g)) AS lon
+            ST_Y(ST_ClosestPoint(f, g)) AS lat, ST_X(ST_ClosestPoint(f, g)) AS lon,
+            ST_Y(ST_PointOnSurface(f)) AS clat, ST_X(ST_PointOnSurface(f)) AS clon
        FROM near`,
     [lineJson(line), JSON.stringify(candidates.map((c) => c.geometry)), Math.max(NEAR_M, LOCK_NEAR_M)],
   )
   return rows
-    .map((r) => ({ ...candidates[r.i]!, off: r.off, along: r.along, position: { latitude: r.lat, longitude: r.lon } }))
+    .map((r) => {
+      const c = candidates[r.i]!
+      // a lock's point nearest the line is where the line enters its chamber, at either end depending on the direction:
+      // its chamber's own point is where it is, the same for every line (corrections match it, seamap/corrections.ts)
+      const details = c.kind === 'lock' ? { anchor: [round6(r.clon), round6(r.clat)] as [number, number] } : c.details
+      return { ...c, details, off: r.off, along: r.along, position: { latitude: r.lat, longitude: r.lon } }
+    })
     .filter((f) => f.off <= (f.kind === 'lock' ? LOCK_NEAR_M : NEAR_M))
 }
+
+const round6 = (v: number) => Math.round(v * 1e6) / 1e6
 
 const isPoint = (c: Candidate) => (c.geometry as { type?: string }).type === 'Point'
 

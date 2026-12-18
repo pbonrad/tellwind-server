@@ -306,6 +306,13 @@ Decided with it (2026-12-18): the release "Harbours at track ends" folded into t
 - Harbours at track ends (planned as its own release): the start and end pins on the dashboard, track and trip pages and on share pages open a pop-up with the harbour there; looked up again when a track's line changes; share pages only the shared tracks' own ends
 - Seamark pop-ups, outlines and bridge and lock badges on all maps (decided 2026-12-18 with 0.22)
 
+## Correcting bridges and locks (tellwind-server)
+
+Decided with it (2026-12-18): many Dutch locks came up as "Lock". An unnamed chamber now takes its name from the canal through it, its gates or the bridge over it, where that name contains a lock word ("Grote Sluis, Harlingen, brug over binnenhoofd" → "Grote Sluis"). Bridges and locks can be renamed or removed (wrong, or listed twice) on a route's and a track's *On the way* tab, by owner and crew. A correction is for the whole boat: every route and track that passes the same bridge or lock, also those saved later. Removed ones are listed under "2 removed · Show", each with Restore, and a removed bridge no longer counts as too low.
+
+- Lock names where the chamber has none
+- Rename and remove bridges and locks on the way, restore removed ones
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".

@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 import { api, ApiError } from '../api/client.ts'
 import { routeWeatherQuery, type RouteWeatherChoice } from './routeWeather.ts'
 import { dashboardKey } from '../live/useLiveDashboard.ts'
-import type { DestinationInput, PlannedRoute, PlannedRouteUpdate } from '../api/schema.gen.ts'
+import type { DestinationInput, PlannedRoute, PlannedRouteUpdate, WayCorrection } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
 import { useBoats } from '../app/boats.ts'
 import { t } from '../i18n/index.ts'
@@ -136,6 +136,22 @@ export function useUpdateRoute(boatId: string, routeId: string) {
       client.setQueryData(keys.route(boatId, routeId), route)
       void client.invalidateQueries({ queryKey: keys.list(boatId) })
       invalidateDestination(client, boatId) // it may be the destination
+    },
+  })
+}
+
+/**
+ * Renames, removes or restores a bridge or lock on the route's On the way tab, for the whole boat (owner's decisions
+ * 2026-12-18): every route and track of the boat may show it, so they all load again.
+ */
+export function useCorrectRouteWay(boatId: string, routeId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ featureId, change }: { featureId: string; change: WayCorrection }) => api('correctRouteWay', { params: { boatId, routeId, featureId }, body: change }),
+    onSuccess: (onTheWay) => {
+      client.setQueryData<PlannedRoute>(keys.route(boatId, routeId), (route) => (route ? { ...route, onTheWay } : route))
+      void client.invalidateQueries({ queryKey: keys.all(boatId) })
+      void client.invalidateQueries({ queryKey: ['tracks', boatId] })
     },
   })
 }

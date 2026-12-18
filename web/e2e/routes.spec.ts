@@ -186,12 +186,30 @@ test('bridges and locks along a route (0.22): the On the way tab, markers on the
   await expect(page.locator('.map-way-marker')).toHaveCount(2)
 
   // a row opens its pop-up on the map; Escape closes it
-  await rows.first().getByRole('button').click()
+  await rows.first().locator('.way-row').click()
   const popup = page.locator('.way-popup')
   await expect(popup).toContainText('Kornwerderzand, brug in de A-7')
   await expect(popup.getByRole('link', { name: 'On OpenStreetMap' })).toHaveAttribute('href', /^https:\/\/www\.openstreetmap\.org\/node\/\d+$/)
   await page.keyboard.press('Escape')
   await expect(popup).toHaveCount(0)
+
+  // renamed and removed for the whole boat (owner's decisions 2026-12-18), then restored and named as mapped again
+  await tab.getByRole('button', { name: 'Rename or remove: Grote Lorentzsluis' }).click()
+  await tab.getByLabel('Name', { exact: true }).fill('Lorentzsluizen')
+  await tab.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(rows.nth(1)).toHaveText(/^LorentzsluizenLock/)
+  await tab.getByRole('button', { name: 'Rename or remove: Kornwerderzand, brug in de A-7' }).click()
+  await tab.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(rows).toHaveCount(1)
+  await expect(page.locator('.map-way-marker')).toHaveCount(1)
+  await tab.getByRole('button', { name: 'Show', exact: true }).click()
+  await tab.getByRole('button', { name: 'Restore', exact: true }).click()
+  await expect(rows).toHaveCount(2)
+  // an empty name: the mapped one again
+  await tab.getByRole('button', { name: 'Rename or remove: Lorentzsluizen' }).click()
+  await tab.getByLabel('Name', { exact: true }).fill('')
+  await tab.getByLabel('Name', { exact: true }).press('Enter')
+  await expect(rows.nth(1)).toHaveText(/^Grote LorentzsluisLock/)
 
   await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`, { headers: { origin: new URL(page.url()).origin } })
 })

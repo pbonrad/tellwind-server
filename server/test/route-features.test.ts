@@ -3,7 +3,7 @@ import { clearBoatData } from '../src/boat-data.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { verdictOf } from '../src/seamap/on-the-way.ts'
-import { bridgeDetails, checkPendingRoutes, checkPendingTracks, decodeTile, groupFound, metres, type Found } from '../src/seamap/features.ts'
+import { bridgeDetails, checkPendingRoutes, checkPendingTracks, decodeTile, groupFound, lockNameFrom, metres, type Found } from '../src/seamap/features.ts'
 import { SeamapTiles, tileSource, tilesAlong, type TileSource } from '../src/seamap/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
@@ -60,6 +60,29 @@ describe('reading Seamap tiles', () => {
     expect(found.find((c) => c.name === 'Grote Lorentzsluis')).toMatchObject({ kind: 'lock' })
     expect(decodeTile(new Uint8Array([7, 7, 7]), 0, 0)).toEqual([])
     expect(await tileSource(FIXTURES)(14, 1, 1)).toBeNull()
+  })
+
+  it('unnamed lock chambers named from the canal, gates or bridge there, only with a lock word (owner\'s wish 2026-12-18)', async () => {
+    const lelystad = decodeTile((await tileSource(FIXTURES)(14, 8439, 5372))!, 8439, 5372).filter((c) => c.kind === 'lock')
+    expect(lelystad.map((l) => l.name).sort()).toEqual(['Oostkolk Houtribsluis', 'Westkolk Houtribsluis'])
+    const harlingen = decodeTile((await tileSource(FIXTURES)(14, 8438, 5323))!, 8438, 5323).filter((c) => c.kind === 'lock')
+    // the Grote Sluis from its bridge ("Grote Sluis, Harlingen, brug over binnenhoofd"), not Rommelhaven or Leeuwenbrug;
+    // the Tsjerk Hiddessluizen's bridge has no "<lock>, <part>" name, so its chambers stay unnamed
+    expect(harlingen.map((l) => l.name).sort()).toEqual(['Grote Sluis', null, null, null])
+    // a chamber's own name first
+    const kornwerderzand = decodeTile((await tileSource(FIXTURES)(14, 8434, 5331))!, 8434, 5331).filter((c) => c.kind === 'lock')
+    expect(new Set(kornwerderzand.map((l) => l.name))).toEqual(new Set(['Kleine Lorentzsluis', 'Grote Lorentzsluis', 'Lorentzsluis']))
+  })
+
+  it('a lock name from a nearby name: a lock word, cut at the comma; parts only as "<lock>, <part>"', () => {
+    expect(lockNameFrom('Westkolk Houtribsluis', 'water')).toBe('Westkolk Houtribsluis')
+    expect(lockNameFrom('Houtribsluizen, brug over midden sluiskolk', 'part')).toBe('Houtribsluizen')
+    expect(lockNameFrom('Tsjerk Hiddessluizen brug over buitenhoofd', 'part')).toBeNull()
+    expect(lockNameFrom('Rommelhaven', 'water')).toBeNull()
+    expect(lockNameFrom('Schleuse Brunsbüttel', 'water')).toBe('Schleuse Brunsbüttel')
+    expect(lockNameFrom('Écluse de Bougival, porte aval', 'part')).toBe('Écluse de Bougival')
+    expect(lockNameFrom('Śluza Kościuszko', 'water')).toBe('Śluza Kościuszko')
+    expect(lockNameFrom(null, 'water')).toBeNull()
   })
 
   it('harbours: polygon and point, with name and kind', async () => {
@@ -160,7 +183,7 @@ describe('bridges and locks along a route', () => {
 
   it('pending after saving; the worker finds them; checked against the air height as it is now', async () => {
     const routeId = await importRoute(KORNWERDERZAND)
-    expect((await route(routeId)).onTheWay).toEqual({ status: 'pending', bridges: [], locks: [], harbours: [], borders: [], tooLow: 0 })
+    expect((await route(routeId)).onTheWay).toEqual({ status: 'pending', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0 })
 
     const changed: string[][] = []
     const worker = new BackgroundWorker({ pool, log: { info() {}, warn() {}, error() {}, debug() {} } as never, seamap: tiles, onRoutesChecked: (b) => changed.push(b) })
@@ -284,7 +307,7 @@ describe('bridges and locks along a route', () => {
       expect(await checkPendingTracks(pool, tiles)).toEqual([])
 
       await pool.query('UPDATE tracks SET ended = true WHERE id = $1', [id])
-      expect((await track(id)).onTheWay).toEqual({ status: 'pending', bridges: [], locks: [], harbours: [], borders: [], tooLow: 0 })
+      expect((await track(id)).onTheWay).toEqual({ status: 'pending', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0 })
       expect(await checkPendingTracks(pool, tiles)).toEqual([boatId])
       const way = (await track(id)).onTheWay
       expect(way.status).toBe('ready')

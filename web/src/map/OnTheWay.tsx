@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import type { OnTheWay as OnTheWayData, Position, RouteBorder, RouteBridge, RouteHarbour, RouteLock } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteBorder, RouteBridge, RouteHarbour, RouteLock, WayCorrection } from '../api/schema.gen.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { formatBoatLength, formatDistance } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -15,6 +15,8 @@ import type { WayMarker, WayMarkersOptions } from './WayMarkers.tsx'
  * the start and end come first and last, with their name and kind only (owner's decision 2026-12-18).
  * 0.23: also on a track's page (what it passed; its bridges are not checked against the air height: the boat passed
  * them), and the borders a route or track crosses, with both flags (owner's decisions 2026-12-18).
+ * Bridges and locks can be renamed and removed (wrong, or listed twice), for the whole boat, and removed ones restored
+ * (owner's decisions 2026-12-18; `onCorrect`, server seamap/corrections.ts).
  */
 type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder)
 
@@ -142,6 +144,9 @@ export function WayDetails({ way, id }: { way: OnTheWayData; id: string }) {
         {verdictText(item)}
       </p>
       {item.kind === 'bridge' ? <BridgeFacts bridge={item} /> : null}
+      {(item.kind === 'bridge' || item.kind === 'lock') && item.name !== item.mappedName ? (
+        <p className="muted way-facts">{item.mappedName ? t('way.mappedAs', { name: item.mappedName }) : t('way.mappedUnnamed')}</p>
+      ) : null}
       {item.kind !== 'harbour' ? <p className="muted way-facts">{t('way.fromStart', { distance: formatDistance(item.distance) })}</p> : null}
       {(item.kind === 'bridge' || item.kind === 'harbour') && item.osmId !== null && item.osmType ? (
         <p className="way-facts">
@@ -176,6 +181,7 @@ export function OnTheWay({
   highlighted,
   onHighlight,
   onOpen,
+  onCorrect,
   subject = 'route',
 }: {
   way: OnTheWayData
@@ -184,8 +190,11 @@ export function OnTheWay({
   highlighted: string | null
   onHighlight: (id: string | null) => void
   onOpen: (id: string) => void
+  /** Renames, removes or restores a bridge or lock for the whole boat; none: not editable here. */
+  onCorrect?: (id: string, change: WayCorrection) => Promise<unknown>
   subject?: 'route' | 'track'
 }) {
+  const [editing, setEditing] = useState<string | null>(null)
   const track = subject === 'track'
   if (way.status === 'underway') return <p className="muted way-pending">{t('way.underway')}</p>
   if (way.status === 'pending') return <p className="muted way-pending">{t(track ? 'way.pendingTrack' : 'way.pending')}</p>
@@ -205,43 +214,182 @@ export function OnTheWay({
       {items.length ? (
         <ol className="way-list">
           {items.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                className={`way-row${item.id === highlighted ? ' highlighted' : ''}`}
-                data-tone={toneOf(item)}
-                onPointerEnter={() => onHighlight(item.id)}
-                onPointerLeave={() => onHighlight(null)}
-                onFocus={() => onHighlight(item.id)}
-                onBlur={() => onHighlight(null)}
-                onClick={() => onOpen(item.id)}
-              >
-                <span className="way-icon" data-tone={toneOf(item)}>
-                  <Icon name={ICONS[item.kind]} size={18} />
-                  {item.kind === 'bridge' && item.verdict === 'mustOpen' ? (
-                    <span className="way-badge" data-tone="open">
-                      <Icon name="opens" size={10} />
-                      <span className="visually-hidden">{t('way.mustOpenBadge')}</span>
+            <li key={item.id} className="way-item">
+              {onCorrect && (item.kind === 'bridge' || item.kind === 'lock') && editing === item.id ? (
+                <WayEditor item={item} onCorrect={(change) => onCorrect(item.id, change)} onDone={() => setEditing(null)} />
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={`way-row${item.id === highlighted ? ' highlighted' : ''}`}
+                    data-tone={toneOf(item)}
+                    onPointerEnter={() => onHighlight(item.id)}
+                    onPointerLeave={() => onHighlight(null)}
+                    onFocus={() => onHighlight(item.id)}
+                    onBlur={() => onHighlight(null)}
+                    onClick={() => onOpen(item.id)}
+                  >
+                    <WayIcon item={item} />
+                    <span className="way-main">
+                      <span className="way-name">
+                        <Name item={item} />
+                      </span>
+                      <span className="way-verdict" data-tone={toneOf(item)}>
+                        {verdictText(item, true)}
+                      </span>
+                      {item.kind === 'bridge' ? <BridgeFacts bridge={item} /> : null}
                     </span>
+                    <span className="way-distance muted">{item.kind === 'harbour' && item.end === 'start' ? '' : formatDistance(item.distance)}</span>
+                  </button>
+                  {onCorrect && (item.kind === 'bridge' || item.kind === 'lock') ? (
+                    <button
+                      type="button"
+                      className="icon-button way-edit"
+                      onClick={() => setEditing(item.id)}
+                      aria-label={`${t('way.edit')}: ${nameOf(item)}`}
+                      title={t('way.editHint')}
+                    >
+                      <Icon name="pencil" size={15} />
+                    </button>
                   ) : null}
-                </span>
-                <span className="way-main">
-                  <span className="way-name">
-                    <Name item={item} />
-                  </span>
-                  <span className="way-verdict" data-tone={toneOf(item)}>
-                    {verdictText(item, true)}
-                  </span>
-                  {item.kind === 'bridge' ? <BridgeFacts bridge={item} /> : null}
-                </span>
-                <span className="way-distance muted">{item.kind === 'harbour' && item.end === 'start' ? '' : formatDistance(item.distance)}</span>
-              </button>
+                </>
+              )}
             </li>
           ))}
         </ol>
       ) : null}
+      {onCorrect && way.removed.length ? <Removed removed={way.removed} onRestore={(id) => onCorrect(id, { hidden: false })} /> : null}
       <p className="muted way-source">{t('way.source')}</p>
     </section>
+  )
+}
+
+/** A row's round icon; a bridge that must open has a badge on it. */
+function WayIcon({ item }: { item: Item }) {
+  return (
+    <span className="way-icon" data-tone={toneOf(item)}>
+      <Icon name={ICONS[item.kind]} size={18} />
+      {item.kind === 'bridge' && item.verdict === 'mustOpen' ? (
+        <span className="way-badge" data-tone="open">
+          <Icon name="opens" size={10} />
+          <span className="visually-hidden">{t('way.mustOpenBadge')}</span>
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+/**
+ * Renaming or removing one bridge or lock, in its row (owner's wish 2026-12-18: simple, one line): the name becomes the
+ * field, with Save, Cancel and Remove as icons; Enter saves, Escape cancels; an empty field (or the mapped name) goes
+ * back to the name as mapped. For every route and track of the boat that passes it (the pencil's tooltip says so).
+ */
+function WayEditor({
+  item,
+  onCorrect,
+  onDone,
+}: {
+  item: ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock)
+  onCorrect: (change: WayCorrection) => Promise<unknown>
+  onDone: () => void
+}) {
+  const [name, setName] = useState(item.name ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const send = async (change: WayCorrection) => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      await onCorrect(change)
+      onDone()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      setBusy(false)
+    }
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const trimmed = name.trim()
+    // empty, or the mapped name again: the name as mapped
+    void send({ name: trimmed === '' || trimmed === (item.mappedName ?? '') ? null : trimmed })
+  }
+  return (
+    <form className="way-row way-editing" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && onDone()}>
+      <WayIcon item={item} />
+      <span className="way-main">
+        <span className="way-edit-line">
+          <input
+            className="way-name-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-label={t('way.name')}
+            placeholder={item.mappedName ?? t(UNNAMED[item.kind])}
+            maxLength={100}
+            autoFocus
+          />
+          <button type="submit" className="icon-button" disabled={busy} aria-label={t('way.save')} title={t('way.save')}>
+            <Icon name="check" size={18} />
+          </button>
+          <button type="button" className="icon-button" onClick={onDone} aria-label={t('common.cancel')} title={t('common.cancel')}>
+            <Icon name="close" size={18} />
+          </button>
+          <button
+            type="button"
+            className="icon-button way-remove"
+            disabled={busy}
+            onClick={() => void send({ hidden: true })}
+            aria-label={t('way.remove')}
+            title={t('way.remove')}
+          >
+            <Icon name="trash" size={17} />
+          </button>
+        </span>
+        <span className="way-verdict muted">{verdictText(item, true)}</span>
+        {error ? (
+          <span className="form-error" role="alert">
+            {error}
+          </span>
+        ) : null}
+      </span>
+    </form>
+  )
+}
+
+/** "2 removed · Show": the bridges and locks taken off the list, each with a way back. */
+function Removed({ removed, onRestore }: { removed: RemovedWayItem[]; onRestore: (id: string) => Promise<unknown> }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const restore = async (id: string) => {
+    setBusy(id)
+    try {
+      await onRestore(id)
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <div className="way-removed">
+      <p className="muted">
+        {tn('way.removedCount', removed.length)} ·{' '}
+        <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {t(open ? 'way.hideRemoved' : 'way.show')}
+        </button>
+      </p>
+      {open ? (
+        <ul className="way-removed-list">
+          {removed.map((r) => (
+            <li key={r.id}>
+              <Icon name={ICONS[r.kind]} size={16} />
+              <span className="way-removed-name">{r.name ?? t(UNNAMED[r.kind])}</span>
+              <span className="muted way-distance">{formatDistance(r.distance)}</span>
+              <button type="button" className="link-button" disabled={busy === r.id} onClick={() => void restore(r.id)}>
+                {t('way.restore')}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   )
 }
 
@@ -262,7 +410,7 @@ export function useHarbourPins(start: PinEnd | null, end: PinEnd | null): WayMar
   // the data is fetched again now and then: the same harbours keep the same items
   const key = JSON.stringify([start?.position, end?.position, harbours.map((h) => [h.id, h.end])])
   const way = useMemo<OnTheWayData | null>(
-    () => (harbours.length ? { status: 'ready', bridges: [], locks: [], harbours, borders: [], tooLow: 0 } : null),
+    () => (harbours.length ? { status: 'ready', bridges: [], locks: [], harbours, borders: [], removed: [], tooLow: 0 } : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key],
   )

@@ -1,8 +1,8 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
-import type { OnTheWay as OnTheWayData } from '../src/api/schema.gen.ts'
-import { OnTheWay, wayItems, wayMarkers } from '../src/map/OnTheWay.tsx'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { OnTheWay as OnTheWayData, WayCorrection } from '../src/api/schema.gen.ts'
+import { OnTheWay, WayDetails, wayItems, wayMarkers } from '../src/map/OnTheWay.tsx'
 
 afterEach(cleanup)
 
@@ -12,13 +12,14 @@ const way = (): OnTheWayData => ({
   tooLow: 0,
   bridges: [
     {
-      id: '1', name: 'Molenbrug', position: at(53.1), distance: 10_000, osmId: 1, osmType: 'node', category: 'fixed', opens: false,
+      id: '1', name: 'Molenbrug', mappedName: 'Molenbrug', position: at(53.1), distance: 10_000, osmId: 1, osmType: 'node', category: 'fixed', opens: false,
       clearance: 1.65, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, verdict: 'unknown',
     },
   ],
   locks: [],
   harbours: [],
   borders: [{ id: '9', from: 'NL', to: 'DE', position: at(53.59, 6.56), distance: 144_000 }],
+  removed: [],
 })
 
 const show = (data: OnTheWayData, subject: 'route' | 'track' = 'track') =>
@@ -62,5 +63,71 @@ describe('On the way (0.23: tracks and borders)', () => {
     cleanup()
     show({ ...way(), bridges: [], borders: [] })
     expect(screen.getByText('Nothing along the track.')).toBeTruthy()
+  })
+})
+
+describe('renaming and removing bridges and locks (owner\'s decisions 2026-12-18)', () => {
+  const lock = { id: '2', name: null, mappedName: null, position: at(53.2), distance: 13_300 }
+  const edit = (data: OnTheWayData, onCorrect = vi.fn(async (_id: string, _change: WayCorrection) => {})) => {
+    render(
+      <MemoryRouter>
+        <OnTheWay way={data} airHeight={null} owner highlighted={null} onHighlight={() => {}} onOpen={() => {}} onCorrect={onCorrect} />
+      </MemoryRouter>,
+    )
+    return onCorrect
+  }
+
+  it('a pencil on bridges and locks only; the name becomes the field in its row, Escape puts the row back', async () => {
+    const onCorrect = edit({ ...way(), locks: [lock] })
+    expect(screen.getAllByRole('button', { name: /^Rename or remove/ })).toHaveLength(2) // not the border
+    fireEvent.click(screen.getByRole('button', { name: 'Rename or remove: Molenbrug' }))
+    expect(screen.queryByRole('button', { name: /^Molenbrug/ })).toBeNull()
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Escape' })
+    expect(screen.queryByLabelText('Name')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Molenbrug/ })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename or remove: Lock' }))
+    const input = screen.getByLabelText('Name') as HTMLInputElement
+    expect(input.placeholder).toBe('Lock')
+    fireEvent.change(input, { target: { value: '  Lorentzsluizen ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onCorrect).toHaveBeenCalledWith('2', { name: 'Lorentzsluizen' }))
+    await waitFor(() => expect(screen.queryByLabelText('Name')).toBeNull())
+
+    // the mapped name kept as it is: no correction of the name
+    fireEvent.click(screen.getByRole('button', { name: 'Rename or remove: Molenbrug' }))
+    fireEvent.submit(screen.getByLabelText('Name'))
+    await waitFor(() => expect(onCorrect).toHaveBeenLastCalledWith('1', { name: null }))
+  })
+
+  it('a renamed one: an empty field goes back to the mapped name; Remove; the pop-up says how it is mapped', async () => {
+    const data = { ...way(), locks: [{ ...lock, name: 'Lorentzsluizen', mappedName: 'Grote Lorentzsluis' }] }
+    const onCorrect = edit(data)
+    fireEvent.click(screen.getByRole('button', { name: 'Rename or remove: Lorentzsluizen' }))
+    const input = screen.getByLabelText('Name') as HTMLInputElement
+    expect(input.placeholder).toBe('Grote Lorentzsluis')
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onCorrect).toHaveBeenCalledWith('2', { name: null }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rename or remove: Molenbrug' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(onCorrect).toHaveBeenLastCalledWith('1', { hidden: true }))
+    cleanup()
+    render(<WayDetails way={data} id="2" />)
+    expect(screen.getByText('Mapped as Grote Lorentzsluis')).toBeTruthy()
+  })
+
+  it('"1 removed · Show" lists the removed ones, each with Restore; without onCorrect no pencils and no such line', async () => {
+    const data = { ...way(), removed: [{ id: '7', kind: 'lock' as const, name: 'Sassluis', distance: 20_000 }] }
+    const onCorrect = edit(data)
+    expect(screen.queryByText('Sassluis')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    await waitFor(() => expect(onCorrect).toHaveBeenCalledWith('7', { hidden: false }))
+    expect(screen.getByText('Sassluis')).toBeTruthy()
+    cleanup()
+    show(data)
+    expect(screen.queryByRole('button', { name: /Rename or remove/ })).toBeNull()
+    expect(screen.queryByText('1 removed')).toBeNull()
   })
 })

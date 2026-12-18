@@ -18,7 +18,7 @@ import { SetAsDestination } from './Destination.tsx'
 import { OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
 import { RouteWeather, type RouteWeatherMap } from './RouteWeather.tsx'
-import { useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
+import { useCorrectRouteWay, useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
 
 type RouteTab = 'weather' | 'way' | 'history'
@@ -39,6 +39,7 @@ export function RoutePage() {
   const back = backFrom(useLocation().state)
   const query = useRoute(boat.id, routeId)
   const update = useUpdateRoute(boat.id, routeId)
+  const correctWay = useCorrectRouteWay(boat.id, routeId)
   const route = query.data
   const [params, setParams] = useSearchParams()
   const way = route?.onTheWay
@@ -110,7 +111,15 @@ export function RoutePage() {
                       key: 'way' as const,
                       label: t('tabs.way'),
                       content: () => (
-                        <OnTheWay way={way} airHeight={boat.details.airHeight} owner={boat.role === 'owner'} highlighted={highlighted} onHighlight={setHighlighted} onOpen={setOpened} />
+                        <OnTheWay
+                          way={way}
+                          airHeight={boat.details.airHeight}
+                          owner={boat.role === 'owner'}
+                          highlighted={highlighted}
+                          onHighlight={setHighlighted}
+                          onOpen={setOpened}
+                          onCorrect={(featureId, change) => correctWay.mutateAsync({ featureId, change })}
+                        />
                       ),
                     },
                   ]

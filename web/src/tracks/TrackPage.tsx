@@ -23,7 +23,7 @@ import { TrackWeather } from './TrackWeather.tsx'
 import { TrackBoat } from './TrackBoat.tsx'
 import { NO_PASSAGE_MAP, type PassageMap } from '../weather/passage.ts'
 import { TrackDescription } from './TrackDescription.tsx'
-import { useDeleteTrack, useTrack } from './queries.ts'
+import { useCorrectTrackWay, useDeleteTrack, useTrack } from './queries.ts'
 
 /** Where the back link leads when the track was opened from elsewhere (a trip's page). */
 export interface BackState {
@@ -42,6 +42,7 @@ export function TrackPage() {
   const back = backFrom(useLocation().state)
   const trips = useTrips(boat.id)
   const query = useTrack(boat.id, trackId)
+  const correctWay = useCorrectTrackWay(boat.id, trackId)
   const track = query.data
   // what the open tab shows on the map (0.20): the Boat tab's markers and boat, the Weather tab's level line too
   const [passageMap, setPassageMap] = useState<PassageMap>(NO_PASSAGE_MAP)
@@ -121,7 +122,16 @@ export function TrackPage() {
             onMap={setPassageMap}
             way={
               way ? (
-                <OnTheWay way={way} airHeight={null} owner={false} highlighted={highlighted} onHighlight={setHighlighted} onOpen={setOpened} subject="track" />
+                <OnTheWay
+                  way={way}
+                  airHeight={null}
+                  owner={false}
+                  highlighted={highlighted}
+                  onHighlight={setHighlighted}
+                  onOpen={setOpened}
+                  onCorrect={(featureId, change) => correctWay.mutateAsync({ featureId, change })}
+                  subject="track"
+                />
               ) : undefined
             }
           />

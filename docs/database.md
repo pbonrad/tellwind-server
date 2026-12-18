@@ -84,6 +84,11 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   now: `tracks.features_key` = `md5(ST_AsBinary(geom))` when looked at (NULL: never), so a rebuild, trim, split or
   merge makes it due again; readers (the track's `onTheWay`, `TrackEnd.harbour`) use the rows only while the key
   matches. No `boat_id` (cascades with its track), so not in `BOAT_DATA`.
+- `way_corrections` (migration 0041, owner's decisions 2026-12-18): bridges and locks renamed (`name`, NULL = as
+  mapped) or removed (`hidden`) by the owner or crew, for the whole boat (`boat_id`, in `BOAT_DATA`). Matched when
+  `route_features` / `track_features` are read (seamap/corrections.ts): `osm_id` for bridges with one, else `kind` and
+  `position` (a lock's: its chamber point, `details.anchor`). A row with no name and not hidden is deleted. 0041 also
+  made every route and track with a lock due again, for lock names from the canal, gates or bridge and for the anchor.
 - `boat_alerts.country`, `border_notified_at` (migration 0040, release 0.23): the country the boat was last in (the
   latest fix; international waters keep it) and when a `borderCrossed` notification was last sent (30 min of quiet).
 - `seamap_tiles` (migration 0037): the Seamap z14 tiles fetched for routes and (0.23) tracks, shared by all boats

@@ -1215,15 +1215,22 @@
   padding: 0;
   list-style: none;
 }
+/* a row, and beside it the pencil of a bridge or lock (renamed or removed for the whole boat), its form below */
+.way-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
 .way-row {
   display: grid;
+  flex: 1;
   grid-template-columns: auto 1fr auto;
   gap: var(--space-2);
   align-items: start;
-  width: 100%;
+  min-width: 0;
   padding: var(--space-2);
   border: 0;
-  border-bottom: 1px solid var(--border);
   background: none;
   color: inherit;
   font: inherit;
@@ -1231,7 +1238,8 @@
   cursor: pointer;
 }
 .way-row:hover,
-.way-row.highlighted {
+.way-row.highlighted,
+.way-editing {
   background: var(--surface-2);
 }
 .way-icon {
@@ -1299,6 +1307,50 @@
 .way-distance {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.way-edit {
+  flex: none;
+  color: var(--muted);
+}
+/* editing in the row (owner's wish 2026-12-18: one line): the name is the field, Save, Cancel and Remove as icons */
+.way-editing {
+  grid-template-columns: auto 1fr;
+  cursor: default;
+}
+.way-edit-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.way-name-input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.way-edit-line .way-remove {
+  margin-left: var(--space-2);
+  color: var(--danger);
+}
+/* "2 removed · Show": the ones taken off the list, each with Restore */
+.way-removed p {
+  margin: var(--space-2) 0 0;
+}
+.way-removed-list {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.way-removed-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  color: var(--muted);
+}
+.way-removed-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .way-source {
   margin-top: var(--space-3);

@@ -1,5 +1,6 @@
 import type { Pool } from '../db.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
+import { correctionJoin, FEATURE_OWNER, type FeatureTable } from './corrections.ts'
 import { TRACK_FEATURES_KEY, type BridgeDetails, type HarbourDetails } from './features.ts'
 
 /**
@@ -12,12 +13,17 @@ import { TRACK_FEATURES_KEY, type BridgeDetails, type HarbourDetails } from './f
  * - mustOpen: lower, but it opens
  * - tooLow: lower, and fixed (owner's decision: a warning on the route page and in the routes list)
  * - unknown: no air height, no clearance, or lower and not known whether it opens
+ *
+ * Bridges and locks come with the boat's corrections (owner's decisions 2026-12-18, seamap/corrections.ts): a new
+ * name (`mappedName` keeps OpenStreetMap's), or removed: then only in `removed`, and never counted as too low.
  */
 export type Verdict = 'fits' | 'mustOpen' | 'tooLow' | 'unknown'
 
 export interface BridgeDto {
   id: string
   name: string | null
+  /** The name as mapped in OpenStreetMap (`name` may be the boat's own). */
+  mappedName: string | null
   position: { latitude: number; longitude: number }
   distance: number
   osmId: number | null
@@ -36,6 +42,7 @@ export interface BridgeDto {
 export interface LockDto {
   id: string
   name: string | null
+  mappedName: string | null
   position: { latitude: number; longitude: number }
   distance: number
 }
@@ -62,6 +69,14 @@ export interface BorderDto {
   distance: number
 }
 
+/** A bridge or lock the owner or crew removed (wrong, or listed twice): can be restored. */
+export interface RemovedDto {
+  id: string
+  kind: 'bridge' | 'lock'
+  name: string | null
+  distance: number
+}
+
 export interface OnTheWayDto {
   /** underway: a track still under way (looked at once it has ended). */
   status: 'pending' | 'underway' | 'ready'
@@ -69,6 +84,7 @@ export interface OnTheWayDto {
   locks: LockDto[]
   harbours: HarbourDto[]
   borders: BorderDto[]
+  removed: RemovedDto[]
   /** Fixed bridges lower than the air height. */
   tooLow: number
 }
@@ -89,6 +105,9 @@ interface Row {
   lon: number
   distance_m: number
   details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & { from?: string; to?: string }
+  /** The boat's correction: its name (null: as mapped) and whether removed. */
+  corrected_name: string | null
+  hidden: boolean
 }
 
 const bridge = (r: Row, airHeight: number | null): BridgeDto => {
@@ -105,7 +124,8 @@ const bridge = (r: Row, airHeight: number | null): BridgeDto => {
   }
   return {
     id: r.id,
-    name: r.name,
+    name: r.corrected_name ?? r.name,
+    mappedName: r.name,
     position: { latitude: r.lat, longitude: r.lon },
     distance: r.distance_m,
     osmId: r.osm_id === null ? null : Number(r.osm_id),
@@ -114,20 +134,20 @@ const bridge = (r: Row, airHeight: number | null): BridgeDto => {
   }
 }
 
-type Table = 'route_features' | 'track_features'
-const OWNER = { route_features: 'route_id', track_features: 'track_id' } as const
-
-async function rowsOf(pool: Pool, table: Table, ids: string[], kind?: 'bridge'): Promise<Row[]> {
-  const owner = OWNER[table]
+async function rowsOf(pool: Pool, table: FeatureTable, ids: string[], kind?: 'bridge'): Promise<Row[]> {
+  const owner = FEATURE_OWNER[table]
   const { rows } = await pool.query<Row>(
-    `SELECT id::text, ${owner}::text AS owner_id, kind, osm_id::text, name, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, distance_m, details
-       FROM ${table} WHERE ${owner} = ANY($1::bigint[]) ${kind ? 'AND kind = $2' : ''} ORDER BY ${owner}, distance_m, id`,
+    `SELECT f.id::text, f.${owner.column}::text AS owner_id, f.kind, f.osm_id::text, f.name, ST_Y(f.position::geometry) AS lat, ST_X(f.position::geometry) AS lon,
+            f.distance_m, f.details, c.name AS corrected_name, coalesce(c.hidden, false) AS hidden
+       FROM ${table} f JOIN ${owner.table} o ON o.id = f.${owner.column}
+       ${correctionJoin('o.boat_id')}
+      WHERE f.${owner.column} = ANY($1::bigint[]) ${kind ? 'AND f.kind = $2' : ''} ORDER BY f.${owner.column}, f.distance_m, f.id`,
     kind ? [ids, kind] : [ids],
   )
   return rows
 }
 
-const EMPTY = { bridges: [], locks: [], harbours: [], borders: [], tooLow: 0 }
+const EMPTY = { bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0 }
 
 /** A stored harbour row as the DTO (also from `trackSelect`'s JSON, api/queries.ts). */
 export type HarbourRow = Pick<Row, 'id' | 'name' | 'osm_id' | 'lat' | 'lon' | 'distance_m' | 'details'>
@@ -143,9 +163,15 @@ export const harbourOf = (r: HarbourRow): HarbourDto => ({
 })
 
 /** The DTO from stored rows; bridges checked against `airHeight` (null: not checked). */
-function dtoOf(features: Row[], airHeight: number | null): OnTheWayDto {
+function dtoOf(all: Row[], airHeight: number | null): OnTheWayDto {
+  const features = all.filter((r) => !r.hidden)
   const bridges = features.filter((r) => r.kind === 'bridge').map((r) => bridge(r, airHeight))
-  const locks = features.filter((r) => r.kind === 'lock').map((r) => ({ id: r.id, name: r.name, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m }))
+  const locks = features
+    .filter((r) => r.kind === 'lock')
+    .map((r) => ({ id: r.id, name: r.corrected_name ?? r.name, mappedName: r.name, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m }))
+  const removed = all
+    .filter((r) => r.hidden && (r.kind === 'bridge' || r.kind === 'lock'))
+    .map((r) => ({ id: r.id, kind: r.kind as 'bridge' | 'lock', name: r.corrected_name ?? r.name, distance: r.distance_m }))
   const harbours = features
     .filter((r) => r.kind === 'harbour')
     .map(harbourOf)
@@ -153,7 +179,7 @@ function dtoOf(features: Row[], airHeight: number | null): OnTheWayDto {
   const borders = features
     .filter((r) => r.kind === 'border' && r.details.from && r.details.to)
     .map((r) => ({ id: r.id, from: r.details.from!, to: r.details.to!, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m }))
-  return { status: 'ready', bridges, locks, harbours, borders, tooLow: bridges.filter((b) => b.verdict === 'tooLow').length }
+  return { status: 'ready', bridges, locks, harbours, borders, removed, tooLow: bridges.filter((b) => b.verdict === 'tooLow').length }
 }
 
 /** A route's bridges and locks in route order; pending while the worker has not looked yet. */
@@ -185,7 +211,7 @@ export async function tooLowCounts(pool: Pool, routeIds: string[], airHeight: nu
   const counts = new Map<string, number>(routeIds.map((id) => [id, 0]))
   if (airHeight === null || !routeIds.length) return counts
   for (const r of await rowsOf(pool, 'route_features', routeIds, 'bridge')) {
-    if (bridge(r, airHeight).verdict === 'tooLow') counts.set(r.owner_id, (counts.get(r.owner_id) ?? 0) + 1)
+    if (!r.hidden && bridge(r, airHeight).verdict === 'tooLow') counts.set(r.owner_id, (counts.get(r.owner_id) ?? 0) + 1)
   }
   return counts
 }

@@ -1,6 +1,6 @@
 import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client.ts'
-import type { TrackDetail, TrackUpdate } from '../api/schema.gen.ts'
+import type { TrackDetail, TrackUpdate, WayCorrection } from '../api/schema.gen.ts'
 
 /** The browser's time zone: months and the TXT logbook are cut in it. */
 export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -85,6 +85,19 @@ export function useUpdateTrack(boatId: string, trackId: string) {
       if (body.startPlace === null || body.endPlace === null) {
         for (const ms of [1_500, 5_000, 20_000, 45_000, 75_000]) setTimeout(() => invalidateTracks(client, boatId), ms)
       }
+    },
+  })
+}
+
+/** Renames, removes or restores a bridge or lock the track passed, for the whole boat: its routes and tracks load again. */
+export function useCorrectTrackWay(boatId: string, trackId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ featureId, change }: { featureId: string; change: WayCorrection }) => api('correctTrackWay', { params: { boatId, trackId, featureId }, body: change }),
+    onSuccess: (onTheWay) => {
+      client.setQueryData<TrackDetail>(keys.track(boatId, trackId), (track) => (track ? { ...track, onTheWay } : track))
+      void client.invalidateQueries({ queryKey: keys.all(boatId) })
+      void client.invalidateQueries({ queryKey: ['routes', boatId] })
     },
   })
 }

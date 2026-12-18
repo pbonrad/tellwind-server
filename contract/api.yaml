@@ -1118,6 +1118,34 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /api/v1/boats/{boatId}/tracks/{trackId}/way/{featureId}:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: trackId, in: path, required: true, schema: { type: string } }
+      - { name: featureId, in: path, required: true, schema: { type: string }, description: "The id of a bridge or lock in the track's onTheWay (bridges, locks or removed)." }
+    patch:
+      operationId: correctTrackWay
+      description: >-
+        Renames, removes or restores a bridge or lock on the track's On the way tab (owner and crew), for the whole boat:
+        every route and track passing it shows the correction, also those saved later. Matched by its OpenStreetMap id
+        (bridges), else by kind and position (about 30 m for bridges, 100 m for locks). Harbours and borders: 422.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WayCorrection' }
+      responses:
+        '200':
+          description: The track's On the way, with the correction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OnTheWay' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
   /api/v1/boats/{boatId}/tracks/{trackId}/trim:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -1974,6 +2002,34 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/routes/{routeId}/way/{featureId}:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: routeId, in: path, required: true, schema: { type: string } }
+      - { name: featureId, in: path, required: true, schema: { type: string }, description: "The id of a bridge or lock in the route's onTheWay (bridges, locks or removed)." }
+    patch:
+      operationId: correctRouteWay
+      description: >-
+        Renames, removes or restores a bridge or lock on the route's On the way tab (owner and crew), for the whole boat:
+        every route and track passing it shows the correction, also those saved later. Matched by its OpenStreetMap id
+        (bridges), else by kind and position (about 30 m for bridges, 100 m for locks). Harbours and borders: 422.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WayCorrection' }
+      responses:
+        '200':
+          description: The route's On the way, with the correction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OnTheWay' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
 
   /api/v1/boats/{boatId}/imports:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
@@ -3359,8 +3415,9 @@ components:
         from Natural Earth (at sea: the nearest coast within 12 nm). May be incomplete or out of date:
         not for navigation. Pending until the server has looked them up after the route or track was saved or changed;
         underway: a track not ended yet (looked at once it has). A track's bridges are not checked against the air
-        height (the boat has passed them): their verdict is always unknown, and tooLow 0.
-      required: [status, bridges, locks, harbours, borders, tooLow]
+        height (the boat has passed them): their verdict is always unknown, and tooLow 0. Bridges and locks come with the
+        boat's corrections (renamed, or removed: then only in removed, and not counted in tooLow).
+      required: [status, bridges, locks, harbours, borders, removed, tooLow]
       properties:
         status: { type: string, enum: [pending, underway, ready] }
         bridges: { type: array, items: { $ref: '#/components/schemas/RouteBridge' } }
@@ -3373,7 +3430,32 @@ components:
           type: array
           description: Where the line enters another country, in order (international waters in between are left out).
           items: { $ref: '#/components/schemas/RouteBorder' }
+        removed:
+          type: array
+          description: Bridges and locks the owner or crew removed (wrong, or listed twice), in order along the line; can be restored.
+          items: { $ref: '#/components/schemas/RemovedWayItem' }
         tooLow: { type: integer, minimum: 0, description: Fixed bridges lower than the boat's air height. }
+
+    RemovedWayItem:
+      type: object
+      required: [id, kind, name, distance]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [bridge, lock] }
+        name: { type: [string, 'null'] }
+        distance: { type: number, description: "m from the start along the line" }
+
+    WayCorrection:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 100
+          description: The boat's own name (trimmed; must not be blank); null goes back to the name as mapped.
+        hidden: { type: boolean, description: 'true: removed from the list (wrong, or listed twice); false: restored.' }
 
     RouteBorder:
       type: object
@@ -3387,10 +3469,11 @@ components:
 
     RouteBridge:
       type: object
-      required: [id, name, position, distance, osmId, osmType, category, opens, clearance, clearanceOpen, width, vhf, openingHours, note, verdict]
+      required: [id, name, mappedName, position, distance, osmId, osmType, category, opens, clearance, clearanceOpen, width, vhf, openingHours, note, verdict]
       properties:
         id: { type: string }
-        name: { type: [string, 'null'] }
+        name: { type: [string, 'null'], description: "The boat's own name where renamed, else as mapped." }
+        mappedName: { type: [string, 'null'], description: The name as mapped in OpenStreetMap. }
         position: { $ref: '#/components/schemas/Position' }
         distance: { type: number, description: "m from the route's start along its line" }
         osmId: { type: [integer, 'null'], description: The OpenStreetMap object. }
@@ -3412,10 +3495,15 @@ components:
 
     RouteLock:
       type: object
-      required: [id, name, position, distance]
+      required: [id, name, mappedName, position, distance]
       properties:
         id: { type: string }
-        name: { type: [string, 'null'] }
+        name:
+          type: [string, 'null']
+          description: >-
+            The boat's own name where renamed, else as mapped: the chamber's, or for an unnamed chamber the lock's name
+            from the canal through it, its gates or the bridge over it.
+        mappedName: { type: [string, 'null'], description: The name as mapped (see name). }
         position: { $ref: '#/components/schemas/Position' }
         distance: { type: number, description: "m from the route's start along its line" }
 

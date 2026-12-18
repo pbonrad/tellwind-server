@@ -578,6 +578,11 @@ Good to know:
   a few minutes after it ends, and again after it is trimmed, split or merged; years of old tracks
   are caught up a few a minute after an update. The start and end pins of every map (dashboard,
   track, trip and share pages) open the harbour there. Share pages don't have the tab.
+- **Correcting bridges and locks:** OpenStreetMap doesn't always name a lock's chamber; Tellwind then
+  takes the name from the canal through it, its gates or the bridge over it, where those name the lock.
+  On a route's or track's *On the way* tab the pencil beside a bridge or lock renames it or removes
+  it (wrong, or listed twice), for every route and track of the boat that passes it, also those saved
+  later. Removed ones are listed under *2 removed · Show*, each with *Restore*.
 - **Seamarks:** on every map (*Nautical* or *Sea chart*), a click or tap on a seamark
   opens its details: name and kind (*Lateral buoy, port*), shape and colours, topmark, the light as
   charts write it (*Oc(2) R 9s*, with height and range), bridge clearances, a notice's meaning,

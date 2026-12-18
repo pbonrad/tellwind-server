@@ -234,7 +234,7 @@ describe('planned routes', () => {
 describe('bridges and locks along a route (0.22)', () => {
   const at = (latitude: number) => ({ latitude, longitude: 5.33 })
   const bridge = (id: string, name: string | null, distance: number, more: Partial<RouteBridge>): RouteBridge => ({
-    id, name, position: at(53 + distance / 1e5), distance, osmId: 100 + Number(id), osmType: 'node', category: null, opens: null,
+    id, name, mappedName: name, position: at(53 + distance / 1e5), distance, osmId: 100 + Number(id), osmType: 'node', category: null, opens: null,
     clearance: null, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, verdict: 'unknown', ...more,
   })
   const harbour = (id: string, name: string | null, category: string, end: RouteHarbour['end'], distance: number): RouteHarbour => ({
@@ -248,8 +248,9 @@ describe('bridges and locks along a route (0.22)', () => {
       bridge('1', 'Kornwerderzand, brug in de A-7', 12_800, { category: 'opening', opens: true, clearance: 5.15, width: 15.74, vhf: '18', verdict: 'mustOpen' }),
       bridge('3', 'Molenbrug', 40_000, { category: 'fixed', opens: false, clearance: 1.65, verdict: 'tooLow', note: 'geen doorvaart' }),
     ],
-    locks: [{ id: '2', name: 'Grote Lorentzsluis', position: at(53.2), distance: 13_300 }],
+    locks: [{ id: '2', name: 'Grote Lorentzsluis', mappedName: 'Grote Lorentzsluis', position: at(53.2), distance: 13_300 }],
     harbours: [harbour('5', null, 'fishing', 'end', 60_000), harbour('4', 'Noorderhaven', 'marina', 'start', 0)],
+    removed: [],
   })
   const withWay = (onTheWay: OnTheWayData) => ({ ...route('1', de('Harlingen'), de('Lemmer')), onTheWay, tooLow: onTheWay.tooLow })
 
@@ -282,16 +283,16 @@ describe('bridges and locks along a route (0.22)', () => {
       'HarbourFishing harbour · destination32.4 nm',
     ])
     expect(map.props?.way?.quiet).toBe(false)
-    await user.hover(within(rows[3]!).getByRole('button'))
+    await user.hover(within(rows[3]!).getAllByRole('button')[0]!)
     expect(map.props?.way?.highlighted).toBe('3')
-    await user.click(within(rows[3]!).getByRole('button'))
+    await user.click(within(rows[3]!).getAllByRole('button')[0]!)
     expect(map.props?.way?.opened).toBe('3')
     // said once under the list, not in every pop-up
     expect(screen.getAllByText(/Not for navigation: check the chart and the almanac\./)).toHaveLength(1)
   })
 
   it('while the server looks: says so; without an air height: the clearance only, and no warning', async () => {
-    fakeServer([withWay({ status: 'pending', bridges: [], locks: [], harbours: [], borders: [], tooLow: 0 })])
+    fakeServer([withWay({ status: 'pending', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0 })])
     open('/boats/1/routes/1?tab=way')
     expect(await screen.findByText('Looking for bridges and locks along this route…')).toBeInTheDocument()
     vi.unstubAllGlobals()
