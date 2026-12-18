@@ -680,14 +680,15 @@ describe('the route page section', () => {
     await waitFor(() => expect(maps.at(-1)!.marked).toHaveLength(2))
   })
 
-  it("to the map: the line by level, the topic's markers at the table's places (alerts unmarked), the boat with the topic's badge (0.18)", async () => {
+  it("to the map: the line by level, the topic's markers at the table's places (a listed alert's mark), the boat with the topic's badge (0.18)", async () => {
     applyUnits(undefined)
     const pts = points(3, (i) => ({ level: i + 1 }))
     const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({
       ts: iso(min), phase: 'passage', along: (min / 60) * NM, position: pts[0]!.position, direction: 0, weather: values(min, { waveHeight: 0.5 + min / 100 }),
     }))
     const sea = { kind: 'sea' as const, from: iso(120), to: iso(120), fromAlong: 0, toAlong: 0, peak: 1.7, peakAt: iso(120), counts: true }
-    serve({ ...answer(pts, timeline), arrive: iso(120), rating: { level: 3, setBy: null, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea] } })
+    const chop = { kind: 'shortChop' as const, from: iso(120), to: iso(120), fromAlong: 2 * NM, toAlong: 2 * NM, peak: 1.7, peakAt: iso(120), counts: true }
+    serve({ ...answer(pts, timeline), arrive: iso(120), rating: { level: 3, setBy: null, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null, warnings: [sea, chop] } })
     const maps: RouteWeatherMap[] = []
     show(boat, (m) => maps.push(m))
     await screen.findByText(/^Arrives/)
@@ -696,12 +697,16 @@ describe('the route page section', () => {
     expect(maps.at(-1)!.badges!.map((b) => b.badge.text)).toEqual(['12 (17) kn', '12 (17) kn'])
     await userEvent.click(tile('Waves'))
     await waitFor(() => expect(maps.at(-1)!.badges!.map((b) => b.badge.text)).toEqual(['0.5 m', '1.7 m']))
-    expect(maps.at(-1)!.badges!.some((b) => 'alert' in b)).toBe(false) // the line's level says it (2026-12-17)
+    // the alert list's mark where a marker lies in a listed alert (2026-12-18); the sea is not listed (the level says it)
+    expect(maps.at(-1)!.badges!.map((b) => b.alert?.mark ?? null)).toEqual([null, 'counts'])
     // a table row: the outlined boat there, with the waves' badge
     await userEvent.click(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[1]!)
     await waitFor(() => expect(maps.at(-1)!.expected!.badge!.text).toBe('1.7 m'))
     expect(maps.at(-1)!.expected!.position.latitude).toBeCloseTo(54 + 2 / 60, 4)
-    expect(maps.at(-1)!.marked).toBeNull()
+    // the moment lies in the chop: its stretch marked, its mark on the boat's badge, its row lit (2026-12-18)
+    expect(maps.at(-1)!.marked).toHaveLength(1)
+    expect(maps.at(-1)!.expected!.alert!.mark).toBe('counts')
+    expect(document.querySelectorAll('.alert-row.at')).toHaveLength(1)
     // the arrows over the first chart, one per hour of the timeline: the waves' way (from 4 rad), none on the others
     const charts = screen.getAllByTestId('chart')
     expect(charts[0]!.getAttribute('data-arrows')).toBe('4.00 4.00 4.00')

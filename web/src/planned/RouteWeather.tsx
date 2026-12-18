@@ -122,7 +122,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
     setHoverRuns(null)
     setPickedRuns(null)
   }, [data])
-  // the alerts the list shows (merged)
+  // the alerts the list shows (merged), for the marks on the map's badges and the moment's
   const listed = useMemo(() => (data ? mergeAlerts(data.rating.warnings.filter((w) => !SHOWN_ELSEWHERE.has(w.kind))) : []), [data])
   // the listed alerts the moment shown lies in (2026-12-18, owner's wish): their rows lit, the runs holding it marked
   // on the map when no alert is hovered or tapped, and a mark on the outlined boat's badge
@@ -142,9 +142,11 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
       const s = data.timeline[i]!
       const badge = topicBadge(topic, s.weather, s.phase === 'after' ? null : s.direction, data.timeline[i + 1]?.weather?.seaLevel)
       if (!badge) return []
-      return [{ position: positionAlong(data.reverse, route.geometry.coordinates, route.distance, s.along).position, ts: s.ts, badge }]
+      // the alert list's mark where the marker lies in an alert (2026-12-18, owner's wish), as on the outlined boat's
+      const alert = alertMark(alertsAt(data, listed, s).map((a) => a.alert))
+      return [{ position: positionAlong(data.reverse, route.geometry.coordinates, route.distance, s.along).position, ts: s.ts, badge, alert }]
     })
-  }, [data, route, topic])
+  }, [data, route, topic, listed])
   // the outlined boat on the route's own line, with the chosen topic's badge (0.18; the wind's before), its angle to
   // the sample's course before departure and under way, not after arrival
   const at = !data || hovered === null ? undefined : data.timeline[hovered]

@@ -497,8 +497,9 @@ Good to know:
     stretches on the route: each upwind section of "Upwind for 14 nm", not the parts between them.
     A beat and little wind are sailing notes, not warnings: a blue-grey ring instead of a mark, and their
     hours hatched on the chart. Colour on the route page means the level alone: alerts carry no colour,
-    and the tiles, charts, table and markers have no alert marks. While the moment shown lies in an alert,
-    its row is lit, its stretch marked and the outlined boat carries the alert's mark.
+    and the tiles, charts and table have no alert marks. The map's markers and the outlined boat carry the
+    alert's mark where they lie in one, and while the moment shown lies in an alert, its row is lit and its
+    stretch marked.
   - **Topics:** six tiles sum up the passage and choose what the charts, table and map show: wind
     (lowest to highest, strongest gust), temperature (air, feels like), rain (chance, most in an
     hour), waves (highest, period), current (strongest) and tide (the next high or low water after

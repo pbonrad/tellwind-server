@@ -102,8 +102,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - The moment and the route's line (owner's wishes 2026-12-18): hovering or tapping the level line on the map shows
   the moment there, as the chart does (not every stretch has a marker; a tap there no longer asks for the weather at
   the point). A moment inside a listed alert's stretch lights its row, marks the runs holding it on the map, and puts
-  the alert list's mark on the outlined boat's badge: the neutral shape of the list (square where one counts, round,
-  a ring for notes alone), never a colour: colour still means the level alone.
+  the alert list's mark on the outlined boat's badge and on the map's markers inside an alert. That brings alert marks
+  back onto the map's badges, but as the neutral shape of the list (square where one counts, round, a ring for notes
+  alone), never a colour: colour still means the level alone.
 - Route page tabs (release 0.19.0, owner's decision 2026-12-17): Weather first and open, History second
   (`?tab=history`); 0.16 had History first.
 

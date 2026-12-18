@@ -300,6 +300,8 @@ export interface MapBadge {
   position: Position
   ts: string
   badge: TopicBadge
+  /** The place lies in alerts (2026-12-18): the alert list's mark, as on the outlined boat's badge. */
+  alert?: ExpectedBoat['alert']
 }
 
 /** The arrow, the value and the angle of a topic badge into a badge element (`windElement`'s layout). */
@@ -321,7 +323,12 @@ function badgeElement(m: MapBadge): HTMLElement {
   const el = windElement()
   el.classList.add('map-topic-badge')
   fillBadge(el, m.badge)
-  const label = `${formatWeekdayTime(m.ts)}: ${m.badge.label}`
+  if (m.alert) {
+    const markEl = el.querySelector<HTMLElement>('.map-badge-alert')!
+    markEl.hidden = false
+    markEl.dataset.mark = m.alert.mark
+  }
+  const label = `${formatWeekdayTime(m.ts)}: ${m.badge.label}${m.alert ? `. ${t('map.inAlert', { alerts: m.alert.label })}` : ''}`
   el.setAttribute('aria-label', label)
   el.title = label
   return el
