@@ -53,4 +53,14 @@ describe('On the way (0.23: tracks and borders)', () => {
     show({ ...way(), status: 'pending' })
     expect(screen.getByText(/along this track/)).toBeTruthy()
   })
+
+  it('a track with only its harbours has no "nothing" line; with nothing at all it says so', () => {
+    const harbour = { id: '5', name: 'Bagenkop Havn', category: 'marina', end: 'start' as const, position: at(54.75, 10.67), distance: 0, osmId: 5, osmType: 'node' as const }
+    show({ ...way(), bridges: [], borders: [], harbours: [harbour] })
+    expect(screen.getByText('Bagenkop Havn')).toBeTruthy()
+    expect(screen.queryByText('Nothing along the track.')).toBeNull()
+    cleanup()
+    show({ ...way(), bridges: [], borders: [] })
+    expect(screen.getByText('Nothing along the track.')).toBeTruthy()
+  })
 })

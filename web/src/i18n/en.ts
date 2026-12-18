@@ -1154,7 +1154,7 @@ export const en = {
   // bridges and locks along a route (0.22)
   'way.pending': 'Looking for bridges and locks along this route…',
   'way.none': 'No bridges or locks found near this route.',
-  'way.noneTrack': 'No bridges or locks found along this track.',
+  'way.noneTrack': 'Nothing along the track.',
   'way.pendingTrack': 'Looking for bridges, locks and borders along this track…',
   'way.underway': 'Bridges, locks and borders on the way are listed once the track has ended.',
   'way.border': 'Border',

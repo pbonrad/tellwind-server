@@ -192,7 +192,11 @@ export function OnTheWay({
   const items = wayItems(way)
   return (
     <section className="way" aria-label={t('tabs.way')}>
-      {way.bridges.length + way.locks.length ? null : <p className="muted">{t(track ? 'way.noneTrack' : 'way.none')}</p>}
+      {track ? (
+        items.length ? null : <p className="muted">{t('way.noneTrack')}</p>
+      ) : way.bridges.length + way.locks.length ? null : (
+        <p className="muted">{t('way.none')}</p>
+      )}
       {!track && airHeight === null && way.bridges.length ? (
         <p className="muted way-hint">
           {t('way.noAirHeight')} {owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : null}
