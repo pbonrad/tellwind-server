@@ -340,7 +340,11 @@ Possible steps, each about one release unless noted:
 - Locks, canals and bridges from OpenStreetMap, with clearance against the air height.
 - Seamarks: rocks, wrecks, restricted areas, traffic separation schemes, fairways.
 
-Still open: how the OpenStreetMap features reach a server. Either each server downloads Geofabrik extracts by region (slow and large: 37–191 MB per province), or the project builds small routing tiles and publishes them.
+OpenStreetMap data: each server downloads the Geofabrik extracts itself (owner's decision 2026-12-18), with no routing tiles built by the project.
+
+- It downloads the smallest regions that cover a route's area (a province is 37–191 MB), keeps only the locks, waterways and bridges, and deletes the extract afterwards.
+- It refreshes them rarely, at most monthly, because Geofabrik asks for sparing use.
+- The first route in a new region therefore takes minutes and shows that it is loading.
 
 ## Using AIS
 
