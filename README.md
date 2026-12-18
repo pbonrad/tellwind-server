@@ -514,7 +514,8 @@ Good to know:
     forecast blended from the two hours around the moment the boat passes, so a short peak in a narrows shows.
   - **Table and map:** a row at most every 2 hours sailed (12 at most, grouped by day), with the
     topic's values and the angle to the course (PT / STBD). The map shows the same places as
-    markers with the topic's values, and the route's
+    markers with the topic's values, set beside the route so they never hide its colours or the
+    start and end pins (one that has no room is left out until you zoom in), and the route's
     line coloured by level stretch by stretch (green to red, grey beyond the forecast). On a phone the departure
     stays pinned at the top while scrolling, and the map shows the values only next to the outlined boat.
 

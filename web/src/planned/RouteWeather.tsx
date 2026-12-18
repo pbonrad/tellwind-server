@@ -144,7 +144,9 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
       if (!badge) return []
       // the alert list's mark where the marker lies in an alert (2026-12-18, owner's wish), as on the outlined boat's
       const alert = alertMark(alertsAt(data, listed, s).map((a) => a.alert))
-      return [{ position: positionAlong(data.reverse, route.geometry.coordinates, route.distance, s.along).position, ts: s.ts, badge, alert }]
+      // the route's line there too: the badge goes beside it (2026-12-18)
+      const { position, direction } = positionAlong(data.reverse, route.geometry.coordinates, route.distance, s.along)
+      return [{ position, direction, ts: s.ts, badge, alert }]
     })
   }, [data, route, topic, listed])
   // the outlined boat on the route's own line, with the chosen topic's badge (0.18; the wind's before), its angle to

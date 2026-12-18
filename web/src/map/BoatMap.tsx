@@ -21,6 +21,7 @@ import { t } from '../i18n/index.ts'
 import { format } from '../format/units.ts'
 import type { PointOfSail } from '../weather/pointOfSail.ts'
 import { badgeTurn, type TopicBadge } from '../weather/badges.ts'
+import { BOAT_BADGE_GAP, badgeOffset, badgeRect, boatBadgeSides, placeBadges, placeBoatBadge, preferredSides, type BadgeSide, type Rect } from './badgePlacement.ts'
 import { formatWeekdayTime } from '../format/time.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
 import { LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
@@ -302,6 +303,8 @@ export interface MapBadge {
   badge: TopicBadge
   /** The place lies in alerts (2026-12-18): the alert list's mark, as on the outlined boat's badge. */
   alert?: ExpectedBoat['alert']
+  /** The route's line there (rad, true; null: none): the badge goes beside it, across that course (2026-12-18). */
+  direction: number | null
 }
 
 /** The arrow, the value and the angle of a topic badge into a badge element (`windElement`'s layout). */
@@ -318,10 +321,25 @@ function fillBadge(el: HTMLElement, b: TopicBadge): void {
   angleEl.hidden = !b.angle
 }
 
+/**
+ * A marker (2026-12-18, owner's decision): a dot on the line at its place and the outlined boat's badge, a little
+ * smaller, beside the line with a tail to the dot (`data-side`, set by `layoutBadges`), so the line's level colours
+ * stay visible.
+ */
+function markerElement(m: MapBadge): HTMLElement {
+  const el = document.createElement('div')
+  el.className = 'map-topic-marker'
+  const dot = document.createElement('span')
+  dot.className = 'map-topic-dot'
+  el.append(dot, badgeElement(m))
+  return el
+}
+
 /** A marker's badge: the outlined boat's badge, a little smaller, with a tail to its place. */
 function badgeElement(m: MapBadge): HTMLElement {
   const el = windElement()
   el.classList.add('map-topic-badge')
+  el.dataset.side = 'above'
   fillBadge(el, m.badge)
   if (m.alert) {
     const markEl = el.querySelector<HTMLElement>('.map-badge-alert')!
@@ -334,8 +352,80 @@ function badgeElement(m: MapBadge): HTMLElement {
   return el
 }
 
-/** Badges this close (px) to the outlined boat's are hidden while it shows. */
-const BADGE_CLEAR = { x: 90, y: 36 }
+/** The map's markers other than the topic's: pins, the boat, the outlined boat and its badge (`wind`). */
+type MapMarkers = { start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker; expected?: Marker; wind?: Marker }
+
+/** The map's lines a badge keeps off where it can. */
+const LINE_LAYERS = ['levels-line', 'track-line', 'ghost-line', 'ahead-line', 'motoring-line']
+
+/** Whether `r` (map pixels, a few px inside: a badge's tail may touch a line) covers a line as drawn. */
+function onLines(map: MapLibreMap, r: Rect): boolean {
+  const layers = LINE_LAYERS.filter((id) => map.getLayer(id))
+  return layers.length > 0 && map.queryRenderedFeatures([[r.x0 + 2, r.y0 + 2], [r.x1 - 2, r.y1 - 2]], { layers }).length > 0
+}
+
+/**
+ * The badges beside what they belong to (2026-12-18, owner's wishes: they never hide the line nor the pins).
+ * - The outlined boat's badge first, the moment the page is about: across the boat's course (`boatDirection`), clear
+ *   of the line and the pins where it can be, always shown (`placeBoatBadge`).
+ * - Then each marker's badge on a side of its dot: across the route's course where it can, clear of the line
+ *   (`clear`, worked out again once the map has drawn), of the pins (start, end, home, destination), the outlined
+ *   boat with its badge, the other badges and inside the map. A marker with no such side is hidden (zoomed out,
+ *   where they crowd: zooming in brings it back; the outlined boat's badge and the table have every place's values).
+ */
+function layoutBadges(
+  map: MapLibreMap,
+  markers: Marker[],
+  badges: MapBadge[] | null | undefined,
+  clear: Map<Marker, BadgeSide[]>,
+  fresh: boolean,
+  pins: MapMarkers,
+  boatDirection: number | null,
+): void {
+  const canvas = map.getContainer()
+  const box = { width: canvas.clientWidth, height: canvas.clientHeight }
+  const origin = canvas.getBoundingClientRect()
+  // where a marker is drawn, in the map's pixels (its outer 2 px may be touched: a badge beside a pin at its own
+  // place, the arrival's, would otherwise never fit)
+  const rectOf = (m: Marker | undefined): Rect[] => {
+    if (!m) return []
+    const r = m.getElement().getBoundingClientRect()
+    return r.width ? [{ x0: r.left - origin.left + 2, y0: r.top - origin.top + 2, x1: r.right - origin.left - 2, y1: r.bottom - origin.top - 2 }] : []
+  }
+  const pinRects = [pins.start, pins.end, pins.home, pins.destination, pins.boat].flatMap(rectOf)
+  const avoid = [...pinRects]
+  if (pins.expected && pins.wind) {
+    const el = pins.wind.getElement()
+    const [w, h] = [el.offsetWidth, el.offsetHeight]
+    const p = map.project(pins.expected.getLngLat())
+    const side = placeBoatBadge(p.x, p.y, w, h, boatBadgeSides(boatDirection), box, pinRects, (r) => onLines(map, r))
+    pins.wind.setOffset(badgeOffset(w, h, side, BOAT_BADGE_GAP))
+    avoid.push(badgeRect(p.x, p.y, w, h, side, BOAT_BADGE_GAP), ...rectOf(pins.expected))
+  }
+  if (!badges || markers.length !== badges.length) return
+  // read every size before writing anything: one layout
+  const items = markers.map((m, i) => {
+    const pill = m.getElement().querySelector<HTMLElement>('.map-topic-badge')!
+    const p = map.project(m.getLngLat())
+    return { x: p.x, y: p.y, w: pill.offsetWidth, h: pill.offsetHeight, sides: preferredSides(badges[i]!.direction), marker: m }
+  })
+  for (const it of items) {
+    let sides = clear.get(it.marker)
+    if (fresh || !sides) {
+      // only the sides whose badge stays off the line
+      sides = it.sides.filter((s) => !onLines(map, badgeRect(it.x, it.y, it.w, it.h, s)))
+      clear.set(it.marker, sides)
+    }
+    it.sides = sides
+  }
+  const sides = placeBadges(items, box, avoid)
+  items.forEach((it, i) => {
+    const el = it.marker.getElement()
+    const side = sides[i]
+    el.classList.toggle('covered', side === null)
+    if (side) el.querySelector<HTMLElement>('.map-topic-badge')!.dataset.side = side
+  })
+}
 
 /** The wind at the outlined boat: an arrow pointing downwind (as `WindArrow`) and the speed in the user's unit. */
 function windElement(): HTMLElement {
@@ -398,8 +488,14 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
 export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, marked, badges, onLevelsAt, instant = false, controls = true, wind, pick }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
-  const markers = useRef<{ start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker; expected?: Marker; wind?: Marker }>({})
+  const markers = useRef<MapMarkers>({})
   const badgeMarkers = useRef<Marker[]>([])
+  // each marker's sides clear of the route's line: worked out again once the map has drawn
+  const badgeSides = useRef(new Map<Marker, BadgeSide[]>())
+  const badgesRef = useRef(badges)
+  badgesRef.current = badges
+  const boatDirectionRef = useRef(expected?.direction ?? null)
+  boatDirectionRef.current = expected?.direction ?? null
   const [mode, setModeState] = useState<FollowMode>('fit')
   const modeRef = useRef<FollowMode>('fit')
   const boatRef = useRef(boat)
@@ -562,10 +658,22 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     for (const m of badgeMarkers.current) m.remove()
     badgeMarkers.current = []
     if (!map || !ready || !badges) return
-    badgeMarkers.current = badges.map((b) =>
-      new Marker({ element: badgeElement(b), anchor: 'bottom', offset: [0, -6] }).setLngLat([b.position.longitude, b.position.latitude]).addTo(map),
-    )
+    badgeMarkers.current = badges.map((b) => new Marker({ element: markerElement(b), anchor: 'center' }).setLngLat([b.position.longitude, b.position.latitude]).addTo(map))
+    badgeSides.current = new Map()
+    layoutBadges(map, badgeMarkers.current, badges, badgeSides.current, true, markers.current, boatDirectionRef.current)
   }, [badges, ready, mapStyle])
+
+  // the markers' badges again once the map has drawn (2026-12-18): after it moved or changed size, and once the line
+  // is on the screen (the side's test asks the drawn line)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    const again = () => layoutBadges(map, badgeMarkers.current, badgesRef.current, badgeSides.current, true, markers.current, boatDirectionRef.current)
+    map.on('idle', again)
+    return () => {
+      map.off('idle', again)
+    }
+  }, [ready])
 
   // track line
   useEffect(() => {
@@ -592,9 +700,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
           element: make(),
           rotation,
           rotationAlignment: 'map',
-          // the wind badge to the right of the outlined boat, never turned with it
-          anchor: key === 'boat' || key === 'expected' ? 'center' : key === 'wind' ? 'left' : 'bottom',
-          ...(key === 'wind' ? { offset: [20, 0] as [number, number] } : {}),
+          // the outlined boat's badge never turned with it; `layoutBadges` puts it beside the boat (`setOffset`)
+          anchor: key === 'boat' || key === 'expected' || key === 'wind' ? 'center' : 'bottom',
         })
           .setLngLat(lngLat)
           .addTo(map)
@@ -636,12 +743,6 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       if (alert) markEl.dataset.mark = alert.mark
       windEl.setAttribute('aria-label', alert ? `${badge.label}. ${t('map.inAlert', { alerts: alert.label })}` : badge.label)
     }
-    // the markers the outlined boat's badge would cover: hidden while it shows
-    const at = expected && map.project([expected.position.longitude, expected.position.latitude])
-    for (const m of badgeMarkers.current) {
-      const p = at && map.project(m.getLngLat())
-      m.getElement().classList.toggle('covered', !!p && !!at && Math.abs(p.x - at.x) < BADGE_CLEAR.x && Math.abs(p.y - at.y) < BADGE_CLEAR.y)
-    }
     if (windEl && wind) {
       windEl.querySelector<HTMLElement>('.map-badge-alert')!.hidden = true
       windEl.querySelector('svg')!.style.transform = `rotate(${(wind.from * 180) / Math.PI}deg)`
@@ -655,6 +756,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       const label = t(wind.measured ? 'map.measuredWind' : 'map.expectedWind', { speed, from: format('bearing', wind.from) })
       windEl.setAttribute('aria-label', angle ? `${label}, ${angle}` : label)
     }
+    // the outlined boat's badge beside it, then the markers' badges around it (their sides off the line kept)
+    layoutBadges(map, badgeMarkers.current, badges, badgeSides.current, false, markers.current, boatDirectionRef.current)
   }, [start, end, startHome, endHome, home, boat, ahead, expected, badges, ready, mapStyle])
 
   /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */

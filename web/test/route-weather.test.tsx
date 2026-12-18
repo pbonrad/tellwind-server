@@ -695,6 +695,8 @@ describe('the route page section', () => {
     await waitFor(() => expect(maps.at(-1)!.badges).not.toBeNull())
     expect(maps.at(-1)!.levels!.map((x) => x.properties.level)).toEqual([1, 2, 3])
     expect(maps.at(-1)!.badges!.map((b) => b.badge.text)).toEqual(['12 (17) kn', '12 (17) kn'])
+    // the route's line at each marker, so the map puts the badge beside it (2026-12-18)
+    expect(maps.at(-1)!.badges!.every((b) => typeof b.direction === 'number')).toBe(true)
     await userEvent.click(tile('Waves'))
     await waitFor(() => expect(maps.at(-1)!.badges!.map((b) => b.badge.text)).toEqual(['0.5 m', '1.7 m']))
     // the alert list's mark where a marker lies in a listed alert (2026-12-18); the sea is not listed (the level says it)

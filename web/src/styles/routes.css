@@ -972,34 +972,91 @@
   font-size: 0.85rem;
 }
 
-/* the topic's markers along a route (0.18): the outlined boat's badge, smaller, with a tail to its place; maps are
-   always light, so fixed light colours; the alert colour's ring where an alert covers the hour */
+/* the topic's markers along a route (0.18): since 2026-12-18 (owner's decision) a dot on the line at the place and
+   the outlined boat's badge, smaller, beside the line with a tail to the dot (`data-side`, BoatMap's
+   `layoutBadges`), so the line's level colours stay visible; maps are always light, so fixed light colours */
+.map-topic-marker {
+  width: 0;
+  height: 0;
+}
+.map-topic-dot {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 2px solid #334155;
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: none;
+}
 .map-topic-badge {
-  /* no position here: MapLibre's .maplibregl-marker is absolute (relative would stretch the badge across the map) */
+  position: absolute;
+  width: max-content;
   padding: 1px 6px 1px 4px;
   font-size: 0.72rem;
   box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
 }
+/* the gap to the dot = badgePlacement.ts `BADGE_GAP` */
+.map-topic-badge[data-side='right'] {
+  left: 10px;
+  top: 0;
+  transform: translateY(-50%);
+}
+.map-topic-badge[data-side='left'] {
+  right: 10px;
+  top: 0;
+  transform: translateY(-50%);
+}
+.map-topic-badge[data-side='above'] {
+  bottom: 10px;
+  left: 0;
+  transform: translateX(-50%);
+}
+.map-topic-badge[data-side='below'] {
+  top: 10px;
+  left: 0;
+  transform: translateX(-50%);
+}
+/* the tail: a white square turned 45°, half out of the badge on the dot's side */
 .map-topic-badge::after {
   content: '';
   position: absolute;
-  left: 50%;
-  bottom: -5px;
   width: 8px;
   height: 8px;
-  margin-left: -4px;
   background: #fff;
   transform: rotate(45deg);
   z-index: -1;
+}
+.map-topic-badge[data-side='right']::after {
+  left: -3px;
+  top: 50%;
+  margin-top: -4px;
+}
+.map-topic-badge[data-side='left']::after {
+  right: -3px;
+  top: 50%;
+  margin-top: -4px;
+}
+.map-topic-badge[data-side='above']::after {
+  bottom: -3px;
+  left: 50%;
+  margin-left: -4px;
+}
+.map-topic-badge[data-side='below']::after {
+  top: -3px;
+  left: 50%;
+  margin-left: -4px;
 }
 .map-topic-badge svg {
   width: 11px;
   height: 11px;
 }
 /* narrow maps (phones): the badges piled up and hid the level colours they sit on (0.18.1, UX review U4, owner's
-   decision): only the outlined boat's badge, which follows the charts and the table */
+   decision): only the outlined boat's badge, which follows the charts and the table; the dots go with them */
 @media (max-width: 599px) {
-  .map-topic-badge {
+  .map-topic-marker {
     display: none;
   }
 }
@@ -1024,6 +1081,6 @@
   border: 2px solid #64748b;
   background: transparent;
 }
-.map-topic-badge.covered {
+.map-topic-marker.covered {
   visibility: hidden;
 }

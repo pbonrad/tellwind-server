@@ -105,6 +105,15 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   the alert list's mark on the outlined boat's badge and on the map's markers inside an alert. That brings alert marks
   back onto the map's badges, but as the neutral shape of the list (square where one counts, round, a ring for notes
   alone), never a colour: colour still means the level alone.
+- The map's markers beside the line (owner's decisions 2026-12-18; their badges sat on the line and hid the level
+  colours they explain): a dot on the line at the place, the badge beside it across the route's course there, with
+  its tail to the dot; the badge keeps its one line with the angle (the stacked two-line badge was tried in a
+  screenshot, `review-screenshots/2026-12-18-marker-placement/`). A badge never covers the line, the start, end, home
+  or destination pins (owner's wish), the outlined boat with its badge, or another badge: where it has no free side
+  the marker is hidden until zoomed in (the outlined boat's badge and the table have every value). The outlined
+  boat's badge by the same logic (owner's wish), on every map that has one (routes, tracks, dashboard History): across
+  the boat's course, clear of the line and the pins where it can be (a pin before the line), always shown; the
+  markers step aside for it. Before, it always sat to the boat's right.
 - Route page tabs (release 0.19.0, owner's decision 2026-12-17): Weather first and open, History second
   (`?tab=history`); 0.16 had History first.
 
