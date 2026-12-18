@@ -11,7 +11,7 @@ import { badgeTurn, topicBadge } from './badges.ts'
 
 /**
  * A sample of a passage's timeline, whatever made it (out of planned/ in 0.20: a route's forecast, a track's
- * recording): `model` and `twa` only on a track (the model's wind beside the boat's, the angle the boat measured).
+ * recording): `model` only on a track (the model's wind beside the boat's).
  */
 export interface PassageSample {
   ts: string
@@ -19,10 +19,9 @@ export interface PassageSample {
   direction: number
   weather: RouteWeatherValues | null
   model?: { windSpeed: number | null } | null
-  twa?: number | null
 }
 
-/** The timeline → chart columns, in display units; a track's also the model's wind and the measured wind angle. */
+/** The timeline → chart columns, in display units; a track's also the model's wind. */
 export function passageChartData(timeline: PassageSample[]): ChartData {
   const data = weatherChartData(
     timeline.map((s) => ({
@@ -37,7 +36,6 @@ export function passageChartData(timeline: PassageSample[]): ChartData {
       temperature: s.weather?.temperature ?? null,
       feelsLike: s.weather?.feelsLike ?? null,
       seaLevel: s.weather?.seaLevel ?? null,
-      twa: s.twa ?? null,
     })),
   )
   // the model's wind where the boat measured its own (0.20, owner's decision): a faint line beside it

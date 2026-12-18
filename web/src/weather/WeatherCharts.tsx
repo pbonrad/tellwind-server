@@ -77,13 +77,9 @@ export function weatherChartData(
     temperature?: number | null
     feelsLike?: number | null
     seaLevel?: number | null
-    /** The true wind angle the boat measured (rad, starboard positive; a track's, 0.20): the angle's column instead. */
-    twa?: number | null
   }>,
 ): ChartData {
-  const sail = rows.map((r) =>
-    r.twa != null ? { angle: Math.abs((r.twa * 180) / Math.PI), side: r.twa < 0 ? ('port' as const) : ('starboard' as const) } : pointOfSail(r.windDirection, r.course),
-  )
+  const sail = rows.map((r) => pointOfSail(r.windDirection, r.course))
   const col = (pick: (r: (typeof rows)[number]) => number | null, conv: (x: number) => number) =>
     rows.map((r) => {
       const v = pick(r)
@@ -168,9 +164,18 @@ export function WeatherCharts({
               {c.angle ? <AngleLegend angle={hovered === null ? null : (data.y[c.angle]?.[hovered] ?? null)} /> : null}
               {c.angle ? null : c.series.map((s) => {
                 const value = hovered === null ? null : (data.y[s.valueKey ?? s.key]?.[hovered] ?? null)
+                // a faint line is there to compare with: its name only, so three series stay on one line beside the
+                // title, also on a phone (2026-12-18, owner's report)
+                if (s.faint)
+                  return (
+                    <li key={s.key}>
+                      <span className="legend-key legend-faint" data-color={s.colorVar} />
+                      <span className="legend-name">{s.label}</span>
+                    </li>
+                  )
                 return (
                   <li key={s.key}>
-                    <span className={s.bars ? 'legend-key legend-bar' : s.area ? 'legend-key legend-area' : s.faint ? 'legend-key legend-faint' : 'legend-key'} data-color={s.colorVar} />
+                    <span className={s.bars ? 'legend-key legend-bar' : s.area ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
                     <span className="legend-value">
                       {value === null ? '—' : value.toFixed(s.digits ?? c.digits ?? 1)}
                       {value !== null ? <small> {s.unit ?? c.unit}</small> : null}
@@ -244,9 +249,9 @@ function chartsOf(data: ChartData, topic: Topic | undefined): ChartSpec[] {
       case undefined:
         return [wind, ...(has('waves') ? [waves] : []), ...(has('angle') ? [angle] : [])]
       case 'wind':
-        // a route: the angle to the course in the table and on the map, no chart of its own (owner's wish, 0.18); a
-        // track: the angle the boat measured (0.20, moved from its History tab)
-        return [wind, ...(has('angle') ? [angle] : [])]
+        // the angle to the course in the table and on the map, no chart of its own (owner's wish, 0.18; a track's
+        // measured angle too, 2026-12-18)
+        return [wind]
       case 'waves':
         return [waves]
       case 'current':

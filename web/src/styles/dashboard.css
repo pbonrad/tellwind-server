@@ -962,6 +962,16 @@ html.map-full body {
   padding: 0;
   list-style: none;
 }
+/* a chart with a faint line to compare (a track's wind beside the forecast, 0.20): where the three entries don't fit
+   beside the title (narrow phones), the whole legend goes under it on one line rather than breaking apart
+   (2026-12-18, owner's report) */
+.history-chart figcaption:has(.legend-faint) {
+  flex-wrap: wrap;
+}
+.history-legend:has(.legend-faint) {
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
 .history-legend li {
   display: flex;
   align-items: center;

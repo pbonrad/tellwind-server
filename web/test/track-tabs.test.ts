@@ -3,7 +3,7 @@ import type { TrackWeatherSample } from '../src/api/schema.gen.ts'
 import { applyUnits } from '../src/format/units.ts'
 import { nearestAlong } from '../src/map/geometry.ts'
 import { alongSamples, boatSummary } from '../src/tracks/TrackBoat.tsx'
-import { courseOf, windSourceOf } from '../src/tracks/TrackWeather.tsx'
+import { courseOf } from '../src/tracks/TrackWeather.tsx'
 import { boatBadge } from '../src/weather/badges.ts'
 import { passageChartData } from '../src/weather/PassageCharts.tsx'
 
@@ -83,21 +83,14 @@ describe('a track\'s weather on the web (0.20)', () => {
     expect(courseOf(sample({ windSource: 'model', twa: null, weather }))).toBe(1)
   })
 
-  it('where the wind tile\'s values come from', () => {
-    expect(windSourceOf([sample({ windSource: 'boat' }), sample({ windSource: 'boat' })])).toBe('boat')
-    expect(windSourceOf([sample({ windSource: 'boat' }), sample({ windSource: 'model' })])).toBe('both')
-    expect(windSourceOf([sample({ windSource: 'model' }), sample({})])).toBe('model')
-    expect(windSourceOf([sample({})])).toBeNull()
-  })
-
-  it('chart data: the model\'s wind as its own column, the measured angle signed (port negative)', () => {
+  it('chart data: the model\'s wind as its own column', () => {
     applyUnits(undefined)
     const d = passageChartData([
       sample({ model: { windSpeed: 5 * KN, windGust: null, windDirection: null }, twa: -Math.PI / 2 }),
       sample({ ts: '2026-06-01T08:05:00Z', twa: Math.PI / 4 }),
     ])
     expect(d.y.modelWind).toEqual([expect.closeTo(5, 6), null])
-    expect(d.y.angle).toEqual([expect.closeTo(-90, 6), expect.closeTo(45, 6)])
+    expect(d.y.angle?.some((v) => v !== null)).toBe(false) // the measured angle is on the map and in the table, no chart (2026-12-18)
     // a route has neither
     expect(passageChartData([sample({}), sample({ ts: '2026-06-01T09:00:00Z' })]).y.modelWind).toBeUndefined()
   })

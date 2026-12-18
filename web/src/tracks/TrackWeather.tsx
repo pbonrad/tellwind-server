@@ -36,16 +36,10 @@ export function courseOf(s: Pick<TrackWeatherSample, 'direction' | 'twa' | 'wind
   return s.windSource === 'boat' && s.twa !== null && from != null ? (((from - s.twa) % TAU) + TAU) % TAU : s.direction
 }
 
-/** Where the wind tile's values come from: measured by the boat, the model, or partly each; null without wind. */
-export function windSourceOf(timeline: Array<Pick<TrackWeatherSample, 'windSource'>>): 'boat' | 'model' | 'both' | null {
-  const kinds = new Set(timeline.map((s) => s.windSource).filter((x) => x !== null))
-  return kinds.size === 2 ? 'both' : kinds.has('boat') ? 'boat' : kinds.has('model') ? 'model' : null
-}
-
 /**
  * A track's weather like a route's (release 0.20, owner's decisions 2026-12-18): the level, the alerts, the six
  * tiles and the chosen topic's charts and table, without the route's departure and arrival block (the track's header
- * has them). The wind is the boat's own where it measured one, the tile says so, and the chart draws the model's
+ * has them). The wind is the boat's own where it measured one, and the chart draws the model's
  * faintly beside it. The level colours, the topic's markers and the outlined boat go to the page's map (`onMap`).
  * The owner's track (`boatId`) or one behind a share link (`token`).
  */
@@ -193,13 +187,11 @@ function Overview({
   alerts: ReactNode
 }) {
   const summary = useMemo(() => topicSummary(answer.timeline.map((s) => s.weather), answer.harbourTides, answer.arrive), [answer])
-  const wind = windSourceOf(answer.timeline)
-  const sources = wind ? { wind: { short: t(`trackWeather.source.${wind}`), long: t(`trackWeather.sourceHint.${wind}`) } } : undefined
   return (
     <div className="route-passage-overview">
       <RatingBadge rating={answer.rating} />
       {alerts}
-      <TopicTiles summary={summary} topic={topic} onTopic={onTopic} enabled={enabled} label={t('trackWeather.extremes')} {...(sources ? { sources } : {})} />
+      <TopicTiles summary={summary} topic={topic} onTopic={onTopic} enabled={enabled} label={t('trackWeather.extremes')} />
     </div>
   )
 }

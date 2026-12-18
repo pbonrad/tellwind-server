@@ -766,14 +766,6 @@
 .topic-tile.selected {
   box-shadow: inset 0 -3px 0 var(--primary);
 }
-/* where a track's values come from (0.20): "· measured", lower case, never blue */
-.topic-tile-source {
-  color: var(--muted);
-  font-size: inherit;
-  font-weight: 500;
-  letter-spacing: normal;
-  text-transform: none;
-}
 .topic-tile.selected .topic-tile-name,
 .topic-tile.selected .weather-tile-value {
   color: var(--primary);

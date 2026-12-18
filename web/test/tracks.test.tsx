@@ -420,10 +420,10 @@ describe('track page', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
     const weather = await screen.findByRole('region', { name: 'Weather on the way' })
-    // like a route's weather: the level, the tiles (the wind measured by the boat, partly), the table
+    // like a route's weather: the level, the tiles (no word on where the wind comes from, 2026-12-18), the table
     expect(within(weather).getByText('Level 2')).toBeInTheDocument()
     const tiles = screen.getByLabelText('The weather on this track at a glance')
-    expect(tiles).toHaveTextContent('Wind · partly measured')
+    expect(tiles).not.toHaveTextContent('measured')
     expect(tiles).toHaveTextContent('10–12 kn')
     expect(tiles).toHaveTextContent('gusts 16 kn')
     // the map: the line by level instead of sailed / motored, the wind at the markers
