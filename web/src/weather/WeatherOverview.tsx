@@ -155,7 +155,7 @@ export function tileText(topic: Topic, s: TopicSummary, now: Date = new Date()):
 }
 
 /**
- * The passage at a glance (0.18, owner's decisions): a tile per topic, the topic's alert marks its tile, a tap
+ * The passage at a glance (0.18, owner's decisions): a tile per topic (no alert marks since 2026-12-17), a tap
  * chooses the topic the charts, the table and the map show (the only control for it: the topic tabs were dropped
  * after the UX review, owner's decision). A topic without any value is greyed out, never left out, so nothing moves.
  */
@@ -177,15 +177,13 @@ export function TopicTiles({
     <ul className="weather-tiles topic-tiles" aria-label={label}>
       {TOPICS.map((k) => {
         const text = tileText(k, summary)
-        const alert = summary.alerts.includes(k)
-        const cls = ['weather-tile', 'topic-tile', alert ? 'weather-tile-warned' : '', k === topic ? 'selected' : ''].filter(Boolean).join(' ')
+        const cls = k === topic ? 'weather-tile topic-tile selected' : 'weather-tile topic-tile'
         return (
           <li key={k}>
             <button type="button" className={cls} data-topic={k} aria-pressed={k === topic} disabled={!enabled(k)} onClick={() => onTopic(k)}>
               <span className="topic-tile-name">{t(`topic.${k}`)}</span>
               <span className="weather-tile-value">{text ? text.value : '—'}</span>
               <span className={text || enabled(k) ? 'weather-tile-sub' : 'weather-tile-sub topic-tile-none'}>{text ? (text.sub ?? ' ') : enabled(k) ? '\u00a0' : t('topic.noData')}</span>
-              {alert ? <span className="visually-hidden">, {t('topic.alert')}</span> : null}
             </button>
           </li>
         )

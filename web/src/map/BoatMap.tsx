@@ -280,7 +280,6 @@ export interface MapBadge {
   position: Position
   ts: string
   badge: TopicBadge
-  alert: boolean
 }
 
 /** The arrow, the value and the angle of a topic badge into a badge element (`windElement`'s layout). */
@@ -301,7 +300,6 @@ function fillBadge(el: HTMLElement, b: TopicBadge): void {
 function badgeElement(m: MapBadge): HTMLElement {
   const el = windElement()
   el.classList.add('map-topic-badge')
-  el.classList.toggle('alert', m.alert)
   fillBadge(el, m.badge)
   const label = `${formatWeekdayTime(m.ts)}: ${m.badge.label}`
   el.setAttribute('aria-label', label)

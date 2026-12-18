@@ -83,20 +83,20 @@ test('route weather: a tapped alert puts its worst moment on the charts and the 
   expect(added.status()).toBe(201)
   const routeId = ((await added.json()) as { routes: Array<{ route: { id: string } }> }).routes[0]!.route.id
   try {
-    // the simulator's weather, with one known alert put in: gusts peaking at a full hour under way
+    // the simulator's weather, with one known alert put in: poor visibility at its worst at a full hour under way
     await page.route(/\/routes\/\d+\/weather/, async (route) => {
       const res = await route.fetch()
       const body = await res.json()
       const under = body.timeline.filter((s: { phase: string; ts: string }) => s.phase === 'passage' && new Date(s.ts).getUTCMinutes() === 0)
       const at = under[Math.floor(under.length / 2)] ?? body.timeline.find((s: { phase: string }) => s.phase === 'passage')
       body.rating.warnings = [
-        { kind: 'gusts', from: at.ts, to: at.ts, fromAlong: at.along, toAlong: at.along, peak: 15, peakAt: at.ts, counts: false, wind: 10 },
+        { kind: 'visibility', from: at.ts, to: at.ts, fromAlong: at.along, toAlong: at.along, peak: 900, peakAt: at.ts, counts: false },
       ]
       await route.fulfill({ response: res, json: body })
     })
     await page.goto(`/boats/${boatId}/routes/${routeId}`)
     const weather = page.getByRole('region', { name: 'Weather along the route' })
-    const alert = weather.getByRole('button', { name: /^Gusts up to 29\skn/ })
+    const alert = weather.getByRole('button', { name: /^Poor visibility, down to/ })
     await expect(alert).toBeVisible()
     const when = (await alert.locator('.alert-when').textContent())!
     await alert.click()

@@ -25,7 +25,7 @@ import { AlertsList } from '../weather/AlertsList.tsx'
 import { TopicTable } from '../weather/TopicTable.tsx'
 import { alertStretch, forecastStopsAt, levelStretches, type LevelStretch, type MarkedStretch, type RouteWeatherChoice } from './routeWeather.ts'
 import { positionAlong } from '../map/geometry.ts'
-import { inWindows, markerSamples } from '../weather/timeline.ts'
+import { markerSamples } from '../weather/timeline.ts'
 import { topicBadge } from '../weather/badges.ts'
 
 export interface RouteWeatherMap {
@@ -88,7 +88,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
       data ? { values: [...data.points.map((p) => p.weather), ...data.timeline.map((s) => s.weather)], warnings: data.rating.warnings, timeline: data.timeline } : null,
     [data],
   )
-  const { topic, enabled, chooseTopic, hovered, setHovered, pickedKey, pickAlert, windows, notes, panel } = useTopicPanel(source, controls)
+  const { topic, enabled, chooseTopic, hovered, setHovered, pickedKey, pickAlert, notes, panel } = useTopicPanel(source, controls)
   const levels = useMemo(() => (data ? levelStretches(data, route.geometry.coordinates, route.distance) : null), [data, route])
   // an alert's stretches on the map (2026-12-17, owner's wish): while hovered (or focused), else the tapped one's while
   // its moment shows; a merged alert marks each of its runs, never the gaps between them
@@ -104,17 +104,16 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
     () => (data && markRuns ? markRuns.flatMap((w) => alertStretch(data, w, route.geometry.coordinates, route.distance)) : null),
     [data, markRuns, route],
   )
-  // the chosen topic at the marker places (the table's rows), on the route's own line; the alert colour where an
-  // alert of that topic covers the hour
+  // the chosen topic at the marker places (the table's rows), on the route's own line
   const badges = useMemo((): MapBadge[] | null => {
     if (!data) return null
     return markerSamples(data).flatMap((i) => {
       const s = data.timeline[i]!
       const badge = topicBadge(topic, s.weather, s.phase === 'after' ? null : s.direction, data.timeline[i + 1]?.weather?.seaLevel)
       if (!badge) return []
-      return [{ position: positionAlong(data.reverse, route.geometry.coordinates, route.distance, s.along).position, ts: s.ts, badge, alert: inWindows(windows, s.ts) }]
+      return [{ position: positionAlong(data.reverse, route.geometry.coordinates, route.distance, s.along).position, ts: s.ts, badge }]
     })
-  }, [data, route, topic, windows])
+  }, [data, route, topic])
   // the outlined boat on the route's own line, with the chosen topic's badge (0.18; the wind's before), its angle to
   // the sample's course before departure and under way, not after arrival
   const at = !data || hovered === null ? undefined : data.timeline[hovered]
@@ -187,9 +186,9 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
             </p>
           ) : null}
           <TopicPanel topic={topic} panel={panel}>
-            <RouteWeatherCharts answer={data} topic={topic} windows={windows} notes={notes} hovered={hovered} onHover={setHovered} />
+            <RouteWeatherCharts answer={data} topic={topic} notes={notes} hovered={hovered} onHover={setHovered} />
             {topic === 'tide' ? <HarbourTides answer={data} from={from} to={to} /> : null}
-            <RouteTopicTable answer={data} topic={topic} windows={windows} hovered={hovered} onHover={setHovered} />
+            <RouteTopicTable answer={data} topic={topic} hovered={hovered} onHover={setHovered} />
           </TopicPanel>
           <p className="weather-source muted">
             {t('routeWeather.notForNavigation')}
@@ -408,7 +407,7 @@ function Overview({
   alerts: ReactNode
 }) {
   const summary = useMemo(
-    () => topicSummary(answer.points.map((p) => p.weather), answer.harbourTides, answer.arrive, answer.rating.warnings),
+    () => topicSummary(answer.points.map((p) => p.weather), answer.harbourTides, answer.arrive),
     [answer],
   )
   return (
@@ -466,22 +465,20 @@ function useNowMinute(): Date {
 function RouteTopicTable({
   answer,
   topic,
-  windows,
   hovered,
   onHover,
 }: {
   answer: RouteWeatherAnswer
   topic: Topic
-  windows: Array<[number, number]>
   hovered: number | null
   onHover: (i: number | null) => void
 }) {
   const rows = useMemo(() => {
     const row = (i: number) => {
       const s = answer.timeline[i]
-      return s && { ts: s.ts, along: s.along, course: s.phase === 'after' ? null : s.direction, weather: s.weather, alert: inWindows(windows, s.ts) }
+      return s && { ts: s.ts, along: s.along, course: s.phase === 'after' ? null : s.direction, weather: s.weather }
     }
     return markerSamples(answer).map((i) => ({ i, row: row(i)!, next: row(i + 1) }))
-  }, [answer, windows])
+  }, [answer])
   return <TopicTable rows={rows} topic={topic} label={t('routeWeather.tableTitle')} hovered={hovered} onHover={onHover} />
 }

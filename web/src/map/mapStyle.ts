@@ -40,6 +40,9 @@ export const SEAMARK_ATTRIBUTION = '<a href="https://www.openseamap.org" target=
  * Colours drawn on the map (MapLibre paints with values, not CSS variables); made for the light maps.
  * The pins use the CSS variables `--pin-start` / `--pin-end` (theme.css), which hold `start`/`end`.
  */
-export const MAP_COLORS = { track: '#0b5cad', casing: '#ffffff', start: '#12805c', end: '#c2410c', boat: '#0b5cad', motoring: '#60a5fa', warning: '#f59e0b' }
-/** How demanding each stretch of a planned route is (0.18): level 1 … 5, calm to red; = `--level-1` … in theme.css. */
-export const LEVEL_COLORS = ['#16a34a', '#65a30d', '#ca8a04', '#ea580c', '#dc2626'] as const
+export const MAP_COLORS = { track: '#0b5cad', casing: '#ffffff', start: '#12805c', end: '#c2410c', boat: '#0b5cad', motoring: '#60a5fa' }
+/**
+ * How demanding each stretch of a planned route is (0.18): level 1 … 5, calm to red; = `--level-1` … in theme.css.
+ * Level 3 is a clear yellow, apart from the alert amber: it raises no alert, 4 and 5 always do (2026-12-17).
+ */
+export const LEVEL_COLORS = ['#16a34a', '#65a30d', '#eab308', '#ea580c', '#b91c1c'] as const

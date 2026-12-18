@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { RouteRatingWarning } from '../api/schema.gen.ts'
 import type { TopicWeather } from './rows.ts'
-import { alertWindows, nearestSample, noteWindows } from './timeline.ts'
+import { nearestSample, noteWindows } from './timeline.ts'
 import { TOPICS, topicHasData, topicOfWarning, type Topic } from './topics.ts'
 
 /** What the topic panel works on: every value (to grey out topics without data), the alerts and the timeline. */
@@ -36,9 +36,7 @@ export function useTopicPanel(source: TopicSource | null, pinned?: RefObject<HTM
   useEffect(() => {
     if (panel.current) panel.current.style.minHeight = ''
   }, [source])
-  // the hours an alert of the chosen topic covers: marked on the charts, in the table and on the map (0.18)
-  const windows = useMemo(() => (source ? alertWindows(source.warnings, topic) : []), [source, topic])
-  // and its sailing notes' hours, hatched calm on the charts (2026-12-17)
+  // the chosen topic's sailing notes' hours, hatched calm on the charts (2026-12-17); alerts mark no hours (owner's decision)
   const notes = useMemo(() => (source ? noteWindows(source.warnings, topic) : []), [source, topic])
   /** A tapped alert: its topic (where it has data), its worst moment (a dark arrival's arrival) shown, the panel in view. */
   const pickAlert = (w: RouteRatingWarning, key: string) => {
@@ -59,7 +57,6 @@ export function useTopicPanel(source: TopicSource | null, pinned?: RefObject<HTM
     /** The tapped alert's key while its moment shows, else null. */
     pickedKey: picked && picked.i === hovered ? picked.key : null,
     pickAlert,
-    windows,
     notes,
     panel,
   }

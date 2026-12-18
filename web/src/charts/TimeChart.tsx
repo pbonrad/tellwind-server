@@ -90,8 +90,6 @@ export interface ChartDecoration {
   lines?: number[]
   outside?: [number, number]
   marked?: Array<[number, number]>
-  /** CSS colour of `marked` (default `--warning`). */
-  markedColor?: string
   /**
    * Time ranges hatched in a calm colour (`--note`): a route's sailing notes, a beat or too little wind (2026-12-17;
    * hatched, owner's report: a flat grey read like the hours before departure and after arrival): a beat `rising`
@@ -424,7 +422,7 @@ function drawDecoration(u: uPlot, d: ChartDecoration | undefined) {
     }
   }
   if (d.marked?.length) {
-    ctx.fillStyle = withAlpha(d.markedColor ?? cssVar('--warning'), 0.22)
+    ctx.fillStyle = withAlpha(cssVar('--warning'), 0.22)
     for (const [from, to] of d.marked) ctx.fillRect(x(from), top, Math.max(2, x(to) - x(from)), height)
   }
   if (d.lines?.length) {

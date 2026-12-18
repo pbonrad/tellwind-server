@@ -83,6 +83,22 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   levels); on 1.5 times none, as ordinary gusts are 1.3 to 1.45 times the wind. "Set by" names gusts; the gust alert
   (still from 26 kn) counts where the gusts lift a place above its wind and sea. The simulator got a squall every
   two days or so (gusts up to 1.85 times the wind, a heavy shower) so reviews see it.
+- Level colours (release 0.19.1, owner's decision 2026-12-17: an orange line sent them looking for an alert that
+  was not there): level 3 "Sustained" is a clear yellow (#eab308) instead of ochre, level 5 a deep red (#b91c1c);
+  levels 4 and 5 always come with an alert, level 3 never by wind or gusts, so it must not look like the alert amber.
+  In dark mode the amber is a yellow, so the alerts left it: their marks are solid in the text colour (square where
+  they count, round otherwise), their rows neutral, hover and the picked one blue; the notes a blue-grey ring. On
+  the route page colour means the level alone. The tiles, the charts' hours, the table's rows and the map's badges
+  carry no alert marks at all (owner's decision: the level's colour and the alert list say it, a tapped alert shows its
+  topic, moment and stretches); greyed marks there were tried first and looked like the hours outside the passage.
+  The dashboard keeps its amber warnings.
+- Alerts only for what the page does not show (owner's decision 2026-12-17, after the alert marks went: "Gusts up to
+  36 kn" stood under "Set by gusts up to 36 kn"): strong wind, the sea, gusts and heavy rain are no longer listed (the
+  level's colour, "Set by" and the tiles say them); wind against tide, short chop, thunder, poor visibility, the
+  arrival and the sailing notes stay. Filtered in the web app only (`SHOWN_ELSEWHERE`): the server and the API still
+  send every kind, so one can come back without a server release.
+  Without any, the list says "Nothing beyond the level." (owner's choice: "No alerts on this passage." under a
+  dangerous level read as an all-clear).
 - Route page tabs (release 0.19.0, owner's decision 2026-12-17): Weather first and open, History second
   (`?tab=history`); 0.16 had History first.
 

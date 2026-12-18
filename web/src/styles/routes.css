@@ -506,11 +506,6 @@
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
 }
-/* a gust from the boat's threshold: tinted with a bar like a marked hour of the table */
-.weather-tile.weather-tile-warned {
-  box-shadow: inset 0 3px 0 var(--warning);
-  background: color-mix(in srgb, var(--warning) 14%, var(--surface, transparent));
-}
 /* the table: a heading per day, numbers right-aligned, marked values bold with a sign */
 .route-weather-table .num {
   text-align: right;
@@ -591,16 +586,6 @@
   container: route-weather / inline-size;
 }
 
-/* an hour an alert covers (TopicTable): tinted with a bar, like a warned step of the dashboard's forecast (owner's wish) */
-.route-weather-table tbody tr.warned td {
-  background: color-mix(in srgb, var(--warning) 12%, var(--surface, transparent));
-}
-.route-weather-table tbody tr.warned td:first-child {
-  box-shadow: inset 3px 0 0 var(--warning);
-}
-.route-weather-table tbody tr.warned.hovered td {
-  background: color-mix(in srgb, var(--warning) 20%, var(--surface, transparent));
-}
 /* the outer columns' text clear of the stripes' edges and the bar */
 .route-weather-table th:first-child,
 .route-weather-table td:first-child {
@@ -774,14 +759,9 @@
   text-transform: uppercase;
 }
 /* the chosen tile like a tab (the tiles took over the topic tabs' job): a blue bar along the bottom, towards the
-   charts it chooses, and its name and value in blue; the top edge and the tint stay the warning's, as everywhere else */
+   charts it chooses, and its name and value in blue */
 .topic-tile.selected {
   box-shadow: inset 0 -3px 0 var(--primary);
-}
-.topic-tile.selected.weather-tile-warned {
-  box-shadow:
-    inset 0 3px 0 var(--warning),
-    inset 0 -3px 0 var(--primary);
 }
 .topic-tile.selected .topic-tile-name,
 .topic-tile.selected .weather-tile-value {
@@ -867,10 +847,14 @@
   column-gap: var(--space-3);
   width: 100%;
   min-height: 44px; /* a tap target (UX review) */
-  padding: 6px var(--space-2) 6px calc(var(--space-2) + 8px + var(--space-2));
+  /* one line sits in the middle of the 44 px, as the folded "Also: …" line does (owner's report 2026-12-18: the text
+     sat at the top); longer texts grow the row by whole lines */
+  padding: calc((44px - 1lh) / 2) var(--space-2) calc((44px - 1lh) / 2) calc(var(--space-2) + 8px + var(--space-2));
   border: 0;
   border-radius: var(--radius-small);
-  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  /* neutral, never amber: on the route page colour means the level alone, and the levels' yellow and orange sat next
+     to the warning colour (owner's decision 2026-12-17) */
+  background: color-mix(in srgb, var(--text) 5%, var(--surface));
   color: var(--text);
   font: inherit;
   font-size: 0.9rem;
@@ -878,18 +862,19 @@
   cursor: pointer;
 }
 .alert-row:hover {
-  background: color-mix(in srgb, var(--warning) 18%, var(--surface));
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
 }
-/* the tapped one, while its moment shows */
+/* the tapped one, while its moment shows: blue like the chosen tile */
 .alert-row.picked {
-  box-shadow: inset 3px 0 0 var(--warning);
-  background: color-mix(in srgb, var(--warning) 22%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
 }
+/* in the text colour: an alert's mark is a shape, not a colour (2026-12-17) */
 .alert-mark {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--warning);
+  background: var(--text);
 }
 /* those that set or raise the level: a square, so the difference does not rest on colour alone */
 /* a sailing note (a beat, too little wind; 2026-12-17): calm blue-grey, not the warning colour */
@@ -904,17 +889,19 @@
   background: color-mix(in srgb, var(--note) 22%, var(--surface));
 }
 .alert-row.note .alert-mark {
-  background: var(--note);
+  /* a ring, so a note stays apart from the alerts' solid marks now that both are greyish */
+  box-sizing: border-box;
+  border: 2px solid var(--note);
+  background: transparent;
 }
 .alert-row.counts .alert-mark,
 .alert-mark.counts {
   border-radius: 2px;
-  background: var(--level-4);
 }
 .alert-row .alert-mark {
   position: absolute;
   left: var(--space-2);
-  top: calc(6px + 0.45em);
+  top: calc((44px - 1lh) / 2 + 0.5lh - 4px); /* the middle of the first line */
 }
 .alert-text {
   flex: 1 1 auto;
@@ -937,7 +924,7 @@
   min-height: 44px;
   padding: 6px var(--space-2);
   border-radius: var(--radius-small);
-  background: color-mix(in srgb, var(--warning) 6%, var(--surface));
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
   font-size: 0.9rem;
   cursor: pointer;
   list-style: none;
@@ -1007,9 +994,6 @@
   .map-topic-badge {
     display: none;
   }
-}
-.map-topic-badge.alert {
-  outline: 2px solid #f59e0b; /* = MAP_COLORS.warning */
 }
 .map-topic-badge.covered {
   visibility: hidden;

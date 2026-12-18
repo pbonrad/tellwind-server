@@ -18,8 +18,6 @@ export interface TopicRow {
   /** rad: where the boat goes; null after arrival */
   course: number | null
   weather: TopicWeather | null
-  /** An alert of the shown topic covers this hour (0.18): the row is tinted. */
-  alert: boolean
 }
 
 /** The table's angle: the degrees, PT / STBD small and grey under them like the gusts (owner's wish: the degrees line up, like the gusts under
@@ -208,7 +206,7 @@ export function TopicTable({
             out.push(
               <tr
                 key={row.ts}
-                className={[hovered === i && 'hovered', n++ % 2 === 1 && 'stripe', row.alert && 'warned'].filter(Boolean).join(' ') || undefined}
+                className={[hovered === i && 'hovered', n++ % 2 === 1 && 'stripe'].filter(Boolean).join(' ') || undefined}
                 onPointerMove={(e) => (e.pointerType !== 'touch' && hovered !== i ? onHover(i) : undefined)}
                 // a tap shows it (phones have no hover); no toggle, as the pointer's hover has already chosen it
                 onClick={() => onHover(i)}
@@ -216,7 +214,6 @@ export function TopicTable({
                 <td>
                   {formatTime(row.ts)}
                   <small className="route-weather-sub">{format('distance', row.along, 0)}</small>
-                  {row.alert ? <span className="visually-hidden"> ({t('topic.alert')})</span> : null}
                 </td>
                 {row.weather ? (
                   columns.map((c) => (

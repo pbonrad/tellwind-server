@@ -40,8 +40,8 @@ trips, look back with statistics, and export them as a readable logbook.
   the destination: the dashboard and share pages show the way ahead on the map, the time of arrival
   and the distance to go.
 - **Weather along a planned route:** pick a departure (now or any time in the next week) and see
-  what the passage holds: a level from 1 (easy) to 5 (dangerous), alerts such as strong wind, rough
-  sea, wind against tide, a beat (upwind) or arriving after dark, and one topic at a time (wind, temperature, rain,
+  what the passage holds: a level from 1 (easy) to 5 (dangerous), alerts for what the level and the charts
+  don't show, such as wind against tide, short chop, thunderstorms, a beat (upwind) or arriving after dark, and one topic at a time (wind, temperature, rain,
   waves, current, tide) as charts with direction arrows, a table and markers along the route, whose
   line is coloured by level. For planning, not for navigation.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
@@ -483,22 +483,21 @@ Good to know:
     what sets it ("Set by wind up to 20 kn and waves up to 1.4 m", "Set by gusts up to 27 kn"); the ⓘ next to it lists the bands in
     your units and explains the alert marks and the line's colours. Where the forecast ends
     before the arrival, the level covers the part up to there and says until when.
-  - **Alerts:** under the level, one line per kind with the time of its worst moment, the most
-    important first: those that set or raise the level (strong wind from 22 kn,
-    a moderate sea from 1.25 m or a rough sea from 2.5 m, wind against tide, short chop, gusts
-    of 26 kn or more where they lift the level above the wind and the sea), then
-    thunderstorms, a beat of 2 nm or more ("Upwind for 14 nm": the wind closer than 45° to the
-    bow, so tacking or the engine; it does not change the level, and the arrival time stays on the
-    straight line), gusts of 26 kn or more (with the mean
-    wind), little wind ("Little wind for 6 nm": under 6 kn for 2 nm or more), heavy rain (4 mm in an hour), poor
-    visibility (under 1 nm) and arriving after sunset (in the twilight, until the sun is 6° down) or
-    after dark (with the sunrise). Each alert gives one time, its worst moment, to 10 minutes. With more than three, the
-    ones that neither set the level nor are thunderstorms or a beat fold into one line that names them
-    ("Also: gusts to 29 kn, rain 5.2 mm/h"); a tap opens it. A tap on an alert shows its topic and
+  - **Alerts:** under the level, only what the level's colour, the line under it, the tiles and the charts
+    don't already show (strong wind, the sea, gusts and heavy rain are there, so they are no alert). One line
+    per kind with the time of its worst moment, the most important first: those that raise the level (wind
+    against tide, short chop), then thunderstorms, a beat of 2 nm or more ("Upwind for 14 nm": the wind
+    closer than 45° to the bow, so tacking or the engine; it does not change the level, and the arrival
+    time stays on the straight line), little wind ("Little wind for 6 nm": under 6 kn for 2 nm or more),
+    short chop from astern, poor visibility (under 1 nm) and arriving after sunset (in the twilight, until
+    the sun is 6° down) or after dark (with the sunrise). Each alert gives one time, its worst moment, to
+    10 minutes. With more than three, the ones that neither raise the level nor are thunderstorms or a beat
+    fold into one line that names them ("Also: visibility 0.5 nm, arrival after dark"); a tap opens it. A tap on an alert shows its topic and
     puts its worst moment on the charts and the map. Hovering over an alert (or the tap) marks its
     stretches on the route: each upwind section of "Upwind for 14 nm", not the parts between them.
-    A beat and little wind are sailing notes, not warnings: they are drawn in a calm blue-grey (hatched on
-    the chart), never in the warning colour, and do not mark the wind tile.
+    A beat and little wind are sailing notes, not warnings: a blue-grey ring instead of a mark, and their
+    hours hatched on the chart. Colour on the route page means the level alone: alerts carry no colour,
+    and the tiles, charts, table and markers have no alert marks.
   - **Topics:** six tiles sum up the passage and choose what the charts, table and map show: wind
     (lowest to highest, strongest gust), temperature (air, feels like), rain (chance, most in an
     hour), waves (highest, period), current (strongest) and tide (the next high or low water after
@@ -507,12 +506,12 @@ Good to know:
     arrival, so leaving earlier or later can be judged, with an arrow every hour for where the wind,
     waves or current go and the tide rising or falling. Rain shows the amount in the hour as bars
     and the chance as a line; the tide its sea level, with the harbours' high and low water under
-    it. Hours an alert of the topic covers are amber. Pointing at a chart moves an outlined boat
+    it. Pointing at a chart moves an outlined boat
     along the route on the map, with the topic's values next to it. Each place along the route takes the
     forecast blended from the two hours around the moment the boat passes, so a short peak in a narrows shows.
   - **Table and map:** a row at most every 2 hours sailed (12 at most, grouped by day), with the
     topic's values and the angle to the course (PT / STBD). The map shows the same places as
-    markers with the topic's values (amber ring where an alert covers the hour), and the route's
+    markers with the topic's values, and the route's
     line coloured by level stretch by stretch (green to red, grey beyond the forecast). On a phone the departure
     stays pinned at the top while scrolling, and the map shows the values only next to the outlined boat.
 

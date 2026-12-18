@@ -68,6 +68,14 @@ export interface MergedAlert extends RouteRatingWarning {
   runs: RouteRatingWarning[]
 }
 
+/**
+ * Alerts the page already shows without them (2026-12-17, owner's decision): strong wind and the sea are the level's
+ * own bands (the line's colour and "Set by"), gusts are in "Set by" and the wind tile, heavy rain in the rain tile. The
+ * server still sends them (`alertText` keeps their words), so they could come back without a server release. Left:
+ * what no tile or colour shows, wind against tide, short chop, thunder, poor visibility, the arrival and the notes.
+ */
+export const SHOWN_ELSEWHERE: ReadonlySet<RouteRatingWarning['kind']> = new Set(['wind', 'sea', 'gusts', 'rain'])
+
 /** Kinds whose peak is the lowest value (visibility); the others the highest. */
 const LOWEST: ReadonlySet<RouteRatingWarning['kind']> = new Set(['visibility', 'upwind', 'lightWind'])
 
@@ -117,13 +125,9 @@ const ALWAYS_SHOWN = 3
  */
 export const mustShow = (w: RouteRatingWarning) => w.counts || w.kind === 'thunder' || w.kind === 'upwind'
 
-/** An alert in a few words for the folded line: "gusts to 29 kn", "rain 5 mm/h", "arrival after dark". */
+/** An alert in a few words for the folded line: "visibility 0.5 nm", "chop from astern", "arrival after dark". */
 export function alertShort(w: RouteRatingWarning): string {
   switch (w.kind) {
-    case 'gusts':
-      return t('alert.short.gusts', { value: format('windSpeed', w.peak, 0) })
-    case 'rain':
-      return t('alert.short.rain', { value: format('precipitation', w.peak) })
     case 'visibility':
       return t('alert.short.visibility', { value: format('distance', w.peak) })
     case 'darkArrival':
@@ -142,9 +146,10 @@ export function alertShort(w: RouteRatingWarning): string {
  * importance (the server's order, 0.18.1), with the time of its worst moment beside the text (under it only where
  * both do not fit; 0.18.1);
  * a tap shows the worst moment on the charts and the map (`onPick`) and marks the line while that moment shows
- * (`picked`). Those that set or raise the level carry the level's mark, the others the alert colour. With more than
- * three, those that neither count nor are thunder fold into one line that names them ("Also: gusts to 29 kn, rain
- * 5 mm/h"), opening to their rows (0.18.1, sailor's answer to the UX review). Says so when there are none.
+ * (`picked`). Those that set or raise the level carry a square mark, the others a round one. Only what the level, the
+ * tiles and the charts do not show (`SHOWN_ELSEWHERE`, 2026-12-17). With more than three, those that neither count nor
+ * are thunder or a beat fold into one line that names them ("Also: visibility 0.5 nm, arrival after dark"), opening
+ * to their rows (0.18.1, sailor's answer to the UX review). Says so when there are none.
  */
 export function AlertsList({
   warnings,
@@ -158,7 +163,7 @@ export function AlertsList({
   /** The runs of the alert under the pointer or the keyboard's focus (their stretches on the map), null when it leaves. */
   onMark?: (runs: RouteRatingWarning[] | null) => void
 }) {
-  const alerts = mergeAlerts(warnings)
+  const alerts = mergeAlerts(warnings.filter((w) => !SHOWN_ELSEWHERE.has(w.kind)))
   const fold = alerts.length > ALWAYS_SHOWN && alerts.some((w) => !mustShow(w))
   const shown = fold ? alerts.filter(mustShow) : alerts
   const folded = fold ? alerts.filter((w) => !mustShow(w)) : []

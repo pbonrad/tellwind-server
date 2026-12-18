@@ -13,12 +13,12 @@ export type Topic = (typeof TOPICS)[number]
 
 /**
  * Sailing notes (2026-12-17, owner's decision): a beat or too little wind say whether the course can be sailed, not
- * that it is hard, so they are drawn in a calm blue-grey, never the warning colour: not on the tiles, the charts'
- * alert hours, the table or the map's badges (a green line next to amber read as a contradiction).
+ * that it is hard, so they are drawn in a calm blue-grey, never the warning colour (a green line next to amber read
+ * as a contradiction); their hours are hatched on the charts.
  */
 export const isSailingNote = (kind: RouteRatingWarning['kind']) => kind === 'upwind' || kind === 'lightWind'
 
-/** Which topic an alert belongs to (its tile is marked); null: an alert of the whole passage (darkness). */
+/** Which topic an alert belongs to (a tap on it chooses that topic); null: an alert of the whole passage (darkness). */
 export function topicOfWarning(kind: RouteRatingWarning['kind']): Topic | null {
   switch (kind) {
     case 'wind':
@@ -81,8 +81,6 @@ export interface TopicSummary {
    * (no tide where both turns are null).
    */
   tide: { departure: HarbourTideTurn | null; arrival: HarbourTideTurn | null; range: number } | null
-  /** Topics with an alert. */
-  alerts: Topic[]
 }
 
 const lowest = (xs: number[]) => (xs.length ? Math.min(...xs) : null)
@@ -110,13 +108,12 @@ function arrivalTurn(h: HarbourTide | null, arrive: number, departure: HarbourTi
 }
 
 /**
- * The overview over the passing times (`values`, in order), the harbours' tide and the rating's alerts. Pure.
+ * The overview over the passing times (`values`, in order) and the harbours' tide. Pure.
  */
 export function topicSummary(
   values: Array<Values | null>,
   harbourTides: { departure: HarbourTide | null; arrival: HarbourTide | null },
   arrive: string,
-  warnings: RouteRatingWarning[],
 ): TopicSummary {
   const all = values.filter((v): v is Values => v !== null)
   const pick = (k: keyof Values) => all.map((v) => v[k]).filter((x): x is number => x !== null)
@@ -132,7 +129,6 @@ export function topicSummary(
     pick('seaLevel'),
   ]
   const highWave = all.reduce<Values | null>((m, v) => (v.waveHeight !== null && (m === null || v.waveHeight > m.waveHeight!) ? v : m), null)
-  const alerts = [...new Set(warnings.filter((w) => !isSailingNote(w.kind)).map((w) => topicOfWarning(w.kind)).filter((x): x is Topic => x !== null))]
   return {
     wind: wind.length ? { min: lowest(wind)!, max: highest(wind)!, gust: highest(gusts) } : null,
     waves: highWave ? { max: highWave.waveHeight!, period: highWave.wavePeakPeriod ?? highWave.wavePeriod } : null,
@@ -146,6 +142,5 @@ export function topicSummary(
           range: highest(sea)! - lowest(sea)!,
         }
       : null,
-    alerts,
   }
 }
