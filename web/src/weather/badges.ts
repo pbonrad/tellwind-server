@@ -66,7 +66,12 @@ export function topicBadge(topic: Topic, w: TopicWeather | null, course: number 
       return { from: comes, text, angle, label: [`${t('weather.current')} ${text}${to}`, angle].filter(Boolean).join(', ') }
     }
     case 'rain': {
-      if (w.precipitation === null) return null
+      if (w.precipitation === null) {
+        // a recording has the amount only (0.20)
+        if (w.rain1h === null) return null
+        const text = format('precipitation', w.rain1h)
+        return { from: null, text, angle: null, label: `${t('topic.rainAmount')} ${text}` }
+      }
       const chance = format('percent', w.precipitation)
       const amount = w.rain1h ? format('precipitation', w.rain1h) : null
       const text = amount ? `${chance} · ${amount}` : chance

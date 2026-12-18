@@ -22,6 +22,8 @@ export interface ChartSeries {
   bars?: boolean
   /** On the right-hand axis (`TimeChartProps.right`), e.g. a chance in % next to an amount. */
   right?: boolean
+  /** A faint dashed line (0.20: the model's wind beside the boat's measured one). */
+  faint?: boolean
 }
 
 /** A second y axis on the right (0.18.1): a fixed range, labels at `splits` with `suffix`, no grid of its own. */
@@ -277,6 +279,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
             points: { show: false },
             spanGaps: false,
             ...(s.right ? { scale: 'y2' } : {}),
+            ...(s.faint ? { stroke: withAlpha(color, 0.6), width: 1.5, dash: [4, 4] } : {}),
           }
           if (s.bars) {
             // a fixed width, centred on each time: uPlot's own width follows the smallest gap between points, and a

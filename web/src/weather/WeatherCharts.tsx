@@ -9,6 +9,8 @@ const WIND: ChartSeries[] = [
   { key: 'wind', label: t('weather.wind'), colorVar: '--series-1', area: true },
   { key: 'gusts', label: t('weather.gusts'), colorVar: '--series-2' },
 ]
+/** The model's wind beside the boat's measured one (0.20, a track's): faint and dashed. */
+const MODEL_WIND: ChartSeries = { key: 'modelWind', label: t('trackWeather.modelWind'), colorVar: '--series-1', faint: true }
 const WAVES: ChartSeries[] = [{ key: 'waves', label: t('weather.waves'), colorVar: '--series-1', area: true }]
 // the other topics (0.18)
 const CURRENT: ChartSeries[] = [{ key: 'current', label: t('topic.current'), colorVar: '--series-1', area: true }]
@@ -75,9 +77,13 @@ export function weatherChartData(
     temperature?: number | null
     feelsLike?: number | null
     seaLevel?: number | null
+    /** The true wind angle the boat measured (rad, starboard positive; a track's, 0.20): the angle's column instead. */
+    twa?: number | null
   }>,
 ): ChartData {
-  const sail = rows.map((r) => pointOfSail(r.windDirection, r.course))
+  const sail = rows.map((r) =>
+    r.twa != null ? { angle: Math.abs((r.twa * 180) / Math.PI), side: r.twa < 0 ? ('port' as const) : ('starboard' as const) } : pointOfSail(r.windDirection, r.course),
+  )
   const col = (pick: (r: (typeof rows)[number]) => number | null, conv: (x: number) => number) =>
     rows.map((r) => {
       const v = pick(r)
@@ -164,7 +170,7 @@ export function WeatherCharts({
                 const value = hovered === null ? null : (data.y[s.valueKey ?? s.key]?.[hovered] ?? null)
                 return (
                   <li key={s.key}>
-                    <span className={s.bars ? 'legend-key legend-bar' : s.area ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
+                    <span className={s.bars ? 'legend-key legend-bar' : s.area ? 'legend-key legend-area' : s.faint ? 'legend-key legend-faint' : 'legend-key'} data-color={s.colorVar} />
                     <span className="legend-value">
                       {value === null ? '—' : value.toFixed(s.digits ?? c.digits ?? 1)}
                       {value !== null ? <small> {s.unit ?? c.unit}</small> : null}
@@ -226,7 +232,11 @@ interface ChartSpec {
 /** The charts of a topic, those with values only; without a topic the tracks' set (wind, waves, wind angle). */
 function chartsOf(data: ChartData, topic: Topic | undefined): ChartSpec[] {
   const has = (key: string) => !!data.y[key]?.some((v) => v !== null)
-  const wind: ChartSpec = { title: t('weather.wind'), series: has('gusts') ? WIND : WIND.slice(0, 1), unit: unitOf('windSpeed') }
+  const wind: ChartSpec = {
+    title: t('weather.wind'),
+    series: [...(has('gusts') ? WIND : WIND.slice(0, 1)), ...(has('modelWind') ? [MODEL_WIND] : [])],
+    unit: unitOf('windSpeed'),
+  }
   const waves: ChartSpec = { title: t('weather.waves'), series: WAVES, unit: boatLengthUnit(), step: smallStep }
   const angle: ChartSpec = { title: t('pointOfSail.title'), series: angleSeries('angle'), unit: '°', angle: 'angle', ...ANGLE_AXIS }
   const specs: ChartSpec[] = (() => {
@@ -234,7 +244,9 @@ function chartsOf(data: ChartData, topic: Topic | undefined): ChartSpec[] {
       case undefined:
         return [wind, ...(has('waves') ? [waves] : []), ...(has('angle') ? [angle] : [])]
       case 'wind':
-        return [wind] // the angle to the course in the table and on the map, no chart of its own (owner's wish, 0.18)
+        // a route: the angle to the course in the table and on the map, no chart of its own (owner's wish, 0.18); a
+        // track: the angle the boat measured (0.20, moved from its History tab)
+        return [wind, ...(has('angle') ? [angle] : [])]
       case 'waves':
         return [waves]
       case 'current':

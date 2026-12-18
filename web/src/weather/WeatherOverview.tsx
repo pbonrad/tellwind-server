@@ -119,9 +119,12 @@ export function tileText(topic: Topic, s: TopicSummary, now: Date = new Date()):
       return s.current ? { value: t('topic.max', { value: format('speed', s.current.max) }), sub: null } : null
     case 'rain':
       // the most in an hour always, also none (owner's wish: a chance with no amount read as a missing one)
+      if (s.rain && s.rain.chance === null)
+        // a recording (0.20): the most in an hour as the value, no chance
+        return s.rain.amount === null ? null : { value: s.rain.amount > 0 ? format('precipitation', s.rain.amount) : format('precipitation', 0, 0), sub: s.rain.amount > 0 ? t('topic.rainMost') : null }
       return s.rain
         ? {
-            value: format('percent', s.rain.chance),
+            value: format('percent', s.rain.chance!),
             sub: s.rain.amount === null ? null : s.rain.amount > 0 ? t('topic.max', { value: format('precipitation', s.rain.amount) }) : format('precipitation', 0, 0),
           }
         : null

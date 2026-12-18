@@ -65,14 +65,17 @@ const KEY: Record<Topic, keyof Values> = {
   tide: 'seaLevel',
 }
 
-export const topicHasData = (values: Array<Values | null>, topic: Topic) => values.some((v) => v != null && v[KEY[topic]] != null)
+export const topicHasData = (values: Array<Values | null>, topic: Topic) =>
+  // a recording has no chance of rain, only the amount (0.20, a track's weather)
+  values.some((v) => v != null && (v[KEY[topic]] != null || (topic === 'rain' && v.rain1h != null)))
 
 /** What the overview's tiles show (Signal K units); null fields where there is no value. */
 export interface TopicSummary {
   wind: { min: number; max: number; gust: number | null } | null
   waves: { max: number; period: number | null } | null
   current: { max: number } | null
-  rain: { chance: number; amount: number | null } | null
+  /** `chance` null: a recording, which has only the amount (0.20). */
+  rain: { chance: number | null; amount: number | null } | null
   temperature: { min: number; max: number; feelsMin: number | null } | null
   /**
    * High or low water: the first after the departure (at the start; never one before it, 0.18.1) and the one
@@ -133,7 +136,7 @@ export function topicSummary(
     wind: wind.length ? { min: lowest(wind)!, max: highest(wind)!, gust: highest(gusts) } : null,
     waves: highWave ? { max: highWave.waveHeight!, period: highWave.wavePeakPeriod ?? highWave.wavePeriod } : null,
     current: drift.length ? { max: highest(drift)! } : null,
-    rain: chance.length ? { chance: highest(chance)!, amount: highest(rain) } : null,
+    rain: chance.length || rain.length ? { chance: highest(chance), amount: highest(rain) } : null,
     temperature: temp.length ? { min: lowest(temp)!, max: highest(temp)!, feelsMin: lowest(feels) } : null,
     tide: sea.length
       ? {

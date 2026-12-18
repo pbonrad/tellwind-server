@@ -21,10 +21,12 @@ import { RatingBadge, TopicTiles } from '../weather/WeatherOverview.tsx'
 import { topicSummary, type Topic } from '../weather/topics.ts'
 import { useTopicPanel, type TopicSource } from '../weather/useTopicPanel.ts'
 import { TopicPanel } from '../weather/TopicPanel.tsx'
-import { AlertsList, alertKey, alertShort, mergeAlerts, SHOWN_ELSEWHERE, type MergedAlert } from '../weather/AlertsList.tsx'
-import { isSailingNote } from '../weather/topics.ts'
+import { AlertsList, alertKey, mergeAlerts, SHOWN_ELSEWHERE } from '../weather/AlertsList.tsx'
 import { TopicTable } from '../weather/TopicTable.tsx'
-import { alertsAt, alertStretch, forecastStopsAt, levelStretches, type LevelStretch, type MarkedStretch, type RouteWeatherChoice } from './routeWeather.ts'
+import { HarbourTides } from '../weather/HarbourTides.tsx'
+import { PassageLoading } from '../weather/PassageLoading.tsx'
+import { forecastStopsAt, type RouteWeatherChoice } from './routeWeather.ts'
+import { alertMark, alertsAt, alertStretch, levelStretches, sampleAlong, type LevelStretch, type MarkedStretch } from '../weather/passage.ts'
 import { alongNearest, positionAlong } from '../map/geometry.ts'
 import { markerSamples } from '../weather/timeline.ts'
 import { topicBadge } from '../weather/badges.ts'
@@ -63,26 +65,6 @@ function PlanningSpeed({ boat }: { boat: UserBoat }) {
       <span className="visually-hidden"> ({what})</span>
     </span>
   )
-}
-
-/**
- * The mark on the outlined boat's badge where the moment lies in alerts (2026-12-18, owner's wish), as the alert
- * list draws them: square where one sets or raises the level, round for another alert, a ring for sailing notes
- * alone; the alerts in a few words for screen readers. Null in none.
- */
-export function alertMark(alerts: MergedAlert[]): ExpectedBoat['alert'] {
-  if (!alerts.length) return null
-  const mark = alerts.some((w) => w.counts) ? 'counts' : alerts.some((w) => !isSailingNote(w.kind)) ? 'alert' : 'note'
-  return { mark, label: alerts.map(alertShort).join(', ') }
-}
-
-/** The passage's sample nearest `along` (m from the departure), null without any. */
-export function sampleAlong(timeline: Array<{ phase: string; along: number }>, along: number): number | null {
-  let best: number | null = null
-  timeline.forEach((s, i) => {
-    if (s.phase === 'passage' && (best === null || Math.abs(s.along - along) < Math.abs(timeline[best]!.along - along))) best = i
-  })
-  return best
 }
 
 /**
@@ -232,7 +214,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
           ) : null}
           <TopicPanel topic={topic} panel={panel}>
             <RouteWeatherCharts answer={data} topic={topic} notes={notes} hovered={hovered} onHover={setHovered} />
-            {topic === 'tide' ? <HarbourTides answer={data} from={from} to={to} /> : null}
+            {topic === 'tide' ? <HarbourTides tides={data.harbourTides} from={shortEndName(from)} to={shortEndName(to)} /> : null}
             <RouteTopicTable answer={data} topic={topic} hovered={hovered} onHover={setHovered} />
           </TopicPanel>
           <p className="weather-source muted">
@@ -250,35 +232,9 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
       ) : query.isError ? (
         <WeatherUnavailable error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
       ) : (
-        <RouteWeatherLoading />
+        <PassageLoading text={t('routeWeather.loading')} />
       )}
     </section>
-  )
-}
-
-/**
- * While the first answer comes (2026-12-17, owner's wish: nicer than a grey line): the words with a spinner, and
- * shimmering stand-ins shaped like what follows (the passage, the six tiles, a chart), so the page does not jump.
- */
-function RouteWeatherLoading() {
-  return (
-    <div className="route-weather-loading">
-      <p className="route-weather-loading-text" role="status">
-        <span className="spinner" aria-hidden="true" />
-        {t('routeWeather.loading')}
-      </p>
-      <div className="route-weather-loading-shapes" aria-hidden="true">
-        <span className="skeleton-line" style={{ inlineSize: '55%' }} />
-        <span className="skeleton-line" style={{ inlineSize: '40%' }} />
-        <span className="skeleton-line skeleton-line-short" />
-        <div className="route-weather-loading-tiles">
-          {Array.from({ length: 6 }, (_, i) => (
-            <span key={i} className="skeleton-line" />
-          ))}
-        </div>
-        <span className="skeleton-line route-weather-loading-chart" />
-      </div>
-    </div>
   )
 }
 
@@ -460,35 +416,6 @@ function Overview({
       <RatingBadge rating={answer.rating} />
       {alerts}
       <TopicTiles summary={summary} topic={topic} onTopic={onTopic} enabled={enabled} label={t('routeWeather.extremes')} />
-    </div>
-  )
-}
-
-/**
- * High and low water around the departure and the arrival (0.18, owner's decision), under the tide's chart: the one
- * before and the one after at each harbour. Said so where the sea level there hardly moves.
- */
-function HarbourTides({ answer, from, to }: { answer: RouteWeatherAnswer; from: RouteEnd; to: RouteEnd }) {
-  const harbour = (end: RouteEnd, h: RouteWeatherAnswer['harbourTides']['departure'], label: 'departure' | 'arrival') => (
-    <div>
-      <dt>{t(`topic.tide.${label}Harbour`, { place: shortEndName(end) })}</dt>
-      <dd>
-        {h && (h.before || h.after)
-          ? [h.before, h.after]
-              .filter((x) => x !== null)
-              .map((x) => `${t(`topic.tide.${x.kind}`, { time: formatWeekdayTime(x.ts) })} ${format('waveHeight', x.height, 1)}`)
-              .join(' · ')
-          : t('topic.tide.none')}
-      </dd>
-    </div>
-  )
-  return (
-    <div className="harbour-tides">
-      <dl>
-        {harbour(from, answer.harbourTides.departure, 'departure')}
-        {harbour(to, answer.harbourTides.arrival, 'arrival')}
-      </dl>
-      <p className="muted">{t('weather.currentHint')}</p>
     </div>
   )
 }

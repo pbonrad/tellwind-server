@@ -999,6 +999,12 @@ html.map-full body {
   border-top: 2px solid var(--key);
   background: color-mix(in srgb, var(--key) 14%, transparent);
 }
+/* a faint dashed line (0.20: the model's wind beside the boat's) */
+.legend-faint {
+  height: 0;
+  border-top: 2px dashed color-mix(in srgb, var(--key) 60%, transparent);
+  background: none;
+}
 /* a bar (rain in the hour, 0.18.1): like the bars, a light fill with its edge */
 .legend-bar {
   width: 8px;

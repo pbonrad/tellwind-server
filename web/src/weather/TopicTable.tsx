@@ -54,7 +54,8 @@ const SKY: Column = {
   cell: (w) => <WeatherIcon icon={w.icon} conditionId={w.conditionId} size={24} label={w.description ?? ''} />,
 }
 
-function columnsOf(topic: Topic): Column[] {
+/** `chance`: whether the rows have a chance of rain (a forecast's; a recording has only the amount, 0.20). */
+function columnsOf(topic: Topic, chance = true): Column[] {
   switch (topic) {
     case 'wind':
       return [
@@ -118,7 +119,7 @@ function columnsOf(topic: Topic): Column[] {
     case 'rain':
       return [
         SKY,
-        { key: 'chance', head: t('topic.rainChance'), unit: '%', cell: (w) => measure('percent', w.precipitation).value },
+        ...(chance ? [{ key: 'chance', head: t('topic.rainChance'), unit: '%', cell: (w: TopicWeather) => measure('percent', w.precipitation).value }] : []),
         { key: 'amount', head: t('topic.rainAmount'), unit: 'mm', cell: (w) => (w.rain1h === null ? null : measure('precipitation', w.rain1h).value) },
       ]
     case 'temperature':
@@ -164,7 +165,7 @@ export function TopicTable({
   onHover: (i: number | null) => void
 }) {
   const [real] = useState(realPointer)
-  const columns = columnsOf(topic)
+  const columns = columnsOf(topic, rows.some((r) => r.row.weather?.precipitation != null))
   let day = ''
   let n = 0
   return (
