@@ -1203,7 +1203,7 @@ export const en = {
   'way.removedCount_other': '{count} removed',
   'way.hideRemoved': 'Hide',
   'way.restore': 'Restore',
-  'way.source': 'Bridges and locks near the line, the harbours at its ends and the seamarks on the map, from OpenStreetMap (© OpenStreetMap contributors, tiles © Open Waters: Seamap). Borders from Natural Earth, approximate at sea (12 nm from the nearest coast). They may be missing or out of date, and clearances depend on the water level. Not for navigation: check the chart and the almanac.',
+  'way.source': 'From OpenStreetMap (© OpenStreetMap contributors, tiles © Open Waters) and Natural Earth; borders at sea are approximate. May be missing or out of date, and clearances depend on the water level. Not for navigation: check the chart and the almanac.',
   'route.fromTrackFailed': 'The route was not saved. Try again.',
   // seamark pop-ups (0.22): kinds and OpenStreetMap values; one missing here is shown as its OpenStreetMap words
   'seamark.popup': 'Seamark',
