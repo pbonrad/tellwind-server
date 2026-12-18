@@ -747,9 +747,6 @@
   width: 8px;
   height: 8px;
 }
-.trip-track-route .level-badge {
-  margin-left: var(--space-2);
-}
 /* a tile per topic (0.18): three a row, a button that chooses the topic; the chosen one outlined. A track's
    Weather and Boat tabs use the same tiles (0.20) */
 .route-passage .topic-tiles,

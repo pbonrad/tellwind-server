@@ -929,12 +929,6 @@ a.track-card:hover {
   margin-right: var(--space-1);
   vertical-align: -2px;
 }
-/* a trip's track list: flags right after the route */
-.trip-track-route .card-flags {
-  margin-left: var(--space-2);
-  vertical-align: -2px;
-}
-
 /* sailed vs. motored on the track page: a bar by distance, motored in the lighter blue of the map */
 .engine-split {
   margin: var(--space-3) 0 0;

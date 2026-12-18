@@ -6,9 +6,7 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import type { Boat, MultiLineString, TripDetail } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { trackCountries, trackRoute } from '../dashboard/values.ts'
-import { CountryFlags } from '../stats/flags.tsx'
-import { formatDate, formatDateRange, formatTime } from '../format/time.ts'
+import { formatDateRange } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
@@ -19,7 +17,7 @@ import { TripForm } from './TripForm.tsx'
 import { tripRoute } from './TripsPage.tsx'
 import { useDeleteTrip, useTrip, useUpdateTrip } from './queries.ts'
 import type { BackState } from '../tracks/TrackPage.tsx'
-import { LevelBadge } from '../weather/WeatherOverview.tsx'
+import { TrackRow } from '../tracks/TrackRow.tsx'
 
 /** One trip: its tracks on a map, summary, description, the tracks (linked), edit, export, delete. */
 export function TripPage() {
@@ -32,6 +30,9 @@ export function TripPage() {
     () => (trip?.tracks.length ? { type: 'MultiLineString', coordinates: trip.tracks.map((tr) => tr.geometry.coordinates) } : null),
     [trip],
   )
+  // the track pointed at in the list (0.21, owner's wish): marked on the map, the others faded
+  const [hoverId, setHoverId] = useState<string | null>(null)
+  const focus = useMemo(() => trip?.tracks.find((tr) => tr.id === hoverId)?.geometry ?? null, [trip, hoverId])
 
   if (query.isPending) return <Loading />
   if (showError(query) || !trip) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
@@ -69,6 +70,7 @@ export function TripPage() {
           startHome={first?.start.home ?? false}
           endHome={last?.end.home ?? false}
           fitKey={`${trip.id}-${trip.tracks.length}`}
+          focus={focus}
         />
       </div>
       <div className="dash-panel">
@@ -87,7 +89,7 @@ export function TripPage() {
               <p>{trip.description}</p>
             </section>
           ) : null}
-          <TripTracks trip={trip} base={base} />
+          <TripTracks trip={trip} base={base} onHover={setHoverId} />
         </div>
         <Actions boatId={boat.id} trip={trip} base={base} />
       </div>
@@ -104,8 +106,8 @@ function Stat({ label, text }: { label: string; text: string }) {
   )
 }
 
-/** The tracks of the trip, newest first, each linking to its page. */
-function TripTracks({ trip, base }: { trip: TripDetail; base: string }) {
+/** The tracks of the trip, newest first, each linking to its page; the one pointed at is marked on the map (0.21). */
+function TripTracks({ trip, base, onHover }: { trip: TripDetail; base: string; onHover: (id: string | null) => void }) {
   return (
     <section className="trip-tracks" aria-labelledby="trip-tracks-title">
       <h2 className="section-label" id="trip-tracks-title">
@@ -115,24 +117,19 @@ function TripTracks({ trip, base }: { trip: TripDetail; base: string }) {
         <ol>
           {[...trip.tracks].reverse().map((track) => (
             <li key={track.id}>
-              <Link
+              <TrackRow
+                track={track}
                 to={track.ended ? `${base}/tracks/${encodeURIComponent(track.id)}` : base}
                 // the track page's back link then leads here instead of to the track list
                 state={{ back: { to: `${base}/trips/${encodeURIComponent(trip.id)}`, label: trip.title } } satisfies BackState}
-              >
-                <span className="trip-track-route">
-                  {trackRoute(track)}
-                  <CountryFlags codes={trackCountries(track)} />
-                  <LevelBadge level={track.level} />
-                </span>
-                <span className="muted trip-track-when">
-                  {formatDate(track.start.ts)}, {formatTime(track.start.ts)}
-                </span>
-                <span className="trip-track-numbers">
-                  {formatDistance(track.distance)} · {formatDuration(track.durationSeconds)}
-                  {track.engine ? <SailedShare engine={track.engine} separator /> : null}
-                </span>
-              </Link>
+                onHover={onHover}
+                numbers={
+                  <>
+                    {formatDistance(track.distance)} · {formatDuration(track.durationSeconds)}
+                    {track.engine ? <SailedShare engine={track.engine} separator /> : null}
+                  </>
+                }
+              />
             </li>
           ))}
         </ol>

@@ -91,6 +91,11 @@ export interface BoatMapProps {
    * (the home harbour in Settings), which then also ignores the mouse wheel, so the page scrolls past it.
    */
   controls?: boolean
+  /**
+   * One track of several (a trip's, 0.21): the track pointed at in the list, with a wide band under it and the
+   * others faded. The map doesn't move for it.
+   */
+  focus?: LineString | null
   /** The owner's / crew's dashboard: a wind button on the map turns the wind overlay on and off. */
   wind?: { boatId: string }
   /**
@@ -168,6 +173,7 @@ function addOverlay(
   ahead: LineFeature,
   levels: LevelCollection,
   marked: MarkedCollection,
+  focus: LineFeature,
 ) {
   const colors = MAP_COLORS
   if (seamarks && !map.getSource('seamarks')) {
@@ -256,7 +262,35 @@ function addOverlay(
       paint: { 'line-color': colors.motoring, 'line-width': 3.5 },
     })
   }
+  if (!map.getSource('focus')) {
+    map.addSource('focus', { type: 'geojson', data: focus })
+    // a trip's track pointed at in the list (0.21): the alert's band under it, the line itself at full strength over
+    // the faded others (`FADED_LAYERS`)
+    map.addLayer({
+      id: 'focus-band',
+      type: 'line',
+      source: 'focus',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': colors.track, 'line-width': 18, 'line-opacity': 0.55, 'line-blur': 1 },
+    })
+    map.addLayer({
+      id: 'focus-line',
+      type: 'line',
+      source: 'focus',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': colors.track, 'line-width': 3.5 },
+    })
+  }
 }
+
+/** The lines faded while one track is in focus, with their opacity otherwise. */
+const FADED_LAYERS: Array<[layer: string, opacity: number]> = [
+  ['track-casing', 0.85],
+  ['track-line', 1],
+  ['motoring-line', 1],
+]
+/** How much of their opacity the other tracks keep beside the one in focus. */
+const FADED = 0.35
 
 function pinElement(kind: 'start' | 'end'): HTMLElement {
   const el = document.createElement('div')
@@ -495,7 +529,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, marked, badges, onLineAt, instant = false, controls = true, wind, pick }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, marked, badges, onLineAt, focus, instant = false, controls = true, wind, pick }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<MapMarkers>({})
@@ -525,6 +559,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   levelsRef.current = levelCollection(levels)
   const markedRef = useRef(markedCollection(marked))
   markedRef.current = markedCollection(marked)
+  const focusRef = useRef(lineFeature(focus))
+  focusRef.current = lineFeature(focus)
   const onLineAtRef = useRef(onLineAt)
   onLineAtRef.current = onLineAt
   const [ready, setReady] = useState(false)
@@ -550,7 +586,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     } else map.scrollZoom.disable()
     map.on('style.load', () => {
-      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, levelsRef.current, markedRef.current)
+      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, levelsRef.current, markedRef.current, focusRef.current)
       setReady(true)
     })
     // attribution folded behind its (i) button, so it doesn't cover the map on phones
@@ -664,6 +700,16 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const source = mapRef.current?.getSource('marked') as GeoJSONSource | undefined
     source?.setData(markedCollection(marked))
   }, [marked, ready])
+
+  // a trip's track pointed at in the list (0.21): its band and line, the others faded
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    ;(map.getSource('focus') as GeoJSONSource | undefined)?.setData(lineFeature(focus))
+    for (const [layer, opacity] of FADED_LAYERS) {
+      if (map.getLayer(layer)) map.setPaintProperty(layer, 'line-opacity', focus ? opacity * FADED : opacity)
+    }
+  }, [focus, ready, mapStyle])
 
   // the topic's badges along a route (0.18): few (at most 12), made anew when they change
   useEffect(() => {
@@ -845,7 +891,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   }, [ready, hasData, onlyBoat, fitKey, track, boat, home, ahead])
 
   return (
-    <div className={`boat-map ${className ?? ''}${full ? ' boat-map-full' : ''}`}>
+    <div className={`boat-map ${className ?? ''}${full ? ' boat-map-full' : ''}`} data-focus={focus ? 'track' : undefined}>
       <div ref={container} className="boat-map-canvas" role="region" aria-label={t('map.label')} />
       {hasData && controls ? (
         <div className="map-buttons">

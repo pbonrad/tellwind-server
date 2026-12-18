@@ -9,7 +9,10 @@ import { createQueryClient } from '../src/app/session.ts'
 import { formatDateRange, fromLocalInput, toLocalInput } from '../src/format/time.ts'
 
 // jsdom has no WebGL
-vi.mock('../src/map/BoatMap.tsx', () => ({ BoatMap: () => <div data-testid="map" /> }))
+// the track in focus (0.21) as an attribute: its first point
+vi.mock('../src/map/BoatMap.tsx', () => ({
+  BoatMap: ({ focus }: { focus?: { coordinates: number[][] } | null }) => <div data-testid="map" data-focus={focus ? String(focus.coordinates[0]) : undefined} />,
+}))
 
 const BOAT: Boat = { id: '1', name: 'Blue Haven', signalkId: 'urn:mrn:signalk:uuid:1' }
 
@@ -217,6 +220,23 @@ describe('trip page', () => {
     const gpx = screen.getByRole('link', { name: /GPX/ })
     expect(gpx.getAttribute('href')).toContain('trip=1')
     expect(gpx.getAttribute('href')).not.toContain('tracks=')
+  })
+
+  it('marks the track pointed at or focused in the list on the map; flags and level badge sit together on the right', async () => {
+    fakeServer()
+    renderApp('/boats/1/trips/1')
+    const link = await screen.findByRole('link', { name: /^Laboe → Marstal/ })
+    const map = screen.getByTestId('map')
+    expect(map).not.toHaveAttribute('data-focus')
+    expect(link.querySelector('.trip-track-tags .card-flags')).not.toBeNull()
+    await userEvent.hover(link)
+    expect(map).toHaveAttribute('data-focus', '10.14,54.32')
+    await userEvent.unhover(link)
+    expect(map).not.toHaveAttribute('data-focus')
+    link.focus()
+    await waitFor(() => expect(map).toHaveAttribute('data-focus'))
+    link.blur()
+    await waitFor(() => expect(map).not.toHaveAttribute('data-focus'))
   })
 
   it('edits the title', async () => {

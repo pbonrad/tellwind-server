@@ -1,15 +1,11 @@
-import { Link } from 'react-router'
 import type { PlannedRoute } from '../api/schema.gen.ts'
-import { trackCountries, trackRoute } from '../dashboard/values.ts'
-import { formatDate, formatTime } from '../format/time.ts'
 import { formatDuration, formatSpeed } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
-import { CountryFlags } from '../stats/flags.tsx'
 import { SailedShare } from '../tracks/EngineSplit.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { useRouteHistory } from './queries.ts'
 import { routeTitle } from './text.ts'
-import { LevelBadge } from '../weather/WeatherOverview.tsx'
+import { TrackRow } from '../tracks/TrackRow.tsx'
 
 /**
  * What the route takes, under "Sailed N times" in its History tab (0.17, owner's wish: the header showed it without
@@ -42,20 +38,17 @@ export function RouteHistory({ boatId, route }: { boatId: string; route: Planned
         <ol>
           {sailings.map(({ track }) => (
             <li key={track.id}>
-              <Link to={`${base}/tracks/${encodeURIComponent(track.id)}`} state={back}>
-                <span className="trip-track-route">
-                  {trackRoute(track)}
-                  <CountryFlags codes={trackCountries(track)} />
-                  <LevelBadge level={track.level} />
-                </span>
-                <span className="muted trip-track-when">
-                  {formatDate(track.start.ts)}, {formatTime(track.start.ts)}
-                </span>
-                <span className="trip-track-numbers">
-                  {formatDuration(track.durationSeconds)} · {formatSpeed(track.avgSpeed)}
-                  {track.engine ? <SailedShare engine={track.engine} separator /> : null}
-                </span>
-              </Link>
+              <TrackRow
+                track={track}
+                to={`${base}/tracks/${encodeURIComponent(track.id)}`}
+                state={back}
+                numbers={
+                  <>
+                    {formatDuration(track.durationSeconds)} · {formatSpeed(track.avgSpeed)}
+                    {track.engine ? <SailedShare engine={track.engine} separator /> : null}
+                  </>
+                }
+              />
             </li>
           ))}
         </ol>

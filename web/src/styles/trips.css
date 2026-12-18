@@ -39,11 +39,34 @@
 .trip-tracks a:focus-visible {
   background: var(--surface-2);
 }
-/* the route gets the whole width (place names wrap instead of being cut); date and numbers below */
+/* the route over the whole width: place names wrap on the left (never cut), flags and level badge together on the
+   right of the first line, so the badges line up (0.21, owner's wish: as on the Tracks page); date and numbers below.
+   A phone too narrow for both puts the tags under the name, still on the right. */
 .trip-track-route {
   grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2px var(--space-2);
   font-weight: 600;
+}
+.trip-track-name {
+  flex: 1 1 8rem;
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+.trip-track-tags {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  white-space: nowrap;
+  /* the badge's line next to the name's first line */
+  min-height: 1.5em;
+}
+.trip-track-tags .card-flags {
+  margin-left: 0;
 }
 .trip-track-when {
   grid-column: 1;

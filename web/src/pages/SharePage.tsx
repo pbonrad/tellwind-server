@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { BoatInfo } from '../components/BoatInfo.tsx'
 import { EngineSplit, SailedShare } from '../tracks/EngineSplit.tsx'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import type { MultiLineString, SharedView, Track } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
@@ -10,9 +10,8 @@ import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
 import { BoatStatusLabels, Instruments, MOORING_ZOOM, ValuesFrom, WeatherCard } from '../dashboard/DashboardPage.tsx'
 import { MooringPanel, WeatherNowCard } from '../dashboard/MooringPanel.tsx'
-import { firstValue, PATHS, shortEndName, trackCountries, trackRoute } from '../dashboard/values.ts'
-import { CountryFlags } from '../stats/flags.tsx'
-import { formatDate, formatDateRange, formatDateTime, formatTime } from '../format/time.ts'
+import { firstValue, PATHS, shortEndName, trackRoute } from '../dashboard/values.ts'
+import { formatDate, formatDateRange, formatDateTime } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { useNow } from '../live/useLiveDashboard.ts'
@@ -27,7 +26,7 @@ import { TrackDescription } from '../tracks/TrackDescription.tsx'
 import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
 import { Loading, showError } from './misc.tsx'
 import { usePageTitle } from '../app/title.ts'
-import { LevelBadge } from '../weather/WeatherOverview.tsx'
+import { TrackRow } from '../tracks/TrackRow.tsx'
 
 /**
  * Public page behind a share link (no login): a trip or a single track on a map with its numbers;
@@ -129,6 +128,9 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
   const mooring = v.live ? v.mooring : null
   const position = mooring ? mooring.position : v.live ? (v.latest?.position ?? null) : null
   const mapTracks = mooring ? null : lines
+  // the track pointed at in a trip's list (0.21): marked on the map, the others faded
+  const [hoverId, setHoverId] = useState<string | null>(null)
+  const focus = useMemo(() => (mooring ? null : (all.find((tr) => tr.id === hoverId)?.geometry ?? null)), [all, hoverId, mooring])
   const direction = firstValue(v.latest ?? undefined, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
   const weather = v.weather.length ? v.weather[v.weather.length - 1]! : null
   const values = { latest: v.latest, weather: v.live ? weather : null, track: v.track }
@@ -196,6 +198,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             {...(mooring ? { maxZoom: MOORING_ZOOM } : {})}
             defaultStyle="standard"
             {...passageMapProps(passageMap)}
+            focus={focus}
           />
         </div>
       ) : null}
@@ -244,7 +247,7 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
                 )
               }
               weather={<WeatherNowCard source={{ token }} position={mooring.position} now={now} />}
-              tracks={<TripTracks v={v} all={all} token={token} />}
+              tracks={<TripTracks v={v} all={all} token={token} onHover={setHoverId} />}
             />
           ) : v.trip && v.live && v.latest ? (
             // a trip under way: what the boat does now, its weather and the tracks, one tap apart
@@ -252,12 +255,12 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
               key="underway"
               instruments={<Instruments d={values} plain />}
               weather={liveWeather ?? <p className="tab-empty muted">{t('weather.unavailable')}</p>}
-              tracks={<TripTracks v={v} all={all} token={token} />}
+              tracks={<TripTracks v={v} all={all} token={token} onHover={setHoverId} />}
             />
           ) : (
             <>
               {v.trip && v.live && v.latest ? <Instruments d={values} plain /> : null}
-              {v.trip ? <TripTracks v={v} all={all} token={token} /> : null}
+              {v.trip ? <TripTracks v={v} all={all} token={token} onHover={setHoverId} /> : null}
               {v.trip ? liveWeather : null}
               {single ? (
                 // like the track page; under way also the instruments (first) and the weather now
@@ -297,8 +300,8 @@ function LiveTripTabs({ instruments, weather, tracks, first = 'instruments' }: {
   return <Tabs tabs={tabs} selected={tab} onSelect={setTab} label={t('tabs.label')} className="track-tabs share-tabs" />
 }
 
-/** The trip's description and its tracks, newest first; finished ones open when the link allows it. */
-function TripTracks({ v, all, token }: { v: SharedView; all: Track[]; token: string }) {
+/** The trip's description and its tracks, newest first; finished ones open when the link allows it; the one pointed at is marked on the map (0.21). */
+function TripTracks({ v, all, token, onHover }: { v: SharedView; all: Track[]; token: string; onHover: (id: string | null) => void }) {
   if (!v.trip) return null
   return (
     <>
@@ -314,29 +317,20 @@ function TripTracks({ v, all, token }: { v: SharedView; all: Track[]; token: str
         {all.length ? (
           <ol>
             {[...all].reverse().map((track) => {
-              const row = (
-                <>
-                  <span className="trip-track-route">
-                    {trackRoute(track)}
-                    <CountryFlags codes={trackCountries(track)} />
-                    <LevelBadge level={track.level} />
-                  </span>
-                  <span className="muted trip-track-when">
-                    {formatDate(track.start.ts)}, {formatTime(track.start.ts)}
-                  </span>
-                  <span className="trip-track-numbers">
-                    {formatDistance(track.distance)} · {formatDuration(track.durationSeconds)}
-                    {track.engine ? <SailedShare engine={track.engine} separator /> : null}
-                  </span>
-                </>
-              )
+              const details = v.trackDetails && track.ended
               return (
                 <li key={track.id}>
-                  {v.trackDetails && track.ended ? (
-                    <Link to={`/share/${encodeURIComponent(token)}/tracks/${encodeURIComponent(track.id)}`}>{row}</Link>
-                  ) : (
-                    <div className="trip-track">{row}</div>
-                  )}
+                  <TrackRow
+                    track={track}
+                    to={details ? `/share/${encodeURIComponent(token)}/tracks/${encodeURIComponent(track.id)}` : undefined}
+                    onHover={onHover}
+                    numbers={
+                      <>
+                        {formatDistance(track.distance)} · {formatDuration(track.durationSeconds)}
+                        {track.engine ? <SailedShare engine={track.engine} separator /> : null}
+                      </>
+                    }
+                  />
                 </li>
               )
             })}
