@@ -277,6 +277,15 @@ Decided with it (2026-12-17 and 18): gusts count in the level on bands 1.5 times
 
 Decided with it (2026-12-18): a track's page keeps its header and gets two tabs. *Boat* (first) has tiles for speed and heel that choose a chart, with the values on markers along the line. *Weather* is like a route's without the departure block: the level, the alerts, six tiles, the chosen topic's chart and a table at the markers' places, and the line coloured by level. The wind is what the boat measured where it measured one, Open-Meteo's elsewhere and as a faint *Forecast* line beside it; the rest comes from Open-Meteo. Hovering the line works on both tabs, also where a track passes a place twice. Shared track pages get the same; the dashboard's current track keeps its tabs. Map badges that would cover a sloping line move further out with a thin line to their dot. The wave peak period is now stored with every observation, so tracks get short chop too. Every track list shows each track's level as a badge, to compare days; the tide at a track's harbours is fetched once and stored.
 
+## Trips and route wind - Release 0.21.0 (tellwind-server)
+
+Decided with it (2026-12-18): pointing at a track in a trip's list (also on a shared trip) marks it on the map with a wide band and fades the others. Track rows in a trip's list, a shared trip's and a route's History keep the flags and the level badge together on the right, so the badges line up. A planned route's map has the wind overlay: it opens at the departure hour, follows the moment pointed at, and its slider reaches as far as the route forecast (7 days).
+
+- When showing the tracks for a trip: on hovering over a track, let's highlight/mark that track on the map
+- On the track list for a trip: depending on the length of the city names, the badge breaks into the next line. Maybe we can find a solution that makes that look more cleaner. The badges anyhow are not aligned which is not nice as well
+- On the history of a track I would align the flag and the badge to the right. Same as on the track list page
+- Offer the wind overlay on the route planning
+
 ## Using AIS
 
 - In case the boat goes offline we could use the [ShipFinder API](https://www.shipfinder.com/ais-data-api) or [Open Waters AIS](https://openwaters.io/api/ais/) to at least track the boat so that we can show the current position. Once the boat comes back offline, delete/ignore those data from AIS as the one from the boat might be better (at least more complete in case of SignalK).

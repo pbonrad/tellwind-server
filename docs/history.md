@@ -143,6 +143,15 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   track's wind with its angle) covered the line at every side 10 px away, so most markers hid at any zoom. Each
   badge now tries every side at 10 px, then 20, 30 and 42 px, with a thin line from its dot; where it fitted before,
   it stays (routes look as in 0.19.1).
+- Trips and route wind (release 0.21.0, owner's decisions 2026-12-18): on a trip's page and a shared trip, the track
+  under the mouse in the list (or with keyboard focus) gets a wide blue band on the map and the other tracks fade;
+  the map doesn't move; phones unchanged (a tap opens the track); no link from the map back to the list; not on a
+  route's History. Track rows in the trip, shared trip and route History lists: the place names wrap on the left,
+  flags and level badge together on the right of the first line, so the badges line up (as on the Tracks page); on
+  phones the date and the numbers each get a line. A planned route's map has the dashboard's wind button: the overlay
+  opens at the departure hour, follows the moment pointed at on the line, charts or table, and its slider reaches as
+  far as the route forecast (7 days; the server fetches every wind point for 168 hours, the same Open-Meteo cost;
+  the dashboard still asks for 48). One on/off choice for both maps. "Show all" leaves room for the overlay's panel.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

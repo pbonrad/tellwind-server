@@ -115,3 +115,42 @@ test('route weather: a tapped alert puts its worst moment on the charts and the 
     await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`)
   }
 })
+
+test('route wind: the overlay opens at the departure hour and follows the moment pointed at in the table (0.21)', async ({ page }) => {
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const { boats } = (await (await page.request.get('/api/v1/boats')).json()) as { boats: Array<{ id: string }> }
+  const boatId = boats[0]!.id
+  const added = await page.request.post(`/api/v1/boats/${boatId}/routes`, { data: Buffer.from(FILE), headers: { 'content-type': 'application/octet-stream' } })
+  expect(added.status()).toBe(201)
+  const routeId = ((await added.json()) as { routes: Array<{ route: { id: string } }> }).routes[0]!.route.id
+  try {
+    const asked: string[] = []
+    page.on('request', (r) => r.url().includes('/weather/wind') && asked.push(r.url()))
+    await page.goto(`/boats/${boatId}/routes/${routeId}`)
+    const weather = page.getByRole('region', { name: 'Weather along the route' })
+    await expect(weather.locator('.topic-table')).toBeVisible()
+    await page.locator('.map-wind-toggle').click()
+    const time = page.locator('.wind-time-long')
+    await expect(time).toBeVisible()
+    expect(new URL(asked[0]!).searchParams.get('hours')).toBe('168')
+    // a day later: the overlay goes along
+    const later = weather.getByRole('button', { name: 'An hour later' })
+    for (let i = 0; i < 24; i++) await later.click()
+    const row = (n: number) => weather.locator('.topic-table tbody tr').filter({ hasText: /\d\d:\d\d/ }).nth(n)
+    await expect(row(0)).toBeVisible()
+    const hour = async (n: number) => /(\d\d):\d\d/.exec((await row(n).textContent())!)![1]!
+    // the departure's hour, a day ahead (more than the dashboard's 48 h would not matter here, the day must)
+    await expect(time).toContainText(`${await hour(0)}:00`)
+    // pointing at a later row: that hour
+    const last = (await weather.locator('.topic-table tbody tr').filter({ hasText: /\d\d:\d\d/ }).count()) - 1
+    await row(last).hover()
+    await expect(time).toContainText(`${await hour(last)}:00`)
+  } finally {
+    await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`)
+  }
+})

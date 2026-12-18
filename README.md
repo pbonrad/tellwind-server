@@ -22,7 +22,8 @@ trips, look back with statistics, and export them as a readable logbook.
   boat's position, with waves, current and tide. It updates on its own as the boat sends data. While the boat lies
   still it switches to mooring mode: where the boat lies, since when, and the weather there.
 - **Wind on the map:** the forecast wind for the next 48 hours, drawn as moving streaks on the
-  dashboard's map, with a time slider.
+  dashboard's map, with a time slider; on a planned route's map for the whole route forecast, at the
+  departure time or the moment you point at.
 - **Weather anywhere on the map:** click or tap the dashboard's or a planned route's map to see
   the weather there now and how far it is from the boat, then the whole forecast. Pick the home
   harbour the same way.
@@ -424,7 +425,9 @@ Good to know:
   - **Wind on the map:** the wind button on the dashboard's map (owner and crew, not on share
     pages) turns it on and off. It draws the forecast wind around the shown area as moving
     streaks, coloured by strength, with a slider for the next 48 hours. With reduced motion set on
-    the device it draws arrows instead.
+    the device it draws arrows instead. A planned route's map has the same button: there the slider
+    reaches as far as the route forecast (7 days), and the wind shows the departure hour or the
+    moment you point at on the route, its charts or its table.
   - **Weather at a point:** a click or tap on the dashboard's map (and on a planned route's map)
     marks the point with a ring and shows the weather there now: sky and temperature, then wind
     (with gusts), waves (with their period) and the chance of rain in the next 3 hours, and on the
@@ -547,7 +550,8 @@ Good to know:
   moored.
 - **Trips:** a title, a description and a start and end, in the past or planned. Every track
   inside that time belongs to the trip, also tracks sailed later. The trip list shows the flags
-  of the countries its tracks started or ended in. Deleting a trip keeps its tracks.
+  of the countries its tracks started or ended in. On a trip's page, pointing at a track in the
+  list marks it on the map. Deleting a trip keeps its tracks.
 - **Share links:** *Share* on a trip or track page creates a public link (one per trip or track).
   - **How long it works:** until deleted, until the end of the trip, a day, a week, 30 days, or
     until a time you choose. You can change it later, and the link stays the same.
@@ -1023,7 +1027,7 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
   and its stretches under engine; `mooring` while the boat lies still. `GET …/weather/now` is the
   weather and forecast at the boat's position (not stored); `GET …/weather/at?lat&lon` the same at
   any point (owner and crew, without the boat's warnings; 30 a minute per user); `GET …/weather/wind?west&south&east&north`
-  the forecast wind on a grid for the next 48 hours (m/s); `POST` / `DELETE …/moored` set and
+  the forecast wind on a grid for the next 48 hours (m/s; `&hours=` up to 168); `POST` / `DELETE …/moored` set and
   remove the "moored" mark.
 - **Live updates:** `GET /api/v1/boats/{id}/events` is a Server-Sent Events stream that pushes
   each dashboard section when it changes. That covers a new position and values after an
