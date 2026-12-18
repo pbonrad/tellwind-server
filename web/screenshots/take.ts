@@ -12,6 +12,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { chromium, devices, type BrowserContextOptions, type Page } from '@playwright/test'
 import pg from 'pg'
 
@@ -141,7 +142,8 @@ async function main() {
   const procs: ChildProcess[] = []
   const server = spawn(process.execPath, ['server/src/main.ts'], {
     cwd: ROOT,
-    env: { ...env, SIMULATED_WEATHER: 'true' },
+    // bridges and locks (0.22) from the test tiles: the screenshots never depend on the internet
+    env: { ...env, SIMULATED_WEATHER: 'true', SEAMAP_TILES_URL: pathToFileURL(join(ROOT, 'server/test/fixtures/seamap')).href },
     stdio: 'inherit',
   })
   procs.push(server)

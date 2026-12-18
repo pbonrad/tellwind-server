@@ -141,16 +141,168 @@ test('route wind: the overlay opens at the departure hour and follows the moment
     // a day later: the overlay goes along
     const later = weather.getByRole('button', { name: 'An hour later' })
     for (let i = 0; i < 24; i++) await later.click()
-    const row = (n: number) => weather.locator('.topic-table tbody tr').filter({ hasText: /\d\d:\d\d/ }).nth(n)
+    const row = (n: number) => weather.locator('.topic-table tbody tr').filter({ hasText: /\d{1,2}:\d\d/ }).nth(n)
     await expect(row(0)).toBeVisible()
-    const hour = async (n: number) => /(\d\d):\d\d/.exec((await row(n).textContent())!)![1]!
+    const hour = async (n: number) => /(\d{1,2}):\d\d/.exec((await row(n).textContent())!)![1]!
     // the departure's hour, a day ahead (more than the dashboard's 48 h would not matter here, the day must)
     await expect(time).toContainText(`${await hour(0)}:00`)
     // pointing at a later row: that hour
-    const last = (await weather.locator('.topic-table tbody tr').filter({ hasText: /\d\d:\d\d/ }).count()) - 1
+    const last = (await weather.locator('.topic-table tbody tr').filter({ hasText: /\d{1,2}:\d\d/ }).count()) - 1
     await row(last).hover()
     await expect(time).toContainText(`${await hour(last)}:00`)
   } finally {
     await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`)
+  }
+})
+
+// Wadden Sea → under the A7 bridge → Grote Lorentzsluis → IJsselmeer; the e2e server reads the test tiles
+// (server/test/fixtures/seamap), never the internet
+const KORNWERDERZAND = `<gpx version="1.1" creator="Navionics Boating App"><rte><time>1760000300</time>
+  <rtept lat="53.079" lon="5.333"/><rtept lat="53.0739" lon="5.3351"/><rtept lat="53.0693" lon="5.3369"/><rtept lat="53.06" lon="5.342"/></rte></gpx>`
+
+test('bridges and locks along a route (0.22): the On the way tab, markers on the map, a pop-up from a row', async ({ page }) => {
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const { boats } = (await (await page.request.get('/api/v1/boats')).json()) as { boats: Array<{ id: string }> }
+  const boatId = boats[0]!.id
+  const imported = await page.request.post(`/api/v1/boats/${boatId}/routes`, {
+    data: KORNWERDERZAND,
+    headers: { 'content-type': 'application/octet-stream', origin: new URL(page.url()).origin },
+  })
+  expect(imported.status()).toBe(201)
+  const routeId = ((await imported.json()) as { routes: Array<{ route: { id: string } }> }).routes[0]!.route.id
+
+  await page.goto(`/boats/${boatId}/routes/${routeId}?tab=way`)
+  // the worker looks them up after the import; the page asks again while it does
+  const tab = page.getByRole('region', { name: 'On the way' })
+  const rows = tab.getByRole('listitem')
+  await expect(rows).toHaveCount(2, { timeout: 30_000 })
+  await expect(rows).toHaveText([/^Kornwerderzand, brug in de A-7Clearance 5\.15 m closed · VHF 18/, /^Grote LorentzsluisLock/])
+  await expect(tab.getByText('Without the air height, clearances are not checked.')).toBeVisible()
+  await expect(page.locator('.map-way-marker')).toHaveCount(2)
+
+  // a row opens its pop-up on the map; Escape closes it
+  await rows.first().getByRole('button').click()
+  const popup = page.locator('.way-popup')
+  await expect(popup).toContainText('Kornwerderzand, brug in de A-7')
+  await expect(popup.getByRole('link', { name: 'On OpenStreetMap' })).toHaveAttribute('href', /^https:\/\/www\.openstreetmap\.org\/node\/\d+$/)
+  await page.keyboard.press('Escape')
+  await expect(popup).toHaveCount(0)
+
+  await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`, { headers: { origin: new URL(page.url()).origin } })
+})
+
+// Harlingen's Noorderhaven → just north of Enkhuizen's Buyshaven (test tiles); the route's pins open the harbours
+const HARLINGEN_ENKHUIZEN = `<gpx version="1.1" creator="Navionics Boating App"><rte><time>1760000400</time>
+  <rtept lat="53.1758" lon="5.417"/><rtept lat="53.17" lon="5.4"/><rtept lat="52.701" lon="5.2866"/></rte></gpx>`
+
+test('harbours at the ends (0.22): first and last in the list, the route pins open their pop-up', async ({ page }) => {
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const { boats } = (await (await page.request.get('/api/v1/boats')).json()) as { boats: Array<{ id: string }> }
+  const boatId = boats[0]!.id
+  const imported = await page.request.post(`/api/v1/boats/${boatId}/routes`, {
+    data: HARLINGEN_ENKHUIZEN,
+    headers: { 'content-type': 'application/octet-stream', origin: new URL(page.url()).origin },
+  })
+  expect(imported.status()).toBe(201)
+  const routeId = ((await imported.json()) as { routes: Array<{ route: { id: string } }> }).routes[0]!.route.id
+  try {
+    await page.goto(`/boats/${boatId}/routes/${routeId}?tab=way`)
+    const rows = page.getByRole('region', { name: 'On the way' }).getByRole('listitem')
+    await expect(rows.first()).toHaveText(/^Jachthaven De Leeuwenbrug — NoorderhavenMarina · start$/, { timeout: 20_000 })
+    await expect(rows.last()).toHaveText(/^BuyshavenMarina · destination/)
+    // no harbour markers beside the pins (Harlingen's Havenbrug has one): the pins open them
+    await expect(page.locator('.map-way-marker[data-kind="anchor"]')).toHaveCount(0)
+    await expect(page.locator('.map-way-marker[data-kind="bridge"]')).not.toHaveCount(0)
+    const popup = page.locator('.way-popup')
+    await page.locator('.map-pin-start.map-pin-link').click()
+    await expect(popup).toContainText('Noorderhaven')
+    await page.locator('.map-pin-end.map-pin-link').click()
+    await expect(popup).toContainText('Buyshaven')
+    await expect(popup.getByRole('link', { name: 'On OpenStreetMap' })).toHaveAttribute('href', 'https://www.openstreetmap.org/way/238556672')
+  } finally {
+    await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`, { headers: { origin: new URL(page.url()).origin } })
+  }
+})
+
+// a short line over buoy KZ 6 (test tiles): the map is fitted around it at zoom 14
+const OVER_KZ6 = `<gpx version="1.1" creator="Navionics Boating App"><rte><time>1760000500</time>
+  <rtept lat="53.0816" lon="5.3358"/><rtept lat="53.0790" lon="5.3359"/></rte></gpx>`
+
+/**
+ * Moves the mouse around the map's middle; where the pointer is a hand (over a seamark) it clicks, until the pop-up
+ * says `want` (other seamarks lie close by too).
+ */
+async function clickSeamark(page: import('@playwright/test').Page, want: RegExp) {
+  const canvas = page.locator('.maplibregl-canvas')
+  const popup = page.locator('.seamark-popup')
+  const box = (await canvas.boundingBox())!
+  for (let r = 0; r <= 120; r += 4) {
+    for (let a = 0; a < (r ? 16 : 1); a++) {
+      const x = box.x + box.width / 2 + r * Math.cos((a * Math.PI) / 8)
+      const y = box.y + box.height / 2 + r * Math.sin((a * Math.PI) / 8)
+      await page.mouse.move(x, y)
+      if ((await canvas.evaluate((c) => (c as HTMLElement).style.cursor)) !== 'pointer') continue
+      await page.mouse.click(x, y)
+      if (want.test((await popup.textContent({ timeout: 1000 }).catch(() => '')) ?? '')) return
+      await page.keyboard.press('Escape')
+    }
+  }
+  throw new Error(`no seamark ${want} found around the middle of the map`)
+}
+
+test('seamark pop-ups (0.22): a click on a buoy shows its details, on Nautical and on the Sea chart', async ({ page }) => {
+  await stubMapHosts(page, { seamapTiles: true })
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const { boats } = (await (await page.request.get('/api/v1/boats')).json()) as { boats: Array<{ id: string }> }
+  const boatId = boats[0]!.id
+  const imported = await page.request.post(`/api/v1/boats/${boatId}/routes`, {
+    data: OVER_KZ6,
+    headers: { 'content-type': 'application/octet-stream', origin: new URL(page.url()).origin },
+  })
+  expect(imported.status()).toBe(201)
+  const routeId = ((await imported.json()) as { routes: Array<{ route: { id: string } }> }).routes[0]!.route.id
+  try {
+    // the History tab: no level line taking the clicks
+    await page.goto(`/boats/${boatId}/routes/${routeId}?tab=history`)
+    const popup = page.locator('.seamark-popup')
+    // Nautical (the default): Seamap's seamarks under OpenSeaMap's pictures
+    await expect(page.getByRole('button', { name: 'Map style: Nautical' })).toBeVisible()
+    await expect(async () => {
+      await clickSeamark(page, /Lateral buoy, port/)
+      await expect(popup).toBeVisible({ timeout: 1000 })
+    }).toPass({ timeout: 20_000 })
+    await expect(popup).toContainText(/KZ [68]/)
+    await expect(popup).toContainText('Lateral buoy, port')
+    await expect(popup.getByRole('link', { name: 'On OpenStreetMap' }).first()).toHaveAttribute('href', /^https:\/\/www\.openstreetmap\.org\/node\/\d+$/)
+    // a seamark's click is not the weather at that point
+    await expect(page.locator('.map-pick')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(popup).toHaveCount(0)
+
+    // the Sea chart draws the same seamarks itself
+    await page.getByRole('button', { name: 'Map style: Nautical' }).click()
+    await page.getByRole('button', { name: /^Sea chart/ }).click()
+    await expect(page.getByRole('button', { name: 'Map style: Sea chart' })).toBeVisible()
+    await expect(async () => {
+      await clickSeamark(page, /Lateral buoy, port/)
+      await expect(popup).toBeVisible({ timeout: 1000 })
+    }).toPass({ timeout: 20_000 })
+    await expect(popup).toContainText('Lateral buoy, port')
+  } finally {
+    await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`, { headers: { origin: new URL(page.url()).origin } })
   }
 })

@@ -38,6 +38,8 @@ export default defineConfig({
       OPENWEATHERMAP_API_KEY: '',
       // weather and place names from the simulator (mooring mode fetches the weather and forecast)
       SIMULATED_WEATHER: 'true',
+      // bridges and locks along routes (0.22) from the test tiles around Kornwerderzand: never the internet
+      SEAMAP_TILES_URL: new URL('../server/test/fixtures/seamap', import.meta.url).href,
     },
   },
 })

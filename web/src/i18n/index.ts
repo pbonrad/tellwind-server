@@ -45,6 +45,9 @@ export function translator(language: string = DEFAULT_LANGUAGE): Translator {
   }
 }
 
+/** Whether a text exists for a key made from data (an OpenStreetMap value): else the caller words the value itself. */
+export const hasMessage = (key: string): key is MessageKey => Object.hasOwn(en, key)
+
 /** The interface language: English for now (later: a setting, or the browser's language). */
 export const i18n = translator(DEFAULT_LANGUAGE)
 export const { t, tn } = i18n

@@ -3,12 +3,20 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Place, PlannedRoute, RoutePreview } from '../src/api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, Place, PlannedRoute, RouteBridge, RouteHarbour, RoutePreview } from '../src/api/schema.gen.ts'
 import { routes as appRoutes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { routeMatches, routeOrigin, routeTitle } from '../src/planned/text.ts'
+import { NO_DETAILS } from './boat.ts'
 
-vi.mock('../src/map/BoatMap.tsx', () => ({ BoatMap: () => <div data-testid="map" /> }))
+// the map's last props: the route's bridges and locks as markers (0.22)
+const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null } | null } }))
+vi.mock('../src/map/BoatMap.tsx', () => ({
+  BoatMap: (props: typeof map.props) => {
+    map.props = props
+    return <div data-testid="map" />
+  },
+}))
 
 const de = (name: string): Place => ({ name, country: 'DE' })
 
@@ -24,6 +32,8 @@ function route(id: string, from: Place | null, to: Place | null): PlannedRoute {
 let history: unknown = { sailings: [], expected: null }
 /** The routes the server proposes as destinations from where the boat is. */
 let nearby: string[] = []
+/** The boat's air height (0.22: bridges are checked against it). */
+let airHeight: number | null = null
 
 function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
   const calls: Array<{ method: string; path: string; body: unknown }> = []
@@ -36,7 +46,10 @@ function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body
       calls.push({ method, path: p, body })
       if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
-      if (p === '/api/v1/boats') return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, status: { state: 'moored', lastSeenAt: null, lastRecordAt: null } }] })
+      if (p === '/api/v1/boats') {
+        const details = { ...NO_DETAILS.details, airHeight }
+        return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, status: { state: 'moored', lastSeenAt: null, lastRecordAt: null }, ...NO_DETAILS, details }] })
+      }
       if (p.endsWith('/sailings')) return json(200, history)
       if (p.endsWith('/destinations')) return json(200, { destinations: nearby.flatMap((routeId) => [{ routeId, reverse: false }, { routeId, reverse: true }]) })
       if (p.endsWith('/routes/preview')) return json(200, { routes: preview, destination: preview.length === 1 ? { ok: true, problem: null } : { ok: false, problem: 'several_routes' } })
@@ -215,5 +228,97 @@ describe('planned routes', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Import 1 route' }))
     expect(await screen.findByText(/Schleimünde is the next destination\./)).toBeInTheDocument()
     expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/routes'))).toBeTruthy()
+  })
+})
+
+describe('bridges and locks along a route (0.22)', () => {
+  const at = (latitude: number) => ({ latitude, longitude: 5.33 })
+  const bridge = (id: string, name: string | null, distance: number, more: Partial<RouteBridge>): RouteBridge => ({
+    id, name, position: at(53 + distance / 1e5), distance, osmId: 100 + Number(id), osmType: 'node', category: null, opens: null,
+    clearance: null, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, verdict: 'unknown', ...more,
+  })
+  const harbour = (id: string, name: string | null, category: string, end: RouteHarbour['end'], distance: number): RouteHarbour => ({
+    id, name, category, end, position: at(53 + distance / 1e5), distance, osmId: 200 + Number(id), osmType: 'way',
+  })
+  const way = (): OnTheWayData => ({
+    status: 'ready',
+    tooLow: 1,
+    bridges: [
+      bridge('1', 'Kornwerderzand, brug in de A-7', 12_800, { category: 'opening', opens: true, clearance: 5.15, width: 15.74, vhf: '18', verdict: 'mustOpen' }),
+      bridge('3', 'Molenbrug', 40_000, { category: 'fixed', opens: false, clearance: 1.65, verdict: 'tooLow', note: 'geen doorvaart' }),
+    ],
+    locks: [{ id: '2', name: 'Grote Lorentzsluis', position: at(53.2), distance: 13_300 }],
+    harbours: [harbour('5', null, 'fishing', 'end', 60_000), harbour('4', 'Noorderhaven', 'marina', 'start', 0)],
+  })
+  const withWay = (onTheWay: OnTheWayData) => ({ ...route('1', de('Harlingen'), de('Lemmer')), onTheWay, tooLow: onTheWay.tooLow })
+
+  afterEach(() => {
+    airHeight = null
+    map.props = null
+  })
+
+  it('a fixed bridge too low: a warning above the tabs; the tab lists them in route order; a row raises its marker', async () => {
+    airHeight = 14
+    fakeServer([withWay(way())])
+    const user = userEvent.setup()
+    const router = open('/boats/1/routes/1')
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 fixed bridge on this route is lower than the boat’s air height.')
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Weather', 'On the way', 'History'])
+    // markers on every tab, quieter on the Weather tab; red and amber by verdict
+    expect(map.props?.way).toMatchObject({ quiet: true, items: [{ id: '4', icon: 'anchor', marker: false, pin: 'start' }, { id: '1', tone: 'open', marker: true }, { id: '2', tone: 'plain' }, { id: '3', tone: 'alert' }, { id: '5', marker: false, pin: 'end' }] })
+
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+    expect(router.state.location.search).toBe('?tab=way')
+    // no summary line: the rows say it; a bridge that must open has a badge on its icon instead of the words
+    expect(document.querySelector('.way-summary')).toBeNull()
+    const rows = screen.getAllByRole('listitem').filter((li) => li.closest('.way-list'))
+    // the start harbour first, the end harbour last
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'NoorderhavenMarina · start',
+      'Must openKornwerderzand, brug in de A-75.15 m closed · VHF 18Opening bridge · Width 15.74 m6.9 nm',
+      'Grote LorentzsluisLock7.2 nm',
+      'MolenbrugToo low: 1.65 m, fixedFixed bridgegeen doorvaart21.6 nm',
+      'HarbourFishing harbour · destination32.4 nm',
+    ])
+    expect(map.props?.way?.quiet).toBe(false)
+    await user.hover(within(rows[3]!).getByRole('button'))
+    expect(map.props?.way?.highlighted).toBe('3')
+    await user.click(within(rows[3]!).getByRole('button'))
+    expect(map.props?.way?.opened).toBe('3')
+    // said once under the list, not in every pop-up
+    expect(screen.getAllByText(/Not for navigation: check the chart and the almanac\./)).toHaveLength(1)
+  })
+
+  it('while the server looks: says so; without an air height: the clearance only, and no warning', async () => {
+    fakeServer([withWay({ status: 'pending', bridges: [], locks: [], harbours: [], tooLow: 0 })])
+    open('/boats/1/routes/1?tab=way')
+    expect(await screen.findByText('Looking for bridges and locks along this route…')).toBeInTheDocument()
+    vi.unstubAllGlobals()
+
+    const unchecked = way()
+    unchecked.tooLow = 0
+    unchecked.bridges = unchecked.bridges.map((b) => ({ ...b, verdict: 'unknown' }))
+    fakeServer([withWay(unchecked)])
+    document.body.innerHTML = ''
+    open('/boats/1/routes/1?tab=way')
+    expect(await screen.findByText('Without the air height, clearances are not checked.')).toBeInTheDocument()
+    expect(screen.getByText('Clearance 1.65 m')).toBeInTheDocument()
+    expect(screen.getByText('Clearance 5.15 m closed · VHF 18')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('switched off on the server: no tab, no markers; the routes list marks a route with a bridge too low', async () => {
+    fakeServer([route('1', de('Kiel'), de('Marstal'))])
+    open('/boats/1/routes/1?tab=way')
+    expect(await screen.findByRole('tab', { name: 'Weather', selected: true })).toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Weather', 'History'])
+    expect(map.props?.way).toBeNull()
+    vi.unstubAllGlobals()
+
+    document.body.innerHTML = ''
+    fakeServer([withWay(way()), { ...route('2', de('Kiel'), de('Marstal')), tooLow: 0 }])
+    open('/boats/1/routes')
+    expect(await screen.findByRole('img', { name: '1 fixed bridge on this route is lower than the boat’s air height.' })).toBeInTheDocument()
+    expect(screen.getAllByTitle(/lower than the boat’s air height/)).toHaveLength(1) // the other route has none
   })
 })

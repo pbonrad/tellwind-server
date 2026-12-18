@@ -10,10 +10,14 @@ import {
 } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { setWindOverlay, useWindOverlay } from './windField.ts'
 import { WindOverlay } from './WindOverlay.tsx'
 import { PointPick, type PickOptions } from './PointWeather.tsx'
+import { WayMarkers, type WayMarkersOptions } from './WayMarkers.tsx'
+import { SeamarkPick, seamarkReach } from './SeamarkPick.tsx'
+import { SeamarkBadges } from './SeamarkBadges.tsx'
+import { SEAMAP_ATTRIBUTION, SEAMARK_HITS, SEAMAP_TILEJSON, seamarkHitLayers, seamarkHoverLayers, seamarksAt } from './seamarks.ts'
 import type { LineString, MultiLineString, Position, SharedDestination } from '../api/schema.gen.ts'
 import { pointsOf } from './geometry.ts'
 import { Icon } from '../components/Icon.tsx'
@@ -106,6 +110,13 @@ export interface BoatMapProps {
    * never on share pages). `from` = the boat's position, for "… from the boat".
    */
   pick?: PickOptions
+  /** A planned route's bridges and locks (0.22): markers on the line, a pop-up with the details. */
+  way?: WayMarkersOptions | null
+  /**
+   * A click on a seamark opens its details (0.22: planned routes; the other maps next release), on the maps that show
+   * seamarks (Sea chart, Nautical). Nautical gets Seamap's seamarks as invisible layers for it.
+   */
+  seamarks?: boolean
   className?: string
 }
 
@@ -532,7 +543,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, marked, badges, onLineAt, focus, instant = false, controls = true, wind, pick }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, marked, badges, onLineAt, focus, instant = false, controls = true, wind, pick, way, seamarks = false }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<MapMarkers>({})
@@ -566,9 +577,14 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   focusRef.current = lineFeature(focus)
   const onLineAtRef = useRef(onLineAt)
   onLineAtRef.current = onLineAt
+  const seamarksRef = useRef(seamarks)
+  seamarksRef.current = seamarks
   const [ready, setReady] = useState(false)
   const windOn = useWindOverlay()
   const [full, setFull] = useState(false)
+  const seamarksShown = seamarks && controls && MAP_STYLES[mapStyle].seamarkPopups
+  // the route's own bridges and locks have markers: no badges beside them
+  const wayPositions = useMemo(() => (way?.items ?? []).map((i) => i.position), [way?.items])
 
   // create once
   useEffect(() => {
@@ -590,6 +606,15 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     } else map.scrollZoom.disable()
     map.on('style.load', () => {
       addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, levelsRef.current, markedRef.current, focusRef.current)
+      // seamarks drawn as pictures (Nautical): Seamap's, invisible, tell what was clicked; the Sea chart has its own
+      if (seamarksRef.current && MAP_STYLES[shown.current].seamarkPopups && !map.getSource('seamap') && !map.getSource(SEAMARK_HITS)) {
+        map.addSource(SEAMARK_HITS, { type: 'vector', url: SEAMAP_TILEJSON, attribution: SEAMAP_ATTRIBUTION })
+        for (const layer of seamarkHitLayers()) map.addLayer(layer)
+      }
+      // the seamark pointed at or opened: ring, line or area, from the same tiles
+      if (seamarksRef.current && MAP_STYLES[shown.current].seamarkPopups && !map.getLayer('seamark-hover-ring')) {
+        for (const layer of seamarkHoverLayers(map.getSource('seamap') ? 'seamap' : SEAMARK_HITS)) map.addLayer(layer)
+      }
       setReady(true)
     })
     // attribution folded behind its (i) button, so it doesn't cover the map on phones
@@ -822,6 +847,33 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     layoutBadges(map, badgeMarkers.current, badges, badgeSides.current, false, markers.current, boatDirectionRef.current)
   }, [start, end, startHome, endHome, home, boat, ahead, expected, badges, ready, mapStyle])
 
+  // a planned route's pins open the pop-up of the harbour at their end (0.22, owner's wish); the harbour's row in the
+  // list does the same, so keyboard users have it there
+  const wayItems = way?.items
+  const onWayOpen = way?.onOpen
+  useEffect(() => {
+    if (!ready || !wayItems || !onWayOpen) return
+    const undo: Array<() => void> = []
+    for (const key of ['start', 'end'] as const) {
+      const el = markers.current[key]?.getElement()
+      const item = wayItems.find((i) => i.pin === key)
+      if (!el || !item) continue
+      const open = (e: MouseEvent) => {
+        e.stopPropagation()
+        onWayOpen(item.id)
+      }
+      el.addEventListener('click', open)
+      el.classList.add('map-pin-link')
+      el.title = item.label
+      undo.push(() => {
+        el.removeEventListener('click', open)
+        el.classList.remove('map-pin-link')
+        el.removeAttribute('title')
+      })
+    }
+    return () => undo.forEach((u) => u())
+  }, [wayItems, onWayOpen, start, end, ready, mapStyle])
+
   /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */
   function applyZoomAround(map: MapLibreMap, m: FollowMode) {
     const around = m === 'follow' ? 'center' : undefined
@@ -962,7 +1014,19 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {controls && wind ? <WindToggle /> : null}
       {controls ? <StyleMenu style={mapStyle} /> : null}
       {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
-      {pick && controls && ready && mapRef.current ? <PointPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y)} boatId={pick.boatId} from={pick.from ?? null} {...(pick.setHome ? { setHome: true } : {})} /> : null}
+      {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} {...way} /> : null}
+      {seamarksShown && ready && mapRef.current ? <SeamarkBadges map={mapRef.current} exclude={wayPositions} /> : null}
+      {seamarksShown && ready && mapRef.current ? <SeamarkPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y)} /> : null}
+      {pick && controls && ready && mapRef.current ? (
+        <PointPick
+          map={mapRef.current}
+          // the level line and the seamarks take their clicks themselves
+          skip={(x, y) => (!!onLineAtRef.current && onHoverLine(mapRef.current!, x, y)) || (seamarksShown && seamarksAt(mapRef.current!, x, y, seamarkReach()).length > 0)}
+          boatId={pick.boatId}
+          from={pick.from ?? null}
+          {...(pick.setHome ? { setHome: true } : {})}
+        />
+      ) : null}
     </div>
   )
 }

@@ -908,6 +908,73 @@ export type PlannedRoute = {
   geometry: LineString
   createdAt: string
   updatedAt: string
+  onTheWay?: OnTheWay
+  /** In the list of routes: its fixed bridges lower than the boat's air height (0.22). Absent when bridges and locks are switched off on the server (SEAMAP_ENABLED=false). */
+  tooLow?: number
+}
+
+/** A route's bridges and locks in route order and the harbours at its start and end (0.22, the route page only; absent when SEAMAP_ENABLED=false), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m. May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route was saved or changed. */
+export type OnTheWay = {
+  status: "pending" | "ready"
+  bridges: RouteBridge[]
+  locks: RouteLock[]
+  /** The harbour at the start and the one at the end, where mapped (the start first; a round trip has the same at both). */
+  harbours: RouteHarbour[]
+  /** Fixed bridges lower than the boat's air height. */
+  tooLow: number
+}
+
+export type RouteBridge = {
+  id: string
+  name: string | null
+  position: Position
+  /** m from the route's start along its line */
+  distance: number
+  /** The OpenStreetMap object. */
+  osmId: number | null
+  /** The OpenStreetMap object's type (for a link to it). */
+  osmType: "node" | "way" | null
+  /** OpenStreetMap seamark:bridge:category, e.g. fixed, opening, bascule, swing, lifting. */
+  category: string | null
+  /** true: a moving bridge; false: fixed; null: not known. */
+  opens: boolean | null
+  /** m; closed (a fixed bridge's clearance). */
+  clearance: number | null
+  /** m; when open. */
+  clearanceOpen: number | null
+  /** m */
+  width: number | null
+  /** VHF channel. */
+  vhf: string | null
+  openingHours: string | null
+  /** seamark:information as mapped, e.g. no operation from 7 Beaufort. */
+  note: string | null
+  /** Against the boat's air height: fits under it closed; mustOpen (lower, but it opens); tooLow (lower and fixed); unknown (no air height, no clearance, or not known whether it opens). */
+  verdict: "fits" | "mustOpen" | "tooLow" | "unknown"
+}
+
+export type RouteLock = {
+  id: string
+  name: string | null
+  position: Position
+  /** m from the route's start along its line */
+  distance: number
+}
+
+/** The harbour a route end lies in, else the nearest within about 300 m (a named one first): name and kind only. */
+export type RouteHarbour = {
+  id: string
+  name: string | null
+  /** OpenStreetMap seamark:harbour:category, e.g. marina, fishing, ferry. */
+  category: string | null
+  end: "start" | "end"
+  position: Position
+  /** m from the route's start along its line: 0 at the start, the route's length at the end */
+  distance: number
+  /** The OpenStreetMap object. */
+  osmId: number | null
+  /** The OpenStreetMap object's type (for a link to it). */
+  osmType: "node" | "way" | null
 }
 
 export type RouteHistory = {

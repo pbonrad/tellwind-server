@@ -54,6 +54,11 @@ const PATHS = {
   fullscreenExit: 'M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6',
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2zM10 21h4',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  // bridges and locks along a route (0.22): a deck on an arch; a chamber between two gates, the water at two levels
+  bridge: 'M2 8h20M4 8v11M20 8v11M4 15a8 6 0 0 1 16 0',
+  lock: 'M3 5v14h18V5M9 5v14M15 5v14M3 10h6M9 13h6M15 16h6',
+  // up and down: a bridge that must open (0.22, on the row's bridge icon)
+  opens: 'M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5',
 } as const
 
 export type IconName = keyof typeof PATHS
@@ -77,4 +82,20 @@ export function Icon({ name, size = 20, title }: { name: IconName; size?: number
       <path d={PATHS[name]} />
     </svg>
   )
+}
+
+/** The icon as a DOM element: for map markers, which MapLibre keeps outside React. */
+/** An icon's path (24 × 24, stroked), for pictures drawn on the map (seamark badges). */
+export const iconPath = (name: IconName): string => PATHS[name]
+
+export function iconElement(name: IconName, size = 20): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  for (const [k, v] of Object.entries({ width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'icon' })) {
+    svg.setAttribute(k, String(v))
+  }
+  const path = document.createElementNS(ns, 'path')
+  path.setAttribute('d', PATHS[name])
+  svg.append(path)
+  return svg
 }

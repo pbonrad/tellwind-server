@@ -32,7 +32,8 @@ export function useRoute(boatId: string, routeId: string) {
   return useQuery({
     queryKey: keys.route(boatId, routeId),
     queryFn: ({ signal }) => api('getRoute', { params: { boatId, routeId }, signal }),
-    refetchInterval: (q) => (q.state.data && beingNamed(q.state.data) ? 5_000 : false),
+    // names: a few seconds; bridges and locks (0.22): the server fetches map tiles along the line, a little longer
+    refetchInterval: (q) => (q.state.data && beingNamed(q.state.data) ? 5_000 : q.state.data?.onTheWay?.status === 'pending' ? 10_000 : false),
   })
 }
 

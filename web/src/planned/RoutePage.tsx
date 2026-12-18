@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import type { BoatWithStatus, PlaceInput, PlannedRoute } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
@@ -15,12 +15,13 @@ import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
 import { SetAsDestination } from './Destination.tsx'
+import { OnTheWay, WayDetails, wayMarkers, WayWarning } from './OnTheWay.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
 import { RouteWeather, type RouteWeatherMap } from './RouteWeather.tsx'
 import { useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
 
-type RouteTab = 'weather' | 'history'
+type RouteTab = 'weather' | 'way' | 'history'
 
 /** The wind overlay on a route reaches as far as its forecast (7 days, the server's WIND_MAX_HOURS). */
 const ROUTE_WIND_HOURS = 168
@@ -28,7 +29,8 @@ const ROUTE_WIND_HOURS = 168
 /**
  * One planned route: map, distance, both ends (editable), where it came from, then tabs (owner's decisions: both
  * together were too much for one page; fixed names, the count inside; Weather first and open since 2026-12-17) Weather /
- * History (`?tab=history`), delete.
+ * On the way (`?tab=way`, 0.22: bridges and locks, also markers on the map on every tab) / History (`?tab=history`),
+ * delete. A fixed bridge lower than the air height: a warning above the tabs, on every tab (owner's decision).
  */
 export function RoutePage() {
   const boat = useOutletContext<BoatWithStatus>()
@@ -39,12 +41,19 @@ export function RoutePage() {
   const update = useUpdateRoute(boat.id, routeId)
   const route = query.data
   const [params, setParams] = useSearchParams()
-  const tab: RouteTab = params.get('tab') === 'history' ? 'history' : 'weather'
+  const way = route?.onTheWay
+  const asked = params.get('tab')
+  const tab: RouteTab = asked === 'history' ? 'history' : asked === 'way' && way ? 'way' : 'weather'
+  // the bridge or lock pointed at in the list, and the one whose pop-up is open
+  const [highlighted, setHighlighted] = useState<string | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
+  const markers = useMemo(() => (way && route ? wayMarkers(way, { start: route.start.position, end: route.end.position }) : null), [way, route])
   usePageTitle(route ? routeTitle(route) : t('nav.routes'), boatName(boat))
   if (query.isPending) return <Loading />
   if (showError(query) || !route) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
   const base = `/boats/${encodeURIComponent(boat.id)}/routes`
   const saveEnd = (which: 'startPlace' | 'endPlace') => (place: PlaceInput | null) => update.mutateAsync({ [which]: place })
+  const selectTab = (next: RouteTab) => setParams(next === 'weather' ? {} : { tab: next }, { replace: true })
 
   return (
     <div className="dash track-page route-page">
@@ -68,6 +77,7 @@ export function RoutePage() {
           endHome={route.end.home}
           fitKey={`${route.id}-${route.updatedAt}`}
           pick={{ boatId: boat.id, ...homeFor(boat) }}
+          seamarks
           expected={tab === 'weather' ? weatherMap.expected : null}
           levels={tab === 'weather' ? weatherMap.levels : null}
           marked={tab === 'weather' ? weatherMap.marked : null}
@@ -75,6 +85,11 @@ export function RoutePage() {
           onLineAt={tab === 'weather' ? (weatherMap.onHover ?? undefined) : undefined}
           // the dashboard's wind overlay, as far as the route's forecast, at the moment shown (0.21)
           wind={{ boatId: boat.id, hours: ROUTE_WIND_HOURS, at: tab === 'weather' ? (weatherMap.at ?? null) : null }}
+          way={
+            way && markers?.length
+              ? { items: markers, quiet: tab === 'weather', highlighted, opened, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> }
+              : null
+          }
         />
       </div>
       <div className="dash-panel">
@@ -85,13 +100,25 @@ export function RoutePage() {
               <EndRow kind="end" end={route.end} onSave={saveEnd('endPlace')} />
             </ol>
           </section>
+          <WayWarning way={way} onShow={() => selectTab('way')} />
           <Tabs
             tabs={[
-              { key: 'weather', label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} /> },
-              { key: 'history', label: t('tabs.history'), content: () => <RouteHistory boatId={boat.id} route={route} /> },
+              { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} /> },
+              ...(way
+                ? [
+                    {
+                      key: 'way' as const,
+                      label: t('tabs.way'),
+                      content: () => (
+                        <OnTheWay way={way} airHeight={boat.details.airHeight} owner={boat.role === 'owner'} highlighted={highlighted} onHighlight={setHighlighted} onOpen={setOpened} />
+                      ),
+                    },
+                  ]
+                : []),
+              { key: 'history' as const, label: t('tabs.history'), content: () => <RouteHistory boatId={boat.id} route={route} /> },
             ]}
             selected={tab}
-            onSelect={(next: RouteTab) => setParams(next === 'weather' ? {} : { tab: next }, { replace: true })}
+            onSelect={selectTab}
             label={t('tabs.label')}
             className="track-tabs"
           />

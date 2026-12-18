@@ -149,6 +149,12 @@ function RouteCard({ route, to }: { route: PlannedRoute; to: string }) {
         <p className="track-route">
           <span>{routeTitle(route)}</span>
           <CountryFlags codes={routeCountries(route)} />
+          {route.tooLow ? (
+            // a fixed bridge lower than the air height (0.22, owner's decision): the route page says which
+            <span className="way-list-warning" role="img" aria-label={tn('way.tooLowWarning', route.tooLow)} title={tn('way.tooLowWarning', route.tooLow)}>
+              <Icon name="warning" size={16} />
+            </span>
+          ) : null}
         </p>
         {origin ? <p className="track-when muted">{origin}</p> : null}
         <p className="track-numbers">

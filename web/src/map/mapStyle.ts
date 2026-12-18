@@ -21,15 +21,17 @@ export interface MapStyleDef {
   url: string
   /** OpenSeaMap's seamark tiles go on top (styles without seamarks of their own). */
   seamarks: boolean
+  /** A click on a seamark opens its details (0.22; where the map shows seamarks: see `seamarks.ts`). */
+  seamarkPopups: boolean
   name: MessageKey
   hint: MessageKey
 }
 
 /** The maps are always light, whatever the app theme (owner's decision): a map should look like a map. */
 export const MAP_STYLES: Record<MapStyleKey, MapStyleDef> = {
-  nautical: { url: 'https://tiles.openfreemap.org/styles/bright', seamarks: true, name: 'map.style.nautical', hint: 'map.style.nauticalHint' },
-  standard: { url: 'https://tiles.openfreemap.org/styles/liberty', seamarks: false, name: 'map.style.standard', hint: 'map.style.standardHint' },
-  seamap: { url: 'https://tiles.openwaters.io/seamap/style.json', seamarks: false, name: 'map.style.seamap', hint: 'map.style.seamapHint' },
+  nautical: { url: 'https://tiles.openfreemap.org/styles/bright', seamarks: true, seamarkPopups: true, name: 'map.style.nautical', hint: 'map.style.nauticalHint' },
+  standard: { url: 'https://tiles.openfreemap.org/styles/liberty', seamarks: false, seamarkPopups: false, name: 'map.style.standard', hint: 'map.style.standardHint' },
+  seamap: { url: 'https://tiles.openwaters.io/seamap/style.json', seamarks: false, seamarkPopups: true, name: 'map.style.seamap', hint: 'map.style.seamapHint' },
 }
 export const MAP_STYLE_KEYS = Object.keys(MAP_STYLES) as readonly MapStyleKey[]
 
