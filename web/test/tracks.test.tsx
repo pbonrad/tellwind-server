@@ -3,15 +3,27 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Boat, Track, TrackDetail, WeatherObservation } from '../src/api/schema.gen.ts'
+import type { Boat, Track, TrackDetail, TrackWeather, TrackWeatherSample, WeatherObservation } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { outlinePoints } from '../src/tracks/TrackOutline.tsx'
 
 // jsdom has no WebGL and no canvas
 vi.mock('../src/map/BoatMap.tsx', () => ({
-  BoatMap: (p: { expected?: { position: { latitude: number; longitude: number } } | null }) => (
-    <div data-testid="map" data-expected={p.expected ? `${p.expected.position.latitude},${p.expected.position.longitude}` : undefined} />
+  BoatMap: (p: {
+    expected?: { position: { latitude: number; longitude: number }; badge?: { text: string } | null } | null
+    levels?: unknown[] | null
+    badges?: Array<{ badge: { text: string } }> | null
+    motoring?: unknown
+  }) => (
+    <div
+      data-testid="map"
+      data-expected={p.expected ? `${p.expected.position.latitude},${p.expected.position.longitude}` : undefined}
+      data-badge={p.expected?.badge?.text}
+      data-levels={p.levels?.length ?? 0}
+      data-markers={p.badges?.map((b) => b.badge.text).join(' ') ?? ''}
+      data-motoring={p.motoring ? 'yes' : 'no'}
+    />
   ),
 }))
 vi.mock('../src/charts/TimeChart.tsx', () => ({ smallStep: () => 0.5, TimeChart: () => <div data-testid="chart" /> }))
@@ -50,6 +62,35 @@ function obs(ts: string, kelvin: number): WeatherObservation {
     pressure: 101_300, humidity: 0.8, windSpeed: 5, windDirection: 4.7, windGust: 7, clouds: 0.4, visibility: 10_000,
     rain1h: null, snow1h: null, conditionId: 802, condition: 'Clouds', description: 'scattered clouds', icon: '03d',
     waves: null, seaTemperature: null, waterCurrent: null, seaLevel: null, source: 'open-meteo', kind: 'live', simulated: false,
+  }
+}
+
+/** A track's weather (0.20): three samples along track 2, the boat's wind at the first two, a level of 2. */
+function trackWeather(t: TrackDetail): TrackWeather {
+  const sample = (min: number, along: number, i: number, boat: boolean): TrackWeatherSample => ({
+    ts: new Date(Date.parse(t.start.ts) + min * 60_000).toISOString(),
+    phase: 'passage',
+    along,
+    position: { latitude: 54.32 + 0.04 * i, longitude: 10.14 + 0.04 * i },
+    direction: Math.PI / 4,
+    weather: {
+      ts: t.start.ts, temperature: 284.05, feelsLike: 283, windSpeed: boat ? 6 : 5, windDirection: 4.7, windGust: boat ? 8 : 7,
+      precipitation: null, rain1h: i === 1 ? 0.6 : 0, conditionId: 802, description: 'scattered clouds', icon: '03d', visibility: 10_000,
+      waveHeight: null, waveDirection: null, wavePeriod: null, wavePeakPeriod: null, currentDrift: i === 2 ? 0.5 : null,
+      currentSet: i === 2 ? Math.PI / 2 : null, seaLevel: null,
+    },
+    level: 2,
+    windSource: boat ? 'boat' : 'model',
+    model: boat ? { windSpeed: 5, windGust: 7, windDirection: 4.7 } : null,
+    twa: boat ? -1 : null,
+  })
+  const timeline = t.weather.length ? [sample(0, 0, 0, true), sample(90, 5000, 1, true), sample(180, 10000, 2, false)] : []
+  return {
+    depart: t.start.ts, arrive: t.end.ts, ended: t.ended, distance: t.distance, timeline,
+    harbourTides: { departure: null, arrival: null },
+    rating: { level: timeline.length ? 2 : null, setBy: timeline.length ? { wind: 6, gust: null, waveHeight: null, broken: null } : null, windLevel: 2, seaLevel: null, broken: false, coveredUntil: null, warnings: [] },
+    sources: ['open-meteo'],
+    simulated: false,
   }
 }
 
@@ -98,6 +139,11 @@ function fakeServer({ withOlder = false } = {}) {
         const merged = { ...tracks.find((t) => t.id === ids[0])!, end: tracks.find((t) => t.id === ids[ids.length - 1])!.end, locked: true }
         tracks = [...tracks.filter((t) => !ids.includes(t.id)), merged]
         return json(200, merged)
+      }
+      const weatherOf = /\/tracks\/(\d+)\/weather$/.exec(p)
+      if (weatherOf) {
+        const t = tracks.find((x) => x.id === weatherOf[1])
+        return t ? json(200, trackWeather(t)) : json(404, { error: 'not_found' })
       }
       const one = /\/tracks\/(\d+)$/.exec(p)
       if (one) {
@@ -340,7 +386,8 @@ describe('track page', () => {
     const summary = screen.getByRole('region', { name: 'Summary' })
     expect(summary).toHaveTextContent('1 h 30 min')
     expect(summary).toHaveTextContent('6.1 kn') // top speed
-    expect(summary).toHaveTextContent('Wind 8.0–14.5 kn · gusts up to 19.2 kn')
+    // the wind is in the Weather tab's tiles (0.20, owner's decision)
+    expect(summary).not.toHaveTextContent('Wind')
 
     await userEvent.click(screen.getByRole('button', { name: 'Correct name: Start' }))
     await userEvent.clear(screen.getByLabelText('Place'))
@@ -360,37 +407,38 @@ describe('track page', () => {
     expect(screen.queryByRole('button', { name: 'Back to automatic' })).toBeNull()
   })
 
-  it('history and weather as tabs; the weather tab stays without weather; the choice is remembered', async () => {
+  it('boat and weather as tabs (0.20): tiles choose the chart, the map shows markers and the level line; remembered', async () => {
     fakeServer()
     renderApp('/boats/1/tracks/2')
     const tabs = await screen.findByRole('tablist', { name: 'Details' })
-    expect(within(tabs).getAllByRole('tab').map((x) => x.textContent)).toEqual(['History', 'Weather'])
-    expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByRole('region', { name: 'Weather on the way' })).toBeNull()
+    expect(within(tabs).getAllByRole('tab').map((x) => x.textContent)).toEqual(['Boat', 'Weather'])
+    expect(screen.getByRole('tab', { name: 'Boat' })).toHaveAttribute('aria-selected', 'true')
+    // the Boat tab: speed and heel tiles (no speed values in this fake: greyed out, nothing on the map)
+    const boatTiles = await screen.findByLabelText('The boat on this track at a glance')
+    expect(within(boatTiles).getAllByRole('button').map((b) => b.querySelector('.topic-tile-name')!.textContent)).toEqual(['Speed', 'Heel'])
+    expect(screen.getByTestId('map')).toHaveAttribute('data-levels', '0')
 
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
-    const weather = screen.getByRole('region', { name: 'Weather on the way' })
-    // like a route's weather (0.17): tiles, then the table by day; units in the header; current only since an
-    // observation has one; no waves, no rain (none recorded)
+    const weather = await screen.findByRole('region', { name: 'Weather on the way' })
+    // like a route's weather: the level, the tiles (the wind measured by the boat, partly), the table
+    expect(within(weather).getByText('Level 2')).toBeInTheDocument()
     const tiles = screen.getByLabelText('The weather on this track at a glance')
-    expect(tiles).toHaveTextContent('Wind10 kn')
-    expect(tiles).toHaveTextContent('Max gusts14 kn')
+    expect(tiles).toHaveTextContent('Wind · partly measured')
+    expect(tiles).toHaveTextContent('10–12 kn')
+    expect(tiles).toHaveTextContent('gusts 16 kn')
+    // the map: the line by level instead of sailed / motored, the wind at the markers
+    await waitFor(() => expect(screen.getByTestId('map')).toHaveAttribute('data-levels', '1'))
+    expect(screen.getByTestId('map')).toHaveAttribute('data-markers', '12 (16) kn 12 (16) kn 10 (14) kn') // departure, 2 h, arrival
     const table = within(weather).getByRole('table')
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Time', 'Weather', 'Windkn', 'Currentkn'])
     const rows = table.querySelectorAll('tbody tr:not(.route-weather-day)')
-    expect(rows).toHaveLength(2)
-    expect(rows[0]!.querySelectorAll('td')[1]).toHaveTextContent('11°') // temperature, whole degrees, under the sky
-    // the wind's direction as an arrow; the degrees only for screen readers; gusts under it
-    const wind = rows[0]!.querySelectorAll('td')[2]!
-    expect(wind.querySelector('svg.wind-arrow')).not.toBeNull()
-    expect(wind.querySelector('.visually-hidden')).toHaveTextContent('from 269°')
-    expect(wind).toHaveTextContent('gusts 14')
-    // the water current where there is one, flowing to its bearing
-    expect(rows[0]!.querySelectorAll('td')[3]).toHaveTextContent(/^$/)
-    expect(rows[1]!.querySelectorAll('td')[3]).toHaveTextContent('1.0 flowing to 090°')
-    // a row shows where the boat was on the map
-    await userEvent.hover(rows[1]!)
-    expect(screen.getByTestId('map')).toHaveAttribute('data-expected', '54.36,10.18')
+    expect(rows).toHaveLength(3)
+    // a row shows where the boat was on the map, with the topic's badge
+    await userEvent.hover(rows[2]!)
+    expect(screen.getByTestId('map')).toHaveAttribute('data-badge', '10 (14) kn')
+    // rain: the amount only (a recording has no chance of rain)
+    await userEvent.click(within(tiles).getByRole('button', { name: /^Rain/ }))
+    expect(within(tiles).getByRole('button', { name: /^Rain/ })).toHaveTextContent('0.6 mm')
+    expect(within(within(weather).getByRole('table')).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Time', 'Weather', 'Rain in the hourmm'])
     expect(screen.getByRole('region', { name: 'Track actions' })).toBeInTheDocument() // export and delete stay below
     cleanup()
 
@@ -400,8 +448,8 @@ describe('track page', () => {
     cleanup()
     renderApp('/boats/1/tracks/1')
     const other = await screen.findByRole('tablist', { name: 'Details' })
-    expect(within(other).getAllByRole('tab').map((x) => x.textContent)).toEqual(['History', 'Weather'])
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Weather not available')
+    expect(within(other).getAllByRole('tab').map((x) => x.textContent)).toEqual(['Boat', 'Weather'])
+    expect(await screen.findByText('Weather not available')).toBeInTheDocument()
   })
 
   it('start and end: name and time; the position only where there is no name', async () => {

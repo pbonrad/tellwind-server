@@ -248,7 +248,7 @@ describe('public share page', () => {
     expect(await screen.findByRole('heading', { name: 'Laboe → Marstal', level: 1 })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/share/abc/tracks/2')
     expect(screen.getByText('Top speed')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'History' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Boat' })).toBeInTheDocument()
     await waitFor(() => expect(calls).toContain('/api/v1/shared/abc/tracks/2/records'))
     expect(calls.every((p) => p.startsWith('/api/v1/shared/'))).toBe(true)
     await userEvent.click(screen.getByRole('link', { name: 'Summer 2026' }))

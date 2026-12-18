@@ -26,22 +26,13 @@ import { TopicTable } from '../weather/TopicTable.tsx'
 import { HarbourTides } from '../weather/HarbourTides.tsx'
 import { PassageLoading } from '../weather/PassageLoading.tsx'
 import { forecastStopsAt, type RouteWeatherChoice } from './routeWeather.ts'
-import { alertMark, alertsAt, alertStretch, levelStretches, sampleAlong, type LevelStretch, type MarkedStretch } from '../weather/passage.ts'
+import { alertMark, alertsAt, alertStretch, levelStretches, sampleAlong, type PassageMap } from '../weather/passage.ts'
 import { alongNearest, positionAlong } from '../map/geometry.ts'
 import { markerSamples } from '../weather/timeline.ts'
 import { topicBadge } from '../weather/badges.ts'
 
-export interface RouteWeatherMap {
-  expected: ExpectedBoat | null
-  /** The route by how demanding each stretch is (0.18). */
-  levels: LevelStretch[] | null
-  /** The stretches of the alert hovered, or tapped while its moment shows (2026-12-17); each run of a merged one. */
-  marked: MarkedStretch[] | null
-  /** The chosen topic's markers along the route (0.18). */
-  badges: MapBadge[] | null
-  /** The mouse on the route's level line (2026-12-18): the moment of the passage there shows, as on the chart. */
-  onHover: ((at: Position | null) => void) | null
-}
+/** What the route's weather gives the page's map. */
+export type RouteWeatherMap = PassageMap
 
 /**
  * The speed the passage is worked out with, in the arrival line (owner's decision: set in Settings only, never

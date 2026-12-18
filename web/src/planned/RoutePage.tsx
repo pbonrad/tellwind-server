@@ -69,7 +69,7 @@ export function RoutePage() {
           levels={tab === 'weather' ? weatherMap.levels : null}
           marked={tab === 'weather' ? weatherMap.marked : null}
           badges={tab === 'weather' ? weatherMap.badges : null}
-          onLevelsAt={tab === 'weather' ? (weatherMap.onHover ?? undefined) : undefined}
+          onLineAt={tab === 'weather' ? (weatherMap.onHover ?? undefined) : undefined}
         />
       </div>
       <div className="dash-panel">

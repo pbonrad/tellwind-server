@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WeatherObservation } from '../src/api/schema.gen.ts'
-import { extremesOf, observationRows } from '../src/weather/rows.ts'
+import { observationRows } from '../src/weather/rows.ts'
 
 const obs = (ts: string, over: Partial<WeatherObservation> = {}): WeatherObservation => ({
   recordTs: ts,
@@ -39,11 +39,5 @@ describe('weather rows (0.17)', () => {
     ])
     expect(a).toMatchObject({ key: '2026-06-01T08:00:00Z', along: 0, weather: { rain: 0.6000000000000001, waveHeight: 0.8, waveDirection: 1, description: 'Clouds' } })
     expect(b).toMatchObject({ along: null, weather: { rain: null, currentDrift: 0.5, currentSet: 1.5 } })
-  })
-
-  it('extremes: lowest and highest wind, the strongest gust and the highest waves', () => {
-    const rows = observationRows([obs('2026-06-01T08:00:00Z', { windSpeed: 3, windGust: 9 }), obs('2026-06-01T09:00:00Z', { windSpeed: 8, windGust: null })])
-    expect(extremesOf(rows)).toEqual({ windMin: 3, windMax: 8, gustMax: 9, waveMax: null })
-    expect(extremesOf([])).toBeNull()
   })
 })

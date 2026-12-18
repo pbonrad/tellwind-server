@@ -1,5 +1,5 @@
-import type { RouteRatingWarning } from '../api/schema.gen.ts'
-import type { ExpectedBoat } from '../map/BoatMap.tsx'
+import type { Position, RouteRatingWarning } from '../api/schema.gen.ts'
+import type { ExpectedBoat, MapBadge } from '../map/BoatMap.tsx'
 import { sliceLine } from '../map/geometry.ts'
 import { alertShort, type MergedAlert } from './AlertsList.tsx'
 import { isSailingNote } from './topics.ts'
@@ -10,6 +10,22 @@ import { isSailingNote } from './topics.ts'
  * `points`: the samples the level and alerts were worked out over, in order along the way (a route's points, a
  * track's timeline); `reverse`: a route sailed from its end (the line is drawn start to end).
  */
+
+/** What a passage's tab gives the page's map (a route's weather since 0.18, a track's tabs since 0.20). */
+export interface PassageMap {
+  expected: ExpectedBoat | null
+  /** The line by how demanding each stretch is (0.18); null: the line as it is. */
+  levels: LevelStretch[] | null
+  /** The stretches of the alert hovered, or tapped while its moment shows (2026-12-17); each run of a merged one. */
+  marked: MarkedStretch[] | null
+  /** The chosen topic's markers along the line (0.18). */
+  badges: MapBadge[] | null
+  /** The mouse on the line (2026-12-18): the moment there shows, as on the chart; `reach` in m (0.20). */
+  onHover: ((at: (Position & { reach?: number }) | null) => void) | null
+}
+
+/** Nothing on the map: the tab is not shown, or has nothing yet. */
+export const NO_PASSAGE_MAP: PassageMap = { expected: null, levels: null, marked: null, badges: null, onHover: null }
 
 /** A stretch of the route in one colour: its level (1 … 5), 0 where the forecast does not reach. */
 export interface LevelStretch {

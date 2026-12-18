@@ -84,24 +84,3 @@ export function observationRows(weather: WeatherObservation[]): WeatherRow[] {
     },
   }))
 }
-
-/** Lowest and highest wind, the strongest gust and the highest waves over the rows; null without any weather. */
-export interface Extremes {
-  windMin: number | null
-  windMax: number | null
-  gustMax: number | null
-  waveMax: number | null
-}
-
-export function extremesOf(rows: WeatherRow[]): Extremes | null {
-  const weather = rows.flatMap((r) => (r.weather ? [r.weather] : []))
-  if (!weather.length) return null
-  const values = (pick: (w: (typeof weather)[number]) => number | null) => weather.map(pick).filter((v): v is number => v !== null)
-  const [wind, gusts, waves] = [values((w) => w.windSpeed), values((w) => w.windGust), values((w) => w.waveHeight)]
-  return {
-    windMin: wind.length ? Math.min(...wind) : null,
-    windMax: wind.length ? Math.max(...wind) : null,
-    gustMax: gusts.length ? Math.max(...gusts) : null,
-    waveMax: waves.length ? Math.max(...waves) : null,
-  }
-}

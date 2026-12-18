@@ -15,7 +15,8 @@ import { useUpdateTrack } from './queries.ts'
  * distance, average and top speed, the true wind, sailed and motored. `label` heads it (the
  * dashboard's "Current track ›" link).
  */
-export function TrackOverview({ track, label }: { track: Track; label?: ReactNode }) {
+/** `wind` false: without the true wind line (the track page, 0.20: its Weather tab's tiles have it). */
+export function TrackOverview({ track, label, wind = true }: { track: Track; label?: ReactNode; wind?: boolean }) {
   return (
     <section className="track-summary" aria-label={t('track.summary')}>
       {label ? <h2 className="section-label">{label}</h2> : null}
@@ -25,7 +26,7 @@ export function TrackOverview({ track, label }: { track: Track; label?: ReactNod
         <Stat label={t('dash.avgSpeed')} text={formatSpeed(track.avgSpeed)} />
         <Stat label={t('track.maxSpeed')} text={formatSpeed(track.maxSpeed)} />
       </div>
-      {track.trueWind ? (
+      {wind && track.trueWind ? (
         <p className="track-wind">
           <span className="muted">{t('tracks.tws')}</span> {windRange(track.trueWind)}
           {track.trueWind.gust !== null ? (

@@ -92,3 +92,17 @@ export function topicBadge(topic: Topic, w: TopicWeather | null, course: number 
     }
   }
 }
+
+/**
+ * A track's Boat tab badge (0.20, owner's decision: markers and the outlined boat show the chosen tile's value): the
+ * speed over ground (m/s) in the user's unit, or the heel (rad, either side) in whole degrees; no arrow, no angle.
+ */
+export function boatBadge(kind: 'speed' | 'heel', value: number | null): TopicBadge | null {
+  if (value === null || !Number.isFinite(value)) return null
+  if (kind === 'speed') {
+    const text = format('speed', value)
+    return { from: null, text, angle: null, label: `${t('boatTab.sog')} ${text}` }
+  }
+  const text = `${Math.round(Math.abs((value * 180) / Math.PI))}°`
+  return { from: null, text, angle: null, label: `${t('history.heel')} ${text}` }
+}

@@ -13,7 +13,7 @@ import { bearingBetween } from '../map/geometry.ts'
 import { pointOfSail } from '../weather/pointOfSail.ts'
 
 // every line with its interval range (min–max) as a light band
-const SPEED: ChartSeries[] = [
+export const SPEED: ChartSeries[] = [
   { key: PATHS.sog, label: 'SOG', colorVar: '--series-1', band: true },
   { key: PATHS.stw, label: 'STW', colorVar: '--series-2', band: true },
 ]
@@ -23,7 +23,7 @@ const WIND: ChartSeries[] = [
   { key: PATHS.tws, label: 'TWS', colorVar: '--series-1', band: true },
 ]
 // heel: how far the boat leans, to either side (the roll's size); no band, the peak in the legend
-const heelSeries = (): ChartSeries[] => [{ key: PATHS.roll, label: t('history.heel'), colorVar: '--series-1' }]
+export const heelSeries = (): ChartSeries[] => [{ key: PATHS.roll, label: t('history.heel'), colorVar: '--series-1' }]
 // the true wind angle the boat measured (0.17, owner's decision: a track's point of sail belongs to its history):
 // its size off the bow, one line per side in the port / starboard colours; the signed degrees (Signal K: starboard
 // positive) stay in the data for the legend
@@ -36,7 +36,7 @@ function angleOf(data: ChartData): ChartData {
 }
 
 /** Roll (signed, port negative) → heel in degrees: the average's size, the peak = the larger side. */
-function heelOf(data: ChartData): ChartData {
+export function heelOf(data: ChartData): ChartData {
   const avg = data.y[PATHS.roll]
   if (!avg) return data
   const min = data.y[minKey(PATHS.roll)]
@@ -256,7 +256,7 @@ function peak(data: ChartData, key: string): number | null {
 }
 
 /** Legend with values (at the crosshair, else the newest, or with `whole` the window's average and top) above one chart. */
-function Chart({
+export function Chart({
   title,
   series,
   data,
@@ -265,6 +265,8 @@ function Chart({
   range,
   formatX,
   onHover,
+  syncKey = 'history',
+  height,
 }: {
   title: string
   series: ChartSeries[]
@@ -274,6 +276,9 @@ function Chart({
   range: [number, number]
   formatX: (s: number) => string
   onHover: (i: number | null) => void
+  syncKey?: string
+  /** px (a track's Boat tab: one chart, as tall as a topic's, 0.20) */
+  height?: number
 }) {
   // chart values are in display units already; one chart holds one kind (speed or wind)
   const windAngle = series.some((s) => s.key.startsWith(`${PATHS.twa}:`))
@@ -336,8 +341,11 @@ function Chart({
         data={data}
         series={series}
         range={range}
-        syncKey="history"
+        syncKey={syncKey}
         onHover={onHover}
+        // the moment shown elsewhere (the map's line, 0.20) moves the crosshair too
+        cursorAt={index}
+        {...(height ? { height } : {})}
         label={label}
         formatX={formatX}
         {...(windAngle ? ANGLE_AXIS : {})}

@@ -77,9 +77,10 @@ export interface BoatMapProps {
   badges?: MapBadge[] | null
   /**
    * The mouse near the `levels` line, or a tap on it (2026-12-18, owner's wish: as on the chart, the moment there
-   * shows): the point, null once the mouse leaves the line. A tap there is not taken as a point to show the weather at.
+   * shows); without levels near the track's own line (0.20, a track's Boat tab): the point and how far the pointer
+   * reaches there (m), null once the mouse leaves the line. A tap there is not taken as a point to show the weather at.
    */
-  onLevelsAt?: ((at: { longitude: number; latitude: number } | null) => void) | undefined
+  onLineAt?: ((at: { longitude: number; latitude: number; reach: number } | null) => void) | undefined
   /**
    * Many updates a second (the replay): following moves without animation, and "fit" fits only
    * when `fitKey` changes, so the view stays still while the line grows.
@@ -122,14 +123,17 @@ interface MarkedCollection {
   features: NonNullable<BoatMapProps['marked']>
 }
 const markedCollection = (marked: BoatMapProps['marked']): MarkedCollection => ({ type: 'FeatureCollection', features: marked ?? [] })
-/** How close (px) the mouse (a finger: twice that) must come to the route's level line to show the moment there. */
+/** How close (px) the mouse (a finger: twice that) must come to the line to show the moment there. */
 const LINE_REACH = 8
+/** The lines a moment can be pointed at on: the level line (a route's or a track's weather), else a track's own (0.20). */
+const HOVER_LAYERS = ['levels-line', 'track-line', 'motoring-line']
 
-/** Whether a point on the map (px) lies on the route's level line, within `LINE_REACH` (times `stretch`). */
-function onLevelsLine(map: MapLibreMap, x: number, y: number, stretch = 1): boolean {
-  if (!map.getLayer('levels-line')) return false
+/** Whether a point on the map (px) lies on the level line or the track, within `LINE_REACH` (times `stretch`). */
+function onHoverLine(map: MapLibreMap, x: number, y: number, stretch = 1): boolean {
+  const layers = HOVER_LAYERS.filter((l) => map.getLayer(l))
+  if (!layers.length) return false
   const reach = (window.matchMedia?.('(pointer: coarse)').matches ? 2 : 1) * stretch * LINE_REACH
-  return map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers: ['levels-line'] }).length > 0
+  return map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers }).length > 0
 }
 /** A stretch beyond the forecast: no level, grey. */
 const LEVEL_NONE = '#94a3b8'
@@ -485,7 +489,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, marked, badges, onLevelsAt, instant = false, controls = true, wind, pick }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, marked, badges, onLineAt, instant = false, controls = true, wind, pick }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<MapMarkers>({})
@@ -515,8 +519,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   levelsRef.current = levelCollection(levels)
   const markedRef = useRef(markedCollection(marked))
   markedRef.current = markedCollection(marked)
-  const onLevelsAtRef = useRef(onLevelsAt)
-  onLevelsAtRef.current = onLevelsAt
+  const onLineAtRef = useRef(onLineAt)
+  onLineAtRef.current = onLineAt
   const [ready, setReady] = useState(false)
   const windOn = useWindOverlay()
   const [full, setFull] = useState(false)
@@ -623,14 +627,17 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       if (!on || (to instanceof Node && map.getContainer().contains(to))) return
       on = false
       map.getCanvas().style.cursor = ''
-      onLevelsAtRef.current?.(null)
+      onLineAtRef.current?.(null)
     }
     const at = (e: MapMouseEvent) => {
       // once on the line, it takes twice as far to leave it: no flicker at the edge
-      if (!onLevelsAtRef.current || !onLevelsLine(map, e.point.x, e.point.y, on ? 2 : 1)) return false
+      if (!onLineAtRef.current || !onHoverLine(map, e.point.x, e.point.y, on ? 2 : 1)) return false
       on = true
       map.getCanvas().style.cursor = 'crosshair'
-      onLevelsAtRef.current({ longitude: e.lngLat.lng, latitude: e.lngLat.lat })
+      // the reach in metres there (0.20: which pass of a track that crosses itself is meant)
+      const perPixel = (40_075_016.686 * Math.cos((e.lngLat.lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom())
+      const reach = (window.matchMedia?.('(pointer: coarse)').matches ? 2 : 1) * 2 * LINE_REACH * perPixel
+      onLineAtRef.current({ longitude: e.lngLat.lng, latitude: e.lngLat.lat, reach })
       return true
     }
     const move = (e: MapMouseEvent) => {
@@ -868,7 +875,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {controls && wind ? <WindToggle /> : null}
       {controls ? <StyleMenu style={mapStyle} /> : null}
       {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} /> : null}
-      {pick && controls && ready && mapRef.current ? <PointPick map={mapRef.current} skip={(x, y) => !!onLevelsAtRef.current && onLevelsLine(mapRef.current!, x, y)} boatId={pick.boatId} from={pick.from ?? null} {...(pick.setHome ? { setHome: true } : {})} /> : null}
+      {pick && controls && ready && mapRef.current ? <PointPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y)} boatId={pick.boatId} from={pick.from ?? null} {...(pick.setHome ? { setHome: true } : {})} /> : null}
     </div>
   )
 }

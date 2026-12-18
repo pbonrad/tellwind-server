@@ -168,6 +168,7 @@ export function TopicTiles({
   onTopic,
   enabled,
   label,
+  sources,
 }: {
   summary: TopicSummary
   topic: Topic
@@ -175,6 +176,8 @@ export function TopicTiles({
   /** Whether a topic has any value (the page's rule, over every hour it shows). */
   enabled: (t: Topic) => boolean
   label: string
+  /** Where a topic's values come from, small after its name (0.20: a track's wind, "measured" by the boat or not). */
+  sources?: Partial<Record<Topic, { short: string; long: string }>>
 }) {
   return (
     <ul className="weather-tiles topic-tiles" aria-label={label}>
@@ -184,7 +187,10 @@ export function TopicTiles({
         return (
           <li key={k}>
             <button type="button" className={cls} data-topic={k} aria-pressed={k === topic} disabled={!enabled(k)} onClick={() => onTopic(k)}>
-              <span className="topic-tile-name">{t(`topic.${k}`)}</span>
+              <span className="topic-tile-name" title={sources?.[k]?.long}>
+                {t(`topic.${k}`)}
+                {sources?.[k] ? <small className="topic-tile-source"> · {sources[k].short}</small> : null}
+              </span>
               <span className="weather-tile-value">{text ? text.value : '—'}</span>
               <span className={text || enabled(k) ? 'weather-tile-sub' : 'weather-tile-sub topic-tile-none'}>{text ? (text.sub ?? ' ') : enabled(k) ? '\u00a0' : t('topic.noData')}</span>
             </button>

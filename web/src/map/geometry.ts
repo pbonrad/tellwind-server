@@ -108,3 +108,43 @@ export function alongNearest(reverse: boolean, line: number[][], length: number,
   }
   return reverse ? length - best.d : best.d
 }
+
+/** Metres per degree of latitude (and of longitude at the equator). */
+const DEGREE_M = 111_320
+
+/**
+ * How far along a track (m from its start) a point on the map means (0.20): tracks often pass a place twice (out and
+ * back, a round trip from the harbour), where `alongNearest` would jump to whichever pass lies a metre closer. The
+ * line's segments within `reach` m of the point are taken as passes (their nearest points close together along the
+ * line); each pass's point nearest the mouse counts, and of those the one nearest `near` (the moment shown now, m), else the nearest of all.
+ */
+export function nearestAlong(line: number[][], length: number, lon: number, lat: number, reach: number, near: number | null): number {
+  const cum = cumulative(line, length)
+  const k = Math.cos(lat * rad)
+  const segments: Array<{ dist: number; d: number }> = []
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1]!, line[i]!]
+    const ax = lonDelta(lon, a[0]!)
+    const bx = ax + lonDelta(a[0]!, b[0]!)
+    const [x1, y1, x2, y2] = [ax * k, a[1]! - lat, bx * k, b[1]! - lat]
+    const [dx, dy] = [x2 - x1, y2 - y1]
+    const span = dx * dx + dy * dy
+    const f = span > 0 ? Math.max(0, Math.min(1, -(x1 * dx + y1 * dy) / span)) : 0
+    const dist = Math.sqrt((x1 + f * dx) ** 2 + (y1 + f * dy) ** 2) * DEGREE_M
+    segments.push({ dist, d: cum[i - 1]! + f * (cum[i]! - cum[i - 1]!) })
+  }
+  if (!segments.length) return 0
+  const nearest = segments.reduce((m, s) => (s.dist < m.dist ? s : m))
+  const within = segments.filter((s) => s.dist <= Math.max(reach, nearest.dist)).sort((a, b) => a.d - b.d)
+  // nearest points close together along the line are one pass (its neighbouring segments); far apart along it, the
+  // line came back (an out and back turns between two neighbouring segments, so their order alone does not tell)
+  const passes: Array<{ dist: number; d: number }> = []
+  for (const s of within) {
+    const pass = passes.at(-1)
+    if (pass && s.d - pass.d <= 2 * Math.max(reach, nearest.dist) + 1) {
+      if (s.dist < pass.dist) passes[passes.length - 1] = s
+    } else passes.push(s)
+  }
+  if (near === null || passes.length < 2) return nearest.d
+  return passes.reduce((m, p) => (Math.abs(p.d - near) < Math.abs(m.d - near) ? p : m)).d
+}

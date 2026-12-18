@@ -21,8 +21,8 @@ import { DestinationRow, DestinationSection } from '../planned/Destination.tsx'
 import { ShareNotify } from '../shares/ShareNotify.tsx'
 import { ShareUnitsMenu } from '../shares/ShareUnitsMenu.tsx'
 import { useSharedView } from '../shares/useSharedView.ts'
-import { TrackTabs } from '../tracks/TrackPage.tsx'
-import type { ExpectedAt } from '../tracks/TrackWeather.tsx'
+import { passageMapProps, TrackTabs } from '../tracks/TrackPage.tsx'
+import { NO_PASSAGE_MAP, type PassageMap } from '../weather/passage.ts'
 import { TrackDescription } from '../tracks/TrackDescription.tsx'
 import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
 import { Loading, showError } from './misc.tsx'
@@ -109,7 +109,7 @@ export { trackRoute }
 function Shared({ token, v, offline }: { token: string; v: SharedView; offline: boolean }) {
   const now = useNow()
   // a shared track's weather: the boat where the pointer is on its charts or table (0.17)
-  const [expected, setExpected] = useState<ExpectedAt>(null)
+  const [passageMap, setPassageMap] = useState<PassageMap>(NO_PASSAGE_MAP)
   // finished tracks and the one under way, oldest first
   const all = useMemo(() => (v.track ? [...v.tracks, v.track] : v.tracks), [v.tracks, v.track])
   const first = all[0]
@@ -189,12 +189,12 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
             startHome={first?.start.home ?? false}
             endHome={last?.end.home ?? false}
             boat={position ? { position, direction } : null}
-            motoring={mooring ? null : v.motoring}
+            motoring={mooring || passageMap.levels?.length ? null : v.motoring}
             ahead={v.live && !mooring ? v.destination : null}
             fitKey={mooring ? 'mooring' : String(all.length)}
             {...(mooring ? { maxZoom: MOORING_ZOOM } : {})}
             defaultStyle="standard"
-            expected={expected}
+            {...passageMapProps(passageMap)}
           />
         </div>
       ) : null}
@@ -262,10 +262,10 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
                 // like the track page; under way also the instruments (first) and the weather now
                 <TrackTabs
                   source={v.trackDetails ? { token, trackId: single.id } : null}
-                  track={{ ...single, weather: v.weather }}
+                  track={single}
                   {...(v.live && v.latest ? { instruments: <Instruments d={values} plain /> } : {})}
                   {...(liveWeather ? { weatherNow: liveWeather } : {})}
-                  onExpected={setExpected}
+                  onMap={setPassageMap}
                 />
               ) : null}
             </>

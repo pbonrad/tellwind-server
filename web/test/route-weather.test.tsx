@@ -19,7 +19,6 @@ import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
 import { TopicTable } from '../src/weather/TopicTable.tsx'
 import { angleText, currentFrom } from '../src/weather/pointOfSail.ts'
 import { AlertsList, alertShort, alertText, alertWhen, mergeAlerts } from '../src/weather/AlertsList.tsx'
-import { extremesOf, type WeatherRow } from '../src/weather/rows.ts'
 import { NO_DETAILS } from './boat.ts'
 
 /** A topic's tile (its name first in its accessible name). */
@@ -189,20 +188,6 @@ describe('weather along a route (pure)', () => {
     expect(sampleAlong(timeline, 1400)).toBe(2)
     expect(sampleAlong(timeline, 5000)).toBe(3)
     expect(sampleAlong([], 0)).toBeNull()
-  })
-
-  it('the extremes (a track’s tiles): lowest and highest wind, strongest gust, highest waves; points without weather left out', () => {
-    const pts = points(4, (i) => ({
-      weather: i === 3 ? null : values(0, { windSpeed: [4, 8, 6][i]!, windGust: [9, 14, null][i]!, waveHeight: i === 0 ? null : 0.4 * i }),
-    }))
-    const rows = (ps: RouteWeatherPoint[]): WeatherRow[] =>
-      ps.map((p) => ({
-        key: p.ts, ts: p.ts, along: p.along, position: p.position, course: null,
-        weather: p.weather && { ...p.weather, rain: p.weather.rain1h },
-      }))
-    expect(extremesOf(rows(pts))).toEqual({ windMin: 4, windMax: 8, gustMax: 14, waveMax: 0.8 })
-    expect(extremesOf(rows(points(2, () => ({ weather: null }))))).toBeNull()
-    expect(extremesOf(rows(points(2, () => ({ weather: values(0, { waveHeight: null }) }))))!.waveMax).toBeNull()
   })
 
   it('chart data in display units; departure, arrival and the alert hours inside the passage', () => {

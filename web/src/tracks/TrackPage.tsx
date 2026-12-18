@@ -1,14 +1,14 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { TrackEnds, TrackOverview } from './TrackOverview.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
 import { trackRoute } from '../dashboard/values.ts'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
-import type { Boat, Position, TrackDetail, Trip } from '../api/schema.gen.ts'
+import type { Boat, TrackDetail, Trip } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { SpeedWindCharts, type SeriesSource } from '../dashboard/HistoryCharts.tsx'
+import type { SeriesSource } from '../dashboard/HistoryCharts.tsx'
 import { shortEndName } from '../dashboard/values.ts'
 import { formatDate, formatDateTime, formatDateTimeRange } from '../format/time.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -18,7 +18,9 @@ import { ShareButton, SharedBadge } from '../shares/ShareButton.tsx'
 import { sharedTripsWith, useTrips } from '../trips/queries.ts'
 import { SaveAsRoute } from '../planned/SaveAsRoute.tsx'
 import { ExportMenu } from './ExportMenu.tsx'
-import { TrackWeather, type ExpectedAt } from './TrackWeather.tsx'
+import { TrackWeather } from './TrackWeather.tsx'
+import { TrackBoat } from './TrackBoat.tsx'
+import { NO_PASSAGE_MAP, type PassageMap } from '../weather/passage.ts'
 import { TrackDescription } from './TrackDescription.tsx'
 import { useDeleteTrack, useTrack } from './queries.ts'
 
@@ -40,7 +42,8 @@ export function TrackPage() {
   const trips = useTrips(boat.id)
   const query = useTrack(boat.id, trackId)
   const track = query.data
-  const [expected, setExpected] = useState<ExpectedAt>(null)
+  // what the open tab shows on the map (0.20): the Boat tab's markers and boat, the Weather tab's level line too
+  const [passageMap, setPassageMap] = useState<PassageMap>(NO_PASSAGE_MAP)
 
   usePageTitle(track ? trackRoute(track) : t('nav.tracks'), boatName(boat))
   if (query.isPending) return <Loading />
@@ -85,17 +88,19 @@ export function TrackPage() {
           end={track.ended ? track.end.position : null}
           startHome={track.start.home}
           endHome={track.end.home}
-          motoring={track.motoring}
+          // the Weather tab colours the line by level instead (owner's decision 2026-12-18)
+          motoring={passageMap.levels?.length ? null : track.motoring}
           fitKey={track.id}
-          expected={expected}
+          {...passageMapProps(passageMap)}
         />
       </div>
       <div className="dash-panel">
         <div className="tab-panel track-panel">
-          <TrackOverview track={track} />
+          {/* the wind is in the Weather tab's tiles (0.20, owner's decision) */}
+          <TrackOverview track={track} wind={false} />
           <TrackEnds track={track} boatId={boat.id} underway={!track.ended} />
           <TrackDescription track={track} boatId={boat.id} />
-          <TrackTabs source={{ boatId: boat.id }} track={track} onExpected={setExpected} />
+          <TrackTabs source={{ boatId: boat.id }} track={track} onMap={setPassageMap} />
         </div>
         {/* outside what scrolls: always at the bottom */}
         <Actions boatId={boat.id} track={track} base={base} inSharedTrips={inSharedTrips} />
@@ -133,40 +138,44 @@ function Neighbours({ base, track }: { base: string; track: TrackDetail }) {
   )
 }
 
-type TrackTab = 'history' | 'weather'
+/** What a tab's `PassageMap` gives `BoatMap` (the track page and share pages). */
+export function passageMapProps(m: PassageMap) {
+  return { expected: m.expected, levels: m.levels, marked: m.marked, badges: m.badges, onLineAt: m.onHover ?? undefined }
+}
+
+type TrackTab = 'boat' | 'weather'
 const TAB_KEY = 'tellwind.trackTab'
 
+/** The tab used last: Boat (History before 0.20) or Weather. */
 function storedTab(): TrackTab {
   try {
-    return localStorage.getItem(TAB_KEY) === 'weather' ? 'weather' : 'history'
+    return localStorage.getItem(TAB_KEY) === 'weather' ? 'weather' : 'boat'
   } catch {
-    return 'history'
+    return 'boat'
   }
 }
 
 /**
- * Charts and weather as tabs, so a long passage's weather list doesn't push the actions far down.
- * The weather tab is always there (a short note without weather); the choice is remembered.
- * Share pages of a track under way add `instruments` as the first tab (where visitors start) and
- * `weatherNow` above the list; without `source` (charts not shared) there is no history tab.
+ * The Boat and Weather tabs (release 0.20, owner's decisions 2026-12-18: Boat first, the one used last opens), each
+ * like a route's weather: tiles choosing a chart, linked to the map (`onMap`). Share pages of a track under way add
+ * `instruments` as the first tab (where visitors start) and `weatherNow` above the weather; without `source` (the
+ * link does not let visitors open tracks) there is no Boat tab and the weather is the weather now only.
  */
 export function TrackTabs({
   source,
   track,
   instruments,
   weatherNow,
-  onExpected,
+  onMap,
 }: {
   source: SeriesSource | null
-  track: Pick<TrackDetail, 'id' | 'start' | 'end' | 'ended' | 'weather' | 'geometry' | 'distance'>
+  track: Pick<TrackDetail, 'id' | 'start' | 'end' | 'ended' | 'geometry' | 'distance' | 'avgSpeed' | 'maxSpeed'>
   instruments?: ReactNode
   weatherNow?: ReactNode
-  /** Where the page's map shows the boat for the chart, weather or row the pointer is at (0.17). */
-  onExpected?: (at: ExpectedAt) => void
+  /** What the open tab shows on the page's map. */
+  onMap: (m: PassageMap) => void
 }) {
   const [chosen, setTab] = useState<TrackTab | 'instruments' | null>(null)
-  // the History charts' crosshair on the map, like the weather's
-  const onPosition = useCallback((p: ExpectedAt) => onExpected?.(p), [onExpected])
   const select = (key: TrackTab | 'instruments') => {
     setTab(key)
     if (key === 'instruments') return
@@ -178,32 +187,15 @@ export function TrackTabs({
   }
   const tabs: Array<TabSpec<TrackTab | 'instruments'>> = []
   if (instruments) tabs.push({ key: 'instruments', label: t('tabs.instruments'), content: () => instruments })
-  if (source) {
-    tabs.push({
-      key: 'history',
-      label: t('tabs.history'),
-      content: () => (
-        <section className="history" aria-label={t('history.title')}>
-          <SpeedWindCharts source={source} from={new Date(track.start.ts)} to={new Date(Date.parse(track.end.ts) + 1000)} cacheKey={`track-${track.id}`}
-            idleHint={track.ended ? t('history.atEnd') : t('history.latest')}
-            whole={track.ended}
-            onPosition={onPosition}
-          />
-        </section>
-      ),
-    })
-  }
+  if (source) tabs.push({ key: 'boat', label: t('tabs.boat'), content: () => <TrackBoat source={source} track={track} onMap={onMap} /> })
   tabs.push({
     key: 'weather',
     label: t('tabs.weather'),
     content: () =>
-      weatherNow || track.weather.length ? (
+      source || weatherNow ? (
         <>
           {weatherNow}
-          {track.weather.length ? (
-            // tiles, charts and the table like a route's weather (0.17); under way the table's newest row first
-            <TrackWeather weather={track.weather} line={track.geometry.coordinates} distance={track.distance} start={track.start.ts} end={track.end.ts} newestFirst={!!weatherNow} {...(onExpected ? { onExpected } : {})} />
-          ) : null}
+          {source ? <TrackWeather source={'boatId' in source ? { boatId: source.boatId } : { token: source.token }} track={track} onMap={onMap} /> : null}
         </>
       ) : (
         <p className="tab-empty muted">{t('weather.unavailable')}</p>

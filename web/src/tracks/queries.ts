@@ -137,3 +137,19 @@ export function useSplitTrack(boatId: string, trackId: string) {
     },
   })
 }
+
+/**
+ * A track's weather like a route's (0.20): level, alerts, topics; the owner's track or one behind a share link.
+ * Keyed by the track's end, so a track under way is asked again as it grows; a finished one does not change.
+ */
+export function useTrackWeather(source: { boatId: string } | { token: string }, trackId: string, end: string) {
+  return useQuery({
+    queryKey: 'boatId' in source ? ['trackWeather', source.boatId, trackId, end] : ['shared', source.token, 'trackWeather', trackId, end],
+    queryFn: ({ signal }) =>
+      'boatId' in source
+        ? api('getTrackWeather', { params: { boatId: source.boatId, trackId }, signal })
+        : api('getSharedTrackWeather', { params: { token: source.token, trackId }, signal }),
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  })
+}
