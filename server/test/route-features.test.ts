@@ -1,0 +1,258 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { clearBoatData } from '../src/boat-data.ts'
+import type { Pool } from '../src/db.ts'
+import { upsertBoat } from '../src/keys.ts'
+import { verdictOf } from '../src/planned/on-the-way.ts'
+import { bridgeDetails, checkPendingRoutes, decodeTile, groupFound, metres, type Found } from '../src/seamap/features.ts'
+import { SeamapTiles, tileSource, tilesAlong, type TileSource } from '../src/seamap/tiles.ts'
+import { BackgroundWorker } from '../src/worker.ts'
+import { call, login } from './helpers/api.ts'
+import { resetData, testPool } from './helpers/db.ts'
+import { startServer } from './helpers/server.ts'
+
+/** Real Seamap tiles around Kornwerderzand, Harlingen and Enkhuizen (test/fixtures/seamap, © OpenStreetMap contributors). */
+const FIXTURES = new URL('./fixtures/seamap', import.meta.url).href
+/** Wadden Sea → under the A7 bridge → through the Grote Lorentzsluis → IJsselmeer. */
+const KORNWERDERZAND = [
+  [5.333, 53.079],
+  [5.3351, 53.0739],
+  [5.3369, 53.0693],
+  [5.342, 53.06],
+]
+/** From the Noorderhaven in Harlingen (in its basin) to just north of the Buyshaven in Enkhuizen (about 130 m off). */
+const HARLINGEN_ENKHUIZEN = [
+  [5.417, 53.1758],
+  [5.4, 53.17],
+  [5.2866, 52.701],
+]
+const gpx = (points: number[][], creator = 'Navionics Boating App') =>
+  `<gpx version="1.1" creator="${creator}"><rte>${points.map(([lon, lat]) => `<rtept lat="${lat}" lon="${lon}"/>`).join('')}</rte></gpx>`
+
+describe('reading Seamap tiles', () => {
+  it('tiles along a line: only those near it, not its bounding box', () => {
+    expect(tilesAlong(KORNWERDERZAND, 150)).toHaveLength(4)
+    // a diagonal of about 60 km touches far fewer tiles than its box (about 40 × 25)
+    const diagonal = tilesAlong([[5.0, 53.0], [5.5, 53.3]], 150)
+    expect(diagonal.length).toBeGreaterThan(40)
+    expect(diagonal.length).toBeLessThan(200)
+  })
+
+  it('clearances as mapped: decimals with a comma, a leading point, a unit; nonsense is none', () => {
+    expect([metres('5.15'), metres('.89'), metres('7,1'), metres('3 m'), metres('high'), metres('0'), metres(undefined)]).toEqual([5.15, 0.89, 7.1, 3, null, null, null])
+  })
+
+  it('a bridge: fixed or opening from its category, else from which clearance is mapped', () => {
+    expect(bridgeDetails({ 'seamark:bridge:category': 'bascule', 'seamark:bridge:clearance_height_closed': '0.7', vhf: '18' })).toMatchObject({ opens: true, clearance: 0.7, vhf: '18' })
+    expect(bridgeDetails({ 'seamark:bridge:category': 'fixed', 'seamark:bridge:clearance_height': '1.65' })).toMatchObject({ opens: false, clearance: 1.65 })
+    expect(bridgeDetails({ 'seamark:bridge:clearance_height': '3' })).toMatchObject({ category: null, opens: false, clearance: 3 })
+    expect(bridgeDetails({ 'seamark:bridge:clearance_height_closed': '2' }).opens).toBe(true)
+    expect(bridgeDetails({ 'seamark:bridge:opening_hours': 'Mo-Su 09:00-17:00', 'seamark:information': 'no operation when windforce ≥ 7 Beaufort' })).toMatchObject({
+      opens: null,
+      openingHours: 'Mo-Su 09:00-17:00',
+      note: 'no operation when windforce ≥ 7 Beaufort',
+    })
+  })
+
+  it('a real tile: the A7 bridge at Kornwerderzand and the Lorentzsluizen; an unreadable tile has none', async () => {
+    const data = await tileSource(FIXTURES)(14, 8434, 5331)
+    const found = decodeTile(data!, 8434, 5331)
+    expect(found.filter((c) => c.kind === 'bridge' && c.name === 'Kornwerderzand, brug in de A-7')).toHaveLength(4)
+    expect(found.find((c) => c.name === 'Grote Lorentzsluis')).toMatchObject({ kind: 'lock' })
+    expect(decodeTile(new Uint8Array([7, 7, 7]), 0, 0)).toEqual([])
+    expect(await tileSource(FIXTURES)(14, 1, 1)).toBeNull()
+  })
+
+  it('harbours: polygon and point, with name and kind', async () => {
+    const data = await tileSource(FIXTURES)(14, 8432, 5359)
+    const harbours = decodeTile(data!, 8432, 5359).filter((c) => c.kind === 'harbour')
+    expect(harbours.map((h) => [h.name, (h.geometry as { type: string }).type, h.details])).toEqual(
+      expect.arrayContaining([
+        ['Buyshaven', 'Polygon', { category: 'marina', osmType: 'way' }],
+        ['Buyshaven', 'Point', { category: 'marina', osmType: 'node' }],
+        ['Krabbershaven', 'Point', { category: 'marina', osmType: 'node' }],
+      ]),
+    )
+  })
+
+  it('spans of one bridge and chambers of one lock become one entry, nearest to the line, in route order', () => {
+    const at = (lat: number, lon: number) => ({ latitude: lat, longitude: lon })
+    const bridge = (name: string | null, osmId: number | null, along: number, off: number, position = at(53, 5), details = {}): Found => ({
+      kind: 'bridge',
+      osmId,
+      name,
+      details: { ...bridgeDetails({}), ...details },
+      geometry: {},
+      off,
+      along,
+      position,
+    })
+    const found = groupFound([
+      bridge('A7', 1, 100, 30, at(53, 5), { clearance: 5.15 }),
+      bridge('A7', 2, 110, 5, at(53.0003, 5), { vhf: '18' }),
+      bridge('A7', 2, 110, 8),
+      bridge(null, 3, 900, 10, at(53.01, 5)),
+      bridge(null, 4, 2000, 10, at(53.02, 5)),
+      { ...bridge('Grote sluis', null, 500, 3, at(53.005, 5)), kind: 'lock', details: {} },
+      { ...bridge(null, null, 520, 40, at(53.0052, 5)), kind: 'lock', details: {} },
+    ])
+    expect(found.map((f) => [f.kind, f.name, f.osmId])).toEqual([
+      ['bridge', 'A7', 2],
+      ['lock', 'Grote sluis', null],
+      ['bridge', null, 3],
+      ['bridge', null, 4],
+    ])
+    // the nearest span's values, gaps filled from the others
+    expect(found[0]!.details).toMatchObject({ vhf: '18', clearance: 5.15 })
+  })
+
+  it('verdicts against the air height', () => {
+    expect(verdictOf({ clearance: 5.15, opens: true }, 4)).toBe('fits')
+    expect(verdictOf({ clearance: 5.15, opens: true }, 14)).toBe('mustOpen')
+    expect(verdictOf({ clearance: 3.2, opens: false }, 14)).toBe('tooLow')
+    expect(verdictOf({ clearance: 3.2, opens: null }, 14)).toBe('unknown')
+    expect(verdictOf({ clearance: null, opens: false }, 14)).toBe('unknown')
+    expect(verdictOf({ clearance: 3.2, opens: false }, null)).toBe('unknown')
+  })
+})
+
+describe('bridges and locks along a route', () => {
+  const BOAT = 'urn:mrn:signalk:uuid:eeeeeeee-0000-0000-0000-000000000022'
+  const LIST = '/api/v1/boats/{boatId}/routes'
+  const ONE = '/api/v1/boats/{boatId}/routes/{routeId}'
+  let pool: Pool
+  let url: string
+  let close: () => Promise<void>
+  let cookie: string
+  let boatId: string
+  let fetched: string[]
+  let tiles: SeamapTiles
+
+  const req = (template: string, opts: Parameters<typeof call>[2] = {}) => call(url, template, { cookie, ...opts, params: { boatId, ...opts.params } })
+  const importRoute = async (points: number[][]) => {
+    const res = await req(LIST, { method: 'POST', body: gpx(points), headers: { 'content-type': 'application/octet-stream' } })
+    expect(res.status).toBe(201)
+    return (res.body as any).routes[0].route.id as string
+  }
+  const route = async (routeId: string) => (await req(ONE, { params: { routeId } })).body as any
+
+  beforeAll(async () => {
+    pool = await testPool()
+    const server = await startServer(pool)
+    url = server.url
+    close = () => server.app.close()
+  })
+  afterAll(async () => {
+    await close()
+    await pool.end()
+  })
+  beforeEach(async () => {
+    await resetData(pool)
+    boatId = (await upsertBoat(pool, BOAT, 'Blue Haven')).id
+    cookie = await login(url, pool)
+    fetched = []
+    const files = tileSource(FIXTURES)
+    const source: TileSource = async (z, x, y) => {
+      fetched.push(`${z}/${x}/${y}`)
+      return files(z, x, y)
+    }
+    tiles = new SeamapTiles({ pool, source })
+  })
+
+  it('pending after saving; the worker finds them; checked against the air height as it is now', async () => {
+    const routeId = await importRoute(KORNWERDERZAND)
+    expect((await route(routeId)).onTheWay).toEqual({ status: 'pending', bridges: [], locks: [], harbours: [], tooLow: 0 })
+
+    const changed: string[][] = []
+    const worker = new BackgroundWorker({ pool, log: { info() {}, warn() {}, error() {}, debug() {} } as never, seamap: tiles, onRoutesChecked: (b) => changed.push(b) })
+    await worker.runOnce()
+    await worker.idle()
+    expect(changed).toEqual([[boatId]])
+
+    const way = (await route(routeId)).onTheWay
+    expect(way.status).toBe('ready')
+    expect(way.bridges).toEqual([
+      expect.objectContaining({ name: 'Kornwerderzand, brug in de A-7', category: 'opening', opens: true, clearance: 5.15, width: 15.74, vhf: '18', verdict: 'unknown' }),
+    ])
+    expect(way.locks.map((l: any) => l.name)).toEqual(['Grote Lorentzsluis'])
+    // in route order: the bridge comes before the lock from the Wadden Sea
+    expect(way.bridges[0].distance).toBeLessThan(way.locks[0].distance)
+    // both ends in open water: no harbour
+    expect(way.harbours).toEqual([])
+
+    // a tall mast: the bridge has to open; a fixed bridge as low would be too low (counted in the list too)
+    await pool.query(`UPDATE boats SET details = '{"airHeight": 14}' WHERE id = $1`, [boatId])
+    expect((await route(routeId)).onTheWay.bridges[0].verdict).toBe('mustOpen')
+    await pool.query(`UPDATE route_features SET details = details || '{"opens": false, "category": "fixed"}' WHERE kind = 'bridge'`)
+    expect((await route(routeId)).onTheWay).toMatchObject({ tooLow: 1, bridges: [{ verdict: 'tooLow' }] })
+    expect(((await req(LIST)).body as any).routes[0].tooLow).toBe(1)
+  })
+
+  it('the harbour at each end: the one the start lies in, the nearest within 300 m of the end, at its point', async () => {
+    const routeId = await importRoute(HARLINGEN_ENKHUIZEN)
+    await checkPendingRoutes(pool, tiles)
+    const { harbours } = (await route(routeId)).onTheWay
+    expect(harbours).toEqual([
+      expect.objectContaining({ name: 'Jachthaven De Leeuwenbrug — Noorderhaven', category: 'marina', end: 'start', distance: 0, osmId: 17702087, osmType: 'way' }),
+      expect.objectContaining({ name: 'Buyshaven', category: 'marina', end: 'end', osmId: 238556672, osmType: 'way' }),
+    ])
+    // at the harbour's own point, not at the route's end
+    expect(harbours[1].position.latitude).toBeCloseTo(52.69874, 4)
+    expect(harbours[1].distance).toBeGreaterThan(50_000)
+    expect(await pool.query("SELECT count(*)::int AS n FROM route_features WHERE kind = 'harbour'")).toMatchObject({ rows: [{ n: 2 }] })
+
+    // an end more than 300 m from any harbour has none
+    const offshore = await importRoute([[5.417, 53.1758], [5.33, 52.75]])
+    await checkPendingRoutes(pool, tiles)
+    expect((await route(offshore)).onTheWay.harbours.map((h: any) => h.end)).toEqual(['start'])
+  })
+
+  it('tiles are fetched once and shared by routes in the same waters; a changed line is looked at again', async () => {
+    const first = await importRoute(KORNWERDERZAND)
+    await checkPendingRoutes(pool, tiles)
+    const count = fetched.length
+    // the line's four, and one more within 300 m of an end (for its harbour)
+    expect(count).toBe(5)
+    const second = await importRoute([...KORNWERDERZAND].reverse().slice(0, 3))
+    await checkPendingRoutes(pool, tiles)
+    expect(fetched).toHaveLength(count)
+    expect((await route(second)).onTheWay.status).toBe('ready')
+
+    // a newer version of the first route (same creator and time) changes its line: pending again
+    await pool.query("UPDATE planned_routes SET external_key = 'k' WHERE id = $1", [first])
+    const { saveRoutes } = await import('../src/planned/routes.ts')
+    await saveRoutes(pool, boatId, [{ creator: 'x', externalKey: 'k', coordinates: [[5.342, 53.06], [5.35, 53.05]] }])
+    expect((await route(first)).onTheWay.status).toBe('pending')
+    await checkPendingRoutes(pool, tiles)
+    expect((await route(first)).onTheWay).toMatchObject({ status: 'ready', bridges: [], locks: [] })
+  })
+
+  it('a tile that cannot be fetched leaves the route pending; boat clear removes the features with the routes', async () => {
+    const routeId = await importRoute(KORNWERDERZAND)
+    const failing = new SeamapTiles({
+      pool,
+      source: async () => {
+        throw new Error('offline')
+      },
+    })
+    await expect(checkPendingRoutes(pool, failing)).rejects.toThrow('offline')
+    expect((await route(routeId)).onTheWay.status).toBe('pending')
+
+    await checkPendingRoutes(pool, tiles)
+    expect((await pool.query('SELECT count(*)::int AS n FROM route_features')).rows[0].n).toBeGreaterThan(0)
+    await clearBoatData(pool, boatId)
+    expect((await pool.query('SELECT count(*)::int AS n FROM route_features')).rows[0].n).toBe(0)
+  })
+
+  it('switched off (SEAMAP_ENABLED=false): routes have no onTheWay and no tooLow', async () => {
+    const off = await startServer(pool, { seamapEnabled: false })
+    try {
+      const routeId = await importRoute(KORNWERDERZAND)
+      const one = await call(off.url, ONE, { cookie, params: { boatId, routeId } })
+      expect(one.body).not.toHaveProperty('onTheWay')
+      const all = await call(off.url, LIST, { cookie, params: { boatId } })
+      expect((all.body as any).routes[0]).not.toHaveProperty('tooLow')
+    } finally {
+      await off.app.close()
+    }
+  })
+})

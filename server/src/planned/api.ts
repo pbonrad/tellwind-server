@@ -10,7 +10,8 @@ import { checkImport, proposeDestinations, removeDestination, setDestination, tr
 import { routeHistory } from './history.ts'
 import { createRoutesKey, getRoutesKey, removeRoutesKey } from './keys.ts'
 import { parseRoutes, type ParsedRoute } from './parse.ts'
-import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type RouteUpdate } from './routes.ts'
+import { onTheWay, tooLowCounts } from './on-the-way.ts'
+import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
 
@@ -28,6 +29,8 @@ export interface PlannedRouteOptions {
   routeForecasts?: RouteForecasts
   /** Requests per minute per user for the weather along a route (default 30). */
   routeWeatherPerMinute?: number
+  /** Bridges and locks along routes (0.22, `SEAMAP_ENABLED`, default on); off: routes have no `onTheWay` / `tooLow`. */
+  seamap?: boolean
 }
 
 /** A departure may lie this far back (the page was left open). */
@@ -71,12 +74,24 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   const routeId = (req: FastifyRequest) => (req.params as { routeId: string }).routeId
   const unknown = () => new HttpError(404, 'not_found', 'Unknown route')
 
-  app.get(base, auth, async (req) => ({ routes: await listRoutes(pool, (await boatFor(req)).id) }))
+  const seamap = opts.seamap ?? true
+  type Boat = Awaited<ReturnType<typeof boatFor>>
+  // a route with its bridges and locks (0.22), checked against the boat's air height as it is now
+  const withWay = async (boat: Boat, route: PlannedRouteDto) => (seamap ? { ...route, onTheWay: await onTheWay(pool, route.id, boat.details.airHeight) } : route)
+
+  app.get(base, auth, async (req) => {
+    const boat = await boatFor(req)
+    const routes = await listRoutes(pool, boat.id)
+    if (!seamap) return { routes }
+    const tooLow = await tooLowCounts(pool, routes.map((r) => r.id), boat.details.airHeight)
+    return { routes: routes.map((r) => ({ ...r, tooLow: tooLow.get(r.id) ?? 0 })) }
+  })
 
   app.get(`${base}/:routeId`, auth, async (req) => {
-    const route = await getRoute(pool, (await boatFor(req)).id, routeId(req))
+    const boat = await boatFor(req)
+    const route = await getRoute(pool, boat.id, routeId(req))
     if (!route) throw unknown()
-    return route
+    return withWay(boat, route)
   })
 
   app.get(`${base}/:routeId/sailings`, auth, async (req) => {
@@ -148,7 +163,9 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     if (!(await updateRoute(pool, boat.id, routeId(req), update))) throw unknown()
     if (update.startPlace === null || update.endPlace === null) opts.onWorkDue(boat.id)
     opts.onChanged(boat.id)
-    return (await getRoute(pool, boat.id, routeId(req))) ?? Promise.reject(unknown())
+    const route = await getRoute(pool, boat.id, routeId(req))
+    if (!route) throw unknown()
+    return withWay(boat, route)
   })
 
   app.delete(`${base}/:routeId`, auth, async (req, reply) => {

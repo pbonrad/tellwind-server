@@ -1,0 +1,6 @@
+Open Waters Seamap vector tiles (z14) around Kornwerderzand, fetched 2026-12-18 from
+https://tiles.openwaters.io/seamap/{z}/{x}/{y}.pbf for the tests of bridges and locks along routes
+(release 0.22). Data © OpenStreetMap contributors (ODbL), tiles © Open Waters.
+
+Also 14/8438/5323 (Harlingen: Noorderhaven, Harlinger Watersportvereniging) and 14/8432/5359 (Enkhuizen: Buyshaven,
+Krabbershaven), fetched 2026-12-18 for the harbours at a route's ends.

@@ -1,6 +1,7 @@
 import { isIP } from 'node:net'
 import { MIN_SETUP_CODE_LENGTH } from './auth/setup.ts'
 import { parseChannel, splitUrls } from './notify/channels/index.ts'
+import { DEFAULT_SEAMAP_URL } from './seamap/tiles.ts'
 
 /** Runtime configuration, read from environment variables only. */
 export interface Config {
@@ -49,6 +50,13 @@ export interface Config {
   notifyUrls: string[]
   /** The address people open Tellwind at (e.g. https://blue-haven.de), for links in server notifications. */
   publicUrl: string | undefined
+  /**
+   * Bridges and locks along planned routes (release 0.22): the server fetches Open Waters Seamap tiles along each
+   * route. On unless `SEAMAP_ENABLED=false`; off: nothing is fetched and route pages have no "On the way" tab.
+   */
+  seamapEnabled: boolean
+  /** Where the Seamap vector tiles come from (`…/{z}/{x}/{y}.pbf`); a `file://` folder for tests and the e2e server. */
+  seamapTilesUrl: string
 }
 
 export type TrustProxy = boolean | number | string[]
@@ -111,7 +119,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     setupCode: setupCode(env.SETUP_CODE),
     notifyUrls: notifyUrls(env.NOTIFY_URLS),
     publicUrl: publicUrl(env.PUBLIC_URL),
+    seamapEnabled: bool(env.SEAMAP_ENABLED, true),
+    seamapTilesUrl: seamapTilesUrl(env.SEAMAP_TILES_URL),
   }
+}
+
+function seamapTilesUrl(value: string | undefined): string {
+  const v = value?.trim()
+  if (!v) return DEFAULT_SEAMAP_URL
+  if (!/^(https?|file):\/\/\S+$/i.test(v)) throw new ConfigError('SEAMAP_TILES_URL must be an http(s):// or file:// address')
+  return v
 }
 
 function weatherService(value: string | undefined): Config['weatherService'] {

@@ -177,7 +177,8 @@ const LINE = `WITH l AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($2), 4326) AS g)`
 /**
  * Stores routes read from a file, all or none. A line already there is left alone; a newer version of a known
  * route (same creator and time) replaces its line, while place names typed by a user stay. Place names that are
- * not known yet are filled in by the worker (geocodePending).
+ * not known yet are filled in by the worker (geocodePending), and so are bridges and locks along a new or changed line
+ * (seamap/features.ts: `features_checked_at` NULL).
  */
 export async function saveRoutes(
   pool: Pool,
@@ -205,7 +206,7 @@ export async function saveRoutes(
           `${LINE}
            UPDATE planned_routes SET geom = l.g::geography, point_count = ST_NPoints(l.g), distance_m = ST_Length(l.g::geography),
                   start_position = ST_StartPoint(l.g)::geography, end_position = ST_EndPoint(l.g)::geography,
-                  geom_hash = $3,
+                  geom_hash = $3, features_checked_at = NULL,
                   start_place = CASE WHEN start_place_edited THEN start_place ELSE $4::jsonb END,
                   start_place_key = CASE WHEN start_place_edited THEN start_place_key ELSE $5 END,
                   end_place = CASE WHEN end_place_edited THEN end_place ELSE $6::jsonb END,

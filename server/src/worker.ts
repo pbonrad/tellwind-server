@@ -6,6 +6,8 @@ import { pruneVisitorSubscriptions } from './notify/push.ts'
 import { WeatherAlerts } from './notify/weather-alerts.ts'
 import type { WeatherNow } from './weather/now.ts'
 import { clearArrived } from './planned/destination.ts'
+import { checkPendingRoutes } from './seamap/features.ts'
+import type { SeamapTiles } from './seamap/tiles.ts'
 import { geocodePending, type Geocoder } from './tracks/geocode.ts'
 import { fillTrackLevels } from './tracks/levels.ts'
 import { DEFAULT_TRACK_PARAMS, type TrackParams } from './tracks/params.ts'
@@ -15,6 +17,8 @@ import { DEFAULT_HISTORY_PARAMS, fillWeatherHistory, type HistoryParams, type Hi
 import { fillMarineHistory, type MarineResult } from './weather/marine.ts'
 import { DEFAULT_WEATHER_PARAMS, recordWeather, type WeatherParams } from './weather/observe.ts'
 import type { WeatherService } from './weather/provider.ts'
+
+type Step = 'weather' | 'history' | 'marine' | 'geocode' | 'warnings' | 'seamap'
 
 export interface BackgroundWorkerOptions {
   pool: Pool
@@ -34,6 +38,10 @@ export interface BackgroundWorkerOptions {
   weatherNow?: WeatherNow
   /** Called after each run (e.g. to refresh live dashboards). */
   onRun?: (result: RunResult) => void
+  /** Seamap tiles for bridges and locks along planned routes (0.22); none (`SEAMAP_ENABLED=false`): not looked for. */
+  seamap?: SeamapTiles
+  /** Bridges and locks of these boats' routes were worked out (to refresh open route pages). */
+  onRoutesChecked?: (boatIds: string[]) => void
 }
 
 export interface RunResult {
@@ -70,9 +78,13 @@ export class BackgroundWorker {
   readonly #onRun: BackgroundWorkerOptions['onRun']
   readonly #dispatchers: Dispatcher[]
   readonly #weatherAlerts: WeatherAlerts | undefined
-  readonly #pausedUntil = new Map<'weather' | 'history' | 'marine' | 'geocode' | 'warnings', number>()
+  readonly #pausedUntil = new Map<Step, number>()
+  readonly #seamap: SeamapTiles | undefined
+  readonly #onRoutesChecked: BackgroundWorkerOptions['onRoutesChecked']
   #timer: NodeJS.Timeout | undefined
   #running: Promise<void> | undefined
+  /** The route check runs beside the other steps: a long passage's tiles take minutes, tracks must not wait. */
+  #routes: Promise<void> | undefined
   #again = false
   #stopped = false
 
@@ -89,6 +101,8 @@ export class BackgroundWorker {
     this.#onRun = opts.onRun
     this.#dispatchers = opts.dispatchers ?? []
     this.#weatherAlerts = opts.weatherNow ? new WeatherAlerts(opts.pool, opts.weatherNow, opts.geocoder) : undefined
+    this.#seamap = opts.seamap
+    this.#onRoutesChecked = opts.onRoutesChecked
   }
 
   start(): void {
@@ -109,9 +123,9 @@ export class BackgroundWorker {
     })
   }
 
-  /** Resolves when no run is in progress. */
+  /** Resolves when no run (and no route check) is in progress. */
   async idle(): Promise<void> {
-    while (this.#running) await this.#running
+    while (this.#running || this.#routes) await (this.#running ?? this.#routes)
   }
 
   async stop(): Promise<void> {
@@ -132,7 +146,7 @@ export class BackgroundWorker {
   }
 
   /** Runs an external-API step unless it is backing off after a failure. */
-  async #external<T>(step: 'weather' | 'history' | 'marine' | 'geocode' | 'warnings', now: Date, fn: () => Promise<T>): Promise<T | undefined> {
+  async #external<T>(step: Step, now: Date, fn: () => Promise<T>): Promise<T | undefined> {
     if ((this.#pausedUntil.get(step) ?? 0) > now.getTime()) return undefined
     try {
       return await fn()
@@ -170,9 +184,31 @@ export class BackgroundWorker {
     const warned = this.#weatherAlerts
       ? await this.#external('warnings', now, () => this.#weatherAlerts!.run({ dispatchers: this.#dispatchers, log: this.#log, now }))
       : undefined
+    this.#checkRoutes(now)
     const result = { rebuilt, arrived, notified, warned, weather, history, marine, geocoded, levels }
     this.#onRun?.(result)
     return result
+  }
+
+  /** Bridges and locks along new and changed routes (0.22), unless a check is still running; not awaited. */
+  #checkRoutes(now: Date): void {
+    if (!this.#seamap || this.#routes || this.#stopped) return
+    const seamap = this.#seamap
+    this.#routes = (async () => {
+      const boats = await this.#external('seamap', now, async () => {
+        const all: string[] = []
+        // a few routes at a time until none is left (each one is stored as it is done)
+        for (let changed = await checkPendingRoutes(this.#pool, seamap); ; changed = await checkPendingRoutes(this.#pool, seamap)) {
+          if (!changed.length || this.#stopped) break
+          all.push(...changed)
+          this.#onRoutesChecked?.(changed)
+        }
+        return all
+      })
+      if (boats?.length) this.#log.info({ boats: [...new Set(boats)] }, 'bridges and locks along routes worked out')
+    })().finally(() => {
+      this.#routes = undefined
+    })
   }
 
   /** The track lists' levels; a failure is logged and tried again next run. */

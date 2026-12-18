@@ -3332,6 +3332,81 @@ components:
         geometry: { $ref: '#/components/schemas/LineString' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        onTheWay:
+          $ref: '#/components/schemas/OnTheWay'
+        tooLow:
+          type: integer
+          minimum: 0
+          description: >-
+            In the list of routes: its fixed bridges lower than the boat's air height (0.22). Absent when bridges and
+            locks are switched off on the server (SEAMAP_ENABLED=false).
+
+    OnTheWay:
+      type: object
+      description: >-
+        A route's bridges and locks in route order and the harbours at its start and end (0.22, the route page only;
+        absent when SEAMAP_ENABLED=false), from
+        OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m. May be incomplete or out of date:
+        not for navigation. Pending until the server has looked them up after the route was saved or changed.
+      required: [status, bridges, locks, harbours, tooLow]
+      properties:
+        status: { type: string, enum: [pending, ready] }
+        bridges: { type: array, items: { $ref: '#/components/schemas/RouteBridge' } }
+        locks: { type: array, items: { $ref: '#/components/schemas/RouteLock' } }
+        harbours:
+          type: array
+          description: The harbour at the start and the one at the end, where mapped (the start first; a round trip has the same at both).
+          items: { $ref: '#/components/schemas/RouteHarbour' }
+        tooLow: { type: integer, minimum: 0, description: Fixed bridges lower than the boat's air height. }
+
+    RouteBridge:
+      type: object
+      required: [id, name, position, distance, osmId, osmType, category, opens, clearance, clearanceOpen, width, vhf, openingHours, note, verdict]
+      properties:
+        id: { type: string }
+        name: { type: [string, 'null'] }
+        position: { $ref: '#/components/schemas/Position' }
+        distance: { type: number, description: "m from the route's start along its line" }
+        osmId: { type: [integer, 'null'], description: The OpenStreetMap object. }
+        osmType: { type: [string, 'null'], enum: [node, way, null], description: "The OpenStreetMap object's type (for a link to it)." }
+        category: { type: [string, 'null'], description: 'OpenStreetMap seamark:bridge:category, e.g. fixed, opening, bascule, swing, lifting.' }
+        opens: { type: [boolean, 'null'], description: 'true: a moving bridge; false: fixed; null: not known.' }
+        clearance: { type: [number, 'null'], description: m; closed (a fixed bridge's clearance). }
+        clearanceOpen: { type: [number, 'null'], description: m; when open. }
+        width: { type: [number, 'null'], description: m }
+        vhf: { type: [string, 'null'], description: VHF channel. }
+        openingHours: { type: [string, 'null'] }
+        note: { type: [string, 'null'], description: 'seamark:information as mapped, e.g. no operation from 7 Beaufort.' }
+        verdict:
+          type: string
+          enum: [fits, mustOpen, tooLow, unknown]
+          description: >-
+            Against the boat's air height: fits under it closed; mustOpen (lower, but it opens); tooLow (lower and fixed);
+            unknown (no air height, no clearance, or not known whether it opens).
+
+    RouteLock:
+      type: object
+      required: [id, name, position, distance]
+      properties:
+        id: { type: string }
+        name: { type: [string, 'null'] }
+        position: { $ref: '#/components/schemas/Position' }
+        distance: { type: number, description: "m from the route's start along its line" }
+
+    RouteHarbour:
+      type: object
+      description: >-
+        The harbour a route end lies in, else the nearest within about 300 m (a named one first): name and kind only.
+      required: [id, name, category, end, position, distance, osmId, osmType]
+      properties:
+        id: { type: string }
+        name: { type: [string, 'null'] }
+        category: { type: [string, 'null'], description: 'OpenStreetMap seamark:harbour:category, e.g. marina, fishing, ferry.' }
+        end: { type: string, enum: [start, end] }
+        position: { $ref: '#/components/schemas/Position' }
+        distance: { type: number, description: "m from the route's start along its line: 0 at the start, the route's length at the end" }
+        osmId: { type: [integer, 'null'], description: The OpenStreetMap object. }
+        osmType: { type: [string, 'null'], enum: [node, way, null], description: "The OpenStreetMap object's type (for a link to it)." }
 
     RouteHistory:
       type: object

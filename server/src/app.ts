@@ -51,7 +51,7 @@ declare module 'fastify' {
 
 export interface AppDeps {
   config: Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'> &
-    Partial<Pick<Config, 'apiDocs' | 'importMaxBytes' | 'maxSpeedKnots' | 'notifyUrls'>>
+    Partial<Pick<Config, 'apiDocs' | 'importMaxBytes' | 'maxSpeedKnots' | 'notifyUrls' | 'seamapEnabled'>>
   pool: Pool
   /** `false` silences logging (tests); a stream captures it (tests that inspect logs). */
   logger?: boolean | Writable
@@ -220,6 +220,7 @@ export function buildApp({
     onWorkDue: (boatId: string) => onIngested?.(boatId), // the worker: place names
     onChanged: (boatId: string) => hub.notify(boatId), // the destination, or the route it belongs to
     ...(routeForecasts ? { routeForecasts } : {}),
+    seamap: config.seamapEnabled ?? true,
   })
   void app.register(routeUpload, {
     pool,

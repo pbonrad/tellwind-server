@@ -9,6 +9,7 @@ import { CallBudget } from './weather/budget.ts'
 import { WeatherNow } from './weather/now.ts'
 import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
 import { BackgroundWorker } from './worker.ts'
+import { SeamapTiles, tileSource } from './seamap/tiles.ts'
 import { parseChannel } from './notify/channels/index.ts'
 import { ServerChannels } from './notify/server-channels.ts'
 import { WebPush } from './notify/push.ts'
@@ -47,6 +48,9 @@ worker = new BackgroundWorker({
   ],
   // tracks, weather and places may have changed: refresh open dashboards
   onRun: () => app.live.notifyAll(),
+  // bridges and locks along routes (0.22): only when switched on
+  ...(config.seamapEnabled ? { seamap: new SeamapTiles({ pool, source: tileSource(config.seamapTilesUrl) }) } : {}),
+  onRoutesChecked: (boats) => boats.forEach((b) => app.live.notify(b)),
   ...external,
   ...(weatherNow ? { weatherNow } : {}),
 })
@@ -55,6 +59,7 @@ if (config.simulatedWeather) {
 }
 if (!owmKey && !config.simulatedWeather) app.log.warn('OPENWEATHERMAP_API_KEY not set: no track place names')
 if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
+if (!config.seamapEnabled) app.log.info('SEAMAP_ENABLED=false: no bridges and locks along routes')
 if (config.trustProxy === true) {
   app.log.warn('TRUST_PROXY=true believes every X-Forwarded-For entry, also ones a client writes itself: set the number of proxies in front instead (1 behind Traefik, Caddy or nginx)')
 }
