@@ -50,8 +50,11 @@ const MARINE_VARS = [
   'ocean_current_direction',
   'sea_level_height_msl',
 ] as const
-/** Along a route also the peak period, for short chop (0.18). */
-const ROUTE_MARINE_VARS = [...MARINE_VARS, 'wave_peak_period'] as const
+/**
+ * With the peak period, for short chop: along a route (0.18) and for every recorded observation (0.20, a track's
+ * rating); the dashboard's forecast does without it.
+ */
+const PEAK_MARINE_VARS = [...MARINE_VARS, 'wave_peak_period'] as const
 const RAIN_VARS = ['rain', 'showers', 'snowfall'] as const
 const WIND_VARS = ['wind_speed_10m', 'wind_direction_10m'] as const
 
@@ -254,7 +257,7 @@ export class OpenMeteo implements WeatherService {
         'current',
         callCost(1, WEATHER_VARS.length + RAIN_VARS.length),
       ),
-      this.#marine({ ...at, current: MARINE_VARS.join(',') }, 'current', callCost(1, MARINE_VARS.length)),
+      this.#marine({ ...at, current: PEAK_MARINE_VARS.join(',') }, 'current', callCost(1, PEAK_MARINE_VARS.length)),
     ])
     const cur = w?.current
     if (!cur || typeof cur.time !== 'number') throw new Error('Open-Meteo forecast: unexpected response')
@@ -322,7 +325,7 @@ export class OpenMeteo implements WeatherService {
         }
         const [weather, marine] = await Promise.all([
           this.#get(g.api, { ...params, hourly: WEATHER_VARS.join(',') }, 'history', callCost(idx.length, WEATHER_VARS.length)),
-          this.#marine({ ...params, hourly: MARINE_VARS.join(',') }, 'history', callCost(idx.length, MARINE_VARS.length)),
+          this.#marine({ ...params, hourly: PEAK_MARINE_VARS.join(',') }, 'history', callCost(idx.length, PEAK_MARINE_VARS.length)),
         ])
         idx.forEach((pi, n) => {
           const h = weather[n]?.hourly
@@ -362,10 +365,10 @@ export class OpenMeteo implements WeatherService {
             longitude: idx.map((i) => points[i]!.lon).join(','),
             start_date: isoDay(day),
             end_date: isoDay(day),
-            hourly: MARINE_VARS.join(','),
+            hourly: PEAK_MARINE_VARS.join(','),
           },
           'history',
-          callCost(idx.length, MARINE_VARS.length),
+          callCost(idx.length, PEAK_MARINE_VARS.length),
         )
         idx.forEach((pi, n) => {
           const h = answers[n]?.hourly
@@ -396,7 +399,7 @@ export class OpenMeteo implements WeatherService {
       }
       const [weather, marine] = await Promise.all([
         this.#get('forecast', { ...params, hourly: vars.join(',') }, 'route', callCost(chunk.length, vars.length)),
-        this.#marine({ ...params, hourly: ROUTE_MARINE_VARS.join(',') }, 'route', callCost(chunk.length, ROUTE_MARINE_VARS.length)),
+        this.#marine({ ...params, hourly: PEAK_MARINE_VARS.join(',') }, 'route', callCost(chunk.length, PEAK_MARINE_VARS.length)),
       ])
       chunk.forEach((_, n) => {
         const h = weather[n]?.hourly

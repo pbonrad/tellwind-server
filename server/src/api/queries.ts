@@ -256,7 +256,7 @@ const weatherSelect = `SELECT record_ts, observed_at, ST_Y(position::geometry) A
   temperature, feels_like, pressure, humidity, wind_speed, wind_direction, wind_gust, clouds, visibility,
   rain_1h, snow_1h, condition_id, condition, description, icon, source, kind,
   wave_height, wave_direction, wave_period, swell_height, swell_direction, swell_period, sea_temperature,
-  current_drift, current_set, sea_level
+  current_drift, current_set, sea_level, wave_peak_period
   FROM weather_observations`
 
 interface WeatherRow {
@@ -291,6 +291,7 @@ interface WeatherRow {
   current_drift: number | null
   current_set: number | null
   sea_level: number | null
+  wave_peak_period: number | null
 }
 
 function weatherDto(r: WeatherRow): WeatherDto {
@@ -301,6 +302,7 @@ function weatherDto(r: WeatherRow): WeatherDto {
     swellHeight: r.swell_height,
     swellDirection: r.swell_direction,
     swellPeriod: r.swell_period,
+    peakPeriod: r.wave_peak_period,
   }
   return {
     recordTs: r.record_ts.toISOString(),

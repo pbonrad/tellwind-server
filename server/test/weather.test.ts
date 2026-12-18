@@ -22,7 +22,7 @@ const sample = {
   windSpeed: 7.2,
   condition: 'Rain',
   icon: '10d',
-  waves: { height: 0.6, direction: 4.4, period: 3.5, swellHeight: 0.2, swellDirection: 5.2, swellPeriod: 6 },
+  waves: { height: 0.6, direction: 4.4, period: 3.5, swellHeight: 0.2, swellDirection: 5.2, swellPeriod: 6, peakPeriod: 4.2 },
   seaTemperature: 287.1,
 }
 
@@ -50,7 +50,7 @@ async function observations() {
     `SELECT record_ts, observed_at, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon, temperature,
             pressure, humidity, wind_speed, wind_direction, wind_gust, clouds, visibility, rain_1h, snow_1h,
             condition_id, condition, description, icon, data, source, kind, wave_height, wave_direction, wave_period,
-            swell_height, swell_direction, swell_period, sea_temperature
+            swell_height, swell_direction, swell_period, sea_temperature, wave_peak_period
        FROM weather_observations ORDER BY record_ts`,
   )
   return rows
@@ -91,6 +91,7 @@ describe('weather', () => {
     expect(fake.calls[0]).toEqual({ lat: obs.lat, lon: obs.lon })
     expect(obs).toMatchObject({ temperature: 285.4, pressure: 101200, humidity: 0.82, condition: 'Rain', icon: '10d' })
     expect(obs).toMatchObject({ source: 'open-meteo', kind: 'live', wave_height: 0.6, wave_period: 3.5, swell_height: 0.2, sea_temperature: 287.1 })
+    expect(obs.wave_peak_period).toBe(4.2)
     expect(obs.data).toEqual({ test: true })
   })
 

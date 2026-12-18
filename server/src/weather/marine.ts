@@ -47,12 +47,13 @@ export async function fillMarineHistory(
          wave_height = COALESCE(wave_height, $5), wave_direction = COALESCE(wave_direction, $6),
          wave_period = COALESCE(wave_period, $7), swell_height = COALESCE(swell_height, $8),
          swell_direction = COALESCE(swell_direction, $9), swell_period = COALESCE(swell_period, $10),
-         sea_temperature = COALESCE(sea_temperature, $11), marine_checked_at = now()
+         sea_temperature = COALESCE(sea_temperature, $11),
+         wave_peak_period = COALESCE(wave_peak_period, $12), marine_checked_at = now()
        WHERE id = $1`,
       [
         rows[i]!.id, m?.waterCurrent?.drift ?? null, m?.waterCurrent?.set ?? null, m?.seaLevel ?? null,
         w?.height ?? null, w?.direction ?? null, w?.period ?? null, w?.swellHeight ?? null, w?.swellDirection ?? null,
-        w?.swellPeriod ?? null, m?.seaTemperature ?? null,
+        w?.swellPeriod ?? null, m?.seaTemperature ?? null, w?.peakPeriod ?? null,
       ],
     )
     if (m && (m.waterCurrent || m.seaLevel !== null || m.waves)) updated += res.rowCount ?? 0

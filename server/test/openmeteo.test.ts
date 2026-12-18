@@ -41,6 +41,7 @@ const marineRow = {
   swell_wave_height: 0.04,
   swell_wave_direction: 180,
   swell_wave_period: 2.35,
+  wave_peak_period: 2.9,
   sea_surface_temperature: 5.4,
   ocean_current_velocity: 0.42,
   ocean_current_direction: 90,
@@ -87,6 +88,7 @@ describe('Open-Meteo client', () => {
         swellHeight: 0.04,
         swellDirection: Math.PI,
         swellPeriod: 2.35,
+        peakPeriod: 2.9, // recorded since 0.20 (short chop on a track)
       },
       seaTemperature: 278.55,
       waterCurrent: { drift: 0.42, set: Math.PI / 2 }, // flowing to the east

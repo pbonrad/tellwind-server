@@ -3023,6 +3023,11 @@ components:
             swellHeight: { type: [number, 'null'] }
             swellDirection: { type: [number, 'null'] }
             swellPeriod: { type: [number, 'null'] }
+            peakPeriod:
+              type: [number, 'null']
+              description: |
+                Peak period (s), for short chop (0.20): recorded observations since 0.20 (older ones null); the
+                dashboard's forecast leaves it out.
 
     WaterCurrent:
       description: |

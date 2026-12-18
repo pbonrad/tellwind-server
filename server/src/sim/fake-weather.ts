@@ -62,12 +62,7 @@ export class SimulatedWeather implements WeatherService {
   async series(points: Array<{ lat: number; lon: number }>, hours: number): Promise<ForecastSeries> {
     const first = Math.floor(this.#now().getTime() / HOUR) * HOUR
     const times = Array.from({ length: hours }, (_, i) => new Date(first + i * HOUR))
-    // the peak period too, as Open-Meteo gives it along a route (0.18): a little longer than the mean
-    const routeHour = (lat: number, lon: number, t: Date): ForecastHour => {
-      const h = forecastHour(lat, lon, t)
-      return h.waves ? { ...h, waves: { ...h.waves, peakPeriod: h.waves.period === null ? null : round(h.waves.period * 1.25, 1) } } : h
-    }
-    return { times, points: points.map((p) => times.map((t) => routeHour(p.lat, p.lon, t))) }
+    return { times, points: points.map((p) => times.map((t) => forecastHour(p.lat, p.lon, t))) }
   }
 
   async wind(points: Array<{ lat: number; lon: number }>, hours: number): Promise<WindField> {
@@ -172,6 +167,8 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
       height: waveHeight,
       direction: Math.round(deg) * RAD,
       period: round((1.5 + 0.35 * speed) * (1 - 0.5 * steep), 1),
+      // the peak period a little longer than the mean, as Open-Meteo gives it (0.18 along routes, 0.20 recorded)
+      peakPeriod: round((1.5 + 0.35 * speed) * (1 - 0.5 * steep) * 1.25, 1),
       swellHeight: round(0.15 + 0.1 * Math.sin(t / 19), 2),
       swellDirection: 300 * RAD,
       swellPeriod: round(5 + Math.sin(t / 23), 1),

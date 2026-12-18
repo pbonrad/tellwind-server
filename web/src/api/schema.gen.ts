@@ -690,6 +690,11 @@ export type Waves = null | {
   swellHeight: number | null
   swellDirection: number | null
   swellPeriod: number | null
+  /**
+   * Peak period (s), for short chop (0.20): recorded observations since 0.20 (older ones null); the
+   * dashboard's forecast leaves it out.
+   */
+  peakPeriod?: number | null
 }
 
 /**

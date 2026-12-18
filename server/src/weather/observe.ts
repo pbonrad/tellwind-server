@@ -86,11 +86,11 @@ export async function storeObservation(
        (boat_id, record_ts, observed_at, position, temperature, feels_like, pressure, humidity, wind_speed,
         wind_direction, wind_gust, clouds, visibility, rain_1h, snow_1h, condition_id, condition, description, icon, data,
         source, kind, wave_height, wave_direction, wave_period, swell_height, swell_direction, swell_period, sea_temperature,
-        current_drift, current_set, sea_level, marine_checked_at)
+        current_drift, current_set, sea_level, wave_peak_period, marine_checked_at)
      VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint($5, $4), 4326)::geography, $6, $7, $8, $9, $10,
              $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
              $22, $23, $24, $25, $26, $27, $28, $29, $30,
-             $31, $32, $33, now())
+             $31, $32, $33, $34, now())
      ON CONFLICT (boat_id, record_ts) DO NOTHING`,
     [
       boatId, recordTs, w.observedAt, lat, lon, w.temperature, w.feelsLike, w.pressure, w.humidity, w.windSpeed,
@@ -98,7 +98,7 @@ export async function storeObservation(
       w.description, w.icon, JSON.stringify(reading.raw ?? null),
       reading.source, kind, s?.height ?? null, s?.direction ?? null, s?.period ?? null, s?.swellHeight ?? null,
       s?.swellDirection ?? null, s?.swellPeriod ?? null, w.seaTemperature,
-      w.waterCurrent?.drift ?? null, w.waterCurrent?.set ?? null, w.seaLevel,
+      w.waterCurrent?.drift ?? null, w.waterCurrent?.set ?? null, w.seaLevel, s?.peakPeriod ?? null,
     ],
   )
   return (res.rowCount ?? 0) > 0
