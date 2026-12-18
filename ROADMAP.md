@@ -324,8 +324,14 @@ Learned from the prototype (TypeScript A\* over a depth grid, on the IJsselmeer,
   - It cannot tell land from water in the Netherlands, because polders lie below sea level and dikes are thinner than its 115 m cells.
   - Harbours, locks and dredged channels look too shallow at that resolution. Harlingen → Markermeer took a 102 nm detour outside the islands instead of about 50 nm through Kornwerderzand.
   - Seascape fixes both: it is sharp in the Boontjes and marks harbour basins as unknown depth instead of shallow.
+- Routes on Seascape (a grid of about 46 m, made from 1.5 MB of tiles for the whole test area):
+  - Polders are land; lakes, canals and harbour basins are water of unknown depth. No water mask from OpenStreetMap is needed.
+  - Enkhuizen → Lemmer 17.2 nm, Den Helder → Lemmer 37.1 nm through the Stevinsluis.
+  - For a draft of 1.9 m, Den Helder → Harlingen (44 nm) and Harlingen → Markermeer (94 nm, through Den Oever) go outside the islands. Seascape gives the Boontjes only 0.8–1.2 m, so that is correct at low water.
+  - For a draft of 1.0 m, the same trips go through the Wadden Sea (28 nm) and through the Boontjes and Kornwerderzand (51 nm), as people sail them.
+  - Each route took 0.2–1 s, with about 265 MB of memory at most. A grid of 23 m took up to 12 s and 750 MB, too much for a Raspberry Pi, so routes use about 46 m, finer only near harbours and locks.
 - Locks have to be links in the route, because a dam is solid in a depth grid. OpenStreetMap maps the Dutch locks well, with names.
-- Tidal waters need the tide. Depths refer to low water, so without the height of tide the Wadden Sea routes go outside the islands. Tellwind already gets the sea level from Open-Meteo.
+- Tidal waters need the tide. Depths refer to low water, so without the height of tide the Wadden Sea routes go outside the islands for a 1.9 m draft. That boat sails the Wadden Sea and the Boontjes around high water, and only the tide can show it. Tellwind already gets the sea level from Open-Meteo.
 - OpenStreetMap on Dutch canals:
   - Bridge clearance is good (59–96 % of OpenSeaMap bridges per province).
   - Canal depth is almost missing (1–10 % of waterways), so a route on canals warns instead of checking the draft.
@@ -336,7 +342,7 @@ Possible steps, each about one release unless noted:
 
 - Draw and edit a route on the map. A computed line is a first draft, and drawing is useful by itself.
 - Open water from Seascape depths, with snapping and approaches (about two releases).
-- The tide in tidal waters: the depth at low water plus the height of tide at the time of passing.
+- The tide in tidal waters: the depth at low water plus the height of tide at the time of passing. Essential for the Wadden Sea, not optional.
 - Locks, canals and bridges from OpenStreetMap, with clearance against the air height.
 - Seamarks: rocks, wrecks, restricted areas, traffic separation schemes, fairways.
 
