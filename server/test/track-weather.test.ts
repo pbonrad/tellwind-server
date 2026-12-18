@@ -5,6 +5,7 @@ import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { storeObservation } from '../src/weather/observe.ts'
+import { fillTrackLevels } from '../src/tracks/levels.ts'
 import { KNOT } from '../src/tracks/params.ts'
 import { alongAtSamples, modelAt, observationValues, PATHS, TrackTides, trackPassage, type TrackForWeather } from '../src/tracks/weather.ts'
 import { BackgroundWorker } from '../src/worker.ts'
@@ -250,5 +251,36 @@ describe('a track weather (API)', () => {
     expect(shared.status).toBe(200)
     expect((shared.body as any).timeline).toEqual(((await get()).body as any).timeline)
     expect((await call(url, '/api/v1/shared/{token}/tracks/{trackId}/weather', { params: { token, trackId: '999999' } })).status).toBe(404)
+  })
+
+  it("the track lists carry the level the worker stored, only while it belongs to the track as it is (0.20)", async () => {
+    const list = async () =>
+      ((await call(url, '/api/v1/boats/{boatId}/tracks', { cookie, params: { boatId }, query: { from: '2026-06-01T00:00:00Z', to: '2026-06-02T00:00:00Z' } })).body as any)
+        .tracks[0].level
+    // the setup's worker run rated it, as the Weather tab does
+    const page = ((await get()).body as any).rating.level
+    expect(page).toBeGreaterThanOrEqual(1)
+    expect(await list()).toBe(page)
+    // nothing more due
+    expect(await fillTrackLevels(pool, new Date('2026-06-10T00:00:00Z'))).toBe(0)
+    // the track changed (a rebuild, merge or trim): no level until rated again
+    await pool.query('UPDATE tracks SET updated_at = now() WHERE id = $1', [trackId])
+    expect(await list()).toBeNull()
+    expect(await fillTrackLevels(pool, new Date('2026-06-10T00:00:00Z'))).toBe(1)
+    expect(await list()).toBe(page)
+    // weather fetched or filled in later makes it due again
+    await pool.query("UPDATE weather_observations SET marine_checked_at = now() + interval '1 minute' WHERE boat_id = $1", [boatId])
+    expect(await fillTrackLevels(pool, new Date('2026-06-10T00:00:00Z'))).toBe(1)
+    // without stored weather the boat's own wind still rates it, as on the page
+    await pool.query('DELETE FROM weather_observations WHERE boat_id = $1', [boatId])
+    await pool.query('UPDATE tracks SET updated_at = now() WHERE id = $1', [trackId])
+    await fillTrackLevels(pool, new Date('2026-06-10T00:00:00Z'))
+    expect(await list()).toBe(((await get()).body as any).rating.level)
+    // without the boat's wind either: none, and no badge
+    await pool.query("UPDATE records SET data = data - 'environment.wind.speedTrue' - 'environment.wind.directionTrue' - 'environment.wind.angleTrueWater' WHERE boat_id = $1", [boatId])
+    await pool.query('UPDATE tracks SET updated_at = now() WHERE id = $1', [trackId])
+    await fillTrackLevels(pool, new Date('2026-06-10T00:00:00Z'))
+    expect((await pool.query('SELECT level FROM track_levels WHERE track_id = $1', [trackId])).rows[0].level).toBeNull()
+    expect(await list()).toBeNull()
   })
 })

@@ -15,6 +15,7 @@ import { CountryFlags } from '../stats/flags.tsx'
 import { ExportMenu } from './ExportMenu.tsx'
 import { useMergeTracks, useMonthTracks, useTrackMonths, useTrackSearch } from './queries.ts'
 import { TrackThumb } from './TrackThumb.tsx'
+import { LevelBadge } from '../weather/WeatherOverview.tsx'
 
 /** "4.0–8.0 kn" (one value when the wind didn't change). */
 export function windRange(w: { min: number; max: number }): string {
@@ -410,6 +411,7 @@ function TrackCard({
           </span>
           {track.ended ? <span>{shortEndName(track.end)}</span> : <span className="badge-live">{t('tracks.current')}</span>}
           <CountryFlags codes={trackCountries(track)} />
+          <LevelBadge level={track.level} />
         </p>
         <p className="track-when muted">
           {formatDate(track.start.ts)}, {formatTime(track.start.ts)} – {sameDay ? formatTime(track.end.ts) : `${formatDate(track.end.ts)}, ${formatTime(track.end.ts)}`}

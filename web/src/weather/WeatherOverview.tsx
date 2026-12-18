@@ -43,6 +43,21 @@ export function setByText(setBy: NonNullable<RouteRating['setBy']>): string {
  * the level means: the bands per level in the user's units, the key to the alert marks and the line's colours
  * (phones have no hover, UX review). Nothing without a forecast.
  */
+/**
+ * A track's level in a track list (0.20, owner's wish 2026-12-18: compare tracks at a glance): the track page's badge,
+ * dot, "Level 3" and its word, smaller and without the explanation; nothing while the level is unknown.
+ */
+export function LevelBadge({ level }: { level: number | null }) {
+  if (level === null) return null
+  return (
+    <span className="rating-badge level-badge" data-level={level}>
+      <span className="rating-dot" aria-hidden="true" />
+      <strong>{t('rating.level', { level })}</strong>
+      <span>{t(`rating.label.${level}` as 'rating.label.1')}</span>
+    </span>
+  )
+}
+
 export function RatingBadge({ rating }: { rating: RouteRating }) {
   const [open, setOpen] = useState(false)
   const id = useId()

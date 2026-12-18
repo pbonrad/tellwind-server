@@ -45,6 +45,7 @@ function track(id: string, start: string, end: string, from: string | null, to: 
     avgSpeed: 4.9 * KN,
     maxSpeed: 6.1 * KN,
     trueWind: id === '3' ? null : { min: 8.04 * KN, max: 14.5 * KN, gust: 19.2 * KN },
+    level: id === '3' ? null : 2,
     pointCount: 12,
     geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.18, 54.36], [10.22, 54.4]] }, engine: null,
     weather: id === '2' ? [obs('2026-06-12T09:30:00Z', 284.05), { ...obs('2026-06-12T09:45:00Z', 284.65), waterCurrent: { drift: 0.5, set: Math.PI / 2 } }] : [],
@@ -226,6 +227,9 @@ describe('track list', () => {
     expect(cards[0]).not.toHaveTextContent('Wind') // no wind data
     // the countries of start and end as flags, named for screen readers
     expect(cards[1]).toHaveTextContent('Countries: Germany')
+    // the level from the track's weather, to compare tracks (0.20); none where not worked out
+    expect(cards[1]).toHaveTextContent('Level 2Light')
+    expect(cards[0]).not.toHaveTextContent('Level')
   })
 
   it('search by place: matching tracks in one list, kept in the URL; Escape clears it and the months return', async () => {

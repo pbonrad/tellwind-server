@@ -63,6 +63,11 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   `harbourTide` works the turns out again on every look and a change to it reaches old tracks. Key (boat, place to
   3 decimals, moment to the minute); an answer without a tide (all NULL) is kept, a failed request is not. In
   `BOAT_DATA`. `TrackTides` (tracks/weather.ts) reads it before asking.
+- `track_levels` (migration 0036, release 0.20, owner's wish: the level badge in every track list): a finished
+  track's level 1–5 (NULL: no weather), worked out by the worker (`tracks/levels.ts`, as the Weather tab does) and
+  valid for `track_updated_at` = `tracks.updated_at` only, so `trackSelect` leaves out a level from before a rebuild,
+  merge or trim; weather fetched or filled after `computed_at` makes it due again. No `boat_id` (cascades with its
+  track), so not in `BOAT_DATA`.
 - Track rebuild rules: grow the window until it contains every unlocked track it touches and no
   moving snapshot within 30 min of either edge; match detected tracks to existing ones by overlap
   (ids stay stable for URLs); delete leftovers. Worker = one transaction per boat with an advisory lock.

@@ -83,6 +83,9 @@ export interface TrackDto {
   maxSpeed: number | null
   /** True wind (m/s) during the track: lowest and highest interval average, highest gust; null without wind data. */
   trueWind: { min: number; max: number; gust: number | null } | null
+  /** The track's level 1–5 from its weather, as its Weather tab rates it (0.20); null until the worker has worked it
+   * out for the track as it is now, while under way, or without weather. */
+  level: number | null
   pointCount: number
   geometry: { type: 'LineString'; coordinates: number[][] }
   /** Sailed and motored (seconds, metres) when the boat has engine detection and the track has its battery's voltage; else null. */
@@ -421,11 +424,13 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
     t.distance_m, t.max_sog, t.start_place, t.end_place, t.start_place_edited, t.end_place_edited, t.description,
     ST_Y(t.start_position::geometry) AS slat, ST_X(t.start_position::geometry) AS slon,
     ST_Y(t.end_position::geometry) AS elat, ST_X(t.end_position::geometry) AS elon,
-    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust, e.motor_s, e.motor_m, e.sail_s, e.sail_m,
+    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust, tl.level, e.motor_s, e.motor_m, e.sail_s, e.sail_m,
     COALESCE(ST_DWithin(t.start_position, hb.home_position, ${HOME_RADIUS}), false) AS shome,
     COALESCE(ST_DWithin(t.end_position, hb.home_position, ${HOME_RADIUS}), false) AS ehome
     FROM tracks t
     JOIN boats hb ON hb.id = t.boat_id
+    -- the level the worker stored (tracks/levels.ts), only while it belongs to the track as it is
+    LEFT JOIN track_levels tl ON tl.track_id = t.id AND tl.track_updated_at = t.updated_at
     -- true wind over the track's records (hidden ranges and missing values left out); PK range scan:
     -- range of the interval averages, and the highest gust (interval max)
     LEFT JOIN LATERAL (
@@ -525,6 +530,7 @@ interface TrackRow {
   tws_min: number | null
   tws_max: number | null
   tws_gust: number | null
+  level: number | null
   motor_s: number | null
   motor_m: number | null
   sail_s: number | null
@@ -557,6 +563,7 @@ function trackDto(r: TrackRow): TrackDto {
     avgSpeed: durationSeconds > 0 ? r.distance_m / durationSeconds : 0,
     maxSpeed: r.max_sog,
     trueWind: r.tws_min === null || r.tws_max === null ? null : { min: r.tws_min, max: r.tws_max, gust: r.tws_gust },
+    level: r.level,
     engine: engineDto(r),
     pointCount: r.point_count,
     geometry: r.geometry,

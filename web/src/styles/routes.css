@@ -731,6 +731,25 @@
 .rating-covered {
   font-size: 0.8rem;
 }
+/* in a track list (0.20): the same pill, smaller, kept whole beside the route; on its own line where the route is long */
+.level-badge {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 0 var(--space-2) 0 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.level-badge .rating-dot {
+  width: 8px;
+  height: 8px;
+}
+.trip-track-route .level-badge {
+  margin-left: var(--space-2);
+}
 /* a tile per topic (0.18): three a row, a button that chooses the topic; the chosen one outlined. A track's
    Weather and Boat tabs use the same tiles (0.20) */
 .route-passage .topic-tiles,

@@ -1416,6 +1416,8 @@ export type Track = {
     max: number
     gust: number | null
   }
+  /** The track's level from its weather, as its Weather tab rates it (0.20, for the track lists); null until the server has worked it out for the track as it is now (a few minutes after it ended or changed), while under way, or without weather. */
+  level: number | null
   pointCount: number
   /** Simplified (~50 m) in lists, full in the dashboard and track detail. */
   geometry: LineString

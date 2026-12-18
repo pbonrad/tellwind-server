@@ -27,6 +27,7 @@ import { TrackDescription } from '../tracks/TrackDescription.tsx'
 import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
 import { Loading, showError } from './misc.tsx'
 import { usePageTitle } from '../app/title.ts'
+import { LevelBadge } from '../weather/WeatherOverview.tsx'
 
 /**
  * Public page behind a share link (no login): a trip or a single track on a map with its numbers;
@@ -318,6 +319,7 @@ function TripTracks({ v, all, token }: { v: SharedView; all: Track[]; token: str
                   <span className="trip-track-route">
                     {trackRoute(track)}
                     <CountryFlags codes={trackCountries(track)} />
+                    <LevelBadge level={track.level} />
                   </span>
                   <span className="muted trip-track-when">
                     {formatDate(track.start.ts)}, {formatTime(track.start.ts)}

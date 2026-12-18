@@ -7,6 +7,7 @@ import { WeatherAlerts } from './notify/weather-alerts.ts'
 import type { WeatherNow } from './weather/now.ts'
 import { clearArrived } from './planned/destination.ts'
 import { geocodePending, type Geocoder } from './tracks/geocode.ts'
+import { fillTrackLevels } from './tracks/levels.ts'
 import { DEFAULT_TRACK_PARAMS, type TrackParams } from './tracks/params.ts'
 import { withTrackLock } from './tracks/lock.ts'
 import { rebuildTracks, type RebuildResult } from './tracks/rebuild.ts'
@@ -46,6 +47,8 @@ export interface RunResult {
   history: HistoryResult | undefined
   marine: MarineResult | undefined
   geocoded: { lookedUp: number; apiCalls: number } | undefined
+  /** Finished tracks whose level was worked out (0.20, for the track lists). */
+  levels: number | undefined
 }
 
 /**
@@ -160,14 +163,26 @@ export class BackgroundWorker {
           geocodePending(this.#pool, this.#geocoder!, { finishedBefore: new Date(now.getTime() - this.#trackParams.maxGap) }),
         )
       : undefined
+    // after the weather steps, so a track is rated with the weather just filled in (0.20); no external calls
+    const levels = await this.#levels(now)
     // last: the new track exists and its start is named; its own failure never stops the other steps
     const notified = await this.#notify(now)
     const warned = this.#weatherAlerts
       ? await this.#external('warnings', now, () => this.#weatherAlerts!.run({ dispatchers: this.#dispatchers, log: this.#log, now }))
       : undefined
-    const result = { rebuilt, arrived, notified, warned, weather, history, marine, geocoded }
+    const result = { rebuilt, arrived, notified, warned, weather, history, marine, geocoded, levels }
     this.#onRun?.(result)
     return result
+  }
+
+  /** The track lists' levels; a failure is logged and tried again next run. */
+  async #levels(now: Date): Promise<number | undefined> {
+    try {
+      return await fillTrackLevels(this.#pool, now)
+    } catch (err) {
+      this.#log.error({ err }, 'track levels failed')
+      return undefined
+    }
   }
 
   async #notify(now: Date): Promise<WatchResult | undefined> {

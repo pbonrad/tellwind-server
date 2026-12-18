@@ -9,6 +9,7 @@ import { SailedShare } from '../tracks/EngineSplit.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { useRouteHistory } from './queries.ts'
 import { routeTitle } from './text.ts'
+import { LevelBadge } from '../weather/WeatherOverview.tsx'
 
 /**
  * What the route takes, under "Sailed N times" in its History tab (0.17, owner's wish: the header showed it without
@@ -45,6 +46,7 @@ export function RouteHistory({ boatId, route }: { boatId: string; route: Planned
                 <span className="trip-track-route">
                   {trackRoute(track)}
                   <CountryFlags codes={trackCountries(track)} />
+                  <LevelBadge level={track.level} />
                 </span>
                 <span className="muted trip-track-when">
                   {formatDate(track.start.ts)}, {formatTime(track.start.ts)}

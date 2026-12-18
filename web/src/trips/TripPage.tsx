@@ -19,6 +19,7 @@ import { TripForm } from './TripForm.tsx'
 import { tripRoute } from './TripsPage.tsx'
 import { useDeleteTrip, useTrip, useUpdateTrip } from './queries.ts'
 import type { BackState } from '../tracks/TrackPage.tsx'
+import { LevelBadge } from '../weather/WeatherOverview.tsx'
 
 /** One trip: its tracks on a map, summary, description, the tracks (linked), edit, export, delete. */
 export function TripPage() {
@@ -122,6 +123,7 @@ function TripTracks({ trip, base }: { trip: TripDetail; base: string }) {
                 <span className="trip-track-route">
                   {trackRoute(track)}
                   <CountryFlags codes={trackCountries(track)} />
+                  <LevelBadge level={track.level} />
                 </span>
                 <span className="muted trip-track-when">
                   {formatDate(track.start.ts)}, {formatTime(track.start.ts)}

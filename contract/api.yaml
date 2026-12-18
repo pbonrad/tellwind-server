@@ -3953,7 +3953,7 @@ components:
 
     Track:
       type: object
-      required: [id, start, end, ended, locked, description, durationSeconds, distance, avgSpeed, maxSpeed, trueWind, pointCount, geometry, engine]
+      required: [id, start, end, ended, locked, description, durationSeconds, distance, avgSpeed, maxSpeed, trueWind, level, pointCount, geometry, engine]
       properties:
         id: { type: string }
         start: { $ref: '#/components/schemas/TrackEnd' }
@@ -3981,6 +3981,14 @@ components:
                 min: { type: number }
                 max: { type: number }
                 gust: { type: [number, 'null'] }
+        level:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 5
+          description: >-
+            The track's level from its weather, as its Weather tab rates it (0.20, for the track lists); null until the
+            server has worked it out for the track as it is now (a few minutes after it ended or changed), while under
+            way, or without weather.
         pointCount: { type: integer }
         geometry:
           $ref: '#/components/schemas/LineString'
