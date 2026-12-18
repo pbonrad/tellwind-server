@@ -59,6 +59,12 @@ export class SimulatedWeather implements WeatherService {
     })
   }
 
+  async seaLevels(lat: number, lon: number, from: Date, to: Date): Promise<{ times: Date[]; levels: Array<number | null> }> {
+    const times: Date[] = []
+    for (let t = Math.floor(from.getTime() / HOUR) * HOUR; t <= to.getTime(); t += HOUR) times.push(new Date(t))
+    return { times, levels: times.map((t) => simulatedWeather(lat, lon, t).seaLevel) }
+  }
+
   async series(points: Array<{ lat: number; lon: number }>, hours: number): Promise<ForecastSeries> {
     const first = Math.floor(this.#now().getTime() / HOUR) * HOUR
     const times = Array.from({ length: hours }, (_, i) => new Date(first + i * HOUR))

@@ -20,6 +20,7 @@ import { notifyRoutes } from './notify/routes.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { plannedRoutes } from './planned/api.ts'
 import { RouteForecasts } from './planned/weather.ts'
+import { TrackTides } from './tracks/weather.ts'
 import { routeUpload } from './planned/upload.ts'
 import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
@@ -97,6 +98,8 @@ export function buildApp({
   const weatherNow = sharedWeatherNow ?? (weather ? new WeatherNow(weather) : undefined)
   const wind = weather ? new WindFields(weather) : undefined
   const routeForecasts = weather ? new RouteForecasts(weather) : undefined
+  // high and low water at a track's harbours (0.20), for the owner's and the shared track pages
+  const trackTides = new TrackTides(weather)
   const app = Fastify({
     logger: logger
       ? {
@@ -183,6 +186,7 @@ export function buildApp({
     ...(geocoder ? { geocoder } : {}),
     ...(weatherNow ? { weatherNow } : {}),
     ...(wind ? { wind } : {}),
+    trackTides,
     ...(live?.pingMs ? { pingMs: live.pingMs } : {}),
     onWorkDue: (boatId: string) => onIngested?.(boatId), // the worker
   })
@@ -197,6 +201,7 @@ export function buildApp({
     hub,
     ...(geocoder ? { geocoder } : {}),
     ...(weatherNow ? { weatherNow } : {}),
+    trackTides,
     ...(live?.pingMs ? { pingMs: live.pingMs } : {}),
     ...(sharedPerMinute ? { perMinute: sharedPerMinute } : {}),
   })

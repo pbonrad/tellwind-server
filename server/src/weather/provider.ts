@@ -122,6 +122,11 @@ export interface WeatherService {
    * reaches or the archive has no such hour. Failures throw.
    */
   marine(points: HistoryPoint[]): Promise<Array<MarineValues | null>>
+  /**
+   * The hourly sea level (m above mean sea level) at one place over past or coming days (0.20: high and low water
+   * at a track's harbours). `levels` as long as `times`, null where the model has none. Failures throw.
+   */
+  seaLevels(lat: number, lon: number, from: Date, to: Date): Promise<{ times: Date[]; levels: Array<number | null> }>
   /** Wind at many points for the next `hours` hours (map overlay). */
   wind(points: Array<{ lat: number; lon: number }>, hours: number): Promise<WindField>
   /** The hourly forecast at many points for the next `hours` hours, waves and current where the sea has them. */

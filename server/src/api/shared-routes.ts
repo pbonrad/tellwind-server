@@ -7,6 +7,7 @@ import type { Feed, LiveHub } from '../live/hub.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import { resolveShare, sharedTrack, sharedView } from '../shares/shares.ts'
 import { getSeries, parsePaths } from './series.ts'
+import { trackWeather, type TrackTides } from '../tracks/weather.ts'
 import { streamFeed } from './sse.ts'
 
 export interface SharedOptions {
@@ -19,6 +20,8 @@ export interface SharedOptions {
   geocoder?: Geocoder
   /** Weather and forecast where the boat lies (mooring mode). */
   weatherNow?: WeatherNow
+  /** High and low water at a track's harbours (0.20). */
+  trackTides?: TrackTides
 }
 
 /** Public, read-only pages behind share links (no login). */
@@ -74,6 +77,13 @@ export async function sharedRoutes(app: FastifyInstance, opts: SharedOptions): P
     const from = new Date(track.start.ts)
     const to = new Date(Date.parse(track.end.ts) + 1)
     return getSeries(pool, share.boat_id, from, to, paths, maxPoints)
+  })
+
+  // The track's weather like on the owner's track page (0.20): its level and alerts are the track's own, not the
+  // boat's weather warnings (those stay owner-only); only the track's time, as the track itself.
+  app.get('/api/v1/shared/:token/tracks/:trackId/weather', { onRequest: limit }, async (req) => {
+    const { share, track } = await trackFor(req)
+    return trackWeather(pool, share.boat_id, track, opts.trackTides)
   })
 
   app.get('/api/v1/shared/:token/events', { onRequest: limit }, async (req, reply) => {

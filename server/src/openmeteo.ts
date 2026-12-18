@@ -347,6 +347,25 @@ export class OpenMeteo implements WeatherService {
     return out
   }
 
+  async seaLevels(lat: number, lon: number, from: Date, to: Date): Promise<{ times: Date[]; levels: Array<number | null> }> {
+    const [answer] = await this.#get(
+      'marine',
+      {
+        latitude: String(lat),
+        longitude: String(lon),
+        start_date: isoDay(Math.floor(from.getTime() / DAY) * DAY),
+        end_date: isoDay(Math.floor(to.getTime() / DAY) * DAY),
+        hourly: 'sea_level_height_msl',
+      },
+      'history',
+      callCost(1, 1),
+    )
+    const h = answer?.hourly
+    if (!h || !Array.isArray(h.time)) return { times: [], levels: [] }
+    const levels = (h.sea_level_height_msl as Array<number | null> | undefined) ?? []
+    return { times: h.time.map((t) => new Date(t * 1000)), levels: h.time.map((_, i) => num(levels[i])) }
+  }
+
   async marine(points: HistoryPoint[]): Promise<Array<MarineValues | null>> {
     const out: Array<MarineValues | null> = points.map(() => null)
     const days = new Map<number, number[]>()

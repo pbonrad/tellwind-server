@@ -358,6 +358,19 @@ export async function latestWeatherIn(pool: Pool, boatId: string, from: Date, to
  */
 export async function alongTrack(pool: Pool, boatId: string, from: Date, to: Date, weather: WeatherDto[]): Promise<WeatherDto[]> {
   if (!weather.length) return weather
+  const fixes = await fixesAlong(pool, boatId, from, to)
+  return weather.map((w) => {
+    // the newest fix at or before the observation's snapshot
+    const found = lastAtOrBefore(fixes.times, Date.parse(w.recordTs))
+    return { ...w, along: found < 0 ? null : fixes.along[found]! }
+  })
+}
+
+/**
+ * The visible, good fixes in [from, to] with the distance sailed up to each (m), summed over the steps between them
+ * like the track's own distance (0.17; shared with a track's weather in 0.20).
+ */
+export async function fixesAlong(pool: Pool, boatId: string, from: Date, to: Date): Promise<{ times: number[]; along: number[] }> {
   const { rows } = await pool.query<{ ts: Date; along: number }>(
     `SELECT ts, sum(step) OVER (ORDER BY ts) AS along
        FROM (SELECT ts, coalesce(ST_Distance(position, lag(position) OVER (ORDER BY ts)), 0) AS step
@@ -367,22 +380,22 @@ export async function alongTrack(pool: Pool, boatId: string, from: Date, to: Dat
       ORDER BY ts`,
     [boatId, from, to],
   )
-  const times = rows.map((r) => r.ts.getTime())
-  return weather.map((w) => {
-    // the newest fix at or before the observation's snapshot
-    const t = Date.parse(w.recordTs)
-    let lo = 0
-    let hi = times.length - 1
-    let found = -1
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1
-      if (times[mid]! <= t) {
-        found = mid
-        lo = mid + 1
-      } else hi = mid - 1
-    }
-    return { ...w, along: found < 0 ? null : Number(rows[found]!.along) }
-  })
+  return { times: rows.map((r) => r.ts.getTime()), along: rows.map((r) => Number(r.along)) }
+}
+
+/** The index of the last of the sorted `times` at or before `t`; −1 where there is none. */
+export function lastAtOrBefore(times: number[], t: number): number {
+  let lo = 0
+  let hi = times.length - 1
+  let found = -1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (times[mid]! <= t) {
+      found = mid
+      lo = mid + 1
+    } else hi = mid - 1
+  }
+  return found
 }
 
 export async function listWeather(pool: Pool, boatId: string, from: Date, to: Date): Promise<WeatherDto[]> {

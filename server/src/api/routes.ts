@@ -47,6 +47,7 @@ import {
 } from './queries.ts'
 import { createInvite, CrewError, deleteInvite, listCrew, listInvites, removeCrew, setCrewActive } from '../crew/crew.ts'
 import { getSeries, parsePaths } from './series.ts'
+import { trackWeather, type TrackTides } from '../tracks/weather.ts'
 
 export interface ApiOptions {
   /** Background work is due for this boat (e.g. a place name to look up again): kicks the worker. */
@@ -63,6 +64,8 @@ export interface ApiOptions {
   windPerMinute?: number
   /** Weather at a picked point: requests a minute per user (default 30). */
   weatherAtPerMinute?: number
+  /** High and low water at a track's harbours (0.20). */
+  trackTides?: TrackTides
   /** Keep-alive comment interval of event streams; also how often their session is re-checked. */
   pingMs?: number
 }
@@ -524,6 +527,14 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const track = await trackDetail(req, boat.id, (req.params as { trackId: string }).trackId)
     if (!track) throw new HttpError(404, 'not_found', 'Unknown track')
     return track
+  })
+
+  // The track's weather like a route's (0.20): level, alerts, topics; the boat's own wind where it measured one.
+  app.get('/api/v1/boats/:boatId/tracks/:trackId/weather', auth, async (req) => {
+    const boat = await boatFor(req)
+    const track = await getTrack(pool, boat.id, (req.params as { trackId: string }).trackId)
+    if (!track) throw new HttpError(404, 'not_found', 'Unknown track')
+    return trackWeather(pool, boat.id, track, opts.trackTides)
   })
 
   // Every snapshot of the track, for the replay.

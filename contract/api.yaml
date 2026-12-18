@@ -1018,6 +1018,29 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/tracks/{trackId}/weather:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - name: trackId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getTrackWeather
+      description: |
+        The track's weather like a route's (release 0.20): its level, alerts and topics over the time the boat was
+        out. The wind is the boat's own where it measured one (TWS, the highest TWS in the interval as the gust,
+        TWD), elsewhere the model's; every other value comes from the weather stored with the track. Hidden ranges
+        and GPS glitches are left out. Computed on each request; not for navigation.
+      responses:
+        '200':
+          description: The track's weather.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrackWeather' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/tracks/{trackId}:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -1503,6 +1526,25 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Series' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/v1/shared/{token}/tracks/{trackId}/weather:
+    parameters:
+      - { $ref: '#/components/parameters/token' }
+      - { name: trackId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSharedTrackWeather
+      security: []
+      description: |
+        The track's weather like `getTrackWeather` (0.20; same rules as `getSharedTrack`): the track's own level
+        and alerts, not the boat's weather warnings, which stay with the owner and crew.
+      responses:
+        '200':
+          description: The track's weather.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrackWeather' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -2775,6 +2817,61 @@ components:
             arrival: { $ref: '#/components/schemas/HarbourTide' }
         rating: { $ref: '#/components/schemas/RouteRating' }
         source: { type: string, enum: [open-meteo, simulated] }
+        simulated: { type: boolean }
+
+    TrackWeatherSample:
+      type: object
+      additionalProperties: false
+      required: [ts, phase, along, position, direction, weather, level, windSource, model, twa]
+      properties:
+        ts: { type: string, format: date-time, description: 'A record, or a bucket of them on a long track (at most 300).' }
+        phase: { type: string, enum: [passage], description: 'Always passage (a track has no hours before or after; the shape of RouteWeatherSample).' }
+        along: { type: number, minimum: 0, description: 'm sailed from the track''s start' }
+        position: { $ref: '#/components/schemas/Position' }
+        direction: { type: number, description: 'rad: the course over ground there (or towards the next fix)' }
+        weather:
+          description: 'The model''s values between the stored observations around it, the wind the boat''s where it measured one; null without either.'
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/RouteWeatherValues'
+        level: { type: [integer, 'null'], minimum: 1, maximum: 5, description: "The rating's level there, the line's colour." }
+        windSource: { type: [string, 'null'], enum: [boat, model, null], description: 'Where the wind in `weather` comes from.' }
+        model:
+          description: 'The model''s wind where the boat measured its own (a faint line on the chart); else null.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [windSpeed, windGust, windDirection]
+              properties:
+                windSpeed: { type: [number, 'null'], description: m/s }
+                windGust: { type: [number, 'null'], description: m/s }
+                windDirection: { type: [number, 'null'], description: 'rad, where the wind comes from' }
+        twa: { type: [number, 'null'], description: 'The true wind angle the boat measured (rad, starboard positive).' }
+
+    TrackWeather:
+      type: object
+      additionalProperties: false
+      required: [depart, arrive, ended, distance, timeline, harbourTides, rating, sources, simulated]
+      properties:
+        depart: { type: string, format: date-time, description: The track's start. }
+        arrive: { type: string, format: date-time, description: 'The track''s end (under way: its newest fix).' }
+        ended: { type: boolean }
+        distance: { type: number, description: m }
+        timeline: { type: array, maxItems: 300, items: { $ref: '#/components/schemas/TrackWeatherSample' } }
+        harbourTides:
+          type: object
+          additionalProperties: false
+          required: [departure, arrival]
+          properties:
+            departure: { $ref: '#/components/schemas/HarbourTide' }
+            arrival: { $ref: '#/components/schemas/HarbourTide' }
+        rating:
+          $ref: '#/components/schemas/RouteRating'
+        sources:
+          type: array
+          items: { $ref: '#/components/schemas/WeatherSource' }
+          description: The weather services the stored weather came from (for the credit).
         simulated: { type: boolean }
 
     NotifySettings:

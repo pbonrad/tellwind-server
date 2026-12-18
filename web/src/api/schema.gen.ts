@@ -498,6 +498,54 @@ export type RouteWeather = {
   simulated: boolean
 }
 
+export type TrackWeatherSample = {
+  /** A record, or a bucket of them on a long track (at most 300). */
+  ts: string
+  /** Always passage (a track has no hours before or after; the shape of RouteWeatherSample). */
+  phase: "passage"
+  /** m sailed from the track's start */
+  along: number
+  position: Position
+  /** rad: the course over ground there (or towards the next fix) */
+  direction: number
+  /** The model's values between the stored observations around it, the wind the boat's where it measured one; null without either. */
+  weather: null | RouteWeatherValues
+  /** The rating's level there, the line's colour. */
+  level: number | null
+  /** Where the wind in `weather` comes from. */
+  windSource: "boat" | "model" | null
+  /** The model's wind where the boat measured its own (a faint line on the chart); else null. */
+  model: null | {
+    /** m/s */
+    windSpeed: number | null
+    /** m/s */
+    windGust: number | null
+    /** rad, where the wind comes from */
+    windDirection: number | null
+  }
+  /** The true wind angle the boat measured (rad, starboard positive). */
+  twa: number | null
+}
+
+export type TrackWeather = {
+  /** The track's start. */
+  depart: string
+  /** The track's end (under way: its newest fix). */
+  arrive: string
+  ended: boolean
+  /** m */
+  distance: number
+  timeline: TrackWeatherSample[]
+  harbourTides: {
+    departure: HarbourTide
+    arrival: HarbourTide
+  }
+  rating: RouteRating
+  /** The weather services the stored weather came from (for the credit). */
+  sources: WeatherSource[]
+  simulated: boolean
+}
+
 export type NotifySettings = {
   /** The server has NOTIFY_URLS. */
   serverChannels: boolean
@@ -2078,6 +2126,18 @@ export interface Operations {
     }
     responseKind: 'json'
   }
+  getTrackWeather: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/tracks/{trackId}/weather'
+    params: {
+      boatId: string
+      trackId: string
+    }
+    query: {}
+    body: never
+    response: TrackWeather
+    responseKind: 'json'
+  }
   getTrack: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/tracks/{trackId}'
@@ -2373,6 +2433,18 @@ export interface Operations {
     }
     body: never
     response: Series
+    responseKind: 'json'
+  }
+  getSharedTrackWeather: {
+    method: 'GET'
+    path: '/api/v1/shared/{token}/tracks/{trackId}/weather'
+    params: {
+      token: string
+      trackId: string
+    }
+    query: {}
+    body: never
+    response: TrackWeather
     responseKind: 'json'
   }
   sharedEvents: {
@@ -2772,6 +2844,7 @@ export const operations = {
   searchTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/search', responseKind: 'json' },
   listTrackMonths: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/months', responseKind: 'json' },
   getTrackRecords: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}/records', responseKind: 'json' },
+  getTrackWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}/weather', responseKind: 'json' },
   getTrack: { method: 'GET', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'json' },
   deleteTrack: { method: 'DELETE', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'none' },
   updateTrack: { method: 'PATCH', path: '/api/v1/boats/{boatId}/tracks/{trackId}', responseKind: 'json' },
@@ -2796,6 +2869,7 @@ export const operations = {
   getSharedWeatherNow: { method: 'GET', path: '/api/v1/shared/{token}/weather', responseKind: 'json' },
   getSharedTrack: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}', responseKind: 'json' },
   getSharedSeries: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}/records', responseKind: 'json' },
+  getSharedTrackWeather: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}/weather', responseKind: 'json' },
   sharedEvents: { method: 'GET', path: '/api/v1/shared/{token}/events', responseKind: 'stream' },
   exportTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/export', responseKind: 'json' },
   listDestinations: { method: 'GET', path: '/api/v1/boats/{boatId}/destinations', responseKind: 'json' },

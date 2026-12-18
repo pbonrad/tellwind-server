@@ -239,7 +239,7 @@ export function between(a: RouteWeatherValuesDto, b: RouteWeatherValuesDto, f: n
 const TAU = 2 * Math.PI
 
 /** High and low water around `at` (ms) in a point's hours; see HarbourTideDto. Pure. */
-export function harbourTide(times: Date[], hours: Array<ForecastHour | null> | undefined, at: number): HarbourTideDto | null {
+export function harbourTide(times: Date[], hours: Array<Pick<ForecastHour, 'seaLevel'> | null> | undefined, at: number): HarbourTideDto | null {
   if (!hours) return null
   const span = TIDE_WINDOW_HOURS * HOUR
   const series = times.flatMap((t, k) => {
