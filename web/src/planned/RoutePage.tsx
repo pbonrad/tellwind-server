@@ -22,6 +22,9 @@ import { routeTitle } from './text.ts'
 
 type RouteTab = 'weather' | 'history'
 
+/** The wind overlay on a route reaches as far as its forecast (7 days, the server's WIND_MAX_HOURS). */
+const ROUTE_WIND_HOURS = 168
+
 /**
  * One planned route: map, distance, both ends (editable), where it came from, then tabs (owner's decisions: both
  * together were too much for one page; fixed names, the count inside; Weather first and open since 2026-12-17) Weather /
@@ -70,6 +73,8 @@ export function RoutePage() {
           marked={tab === 'weather' ? weatherMap.marked : null}
           badges={tab === 'weather' ? weatherMap.badges : null}
           onLineAt={tab === 'weather' ? (weatherMap.onHover ?? undefined) : undefined}
+          // the dashboard's wind overlay, as far as the route's forecast, at the moment shown (0.21)
+          wind={{ boatId: boat.id, hours: ROUTE_WIND_HOURS, at: tab === 'weather' ? (weatherMap.at ?? null) : null }}
         />
       </div>
       <div className="dash-panel">

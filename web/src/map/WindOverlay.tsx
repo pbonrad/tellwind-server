@@ -48,13 +48,17 @@ const reducedMotion = () => typeof window.matchMedia === 'function' && window.ma
 /**
  * Wind over the map (owner's and crew's dashboards, release 0.13): particles drifting with the wind,
  * coloured by its strength, on a canvas above the map; static arrows instead when the device asks for
- * reduced motion. A slider steps through the next 48 hours. Data from `getWindField` (Open-Meteo through
+ * reduced motion. A slider steps through the next 48 hours (a planned route: 7 days, opening at `at`, its departure
+ * or the moment pointed at, 0.21). Data from `getWindField` (Open-Meteo through
  * our server: no outside requests from the browser).
  */
-export function WindOverlay({ map, boatId }: { map: MapLibreMap; boatId: string }) {
+export function WindOverlay({ map, boatId, hours = 48, at = null }: { map: MapLibreMap; boatId: string; hours?: number | undefined; at?: string | null | undefined }) {
   const [box, setBox] = useState(() => boxOf(map))
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [hour, setHour] = useState<number | null>(null)
+  // the slider's hour; on a route it holds until the moment shown (`at`) changes (0.21)
+  const [chosen, setChosen] = useState<{ hour: number; at: string | null } | null>(null)
+  const hour = chosen && chosen.at === at ? chosen.hour : null
+  const setHour = (h: number) => setChosen({ hour: h, at })
   const sliderId = useId()
 
   // the visible area, once the map stops moving
@@ -72,8 +76,8 @@ export function WindOverlay({ map, boatId }: { map: MapLibreMap; boatId: string 
   }, [map])
 
   const query = useQuery<WindField>({
-    queryKey: ['wind', boatId, box.west, box.south, box.east, box.north],
-    queryFn: ({ signal }) => api('getWindField', { params: { boatId }, query: box, signal }),
+    queryKey: ['wind', boatId, hours, box.west, box.south, box.east, box.north],
+    queryFn: ({ signal }) => api('getWindField', { params: { boatId }, query: hours === 48 ? box : { ...box, hours }, signal }),
     staleTime: 10 * 60_000,
     placeholderData: keepPreviousData,
     // 503 = Open-Meteo or the call budget: a large grid may need the next minute's calls to complete
@@ -81,7 +85,7 @@ export function WindOverlay({ map, boatId }: { map: MapLibreMap; boatId: string 
     retryDelay: 60_000,
   })
   const field = query.data
-  const shownHour = field ? Math.min(hour ?? currentHour(field.times, Date.now()), field.times.length - 1) : 0
+  const shownHour = field ? Math.min(hour ?? currentHour(field.times, at ? Date.parse(at) : Date.now()), field.times.length - 1) : 0
 
   useEffect(() => {
     const el = canvas.current

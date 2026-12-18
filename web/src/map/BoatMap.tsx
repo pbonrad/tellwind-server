@@ -96,8 +96,11 @@ export interface BoatMapProps {
    * others faded. The map doesn't move for it.
    */
   focus?: LineString | null
-  /** The owner's / crew's dashboard: a wind button on the map turns the wind overlay on and off. */
-  wind?: { boatId: string }
+  /**
+   * The owner's / crew's dashboard and a planned route (0.21): a wind button on the map turns the wind overlay on and
+   * off. A route asks for more `hours` (default 48) and shows the hour of `at` (its departure or the moment pointed at).
+   */
+  wind?: { boatId: string; hours?: number; at?: string | null }
   /**
    * The owner's / crew's dashboard and route page: a click on the map shows the weather there now (0.15.1;
    * never on share pages). `from` = the boat's position, for "… from the boat".
@@ -852,9 +855,41 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (ahead) points.push(...pointsOf(ahead.line), [ahead.position.longitude, ahead.position.latitude])
     const bounds = boundsOf(points)
     if (!bounds) return
-    const padding = Math.min(60, Math.round(Math.min(map.getContainer().clientWidth, map.getContainer().clientHeight) / 6))
-    map.fitBounds(bounds, { padding, maxZoom: maxZoom ?? 14, animate, duration: animate ? 600 : 0 })
+    const el = map.getContainer()
+    const padding = Math.min(60, Math.round(Math.min(el.clientWidth, el.clientHeight) / 6))
+    // the wind overlay's panel at the bottom left (0.21): the line's end shouldn't lie under it
+    const panel = el.parentElement?.querySelector<HTMLElement>('.wind-panel')
+    const bottom = panel ? Math.min(Math.round(el.clientHeight / 3), Math.max(padding, Math.round(el.getBoundingClientRect().bottom - panel.getBoundingClientRect().top) + 8)) : padding
+    map.fitBounds(bounds, { padding: { top: padding, right: padding, left: padding, bottom }, maxZoom: maxZoom ?? 14, animate, duration: animate ? 600 : 0 })
   }
+  // the wind overlay on or off, its panel loaded: "Show all" again, with or without room for the panel
+  const showsWind = !!wind && windOn
+  const windWas = useRef(showsWind)
+  useEffect(() => {
+    if (!ready) return
+    let frame = 0
+    const again = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => modeRef.current === 'fit' && fit(true))
+    }
+    if (windWas.current !== showsWind) again()
+    windWas.current = showsWind
+    const panel = showsWind ? container.current?.parentElement?.querySelector('.wind-panel') : null
+    let height = panel?.clientHeight
+    const observer = panel && typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => {
+          if (panel.clientHeight === height) return
+          height = panel.clientHeight
+          again()
+        })
+      : undefined
+    if (panel) observer?.observe(panel)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer?.disconnect()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showsWind, ready])
   // the map got bigger or smaller (full screen): keep showing what the mode shows
   const resized = () => {
     mapRef.current?.resize()
@@ -926,7 +961,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {controls ? <FullscreenToggle full={full} onChange={(on) => setFull(on)} onResize={resized} /> : null}
       {controls && wind ? <WindToggle /> : null}
       {controls ? <StyleMenu style={mapStyle} /> : null}
-      {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} /> : null}
+      {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
       {pick && controls && ready && mapRef.current ? <PointPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y)} boatId={pick.boatId} from={pick.from ?? null} {...(pick.setHome ? { setHome: true } : {})} /> : null}
     </div>
   )

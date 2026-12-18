@@ -137,11 +137,13 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
     if (!p || !data) return setHovered(null)
     setHovered(sampleAlong(data.timeline, alongNearest(data.reverse, route.geometry.coordinates, route.distance, p.longitude, p.latitude)))
   }, [])
+  // the wind overlay's hour (0.21, owner's wish): the moment pointed at, else the departure
+  const windAt = at?.ts ?? data?.depart ?? null
   useEffect(
     () => {
-      onMap({ expected, levels, marked, badges, onHover })
+      onMap({ expected, levels, marked, badges, onHover, at: windAt })
     },
-    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label], // eslint-disable-line react-hooks/exhaustive-deps
+    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label, windAt], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   const [from, to] = reverse ? [route.end, route.start] : [route.start, route.end]

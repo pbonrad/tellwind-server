@@ -22,6 +22,8 @@ export interface PassageMap {
   badges: MapBadge[] | null
   /** The mouse on the line (2026-12-18): the moment there shows, as on the chart; `reach` in m (0.20). */
   onHover: ((at: (Position & { reach?: number }) | null) => void) | null
+  /** The moment shown (a route's, 0.21): the one pointed at, else the departure; the wind overlay shows its hour. */
+  at?: string | null
 }
 
 /** Nothing on the map: the tab is not shown, or has nothing yet. */

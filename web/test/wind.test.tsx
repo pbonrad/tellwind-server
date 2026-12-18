@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen } from '@testing-library/react'
+import type { Map as MapLibreMap } from 'maplibre-gl'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WindField } from '../src/api/schema.gen.ts'
 import { StyleMenu, WindToggle } from '../src/map/BoatMap.tsx'
-import { boxOf } from '../src/map/WindOverlay.tsx'
+import { boxOf, WindOverlay } from '../src/map/WindOverlay.tsx'
 import { currentHour, reloadWindOverlay, sampleWind, windBucket } from '../src/map/windField.ts'
 
 /** 2 × 2 points 0.1° apart; hour 0: u = 0, 10, 0, 10 (west to east), v = 2 everywhere; hour 1: no data. */
@@ -76,5 +78,51 @@ describe('Wind button', () => {
     render(<StyleMenu style="nautical" />)
     await userEvent.click(screen.getByRole('button', { name: /Map style/ }))
     expect(screen.queryByRole('button', { name: /^Wind/ })).toBeNull()
+  })
+})
+
+describe('Wind overlay on a route (0.21)', () => {
+  const times = ['2026-06-21T10:00:00Z', '2026-06-21T11:00:00Z', '2026-06-21T12:00:00Z', '2026-06-21T13:00:00Z']
+  const week: WindField = { ...field, times, u: times.map(() => [1, 1, 1, 1]), v: times.map(() => [1, 1, 1, 1]) }
+  const map = {
+    getBounds: () => ({ getWest: () => 10, getEast: () => 10.1, getSouth: () => 54, getNorth: () => 54.1 }),
+    getContainer: () => document.createElement('div'),
+    unproject: () => ({ lat: 54, lng: 10 }),
+    on: () => {},
+    off: () => {},
+  } as unknown as MapLibreMap
+
+  // jsdom draws nothing: no canvas context, the overlay then only shows its panel
+  beforeEach(() => void vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null))
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('opens at the moment shown, the slider holds until that moment changes; asks for the hours wanted', async () => {
+    const asked: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        asked.push(String(input))
+        return new Response(JSON.stringify(week), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const client = new QueryClient()
+    const overlay = (at: string) => (
+      <QueryClientProvider client={client}>
+        <WindOverlay map={map} boatId="1" hours={168} at={at} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(overlay('2026-06-21T12:20:00Z'))
+    const slider = await screen.findByRole('slider')
+    expect(slider).toHaveValue('2')
+    expect(new URL(asked[0]!, 'http://localhost').searchParams.get('hours')).toBe('168')
+    fireEvent.change(slider, { target: { value: '3' } })
+    expect(slider).toHaveValue('3')
+    rerender(overlay('2026-06-21T12:20:00Z'))
+    expect(slider).toHaveValue('3')
+    rerender(overlay('2026-06-21T11:00:00Z'))
+    expect(slider).toHaveValue('1')
   })
 })

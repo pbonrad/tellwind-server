@@ -80,6 +80,18 @@
   font-size: 0.85rem;
   white-space: nowrap;
 }
+/* phones: the date and the numbers each on a line of their own, so the date doesn't wrap word by word */
+@media (max-width: 480px) {
+  .trip-tracks a,
+  .trip-tracks .trip-track {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trip-track-numbers {
+    grid-column: 1;
+    grid-row: 3;
+    white-space: normal;
+  }
+}
 .trip-tracks > p {
   margin: 0;
 }
