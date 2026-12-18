@@ -148,13 +148,6 @@ export function WayDetails({ way, id }: { way: OnTheWayData; id: string }) {
         <p className="muted way-facts">{item.mappedName ? t('way.mappedAs', { name: item.mappedName }) : t('way.mappedUnnamed')}</p>
       ) : null}
       {item.kind !== 'harbour' ? <p className="muted way-facts">{t('way.fromStart', { distance: formatDistance(item.distance) })}</p> : null}
-      {(item.kind === 'bridge' || item.kind === 'harbour') && item.osmId !== null && item.osmType ? (
-        <p className="way-facts">
-          <a href={`https://www.openstreetmap.org/${item.osmType}/${item.osmId}`} target="_blank" rel="noopener noreferrer" className="way-osm">
-            {t('way.osm')}
-          </a>
-        </p>
-      ) : null}
     </div>
   )
 }

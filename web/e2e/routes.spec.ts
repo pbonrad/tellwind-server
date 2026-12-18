@@ -189,7 +189,7 @@ test('bridges and locks along a route (0.22): the On the way tab, markers on the
   await rows.first().locator('.way-row').click()
   const popup = page.locator('.way-popup')
   await expect(popup).toContainText('Kornwerderzand, brug in de A-7')
-  await expect(popup.getByRole('link', { name: 'On OpenStreetMap' })).toHaveAttribute('href', /^https:\/\/www\.openstreetmap\.org\/node\/\d+$/)
+  await expect(popup.getByRole('link')).toHaveCount(0) // no link to OpenStreetMap (owner's wish 2026-12-18)
   await page.keyboard.press('Escape')
   await expect(popup).toHaveCount(0)
 
@@ -246,7 +246,6 @@ test('harbours at the ends (0.22): first and last in the list, the route pins op
     await expect(popup).toContainText('Noorderhaven')
     await page.locator('.map-pin-end.map-pin-link').click()
     await expect(popup).toContainText('Buyshaven')
-    await expect(popup.getByRole('link', { name: 'On OpenStreetMap' })).toHaveAttribute('href', 'https://www.openstreetmap.org/way/238556672')
   } finally {
     await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`, { headers: { origin: new URL(page.url()).origin } })
   }
@@ -305,7 +304,7 @@ test('seamark pop-ups (0.22): a click on a buoy shows its details, on Nautical a
     }).toPass({ timeout: 20_000 })
     await expect(popup).toContainText(/KZ [68]/)
     await expect(popup).toContainText('Lateral buoy, port')
-    await expect(popup.getByRole('link', { name: 'On OpenStreetMap' }).first()).toHaveAttribute('href', /^https:\/\/www\.openstreetmap\.org\/node\/\d+$/)
+    await expect(popup.getByRole('link')).toHaveCount(0)
     // a seamark's click is not the weather at that point
     await expect(page.locator('.map-pick')).toHaveCount(0)
     await page.keyboard.press('Escape')

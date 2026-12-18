@@ -1195,9 +1195,6 @@
   margin: 0 0 2px;
   padding-right: var(--space-4);
 }
-.way-details .way-osm {
-  font-size: 0.85rem;
-}
 /* a seamark's pop-up (0.22): one section per seamark at the click */
 .seamark-entry + .seamark-entry {
   margin-top: var(--space-2);
@@ -1293,7 +1290,18 @@
   gap: 4px;
   white-space: nowrap;
 }
-.way-verdict[data-tone='open'] {
+/* the second line is quieter than the name (owner's wish 2026-12-18: it looked the same); a bridge that must open
+   has its badge on the icon, only "Too low" stands out */
+.way-verdict {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+/* in the map's pop-up the verdict is the news, with no badge to say "must open" */
+.way-details .way-verdict {
+  color: var(--text);
+  font-size: inherit;
+}
+.way-details .way-verdict[data-tone='open'] {
   font-weight: 600;
 }
 .way-verdict[data-tone='alert'] {

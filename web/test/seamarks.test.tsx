@@ -161,7 +161,7 @@ describe('seamark pop-ups on the map', () => {
     expect(popup.textContent).toContain('SPUI-N')
     // no source note in pop-ups (owner's decision)
     expect(popup.textContent).not.toContain('OpenStreetMap contributors')
-    expect(screen.getByRole('link', { name: 'On OpenStreetMap' }).getAttribute('href')).toBe('https://www.openstreetmap.org/node/4349883491')
+    expect(screen.queryByRole('link')).toBeNull() // no link to OpenStreetMap (owner's wish 2026-12-18)
     expect(fake.shown()).toBe('4349883491')
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
     expect(screen.queryByRole('group', { name: 'Seamark' })).toBeNull()

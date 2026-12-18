@@ -125,13 +125,6 @@ export function SeamarkDetails({ entries }: { entries: SeamarkEntry[] }) {
               {line}
             </p>
           ))}
-          {e.osm ? (
-            <p className="way-facts">
-              <a href={`https://www.openstreetmap.org/${e.osm.type}/${e.osm.id}`} target="_blank" rel="noopener noreferrer" className="way-osm">
-                {t('way.osm')}
-              </a>
-            </p>
-          ) : null}
         </section>
       ))}
     </div>

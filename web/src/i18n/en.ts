@@ -1187,7 +1187,6 @@ export const en = {
   'way.category.bascule': 'Bascule bridge',
   'way.category.swing': 'Swing bridge',
   'way.category.lifting': 'Lifting bridge',
-  'way.osm': 'On OpenStreetMap',
   'way.noAirHeight': 'Without the air height, clearances are not checked.',
   'way.setAirHeight': 'Add it in the boat details',
   'way.tooLowWarning_one': '{count} fixed bridge on this route is lower than the boat’s air height.',
