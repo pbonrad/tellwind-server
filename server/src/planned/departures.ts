@@ -34,9 +34,9 @@ export interface DepartureDto {
   departDark: boolean
   /** Wind against tide or short chop (not following) somewhere on the passage. */
   broken: boolean
-  /** m sailed upwind (the `upwind` alert's distance). */
+  /** m sailed upwind (the `upwind` alert's distance: every run's together). */
   upwind: number
-  /** m with too little wind to sail (the `lightWind` alert's distance). */
+  /** m with too little wind to sail (the `lightWind` alert's distance: every run's together). */
   lightWind: number
   /** m in a good sailing wind (`GOOD_WIND_KN`), by the share of the points passed. */
   goodWind: number
@@ -124,10 +124,13 @@ export function departures(
     const p = passage(points, series, { depart: new Date(t), speed: opts.speed, reverse: opts.reverse, rateOnly: true })
     const setOut = p.points[0]?.position
     const { rating } = p
-    const warning = (kind: string) => rating.warnings.find((w) => w.kind === kind)
-    const night = warning('darkArrival')
-    const lightWind = warning('lightWind')?.distance ?? 0
-    const upwind = warning('upwind')?.distance ?? 0
+    const night = rating.warnings.find((w) => w.kind === 'darkArrival')
+    // every run's distance, as the alert adds them up (mergeAlerts in the web app): the first run alone told
+    // 4.3 nm where the alert said 25.8 nm
+    const miles = (kind: 'upwind' | 'lightWind') =>
+      rating.warnings.reduce((m, w) => (w.kind === kind ? m + (w.distance ?? 0) : m), 0)
+    const lightWind = miles('lightWind')
+    const upwind = miles('upwind')
     // the points are evenly spaced along the route: their share is the share of the way
     const rated = p.points.filter((x) => x.weather?.windSpeed != null)
     const inBand = rated.filter((x) => {

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { bestWindows, compareDepartures, departures, suggestable, type DepartureDto } from '../src/planned/departures.ts'
-import { DEFAULT_PLANNING_SPEED, routePoints, type RoutePoint } from '../src/planned/weather.ts'
+import { DEFAULT_PLANNING_SPEED, passage, routePoints, type RoutePoint } from '../src/planned/weather.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { KNOT } from '../src/tracks/params.ts'
 import type { ForecastHour, ForecastSeries, WeatherService } from '../src/weather/provider.ts'
@@ -169,6 +169,18 @@ describe('every departure (pure)', () => {
     // a beat counts like too little wind: a poor sail (owner's decision 2026-12-19); 12 kn downwind sails well
     expect(there[0]!.sailing).toBe('poor')
     expect(back[0]!.sailing).toBe('good')
+  })
+
+  it('the miles upwind of every run together, as the alert adds them up', () => {
+    // 30 nm north: from the north in even hours, from the east in odd ones; a beat in several runs
+    const long = routePoints(north(30))
+    const s = series(long, 12, (h) => ({ windSpeed: 12 * KNOT, windDirection: h % 2 ? Math.PI / 2 : 0 }))
+    const [first] = departures(long, s, { speed, reverse: false, now: NOW })
+    const p = passage(long, s, { depart: new Date(NOW), speed, reverse: false })
+    const runs = p.rating.warnings.filter((w) => w.kind === 'upwind')
+    expect(runs.length).toBeGreaterThan(1)
+    expect(first!.upwind).toBeCloseTo(runs.reduce((m, w) => m + w.distance!, 0), 3)
+    expect(first!.upwind).toBeGreaterThan(runs[0]!.distance!)
   })
 
   it('a poor sail where too little wind covers a third of the miles or more', () => {
