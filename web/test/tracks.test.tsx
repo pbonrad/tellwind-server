@@ -398,7 +398,8 @@ describe('track page', () => {
     await userEvent.type(screen.getByLabelText('Place'), 'Kiel Seebad')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     const places = screen.getByRole('region', { name: 'Start and end' })
-    await waitFor(() => expect(places).toHaveTextContent('Start: Kiel Seebad, Germanycorrected'))
+    await waitFor(() => expect(places).toHaveTextContent('Start: Kiel Seebad, Germany'))
+    expect(places).not.toHaveTextContent('corrected') // no badge (owner's wish 2026-12-19)
     expect(server.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ startPlace: { name: 'Kiel Seebad', country: 'DE' } })
 
     server.setGeocoded(false) // the server hasn't found it yet
