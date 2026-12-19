@@ -240,6 +240,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   still name the alerts for screen readers; the alert list keeps its marks.
 - Never the same badge twice (2026-12-19, owner's wish): while the outlined boat stands at a marker's moment, that
   marker hides (`layoutBadges` `boatTs`) and takes no room; its values are on the boat's badge.
+- The outlined boat's badge set apart (2026-12-19, owner's decision): a thin ring in the boat's blue around it (as a
+  shadow ring, so its size and place stay), on every map; chosen over a blue badge (too loud) and a pale tint.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

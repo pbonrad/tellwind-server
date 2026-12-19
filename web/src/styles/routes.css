@@ -1183,6 +1183,14 @@
     display: none;
   }
 }
+/* the outlined boat's badge (2026-12-19, owner's decision): a thin ring in the boat's blue (= mapStyle.ts
+   `MAP_COLORS.boat`; maps are always light) sets the moment pointed at apart from the markers; a ring in the shadow,
+   so its size and place stay as they were */
+.map-expected-wind:not(.map-topic-badge) {
+  box-shadow:
+    0 0 0 1.5px #0b5cad,
+    0 1px 4px rgb(0 0 0 / 35%);
+}
 .map-topic-marker.covered {
   visibility: hidden;
 }
