@@ -337,6 +337,15 @@ Decided 2026-12-18 and 2026-12-19, with the owner's feedback on 0.23.
 - On the way: a quieter second line, a shorter source note, no OpenStreetMap link in the map pop-ups
 - A corrected place name no longer gets a "corrected" badge
 
+## Map badges, clearer - Release 0.24.1 (tellwind-server)
+
+Decided with it (2026-12-19, with the owner's feedback on 0.24.0): the badges along a route's and a track's line get a second row with the time and the distance sailed, as the table's rows, the weekday from the second day on: the time under the value and the distance under the angle, each centred in its column (a single value such as the air temperature centred over both). The badge at the moment pointed at shows the same, ringed in the boat's blue, and the marker at that moment hides so a badge never shows twice. The badges no longer carry the alert marks: the highlighted stretch and the lit alert row show where an alert lies. Best departures count every upwind and light-wind run of a passage (they read the first only), and the light at the arrival matters only through the "Arrive in daylight" filter. On phones the tab bar's icons sit centred above the home indicator, and a route's action bar scrolls with the page.
+
+- Time and distance on the map's badges; the badge pointed at ringed in blue and never shown twice
+- No alert marks on the map's badges
+- Best departures: every upwind and light-wind run counts; daylight at the arrival only through its filter
+- Phones: tab bar centred above the home indicator; a route's action bar scrolls with the page
+
 ## Dashboards like routes and tracks (tellwind-server)
 
 Planned for the next release, decided 2026-12-19. Everything built on routes and track pages since 0.18 comes to the owner's and crew's dashboard; share pages stay as they are for now (they already have the track page's tabs under way; visitors may get the weather ahead later).
