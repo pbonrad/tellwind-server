@@ -306,24 +306,36 @@ Decided with it (2026-12-18): the release "Harbours at track ends" folded into t
 - Harbours at track ends (planned as its own release): the start and end pins on the dashboard, track and trip pages and on share pages open a pop-up with the harbour there; looked up again when a track's line changes; share pages only the shared tracks' own ends
 - Seamark pop-ups, outlines and bridge and lock badges on all maps (decided 2026-12-18 with 0.22)
 
-## Correcting bridges and locks (tellwind-server)
+## Best departures, satellite map, correcting bridges and locks - Release 0.24.0 (tellwind-server)
+
+### Correcting bridges and locks
 
 Decided with it (2026-12-18): many Dutch locks came up as "Lock". An unnamed chamber now takes its name from the canal through it, its gates or the bridge over it, where that name contains a lock word ("Grote Sluis, Harlingen, brug over binnenhoofd" → "Grote Sluis"). Bridges and locks can be renamed or removed (wrong, or listed twice) on a route's and a track's *On the way* tab, by owner and crew. A correction is for the whole boat: every route and track that passes the same bridge or lock, also those saved later. Removed ones are listed under "2 removed · Show", each with Restore, and a removed bridge no longer counts as too low.
 
 - Lock names where the chamber has none
 - Rename and remove bridges and locks on the way, restore removed ones
 
-## Satellite map (tellwind-server)
+### Satellite map
 
 Decided 2026-12-19: a fourth map style, *Satellite*: aerial pictures from Esri World Imagery (no key) with OpenFreeMap's place, water and road names and OpenSeaMap's seamarks on top, seamark pop-ups like Nautical. Google's pictures were considered and set aside: the official Map Tiles API needs a key with billing, its terms may not allow seamarks or names on top, and the unofficial tile URLs break Google's terms.
 
 - Satellite map style with names and seamarks, on every map
 
-## Best departures (tellwind-server)
+### Best departures
 
 Decided 2026-12-19 (the best departure time left for later in 0.16 and 0.18): the route's Weather tab rates every whole hour of the forecast as a departure, at the planning speed and in the direction chosen, and suggests up to three windows. The level keeps saying how demanding a passage is; how well it sails is a choice of its own. Easy and Light passages come first and count the same (a sailor prefers force 4 to force 2), then Sustained and harder ones. Within that the sail decides: a good sailing wind (10–16 kn for half the way or more), then light airs, then a poor sail (upwind and too little wind, under 6 kn, together for a third of the way or more: the same weight, neither can be sailed properly). Then arriving in daylight (after sunset before after dark), no wind against tide or short chop, then the fewest miles upwind or with too little wind, then the earlier hour. Any hour counts, night departures too. Whether the boat must leave or arrive in daylight depends on the route, so two filters under the title, "Depart in daylight" (off by default) and "Arrive in daylight" (on), remembered per route in the browser, leave the others out of the suggestions; the strip dims them, still a tap away. A window is a run of neighbouring hours alike in group, sailing, light at the arrival and broken sea. Left for later: the good sailing wind per boat and crew (comfort limits). The section starts closed, one line above the passage, and is fetched only once opened (it takes too much room otherwise). A strip below shows every departure hour coloured by level, a row per day; hours the forecast doesn't reach to the arrival are hatched and never suggested. A tap on a window (its best hour) or a cell sets the departure. It uses the forecast the route already has: no further calls.
 
 - Every departure hour rated, up to three suggested windows, a strip by level
+
+### Smaller changes
+
+Decided 2026-12-18 and 2026-12-19, with the owner's feedback on 0.23.
+
+- Drag a route's charts sideways to move the departure (left is later); the forecast loads whenever the drag rests
+- Bridges that open get their own icon (both leaves raised)
+- Ferry routes are no longer clickable on the map (their lines run through every harbour, like fairways)
+- On the way: a quieter second line, a shorter source note, no OpenStreetMap link in the map pop-ups
+- A corrected place name no longer gets a "corrected" badge
 
 ## Choosing what the Sea chart shows (tellwind-server)
 

@@ -189,11 +189,21 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   coast within 12 nm, further out international waters): "Denmark → Germany" with flags and a marker. A
   notification when the boat enters another country (`borderCrossed`): owner, crew and visitors may choose it; off
   for existing devices and the server channels until chosen.
-- Satellite map (owner's decisions 2026-12-19): Esri World Imagery, no key, rather than Google (the Map Tiles API
+- Correcting bridges and locks (release 0.24.0, owner's decisions 2026-12-18): many Dutch locks came up as "Lock";
+  an unnamed chamber takes its name from the canal through it, its gates or the bridge over it when that name holds a
+  lock word (cut at the first comma). Owner and crew rename or remove a bridge or lock on a route's or track's On the
+  way tab; a correction is for the whole boat (`way_corrections`, matched by OpenStreetMap id for bridges, else by
+  position), also for routes and tracks saved later; removed ones are listed with Restore and no longer count as too
+  low. With it (2026-12-19): a quieter second line in the list (only "Too low" stays red), a shorter source note, no
+  OpenStreetMap link in map pop-ups, bridges that open get their own icon (both leaves raised; a bridge with fixed
+  and opening spans is shown as one that opens), ferry routes are no longer clickable (owner's decision, reversing
+  0.22's: their lines run through every harbour, like fairways), and a corrected place name no longer gets a
+  "corrected" badge (owner's wish).
+- Satellite map (release 0.24.0, owner's decisions 2026-12-19): Esri World Imagery, no key, rather than Google (the Map Tiles API
   needs a key with billing, and its terms may not allow overlays; the unofficial tile URLs break Google's terms). A hybrid: OpenFreeMap's
   place, water and major road names (white with a dark halo) and OpenSeaMap's seamarks with pop-ups, like Nautical.
   The hint says the pictures may be years old and that the map is not for navigation.
-- Dragging a route's charts (owner's decisions 2026-12-19): dragging the charts sideways moves the departure, the
+- Dragging a route's charts (release 0.24.0, owner's decisions 2026-12-19): dragging the charts sideways moves the departure, the
   curves following the pointer (left = later). Mouse: press and drag, hovering still points. Touch: a sideways swipe
   drags, a tap or a finger held still and then slid points at a moment. While dragging the curves slide in whole hours
   under the fixed departure and arrival lines and the departure reads along; the forecast for the departure under
@@ -202,8 +212,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   departure). The y axis holds its scale while dragging and until that answer is in, growing only where a higher
   value would be cut off; then it settles once (owner's decision: a scale changing under the drag felt strange; a fixed
   scale per topic would flatten light days). Tracks' charts don't drag.
-
-- Best departures (owner's decisions 2026-12-19): every whole hour of the forecast rated as a departure (`GET …/routes/{id}/departures`),
+- Best departures (release 0.24.0, owner's decisions 2026-12-19): every whole hour of the forecast rated as a departure (`GET …/routes/{id}/departures`),
   ranked Easy and Light first (they count the same: a sailor prefers force 4), then Sustained and harder (the level
   keeps saying how demanding it is: a beat or a calm makes a worse choice, not a harder passage); within that the
   sail (a good sailing wind of 10–16 kn for half the way or more, light airs, a poor sail where upwind and too little
