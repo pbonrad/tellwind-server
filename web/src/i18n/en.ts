@@ -1255,7 +1255,6 @@ export const en = {
   'seamark.type.cable_submarine': 'Submarine cable',
   'seamark.type.pipeline_submarine': 'Submarine pipeline',
   'seamark.type.fairway': 'Fairway',
-  'seamark.type.ferry_route': 'Ferry route',
   'seamark.type.recommended_track': 'Recommended track',
   'seamark.type.navigation_line': 'Leading line',
   'seamark.type.separation_zone': 'Traffic separation zone',

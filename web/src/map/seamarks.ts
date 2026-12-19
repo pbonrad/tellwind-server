@@ -8,7 +8,8 @@ import { hasMessage, t } from '../i18n/index.ts'
  * seamarks): the Sea chart draws them itself; under Nautical (OpenSeaMap's raster symbols, from the same OpenStreetMap
  * nodes) the same tiles are loaded as invisible hit layers. Standard shows no seamarks and gets none.
  * Only navigation marks count (owner's decision): not moorings, shoreline constructions, piles, pontoons, buildings,
- * nor fairways (their outlines run everywhere in harbours and channels), nor restricted areas (nature reserves among
+ * nor fairways (their outlines run everywhere in harbours and channels), nor ferry routes (owner's decision
+ * 2026-12-19: they cross harbours and channels the same way), nor restricted areas (nature reserves among
  * them) unless entry is prohibited (owner's decision 2026-12-18, 0.23).
  * 0.23: points are clickable from `POINT_MIN_ZOOM`, exactly those the map draws at that zoom (owner's wish): the Sea
  * chart's own layers answer only for what they draw, Nautical's hit layers mirror Seamap's rule (`visibleAtZoom`).
@@ -39,8 +40,8 @@ export const NAV_TYPES: readonly string[] = [
   'light', 'light_major', 'light_minor', 'light_float', 'light_vessel', 'landmark', 'daymark', 'fog_signal',
   'notice', 'bridge', 'gate', 'lock_basin', 'harbour', 'anchorage', 'anchor_berth', 'restricted_area',
   'rock', 'wreck', 'obstruction', 'cable_overhead', 'pipeline_overhead', 'cable_submarine', 'pipeline_submarine',
-  // not fairways (owner's decision 2026-12-18): their outlines run everywhere in harbours and channels
-  'recommended_track', 'navigation_line', 'ferry_route', ...TSS,
+  // not fairways (owner's decision 2026-12-18) nor ferry routes (2026-12-19): they run everywhere in harbours and channels
+  'recommended_track', 'navigation_line', ...TSS,
   'signal_station_traffic', 'signal_station_warning', 'rescue_station',
 ]
 const NAV = new Set(NAV_TYPES)
@@ -431,7 +432,7 @@ export function seamarksAt(map: MapLibreMap, x: number, y: number, reach: number
     if (pointsOnly && !point && !badge) continue
     // a badge (SeamarkBadges) counts wherever it was hit: the whole disc
     const off = badge ? 0 : pixelsTo(map, f, x, y)
-    // lines and outlines run across much of a chart (fairways, anchorages, ferry routes): half the reach, so the
+    // lines and outlines run across much of a chart (anchorages, recommended tracks): half the reach, so the
     // weather at a point stays easy to pick between them; a buoy is aimed at and gets it all
     if (off > (point ? reach : reach / 2)) continue
     const entry = seamarkInfo(p, f.geometry.type, point ? [(f.geometry as { coordinates: number[] }).coordinates[0]!, (f.geometry as { coordinates: number[] }).coordinates[1]!] : null)

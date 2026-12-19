@@ -175,8 +175,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   their icon from zoom 11, clickable there too (owner's wishes: on the charts they are hard to find, and further out
   than the other seamarks' 12; Seamap thins its tiles further out), every one in view, not only the
   route's; none beside the route's own markers; a click opens the seamark pop-up. Fairways are not clickable (their
-  outlines run everywhere in harbours and channels); ferry routes and recommended tracks stay clickable (owner's
-  decision).
+  outlines run everywhere in harbours and channels); recommended tracks stay clickable (owner's decision). Ferry
+  routes were clickable too until 2026-12-19, when the owner took them out for the same reason as fairways.
 - Seamarks everywhere, On the way for tracks, borders (release 0.23.0, owner's decisions 2026-12-18): restricted areas
   (nature reserves among them) are no longer clickable unless entry is prohibited; points are clickable from zoom 9,
   as far as the map draws them (the Sea chart's own rule, mirrored for Nautical), lines and areas from 12; a quiet

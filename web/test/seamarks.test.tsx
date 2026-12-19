@@ -208,7 +208,7 @@ describe('seamark pop-ups on the map', () => {
   it('between zoom 9 and 12 the points the map draws and the badges, no lines or areas (0.23)', () => {
     const badge = { properties: { osm_id: 7989296449, type: 'bridge', name: 'Wilhelminabrug', badge: 'bridge', badge_key: 'bridge:7989296449' }, geometry: point, layer: { id: 'seamark-badges' } }
     const buoy = { properties: CARDINAL, geometry: point, layer: { id: 'buoys' } }
-    const line = { properties: { osm_id: 5, type: 'ferry_route', name: 'Veer' }, geometry: { type: 'LineString', coordinates: [[5.33, 53.07], [5.34, 53.08]] }, layer: { id: 'buoys' } }
+    const line = { properties: { osm_id: 5, type: 'recommended_track', name: 'Veer' }, geometry: { type: 'LineString', coordinates: [[5.33, 53.07], [5.34, 53.08]] }, layer: { id: 'buoys' } }
     const map = (zoom: number) => ({
       ...fakeMap(zoom, []).map,
       getStyle: () => ({ layers: [{ id: 'buoys', type: 'symbol', source: 'seamap', 'source-layer': 'seamark' }, { id: 'seamark-badges', type: 'symbol', source: 'seamark-badges' }] }),
@@ -228,6 +228,8 @@ describe('seamark pop-ups on the map', () => {
     expect(clickable({ type: 'restricted_area', 'seamark:restricted_area:restriction': 'entry_restricted' })).toBe(false)
     expect(clickable(CARDINAL)).toBe(true)
     expect(clickable(MOORING)).toBe(false)
+    expect(clickable({ type: 'ferry_route', name: 'Veer' })).toBe(false) // owner, 2026-12-19
+    expect(clickable({ type: 'recommended_track' })).toBe(true)
     const reserve = fakeMap(14, [{ properties: { type: 'restricted_area', category: 'nature_reserve', name: 'Waddenzee' }, geometry: { type: 'Polygon', coordinates: [[[5.3, 52.7], [5.31, 52.71], [5.3, 52.72], [5.3, 52.7]]] } }])
     expect(seamarksAt(reserve.map as never, 300, 200, 8)).toEqual([])
     // Nautical's invisible layers: points from 9 as the chart draws them, lines and areas from 12
