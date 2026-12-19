@@ -332,6 +332,16 @@ Planned for a later release, decided 2026-12-18. These switches are for the Sea 
 - Sea: lights (lights, light sectors, light descriptions, fog signals), buoys and beacons, depths (shading, seabed relief, contours, soundings, data sources), areas and routes (restricted areas, anchorages, traffic separation, ferry routes, leading lines, cables), harbours, hazards, harbour details (piles, pontoons, shoreline constructions), other marks, Tellwind's bridge and lock badges
 - Land: roads and paths, railways and transport, buildings and land use, labels (places, streets, addresses, water names, points of interest), borders
 
+## Passage notifications (tellwind-server)
+
+Planned for a later release, decided 2026-12-19. These notifications are for owner and crew only, never visitors, and they need a destination. Like other notification kinds added later, they are off until chosen.
+
+- An outlook right after *departed*: the level, the main alerts and the ETA for the passage to the destination.
+- While under way, a notification when the forecast for the rest of the way gets worse: the level rises above the highest one sent on this passage, or a new alert appears that counts (wind, sea, gusts, thunder, wind against tide, short chop, poor visibility, arrival after dark). Each alert is sent once per passage. Conditions easing stay quiet.
+- The rest of the way is checked every 30 minutes from the boat's position, at the boat's own speed (as the destination's ETA). The planning speed is used when the boat's speed is unknown or below 1 kn. The route forecast is shared with the route page (at most about 2 weather calls an hour per boat). Nothing is checked while the boat is offline.
+- Under way with a destination, these alerts replace the gust and thunder warning at the boat's position. Without a destination, and while moored, that warning stays as it is.
+- Still open: the route's Weather tab following the boat under way (the forecast from its real position, left over from 0.16) as the page the notification links to.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
