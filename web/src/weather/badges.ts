@@ -1,6 +1,7 @@
 import type { TopicWeather } from './rows.ts'
 import { format, measure } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
+import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { angleText, currentFrom } from './pointOfSail.ts'
 import type { Topic } from './topics.ts'
 
@@ -105,4 +106,15 @@ export function boatBadge(kind: 'speed' | 'heel', value: number | null): TopicBa
   }
   const text = `${Math.round(Math.abs((value * 180) / Math.PI))}°`
   return { from: null, text, angle: null, label: `${t('history.heel')} ${text}` }
+}
+
+/**
+ * A marker's second row (2026-12-19, owner's decisions): when the boat is there and how far it has come, as the
+ * table's rows ("18:00", "10 nm"), the time under the value and the distance under the angle; the weekday too on a
+ * day after the first marker's (`firstTs`), so a passage over several days reads right. `along` in m (null: no
+ * distance).
+ */
+export function markerWhen(ts: string, along: number | null | undefined, firstTs: string): { time: string; distance: string | null } {
+  const time = dayKey(ts) === dayKey(firstTs) ? formatTime(ts) : formatWeekdayTime(ts)
+  return { time, distance: along == null ? null : format('distance', along, 0) }
 }

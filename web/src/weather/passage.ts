@@ -2,7 +2,6 @@ import type { Position, RouteRatingWarning } from '../api/schema.gen.ts'
 import type { ExpectedBoat, MapBadge } from '../map/BoatMap.tsx'
 import { sliceLine } from '../map/geometry.ts'
 import { alertShort, type MergedAlert } from './AlertsList.tsx'
-import { isSailingNote } from './topics.ts'
 
 /**
  * A passage on its map, whatever made it (out of planned/ in 0.20, so a track shares it with a route): the line by
@@ -111,14 +110,12 @@ export function alertsAt(answer: { points: Array<{ along: number }> }, alerts: M
 }
 
 /**
- * The mark on the outlined boat's badge where the moment lies in alerts (2026-12-18, owner's wish), as the alert
- * list draws them: square where one sets or raises the level, round for another alert, a ring for sailing notes
- * alone; the alerts in a few words for screen readers. Null in none.
+ * The alerts a badge's moment lies in, in a few words for screen readers; null in none. No mark on the map's badges
+ * since 2026-12-19 (owner's decision: the highlighted stretch and the lit alert row say it; 2026-12-18 they had the
+ * alert list's marks).
  */
-export function alertMark(alerts: MergedAlert[]): ExpectedBoat['alert'] {
-  if (!alerts.length) return null
-  const mark = alerts.some((w) => w.counts) ? 'counts' : alerts.some((w) => !isSailingNote(w.kind)) ? 'alert' : 'note'
-  return { mark, label: alerts.map(alertShort).join(', ') }
+export function alertLabel(alerts: MergedAlert[]): ExpectedBoat['alert'] {
+  return alerts.length ? { label: alerts.map(alertShort).join(', ') } : null
 }
 
 /** The passage's sample nearest `along` (m from the departure), null without any. */

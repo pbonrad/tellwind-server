@@ -11,10 +11,10 @@ import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { hourOk, pickerDays } from '../src/planned/DeparturePicker.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
 import { forecastStopsAt, routeWeatherQuery } from '../src/planned/routeWeather.ts'
-import { alertMark, alertsAt, alertStretch, levelStretches, sampleAlong } from '../src/weather/passage.ts'
+import { alertLabel, alertsAt, alertStretch, levelStretches, sampleAlong } from '../src/weather/passage.ts'
 import { alongNearest, positionAlong, sliceLine } from '../src/map/geometry.ts'
 import { markerSamples, nearestSample, noteWindows } from '../src/weather/timeline.ts'
-import { badgeTurn, topicBadge } from '../src/weather/badges.ts'
+import { badgeTurn, markerWhen, topicBadge } from '../src/weather/badges.ts'
 import type { RouteWeatherMap } from '../src/planned/RouteWeather.tsx'
 import { TopicTable } from '../src/weather/TopicTable.tsx'
 import { angleText, currentFrom } from '../src/weather/pointOfSail.ts'
@@ -106,6 +106,23 @@ describe('weather along a route (pure)', () => {
     expect(hoursOf(long).at(-1)).toBe(66)
     expect(markerSamples(tl(160)).length).toBeLessThanOrEqual(12)
     expect(markerSamples({ ...long, timeline: [] })).toEqual([])
+  })
+
+  it("a marker's second row: the time and the distance sailed, the weekday on a later day (2026-12-19)", () => {
+    const first = '2026-12-19T10:00:00Z'
+    const later = '2026-12-19T14:00:00Z'
+    const nextDay = '2026-12-20T02:00:00Z'
+    expect(markerWhen(later, 18_520, first)).toEqual({ time: formatTime(later), distance: '10 nm' })
+    expect(markerWhen(first, 0, first)).toEqual({ time: formatTime(first), distance: '0 nm' })
+    expect(markerWhen(later, null, first)).toEqual({ time: formatTime(later), distance: null })
+    const day = dayKey(nextDay) === dayKey(first) ? formatTime(nextDay) : formatWeekdayTime(nextDay)
+    expect(markerWhen(nextDay, 18_520, first).time).toBe(day)
+    applyUnits({ speed: 'kmh', wind: 'kmh', distance: 'km', depth: 'm', temperature: 'c', pressure: 'hpa' })
+    try {
+      expect(markerWhen(later, 18_520, first).distance).toBe('19 km')
+    } finally {
+      applyUnits(undefined)
+    }
   })
 
   it('angles to the course with PT / STBD (0.18)', () => {
@@ -339,10 +356,8 @@ describe('the map (0.18, pure)', () => {
     expect(at(1.6 * NM)).toEqual([])
     expect(at(4 * NM)).toEqual([['visibility', 1], ['upwind', 1]]) // the later run only
     expect(at(4 * NM, 'after')).toEqual([]) // after arrival: none
-    expect(alertMark([])).toBeNull()
-    expect(alertMark([alerts[1]!])!.mark).toBe('note')
-    expect(alertMark(alerts)!.mark).toBe('alert')
-    expect(alertMark(mergeAlerts([w('windAgainstTide', 0, 0, true), w('upwind', 0, 0)]))!.mark).toBe('counts')
+    expect(alertLabel([])).toBeNull()
+    expect(alertLabel(alerts)!.label).toBe(alerts.map(alertShort).join(', '))
   })
 
   it("a topic's badge: arrow, value, angle (PT / STBD), the tide's way", () => {
@@ -679,7 +694,7 @@ describe('the route page section', () => {
     await waitFor(() => expect(maps.at(-1)!.marked).toHaveLength(2))
   })
 
-  it("to the map: the line by level, the topic's markers at the table's places (a listed alert's mark), the boat with the topic's badge (0.18)", async () => {
+  it("to the map: the line by level, the topic's markers at the table's places (a listed alert in its label), the boat with the topic's badge (0.18)", async () => {
     applyUnits(undefined)
     const pts = points(3, (i) => ({ level: i + 1 }))
     const timeline = [0, 60, 120].map((min): RouteWeatherSample => ({
@@ -698,15 +713,20 @@ describe('the route page section', () => {
     expect(maps.at(-1)!.badges!.every((b) => typeof b.direction === 'number')).toBe(true)
     await userEvent.click(tile('Waves'))
     await waitFor(() => expect(maps.at(-1)!.badges!.map((b) => b.badge.text)).toEqual(['0.5 m', '1.7 m']))
-    // the alert list's mark where a marker lies in a listed alert (2026-12-18); the sea is not listed (the level says it)
-    expect(maps.at(-1)!.badges!.map((b) => b.alert?.mark ?? null)).toEqual([null, 'counts'])
+    // where a marker lies in a listed alert its label says so, for screen readers (no mark since 2026-12-19); the sea
+    // is not listed (the level says it)
+    expect(maps.at(-1)!.badges!.map((b) => b.alert?.label ?? null)).toEqual([null, alertShort(chop)])
+    // the second row's time and distance (2026-12-19)
+    expect(maps.at(-1)!.badges!.map((b) => b.along)).toEqual([0, 2 * NM])
     // a table row: the outlined boat there, with the waves' badge
     await userEvent.click(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[1]!)
     await waitFor(() => expect(maps.at(-1)!.expected!.badge!.text).toBe('1.7 m'))
     expect(maps.at(-1)!.expected!.position.latitude).toBeCloseTo(54 + 2 / 60, 4)
-    // the moment lies in the chop: its stretch marked, its mark on the boat's badge, its row lit (2026-12-18)
+    // the moment lies in the chop: its stretch marked, its row lit (2026-12-18), the boat's label says it; its time
+    // and distance under the badge as on the markers (2026-12-19)
     expect(maps.at(-1)!.marked).toHaveLength(1)
-    expect(maps.at(-1)!.expected!.alert!.mark).toBe('counts')
+    expect(maps.at(-1)!.expected!.alert!.label).toBe(alertShort(chop))
+    expect(maps.at(-1)!.expected!.when).toEqual({ ts: iso(120), along: 2 * NM, firstTs: iso(0) })
     expect(document.querySelectorAll('.alert-row.at')).toHaveLength(1)
     // the arrows over the first chart, one per hour of the timeline: the waves' way (from 4 rad), none on the others
     const charts = screen.getAllByTestId('chart')

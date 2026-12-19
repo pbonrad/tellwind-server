@@ -1027,6 +1027,66 @@
   font-size: 0.72rem;
   box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
 }
+/* the arrow and the value: one cell, centred together over the time */
+.map-topic-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+/* two rows, two columns (2026-12-19, owner's decisions; the markers and the outlined boat's badge alike): the arrow
+   with the value, then the angle; under the value the time, under the angle the distance, each
+   centred in its column, the divider through both rows */
+.map-expected-wind[data-rows] {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  justify-items: center;
+  padding: 2px 7px 2px 5px;
+  border-radius: 10px;
+  line-height: 1.3;
+}
+.map-expected-wind[data-rows] .map-topic-head {
+  grid-area: 1 / 1;
+}
+.map-expected-wind[data-rows] .map-expected-angle {
+  grid-area: 1 / 2;
+  align-self: stretch;
+  justify-self: stretch;
+  text-align: center;
+}
+/* the time and the distance sailed: small and quiet; maps are always light, so fixed colours */
+.map-topic-time,
+.map-topic-distance {
+  grid-row: 2;
+  font-size: 0.89em;
+  font-weight: 500;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+.map-topic-time {
+  grid-column: 1;
+}
+.map-topic-distance {
+  grid-column: 2;
+  align-self: stretch;
+  justify-self: stretch;
+  text-align: center;
+  /* the angle's divider, continued */
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid #d1d5db;
+}
+.map-topic-time[hidden],
+.map-topic-distance[hidden] {
+  display: none;
+}
+/* without an angle (rain, air, the tide, a track's speed): one column over both (owner's wish 2026-12-19), the value
+   centred over "the time · the distance" */
+.map-expected-wind[data-rows][data-no-angle] .map-topic-head,
+.map-expected-wind[data-no-angle] .map-topic-time {
+  grid-column: 1 / -1;
+}
 /* the gap to the dot = badgePlacement.ts `BADGE_GAP` */
 .map-topic-badge[data-side='right'] {
   left: var(--badge-gap, 10px);
@@ -1122,27 +1182,6 @@
   .map-topic-marker {
     display: none;
   }
-}
-/* the moment shown lies in alerts (2026-12-18): the alert list's mark after the value, in the badge's text colour
-   (maps are always light): square where one counts, round, a ring for sailing notes alone */
-.map-badge-alert {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-left: 4px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.map-badge-alert[hidden] {
-  display: none;
-}
-.map-badge-alert[data-mark='counts'] {
-  border-radius: 2px;
-}
-.map-badge-alert[data-mark='note'] {
-  box-sizing: border-box;
-  border: 2px solid #64748b;
-  background: transparent;
 }
 .map-topic-marker.covered {
   visibility: hidden;

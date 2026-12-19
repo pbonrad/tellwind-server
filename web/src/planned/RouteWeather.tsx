@@ -27,7 +27,7 @@ import { TopicTable } from '../weather/TopicTable.tsx'
 import { HarbourTides } from '../weather/HarbourTides.tsx'
 import { PassageLoading } from '../weather/PassageLoading.tsx'
 import { forecastStopsAt, type RouteWeatherChoice } from './routeWeather.ts'
-import { alertMark, alertsAt, alertStretch, levelStretches, sampleAlong, type PassageMap } from '../weather/passage.ts'
+import { alertLabel, alertsAt, alertStretch, levelStretches, sampleAlong, type PassageMap } from '../weather/passage.ts'
 import { alongNearest, positionAlong } from '../map/geometry.ts'
 import { markerSamples } from '../weather/timeline.ts'
 import { topicBadge } from '../weather/badges.ts'
@@ -127,10 +127,10 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
       const badge = topicBadge(topic, s.weather, s.phase === 'after' ? null : s.direction, data.timeline[i + 1]?.weather?.seaLevel)
       if (!badge) return []
       // the alert list's mark where the marker lies in an alert (2026-12-18, owner's wish), as on the outlined boat's
-      const alert = alertMark(alertsAt(data, listed, s).map((a) => a.alert))
+      const alert = alertLabel(alertsAt(data, listed, s).map((a) => a.alert))
       // the route's line there too: the badge goes beside it (2026-12-18)
       const { position, direction } = positionAlong(data.reverse, route.geometry.coordinates, route.distance, s.along)
-      return [{ position, direction, ts: s.ts, badge, alert }]
+      return [{ position, direction, ts: s.ts, along: s.along, badge, alert }]
     })
   }, [data, route, topic, listed])
   // the outlined boat on the route's own line, with the chosen topic's badge (0.18; the wind's before), its angle to
@@ -138,8 +138,9 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const at = !data || hovered === null ? undefined : data.timeline[hovered]
   const boatAt = data && at ? positionAlong(data.reverse, route.geometry.coordinates, route.distance, at.along) : null
   const badge = data && at && hovered !== null ? topicBadge(topic, at.weather, at.phase === 'after' ? null : at.direction, data.timeline[hovered + 1]?.weather?.seaLevel) : null
-  const alert = alertMark(inAlerts.map((a) => a.alert))
-  const expected: ExpectedBoat | null = boatAt ? { ...boatAt, badge, alert } : null
+  const alert = alertLabel(inAlerts.map((a) => a.alert))
+  // the moment's time and distance under its badge, as on the markers (2026-12-19, owner's wish)
+  const expected: ExpectedBoat | null = boatAt && at ? { ...boatAt, badge, alert, when: { ts: at.ts, along: at.along, firstTs: data!.depart } } : null
   // the mouse on the route's line (2026-12-18, owner's wish): the passage's sample nearest that point along the route
   const hoverFrom = useRef({ data, route, setHovered })
   hoverFrom.current = { data, route, setHovered }
@@ -154,7 +155,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
     () => {
       onMap({ expected, levels, marked, badges, onHover, at: windAt })
     },
-    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label, windAt], // eslint-disable-line react-hooks/exhaustive-deps
+    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label, at?.ts, windAt], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   const [from, to] = reverse ? [route.end, route.start] : [route.start, route.end]

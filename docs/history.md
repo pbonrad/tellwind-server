@@ -226,6 +226,20 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   alike in group, sailing, light and broken sea; a tap chooses the best hour) and a strip with every hour coloured by level,
   a row per day (a tap chooses that hour; hours whose passage the forecast doesn't reach are hatched, never
   suggested). Fetched apart from the passage, so stepping or dragging the departure asks nothing new.
+- Markers' time and distance (2026-12-19, owner's decision): the markers along routes and tracks (Weather tab,
+  a track's Boat tab) have a small second row with the time and the distance sailed, as the table's rows (the weekday
+  from the second day on): two columns, the time under the value and the distance under the angle, each centred in
+  its column, the divider through both rows; the value stays on top (owner's choice over the time on top: running down
+  the line the eye looks for the wind) (a first try with "18:00 · 10 nm" as one left-aligned line under it looked ragged, owner's
+  verdict); without an angle "18:00 · 10 nm" under the value. Chosen over one long row (too wide: more markers would
+  hide) and the time alone. The outlined boat's badge (the moment pointed at) shows the same two rows (owner's wish:
+  every badge alike; first planned as one line); the dashboard's wind badge stays one line.
+- No alert marks on the map's badges (2026-12-19, owner's decision): the square / round / ring marks of 2026-12-18 went
+  from the markers and the outlined boat's badge. The highlighted stretch and the lit alert row show where an alert
+  lies; the marks were coarse (markers every 2 h miss short alerts) and crowded the two-row badges. The badges' labels
+  still name the alerts for screen readers; the alert list keeps its marks.
+- Never the same badge twice (2026-12-19, owner's wish): while the outlined boat stands at a marker's moment, that
+  marker hides (`layoutBadges` `boatTs`) and takes no room; its values are on the boat's badge.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

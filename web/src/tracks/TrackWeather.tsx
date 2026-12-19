@@ -10,7 +10,7 @@ import { AlertsList, alertKey, mergeAlerts, SHOWN_ELSEWHERE } from '../weather/A
 import { HarbourTides } from '../weather/HarbourTides.tsx'
 import { PassageCharts } from '../weather/PassageCharts.tsx'
 import { PassageLoading } from '../weather/PassageLoading.tsx'
-import { alertMark, alertsAt, alertStretch, levelStretches, sampleAlong, type PassageMap } from '../weather/passage.ts'
+import { alertLabel, alertsAt, alertStretch, levelStretches, sampleAlong, type PassageMap } from '../weather/passage.ts'
 import { topicBadge } from '../weather/badges.ts'
 import { markerSamples } from '../weather/timeline.ts'
 import { TopicPanel } from '../weather/TopicPanel.tsx'
@@ -88,15 +88,16 @@ export function TrackWeather({
       const s = data.timeline[i]!
       const badge = topicBadge(topic, s.weather, courseOf(s), data.timeline[i + 1]?.weather?.seaLevel)
       if (!badge) return []
-      const alert = alertMark(alertsAt(passage, listed, s).map((a) => a.alert))
+      const alert = alertLabel(alertsAt(passage, listed, s).map((a) => a.alert))
       const { position, direction } = positionAlong(false, line, track.distance, s.along)
-      return [{ position, direction, ts: s.ts, badge, alert }]
+      return [{ position, direction, ts: s.ts, along: s.along, badge, alert }]
     })
   }, [data, passage, markers, topic, listed, line, track.distance])
   const boatAt = moment ? positionAlong(false, line, track.distance, moment.along) : null
   const badge = moment && hovered !== null ? topicBadge(topic, moment.weather, courseOf(moment), timeline![hovered + 1]?.weather?.seaLevel) : null
-  const alert = alertMark(inAlerts.map((a) => a.alert))
-  const expected: ExpectedBoat | null = boatAt ? { ...boatAt, badge, alert } : null
+  const alert = alertLabel(inAlerts.map((a) => a.alert))
+  // the moment's time and distance under its badge, as on the markers (2026-12-19, owner's wish)
+  const expected: ExpectedBoat | null = boatAt && moment ? { ...boatAt, badge, alert, when: { ts: moment.ts, along: moment.along, firstTs: data!.depart } } : null
   // the mouse on the line: the sample nearest that point along the track, the pass nearest the moment shown when the
   // track crosses itself (0.20)
   const hoverFrom = useRef({ timeline, line, distance: track.distance, setHovered, along: moment?.along ?? null })
@@ -110,7 +111,7 @@ export function TrackWeather({
     () => {
       onMap({ expected, levels, marked, badges, onHover })
     },
-    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label], // eslint-disable-line react-hooks/exhaustive-deps
+    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label, moment?.ts], // eslint-disable-line react-hooks/exhaustive-deps
   )
   // the map's level line, markers and boat go when the tab does
   useEffect(() => () => onMap({ expected: null, levels: null, marked: null, badges: null, onHover: null }), []) // eslint-disable-line react-hooks/exhaustive-deps

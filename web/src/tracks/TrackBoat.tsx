@@ -115,12 +115,15 @@ export function TrackBoat({
       if (!at || at.length < 2 || !badge) return []
       const [lat, lon] = [at[0]!, at[1]!]
       const next = (series.positions ?? []).slice(i + 1).find((p) => p && (p[0] !== lat || p[1] !== lon))
-      return [{ position: { latitude: lat, longitude: lon }, direction: next ? bearingBetween(lat, lon, next[0]!, next[1]!) : null, ts: series.ts[i]!, badge }]
+      return [{ position: { latitude: lat, longitude: lon }, direction: next ? bearingBetween(lat, lon, next[0]!, next[1]!) : null, ts: series.ts[i]!, along: alongs[i] ?? null, badge }]
     })
-  }, [series, topic, valueAt, track.start.ts, track.end.ts])
+  }, [series, topic, valueAt, alongs, track.start.ts, track.end.ts])
   const boat = data && hovered !== null ? boatAtIndex(data, hovered) : null
   const badge = hovered !== null ? boatBadge(topic, valueAt(hovered)) : null
-  const expected = boat ? { position: boat.position, direction: boat.direction, badge } : null
+  // the moment's time and distance under its badge, as on the markers (2026-12-19, owner's wish)
+  const at = hovered !== null ? series?.ts[hovered] : undefined
+  const moment = at ? { ts: at, along: alongs[hovered!] ?? null, firstTs: track.start.ts } : null
+  const expected = boat ? { position: boat.position, direction: boat.direction, badge, when: moment } : null
   // the mouse on the track's line: that moment, the pass nearest the one shown where the track crosses itself
   const hoverFrom = useRef({ alongs, line: track.geometry.coordinates, distance: track.distance, along: hovered === null ? null : (alongs[hovered] ?? null) })
   hoverFrom.current = { alongs, line: track.geometry.coordinates, distance: track.distance, along: hovered === null ? null : (alongs[hovered] ?? null) }
@@ -133,7 +136,7 @@ export function TrackBoat({
     () => {
       onMap({ expected, levels: null, marked: null, badges: markers, onHover })
     },
-    [markers, expected?.position.latitude, expected?.position.longitude, badge?.label], // eslint-disable-line react-hooks/exhaustive-deps
+    [markers, expected?.position.latitude, expected?.position.longitude, badge?.label, at], // eslint-disable-line react-hooks/exhaustive-deps
   )
   useEffect(() => () => onMap({ expected: null, levels: null, marked: null, badges: null, onHover: null }), []) // eslint-disable-line react-hooks/exhaustive-deps
 
