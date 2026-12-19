@@ -175,6 +175,12 @@ test('best departures (2026-12-19): a suggestion and a cell of the strip set the
     await page.goto(`/boats/${boatId}/routes/${routeId}`)
     const weather = page.getByRole('region', { name: 'Weather along the route' })
     const best = weather.getByRole('region', { name: 'Best departures' })
+    // a tap where the element is in the middle of the screen: on a phone the departure pinned at the top and the bars
+    // at the bottom cover the rest (CI: a strip cell under the pinned departure was tapped until the test timed out)
+    const tap = async (l: ReturnType<typeof page.locator>) => {
+      await l.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await l.click()
+    }
     // closed at first (owner's wish), opened on a tap
     await expect(best.locator('.departure-strip')).toHaveCount(0)
     await best.getByRole('button', { name: 'Best departures' }).click()
@@ -185,25 +191,25 @@ test('best departures (2026-12-19): a suggestion and a cell of the strip set the
     // the filter pills keep their size on and off; the suggestions keep two lines each (owner's wishes)
     const pill = best.getByRole('button', { name: 'Depart in daylight' })
     const off = (await pill.boundingBox())!
-    await pill.click()
+    await tap(pill)
     await expect(pill).toHaveAttribute('aria-pressed', 'true')
     const on = (await pill.boundingBox())!
     expect([on.width, on.height]).toEqual([off.width, off.height])
-    await pill.click()
+    await tap(pill)
     await expect(pill).toHaveAttribute('aria-pressed', 'false')
     const lineHeights = await best.locator('.best-departure').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
     expect(new Set(lineHeights.map((h) => Math.round(h))).size).toBe(1)
     if (process.env.BEST_SHOT) await page.screenshot({ path: `${process.env.BEST_SHOT}-${page.viewportSize()!.width}.png`, fullPage: true })
     const when = weather.locator('.route-depart-when')
     const asked = page.waitForRequest((r) => /\/routes\/[^/]+\/weather\?.*depart=/.test(r.url()))
-    await first.click()
+    await tap(first)
     await asked
     await expect(first).toHaveAttribute('aria-current', 'true')
     await expect(when).not.toHaveAccessibleName(/^Departure: Now/)
     await expect(best.locator('.departure-cell[aria-pressed="true"]')).toHaveCount(1)
     // a cell further on: its hour is the departure
     const cell = best.locator('.departure-cell').nth(30)
-    await cell.click()
+    await tap(cell)
     await expect(cell).toHaveAttribute('aria-pressed', 'true')
   } finally {
     await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`)
