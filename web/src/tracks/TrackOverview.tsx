@@ -139,7 +139,6 @@ export function EndRow({
         ) : (
           <FlaggedName end={end} />
         )}
-        {end.placeEdited ? <span className="badge">{t('track.placeEdited')}</span> : null}
         {onSave && !editing ? (
           <button
             type="button"
