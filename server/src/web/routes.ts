@@ -25,7 +25,7 @@ export const DEFAULT_WEB_DIR = fileURLToPath(new URL('../../../web/dist/', impor
  * OpenSeaMap (seamark tiles), Open Waters (sea chart style, tiles, fonts, sprite) and VersaTiles
  * (the sea chart's base map, relief and sprite). Keep in sync with `MAP_HOSTS` in web/src/map/mapStyle.ts.
  */
-export const MAP_HOSTS = ['https://tiles.openfreemap.org', 'https://tiles.openseamap.org', 'https://tiles.openwaters.io', 'https://tiles.versatiles.org']
+export const MAP_HOSTS = ['https://tiles.openfreemap.org', 'https://tiles.openseamap.org', 'https://tiles.openwaters.io', 'https://tiles.versatiles.org', 'https://server.arcgisonline.com']
 
 /**
  * Content-Security-Policy of the app's pages: code and styles from this server only; map data

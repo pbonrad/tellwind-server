@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { reloadMapStyle, setMapStyle, useMapStyle } from '../src/map/mapPreference.ts'
-import { MAP_STYLE_KEYS, MAP_STYLES } from '../src/map/mapStyle.ts'
+import { MAP_HOSTS, MAP_STYLE_KEYS, MAP_STYLES, SATELLITE_STYLE } from '../src/map/mapStyle.ts'
 
 afterEach(() => {
   localStorage.clear()
@@ -27,18 +27,28 @@ describe('map style', () => {
   })
 
   it('ignores unknown stored values', () => {
-    localStorage.setItem('tellwind.mapStyle', 'satellite')
+    localStorage.setItem('tellwind.mapStyle', 'terrain')
     reloadMapStyle()
     expect(renderHook(() => useMapStyle('nautical')).result.current).toBe('nautical')
   })
 
-  it("OpenSeaMap's seamarks only on the nautical map; the sea chart has its own", () => {
-    expect(MAP_STYLE_KEYS).toEqual(['nautical', 'standard', 'seamap'])
-    expect(Object.fromEntries(MAP_STYLE_KEYS.map((k) => [k, [MAP_STYLES[k].url, MAP_STYLES[k].seamarks]]))).toEqual({
+  it("OpenSeaMap's seamarks on the nautical and satellite maps; the sea chart has its own", () => {
+    expect(MAP_STYLE_KEYS).toEqual(['nautical', 'standard', 'seamap', 'satellite'])
+    expect(Object.fromEntries(MAP_STYLE_KEYS.map((k) => [k, [MAP_STYLES[k].style, MAP_STYLES[k].seamarks]]))).toEqual({
       nautical: ['https://tiles.openfreemap.org/styles/bright', true],
       standard: ['https://tiles.openfreemap.org/styles/liberty', false],
       seamap: ['https://tiles.openwaters.io/seamap/style.json', false],
+      satellite: [SATELLITE_STYLE, true],
     })
+  })
+
+  it('the satellite map: Esri pictures under the names, every host it loads from allowed', () => {
+    const sources = Object.values(SATELLITE_STYLE.sources)
+    expect(SATELLITE_STYLE.layers[0]).toMatchObject({ type: 'raster', source: 'satellite' })
+    expect(SATELLITE_STYLE.layers.slice(1).every((l) => l.type === 'symbol')).toBe(true)
+    const urls = [SATELLITE_STYLE.glyphs, ...sources.flatMap((s) => ('tiles' in s && s.tiles) || ('url' in s && s.url ? [s.url] : []))]
+    for (const url of urls) expect(MAP_HOSTS.some((h) => url?.startsWith(`${h}/`))).toBe(true)
+    expect(JSON.stringify(sources)).toContain('Powered by Esri')
   })
 
   it('a stored sea chart choice is kept', () => {

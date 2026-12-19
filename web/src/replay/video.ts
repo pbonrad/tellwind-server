@@ -74,7 +74,7 @@ async function wholeTrackMap(geometry: LineString, style: MapStyleKey, withCapti
   document.body.append(container)
   const map = new MapLibreMap({
     container,
-    style: MAP_STYLES[style].url,
+    style: MAP_STYLES[style].style,
     pixelRatio: SCALE,
     interactive: false,
     attributionControl: false,

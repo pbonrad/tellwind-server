@@ -189,6 +189,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   coast within 12 nm, further out international waters): "Denmark → Germany" with flags and a marker. A
   notification when the boat enters another country (`borderCrossed`): owner, crew and visitors may choose it; off
   for existing devices and the server channels until chosen.
+- Satellite map (owner's decisions 2026-12-19): Esri World Imagery, no key, rather than Google (the Map Tiles API
+  needs a key with billing, and its terms may not allow overlays; the unofficial tile URLs break Google's terms). A hybrid: OpenFreeMap's
+  place, water and major road names (white with a dark halo) and OpenSeaMap's seamarks with pop-ups, like Nautical.
+  The hint says the pictures may be years old and that the map is not for navigation.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

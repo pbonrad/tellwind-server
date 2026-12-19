@@ -35,7 +35,7 @@ export function StatsMap({ places, lines, showLines, fitKey }: { places: Place[]
     if (!container.current) return
     const map = new MapLibreMap({
       container: container.current,
-      style: MAP_STYLES[shown.current].url,
+      style: MAP_STYLES[shown.current].style,
       center: [10.15, 54.35],
       zoom: 6,
       attributionControl: { compact: true },
@@ -77,7 +77,7 @@ export function StatsMap({ places, lines, showLines, fitKey }: { places: Place[]
     const map = mapRef.current
     if (!map || shown.current === style) return
     shown.current = style
-    map.setStyle(MAP_STYLES[style].url)
+    map.setStyle(MAP_STYLES[style].style)
   }, [style])
 
   useEffect(() => {

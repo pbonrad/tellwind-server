@@ -1,7 +1,7 @@
 import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl'
 import { useEffect, useState, type RefObject } from 'react'
 import { pointsOf, type Lines } from '../map/geometry.ts'
-import { MAP_COLORS, MAP_STYLES } from '../map/mapStyle.ts'
+import { MAP_COLORS, MAP_STYLES, type MapStyleDef } from '../map/mapStyle.ts'
 
 export type { Lines }
 
@@ -41,8 +41,11 @@ function hash(text: string): string {
 
 const pixelRatio = () => Math.min(2, Math.max(1, Math.round(globalThis.devicePixelRatio || 1)))
 
+/** The style's URL, or its name when it is built in code. */
+const styleId = (style: MapStyleDef['style']) => (typeof style === 'string' ? style : (style.name ?? 'inline'))
+
 export function thumbnailSignature(lines: Lines): string {
-  return [VERSION, MAP_STYLES.standard.url, `${THUMB_WIDTH}x${THUMB_HEIGHT}@${pixelRatio()}`, hash(JSON.stringify(lines.coordinates))].join('|')
+  return [VERSION, styleId(MAP_STYLES.standard.style), `${THUMB_WIDTH}x${THUMB_HEIGHT}@${pixelRatio()}`, hash(JSON.stringify(lines.coordinates))].join('|')
 }
 
 /** Whether this browser can draw maps (WebGL); without it the outline stays. */
@@ -119,7 +122,7 @@ export async function createThumbnailMap(
   setWorkerUrl(workerUrl)
   const map = new Map({
     container,
-    style: MAP_STYLES.standard.url,
+    style: MAP_STYLES.standard.style,
     interactive: false,
     attributionControl: false,
     fadeDuration: 0,

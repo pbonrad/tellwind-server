@@ -78,7 +78,7 @@ trips, look back with statistics, and export them as a readable logbook.
   readable logbook.
 - **Works offline on board:** the boat keeps recording without a connection and catches up when
   it is back online.
-- **For phone and desktop:** light and dark, installable as an app, nautical or standard map, every
+- **For phone and desktop:** light and dark, installable as an app, nautical, standard, sea chart or satellite map, every
   map also full screen.
 - **Your units:** knots or km/h, nautical miles or kilometres, metres, feet or fathoms, °C or °F,
   hPa or inHg, wind in kn, m/s or km/h: a ready-made set or your own mix, per user (Settings).
@@ -195,7 +195,8 @@ batteries needs the plugin. See [Recording with phones](#recording-with-phones).
 All boat data is stored only on your server. Two kinds of outside services are used:
 - **Map tiles** from [OpenFreeMap](https://openfreemap.org),
   [OpenSeaMap](https://www.openseamap.org) and, for the sea chart,
-  [Open Waters](https://openwaters.io/charts/seamap/) and [VersaTiles](https://versatiles.org):
+  [Open Waters](https://openwaters.io/charts/seamap/) and [VersaTiles](https://versatiles.org),
+  and for the satellite map aerial pictures from [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9):
   the browser loads them directly.
 - **Open-Meteo** (weather): the server sends it the boat's positions, for the weather there now,
   the forecast, the weather of past positions and the wind around the map shown. Set
@@ -406,7 +407,8 @@ Good to know:
     dragging lets you look around, and *Show all* brings the whole track back.
   - **Map styles:** *Nautical* has buoys, lights and fairways on a colourful map, like openseamap.org; *Standard* is a regular road map
     for people who don't sail; *Sea chart* (Open Waters Seamap) adds depths and soundings, not
-    for navigation. Your choice is remembered.
+    for navigation; *Satellite* shows aerial pictures (Esri World Imagery) with place names and seamarks
+    on top. The pictures may be years old. Your choice is remembered.
   - **Next to the map:** the track so far, laid out like a track's own page: duration, distance,
     average and top speed, the wind and gusts, how much was sailed and motored, start and end
     (correct a wrong place name with the pencil) and its description. *Current track* (or *Last

@@ -592,7 +592,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (!container.current) return
     const map = new MapLibreMap({
       container: container.current,
-      style: MAP_STYLES[shown.current].url,
+      style: MAP_STYLES[shown.current].style,
       center: [10.15, 54.35],
       zoom: 9,
       attributionControl: { compact: true },
@@ -654,7 +654,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (!map) return
     if (shown.current === mapStyle) return
     shown.current = mapStyle
-    map.setStyle(MAP_STYLES[mapStyle].url)
+    map.setStyle(MAP_STYLES[mapStyle].style)
     for (const m of Object.values(markers.current)) m?.remove()
     markers.current = {}
     for (const m of badgeMarkers.current) m.remove()

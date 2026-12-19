@@ -313,6 +313,12 @@ Decided with it (2026-12-18): many Dutch locks came up as "Lock". An unnamed cha
 - Lock names where the chamber has none
 - Rename and remove bridges and locks on the way, restore removed ones
 
+## Satellite map (tellwind-server)
+
+Decided 2026-12-19: a fourth map style, *Satellite*: aerial pictures from Esri World Imagery (no key) with OpenFreeMap's place, water and road names and OpenSeaMap's seamarks on top, seamark pop-ups like Nautical. Google's pictures were considered and set aside: the official Map Tiles API needs a key with billing, its terms may not allow seamarks or names on top, and the unofficial tile URLs break Google's terms.
+
+- Satellite map style with names and seamarks, on every map
+
 ## Choosing what the Sea chart shows (tellwind-server)
 
 Planned for a later release, decided 2026-12-18. These switches are for the Sea chart only. Nautical draws OpenSeaMap's seamarks as fixed pictures, so it stays as it is, and so does Standard. The switches form a two-level tree: Sea and Land, then groups, each with a checkbox of its own, then the items in each group. They sit in their own "Chart layers" panel: a side panel on wide screens, a bottom sheet on phones. The choices are saved in the browser, like the map style. Everything is on at first, apart from the depth data sources, which Open Waters hides too.
