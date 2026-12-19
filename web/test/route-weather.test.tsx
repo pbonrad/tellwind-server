@@ -3,10 +3,10 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
-import type { BoatWithStatus, PlannedRoute, RouteRating, RouteRatingWarning, RouteWeather as Answer, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
+import type { BoatWithStatus, PlannedRoute, RouteRating, RouteRatingWarning, RouteWeather as Answer, RouteDepartures as Departures, RouteDeparture, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
-import { formatDay, formatTime, formatWeekdayTime } from '../src/format/time.ts'
+import { dayKey, formatDay, formatTime, formatWeekdayTime } from '../src/format/time.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { hourOk, pickerDays } from '../src/planned/DeparturePicker.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
@@ -435,15 +435,25 @@ describe('the route page section', () => {
     planningSpeed: 6 * KNOT, averageSpeed: 5.4 * KNOT, status: { state: 'moored', lastSeenAt: null, lastRecordAt: null },
   } as BoatWithStatus
   let asked: URLSearchParams[] = []
+  /** The best departures' requests (2026-12-19), kept apart from the weather's. */
+  let askedDepartures: URLSearchParams[] = []
   let reply: () => Response
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+  const noDepartures: Departures = { reverse: false, speed: 6 * KNOT, daylightOnly: true, departDaylight: false, forecastEnd: iso(7 * 24 * 60), departures: [], best: [], source: 'open-meteo', simulated: false }
 
-  function serve(a: Answer, status = 200) {
+  function serve(a: Answer, status = 200, departures: Departures = noDepartures) {
     asked = []
-    reply = () => new Response(JSON.stringify(status === 200 ? a : { error: 'unavailable', message: 'x' }), { status, headers: { 'Content-Type': 'application/json' } })
+    askedDepartures = []
+    reply = () => json(status === 200 ? a : { error: 'unavailable', message: 'x' }, status)
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
-        asked.push(new URL(String(input), 'http://localhost').searchParams)
+        const url = new URL(String(input), 'http://localhost')
+        if (url.pathname.endsWith('/departures')) {
+          askedDepartures.push(url.searchParams)
+          return json(departures)
+        }
+        asked.push(url.searchParams)
         return reply()
       }),
     )
@@ -849,6 +859,79 @@ describe('the route page section', () => {
     expect(hourOk(days[2]!, 6, now, new Date(2026, 11, 19, 6).getTime())).toBe(true)
     expect(hourOk(days[2]!, 7, now, new Date(2026, 11, 19, 6).getTime())).toBe(false)
     expect(pickerDays(now, undefined)).toHaveLength(8) // a week ahead while the forecast's end is not known
+  })
+
+  it('the best departures: suggested windows and every hour by level; a tap sets the departure, asked once (2026-12-19)', async () => {
+    applyUnits(undefined)
+    const HOUR = 3_600_000
+    const first = Math.ceil(Date.now() / HOUR) * HOUR + 2 * HOUR
+    const at = (h: number) => new Date(first + h * HOUR).toISOString()
+    const dep = (h: number, v: Partial<RouteDeparture> = {}): RouteDeparture => ({
+      depart: at(h), arrive: new Date(first + (h + 2) * HOUR).toISOString(), level: h < 3 ? 4 : h < 6 ? 1 : 3, dark: 'day', departDark: false, broken: false, upwind: 0, lightWind: 0, goodWind: 0, sailing: 'good', covered: true, ...v,
+    })
+    const departures = Array.from({ length: 30 }, (_, h) => dep(h, h === 29 ? { covered: false } : h === 6 ? { dark: 'sunset', upwind: 4 * NM, lightWind: 3 * NM } : {}))
+    serve(answer(points(3)), 200, { ...noDepartures, departures, best: [{ from: at(3), to: at(5), best: at(3) }, { from: at(6), to: at(28), best: at(6) }] })
+    show()
+    // closed at first (owner's wish: it takes room), and asked for only once opened
+    const toggle = await screen.findByRole('button', { name: 'Best departures' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    await screen.findByText(/^Arrives/)
+    expect(askedDepartures).toHaveLength(0)
+    expect(document.querySelector('.departure-strip')).toBeNull()
+    await userEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    await waitFor(() => expect(document.querySelectorAll('.best-departure')).toHaveLength(2))
+    // how they are ranked: behind an ⓘ (owner's wish)
+    const hint = document.querySelector<HTMLElement>('.best-departures-hint')!
+    expect(hint.hidden).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'How the departures are ranked' }))
+    expect(hint.hidden).toBe(false)
+    const rows = [...document.querySelectorAll<HTMLButtonElement>('.best-departure')]
+    const end = (from: string, to: string) => (dayKey(from) === dayKey(to) ? formatTime(to) : formatWeekdayTime(to))
+    expect(rows.map((r) => r.querySelector('.best-departure-when')!.textContent)).toEqual([
+      `${formatWeekdayTime(at(3))}–${end(at(3), at(5))}`,
+      `${formatWeekdayTime(at(6))}–${end(at(6), at(28))}`,
+    ])
+    expect(rows[0]!.querySelector('.rating-badge')!.textContent).toBe('Level 1Easy')
+    expect(rows[1]!.querySelector('.best-departure-notes')!.textContent).toBe(`arrives ${formatWeekdayTime(at(8))} · good sailing wind · arrives after sunset · 4.0 nm upwind · 3.0 nm with little wind`)
+    expect(askedDepartures[0]!.get('speed')).toBe(String(Math.round(6 * KNOT * 1e4) / 1e4))
+    // the strip: a cell per hour, by level; the forecast ends before the last one arrives
+    const strip = screen.getByRole('group', { name: 'Every departure hour, coloured by level' })
+    const cells = strip.querySelectorAll('.departure-cell')
+    expect(cells).toHaveLength(30)
+    expect([...cells].slice(0, 7).map((c) => c.getAttribute('data-level'))).toEqual(['4', '4', '4', '1', '1', '1', '3'])
+    expect(cells[29]!.getAttribute('data-covered')).toBe('false')
+    expect(cells[29]!.getAttribute('aria-label')).toContain('the forecast ends before the arrival')
+    // a suggestion sets its best hour as the departure; it and its cell show it
+    await userEvent.click(rows[0]!)
+    await waitFor(() => expect(asked.at(-1)!.get('depart')).toBe(at(3)))
+    expect(rows[0]!.getAttribute('aria-current')).toBe('true')
+    expect(cells[3]!.getAttribute('aria-pressed')).toBe('true')
+    // a cell sets its hour
+    await userEvent.click(cells[10]!)
+    await waitFor(() => expect(asked.at(-1)!.get('depart')).toBe(at(10)))
+    expect(cells[10]!.getAttribute('aria-pressed')).toBe('true')
+    expect(rows[1]!.getAttribute('aria-current')).toBe('true')
+    expect(askedDepartures).toHaveLength(1) // another departure asks nothing new
+    // the filters (2026-12-19): "Arrive in daylight" on by default, its hours after sunset dimmed; "Depart in daylight"
+    // off; a tap asks again and is kept for this route
+    expect(askedDepartures[0]!.get('daylight')).toBe('true')
+    expect(askedDepartures[0]!.get('departDaylight')).toBe('false')
+    expect(cells[6]!.getAttribute('data-out')).toBe('true') // arrives after sunset
+    expect(cells[5]!.getAttribute('data-out')).toBeNull()
+    const filters = screen.getByRole('group', { name: 'Suggest only' })
+    const arrive = within(filters).getByRole('button', { name: 'Arrive in daylight' })
+    const leave = within(filters).getByRole('button', { name: 'Depart in daylight' })
+    expect(arrive.getAttribute('aria-pressed')).toBe('true')
+    expect(leave.getAttribute('aria-pressed')).toBe('false')
+    await userEvent.click(arrive)
+    await userEvent.click(leave)
+    await waitFor(() => expect(askedDepartures.at(-1)!.get('departDaylight')).toBe('true'))
+    expect(askedDepartures.at(-1)!.get('daylight')).toBe('false')
+    expect(JSON.parse(localStorage.getItem('tellwind.departureFilters.1.5')!)).toEqual({ arrive: false, depart: true })
+    await userEvent.click(arrive)
+    await userEvent.click(leave)
+    expect(localStorage.getItem('tellwind.departureFilters.1.5')).toBeNull() // the defaults again
   })
 
   it('beyond the forecast, and when the weather is not available', async () => {

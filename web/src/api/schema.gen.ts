@@ -499,6 +499,54 @@ export type RouteWeather = {
   simulated: boolean
 }
 
+export type RouteDeparture = {
+  depart: string
+  arrive: string
+  /** The passage's level; null without any forecast on it. */
+  level: number | null
+  /** The light at the arrival: daylight, the twilight after sunset, or after dark. */
+  dark: "day" | "sunset" | "dark"
+  /** The sun is down where the boat sets out, at the departure. */
+  departDark: boolean
+  /** Wind against tide or short chop (not following) somewhere on the passage. */
+  broken: boolean
+  /** m sailed upwind. */
+  upwind: number
+  /** m with too little wind to sail. */
+  lightWind: number
+  /** m in a good sailing wind (10–16 kn mean). */
+  goodWind: number
+  /** good: 10–16 kn for half the way or more; poor: upwind and too little wind together for a third of the way or more; else light airs. */
+  sailing: "good" | "light" | "poor"
+  /** The forecast reaches to the arrival; never suggested otherwise. */
+  covered: boolean
+}
+
+export type RouteDepartures = {
+  reverse: boolean
+  /** m/s */
+  speed: number
+  /** Only departures arriving in daylight are suggested. */
+  daylightOnly: boolean
+  /** Only departures in daylight are suggested. */
+  departDaylight: boolean
+  /** The last forecast hour. */
+  forecastEnd: string
+  /** Every whole hour, in order. */
+  departures: RouteDeparture[]
+  /** The suggested windows, best first. */
+  best: {
+    /** The first departure hour of the window. */
+    from: string
+    /** The last departure hour of the window. */
+    to: string
+    /** The best departure in it. */
+    best: string
+  }[]
+  source: "open-meteo" | "simulated"
+  simulated: boolean
+}
+
 export type TrackWeatherSample = {
   /** A record, or a bucket of them on a long track (at most 300). */
   ts: string
@@ -2780,6 +2828,27 @@ export interface Operations {
     response: RouteWeather
     responseKind: 'json'
   }
+  getRouteDepartures: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}/departures'
+    params: {
+      boatId: string
+      routeId: string
+    }
+    query: {
+      /** Sailed from the end to the start. */
+      reverse?: boolean
+      /** m/s; default the boat's planning speed, else 5 kn. */
+      speed?: number
+      /** Suggest only departures arriving in daylight (not after sunset); the others stay listed. */
+      daylight?: boolean
+      /** Suggest only departures in daylight where the boat sets out; the others stay listed. */
+      departDaylight?: boolean
+    }
+    body: never
+    response: RouteDepartures
+    responseKind: 'json'
+  }
   getRoute: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/routes/{routeId}'
@@ -3024,6 +3093,7 @@ export const operations = {
   routeFromTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/from-track', responseKind: 'json' },
   getRouteHistory: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/sailings', responseKind: 'json' },
   getRouteWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/weather', responseKind: 'json' },
+  getRouteDepartures: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/departures', responseKind: 'json' },
   getRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },
   deleteRoute: { method: 'DELETE', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'none' },
   updateRoute: { method: 'PATCH', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },

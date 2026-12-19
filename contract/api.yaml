@@ -1962,6 +1962,41 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /api/v1/boats/{boatId}/routes/{routeId}/departures:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: routeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRouteDepartures
+      description: |
+        The best departures along a planned route (2026-12-19; owner and crew, never on share pages; for planning, not
+        for navigation): every whole hour from the next one to the forecast's end rated as a departure at `speed`, as
+        the weather along the route rates one, and up to three suggested windows: runs of neighbouring hours alike in
+        group, sailing, light at the arrival and broken sea, ranked by their best hour. Easy and Light passages come
+        first (they count the same), then Sustained, Demanding, Dangerous; the level itself is not changed. Within that
+        the sail (a good sailing wind of 10–16 kn for half the way or more, light airs, a poor sail where upwind and
+        too little wind together cover a third of the way or more), then the light at the arrival (daylight, after
+        sunset, after dark), then no wind against tide or short chop, then the fewest miles upwind or in too little
+        wind, then the earlier. With `daylight` only departures arriving in daylight are suggested, with `departDaylight` only those leaving in daylight. Hours whose passage
+        the forecast does not reach to the end are listed, never suggested. Uses
+        the same forecast as the weather along the route and counts against the same 30 requests a minute per user.
+      parameters:
+        - { name: reverse, in: query, schema: { type: boolean, default: false }, description: 'Sailed from the end to the start.' }
+        - { name: speed, in: query, schema: { type: number, minimum: 0.5, maximum: 25 }, description: "m/s; default the boat's planning speed, else 5 kn." }
+        - { name: daylight, in: query, schema: { type: boolean, default: true }, description: 'Suggest only departures arriving in daylight (not after sunset); the others stay listed.' }
+        - { name: departDaylight, in: query, schema: { type: boolean, default: false }, description: 'Suggest only departures in daylight where the boat sets out; the others stay listed.' }
+      responses:
+        '200':
+          description: Every departure hour and the best windows.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteDepartures' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/boats/{boatId}/routes/{routeId}:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -2875,6 +2910,52 @@ components:
             departure: { $ref: '#/components/schemas/HarbourTide' }
             arrival: { $ref: '#/components/schemas/HarbourTide' }
         rating: { $ref: '#/components/schemas/RouteRating' }
+        source: { type: string, enum: [open-meteo, simulated] }
+        simulated: { type: boolean }
+
+    RouteDeparture:
+      type: object
+      additionalProperties: false
+      required: [depart, arrive, level, dark, departDark, broken, upwind, lightWind, goodWind, sailing, covered]
+      properties:
+        depart: { type: string, format: date-time }
+        arrive: { type: string, format: date-time }
+        level: { type: [integer, 'null'], minimum: 1, maximum: 5, description: "The passage's level; null without any forecast on it." }
+        dark: { type: string, enum: [day, sunset, dark], description: 'The light at the arrival: daylight, the twilight after sunset, or after dark.' }
+        departDark: { type: boolean, description: 'The sun is down where the boat sets out, at the departure.' }
+        broken: { type: boolean, description: 'Wind against tide or short chop (not following) somewhere on the passage.' }
+        upwind: { type: number, minimum: 0, description: 'm sailed upwind.' }
+        lightWind: { type: number, minimum: 0, description: 'm with too little wind to sail.' }
+        goodWind: { type: number, minimum: 0, description: 'm in a good sailing wind (10–16 kn mean).' }
+        sailing:
+          type: string
+          enum: [good, light, poor]
+          description: 'good: 10–16 kn for half the way or more; poor: upwind and too little wind together for a third of the way or more; else light airs.'
+        covered: { type: boolean, description: 'The forecast reaches to the arrival; never suggested otherwise.' }
+
+    RouteDepartures:
+      type: object
+      additionalProperties: false
+      required: [reverse, speed, daylightOnly, departDaylight, forecastEnd, departures, best, source, simulated]
+      properties:
+        reverse: { type: boolean }
+        speed: { type: number, description: m/s }
+        daylightOnly: { type: boolean, description: 'Only departures arriving in daylight are suggested.' }
+        departDaylight: { type: boolean, description: 'Only departures in daylight are suggested.' }
+        forecastEnd: { type: string, format: date-time, description: The last forecast hour. }
+        departures: { type: array, items: { $ref: '#/components/schemas/RouteDeparture' }, description: 'Every whole hour, in order.' }
+        best:
+          type: array
+          maxItems: 3
+          description: The suggested windows, best first.
+          items:
+            type: object
+            additionalProperties: false
+            required: [from, to, best]
+            properties:
+              from: { type: string, format: date-time, description: The first departure hour of the window. }
+              to: { type: string, format: date-time, description: The last departure hour of the window. }
+              best: { type: string, format: date-time, description: The best departure in it. }
         source: { type: string, enum: [open-meteo, simulated] }
         simulated: { type: boolean }
 

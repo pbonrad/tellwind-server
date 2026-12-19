@@ -45,7 +45,8 @@ trips, look back with statistics, and export them as a readable logbook.
   what the passage holds: a level from 1 (easy) to 5 (dangerous), alerts for what the level and the charts
   don't show, such as wind against tide, short chop, thunderstorms, a beat (upwind) or arriving after dark, and one topic at a time (wind, temperature, rain,
   waves, current, tide) as charts with direction arrows, a table and markers along the route, whose
-  line is coloured by level. For planning, not for navigation.
+  line is coloured by level. Tellwind also rates every hour of the week as a departure and suggests the
+  best windows, with a strip of every hour coloured by level. For planning, not for navigation.
 - **Bridges and locks along a route:** every bridge and lock near a planned route from
   OpenStreetMap, as markers on the route's map and a list in route order, with each bridge's
   clearance checked against the boat's air height (fits, must open with its VHF channel, or too low).
@@ -503,6 +504,16 @@ Good to know:
   owner sets in Settings → Boat (the boat's average under way is shown there as a hint; 5 kn until
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
   50) and takes the forecast for that hour there.
+  - **Best departures:** a button above the passage opens up to three suggested windows and a strip with every
+    hour of the forecast as a departure, coloured by its level, a row per day. Easy and Light passages come first (they
+    count the same), then Sustained and harder ones; the level itself says how demanding the passage is and doesn't
+    change. Among them, a good sailing wind (10–16 kn for half the way or more) comes before light airs, and those
+    before a poor sail, with upwind and too little wind (under 6 kn) together for a third of the way or more. Then
+    arriving in daylight, no wind against tide or short chop, then the fewest miles upwind or with too
+    little wind. Two filters, remembered per route in the browser, suggest only departures that leave or arrive
+    between sunrise and sunset: *Depart in daylight* (off by default) and *Arrive in daylight* (on); the others are
+    dimmed in the strip. Hours whose passage the forecast doesn't reach to the end are
+    hatched and never suggested. A tap on a window or an hour makes it the departure.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,
     dangerous), the level of its worst stretch: each place along the route gets the strongest of
     its wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4, 5, 6 and 7), its gusts (bands

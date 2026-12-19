@@ -16,6 +16,7 @@ import { useDebounced } from '../tracks/TracksPage.tsx'
 import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { useRouteWeather } from './queries.ts'
 import { DeparturePicker } from './DeparturePicker.tsx'
+import { BestDepartures } from './BestDepartures.tsx'
 import { RouteWeatherCharts } from './RouteWeatherCharts.tsx'
 import { RatingBadge, TopicTiles } from '../weather/WeatherOverview.tsx'
 import { topicSummary, type Topic } from '../weather/topics.ts'
@@ -221,6 +222,15 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
           className={query.isPlaceholderData && !dragging ? 'route-weather-body updating' : 'route-weather-body'}
           aria-busy={query.isFetching}
         >
+          {/* every departure hour and the best windows (2026-12-19): a tap sets the departure, as the stepper would */}
+          <BestDepartures
+            boatId={boat.id}
+            routeId={route.id}
+            reverse={reverse}
+            speed={choice.speed}
+            departAt={previewAt}
+            onChoose={(iso) => setDepartText(Date.parse(iso) <= Date.now() ? '' : toLocalInput(new Date(iso)))}
+          />
           <Passage
             answer={data}
             from={from}

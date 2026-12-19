@@ -159,6 +159,57 @@ test('route weather: a tapped alert puts its worst moment on the charts and the 
   }
 })
 
+test('best departures (2026-12-19): a suggestion and a cell of the strip set the departure', async ({ page }) => {
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const { boats } = (await (await page.request.get('/api/v1/boats')).json()) as { boats: Array<{ id: string }> }
+  const boatId = boats[0]!.id
+  const added = await page.request.post(`/api/v1/boats/${boatId}/routes`, { data: Buffer.from(FILE), headers: { 'content-type': 'application/octet-stream' } })
+  expect(added.status()).toBe(201)
+  const routeId = ((await added.json()) as { routes: Array<{ route: { id: string } }> }).routes[0]!.route.id
+  try {
+    await page.goto(`/boats/${boatId}/routes/${routeId}`)
+    const weather = page.getByRole('region', { name: 'Weather along the route' })
+    const best = weather.getByRole('region', { name: 'Best departures' })
+    // closed at first (owner's wish), opened on a tap
+    await expect(best.locator('.departure-strip')).toHaveCount(0)
+    await best.getByRole('button', { name: 'Best departures' }).click()
+    const first = best.locator('.best-departure').first()
+    await expect(first).toBeVisible()
+    // a week of hours, a row per day
+    expect(await best.locator('.departure-cell').count()).toBeGreaterThan(140)
+    // the filter pills keep their size on and off; the suggestions keep two lines each (owner's wishes)
+    const pill = best.getByRole('button', { name: 'Depart in daylight' })
+    const off = (await pill.boundingBox())!
+    await pill.click()
+    await expect(pill).toHaveAttribute('aria-pressed', 'true')
+    const on = (await pill.boundingBox())!
+    expect([on.width, on.height]).toEqual([off.width, off.height])
+    await pill.click()
+    await expect(pill).toHaveAttribute('aria-pressed', 'false')
+    const lineHeights = await best.locator('.best-departure').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
+    expect(new Set(lineHeights.map((h) => Math.round(h))).size).toBe(1)
+    if (process.env.BEST_SHOT) await page.screenshot({ path: `${process.env.BEST_SHOT}-${page.viewportSize()!.width}.png`, fullPage: true })
+    const when = weather.locator('.route-depart-when')
+    const asked = page.waitForRequest((r) => /\/routes\/[^/]+\/weather\?.*depart=/.test(r.url()))
+    await first.click()
+    await asked
+    await expect(first).toHaveAttribute('aria-current', 'true')
+    await expect(when).not.toHaveAccessibleName(/^Departure: Now/)
+    await expect(best.locator('.departure-cell[aria-pressed="true"]')).toHaveCount(1)
+    // a cell further on: its hour is the departure
+    const cell = best.locator('.departure-cell').nth(30)
+    await cell.click()
+    await expect(cell).toHaveAttribute('aria-pressed', 'true')
+  } finally {
+    await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`)
+  }
+})
+
 test('route wind: the overlay opens at the departure hour and follows the moment pointed at in the table (0.21)', async ({ page }) => {
   await stubMapHosts(page)
   await page.goto('/login')

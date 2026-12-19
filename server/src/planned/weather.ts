@@ -171,6 +171,11 @@ export interface PassageOptions {
    * following the boat under way (a later release).
    */
   from?: number
+  /**
+   * Only the arrival, the points and the rating (best departures, 2026-12-19): no timeline, no harbour tides, for
+   * rating every hour of the forecast at once.
+   */
+  rateOnly?: boolean
 }
 
 export interface Passage {
@@ -313,6 +318,7 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
 
   // hourly samples (and the departure and arrival): the position by distance sailed, the weather of the nearest point
   const timeline: RouteWeatherSampleDto[] = []
+  if (opts.rateOnly) return { arrive: new Date(arrive), distance, points: rows, timeline, harbourTides: { departure: null, arrival: null }, rating }
   const first = series.times[0]?.getTime()
   const last = series.times.at(-1)?.getTime()
   if (first !== undefined && last !== undefined && sailed.length) {

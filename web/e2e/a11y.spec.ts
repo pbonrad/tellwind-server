@@ -97,6 +97,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('tab', { name: 'Weather' }).click()
     await page.getByText(/^Arrives/).waitFor() // the weather along the route (0.16)
     found.push(...(await check(page, 'route weather')))
+    // the best departures opened (2026-12-19): the windows and the strip
+    await page.getByRole('button', { name: 'Best departures' }).click()
+    await page.locator('.departure-strip').waitFor()
+    found.push(...(await check(page, 'best departures')))
     await page.goto(`${base}/routes`)
     await page.locator('.track-card').first().waitFor()
     found.push(...(await check(page, 'routes')))

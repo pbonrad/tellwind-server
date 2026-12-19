@@ -203,6 +203,21 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   value would be cut off; then it settles once (owner's decision: a scale changing under the drag felt strange; a fixed
   scale per topic would flatten light days). Tracks' charts don't drag.
 
+- Best departures (owner's decisions 2026-12-19): every whole hour of the forecast rated as a departure (`GET …/routes/{id}/departures`),
+  ranked Easy and Light first (they count the same: a sailor prefers force 4), then Sustained and harder (the level
+  keeps saying how demanding it is: a beat or a calm makes a worse choice, not a harder passage); within that the
+  sail (a good sailing wind of 10–16 kn for half the way or more, light airs, a poor sail where upwind and too little
+  wind together cover a third of the way or more; same weight: neither can be sailed properly), then the light at the
+  arrival (sunset before dark); two filters (it depends on the route; pills under the title, a checkbox on its own
+  line looked lost; kept per route in the browser): "Depart in daylight" (off: any hour counts) and "Arrive in
+  daylight" (on) leave the others out of the suggestions (dimmed in the strip); then no wind against tide or short chop,
+  then the fewest miles upwind or with too little wind, then the earlier hour; any hour counts, night departures
+  included. Closed at first on the Weather tab above the passage, one line, fetched only once opened (owner's wish: it
+  takes too much room; how they are ranked behind an ⓘ). Opened: up to three suggested windows (runs of neighbouring hours
+  alike in group, sailing, light and broken sea; a tap chooses the best hour) and a strip with every hour coloured by level,
+  a row per day (a tap chooses that hour; hours whose passage the forecast doesn't reach are hatched, never
+  suggested). Fetched apart from the passage, so stepping or dragging the departure asks nothing new.
+
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
 (+ weather recording) · 4 read API, login, live dashboard events · 5 trips, sharing, settings, merge/delete

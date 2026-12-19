@@ -62,6 +62,28 @@ export function useRouteWeather(boatId: string, routeId: string, choice: RouteWe
   })
 }
 
+/**
+ * Every whole hour of the forecast as a departure, and the best windows (2026-12-19). Not by departure: stepping or
+ * dragging the departure asks nothing new; the list moves on with the hour, so it is fetched again every 10 min.
+ */
+export function useRouteDepartures(
+  boatId: string,
+  routeId: string,
+  choice: { reverse: boolean; speed: number; daylight: boolean; departDaylight: boolean },
+  enabled = true,
+) {
+  const query = { reverse: choice.reverse, speed: Math.round(choice.speed * 1e4) / 1e4, daylight: choice.daylight, departDaylight: choice.departDaylight }
+  return useQuery({
+    enabled,
+    queryKey: ['routeDepartures', boatId, routeId, query],
+    queryFn: ({ signal }) => api('getRouteDepartures', { params: { boatId, routeId }, query, signal }),
+    placeholderData: keepPreviousData,
+    staleTime: 10 * 60_000,
+    refetchInterval: 10 * 60_000,
+    retry: (count, err) => count < 1 && !(err instanceof ApiError),
+  })
+}
+
 export function invalidateRoutes(client: QueryClient, boatId: string) {
   void client.invalidateQueries({ queryKey: keys.all(boatId) })
   invalidateDestination(client, boatId)

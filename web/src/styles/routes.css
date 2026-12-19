@@ -1386,3 +1386,204 @@
   display: inline-flex;
   color: var(--danger);
 }
+/* the best departures (2026-12-19): suggested windows, then every departure hour coloured by level */
+.best-departures {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.best-departures-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.best-departures-title {
+  flex: 1;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+/* closed at first (owner's wish): one line, a chevron that turns down when open */
+.best-departures:not(.open) {
+  padding-block: 0;
+}
+.best-departures-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.best-departures-toggle svg {
+  transition: transform 0.15s;
+}
+.best-departures.open .best-departures-toggle svg {
+  transform: rotate(90deg);
+}
+.best-departures-body {
+  display: grid;
+  gap: var(--space-2);
+}
+.best-departures-body > p {
+  margin: 0;
+}
+.best-departures-hint {
+  font-size: 0.8rem;
+}
+.best-departures-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.best-departure {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* each of the two lines stays one line (owner's report: wrapping moved the layout) */
+.best-departure-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+.best-departure-head .level-badge {
+  flex-shrink: 0;
+}
+.best-departure-when,
+.best-departure-notes {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.best-departure:hover {
+  background: var(--bg);
+}
+.best-departure[aria-current='true'] {
+  border-color: var(--primary);
+}
+.best-departure-when {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.best-departure-notes {
+  font-size: 0.8rem;
+}
+/* a row per day, a column per hour: the label, then 24 hours */
+.departure-strip {
+  display: grid;
+  gap: 2px;
+}
+.departure-strip-hours,
+.departure-strip-day {
+  display: grid;
+  grid-template-columns: 2.5rem repeat(24, minmax(0, 1fr));
+  gap: 1px;
+  align-items: center;
+}
+.departure-strip-hours {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.departure-strip-label {
+  grid-column: 1;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.departure-cell {
+  --level: var(--border);
+  height: 18px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: var(--level);
+  cursor: pointer;
+}
+.departure-cell[data-level='1'] { --level: var(--level-1); }
+.departure-cell[data-level='2'] { --level: var(--level-2); }
+.departure-cell[data-level='3'] { --level: var(--level-3); }
+.departure-cell[data-level='4'] { --level: var(--level-4); }
+.departure-cell[data-level='5'] { --level: var(--level-5); }
+/* the forecast ends before the arrival: rated in part, hatched */
+.departure-cell[data-covered='false'] {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--level) 45%, var(--surface)) 0 3px, var(--surface) 3px 6px);
+}
+.departure-cell:hover {
+  outline: 1px solid var(--text);
+}
+.departure-cell[aria-pressed='true'] {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+  position: relative;
+}
+@media (pointer: coarse) {
+  .departure-cell {
+    height: 28px;
+  }
+}
+/* the filters (2026-12-19): pills right under the title, a tick while on; those they leave out dimmed in the strip */
+.best-departures-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.filter-pill[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--text);
+}
+/* the tick only shows while on; its room is always kept */
+.filter-pill[aria-pressed='false'] svg {
+  visibility: hidden;
+}
+.departure-cell[data-out='true'] {
+  opacity: 0.3;
+}
+@media (pointer: coarse) {
+  .filter-pill {
+    min-height: 44px;
+  }
+}
+/* let the one-line rows shrink and end in "…" rather than widen the panel */
+.best-departures-body > *,
+.best-departures-list > li {
+  min-width: 0;
+}

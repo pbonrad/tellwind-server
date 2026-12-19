@@ -13,6 +13,7 @@ import { parseRoutes, type ParsedRoute } from './parse.ts'
 import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
 import { onTheWay, tooLowCounts } from '../seamap/on-the-way.ts'
 import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
+import { bestWindows, departures } from './departures.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
 
@@ -105,20 +106,21 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   // the weather along a route (0.16; owner and crew, never share pages): when the boat passes each point at a
   // departure and a speed, and the forecast for that hour there
   const weatherLimit = new RateLimiter(opts.routeWeatherPerMinute ?? 30)
-  app.get(`${base}/:routeId/weather`, auth, async (req) => {
-    const boat = await boatFor(req)
-    const q = req.query as { reverse?: string; depart?: string; speed?: string }
-    const now = Date.now()
-    let depart = q.depart === undefined ? new Date(now) : new Date(q.depart)
+  const unavailable = () => new HttpError(503, 'unavailable', 'Weather is not available', { 'Retry-After': '60' })
+  /** The direction and speed asked for (the boat's planning speed by default); 400 for odd ones. */
+  const passageChoice = (req: FastifyRequest, boat: { planningSpeed: number | null }) => {
+    const q = req.query as { reverse?: string; speed?: string }
     const speed = q.speed === undefined ? (boat.planningSpeed ?? DEFAULT_PLANNING_SPEED) : Number(q.speed)
     if (q.reverse !== undefined && q.reverse !== 'true' && q.reverse !== 'false') throw new HttpError(400, 'bad_request', 'reverse: true or false')
-    if (Number.isNaN(depart.getTime()) || depart.getTime() < now - DEPART_PAST_MS) throw new HttpError(400, 'bad_request', 'depart: a time from an hour ago on')
     if (!(speed >= PLANNING_SPEED.min && speed <= PLANNING_SPEED.max)) throw new HttpError(400, 'bad_request', `speed: ${PLANNING_SPEED.min} … ${PLANNING_SPEED.max} m/s`)
-    const route = await getRoute(pool, boat.id, routeId(req))
+    return { speed, reverse: q.reverse === 'true' }
+  }
+  /** The route's points and their forecast (cached an hour), counted against the user's limit; 404 / 429 / 503. */
+  const routeForecast = async (req: FastifyRequest, boatId: string) => {
+    const route = await getRoute(pool, boatId, routeId(req))
     if (!route) throw unknown()
     const wait = weatherLimit.hit(currentUser(req).id)
     if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
-    const unavailable = () => new HttpError(503, 'unavailable', 'Weather is not available', { 'Retry-After': '60' })
     if (!opts.routeForecasts) throw unavailable()
     const points = routePoints(route.geometry.coordinates, route.distance)
     let forecast
@@ -131,6 +133,17 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     }
     const end = forecast.series.times.at(-1)
     if (!end) throw unavailable()
+    return { points, forecast, end }
+  }
+
+  app.get(`${base}/:routeId/weather`, auth, async (req) => {
+    const boat = await boatFor(req)
+    const q = req.query as { depart?: string }
+    const now = Date.now()
+    let depart = q.depart === undefined ? new Date(now) : new Date(q.depart)
+    const { speed, reverse } = passageChoice(req, boat)
+    if (Number.isNaN(depart.getTime()) || depart.getTime() < now - DEPART_PAST_MS) throw new HttpError(400, 'bad_request', 'depart: a time from an hour ago on')
+    const { points, forecast, end } = await routeForecast(req, boat.id)
     // past the forecast: its own code with the forecast's end, so the page can say how far it reaches (0.18.1,
     // sailor review S1: it said the weather service was not answering)
     if (depart.getTime() > end.getTime()) {
@@ -140,7 +153,6 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     // rated (0.18.1, QA review Q2, owner's decision)
     const first = forecast.series.times[0]!
     if (depart.getTime() < first.getTime()) depart = first
-    const reverse = q.reverse === 'true'
     const p = passage(points, forecast.series, { depart, speed, reverse })
     return {
       reverse,
@@ -154,6 +166,32 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       timeline: p.timeline,
       harbourTides: p.harbourTides,
       rating: p.rating,
+      source: forecast.source,
+      simulated: forecast.source === 'simulated',
+    }
+  })
+
+  // every whole hour of the forecast as a departure, and the best windows (2026-12-19, owner's decisions: Easy and
+  // Light first, then the sail, daylight at the arrival, no broken sea, the fewest miles upwind or becalmed; any hour;
+  // `daylight`: suggest only those arriving in daylight)
+  app.get(`${base}/:routeId/departures`, auth, async (req) => {
+    const boat = await boatFor(req)
+    const { speed, reverse } = passageChoice(req, boat)
+    const { daylight, departDaylight } = req.query as { daylight?: string; departDaylight?: string }
+    for (const [name, v] of [['daylight', daylight], ['departDaylight', departDaylight]] as const) {
+      if (v !== undefined && v !== 'true' && v !== 'false') throw new HttpError(400, 'bad_request', `${name}: true or false`)
+    }
+    const suggest = { daylightOnly: daylight !== 'false', departDaylight: departDaylight === 'true' }
+    const { points, forecast, end } = await routeForecast(req, boat.id)
+    const list = departures(points, forecast.series, { speed, reverse, now: Date.now() })
+    return {
+      reverse,
+      speed,
+      daylightOnly: suggest.daylightOnly,
+      departDaylight: suggest.departDaylight,
+      forecastEnd: end.toISOString(),
+      departures: list,
+      best: bestWindows(list, undefined, suggest),
       source: forecast.source,
       simulated: forecast.source === 'simulated',
     }
