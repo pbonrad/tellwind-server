@@ -509,8 +509,8 @@ Good to know:
     count the same), then Sustained and harder ones; the level itself says how demanding the passage is and doesn't
     change. Among them, a good sailing wind (10–16 kn for half the way or more) comes before light airs, and those
     before a poor sail, with upwind and too little wind (under 6 kn) together for a third of the way or more. Then
-    arriving in daylight, no wind against tide or short chop, then the fewest miles upwind or with too
-    little wind. Two filters, remembered per route in the browser, suggest only departures that leave or arrive
+    no wind against tide or short chop, then the fewest miles upwind or with too little wind. Daylight only counts
+    through two filters, remembered per route in the browser, which suggest only departures that leave or arrive
     between sunrise and sunset: *Depart in daylight* (off by default) and *Arrive in daylight* (on); the others are
     dimmed in the strip. Hours whose passage the forecast doesn't reach to the end are
     hatched and never suggested. A tap on a window or an hour makes it the departure.

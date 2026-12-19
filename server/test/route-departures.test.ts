@@ -43,19 +43,20 @@ const dep = (h: number, v: Partial<DepartureDto> = {}): DepartureDto => ({
 })
 
 describe('ranking departures (pure)', () => {
-  it('the group first, then the light at the arrival, then a broken sea, then miles upwind or becalmed, then earlier', () => {
+  it('the group first, then a broken sea, then miles upwind or becalmed, then earlier; never the light (owner\'s decision 2026-12-19: the filters decide it)', () => {
     const sorted = (xs: DepartureDto[]) => [...xs].sort(compareDepartures).map((d) => (Date.parse(d.depart) - NOW) / HOUR)
     expect(sorted([dep(0, { level: 3 }), dep(1, { level: 2, dark: 'dark', broken: true, upwind: 9 * NM })])).toEqual([1, 0])
-    expect(sorted([dep(0, { dark: 'dark' }), dep(1, { dark: 'sunset', broken: true }), dep(2, { broken: true })])).toEqual([2, 1, 0])
+    expect(sorted([dep(0, { dark: 'dark' }), dep(1, { dark: 'sunset', broken: true }), dep(2, { broken: true })])).toEqual([0, 1, 2])
+    expect(sorted([dep(0, { dark: 'dark', departDark: true }), dep(1)])).toEqual([0, 1])
     expect(sorted([dep(0, { broken: true }), dep(1, { upwind: 20 * NM, lightWind: 5 * NM })])).toEqual([1, 0])
     expect(sorted([dep(0, { upwind: 3 * NM }), dep(1, { lightWind: 2 * NM }), dep(2)])).toEqual([2, 1, 0])
     expect(sorted([dep(3), dep(1), dep(2)])).toEqual([1, 2, 3])
     expect(sorted([dep(0, { level: null }), dep(1, { level: 5 })])).toEqual([1, 0])
-    // Easy and Light count the same (a sailor prefers force 4): the arrival decides
-    expect(sorted([dep(0, { level: 1, dark: 'sunset' }), dep(1, { level: 2 })])).toEqual([1, 0])
+    // Easy and Light count the same (a sailor prefers force 4), the arrival's light not at all: the earlier
+    expect(sorted([dep(0, { level: 1, dark: 'sunset' }), dep(1, { level: 2 })])).toEqual([0, 1])
   })
 
-  it('Easy and Light first, then Sustained and harder; the sail, then the light at the arrival (owner\'s decisions 2026-12-19)', () => {
+  it('Easy and Light first, then Sustained and harder; within them the sail (owner\'s decisions 2026-12-19)', () => {
     const sorted = (xs: DepartureDto[]) => [...xs].sort(compareDepartures).map((d) => (Date.parse(d.depart) - NOW) / HOUR)
     expect(
       sorted([
@@ -69,7 +70,7 @@ describe('ranking departures (pure)', () => {
         dep(7, { level: 1, sailing: 'light' }),
         dep(8, { level: 2, sailing: 'light', dark: 'sunset' }),
       ]),
-    ).toEqual([3, 2, 7, 8, 1, 4, 0, 5, 6])
+    ).toEqual([2, 3, 7, 8, 1, 4, 0, 5, 6])
     // windows split where the sailing changes
     expect(bestWindows([dep(0), dep(1, { sailing: 'light' }), dep(2, { sailing: 'poor' })], 5)).toHaveLength(3)
   })
@@ -82,7 +83,7 @@ describe('ranking departures (pure)', () => {
       { from: at(3), to: at(3), best: at(3) }, // the hours after sunset between them split the run
     ])
     expect(bestWindows(list, 5, { daylightOnly: true, departDaylight: false })).toEqual(bestWindows(list, 5))
-    expect(bestWindows(list, 1, { daylightOnly: false, departDaylight: false })).toEqual([{ from: at(1), to: at(1), best: at(1) }]) // a good wind first
+    expect(bestWindows(list, 1, { daylightOnly: false, departDaylight: false })).toEqual([{ from: at(1), to: at(2), best: at(1) }]) // a good wind first; after sunset and after dark in one window
     expect(suggestable(dep(0, { dark: 'sunset' }))).toBe(false)
     expect(suggestable(dep(0, { dark: 'sunset' }), { daylightOnly: false, departDaylight: false })).toBe(true)
     expect(suggestable(dep(0, { covered: false }), { daylightOnly: false, departDaylight: false })).toBe(false)
@@ -92,7 +93,7 @@ describe('ranking departures (pure)', () => {
     expect(bestWindows([dep(0, { departDark: true }), dep(1)], 5, { daylightOnly: true, departDaylight: true })).toEqual([{ from: at(1), to: at(1), best: at(1) }])
   })
 
-  it('windows join only neighbouring hours alike in group, sailing, light and broken sea; best first, at most three', () => {
+  it('windows join only neighbouring hours alike in group, sailing and broken sea; best first, at most three', () => {
     const list = [
       dep(0, { level: 2 }),
       dep(1, { level: 2, upwind: NM }),
@@ -111,9 +112,9 @@ describe('ranking departures (pure)', () => {
       { from: at(7), to: at(7), best: at(7) },
     ])
     expect(bestWindows(list, 3, { daylightOnly: false, departDaylight: false })).toEqual([
-      { from: at(0), to: at(3), best: at(0) },
-      { from: at(6), to: at(6), best: at(6) }, // daylight at the arrival before a calm sea
-      { from: at(4), to: at(4), best: at(4) },
+      { from: at(0), to: at(4), best: at(0) }, // the arrival after sunset joins the run
+      { from: at(6), to: at(6), best: at(6) },
+      { from: at(7), to: at(7), best: at(7) },
     ])
     expect(bestWindows([dep(0, { covered: false })])).toEqual([])
     // a missing hour splits a run too

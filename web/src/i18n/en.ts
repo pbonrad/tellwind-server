@@ -581,7 +581,7 @@ export const en = {
   'routeWeather.maxWaves': 'Max waves',
   'routeWeather.beyond': 'The forecast ends before the boat gets there: no weather from {when} on.',
   'departures.title': 'Best departures',
-  'departures.hint': 'Every hour as a departure, by the forecast. Easy and Light passages come first, then Sustained and harder ones. Among them, a good sailing wind (10–16 kn for half the way) comes before light airs, and those before upwind or too little wind for a third of the way. Then arriving in daylight, no wind against tide or short chop, and the fewest miles upwind or with little wind. “Depart in daylight” and “Arrive in daylight” suggest only departures that leave or arrive between sunrise and sunset; the others are dimmed.',
+  'departures.hint': 'Every hour as a departure, by the forecast. Easy and Light passages come first, then Sustained and harder ones. Among them, a good sailing wind (10–16 kn for half the way) comes before light airs, and those before upwind or too little wind for a third of the way. Then no wind against tide or short chop, and the fewest miles upwind or with little wind. “Depart in daylight” and “Arrive in daylight” suggest only departures that leave or arrive between sunrise and sunset; the others are dimmed.',
   'departures.daylight': 'Arrive in daylight',
   'departures.departDaylight': 'Depart in daylight',
   'departures.filters': 'Suggest only',

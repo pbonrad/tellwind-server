@@ -66,7 +66,6 @@ export const POOR_SAIL_SHARE = 1 / 3
 /** Suggested windows at most. */
 export const BEST_WINDOWS = 3
 
-const LIGHT_ORDER: Record<ArrivalLight, number> = { day: 0, sunset: 1, dark: 2 }
 const SAILING_ORDER: Record<Sailing, number> = { good: 0, light: 1, poor: 2 }
 
 /** Easy and Light (owner's decision 2026-12-19): they count the same and come before Sustained. */
@@ -89,14 +88,13 @@ export const DEFAULT_SUGGEST: SuggestOptions = { daylightOnly: true, departDayli
 
 /**
  * Better first: Easy and Light, then each harder level; within that the sail (a good sailing wind, light airs, a poor
- * sail), then the light at the arrival, then a broken sea, then the miles upwind or becalmed, then earlier. Easy and
- * Light count the same.
+ * sail), then a broken sea, then the miles upwind or becalmed, then earlier. Easy and Light count the same. The light
+ * at departure and arrival is no part of it (owner's decision 2026-12-19): the daylight filters decide that.
  */
 export function compareDepartures(a: DepartureDto, b: DepartureDto): number {
   return (
     tier(a) - tier(b) ||
     SAILING_ORDER[a.sailing] - SAILING_ORDER[b.sailing] ||
-    LIGHT_ORDER[a.dark] - LIGHT_ORDER[b.dark] ||
     Number(a.broken) - Number(b.broken) ||
     a.upwind + a.lightWind - (b.upwind + b.lightWind) ||
     Date.parse(a.depart) - Date.parse(b.depart)
@@ -157,14 +155,14 @@ export function departures(
 }
 
 /**
- * Runs of neighbouring covered departures alike in tier (Easy and Light together), sailing, light at the arrival and broken sea, ranked by the best
+ * Runs of neighbouring suggestable departures alike in tier (Easy and Light together), sailing and broken sea, ranked by the best
  * departure in each; the best `n`.
  */
 export function bestWindows(list: DepartureDto[], n = BEST_WINDOWS, opts: SuggestOptions = DEFAULT_SUGGEST): DepartureWindowDto[] {
   const runs: DepartureDto[][] = []
   let run: DepartureDto[] = []
   const alike = (a: DepartureDto, b: DepartureDto) =>
-    Date.parse(b.depart) - Date.parse(a.depart) === HOUR && tier(a) === tier(b) && a.sailing === b.sailing && a.dark === b.dark && a.broken === b.broken
+    Date.parse(b.depart) - Date.parse(a.depart) === HOUR && tier(a) === tier(b) && a.sailing === b.sailing && a.broken === b.broken
   for (const d of list) {
     if (!suggestable(d, opts)) {
       // it breaks the run

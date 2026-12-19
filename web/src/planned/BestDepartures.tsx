@@ -50,7 +50,7 @@ const NOTE_MIN_M = 926
  * much room otherwise); opened, up to three suggested windows, best first, and a strip with every departure hour of
  * the forecast coloured by the passage's level, a row per day. Asked for only once opened. A tap on either sets the
  * departure. Easy and Light in a good sailing wind first, then in light airs, then a poor sail (upwind or becalmed),
- * then Sustained and harder; then daylight, no broken sea, the fewest miles upwind or becalmed (the server ranks them,
+ * then Sustained and harder; then no broken sea, the fewest miles upwind or becalmed (the server ranks them,
  * the level is never changed). Two filters, "Depart in daylight" and "Arrive in daylight", leave the others out of the
  * suggestions. By the forecast: for planning, not for navigation.
  */
