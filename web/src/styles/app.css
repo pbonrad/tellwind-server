@@ -520,8 +520,9 @@ select {
     bottom: 0;
     z-index: 10;
     justify-content: space-around;
-    min-height: var(--tabbar-height);
-    padding-bottom: env(safe-area-inset-bottom);
+    /* border-box: the height must include the room below, or the tabs get squeezed against the top line */
+    min-height: calc(var(--tabbar-height) + var(--tabbar-bottom));
+    padding-bottom: var(--tabbar-bottom);
     background: var(--surface);
     border-top: 1px solid var(--border);
   }

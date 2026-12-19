@@ -615,7 +615,7 @@ a.track-card:hover {
 }
 @media (max-width: 720px) {
   .track-page .track-actions {
-    bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+    bottom: calc(var(--tabbar-height) + var(--tabbar-bottom));
     padding-bottom: var(--space-3);
   }
 }

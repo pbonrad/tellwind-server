@@ -75,7 +75,10 @@
   --space-6: 32px;
 
   --topbar-height: 56px;
-  --tabbar-height: 64px;
+  --tabbar-height: 64px; /* the row of tabs; the room below for the home indicator comes on top */
+  /* below the tabs on phones without a home button: the safe area, a little trimmed so the icons don't
+     look stranded high up (the home indicator still has its own room) */
+  --tabbar-bottom: max(0px, calc(env(safe-area-inset-bottom) - var(--space-3)));
 }
 
 /* Dark: chosen with the menu bar switch, or the device setting (app/theme.ts sets data-theme). */
