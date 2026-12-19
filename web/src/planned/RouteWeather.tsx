@@ -69,12 +69,22 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const [reverse, setReverse] = useState(false)
   const [departText, setDepartText] = useState('') // '' = now
   const now = useNowMinute()
+  // the hours the charts are being dragged by (2026-12-19, see `onPan` below); null when they aren't. A drag back to
+  // where it began (or to now) is still a drag: the scale stays held until it is let go (owner's report)
+  const [drag, setDrag] = useState<number | null>(null)
+  const dragging = drag !== null
+  const dragHours = drag ?? 0
+  const departAt = departText ? (fromLocalInput(departText) ?? now.toISOString()) : now.toISOString()
+  // while dragging, the departure under the pointer (written as the stepper would set it, so letting go asks nothing new)
+  const dragged = Date.parse(departAt) + dragHours * 3_600_000
+  const dragDepart = dragged <= Date.now() ? null : (fromLocalInput(toLocalInput(new Date(dragged))) ?? null)
   const choice: RouteWeatherChoice = {
     reverse,
-    depart: (departText && fromLocalInput(departText)) || null,
+    depart: dragging ? dragDepart : (departText && fromLocalInput(departText)) || null,
     speed: boat.planningSpeed ?? DEFAULT_PLANNING_SPEED,
   }
-  // a string, so the same choice is the same value (an object would be new on every render)
+  // a string, so the same choice is the same value (an object would be new on every render); while dragging the
+  // departure under the pointer is asked for once it rests for the same moment (owner's wish: the curves fill in)
   const asked = useDebounced(JSON.stringify(choice), 300)
   const query = useRouteWeather(boat.id, route.id, JSON.parse(asked) as RouteWeatherChoice)
   const data = query.data
@@ -149,7 +159,6 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const [from, to] = reverse ? [route.end, route.start] : [route.start, route.end]
   // −1 h / +1 h (owner's wish: leaving earlier or later is the question; the date field is fiddly on phones):
   // never before now (back to "now" instead), never past the forecast's end
-  const departAt = departText ? (fromLocalInput(departText) ?? now.toISOString()) : now.toISOString()
   const shift = (hours: number) => {
     const next = Date.parse(departAt) + hours * 3_600_000
     setDepartText(next <= Date.now() ? '' : toLocalInput(new Date(next)))
@@ -159,6 +168,29 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
   const beyondEnd = beyondForecast(query.error)
   const forecastEnd = data?.forecastEnd ?? beyondEnd ?? undefined
   const laterOk = !forecastEnd || Date.parse(departAt) + 3_600_000 <= Date.parse(forecastEnd)
+  // the charts dragged sideways (2026-12-19, owner's decision): they slide by whole hours and the departure reads
+  // along; let go, it is set as the stepper would. Kept between now and the forecast's end, as the stepper. Until the
+  // answer for the new departure is in, the charts stay where they were let go (owner's report: they jumped back to
+  // the old departure first); the stepper's hours slide the same way. While dragging, the departure under the pointer
+  // is asked for whenever the drag rests (owner's wish: the curves no longer stop at the loaded hours), and the charts
+  // slide by however far the shown answer's departure lies from it.
+  const onPan = (hours: number, done: boolean) => {
+    const at = Date.parse(departAt)
+    const earliest = -Math.ceil((at - Date.now()) / 3_600_000) // back to now
+    const latest = forecastEnd ? Math.max(0, Math.floor((Date.parse(forecastEnd) - at) / 3_600_000)) : Infinity
+    const h = Math.min(latest, Math.max(Math.min(0, earliest), hours))
+    if (done) {
+      setDrag(null)
+      if (h !== 0) shift(h)
+      return
+    }
+    if (!dragging) setHovered(null)
+    setDrag(h)
+  }
+  const previewAt = !dragging ? departAt : new Date(Math.max(Date.now(), Date.parse(departAt) + dragHours * 3_600_000)).toISOString()
+  const previewChosen = !dragging ? departText !== '' : Date.parse(departAt) + dragHours * 3_600_000 > Date.now()
+  const pending = query.isPlaceholderData || asked !== JSON.stringify(choice)
+  const shiftSeconds = !data || !(pending || dragging) ? 0 : (Math.max(Date.now(), dragged) - Date.parse(data.depart)) / 1000
   const directionLabel = (r: boolean) => (r ? `${shortEndName(route.end)} → ${shortEndName(route.start)}` : `${shortEndName(route.start)} → ${shortEndName(route.end)}`)
 
   // between the level and the tiles (owner's wish after the UX review): the level's reasons under it, the tiles
@@ -181,10 +213,14 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
       {/* the departure pinned (0.17), on one row since 0.18.1 (UX review U1); the direction is swapped in the
           passage, where its ends are (owner's decision) */}
       <div className="route-weather-controls" ref={controls}>
-        <Departure departAt={departAt} chosen={departText !== ''} laterOk={laterOk} max={forecastEnd} onText={setDepartText} onShift={shift} />
+        <Departure departAt={previewAt} chosen={previewChosen} laterOk={laterOk} max={forecastEnd} onText={setDepartText} onShift={shift} />
       </div>
       {data ? (
-        <div className={query.isPlaceholderData ? 'route-weather-body updating' : 'route-weather-body'} aria-busy={query.isFetching}>
+        <div
+          // not dimmed while dragging: the answers come and go under the pointer
+          className={query.isPlaceholderData && !dragging ? 'route-weather-body updating' : 'route-weather-body'}
+          aria-busy={query.isFetching}
+        >
           <Passage
             answer={data}
             from={from}
@@ -206,7 +242,7 @@ export function RouteWeather({ boat, route, onMap }: { boat: UserBoat; route: Pl
             </p>
           ) : null}
           <TopicPanel topic={topic} panel={panel}>
-            <RouteWeatherCharts answer={data} topic={topic} notes={notes} hovered={hovered} onHover={setHovered} />
+            <RouteWeatherCharts answer={data} topic={topic} notes={notes} hovered={hovered} onHover={setHovered} shiftSeconds={shiftSeconds} onPan={onPan} holdScale={dragging || pending} />
             {topic === 'tide' ? <HarbourTides tides={data.harbourTides} from={shortEndName(from)} to={shortEndName(to)} /> : null}
             <RouteTopicTable answer={data} topic={topic} hovered={hovered} onHover={setHovered} />
           </TopicPanel>

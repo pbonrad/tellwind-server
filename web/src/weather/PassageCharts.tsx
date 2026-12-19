@@ -82,6 +82,8 @@ export function PassageCharts({
   hint,
   phaseWords = false,
   syncKey,
+  onPan,
+  holdScale = false,
 }: {
   timeline: PassageSample[]
   range: [number, number]
@@ -96,6 +98,10 @@ export function PassageCharts({
   /** Say before / under way / after with the moment (a route's hours around the passage). */
   phaseWords?: boolean
   syncKey: string
+  /** Dragging the charts sideways (a route's departure, 2026-12-19). */
+  onPan?: (hours: number, done: boolean) => void
+  /** Hold the y axes while dragging (`TimeChart.holdScale`). */
+  holdScale?: boolean
 }) {
   const unitsKey = currentUnitsKey()
   const data = useMemo(() => passageChartData(timeline), [timeline, unitsKey]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -124,6 +130,8 @@ export function PassageCharts({
       syncKey={syncKey}
       topic={topic}
       arrows={arrows}
+      {...(onPan ? { onPan } : {})}
+      holdScale={holdScale}
     />
   )
 }

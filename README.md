@@ -539,7 +539,8 @@ Good to know:
     arrival, so leaving earlier or later can be judged, with an arrow every hour for where the wind,
     waves or current go and the tide rising or falling. Rain shows the amount in the hour as bars
     and the chance as a line; the tide its sea level, with the harbours' high and low water under
-    it. Pointing at a chart moves an outlined boat
+    it. Dragging a chart sideways moves the departure (to the left is later); the forecast for it loads whenever the drag rests, so the curves fill in as you go, and the scale holds until you let go.
+    Pointing at a chart moves an outlined boat
     along the route on the map, with the topic's values next to it; pointing at the route's line on the map
     (or tapping it) shows that moment on the charts and the table. Each place along the route takes the
     forecast blended from the two hours around the moment the boat passes, so a short peak in a narrows shows.

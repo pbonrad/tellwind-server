@@ -193,6 +193,15 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   needs a key with billing, and its terms may not allow overlays; the unofficial tile URLs break Google's terms). A hybrid: OpenFreeMap's
   place, water and major road names (white with a dark halo) and OpenSeaMap's seamarks with pop-ups, like Nautical.
   The hint says the pictures may be years old and that the map is not for navigation.
+- Dragging a route's charts (owner's decisions 2026-12-19): dragging the charts sideways moves the departure, the
+  curves following the pointer (left = later). Mouse: press and drag, hovering still points. Touch: a sideways swipe
+  drags, a tap or a finger held still and then slid points at a moment. While dragging the curves slide in whole hours
+  under the fixed departure and arrival lines and the departure reads along; the forecast for the departure under
+  the pointer is asked for whenever the drag rests (owner's wish: the curves no longer stop at the loaded hours), and
+  the charts stay where they were let go until its answer is in (owner's report: they first jumped back to the old
+  departure). The y axis holds its scale while dragging and until that answer is in, growing only where a higher
+  value would be cut off; then it settles once (owner's decision: a scale changing under the drag felt strange; a fixed
+  scale per topic would flatten light days). Tracks' charts don't drag.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

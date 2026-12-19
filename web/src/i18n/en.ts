@@ -607,7 +607,7 @@ export const en = {
   'trackWeather.title': 'Weather on the way',
   'trackWeather.loading': 'Looking up the weather on the way…',
   'trackWeather.tableTitle': 'Where the boat was',
-  'routeWeather.chartHint': 'Point at or tap a chart to see where the boat would be.',
+  'routeWeather.chartHint': 'Tap: where the boat would be. Drag: leave earlier or later.',
   'routeWeather.phase.before': 'still at the start',
   'routeWeather.phase.passage': 'under way',
   'routeWeather.phase.after': 'arrived',

@@ -1059,6 +1059,13 @@ html.map-full body {
   width: 100%;
   touch-action: pan-y; /* scrolling the page stays possible on phones */
 }
+/* a route's charts drag sideways to move the departure (2026-12-19) */
+.time-chart.pannable .u-over {
+  cursor: grab;
+}
+.time-chart.panning .u-over {
+  cursor: grabbing;
+}
 .time-chart .u-cursor-x {
   border-right: 1px solid var(--muted);
 }

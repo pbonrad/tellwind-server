@@ -60,6 +60,49 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   const box = (await chart.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await expect(page.locator('.map-boat-expected')).toHaveCount(1)
+  // dragged sideways (2026-12-19, owner's decision): left is a later departure, read along while dragging and asked
+  // for on release; right again past now stops at now. A finger swipes the same way on phones.
+  const y = box.y + box.height / 2
+  const later = page.waitForRequest((r) => /\/routes\/[^/]+\/weather\?.*depart=/.test(r.url()))
+  const isPhone = test.info().project.name === 'phone'
+  const drag = async (fromX: number, toX: number) => {
+    if (!isPhone) {
+      await page.mouse.move(fromX, y)
+      await page.mouse.down()
+      await page.mouse.move(toX, y, { steps: 8 })
+      return () => page.mouse.up()
+    }
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    await touch('touchStart', fromX)
+    for (let i = 1; i <= 8; i++) await touch('touchMove', fromX + ((toX - fromX) * i) / 8)
+    return () => touch('touchEnd', toX)
+  }
+  if (process.env.DRAG_SHOT) await page.screenshot({ path: `${process.env.DRAG_SHOT}-before-${page.viewportSize()!.width}.png` })
+  const release = await drag(box.x + box.width * 0.75, box.x + box.width * 0.3)
+  await expect(when).not.toHaveAccessibleName(/^Departure: Now/)
+  if (process.env.DRAG_SHOT) await page.waitForTimeout(1500) // resting: the dragged departure's answer is in
+  if (process.env.DRAG_SHOT) await page.screenshot({ path: `${process.env.DRAG_SHOT}-${page.viewportSize()!.width}.png` })
+  await release()
+  await later
+  await expect(when).not.toHaveAccessibleName(/^Departure: Now/)
+  await (await drag(box.x + box.width * 0.1, box.x + box.width * 0.95))()
+  await expect(when).toHaveAccessibleName(/^Departure: Now/)
+  // the y axis holds through a drag, back to where it began too, resting while answers come in: it only grows
+  // (owner's report 2026-12-19: it shrank under the drag)
+  if (!isPhone) {
+    const yMax = async () => Number(await chart.getAttribute('data-y-max'))
+    const seen = [await yMax()]
+    await page.mouse.move(box.x + box.width * 0.75, y)
+    await page.mouse.down()
+    for (const to of [0.3, 0.95, 0.5]) {
+      await page.mouse.move(box.x + box.width * to, y, { steps: 8 })
+      await page.waitForTimeout(800) // resting: the departure under the pointer is asked for
+      seen.push(await yMax())
+    }
+    await page.mouse.up()
+    seen.forEach((v, i) => expect(v, `y axis ${seen.join(' → ')}`).toBeGreaterThanOrEqual(seen[i - 1] ?? v))
+  }
   // back to the history, the header stays; the map loses the weather's marks
   await page.getByRole('tab', { name: 'History' }).click()
   await expect(page).toHaveURL(/\?tab=history$/)

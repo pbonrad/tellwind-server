@@ -31,7 +31,9 @@ export function routeDecoration(answer: { depart: string; arrive: string }, note
 
 /**
  * The chosen topic's charts over the passage (0.18; before: wind with gusts and waves), from some hours before
- * departure to some after arrival (owner's decision: so leaving earlier or later can be judged).
+ * departure to some after arrival (owner's decision: so leaving earlier or later can be judged). Dragged sideways they
+ * move the departure (2026-12-19, owner's decision): while dragging, and after it until the new forecast is in, `shiftSeconds` slides the window over the loaded
+ * timeline (the curves move, departure and arrival keep their place); the page asks for the new departure on release.
  */
 export function RouteWeatherCharts({
   answer,
@@ -39,6 +41,9 @@ export function RouteWeatherCharts({
   notes = [],
   hovered,
   onHover,
+  shiftSeconds = 0,
+  onPan,
+  holdScale = false,
 }: {
   answer: RouteWeather
   topic: Topic
@@ -46,9 +51,22 @@ export function RouteWeatherCharts({
   notes?: NoteWindow[]
   hovered: number | null
   onHover: (i: number | null) => void
+  /** How far the departure shown lies after the loaded answer's (s; dragged, or asked for and not in yet); else 0. */
+  shiftSeconds?: number
+  onPan?: (hours: number, done: boolean) => void
+  /** The y axes held (owner's decision 2026-12-19): while dragging and until the chosen departure's answer is in. */
+  holdScale?: boolean
 }) {
-  const [depart, arrive] = [Date.parse(answer.depart) / 1000, Date.parse(answer.arrive) / 1000]
-  const decorate = useMemo(() => routeDecoration(answer, notes), [answer, notes])
+  const shift = shiftSeconds
+  const [depart, arrive] = [Date.parse(answer.depart) / 1000 + shift, Date.parse(answer.arrive) / 1000 + shift]
+  // the sailing notes belong to the loaded departure: not while sliding
+  const decorate = useMemo(
+    () =>
+      shift === 0
+        ? routeDecoration(answer, notes)
+        : routeDecoration({ depart: new Date(depart * 1000).toISOString(), arrive: new Date(arrive * 1000).toISOString() }),
+    [answer, notes, shift], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   // the passage with the same hours around it, so stepping the departure moves the charts and departure / arrival
   // keep their place (owner's wish, 0.16); but from the first forecast hour where the forecast has not begun yet
   // (departure now): no empty left edge (0.18, owner's decision)
@@ -66,6 +84,8 @@ export function RouteWeatherCharts({
       hint={t('routeWeather.chartHint')}
       phaseWords
       syncKey="route-weather"
+      {...(onPan ? { onPan } : {})}
+      holdScale={holdScale}
     />
   )
 }

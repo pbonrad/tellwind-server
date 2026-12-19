@@ -135,6 +135,8 @@ export function WeatherCharts({
   syncKey,
   topic,
   arrows,
+  onPan,
+  holdScale = false,
 }: {
   data: ChartData
   range: [number, number]
@@ -147,6 +149,10 @@ export function WeatherCharts({
   topic?: Topic
   /** Arrows over the first chart, an hour each (0.18: a route's topic, the way it goes). */
   arrows?: ChartArrows
+  /** Dragging the charts sideways (`TimeChart.onPan`): a route's departure. */
+  onPan?: (hours: number, done: boolean) => void
+  /** Hold the y axes (`TimeChart.holdScale`): while dragging and until the dragged departure's answer is in. */
+  holdScale?: boolean
 }) {
   if (data.x.length < 2) return null
   const charts = chartsOf(data, topic)
@@ -209,6 +215,8 @@ export function WeatherCharts({
             {...(c.yRange ? { yRange: c.yRange } : {})}
             {...(arrows && n === 0 ? { arrows } : {})}
             {...(c.right ? { right: c.right } : {})}
+            {...(onPan ? { onPan } : {})}
+            holdScale={holdScale}
           />
         </figure>
       ))}

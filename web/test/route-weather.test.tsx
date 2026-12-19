@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
@@ -26,11 +26,14 @@ const tile = (name: string) => screen.getByRole('button', { name: new RegExp(`^$
 import { topicHasData, topicSummary } from '../src/weather/topics.ts'
 import { setByText, tileText } from '../src/weather/WeatherOverview.tsx'
 
+/** The charts' drag (2026-12-19): the last chart's `onPan`, to drag it from a test. */
+const charts = vi.hoisted(() => ({ onPan: undefined as undefined | ((hours: number, done: boolean) => void) }))
 vi.mock('../src/charts/TimeChart.tsx', () => ({
   smallStep: () => 0.5,
-  TimeChart: (p: { label: string; decorate?: { marked?: unknown[] }; arrows?: { turn: Array<number | null> } }) => (
-    <div data-testid="chart" aria-label={p.label} data-marked={p.decorate?.marked?.length ?? 0} data-arrows={p.arrows ? p.arrows.turn.map((x) => (x === null ? '-' : x.toFixed(2))).join(' ') : undefined} />
-  ),
+  TimeChart: (p: { label: string; decorate?: { marked?: unknown[]; lines?: number[] }; arrows?: { turn: Array<number | null> }; onPan?: (hours: number, done: boolean) => void; holdScale?: boolean }) => {
+    charts.onPan = p.onPan
+    return <div data-testid="chart" aria-label={p.label} data-marked={p.decorate?.marked?.length ?? 0} data-lines={p.decorate?.lines?.join(' ')} data-hold={p.holdScale ? 'yes' : 'no'} data-arrows={p.arrows ? p.arrows.turn.map((x) => (x === null ? '-' : x.toFixed(2))).join(' ') : undefined} />
+  },
 }))
 
 const KNOT = 1852 / 3600
@@ -545,7 +548,7 @@ describe('the route page section', () => {
     show()
     const alert = await screen.findByRole('button', { name: /^Short chop, up to 1.6\sm/ })
     expect(alert.textContent).toContain('counts towards the level')
-    expect(document.querySelector('.history-when')!.textContent).toMatch(/^Point at or tap a chart/)
+    expect(document.querySelector('.history-when')!.textContent).toMatch(/^Tap: where the boat would be/)
     await userEvent.click(alert)
     expect(tile('Waves').getAttribute('aria-pressed')).toBe('true')
     expect(alert.getAttribute('aria-current')).toBe('true') // marked while its moment shows
@@ -754,6 +757,56 @@ describe('the route page section', () => {
     await userEvent.click(earlier)
     expect(earlier).toBeDisabled() // back to now (its answer is cached: no new request)
     expect(screen.getByRole('button', { name: 'Now' })).toBeDisabled()
+  })
+
+  it('dragging the charts: the departure reads along, and the charts stay put until its answer is in (2026-12-19)', async () => {
+    applyUnits(undefined)
+    const timeline = [-60, 0, 60, 120].map((min): RouteWeatherSample => ({
+      ts: iso(min), phase: min < 0 ? 'before' : min > 60 ? 'after' : 'passage', along: 0, position: { latitude: 54, longitude: 10 }, direction: 0, weather: values(min),
+    }))
+    const dragged = { ...answer(points(3), timeline), forecastEnd: new Date(Date.now() + 7 * 24 * 3_600_000).toISOString() }
+    serve(dragged)
+    show()
+    await screen.findByText(/^Arrives/)
+    const lines = () => screen.getAllByTestId('chart')[0]!.dataset.lines!.split(' ').map(Number)
+    const [depart] = lines()
+    const when = () => document.querySelector('.route-depart-when')!.getAttribute('aria-label')
+    // the y axis is held while dragging and until the chosen departure's answer is in (owner's decision): one change
+    const hold = () => screen.getAllByTestId('chart')[0]!.dataset.hold
+    expect(when()).toMatch(/^Departure: Now/)
+    expect(hold()).toBe('no')
+    // dragged 3 hours: the lines move with the window, the departure reads along
+    let answerIt: () => void = () => {}
+    reply = (() => new Promise<Response>((resolve) => (answerIt = () => resolve(new Response(JSON.stringify(dragged), { headers: { 'Content-Type': 'application/json' } }))))) as unknown as () => Response
+    act(() => charts.onPan!(3, false))
+    // (the line where that departure lies: the answer here departs on a fixed day, not now)
+    expect(Math.abs(lines()[0]! - (Date.now() / 1000 + 3 * 3600))).toBeLessThan(120)
+    expect(hold()).toBe('yes')
+    // dragged back to where it began, still pressed: still a drag, the scale stays held (owner's report)
+    act(() => charts.onPan!(0, false))
+    expect(hold()).toBe('yes')
+    expect(when()).toMatch(/^Departure: Now/)
+    act(() => charts.onPan!(3, false))
+    expect(when()).not.toMatch(/^Departure: Now/)
+    // resting, still pressed: the departure under the pointer is asked for (owner's wish: the curves fill in)
+    await waitFor(() => expect(asked.at(-1)!.get('depart')).not.toBeNull())
+    const wanted = Date.parse(asked.at(-1)!.get('depart')!) / 1000
+    expect(Math.abs(wanted - (Date.now() / 1000 + 3 * 3600))).toBeLessThan(120)
+    expect(Math.abs(lines()[0]! - wanted)).toBeLessThan(60)
+    // let go before it's in: nothing new asked, and the charts stay at the new departure (no jump back)
+    const before = asked.length
+    act(() => charts.onPan!(3, true))
+    expect(Math.abs(lines()[0]! - wanted)).toBeLessThan(60)
+    expect(hold()).toBe('yes')
+    await new Promise((r) => setTimeout(r, 400))
+    expect(asked).toHaveLength(before)
+    // in: the answer's own departure
+    act(() => answerIt())
+    await waitFor(() => expect(lines()[0]).toBe(depart))
+    expect(hold()).toBe('no')
+    // never dragged before now
+    act(() => charts.onPan!(-10, false))
+    expect(when()).toMatch(/^Departure: Now/)
   })
 
   it("the departure's own picker: days to the forecast's end, the day's hours, closed by Done, an hour, Escape or a tap outside (2026-12-17)", async () => {
