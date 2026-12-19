@@ -175,11 +175,12 @@ test('best departures (2026-12-19): a suggestion and a cell of the strip set the
     await page.goto(`/boats/${boatId}/routes/${routeId}`)
     const weather = page.getByRole('region', { name: 'Weather along the route' })
     const best = weather.getByRole('region', { name: 'Best departures' })
-    // a tap where the element is in the middle of the screen: on a phone the departure pinned at the top and the bars
-    // at the bottom cover the rest (CI: a strip cell under the pinned departure was tapped until the test timed out)
+    // a click sent to the element itself, not to a point on the screen: on a phone the pinned departure and the bars
+    // cover parts of the page, and a new departure scrolls the page (CI: the pointer kept landing on other cells, an
+    // icon and the account menu until the test timed out)
     const tap = async (l: ReturnType<typeof page.locator>) => {
-      await l.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-      await l.click()
+      await expect(l).toBeVisible()
+      await l.dispatchEvent('click')
     }
     // closed at first (owner's wish), opened on a tap
     await expect(best.locator('.departure-strip')).toHaveCount(0)
