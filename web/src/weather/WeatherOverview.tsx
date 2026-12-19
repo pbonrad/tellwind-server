@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import type { RouteRating } from '../api/schema.gen.ts'
+import type { PassageSailing, RouteRating } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { format, measure, unitOf } from '../format/units.ts'
@@ -58,7 +58,20 @@ export function LevelBadge({ level }: { level: number | null }) {
   )
 }
 
-export function RatingBadge({ rating }: { rating: RouteRating }) {
+/** A share 0..1 as a whole percent, never over 100 %: "87 %". */
+export const percent = (x: number) => `${Math.round(Math.min(1, Math.max(0, x)) * 100)} %`
+
+/**
+ * How the passage sails, as the best departures grade it (owner's wish 2026-12-19: why a departure is not suggested,
+ * also on a phone): "Sailable · sails 92 % of the way" (owner's decisions 2026-12-19: Ideal · Sailable · Poor; the
+ * share sailed as one number; lighter or fresher left to the level; not the share in 10–16 kn beside it, two shares
+ * that don't add up to 100 % confused).
+ */
+export function sailingText(s: PassageSailing): string {
+  return t(`rating.sailing.${s.sailing}`, { sails: percent(s.sails) })
+}
+
+export function RatingBadge({ rating, sailing }: { rating: RouteRating; sailing?: PassageSailing | null }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   if (rating.level === null) return null
@@ -86,6 +99,12 @@ export function RatingBadge({ rating }: { rating: RouteRating }) {
         </button>
       </div>
       {rating.setBy ? <p className="rating-set-by muted">{setByText(rating.setBy)}</p> : null}
+      {sailing ? (
+        <p className="rating-set-by rating-sailing muted" data-sailing={sailing.sailing}>
+          <Icon name="wind" size={14} />
+          {sailingText(sailing)}
+        </p>
+      ) : null}
       <div id={id} className="rating-hint muted" hidden={!open}>
         <p>{t('rating.hint')}</p>
         <ul className="rating-bands">

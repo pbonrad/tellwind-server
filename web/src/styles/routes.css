@@ -683,6 +683,17 @@
   margin: 0;
   font-size: 0.85rem;
 }
+/* how it sails (2026-12-19): the best departures' grade, with the wind icon */
+.rating-sailing {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+/* on the first line where the text wraps on a phone */
+.rating-sailing svg {
+  flex: none;
+  margin-top: 0.2em;
+}
 /* the bands in the ⓘ: a dot in the level's colour (the line's), number, name, wind and waves */
 .rating-bands {
   display: grid;
@@ -1548,8 +1559,68 @@
 }
 /* a row per day, a column per hour: the label, then 24 hours */
 .departure-strip {
+  position: relative;
   display: grid;
   gap: 2px;
+}
+/* the hour under the mouse (2026-12-19): a card over its cell, kept inside the strip (left set in BestDepartures) */
+.departure-tip {
+  position: absolute;
+  left: 0;
+  z-index: 5;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  /* lifted off the panel (owner's report 2026-12-19: hard to tell from the background): a surface step up, a firmer
+     border, a real shadow and a pointer to its cell */
+  --tip-border: color-mix(in srgb, var(--text) 30%, var(--surface-2));
+  border: 1px solid var(--tip-border);
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
+  font-size: 0.85rem;
+  pointer-events: none;
+  transform: translateY(calc(-100% - 9px));
+}
+/* the pointer: a square turned on its corner, at the cell's centre (`--arrow-x`, set in BestDepartures) */
+.departure-tip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: var(--arrow-x, 50%);
+  width: 10px;
+  height: 10px;
+  border-right: 1px solid var(--tip-border);
+  border-bottom: 1px solid var(--tip-border);
+  background: var(--surface-2);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.departure-tip ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.departure-tip li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* why not all of the way is sailed: under the share, set in */
+.departure-tip-reason {
+  padding-left: var(--space-3);
+}
+.departure-tip p {
+  margin: 0;
+  font-size: 0.8rem;
+}
+.departure-tip .sailing-mark {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 .departure-strip-hours,
 .departure-strip-day {
@@ -1576,6 +1647,54 @@
   border-radius: 2px;
   background: var(--level);
   cursor: pointer;
+  position: relative;
+}
+/*
+ * how the hour sails (owner's wishes 2026-12-19), the colour staying the level: only what holds it back is marked,
+ * a ring for sailable, a minus for a poor sail (upwind or too little wind), no mark for an ideal sailing wind; none
+ * where the forecast ends before the arrival
+ */
+.departure-cell[data-sailing]::after,
+.sailing-mark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+.departure-cell[data-sailing='sailable']::after,
+.sailing-mark[data-sailing='sailable']::after {
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border: 1.5px solid rgb(0 0 0 / 0.6);
+  border-radius: 50%;
+}
+.departure-cell[data-sailing='poor']::after,
+.sailing-mark[data-sailing='poor']::after {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgb(0 0 0 / 0.6);
+}
+.departure-strip-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-3);
+  margin: var(--space-1) 0 0;
+  font-size: 0.75rem;
+}
+.departure-strip-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sailing-mark {
+  position: relative;
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--level-1);
 }
 .departure-cell[data-level='1'] { --level: var(--level-1); }
 .departure-cell[data-level='2'] { --level: var(--level-2); }
@@ -1592,7 +1711,6 @@
 .departure-cell[aria-pressed='true'] {
   outline: 2px solid var(--text);
   outline-offset: 1px;
-  position: relative;
 }
 @media (pointer: coarse) {
   .departure-cell {
@@ -1624,9 +1742,13 @@
   background: color-mix(in srgb, var(--primary) 10%, var(--surface));
   color: var(--text);
 }
-/* the tick only shows while on; its room is always kept */
+/* a tick while on, a quiet plus while off (owner's report 2026-12-19: an empty gap felt like something missing) */
 .filter-pill[aria-pressed='false'] svg {
-  visibility: hidden;
+  opacity: 0.7;
+}
+.filter-pill:hover {
+  border-color: color-mix(in srgb, var(--primary) 60%, var(--border));
+  color: var(--text);
 }
 .departure-cell[data-out='true'] {
   opacity: 0.3;

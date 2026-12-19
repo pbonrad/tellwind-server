@@ -1974,10 +1974,10 @@ paths:
         the weather along the route rates one, and up to three suggested windows: runs of neighbouring hours alike in
         group, sailing, light at the arrival and broken sea, ranked by their best hour. Easy and Light passages come
         first (they count the same), then Sustained, Demanding, Dangerous; the level itself is not changed. Within that
-        the sail (a good sailing wind of 10–16 kn for half the way or more, light airs, a poor sail where upwind and
-        too little wind together cover a third of the way or more), then the light at the arrival (daylight, after
-        sunset, after dark), then no wind against tide or short chop, then the fewest miles upwind or in too little
-        wind, then the earlier. With `daylight` only departures arriving in daylight are suggested, with `departDaylight` only those leaving in daylight. Hours whose passage
+        the sail (ideal: 10–16 kn for half the way or more and sailed 80 % of the way or more; a poor sail: sailed less
+        than half of the way, upwind or with too little wind for the rest; else sailable), then the light at the arrival (daylight, after
+        sunset, after dark), then no wind against tide or short chop, then the most of the way sailed (`sails`), then
+        the earlier. With `daylight` only departures arriving in daylight are suggested, with `departDaylight` only those leaving in daylight. Hours whose passage
         the forecast does not reach to the end are listed, never suggested. Uses
         the same forecast as the weather along the route and counts against the same 30 requests a minute per user.
       parameters:
@@ -2891,7 +2891,7 @@ components:
     RouteWeather:
       type: object
       additionalProperties: false
-      required: [reverse, depart, arrive, speed, distance, forecastEnd, settings, points, timeline, harbourTides, rating, source, simulated]
+      required: [reverse, depart, arrive, speed, distance, forecastEnd, settings, points, timeline, harbourTides, rating, sailing, source, simulated]
       properties:
         reverse: { type: boolean }
         depart: { type: string, format: date-time }
@@ -2910,13 +2910,32 @@ components:
             departure: { $ref: '#/components/schemas/HarbourTide' }
             arrival: { $ref: '#/components/schemas/HarbourTide' }
         rating: { $ref: '#/components/schemas/RouteRating' }
+        sailing:
+          description: How the passage sails, as the best departures grade it; null unless the forecast rates the whole passage.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PassageSailing'
         source: { type: string, enum: [open-meteo, simulated] }
         simulated: { type: boolean }
+
+    PassageSailing:
+      type: object
+      additionalProperties: false
+      required: [sailing, goodWind, upwind, lightWind, sails]
+      properties:
+        sailing:
+          type: string
+          enum: [ideal, sailable, poor]
+          description: 'ideal: 10–16 kn for half the way or more and sailed 80 % of the way or more; poor: sailed less than half of the way (`sails`); else sailable.'
+        goodWind: { type: number, minimum: 0, description: 'm in a good sailing wind (10–16 kn mean).' }
+        upwind: { type: number, minimum: 0, description: 'm upwind (a beat), by the share of the points passed.' }
+        lightWind: { type: number, minimum: 0, description: 'm with too little wind to sail, by the share of the points passed.' }
+        sails: { type: number, minimum: 0, maximum: 1, description: 'The share of the way sailed: neither upwind nor in too little wind (each point counted once).' }
 
     RouteDeparture:
       type: object
       additionalProperties: false
-      required: [depart, arrive, level, dark, departDark, broken, upwind, lightWind, goodWind, sailing, covered]
+      required: [depart, arrive, level, dark, departDark, broken, upwind, lightWind, sails, goodWind, sailing, covered]
       properties:
         depart: { type: string, format: date-time }
         arrive: { type: string, format: date-time }
@@ -2924,13 +2943,14 @@ components:
         dark: { type: string, enum: [day, sunset, dark], description: 'The light at the arrival: daylight, the twilight after sunset, or after dark.' }
         departDark: { type: boolean, description: 'The sun is down where the boat sets out, at the departure.' }
         broken: { type: boolean, description: 'Wind against tide or short chop (not following) somewhere on the passage.' }
-        upwind: { type: number, minimum: 0, description: 'm sailed upwind.' }
-        lightWind: { type: number, minimum: 0, description: 'm with too little wind to sail.' }
+        upwind: { type: number, minimum: 0, description: 'm upwind (a beat), by the share of the points passed.' }
+        lightWind: { type: number, minimum: 0, description: 'm with too little wind to sail, by the share of the points passed.' }
+        sails: { type: number, minimum: 0, maximum: 1, description: 'The share of the way sailed: neither upwind nor in too little wind (each point counted once).' }
         goodWind: { type: number, minimum: 0, description: 'm in a good sailing wind (10–16 kn mean).' }
         sailing:
           type: string
-          enum: [good, light, poor]
-          description: 'good: 10–16 kn for half the way or more; poor: upwind and too little wind together for a third of the way or more; else light airs.'
+          enum: [ideal, sailable, poor]
+          description: 'ideal: 10–16 kn for half the way or more and sailed 80 % of the way or more; poor: sailed less than half of the way (`sails`); else sailable.'
         covered: { type: boolean, description: 'The forecast reaches to the arrival; never suggested otherwise.' }
 
     RouteDepartures:

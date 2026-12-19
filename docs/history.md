@@ -242,6 +242,29 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   marker hides (`layoutBadges` `boatTs`) and takes no room; its values are on the boat's badge.
 - The outlined boat's badge set apart (release 0.24.1, owner's decision 2026-12-19): a thin ring in the boat's blue around it (as a
   shadow ring, so its size and place stay), on every map; chosen over a blue badge (too loud) and a pale tint.
+- Ideal · Sailable · Poor (owner's decisions 2026-12-19, after release 0.24.1): how a passage sails is graded Ideal
+  (10–16 kn for half the way or more), Sailable (neither; said lighter or fresher than ideal, by the side most points
+  outside the band lie on) and Poor (upwind and too little wind for a third of the way or more). "Light airs" went: it is
+  force 1 to a sailor, and it also named 18 kn. The ranking is unchanged. The strip marks only what holds an hour back
+  (an ideal hour has no mark, a ring for sailable, a minus for poor; dots on every good hour made the strip busy); the
+  passage card says the grade under the level, the strip's hover card says it with the arrival, level and what else
+  holds the hour back (the browser's tooltip was one small line). The daylight filter pills show a plus while off (an
+  empty gap looked like something missing).
+- The share sailed (owner's decision 2026-12-19, after release 0.24.1): one number in place of the miles upwind and
+  becalmed: "sails 87 %", the share of the way neither a beat nor too little wind, by the route's points (each counted
+  once; stretches shorter than an alert's 2 nm count too: 10 nm becalmed of 100 sails 90 %). Poor below two thirds
+  (the old third, now in the one number); ranked by it after the broken sea. The miles stay as its reasons in the
+  hover card and the cell's label; the passage card says "sails 92 % of the way" with the ideal wind's share; a beat
+  can be sailed, only slower (said behind the ⓘ).
+- Ideal and poor by the share sailed (owner's decision 2026-12-19, after release 0.24.1): Ideal also needs 80 % of the way
+  sailed ("Ideal · sails 73 %" read as a contradiction), poor is below half (a third on the wind is a normal cruise, not
+  a poor one; two thirds was the old rule in one number). A sailable hour held back by the share sailed, not the wind,
+  says no "lighter" or "fresher".
+- No "lighter" or "fresher" (owner's decision 2026-12-19, after release 0.24.1): the level shows it (over 16 kn is Level 3
+  and up; Level 1–2 not in the ideal band can only be lighter), so Sailable is said plainly, with the share sailed and
+  the share in 10–16 kn.
+- One share on the passage card (owner's decision 2026-12-20): "Sailable · sails 59 % of the way", no longer ", 10–16 kn
+  for 34 %" beside it (two shares that don't add up to 100 % confused).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

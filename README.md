@@ -507,13 +507,20 @@ Good to know:
   - **Best departures:** a button above the passage opens up to three suggested windows and a strip with every
     hour of the forecast as a departure, coloured by its level, a row per day. Easy and Light passages come first (they
     count the same), then Sustained and harder ones; the level itself says how demanding the passage is and doesn't
-    change. Among them, a good sailing wind (10–16 kn for half the way or more) comes before light airs, and those
-    before a poor sail, with upwind and too little wind (under 6 kn) together for a third of the way or more. Then
-    no wind against tide or short chop, then the fewest miles upwind or with too little wind. Daylight only counts
-    through two filters, remembered per route in the browser, which suggest only departures that leave or arrive
-    between sunrise and sunset: *Depart in daylight* (off by default) and *Arrive in daylight* (on); the others are
-    dimmed in the strip. Hours whose passage the forecast doesn't reach to the end are
-    hatched and never suggested. A tap on a window or an hour makes it the departure.
+    change. Each hour also shows how much of the way it **sails**: the share neither upwind (a beat) nor with too
+    little wind (under 6 kn), each stretch counted once, so 10 nm becalmed on a 100 nm passage sails 90 %. A beat can
+    be sailed, only slower; the hover card and the alerts list the miles behind the number. Among the levels, an ideal
+    sailing wind (10–16 kn for half the way or more, sailing 80 % of the way or more) comes before a sailable one
+    (less wind or more than that, which the level shows, or less of the way sailed), and those before a poor sail (sails less than half of
+    the way). Then no wind against tide or short chop, then
+    the most of the way sailed. Daylight only counts through two filters, remembered per route in the browser, which
+    suggest only departures that leave or arrive between sunrise and sunset: *Depart in daylight* (off by default)
+    and *Arrive in daylight* (on); the others are dimmed in the strip. Hours whose passage the forecast doesn't reach
+    to the end are hatched and never suggested. A mark says what holds an hour back, the colour staying the level: a
+    ring for sailable, a minus for a poor sail, none for an ideal sailing wind; on a computer, the pointer over an
+    hour shows its arrival, level, share sailed and why. The passage card says the same for the departure shown,
+    under its level (e.g. *Sailable · sails 92 % of the way*). A tap on a
+    window or an hour makes it the departure.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,
     dangerous), the level of its worst stretch: each place along the route gets the strongest of
     its wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4, 5, 6 and 7), its gusts (bands

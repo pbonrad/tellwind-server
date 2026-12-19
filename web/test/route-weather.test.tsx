@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
-import type { BoatWithStatus, PlannedRoute, RouteRating, RouteRatingWarning, RouteWeather as Answer, RouteDepartures as Departures, RouteDeparture, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
+import type { BoatWithStatus, PassageSailing, PlannedRoute, RouteRating, RouteRatingWarning, RouteWeather as Answer, RouteDepartures as Departures, RouteDeparture, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
 import { dayKey, formatDay, formatTime, formatWeekdayTime } from '../src/format/time.ts'
@@ -24,7 +24,7 @@ import { NO_DETAILS } from './boat.ts'
 /** A topic's tile (its name first in its accessible name). */
 const tile = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
 import { topicHasData, topicSummary } from '../src/weather/topics.ts'
-import { setByText, tileText } from '../src/weather/WeatherOverview.tsx'
+import { sailingText, setByText, tileText } from '../src/weather/WeatherOverview.tsx'
 
 /** The charts' drag (2026-12-19): the last chart's `onPan`, to drag it from a test. */
 const charts = vi.hoisted(() => ({ onPan: undefined as undefined | ((hours: number, done: boolean) => void) }))
@@ -69,6 +69,7 @@ function answer(pts: RouteWeatherPoint[], timeline: RouteWeatherSample[] = []): 
     settings: { gustKn: 25, thunder: true }, points: pts, timeline,
     harbourTides: { departure: null, arrival: null },
     rating: { level: 2, setBy: null, windLevel: 2, seaLevel: 2, broken: false, coveredUntil: null, warnings: [] },
+    sailing: null,
     source: 'open-meteo', simulated: false,
   }
 }
@@ -408,6 +409,14 @@ describe('alerts (0.18, pure)', () => {
     // gusts (0.19.1)
     expect(by({ gust: 27 * KNOT })).toBe('Set by gusts up to 27 kn')
     expect(by({ wind: 18 * KNOT, gust: 27 * KNOT, waveHeight: 1.3 })).toBe('Set by wind up to 18 kn, gusts up to 27 kn and waves up to 1.3 m')
+  })
+  it("how the passage sails, as the best departures grade it: Ideal · Sailable · Poor (2026-12-19)", () => {
+    applyUnits(undefined)
+    const s = (v: Partial<PassageSailing>) => sailingText({ sailing: 'sailable', goodWind: 0, upwind: 0, lightWind: 0, sails: 1, ...v })
+    expect(s({ sailing: 'ideal', goodWind: 8 * NM, sails: 0.92 })).toBe('Ideal sailing wind · sails 92 % of the way')
+    // lighter or fresher is the level's to show, the share in 10–16 kn not said (owner's decisions 2026-12-19/20)
+    expect(s({ goodWind: 3 * NM, sails: 0.594 })).toBe('Sailable · sails 59 % of the way')
+    expect(s({ sailing: 'poor', upwind: 3 * NM, lightWind: 1.5 * NM, sails: 0.45 })).toBe('Poor sail · sails only 45 % of the way, upwind or too little wind for the rest')
   })
   it('one short time: the worst moment, none for a dark arrival (0.18.1)', () => {
     // one short time, the worst moment (0.18.1, owner's decision); none for a dark arrival (the arrival shows above)
@@ -887,9 +896,9 @@ describe('the route page section', () => {
     const first = Math.ceil(Date.now() / HOUR) * HOUR + 2 * HOUR
     const at = (h: number) => new Date(first + h * HOUR).toISOString()
     const dep = (h: number, v: Partial<RouteDeparture> = {}): RouteDeparture => ({
-      depart: at(h), arrive: new Date(first + (h + 2) * HOUR).toISOString(), level: h < 3 ? 4 : h < 6 ? 1 : 3, dark: 'day', departDark: false, broken: false, upwind: 0, lightWind: 0, goodWind: 0, sailing: 'good', covered: true, ...v,
+      depart: at(h), arrive: new Date(first + (h + 2) * HOUR).toISOString(), level: h < 3 ? 4 : h < 6 ? 1 : 3, dark: 'day', departDark: false, broken: false, upwind: 0, lightWind: 0, goodWind: 0, sailing: 'ideal', sails: 1, covered: true, ...v,
     })
-    const departures = Array.from({ length: 30 }, (_, h) => dep(h, h === 29 ? { covered: false } : h === 6 ? { dark: 'sunset', upwind: 4 * NM, lightWind: 3 * NM } : {}))
+    const departures = Array.from({ length: 30 }, (_, h) => dep(h, h === 29 ? { covered: false } : h === 6 ? { dark: 'sunset', upwind: 4 * NM, lightWind: 3 * NM, sails: 0.3 } : {}))
     serve(answer(points(3)), 200, { ...noDepartures, departures, best: [{ from: at(3), to: at(5), best: at(3) }, { from: at(6), to: at(28), best: at(6) }] })
     show()
     // closed at first (owner's wish: it takes room), and asked for only once opened
@@ -913,7 +922,8 @@ describe('the route page section', () => {
       `${formatWeekdayTime(at(6))}–${end(at(6), at(28))}`,
     ])
     expect(rows[0]!.querySelector('.rating-badge')!.textContent).toBe('Level 1Easy')
-    expect(rows[1]!.querySelector('.best-departure-notes')!.textContent).toBe(`arrives ${formatWeekdayTime(at(8))} · good sailing wind · arrives after sunset · 4.0 nm upwind · 3.0 nm with little wind`)
+    expect(rows[1]!.querySelector('.best-departure-notes')!.textContent).toBe(`arrives ${formatWeekdayTime(at(8))} · ideal sailing wind · sails 30 % · arrives after sunset`)
+    // the miles stay for the details: the cell's label (and its hover card) says why not all of the way is sailed
     expect(askedDepartures[0]!.get('speed')).toBe(String(Math.round(6 * KNOT * 1e4) / 1e4))
     // the strip: a cell per hour, by level; the forecast ends before the last one arrives
     const strip = screen.getByRole('group', { name: 'Every departure hour, coloured by level' })
@@ -922,6 +932,9 @@ describe('the route page section', () => {
     expect([...cells].slice(0, 7).map((c) => c.getAttribute('data-level'))).toEqual(['4', '4', '4', '1', '1', '1', '3'])
     expect(cells[29]!.getAttribute('data-covered')).toBe('false')
     expect(cells[29]!.getAttribute('aria-label')).toContain('the forecast ends before the arrival')
+    // how it sails as a mark (2026-12-19): none for ideal, a ring for sailable, a minus for poor; none where not covered
+    expect(cells[0]!.hasAttribute('data-sailing')).toBe(false)
+    expect(cells[6]!.getAttribute('aria-label')).toContain('sails 30 %, arrives after sunset, 4.0 nm upwind, 3.0 nm with little wind')
     // a suggestion sets its best hour as the departure; it and its cell show it
     await userEvent.click(rows[0]!)
     await waitFor(() => expect(asked.at(-1)!.get('depart')).toBe(at(3)))
