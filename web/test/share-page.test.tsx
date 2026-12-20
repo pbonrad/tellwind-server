@@ -28,6 +28,7 @@ function track(id: string, start: string, end: string, from: string, to: string)
     maxSpeed: 3.2,
     trueWind: null,
     level: null,
+    sailIndex: null,
     pointCount: 3,
     geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.22, 54.4]] }, engine: null,
   }

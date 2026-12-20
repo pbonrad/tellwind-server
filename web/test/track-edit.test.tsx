@@ -32,6 +32,7 @@ const TRACK: TrackDetail = {
   maxSpeed: 2,
   trueWind: null,
   level: null,
+  sailIndex: null,
   pointCount: 10,
   geometry: { type: 'LineString', coordinates: [[10.15, 54.3], [10.15, 54.345]] }, engine: null,
   weather: [],

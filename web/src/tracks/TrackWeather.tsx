@@ -190,7 +190,7 @@ function Overview({
   const summary = useMemo(() => topicSummary(answer.timeline.map((s) => s.weather), answer.harbourTides, answer.arrive), [answer])
   return (
     <div className="route-passage-overview">
-      <RatingBadge rating={answer.rating} />
+      <RatingBadge rating={answer.rating} sailIndex={answer.sailIndex} />
       {alerts}
       <TopicTiles summary={summary} topic={topic} onTopic={onTopic} enabled={enabled} label={t('trackWeather.extremes')} />
     </div>

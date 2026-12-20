@@ -276,6 +276,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   under 50 % (a minus; the ring for sailable went). On the level's line (owner's wish 2026-12-20: both are as
   important), on the passage card and in each suggestion, as the wind icon and the share alone ("Sail index" for
   screen readers and on hover); the miles behind it on hover only (the alerts list them).
+- The Sail index on tracks (owner's decisions 2026-12-20): beside the level on the track's Weather tab and in every
+  track list (Tracks, trip, share, a route's History), stored with the level. Upwind on a track is against the course
+  made good over 2 nm either side (not each sample's COG: a beat sailed by tacking would read as close-hauled; not the
+  start-to-end line: round trips), and the track's upwind alert follows it. Wind only, as on routes: motoring does not
+  lower it (sailed and motored stay on the map line), so a planned route and the track sailed compare.
+  In the lists it stays the wind icon and the share beside the level, next to the "84 % sailed" of the engine (owner's
+  decision 2026-12-20, after seeing both side by side: a word like "Sail 64 %" would not make it clearer).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

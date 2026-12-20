@@ -1,4 +1,4 @@
-import { sailingOf as windOnCourse } from '../weather/rating.ts'
+import { sailingOf as windOnCourse, type RatingValues } from '../weather/rating.ts'
 import type { ForecastSeries } from '../weather/provider.ts'
 import { darkAt } from '../weather/sun.ts'
 import { passage, type Passage, type RoutePoint } from './weather.ts'
@@ -105,24 +105,33 @@ export const suggestable = (d: DepartureDto, opts: SuggestOptions = DEFAULT_SUGG
 
 /** The Sail index of a passage, with the miles upwind and with too little wind behind it. */
 export function sailIndexOf(p: Pick<Passage, 'points' | 'distance'>): SailIndexDto {
-  // the points are evenly spaced along the route: their share is the share of the way. Each point is too little wind
-  // or a beat or neither, as the rating's alerts see it (`sailingOf` in weather/rating.ts), so none counts twice; short
-  // stretches count too, which the alerts leave out under 2 nm (owner's decision 2026-12-19: 10 nm of 100 becalmed
-  // is 90 %)
-  const rated = p.points.filter((x) => x.weather?.windSpeed != null)
+  // the points are evenly spaced along the route: each stands for the same stretch of the way
+  return sailIndexOver(p.points.map((x) => ({ weather: x.weather, course: x.direction, length: 1 })), p.distance) ?? { sailIndex: 0, upwind: 0, lightWind: 0 }
+}
+
+/**
+ * The Sail index over samples that each stand for a stretch of the way (`length`, any unit: only their shares
+ * count), the miles scaled to `distance` (m); null where no sample has a wind. Each sample is too little wind or a
+ * beat or neither, as the rating's alerts see it (`sailingOf` in weather/rating.ts), so none counts twice; short
+ * stretches count too, which the alerts leave out under 2 nm (owner's decision 2026-12-19: 10 nm of 100 becalmed is
+ * 90 %). Routes and tracks alike (a track's samples by its course made good, owner's decision 2026-12-20).
+ */
+export function sailIndexOver(
+  samples: Array<{ weather: RatingValues | null; course: number | null; length: number }>,
+  distance: number,
+): SailIndexDto | null {
+  let rated = 0
   let beat = 0
   let calm = 0
-  for (const x of rated) {
-    const how = windOnCourse(x.weather!, x.direction)
-    if (how === 'light') calm++
-    else if (how === 'beat') beat++
+  for (const x of samples) {
+    if (x.weather?.windSpeed == null) continue
+    rated += x.length
+    const how = windOnCourse(x.weather, x.course)
+    if (how === 'light') calm += x.length
+    else if (how === 'beat') beat += x.length
   }
-  const share = (n: number) => (rated.length ? n / rated.length : 0)
-  return {
-    sailIndex: rated.length ? 1 - share(beat + calm) : 0,
-    upwind: share(beat) * p.distance,
-    lightWind: share(calm) * p.distance,
-  }
+  if (rated <= 0) return null
+  return { sailIndex: 1 - (beat + calm) / rated, upwind: (beat / rated) * distance, lightWind: (calm / rated) * distance }
 }
 
 /**

@@ -4,7 +4,7 @@ import type { Track } from '../api/schema.gen.ts'
 import { trackCountries, trackRoute } from '../dashboard/values.ts'
 import { formatDate, formatTime } from '../format/time.ts'
 import { CountryFlags } from '../stats/flags.tsx'
-import { LevelBadge } from '../weather/WeatherOverview.tsx'
+import { LevelBadge, SailIndexBadge } from '../weather/WeatherOverview.tsx'
 
 /** Only a mouse or pen hovers: a tap would leave the track marked after the finger is gone. */
 const hovers = (e: PointerEvent) => e.pointerType === 'mouse' || e.pointerType === 'pen'
@@ -35,6 +35,7 @@ export function TrackRow({
         <span className="trip-track-tags">
           <CountryFlags codes={trackCountries(track)} />
           <LevelBadge level={track.level} />
+          {track.sailIndex ? <SailIndexBadge value={track.sailIndex} /> : null}
         </span>
       </span>
       <span className="muted trip-track-when">

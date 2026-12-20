@@ -80,6 +80,7 @@ const track: Track = {
   maxSpeed: 6.2 * KN,
   trueWind: { min: 8 * KN, max: 14 * KN, gust: 18 * KN },
   level: null,
+  sailIndex: null,
   pointCount: 14,
   geometry: { type: 'LineString', coordinates: [[10.1394, 54.3233], [10.18, 54.37], [10.22, 54.42]] }, engine: null,
 }

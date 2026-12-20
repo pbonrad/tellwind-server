@@ -1,4 +1,5 @@
 import { getDestination, type DestinationDto } from '../planned/destination.ts'
+import type { SailIndexDto } from '../planned/departures.ts'
 import type { WaterCurrent, Waves } from '../weather/provider.ts'
 import type { Pool } from '../db.ts'
 import { harbourOf, type HarbourDto, type HarbourRow } from '../seamap/on-the-way.ts'
@@ -99,6 +100,8 @@ export interface TrackDto {
   /** The track's level 1–5 from its weather, as its Weather tab rates it (0.20); null until the worker has worked it
    * out for the track as it is now, while under way, or without weather. */
   level: number | null
+  /** The track's Sail index, stored with its level (owner's decision 2026-12-20); null with the level, or without wind. */
+  sailIndex: SailIndexDto | null
   pointCount: number
   geometry: { type: 'LineString'; coordinates: number[][] }
   /** Sailed and motored (seconds, metres) when the boat has engine detection and the track has its battery's voltage; else null. */
@@ -437,7 +440,7 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
     t.distance_m, t.max_sog, t.start_place, t.end_place, t.start_place_edited, t.end_place_edited, t.description,
     ST_Y(t.start_position::geometry) AS slat, ST_X(t.start_position::geometry) AS slon,
     ST_Y(t.end_position::geometry) AS elat, ST_X(t.end_position::geometry) AS elon,
-    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust, tl.level, e.motor_s, e.motor_m, e.sail_s, e.sail_m, hf.harbours,
+    ${geom} AS geometry, w.tws_min, w.tws_max, w.tws_gust, tl.level, tl.sail_index, tl.upwind_m, tl.light_wind_m, e.motor_s, e.motor_m, e.sail_s, e.sail_m, hf.harbours,
     COALESCE(ST_DWithin(t.start_position, hb.home_position, ${HOME_RADIUS}), false) AS shome,
     COALESCE(ST_DWithin(t.end_position, hb.home_position, ${HOME_RADIUS}), false) AS ehome
     FROM tracks t
@@ -551,6 +554,9 @@ interface TrackRow {
   tws_max: number | null
   tws_gust: number | null
   level: number | null
+  sail_index: number | null
+  upwind_m: number | null
+  light_wind_m: number | null
   motor_s: number | null
   motor_m: number | null
   sail_s: number | null
@@ -589,6 +595,8 @@ function trackDto(r: TrackRow): TrackDto {
     maxSpeed: r.max_sog,
     trueWind: r.tws_min === null || r.tws_max === null ? null : { min: r.tws_min, max: r.tws_max, gust: r.tws_gust },
     level: r.level,
+    sailIndex:
+      r.level === null || r.sail_index === null ? null : { sailIndex: r.sail_index, upwind: r.upwind_m ?? 0, lightWind: r.light_wind_m ?? 0 },
     engine: engineDto(r),
     pointCount: r.point_count,
     geometry: r.geometry,

@@ -46,6 +46,7 @@ function track(id: string, start: string, end: string, from: string | null, to: 
     maxSpeed: 6.1 * KN,
     trueWind: id === '3' ? null : { min: 8.04 * KN, max: 14.5 * KN, gust: 19.2 * KN },
     level: id === '3' ? null : 2,
+    sailIndex: id === '3' ? null : { sailIndex: 0.8, upwind: 1852, lightWind: 0 },
     pointCount: 12,
     geometry: { type: 'LineString', coordinates: [[10.14, 54.32], [10.18, 54.36], [10.22, 54.4]] }, engine: null,
     weather: id === '2' ? [obs('2026-06-12T09:30:00Z', 284.05), { ...obs('2026-06-12T09:45:00Z', 284.65), waterCurrent: { drift: 0.5, set: Math.PI / 2 } }] : [],
@@ -90,6 +91,7 @@ function trackWeather(t: TrackDetail): TrackWeather {
     depart: t.start.ts, arrive: t.end.ts, ended: t.ended, distance: t.distance, timeline,
     harbourTides: { departure: null, arrival: null },
     rating: { level: timeline.length ? 2 : null, setBy: timeline.length ? { wind: 6, gust: null, waveHeight: null, broken: null } : null, windLevel: 2, seaLevel: null, broken: false, coveredUntil: null, warnings: [] },
+    sailIndex: timeline.length ? { sailIndex: 0.64, upwind: 3600, lightWind: 0 } : null,
     sources: ['open-meteo'],
     simulated: false,
   }

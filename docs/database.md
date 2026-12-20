@@ -67,7 +67,9 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   track's level 1–5 (NULL: no weather), worked out by the worker (`tracks/levels.ts`, as the Weather tab does) and
   valid for `track_updated_at` = `tracks.updated_at` only, so `trackSelect` leaves out a level from before a rebuild,
   merge or trim; weather fetched or filled after `computed_at` makes it due again. No `boat_id` (cascades with its
-  track), so not in `BOAT_DATA`.
+  track), so not in `BOAT_DATA`. Migration 0042 (owner's decision 2026-12-20): `sail_index` 0..1, `upwind_m` and
+  `light_wind_m` beside the level (NULL without a level or any wind), and `sail_rated` (false for rows from before:
+  the worker works them out again, the lists keep their level meanwhile).
 - `route_features` (migration 0037, release 0.22; `harbour` added by 0038, which also set every route pending again): a
   planned route's bridges and locks and the harbours at its ends, from Open Waters Seamap tiles
   (OpenStreetMap data): `kind` bridge | lock | harbour, `osm_id` (bridges, harbours), `name`, `position` (the point

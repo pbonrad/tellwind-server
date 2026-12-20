@@ -599,6 +599,8 @@ export type TrackWeather = {
     arrival: HarbourTide
   }
   rating: RouteRating
+  /** The track's Sail index, as a route's: the share of the way neither upwind (against the course made good over 2 nm either side) nor with too little wind; null without a level or any wind. */
+  sailIndex: null | PassageSailIndex
   /** The weather services the stored weather came from (for the credit). */
   sources: WeatherSource[]
   simulated: boolean
@@ -1581,6 +1583,8 @@ export type Track = {
   }
   /** The track's level from its weather, as its Weather tab rates it (0.20, for the track lists); null until the server has worked it out for the track as it is now (a few minutes after it ended or changed), while under way, or without weather. */
   level: number | null
+  /** The track's Sail index beside its level, as its Weather tab works it out (for the track lists); null with the level, or without any wind. */
+  sailIndex: null | PassageSailIndex
   pointCount: number
   /** Simplified (~50 m) in lists, full in the dashboard and track detail. */
   geometry: LineString

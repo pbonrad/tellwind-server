@@ -2,7 +2,9 @@ import type { Pool } from '../db.ts'
 import { fixesAlong, lastAtOrBefore, type WeatherDto } from '../api/queries.ts'
 import { getSeries, type SeriesDto } from '../api/series.ts'
 import { between, harbourTide, TIDE_WINDOW_HOURS, type HarbourTideDto, type RouteWeatherValuesDto } from '../planned/weather.ts'
-import { rate, type RatingDto } from '../weather/rating.ts'
+import { rate, stretches, type RatingDto } from '../weather/rating.ts'
+import { sailIndexOver, type SailIndexDto } from '../planned/departures.ts'
+import { haversine } from './geo.ts'
 import type { WeatherService } from '../weather/provider.ts'
 import { MARINE_FROM } from '../openmeteo.ts'
 
@@ -59,6 +61,8 @@ export interface TrackWeatherDto {
   timeline: TrackWeatherSampleDto[]
   harbourTides: { departure: HarbourTideDto | null; arrival: HarbourTideDto | null }
   rating: RatingDto
+  /** The track's Sail index, as a route's (owner's decision 2026-12-20); null without a level or any wind. */
+  sailIndex: SailIndexDto | null
   /** The weather services the stored weather came from (for the credit). */
   sources: Array<WeatherDto['source']>
   simulated: boolean
@@ -116,6 +120,30 @@ export function modelAt(times: number[], values: RouteWeatherValuesDto[], t: num
 
 const norm = (a: number) => ((a % TAU) + TAU) % TAU
 
+/** How far (m) either side of a sample its course made good reaches: 2 nm, longer than most tacks. */
+export const MADE_GOOD_M = 2 * 1852
+/** Under this (m) between the reach's ends the boat went round in a small space: its own course there instead. */
+export const MADE_GOOD_MIN_M = 0.25 * 1852
+
+/**
+ * The course made good at each sample (rad): from the sample `MADE_GOOD_M` back along the track to the one as far
+ * ahead (as far as the track goes). What the rating measures the wind against on a track (owner's decision
+ * 2026-12-20), as a route's line: a beat sailed by tacking steers about 45° off the wind, but makes good into it, so
+ * against each sample's own course it would read as close-hauled. `along` ascending. Pure.
+ */
+export function madeGood(samples: Array<{ along: number; position: { latitude: number; longitude: number }; direction: number }>): number[] {
+  let back = 0
+  let ahead = 0
+  return samples.map((s, i) => {
+    while (samples[back]!.along < s.along - MADE_GOOD_M) back++
+    if (ahead < i) ahead = i
+    while (ahead + 1 < samples.length && samples[ahead + 1]!.along <= s.along + MADE_GOOD_M) ahead++
+    const [a, b] = [samples[back]!.position, samples[ahead]!.position]
+    if (haversine({ lat: a.latitude, lon: a.longitude }, { lat: b.latitude, lon: b.longitude }) < MADE_GOOD_MIN_M) return s.direction
+    return bearing([a.latitude, a.longitude], [b.latitude, b.longitude])
+  })
+}
+
 /** The bearing from one fix to another (rad, true). */
 function bearing(a: [number, number], b: [number, number]): number {
   const RAD = Math.PI / 180
@@ -139,7 +167,7 @@ export function trackPassage(
   series: Pick<SeriesDto, 'ts' | 'values' | 'max' | 'positions'>,
   along: Array<number | null>,
   track: TrackForWeather,
-): { timeline: TrackWeatherSampleDto[]; rating: RatingDto } {
+): { timeline: TrackWeatherSampleDto[]; rating: RatingDto; sailIndex: SailIndexDto | null } {
   const obs = track.weather
   const times = obs.map((w) => Date.parse(w.recordTs))
   const values = obs.map(observationValues)
@@ -182,12 +210,17 @@ export function trackPassage(
       twa: twa[i] ?? null,
     })
   })
+  // the wind measured against the course made good, as on a route (owner's decision 2026-12-20): alerts and Sail index
+  const made = madeGood(timeline)
+  const samples = timeline.map((s, k) => ({ ts: s.ts, along: s.along, course: made[k]!, weather: s.weather }))
   const { rating, levels } = rate(
-    timeline.map((s) => ({ ts: s.ts, along: s.along, course: s.direction, weather: s.weather })),
+    samples,
     // after dark only where the track has ended (one under way has not arrived)
     track.ended ? { ts: track.end.ts, along: track.distance, ...track.end.position } : undefined,
   )
-  return { timeline: timeline.map((s, k) => ({ ...s, level: levels[k] ?? null })), rating }
+  const lengths = stretches(samples)
+  const sailIndex = rating.level === null ? null : sailIndexOver(samples.map((s, k) => ({ ...s, length: lengths[k]! })), track.distance)
+  return { timeline: timeline.map((s, k) => ({ ...s, level: levels[k] ?? null })), rating, sailIndex }
 }
 
 /**
@@ -274,7 +307,7 @@ export async function trackWeather(pool: Pool, boatId: string, track: TrackForWe
     getSeries(pool, boatId, from, to, Object.values(PATHS), TRACK_WEATHER_POINTS),
     fixesAlong(pool, boatId, from, new Date(track.end.ts)),
   ])
-  const { timeline, rating } = trackPassage(series, alongAtSamples(series.ts, series.bucketSeconds, fixes), track)
+  const { timeline, rating, sailIndex } = trackPassage(series, alongAtSamples(series.ts, series.bucketSeconds, fixes), track)
   const [departure, arrival] = await Promise.all([
     tides ? tides.at(boatId, track.start.position, track.start.ts) : null,
     tides && track.ended ? tides.at(boatId, track.end.position, track.end.ts) : null,
@@ -288,6 +321,7 @@ export async function trackWeather(pool: Pool, boatId: string, track: TrackForWe
     timeline,
     harbourTides: { departure, arrival },
     rating,
+    sailIndex,
     sources,
     simulated: sources.includes('simulated'),
   }

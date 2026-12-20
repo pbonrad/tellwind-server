@@ -3000,7 +3000,7 @@ components:
     TrackWeather:
       type: object
       additionalProperties: false
-      required: [depart, arrive, ended, distance, timeline, harbourTides, rating, sources, simulated]
+      required: [depart, arrive, ended, distance, timeline, harbourTides, rating, sailIndex, sources, simulated]
       properties:
         depart: { type: string, format: date-time, description: The track's start. }
         arrive: { type: string, format: date-time, description: 'The track''s end (under way: its newest fix).' }
@@ -3016,6 +3016,13 @@ components:
             arrival: { $ref: '#/components/schemas/HarbourTide' }
         rating:
           $ref: '#/components/schemas/RouteRating'
+        sailIndex:
+          description: >-
+            The track's Sail index, as a route's: the share of the way neither upwind (against the course made good
+            over 2 nm either side) nor with too little wind; null without a level or any wind.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PassageSailIndex'
         sources:
           type: array
           items: { $ref: '#/components/schemas/WeatherSource' }
@@ -4233,7 +4240,7 @@ components:
 
     Track:
       type: object
-      required: [id, start, end, ended, locked, description, durationSeconds, distance, avgSpeed, maxSpeed, trueWind, level, pointCount, geometry, engine]
+      required: [id, start, end, ended, locked, description, durationSeconds, distance, avgSpeed, maxSpeed, trueWind, level, sailIndex, pointCount, geometry, engine]
       properties:
         id: { type: string }
         start: { $ref: '#/components/schemas/TrackEnd' }
@@ -4269,6 +4276,13 @@ components:
             The track's level from its weather, as its Weather tab rates it (0.20, for the track lists); null until the
             server has worked it out for the track as it is now (a few minutes after it ended or changed), while under
             way, or without weather.
+        sailIndex:
+          description: >-
+            The track's Sail index beside its level, as its Weather tab works it out (for the track lists); null with
+            the level, or without any wind.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PassageSailIndex'
         pointCount: { type: integer }
         geometry:
           $ref: '#/components/schemas/LineString'

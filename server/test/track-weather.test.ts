@@ -7,7 +7,8 @@ import { createKey, upsertBoat } from '../src/keys.ts'
 import { storeObservation } from '../src/weather/observe.ts'
 import { fillTrackLevels } from '../src/tracks/levels.ts'
 import { KNOT } from '../src/tracks/params.ts'
-import { alongAtSamples, modelAt, observationValues, PATHS, TrackTides, trackPassage, type TrackForWeather } from '../src/tracks/weather.ts'
+import { destination, haversine } from '../src/tracks/geo.ts'
+import { alongAtSamples, madeGood, MADE_GOOD_M, modelAt, observationValues, PATHS, TrackTides, trackPassage, type TrackForWeather } from '../src/tracks/weather.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
@@ -110,6 +111,58 @@ describe('a track weather (pure)', () => {
     expect(ended.rating.warnings.map((w) => w.kind)).toContain('darkArrival')
     // under way: no arrival yet
     expect(trackPassage(s, along, { ...night, ended: false }).rating.warnings.map((w) => w.kind)).not.toContain('darkArrival')
+  })
+
+  /** A track tacking north against a northerly: legs of `leg` m at 50° and 310° (close-hauled on each), 250 m a sample. */
+  function beat(n: number, leg: number, tws = 12 * KNOT) {
+    const pos: Array<[number, number]> = [[54.4, 10.2]]
+    const cog: number[] = []
+    for (let i = 0; i < n; i++) {
+      const deg = Math.floor((i * 250) / leg) % 2 ? 310 : 50
+      cog.push((deg * Math.PI) / 180)
+      if (i < n - 1) {
+        const p = destination({ lat: pos[i]![0], lon: pos[i]![1] }, deg, 250)
+        pos.push([p.lat, p.lon])
+      }
+    }
+    const s = series(n, () => tws, { [PATHS.twd]: Array(n).fill(0), [PATHS.twa]: Array(n).fill(null), [PATHS.cog]: cog, [PATHS.heading]: cog })
+    s.positions = pos
+    const along = pos.map((_, i) => i * 250)
+    return { s, along, distance: along.at(-1)! }
+  }
+
+  it('the course made good over 2 nm either side; its own course where the boat went round in a small space', () => {
+    const { s, along } = beat(60, 1852)
+    const samples = along.map((a, i) => ({ along: a, position: { latitude: s.positions[i]![0], longitude: s.positions[i]![1] }, direction: s.values[PATHS.cog]![i]! }))
+    const made = madeGood(samples)
+    // tacking at 50° and 310°, the boat makes good about north: well within the beat's 45°, wherever the window ends
+    for (let k = 0; k < made.length; k++) expect(Math.min(made[k]!, 2 * Math.PI - made[k]!)).toBeLessThan((30 * Math.PI) / 180)
+    expect(MADE_GOOD_M).toBe(3704)
+    // round in circles of 100 m: each sample's own course
+    const round = Array.from({ length: 40 }, (_, i) => {
+      const p = destination({ lat: 54.4, lon: 10.2 }, i * 36, 50)
+      return { along: i * 30, position: { latitude: p.lat, longitude: p.lon }, direction: i / 10 }
+    })
+    expect(madeGood(round)).toEqual(round.map((r) => r.direction))
+  })
+
+  it('the Sail index like a route: a beat sailed by tacking is upwind, running sails, a calm does not (owner 2026-12-20)', () => {
+    const tacked = beat(60, 1852)
+    const up = trackPassage(tacked.s, tacked.along, { ...track([]), distance: tacked.distance })
+    // against each sample's own course every one would be close-hauled (50° off): against the course made good a beat
+    expect(up.sailIndex!.sailIndex).toBeLessThan(0.1)
+    expect(up.sailIndex!.upwind).toBeGreaterThan(0.9 * tacked.distance)
+    expect(up.rating.warnings.map((w) => w.kind)).toContain('upwind')
+    // north before a southerly: all of it sails
+    const run = series(12, () => 12 * KNOT)
+    const along = run.positions.map((p, i) => (i ? haversine({ lat: run.positions[0]![0], lon: p[1] }, { lat: p[0], lon: p[1] }) : 0))
+    const down = trackPassage(run, along, track([]))
+    expect(down.sailIndex).toEqual({ sailIndex: 1, upwind: 0, lightWind: 0 })
+    // under 7 kn all the way: none of it
+    const calm = trackPassage(series(12, () => 4 * KNOT), along, track([]))
+    expect(calm.sailIndex).toMatchObject({ sailIndex: 0, upwind: 0, lightWind: 18520 })
+    // without any wind or weather: none
+    expect(trackPassage(series(12, () => null), along, track([])).sailIndex).toBeNull()
   })
 
   it('the distance at the first fix inside each bucket', () => {
@@ -261,6 +314,17 @@ describe('a track weather (API)', () => {
     const page = ((await get()).body as any).rating.level
     expect(page).toBeGreaterThanOrEqual(1)
     expect(await list()).toBe(page)
+    // the Sail index beside it, as the page's (owner's decision 2026-12-20)
+    const sail = ((await call(url, '/api/v1/boats/{boatId}/tracks', { cookie, params: { boatId }, query: { from: '2026-06-01T00:00:00Z', to: '2026-06-02T00:00:00Z' } })).body as any).tracks[0].sailIndex
+    const pageSail = ((await get()).body as any).sailIndex
+    expect(pageSail).not.toBeNull()
+    expect(sail.sailIndex).toBeCloseTo(pageSail.sailIndex, 5)
+    expect(sail.upwind).toBeCloseTo(pageSail.upwind, 0)
+    expect(sail.lightWind).toBeCloseTo(pageSail.lightWind, 0)
+    // a row stored before the Sail index is worked out again
+    await pool.query('UPDATE track_levels SET sail_rated = false, sail_index = NULL WHERE track_id = $1', [trackId])
+    expect(await fillTrackLevels(pool, new Date('2026-06-10T00:00:00Z'))).toBe(1)
+    expect((await pool.query('SELECT sail_index FROM track_levels WHERE track_id = $1', [trackId])).rows[0].sail_index).toBeCloseTo(pageSail.sailIndex, 5)
     // nothing more due
     expect(await fillTrackLevels(pool, new Date('2026-06-10T00:00:00Z'))).toBe(0)
     // the track changed (a rebuild, merge or trim): no level until rated again

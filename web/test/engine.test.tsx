@@ -26,6 +26,7 @@ const TRACK: TrackDetail = {
   maxSpeed: 3.2,
   trueWind: null,
   level: null,
+  sailIndex: null,
   pointCount: 24,
   geometry: { type: 'LineString', coordinates: [[10.15, 54.3], [10.15, 54.4]] },
   engine: { motorSeconds: 1800, motorDistance: 3704, sailSeconds: 5400, sailDistance: 16_668 },

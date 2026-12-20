@@ -460,8 +460,11 @@ Good to know:
     moving about there (swinging at anchor) starts no track. *Under way again* takes the mark
     back; the track then continues as the data says.
 - **Tracks:** all tracks by month, each with a small map, its route, distance, duration and wind,
-  and the level its weather had (from 1, easy, to 5, dangerous, as on its *Weather* tab), so days are easy to
-  compare; trip pages, share pages and a route's sailings show it too.
+  and the level its weather had (from 1, easy, to 5, dangerous, as on its *Weather* tab) with its **Sail index**
+  beside it, as for a planned route: the share of the way that was neither upwind nor with too little wind (under
+  7 kn). On a track, upwind means against the course made good over 2 nm either side, so a beat sailed by tacking
+  counts as one; it measures the wind only, whether the engine ran or not. Days are easy to compare this way;
+  trip pages, share pages and a route's sailings show both too.
   The search field finds every track that started or ended at a place, e.g. "Marstal"; the year
   and month filters next to it narrow the list and the search (*Show all* resets both). Flags
   show the countries a track started and ended in.
@@ -471,7 +474,7 @@ Good to know:
   - *Boat:* tiles for speed (average and top over ground, average through the water) and heel
     (average under way, the most either side); the chosen one shows its chart and its values on
     markers along the line, every 2 hours sailed.
-  - *Weather:* the passage's weather like a planned route's: the level, the alerts, tiles for wind,
+  - *Weather:* the passage's weather like a planned route's: the level and the Sail index, the alerts, tiles for wind,
     temperature, rain, waves, current and tide, the chosen one's chart and a table at the markers'
     places, and the line on the map coloured by level. The wind is what the boat measured, where it
     measured one (the chart also shows Open-Meteo's as a faint *Forecast* line); everything else

@@ -707,7 +707,10 @@
  * in a suggestion's head, as small as the level badge beside it and without the pill's frame, so the window's time
  * keeps its room on a phone
  */
-.best-departure-head .sail-index-badge {
+/* …and so in a track list beside the level badge (owner's decision 2026-12-20) */
+.best-departure-head .sail-index-badge,
+.track-route .sail-index-badge,
+.trip-track-tags .sail-index-badge {
   gap: 2px;
   padding: 0;
   border: 0;
@@ -715,7 +718,9 @@
   font-weight: 600;
   line-height: 1.6;
 }
-.best-departure-head .sail-index-badge svg {
+.best-departure-head .sail-index-badge svg,
+.track-route .sail-index-badge svg,
+.trip-track-tags .sail-index-badge svg {
   width: 12px;
   height: 12px;
 }
