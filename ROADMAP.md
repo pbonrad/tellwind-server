@@ -325,6 +325,8 @@ Decided 2026-12-19: a fourth map style, *Satellite*: aerial pictures from Esri W
 
 Decided 2026-12-19 (the best departure time left for later in 0.16 and 0.18): the route's Weather tab rates every whole hour of the forecast as a departure, at the planning speed and in the direction chosen, and suggests up to three windows. The level keeps saying how demanding a passage is; how well it sails is a choice of its own. Easy and Light passages come first and count the same (a sailor prefers force 4 to force 2), then Sustained and harder ones. Within that the sail decides: a good sailing wind (10–16 kn for half the way or more), then light airs, then a poor sail (upwind and too little wind, under 6 kn, together for a third of the way or more: the same weight, neither can be sailed properly). Then arriving in daylight (after sunset before after dark), no wind against tide or short chop, then the fewest miles upwind or with too little wind, then the earlier hour. Any hour counts, night departures too. Whether the boat must leave or arrive in daylight depends on the route, so two filters under the title, "Depart in daylight" (off by default) and "Arrive in daylight" (on), remembered per route in the browser, leave the others out of the suggestions; the strip dims them, still a tap away. A window is a run of neighbouring hours alike in group, sailing, light at the arrival and broken sea. Left for later: the good sailing wind per boat and crew (comfort limits). The section starts closed, one line above the passage, and is fetched only once opened (it takes too much room otherwise). A strip below shows every departure hour coloured by level, a row per day; hours the forecast doesn't reach to the arrival are hatched and never suggested. A tap on a window (its best hour) or a cell sets the departure. It uses the forecast the route already has: no further calls.
 
+Changed in release 0.25.0: how it sails is one number, the Sail index (see there).
+
 - Every departure hour rated, up to three suggested windows, a strip by level
 
 ### Smaller changes
@@ -345,6 +347,15 @@ Decided with it (2026-12-19, with the owner's feedback on 0.24.0): the badges al
 - No alert marks on the map's badges
 - Best departures: every upwind and light-wind run counts; daylight at the arrival only through its filter
 - Phones: tab bar centred above the home indicator; a route's action bar scrolls with the page
+
+## Sail index - Release 0.25.0 (tellwind-server)
+
+Decided with it (2026-12-19 and 2026-12-20, with the owner's review of 0.24.1 and of last year's tracks): the levels stay, and Easy and Light still count the same. Beyond the level, only two things make the owner motor or choose another route: a beat and too little wind. So how a passage sails is one number, the Sail index: the share of the way neither upwind nor with too little wind, 100 % with neither, 0 % where the whole way is one of them. It replaces the good sailing wind (10–16 kn), light airs and poor sail. Too little wind is now under 7 kn everywhere (alerts and chart hatching too; it was 6). Best departures rank by level group, then the Sail index in 10 % steps, then no wind against tide or short chop, then the earlier hour. The Sail index sits beside the level, as important as it, as a wind icon with the percentage, on the passage card and in each suggestion; the miles upwind and with little wind behind it show on hover (the alerts list them too). The strip marks an hour with a Sail index under 50 % with a minus; on a computer, the pointer over an hour shows a card with its arrival, level, Sail index and why. The daylight filters show a plus while off.
+
+- The Sail index: the share of the way neither upwind nor under 7 kn, beside the level
+- Best departures ranked by level group, then the Sail index in 10 % steps
+- Too little wind is under 7 kn (was 6), alerts too
+- A hover card over each hour of the departure strip; a minus for a Sail index under 50 %
 
 ## Dashboards like routes and tracks (tellwind-server)
 
