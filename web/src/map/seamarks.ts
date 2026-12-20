@@ -39,7 +39,8 @@ export const NAV_TYPES: readonly string[] = [
   'beacon_lateral', 'beacon_cardinal', 'beacon_isolated_danger', 'beacon_safe_water', 'beacon_special_purpose',
   'light', 'light_major', 'light_minor', 'light_float', 'light_vessel', 'landmark', 'daymark', 'fog_signal',
   'notice', 'bridge', 'gate', 'lock_basin', 'harbour', 'anchorage', 'anchor_berth', 'restricted_area',
-  'rock', 'wreck', 'obstruction', 'cable_overhead', 'pipeline_overhead', 'cable_submarine', 'pipeline_submarine',
+  'rock', 'wreck', 'obstruction', 'cable_overhead', 'pipeline_overhead',
+  // not submarine cables or pipelines (owner's decision 2026-12-20): they cross every bay and say nothing to a sailor on the way
   // not fairways (owner's decision 2026-12-18) nor ferry routes (2026-12-19): they run everywhere in harbours and channels
   'recommended_track', 'navigation_line', ...TSS,
   'signal_station_traffic', 'signal_station_warning', 'rescue_station',

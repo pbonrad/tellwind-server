@@ -1277,8 +1277,6 @@ export const en = {
   'seamark.type.obstruction': 'Obstruction',
   'seamark.type.cable_overhead': 'Overhead cable',
   'seamark.type.pipeline_overhead': 'Overhead pipeline',
-  'seamark.type.cable_submarine': 'Submarine cable',
-  'seamark.type.pipeline_submarine': 'Submarine pipeline',
   'seamark.type.fairway': 'Fairway',
   'seamark.type.recommended_track': 'Recommended track',
   'seamark.type.navigation_line': 'Leading line',
