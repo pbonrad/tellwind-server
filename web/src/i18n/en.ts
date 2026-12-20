@@ -228,6 +228,8 @@ export const en = {
   'dash.headingMagnetic': 'Heading (mag.)',
   'dash.cog': 'Course',
   'dash.sog.short': 'SOG',
+  'dash.stw': 'Speed through water',
+  'dash.stw.short': 'STW',
   'dash.heading.short': 'HDG',
   'dash.cog.short': 'COG',
   'dash.depth.short': 'DEPTH',
@@ -268,10 +270,13 @@ export const en = {
   'dash.values': 'Boat values',
 
   'wind.aws': 'AWS',
+  'wind.awa': 'AWA',
+  'wind.twa': 'TWA',
   'wind.port': 'port',
   'wind.starboard': 'starboard',
   'wind.noData': 'Apparent wind: no data',
   'wind.dialLabel': 'Apparent wind {angle}° {side}, {speed}',
+  'wind.dialTrue': '; true wind {angle}° {side}',
 
 
   'tabs.label': 'Details',

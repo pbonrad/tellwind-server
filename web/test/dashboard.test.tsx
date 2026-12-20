@@ -278,13 +278,22 @@ describe('dashboard', () => {
     const values = { ...d.latest!.values, 'environment.wind.speedTrue': null }
     const { unmount } = render(<Instruments d={{ ...d, latest: { ...d.latest!, values } }} />)
     const instruments = screen.getByRole('region', { name: 'Instruments' })
-    expect(instruments).toHaveTextContent('9.7 knForecast') // the weather's wind, never "TWS"
+    expect(instruments).toHaveTextContent('not measured on board9.7 kn') // the weather's wind, never "TWS" (label above the number)
     expect(within(instruments).getByTitle('Wind from the weather forecast, not measured on board')).toHaveTextContent('Forecast')
     expect(within(instruments).queryByText('TWS')).toBeNull()
     unmount()
     // share pages: the everyday word, then "forecast" where the abbreviation stands
     render(<Instruments d={{ ...d, latest: { ...d.latest!, values } }} plain />)
-    expect(screen.getByRole('region', { name: 'Instruments' })).toHaveTextContent('9.7 knWind · Forecast')
+    expect(screen.getByRole('region', { name: 'Instruments' })).toHaveTextContent('Wind · ForecastWind from the weather forecast, not measured on board9.7 kn')
+  })
+
+  it('shows the speed through the water when the boat has a log, else over ground', () => {
+    const d = dashboard()
+    const values = { ...d.latest!.values, 'navigation.speedThroughWater': lin(4.8 * KN) }
+    render(<Instruments d={{ ...d, latest: { ...d.latest!, values } }} />)
+    const instruments = screen.getByRole('region', { name: 'Instruments' })
+    expect(instruments).toHaveTextContent('STWSpeed through water4.8 kn')
+    expect(within(instruments).queryByText('SOG')).toBeNull()
   })
 
   it('shows status, the track like the track page, the instruments around the dial and weather', async () => {
@@ -308,10 +317,10 @@ describe('dashboard', () => {
     expect(within(summary).getByRole('button', { name: 'Correct name: Start' })).toBeInTheDocument()
 
     const instruments = screen.getByRole('region', { name: 'Instruments' })
-    expect(instruments).toHaveTextContent('5.2 knSOG')
-    expect(instruments).toHaveTextContent('045°HDG')
+    expect(instruments).toHaveTextContent('SOGSpeed5.2 kn')
+    expect(instruments).toHaveTextContent('HDGHeading045°')
     expect(instruments).toHaveTextContent('12.3 m')
-    expect(instruments).toHaveTextContent('11.0 knTWS')
+    expect(instruments).toHaveTextContent('TWSTrue wind speed11.0 kn')
     // short names on screen; which depth it is in the tooltip and for screen readers
     expect(within(instruments).getByTitle('Depth below surface')).toHaveTextContent('DEPTH')
     expect(within(instruments).getByTitle('True wind speed')).toHaveTextContent('TWS')

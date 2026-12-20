@@ -702,18 +702,7 @@ html.map-full body {
   color: var(--muted);
 }
 
-.side-label small {
-  font-size: 0.6em;
-  font-weight: 500;
-  color: var(--muted);
-}
-/* share pages: "Speed · SOG", the abbreviation after the everyday word */
-.side-label .side-abbr {
-  font-size: 0.9em;
-  letter-spacing: 0.02em;
-}
-.stat-label,
-.side-label {
+.stat-label {
   font-size: 0.75rem;
   color: var(--muted);
   white-space: nowrap;
@@ -774,53 +763,73 @@ html.map-full body {
   fill: var(--primary);
 }
 
-/* instruments: the wind dial with a value in each corner (SOG, depth above; TWS, heading below) */
+/* instruments: the wind dial almost as wide as the panel, a value in each corner of the panel where the
+   round dial leaves room (SOG, depth above; TWS, heading below), the label above the number like an
+   instrument display (owner's decision 2026-12-20) */
 .instruments {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1fr);
-  grid-template-areas:
-    'tl dial tr'
-    'bl dial br';
-  align-items: center;
-  gap: var(--space-4) var(--space-2);
-  padding: var(--space-3);
+  place-items: center;
+  padding: var(--space-2);
   border-radius: var(--radius);
   background: var(--instrument-bg);
 }
-.instrument-side {
+.instrument-value {
+  position: absolute;
+  z-index: 1;
   display: grid;
-  justify-items: center;
-  text-align: center;
+  gap: 2px;
 }
-.side-value {
+.instrument-tl {
+  top: var(--space-3);
+  left: var(--space-3);
+}
+.instrument-tr {
+  top: var(--space-3);
+  right: var(--space-3);
+}
+.instrument-bl {
+  bottom: var(--space-3);
+  left: var(--space-3);
+}
+.instrument-br {
+  bottom: var(--space-3);
+  right: var(--space-3);
+}
+/* towards the panel's edges: left values start at the left, right ones end at the right */
+.instrument-tr,
+.instrument-br {
+  justify-items: end;
+  text-align: end;
+}
+.instrument-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.instrument-abbr {
+  font-size: 0.9em;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.instrument-reading {
   font-size: clamp(1.25rem, 5.5vw, 1.6rem);
   font-weight: 650;
   line-height: 1.1;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.side-value small {
+.instrument-reading small {
   font-size: 0.55em;
   font-weight: 500;
   color: var(--muted);
 }
-.instrument-tl {
-  grid-area: tl;
-  align-self: end;
-}
-.instrument-tr {
-  grid-area: tr;
-  align-self: end;
-}
-.instrument-bl {
-  grid-area: bl;
-  align-self: start;
-}
-.instrument-br {
-  grid-area: br;
-  align-self: start;
-}
 .instruments .wind-dial {
-  grid-area: dial;
+  width: min(76%, 280px);
+  max-width: none;
 }
 /* the dashboard's current track: overview, start and end, description */
 .current-track {
@@ -884,11 +893,24 @@ html.map-full body {
 }
 .dial-pointer path {
   fill: var(--warning);
+  stroke: var(--dial-face);
+  stroke-width: 1;
 }
-.dial-pointer line {
-  stroke: var(--warning);
-  stroke-width: 2.5;
-  stroke-linecap: round;
+.dial-true path {
+  fill: var(--primary);
+  stroke: var(--dial-face);
+  stroke-width: 1;
+}
+.dial-key text {
+  fill: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+}
+.dial-key-awa {
+  fill: var(--warning);
+}
+.dial-key-twa {
+  fill: var(--primary);
 }
 .dial-value {
   fill: var(--text);
@@ -1271,7 +1293,7 @@ html.map-full body {
 .weather-tile dd {
   margin: 0;
 }
-.weather-tile-value {
+.weather-instrument-reading {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1292,7 +1314,7 @@ html.map-full body {
 .weather .weather-tile {
   padding: var(--space-2) 4px;
 }
-.weather .weather-tile-value {
+.weather .weather-instrument-reading {
   font-size: 1.2rem;
 }
 /* the rest in columns side by side (Air, Sea, Tide): a small heading, then each value under its label, so all lines up */

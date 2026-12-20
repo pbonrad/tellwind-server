@@ -447,7 +447,7 @@ function Short({ text, full, plain }: { text: string; full: string; plain?: stri
         ) : (
           <>
             {plain}
-            {text.toLowerCase() === plain.toLowerCase() ? null : <small className="side-abbr"> · {text}</small>}
+            {text.toLowerCase() === plain.toLowerCase() ? null : <small className="instrument-abbr"> · {text}</small>}
           </>
         )}
       </span>
@@ -456,7 +456,7 @@ function Short({ text, full, plain }: { text: string; full: string; plain?: stri
   )
 }
 
-/** A value beside the dial: number, unit, short name. */
+/** A value in a corner of the instruments: short name above the number and unit, like an instrument display. */
 function Side({
   corner,
   quantity,
@@ -474,21 +474,22 @@ function Side({
 }) {
   const m = measure(quantity, si)
   return (
-    <div className={`instrument-side instrument-${corner}`}>
-      <span className="side-value">
+    <div className={`instrument-value instrument-${corner}`}>
+      <span className="instrument-label">
+        <Short text={short} full={full} plain={plain} />
+      </span>
+      <span className="instrument-reading">
         {m.value}
         {m.value === '—' ? null : m.unit === '°' ? '°' : <small> {m.unit}</small>}
-      </span>
-      <span className="side-label">
-        <Short text={short} full={full} plain={plain} />
       </span>
     </div>
   )
 }
 
 /**
- * The wind dial with a value in each corner, like the instruments on board: SOG and depth above,
- * true wind speed and heading below. `plain` (share pages): everyday words (Speed, Wind …) next to
+ * The wind dial almost as wide as the panel with a value in each corner, where the round dial leaves room,
+ * like an instrument display on board (owner's decision 2026-12-20: labels above the numbers, no boxes):
+ * speed (STW, else SOG) and depth above, true wind speed and heading below. `plain` (share pages): everyday words (Speed, Wind …) next to
  * the abbreviations, since visitors may or may not sail.
  */
 export function Instruments({ d, plain = false }: { d: LiveValues; plain?: boolean }) {
@@ -499,14 +500,23 @@ export function Instruments({ d, plain = false }: { d: LiveValues; plain?: boole
   const hdgShort = heading !== null ? t('dash.heading.short') : t('dash.cog.short')
   const word = (key: MessageKey) => (plain ? t(key) : undefined)
   const depth = depthOf(latest)
+  // speed through the water when the boat has a log, else over ground (owner's wish 2026-12-20)
+  const stw = value(latest, PATHS.stw)
   // true wind from the boat's instruments, else the weather model's, labelled as such: never passed off as measured
   const measuredTws = value(latest, PATHS.tws)
   const forecastWind = measuredTws === null ? (d.weather?.windSpeed ?? null) : null
   const tws = measuredTws ?? forecastWind
   return (
     <section className="instruments" aria-label={t('dash.instruments')}>
-      <Side corner="tl" quantity="speed" si={value(latest, PATHS.sog)} short={t('dash.sog.short')} full={t('dash.sog')} plain={word('dash.sog')} />
-      <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} />
+      <Side
+        corner="tl"
+        quantity="speed"
+        si={stw ?? value(latest, PATHS.sog)}
+        short={stw !== null ? t('dash.stw.short') : t('dash.sog.short')}
+        full={stw !== null ? t('dash.stw') : t('dash.sog')}
+        plain={word('dash.sog')}
+      />
+      <WindDial angle={value(latest, PATHS.awa)} speed={value(latest, PATHS.aws)} trueAngle={value(latest, PATHS.twa)} />
       <Side
         corner="tr"
         quantity="depth"
