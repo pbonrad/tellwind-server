@@ -393,6 +393,15 @@ Planned for a later release, decided 2026-12-19. These notifications are for own
 - Under way with a destination, these alerts replace the gust and thunder warning at the boat's position. Without a destination, and while moored, that warning stays as it is.
 - Still open: the route's Weather tab following the boat under way (the forecast from its real position, left over from 0.16) as the page the notification links to.
 
+## Country borders on the maps (tellwind-server)
+
+Planned for a later release, decided 2026-12-20. Today the maps show hardly any borders. Nautical and Standard draw them faint, and OpenFreeMap's tiles mark the whole Dutch land border as disputed, so it is fainter still. Satellite draws none. Nothing is drawn at sea.
+
+- Land borders on all four map styles, from each style's own tiles, disputed lines included. They are drawn in chart style: a dash-dot purple-grey line with a thin white halo, quieter than the track.
+- Sea borders where two countries meet (Flensburg Fjord, Ems, Westerschelde, Øresund, Strait of Dover), from Marine Regions' territorial seas and internal waters (Flanders Marine Institute). These are the real treaty and median lines. First check that the licence is plain CC BY; if not, ask before building.
+- The server switches too: at sea, a point belongs to the country whose territorial or internal waters it lies in (Marine Regions), no longer to the nearest coast within 12 nm (Natural Earth). The On the way rows, the border markers and the *entered Germany* notification then match the map. Joint and disputed areas such as the Ems–Dollard belong to no country, so NL → DE is one crossing where Germany begins.
+- 12 nm limits are drawn only from zoom 8 up: thin and dotted. On a crossing from the Netherlands to England, across international waters, the limit shows under the *Border: NL → GB* marker. Zoomed out over the whole passage it stays hidden, and its file is downloaded only once a map reaches zoom 8.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
