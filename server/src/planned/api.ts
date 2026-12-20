@@ -13,7 +13,7 @@ import { parseRoutes, type ParsedRoute } from './parse.ts'
 import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
 import { onTheWay, tooLowCounts } from '../seamap/on-the-way.ts'
 import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
-import { bestWindows, departures, sailingOf } from './departures.ts'
+import { bestWindows, departures, sailIndexOf } from './departures.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
 
@@ -166,9 +166,9 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       timeline: p.timeline,
       harbourTides: p.harbourTides,
       rating: p.rating,
-      // how it sails, as the best departures grade it (owner's wish 2026-12-19: say why a departure is not suggested);
-      // only where the forecast rates the whole passage, as the departures suggest only those
-      sailing: p.rating.level !== null && p.rating.coveredUntil === null ? sailingOf(p) : null,
+      // the Sail index, as the best departures rank by it (owner's decisions 2026-12-19/20: say why a departure is not
+      // suggested); only where the forecast rates the whole passage, as the departures suggest only those
+      sailIndex: p.rating.level !== null && p.rating.coveredUntil === null ? sailIndexOf(p) : null,
       source: forecast.source,
       simulated: forecast.source === 'simulated',
     }

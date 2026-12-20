@@ -453,7 +453,7 @@ function Overview({
   )
   return (
     <div className="route-passage-overview">
-      <RatingBadge rating={answer.rating} sailing={answer.sailing} />
+      <RatingBadge rating={answer.rating} sailIndex={answer.sailIndex} />
       {alerts}
       <TopicTiles summary={summary} topic={topic} onTopic={onTopic} enabled={enabled} label={t('routeWeather.extremes')} />
     </div>

@@ -265,6 +265,17 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   the share in 10–16 kn.
 - One share on the passage card (owner's decision 2026-12-20): "Sailable · sails 59 % of the way", no longer ", 10–16 kn
   for 34 %" beside it (two shares that don't add up to 100 % confused).
+- The Sail index (release 0.25.0, owner's decisions 2026-12-20, after reviewing the above; replaces Ideal · Sailable · Poor and the
+  10–16 kn band): the levels stay, and Level 1 and 2 still count the same. Looking at last year's tracks, the owner
+  mostly sailed Level 1–2, and Level 3 only when they had to arrive on time. Beyond the level only two things make them
+  motor or choose another route: too little wind and a beat. So the one number is the share of the way that is
+  neither, "Sail index 87 %": 100 % with neither, 0 % where the whole way is one of them. Too little wind is under
+  7 kn everywhere (`LIGHT_WIND_KN`, the alerts and the hatched chart hours too; it was 6). Ranked by level group,
+  then the Sail index in 10 % steps (so a broken sea still counts between 91 % and 89 %), then the broken sea, then
+  the exact index, then earlier; a window is a run alike in group, step and sea. The strip marks only a Sail index
+  under 50 % (a minus; the ring for sailable went). On the level's line (owner's wish 2026-12-20: both are as
+  important), on the passage card and in each suggestion, as the wind icon and the share alone ("Sail index" for
+  screen readers and on hover); the miles behind it on hover only (the alerts list them).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

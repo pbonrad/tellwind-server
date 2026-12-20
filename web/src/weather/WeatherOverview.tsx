@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
-import type { PassageSailing, RouteRating } from '../api/schema.gen.ts'
+import type { PassageSailIndex, RouteRating } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
-import { format, measure, unitOf } from '../format/units.ts'
+import { format, formatDistance, measure, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { TOPICS, type Topic, type TopicSummary } from './topics.ts'
 
@@ -61,17 +61,40 @@ export function LevelBadge({ level }: { level: number | null }) {
 /** A share 0..1 as a whole percent, never over 100 %: "87 %". */
 export const percent = (x: number) => `${Math.round(Math.min(1, Math.max(0, x)) * 100)} %`
 
-/**
- * How the passage sails, as the best departures grade it (owner's wish 2026-12-19: why a departure is not suggested,
- * also on a phone): "Sailable · sails 92 % of the way" (owner's decisions 2026-12-19: Ideal · Sailable · Poor; the
- * share sailed as one number; lighter or fresher left to the level; not the share in 10–16 kn beside it, two shares
- * that don't add up to 100 % confused).
- */
-export function sailingText(s: PassageSailing): string {
-  return t(`rating.sailing.${s.sailing}`, { sails: percent(s.sails) })
+/** Distances under this are left out of a Sail index's reasons (a short stretch is no reason to leave later). */
+const REASON_MIN_M = 926
+
+/** Why not all of the way sails: "6.0 nm upwind", "4.0 nm with little wind", from half a mile. */
+export function sailReasons(s: PassageSailIndex): string[] {
+  return [
+    ...(s.upwind >= REASON_MIN_M ? [t('departures.upwind', { distance: formatDistance(s.upwind) })] : []),
+    ...(s.lightWind >= REASON_MIN_M ? [t('departures.lightWind', { distance: formatDistance(s.lightWind) })] : []),
+  ]
 }
 
-export function RatingBadge({ rating, sailing }: { rating: RouteRating; sailing?: PassageSailing | null }) {
+/** The Sail index with the miles behind it, in words: "Sail index 78 % · 6.0 nm upwind" (the badge's hover and label). */
+export function sailIndexText(s: PassageSailIndex): string {
+  return [t('departures.sailIndex', { share: percent(s.sailIndex) }), ...sailReasons(s)].join(' · ')
+}
+
+/**
+ * The Sail index beside the level, as important as it (owner's decisions 2026-12-20: on the level's line; one number in
+ * place of Ideal · Sailable · Poor). The miles behind it on hover only: the alerts list them (no aria-label: not
+ * allowed on a plain span, and inside a suggestion's button the visible text must stay its name).
+ */
+export function SailIndexBadge({ value }: { value: PassageSailIndex }) {
+  const text = sailIndexText(value)
+  return (
+    <span className="sail-index-badge" title={text} data-low={value.sailIndex < 0.5 ? 'true' : undefined}>
+      {/* the icon and the share only (owner's wish 2026-12-20); the words for screen readers and on hover */}
+      <Icon name="wind" size={14} />
+      <span className="visually-hidden">{t('departures.sailIndexName')} </span>
+      {percent(value.sailIndex)}
+    </span>
+  )
+}
+
+export function RatingBadge({ rating, sailIndex }: { rating: RouteRating; sailIndex?: PassageSailIndex | null }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   if (rating.level === null) return null
@@ -86,6 +109,8 @@ export function RatingBadge({ rating, sailing }: { rating: RouteRating; sailing?
           <span>{t(`rating.label.${rating.level}` as 'rating.label.1')}</span>
           {rating.coveredUntil ? <span className="rating-covered muted">{t('rating.coveredUntil', { when: formatWeekdayTime(rating.coveredUntil) })}</span> : null}
         </p>
+        {/* right beside the level, as important as it; the ⓘ after both (owner's wishes 2026-12-20: between them it looked strange) */}
+        {sailIndex ? <SailIndexBadge value={sailIndex} /> : null}
         <button
           type="button"
           className="icon-button rating-info"
@@ -99,12 +124,6 @@ export function RatingBadge({ rating, sailing }: { rating: RouteRating; sailing?
         </button>
       </div>
       {rating.setBy ? <p className="rating-set-by muted">{setByText(rating.setBy)}</p> : null}
-      {sailing ? (
-        <p className="rating-set-by rating-sailing muted" data-sailing={sailing.sailing}>
-          <Icon name="wind" size={14} />
-          {sailingText(sailing)}
-        </p>
-      ) : null}
       <div id={id} className="rating-hint muted" hidden={!open}>
         <p>{t('rating.hint')}</p>
         <ul className="rating-bands">

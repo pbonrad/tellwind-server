@@ -420,7 +420,7 @@ export type RouteRatingWarning = {
    * period² > 0.06; not rated without a peak period), gusts ≥ 26 kn, thunder,
    * rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise; `afterDusk` tells the twilight from the dark),
    * upwind (2026-12-17: the true wind under 45° off the bow, so the course needs tacking), lightWind (sustained
-   * wind under 6 kn); these two only for stretches of at least 2 nm, never counted in the level.
+   * wind under 7 kn); these two only for stretches of at least 2 nm, never counted in the level.
    */
   kind: "wind" | "sea" | "windAgainstTide" | "shortChop" | "gusts" | "thunder" | "rain" | "visibility" | "darkArrival" | "upwind" | "lightWind"
   /** The first passing time with it (the arrival for darkArrival). */
@@ -495,23 +495,19 @@ export type RouteWeather = {
     arrival: HarbourTide
   }
   rating: RouteRating
-  /** How the passage sails, as the best departures grade it; null unless the forecast rates the whole passage. */
-  sailing: null | PassageSailing
+  /** The passage's Sail index, as the best departures rank by it; null unless the forecast rates the whole passage. */
+  sailIndex: null | PassageSailIndex
   source: "open-meteo" | "simulated"
   simulated: boolean
 }
 
-export type PassageSailing = {
-  /** ideal: 10–16 kn for half the way or more and sailed 80 % of the way or more; poor: sailed less than half of the way (`sails`); else sailable. */
-  sailing: "ideal" | "sailable" | "poor"
-  /** m in a good sailing wind (10–16 kn mean). */
-  goodWind: number
+export type PassageSailIndex = {
   /** m upwind (a beat), by the share of the points passed. */
   upwind: number
   /** m with too little wind to sail, by the share of the points passed. */
   lightWind: number
-  /** The share of the way sailed: neither upwind nor in too little wind (each point counted once). */
-  sails: number
+  /** The Sail index: the share of the way neither upwind nor in too little wind (each point counted once). */
+  sailIndex: number
 }
 
 export type RouteDeparture = {
@@ -529,12 +525,8 @@ export type RouteDeparture = {
   upwind: number
   /** m with too little wind to sail, by the share of the points passed. */
   lightWind: number
-  /** The share of the way sailed: neither upwind nor in too little wind (each point counted once). */
-  sails: number
-  /** m in a good sailing wind (10–16 kn mean). */
-  goodWind: number
-  /** ideal: 10–16 kn for half the way or more and sailed 80 % of the way or more; poor: sailed less than half of the way (`sails`); else sailable. */
-  sailing: "ideal" | "sailable" | "poor"
+  /** The Sail index: the share of the way neither upwind nor in too little wind (each point counted once). */
+  sailIndex: number
   /** The forecast reaches to the arrival; never suggested otherwise. */
   covered: boolean
 }

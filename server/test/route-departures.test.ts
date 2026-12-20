@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { bestWindows, compareDepartures, departures, sailingOf, suggestable, type DepartureDto } from '../src/planned/departures.ts'
+import { bestWindows, compareDepartures, departures, sailIndexOf, suggestable, type DepartureDto } from '../src/planned/departures.ts'
 import { DEFAULT_PLANNING_SPEED, passage, routePoints, type RoutePoint } from '../src/planned/weather.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { KNOT } from '../src/tracks/params.ts'
@@ -36,55 +36,57 @@ const dep = (h: number, v: Partial<DepartureDto> = {}): DepartureDto => ({
   broken: false,
   upwind: 0,
   lightWind: 0,
-  goodWind: 0,
-  sailing: 'ideal',
-  sails: 1,
+  sailIndex: 1,
   covered: true,
   ...v,
 })
 
 describe('ranking departures (pure)', () => {
-  it('the group first, then a broken sea, then the most of the way sailed, then earlier; never the light (owner\'s decision 2026-12-19: the filters decide it)', () => {
+  it('the group first, then the Sail index in 10 % steps, a broken sea, the exact index, then earlier; never the light (owner\'s decisions 2026-12-19/20)', () => {
     const sorted = (xs: DepartureDto[]) => [...xs].sort(compareDepartures).map((d) => (Date.parse(d.depart) - NOW) / HOUR)
-    expect(sorted([dep(0, { level: 3 }), dep(1, { level: 2, dark: 'dark', broken: true, upwind: 9 * NM, sails: 0.1 })])).toEqual([1, 0])
+    expect(sorted([dep(0, { level: 3 }), dep(1, { level: 2, dark: 'dark', broken: true, upwind: 9 * NM, sailIndex: 0.1 })])).toEqual([1, 0])
     expect(sorted([dep(0, { dark: 'dark' }), dep(1, { dark: 'sunset', broken: true }), dep(2, { broken: true })])).toEqual([0, 1, 2])
     expect(sorted([dep(0, { dark: 'dark', departDark: true }), dep(1)])).toEqual([0, 1])
-    expect(sorted([dep(0, { broken: true }), dep(1, { upwind: 20 * NM, lightWind: 5 * NM, sails: 0.5 })])).toEqual([1, 0])
-    expect(sorted([dep(0, { upwind: 3 * NM, sails: 0.7 }), dep(1, { lightWind: 2 * NM, sails: 0.8 }), dep(2)])).toEqual([2, 1, 0])
+    // a step of 10 % comes before the sea; within a step the sea, then the exact index
+    expect(sorted([dep(0, { broken: true }), dep(1, { upwind: 2 * NM, sailIndex: 0.8 })])).toEqual([0, 1])
+    expect(sorted([dep(0, { broken: true }), dep(1, { upwind: 0.4 * NM, sailIndex: 0.96 })])).toEqual([1, 0])
+    expect(sorted([dep(0, { sailIndex: 0.86 }), dep(1, { sailIndex: 0.89 })])).toEqual([1, 0])
+    expect(sorted([dep(0, { upwind: 3 * NM, sailIndex: 0.7 }), dep(1, { lightWind: 2 * NM, sailIndex: 0.8 }), dep(2)])).toEqual([2, 1, 0])
     expect(sorted([dep(3), dep(1), dep(2)])).toEqual([1, 2, 3])
     expect(sorted([dep(0, { level: null }), dep(1, { level: 5 })])).toEqual([1, 0])
     // Easy and Light count the same (a sailor prefers force 4), the arrival's light not at all: the earlier
     expect(sorted([dep(0, { level: 1, dark: 'sunset' }), dep(1, { level: 2 })])).toEqual([0, 1])
   })
 
-  it('Easy and Light first, then Sustained and harder; within them the sail (owner\'s decisions 2026-12-19)', () => {
+  it('Easy and Light first, then Sustained and harder; within them the Sail index (owner\'s decisions 2026-12-19/20)', () => {
     const sorted = (xs: DepartureDto[]) => [...xs].sort(compareDepartures).map((d) => (Date.parse(d.depart) - NOW) / HOUR)
     expect(
       sorted([
         dep(0, { level: 3 }),
-        dep(1, { level: 1, sailing: 'poor' }),
+        dep(1, { level: 1, sailIndex: 0.3 }),
         dep(2, { level: 2, dark: 'dark' }),
         dep(3, { level: 1 }),
-        dep(4, { level: 2, sailing: 'poor', broken: true }),
-        dep(5, { level: 3, sailing: 'poor' }),
+        dep(4, { level: 2, sailIndex: 0.3, broken: true }),
+        dep(5, { level: 3, sailIndex: 0.3 }),
         dep(6, { level: 4 }),
-        dep(7, { level: 1, sailing: 'sailable' }),
-        dep(8, { level: 2, sailing: 'sailable', dark: 'sunset' }),
+        dep(7, { level: 1, sailIndex: 0.7 }),
+        dep(8, { level: 2, sailIndex: 0.7, dark: 'sunset' }),
       ]),
     ).toEqual([2, 3, 7, 8, 1, 4, 0, 5, 6])
-    // windows split where the sailing changes
-    expect(bestWindows([dep(0), dep(1, { sailing: 'sailable' }), dep(2, { sailing: 'poor' })], 5)).toHaveLength(3)
+    // windows split where the step changes, not within one
+    expect(bestWindows([dep(0), dep(1, { sailIndex: 0.7 }), dep(2, { sailIndex: 0.3 })], 5)).toHaveLength(3)
+    expect(bestWindows([dep(0, { sailIndex: 0.92 }), dep(1, { sailIndex: 0.88 })], 5)).toHaveLength(1)
   })
 
   it('"Arrive in daylight": only those are suggested (the default); off, the others too', () => {
-    const list = [dep(0, { sailing: 'sailable' }), dep(1, { dark: 'sunset' }), dep(2, { dark: 'dark' }), dep(3, { sailing: 'sailable' })]
+    const list = [dep(0, { sailIndex: 0.7 }), dep(1, { dark: 'sunset' }), dep(2, { dark: 'dark' }), dep(3, { sailIndex: 0.7 })]
     const at = (h: number) => new Date(NOW + h * HOUR).toISOString()
     expect(bestWindows(list, 5)).toEqual([
       { from: at(0), to: at(0), best: at(0) },
       { from: at(3), to: at(3), best: at(3) }, // the hours after sunset between them split the run
     ])
     expect(bestWindows(list, 5, { daylightOnly: true, departDaylight: false })).toEqual(bestWindows(list, 5))
-    expect(bestWindows(list, 1, { daylightOnly: false, departDaylight: false })).toEqual([{ from: at(1), to: at(2), best: at(1) }]) // a good wind first; after sunset and after dark in one window
+    expect(bestWindows(list, 1, { daylightOnly: false, departDaylight: false })).toEqual([{ from: at(1), to: at(2), best: at(1) }]) // the higher index first; after sunset and after dark in one window
     expect(suggestable(dep(0, { dark: 'sunset' }))).toBe(false)
     expect(suggestable(dep(0, { dark: 'sunset' }), { daylightOnly: false, departDaylight: false })).toBe(true)
     expect(suggestable(dep(0, { covered: false }), { daylightOnly: false, departDaylight: false })).toBe(false)
@@ -94,11 +96,11 @@ describe('ranking departures (pure)', () => {
     expect(bestWindows([dep(0, { departDark: true }), dep(1)], 5, { daylightOnly: true, departDaylight: true })).toEqual([{ from: at(1), to: at(1), best: at(1) }])
   })
 
-  it('windows join only neighbouring hours alike in group, sailing and broken sea; best first, at most three', () => {
+  it('windows join only neighbouring hours alike in group, Sail index step and broken sea; best first, at most three', () => {
     const list = [
       dep(0, { level: 2 }),
-      dep(1, { level: 2, upwind: NM, sails: 0.9 }),
-      dep(2, { level: 1, lightWind: 3 * NM, sails: 0.7 }),
+      dep(1, { level: 2, upwind: 0.4 * NM, sailIndex: 0.96 }),
+      dep(2, { level: 1, lightWind: 0.6 * NM, sailIndex: 0.95 }),
       dep(3, { level: 1 }),
       dep(4, { level: 1, dark: 'sunset' }),
       dep(5, { level: 1, covered: false }), // never suggested, and it breaks the run
@@ -141,38 +143,30 @@ describe('every departure (pure)', () => {
     expect(list.at(-1)!.covered).toBe(false)
     expect(list.filter((d) => !d.covered).length).toBeGreaterThanOrEqual(2)
     expect(list.at(-1)!.level).not.toBeNull() // rated in part
-    // 8 kn: sailable (the level says it is light: Level 1)
-    expect(list[6]!.sailing).toBe('sailable')
-    expect(list[6]!.goodWind).toBe(0)
+    // 8 kn abeam sails all the way
+    expect(list[6]!.sailIndex).toBe(1)
     // the best: the first hour of 8 kn all the way that arrives in daylight
     expect(bestWindows(list)[0]!.best).toBe(new Date(NOW + 6 * HOUR).toISOString())
   })
 
-  it('ideal needs 80 % sailed, poor is below half (owner\'s decision 2026-12-19)', () => {
-    // 10 points heading north at 13 kn: `beats` of them with the wind from ahead, the rest from abeam
-    const grade = (beats: number, kn = 13) => {
+  it('the Sail index: 100 % with neither upwind nor too little wind, 0 % where the whole way is one of them (owner\'s decision 2026-12-20)', () => {
+    // 10 points heading north: `beats` with the wind from ahead, `calms` under 7 kn, the rest at `kn` from abeam
+    const index = (beats: number, calms = 0, kn = 13) => {
       const points = Array.from({ length: 10 }, (_, i) => ({
         direction: 0,
-        weather: { windSpeed: kn * KNOT, windDirection: i < beats ? 0 : Math.PI / 2 },
+        weather: { windSpeed: (i >= 10 - calms ? 6 : kn) * KNOT, windDirection: i < beats ? 0 : Math.PI / 2 },
       }))
-      return sailingOf({ points, distance: 10 * NM } as unknown as Parameters<typeof sailingOf>[0])
+      return sailIndexOf({ points, distance: 10 * NM } as unknown as Parameters<typeof sailIndexOf>[0])
     }
-    expect(grade(0)).toMatchObject({ sailing: 'ideal', sails: 1 })
-    expect(grade(2)).toMatchObject({ sailing: 'ideal', sails: 0.8 })
-    // the wind is ideal, but too little of the way is sailed: sailable
-    expect(grade(3)).toMatchObject({ sailing: 'sailable', sails: 0.7 })
-    expect(grade(5)).toMatchObject({ sailing: 'sailable', sails: 0.5 }) // a third or half on the wind: a normal cruise
-    expect(grade(6)).toMatchObject({ sailing: 'poor', sails: 0.4 })
-    // held back by the wind: sailable all the way
-    expect(grade(0, 8)).toMatchObject({ sailing: 'sailable', sails: 1 })
-  })
-
-  it('sailable: lighter or fresher than ideal, the level telling which (2026-12-19)', () => {
-    const at = (kn: number) => departures(pts, series(pts, 24, () => ({ windSpeed: kn * KNOT, windDirection: Math.PI / 2 })), { speed, reverse: false, now: NOW })[0]!
-    expect(at(13)).toMatchObject({ sailing: 'ideal', level: 2 })
-    expect(at(8)).toMatchObject({ sailing: 'sailable', level: 1 })
-    // 18 kn is no light wind (owner's report: it was called "light airs"): sailable, and Level 3 says it is fresh
-    expect(at(18)).toMatchObject({ sailing: 'sailable', level: 3 })
+    expect(index(0)).toEqual({ sailIndex: 1, upwind: 0, lightWind: 0 })
+    expect(index(3)).toMatchObject({ sailIndex: 0.7, upwind: 3 * NM, lightWind: 0 })
+    // 6 kn is too little wind since 2026-12-20 (under 7 kn): upwind and becalmed count the same, never twice
+    expect(index(2, 3)).toMatchObject({ sailIndex: 0.5, upwind: 2 * NM, lightWind: 3 * NM })
+    expect(index(10)).toMatchObject({ sailIndex: 0 })
+    expect(index(0, 10)).toMatchObject({ sailIndex: 0 })
+    // any sailing wind is the same to the index: lighter or fresher is the level's to show
+    expect(index(0, 0, 8)).toMatchObject({ sailIndex: 1 })
+    expect(index(0, 0, 20)).toMatchObject({ sailIndex: 1 })
   })
 
   it('daylight, the twilight after sunset or dark at the arrival', () => {
@@ -182,8 +176,7 @@ describe('every departure (pure)', () => {
     expect(by(0).dark).toBe('day') // arrives 12:00 UTC
     expect(by(0).departDark).toBe(false) // leaves 10:00 UTC
     expect(by(12).departDark).toBe(true) // leaves 22:00 UTC
-    expect(by(0).sailing).toBe('ideal') // 10 kn all the way
-    expect(by(0).goodWind).toBeCloseTo(10 * NM, -2)
+    expect(by(0).sailIndex).toBe(1) // 10 kn abeam all the way
     expect(by(8).dark).toBe('sunset') // arrives 20:00 UTC
     expect(by(11).dark).toBe('dark') // arrives 23:00 UTC
   })
@@ -195,9 +188,9 @@ describe('every departure (pure)', () => {
     const back = departures(pts, s, { speed, reverse: true, now: NOW })
     expect(there[0]!.upwind).toBeGreaterThan(9 * NM)
     expect(back[0]!.upwind).toBe(0)
-    // a beat counts like too little wind: a poor sail (owner's decision 2026-12-19); 12 kn downwind sails well
-    expect(there[0]!.sailing).toBe('poor')
-    expect(back[0]!.sailing).toBe('ideal')
+    // a beat counts like too little wind (owner's decision 2026-12-19); 12 kn downwind sails all the way
+    expect(there[0]!.sailIndex).toBeLessThan(0.1)
+    expect(back[0]!.sailIndex).toBe(1)
   })
 
   it('the miles upwind by the points, short stretches too: at least every alert run together; the share sailed counts each point once', () => {
@@ -211,26 +204,25 @@ describe('every departure (pure)', () => {
     expect(first!.upwind).toBeGreaterThanOrEqual(runs.reduce((m, w) => m + w.distance!, 0))
     expect(first!.upwind).toBeGreaterThan(runs[0]!.distance!)
     // owner's decision 2026-12-19: 10 nm of 100 upwind or becalmed sails 90 %; a point is one or the other
-    expect(first!.sails).toBeCloseTo(1 - (first!.upwind + first!.lightWind) / p.distance, 6)
+    expect(first!.sailIndex).toBeCloseTo(1 - (first!.upwind + first!.lightWind) / p.distance, 6)
   })
 
-  it('a poor sail where too little wind leaves less than half of the way sailed', () => {
+  it('too little wind lowers the Sail index, short stretches too', () => {
     // 3 kn for the first 2 hours, then 12 kn: leaving at once is calm all the way, an hour later half of it
     const s = series(pts, 12, (h) => ({ windSpeed: (h < 2 ? 3 : 12) * KNOT, windDirection: Math.PI / 2 }))
     const list = departures(pts, s, { speed, reverse: false, now: NOW })
-    expect(list[0]!.sailing).toBe('poor')
+    expect(list[0]!.sailIndex).toBeLessThan(0.5)
     expect(list[0]!.lightWind).toBeGreaterThan(5 * NM) // the wind rises between the hours
-    expect(list[3]!.sailing).toBe('ideal')
+    expect(list[3]!.sailIndex).toBe(1)
     expect(list[3]!.lightWind).toBe(0)
-    // an hour later the calm is shorter than an alert (2 nm) but still counts in the share sailed (owner's decision
-    // 2026-12-19): an ideal sail, yet not the best; the best sails all the way
-    expect(list[1]!.sailing).toBe('ideal')
+    // an hour later the calm is shorter than an alert (2 nm) but still counts in the index (owner's decision
+    // 2026-12-19); the best sails all the way
     expect(list[1]!.lightWind).toBeGreaterThan(0)
     expect(list[1]!.lightWind).toBeLessThan(2 * NM)
-    expect(list[1]!.sails).toBeLessThan(1)
-    expect(list[0]!.sails).toBeLessThan(list[1]!.sails)
+    expect(list[1]!.sailIndex).toBeLessThan(1)
+    expect(list[0]!.sailIndex).toBeLessThan(list[1]!.sailIndex)
     const best = list.find((d) => d.depart === bestWindows(list)[0]!.best)!
-    expect(best.sails).toBe(1)
+    expect(best.sailIndex).toBe(1)
   })
 
   it('none without a forecast', () => {
@@ -290,11 +282,11 @@ describe('GET …/routes/{routeId}/departures', () => {
       expect(Date.parse(w.from)).toBeLessThanOrEqual(Date.parse(w.best))
       expect(Date.parse(w.best)).toBeLessThanOrEqual(Date.parse(w.to))
     }
-    // the route card grades the chosen departure as the strip does (owner's wish 2026-12-19: why one is not suggested)
+    // the route card has the chosen departure's Sail index as the strip does (owner's wish 2026-12-19: why one is not suggested)
     const chosen = body.departures.find((d) => d.covered)!
     const card = await call(url, '/api/v1/boats/{boatId}/routes/{routeId}/weather', { cookie, params: { boatId, routeId }, query: { depart: chosen.depart } })
     expect(card.status).toBe(200)
-    expect((card.body as { sailing: unknown }).sailing).toEqual({ sailing: chosen.sailing, sails: chosen.sails, goodWind: chosen.goodWind, upwind: chosen.upwind, lightWind: chosen.lightWind })
+    expect((card.body as { sailIndex: unknown }).sailIndex).toEqual({ sailIndex: chosen.sailIndex, upwind: chosen.upwind, lightWind: chosen.lightWind })
 
     await call(url, '/api/v1/boats/{boatId}/details', { cookie, method: 'PATCH', params: { boatId }, body: { planningSpeed: 3 } })
     expect(((await ask()).body as { speed: number }).speed).toBe(3)

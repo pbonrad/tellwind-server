@@ -2,9 +2,8 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon.tsx'
 import type { RouteDeparture, RouteDepartures } from '../api/schema.gen.ts'
 import { dayKey, formatDayParts, formatTime, formatWeekdayTime } from '../format/time.ts'
-import { formatDistance } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
-import { LevelBadge, percent } from '../weather/WeatherOverview.tsx'
+import { LevelBadge, percent, SailIndexBadge, sailReasons } from '../weather/WeatherOverview.tsx'
 import { useRouteDepartures } from './queries.ts'
 
 const HOUR = 3_600_000
@@ -42,16 +41,18 @@ function storeFilters(boatId: string, routeId: string, f: DepartureFilters) {
 /** A departure the filters leave out of the suggestions (dimmed in the strip; the forecast's own gaps are hatched). */
 const filteredOut = (d: RouteDeparture, f: DepartureFilters) => (f.arrive && d.dark !== 'day') || (f.depart && d.departDark)
 
-/** Distances under this are left out of the notes (a short stretch is no reason to leave later). */
-const NOTE_MIN_M = 926
+/** A Sail index under this is marked in the strip, as the server's `LOW_SAIL_INDEX` (kept in step by hand). */
+export const LOW_SAIL_INDEX = 0.5
+
+const low = (d: RouteDeparture) => d.covered && d.sailIndex < LOW_SAIL_INDEX
 
 /**
  * The best departures (2026-12-19, owner's decisions): closed at first, a one-line button (owner's wish: it takes too
  * much room otherwise); opened, up to three suggested windows, best first, and a strip with every departure hour of
  * the forecast coloured by the passage's level, a row per day. Asked for only once opened. A tap on either sets the
- * departure. Easy and Light in an ideal sailing wind first, then sailable ones, then a poor sail (upwind or becalmed),
- * then Sustained and harder; then no broken sea, the fewest miles upwind or becalmed (the server ranks them,
- * the level is never changed). Two filters, "Depart in daylight" and "Arrive in daylight", leave the others out of the
+ * departure. Easy and Light first (the same), then Sustained and harder; within that the Sail index (the share of
+ * the way neither upwind nor becalmed) in 10 % steps, then no broken sea (the server ranks them, the level is never
+ * changed; owner's decisions 2026-12-20). Two filters, "Depart in daylight" and "Arrive in daylight", leave the others out of the
  * suggestions. By the forecast: for planning, not for navigation.
  */
 export function BestDepartures({
@@ -151,28 +152,14 @@ export function BestDepartures({
 /** The hour a departure lies in (the strip's cell for it). */
 const hourOf = (iso: string) => Math.floor(Date.parse(iso) / HOUR) * HOUR
 
-/** How it sails (owner's decisions 2026-12-19: Ideal · Sailable · Poor; lighter or fresher is the level's to show). */
-function sailingNote(d: RouteDeparture): string {
-  if (d.sailing === 'ideal') return t('departures.ideal')
-  if (d.sailing === 'poor') return t('departures.poorSail')
-  return t('departures.sailable')
-}
+/** Why not all of the way sails: the miles upwind and with little wind, from half a mile. */
+const reasons = (d: RouteDeparture): string[] => (d.covered ? sailReasons(d) : [])
 
-/** Why not all of the way is sailed: the miles upwind and with little wind, from `NOTE_MIN_M`. */
-function reasons(d: RouteDeparture): string[] {
-  if (!d.covered) return []
-  return [
-    ...(d.upwind >= NOTE_MIN_M ? [t('departures.upwind', { distance: formatDistance(d.upwind) })] : []),
-    ...(d.lightWind >= NOTE_MIN_M ? [t('departures.lightWind', { distance: formatDistance(d.lightWind) })] : []),
-  ]
-}
-
-/** How it sails and what makes it less than easy, in words: the wind, the light at the arrival, a broken sea, miles upwind or becalmed. */
+/** What makes it less than easy, in words: the Sail index, the light at the arrival, a broken sea. */
 function notes(d: RouteDeparture): string[] {
   const out: string[] = []
-  out.push(sailingNote(d))
-  // the share sailed in place of the miles upwind and becalmed (owner's decision 2026-12-19); the hover says why
-  if (d.covered) out.push(t('departures.sails', { share: percent(d.sails) }))
+  // the Sail index in place of the miles upwind and becalmed (owner's decisions 2026-12-19/20); the hover says why
+  if (d.covered) out.push(t('departures.sailIndex', { share: percent(d.sailIndex) }))
   if (d.dark === 'dark') out.push(t('departures.afterDark'))
   else if (d.dark === 'sunset') out.push(t('departures.afterSunset'))
   if (d.broken) out.push(t('departures.broken'))
@@ -193,7 +180,8 @@ function Suggestions({ data, departAt, onChoose }: { data: RouteDepartures; depa
         // the end with its weekday where it is another day ("Sat 23:00–Sun 04:00", not "–04:00")
         const to = dayKey(w.to) === dayKey(w.from) ? formatTime(w.to) : formatWeekdayTime(w.to)
         const when = w.from === w.to ? formatWeekdayTime(w.from) : t('departures.window', { from: formatWeekdayTime(w.from), to })
-        const rest = [t('departures.arrives', { when: formatWeekdayTime(best.arrive) }), ...notes(best)]
+        // the Sail index beside the level (owner's decision 2026-12-20), not again in the notes
+        const rest = [t('departures.arrives', { when: formatWeekdayTime(best.arrive) }), ...notes(best).slice(1)]
         return (
           <li key={w.best}>
             <button
@@ -206,6 +194,7 @@ function Suggestions({ data, departAt, onChoose }: { data: RouteDepartures; depa
               <span className="best-departure-head">
                 <span className="best-departure-when">{when}</span>
                 <LevelBadge level={best.level} />
+                <SailIndexBadge value={best} />
               </span>
               <span className="best-departure-notes muted" title={rest.join(' · ')}>
                 {rest.join(' · ')}
@@ -287,7 +276,7 @@ function DepartureStrip({
                   data-level={d.level ?? undefined}
                   data-covered={d.covered ? undefined : 'false'}
                   data-out={filteredOut(d, filters) ? 'true' : undefined}
-                  data-sailing={d.covered && d.sailing !== 'ideal' ? d.sailing : undefined}
+                  data-low={low(d) ? 'true' : undefined}
                   aria-pressed={chosen}
                   aria-label={label}
                   onClick={() => onChoose(d.depart)}
@@ -305,23 +294,19 @@ function DepartureStrip({
         )
       })}
       {tip ? <DepartureTip d={tip.d} x={tip.x} y={tip.y} out={filteredOut(tip.d, filters)} /> : null}
-      {/* what the marks mean (owner's wishes 2026-12-19: how each hour sails, the colour staying the level; only what holds it back marked) */}
+      {/* what the mark means (owner's decision 2026-12-20: only a low Sail index, the colour staying the level) */}
       <p className="departure-strip-key muted" aria-hidden="true">
         <span>
-          <span className="sailing-mark" data-sailing="sailable" /> {t('departures.sailable')}
+          <span className="sailing-mark" /> {t('departures.keyLow')}
         </span>
-        <span>
-          <span className="sailing-mark" data-sailing="poor" /> {t('departures.poorSail')}
-        </span>
-        <span>{t('departures.keyIdeal')}</span>
       </p>
     </div>
   )
 }
 
 /**
- * One hour of the strip in a few lines (owner's wish 2026-12-19): departure and arrival, the level, then how it sails
- * with the strip's mark and what else holds it back, each on its own line. Over the cell, kept inside the strip. The
+ * One hour of the strip in a few lines (owner's wish 2026-12-19): departure and arrival, the level, then the Sail index
+ * (with the strip's mark where low) and the miles behind it, and what else holds it back, each on its own line. Over the cell, kept inside the strip. The
  * cell's label says the same to screen readers.
  */
 function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: number; out: boolean }) {
@@ -336,12 +321,11 @@ function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: numbe
     // the pointer under its cell, also where the card is held inside the strip at an edge
     el.style.setProperty('--arrow-x', `${Math.max(10, Math.min(x - left, w - 10))}px`)
   }, [x, y, d])
-  const lines: Array<{ text: string; mark?: 'sailable' | 'poor'; reason?: boolean }> = []
+  const lines: Array<{ text: string; mark?: boolean; reason?: boolean }> = []
   if (!d.covered) lines.push({ text: t('departures.notCovered') })
   else {
-    lines.push({ text: sailingNote(d), mark: d.sailing === 'ideal' ? undefined : d.sailing })
-    // the share sailed, then why not all of it (owner's decision 2026-12-19)
-    lines.push({ text: t('departures.sailsOfWay', { share: percent(d.sails) }) })
+    // the Sail index, then why not all of the way sails (owner's decisions 2026-12-19/20)
+    lines.push({ text: t('departures.sailIndex', { share: percent(d.sailIndex) }), mark: low(d) })
     for (const text of reasons(d)) lines.push({ text, reason: true })
   }
   if (d.dark === 'dark') lines.push({ text: t('departures.afterDark') })
@@ -356,7 +340,7 @@ function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: numbe
       <ul>
         {lines.map((l) => (
           <li key={l.text} className={l.reason ? 'departure-tip-reason muted' : undefined}>
-            {l.mark ? <span className="sailing-mark" data-sailing={l.mark} /> : null}
+            {l.mark ? <span className="sailing-mark" /> : null}
             {l.text.charAt(0).toUpperCase() + l.text.slice(1)}
           </li>
         ))}

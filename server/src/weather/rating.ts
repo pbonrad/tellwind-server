@@ -64,11 +64,11 @@ export const POOR_VISIBILITY_M = 1852
  * The wind on the course (owner's decisions 2026-12-17, after a route rated "Easy" that was a dead beat): the true
  * wind closer than BEAT_ANGLE to the bow cannot be sailed straight (a cruiser tacks through about 90°); up to
  * CLOSE_HAULED_ANGLE close-hauled, to FOLLOWING_ANGLE reaching, beyond downwind. Under LIGHT_WIND_KN (whole knots)
- * too light to sail, whatever the angle. Alerts only: never the level, which stays about how strong wind and sea are.
+ * too light to sail, whatever the angle (7 since 2026-12-20, owner's decision: under 7 kn they motor). Alerts only: never the level, which stays about how strong wind and sea are.
  */
 export const BEAT_ANGLE = 45 * RAD
 export const CLOSE_HAULED_ANGLE = 60 * RAD
-export const LIGHT_WIND_KN = 6
+export const LIGHT_WIND_KN = 7
 /**
  * A beat or a calm shorter than this (m, 2 nm) is no alert: the route's points are about a mile apart, so one point
  * at a bend would raise one. The summary counts every stretch.

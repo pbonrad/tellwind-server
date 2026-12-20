@@ -683,16 +683,41 @@
   margin: 0;
   font-size: 0.85rem;
 }
-/* how it sails (2026-12-19): the best departures' grade, with the wind icon */
-.rating-sailing {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-1);
-}
-/* on the first line where the text wraps on a phone */
-.rating-sailing svg {
+/*
+ * the Sail index beside the level (owner's decision 2026-12-20: as important as it), a quiet pill: the colour is the
+ * level's alone; the miles behind it on hover
+ */
+.sail-index-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex: none;
-  margin-top: 0.2em;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+}
+.sail-index-badge svg {
+  color: var(--muted);
+}
+/*
+ * in a suggestion's head, as small as the level badge beside it and without the pill's frame, so the window's time
+ * keeps its room on a phone
+ */
+.best-departure-head .sail-index-badge {
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.best-departure-head .sail-index-badge svg {
+  width: 12px;
+  height: 12px;
 }
 /* the bands in the ⓘ: a dot in the level's colour (the line's), number, name, wind and waves */
 .rating-bands {
@@ -1650,27 +1675,15 @@
   position: relative;
 }
 /*
- * how the hour sails (owner's wishes 2026-12-19), the colour staying the level: only what holds it back is marked,
- * a ring for sailable, a minus for a poor sail (upwind or too little wind), no mark for an ideal sailing wind; none
- * where the forecast ends before the arrival
+ * a low Sail index (owner's decision 2026-12-20), the colour staying the level: a minus where under half of the way
+ * sails (upwind or too little wind for the rest); no mark otherwise, nor where the forecast ends before the arrival
  */
-.departure-cell[data-sailing]::after,
+.departure-cell[data-low]::after,
 .sailing-mark::after {
   content: '';
   position: absolute;
   inset: 0;
   margin: auto;
-}
-.departure-cell[data-sailing='sailable']::after,
-.sailing-mark[data-sailing='sailable']::after {
-  width: 7px;
-  height: 7px;
-  box-sizing: border-box;
-  border: 1.5px solid rgb(0 0 0 / 0.6);
-  border-radius: 50%;
-}
-.departure-cell[data-sailing='poor']::after,
-.sailing-mark[data-sailing='poor']::after {
   width: 8px;
   height: 2px;
   border-radius: 1px;

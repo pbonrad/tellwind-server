@@ -507,20 +507,18 @@ Good to know:
   - **Best departures:** a button above the passage opens up to three suggested windows and a strip with every
     hour of the forecast as a departure, coloured by its level, a row per day. Easy and Light passages come first (they
     count the same), then Sustained and harder ones; the level itself says how demanding the passage is and doesn't
-    change. Each hour also shows how much of the way it **sails**: the share neither upwind (a beat) nor with too
-    little wind (under 6 kn), each stretch counted once, so 10 nm becalmed on a 100 nm passage sails 90 %. A beat can
-    be sailed, only slower; the hover card and the alerts list the miles behind the number. Among the levels, an ideal
-    sailing wind (10–16 kn for half the way or more, sailing 80 % of the way or more) comes before a sailable one
-    (less wind or more than that, which the level shows, or less of the way sailed), and those before a poor sail (sails less than half of
-    the way). Then no wind against tide or short chop, then
-    the most of the way sailed. Daylight only counts through two filters, remembered per route in the browser, which
-    suggest only departures that leave or arrive between sunrise and sunset: *Depart in daylight* (off by default)
-    and *Arrive in daylight* (on); the others are dimmed in the strip. Hours whose passage the forecast doesn't reach
-    to the end are hatched and never suggested. A mark says what holds an hour back, the colour staying the level: a
-    ring for sailable, a minus for a poor sail, none for an ideal sailing wind; on a computer, the pointer over an
-    hour shows its arrival, level, share sailed and why. The passage card says the same for the departure shown,
-    under its level (e.g. *Sailable · sails 92 % of the way*). A tap on a
-    window or an hour makes it the departure.
+    change. Each hour also gets a **Sail index**: the share of the way that is neither upwind (a beat) nor with too
+    little wind (under 7 kn), each stretch counted once. It is 100 % when neither comes up and 0 % when the whole way is
+    one or the other, so 10 nm becalmed on a 100 nm passage is 90 %. A beat can be sailed, only slower; the hover card
+    and the alerts list the miles behind the number. Within the levels, the higher Sail index comes first, in steps of
+    10 %, then no wind against tide or short chop, then the earlier hour. Daylight only counts through two filters,
+    remembered per route in the browser, which suggest only departures that leave or arrive between sunrise and
+    sunset: *Depart in daylight* (off by default) and *Arrive in daylight* (on); the others are dimmed in the strip.
+    Hours whose passage the forecast doesn't reach to the end are hatched and never suggested. A minus marks an hour
+    with a Sail index under 50 %, the colour staying the level; on a computer, the pointer over an hour shows its
+    arrival, level, Sail index and why. The suggestions and the passage card show the Sail index beside the level, as
+    important as it, as a wind icon with the percentage; the miles behind it show on hover (the alerts list them too). A tap on a window or an hour makes
+    it the departure.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,
     dangerous), the level of its worst stretch: each place along the route gets the strongest of
     its wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4, 5, 6 and 7), its gusts (bands
@@ -537,7 +535,7 @@ Good to know:
     per kind with the time of its worst moment, the most important first: those that raise the level (wind
     against tide, short chop), then thunderstorms, a beat of 2 nm or more ("Upwind for 14 nm": the wind
     closer than 45° to the bow, so tacking or the engine; it does not change the level, and the arrival
-    time stays on the straight line), little wind ("Little wind for 6 nm": under 6 kn for 2 nm or more),
+    time stays on the straight line), little wind ("Little wind for 6 nm": under 7 kn for 2 nm or more),
     short chop from astern, poor visibility (under 1 nm) and arriving after sunset (in the twilight, until
     the sun is 6° down) or after dark (with the sunrise). Each alert gives one time, its worst moment, to
     10 minutes. With more than three, the ones that neither raise the level nor are thunderstorms or a beat

@@ -234,12 +234,12 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
 })
 
 describe('the wind on the course (2026-12-17, owner\'s decisions)', () => {
-  it('a beat under 45° off the bow, close-hauled to 60°, reaching to 120°, then downwind; too light under 6 kn first', () => {
+  it('a beat under 45° off the bow, close-hauled to 60°, reaching to 120°, then downwind; too light under 7 kn first (6 until 2026-12-20)', () => {
     const at = (deg: number, kn = 12) => sailingOf(values({ windSpeed: kn * KNOT, windDirection: deg * RAD }), 0)
     expect([0, 44, 44.6, 45, 60, 60.4, 61, 120, 121, 180, 315].map((d) => at(d))).toEqual([
       'beat', 'beat', 'closeHauled', 'closeHauled', 'closeHauled', 'closeHauled', 'reaching', 'reaching', 'downwind', 'downwind', 'closeHauled',
     ]) // 315°: 45° off the bow, the other side
-    expect([at(0, 5.4), at(0, 5.5), at(0, 5.6)]).toEqual(['light', 'beat', 'beat']) // by the whole knot, as shown
+    expect([at(0, 6.4), at(0, 6.5), at(0, 6.6)]).toEqual(['light', 'beat', 'beat']) // by the whole knot, as shown
     expect(sailingOf(values({ windSpeed: 4 * KNOT }), null)).toBe('light') // no direction needed for a calm
     expect(sailingOf(values({ windSpeed: 12 * KNOT }), 0)).toBeNull() // no direction
     expect(sailingOf(values({ windSpeed: 12 * KNOT, windDirection: 0 }), null)).toBeNull() // no course
@@ -274,6 +274,9 @@ describe('the wind on the course (2026-12-17, owner\'s decisions)', () => {
     // a long calm: the lowest wind
     const calm = rate(samples([wind(90, 5), wind(90, 2), wind(90, 4), wind(90, 5)])).rating
     expect(calm.warnings.map((w) => [w.kind, w.peak, w.distance! / NM])).toEqual([['lightWind', 2 * KNOT, 3]])
+    // under 7 kn since 2026-12-20 (owner's decision): 6 kn is too little wind, 7 kn is not
+    expect(rate(samples([wind(90, 6), wind(90, 6), wind(90, 6), wind(90, 6)])).rating.warnings.map((w) => w.kind)).toEqual(['lightWind'])
+    expect(rate(samples([wind(90, 7), wind(90, 7), wind(90, 7), wind(90, 7)])).rating.warnings).toEqual([])
   })
 
   it('in the alerts\' order after thunder, before gusts; the calm after gusts; not past the forecast', () => {
