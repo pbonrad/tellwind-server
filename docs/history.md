@@ -276,13 +276,20 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   under 50 % (a minus; the ring for sailable went). On the level's line (owner's wish 2026-12-20: both are as
   important), on the passage card and in each suggestion, as the wind icon and the share alone ("Sail index" for
   screen readers and on hover); the miles behind it on hover only (the alerts list them).
-- The Sail index on tracks (owner's decisions 2026-12-20): beside the level on the track's Weather tab and in every
+- The Sail index on tracks (release 0.25.1, owner's decisions 2026-12-20): beside the level on the track's Weather tab and in every
   track list (Tracks, trip, share, a route's History), stored with the level. Upwind on a track is against the course
   made good over 2 nm either side (not each sample's COG: a beat sailed by tacking would read as close-hauled; not the
   start-to-end line: round trips), and the track's upwind alert follows it. Wind only, as on routes: motoring does not
   lower it (sailed and motored stay on the map line), so a planned route and the track sailed compare.
   In the lists it stays the wind icon and the share beside the level, next to the "84 % sailed" of the engine (owner's
   decision 2026-12-20, after seeing both side by side: a word like "Sail 64 %" would not make it clearer).
+- The wind instrument like one on board (release 0.25.1, owner's decisions 2026-12-20, from a Raymarine i70 photo): the
+  dial about three quarters of the panel wide, the four values in the panel's corners where the round dial leaves room,
+  each label above its number. Tried and dropped: a box per value (too busy), the values close beside the dial (looked
+  as before), the dial almost full width (too much: on a phone the top values left the screen). The apparent and the
+  true wind angle are both triangles on the rim, pointing in, orange and blue, with a small key under the speed (the
+  apparent wind's arrow with its shaft went). The top-left value is the speed through the water when the boat sends
+  one, else over ground (STW / SOG).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

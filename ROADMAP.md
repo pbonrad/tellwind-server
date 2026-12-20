@@ -357,6 +357,15 @@ Decided with it (2026-12-19 and 2026-12-20, with the owner's review of 0.24.1 an
 - Too little wind is under 7 kn (was 6), alerts too
 - A hover card over each hour of the departure strip; a minus for a Sail index under 50 %
 
+## Sail index on tracks, instruments like on board - Release 0.25.1 (tellwind-server)
+
+Decided with it (2026-12-20): a track's Sail index sits beside its level on the track's Weather tab and in every track list, as for a planned route; upwind on a track is against the course made good over 2 nm either side, so a beat sailed by tacking counts as one. The wind instrument looks more like one on board: a larger dial, the four values in the panel's corners with the label above the number, the apparent and the true wind angle as triangles on the rim, and the speed through the water instead of over ground when the boat sends one. A seamark on a bridge named otherwise is the same bridge, and submarine cables and pipelines are no longer clickable.
+
+- The Sail index on tracks, beside the level, in every track list
+- The wind instrument: values in the corners, label above the number, AWA and TWA as triangles on the rim
+- STW instead of SOG when the boat sends it
+- Bridges: one badge for a seamark on a bridge named otherwise; cables and pipelines not clickable
+
 ## Dashboards like routes and tracks (tellwind-server)
 
 Planned for the next release, decided 2026-12-19. Everything built on routes and track pages since 0.18 comes to the owner's and crew's dashboard; share pages stay as they are for now (they already have the track page's tabs under way; visitors may get the weather ahead later).
