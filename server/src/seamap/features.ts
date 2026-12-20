@@ -29,6 +29,9 @@ const TILE_BUFFER_M = 150
 /** Spans of one named bridge lie within this distance of each other; unnamed ones within `SAME_UNNAMED_M`. */
 const SAME_NAMED_M = 300
 const SAME_UNNAMED_M = 60
+/** Bridges this close where the line passes are one, whatever their names: a seamark node on the road's way often
+ * has its own spelling (Sonderborg: "Kong Christian X's Bro" opens, "Kong Christian D. X's Bro" says nothing). */
+const SAME_SPOT_M = 30
 /** Chambers and basins of one lock complex. */
 const SAME_LOCK_M = 250
 /** A route end belongs to the harbour it lies in, else to the nearest one within this distance. */
@@ -316,6 +319,7 @@ export function groupFound(found: Found[]): Found[] {
       g.some((m) => {
         if (m.kind !== f.kind) return false
         if (f.kind === 'lock') return apart(m.position, f.position) <= SAME_LOCK_M
+        if (apart(m.position, f.position) <= SAME_SPOT_M) return true
         if (m.name !== f.name) return false
         if (f.name) return apart(m.position, f.position) <= SAME_NAMED_M
         return (m.details as BridgeDetails).category === (f.details as BridgeDetails).category && apart(m.position, f.position) <= SAME_UNNAMED_M

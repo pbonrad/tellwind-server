@@ -52,6 +52,22 @@ describe('bridge and lock badges', () => {
     expect(badges[0]!.properties).toMatchObject({ badge: 'bridgeOpening', badge_key: 'bridge:3', category: 'opening', vhf: '18' })
   })
 
+  it('a seamark on a bridge named otherwise is the same bridge: the one that opens speaks for it', () => {
+    // Sonderborg, as the Seamap tiles have it from zoom 12: the road's way says nothing about opening, the seamark node on
+    // it does; two badges at one spot, and zoomed out only the way's (a fixed bridge) was left
+    const badges = badgeFeatures([
+      { layer: 'seamark', properties: { osm_id: 293658770, type: 'bridge', name: 'Kong Christian D. X\'s Bro', 'seamark:landmark:category': 'bascule', highway: 'tertiary' }, geometry: { type: 'LineString', coordinates: [[9.78270, 54.91097], [9.78324, 54.91103], [9.78420, 54.91112]] } },
+      { layer: 'seamark', properties: { osm_id: 11159242267, type: 'bridge', name: 'Kong Christian X\'s Bro', category: 'opening', 'seamark:bridge:clearance_height_closed': '5' }, geometry: point(9.783025, 54.911) },
+      // Alssundbroen, 1.5 km away: a bridge of its own
+      { layer: 'seamark', properties: { osm_id: 11162532571, type: 'bridge', name: 'Alssundbroen', category: 'fixed', 'seamark:bridge:clearance_height': '33' }, geometry: point(9.76635, 54.92221) },
+    ])
+    expect(badges.map((b) => [b.properties.badge, b.properties.name])).toEqual([
+      ['bridgeOpening', 'Kong Christian X\'s Bro'],
+      ['bridge', 'Alssundbroen'],
+    ])
+    expect(badges[0]!.properties.badge_key).toBe('bridge:11159242267')
+  })
+
   it('none beside the route’s own bridge and lock markers', () => {
     // the route's marker for the A7 bridge (at the span nearest its line); its lock marker on the chambers
     const bridgeOnly = badgeFeatures(inputs, [{ latitude: 53.0712, longitude: 5.3373 }])

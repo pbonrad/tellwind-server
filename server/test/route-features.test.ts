@@ -3,7 +3,7 @@ import { clearBoatData } from '../src/boat-data.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { verdictOf } from '../src/seamap/on-the-way.ts'
-import { bridgeDetails, checkPendingRoutes, checkPendingTracks, decodeTile, groupFound, lockNameFrom, metres, type Found } from '../src/seamap/features.ts'
+import { bridgeDetails, checkPendingRoutes, checkPendingTracks, decodeTile, groupFound, lockNameFrom, metres, type BridgeDetails, type Found } from '../src/seamap/features.ts'
 import { SeamapTiles, tileSource, tilesAlong, type TileSource } from '../src/seamap/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
@@ -126,6 +126,20 @@ describe('reading Seamap tiles', () => {
     ])
     // the nearest span's values, gaps filled from the others
     expect(found[0]!.details).toMatchObject({ vhf: '18', clearance: 5.15 })
+  })
+
+  it('a seamark on a bridge named otherwise is the same bridge where the line passes', () => {
+    // Sonderborg: the road's way "Kong Christian D. X's Bro" says nothing, the seamark node "Kong Christian X's Bro" opens
+    const at = { latitude: 54.911, longitude: 9.783025 }
+    const one = (name: string, osmId: number, off: number, details: Partial<BridgeDetails>, position = at): Found => ({ kind: 'bridge', osmId, name, details: { ...bridgeDetails({}), ...details }, geometry: {}, off, along: 1000, position })
+    const found = groupFound([
+      one("Kong Christian D. X's Bro", 293658770, 0, { osmType: 'way' }),
+      one("Kong Christian X's Bro", 11159242267, 2, { category: 'opening', opens: true, clearance: 5, osmType: 'node' }, { latitude: 54.91101, longitude: 9.78303 }),
+      // another bridge 100 m on stays one of its own
+      one('Next', 5, 1, { category: 'fixed', opens: false }, { latitude: 54.9119, longitude: 9.783025 }),
+    ])
+    expect(found).toHaveLength(2)
+    expect(found[0]!.details).toMatchObject({ category: 'opening', opens: true, clearance: 5 })
   })
 
   it('verdicts against the air height', () => {

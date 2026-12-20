@@ -11,7 +11,7 @@ export { BADGE_MIN_ZOOM }
  * quiet badge with the bridge or lock icon on each, from zoom `BADGE_MIN_ZOOM`, on the maps with seamark pop-ups. A
  * click opens the seamark's pop-up (`SeamarkPick`). Made from the Seamap tiles the map has loaded: one badge per bridge
  * (its spans together) and per lock (its chambers together), as the route's "On the way" groups them; none beside the
- * route's own bridge and lock markers. MapLibre leaves out badges that would overlap until zoomed in.
+ * route's own bridge and lock markers. MapLibre leaves out badges that would overlap until zoomed in, a bridge that opens last (`symbol-sort-key`).
  */
 export const BADGE_SOURCE = 'seamark-badges'
 export const BADGE_LAYER = 'seamark-badges'
@@ -20,6 +20,9 @@ export const BADGE_RING = 'seamark-badge-ring'
 const SAME_NAMED_M = 300
 const SAME_UNNAMED_M = 60
 const SAME_LOCK_M = 250
+/** A bridge's seamark on (or at) another object: the same bridge whatever their names (Sonderborg: the seamark node
+ * "Kong Christian X's Bro" says it opens, the road's way "Kong Christian D. X's Bro" says nothing). */
+const SAME_SPOT_M = 30
 /** No badge this close to one of the route's own markers. */
 const EXCLUDE_M = 150
 
@@ -58,12 +61,52 @@ interface Member {
   props: SeamarkProps
   at: LngLat
   point: boolean
+  /** Its lines and outlines (a point: one of one), to measure how near a point lies to it. */
+  lines: LngLat[][]
 }
 
 const nameOf = (p: SeamarkProps) => (p.name ?? p['seamark:name'] ?? null) as string | null
 const osmOf = (p: SeamarkProps) => {
   const n = Number(p.osm_id)
   return Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
+/** The lines and outlines of a geometry, a point as a line of one. */
+function linesOf(g: BadgeInput['geometry']): LngLat[][] {
+  const depth = (c: unknown): number => (Array.isArray(c) ? 1 + depth(c[0]) : 0)
+  const out: LngLat[][] = []
+  const walk = (c: unknown) => {
+    if (!Array.isArray(c)) return
+    if (depth(c) === 1) out.push([[c[0] as number, c[1] as number]])
+    else if (depth(c) === 2) out.push((c as number[][]).map((p) => [p[0]!, p[1]!] as LngLat))
+    else for (const x of c) walk(x)
+  }
+  walk(g.coordinates)
+  return out
+}
+
+/** Metres from a point to the nearest of some lines (flat enough at these distances). */
+function metresToLines(p: LngLat, lines: LngLat[][]): number {
+  let best = Infinity
+  for (const line of lines) {
+    for (let i = 0; i < line.length; i++) {
+      const a = line[i]!
+      const b = line[Math.min(i + 1, line.length - 1)]!
+      const k = Math.cos((p[1] * Math.PI) / 180)
+      const [ax, ay, bx, by, px, py] = [a[0] * k, a[1], b[0] * k, b[1], p[0] * k, p[1]]
+      const l = (bx - ax) ** 2 + (by - ay) ** 2
+      const t = l ? Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / l)) : 0
+      best = Math.min(best, metresApart(p, [(ax + t * (bx - ax)) / k, ay + t * (by - ay)]))
+    }
+  }
+  return best
+}
+
+/** Two bridges at one spot: a point on or beside the other one. */
+function sameSpot(a: Member, b: Member): boolean {
+  if (a.point) return metresToLines(a.at, b.lines) <= SAME_SPOT_M
+  if (b.point) return metresToLines(b.at, a.lines) <= SAME_SPOT_M
+  return false
 }
 
 /** One badge per bridge and lock, away from the route's own markers (`exclude`): GeoJSON points for the map. */
@@ -74,7 +117,7 @@ export function badgeFeatures(inputs: BadgeInput[], exclude: Position[] = []) {
     const type = String(p['seamark:type'] ?? p.type ?? '')
     const kind = f.layer === 'water' ? (p.water === 'lock' ? 'lock' : null) : type === 'bridge' ? 'bridge' : type === 'lock_basin' ? 'lock' : null
     const at = kind ? placeOf(f.geometry) : null
-    if (kind && at) members.push({ kind, props: p, at, point: f.geometry.type === 'Point' })
+    if (kind && at) members.push({ kind, props: p, at, point: f.geometry.type === 'Point', lines: linesOf(f.geometry) })
   }
   // the same OpenStreetMap object (cut by tiles) once, at the middle of its pieces
   const byOsm = new Map<string, Member[]>()
@@ -85,7 +128,7 @@ export function badgeFeatures(inputs: BadgeInput[], exclude: Position[] = []) {
     else byOsm.set(`${m.kind}:${id}`, [...(byOsm.get(`${m.kind}:${id}`) ?? []), m])
   }
   const objects = [
-    ...[...byOsm.values()].map((ms) => ({ ...ms[0]!, at: [ms.reduce((s, m) => s + m.at[0], 0) / ms.length, ms.reduce((s, m) => s + m.at[1], 0) / ms.length] as LngLat })),
+    ...[...byOsm.values()].map((ms) => ({ ...ms[0]!, lines: ms.flatMap((m) => m.lines), at: [ms.reduce((s, m) => s + m.at[0], 0) / ms.length, ms.reduce((s, m) => s + m.at[1], 0) / ms.length] as LngLat })),
     ...rest,
   ]
   // spans of one bridge, chambers of one lock
@@ -96,6 +139,7 @@ export function badgeFeatures(inputs: BadgeInput[], exclude: Position[] = []) {
         if (m.kind !== o.kind) return false
         const d = metresApart(m.at, o.at)
         if (o.kind === 'lock') return d <= SAME_LOCK_M
+        if (sameSpot(m, o)) return true
         if (nameOf(m.props) !== nameOf(o.props)) return false
         return nameOf(o.props) ? d <= SAME_NAMED_M : d <= SAME_UNNAMED_M
       }),
@@ -112,7 +156,7 @@ export function badgeFeatures(inputs: BadgeInput[], exclude: Position[] = []) {
     const best = [...g].sort((a, b) => opens(b) - opens(a) || Number(osmOf(b.props) !== null) - Number(osmOf(a.props) !== null) || Number(!!nameOf(b.props)) - Number(!!nameOf(a.props)) || Number(b.point) - Number(a.point))[0]!
     const at: LngLat = best.kind === 'lock' ? [g.reduce((s, m) => s + m.at[0], 0) / g.length, g.reduce((s, m) => s + m.at[1], 0) / g.length] : best.at
     if (exclude.some((e) => metresApart(at, [e.longitude, e.latitude]) <= EXCLUDE_M)) continue
-    const name = g.map((m) => nameOf(m.props)).find(Boolean) ?? null
+    const name = nameOf(best.props) ?? g.map((m) => nameOf(m.props)).find(Boolean) ?? null
     const props: Record<string, string | number> = {}
     for (const [k, v] of Object.entries(best.props)) if (v !== null && v !== undefined) props[k] = typeof v === 'boolean' ? String(v) : v
     if (name) props.name = name
@@ -184,7 +228,7 @@ export function SeamarkBadges({ map, exclude }: { map: MapLibreMap; exclude: Pos
           type: 'symbol',
           source: BADGE_SOURCE,
           minzoom: BADGE_MIN_ZOOM,
-          layout: { 'icon-image': ['match', ['get', 'badge'], 'lock', 'tw-lock', 'bridgeOpening', 'tw-bridgeOpening', 'tw-bridge'], 'icon-allow-overlap': false, 'icon-padding': 1 },
+          layout: { 'icon-image': ['match', ['get', 'badge'], 'lock', 'tw-lock', 'bridgeOpening', 'tw-bridgeOpening', 'tw-bridge'], 'icon-allow-overlap': false, 'icon-padding': 1, 'symbol-sort-key': ['match', ['get', 'badge'], 'bridgeOpening', 0, 1] },
         })
       }
       later()
