@@ -393,6 +393,17 @@ Planned for a later release, decided 2026-12-19. These notifications are for own
 - Under way with a destination, these alerts replace the gust and thunder warning at the boat's position. Without a destination, and while moored, that warning stays as it is.
 - Still open: the route's Weather tab following the boat under way (the forecast from its real position, left over from 0.16) as the page the notification links to.
 
+## Forecast like Apple Weather (tellwind-server)
+
+Planned for a later release, decided 2026-12-20. The forecast in the moored Weather tab (dashboard and share pages) gets calmer, after Apple Weather's card: one open hourly strip and day rows with a range bar, in place of the dense 3-hour boxes and the day table.
+
+- A switch of symbols at the top: Temperature · Rain · Wind · Waves. It changes both the hourly strip and the day rows, and the browser remembers it; Temperature on the first visit. Waves appears only where the forecast has waves (at sea), and a remembered Waves falls back to Temperature inland.
+- Each topic has its own design, as in Apple. Temperature: the weather icon, with the chance of rain from 20 %. Rain: the chance and the amount. Wind: the direction arrow, speed and gusts. Waves, built like Wind: the direction, height and period.
+- Day rows, with today first: lowest · bar · highest, drawn on one scale for the whole week, with a dot for now on today's row. The bar follows the switch. Wind keeps its direction and the map overlay's colours, with a lighter tail out to the strongest gust.
+- The List / Chart switch goes: tapping an hour or a day opens the charts, like Apple.
+- The server adds the waves' direction and period to forecast steps; Open-Meteo already sends them.
+- Before building, ask the owner for screenshots of Apple's Rain and Wind views, to match them.
+
 ## Country borders on the maps (tellwind-server)
 
 Planned for a later release, decided 2026-12-20. Today the maps show hardly any borders. Nautical and Standard draw them faint, and OpenFreeMap's tiles mark the whole Dutch land border as disputed, so it is fainter still. Satellite draws none. Nothing is drawn at sea.
