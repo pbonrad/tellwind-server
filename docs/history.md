@@ -298,6 +298,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   dashboard shows the next waypoint only (distance, time, 4 of 12, source, marker): no cross-track error or steering
   values. Agreed with the plan: nothing starts or stops while the pilot is in Track mode, commands expire after 2 min, a
   changed or removed destination never changes a running course, share pages show nothing of the course.
+  Moving on to the next waypoint (same day, after finding that no released Signal K does it): the plugin does, for
+  courses Tellwind started: reached, passed, or missed (owner's idea: away from it and closer to the next; plus "nearer
+  to the next leg", else a long tack would skip a mark). In Track mode only with a setting on the boat, off by default.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

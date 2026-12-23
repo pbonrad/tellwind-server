@@ -391,10 +391,13 @@ switch it on, on the boat):
   unless a course is active.
 - **At any other time:** *Send to instruments* under the destination, on the dashboard and on the
   route's page. *Stop* ends it.
+- **At a waypoint:** the course moves on to the next one when the boat reaches it, passes it, or misses it (it gets
+  farther away while the next one comes closer). With the pilot in Track mode it stays on its waypoint, because the
+  boat may turn: select the next one on board, or allow it in the plugin's settings (off by default).
 - A request the boat does not get within 2 minutes is dropped, so nothing starts hours later.
 
 **What Tellwind never does:** it never switches a pilot on, never replaces or stops a course set on
-the plotter, and neither starts nor stops anything while the pilot is in Track mode. But a pilot that
+the plotter, and neither starts nor stops a course while the pilot is in Track mode. But a pilot that
 somebody on board then sets to Track follows this course. Planned routes are not for navigation:
 check the route on the chart first, and keep someone at the helm.
 
