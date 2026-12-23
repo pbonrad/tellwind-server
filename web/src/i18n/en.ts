@@ -1140,7 +1140,6 @@ export const en = {
   'destination.notSet': 'Not set as destination: {why}',
   'destination.change': 'Change destination',
   'destination.openRoute': 'Open the route',
-  'destination.changeShort': 'Change',
   'destination.choose': 'Where to?',
   'destination.where': 'Destination on one of your routes',
   'destination.placeholder': 'Type a place',

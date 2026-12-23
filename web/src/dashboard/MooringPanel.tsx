@@ -52,7 +52,8 @@ export function MooringPanel({
   const end = { ts: mooring.arrivedAt ?? mooring.position.ts, position: mooring.position, place: mooring.place, home: mooring.home, placeEdited: false }
   return (
     <section className="mooring" aria-labelledby="mooring-title">
-      <h2 id="mooring-title" className="section-label">
+      {/* on the dashboard the status right above says "Moored": no second line for it (2026-12-23, room for the tabs) */}
+      <h2 id="mooring-title" className={boatId === undefined ? 'section-label' : 'visually-hidden'}>
         {t('mooring.title')}
       </h2>
       <p className="mooring-place">

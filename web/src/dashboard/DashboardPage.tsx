@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { dayKey, formatDateTime, formatRelative, formatTime, formatWeekdayTime } from '../format/time.ts'
-import { format, measure, type Quantity } from '../format/units.ts'
+import { format, formatDistance, formatDuration, measure, type Quantity } from '../format/units.ts'
 import { passageMapProps, type BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
@@ -131,14 +131,16 @@ export function DashboardPage() {
               </>
             ) : (
               <>
-                {/* always visible: how things are now, and the track */}
+                {/* always visible, and small, so the tabs keep the room (owner's report 2026-12-23): the track in a line, where to */}
                 <div className="dash-fixed">
                   {d.latest?.position ? <WeatherWarnings boatId={boat.id} position={d.latest.position} onOpen={tab === 'weather' ? undefined : () => selectTab('weather')} /> : null}
                   {d.status.state === 'offline' && d.latest ? <ValuesFrom ts={d.latest.ts} /> : null}
-                  {/* just under way: the track shown is still the last one */}
-                  {d.latest?.position && d.track?.ended !== false ? <DestinationSection>{destination}</DestinationSection> : null}
                   {d.track ? (
-                    <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} destination={d.track.ended ? null : destination} />
+                    <TrackLine boatId={boat.id} track={d.track} state={d.status.state}>
+                      {d.latest?.position ? destination : null}
+                    </TrackLine>
+                  ) : d.latest?.position ? (
+                    <DestinationSection>{destination}</DestinationSection>
                   ) : null}
                   {warning}
                 </div>
@@ -382,7 +384,7 @@ function PanelTabs({
     {
       key: 'boat',
       label: t('tabs.boat'),
-      content: () => (d.track ? <TrackBoat key={d.track.id} source={{ boatId }} track={d.track} onMap={onMap} /> : <p className="tab-empty muted">{t('dash.noTrack')}</p>),
+      content: () => (d.track ? <BoatTab boatId={boatId} track={d.track} state={d.status.state} onMap={onMap} /> : <p className="tab-empty muted">{t('dash.noTrack')}</p>),
     },
     ...(passage
       ? [{ key: 'passage' as const, label: t('tabs.passage'), content: () => <UnderwayPassage d={d} boatId={boatId} route={ahead.route} {...passage} way={way} onMap={onMap} /> }]
@@ -624,18 +626,15 @@ function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMa
   )
 }
 
-/**
- * The current (or last) track: the label links to its page, then the same overview and start / end
- * as on the track page, and its description.
- */
-function CurrentTrack({ boatId, track, state, destination }: { boatId: string; track: Track; state: Status['state']; destination: ReactNode }) {
-  const underway = !track.ended && (state === 'sailing' || state === 'motoring')
-  const label = underway ? t('dash.currentTrack') : t('dash.lastTrack')
+const isUnderway = (track: Track, state: Status['state']) => !track.ended && (state === 'sailing' || state === 'motoring')
+
+/** The current (or last) track in a line: the label links to its page, how long and how far; below it the destination. */
+function TrackLine({ boatId, track, state, children }: { boatId: string; track: Track; state: Status['state']; children: ReactNode }) {
+  const label = t(isUnderway(track, state) ? 'dash.currentTrack' : 'dash.lastTrack')
   return (
-    <section className="current-track" aria-label={label}>
-      <TrackOverview
-        track={track}
-        label={
+    <section className="track-line" aria-label={label}>
+      <div className="track-line-head">
+        <h2 className="section-label">
           <Link
             className="section-label-link"
             to={`/boats/${encodeURIComponent(boatId)}/tracks/${encodeURIComponent(track.id)}`}
@@ -645,11 +644,25 @@ function CurrentTrack({ boatId, track, state, destination }: { boatId: string; t
             {label}
             <Icon name="chevron" size={14} />
           </Link>
-        }
-      />
-      <TrackEnds track={track} boatId={boatId} underway={underway} destination={destination} />
-      <TrackDescription track={track} boatId={boatId} />
+        </h2>
+        <span className="track-line-facts">
+          {formatDuration(track.durationSeconds)} · {formatDistance(track.distance)}
+        </span>
+      </div>
+      {children ? <ol className="track-ends">{children}</ol> : null}
     </section>
+  )
+}
+
+/** The Boat tab: the track so far as on its page: its numbers, speed and heel, start and end, description. */
+function BoatTab({ boatId, track, state, onMap }: { boatId: string; track: Track; state: Status['state']; onMap: (m: PassageMap) => void }) {
+  return (
+    <>
+      <TrackOverview track={track} />
+      <TrackBoat key={track.id} source={{ boatId }} track={track} onMap={onMap} />
+      <TrackEnds track={track} boatId={boatId} underway={isUnderway(track, state)} />
+      <TrackDescription track={track} boatId={boatId} />
+    </>
   )
 }
 

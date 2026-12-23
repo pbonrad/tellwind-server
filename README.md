@@ -458,10 +458,8 @@ Good to know:
     for people who don't sail; *Sea chart* (Open Waters Seamap) adds depths and soundings, not
     for navigation; *Satellite* shows aerial pictures (Esri World Imagery) with place names and seamarks
     on top. The pictures may be years old. Your choice is remembered.
-  - **Next to the map:** the track so far, laid out like a track's own page: duration, distance,
-    average and top speed, the wind and gusts, how much was sailed and motored, start and end
-    (correct a wrong place name with the pencil) and its description. *Current track* (or *Last
-    track*) opens the track's page. Below are the tabs:
+  - **Next to the map:** the track so far in a line, with how long and how far; *Current track* (or *Last track*)
+    opens its page. Below it the destination with its ETA and level, then the tabs:
     - *Instruments:* first the course on the boat's instruments, if there is one or you can send one (see
       [Routes and course on the instruments](#routes-and-course-on-the-instruments)); the wind instrument, with the apparent (orange) and true wind angle (blue) as
       triangles on its rim and the apparent wind speed in the middle; in its corners the speed
@@ -470,8 +468,10 @@ Good to know:
       wind there instead, labelled *Forecast*. Depth is the depth below surface, else below the
       transducer, else below the keel, whichever the depth instrument reports; hover over
       *Depth* to see which.
-    - *Boat:* the speed and heel over the track, as on the track's own page: pointing at the chart shows the
-      boat on the map where it was then, and pointing at the track shows the moment in the chart.
+    - *Boat:* the track so far as on its own page: duration, distance, average and top speed, the wind and gusts, how
+      much was sailed and motored, then speed and heel over the track (pointing at the chart shows the boat on the map
+      where it was then, and pointing at the track shows the moment in the chart), start and end (correct a wrong place
+      name with the pencil) and its description.
     - *Passage:* the way to the destination and the track so far, with a switch:
       - *Ahead* reads like a planned route's weather (level, alerts, a tile and chart per topic, a table, the way on
         the map coloured by level), from the boat's last position at its own speed, or at your planning speed while

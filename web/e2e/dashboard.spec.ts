@@ -94,7 +94,7 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   await expect(instruments).toContainText('002°')
   await expect(instruments.getByRole('img', { name: 'Apparent wind 40° port, 14.0 kn' })).toBeVisible()
   await expect(instruments).toContainText('9.4 m') // depth beside the dial
-  await expect(page.getByRole('region', { name: 'Current track' })).toContainText('Under way')
+  await expect(page.getByRole('region', { name: 'Current track' })).toContainText(/min · .* nm/)
 
   // the Boat tab, as on the track page (0.28): the track's speed drawn on a canvas
   await page.getByRole('tab', { name: 'Boat', exact: true }).click()

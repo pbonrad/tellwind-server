@@ -637,7 +637,7 @@ html.map-full body {
 }
 .dash-fixed {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding: var(--space-4) var(--space-4) 0;
 }
 
@@ -826,9 +826,23 @@ html.map-full body {
   max-width: none;
 }
 /* the dashboard's current track: overview, start and end, description */
-.current-track {
+/* the track in a line above the dashboard's tabs, the destination below it */
+.track-line {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-2);
+}
+.track-line-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.track-line-head .section-label {
+  margin: 0;
+}
+.track-line-facts {
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 /* the dashboard's "Current track ›" */
 .section-label-link {

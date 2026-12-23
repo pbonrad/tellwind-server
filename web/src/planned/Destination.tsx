@@ -146,9 +146,7 @@ export function NextDestination({ boatId, destination: d, onEdit, level }: { boa
           {level}
         </p>
       </div>
-      <button type="button" className="button-quiet button-small" onClick={onEdit}>
-        {t('destination.changeShort')}
-      </button>
+      <EditButton onClick={onEdit} />
     </div>
   ) : (
     <button type="button" className="add-row next-destination-add" onClick={onEdit}>
