@@ -3,6 +3,8 @@ import { ingestSpec } from '../src/contract.ts'
 import type { Pool } from '../src/db.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { instrumentValues, trueWind } from '../src/sim/instruments.ts'
+import { startCourse, stopCourse } from '../src/planned/course.ts'
+import { SimulatedCourse } from '../src/sim/course.ts'
 import { DEMO_BOAT, runSimulator } from '../src/sim/cli.ts'
 import { ROUTES, SCENARIOS } from '../src/sim/scenarios.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
@@ -156,6 +158,45 @@ describe('simulate command', () => {
     expect(lines).toContain('destination: the end of kiel-laboe')
     expect(await count(`SELECT count(*)::int AS n FROM boat_destinations d JOIN planned_routes r ON r.id = d.route_id
                          WHERE d.ended_at IS NULL AND r.external_key = 'Tellwind simulator kiel-laboe' AND NOT d.reverse`)).toBe(1)
+  })
+
+  it('live: the instruments follow the route, stop and start again when asked (0.26)', async () => {
+    const steps: Array<{ status: number; body: { course: { pointIndex: number; pointTotal: number } | null; command: { result: string } | null } }> = []
+    const boatId = async () => (await pool.query<{ id: string }>('SELECT id::text FROM boats WHERE signalk_id = $1', [DEMO_BOAT])).rows[0]!.id
+    const key = await (async () => {
+      await runSimulator(['live', '--url', url, '--route', 'kiel-laboe'], { pool, out, now: () => new Date('2026-12-01T10:03:30Z'), sleep: async () => {} })
+      return (await createKey(pool, DEMO_BOAT, 'simulator')).token
+    })()
+    let clock = 0
+    const fetchFn: typeof fetch = async (input, init) => {
+      const res = await fetch(input, init)
+      if (init?.method === 'PUT') steps.push({ status: res.status, body: JSON.parse(String(init.body)) })
+      return res
+    }
+    const sim = new SimulatedCourse({ url, key, boat: DEMO_BOAT, fetchFn, now: () => (clock += 60_000) })
+    const boat = await boatId()
+    const route = (await pool.query<{ id: string; c: [number, number][] }>(
+      `SELECT r.id::text, ST_AsGeoJSON(geom::geometry)::json->'coordinates' AS c FROM planned_routes r WHERE r.external_key = 'Tellwind simulator kiel-laboe'`,
+    )).rows[0]!
+    const pos = (c: [number, number]) => ({ latitude: c[1], longitude: c[0] })
+    await pool.query('UPDATE boat_destinations SET set_at = now(), ended_at = NULL WHERE boat_id = $1', [boat])
+
+    await sim.step(pos(route.c[0]!), 3, false)
+    await sim.step(pos(route.c[1]!), 3, false)
+    expect(steps.map((s) => s.status)).toEqual([204, 204])
+    expect(steps[1]!.body.course!.pointTotal).toBe(route.c.length)
+    expect(steps[1]!.body.course!.pointIndex).toBeGreaterThanOrEqual(steps[0]!.body.course!.pointIndex)
+
+    await stopCourse(pool, boat)
+    await sim.step(pos(route.c[1]!), 3, false)
+    expect(steps[2]!.body).toMatchObject({ course: null, command: { result: 'stopped' } })
+    await sim.step(pos(route.c[1]!), 3, false)
+    expect(steps[3]!.body.course).toBeNull() // stays stopped
+    await startCourse(pool, boat, route.id, false, false)
+    await sim.step(pos(route.c[1]!), 3, false)
+    expect(steps[4]!.body.command!.result).toBe('started')
+    await sim.step(pos(route.c.at(-1)!), 3, true)
+    expect(steps[5]!.body.course).toBeNull() // arrived
   })
 
   it('moored: lies at a berth from now on, one still snapshot per minute in real time', async () => {

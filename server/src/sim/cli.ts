@@ -5,6 +5,7 @@ import { createKey, findBoat, upsertBoat } from '../keys.ts'
 import { ownerFor } from '../auth/users.ts'
 import { runMigrations } from '../migrate.ts'
 import { sendBatch, uploadAll } from './client.ts'
+import { SimulatedCourse } from './course.ts'
 import { injectGlitches } from './glitches.ts'
 import { HARBOURS, liveVoyage, mooredVoyage, ROUTES, SCENARIOS } from './scenarios.ts'
 import { avgOf } from '../records.ts'
@@ -26,6 +27,7 @@ const USAGE = `Tellwind simulator: sends plugin-like uploads to a Tellwind serve
                                           sent as that time arrives, sped up by --speed (default 60:
                                           a 1-minute snapshot every second). The simulated clock runs ahead
                                           of the real one, so timestamps lie in the future when --speed > 1.
+                                          The instruments follow the route; Send to instruments and Stop work.
   simulate moored [--harbour <name>] [--minutes <n>] [--speed <x>]
                                           lie at a berth from now on (default kiel, 60 minutes, --speed 1:
                                           real time), so the boat is online and moored; offline once it ends.
@@ -225,6 +227,7 @@ export async function runSimulator(
   const glitched = new Set(injectGlitches(records, glitches, seed))
   const t0 = Date.now()
   const wait = deps.sleep ?? sleep
+  const course = moored ? null : new SimulatedCourse({ url, key, boat, fetchFn: deps.fetchFn })
   out(`${moored ? `moored: ${harbour}` : `live: ${route}`}, ${records.length} records, one every ${interval} min simulated = every ${((interval * 60) / speed).toFixed(1)} s → ${url}`)
   for (const [i, rec] of records.entries()) {
     const due = t0 + (Date.parse(rec.ts) - start.getTime()) / speed
@@ -241,6 +244,7 @@ export async function runSimulator(
     }
     const pos = rec.values['navigation.position'] as { latitude: number; longitude: number }
     const sog = (avgOf(rec.values['navigation.speedOverGround']) ?? 0) / (1852 / 3600)
+    if (!glitched.has(i)) await course?.step(pos, (sog * 1852) / 3600, i === records.length - 1)
     out(
       `${String(i + 1).padStart(4)}/${records.length} ${rec.ts}  ${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)}  ${sog.toFixed(1)} kn` +
         (glitched.has(i) ? '  (GPS glitch)' : ''),
