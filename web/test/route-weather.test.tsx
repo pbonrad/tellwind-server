@@ -458,7 +458,7 @@ describe('alerts (0.18, pure)', () => {
 
 describe('the route page section', () => {
   const route: PlannedRoute = {
-    id: '5', creator: null, source: 'file', distance: 10 * NM, pointCount: 2, geometry: { type: 'LineString', coordinates: LINE },
+    id: '5', creator: null, source: 'file', onBoard: false, distance: 10 * NM, pointCount: 2, geometry: { type: 'LineString', coordinates: LINE },
     createdAt: iso(0), updatedAt: iso(0),
     start: { position: { latitude: 54, longitude: 10 }, place: { name: 'Kiel', country: 'DE' }, placeEdited: false, home: false },
     end: { position: { latitude: 54 + 10 / 60, longitude: 10 }, place: { name: 'Laboe', country: 'DE' }, placeEdited: false, home: false },

@@ -19,6 +19,7 @@ import type { ResolveHost } from './notify/endpoint.ts'
 import { notifyRoutes } from './notify/routes.ts'
 import { ingestRoutes } from './ingest/route.ts'
 import { plannedRoutes } from './planned/api.ts'
+import { boatSyncRoutes } from './planned/signalk.ts'
 import { RouteForecasts } from './planned/weather.ts'
 import { TrackTides } from './tracks/weather.ts'
 import { routeUpload } from './planned/upload.ts'
@@ -222,6 +223,12 @@ export function buildApp({
     onChanged: (boatId: string) => hub.notify(boatId), // the destination, or the route it belongs to
     ...(routeForecasts ? { routeForecasts } : {}),
     seamap: config.seamapEnabled ?? true,
+  })
+  void app.register(boatSyncRoutes, {
+    pool,
+    hub,
+    rateLimitPerMinute: config.rateLimitPerMinute,
+    onWorkDue: (boatId: string) => onIngested?.(boatId),
   })
   void app.register(routeUpload, {
     pool,

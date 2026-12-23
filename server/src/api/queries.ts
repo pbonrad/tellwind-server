@@ -1,3 +1,4 @@
+import { getCourse, type CourseDto } from '../planned/course.ts'
 import { getDestination, type DestinationDto } from '../planned/destination.ts'
 import type { SailIndexDto } from '../planned/departures.ts'
 import type { WaterCurrent, Waves } from '../weather/provider.ts'
@@ -124,6 +125,8 @@ export interface DashboardDto {
   mooring: MooringDto | null
   /** Where the boat is bound for; moored: the next destination. */
   destination: DestinationDto | null
+  /** What the instruments follow (0.26); null for boats without the plugin's course reports. Never on share pages. */
+  course: CourseDto | null
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
@@ -886,5 +889,6 @@ export async function getDashboard(pool: Pool, boat: BoatDto, opts: { now?: Date
     : [[], null]
   const mooring = await getMooring(pool, boat.id, status, latest, track, opts.geocoder)
   const destination = await getDestination(pool, boat.id, status, latest?.position ?? null, track)
-  return { boat, status: statusDto(status), latest, weather, track, trackWeather, motoring, mooring, destination }
+  const course = await getCourse(pool, boat.id, now)
+  return { boat, status: statusDto(status), latest, weather, track, trackWeather, motoring, mooring, destination, course }
 }

@@ -961,7 +961,9 @@ export type PlannedRoute = {
   id: string
   /** The app that made it, e.g. Navionics Boating App; Tellwind for a saved track. */
   creator: string | null
-  source: "file" | "track"
+  source: "file" | "track" | "signalk"
+  /** Stored in the boat's Signal K by another plugin (0.26): deleting it here deletes it there too. */
+  onBoard: boolean
   /** m */
   distance: number
   start: RouteEnd
@@ -1631,6 +1633,45 @@ export type Dashboard = {
   mooring: null | Mooring
   /** Where the boat is bound for; while it lies still the next destination. Null when none is set. */
   destination: null | Destination
+  /** What the boat's instruments follow (0.26); null without a report from the Signal K plugin. */
+  course: null | Course
+}
+
+export type CourseStart = {
+  routeId: string
+  reverse: boolean
+  /** Also when Signal K follows something else (never a plotter's course). */
+  replace?: boolean
+}
+
+export type Course = {
+  /** Course control is switched on in the plugin's settings on the boat. */
+  control: boolean
+  /** The plugin answers now. */
+  reachable: boolean
+  pilotInTrackMode: boolean
+  following: null | CourseFollowing
+  /** A command the boat has not answered yet. */
+  pending: "start" | "stop" | null
+  /** Why the last command was not carried out (shown for 10 minutes). */
+  problem: "disabled" | "expired" | "no_position" | "not_near" | "pilot_in_track_mode" | "plotter_course" | "other_course" | "unknown_route" | "failed" | null
+}
+
+export type CourseFollowing = {
+  source: "signalk" | "plotter"
+  /** One of the boat's routes; null: another one, or a single point. */
+  routeId: string | null
+  reverse: boolean
+  /** The next waypoint, in the direction sailed. */
+  point: number | null
+  pointTotal: number | null
+  name: string | null
+  position: null | Position
+  /** m to the next waypoint; null when the report is older than 5 minutes */
+  distance: number | null
+  /** s */
+  timeToGo: number | null
+  asOf: string
 }
 
 /** Where the boat lies while it is still (mooring mode). */
@@ -2750,6 +2791,28 @@ export interface Operations {
     response: void
     responseKind: 'none'
   }
+  startCourse: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/course'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: CourseStart
+    response: void
+    responseKind: 'none'
+  }
+  stopCourse: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/course'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
   listRoutes: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/routes'
@@ -3100,6 +3163,8 @@ export const operations = {
   uploadRoutes: { method: 'POST', path: '/api/v1/route-upload', responseKind: 'text' },
   setDestination: { method: 'PUT', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
   removeDestination: { method: 'DELETE', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
+  startCourse: { method: 'POST', path: '/api/v1/boats/{boatId}/course', responseKind: 'none' },
+  stopCourse: { method: 'DELETE', path: '/api/v1/boats/{boatId}/course', responseKind: 'none' },
   listRoutes: { method: 'GET', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },
   importRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },
   previewRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/preview', responseKind: 'json' },

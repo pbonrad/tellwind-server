@@ -24,7 +24,9 @@ export interface PlannedRouteDto {
   id: string
   /** The app that made it, e.g. "Navionics Boating App"; "Tellwind" for one saved from a track. */
   creator: string | null
-  source: 'file' | 'track'
+  source: 'file' | 'track' | 'signalk'
+  /** Stored in the boat's Signal K by another plugin: deleting the route deletes it there too (0.26). */
+  onBoard: boolean
   distance: number
   start: RouteEnd
   end: RouteEnd
@@ -50,7 +52,7 @@ export interface RoutePreviewDto {
 type Queryable = Pick<PoolClient, 'query'>
 
 const select = (geometry: 'full' | 'simplified') => `
-  SELECT r.id::text, r.creator, r.source, r.distance_m, r.point_count, r.created_at, r.updated_at,
+  SELECT r.id::text, r.creator, r.source, r.signalk_provider IS NOT NULL AS on_board, r.distance_m, r.point_count, r.created_at, r.updated_at,
          r.start_place, r.start_place_edited, r.end_place, r.end_place_edited,
          ST_Y(r.start_position::geometry) AS slat, ST_X(r.start_position::geometry) AS slon,
          ST_Y(r.end_position::geometry) AS elat, ST_X(r.end_position::geometry) AS elon,
@@ -66,7 +68,8 @@ const select = (geometry: 'full' | 'simplified') => `
 interface RouteRow {
   id: string
   creator: string | null
-  source: 'file' | 'track'
+  source: 'file' | 'track' | 'signalk'
+  on_board: boolean
   distance_m: number
   point_count: number
   created_at: Date
@@ -88,6 +91,7 @@ const dto = (r: RouteRow): PlannedRouteDto => ({
   id: r.id,
   creator: r.creator,
   source: r.source,
+  onBoard: r.on_board,
   distance: r.distance_m,
   start: { position: { latitude: r.slat, longitude: r.slon }, place: r.start_place, placeEdited: r.start_place_edited, home: r.shome },
   end: { position: { latitude: r.elat, longitude: r.elon }, place: r.end_place, placeEdited: r.end_place_edited, home: r.ehome },
@@ -125,11 +129,11 @@ async function lengthsOf(pool: Pool, routes: ParsedRoute[]): Promise<number[]> {
 }
 
 /** The route this one is already stored as: the same line, else an earlier version of it. */
-async function findStored(db: Queryable, boatId: string, hash: string, externalKey: string | null): Promise<{ id: string; outcome: SaveOutcome } | undefined> {
+async function findStored(db: Queryable, boatId: string, hash: string, externalKey: string | null, signalkId: string | null = null): Promise<{ id: string; outcome: SaveOutcome } | undefined> {
   const { rows } = await db.query<{ id: string; same: boolean }>(
     `SELECT id::text, geom_hash = $2 AS same FROM planned_routes
-      WHERE boat_id = $1 AND (geom_hash = $2 OR external_key = $3) ORDER BY (geom_hash = $2) DESC LIMIT 1`,
-    [boatId, hash, externalKey],
+      WHERE boat_id = $1 AND (geom_hash = $2 OR external_key = $3 OR signalk_id = $4) ORDER BY (geom_hash = $2) DESC LIMIT 1`,
+    [boatId, hash, externalKey, signalkId],
   )
   return rows[0] && { id: rows[0].id, outcome: rows[0].same ? 'unchanged' : 'updated' }
 }
@@ -172,6 +176,21 @@ export async function previewRoutes(pool: Pool, boatId: string, routes: ParsedRo
   return out
 }
 
+/** A route as the boat's Signal K knows it (0.26); provider null = given to Tellwind's own provider on board. */
+export interface SignalKRoute {
+  id: string
+  provider: string | null
+}
+
+/** Tellwind's own route that another provider on board has too: one route from now on, the one stored on board. */
+async function linkOnBoard(db: Queryable, boatId: string, routeId: string, on: SignalKRoute): Promise<void> {
+  await db.query(
+    `UPDATE planned_routes SET signalk_id = $3, signalk_provider = $4 WHERE boat_id = $1 AND id = $2 AND signalk_provider IS NULL
+        AND NOT EXISTS (SELECT 1 FROM planned_routes WHERE boat_id = $1 AND signalk_id = $3 AND id <> $2)`,
+    [boatId, routeId, on.id, on.provider],
+  )
+}
+
 const LINE = `WITH l AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($2), 4326) AS g)`
 
 /**
@@ -184,15 +203,16 @@ export async function saveRoutes(
   pool: Pool,
   boatId: string,
   routes: ParsedRoute[],
-  opts: { geocoder?: Geocoder | undefined } = {},
+  opts: { geocoder?: Geocoder | undefined; signalk?: SignalKRoute } = {},
 ): Promise<Array<{ outcome: SaveOutcome; route: PlannedRouteDto }>> {
   const ends = await lookUpEnds(pool, opts.geocoder, boatId, routes)
   const saved = await withTrackLock(pool, boatId, async (client) => {
     const done: Array<{ id: string; outcome: SaveOutcome }> = []
     for (const [i, r] of routes.entries()) {
       const hash = hashOf(r.coordinates)
-      const stored = await findStored(client, boatId, hash, r.externalKey)
+      const stored = await findStored(client, boatId, hash, r.externalKey, opts.signalk?.id)
       if (stored?.outcome === 'unchanged') {
+        if (opts.signalk?.provider) await linkOnBoard(client, boatId, stored.id, opts.signalk)
         done.push(stored)
         continue
       }
@@ -220,11 +240,11 @@ export async function saveRoutes(
         const { rows } = await client.query<{ id: string }>(
           `${LINE}
            INSERT INTO planned_routes (boat_id, geom, point_count, distance_m, start_position, end_position, geom_hash,
-                                       start_place, start_place_key, end_place, end_place_key, creator, external_key, source)
+                                       start_place, start_place_key, end_place, end_place_key, creator, external_key, source, signalk_id, signalk_provider)
            SELECT $1, g::geography, ST_NPoints(g), ST_Length(g::geography), ST_StartPoint(g)::geography, ST_EndPoint(g)::geography, $3,
-                  $4::jsonb, $5, $6::jsonb, $7, $8, $9, 'file' FROM l
+                  $4::jsonb, $5, $6::jsonb, $7, $8, $9, $10, coalesce($11::uuid, gen_random_uuid()), $12 FROM l
            RETURNING id::text`,
-          [boatId, line, hash, ...places, r.creator, r.externalKey],
+          [boatId, line, hash, ...places, r.creator, r.externalKey, opts.signalk ? 'signalk' : 'file', opts.signalk?.id ?? null, opts.signalk?.provider ?? null],
         )
         done.push({ id: rows[0]!.id, outcome: 'added' })
       }
@@ -297,11 +317,22 @@ export async function updateRoute(pool: Pool, boatId: string, routeId: string, u
   return (rowCount ?? 0) > 0
 }
 
-/** Also ends the destination it may be. Returns false if the boat has no such route. */
-export async function deleteRoute(pool: Pool, boatId: string, routeId: string): Promise<boolean> {
+/**
+ * Also ends the destination it may be. Returns false if the boat has no such route. It is remembered as deleted, so the
+ * boat can't bring it back and deletes it too (0.26), unless the boat deleted it (`onBoard`).
+ */
+export async function deleteRoute(pool: Pool, boatId: string, routeId: string, opts: { onBoard?: boolean } = {}): Promise<boolean> {
   if (!ID.test(routeId)) return false
   return withTrackLock(pool, boatId, async (client) => {
     await endDestinationOf(client, boatId, routeId)
+    if (!opts.onBoard) {
+      await client.query(
+        `INSERT INTO route_deletions (boat_id, signalk_id, signalk_provider)
+         SELECT boat_id, signalk_id, signalk_provider FROM planned_routes WHERE boat_id = $1 AND id = $2
+         ON CONFLICT (boat_id, signalk_id) DO UPDATE SET signalk_provider = EXCLUDED.signalk_provider, deleted_at = now(), confirmed_at = NULL`,
+        [boatId, routeId],
+      )
+    }
     const { rowCount } = await client.query('DELETE FROM planned_routes WHERE boat_id = $1 AND id = $2', [boatId, routeId])
     return (rowCount ?? 0) > 0
   })

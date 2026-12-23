@@ -12,6 +12,8 @@ export const BOAT_DATA = [
   { table: 'trips', label: 'trips' },
   { table: 'boat_destinations', label: 'destinations' },
   { table: 'planned_routes', label: 'planned routes' },
+  { table: 'route_deletions', label: 'deleted routes to be deleted on board' },
+  { table: 'boat_course', label: 'course on board' },
   { table: 'way_corrections', label: 'bridge and lock corrections' },
   { table: 'weather_observations', label: 'weather observations' },
   { table: 'harbour_sea_levels', label: 'tide at track harbours' },

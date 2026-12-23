@@ -1787,6 +1787,42 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/course:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: startCourse
+      description: |
+        Asks the boat's Signal K to follow a route (owner and crew; 0.26). The plugin on the boat carries it out within
+        seconds, or refuses: `Dashboard.course` tells. Void after 2 minutes. Never engages a pilot, never replaces a
+        plotter's course. Not for navigation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseStart' }
+      responses:
+        '202': { description: Asked for. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Switched off on the boat, boat not reachable, pilot in Track mode, or the plotter follows its own course.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      operationId: stopCourse
+      description: Asks the boat's Signal K to end its course (owner and crew; 0.26). The destination stays.
+      responses:
+        '202': { description: Asked for. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: As for starting one.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/v1/boats/{boatId}/routes:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
@@ -3481,11 +3517,12 @@ components:
     PlannedRoute:
       type: object
       description: A planned route - a line without times, to be sailed in either direction.
-      required: [id, creator, source, distance, start, end, pointCount, geometry, createdAt, updatedAt]
+      required: [id, creator, source, onBoard, distance, start, end, pointCount, geometry, createdAt, updatedAt]
       properties:
         id: { type: string }
         creator: { type: [string, 'null'], description: 'The app that made it, e.g. Navionics Boating App; Tellwind for a saved track.' }
-        source: { type: string, enum: [file, track] }
+        source: { type: string, enum: [file, track, signalk] }
+        onBoard: { type: boolean, description: 'Stored in the boat''s Signal K by another plugin (0.26): deleting it here deletes it there too.' }
         distance: { type: number, description: m }
         start: { $ref: '#/components/schemas/RouteEnd' }
         end: { $ref: '#/components/schemas/RouteEnd' }
@@ -4334,7 +4371,7 @@ components:
 
     Dashboard:
       type: object
-      required: [boat, status, latest, weather, track, trackWeather, motoring, mooring, destination]
+      required: [boat, status, latest, weather, track, trackWeather, motoring, mooring, destination, course]
       properties:
         boat: { $ref: '#/components/schemas/Boat' }
         status: { $ref: '#/components/schemas/Status' }
@@ -4367,6 +4404,55 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/Destination'
+        course:
+          description: What the boat's instruments follow (0.26); null without a report from the Signal K plugin.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Course'
+
+    CourseStart:
+      type: object
+      required: [routeId, reverse]
+      additionalProperties: false
+      properties:
+        routeId: { type: string }
+        reverse: { type: boolean }
+        replace: { type: boolean, description: 'Also when Signal K follows something else (never a plotter''s course).' }
+
+    Course:
+      type: object
+      required: [control, reachable, pilotInTrackMode, following, pending, problem]
+      properties:
+        control: { type: boolean, description: Course control is switched on in the plugin's settings on the boat. }
+        reachable: { type: boolean, description: The plugin answers now. }
+        pilotInTrackMode: { type: boolean }
+        following:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/CourseFollowing'
+        pending: { type: [string, 'null'], enum: [start, stop, null], description: A command the boat has not answered yet. }
+        problem:
+          type: [string, 'null']
+          enum: [disabled, expired, no_position, not_near, pilot_in_track_mode, plotter_course, other_course, unknown_route, failed, null]
+          description: Why the last command was not carried out (shown for 10 minutes).
+
+    CourseFollowing:
+      type: object
+      required: [source, routeId, reverse, point, pointTotal, name, position, distance, timeToGo, asOf]
+      properties:
+        source: { type: string, enum: [signalk, plotter] }
+        routeId: { type: [string, 'null'], description: 'One of the boat''s routes; null: another one, or a single point.' }
+        reverse: { type: boolean }
+        point: { type: [integer, 'null'], minimum: 1, description: 'The next waypoint, in the direction sailed.' }
+        pointTotal: { type: [integer, 'null'], minimum: 1 }
+        name: { type: [string, 'null'] }
+        position:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Position'
+        distance: { type: [number, 'null'], description: 'm to the next waypoint; null when the report is older than 5 minutes' }
+        timeToGo: { type: [number, 'null'], description: s }
+        asOf: { type: string, format: date-time }
 
     Mooring:
       type: object

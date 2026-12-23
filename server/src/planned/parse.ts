@@ -22,7 +22,7 @@ const text = (v: unknown): string | null => {
 }
 
 /** Valid positions only, without repeated ones. */
-function clean(raw: Raw['coordinates']): ParsedRoute['coordinates'] {
+export function clean(raw: Raw['coordinates']): ParsedRoute['coordinates'] {
   const out: ParsedRoute['coordinates'] = []
   for (const [x, y] of raw) {
     const lon = toNum(x)

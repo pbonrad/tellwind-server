@@ -6,6 +6,7 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
+import { startCourse, stopCourse } from './course.ts'
 import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, type DestinationProblem } from './destination.ts'
 import { routeHistory } from './history.ts'
 import { createRoutesKey, getRoutesKey, removeRoutesKey } from './keys.ts'
@@ -41,6 +42,7 @@ const DEPART_PAST_MS = 3_600_000
 const validateUpdate = apiSpec.compile({ $ref: '#/components/schemas/PlannedRouteUpdate' })
 const validateWayCorrection = apiSpec.compile({ $ref: '#/components/schemas/WayCorrection' })
 const validateDestination = apiSpec.compile({ $ref: '#/components/schemas/DestinationInput' })
+const validateCourseStart = apiSpec.compile({ $ref: '#/components/schemas/CourseStart' })
 const validateFromTrack = apiSpec.compile({ $ref: '#/components/schemas/RouteFromTrack' })
 
 function validBody<T>(validate: ReturnType<typeof apiSpec.compile>, body: unknown): T {
@@ -269,6 +271,24 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const boat = await boatFor(req)
     if (await removeDestination(pool, boat.id)) opts.onChanged(boat.id)
     return reply.code(204).send()
+  })
+
+  // the course on the boat's instruments (0.26, owner and crew): carried out by the plugin, which has the last word
+  app.post('/api/v1/boats/:boatId/course', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    const { routeId: id, reverse, replace } = validBody<{ routeId: string; reverse: boolean; replace?: boolean }>(validateCourseStart, req.body)
+    await startCourse(pool, boat.id, id, reverse, replace ?? false)
+    req.log.info({ boatId: boat.id, route: id }, 'course start asked for')
+    opts.onChanged(boat.id)
+    return reply.code(202).send()
+  })
+
+  app.delete('/api/v1/boats/:boatId/course', auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    await stopCourse(pool, boat.id)
+    req.log.info({ boatId: boat.id }, 'course stop asked for')
+    opts.onChanged(boat.id)
+    return reply.code(202).send()
   })
 
   // files: here every request body is read as raw bytes (after the session was checked)

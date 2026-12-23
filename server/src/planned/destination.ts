@@ -83,6 +83,16 @@ function locateBoat(line: number[][], length: number, boat: LatLon, track: Where
   return locate(line, boat, track ? locate(line, track.start, 0, length).along + track.sailed : 0, length)
 }
 
+/** How far along a route (m, in the direction sailed) the boat is; null without a position or away from the route. */
+export async function alongRoute(pool: Pool, boatId: string, routeId: string, reverse: boolean): Promise<number | null> {
+  const w = await whereabouts(pool, boatId)
+  if (!w) return null
+  const { rows } = await pool.query<RouteRow>(`SELECT ${ROUTE_COLUMNS} FROM planned_routes r JOIN boats b ON b.id = r.boat_id WHERE r.boat_id = $1 AND r.id = $2`, [boatId, routeId])
+  if (!rows[0]) return null
+  const here = locateBoat(directed(rows[0], reverse).line, rows[0].distance_m, w.boat, w.track)
+  return here.offset <= NEAR_ROUTE ? here.along : null
+}
+
 /** Whether the boat can take the route to its end from where it is, or started from. */
 function check(line: number[][], length: number, w: Whereabouts): { problem: DestinationProblem | null; distance: number } {
   const here = locateBoat(line, length, w.boat, w.track)
