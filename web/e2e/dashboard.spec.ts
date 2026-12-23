@@ -89,7 +89,7 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   // the header's dot: the boat is sending data
   await expect(page.getByRole('banner').getByText(/^Sending data · last upload/)).toBeAttached()
   await expect(page.getByText('Sailing', { exact: true })).toBeVisible({ timeout: 15_000 }) // tracks are built in the background
-  const instruments = page.getByRole('region', { name: 'Instruments' })
+  const instruments = page.getByRole('region', { name: 'Instruments', exact: true })
   await expect(instruments).toContainText('5.0')
   await expect(instruments).toContainText('002°')
   await expect(instruments.getByRole('img', { name: 'Apparent wind 40° port, 14.0 kn' })).toBeVisible()
