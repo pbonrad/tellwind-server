@@ -234,7 +234,7 @@ async function main() {
     await shot('weather-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.getByRole('tab', { name: 'Weather' }).click()
       await page.getByRole('region', { name: 'Forecast' }).waitFor()
-      await page.getByRole('button', { name: 'Wind', exact: true }).click()
+      await page.locator('.map-wind-toggle').click() // the forecast has a Wind button too
       await page.getByRole('slider').waitFor()
       await page.waitForTimeout(2500)
     })
