@@ -50,7 +50,7 @@ switched on yet.
 
 1. In the harbour, open *Data Browser* in Signal K and look for `steering.autopilot.state`.
 2. Switch the pilot through its modes, as far as that is possible at the berth. The value must follow.
-3. In Track mode it must read `route`, `track` or `nav`. **A wrong word such as `auto` in Track mode would
+3. In Track mode it must read `route`, `track`, `nav` or `gps`. **An ordinary word such as `auto` there would
    mislead the plugin.**
 
 If the value is wrong, leave *Let Tellwind start a course on the instruments* off.
@@ -59,6 +59,38 @@ If it stays missing, because the boat has no autopilot or the pilot does not rep
 *Start courses although the pilot's mode is unknown*. **The plugin then can't see Track mode**: a pilot in
 Track mode may turn the boat whenever a course starts or moves on. With such a pilot, don't use Track mode
 together with Tellwind's courses.
+
+### The values
+
+[Signal K's schema](https://github.com/SignalK/specification/blob/master/schemas/groups/steering.json) names eight:
+`standby`, `auto`, `wind`, `noDrift`, `depthContour`, `directControl`, `route` and `alarm`. Some pilots use other words.
+What the plugin makes of them:
+
+| Value | The plugin |
+|---|---|
+| `standby`, `auto`, `wind`, `noDrift`, `depthContour`, `directControl`; also `off`, `disabled`, `manual`, `compass`, `heading`, `vane`, `true wind` | Not Track mode: works normally |
+| `route`; also `track`, `nav`, `navigation`, `gps` | Track mode: starts and stops nothing, stays on the waypoint |
+| `alarm`, any other word, or nothing | Mode unknown: starts nothing, stays on the waypoint |
+
+What Signal K writes for pilots on NMEA 2000:
+
+| Pilot's mode | Raymarine | Simrad |
+|---|---|---|
+| Standby | `standby` | `standby` |
+| Auto (compass) | `auto` | `auto` |
+| Wind | `wind` | `wind` |
+| Track or Nav | `route` | `route` |
+| No Drift | `route` | `noDrift` |
+
+Other pilots depend on the Signal K plugin that connects them: it may choose its own words, and may add a second
+value, `steering.autopilot.mode`. The plugin reads both. A pilot whose state is `standby`, `off` or `disabled`
+is not steering, whatever its mode.
+
+**pypilot:** recent versions (certainly since 2025) follow a route only in the mode `nav`, which the plugin
+recognises. Older ones (at least until early 2023) followed it in `gps` or `compass`, and could change into that
+mode by themselves when a route arrived. The plugin therefore treats `gps` as Track mode, also when no route is
+followed; choose `compass` or `wind` to start a course. But `compass` can't be told apart from ordinary compass
+steering, so **with an old pypilot, leave *Let Tellwind start a course on the instruments* off**.
 
 Once a mode was seen, the last one counts until Signal K restarts, even if the pilot
 has gone silent since.
