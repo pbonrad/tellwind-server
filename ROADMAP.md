@@ -450,9 +450,10 @@ Decided 2026-12-19 and 2026-12-23. Everything built on routes and track pages si
 
 Decided 2026-12-23. The boat's Signal K may hold tracks from before Tellwind was installed or while its plugin was not running.
 
-- On the Imports page, *Look for tracks* asks the boat for times Tellwind has no records for, and lists the tracks found on a map. The owner selects the ones to import; an import can be undone.
+- On the Imports page, *Look for tracks* asks the boat for times Tellwind has no records for, and lists the tracks found by month and on a map. The owner selects the ones to import; an import can be undone.
 - No duplicates: Tellwind's own records always win, only gaps of more than 30 minutes are filled, and deleted tracks are not offered again.
 - Needs Signal K 2.33 with the tracks plugin (`@signalk/tracks-plugin`). Position, speed and course only.
+- Released with it: pages scroll past their maps (all on phones, the import maps on a computer), and the wind instrument shows arrows marked A and T.
 
 ## Computed routes
 
