@@ -300,7 +300,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   changed or removed destination never changes a running course, share pages show nothing of the course.
   Moving on to the next waypoint (same day, after finding that no released Signal K does it): the plugin does, for
   courses Tellwind started: reached, passed, or missed (owner's idea: away from it and closer to the next; plus "nearer
-  to the next leg", else a long tack would skip a mark). In Track mode only with a setting on the boat, off by default.
+  to the next leg", else a long tack would skip a mark). An earlier waypoint selected on board
+  stands until the boat has been back there (compared with Freeboard-SK). In Track mode only with a setting on the boat, off by default.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
