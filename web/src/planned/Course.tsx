@@ -87,7 +87,8 @@ export function CourseOnBoard({ boatId, course: c, target, compact = false }: { 
             <p className="course-next">
               {[f.point !== null && f.pointTotal !== null ? t('course.waypointOf', { point: f.point, total: f.pointTotal }) : t('course.waypoint'), ...numbers].join(' · ')}
             </p>
-            <p className="muted course-next">{t('course.asOf', { time: formatTime(f.asOf) })}</p>
+            {/* only once the boat stops answering, when the numbers are old (owner's wish 2026-12-23) */}
+            {c.reachable ? null : <p className="muted course-next">{t('course.asOf', { time: formatTime(f.asOf) })}</p>}
           </>
         ) : null}
         {c.problem && !c.pending && !(c.problem === 'pilot_mode_unknown' && c.pilotModeUnknown) ? <p className="course-problem">{t(`course.problem.${c.problem}`)}</p> : null}

@@ -87,6 +87,15 @@ describe('the course on the instruments', () => {
     expect(stop()).toBeNull()
   })
 
+  it('the time of the numbers only when the boat no longer answers', () => {
+    show(course({ following }))
+    expect(screen.getByText(/^Next waypoint/)).toBeTruthy()
+    expect(screen.queryByText(/^as of/)).toBeNull()
+    cleanup()
+    show(course({ following, reachable: false }))
+    expect(screen.getByText(/^as of \d/)).toBeTruthy()
+  })
+
   it('nothing known of the next waypoint: the badge only', () => {
     show(course({ following: { ...following, source: 'plotter', routeId: null, point: null, pointTotal: null, distance: null, timeToGo: null } }))
     expect(screen.queryByText(/Next waypoint|as of/)).toBeNull()
