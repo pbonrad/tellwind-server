@@ -463,8 +463,8 @@ Good to know:
   - **Next to the map:** the track so far in a line, with how long and how far; *Current track* (or *Last track*)
     opens its page. Below it the destination with its ETA and level, then the tabs:
     - *Instruments:* first the course on the boat's instruments, if there is one or you can send one (see
-      [Routes and course on the instruments](#routes-and-course-on-the-instruments)); the wind instrument, with the apparent (orange) and true wind angle (blue) as
-      triangles on its rim and the apparent wind speed in the middle; in its corners the speed
+      [Routes and course on the instruments](#routes-and-course-on-the-instruments)); the wind instrument, with the apparent (orange, *A*) and true wind angle (blue, *T*) as
+      arrows on its rim and the apparent wind speed in the middle; in its corners the speed
       through the water (else over ground) and depth above, true wind speed and heading below;
       then the batteries. A boat without a wind sensor shows the forecast's
       wind there instead, labelled *Forecast*. Depth is the depth below surface, else below the

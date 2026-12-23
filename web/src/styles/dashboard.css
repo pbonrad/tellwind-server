@@ -914,16 +914,11 @@ html.map-full body {
   stroke: var(--dial-face);
   stroke-width: 1;
 }
-.dial-key text {
-  fill: var(--muted);
-  font-size: 9px;
-  font-weight: 600;
-}
-.dial-key-awa {
-  fill: var(--warning);
-}
-.dial-key-twa {
-  fill: var(--primary);
+.dial-pointer text,
+.dial-true text {
+  fill: var(--dial-face);
+  font-size: 9.5px;
+  font-weight: 800;
 }
 .dial-value {
   fill: var(--text);

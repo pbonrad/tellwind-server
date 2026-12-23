@@ -281,8 +281,8 @@ export const en = {
   'dash.values': 'Boat values',
 
   'wind.aws': 'AWS',
-  'wind.awa': 'AWA',
-  'wind.twa': 'TWA',
+  'wind.markApparent': 'A',
+  'wind.markTrue': 'T',
   'wind.port': 'port',
   'wind.starboard': 'starboard',
   'wind.noData': 'Apparent wind: no data',
