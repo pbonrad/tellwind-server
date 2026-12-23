@@ -1,4 +1,4 @@
-import { haversine } from '../tracks/geo.ts'
+import { haversine, type LatLon } from '../tracks/geo.ts'
 
 type Coordinate = [number, number]
 interface Following {
@@ -26,6 +26,7 @@ export class SimulatedCourse {
   private following: Following | null = null
   private left = false
   private asked = -Infinity
+  private boat: LatLon | null = null
 
   private readonly o: { url: string; key: string; boat: string; fetchFn?: typeof fetch | undefined; now?: () => number }
 
@@ -35,6 +36,7 @@ export class SimulatedCourse {
 
   /** After each record: where the boat is, its speed (m/s), and whether it is the run's last one. */
   async step(position: { latitude: number; longitude: number }, sog: number, last: boolean): Promise<void> {
+    this.sail({ lat: position.latitude, lon: position.longitude })
     const now = (this.o.now ?? Date.now)()
     if (!last && now - this.asked < EVERY) return
     this.asked = now
@@ -65,10 +67,17 @@ export class SimulatedCourse {
     return { routeId, reverse, points, at: next }
   }
 
-  private course(boat: { lat: number; lon: number }, sog: number) {
+  /** On to the next waypoint: looked at for every record, as a sped-up boat turns at a mark between two questions. */
+  private sail(boat: LatLon): void {
+    const before = this.boat ?? boat
+    this.boat = boat
+    const f = this.following
+    while (f && f.at < f.points.length - 1 && passed(before, boat, f.points[f.at - 1]!, f.points[f.at]!)) f.at++
+  }
+
+  private course(boat: LatLon, sog: number) {
     const f = this.following
     if (!f) return null
-    while (f.at < f.points.length - 1 && passed(boat, f.points[f.at - 1]!, f.points[f.at]!)) f.at++
     const [longitude, latitude] = f.points[f.at]!
     const distance = haversine(boat, { lat: latitude, lon: longitude })
     return {
@@ -98,9 +107,14 @@ export class SimulatedCourse {
   }
 }
 
-/** Near the waypoint, or beyond it as seen along the leg that leads there. */
-function passed(boat: { lat: number; lon: number }, from: Coordinate, to: Coordinate): boolean {
-  if (haversine(boat, at(to)) < REACHED) return true
+/** Came near the waypoint on the way from the last record, or is beyond it as seen along the leg that leads there. */
+function passed(before: LatLon, boat: LatLon, from: Coordinate, to: Coordinate): boolean {
   const cos = Math.cos((to[1] * Math.PI) / 180)
-  return (boat.lon - to[0]) * (to[0] - from[0]) * cos * cos + (boat.lat - to[1]) * (to[1] - from[1]) > 0
+  const plane = (p: LatLon) => ({ x: (p.lon - to[0]) * cos, y: p.lat - to[1] })
+  const [a, b, start] = [plane(before), plane(boat), plane(at(from))]
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const length = dx * dx + dy * dy
+  const f = length ? Math.min(1, Math.max(0, -(a.x * dx + a.y * dy) / length)) : 0
+  if (haversine({ lat: before.lat + f * (boat.lat - before.lat), lon: before.lon + f * (boat.lon - before.lon) }, at(to)) < REACHED) return true
+  return b.x * start.x + b.y * start.y < 0
 }

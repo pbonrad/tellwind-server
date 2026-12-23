@@ -199,6 +199,29 @@ describe('simulate command', () => {
     expect(steps[5]!.body.course).toBeNull() // arrived
   })
 
+  it("a sped-up boat does not miss a turning point between two questions", async () => {
+    const points = [[10, 54], [10, 54.1], [10.001, 54]]
+    let clock = 0
+    let course: { pointIndex: number } | null = null
+    const fetchFn = (async (input: URL, init: RequestInit) => {
+      if (init.method === 'PUT') course = (JSON.parse(String(init.body)) as { course: typeof course }).course
+      const plan = { rev: '1', destination: { routeId: 'r', reverse: false, along: 0 }, command: null }
+      return init.method === 'PUT' ? new Response(null, { status: 204 }) : Response.json(input.pathname.includes('/routes/') ? { coordinates: points } : plan)
+    }) as unknown as typeof fetch
+    const sim = new SimulatedCourse({ url: 'http://x', key: 'k', boat: 'b', fetchFn, now: () => clock })
+    const sail = async (latitude: number, ms: number) => {
+      clock += ms
+      await sim.step({ latitude, longitude: 10 }, 3, false)
+    }
+    await sail(54.05, 3000)
+    expect(course!.pointIndex).toBe(1)
+    await sail(54.0975, 100) // no question here …
+    await sail(54.0995, 100) // … nor at the mark, 55 m on
+    await sail(54.0975, 100)
+    await sail(54.08, 3000) // on the way back
+    expect(course!.pointIndex).toBe(2)
+  })
+
   it('moored: lies at a berth from now on, one still snapshot per minute in real time', async () => {
     const now = new Date('2026-12-01T10:03:30Z')
     const code = await runSimulator(['moored', '--url', url, '--harbour', 'laboe', '--minutes', '10'], {
