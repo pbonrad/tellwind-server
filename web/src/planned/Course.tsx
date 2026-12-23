@@ -34,15 +34,20 @@ export function CourseOnBoard({ boatId, course: c, target, compact = false }: { 
   const canStop = possible && !!f && !compact
   if (!f && !canStart && !c.pending && !c.problem) return null
 
-  const state = c.pending
-    ? t(c.pending === 'start' ? 'course.sending' : 'course.stopping')
+  /** The state as a word for the badge, and as a sentence. */
+  const [badge, state] = c.pending
+    ? c.pending === 'start'
+      ? [t('course.badge.sending'), t('course.sending')]
+      : [t('course.badge.stopping'), t('course.stopping')]
     : !f
-      ? null
+      ? [null, null]
       : f.source === 'plotter'
-        ? t('course.plotter')
+        ? [t('course.badge.plotter'), t('course.plotter')]
         : following
-          ? t(compact ? 'course.following' : 'course.followingRoute')
-          : t(f.routeId ? 'course.otherRoute' : 'course.other')
+          ? [t('course.badge.active'), t('course.following')]
+          : f.routeId
+            ? [t('course.badge.otherRoute'), t('course.otherRoute')]
+            : [t('course.badge.other'), t('course.other')]
   const numbers = f
     ? [f.distance !== null ? formatDistance(f.distance) : null, f.timeToGo !== null && f.timeToGo >= 60 ? formatDuration(f.timeToGo) : null].filter(Boolean)
     : []
@@ -60,12 +65,23 @@ export function CourseOnBoard({ boatId, course: c, target, compact = false }: { 
   return (
     <section className="course-on-board" aria-label={t('course.title')}>
       <div className="course-text">
-        {compact ? null : <h2 className="section-label">{t('course.heading')}</h2>}
-        {state ? (
-          <p className="course-state" role="status">
-            {state}
-          </p>
-        ) : null}
+        {compact ? (
+          state ? (
+            <p className="course-state" role="status">
+              {state}
+            </p>
+          ) : null
+        ) : (
+          <div className="course-head">
+            <h2 className="section-label">{t('course.heading')}</h2>
+            {/* a word is enough here (owner's wish 2026-12-23) */}
+            {badge ? (
+              <span className={following && !c.pending ? 'badge-live' : 'badge'} role="status" title={state ?? undefined}>
+                {badge}
+              </span>
+            ) : null}
+          </div>
+        )}
         {f && !compact ? (
           <>
             <p className="course-next">

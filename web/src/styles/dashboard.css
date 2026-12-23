@@ -1819,9 +1819,15 @@ button.weather-warning:hover {
 .course-text p {
   margin: 0;
 }
-/* nothing but the button beside it: on one line */
-.course-text .section-label:last-child {
+.course-head {
+  display: flex;
+  align-items: center;
+}
+.course-head .section-label {
   margin: 0;
+}
+.course-head:not(:last-child) {
+  margin-bottom: var(--space-1);
 }
 .course-next,
 .course-problem {

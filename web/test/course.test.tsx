@@ -45,7 +45,7 @@ afterEach(() => {
 describe('the course on the instruments', () => {
   it('following the destination: the next waypoint, its distance and time, and Stop', async () => {
     show(course({ following }))
-    expect(screen.getByRole('status').textContent).toBe('Following the route to the destination')
+    expect(screen.getByRole('status').textContent).toBe('Active')
     expect(screen.getByText('Next waypoint 4 of 12 · 1.8 nm · 21 min')).toBeTruthy()
     expect(send()).toBeNull()
     await userEvent.click(stop()!)
@@ -72,7 +72,7 @@ describe('the course on the instruments', () => {
 
   it('another Signal K course, or the route the other way: says it will be replaced', async () => {
     show(course({ following: { ...following, reverse: true } }))
-    expect(screen.getByRole('status').textContent).toBe('The instruments follow another route')
+    expect(screen.getByRole('status').textContent).toBe('Other route')
     await userEvent.click(send()!)
     expect(screen.getByText('It replaces the course active now.')).toBeTruthy()
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send to instruments' }))
@@ -81,7 +81,7 @@ describe('the course on the instruments', () => {
 
   it("the plotter's course: shown, never touched", () => {
     show(course({ following: { ...following, source: 'plotter', routeId: null, point: null, pointTotal: null } }))
-    expect(screen.getByRole('status').textContent).toBe('The plotter follows its own course')
+    expect(screen.getByRole('status').textContent).toBe("Plotter's course")
     expect(send()).toBeNull()
     expect(stop()).toBeNull()
   })
@@ -116,7 +116,7 @@ describe('the course on the instruments', () => {
 
   it('under way and refused: says so', () => {
     show(course({ pending: 'start' }))
-    expect(screen.getByRole('status').textContent).toBe('Sending to the boat…')
+    expect(screen.getByRole('status').textContent).toBe('Sending…')
     expect(send()).toBeNull()
     cleanup()
     show(course({ problem: 'expired' }))
