@@ -437,7 +437,7 @@ Planned for a later release, decided 2026-12-21/23. On board, the iPad is on the
 
 ## Routes and course with Signal K - Release 0.26.0 (tellwind-server), 0.5.0 (signalk-tellwind)
 
-In progress, decided 2026-12-23. Tellwind's routes and the boat's Signal K routes are kept the same on both sides, a destination can be started on the instruments, and the dashboard shows what the boat is following. Not for navigation.
+Decided 2026-12-23. Tellwind's routes and the boat's Signal K routes are kept the same on both sides, a destination can be started on the instruments, and the dashboard shows what the boat is following. Not for navigation.
 
 - Every Signal K route comes into Tellwind, and Tellwind's routes are listed in Signal K (e.g. in Freeboard-SK). Deleting one in Tellwind also deletes it on the boat, after a confirmation that says so.
 - With a destination set, the plugin starts its route as Signal K's course when the boat leaves, if no course is active. A "Send to instruments" button does it at any other time. `signalk-to-nmea2000` passes the course on to the plotter and pilot.
@@ -445,7 +445,7 @@ In progress, decided 2026-12-23. Tellwind's routes and the boat's Signal K route
 - A known route started on board becomes the destination. Stopping the course on board keeps the destination.
 - The dashboard shows the next waypoint: distance, time, its number and where the course came from. No cross-track error or steering values. Share pages show nothing of the course.
 - Not possible: a Raymarine Axiom follows the course but does not save routes, and the plotter's own routes can't be read; it only sends its next waypoints.
-- Before the release: tried on the boat with the owner's plotter and pilot.
+- Released before it was tried on the boat with the owner's plotter and pilot (owner's decision); that test is still to come. Starting a course is off by default.
 
 ## Computed routes
 
