@@ -401,6 +401,9 @@ the plotter, and neither starts nor stops a course while the pilot is in Track m
 somebody on board then sets to Track follows this course. Planned routes are not for navigation:
 check the route on the chart first, and keep someone at the helm.
 
+**Read [Tellwind and your autopilot](docs/autopilot.md) before you use Track mode.** It explains what happens in
+each pilot mode, at waypoints and when something fails, and how to try it out safely.
+
 **To the plotter (NMEA 2000):**
 1. The gateway must be able to write to the network, and Signal K's connection to it must allow it.
 2. Install `signalk-to-nmea2000` from the Signal K Appstore and switch on its course messages

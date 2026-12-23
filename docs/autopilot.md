@@ -1,0 +1,148 @@
+# Tellwind and your autopilot
+
+What happens on board when Tellwind starts a course on your instruments, and what that means for the
+autopilot. For skippers who use, or think about using, the plugin setting *Let Tellwind start a course on
+the instruments*. Setting it up is described in the [README](../README.md#routes-and-course-on-the-instruments).
+
+> **Not for navigation.** A route in Tellwind has not been checked for depth, traffic, or anything else.
+> Check it on the chart before you follow it, and keep a lookout and someone at the helm.
+
+## In short
+
+- Tellwind sets the **course**: which route the instruments follow, and the next waypoint. It **never
+  switches the pilot on** and never sends it a mode or a heading.
+- A pilot in **Track mode** steers along that course. You choose Track mode yourself, at the pilot.
+- While the pilot is in Track mode, Tellwind starts nothing, stops nothing, and stays on the current
+  waypoint, unless you allow it to move on.
+- This works **only if Signal K knows the pilot's mode**. [Check that first](#check-first-does-signal-k-know-the-pilots-mode).
+- To take over, use the pilot's own controls (Standby), never Tellwind.
+
+## Who does what
+
+| | Does | Does not |
+|---|---|---|
+| **Tellwind** (server and app) | Keeps the route and the destination; passes on *Send to instruments* and *Stop* | Steer, or talk to the pilot |
+| **Plugin** (Tellwind Logger, in Signal K) | Starts and ends the course, moves on to the next waypoint, refuses when it should | Switch the pilot on or change its mode |
+| **Signal K** | Holds the active course; `signalk-to-nmea2000` sends it to the NMEA 2000 network | Decide about the pilot |
+| **Plotter and pilot** | Show the course; in Track mode the pilot steers along it | |
+| **You** | Check the route, choose the pilot's mode, keep watch | |
+
+The plugin runs on the boat. Once a course is started it needs neither the internet nor the Tellwind server.
+
+## What each pilot mode means
+
+| Pilot mode | What a course from Tellwind does |
+|---|---|
+| **Standby** | You steer. The instruments show the way to the next waypoint. |
+| **Auto** (compass) | The pilot holds its heading. The course is only shown. |
+| **Wind** | The pilot holds its wind angle. The course is only shown. |
+| **Track** (also called Route or Navigation) | The pilot steers along the course. It may turn when the waypoint changes. |
+
+How your pilot enters Track mode and turns at a waypoint is up to the pilot and plotter. Some ask you to
+confirm each turn, others can turn by themselves. Find out how yours behaves before you rely on it.
+
+## Check first: does Signal K know the pilot's mode?
+
+Everything Tellwind holds back in Track mode depends on seeing that mode. **If Signal K does not receive
+it, the plugin assumes the pilot is not in Track mode**, and would start, stop and move on as usual. The
+boat could then turn without warning.
+
+1. In the harbour, open *Data Browser* in Signal K and look for `steering.autopilot.state`.
+2. Switch the pilot through its modes, as far as that is possible at the berth. The value must follow.
+3. In Track mode it must read `route`, `track` or `nav`. Any other word is not recognised.
+
+If the value is missing or wrong, leave *Let Tellwind start a course on the instruments* off, or don't use
+Track mode with it. Once a mode was seen, the last one counts until Signal K restarts, even if the pilot
+has gone silent since.
+
+## The course, step by step
+
+### Starting
+- **By itself on leaving:** a destination is set, the boat has lain still for 5 minutes, and then makes more
+  than 1 knot for 2 minutes. Once per destination, and only if no course is active.
+- **At any time:** *Send to instruments* in Tellwind, also from ashore. It expires after 2 minutes, so it
+  can't take effect hours later. If another Signal K course is active, Tellwind asks before replacing it.
+
+The first waypoint is the end of the nearest leg, or the route's first point if the boat has not reached the
+route yet.
+
+**It does not start** when:
+- the pilot is in Track mode;
+- the plotter follows a course of its own;
+- the boat's position is missing or older than 30 seconds;
+- the boat is more than 5 nm from the route.
+
+### At a waypoint
+The course moves on to the next waypoint when the current one is:
+- **reached:** within 0.05 nm (about 90 m), less where the legs are short;
+- **passed:** the boat has crossed the line through it, at right angles to the leg, up to a quarter mile to
+  the side;
+- **missed:** the boat is getting away from it, closer to the one after it, and is nearer to the next leg.
+
+Three position fixes in a row must agree. An earlier waypoint that you select on board stands until the
+boat has been back there. The new leg runs from waypoint to waypoint, so after a missed one the course
+leads back to the planned line, not straight from the boat.
+
+The plugin only does this for a course Tellwind started. A course you start on board stays on its waypoint
+until you, or the app you started it in, move it on.
+
+### At a waypoint in Track mode
+With the standard setting the course **stays on its waypoint**, even after the boat has passed it. Signal K
+raises an alert there. What the pilot does past the waypoint depends on the pilot, so act in time:
+
+1. Check that the turn is safe.
+2. Select the next waypoint on board, for example in Freeboard-SK. The boat may turn at once.
+
+Or take the pilot out of Track mode: the course then catches up, and you can choose Track mode again.
+
+*Move on to the next waypoint also while the pilot is in Track mode* removes this step. **The boat may then
+turn without anyone confirming it.** Switch it on only when you have seen how your pilot reacts, and only
+with someone at the helm.
+
+### Stopping
+- *Stop* in Tellwind ends the course, but not while the pilot is in Track mode or the plotter follows its own.
+- At the end of the route the course stays on the last waypoint. It ends by itself once the boat has lain
+  still near there for 5 minutes.
+- Changing or removing the destination in Tellwind does not change a running course.
+
+## When something fails
+
+| What happens | What the course does |
+|---|---|
+| No internet, or the Tellwind server is down | It goes on, also at waypoints. Only *Send to instruments* and *Stop* from Tellwind don't get through. |
+| No position (GPS) | It stays on its waypoint. |
+| Signal K restarts | Signal K keeps the active course, and the plugin goes on with it. For a moment nothing is sent to the plotter and the pilot. |
+| Signal K stops, or its computer loses power | No more course is sent. What a pilot in Track mode does then depends on the pilot. |
+| The route is changed in Tellwind | The running course keeps the line it was started with. |
+
+In each case: **pilot to Standby, steer by hand**, then look for the cause.
+
+## Trying it for the first time
+
+1. **At the berth, pilot in Standby:** check `steering.autopilot.state` as above. Send a route to the
+   instruments and check that the plotter shows the right one. Stop it again.
+2. **Under way, pilot in Standby:** follow a simple route with a few waypoints. Watch the plotter change
+   to the next waypoint.
+3. **Open water, good visibility, someone at the helm, a finger on Standby:** choose Track mode. Watch what
+   happens at a waypoint, and what the pilot does when you select the next one.
+4. **Only then** decide about moving on in Track mode.
+
+Use a planned route with a few clear waypoints. A route saved from a sailed track can have many short legs,
+and in Track mode that means many small turns.
+
+## Good to know
+
+- **Someone ashore can start a course.** Everyone with access to the boat in Tellwind (owner and crew) can
+  press *Send to instruments*. Agree on who does, or leave the setting off.
+- **Freeboard-SK:** leave its own *Auto-advance to next point on arrival* off, or both may move on at the
+  same waypoint.
+- **Newer Signal K servers** may move a route on by themselves (*autoAdvance*). The plugin then leaves it to
+  Signal K, **and its hold in Track mode no longer applies**. Switch *autoAdvance* off if you want no turns
+  without your doing; the course then moves on only by hand.
+- **Raymarine:** an Axiom is reported to follow such a course without saving the route.
+
+## How far this has been tested
+
+With automated tests, and with a real Signal K server, a simulated boat and simulated pilot and plotter
+messages (December 2026, Signal K 2.38). **It has not yet been tried with a real autopilot.** What this
+document says about pilots is general. The manual of yours comes first.

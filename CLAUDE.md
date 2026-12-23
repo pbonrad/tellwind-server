@@ -68,6 +68,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 ## Where things are
 - Module table (one row per file, with the rules and decisions behind it): [docs/layout.md](docs/layout.md). Read the rows for the code you touch.
 - Tables, columns and their rules: [docs/database.md](docs/database.md).
+- What the course does together with an autopilot, for skippers: [docs/autopilot.md](docs/autopilot.md). Keep it in step with the plugin's `course.ts` and `advance.ts`.
 - Owner's decisions by phase and release (settled, do not re-litigate): [docs/history.md](docs/history.md).
 
 ## Invariants
