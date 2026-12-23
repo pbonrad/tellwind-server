@@ -303,6 +303,11 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   to the next leg", else a long tack would skip a mark). An earlier waypoint selected on board
   stands until the boat has been back there (compared with Freeboard-SK). While the pilot's mode is unknown nothing
   starts or moves on (owner's decision), except with a setting for boats without a pilot; leaving waits for the mode. `gps` counts as Track mode (older pypilots follow routes in it; owner's decision). In Track mode only with a setting on the boat, off by default.
+- Forecast like Apple Weather (release 0.27.0, owner's decisions 2026-12-20/23, from his iOS screenshots): symbols for
+  Temperature / Rain / Wind / Waves change the hours and the days, Temperature first for everyone (Wind first for owner and
+  crew was offered and declined). Kept from ours: 3-hour steps and the wind's direction. The charts open in the list's
+  place, all topics at once. Tried and dropped: the charts in a pop-up, a "Charts" link, the symbols above the charts,
+  and hours of a different height per topic. Air · Sea · Tide below the forecast.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
