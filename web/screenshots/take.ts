@@ -208,6 +208,22 @@ async function main() {
     await sleep(55_000) // under way for a while: a track, weather, history
     const { weekTripId, sharePath } = await tripsAndShare()
 
+    // the course on the instruments (docs/autopilot.md): on the way out, before the turning point
+    const near: BrowserContextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5, colorScheme: 'light' }
+    const instruments = async (page: Page) => {
+      await page.getByRole('tab', { name: 'Instruments' }).click()
+      await page.locator('.course-on-board').scrollIntoViewIfNeeded()
+      await page.waitForTimeout(500)
+    }
+    await shot('course-desktop-light', near, async (page) => {
+      await instruments(page)
+      await page.getByRole('button', { name: 'Follow boat' }).click()
+      await page.waitForTimeout(3500)
+    })
+    const course = (name: string, act = instruments, part = '.course-on-board') => shot(name, { ...near, deviceScaleFactor: 2 }, act, false, false, part)
+    await course('course-active-light')
+    let following: Record<string, unknown> = {}
+    await reportCourse((r) => (following = r))
     await shot('dashboard-desktop-light', { ...desktop, colorScheme: 'light' })
     await shot('dashboard-desktop-dark', { ...desktop, colorScheme: 'dark' })
     await shot('history-desktop-dark', { ...desktop, colorScheme: 'dark' }, async (page) => {
@@ -335,24 +351,9 @@ async function main() {
       false,
       true,
     )
-    // the course on the instruments (docs/autopilot.md): under way, then what the dashboard says in other cases
-    const near: BrowserContextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5, colorScheme: 'light' }
-    const instruments = async (page: Page) => {
-      await page.getByRole('tab', { name: 'Instruments' }).click()
-      await page.locator('.course-on-board').scrollIntoViewIfNeeded()
-      await page.waitForTimeout(500)
-    }
-    await shot('course-desktop-light', near, async (page) => {
-      await instruments(page)
-      await page.getByRole('button', { name: 'Follow boat' }).click()
-      await page.waitForTimeout(3500)
-    })
+    // what the dashboard says of the course in other cases: the report of before, changed
     live.kill('SIGINT')
     await sleep(3000)
-    let following: Record<string, unknown> = {}
-    await reportCourse((r) => (following = r))
-    const course = (name: string, act = instruments, part = '.course-on-board') => shot(name, { ...near, deviceScaleFactor: 2 }, act, false, false, part)
-    await course('course-active-light')
     await reportCourse(() => ({ ...following, pilotInTrackMode: true }))
     await course('course-track-mode-light')
     await reportCourse(() => ({ ...following, course: { ...(following.course as object), source: 'plotter', routeId: null, pointIndex: null, pointTotal: null } }))
