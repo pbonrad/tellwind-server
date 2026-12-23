@@ -45,7 +45,7 @@ afterEach(() => {
 describe('the course on the instruments', () => {
   it('following the destination: the next waypoint, its distance and time, and Stop', async () => {
     show(course({ following }))
-    expect(screen.getByRole('status').textContent).toBe('On the instruments: following')
+    expect(screen.getByRole('status').textContent).toBe('Following the route to the destination')
     expect(screen.getByText('Next waypoint 4 of 12 · 1.8 nm · 21 min')).toBeTruthy()
     expect(send()).toBeNull()
     await userEvent.click(stop()!)

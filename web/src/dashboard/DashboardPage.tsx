@@ -89,9 +89,8 @@ export function DashboardPage() {
                     now={now}
                     next={<NextDestination boatId={boat.id} destination={d.destination} onEdit={pick} />}
                   />
-                  {course}
                 </div>
-                <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} onPosition={setExpected} />
+                <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} onPosition={setExpected} course={course} />
               </>
             ) : (
               <>
@@ -101,12 +100,11 @@ export function DashboardPage() {
                   {d.status.state === 'offline' && d.latest ? <ValuesFrom ts={d.latest.ts} /> : null}
                   {/* just under way: the track shown is still the last one */}
                   {d.latest?.position && d.track?.ended !== false ? <DestinationSection>{destination}</DestinationSection> : null}
-                  {d.track?.ended !== false ? course : null}
                   {d.track ? (
-                    <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} destination={d.track.ended ? null : destination} course={d.track.ended ? null : course} />
+                    <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} destination={d.track.ended ? null : destination} />
                   ) : null}
                 </div>
-                <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} onPosition={setExpected} />
+                <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} onPosition={setExpected} course={course} />
               </>
             )}
           </div>
@@ -218,6 +216,7 @@ function PanelTabs({
   tab,
   onSelect: select,
   onPosition,
+  course,
 }: {
   d: Dashboard
   boatId: string
@@ -226,6 +225,8 @@ function PanelTabs({
   onSelect: (tab: PanelTab) => void
   /** The History charts' crosshair: where the boat was, for the map (0.17). */
   onPosition: (p: ExpectedBoat | null) => void
+  /** First in Instruments: what they follow (owner's wish 2026-12-23). */
+  course: ReactNode
 }) {
   const { engine } = useOutletContext<UserBoat>()
   if (d.mooring) {
@@ -233,16 +234,20 @@ function PanelTabs({
       {
         key: 'instruments',
         label: t('tabs.instruments'),
-        content: () =>
-          d.latest ? (
-            <>
-              {d.status.state === 'offline' ? <ValuesFrom ts={d.latest.ts} /> : null}
-              <Instruments d={d} />
-              <Batteries d={d} engine={engine} />
-            </>
-          ) : (
-            <p className="tab-empty muted">{t('dash.noInstruments')}</p>
-          ),
+        content: () => (
+          <>
+            {course}
+            {d.latest ? (
+              <>
+                {d.status.state === 'offline' ? <ValuesFrom ts={d.latest.ts} /> : null}
+                <Instruments d={d} />
+                <Batteries d={d} engine={engine} />
+              </>
+            ) : (
+              <p className="tab-empty muted">{t('dash.noInstruments')}</p>
+            )}
+          </>
+        ),
       },
       {
         key: 'weather',
@@ -258,6 +263,7 @@ function PanelTabs({
       label: t('tabs.instruments'),
       content: () => (
         <>
+          {course}
           <Instruments d={d} />
           <Batteries d={d} engine={engine} />
         </>
@@ -414,7 +420,7 @@ function DashMap({ d, expected }: { d: Dashboard; expected: ExpectedBoat | null 
  * The current (or last) track: the label links to its page, then the same overview and start / end
  * as on the track page, and its description.
  */
-function CurrentTrack({ boatId, track, state, destination, course }: { boatId: string; track: Track; state: Status['state']; destination: ReactNode; course: ReactNode }) {
+function CurrentTrack({ boatId, track, state, destination }: { boatId: string; track: Track; state: Status['state']; destination: ReactNode }) {
   const underway = !track.ended && (state === 'sailing' || state === 'motoring')
   const label = underway ? t('dash.currentTrack') : t('dash.lastTrack')
   return (
@@ -434,7 +440,6 @@ function CurrentTrack({ boatId, track, state, destination, course }: { boatId: s
         }
       />
       <TrackEnds track={track} boatId={boatId} underway={underway} destination={destination} />
-      {course}
       <TrackDescription track={track} boatId={boatId} />
     </section>
   )

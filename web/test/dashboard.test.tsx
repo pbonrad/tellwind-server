@@ -697,6 +697,21 @@ describe('mooring mode', () => {
       ...over,
     })
 
+  it.each(['under way', 'moored'])('the course is the first section in Instruments, %s', async (mode) => {
+    const course: Dashboard['course'] = {
+      control: true, reachable: true, pilotInTrackMode: false, pilotModeUnknown: false, pending: null, problem: null,
+      following: { source: 'signalk', routeId: null, reverse: false, point: 2, pointTotal: 4, name: null, position: null, distance: 1852, timeToGo: null, asOf: new Date().toISOString() },
+    }
+    renderDashboard(mode === 'moored' ? moored({ course }) : dashboard({ course }))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Instruments' }))
+    const panel = screen.getByRole('tabpanel')
+    const section = within(panel).getByRole('region', { name: 'Course on the instruments' })
+    expect(section.textContent).toContain('Next waypoint 2 of 4')
+    expect(section.compareDocumentPosition(panel.querySelector('.instruments')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
+    expect(screen.queryByRole('region', { name: 'Course on the instruments' })).toBeNull()
+  })
+
   it('where the boat lies, since when and the weather there instead of the track', async () => {
     renderDashboard(moored())
     const where = await screen.findByRole('region', { name: 'Moored at' })

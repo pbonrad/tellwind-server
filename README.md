@@ -389,7 +389,7 @@ to be open there.
 switch it on, on the boat):
 - **On leaving:** with a destination set, its course starts by itself once the boat is under way,
   unless a course is active.
-- **At any other time:** *Send to instruments* under the destination, on the dashboard and on the
+- **At any other time:** *Send to instruments*, on the dashboard at the top of the *Instruments* tab and on the
   route's page. *Stop* ends it.
 - **At a waypoint:** the course moves on to the next one when the boat reaches it, passes it, or misses it (it gets
   farther away while the next one comes closer). With the pilot in Track mode it stays on its waypoint, because the
@@ -462,7 +462,8 @@ Good to know:
     average and top speed, the wind and gusts, how much was sailed and motored, start and end
     (correct a wrong place name with the pencil) and its description. *Current track* (or *Last
     track*) opens the track's page. Below are three tabs:
-    - *Instruments:* the wind instrument, with the apparent (orange) and true wind angle (blue) as
+    - *Instruments:* first the course on the boat's instruments, if there is one or you can send one (see
+      [Routes and course on the instruments](#routes-and-course-on-the-instruments)); the wind instrument, with the apparent (orange) and true wind angle (blue) as
       triangles on its rim and the apparent wind speed in the middle; in its corners the speed
       through the water (else over ground) and depth above, true wind speed and heading below;
       then the batteries. A boat without a wind sensor shows the forecast's
@@ -482,7 +483,7 @@ Good to know:
   - **Mooring mode:** while the boat lies still (moored, also when it went offline after
     stopping), the dashboard shows no track. The map shows the boat close up, and next to it
     are the place where it lies, when it arrived there (when its last track ended there) and
-    *Last track*. Below are two tabs in the same order as under way, *Instruments* (the wind
+    *Last track*. Below are two tabs in the same order as under way, *Instruments* (the course, the wind
     instrument and the batteries; while the boat is offline with the time of their last values) and
     *Weather* (open first while moored): the weather there now with sunrise and sunset, the chance of rain in
     the next 3 hours and an arrow for the air pressure's trend over 3 hours (from the boat's
@@ -683,7 +684,7 @@ Good to know:
   boat is offline the route and ETA stay, marked with their time, and the distance is hidden.
   Arriving (lying still within 1 nm of the end, less for short routes) clears the destination;
   stopping elsewhere, e.g. at a lock, keeps it. If the boat's instruments follow a course, the next
-  waypoint is shown below, with its distance and time (see
+  waypoint is shown in the *Instruments* tab, with its distance and time (see
   [Routes and course on the instruments](#routes-and-course-on-the-instruments)); share pages never
   show it. Share pages show the destination and the way
   ahead only while the boat is under way, never what lies behind it or a next destination while

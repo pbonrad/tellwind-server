@@ -1142,6 +1142,8 @@ export const en = {
   'destination.problem.not_near': 'The route does not pass near the boat.',
   'destination.problem.there': 'The boat is already at its end.',
   'course.title': 'Course on the instruments',
+  'course.heading': 'Course',
+  'course.followingRoute': 'Following the route to the destination',
   'course.following': 'On the instruments: following',
   'course.otherRoute': 'The instruments follow another route',
   'course.other': 'The instruments follow another course',

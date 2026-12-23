@@ -20,7 +20,7 @@ const follows = (c: Course, target: CourseTarget | null) =>
  * The course on the boat's instruments (0.26, owner's decisions: the next waypoint only, no cross-track error or
  * steering values; owner and crew only). With a destination it can be sent to the boat, which has the last word:
  * course control must be switched on in the plugin there, the pilot not be in Track mode, and a course of the plotter
- * stays. `compact`: only the state and the buttons (route page).
+ * stays. First section of the dashboard's Instruments tab; `compact`: only the state and the buttons (route page).
  */
 export function CourseOnBoard({ boatId, course: c, target, compact = false }: { boatId: string; course: Course | null; target: CourseTarget | null; compact?: boolean }) {
   const start = useStartCourse(boatId)
@@ -41,7 +41,7 @@ export function CourseOnBoard({ boatId, course: c, target, compact = false }: { 
       : f.source === 'plotter'
         ? t('course.plotter')
         : following
-          ? t('course.following')
+          ? t(compact ? 'course.following' : 'course.followingRoute')
           : t(f.routeId ? 'course.otherRoute' : 'course.other')
   const numbers = f
     ? [f.distance !== null ? formatDistance(f.distance) : null, f.timeToGo !== null && f.timeToGo >= 60 ? formatDuration(f.timeToGo) : null].filter(Boolean)
@@ -60,6 +60,7 @@ export function CourseOnBoard({ boatId, course: c, target, compact = false }: { 
   return (
     <section className="course-on-board" aria-label={t('course.title')}>
       <div className="course-text">
+        {compact ? null : <h2 className="section-label">{t('course.heading')}</h2>}
         {state ? (
           <p className="course-state" role="status">
             {state}
