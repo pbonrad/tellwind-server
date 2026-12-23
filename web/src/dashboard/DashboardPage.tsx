@@ -631,25 +631,64 @@ export function Batteries({ d, engine = null, asOf = null }: { d: LiveValues; en
 export function WeatherCard({
   weather,
   heading,
-  sourceBelow = false,
+  restBelow = false,
   now,
   sun,
+  rainChance,
+}: {
+  weather: WeatherObservation
+  /** A section label above it ("Weather now"), where it stands between other sections. */
+  heading?: string
+  /** `WeatherMore` and the source line are shown by the caller (below the forecast). */
+  restBelow?: boolean
+  now: Date
+  sun?: { rise: string | null; set: string | null }
+  /** Weather now: the chance of rain in the next 3 hours (0..1) from the forecast; replaces the cloud cover. */
+  rainChance?: number | null
+}) {
+  const feelsLike = format('temperature', weather.feelsLike)
+  return (
+    <section className="weather card-flat" aria-label={t('weather.title')}>
+      {heading ? <h3 className="section-label">{heading}</h3> : null}
+      {/* a band of two lines (owner's choice): the temperature big at the left, then the description over feels like,
+          each line level with today's sunrise / sunset at the right */}
+      <div className="weather-headline">
+        <WeatherIcon icon={weather.icon} conditionId={weather.conditionId} size={44} />
+        <span className="weather-temp">{format('temperature', weather.temperature)}</span>
+        {weather.description ? <span className="weather-desc">{weather.description}</span> : null}
+        {feelsLike !== '—' ? <span className="weather-feels">{t('weather.feelsLikeValue', { value: feelsLike })}</span> : null}
+        {/* weather now: today's sun at the position (times in the browser's time zone, like everywhere) */}
+        {sun && (sun.rise || sun.set) ? <SunTimes rise={sun.rise} set={sun.set} /> : null}
+      </div>
+      <WeatherTiles weather={weather} rainChance={rainChance} />
+      {restBelow ? null : (
+        <>
+          <WeatherMore weather={weather} now={now} />
+          <WeatherSourceLine weather={weather} now={now} />
+        </>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Air, Sea and Tide behind a plain disclosure: closed at first, always (owner's decision in 0.17: the tiles say what
+ * matters; a plain summary, no hints). Below the forecast where one follows (owner's wish, 0.27).
+ */
+export function WeatherMore({
+  weather,
+  now,
   pressureTrend,
   rainChance,
   tide,
 }: {
   weather: WeatherObservation
-  /** A section label above it ("Weather now"), where it stands between other sections. */
-  heading?: string
-  /** The source line is shown by the caller (below the forecast). */
-  sourceBelow?: boolean
   now: Date
-  sun?: { rise: string | null; set: string | null }
   /** Weather now: the sea level's way and the next high and low water (0.13.1). */
   tide?: Tide | null
   /** Mooring mode: the barometric tendency, shown as an arrow after the pressure. */
   pressureTrend?: PressureTrendValue | null
-  /** Weather now: the chance of rain in the next 3 hours (0..1) from the forecast; replaces the cloud cover. */
+  /** Weather now: known from the forecast; without it the cloud cover is shown. */
   rainChance?: number | null
 }) {
   // owner's wish (0.15.1): less dense. Wind, waves and rain as readings at the top (like the map's popup), the rest in
@@ -689,7 +728,6 @@ export function WeatherCard({
     ['weather.high', tide?.high ? tideTime(tide.high.ts, now) : null],
     ['weather.low', tide?.low ? tideTime(tide.low.ts, now) : null],
   ]
-  const feelsLike = format('temperature', weather.feelsLike)
   const shown = (items: Item[]) => items.filter(([, v]) => v !== null && v !== '—')
   // [heading, column, items]
   const groups = (
@@ -699,52 +737,35 @@ export function WeatherCard({
       ['weather.tide', 3, shown(tides)],
     ] as Array<[MessageKey, number, Item[]]>
   ).filter(([, , items]) => items.length > 0)
+  if (!groups.length) return null
   return (
-    <section className="weather card-flat" aria-label={t('weather.title')}>
-      {heading ? <h3 className="section-label">{heading}</h3> : null}
-      {/* a band of two lines (owner's choice): the temperature big at the left, then the description over feels like,
-          each line level with today's sunrise / sunset at the right */}
-      <div className="weather-headline">
-        <WeatherIcon icon={weather.icon} conditionId={weather.conditionId} size={44} />
-        <span className="weather-temp">{format('temperature', weather.temperature)}</span>
-        {weather.description ? <span className="weather-desc">{weather.description}</span> : null}
-        {feelsLike !== '—' ? <span className="weather-feels">{t('weather.feelsLikeValue', { value: feelsLike })}</span> : null}
-        {/* weather now: today's sun at the position (times in the browser's time zone, like everywhere) */}
-        {sun && (sun.rise || sun.set) ? <SunTimes rise={sun.rise} set={sun.set} /> : null}
-      </div>
-      <WeatherTiles weather={weather} rainChance={rainChance} />
-      {groups.length ? (
-        // closed at first, always (owner's decision in 0.17: the tiles say what matters; a plain summary, no hints)
-        <details className="weather-more">
-          <summary>
-            <Icon name="chevron" size={14} />
-            {groups.map(([group]) => t(group)).join(' · ')}
-          </summary>
-          <dl className="weather-groups">
-            {groups.map(([group, column, items]) => (
-              <div key={group} className="weather-group" style={{ gridColumn: column }}>
-                <dt>{t(group)}</dt>
-                <dd>
-                  <dl className="weather-items">
-                    {items.map(([k, v, sub]) => (
-                      <div key={k}>
-                        <dt>{t(k)}</dt>
-                        <dd>
-                          {v}
-                          {/* muted on the same line, so the rows of the three columns stay level */}
-                          {sub ? <span className="weather-item-sub">{sub}</span> : null}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </details>
-      ) : null}
-      {sourceBelow ? null : <WeatherSourceLine weather={weather} now={now} />}
-    </section>
+    <details className="weather-more">
+      <summary>
+        <Icon name="chevron" size={14} />
+        {groups.map(([group]) => t(group)).join(' · ')}
+      </summary>
+      <dl className="weather-groups">
+        {groups.map(([group, column, items]) => (
+          <div key={group} className="weather-group" style={{ gridColumn: column }}>
+            <dt>{t(group)}</dt>
+            <dd>
+              <dl className="weather-items">
+                {items.map(([k, v, sub]) => (
+                  <div key={k}>
+                    <dt>{t(k)}</dt>
+                    <dd>
+                      {v}
+                      {/* muted on the same line, so the rows of the three columns stay level */}
+                      {sub ? <span className="weather-item-sub">{sub}</span> : null}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   )
 }
 

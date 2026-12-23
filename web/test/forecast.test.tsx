@@ -115,21 +115,33 @@ describe('Forecast', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('an hour or a day opens the charts, at its time and with the topic on top', () => {
+  it('an hour or a day shows the charts in the list\'s place, at its time and with the topic on top', () => {
     const view = steps('2026-06-10T12:00:00Z', 16, (i) => ({ temperature: 288.15 + i, waveHeight: 0.5, precipitation: 0.1 }))
     render(<Forecast steps={view} now={now} timeZone="UTC" marked={[view[2]!.ts]} />)
     const titles = () => screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])
-    fireEvent.click(hours()[2]!)
+    const back = () => screen.getByRole('button', { name: 'Forecast' })
+    const hour = hours()[2]!
+    fireEvent.click(hour)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Next days' })).toBeNull()
+    expect(back()).toHaveFocus()
     expect(titles()).toEqual(['Temperature', 'Wind', 'Waves', 'Chance of rain'])
     expect(screen.getAllByRole('figure')[0]).toHaveTextContent('Temperature17 °C') // the third step
     expect(screen.getAllByTestId('chart')[0]).toHaveAttribute('data-marked', '1') // the warning's peak
     expect(screen.getAllByTestId('chart')[0]).toHaveAttribute('data-lines', '2') // midnights UTC: the 11th and the 12th
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('group', { name: 'Show in the forecast' })).toBeNull() // all topics are there
+    fireEvent.click(back())
     expect(screen.queryByTestId('chart')).toBeNull()
-    choose('Rain')
+    expect(hour).toHaveFocus() // where one was
+
     fireEvent.click(days()[1]!)
+    expect(screen.getByRole('region', { name: 'Forecast' })).toHaveTextContent('Temperature19 °C') // the 11th, 00:00
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByTestId('chart')).toBeNull()
+
+    choose('Rain')
+    fireEvent.click(days()[0]!)
     expect(titles()[0]).toBe('Chance of rain')
-    expect(screen.getByRole('dialog')).toHaveTextContent('Temperature19 °C') // the 11th, 00:00
   })
 
   it('no waves inland: no waves chart', () => {

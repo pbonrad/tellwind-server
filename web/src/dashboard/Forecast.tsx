@@ -1,6 +1,5 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { ForecastStep, WeatherNow } from '../api/schema.gen.ts'
-import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
 import { WindArrow } from '../components/WindArrow.tsx'
@@ -104,7 +103,8 @@ function Curve({ points, top }: { points: CurvePoint[]; top: number }) {
 /**
  * The forecast like Apple Weather's (owner's wish, 0.27): a switch of symbols (Temperature, Rain, Wind, at sea Waves)
  * changes both the next 24 hours in 3-hour steps and the row per day, each topic with its own drawing; all days share
- * one scale. An hour or a day opens the charts. Times in the browser's time zone, like everywhere.
+ * one scale. An hour or a day shows the charts of all topics, the chosen one's first, in the list's place (owner's decision: not over the map in a
+ * pop-up, no List / Chart switch), "‹ Forecast" or Escape brings the list back. Times in the browser's time zone, like everywhere.
  * `current`: the weather now, the first column. `marked`: steps (their `ts`) a weather warning peaks at.
  */
 export function Forecast({
@@ -121,7 +121,37 @@ export function Forecast({
   marked?: string[]
 }) {
   const [chosen, setChosen] = useState<Topic>(storedTopic)
-  const [charts, setCharts] = useState<{ focus: number } | null>(null)
+  /** The time whose charts are open; null = the list. */
+  const [chartsAt, setChartsAt] = useState<string | null>(null)
+  const top = useRef<HTMLDivElement>(null)
+  const strip = useRef<HTMLDivElement>(null)
+  const back = useRef<HTMLButtonElement>(null)
+  /** What opened the charts, and how far everything around it was scrolled: as before when the list is back. */
+  const left = useRef<{ opener: HTMLElement; scrolled: Array<[Element, number, number]> } | null>(null)
+  const chartsOpen = chartsAt !== null
+  useEffect(() => {
+    if (chartsOpen) {
+      back.current?.focus({ preventScroll: true })
+      top.current?.scrollIntoView?.({ block: 'start' }) // the charts take the room there is
+    } else if (left.current) {
+      const { opener, scrolled } = left.current
+      left.current = null
+      opener.focus({ preventScroll: true })
+      for (const [el, x, y] of scrolled) el.scrollTo?.(x, y)
+    }
+  }, [chartsOpen])
+  useEffect(() => {
+    if (!chartsOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      // a dialog over the page keeps its Escape; one the forecast is in (a point's weather) closes with the next
+      if ([...document.querySelectorAll('dialog[open]')].some((d) => !d.contains(top.current))) return
+      e.preventDefault()
+      setChartsAt(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [chartsOpen])
   const ahead = steps.filter((s) => Date.parse(s.ts) > now.getTime())
   const hours = ahead.filter((s) => Date.parse(s.ts) <= now.getTime() + HOURS * HOUR)
   if (!hours.length) return null
@@ -139,10 +169,15 @@ export function Forecast({
       // private mode: the choice lasts for this page only
     }
   }
-  const open = (ts: string) => setCharts({ focus: Math.max(0, ahead.findIndex((s) => s.ts >= ts)) })
+  const open = (ts: string, opener: HTMLElement) => {
+    const scrolled: Array<[Element, number, number]> = []
+    for (let el: Element | null = strip.current; el; el = el.parentElement) scrolled.push([el, el.scrollLeft, el.scrollTop])
+    left.current = { opener, scrolled }
+    setChartsAt(ts)
+  }
   const curveTop = topic === 'waves' ? Math.max(WAVE_SCALE, maxOf(all.map((s) => s.waveHeight)) ?? 0) : Math.max(WIND_SCALE, maxOf(all.flatMap((s) => [s.windSpeed, s.windGust])) ?? 0)
   // a little room above the strongest gust
-  const top = curveTop * 1.08
+  const curveHeight = curveTop * 1.08
   const rainTop = Math.max(RAIN_SCALE, maxOf(ahead.map(rainOf)) ?? 0)
   const low = minOf(days.flatMap((d) => d.steps.map((s) => s.temperature))) ?? 0
   const high = maxOf(days.flatMap((d) => d.steps.map((s) => s.temperature))) ?? 0
@@ -259,8 +294,8 @@ export function Forecast({
       <>
         <From from={topic === 'waves' ? strongest.waveDirection : strongest.windDirection} />
         <span className="forecast-day-curve" aria-hidden="true">
-          <Curve points={points} top={top} />
-          {d.today && at !== null ? <i className="forecast-dot" style={{ left: `${((now.getTime() - start) / (24 * HOUR)) * 100}%`, top: `${100 - (at / top) * 100}%` }} /> : null}
+          <Curve points={points} top={curveHeight} />
+          {d.today && at !== null ? <i className="forecast-dot" style={{ left: `${((now.getTime() - start) / (24 * HOUR)) * 100}%`, top: `${100 - (at / curveHeight) * 100}%` }} /> : null}
         </span>
         <span className="forecast-day-range">
           <span>{topic === 'waves' ? range('waveHeight', minOf(values), maxOf(values), 1) : range('windSpeed', minOf(values), maxOf(values), 0)}</span>
@@ -277,79 +312,81 @@ export function Forecast({
 
   return (
     <section className="forecast" data-topic={topic} aria-label={t('forecast.title')}>
-      <div className="forecast-top">
-        <div>
-          <h3 className="section-label">{t('forecast.title')}</h3>
-          <p className="forecast-hint muted">{t(`forecast.hint.${topic}`, { unit: unitOf('temperature') })}</p>
-        </div>
-        <div className="segmented" role="group" aria-label={t('forecast.topics')}>
-          {TOPICS.filter((x) => x !== 'waves' || atSea).map((x) => (
-            <button key={x} type="button" aria-pressed={topic === x} aria-label={t(`forecast.topic.${x}`)} title={t(`forecast.topic.${x}`)} onClick={() => choose(x)}>
-              <TopicIcon topic={x} />
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="forecast-hours">
-        <div className="forecast-strip" style={{ '--columns': columns.length } as CSSProperties}>
-          <ol aria-label={t('forecast.hours')}>
-            {columns.map((s, i) => {
-              const warned = marked.includes(s.ts)
-              const isNow = s === present || (topic === 'rain' && i === 0)
-              return (
-                <li key={s.ts}>
-                  <button type="button" className={warned ? 'forecast-warned' : undefined} onClick={() => open(s.ts)}>
-                    <span className="forecast-time">
-                      {isNow ? t('forecast.now') : formatTime(topic === 'rain' ? new Date(Date.parse(s.ts) - 3 * HOUR) : s.ts, timeZone)}
-                      {/* a weather warning's peak (owner and crew dashboard) */}
-                      {warned ? <Hidden>, {t('warning.title')}</Hidden> : null}{' '}
-                    </span>
-                    {hourContent(s)}
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
-          {topic === 'wind' || topic === 'waves' ? (
-            <div className="forecast-strip-curve" aria-hidden="true">
-              <Curve points={columns.map((s, i) => curvePoint(s, ((i + 0.5) / columns.length) * 100))} top={top} />
-            </div>
-          ) : null}
-        </div>
-      </div>
-      {days.length ? (
-        <ul className="forecast-days" aria-label={t('forecast.days')}>
-          {days.map((d) => (
-            <li key={d.key}>
-              <button type="button" onClick={() => open(d.ts)}>
-                <span className="forecast-day">
-                  {d.today ? (
-                    t('forecast.today')
-                  ) : (
-                    <>
-                      {formatDayParts(d.ts, timeZone)[0]} <span className="forecast-small muted">{formatDayParts(d.ts, timeZone)[1]}</span>
-                    </>
-                  )}{' '}
-                </span>
-                {dayContent(d)}
+      <div className="forecast-top" ref={top}>
+        {chartsOpen ? (
+          <button type="button" className="forecast-back" ref={back} onClick={() => setChartsAt(null)}>
+            <Icon name="back" size={16} />
+            {t('forecast.title')}
+          </button>
+        ) : (
+          <div>
+            <h3 className="section-label">{t('forecast.title')}</h3>
+            <p className="forecast-hint muted">{t(`forecast.hint.${topic}`, { unit: unitOf('temperature') })}</p>
+          </div>
+        )}
+        {/* the charts show every topic: nothing to switch */}
+        {chartsOpen ? null : (
+          <div className="segmented" role="group" aria-label={t('forecast.topics')}>
+            {TOPICS.filter((x) => x !== 'waves' || atSea).map((x) => (
+              <button key={x} type="button" aria-pressed={topic === x} aria-label={t(`forecast.topic.${x}`)} title={t(`forecast.topic.${x}`)} onClick={() => choose(x)}>
+                <TopicIcon topic={x} />
               </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {charts ? (
-        <Dialog
-          title={t('forecast.title')}
-          className="dialog-weather"
-          onClose={() => setCharts(null)}
-          actions={
-            <button type="button" className="button-quiet" onClick={() => setCharts(null)}>
-              {t('common.close')}
-            </button>
-          }
-        >
-          <ForecastCharts steps={ahead} marked={marked} focus={charts.focus} first={CHART_OF[topic]} {...(timeZone ? { timeZone } : {})} />
-        </Dialog>
+            ))}
+          </div>
+        )}
+      </div>
+      {/* hidden, not gone: the list comes back as it was left */}
+      <div hidden={chartsOpen}>
+        <div className="forecast-hours" ref={strip}>
+          <div className="forecast-strip" style={{ '--columns': columns.length } as CSSProperties}>
+            <ol aria-label={t('forecast.hours')}>
+              {columns.map((s, i) => {
+                const warned = marked.includes(s.ts)
+                const isNow = s === present || (topic === 'rain' && i === 0)
+                return (
+                  <li key={s.ts}>
+                    <button type="button" className={warned ? 'forecast-warned' : undefined} onClick={(e) => open(s.ts, e.currentTarget)}>
+                      <span className="forecast-time">
+                        {isNow ? t('forecast.now') : formatTime(topic === 'rain' ? new Date(Date.parse(s.ts) - 3 * HOUR) : s.ts, timeZone)}
+                        {/* a weather warning's peak (owner and crew dashboard) */}
+                        {warned ? <Hidden>, {t('warning.title')}</Hidden> : null}{' '}
+                      </span>
+                      {hourContent(s)}
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+            {topic === 'wind' || topic === 'waves' ? (
+              <div className="forecast-strip-curve" aria-hidden="true">
+                <Curve points={columns.map((s, i) => curvePoint(s, ((i + 0.5) / columns.length) * 100))} top={curveHeight} />
+              </div>
+            ) : null}
+          </div>
+        </div>
+        {days.length ? (
+          <ul className="forecast-days" aria-label={t('forecast.days')}>
+            {days.map((d) => (
+              <li key={d.key}>
+                <button type="button" onClick={(e) => open(d.ts, e.currentTarget)}>
+                  <span className="forecast-day">
+                    {d.today ? (
+                      t('forecast.today')
+                    ) : (
+                      <>
+                        {formatDayParts(d.ts, timeZone)[0]} <span className="forecast-small muted">{formatDayParts(d.ts, timeZone)[1]}</span>
+                      </>
+                    )}{' '}
+                  </span>
+                  {dayContent(d)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      {chartsOpen ? (
+        <ForecastCharts steps={ahead} marked={marked} focus={Math.max(0, ahead.findIndex((s) => s.ts >= chartsAt))} first={CHART_OF[topic]} {...(timeZone ? { timeZone } : {})} />
       ) : null}
     </section>
   )

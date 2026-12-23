@@ -65,8 +65,8 @@ interface Chart {
 }
 
 /**
- * The forecast as charts, in a dialog opened by an hour or a day of the forecast (0.27, like Apple Weather; 0.17 had a
- * List / Chart switch): the chart named `first` on top, the crosshair at the step `focus`,
+ * The forecast as charts, in the list's place once an hour or a day is tapped (0.27; 0.17 had a List / Chart
+ * switch): the chart named `first` on top, the crosshair at the step `focus`,
  * wind with gusts, waves (at sea only), temperature and the chance of rain over the whole forecast, one axis each,
  * sharing the crosshair. The legends show the step under the pointer, else `focus`.
  */

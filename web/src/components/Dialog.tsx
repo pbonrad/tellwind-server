@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 
 /**
  * A modal dialog on the browser's own `<dialog>` (focus stays inside, Escape closes, the page
@@ -19,7 +19,6 @@ export function Dialog({
   className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const titleId = useId() // a dialog may open over another (the forecast's charts over a point's weather)
   useEffect(() => {
     const d = ref.current
     // the browser returns focus only when a dialog closes while still in the page; ours is
@@ -38,7 +37,7 @@ export function Dialog({
     <dialog
       ref={ref}
       className={className ? `dialog ${className}` : 'dialog'}
-      aria-labelledby={titleId}
+      aria-labelledby="dialog-title"
       onCancel={(e) => {
         e.preventDefault()
         onClose()
@@ -48,7 +47,7 @@ export function Dialog({
       }}
     >
       <div className="dialog-body">
-        <h2 id={titleId}>{title}</h2>
+        <h2 id="dialog-title">{title}</h2>
         {children}
         {actions ? <div className="dialog-actions">{actions}</div> : null}
       </div>

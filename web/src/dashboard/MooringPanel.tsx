@@ -10,7 +10,7 @@ import { i18n, t } from '../i18n/index.ts'
 import { errorText } from '../pages/misc.tsx'
 import { FlaggedName } from '../stats/flags.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
-import { WeatherCard, WeatherSourceLine } from './DashboardPage.tsx'
+import { WeatherCard, WeatherMore, WeatherSourceLine } from './DashboardPage.tsx'
 import { Forecast } from './Forecast.tsx'
 import { useMooredMark, useWeatherNow, type WeatherSource } from './mooring.ts'
 
@@ -112,14 +112,19 @@ export function WeatherNowCard({
       <WeatherCard
         weather={asObservation(weather.data)}
         heading={t('weather.now')}
-        sourceBelow
+        restBelow
         now={now}
         sun={weather.data.sun}
+        rainChance={weather.data.forecast[0]?.precipitation ?? null}
+      />
+      <Forecast steps={weather.data.forecast} current={weather.data.current} now={now} marked={weather.data.warnings?.map((w) => w.peakAt)} />
+      <WeatherMore
+        weather={asObservation(weather.data)}
+        now={now}
         pressureTrend={weather.data.pressureTrend}
         rainChance={weather.data.forecast[0]?.precipitation ?? null}
         tide={weather.data.tide}
       />
-      <Forecast steps={weather.data.forecast} current={weather.data.current} now={now} marked={weather.data.warnings?.map((w) => w.peakAt)} />
       <WeatherSourceLine weather={asObservation(weather.data)} now={now} atPoint={'at' in source && source.at !== undefined} />
     </div>
   )
