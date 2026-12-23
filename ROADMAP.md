@@ -413,6 +413,28 @@ Planned for a later release, decided 2026-12-20. Today the maps show hardly any 
 - The server switches too: at sea, a point belongs to the country whose territorial or internal waters it lies in (Marine Regions), no longer to the nearest coast within 12 nm (Natural Earth). The On the way rows, the border markers and the *entered Germany* notification then match the map. Joint and disputed areas such as the Ems–Dollard belong to no country, so NL → DE is one crossing where Germany begins.
 - 12 nm limits are drawn only from zoom 8 up: thin and dotted. On a crossing from the Netherlands to England, across international waters, the limit shows under the *Border: NL → GB* marker. Zoomed out over the whole passage it stays hidden, and its file is downloaded only once a map reaches zoom 8.
 
+## On board without internet (tellwind-server + signalk-tellwind)
+
+Planned for a later release, decided 2026-12-21/23. On board, the iPad is on the boat's Wi-Fi. When the router loses internet, the dashboard is gone. Safari will not let the Tellwind page read Signal K on the boat: the page is https, Signal K plain http. So the Signal K plugin serves an on-board view itself, from the boat's network. It works online and offline and is meant for use any time on board. Its values come from Signal K second by second, not as 5-minute records.
+
+- Live position and instruments from Signal K: the wind dial, speed, depth and heel. The iPad's own GPS is not used (Wi-Fi iPads have none).
+- The map, from tiles the plugin keeps on the Pi:
+  - tiles already viewed
+  - the area around the boat, the destination's route and the home harbour, fetched ahead while online
+  - Nautical style only, size capped (500 MB by default)
+- The last forecast and weather warnings, with "as of HH:MM". The plugin fetches them from the Tellwind server every 15 minutes while online; offline they are not refreshed.
+- The destination with its route. The distance and ETA to go are worked out live from position and speed. Not for navigation.
+- The track so far, from the plugin's own records of the last 48 hours plus the live position.
+- The page's code comes from the Tellwind server. The plugin downloads it with its API key while online, so it always matches the server's version. It needs internet once after installing.
+- Access follows Signal K security. With it on, a Signal K login is needed. With it off, anyone on the boat's Wi-Fi can open the view, as they can open Signal K.
+- A second Home Screen icon, "Tellwind on board", added once while on board. It is the Tellwind icon on a dark ground with a small anchor, and it opens full screen with or without internet. One icon cannot do this: iOS shows another address from an installed web app only in a Safari sheet.
+- When the normal Tellwind app loses its server, it says so and points to *Tellwind on board*:
+  - a banner while the app is open
+  - an offline page when the app is opened without internet (its service worker catches navigations only and caches no data)
+  - the account menu shows the on-board address
+- New in the contract: the bundle and snapshot endpoints for the plugin, and the plugin reporting its local addresses with `PUT /api/v1/vessel`.
+- Later: AIS targets on the map from the same Signal K stream, and route weather ahead once *Dashboards like routes and tracks* is built.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
