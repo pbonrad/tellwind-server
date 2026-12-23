@@ -366,15 +366,15 @@ Decided with it (2026-12-20): a track's Sail index sits beside its level on the 
 - STW instead of SOG when the boat sends it
 - Bridges: one badge for a seamark on a bridge named otherwise; cables and pipelines not clickable
 
-## Dashboards like routes and tracks (tellwind-server)
+## Dashboards like routes and tracks - Release 0.28.0 (tellwind-server)
 
-Planned for the next release, decided 2026-12-19. Everything built on routes and track pages since 0.18 comes to the owner's and crew's dashboard; share pages stay as they are for now (they already have the track page's tabs under way; visitors may get the weather ahead later).
+Decided 2026-12-19. Everything built on routes and track pages since 0.18 comes to the owner's and crew's dashboard; share pages stay as they are for now (they already have the track page's tabs under way; visitors may get the weather ahead later).
 
 - Under way the tabs are Instruments · Boat · Weather · On the way. The Boat tab replaces History: the track page's Speed and Heel tiles, chart and markers for the current or last track (the 6 h / 24 h ranges go).
 - Weather: the weather now with the forecast stays first, then a switch *Ahead | So far*. Ahead (with a destination): the rest of the route from the boat's position at the boat's own speed (the planning speed when unknown or below 1 kn), rated like a route: level, alerts, tiles, charts, table, the dashed line ahead coloured by level, markers, hovering, the wind overlay following the moment. Not while the boat is offline. So far: the track's weather like on the track page, in place of the list along the track.
 - On the way: the bridges, locks and borders still ahead on the destination's route with the distance to go; a too-low bridge ahead gets the red warning above the tabs.
 - Moored with a next destination: a compact *Next passage* card on the Weather tab: the level and main alerts for leaving now, the best window, a too-low bridge, and a link to plan the departure on the route page.
-- The forecast for the rest of the way is the server piece *Passage notifications* below needs too.
+- The forecast for the rest of the way (`GET /destination/weather`) is the server piece *Passage notifications* below needs too: built.
 
 ## Choosing what the Sea chart shows (tellwind-server)
 
@@ -422,7 +422,7 @@ Planned for a later release, decided 2026-12-21/23. On board, the iPad is on the
   - an offline page when the app is opened without internet (its service worker catches navigations only and caches no data)
   - the account menu shows the on-board address
 - New in the contract: the bundle and snapshot endpoints for the plugin, and the plugin reporting its local addresses with `PUT /api/v1/vessel`.
-- Later: AIS targets on the map from the same Signal K stream, and route weather ahead once *Dashboards like routes and tracks* is built.
+- Later: AIS targets on the map from the same Signal K stream, and route weather ahead (built in 0.28.0 for the dashboard).
 
 ## Routes and course with Signal K - Release 0.26.0 (tellwind-server), 0.5.0 (signalk-tellwind)
 
