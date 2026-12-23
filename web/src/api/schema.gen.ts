@@ -1522,6 +1522,43 @@ export type Import = {
   createdAt: string
 }
 
+export type SignalKTracks = {
+  /** The plugin on the boat can answer: Tellwind Logger 0.6.0 or newer. */
+  canSearch: boolean
+  /** The boat answers now; else a search waits for it. */
+  reachable: boolean
+  search: null | SignalKSearch
+  /** Tracks Tellwind does not have, newest first; empty until the search is done. */
+  tracks: SignalKTrack[]
+}
+
+export type SignalKSearch = {
+  requestedAt: string
+  done: boolean
+  /**
+   * unsupported: the boat's Signal K server is older than 2.33. no_provider: no plugin there records tracks.
+   * failed: reading them failed (what arrived before is still listed).
+   */
+  problem: "unsupported" | "no_provider" | "failed" | null
+}
+
+export type SignalKTrack = {
+  start: string
+  end: string
+  distance: number
+  durationSeconds: number
+  geometry: LineString
+  /** Next to a track Tellwind has: importing completes that one. */
+  completes: boolean
+}
+
+export type SignalKTracksImport = {
+  tracks: {
+    start: string
+    end: string
+  }[]
+}
+
 export type ImportPreview = {
   format: string
   fileName: string
@@ -3085,6 +3122,39 @@ export interface Operations {
     response: ImportPreview
     responseKind: 'json'
   }
+  getSignalKTracks: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/imports/signalk'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: SignalKTracks
+    responseKind: 'json'
+  }
+  searchSignalKTracks: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/imports/signalk'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: SignalKTracks
+    responseKind: 'json'
+  }
+  importSignalKTracks: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/imports/signalk/import'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: SignalKTracksImport
+    response: Import
+    responseKind: 'json'
+  }
   deleteImport: {
     method: 'DELETE'
     path: '/api/v1/boats/{boatId}/imports/{importId}'
@@ -3237,6 +3307,9 @@ export const operations = {
   listImports: { method: 'GET', path: '/api/v1/boats/{boatId}/imports', responseKind: 'json' },
   importFile: { method: 'POST', path: '/api/v1/boats/{boatId}/imports', responseKind: 'json' },
   previewImport: { method: 'POST', path: '/api/v1/boats/{boatId}/imports/preview', responseKind: 'json' },
+  getSignalKTracks: { method: 'GET', path: '/api/v1/boats/{boatId}/imports/signalk', responseKind: 'json' },
+  searchSignalKTracks: { method: 'POST', path: '/api/v1/boats/{boatId}/imports/signalk', responseKind: 'json' },
+  importSignalKTracks: { method: 'POST', path: '/api/v1/boats/{boatId}/imports/signalk/import', responseKind: 'json' },
   deleteImport: { method: 'DELETE', path: '/api/v1/boats/{boatId}/imports/{importId}', responseKind: 'none' },
   getSeries: { method: 'GET', path: '/api/v1/boats/{boatId}/records', responseKind: 'json' },
   listWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/weather', responseKind: 'json' },

@@ -5,6 +5,7 @@ import { watchBoats, type WatchResult } from './notify/watch.ts'
 import { pruneVisitorSubscriptions } from './notify/push.ts'
 import { WeatherAlerts } from './notify/weather-alerts.ts'
 import type { WeatherNow } from './weather/now.ts'
+import { dropOldRequests } from './import/signalk.ts'
 import { clearArrived } from './planned/destination.ts'
 import { checkPendingRoutes, checkPendingTracks } from './seamap/features.ts'
 import type { SeamapTiles } from './seamap/tiles.ts'
@@ -164,6 +165,7 @@ export class BackgroundWorker {
   async runOnce(now: Date = new Date()): Promise<RunResult> {
     const rebuilt = await this.#rebuildPendingTracks(now)
     const arrived = await clearArrived(this.#pool, this.#trackParams, now)
+    await dropOldRequests(this.#pool, now)
     if (arrived.length) this.#log.info({ boats: arrived }, 'destination reached')
     const weather = this.#weather
       ? await this.#external('weather', now, () => recordWeather(this.#pool, this.#weather!, now, this.#weatherParams))

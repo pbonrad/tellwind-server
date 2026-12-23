@@ -3,6 +3,7 @@ import { ingestSpec } from '../src/contract.ts'
 import type { Pool } from '../src/db.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { instrumentValues, trueWind } from '../src/sim/instruments.ts'
+import { offeredTracks, requestTracks } from '../src/import/signalk.ts'
 import { startCourse, stopCourse } from '../src/planned/course.ts'
 import { SimulatedCourse } from '../src/sim/course.ts'
 import { DEMO_BOAT, runSimulator } from '../src/sim/cli.ts'
@@ -197,6 +198,17 @@ describe('simulate command', () => {
     expect(steps[4]!.body.command!.result).toBe('started')
     await sim.step(pos(route.c.at(-1)!), 3, true)
     expect(steps[5]!.body.course).toBeNull() // arrived
+  })
+
+  it('live: the boat answers a search for tracks with an older passage (0.29)', async () => {
+    await runSimulator(['live', '--url', url, '--route', 'kiel-laboe'], { pool, out, now: () => new Date('2026-12-01T10:03:30Z'), sleep: async () => {} })
+    const boat = (await pool.query<{ id: string }>('SELECT id::text FROM boats WHERE signalk_id = $1', [DEMO_BOAT])).rows[0]!.id
+    await requestTracks(pool, boat, new Date('2026-12-01T12:00:00Z'))
+    await runSimulator(['live', '--url', url, '--route', 'kiel-laboe'], { pool, out, now: () => new Date('2026-12-01T12:03:30Z'), sleep: async () => {} })
+    const { search, tracks } = await offeredTracks(pool, boat)
+    expect(search).toMatchObject({ done: true, problem: null })
+    expect(tracks).toHaveLength(1)
+    expect(tracks[0]!.start).toMatch(/^2026-10-02T09/)
   })
 
   it("a sped-up boat does not miss a turning point between two questions", async () => {

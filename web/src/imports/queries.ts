@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client.ts'
+import type { SignalKTrack } from '../api/schema.gen.ts'
 import { invalidateTracks } from '../tracks/queries.ts'
 
 /** How the file is imported: the time range to keep and the thinning (undefined = the server's choice). */
@@ -17,6 +18,7 @@ export interface PickedFile {
 
 const keys = {
   list: (boatId: string) => ['imports', boatId] as const,
+  signalk: (boatId: string) => ['imports', boatId, 'signalk'] as const,
 }
 
 const query = (picked: PickedFile, choice: ImportChoice) => ({
@@ -44,6 +46,31 @@ export function useImportPreview(boatId: string, picked: PickedFile | null, choi
     staleTime: Infinity,
     gcTime: 60_000,
     retry: false,
+  })
+}
+
+/** Tracks the boat's Signal K recorded (0.29): the last search and what it found; asked again while the boat works on it. */
+export function useSignalKTracks(boatId: string) {
+  return useQuery({
+    queryKey: keys.signalk(boatId),
+    queryFn: ({ signal }) => api('getSignalKTracks', { params: { boatId }, signal }),
+    refetchInterval: ({ state: { data } }) => (data?.search && !data.search.done ? (data.reachable ? 2000 : 15_000) : false),
+  })
+}
+
+export function useSearchSignalK(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api('searchSignalKTracks', { params: { boatId } }),
+    onSuccess: (data) => client.setQueryData(keys.signalk(boatId), data),
+  })
+}
+
+export function useImportSignalK(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (tracks: SignalKTrack[]) => api('importSignalKTracks', { params: { boatId }, body: { tracks: tracks.map(({ start, end }) => ({ start, end })) } }),
+    onSuccess: () => refresh(client, boatId),
   })
 }
 

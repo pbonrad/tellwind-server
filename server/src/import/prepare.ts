@@ -13,6 +13,8 @@ export interface PrepareOptions {
    * spacing (DENSE_MIN_INTERVAL for files with points closer than that, else every point).
    */
   minIntervalSeconds?: number
+  /** Speed is derived across gaps up to this long; unset: by the file's spacing (see MIN_DERIVE_GAP_SECONDS). */
+  maxGapSeconds?: number
   now?: Date
   outliers?: OutlierParams
 }
@@ -103,7 +105,7 @@ export function prepareImport(points: ImportPoint[], skipped: number, opts: Prep
   const glitch = classifyOutliers(unique, opts.outliers ?? DEFAULT_OUTLIER_PARAMS)
   const good = unique.filter((_, i) => !glitch[i])
   const typical = medianGapSeconds(good)
-  const maxGapSeconds = Math.max(MIN_DERIVE_GAP_SECONDS, typical === null ? 0 : Math.round(GAP_FACTOR * typical))
+  const maxGapSeconds = opts.maxGapSeconds ?? Math.max(MIN_DERIVE_GAP_SECONDS, typical === null ? 0 : Math.round(GAP_FACTOR * typical))
   const autoThinned = opts.minIntervalSeconds === undefined && typical !== null && typical < DENSE_MIN_INTERVAL
   const minInterval = opts.minIntervalSeconds ?? (autoThinned ? DENSE_MIN_INTERVAL : 0)
   const minGap = minInterval * 1000

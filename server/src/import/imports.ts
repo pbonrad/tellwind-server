@@ -1,8 +1,10 @@
+import type pg from 'pg'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { insertRecords } from '../ingest/store.ts'
 import { avgOf, SCHEMA_VERSION } from '../records.ts'
 import { detectTracks, type TrackPoint } from '../tracks/detect.ts'
+import type { LatLon } from '../tracks/geo.ts'
 import { withTrackLock } from '../tracks/lock.ts'
 import { classifyPositions, DEFAULT_OUTLIER_PARAMS, type OutlierParams } from '../tracks/outliers.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
@@ -53,13 +55,7 @@ export interface ImportPreviewDto {
   points: PreparedImport['counts'] & { alreadyStored: number }
   /** Snapshots already stored (plugin, earlier imports) between `from` and `to`. */
   existingInRange: number
-  tracks: Array<{
-    start: string
-    end: string
-    distance: number
-    durationSeconds: number
-    geometry: { type: 'LineString'; coordinates: number[][] }
-  }>
+  tracks: PreviewTrack[]
   /** Notes in English (CLI, API docs). */
   warnings: string[]
   /** The same notes as codes with their numbers, for apps that word them in their own language. */
@@ -81,6 +77,34 @@ function read(data: Buffer, opts: ImportOptions) {
 /** At most this many coordinates per preview track (enough for a map). */
 const PREVIEW_POINTS = 500
 
+export interface PreviewTrack {
+  start: string
+  end: string
+  distance: number
+  durationSeconds: number
+  geometry: { type: 'LineString'; coordinates: number[][] }
+}
+
+/** The tracks these records alone would make; GPS glitches left out, like the stored tracks will. */
+export function previewTracks(records: PreparedImport['records'], opts: { maxPoints?: number; home?: LatLon | null } = {}): PreviewTrack[] {
+  const points: TrackPoint[] = records.filter((x) => !x.outlier).map((x) => {
+    const p = x.values['navigation.position'] as { latitude: number; longitude: number }
+    return { ts: Date.parse(x.ts), lat: p.latitude, lon: p.longitude, sog: avgOf(x.values['navigation.speedOverGround']) }
+  })
+  return detectTracks(points, DEFAULT_TRACK_PARAMS, { home: opts.home ?? null }).map((t) => {
+    const pts = points.slice(t.start, t.end + 1)
+    const step = Math.max(1, Math.ceil(pts.length / (opts.maxPoints ?? PREVIEW_POINTS)))
+    const coords = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((p) => [p.lon, p.lat])
+    return {
+      start: new Date(points[t.start]!.ts).toISOString(),
+      end: new Date(points[t.end]!.ts).toISOString(),
+      distance: t.distance,
+      durationSeconds: (points[t.end]!.ts - points[t.start]!.ts) / 1000,
+      geometry: { type: 'LineString' as const, coordinates: coords },
+    }
+  })
+}
+
 /** What an import would do, without storing anything. */
 export async function previewImport(pool: Pool, boatId: string, data: Buffer, opts: ImportOptions): Promise<ImportPreviewDto> {
   const { parsed, prepared } = read(data, opts)
@@ -100,23 +124,7 @@ export async function previewImport(pool: Pool, boatId: string, data: Buffer, op
     existingInRange = r.rows[0]!.existing - alreadyStored
   }
 
-  // the preview's tracks leave GPS glitches out, like the stored tracks will
-  const points: TrackPoint[] = recs.filter((x) => !x.outlier).map((x) => {
-    const p = x.values['navigation.position'] as { latitude: number; longitude: number }
-    return { ts: Date.parse(x.ts), lat: p.latitude, lon: p.longitude, sog: avgOf(x.values['navigation.speedOverGround']) }
-  })
-  const tracks = detectTracks(points, DEFAULT_TRACK_PARAMS).map((t) => {
-    const pts = points.slice(t.start, t.end + 1)
-    const step = Math.max(1, Math.ceil(pts.length / PREVIEW_POINTS))
-    const coords = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((p) => [p.lon, p.lat])
-    return {
-      start: new Date(points[t.start]!.ts).toISOString(),
-      end: new Date(points[t.end]!.ts).toISOString(),
-      distance: t.distance,
-      durationSeconds: (points[t.end]!.ts - points[t.start]!.ts) / 1000,
-      geometry: { type: 'LineString' as const, coordinates: coords },
-    }
-  })
+  const tracks = previewTracks(recs)
 
   const warnings: string[] = []
   const notes: ImportNote[] = []
@@ -194,48 +202,59 @@ const dto = (r: Row): ImportDto => ({
 })
 
 /**
- * Stores the snapshots of a file in one transaction, as one import (undoable as a whole).
- * Existing timestamps are skipped. Tracks follow through the background worker.
+ * Stores records as one import (undoable as a whole), inside the caller's transaction. Existing timestamps are
+ * skipped. Tracks follow through the background worker.
  */
-export async function runImport(pool: Pool, boatId: string, data: Buffer, opts: ImportOptions): Promise<ImportDto> {
-  const { parsed, prepared } = read(data, opts)
-  const recs = prepared.records
+export async function storeImport(
+  client: pg.PoolClient,
+  boatId: string,
+  opts: { fileName: string; format: string; records: PreparedImport['records']; outliers?: OutlierParams },
+): Promise<ImportDto> {
+  const recs = opts.records
   if (recs.length === 0) throw new HttpError(422, 'unprocessable', 'Nothing to import: no valid points in the chosen time range')
   const from = recs[0]!.ts
   const to = recs.at(-1)!.ts
+  const imp = await client.query<{ id: string }>(
+    `INSERT INTO imports (boat_id, file_name, format, from_ts, to_ts, point_count, accepted, duplicates)
+     VALUES ($1, $2, $3, $4, $5, $6, 0, 0) RETURNING id::text`,
+    [boatId, opts.fileName, opts.format, from, to, recs.length],
+  )
+  const importId = imp.rows[0]!.id
+  const batch = await client.query<{ id: string }>(
+    `INSERT INTO ingest_batches (boat_id, api_key_id, sent_at, schema_version, record_count, accepted, duplicates, min_ts, max_ts, import_id)
+     VALUES ($1, NULL, now(), ${SCHEMA_VERSION}, $2, 0, 0, $3, $4, $5) RETURNING id::text`,
+    [boatId, recs.length, from, to, importId],
+  )
+  const accepted = await insertRecords(
+    client,
+    boatId,
+    batch.rows[0]!.id,
+    recs.map(({ outlier: _outlier, ...record }) => record),
+  )
+  await classifyPositions(client, boatId, new Date(from), new Date(to), opts.outliers ?? DEFAULT_OUTLIER_PARAMS)
+  await client.query('UPDATE ingest_batches SET accepted = $2, duplicates = $3 WHERE id = $1', [batch.rows[0]!.id, accepted, recs.length - accepted])
+  const { rows } = await client.query<Row>(`UPDATE imports SET accepted = $2, duplicates = $3 WHERE id = $1 RETURNING ${COLUMNS}`, [
+    importId,
+    accepted,
+    recs.length - accepted,
+  ])
+  return dto(rows[0]!)
+}
 
+/** Stores the snapshots of a file in one transaction, as one import. */
+export async function runImport(pool: Pool, boatId: string, data: Buffer, opts: ImportOptions): Promise<ImportDto> {
+  const { parsed, prepared } = read(data, opts)
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    const imp = await client.query<{ id: string }>(
-      `INSERT INTO imports (boat_id, file_name, format, from_ts, to_ts, point_count, accepted, duplicates)
-       VALUES ($1, $2, $3, $4, $5, $6, 0, 0) RETURNING id::text`,
-      [boatId, opts.fileName, parsed.format, from, to, recs.length],
-    )
-    const importId = imp.rows[0]!.id
-    const batch = await client.query<{ id: string }>(
-      `INSERT INTO ingest_batches (boat_id, api_key_id, sent_at, schema_version, record_count, accepted, duplicates, min_ts, max_ts, import_id)
-       VALUES ($1, NULL, now(), ${SCHEMA_VERSION}, $2, 0, 0, $3, $4, $5) RETURNING id::text`,
-      [boatId, recs.length, from, to, importId],
-    )
-    const accepted = await insertRecords(
-      client,
-      boatId,
-      batch.rows[0]!.id,
-      recs.map(({ outlier: _outlier, ...record }) => record),
-    )
-    await classifyPositions(client, boatId, new Date(from), new Date(to), opts.outliers ?? DEFAULT_OUTLIER_PARAMS)
-    await client.query('UPDATE ingest_batches SET accepted = $2, duplicates = $3 WHERE id = $1', [
-      batch.rows[0]!.id,
-      accepted,
-      recs.length - accepted,
-    ])
-    const { rows } = await client.query<Row>(
-      `UPDATE imports SET accepted = $2, duplicates = $3 WHERE id = $1 RETURNING ${COLUMNS}`,
-      [importId, accepted, recs.length - accepted],
-    )
+    const stored = await storeImport(client, boatId, {
+      fileName: opts.fileName,
+      format: parsed.format,
+      records: prepared.records,
+      ...(opts.outliers ? { outliers: opts.outliers } : {}),
+    })
     await client.query('COMMIT')
-    return dto(rows[0]!)
+    return stored
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
     throw err
@@ -256,14 +275,16 @@ export async function listImports(pool: Pool, boatId: string): Promise<ImportDto
 export async function deleteImport(pool: Pool, boatId: string, importId: string): Promise<boolean> {
   if (!/^\d{1,18}$/.test(importId)) return false
   return withTrackLock(pool, boatId, async (client) => {
-    const { rows } = await client.query<{ from_ts: Date; to_ts: Date }>(
-      'SELECT from_ts, to_ts FROM imports WHERE boat_id = $1 AND id = $2',
+    const { rows } = await client.query<{ from_ts: Date; to_ts: Date; created_at: Date }>(
+      'SELECT from_ts, to_ts, created_at FROM imports WHERE boat_id = $1 AND id = $2',
       [boatId, importId],
     )
     const imp = rows[0]
     if (!imp) return false
     await client.query('DELETE FROM records WHERE batch_id IN (SELECT id FROM ingest_batches WHERE import_id = $1)', [importId])
     await client.query('DELETE FROM imports WHERE id = $1', [importId]) // its batch goes with it
+    // a search for tracks in Signal K since then did not ask for these times: its "nothing new" is no longer true
+    await client.query('DELETE FROM track_requests WHERE boat_id = $1 AND requested_at >= $2', [boatId, imp.created_at])
     // weather fetched for the import's records (history) goes with them
     await client.query(
       `DELETE FROM weather_observations w WHERE boat_id = $1 AND record_ts BETWEEN $2 AND $3

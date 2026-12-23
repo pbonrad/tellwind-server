@@ -1,9 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { apiSpec, describeErrors } from '../contract.ts'
 import { currentUser, requireUser } from '../auth/routes.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { deleteImport, listImports, previewImport, runImport, type ImportOptions } from '../import/imports.ts'
 import { IMPORT_FORMATS, type ImportFormat } from '../import/parse.ts'
+import { importOffered, offeredTracks, requestTracks } from '../import/signalk.ts'
 import type { OutlierParams } from '../tracks/outliers.ts'
 import { getUserBoat } from './queries.ts'
 
@@ -46,6 +48,40 @@ function options(q: Record<string, string | undefined>): ImportOptions {
   }
 }
 
+/** Imports are the owner's: crew gets 403. */
+async function ownBoat(pool: Pool, req: FastifyRequest) {
+  const boat = await getUserBoat(pool, (req.params as { boatId: string }).boatId, currentUser(req).id)
+  if (!boat) throw new HttpError(404, 'not_found', 'Unknown boat')
+  if (boat.role !== 'owner') throw new HttpError(403, 'forbidden', "Only the boat's owner can import")
+  return boat
+}
+
+const validateChoice = apiSpec.compile({ $ref: '#/components/schemas/SignalKTracksImport' })
+
+/** Tracks recorded by the boat's Signal K (0.29): look for them, list, import the chosen ones. */
+export async function signalkImportRoutes(app: FastifyInstance, opts: Omit<ImportRouteOptions, 'maxBytes'> & { onSearch: (boatId: string) => void }): Promise<void> {
+  const { pool, outliers } = opts
+  const auth = { onRequest: requireUser(pool) }
+
+  app.get('/api/v1/boats/:boatId/imports/signalk', auth, async (req) => offeredTracks(pool, (await ownBoat(pool, req)).id, outliers))
+
+  app.post('/api/v1/boats/:boatId/imports/signalk', auth, async (req, reply) => {
+    const boat = await ownBoat(pool, req)
+    await requestTracks(pool, boat.id)
+    opts.onSearch(boat.id)
+    return reply.code(202).send(await offeredTracks(pool, boat.id, outliers))
+  })
+
+  app.post('/api/v1/boats/:boatId/imports/signalk/import', auth, async (req, reply) => {
+    const boat = await ownBoat(pool, req)
+    if (!validateChoice(req.body)) throw new HttpError(400, 'bad_request', describeErrors(validateChoice.errors))
+    const imported = await importOffered(pool, boat.id, (req.body as { tracks: Array<{ start: string; end: string }> }).tracks, outliers)
+    req.log.info({ boatId: boat.id, import: imported.id, format: imported.format, accepted: imported.accepted }, 'import')
+    opts.onChanged(boat.id)
+    return reply.code(201).send(imported)
+  })
+}
+
 /** Imports from GPS files. Encapsulated: here every request body is read as raw bytes. */
 export async function importRoutes(app: FastifyInstance, opts: ImportRouteOptions): Promise<void> {
   const { pool } = opts
@@ -54,13 +90,7 @@ export async function importRoutes(app: FastifyInstance, opts: ImportRouteOption
   app.removeAllContentTypeParsers()
   app.addContentTypeParser('*', { parseAs: 'buffer', bodyLimit: opts.maxBytes }, (_req, body, done) => done(null, body))
 
-  // imports are the owner's: crew gets 403
-  const boatFor = async (req: FastifyRequest) => {
-    const boat = await getUserBoat(pool, (req.params as { boatId: string }).boatId, currentUser(req).id)
-    if (!boat) throw new HttpError(404, 'not_found', 'Unknown boat')
-    if (boat.role !== 'owner') throw new HttpError(403, 'forbidden', "Only the boat's owner can import")
-    return boat
-  }
+  const boatFor = (req: FastifyRequest) => ownBoat(pool, req)
   const file = (req: FastifyRequest) => {
     const body = req.body
     if (!Buffer.isBuffer(body) || body.length === 0) throw new HttpError(400, 'bad_request', 'the file is the request body')

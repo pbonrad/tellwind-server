@@ -446,6 +446,14 @@ Decided 2026-12-19 and 2026-12-23. Everything built on routes and track pages si
 - The level (ahead, or for leaving now) stands beside the destination on every tab.
 - The forecast for the rest of the way (`GET /destination/weather`) is the server piece *Passage notifications* above needs too.
 
+## Tracks from Signal K - Release 0.29.0 (tellwind-server), 0.6.0 (signalk-tellwind)
+
+Decided 2026-12-23. The boat's Signal K may hold tracks from before Tellwind was installed or while its plugin was not running.
+
+- On the Imports page, *Look for tracks* asks the boat for times Tellwind has no records for, and lists the tracks found on a map. The owner selects the ones to import; an import can be undone.
+- No duplicates: Tellwind's own records always win, only gaps of more than 30 minutes are filled, and deleted tracks are not offered again.
+- Needs Signal K 2.33 with the tracks plugin (`@signalk/tracks-plugin`). Position, speed and course only.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".

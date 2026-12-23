@@ -12,6 +12,7 @@ interface Plan {
   rev: string
   destination: { routeId: string; reverse: boolean; along: number | null } | null
   command: { id: string; action: 'start' | 'stop'; routeId: string | null; reverse: boolean; along: number | null } | null
+  tracks: { requestId: string; gaps: Array<{ from: string | null; to: string }> } | null
 }
 
 const EVERY = 2_000 // ms of real time between questions: a sped-up run sends a record every second
@@ -20,7 +21,7 @@ const at = (c: Coordinate) => ({ lat: c[1], lon: c[0] })
 
 /**
  * The Demo Boat's instruments (0.26), as the plugin reports them: they follow the destination's route from leaving on
- * and do what "Send to instruments" and "Stop" ask. No Signal K, no pilot; a server that refuses is left alone.
+ * and do what "Send to instruments" and "Stop" ask. A search for tracks (0.29) finds `older`. No Signal K, no pilot; a server that refuses is left alone.
  */
 export class SimulatedCourse {
   private following: Following | null = null
@@ -28,7 +29,7 @@ export class SimulatedCourse {
   private asked = -Infinity
   private boat: LatLon | null = null
 
-  private readonly o: { url: string; key: string; boat: string; fetchFn?: typeof fetch | undefined; now?: () => number }
+  private readonly o: { url: string; key: string; boat: string; fetchFn?: typeof fetch | undefined; now?: () => number; older?: () => Array<[number, number, number]> }
 
   constructor(o: SimulatedCourse['o']) {
     this.o = o
@@ -40,9 +41,13 @@ export class SimulatedCourse {
     const now = (this.o.now ?? Date.now)()
     if (!last && now - this.asked < EVERY) return
     this.asked = now
-    const plan = (await this.request('GET', `plan?boatId=${encodeURIComponent(this.o.boat)}`)) as Plan | undefined
+    const plan = (await this.request('GET', `plan?features=tracks&boatId=${encodeURIComponent(this.o.boat)}`)) as Plan | undefined
     if (!plan) return
-    const { command, destination } = plan
+    const { command, destination, tracks } = plan
+    if (tracks) {
+      const missing = ([ts]: [number, number, number]) => tracks.gaps.some((g) => (g.from === null || ts >= Date.parse(g.from)) && ts <= Date.parse(g.to))
+      await this.request('PUT', 'tracks', { boatId: this.o.boat, requestId: tracks.requestId, points: (this.o.older?.() ?? []).filter(missing), done: true, problem: null })
+    }
     if (command) this.following = command.action === 'start' && command.routeId ? await this.start(command.routeId, command.reverse, command.along) : null
     else if (!this.left && destination) this.following = await this.start(destination.routeId, destination.reverse, destination.along)
     if (destination) this.left = true

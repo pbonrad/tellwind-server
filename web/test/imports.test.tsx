@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Import, ImportPreview } from '../src/api/schema.gen.ts'
+import type { Import, ImportPreview, SignalKTracks } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { fromLocalInput } from '../src/format/time.ts'
@@ -32,7 +32,11 @@ function preview(q: URLSearchParams): ImportPreview {
   }
 }
 
-function fakeServer({ bad = false } = {}) {
+const SK: SignalKTracks = { canSearch: true, reachable: true, search: null, tracks: [] }
+const skTrack = (start: string, end: string, completes = false) => ({ start, end, distance: 18_520, durationSeconds: 7200, geometry: line, completes })
+
+function fakeServer({ bad = false, sk = SK, found = [], source = 'signalk' }: { bad?: boolean; sk?: SignalKTracks; found?: SignalKTracks['tracks']; source?: string } = {}) {
+  let signalk = sk
   let imports: Import[] = []
   const calls: Array<{ method: string; path: string; query: URLSearchParams; body?: unknown }> = []
   const json = (status: number, body?: unknown) =>
@@ -45,7 +49,20 @@ function fakeServer({ bad = false } = {}) {
       calls.push({ method, path: url.pathname, query: url.searchParams, body: init?.body })
       const p = url.pathname
       if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
-      if (p === '/api/v1/boats') return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, source: 'signalk', role: 'owner', owner: 'skipper', engine: null, status: { state: 'offline', since: null, lastSeen: null } }] })
+      if (p === '/api/v1/boats') return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, source, role: 'owner', owner: 'skipper', engine: null, status: { state: 'offline', since: null, lastSeen: null } }] })
+      if (p === '/api/v1/boats/1/imports/signalk') {
+        const now = signalk
+        // the boat answers right after the search
+        if (method === 'POST') signalk = { ...signalk, search: { requestedAt: '2026-12-23T10:00:00Z', done: true, problem: null }, tracks: found }
+        return method === 'POST' ? json(202, { ...now, search: { requestedAt: '2026-12-23T10:00:00Z', done: false, problem: null }, tracks: [] }) : json(200, now)
+      }
+      if (p === '/api/v1/boats/1/imports/signalk/import') {
+        const { tracks } = JSON.parse(String(init!.body)) as { tracks: Array<{ start: string; end: string }> }
+        signalk = { ...signalk, tracks: signalk.tracks.filter((x) => !tracks.some((c) => c.start === x.start)) }
+        const done: Import = { id: '9', fileName: 'Signal K', format: 'signalk', from: tracks[0]!.start, to: tracks[0]!.end, points: 121, accepted: 121, duplicates: 0, createdAt: '2026-12-23T10:01:00Z' }
+        imports = [done]
+        return json(201, done)
+      }
       if (p === '/api/v1/boats/1/imports/preview') {
         return bad ? json(422, { error: 'invalid', message: 'KML without times: export GPX instead' }) : json(200, preview(url.searchParams))
       }
@@ -168,5 +185,78 @@ describe('imports page', () => {
     expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.getByLabelText('Choose a file')).toBeInTheDocument()
+  })
+})
+
+describe('tracks from Signal K', () => {
+  const card = () => screen.findByRole('region', { name: 'From Signal K' })
+
+  it('looks for tracks, imports the selected ones and keeps the others', async () => {
+    const { calls } = fakeServer({ found: [skTrack('2026-06-03T08:00:00Z', '2026-06-03T10:00:00Z', true), skTrack('2026-06-01T08:00:00Z', '2026-06-01T10:00:00Z')] })
+    const user = userEvent.setup()
+    renderApp('/boats/1/imports')
+    const sk = await card()
+    await user.click(await within(sk).findByRole('button', { name: 'Look for tracks' }))
+    expect(within(sk).getByRole('status')).toHaveTextContent('Asking the boat')
+    await within(sk).findByRole('group', { name: '2 tracks not in Tellwind' }, { timeout: 4000 })
+    const list = within(sk).getByRole('list', { name: 'June 2026' })
+    const [first, second] = within(list).getAllByRole('checkbox')
+    expect(first).not.toBeChecked() // nothing by itself
+    expect(within(sk).getByRole('button', { name: 'Import' })).toBeDisabled()
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Completes an existing track')
+    expect(within(list).getAllByRole('listitem')[1]).not.toHaveTextContent('Completes')
+    await user.click(within(sk).getByRole('button', { name: 'Select all' }))
+    expect(within(sk).getByRole('button', { name: 'Import 2 tracks' })).toBeEnabled()
+    await user.click(first!)
+    expect(second).toBeChecked()
+    await user.click(within(sk).getByRole('button', { name: 'Import 1 track' }))
+    expect(await screen.findByText(/Imported 121 points from Signal K/)).toBeInTheDocument()
+    expect(JSON.parse(String(calls.find((c) => c.path.endsWith('/signalk/import'))!.body))).toEqual({ tracks: [{ start: '2026-06-01T08:00:00Z', end: '2026-06-01T10:00:00Z' }] })
+    expect(await within(sk).findByRole('group', { name: '1 track not in Tellwind' })).toBeInTheDocument()
+  }, 10_000)
+
+  it('groups them by month, each selected as a whole', async () => {
+    const tracks = [skTrack('2026-07-02T08:00:00Z', '2026-07-02T10:00:00Z'), skTrack('2026-06-03T08:00:00Z', '2026-06-03T10:00:00Z'), skTrack('2026-06-01T08:00:00Z', '2026-06-01T10:00:00Z')]
+    fakeServer({ found: tracks })
+    const user = userEvent.setup()
+    renderApp('/boats/1/imports')
+    const sk = await card()
+    await user.click(await within(sk).findByRole('button', { name: 'Look for tracks' }))
+    const june = await within(sk).findByRole('checkbox', { name: /June 2026.*2 tracks/ }, { timeout: 4000 })
+    await user.click(june)
+    expect(within(sk).getByRole('button', { name: 'Import 2 tracks' })).toBeEnabled()
+    expect(within(sk).getByRole('checkbox', { name: /July 2026/ })).not.toBeChecked()
+    await user.click(within(within(sk).getByRole('list', { name: 'June 2026' })).getAllByRole('checkbox')[0]!)
+    expect(june).toBePartiallyChecked()
+    await user.click(june) // the rest of it
+    expect(june).toBeChecked()
+    await user.click(june)
+    expect(within(sk).getByRole('button', { name: 'Import' })).toBeDisabled()
+    await user.click(within(sk).getByRole('button', { name: 'Select all' }))
+    await user.click(within(sk).getByRole('button', { name: 'Select none' }))
+    expect(june).not.toBeChecked()
+  }, 10_000)
+
+  const done = { requestedAt: '2026-12-23T10:00:00Z', done: true }
+  it.each([
+    ['nothing new', { search: { ...done, problem: null } }, /Nothing new/, 'Refresh'],
+    ['no plugin that records', { search: { ...done, problem: 'no_provider' as const } }, /@signalk\/tracks-plugin/, 'Refresh'],
+    ['Signal K too old', { search: { ...done, problem: 'unsupported' as const } }, /2\.33/, 'Refresh'],
+    ['plugin too old', { canSearch: false }, /0\.6\.0/, null],
+    ['boat offline', { reachable: false, search: { ...done, done: false, problem: null } }, /boat is offline/, null],
+  ])('says it: %s', async (_name, state, text, button) => {
+    fakeServer({ sk: { ...SK, ...state } })
+    renderApp('/boats/1/imports')
+    const sk = await card()
+    expect(await within(sk).findByText(text)).toBeInTheDocument()
+    if (button) expect(within(sk).getByRole('button', { name: button })).toBeEnabled()
+    else expect(within(sk).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('not for boats that record with phones', async () => {
+    fakeServer({ source: 'phone' })
+    renderApp('/boats/1/imports')
+    await screen.findByLabelText('Choose a file')
+    expect(screen.queryByRole('region', { name: 'From Signal K' })).not.toBeInTheDocument()
   })
 })

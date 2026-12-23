@@ -86,6 +86,10 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   `route_deletions` (in `BOAT_DATA`): routes deleted in Tellwind; `confirmed_at` NULL = still to be deleted on board, and
   until then the boat can't send the route again. `boat_course` (in `BOAT_DATA`), one row per boat: when the plugin was
   last seen, its last course report, the open or last command and its result.
+- `track_requests`, `track_request_points` (migrations 0044 and 0045, release 0.29; both in `BOAT_DATA`): the last search for tracks in
+  the boat's Signal K, one per boat (`gaps` asked for, `done_at` NULL = still to be answered, `problem`), and the positions it
+  brought. Never read as records; only an import (`imports.format` signalk) makes records of them. Deleted after 7 days.
+  `boat_course.tracks_seen_at`: when a plugin that answers such searches was last heard (`seen_at`: one that shares routes).
 - `track_features` (migration 0039, release 0.23, owner's decisions 2026-12-18): what a finished track passed, as
   `route_features` (bridges, locks, the harbours at its ends, borders), worked out by the worker for the line it has
   now: `tracks.features_key` = `md5(ST_AsBinary(geom))` when looked at (NULL: never), so a rebuild, trim, split or

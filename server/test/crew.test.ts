@@ -136,6 +136,9 @@ describe('crew', () => {
       ['/api/v1/boats/{boatId}/api-key', 'GET', undefined],
       ['/api/v1/boats/{boatId}/api-key', 'POST', undefined],
       ['/api/v1/boats/{boatId}/imports', 'GET', undefined],
+      ['/api/v1/boats/{boatId}/imports/signalk', 'GET', undefined],
+      ['/api/v1/boats/{boatId}/imports/signalk', 'POST', undefined],
+      ['/api/v1/boats/{boatId}/imports/signalk/import', 'POST', { tracks: [{ start: '2026-07-01T00:00:00Z', end: '2026-07-02T00:00:00Z' }] }],
       ['/api/v1/boats/{boatId}/crew', 'GET', undefined],
       ['/api/v1/boats/{boatId}/invites', 'POST', {}],
     ] as const) {

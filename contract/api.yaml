@@ -2230,6 +2230,62 @@ paths:
         '413': { $ref: '#/components/responses/TooLarge' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /api/v1/boats/{boatId}/imports/signalk:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getSignalKTracks
+      description: |
+        The last search for tracks the boat's Signal K recorded itself (its Track API, 0.29), and the tracks found that
+        Tellwind has no records for. Worked out at each request, so tracks imported or recorded meanwhile are gone.
+      responses:
+        '200':
+          description: State and tracks.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalKTracks' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: searchSignalKTracks
+      description: |
+        Asks the boat for positions at times Tellwind has no records for (more than 30 minutes without any, deleted tracks
+        not counted). Replaces the search before. The boat answers within seconds, or once it is online. What it found is kept for 7 days.
+      responses:
+        '202':
+          description: The search has started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalKTracks' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/boats/{boatId}/imports/signalk/import:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: importSignalKTracks
+      description: |
+        Imports tracks from the list as one import, which can be undone like a file's. Tellwind's own records win: times
+        that have got records since the search are left out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalKTracksImport' }
+      responses:
+        '201':
+          description: Imported.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Import' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
   /api/v1/boats/{boatId}/imports/{importId}:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -4254,6 +4310,62 @@ components:
         accepted: { type: integer, description: Newly stored. }
         duplicates: { type: integer, description: 'Already stored (same time), skipped.' }
         createdAt: { type: string, format: date-time }
+
+    SignalKTracks:
+      type: object
+      required: [canSearch, reachable, search, tracks]
+      properties:
+        canSearch: { type: boolean, description: 'The plugin on the boat can answer: Tellwind Logger 0.6.0 or newer.' }
+        reachable: { type: boolean, description: 'The boat answers now; else a search waits for it.' }
+        search:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/SignalKSearch'
+        tracks:
+          type: array
+          description: Tracks Tellwind does not have, newest first; empty until the search is done.
+          items: { $ref: '#/components/schemas/SignalKTrack' }
+
+    SignalKSearch:
+      type: object
+      required: [requestedAt, done, problem]
+      properties:
+        requestedAt: { type: string, format: date-time }
+        done: { type: boolean }
+        problem:
+          type: [string, 'null']
+          enum: [unsupported, no_provider, failed, null]
+          description: |
+            unsupported: the boat's Signal K server is older than 2.33. no_provider: no plugin there records tracks.
+            failed: reading them failed (what arrived before is still listed).
+
+    SignalKTrack:
+      type: object
+      required: [start, end, distance, durationSeconds, geometry, completes]
+      properties:
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        distance: { type: number }
+        durationSeconds: { type: number }
+        geometry: { $ref: '#/components/schemas/LineString' }
+        completes: { type: boolean, description: 'Next to a track Tellwind has: importing completes that one.' }
+
+    SignalKTracksImport:
+      type: object
+      required: [tracks]
+      additionalProperties: false
+      properties:
+        tracks:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items:
+            type: object
+            required: [start, end]
+            additionalProperties: false
+            properties:
+              start: { type: string, format: date-time }
+              end: { type: string, format: date-time }
 
     ImportPreview:
       type: object

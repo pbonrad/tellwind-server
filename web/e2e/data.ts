@@ -6,10 +6,10 @@ export const E2E = {
   boatName: 'Testing Tern',
 }
 
-/** The browser tests' own database, next to the unit tests' one. */
+/** The browser tests' own database, next to the unit tests' one. Runs side by side need their own E2E_DATABASE and E2E_PORT. */
 export function e2eDatabaseUrl(): string {
   const url = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://tellwind:tellwind@127.0.0.1:5432/tellwind_test')
-  url.pathname = '/tellwind_e2e'
+  url.pathname = `/${process.env.E2E_DATABASE ?? 'tellwind_e2e'}`
   return url.toString()
 }
 

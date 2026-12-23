@@ -454,6 +454,8 @@ Good to know:
   offline and was moving), whether it is *Online* or *Offline* and when it was last seen, and a map with the current or last track and the boat pointing where it heads.
   - **Map:** it shows the whole track first. Zooming keeps the boat in the centre (*Follow boat*),
     dragging lets you look around, and *Show all* brings the whole track back.
+    On phones one finger scrolls the page and two fingers move the map; in full screen one finger
+    moves it. The maps on the Imports page work the same on a computer: ⌘ or Ctrl with the wheel zooms.
   - **Map styles:** *Nautical* has buoys, lights and fairways on a colourful map, like openseamap.org; *Standard* is a regular road map
     for people who don't sail; *Sea chart* (Open Waters Seamap) adds depths and soundings, not
     for navigation; *Satellite* shows aerial pictures (Esri World Imagery) with place names and seamarks
@@ -926,6 +928,26 @@ The same is available through the API: `POST /api/v1/boats/{id}/imports/preview`
 - **Imports never mark the boat as online.** Their weather is filled in afterwards from
   Open-Meteo's history (see Weather), and undoing an import removes it again.
 
+#### Tracks recorded by Signal K
+
+The boat's Signal K can hold passages from before Tellwind was installed, or from times its plugin
+was not running. On the **Imports** page, *From Signal K → Look for tracks* asks the boat for them,
+lists the tracks Tellwind does not have by month, and imports the ones you select.
+
+It needs, on the boat:
+- Signal K 2.33 or newer with the plugin **Tracks** (`@signalk/tracks-plugin`). It records the boat's
+  track, and can itself take over a plotter's GPX file or the history in InfluxDB or QuestDB.
+- Tellwind Logger 0.6.0 or newer. There is nothing to switch on.
+
+**Nothing appears twice:**
+- Only times with no data in Tellwind for more than 30 minutes are looked at, and Tellwind's own
+  records always win. A trip Tellwind recorded in part is completed.
+- A track you deleted in Tellwind is not offered again.
+- An import can be undone like any other.
+
+Imported tracks have position, speed and course; the weather is filled in afterwards. While the boat
+is offline, the search waits until it is back. What it found is kept for 7 days.
+
 ### Send routes from Navionics (iPad, iPhone)
 
 A route planned in Navionics (or another app that can share a route file) can go straight to
@@ -1169,6 +1191,7 @@ the plugin's `openapi/ingest.yaml`, and a check keeps the two identical.
 | `422` | Invalid structure, or a `schemaVersion` other than 2; the message names the field |
 | `429` / `503` | Rate limited / database unavailable, both with `Retry-After` |
 
+`/api/v1/boat/tracks` (contract 2.4, plugin 0.6.0) takes the positions a search for tracks asked for.
 `/api/v1/boat/…` (contract 2.3, plugin 0.5.0) carries the boat's routes, its destination and the
 course, with the same key. So the key can read, add and delete the boat's planned routes, not only
 upload: keep it on the boat. It can't read tracks or positions.

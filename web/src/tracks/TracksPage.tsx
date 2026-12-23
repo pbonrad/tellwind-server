@@ -106,7 +106,7 @@ export function TracksPage() {
       <div className="page-head tracks-head" ref={pinnedHead}>
         <h1>{t('nav.tracks')}</h1>
         {months.data.length && !selecting && isOwner(boat) ? (
-          <Link className="button-quiet tracks-import" to={`/boats/${encodeURIComponent(boat.id)}/imports`} title={t('tracks.import')}>
+          <Link className="button-secondary tracks-import" to={`/boats/${encodeURIComponent(boat.id)}/imports`} title={t('tracks.import')}>
             <Icon name="imports" size={18} />
             <span className="button-label">{t('tracks.import')}</span>
           </Link>

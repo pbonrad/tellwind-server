@@ -6,6 +6,7 @@ import { tn, t } from '../i18n/index.ts'
 import { boundsOf, StyleMenu } from '../map/BoatMap.tsx'
 import { useMapStyle } from '../map/mapPreference.ts'
 import { MAP_COLORS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES } from '../map/mapStyle.ts'
+import { usePageScroll } from '../map/pageScroll.ts'
 import { countryName } from './flags.tsx'
 
 type Place = Stats['places'][number]
@@ -39,6 +40,11 @@ export function StatsMap({ places, lines, showLines, fitKey }: { places: Place[]
       center: [10.15, 54.35],
       zoom: 6,
       attributionControl: { compact: true },
+      locale: {
+        'CooperativeGesturesHandler.MacHelpText': t('map.scrollMac'),
+        'CooperativeGesturesHandler.WindowsHelpText': t('map.scrollWindows'),
+        'CooperativeGesturesHandler.MobileHelpText': t('map.scrollTouch'),
+      },
       dragRotate: false,
       pitchWithRotate: false,
     })
@@ -72,6 +78,8 @@ export function StatsMap({ places, lines, showLines, fitKey }: { places: Place[]
       mapRef.current = undefined
     }
   }, [])
+
+  usePageScroll(mapRef)
 
   useEffect(() => {
     const map = mapRef.current

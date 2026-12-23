@@ -323,6 +323,14 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   the track's page. The warning above the tabs names the nearest bridge too low, with distance and clearance
   (the route page keeps its count), and the ETA is the only arrival time. The course card gives its time ("as of") only once the boat no longer answers. The level stands beside the destination on every tab and opens Passage. Share pages
   unchanged (the weather ahead for visitors maybe later).
+- Tracks from Signal K (release 0.29.0 with plugin 0.6.0, owner's decisions 2026-12-23): Tellwind looks for tracks the
+  boat's Signal K recorded that it does not have, lists them, and the owner selects which to import; nothing by itself.
+  Only gaps are filled: Tellwind's own records always win, half-recorded trips are completed, deleted tracks stay away.
+  No setting for it in the plugin: nothing is sent without somebody looking; it works also while routes are not shared.
+  From Signal K's Track API (2.33, `@signalk/tracks-plugin`, which can take over a history database itself), not the
+  History API. Checked against Signal K 2.38.0 with the tracks plugin 3.10.0: distances within 0.2 %.
+- Maps in a page that scrolls (release 0.29.0, owner's decision 2026-12-23): the wheel and one finger scroll the page, ⌘ / Ctrl
+  or two fingers move the map: every map on phones, on a computer the import maps only; full screen as before.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

@@ -28,6 +28,7 @@ import { format } from '../format/units.ts'
 import { badgeTurn, markerWhen, type TopicBadge } from '../weather/badges.ts'
 import { BADGE_GAP, BOAT_BADGE_GAP, badgeOffset, badgePlaces, badgeRect, boatBadgeSides, placeBadges, placeBoatBadge, preferredSides, type BadgePlace, type Rect } from './badgePlacement.ts'
 import { formatWeekdayTime } from '../format/time.ts'
+import { usePageScroll } from './pageScroll.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
 import { LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
 
@@ -78,6 +79,8 @@ export interface BoatMapProps {
    * soft band under the level colours, so they stay readable. Empty or null: none.
    */
   marked?: Array<{ type: 'Feature'; properties: Record<string, never>; geometry: { type: 'LineString'; coordinates: number[][] } }> | null
+  /** Tracks selected in a list (0.29): at full strength, the others faded. Empty or null: all alike. */
+  picked?: BoatMapProps['marked']
   /**
    * What the chosen topic says along a planned route (0.18): a small badge at each marker place, the alert colour
    * where it has one; those the outlined boat's badge would cover are hidden while it shows.
@@ -99,6 +102,8 @@ export interface BoatMapProps {
    * (the home harbour in Settings), which then also ignores the mouse wheel, so the page scrolls past it.
    */
   controls?: boolean
+  /** In the middle of a page that scrolls, also on a computer: the wheel scrolls the page (`usePageScroll`). */
+  inPage?: boolean
   /**
    * One track of several (a trip's, 0.21): the track pointed at in the list, with a wide band under it and the
    * others faded. The map doesn't move for it.
@@ -194,6 +199,7 @@ function addOverlay(
   levels: LevelCollection,
   marked: MarkedCollection,
   focus: LineFeature,
+  picked: MarkedCollection,
 ) {
   const colors = MAP_COLORS
   if (seamarks && !map.getSource('seamarks')) {
@@ -298,6 +304,16 @@ function addOverlay(
       paint: { 'line-color': colors.motoring, 'line-width': 3.5 },
     })
   }
+  if (!map.getSource('picked')) {
+    map.addSource('picked', { type: 'geojson', data: picked })
+    map.addLayer({
+      id: 'picked-line',
+      type: 'line',
+      source: 'picked',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': colors.track, 'line-width': 3.5 },
+    })
+  }
   if (!map.getSource('focus')) {
     map.addSource('focus', { type: 'geojson', data: focus })
     // a trip's track pointed at in the list (0.21): the alert's band under it, the line itself at full strength over
@@ -319,13 +335,13 @@ function addOverlay(
   }
 }
 
-/** The lines faded while one track is in focus, with their opacity otherwise. */
+/** The lines faded while one track is in focus or some are picked, with their opacity otherwise. */
 const FADED_LAYERS: Array<[layer: string, opacity: number]> = [
   ['track-casing', 0.85],
   ['track-line', 1],
   ['motoring-line', 1],
 ]
-/** How much of their opacity the other tracks keep beside the one in focus. */
+/** How much of their opacity the other tracks keep. */
 const FADED = 0.35
 
 function pinElement(kind: 'start' | 'end'): HTMLElement {
@@ -592,7 +608,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, marked, badges, onLineAt, focus, instant = false, controls = true, wind, pick, way, seamarks = false }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, marked, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, way, seamarks = false }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<MapMarkers>({})
@@ -625,6 +641,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   levelsRef.current = levelCollection(levels)
   const markedRef = useRef(markedCollection(marked))
   markedRef.current = markedCollection(marked)
+  const pickedRef = useRef(markedCollection(picked))
+  pickedRef.current = markedCollection(picked)
   const focusRef = useRef(lineFeature(focus))
   focusRef.current = lineFeature(focus)
   const onLineAtRef = useRef(onLineAt)
@@ -647,7 +665,11 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       center: [10.15, 54.35],
       zoom: 9,
       attributionControl: { compact: true },
-      cooperativeGestures: false,
+      locale: {
+        'CooperativeGesturesHandler.MacHelpText': t('map.scrollMac'),
+        'CooperativeGesturesHandler.WindowsHelpText': t('map.scrollWindows'),
+        'CooperativeGesturesHandler.MobileHelpText': t('map.scrollTouch'),
+      },
       dragRotate: false,
       pitchWithRotate: false,
     })
@@ -655,9 +677,9 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (controls) {
       map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
       map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
-    } else map.scrollZoom.disable()
+    }
     map.on('style.load', () => {
-      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, levelsRef.current, markedRef.current, focusRef.current)
+      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, levelsRef.current, markedRef.current, focusRef.current, pickedRef.current)
       // seamarks drawn as pictures (Nautical): Seamap's, invisible, tell what was clicked; the Sea chart has its own
       if (seamarksRef.current && MAP_STYLES[shown.current].seamarkPopups && !map.getSource('seamap') && !map.getSource(SEAMARK_HITS)) {
         map.addSource(SEAMARK_HITS, { type: 'vector', url: SEAMAP_TILEJSON, attribution: SEAMAP_ATTRIBUTION })
@@ -698,6 +720,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       badgeMarkers.current = []
     }
   }, [])
+
+  usePageScroll(mapRef, { inPage, full })
 
   // nautical/standard: a new base map, our layers are added again on style.load
   useEffect(() => {
@@ -781,15 +805,22 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     source?.setData(markedCollection(marked))
   }, [marked, ready])
 
+  // tracks selected in a list (0.29)
+  const anyPicked = !!picked?.length
+  useEffect(() => {
+    const source = mapRef.current?.getSource('picked') as GeoJSONSource | undefined
+    source?.setData(markedCollection(picked))
+  }, [picked, ready])
+
   // a trip's track pointed at in the list (0.21): its band and line, the others faded
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
     ;(map.getSource('focus') as GeoJSONSource | undefined)?.setData(lineFeature(focus))
     for (const [layer, opacity] of FADED_LAYERS) {
-      if (map.getLayer(layer)) map.setPaintProperty(layer, 'line-opacity', focus ? opacity * FADED : opacity)
+      if (map.getLayer(layer)) map.setPaintProperty(layer, 'line-opacity', focus || anyPicked ? opacity * FADED : opacity)
     }
-  }, [focus, ready, mapStyle])
+  }, [focus, anyPicked, ready, mapStyle])
 
   // the topic's badges along a route (0.18): few (at most 12), made anew when they change
   useEffect(() => {
@@ -916,7 +947,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */
   function applyZoomAround(map: MapLibreMap, m: FollowMode) {
     const around = m === 'follow' ? 'center' : undefined
-    map.scrollZoom.enable(around ? { around } : undefined)
+    if (controls) map.scrollZoom.enable(around ? { around } : undefined)
+    else map.scrollZoom.disable()
     map.touchZoomRotate.enable(around ? { around } : undefined)
     map.touchZoomRotate.disableRotation()
   }

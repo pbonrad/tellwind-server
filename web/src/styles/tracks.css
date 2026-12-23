@@ -655,6 +655,11 @@ a.track-card:hover {
     padding-inline: var(--space-2);
   }
 }
+@media (max-width: 350px) {
+  .tracks-import > svg {
+    display: none;
+  }
+}
 .track-actions .menu-popover {
   top: auto;
   bottom: calc(100% + 6px);

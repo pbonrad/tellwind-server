@@ -437,6 +437,11 @@ html.map-full body {
   d: path('M16 6 A10 10 0 1 1 15.99 6 Z');
 }
 
+/* "Use two fingers …" (map/pageScroll.ts): MapLibre lays it over everything (99999), also the pinned top bar */
+.maplibregl-map .maplibregl-cooperative-gesture-screen {
+  z-index: 1;
+  font-family: inherit;
+}
 /* a point picked on the map (0.15.1): a ring, not a pin, so it is never taken for a start, end or home; the map is
    always light, so fixed dark colours with a white halo */
 .map-pick {

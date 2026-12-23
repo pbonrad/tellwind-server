@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type DragEvent } from 'react'
 import { usePageTitle } from '../app/title.ts'
 import { boatName, isOwner } from '../app/boats.ts'
 import { Link, useOutletContext } from 'react-router'
-import type { Boat, Import, ImportPreview, MultiLineString } from '../api/schema.gen.ts'
+import type { Import, ImportPreview, MultiLineString, UserBoat } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { formatDateRange, formatDateTime, fromLocalInput, toLocalInput } from '../format/time.ts'
@@ -10,6 +10,7 @@ import { formatDistance, formatDuration, formatLocale } from '../format/units.ts
 import { t, tn } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
+import { SignalKImport } from './SignalKImport.tsx'
 import { useImportPreview, useImports, useRunImport, useUndoImport, type ImportChoice, type PickedFile } from './queries.ts'
 
 const ACCEPT = '.gpx,.geojson,.json,.kml,.kmz,.csv'
@@ -26,7 +27,7 @@ const fileSize = (bytes: number) =>
  * can be undone as a whole.
  */
 export function ImportsPage() {
-  const boat = useOutletContext<Boat>()
+  const boat = useOutletContext<UserBoat>()
   usePageTitle(t('imports.title'), boatName(boat))
   const [done, setDone] = useState<Import | null>(null)
   if (!isOwner(boat)) {
@@ -55,6 +56,7 @@ export function ImportsPage() {
         </div>
       ) : null}
       <NewImport boatId={boat.id} onDone={setDone} />
+      {boat.source === 'signalk' ? <SignalKImport boatId={boat.id} onDone={setDone} /> : null}
       <ImportList boatId={boat.id} />
     </section>
   )
@@ -247,6 +249,7 @@ function PreviewDetails({
       {lines ? (
         <div className="imports-map">
           <BoatMap
+            inPage
             track={lines}
             start={first ? { latitude: first[1]!, longitude: first[0]! } : null}
             end={last ? { latitude: last[1]!, longitude: last[0]! } : null}
@@ -432,7 +435,7 @@ function ImportRow({ boatId, item }: { boatId: string; item: Import }) {
       </span>
       <div className="imports-main">
         <p className="imports-item-name">
-          {item.fileName} <span className="badge">{item.format.toUpperCase()}</span>
+          {item.fileName} {item.format === 'signalk' ? null : <span className="badge">{item.format.toUpperCase()}</span>}
         </p>
         <p className="muted">{formatDateRange(item.from, item.to)}</p>
         <p className="muted">

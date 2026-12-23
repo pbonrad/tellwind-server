@@ -14,6 +14,8 @@ export const BOAT_DATA = [
   { table: 'planned_routes', label: 'planned routes' },
   { table: 'route_deletions', label: 'deleted routes to be deleted on board' },
   { table: 'boat_course', label: 'course on board' },
+  { table: 'track_request_points', label: 'positions found in Signal K' },
+  { table: 'track_requests', label: 'searches for tracks in Signal K' },
   { table: 'way_corrections', label: 'bridge and lock corrections' },
   { table: 'weather_observations', label: 'weather observations' },
   { table: 'harbour_sea_levels', label: 'tide at track harbours' },

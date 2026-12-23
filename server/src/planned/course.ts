@@ -51,7 +51,7 @@ interface StoredCommand {
 }
 
 interface Row {
-  seen_at: Date
+  seen_at: Date | null
   report: CourseReport | null
   reported_at: Date | null
   command: StoredCommand | null
@@ -89,6 +89,9 @@ export interface CourseDto {
 
 const age = (d: Date | null, now: Date) => (d ? now.getTime() - d.getTime() : Infinity)
 
+/** The plugin, last heard then, answers now. */
+export const reachable = (seenAt: Date | null, now: Date): boolean => age(seenAt, now) < REACHABLE
+
 async function read(pool: Pool, boatId: string): Promise<Row | undefined> {
   const { rows } = await pool.query<Row>(
     `SELECT c.seen_at, c.report, c.reported_at, c.command, c.command_at, c.result, c.result_at
@@ -116,7 +119,7 @@ export async function getCourse(pool: Pool, boatId: string, now = new Date()): P
   const expired = r.command && !r.result && age(r.command_at, now) >= COMMAND_TTL && age(r.command_at, now) < PROBLEM_SHOWN
   return {
     control: r.report.control,
-    reachable: age(r.seen_at, now) < REACHABLE,
+    reachable: reachable(r.seen_at, now),
     pilotInTrackMode: r.report.pilotInTrackMode,
     pilotModeUnknown: r.report.pilotModeUnknown,
     following: c && {
@@ -136,9 +139,16 @@ export async function getCourse(pool: Pool, boatId: string, now = new Date()): P
   }
 }
 
-/** The plugin was heard: it can be reached. */
-export async function noteSeen(pool: Pool, boatId: string): Promise<void> {
-  await pool.query('INSERT INTO boat_course (boat_id, seen_at) VALUES ($1, now()) ON CONFLICT (boat_id) DO UPDATE SET seen_at = now()', [boatId])
+/**
+ * The plugin was heard: it can be reached. `tracks`: it answers searches for tracks (contract 2.4); `routes`: it shares
+ * routes and takes commands for the course.
+ */
+export async function noteSeen(pool: Pool, boatId: string, can: { tracks: boolean; routes: boolean }): Promise<void> {
+  await pool.query(
+    `INSERT INTO boat_course AS c (boat_id, seen_at, tracks_seen_at) VALUES ($1, CASE WHEN $2 THEN now() END, CASE WHEN $3 THEN now() END)
+     ON CONFLICT (boat_id) DO UPDATE SET seen_at = coalesce(EXCLUDED.seen_at, c.seen_at), tracks_seen_at = EXCLUDED.tracks_seen_at`,
+    [boatId, can.routes, can.tracks],
+  )
 }
 
 /**

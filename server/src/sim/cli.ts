@@ -93,6 +93,16 @@ async function addRoutes(pool: Pool, boatId: string): Promise<void> {
   )
 }
 
+/** What the Demo Boat's Signal K recorded before Tellwind was installed (0.29): found by "Look for tracks". */
+function olderPassage(start: Date, seed: number): Array<[number, number, number]> {
+  const day = 86_400_000
+  const from = new Date(Math.floor(start.getTime() / day) * day - 60 * day + 9 * 3_600_000)
+  return liveVoyage('kiel-laboe', from, { interval: 1, seed, knots: 5 }).map((r) => {
+    const { latitude, longitude } = r.values['navigation.position'] as { latitude: number; longitude: number }
+    return [Date.parse(r.ts), longitude, latitude]
+  })
+}
+
 /** live: the route's end becomes the Demo Boat's destination, once its first position is stored. */
 async function setLiveDestination(pool: Pool, boat: string, route: string, out: Out): Promise<void> {
   const { rows } = await pool.query<{ boat_id: string; id: string }>(
@@ -227,7 +237,7 @@ export async function runSimulator(
   const glitched = new Set(injectGlitches(records, glitches, seed))
   const t0 = Date.now()
   const wait = deps.sleep ?? sleep
-  const course = moored ? null : new SimulatedCourse({ url, key, boat, fetchFn: deps.fetchFn })
+  const course = moored ? null : new SimulatedCourse({ url, key, boat, fetchFn: deps.fetchFn, older: () => olderPassage(start, seed) })
   out(`${moored ? `moored: ${harbour}` : `live: ${route}`}, ${records.length} records, one every ${interval} min simulated = every ${((interval * 60) / speed).toFixed(1)} s → ${url}`)
   for (const [i, rec] of records.entries()) {
     const due = t0 + (Date.parse(rec.ts) - start.getTime()) / speed

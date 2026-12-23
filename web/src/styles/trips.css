@@ -470,6 +470,114 @@
 
 /* ---- imports ---- */
 
+.imports-sk {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.imports-sk h2,
+.imports-sk p {
+  margin: 0;
+}
+.imports-sk h2 {
+  font-size: 1.1rem;
+}
+.imports-sk .imports-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 0;
+}
+.imports-sk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.imports-sk-head h3 {
+  margin: 0;
+}
+.imports-sk-asked {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+.imports-sk-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+.imports-sk-list {
+  max-height: 28rem;
+  overflow-y: auto;
+}
+/* fades the last row in view: there is more to scroll to; below the last track it is only space */
+.imports-sk-list::after {
+  content: '';
+  display: block;
+  position: sticky;
+  bottom: 0;
+  height: var(--space-5);
+  background: linear-gradient(transparent, var(--surface));
+  pointer-events: none;
+}
+.imports-sk-list ul {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.imports-sk-list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--space-3);
+  align-items: center;
+  align-content: center;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.imports-sk-list .imports-sk-month {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  grid-template-columns: auto auto 1fr;
+  border-radius: 0;
+  background: var(--surface);
+  font-weight: 600;
+}
+.imports-sk-month .imports-formats {
+  font-weight: 400;
+}
+.imports-sk-list input {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0; /* the row is the target, not the box */
+}
+.imports-sk-list li input {
+  grid-row: 1 / span 2;
+}
+.imports-sk-list .imports-track-numbers {
+  grid-column: 2;
+}
+@media (min-width: 700px) {
+  .imports-sk-list li label {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .imports-sk-list li input {
+    grid-row: auto;
+  }
+  .imports-sk-list .imports-track-numbers {
+    grid-column: 3;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 .imports-page {
   max-width: 56rem;
 }

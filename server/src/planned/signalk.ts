@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import { describeErrors, ingestSpec } from '../contract.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
+import { openRequest, storePoints, type TracksPart } from '../import/signalk.ts'
 import { checkBoat, pluginAuthentication } from '../ingest/plugin-auth.ts'
 import type { LiveHub } from '../live/hub.ts'
 import type { Place } from '../tracks/geocode.ts'
@@ -21,9 +22,11 @@ export interface BoatSyncOptions {
 
 const MAX_WAIT = 55 // s; common proxies give up on a silent request after 60
 const ROUTE_BYTES = 3 * 1024 * 1024
+const TRACKS_BYTES = 1024 * 1024 // 5000 points
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 const validateRoute = ingestSpec.compile({ $ref: '#/components/schemas/BoatRouteRequest' })
+const validateTracks = ingestSpec.compile({ $ref: '#/components/schemas/BoatTracksRequest' })
 const validateCourse = ingestSpec.compile({ $ref: '#/components/schemas/BoatCourseReport' })
 
 interface RouteRow {
@@ -47,9 +50,17 @@ const coordinate = (lat: number, lon: number) => `${Math.abs(lat).toFixed(2)}${l
 /** "Lelystad - Stavoren": a route is named by its ends and runs both ways. */
 const nameOf = (r: RouteRow) => `${r.start?.name ?? coordinate(r.slat, r.slon)} - ${r.end?.name ?? coordinate(r.elat, r.elon)}`
 
+/** Routes are not shared on this boat: nothing but a search for tracks. */
+async function tracksPlan(pool: Pool, boatId: string) {
+  const plan = { routes: [], deleted: [], destination: null, tracks: await openRequest(pool, boatId) }
+  return { rev: revOf([plan]), plan, command: null, rowOf: () => undefined, destinationRow: undefined }
+}
+
+const revOf = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16)
+
 /** What the boat is to know. `rev` leaves out what changes by itself (how far along, the time left). */
 async function boatPlan(pool: Pool, boatId: string) {
-  const [routes, deleted, destination, command] = await Promise.all([
+  const [routes, deleted, destination, command, tracks] = await Promise.all([
     pool.query<RouteRow>(`SELECT ${COLUMNS} FROM planned_routes WHERE boat_id = $1 ORDER BY planned_routes.id`, [boatId]),
     pool.query<{ id: string; provider: string }>(
       `SELECT signalk_id::text AS id, signalk_provider AS provider FROM route_deletions
@@ -62,14 +73,16 @@ async function boatPlan(pool: Pool, boatId: string) {
       [boatId],
     ),
     commandFor(pool, boatId),
+    openRequest(pool, boatId),
   ])
   const d = destination.rows[0]
   const plan = {
     routes: routes.rows.map((r) => ({ id: r.id, name: nameOf(r), hash: r.hash, provider: r.provider })),
     deleted: deleted.rows,
     destination: d ? { routeId: d.id, reverse: d.reverse, setAt: d.set_at.toISOString() } : null,
+    tracks,
   }
-  const rev = createHash('sha256').update(JSON.stringify([plan, command?.id ?? null])).digest('hex').slice(0, 16)
+  const rev = revOf([plan, command?.id ?? null])
   return { rev, plan, command, rowOf: (id: string | null) => routes.rows.find((r) => r.id === id)?.row, destinationRow: d?.row }
 }
 
@@ -87,8 +100,10 @@ export async function boatSyncRoutes(app: FastifyInstance, opts: BoatSyncOptions
     return id.toLowerCase()
   }
 
+  const planOf = (boatId: string, only: boolean) => (only ? tracksPlan(pool, boatId) : boatPlan(pool, boatId))
+
   /** Resolves when the plan is no longer `rev`, after `seconds`, or when the client or the server goes. */
-  async function changed(boatId: string, rev: string, seconds: number, reply: FastifyReply): Promise<void> {
+  async function changed(boatId: string, rev: string, seconds: number, reply: FastifyReply, only: boolean): Promise<void> {
     let done!: () => void
     const finished = new Promise<void>((resolve) => (done = resolve))
     const timer = setTimeout(done, seconds * 1000)
@@ -97,7 +112,7 @@ export async function boatSyncRoutes(app: FastifyInstance, opts: BoatSyncOptions
     try {
       unsubscribe = await hub.subscribe(
         boatId,
-        { key: 'plan', load: async () => ({ rev: (await boatPlan(pool, boatId)).rev }), sections: ['rev'], initialEvent: 'plan' },
+        { key: only ? 'plan-tracks' : 'plan', load: async () => ({ rev: (await planOf(boatId, only)).rev }), sections: ['rev'], initialEvent: 'plan' },
         (event, data) => {
           if ((event === 'plan' ? (data as { rev: string }).rev : data) !== rev) done()
         },
@@ -117,15 +132,16 @@ export async function boatSyncRoutes(app: FastifyInstance, opts: BoatSyncOptions
 
   app.get('/api/v1/boat/plan', { onRequest }, async (req, reply) => {
     const key = keyOf(req)
-    const q = req.query as { boatId?: string; rev?: string; wait?: string }
+    const q = req.query as { boatId?: string; rev?: string; wait?: string; features?: string; only?: string }
     checkBoat(key, q.boatId)
     const wait = Number(q.wait ?? 0)
     if (!Number.isInteger(wait) || wait < 0 || wait > MAX_WAIT) throw new HttpError(422, 'invalid', `wait: 0 … ${MAX_WAIT}`)
-    await noteSeen(pool, key.boatId)
-    let current = await boatPlan(pool, key.boatId)
+    const only = q.only === 'tracks'
+    await noteSeen(pool, key.boatId, { tracks: (q.features ?? '').split(',').includes('tracks'), routes: !only })
+    let current: Awaited<ReturnType<typeof planOf>> = await planOf(key.boatId, only)
     if (current.rev === q.rev) {
-      if (wait) await changed(key.boatId, current.rev, wait, reply)
-      current = await boatPlan(pool, key.boatId)
+      if (wait) await changed(key.boatId, current.rev, wait, reply, only)
+      current = await planOf(key.boatId, only)
       if (current.rev === q.rev) return reply.code(204).send()
     }
     const { rev, plan, command, destinationRow } = current
@@ -187,6 +203,17 @@ export async function boatSyncRoutes(app: FastifyInstance, opts: BoatSyncOptions
     await pool.query('UPDATE route_deletions SET confirmed_at = now() WHERE boat_id = $1 AND signalk_id = $2', [key.boatId, id])
     const { rows } = await pool.query<{ id: string }>('SELECT id::text FROM planned_routes WHERE boat_id = $1 AND signalk_id = $2', [key.boatId, id])
     if (rows[0] && (await deleteRoute(pool, key.boatId, rows[0].id, { onBoard: true }))) req.log.info({ boat: key.boatId, route: rows[0].id }, 'route deleted on board')
+    hub.notify(key.boatId)
+    return reply.code(204).send()
+  })
+
+  app.put('/api/v1/boat/tracks', { onRequest, bodyLimit: TRACKS_BYTES }, async (req, reply) => {
+    const key = keyOf(req)
+    if (!validateTracks(req.body)) throw new HttpError(422, 'invalid', describeErrors(validateTracks.errors))
+    const body = req.body as TracksPart & { boatId: string }
+    checkBoat(key, body.boatId)
+    await storePoints(pool, key.boatId, body)
+    if (body.done) req.log.info({ boat: key.boatId, problem: body.problem }, 'tracks from the boat')
     hub.notify(key.boatId)
     return reply.code(204).send()
   })

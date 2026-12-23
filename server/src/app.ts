@@ -9,7 +9,7 @@ import { gzip } from 'node:zlib'
 import type { Config } from './config.ts'
 import type { Pool } from './db.ts'
 import { apiRoutes } from './api/routes.ts'
-import { importRoutes } from './api/import-routes.ts'
+import { importRoutes, signalkImportRoutes } from './api/import-routes.ts'
 import { sharedRoutes } from './api/shared-routes.ts'
 import { authRoutes, registerOriginCheck } from './auth/routes.ts'
 import { setupCodeFor, type SetupCode } from './auth/setup.ts'
@@ -207,15 +207,16 @@ export function buildApp({
     ...(live?.pingMs ? { pingMs: live.pingMs } : {}),
     ...(sharedPerMinute ? { perMinute: sharedPerMinute } : {}),
   })
-  void app.register(importRoutes, {
+  const imports = {
     pool,
     outliers: outlierParams(config.maxSpeedKnots),
-    maxBytes: config.importMaxBytes ?? 64 * 1024 * 1024,
     onChanged: (boatId: string) => {
       hub.notify(boatId)
       onIngested?.(boatId) // the tracks worker
     },
-  })
+  }
+  void app.register(importRoutes, { ...imports, maxBytes: config.importMaxBytes ?? 64 * 1024 * 1024 })
+  void app.register(signalkImportRoutes, { ...imports, onSearch: (boatId: string) => hub.notify(boatId) }) // the waiting plugin
   void app.register(plannedRoutes, {
     pool,
     ...(geocoder ? { geocoder } : {}),
