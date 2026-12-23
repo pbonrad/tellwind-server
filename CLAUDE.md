@@ -87,7 +87,8 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 - Units are converted only in `web/src/format/units.ts`; all UI text lives in `web/src/i18n/`.
 - Weather comes from Open-Meteo; OpenWeatherMap is used for place names only; bridges and locks along routes and
   tracks from Open Waters Seamap tiles the server fetches (`seamap/`, `SEAMAP_ENABLED`); borders from the bundled
-  Natural Earth map (`server/data/countries.json.gz`, `geo/countries.ts`), never an online lookup. Tests, e2e and screenshots read the tiles
+  Natural Earth map on land and Marine Regions at sea (`server/data/countries.json.gz`, `waters.json.gz`, `geo/countries.ts`; the maps' sea borders
+  come from the same build, `scripts/countries/waters.mjs`), never an online lookup. Tests, e2e and screenshots read the tiles
   in `server/test/fixtures/seamap` (`SEAMAP_TILES_URL=file://…`), never the internet.
 - Tellwind is for planning, reviewing and the logbook, never for navigation. Say "not for navigation" where a sailor might take a number as a fix.
 

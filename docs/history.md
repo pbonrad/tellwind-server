@@ -331,6 +331,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   History API. Checked against Signal K 2.38.0 with the tracks plugin 3.10.0: distances within 0.2 %.
 - Maps in a page that scrolls (release 0.29.0, owner's decision 2026-12-23): the wheel and one finger scroll the page, ⌘ / Ctrl
   or two fingers move the map: every map on phones, on a computer the import maps only; full screen as before.
+- Country borders on all maps (owner's decisions 2026-12-20 and 2026-12-23): one quiet dash-dot style on land and at sea; at
+  sea from zoom 6 where two countries' waters meet and at the 12 nm limits, where one officially enters a country, with the
+  names along the line; not clickable. On the way lists both points of a crossing: leaving the one country, entering the
+  other. Tried and removed: the boundaries of the economic zones in mid-sea (they read as the
+  border), faint dotted limits. From Marine Regions (CC BY 4.0; they ask not to offer their products for download elsewhere,
+  the licence prevails: shipped simplified, with attribution). The server uses the same waters, no longer the nearest coast
+  within 12 nm. The Ems is one line, as in the data.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

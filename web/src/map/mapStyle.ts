@@ -1,5 +1,6 @@
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl'
 import type { MessageKey } from '../i18n/index.ts'
+import type { BorderSource } from './borders.ts'
 
 /**
  * Map styles (vector maps, no key needed):
@@ -26,6 +27,8 @@ export interface MapStyleDef {
   seamarks: boolean
   /** A click on a seamark opens its details (0.22; where the map shows seamarks: see `seamarks.ts`). */
   seamarkPopups: boolean
+  /** Where the country borders on land come from, and the style's own layers for them, which ours replace (`borders.ts`); `dark`: drawn on dark pictures; `crowded`: full of marks. */
+  borders: { source: BorderSource; own: readonly string[]; dark?: boolean; crowded?: boolean }
   name: MessageKey
   hint: MessageKey
 }
@@ -82,12 +85,26 @@ export const SATELLITE_STYLE: StyleSpecification = {
   ],
 }
 
+/** OpenFreeMap's layers for country borders: grey and faint, the Dutch one dotted (tagged as disputed). */
+const OPENFREEMAP_BORDERS = { source: 'openmaptiles', own: ['boundary_2', 'boundary_disputed'] } as const
+
 /** The maps are always light, whatever the app theme (owner's decision): a map should look like a map. */
 export const MAP_STYLES: Record<MapStyleKey, MapStyleDef> = {
-  nautical: { style: 'https://tiles.openfreemap.org/styles/bright', seamarks: true, seamarkPopups: true, name: 'map.style.nautical', hint: 'map.style.nauticalHint' },
-  standard: { style: 'https://tiles.openfreemap.org/styles/liberty', seamarks: false, seamarkPopups: false, name: 'map.style.standard', hint: 'map.style.standardHint' },
-  seamap: { style: 'https://tiles.openwaters.io/seamap/style.json', seamarks: false, seamarkPopups: true, name: 'map.style.seamap', hint: 'map.style.seamapHint' },
-  satellite: { style: SATELLITE_STYLE, seamarks: true, seamarkPopups: true, name: 'map.style.satellite', hint: 'map.style.satelliteHint' },
+  nautical: { style: 'https://tiles.openfreemap.org/styles/bright', seamarks: true, seamarkPopups: true, borders: OPENFREEMAP_BORDERS, name: 'map.style.nautical', hint: 'map.style.nauticalHint' },
+  standard: { style: 'https://tiles.openfreemap.org/styles/liberty', seamarks: false, seamarkPopups: false, borders: OPENFREEMAP_BORDERS, name: 'map.style.standard', hint: 'map.style.standardHint' },
+  seamap: {
+    style: 'https://tiles.openwaters.io/seamap/style.json',
+    seamarks: false,
+    seamarkPopups: true,
+    borders: {
+      source: 'versatiles-shortbread',
+      own: ['boundary-country:outline', 'boundary-country-disputed:outline', 'boundary-country', 'boundary-country-disputed'],
+      crowded: true,
+    },
+    name: 'map.style.seamap',
+    hint: 'map.style.seamapHint',
+  },
+  satellite: { style: SATELLITE_STYLE, seamarks: true, seamarkPopups: true, borders: { source: 'openmaptiles', own: [], dark: true }, name: 'map.style.satellite', hint: 'map.style.satelliteHint' },
 }
 export const MAP_STYLE_KEYS = Object.keys(MAP_STYLES) as readonly MapStyleKey[]
 
@@ -98,7 +115,7 @@ export const SEAMARK_ATTRIBUTION = '<a href="https://www.openseamap.org" target=
  * Colours drawn on the map (MapLibre paints with values, not CSS variables); made for the light maps.
  * The pins use the CSS variables `--pin-start` / `--pin-end` (theme.css), which hold `start`/`end`.
  */
-export const MAP_COLORS = { track: '#0b5cad', casing: '#ffffff', start: '#12805c', end: '#c2410c', boat: '#0b5cad', motoring: '#60a5fa' }
+export const MAP_COLORS = { track: '#0b5cad', casing: '#ffffff', start: '#12805c', end: '#c2410c', boat: '#0b5cad', motoring: '#60a5fa', border: '#7a5c8f', borderOnDark: '#cdb4dd' }
 /**
  * How demanding each stretch of a planned route is (0.18): level 1 … 5, calm to red; = `--level-1` … in theme.css.
  * Level 3 is a clear yellow, apart from the alert amber: it raises no alert, 4 and 5 always do (2026-12-17).

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OnTheWay as OnTheWayData, WayCorrection } from '../src/api/schema.gen.ts'
-import { OnTheWay, WayDetails, wayItems, wayMarkers } from '../src/map/OnTheWay.tsx'
+import { OnTheWay, WayDetails, wayItems, wayMarkers, wayStillAhead } from '../src/map/OnTheWay.tsx'
 
 afterEach(cleanup)
 
@@ -38,6 +38,19 @@ describe('On the way (0.23: tracks and borders)', () => {
     expect(screen.getByText('Border')).toBeTruthy()
     const markers = wayMarkers(way())
     expect(markers.find((m) => m.id === '9')).toMatchObject({ icon: 'trips', label: 'Netherlands → Germany: Border' })
+  })
+
+  it('across international waters: leaving the one country and entering the other', () => {
+    const borders = [
+      { id: '7', from: 'NL', to: null, position: at(52.46, 4.2), distance: 24_000 },
+      { id: '8', from: null, to: 'GB', position: at(52.46, 2.1), distance: 167_000 },
+    ]
+    const { container } = show({ ...way(), borders })
+    expect([...container.querySelectorAll('.way-border')].map((e) => e.textContent)).toEqual(['Netherlands→International waters', 'International waters→United Kingdom'])
+    expect(container.querySelectorAll('.way-border .flag')).toHaveLength(2)
+    // on the dashboard, sailed the other way
+    const back = wayStillAhead({ ...way(), borders }, { length: 190_000, along: 0, reverse: true })
+    expect(wayItems(back).filter((i) => i.kind === 'border')).toMatchObject([{ from: 'GB', to: null, distance: 23_000 }, { from: null, to: 'NL', distance: 166_000 }])
   })
 
   it('a fixed bridge has the arch, one that opens its own icon', () => {

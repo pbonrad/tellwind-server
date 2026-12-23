@@ -385,7 +385,7 @@ Planned for a later release, decided 2026-12-19. These notifications are for own
 
 ## Country borders on the maps (tellwind-server)
 
-Planned for a later release, decided 2026-12-20. Today the maps show hardly any borders. Nautical and Standard draw them faint, and OpenFreeMap's tiles mark the whole Dutch land border as disputed, so it is fainter still. Satellite draws none. Nothing is drawn at sea.
+Built 2026-12-23 on the branch `country-borders`, not released yet. As built: no joint areas (the data has one line in the Ems), and the 12 nm limits are drawn like the other borders, with the country's name, from zoom 6; On the way lists where a line leaves a country and where it enters the next. Before it the maps showed hardly any borders. Nautical and Standard draw them faint, and OpenFreeMap's tiles mark the whole Dutch land border as disputed, so it is fainter still. Satellite draws none. Nothing is drawn at sea.
 
 - Land borders on all four map styles, from each style's own tiles, disputed lines included. They are drawn in chart style: a dash-dot purple-grey line with a thin white halo, quieter than the track.
 - Sea borders where two countries meet (Flensburg Fjord, Ems, Westerschelde, Øresund, Strait of Dover), from Marine Regions' territorial seas and internal waters (Flanders Marine Institute). These are the real treaty and median lines. First check that the licence is plain CC BY; if not, ask before building.

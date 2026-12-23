@@ -60,11 +60,11 @@ export interface HarbourDto {
   osmType: 'node' | 'way' | null
 }
 
-/** Where the line enters another country (0.23): ISO 3166-1 alpha-2 codes. */
+/** Where the line enters another country (0.23), or leaves one for international waters (null): ISO 3166-1 alpha-2 codes. */
 export interface BorderDto {
   id: string
-  from: string
-  to: string
+  from: string | null
+  to: string | null
   position: { latitude: number; longitude: number }
   distance: number
 }
@@ -177,8 +177,8 @@ function dtoOf(all: Row[], airHeight: number | null): OnTheWayDto {
     .map(harbourOf)
     .sort((a, b) => Number(a.end === 'end') - Number(b.end === 'end'))
   const borders = features
-    .filter((r) => r.kind === 'border' && r.details.from && r.details.to)
-    .map((r) => ({ id: r.id, from: r.details.from!, to: r.details.to!, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m }))
+    .filter((r) => r.kind === 'border' && (r.details.from || r.details.to))
+    .map((r) => ({ id: r.id, from: r.details.from ?? null, to: r.details.to ?? null, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m }))
   return { status: 'ready', bridges, locks, harbours, borders, removed, tooLow: bridges.filter((b) => b.verdict === 'tooLow').length }
 }
 

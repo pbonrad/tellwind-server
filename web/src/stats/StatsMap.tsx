@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MultiLineString, Stats } from '../api/schema.gen.ts'
 import { tn, t } from '../i18n/index.ts'
 import { boundsOf, StyleMenu } from '../map/BoatMap.tsx'
+import { addBorders } from '../map/borders.ts'
 import { useMapStyle } from '../map/mapPreference.ts'
 import { MAP_COLORS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES } from '../map/mapStyle.ts'
 import { usePageScroll } from '../map/pageScroll.ts'
@@ -52,6 +53,7 @@ export function StatsMap({ places, lines, showLines, fitKey }: { places: Place[]
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     map.on('style.load', () => {
+      addBorders(map, shown.current)
       if (MAP_STYLES[shown.current].seamarks && !map.getSource('seamarks')) {
         map.addSource('seamarks', { type: 'raster', tiles: [SEAMARK_TILES], tileSize: 256, maxzoom: 18, attribution: SEAMARK_ATTRIBUTION })
         map.addLayer({ id: 'seamarks', type: 'raster', source: 'seamarks', minzoom: 9, paint: { 'raster-opacity': 0.9 } })

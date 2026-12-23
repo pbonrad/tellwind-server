@@ -3666,7 +3666,8 @@ components:
         A route's or (0.23) a track's bridges and locks in order along the line, the harbours at its start and end and
         (0.23) the borders it crosses (the route and track pages only; absent when SEAMAP_ENABLED=false), from
         OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m; borders
-        from Natural Earth (at sea: the nearest coast within 12 nm). May be incomplete or out of date:
+        from Natural Earth and, at sea, Marine Regions' waters (with international waters in between: one where the line leaves
+        a country, one where it enters the next). May be incomplete or out of date:
         not for navigation. Pending until the server has looked them up after the route or track was saved or changed;
         underway: a track not ended yet (looked at once it has). A track's bridges are not checked against the air
         height (the boat has passed them): their verdict is always unknown, and tooLow 0. Bridges and locks come with the
@@ -3682,7 +3683,7 @@ components:
           items: { $ref: '#/components/schemas/RouteHarbour' }
         borders:
           type: array
-          description: Where the line enters another country, in order (international waters in between are left out).
+          description: Where the line enters another country, in order; with international waters in between also where it leaves the one before.
           items: { $ref: '#/components/schemas/RouteBorder' }
         removed:
           type: array
@@ -3716,8 +3717,8 @@ components:
       required: [id, from, to, position, distance]
       properties:
         id: { type: string }
-        from: { type: string, pattern: '^[A-Z]{2}$', description: ISO 3166-1 alpha-2 }
-        to: { type: string, pattern: '^[A-Z]{2}$', description: ISO 3166-1 alpha-2 }
+        from: { type: [string, 'null'], pattern: '^[A-Z]{2}$', description: 'ISO 3166-1 alpha-2; null = international waters' }
+        to: { type: [string, 'null'], pattern: '^[A-Z]{2}$', description: 'ISO 3166-1 alpha-2; null = international waters' }
         position: { $ref: '#/components/schemas/Position' }
         distance: { type: number, description: "m from the start along the line" }
 

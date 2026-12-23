@@ -5,6 +5,7 @@ import { PATHS, trackRoute, value } from '../dashboard/values.ts'
 import { formatDate, formatTime } from '../format/time.ts'
 import { formatSpeed, formatWindSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
+import { addBorders } from '../map/borders.ts'
 import { MAP_COLORS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from '../map/mapStyle.ts'
 import { frameAt, type Frame, type Replay } from './replay.ts'
 
@@ -91,6 +92,7 @@ async function wholeTrackMap(geometry: LineString, style: MapStyleKey, withCapti
       map.once('error', (e) => reject(e.error ?? new Error('map failed')))
       signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
     })
+    addBorders(map, style)
     if (MAP_STYLES[style].seamarks) {
       map.addSource('seamarks', { type: 'raster', tiles: [SEAMARK_TILES], tileSize: 256, maxzoom: 18, attribution: SEAMARK_ATTRIBUTION })
       map.addLayer({ id: 'seamarks', type: 'raster', source: 'seamarks', minzoom: 9, paint: { 'raster-opacity': 0.9 } })

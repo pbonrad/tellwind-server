@@ -655,9 +655,16 @@ Good to know:
   start*): the one the end lies in, else the nearest within about 300 m. The route's start and end
   pins mark them on the map; a click on a pin or the row opens the details there. The borders the
   route crosses are listed where the line enters the next country (*Denmark → Germany*, with flags
-  and a marker on the map), from [Natural Earth](https://www.naturalearthdata.com)'s countries: at sea
-  a position belongs to the nearest coast within 12 nm, further out to no country, so a border at
-  sea is approximate.
+  and a marker on the map); across international waters both ends are: *Netherlands → International
+  waters* and *International waters → United Kingdom*. They come from [Natural Earth](https://www.naturalearthdata.com)'s countries
+  on land and, at sea, the internal waters and territorial seas of
+  [Marine Regions](https://www.marineregions.org) (Flanders Marine Institute, CC BY 4.0), simplified;
+  further out a position belongs to no country. Not for navigation, and no legal statement.
+- **Country borders:** every map draws them as a dash-dot line, on land and, zoomed in to a coast, at
+  sea: where two countries' waters meet (*Denmark – Germany*), else where a country's own waters end
+  (*Netherlands · territorial waters*, 12 nm off the coast in most places). Beyond it are international
+  waters. The same lines decide which country the boat is in, so *entered Germany* comes when the boat
+  crosses one.
 - **On the way for tracks:** a track's third tab (after *Boat* and *Weather*) lists the same for
   what the boat passed: bridges and locks with their clearance (not checked against the air height:
   the boat got through), the harbours at both ends and the borders crossed. Tellwind looks a track up
@@ -1037,7 +1044,7 @@ Tellwind tells you what the boat does, without anyone watching the dashboard:
 |---|---|
 | **Leaves** | A track has begun (after about 0.25 nm, so moving to another berth never counts). It names where, and the destination when one is set. |
 | **No destination** | Owner and crew: the boat left without a destination while a share link is live (a trip that is on, or a shared track under way) and the boat has routes. The message opens the dashboard's destination picker. |
-| **Enters another country** | Under way, the boat's position belongs to another country than before (*Blue Haven entered Germany*): on land, rivers and canals the country it lies in, at sea the nearest coast within 12 nm (open sea in between is no country). Then quiet for 30 minutes, for a river along a border. Off until chosen, also for the server channels. |
+| **Enters another country** | Under way, the boat's position belongs to another country than before (*Blue Haven entered Germany*): on land, rivers and canals the country it lies in, at sea the country whose waters it lies in (international waters in between are no country). Then quiet for 30 minutes, for a river along a border. Off until chosen, also for the server channels. |
 | **Arrives** | The boat lies still again, also when it went offline right on arrival. It names where. |
 | **Offline / back online** | Offline when the next upload is overdue (see [How tracks are made](#how-tracks-are-made)); "back online" only after an "offline" was sent. |
 | **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). A battery that reports only its voltage (e.g. the starter, or a boat without a battery monitor): below 11.9 V, again after it was above 12.4 V (24 V systems: 23.8 / 24.8 V). |

@@ -28,6 +28,24 @@ describe('countries (0.23, Natural Earth)', () => {
     expect(bordersAlong([[1.3, 51.12], [1.85, 50.95]]).map((b) => `${b.from}→${b.to}`)).toEqual(['GB→FR'])
   })
 
+  it('across international waters: where it leaves one country, and where it enters the other', () => {
+    // IJmuiden → Lowestoft
+    const line = [[4.5, 52.46], [1.8, 52.46]]
+    const there = bordersAlong(line)
+    expect(there.map((b) => `${b.from}→${b.to}`)).toEqual(['NL→null', 'null→GB'])
+    const [leave, enter] = there.map((b) => b.position.longitude) as [number, number]
+    // about 12 nm (0.33° here) off either coast, and the server's own waters on either side
+    expect(4.55 - leave).toBeGreaterThan(0.25)
+    expect(4.55 - leave).toBeLessThan(0.45)
+    expect(enter - 1.75).toBeGreaterThan(0.25)
+    expect(enter - 1.75).toBeLessThan(0.45)
+    expect([leave + 0.02, leave - 0.02, enter + 0.02, enter - 0.02].map((lon) => countryAt(52.46, lon))).toEqual(['NL', null, null, 'GB'])
+    // the way back passes the same points
+    const back = bordersAlong(line.toReversed())
+    expect(back.map((b) => `${b.from}→${b.to}`)).toEqual(['GB→null', 'null→NL'])
+    expect(back[0]!.position.longitude).toBeCloseTo(enter, 2)
+  })
+
   it('a short visit to another country between stretches of one is no crossing', () => {
     // along the Dutch coast, out to open sea and back: no border
     expect(bordersAlong([[4.55, 52.45], [3.7, 52.5], [4.5, 52.6]])).toEqual([])

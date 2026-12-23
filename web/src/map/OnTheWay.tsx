@@ -53,8 +53,10 @@ export function wayStillAhead(way: OnTheWayData, { length, along, reverse }: { l
 }
 
 const UNNAMED = { bridge: 'way.unnamedBridge', lock: 'way.unnamedLock', harbour: 'way.unnamedHarbour' } as const
-/** A border's name: "Netherlands → Germany". */
-const nameOf = (item: Item) => (item.kind === 'border' ? `${countryName(item.from)} → ${countryName(item.to)}` : (item.name ?? t(UNNAMED[item.kind])))
+/** One side of a border: a country, or international waters. */
+const sideName = (code: string | null) => (code ? countryName(code) : t('way.international'))
+/** A border's name: "Netherlands → Germany", "Netherlands → International waters". */
+const nameOf = (item: Item) => (item.kind === 'border' ? `${sideName(item.from)} → ${sideName(item.to)}` : (item.name ?? t(UNNAMED[item.kind])))
 
 const ICONS: Record<Item['kind'], IconName> = { bridge: 'bridge', lock: 'lock', harbour: 'anchor', border: 'trips' }
 /** A bridge that opens has its own icon (both leaves raised); fixed ones and those not known keep the arch. */
@@ -66,13 +68,13 @@ function Name({ item }: { item: Item }) {
   return (
     <span className="way-border">
       <span className="way-country">
-        <Flag code={item.from} />
-        {countryName(item.from)}
+        {item.from && <Flag code={item.from} />}
+        {sideName(item.from)}
       </span>
       <span>→</span>
       <span className="way-country">
-        <Flag code={item.to} />
-        {countryName(item.to)}
+        {item.to && <Flag code={item.to} />}
+        {sideName(item.to)}
       </span>
     </span>
   )

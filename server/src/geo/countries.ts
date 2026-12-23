@@ -3,16 +3,19 @@ import { gunzipSync } from 'node:zlib'
 
 /**
  * Which country a point belongs to, and where a line crosses a border (release 0.23, the "On the way" tabs; owner's
- * decision 2026-12-18): from Natural Earth's 1:10m countries (public domain, `server/data/countries.json.gz`, built by
- * `scripts/countries/build.mjs`), bundled so nothing is asked of the internet.
- *
- * On land (rivers and canals included, as Natural Earth draws them) a point belongs to the country it lies in. At sea
- * it belongs to the nearest coast within 12 nm (territorial waters, approximated by the median line), further out to
- * none (international waters). About 100 m on the coast, more at sea: for the logbook, not for navigation.
+ * decision 2026-12-18), from two bundled maps, so nothing is asked of the internet:
+ * - at sea the country whose internal waters or territorial sea it lies in: Marine Regions (Flanders Marine Institute,
+ *   CC BY 4.0, `server/data/waters.json.gz`, built by `scripts/countries/waters.mjs`; owner's decision 2026-12-20, before
+ *   that the nearest coast within 12 nm). The maps draw their sea borders from the same lines. Asked first: in
+ *   river mouths its lines are the more exact ones;
+ * - else on land (rivers and canals included, as Natural Earth draws them) the country it lies in: Natural Earth's 1:10m
+ *   countries (public domain, `server/data/countries.json.gz`, built by `scripts/countries/build.mjs`).
+ * Further out: none (international waters).
+ * For the logbook, not for navigation, and no statement about where a border legally runs.
  */
 
-/** Territorial waters: 12 nm. */
-export const TERRITORIAL_M = 12 * 1852
+/** In neither map but this near a coast, a point belongs to that coast: harbours and shores where the two maps disagree. */
+export const SHORE_M = 1000
 /** A line is looked at every this many metres; a change in between is narrowed down to `PRECISION_M`. */
 export const STEP_M = 500
 const PRECISION_M = 50
@@ -39,7 +42,8 @@ interface Index {
   edges: Map<number, number[]>
 }
 
-let index: Index | undefined
+let land: Index | undefined
+let waters: Index | undefined
 
 const cellOf = (x: number, y: number) => {
   const cx = Math.floor((x + 180) / CELL)
@@ -47,9 +51,9 @@ const cellOf = (x: number, y: number) => {
   return cy * 2000 + cx
 }
 
-function load(): Index {
-  if (index) return index
-  const file = new URL('../../data/countries.json.gz', import.meta.url)
+/** `edges`: also index the outlines, to find the nearest coast. */
+function load(name: 'countries' | 'waters', withEdges: boolean): Index {
+  const file = new URL(`../../data/${name}.json.gz`, import.meta.url)
   const data = JSON.parse(gunzipSync(readFileSync(file)).toString('utf8')) as { countries: Array<{ code: string; polygons: number[][][] }> }
   const codes: string[] = []
   const polygons: Polygon[] = []
@@ -87,7 +91,7 @@ function load(): Index {
       for (let cy = Math.floor((minY + 90) / CELL); cy <= Math.floor((maxY + 90) / CELL); cy++) {
         for (let cx = Math.floor((minX + 180) / CELL); cx <= Math.floor((maxX + 180) / CELL); cx++) add(byCell, cy * 2000 + cx, p)
       }
-      rings.forEach((ring, r) => {
+      if (withEdges) rings.forEach((ring, r) => {
         for (let i = 0; i + 3 < ring.length; i += 2) {
           // each cell the edge's bbox touches (edges are short: ~100 m … a few km)
           const [x1, y1, x2, y2] = [ring[i]!, ring[i + 1]!, ring[i + 2]!, ring[i + 3]!]
@@ -98,9 +102,11 @@ function load(): Index {
       })
     }
   }
-  index = { codes, polygons, byCell, edges }
-  return index
+  return { codes, polygons, byCell, edges }
 }
+
+const landIndex = () => (land ??= load('countries', true))
+const watersIndex = () => (waters ??= load('waters', false))
 
 function inRing(ring: Float64Array, x: number, y: number): boolean {
   let inside = false
@@ -126,19 +132,27 @@ function toSegment(x: number, y: number, ax: number, ay: number, bx: number, by:
   return Math.hypot(px - t * dx, py - t * dy) * M_PER_DEG
 }
 
-/** The ISO 3166-1 alpha-2 code of the country a point belongs to (see above), else null. */
-export function countryAt(latitude: number, longitude: number): string | null {
-  const ix = load()
+function inside(ix: Index, latitude: number, longitude: number): string | null {
   for (const p of ix.byCell.get(cellOf(longitude, latitude)) ?? []) {
     const poly = ix.polygons[p]!
     const [minX, minY, maxX, maxY] = poly.bbox
     if (longitude < minX || longitude > maxX || latitude < minY || latitude > maxY) continue
     if (inRing(poly.rings[0]!, longitude, latitude) && !poly.rings.slice(1).some((h) => inRing(h, longitude, latitude))) return ix.codes[poly.country]!
   }
-  // at sea: the nearest coast within territorial waters
-  const dy = TERRITORIAL_M / M_PER_DEG
+  return null
+}
+
+/** The ISO 3166-1 alpha-2 code of the country a point belongs to (see above), else null. */
+export function countryAt(latitude: number, longitude: number): string | null {
+  return inside(watersIndex(), latitude, longitude) ?? inside(landIndex(), latitude, longitude) ?? nearestCoast(latitude, longitude, SHORE_M)
+}
+
+/** The country of the nearest coast (or land border) within `within` metres, else null. */
+export function nearestCoast(latitude: number, longitude: number, within: number): string | null {
+  const ix = landIndex()
+  const dy = within / M_PER_DEG
   const dx = dy / Math.max(0.05, Math.cos((latitude * Math.PI) / 180))
-  let best = TERRITORIAL_M
+  let best = within
   let found: string | null = null
   const seen = new Set<number>()
   for (let cy = Math.floor((latitude - dy + 90) / CELL); cy <= Math.floor((latitude + dy + 90) / CELL); cy++) {
@@ -162,10 +176,13 @@ export function countryAt(latitude: number, longitude: number): string | null {
   return found
 }
 
-/** A border crossing along a line. */
+/** International waters shorter than this between two countries' (a corner cut, a sliver in the map) are left out: one crossing. */
+export const GAP_M = 1852
+
+/** A border crossing along a line; `null` = international waters. */
 export interface BorderCrossing {
-  from: string
-  to: string
+  from: string | null
+  to: string | null
   /** Where the line enters `to`. */
   position: { latitude: number; longitude: number }
   /** Metres along the line from its start. */
@@ -186,8 +203,8 @@ interface Sample {
 
 /**
  * The borders a line ([lon, lat] points) crosses, in order: where it enters another country than the one it was last
- * in. International waters in between are no country (NL → open sea → DE is one crossing, NL → DE, where it enters
- * DE); a stretch shorter than `BLIP_M` in another country between stretches in one is left out.
+ * in. With international waters in between that is two crossings: where it leaves the one country's waters and where it
+ * enters the other's (owner's wish 2026-12-23). Out to sea and back into the same country is none; a stretch shorter than `BLIP_M` in another country between stretches in one is left out.
  */
 export function bordersAlong(line: number[][]): BorderCrossing[] {
   if (line.length < 2) return []
@@ -237,18 +254,26 @@ export function bordersAlong(line: number[][]): BorderCrossing[] {
     const from = stretches[i - 1]!.code
     const to = stretches[i]!.code
     if (from === to) continue
-    // narrow down where `to` begins, between the sample before it and its first
-    const enter = stretches[i]!.first
-    let a = samples[enter - 1]!
-    let b = samples[enter]!
+    const { first } = stretches[i]!
+    const { last } = stretches[i - 1]!
+    const entry = where(first, to)
+    const exit = first - last > 1 ? where(last + 1, null) : undefined
+    if (exit && entry.distance - exit.distance >= GAP_M) out.push({ from, to: null, ...exit }, { from: null, to, ...entry })
+    else out.push({ from, to, ...entry })
+  }
+  return out
+
+  /** Where `code` begins, narrowed down between the sample before `first` and that one. */
+  function where(first: number, code: string | null): Pick<BorderCrossing, 'position' | 'distance'> {
+    let a = samples[first - 1]!
+    let b = samples[first]!
     while (b.distance - a.distance > PRECISION_M) {
       const t = 0.5
       const at = [a.at[0]! + (b.at[0]! - a.at[0]!) * t, a.at[1]! + (b.at[1]! - a.at[1]!) * t]
       const mid: Sample = { at, distance: (a.distance + b.distance) / 2, code: countryAt(at[1]!, at[0]!) }
-      if (mid.code === to) b = mid
+      if (mid.code === code) b = mid
       else a = mid
     }
-    out.push({ from, to, position: { latitude: b.at[1]!, longitude: b.at[0]! }, distance: b.distance })
+    return { position: { latitude: b.at[1]!, longitude: b.at[0]! }, distance: b.distance }
   }
-  return out
 }

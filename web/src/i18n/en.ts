@@ -1250,6 +1250,7 @@ export const en = {
   'way.pendingTrack': 'Looking for bridges, locks and borders along this track…',
   'way.underway': 'Bridges, locks and borders on the way are listed once the track has ended.',
   'way.border': 'Border',
+  'way.international': 'International waters',
   'way.unnamedBridge': 'Bridge',
   'way.unnamedLock': 'Lock',
   'way.lock': 'Lock',
@@ -1303,7 +1304,7 @@ export const en = {
   'way.removedCount_other': '{count} removed',
   'way.hideRemoved': 'Hide',
   'way.restore': 'Restore',
-  'way.source': 'From OpenStreetMap (© OpenStreetMap contributors, tiles © Open Waters) and Natural Earth; borders at sea are approximate. May be missing or out of date, and clearances depend on the water level. Not for navigation: check the chart and the almanac.',
+  'way.source': 'From OpenStreetMap (© OpenStreetMap contributors, tiles © Open Waters), Natural Earth and Marine Regions (Flanders Marine Institute, CC BY). May be missing or out of date, and clearances depend on the water level. Not for navigation: check the chart and the almanac.',
   'route.fromTrackFailed': 'The route was not saved. Try again.',
   // seamark pop-ups (0.22): kinds and OpenStreetMap values; one missing here is shown as its OpenStreetMap words
   'seamark.popup': 'Seamark',

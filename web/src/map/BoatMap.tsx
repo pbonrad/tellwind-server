@@ -28,6 +28,7 @@ import { format } from '../format/units.ts'
 import { badgeTurn, markerWhen, type TopicBadge } from '../weather/badges.ts'
 import { BADGE_GAP, BOAT_BADGE_GAP, badgeOffset, badgePlaces, badgeRect, boatBadgeSides, placeBadges, placeBoatBadge, preferredSides, type BadgePlace, type Rect } from './badgePlacement.ts'
 import { formatWeekdayTime } from '../format/time.ts'
+import { addBorders } from './borders.ts'
 import { usePageScroll } from './pageScroll.ts'
 import { setMapStyle, useMapStyle } from './mapPreference.ts'
 import { LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
@@ -679,6 +680,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left')
     }
     map.on('style.load', () => {
+      addBorders(map, shown.current)
       addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, levelsRef.current, markedRef.current, focusRef.current, pickedRef.current)
       // seamarks drawn as pictures (Nautical): Seamap's, invisible, tell what was clicked; the Sea chart has its own
       if (seamarksRef.current && MAP_STYLES[shown.current].seamarkPopups && !map.getSource('seamap') && !map.getSource(SEAMARK_HITS)) {

@@ -1015,14 +1015,14 @@ export type PlannedRoute = {
   tooLow?: number
 }
 
-/** A route's or (0.23) a track's bridges and locks in order along the line, the harbours at its start and end and (0.23) the borders it crosses (the route and track pages only; absent when SEAMAP_ENABLED=false), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m; borders from Natural Earth (at sea: the nearest coast within 12 nm). May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route or track was saved or changed; underway: a track not ended yet (looked at once it has). A track's bridges are not checked against the air height (the boat has passed them): their verdict is always unknown, and tooLow 0. Bridges and locks come with the boat's corrections (renamed, or removed: then only in removed, and not counted in tooLow). */
+/** A route's or (0.23) a track's bridges and locks in order along the line, the harbours at its start and end and (0.23) the borders it crosses (the route and track pages only; absent when SEAMAP_ENABLED=false), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m; borders from Natural Earth and, at sea, Marine Regions' waters (with international waters in between: one where the line leaves a country, one where it enters the next). May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route or track was saved or changed; underway: a track not ended yet (looked at once it has). A track's bridges are not checked against the air height (the boat has passed them): their verdict is always unknown, and tooLow 0. Bridges and locks come with the boat's corrections (renamed, or removed: then only in removed, and not counted in tooLow). */
 export type OnTheWay = {
   status: "pending" | "underway" | "ready"
   bridges: RouteBridge[]
   locks: RouteLock[]
   /** The harbour at the start and the one at the end, where mapped (the start first; a round trip has the same at both). */
   harbours: RouteHarbour[]
-  /** Where the line enters another country, in order (international waters in between are left out). */
+  /** Where the line enters another country, in order; with international waters in between also where it leaves the one before. */
   borders: RouteBorder[]
   /** Bridges and locks the owner or crew removed (wrong, or listed twice), in order along the line; can be restored. */
   removed: RemovedWayItem[]
@@ -1047,10 +1047,10 @@ export type WayCorrection = {
 
 export type RouteBorder = {
   id: string
-  /** ISO 3166-1 alpha-2 */
-  from: string
-  /** ISO 3166-1 alpha-2 */
-  to: string
+  /** ISO 3166-1 alpha-2; null = international waters */
+  from: string | null
+  /** ISO 3166-1 alpha-2; null = international waters */
+  to: string | null
   position: Position
   /** m from the start along the line */
   distance: number
