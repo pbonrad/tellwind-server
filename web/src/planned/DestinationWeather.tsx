@@ -3,7 +3,7 @@ import type { Destination, DestinationWeather as Answer, PlannedRoute } from '..
 import { ApiError } from '../api/client.ts'
 import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { shortEndName } from '../dashboard/values.ts'
-import { formatTime, formatWeekdayTime } from '../format/time.ts'
+import { formatTime } from '../format/time.ts'
 import { formatSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { sliceLine } from '../map/geometry.ts'
@@ -71,12 +71,12 @@ export function DestinationWeather({
   return (
     <section className="route-weather ahead-weather" aria-label={t('aheadWeather.title')}>
       <div className="route-weather-body" aria-busy={query.isFetching}>
+        {/* no arrival: the ETA stands above the tabs, and two could differ by minutes (owner's decision 2026-12-23) */}
         <p className="ahead-weather-from muted">
           {t('aheadWeather.from', {
             time: formatTime(data.asOf),
             speed: formatSpeed(data.speed),
             which: t(data.ownSpeed ? 'aheadWeather.ownSpeed' : 'aheadWeather.planningSpeed'),
-            when: formatWeekdayTime(data.arrive),
           })}
         </p>
         <PassageOverview answer={data} view={view} />

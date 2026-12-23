@@ -629,7 +629,7 @@ export const en = {
   'pointOfSail.downwind': 'downwind',
   'aheadWeather.title': 'Weather ahead',
   'aheadWeather.loading': 'Looking up the forecast for the way ahead…',
-  'aheadWeather.from': 'From {time} at {speed}, {which}. Arrives {when}.',
+  'aheadWeather.from': 'From {time} at {speed}, {which}.',
   'aheadWeather.ownSpeed': 'the boat’s own speed',
   'aheadWeather.planningSpeed': 'the planning speed',
   'aheadWeather.here': 'Here',

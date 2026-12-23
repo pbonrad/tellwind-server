@@ -683,7 +683,8 @@ describe('the way ahead (0.28)', () => {
   it('Passage: ahead first, rated like a route, the dashed way ahead by level from the boat on; then so far', async () => {
     renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: aheadWeather(), url: '/boats/7?tab=passage' })
     const ahead = await screen.findByRole('region', { name: 'Weather ahead' })
-    expect(ahead).toHaveTextContent(/^From .* at 5\.8 kn, the boat’s own speed\. Arrives /)
+    expect(ahead).toHaveTextContent(/^From .* at 5\.8 kn, the boat’s own speed\./)
+    expect(ahead).not.toHaveTextContent('Arrives')
     expect(ahead).toHaveTextContent('Thunder')
     expect(ahead).toHaveTextContent('not for navigation')
     const map = screen.getByTestId('map')
