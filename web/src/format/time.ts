@@ -66,6 +66,11 @@ export function dayKey(v: Input, timeZone?: string): string {
   return d ? new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', ...(timeZone ? { timeZone } : {}) }).format(d) : NONE
 }
 
+/** "14:35", on another day "Fri 02:10". */
+export function formatClock(v: Input, now: Date): string {
+  return dayKey(v) === dayKey(now) ? formatTime(v) : formatWeekdayTime(v)
+}
+
 /** "December 2026" (track list headings). */
 export function formatMonth(v: Input, timeZone?: string): string {
   const d = toDate(v)

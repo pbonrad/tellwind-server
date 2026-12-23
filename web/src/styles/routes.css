@@ -1433,7 +1433,13 @@
 }
 .way-distance {
   font-variant-numeric: tabular-nums;
+  text-align: right;
   white-space: nowrap;
+}
+/* under way: about when, below the distance (0.28) */
+.way-time {
+  display: block;
+  font-size: 0.85rem;
 }
 .way-edit {
   flex: none;

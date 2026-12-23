@@ -8,7 +8,7 @@ import type { Dashboard, OnTheWay as OnTheWayData, PlannedRoute, Status, Track, 
 import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { dayKey, formatDateTime, formatRelative, formatTime, formatWeekdayTime } from '../format/time.ts'
+import { dayKey, formatClock, formatDateTime, formatRelative, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { format, formatDistance, formatDuration, measure, type Quantity } from '../format/units.ts'
 import { passageMapProps, type BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
@@ -195,12 +195,12 @@ type PanelTab = 'instruments' | 'boat' | 'passage' | 'weather'
 /** What the Passage tab shows under way: the weather to the destination, what lies on the way there, the track's weather. */
 type PassageSide = 'ahead' | 'way' | 'soFar'
 
-/** What there is to show, the first one first. Moored only the next passage (one page, no switch): `ahead`. */
+/** What there is to show, in the order sailed (owner's wish 2026-12-23); `ahead` opens first. Moored only the next passage (one page, no switch): `ahead`. */
 function passageSides(d: Dashboard, ahead: WayAhead): PassageSide[] {
   // off its route (more than 5 nm), or offline under way, the passage from here is not known
   const known = !!d.destination && d.destination.along !== null
   if (d.mooring) return known ? ['ahead'] : []
-  return [...(known && d.destination!.line ? ['ahead' as const] : []), ...(ahead.listed ? ['way' as const] : []), ...(d.track ? ['soFar' as const] : [])]
+  return [...(d.track ? ['soFar' as const] : []), ...(ahead.listed ? ['way' as const] : []), ...(known && d.destination!.line ? ['ahead' as const] : [])]
 }
 
 const TAB_KEY = 'tellwind.dashboardTab'
@@ -341,6 +341,7 @@ function PanelTabs({
       onOpen={ahead.setOpened}
       onCorrect={(featureId, change) => correctWay.mutateAsync({ featureId, change })}
       subject="ahead"
+      timeAt={timeAhead(d.destination, now)}
     />
   )
   if (d.mooring) {
@@ -408,8 +409,8 @@ function PanelTabs({
 
 /**
  * The Passage tab under way (0.28, owner's decision 2026-12-23: a tab of its own, On the way inside it, so a phone keeps
- * four tabs): *Ahead*, the weather to the destination; *On the way*, the bridges, locks and borders until there; *So
- * far*, the track's weather. Without a destination, offline or off its route the track's alone.
+ * four tabs), in the order sailed: *So far*, the track's start and weather; *On the way*, the bridges, locks and borders
+ * still ahead; *Ahead*, the weather to the destination, open first. Without a destination, offline or off its route the track's alone.
  */
 function UnderwayPassage({
   d,
@@ -448,7 +449,7 @@ function UnderwayPassage({
       {side === 'soFar' ? (
         <>
           <TrackPlaces track={track!} />
-          <TrackWeather key={track!.id} source={{ boatId }} track={track!} onMap={onMap} />
+          <TrackWeather key={track!.id} source={{ boatId }} track={track!} onMap={onMap} compact />
         </>
       ) : side === 'way' ? (
         way()
@@ -628,6 +629,14 @@ function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMa
       />
     </div>
   )
+}
+
+/** When the boat gets to what is that far ahead (m), at the ETA's own speed; undefined without an ETA (moored, too slow). */
+function timeAhead(d: Dashboard['destination'], now: Date): ((distance: number) => string) | undefined {
+  if (!d?.eta || !d.asOf || !d.distance) return undefined
+  const from = Date.parse(d.asOf)
+  const perMetre = (Date.parse(d.eta) - from) / d.distance
+  return (distance) => formatClock(new Date(from + distance * perMetre), now)
 }
 
 const isUnderway = (track: Track, state: Status['state']) => !track.ended && (state === 'sailing' || state === 'motoring')

@@ -311,12 +311,15 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Dashboards like routes and tracks (release 0.28.0, owner's decisions 2026-12-19 and 2026-12-23): under way
   Instruments · Boat · Passage · Weather, moored Instruments · Passage · Weather (Passage only with a next destination).
   Boat in place of History (the 6 h / 24 h ranges went). Passage is a tab of its own (first built below the forecast in
-  Weather, where it was more than a phone screen down); *Ahead | On the way | So far* inside it, since a fifth tab does
+  Weather, where it was more than a phone screen down); *So far | On the way | Ahead* inside it, since a fifth tab does
   not fit a phone. Nothing ahead while offline; at the boat's own speed, the planning speed when unknown or below 1 kn.
   Moored Passage has the compact *Next passage* card and the list of what lies on the way, not the route's whole weather;
   Weather still opens first. Above the tabs only the track in a line, the destination and warnings: the track's numbers
   left it (owner's report 2026-12-23: too little room left for the tabs). Boat repeats nothing: speed and heel, then
-  sailed and motored; the start is under *So far*, the description (written after the passage) and correcting names only on
+  sailed and motored. Passage says nothing it need not: the speed only when it is the planning speed, no *Alerts* without
+  any (route and track pages still say so), no table (the map's markers and the chart have its values; route and track
+  pages keep it), and times on *On the way* under way (planned routes stay distance only).
+  The start is under *So far*, the description (written after the passage) and correcting names only on
   the track's page. The warning above the tabs names the nearest bridge too low, with distance and clearance
   (the route page keeps its count), and the ETA is the only arrival time. The course card gives its time ("as of") only once the boat no longer answers. The level stands beside the destination on every tab and opens Passage. Share pages
   unchanged (the weather ahead for visitors maybe later).

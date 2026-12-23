@@ -472,14 +472,14 @@ Good to know:
       and pointing at the track shows the moment in the chart), then how much was sailed and motored. To correct a
       place name or write a description, open the track's page with *Current track*.
     - *Passage:* the way to the destination and the track so far, with a switch:
-      - *Ahead* reads like a planned route's weather (level, alerts, a tile and chart per topic, a table, the way on
+      - *So far* is where and when the track started, and the weather it has had.
+      - *On the way* lists the bridges, locks and borders still ahead, with the distance to go and about when you get
+        there at the present speed. The nearest fixed bridge lower than the boat's air height is also announced above the
+        tabs, with its name, distance and clearance. Not for navigation.
+      - *Ahead*, open first, reads like a planned route's weather (level, alerts, a tile and chart per topic, the way on
         the map coloured by level), from the boat's last position at its own speed, or at your planning speed while
         it makes less than 1 kn. It needs a destination and a boat that is online. The level also stands beside the
         ETA on every tab; tap it to come here.
-      - *On the way* lists the bridges, locks and borders still ahead, with the distance to go. The nearest fixed
-        bridge lower than the boat's air height is also announced above the tabs, with its name, distance and clearance.
-        Not for navigation.
-      - *So far* is where and when the track started, and the weather it has had.
     - *Weather:* the weather at the boat's position now, then the forecast (as in mooring mode, below), then
       air (pressure, humidity, visibility), sea (water temperature, swell, current) and tide (at sea: sea level
       against mean sea level, rising or falling, and the next high and low water where the tide is at least

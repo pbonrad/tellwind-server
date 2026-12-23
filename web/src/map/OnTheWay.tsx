@@ -222,6 +222,7 @@ export function OnTheWay({
   onOpen,
   onCorrect,
   subject = 'route',
+  timeAt,
 }: {
   way: OnTheWayData
   airHeight: number | null
@@ -232,6 +233,8 @@ export function OnTheWay({
   /** Renames, removes or restores a bridge or lock for the whole boat; none: not editable here. */
   onCorrect?: (id: string, change: WayCorrection) => Promise<unknown>
   subject?: 'route' | 'track' | 'ahead'
+  /** Under way: when the boat gets to what is that far ahead (m). A route has no times (owner's decision, 0.22). */
+  timeAt?: ((distance: number) => string) | undefined
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const track = subject === 'track'
@@ -241,7 +244,7 @@ export function OnTheWay({
   return (
     <section className="way" aria-label={t('tabs.way')}>
       {subject === 'ahead' ? (
-        <p className="muted way-hint">{t('way.aheadHint')}</p>
+        <p className="muted way-hint">{t(timeAt ? 'way.aheadHintTimes' : 'way.aheadHint')}</p>
       ) : track ? (
         items.length ? null : <p className="muted">{t('way.noneTrack')}</p>
       ) : way.bridges.length + way.locks.length ? null : (
@@ -280,7 +283,11 @@ export function OnTheWay({
                       </span>
                       {item.kind === 'bridge' ? <BridgeFacts bridge={item} /> : null}
                     </span>
-                    <span className="way-distance muted">{item.kind === 'harbour' && item.end === 'start' ? '' : formatDistance(item.distance)}</span>
+                    <span className="way-distance muted">
+                      {item.kind === 'harbour' && item.end === 'start' ? '' : formatDistance(item.distance)}
+                      {/* the destination's own time is the ETA above the tabs */}
+                      {timeAt && item.kind !== 'harbour' ? <span className="way-time">{t('way.about', { time: timeAt(item.distance) })}</span> : null}
+                    </span>
                   </button>
                   {onCorrect && (item.kind === 'bridge' || item.kind === 'lock') ? (
                     <button

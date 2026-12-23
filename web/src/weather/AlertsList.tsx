@@ -153,15 +153,17 @@ export function alertShort(w: RouteRatingWarning): string {
  * charts, the table; 2026-12-18). Those that set or raise the level carry a square mark, the others a round one. Only what the level, the
  * tiles and the charts do not show (`SHOWN_ELSEWHERE`, 2026-12-17). With more than three, those that neither count nor
  * are thunder or a beat fold into one line that names them ("Also: visibility 0.5 nm, arrival after dark"), opening
- * to their rows (0.18.1, sailor's answer to the UX review). Says so when there are none.
+ * to their rows (0.18.1, sailor's answer to the UX review). Says so when there are none; `quiet` (the dashboard): shows nothing then.
  */
 export function AlertsList({
+  quiet = false,
   warnings,
   picked,
   at,
   onPick,
   onMark,
 }: {
+  quiet?: boolean
   warnings: RouteRatingWarning[]
   picked: string | null
   /** The keys (`alertKey`) of the alerts the moment shown lies in. */
@@ -196,6 +198,7 @@ export function AlertsList({
       </li>
     )
   }
+  if (quiet && !alerts.length) return null
   const list = folded.map(alertShort).join(', ')
   return (
     <section className="alerts" aria-label={t('alert.title')}>

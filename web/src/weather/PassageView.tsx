@@ -132,12 +132,14 @@ type View = ReturnType<typeof usePassageView>
  * The passage at a glance (0.18, owner's decisions): how demanding it is, the alerts that make it so (owner's wish
  * after the UX review), then a tile per topic over the passing times, right above the charts a tile chooses.
  */
-export function PassageOverview({ answer, view }: { answer: PassageAnswer; view: View }) {
+/** `compact`: no word about alerts when there are none (the dashboard). */
+export function PassageOverview({ answer, view, compact = false }: { answer: PassageAnswer; view: View; compact?: boolean }) {
   const summary = useMemo(() => topicSummary(answer.points.map((p) => p.weather), answer.harbourTides, answer.arrive), [answer])
   return (
     <div className="route-passage-overview">
       <RatingBadge rating={answer.rating} sailIndex={answer.sailIndex} />
       <AlertsList
+        quiet={compact}
         warnings={answer.rating.warnings}
         picked={view.pickedKey}
         at={view.atKeys}
@@ -160,6 +162,7 @@ export function PassageDetails({
   to,
   pan,
   hint,
+  compact = false,
 }: {
   answer: PassageAnswer
   view: View
@@ -170,6 +173,8 @@ export function PassageDetails({
   pan?: { shiftSeconds: number; onPan: (hours: number, done: boolean) => void; holdScale: boolean }
   /** The line above the charts while nothing is pointed at. */
   hint?: string
+  /** Without the table (the dashboard, owner's decision 2026-12-23: the map's markers and the chart say the same). */
+  compact?: boolean
 }) {
   const { topic, panel, notes, hovered, setHovered } = view
   const stops = forecastStopsAt(answer.points)
@@ -179,7 +184,7 @@ export function PassageDetails({
       <TopicPanel topic={topic} panel={panel}>
         <RouteWeatherCharts answer={answer} topic={topic} notes={notes} hovered={hovered} onHover={setHovered} {...pan} {...(hint ? { hint } : {})} />
         {topic === 'tide' ? <HarbourTides tides={answer.harbourTides} from={from} to={to} /> : null}
-        <PassageTable answer={answer} topic={topic} hovered={hovered} onHover={setHovered} />
+        {compact ? null : <PassageTable answer={answer} topic={topic} hovered={hovered} onHover={setHovered} />}
       </TopicPanel>
       <p className="weather-source muted">
         {t('routeWeather.notForNavigation')}

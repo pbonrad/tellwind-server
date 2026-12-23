@@ -2014,7 +2014,7 @@ button.weather-warning:hover {
   gap: var(--space-3);
   min-width: 0;
 }
-/* Ahead | On the way | So far across the tab */
+/* So far | On the way | Ahead across the tab */
 .passage-sides {
   display: flex;
 }
@@ -2028,6 +2028,12 @@ button.weather-warning:hover {
 }
 .ahead-weather-from {
   font-size: 0.85rem;
+}
+/* the level comes first under the switch: no line above it */
+.ahead-weather .route-passage-overview:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 /* moored: the next passage at a glance (0.28) */
 .next-passage {

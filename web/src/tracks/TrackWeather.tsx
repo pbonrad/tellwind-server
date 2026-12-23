@@ -47,10 +47,13 @@ export function TrackWeather({
   source,
   track,
   onMap,
+  compact = false,
 }: {
   source: { boatId: string } | { token: string }
   track: Pick<TrackDetail, 'id' | 'start' | 'end' | 'ended' | 'geometry' | 'distance'>
   onMap: (m: PassageMap) => void
+  /** The dashboard's: no word about alerts when there are none, no table. */
+  compact?: boolean
 }) {
   const query = useTrackWeather(source, track.id, track.end.ts)
   const data = query.data
@@ -135,6 +138,7 @@ export function TrackWeather({
           enabled={enabled}
           alerts={
             <AlertsList
+              quiet={compact}
               warnings={data.rating.warnings}
               picked={pickedKey}
               at={atKeys}
@@ -149,13 +153,15 @@ export function TrackWeather({
         <TopicPanel topic={topic} panel={panel}>
           <TrackCharts answer={data} topic={topic} notes={notes} hovered={hovered} onHover={setHovered} />
           {topic === 'tide' ? <HarbourTides tides={data.harbourTides} from={shortEndName(track.start)} to={track.ended ? shortEndName(track.end) : t('dash.underway')} /> : null}
-          <TopicTable
-            rows={markers.map((i) => ({ i, row: tableRow(data.timeline[i]!), next: data.timeline[i + 1] && tableRow(data.timeline[i + 1]!) }))}
-            topic={topic}
-            label={t('trackWeather.tableTitle')}
-            hovered={hovered}
-            onHover={setHovered}
-          />
+          {compact ? null : (
+            <TopicTable
+              rows={markers.map((i) => ({ i, row: tableRow(data.timeline[i]!), next: data.timeline[i + 1] && tableRow(data.timeline[i + 1]!) }))}
+              topic={topic}
+              label={t('trackWeather.tableTitle')}
+              hovered={hovered}
+              onHover={setHovered}
+            />
+          )}
         </TopicPanel>
         <p className="weather-source muted">
           {data.sources

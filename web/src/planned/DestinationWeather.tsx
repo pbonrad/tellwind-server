@@ -3,7 +3,6 @@ import type { Destination, DestinationWeather as Answer, PlannedRoute } from '..
 import { ApiError } from '../api/client.ts'
 import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { shortEndName } from '../dashboard/values.ts'
-import { formatTime } from '../format/time.ts'
 import { formatSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { sliceLine } from '../map/geometry.ts'
@@ -71,16 +70,11 @@ export function DestinationWeather({
   return (
     <section className="route-weather ahead-weather" aria-label={t('aheadWeather.title')}>
       <div className="route-weather-body" aria-busy={query.isFetching}>
-        {/* no arrival: the ETA stands above the tabs, and two could differ by minutes (owner's decision 2026-12-23) */}
-        <p className="ahead-weather-from muted">
-          {t('aheadWeather.from', {
-            time: formatTime(data.asOf),
-            speed: formatSpeed(data.speed),
-            which: t(data.ownSpeed ? 'aheadWeather.ownSpeed' : 'aheadWeather.planningSpeed'),
-          })}
-        </p>
-        <PassageOverview answer={data} view={view} />
-        <PassageDetails answer={data} view={view} from={t('aheadWeather.here')} to={shortEndName(destination.reverse ? route.start : route.end)} hint={t('aheadWeather.chartHint')} />
+        {/* only when it is not the boat's own speed; no arrival: the ETA stands above the tabs, and two could differ by
+            minutes (owner's decisions 2026-12-23) */}
+        {data.ownSpeed ? null : <p className="ahead-weather-from muted">{t('aheadWeather.planningSpeed', { speed: formatSpeed(data.speed) })}</p>}
+        <PassageOverview answer={data} view={view} compact />
+        <PassageDetails answer={data} view={view} from={t('aheadWeather.here')} to={shortEndName(destination.reverse ? route.start : route.end)} hint={t('aheadWeather.chartHint')} compact />
       </div>
     </section>
   )

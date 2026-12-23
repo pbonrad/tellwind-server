@@ -5,16 +5,13 @@ import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
 import { shortEndName } from '../dashboard/values.ts'
-import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
+import { formatClock } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { errorText, Loading } from '../pages/misc.tsx'
 import { countryName, FlaggedName } from '../stats/flags.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { useDestinationSentence, useDestinations, useRemoveDestination, useSetDestination } from './queries.ts'
-
-/** "14:35", on another day "Fri 02:10". */
-const clock = (iso: string, now: Date) => (dayKey(iso) === dayKey(now) ? formatTime(iso) : formatWeekdayTime(iso))
 
 /**
  * Where the boat is bound for, as the last line of a track's start and end: hollow pin, name, ETA, then time
@@ -41,7 +38,7 @@ export function DestinationRow({
   const details = [
     left >= 60 ? formatDuration(left) : null,
     d.distance !== null ? formatDistance(d.distance) : null,
-    offline && d.eta && d.asOf ? t('destination.asOf', { time: clock(d.asOf, now) }) : null,
+    offline && d.eta && d.asOf ? t('destination.asOf', { time: formatClock(d.asOf, now) }) : null,
   ].filter(Boolean)
   return (
     <li className="destination-row">
@@ -57,7 +54,7 @@ export function DestinationRow({
         )}
         {action}
       </span>
-      {d.eta ? <span className="end-time">{t('destination.eta', { time: clock(d.eta, now) })}</span> : null}
+      {d.eta ? <span className="end-time">{t('destination.eta', { time: formatClock(d.eta, now) })}</span> : null}
       {details.length ? (
         <span className="destination-details muted">
           {details.join(' · ')}

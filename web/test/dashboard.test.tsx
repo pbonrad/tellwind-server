@@ -703,9 +703,10 @@ describe('the way ahead (0.28)', () => {
   it('Passage: ahead first, rated like a route, the dashed way ahead by level from the boat on; then so far', async () => {
     renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: aheadWeather(), url: '/boats/7?tab=passage' })
     const ahead = await screen.findByRole('region', { name: 'Weather ahead' })
-    expect(ahead).toHaveTextContent(/^From .* at 5\.8 kn, the boat’s own speed\./)
+    expect(ahead).toHaveTextContent(/^Level \d/) // the boat's own speed: nothing about it
     expect(ahead).not.toHaveTextContent('Arrives')
     expect(ahead).toHaveTextContent('Thunder')
+    expect(within(ahead).queryByRole('table')).toBeNull() // the route page's
     expect(ahead).toHaveTextContent('not for navigation')
     const map = screen.getByTestId('map')
     await waitFor(() => expect(map).toHaveAttribute('data-levels', '2 ahead,3 ahead'))
@@ -715,18 +716,26 @@ describe('the way ahead (0.28)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'So far' }))
     expect(await screen.findByLabelText('The weather on this track at a glance')).toBeInTheDocument()
     await waitFor(() => expect(map).toHaveAttribute('data-levels', '2,3'))
+    expect(within(screen.getByRole('tabpanel')).queryByRole('table')).toBeNull()
     await userEvent.click(screen.getByRole('tab', { name: 'Instruments' }))
     await waitFor(() => expect(map).toHaveAttribute('data-levels', '')) // nothing left on the map
   })
 
   it('at the planning speed it says so; offline there is no weather ahead, the track only', async () => {
     renderDashboard(dashboard({ destination: bound({ eta: null }) }), BOAT, { route: plannedRoute(), ahead: aheadWeather({ ownSpeed: false }), url: '/boats/7?tab=passage' })
-    expect(await screen.findByRole('region', { name: 'Weather ahead' })).toHaveTextContent('the planning speed')
+    expect(await screen.findByRole('region', { name: 'Weather ahead' })).toHaveTextContent(/^At your planning speed of 5\.8 kn/)
     cleanup()
     renderDashboard(dashboard({ destination: bound({ along: null, distance: null }) }), BOAT, { route: plannedRoute(), url: '/boats/7?tab=passage' })
     expect(await screen.findByLabelText('The weather on this track at a glance')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ahead' })).toBeNull()
     expect(otherRequests.some((r) => r.includes('/destination/weather'))).toBe(false)
+  })
+
+  it('without alerts the passage says nothing about them, ahead and so far', async () => {
+    const calm = aheadWeather()
+    renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: { ...calm, rating: { ...calm.rating, warnings: [] } }, url: '/boats/7?tab=passage' })
+    expect(await screen.findByRole('region', { name: 'Weather ahead' })).toHaveTextContent(/^Level \d/)
+    expect(screen.queryByRole('region', { name: 'Alerts' })).toBeNull()
   })
 
   it('an answer for another destination is not drawn on this route', async () => {
@@ -745,7 +754,7 @@ describe('the way ahead (0.28)', () => {
     expect(screen.getByRole('tab', { name: 'Passage' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('button', { name: 'On the way' })).toHaveAttribute('aria-pressed', 'true')
     const rows = within(screen.getByRole('region', { name: 'On the way' })).getAllByRole('listitem')
-    expect(rows.map((x) => x.textContent)).toEqual([expect.stringMatching(/^Bridge 2.*3\.0 nm$/), expect.stringMatching(/^Northport.*6\.0 nm$/)])
+    expect(rows.map((x) => x.textContent)).toEqual([expect.stringMatching(/^Bridge 2.*3\.0 nmabout Mon \d\d:11$/), expect.stringMatching(/^Northport.*6\.0 nm$/)])
     expect(screen.getByTestId('map')).toHaveAttribute('data-way', 'ahead-2,ahead-4@destination')
   })
 
@@ -753,7 +762,7 @@ describe('the way ahead (0.28)', () => {
     localStorage.setItem('tellwind.dashboardTab', 'passage')
     renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute({ bridges: [bridge('1', 2, true)] }) })
     expect(await screen.findByRole('tab', { name: 'Passage' })).toHaveAttribute('aria-selected', 'true')
-    expect(within(screen.getByRole('group', { name: 'Passage' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Ahead', 'So far'])
+    expect(within(screen.getByRole('group', { name: 'Passage' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['So far', 'Ahead'])
     expect(screen.queryByText(/is too low/)).toBeNull()
     cleanup()
     renderDashboard(dashboard({ track: null }))
