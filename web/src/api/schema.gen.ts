@@ -923,6 +923,10 @@ export type ForecastStep = {
   icon: string | null
   /** Significant wave height at `ts` (m); null without marine data. */
   waveHeight: number | null
+  /** Direction the waves come from at `ts` (rad). */
+  waveDirection: number | null
+  /** Mean wave period at `ts` (s). */
+  wavePeriod: number | null
 }
 
 export type LineString = {

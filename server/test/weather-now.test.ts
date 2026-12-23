@@ -48,6 +48,8 @@ describe('WeatherNow', () => {
     expect(w.forecast).toHaveLength(56)
     expect(w.forecast[0]!.ts).toBe('2026-06-21T12:00:00.000Z')
     expect(w.forecast[0]!.waveHeight).toBeGreaterThan(0)
+    expect(w.forecast[0]!.wavePeriod).toBeGreaterThan(0)
+    expect(w.forecast[0]!.waveDirection).toBeLessThanOrEqual(2 * Math.PI) // rad
     expect(w.forecast[0]!.precipitation).toBeGreaterThanOrEqual(0)
     expect(w.forecast[0]!.windDirection).toBeLessThanOrEqual(2 * Math.PI) // rad
   })

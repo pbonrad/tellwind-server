@@ -65,11 +65,24 @@ interface Chart {
 }
 
 /**
- * The forecast as charts (release 0.17, owner's wish: on a click, the List / Chart switch above the forecast):
+ * The forecast as charts, in a dialog opened by an hour or a day of the forecast (0.27, like Apple Weather; 0.17 had a
+ * List / Chart switch): the chart named `first` on top, the crosshair at the step `focus`,
  * wind with gusts, waves (at sea only), temperature and the chance of rain over the whole forecast, one axis each,
- * sharing the crosshair. The legends show the step under the pointer, else the first one.
+ * sharing the crosshair. The legends show the step under the pointer, else `focus`.
  */
-export function ForecastCharts({ steps, marked = [], timeZone }: { steps: ForecastStep[]; marked?: string[]; timeZone?: string }) {
+export function ForecastCharts({
+  steps,
+  marked = [],
+  timeZone,
+  focus = 0,
+  first,
+}: {
+  steps: ForecastStep[]
+  marked?: string[]
+  timeZone?: string
+  focus?: number
+  first?: MessageKey
+}) {
   const [hovered, setHovered] = useState<number | null>(null)
   const unitsKey = currentUnitsKey()
   const data = useMemo(() => forecastChartData(steps), [steps, unitsKey]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -121,11 +134,13 @@ export function ForecastCharts({ steps, marked = [], timeZone }: { steps: Foreca
         ]
       : []),
   ]
-  const at = hovered ?? 0
+  if (first) charts.sort((a, b) => Number(b.title === first) - Number(a.title === first))
+  const at = hovered ?? focus
   return (
     <div className="forecast-charts">
       <p className="history-when muted" aria-live="polite">
-        {hovered !== null && steps[hovered] ? formatWeekdayTime(steps[hovered].ts) : t('forecast.chartHint')}
+        {steps[at] ? `${formatWeekdayTime(steps[at].ts, timeZone)} · ` : ''}
+        {t('forecast.chartHint')}
       </p>
       {charts.map((c) => (
         <figure className="history-chart" key={c.title}>
@@ -163,6 +178,7 @@ export function ForecastCharts({ steps, marked = [], timeZone }: { steps: Foreca
             height={110}
             syncKey="forecast"
             onHover={setHovered}
+            cursorAt={focus}
             label={chartLabel(t(c.title), data.y[c.series[0]!.key]!, c.unit, c.digits)}
             formatX={formatX}
             decorate={decorate}

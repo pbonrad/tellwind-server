@@ -1574,9 +1574,11 @@ html.map-full body {
 
 .forecast {
   --wi-cloud-fill: var(--bg);
+  --forecast-track: var(--surface-2); /* empty rain columns, the bar's track, the curve's box */
+  --forecast-midday: color-mix(in srgb, var(--border) 45%, transparent);
   min-width: 0;
 }
-/* "Forecast" with the List / Chart switch at the right (0.17) */
+/* like Apple Weather (0.27): the title and what is shown, the switch of symbols at the right */
 .forecast-top {
   display: flex;
   align-items: center;
@@ -1587,143 +1589,274 @@ html.map-full body {
 .forecast-top .section-label {
   margin: 0;
 }
-.forecast-hours {
-  position: relative; /* holds the visually hidden texts of its items, so they scroll with it instead of widening the page */
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(max-content, 1fr); /* a step is as wide as its widest value, e.g. "→ 17.7 kn" */
-  gap: var(--space-1);
+.forecast-hint {
   margin: 0;
-  padding: 0 0 var(--space-2);
-  list-style: none;
+  font-size: 0.75rem;
+}
+.forecast-top .segmented {
+  flex: none;
+}
+.forecast-top .segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  min-height: 34px;
+  padding: 0 var(--space-2);
+}
+.forecast button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+/* one open strip, no boxes; it scrolls sideways where it doesn't fit */
+.forecast-hours {
   overflow-x: auto;
 }
-.forecast-hours li {
+.forecast-strip {
+  position: relative; /* holds the visually hidden texts, so they scroll with it instead of widening the page */
+  min-width: calc(var(--columns) * 64px);
+  padding-bottom: var(--space-2);
+}
+.forecast-strip ol {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); /* all alike: the curve below relies on it */
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.forecast-strip button,
+.forecast-days button {
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.forecast-strip button {
   display: grid;
   justify-items: center;
   align-content: start;
-  gap: 2px;
-  min-width: 64px;
-  padding: var(--space-1) var(--space-2) var(--space-2);
+  gap: var(--space-1);
+  height: 100%;
+  padding: var(--space-1) 0;
   border-top: 3px solid transparent; /* room for the warning's bar, so marked and plain steps line up */
-  /* each hour a quiet box of its own (owner's wish); a warned one is the same box, tinted */
-  border-radius: var(--radius-small);
-  background: var(--surface-2);
-  --wi-cloud-fill: var(--surface-2);
   font-size: 0.85rem;
-  text-align: center;
+  white-space: nowrap;
+}
+/* only with a mouse: on touch screens a tapped row would stay tinted. The empty parts step a shade further, else
+   they vanish in the row's tint */
+@media (hover: hover) {
+  .forecast-strip button:hover,
+  .forecast-days button:hover {
+    background: var(--surface-2);
+    --wi-cloud-fill: var(--surface-2);
+    --forecast-track: color-mix(in srgb, var(--border) 75%, var(--surface-2));
+    --forecast-midday: color-mix(in srgb, var(--muted) 18%, transparent);
+  }
 }
 .forecast-time {
   color: var(--muted);
   font-size: 0.75rem;
 }
-.forecast-temp {
+.forecast-value {
+  font-size: 0.95rem;
   font-weight: 650;
 }
-.forecast-wind {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  white-space: nowrap;
-}
-.wind-arrow {
-  flex: none;
-}
-.forecast-waves {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--muted);
+.forecast-small {
   font-size: 0.75rem;
+  font-weight: 400;
   white-space: nowrap;
+}
+.forecast-under-icon {
+  min-height: 1.4rem; /* with or without a chance of rain, the temperatures stay on one line */
 }
 .forecast-rain {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: var(--muted);
   font-size: 0.75rem;
   white-space: nowrap;
+}
+.forecast-from {
+  display: inline-flex;
+}
+.forecast-from svg {
+  width: 15px;
+  height: 15px;
+}
+.wind-arrow {
+  flex: none;
 }
 .rain-drop {
   flex: none;
   color: var(--wi-rain);
 }
-.forecast-days {
+/* rain in the 3 hours: a column filling up */
+.forecast-tank {
+  display: flex;
+  align-items: flex-end;
+  width: 28px;
+  height: 40px;
+  border-radius: var(--radius-small);
+  background: var(--forecast-track);
+  overflow: hidden;
+}
+.forecast-tank > span {
   width: 100%;
-  margin-top: var(--space-3);
-  border-collapse: collapse;
+  background: var(--wi-rain);
+}
+/* wind and waves: the curve through all columns, under their values; it lies over the hours' buttons, which reach
+   down behind it, so hovering and tapping it is hovering and tapping the hour */
+.forecast[data-topic='wind'] .forecast-strip button,
+.forecast[data-topic='waves'] .forecast-strip button {
+  padding-bottom: 42px;
+}
+.forecast-strip-curve {
+  position: absolute;
+  inset: auto 0 var(--space-2);
+  height: 38px;
+  pointer-events: none;
+  border-bottom: 1px solid var(--border);
+}
+.forecast-curve {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.forecast-curve-line {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.forecast-curve-gusts {
+  fill: var(--series-2);
+  opacity: 0.28;
+}
+.forecast-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--text);
+}
+/* a row per day; the columns depend on the topic, and all rows share them */
+.forecast-days {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
   font-size: 0.9rem;
 }
-.forecast-days th,
-.forecast-days td {
-  padding: var(--space-1) var(--space-2);
+.forecast-days li {
   border-top: 1px solid var(--border);
-  text-align: left;
-  vertical-align: middle;
 }
-.forecast-days th[scope='row'] {
-  padding-left: 0;
+.forecast-days button {
+  position: relative;
+  display: grid;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: var(--space-1) 0;
+  text-align: left;
+}
+.forecast[data-topic='temperature'] .forecast-days button {
+  grid-template-columns: 3.4rem 2.8rem 2.2rem minmax(0, 1fr) 2.2rem;
+}
+.forecast[data-topic='rain'] .forecast-days button {
+  grid-template-columns: 3.4rem minmax(0, 1fr) 3.8rem 3.4rem;
+}
+.forecast[data-topic='wind'] .forecast-days button,
+.forecast[data-topic='waves'] .forecast-days button {
+  grid-template-columns: 3.4rem 1rem minmax(0, 1fr) 5.6rem;
+}
+.forecast-day {
+  font-weight: 600;
+}
+.forecast-day > .forecast-small {
+  display: block;
+}
+.forecast-day-icon {
+  display: grid;
+  justify-items: center;
+}
+.forecast-low,
+.forecast-high,
+.forecast-amount {
+  text-align: right;
+  white-space: nowrap;
+}
+.forecast-high {
+  font-weight: 600;
+}
+.forecast-chance {
+  justify-self: end;
+}
+.forecast-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--forecast-track);
+}
+.forecast-bar > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 6px;
+  border-radius: 3px;
+}
+.forecast-cells {
+  display: flex;
+  gap: 3px;
+  max-width: 220px;
+  height: 32px;
+}
+.forecast-cells > span {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  border-radius: 3px;
+  background: var(--forecast-track);
+  overflow: hidden;
+}
+.forecast-cells > .forecast-cell-now {
+  outline: 1.5px solid var(--text);
+}
+.forecast-cells > span > span {
+  width: 100%;
+  border-radius: 2px;
+  background: var(--wi-rain);
+}
+.forecast-day-curve {
+  position: relative;
+  height: 34px;
+  border-radius: 3px;
+  /* 10 to 16 o'clock a shade apart, so morning, midday and evening can be told */
+  background: linear-gradient(90deg, transparent 41.67%, var(--forecast-midday) 41.67% 66.67%, transparent 66.67%) var(--forecast-track);
+}
+.forecast-day-range {
+  display: grid;
+  justify-items: end;
   font-weight: 600;
   white-space: nowrap;
-}
-.forecast-days td svg {
-  display: block;
-}
-.forecast-days .forecast-range {
-  white-space: nowrap;
-}
-.forecast-range > span {
-  display: block;
-}
-.forecast-range-label {
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-.forecast-days .forecast-head th {
-  /* column names for screen readers only (the text inside is visually hidden) */
-  padding: 0;
-  border: 0;
-}
-.forecast-gust {
-  display: block;
-  font-size: 0.75rem;
-  white-space: nowrap;
-}
-.forecast-days .forecast-rain-waves {
-  text-align: center; /* like the hourly items */
-}
-/* phones: less padding, the day on two lines, smaller text below 360 px; otherwise a day with gusts and
-   waves made the table wider than a 360 px screen */
-@media (max-width: 420px) {
-  .forecast-days th,
-  .forecast-days td {
-    padding-inline: var(--space-1);
-  }
-  .forecast-days th[scope='row'] > span {
-    display: block;
-  }
 }
 @media (max-width: 360px) {
   .forecast-days {
     font-size: 0.8rem;
   }
-  .forecast-days th,
-  .forecast-days td {
-    padding-inline: 3px;
+  .forecast-days button {
+    gap: 6px;
   }
 }
 @media (max-width: 340px) {
   .weather-wind {
     white-space: normal; /* "0.5 m every 4 s from 269°" may wrap on the narrowest phones */
   }
-}
-.forecast-rain-waves > * {
-  display: flex;
-  justify-content: center;
-}
-.forecast-days td:last-child {
-  padding-right: 0; /* the gusts no longer wrap: keep the table inside the panel */
 }
 
 /* Weather warnings (0.14): owner and crew dashboard only */
@@ -1761,7 +1894,7 @@ button.weather-warning:hover {
 }
 /* the step a warning peaks at: tinted like the warning strip above, with its colour as a bar on top
    (no frame: it cut through the wind value where that is wider than the column) */
-.forecast-hours li.forecast-warned {
+.forecast-strip button.forecast-warned {
   border-top: 3px solid var(--warning);
   border-radius: var(--radius-small);
   background: color-mix(in srgb, var(--warning) 12%, var(--surface, transparent));

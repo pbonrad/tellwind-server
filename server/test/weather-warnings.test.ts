@@ -31,6 +31,8 @@ const step = (hours: number, over: Partial<ForecastStepDto> = {}): ForecastStepD
   description: 'clear sky',
   icon: '01d',
   waveHeight: null,
+  waveDirection: null,
+  wavePeriod: null,
   ...over,
 })
 

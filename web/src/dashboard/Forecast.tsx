@@ -1,29 +1,41 @@
-import { useState } from 'react'
-import type { ForecastStep } from '../api/schema.gen.ts'
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import type { ForecastStep, WeatherNow } from '../api/schema.gen.ts'
+import { Dialog } from '../components/Dialog.tsx'
+import { Icon } from '../components/Icon.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { dayKey, formatDayParts, formatTime } from '../format/time.ts'
-import { format } from '../format/units.ts'
-import { t } from '../i18n/index.ts'
-import { WaveGlyph } from '../tracks/WeatherList.tsx'
 import { WindArrow } from '../components/WindArrow.tsx'
+import { formatDayParts, formatTime } from '../format/time.ts'
+import { format, measure, unitOf, type Quantity } from '../format/units.ts'
+import { t, type MessageKey } from '../i18n/index.ts'
+import { WaveGlyph } from '../tracks/WeatherList.tsx'
 import { ForecastCharts } from './ForecastCharts.tsx'
+import { bandPath, dayStart, forecastDays, HOUR, linePath, maxOf, middayOf, minOf, nowStep, rainOf, temperatureColor, type CurvePoint, type Day } from './forecastDays.ts'
 
-type View = 'list' | 'chart'
-const VIEW_KEY = 'tellwind.forecastView'
+const TOPICS = ['temperature', 'rain', 'wind', 'waves'] as const
+type Topic = (typeof TOPICS)[number]
+const TOPIC_KEY = 'tellwind.forecastTopic'
 
-/** The List / Chart choice, remembered in the browser (owner's decision in 0.17). */
-function storedView(): View {
+/** The chosen topic, remembered in the browser; Temperature on the first visit (owner's decision). */
+function storedTopic(): Topic {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'chart' ? 'chart' : 'list'
+    const v = localStorage.getItem(TOPIC_KEY)
+    return TOPICS.find((x) => x === v) ?? 'temperature'
   } catch {
-    return 'list'
+    return 'temperature'
   }
 }
 
-/** Hours shown one by one; later days are summed up per day. */
+/** Hours shown one by one, above the days. */
 const HOURS = 24
-/** A rain chance below this is not worth a word. */
+/** In the Temperature topic, a rain chance below this is not worth a word. */
 const RAIN_SHOWN = 0.2
+/** The least each scale reaches to, so a calm or dry week looks calm and dry: 10 kn, 0.5 m, 6 mm in 3 hours. */
+const WIND_SCALE = 5.14
+const WAVE_SCALE = 0.5
+const RAIN_SCALE = 6
+
+/** The chart on top when a topic's hour or day opens the charts. */
+const CHART_OF: Record<Topic, MessageKey> = { temperature: 'forecast.temperature', rain: 'forecast.rainChance', wind: 'weather.wind', waves: 'weather.waves' }
 
 /** The raindrop drawn before a chance of rain (here and in the map's weather popup). */
 export function RainDrop() {
@@ -34,189 +46,314 @@ export function RainDrop() {
   )
 }
 
+const Hidden = ({ children }: { children: ReactNode }) => <span className="visually-hidden">{children}</span>
+
+function TopicIcon({ topic }: { topic: Topic }) {
+  if (topic === 'temperature') return <WeatherIcon icon="02d" size={20} />
+  if (topic === 'rain') return <RainDrop />
+  if (topic === 'wind') return <Icon name="wind" size={18} />
+  return <WaveGlyph />
+}
+
 /** A raindrop before the chance of rain, so the bare percentage reads as one. */
 function RainChance({ chance }: { chance: number }) {
   return (
-    <span className="forecast-rain" title={t('forecast.rainChance')}>
+    <span className={chance > 0 ? 'forecast-rain' : 'forecast-rain muted'}>
       <RainDrop />
-      <span className="visually-hidden">{t('forecast.rainChance')}: </span>
+      <Hidden>{t('forecast.rainChance')}: </Hidden>
       {format('percent', chance)}
     </span>
   )
 }
 
-/** Wind as "12 kn" with its arrow; the direction in words for screen readers. */
-function Wind({ speed, from }: { speed: number | null; from: number | null }) {
+/** The arrow of a wind or of waves; the direction in words for screen readers. */
+function From({ from }: { from: number | null }) {
+  if (from === null) return null
   return (
-    <span className="forecast-wind">
+    <span className="forecast-from">
       <WindArrow from={from} />
-      {format('windSpeed', speed)}
-      {from !== null ? <span className="visually-hidden"> {t('weather.from')} {format('bearing', from)}</span> : null}
+      <Hidden>
+        {t('weather.from')} {format('bearing', from)}{' '}
+      </Hidden>
     </span>
   )
 }
 
-interface Day {
-  key: string
-  ts: string
-  steps: ForecastStep[]
+/** "15°": the unit is in the line under the title. */
+const degrees = (k: number | null) => {
+  const { value } = measure('temperature', k, 0)
+  return k === null ? value : `${value}°`
 }
 
-/** One step around midday stands for the day's weather (icon, words). */
-function middayOf(day: Day, timeZone?: string): ForecastStep {
-  const hour = (s: ForecastStep) => Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', ...(timeZone ? { timeZone } : {}) }).format(new Date(s.ts)))
-  return day.steps.reduce((best, s) => (Math.abs(hour(s) - 13) < Math.abs(hour(best) - 13) ? s : best))
+/** "12–17 kn", or "12 kn" when both round to the same. */
+function range(quantity: Quantity, low: number | null, high: number | null, digits: number): string {
+  const a = measure(quantity, low, digits)
+  return low === null || high === null || a.value === measure(quantity, high, digits).value ? format(quantity, high, digits) : `${a.value}–${format(quantity, high, digits)}`
 }
 
-const maxOf = (values: Array<number | null>) => {
-  const v = values.filter((x): x is number => x !== null)
-  return v.length ? Math.max(...v) : null
-}
-const minOf = (values: Array<number | null>) => {
-  const v = values.filter((x): x is number => x !== null)
-  return v.length ? Math.min(...v) : null
+/** Wind (with its gusts as a band above) or waves as a small curve, stretched over its box. */
+function Curve({ points, top }: { points: CurvePoint[]; top: number }) {
+  return (
+    <svg className="forecast-curve" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path className="forecast-curve-gusts" d={bandPath(points, top)} />
+      <path className="forecast-curve-line" d={linePath(points, top)} vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
 }
 
 /**
- * The forecast in 3-hour steps (Open-Meteo, about a week): the next 24 hours step by step, then one row
- * per day with the weather around midday, lowest and highest temperature, strongest wind and gust, the
- * highest waves (at sea) and the chance of rain. Times in the browser's time zone, like everywhere.
- * `marked`: steps (their `ts`) a weather warning peaks at, outlined.
+ * The forecast like Apple Weather's (owner's wish, 0.27): a switch of symbols (Temperature, Rain, Wind, at sea Waves)
+ * changes both the next 24 hours in 3-hour steps and the row per day, each topic with its own drawing; all days share
+ * one scale. An hour or a day opens the charts. Times in the browser's time zone, like everywhere.
+ * `current`: the weather now, the first column. `marked`: steps (their `ts`) a weather warning peaks at.
  */
-export function Forecast({ steps, now, timeZone, marked = [] }: { steps: ForecastStep[]; now: Date; timeZone?: string; marked?: string[] }) {
-  const [view, setView] = useState<View>(storedView)
-  const choose = (v: View) => {
-    setView(v)
+export function Forecast({
+  steps,
+  current,
+  now,
+  timeZone,
+  marked = [],
+}: {
+  steps: ForecastStep[]
+  current?: WeatherNow['current']
+  now: Date
+  timeZone?: string
+  marked?: string[]
+}) {
+  const [chosen, setChosen] = useState<Topic>(storedTopic)
+  const [charts, setCharts] = useState<{ focus: number } | null>(null)
+  const ahead = steps.filter((s) => Date.parse(s.ts) > now.getTime())
+  const hours = ahead.filter((s) => Date.parse(s.ts) <= now.getTime() + HOURS * HOUR)
+  if (!hours.length) return null
+  const present = current ? nowStep(current, now) : null
+  const days = forecastDays(ahead, present, now, timeZone)
+  const all = present ? [present, ...ahead] : ahead
+  const atSea = ahead.some((s) => s.waveHeight !== null)
+  // a stored "waves" inland: Temperature, the choice itself stays
+  const topic = chosen === 'waves' && !atSea ? 'temperature' : chosen
+  const choose = (v: Topic) => {
+    setChosen(v)
     try {
-      localStorage.setItem(VIEW_KEY, v)
+      localStorage.setItem(TOPIC_KEY, v)
     } catch {
       // private mode: the choice lasts for this page only
     }
   }
-  const ahead = steps.filter((s) => Date.parse(s.ts) > now.getTime())
-  const hours = ahead.filter((s) => Date.parse(s.ts) <= now.getTime() + HOURS * 3_600_000)
-  const anyGust = hours.some((s) => s.windGust !== null)
-  const days: Day[] = []
-  const today = dayKey(now, timeZone)
-  for (const s of ahead) {
-    const key = dayKey(s.ts, timeZone)
-    if (key === today) continue
-    const day = days.find((d) => d.key === key)
-    if (day) day.steps.push(s)
-    else days.push({ key, ts: s.ts, steps: [s] })
+  const open = (ts: string) => setCharts({ focus: Math.max(0, ahead.findIndex((s) => s.ts >= ts)) })
+  const curveTop = topic === 'waves' ? Math.max(WAVE_SCALE, maxOf(all.map((s) => s.waveHeight)) ?? 0) : Math.max(WIND_SCALE, maxOf(all.flatMap((s) => [s.windSpeed, s.windGust])) ?? 0)
+  // a little room above the strongest gust
+  const top = curveTop * 1.08
+  const rainTop = Math.max(RAIN_SCALE, maxOf(ahead.map(rainOf)) ?? 0)
+  const low = minOf(days.flatMap((d) => d.steps.map((s) => s.temperature))) ?? 0
+  const high = maxOf(days.flatMap((d) => d.steps.map((s) => s.temperature))) ?? 0
+  const curvePoint = (s: ForecastStep, x: number): CurvePoint =>
+    topic === 'waves' ? { x, value: s.waveHeight, gust: null } : { x, value: s.windSpeed, gust: s.windGust }
+
+  // Rain falls in the 3 hours up to a step, so its first column is already "now"; the others start with the weather now.
+  const columns = present && topic !== 'rain' ? [present, ...hours] : hours
+
+  const hourContent = (s: ForecastStep) => {
+    switch (topic) {
+      case 'temperature':
+        return (
+          <>
+            <WeatherIcon icon={s.icon} conditionId={s.conditionId} size={28} label={s.description ?? s.condition ?? undefined} />
+            <span className="forecast-under-icon">{s.precipitation !== null && s.precipitation >= RAIN_SHOWN ? <RainChance chance={s.precipitation} /> : null}</span>
+            <span className="forecast-value">{degrees(s.temperature)}</span>
+          </>
+        )
+      case 'rain':
+        return (
+          <>
+            <span className="forecast-tank" aria-hidden="true">
+              <span style={{ height: rainHeight(rainOf(s), rainTop) }} />
+            </span>
+            <span className="forecast-value">{format('rainAmount', rainOf(s) ?? (s.precipitation !== null ? 0 : null))}</span>
+            {s.precipitation !== null ? <RainChance chance={s.precipitation} /> : null}
+          </>
+        )
+      case 'wind':
+        return (
+          <>
+            <From from={s.windDirection} />
+            <span className="forecast-value">{format('windSpeed', s.windSpeed, 0)}</span>
+            <span className="forecast-small muted">
+              {s.windGust !== null ? (
+                <>
+                  <Hidden>{t('forecast.gusts')} </Hidden>
+                  {format('windSpeed', s.windGust, 0)}
+                </>
+              ) : null}
+            </span>
+          </>
+        )
+      case 'waves':
+        return (
+          <>
+            <From from={s.waveDirection} />
+            <span className="forecast-value">{format('waveHeight', s.waveHeight)}</span>
+            <span className="forecast-small muted">{s.wavePeriod !== null ? format('period', s.wavePeriod) : null}</span>
+          </>
+        )
+    }
   }
-  // the last day is often a few hours only: leave it out
-  const fullDays = days.filter((d) => d.steps.length >= 4)
-  if (!hours.length && !fullDays.length) return null
+
+  const dayContent = (d: Day) => {
+    if (topic === 'temperature') {
+      const midday = middayOf(d, timeZone)
+      const chance = maxOf(d.rain.map((r) => r.chance))
+      const min = minOf(d.steps.map((s) => s.temperature))
+      const max = maxOf(d.steps.map((s) => s.temperature))
+      const at = (k: number) => (high > low ? ((k - low) / (high - low)) * 100 : 0)
+      return (
+        <>
+          <span className="forecast-day-icon">
+            <WeatherIcon icon={midday.icon} conditionId={midday.conditionId} size={26} label={midday.description ?? midday.condition ?? undefined} />
+            {chance !== null && chance >= RAIN_SHOWN ? <RainChance chance={chance} /> : null}
+          </span>
+          <span className="forecast-low muted">
+            <Hidden>{t('forecast.lowest')} </Hidden>
+            {degrees(min)}
+          </span>
+          <span className="forecast-bar" aria-hidden="true">
+            {min !== null && max !== null ? (
+              <span style={{ left: `${at(min)}%`, right: `${100 - at(max)}%`, background: `linear-gradient(90deg, ${temperatureColor(min)}, ${temperatureColor(max)})` }} />
+            ) : null}
+            {d.today && present?.temperature != null ? <i className="forecast-dot" style={{ left: `${at(present.temperature)}%`, top: '50%' }} /> : null}
+          </span>
+          <span className="forecast-high">
+            <Hidden>{t('forecast.highest')} </Hidden>
+            {degrees(max)}
+          </span>
+        </>
+      )
+    }
+    if (topic === 'rain') {
+      const chance = maxOf(d.rain.map((r) => r.chance))
+      return (
+        <>
+          <span className="forecast-cells" aria-hidden="true">
+            {d.rain.map((r, i) => (
+              <span key={i} className={r.now ? 'forecast-cell-now' : undefined}>
+                <span style={{ height: rainHeight(r.amount, rainTop) }} />
+              </span>
+            ))}
+          </span>
+          <span className="forecast-amount">
+            <Hidden>{t('forecast.rainAmount')} </Hidden>
+            {format('rainAmount', d.rain.reduce((sum, r) => sum + (r.amount ?? 0), 0))}
+          </span>
+          <span className="forecast-chance">{chance !== null ? <RainChance chance={chance} /> : null}</span>
+        </>
+      )
+    }
+    const value = (s: ForecastStep) => (topic === 'waves' ? s.waveHeight : s.windSpeed)
+    const strongest = d.steps.reduce((a, s) => ((value(s) ?? -1) > (value(a) ?? -1) ? s : a))
+    const start = dayStart(d.ts, timeZone)
+    // the whole forecast drawn, cut off at the day's edges: the curve runs on from day to day
+    const points = all.map((s) => curvePoint(s, ((Date.parse(s.ts) - start) / (24 * HOUR)) * 100)).filter((p) => p.x > -15 && p.x < 115)
+    const values = d.steps.map(value)
+    const gust = maxOf(d.steps.map((s) => s.windGust))
+    const at = present ? value(present) : null
+    return (
+      <>
+        <From from={topic === 'waves' ? strongest.waveDirection : strongest.windDirection} />
+        <span className="forecast-day-curve" aria-hidden="true">
+          <Curve points={points} top={top} />
+          {d.today && at !== null ? <i className="forecast-dot" style={{ left: `${((now.getTime() - start) / (24 * HOUR)) * 100}%`, top: `${100 - (at / top) * 100}%` }} /> : null}
+        </span>
+        <span className="forecast-day-range">
+          <span>{topic === 'waves' ? range('waveHeight', minOf(values), maxOf(values), 1) : range('windSpeed', minOf(values), maxOf(values), 0)}</span>
+          {topic === 'wind' && gust !== null ? (
+            <span className="forecast-small muted">
+              {t('forecast.gusts')} {format('windSpeed', gust, 0)}
+            </span>
+          ) : null}
+          {topic === 'waves' && strongest.wavePeriod !== null ? <span className="forecast-small muted">{t('forecast.wavePeriod', { period: format('period', strongest.wavePeriod) })}</span> : null}
+        </span>
+      </>
+    )
+  }
+
   return (
-    <section className="forecast card-flat" aria-label={t('forecast.title')}>
+    <section className="forecast" data-topic={topic} aria-label={t('forecast.title')}>
       <div className="forecast-top">
-        <h3 className="section-label">{t('forecast.title')}</h3>
-        <div className="segmented" role="group" aria-label={t('forecast.view')}>
-          {(['list', 'chart'] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={view === v} onClick={() => choose(v)}>
-              {t(`forecast.view.${v}`)}
+        <div>
+          <h3 className="section-label">{t('forecast.title')}</h3>
+          <p className="forecast-hint muted">{t(`forecast.hint.${topic}`, { unit: unitOf('temperature') })}</p>
+        </div>
+        <div className="segmented" role="group" aria-label={t('forecast.topics')}>
+          {TOPICS.filter((x) => x !== 'waves' || atSea).map((x) => (
+            <button key={x} type="button" aria-pressed={topic === x} aria-label={t(`forecast.topic.${x}`)} title={t(`forecast.topic.${x}`)} onClick={() => choose(x)}>
+              <TopicIcon topic={x} />
             </button>
           ))}
         </div>
       </div>
-      {view === 'chart' ? <ForecastCharts steps={ahead} marked={marked} {...(timeZone ? { timeZone } : {})} /> : null}
-      {view === 'list' && hours.length ? (
-        // focusable: it scrolls sideways, keyboard users scroll it with the arrow keys
-        <ol className="forecast-hours" aria-label={t('forecast.hours')} tabIndex={0}>
-          {hours.map((s) => (
-            <li key={s.ts} className={marked.includes(s.ts) ? 'forecast-warned' : undefined}>
-              <span className="forecast-time">
-                {formatTime(s.ts, timeZone)}
-                {/* a weather warning's peak (owner and crew dashboard) */}
-                {marked.includes(s.ts) ? <span className="visually-hidden">, {t('warning.title')}</span> : null}
-              </span>
-              <WeatherIcon icon={s.icon} conditionId={s.conditionId} size={28} label={s.description ?? s.condition ?? undefined} />
-              <span className="forecast-temp">{format('temperature', s.temperature, 0)}</span>
-              <Wind speed={s.windSpeed} from={s.windDirection} />
-              {/* gusts under the wind (the warnings are about gusts); a step without one keeps its line, so the rows below stay level */}
-              {anyGust ? <span className="forecast-gust muted">{s.windGust !== null ? t('forecast.gustsShort', { gust: format('windSpeed', s.windGust) }) : '\u00a0'}</span> : null}
-              {/* every step, 0 % too: the waves below stay on one line across the steps */}
-              {s.precipitation !== null ? <RainChance chance={s.precipitation} /> : null}
-              {s.waveHeight !== null ? <Waves height={s.waveHeight} /> : null}
-            </li>
-          ))}
-        </ol>
-      ) : null}
-      {view === 'list' && fullDays.length ? (
-        <table className="forecast-days">
-          <caption className="visually-hidden">{t('forecast.days')}</caption>
-          <thead className="forecast-head">
-            <tr>
-              <th scope="col">
-                <span className="visually-hidden">{t('forecast.day')}</span>
-              </th>
-              <th scope="col">
-                <span className="visually-hidden">{t('forecast.conditions')}</span>
-              </th>
-              <th scope="col">
-                <span className="visually-hidden">{t('forecast.temperature')}</span>
-              </th>
-              <th scope="col">
-                <span className="visually-hidden">{t('forecast.wind')}</span>
-              </th>
-              <th scope="col">
-                <span className="visually-hidden">{t('forecast.rainWaves')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {fullDays.map((d) => {
-              const midday = middayOf(d, timeZone)
-              const rain = maxOf(d.steps.map((s) => s.precipitation))
-              const gust = maxOf(d.steps.map((s) => s.windGust))
-              const strongest = d.steps.reduce((a, s) => ((s.windSpeed ?? -1) > (a.windSpeed ?? -1) ? s : a))
+      <div className="forecast-hours">
+        <div className="forecast-strip" style={{ '--columns': columns.length } as CSSProperties}>
+          <ol aria-label={t('forecast.hours')}>
+            {columns.map((s, i) => {
+              const warned = marked.includes(s.ts)
+              const isNow = s === present || (topic === 'rain' && i === 0)
               return (
-                <tr key={d.key}>
-                  <th scope="row">
-                    {/* two lines on narrow phones (dashboard.css), so the table fits a 320 px screen */}
-                    <span>{formatDayParts(d.ts, timeZone)[0]}</span> <span>{formatDayParts(d.ts, timeZone)[1]}</span>
-                  </th>
-                  <td>
-                    <WeatherIcon icon={midday.icon} conditionId={midday.conditionId} size={28} label={midday.description ?? midday.condition ?? undefined} />
-                  </td>
-                  {/* highest above lowest (owner's wish): two short lines instead of one long range */}
-                  <td className="forecast-range">
-                    <span>
-                      <span className="forecast-range-label">{t('forecast.max')}</span> {format('temperature', maxOf(d.steps.map((s) => s.temperature)), 0)}
+                <li key={s.ts}>
+                  <button type="button" className={warned ? 'forecast-warned' : undefined} onClick={() => open(s.ts)}>
+                    <span className="forecast-time">
+                      {isNow ? t('forecast.now') : formatTime(topic === 'rain' ? new Date(Date.parse(s.ts) - 3 * HOUR) : s.ts, timeZone)}
+                      {/* a weather warning's peak (owner and crew dashboard) */}
+                      {warned ? <Hidden>, {t('warning.title')}</Hidden> : null}{' '}
                     </span>
-                    <span>
-                      <span className="forecast-range-label">{t('forecast.min')}</span> {format('temperature', minOf(d.steps.map((s) => s.temperature)), 0)}
-                    </span>
-                  </td>
-                  <td>
-                    <Wind speed={strongest.windSpeed} from={strongest.windDirection} />
-                    {gust !== null ? <span className="forecast-gust muted">{t('forecast.gustsShort', { gust: format('windSpeed', gust) })}</span> : null}
-                  </td>
-                  {/* rain over the day's highest waves in one column: two short lines keep the rows low */}
-                  <td className="forecast-rain-waves">
-                    {rain !== null && rain >= RAIN_SHOWN ? <RainChance chance={rain} /> : null}
-                    {maxWave(d) !== null ? <Waves height={maxWave(d)!} /> : null}
-                  </td>
-                </tr>
+                    {hourContent(s)}
+                  </button>
+                </li>
               )
             })}
-          </tbody>
-        </table>
+          </ol>
+          {topic === 'wind' || topic === 'waves' ? (
+            <div className="forecast-strip-curve" aria-hidden="true">
+              <Curve points={columns.map((s, i) => curvePoint(s, ((i + 0.5) / columns.length) * 100))} top={top} />
+            </div>
+          ) : null}
+        </div>
+      </div>
+      {days.length ? (
+        <ul className="forecast-days" aria-label={t('forecast.days')}>
+          {days.map((d) => (
+            <li key={d.key}>
+              <button type="button" onClick={() => open(d.ts)}>
+                <span className="forecast-day">
+                  {d.today ? (
+                    t('forecast.today')
+                  ) : (
+                    <>
+                      {formatDayParts(d.ts, timeZone)[0]} <span className="forecast-small muted">{formatDayParts(d.ts, timeZone)[1]}</span>
+                    </>
+                  )}{' '}
+                </span>
+                {dayContent(d)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {charts ? (
+        <Dialog
+          title={t('forecast.title')}
+          className="dialog-weather"
+          onClose={() => setCharts(null)}
+          actions={
+            <button type="button" className="button-quiet" onClick={() => setCharts(null)}>
+              {t('common.close')}
+            </button>
+          }
+        >
+          <ForecastCharts steps={ahead} marked={marked} focus={charts.focus} first={CHART_OF[topic]} {...(timeZone ? { timeZone } : {})} />
+        </Dialog>
       ) : null}
     </section>
   )
 }
 
-const maxWave = (d: Day) => maxOf(d.steps.map((s) => s.waveHeight))
-
-/** Wave height with a small wave glyph; the word for screen readers. */
-function Waves({ height }: { height: number }) {
-  return (
-    <span className="forecast-waves">
-      <span className="visually-hidden">{t('forecast.waves')} </span>
-      <WaveGlyph />
-      {format('waveHeight', height)}
-    </span>
-  )
-}
+/** A rain column's height; a little rain still shows. */
+const rainHeight = (mm: number | null, top: number) => (mm ? `${Math.max(6, (mm / top) * 100)}%` : '0')

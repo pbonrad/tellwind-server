@@ -26,6 +26,9 @@ export interface ForecastStepDto {
   icon: string | null
   /** Significant wave height at `ts` (m); null without marine data. */
   waveHeight: number | null
+  /** Direction the waves come from (rad) and their mean period (s) at `ts`. */
+  waveDirection: number | null
+  wavePeriod: number | null
 }
 
 /**
@@ -196,6 +199,8 @@ export function forecastSteps(hours: ForecastHour[], now: Date): ForecastStepDto
       description: sky.description,
       icon: sky.icon,
       waveHeight: h.waves?.height ?? null,
+      waveDirection: h.waves?.direction ?? null,
+      wavePeriod: h.waves?.period ?? null,
     })
   }
   return steps

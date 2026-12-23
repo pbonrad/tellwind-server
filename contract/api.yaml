@@ -3436,7 +3436,7 @@ components:
     ForecastStep:
       type: object
       required: [ts, temperature, windSpeed, windDirection, windGust, pressure, humidity, clouds, precipitation,
-                 rain3h, snow3h, conditionId, condition, description, icon, waveHeight]
+                 rain3h, snow3h, conditionId, condition, description, icon, waveHeight, waveDirection, wavePeriod]
       properties:
         ts: { type: string, format: date-time, description: Forecast time. }
         temperature: { type: [number, 'null'] }
@@ -3454,6 +3454,8 @@ components:
         description: { type: [string, 'null'] }
         icon: { type: [string, 'null'] }
         waveHeight: { type: [number, 'null'], description: Significant wave height at `ts` (m); null without marine data. }
+        waveDirection: { type: [number, 'null'], description: Direction the waves come from at `ts` (rad). }
+        wavePeriod: { type: [number, 'null'], description: Mean wave period at `ts` (s). }
 
     LineString:
       type: object

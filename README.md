@@ -477,8 +477,7 @@ Good to know:
     - *Weather:* the weather at the boat's position now, with air (pressure, humidity, visibility),
       sea (water temperature, swell, current) and tide (at sea: sea level against mean sea level, rising or
       falling, and the next high and low water where the tide is at least 30 cm) folded away under a
-      line naming them; then the forecast as a list or as charts (wind and gusts, waves, temperature,
-      chance of rain; your choice is remembered), then the weather along the track. When the weather
+      line naming them; then the forecast (as in mooring mode, below), then the weather along the track. When the weather
       service doesn't answer, *Try again* asks once more.
   - **Mooring mode:** while the boat lies still (moored, also when it went offline after
     stopping), the dashboard shows no track. The map shows the boat close up, and next to it
@@ -488,8 +487,11 @@ Good to know:
     *Weather* (open first while moored): the weather there now with sunrise and sunset, the chance of rain in
     the next 3 hours and an arrow for the air pressure's trend over 3 hours (from the boat's
     recorded weather while it is online, else from the forecast; steady, slowly, plain or quickly
-    rising or falling, as in shipping forecasts), and the forecast: the next 24 hours in 3-hour
-    steps (with gusts), then a row per day, with wind, rain and wave height. This weather is fetched from
+    rising or falling, as in shipping forecasts), and the forecast. Its symbols switch between
+    *Temperature*, *Rain*, *Wind* and, at sea, *Waves* (your choice is remembered): the next 24 hours in 3-hour
+    steps, then today and a row per day, drawn small on one scale for the whole week: temperatures as a bar, rain in
+    3-hour columns, wind with its gusts and waves as curves, with the direction of the strongest. Tap an hour
+    or a day for the charts. This weather is fetched from
     Open-Meteo when the page opens and every 15 minutes while it is open; it is not stored.
     A boat that went offline while under way keeps its track on the dashboard.
   - **Wind on the map:** the wind button on the dashboard's map (owner and crew, not on share

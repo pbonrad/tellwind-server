@@ -85,7 +85,7 @@ const weather = (): WeatherNow => ({
       condition: 'Rain',
       description: 'light rain',
       icon: '10d',
-      waveHeight: 0.8,
+      waveHeight: 0.8, waveDirection: null, wavePeriod: null,
     },
   ],
   simulated: false,

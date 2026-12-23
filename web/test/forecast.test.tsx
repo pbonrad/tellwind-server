@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
-import type { ForecastStep } from '../src/api/schema.gen.ts'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ForecastStep, WeatherNow } from '../src/api/schema.gen.ts'
 import { Forecast } from '../src/dashboard/Forecast.tsx'
+import { forecastDays } from '../src/dashboard/forecastDays.ts'
 import { forecastChartData, forecastDecoration, temperatureRange } from '../src/dashboard/ForecastCharts.tsx'
 
 vi.mock('../src/charts/TimeChart.tsx', () => ({
@@ -28,6 +29,8 @@ const step = (ts: string, over: Partial<ForecastStep> = {}): ForecastStep => ({
   description: 'scattered clouds',
   icon: '03d',
   waveHeight: null,
+  waveDirection: null,
+  wavePeriod: null,
   ...over,
 })
 
@@ -38,47 +41,73 @@ const steps = (first: string, count: number, over: (i: number) => Partial<Foreca
 describe('Forecast', () => {
   const now = new Date('2026-06-10T10:20:00Z')
 
-  it('the next 24 hours step by step, then whole days; past steps and a short last day left out', () => {
+  const current = {
+    temperature: 287.15, windSpeed: 4, windDirection: 0, windGust: 6, pressure: 101_300, humidity: 0.7, clouds: 0.4,
+    conditionId: 802, condition: 'Clouds', description: 'scattered clouds', icon: '03d', waves: null,
+  } as WeatherNow['current']
+  const hours = () => within(screen.getByRole('list', { name: 'Next 24 hours' })).getAllByRole('button')
+  const days = () => within(screen.getByRole('list', { name: 'Next days' })).getAllByRole('button')
+  const choose = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  beforeEach(() => localStorage.clear())
+
+  it('Temperature first: now, the next 24 hours, today and whole days; past steps and a short last day left out', () => {
     // 09:00 (past) … 5 days on, ending at 06:00 on the last day (3 steps only)
-    render(<Forecast steps={steps('2026-06-10T09:00:00Z', 39)} now={now} timeZone="UTC" />)
-    const hours = screen.getByRole('list', { name: 'Next 24 hours' })
-    const items = within(hours).getAllByRole('listitem')
-    expect(items).toHaveLength(8) // 12:00 … 09:00 next day
-    expect(items[0]).toHaveTextContent('12:00')
-    expect(items[0]).toHaveTextContent('15 °C')
-    expect(items[0]).toHaveTextContent('9.7 kn from 180°')
-    expect(items[0]).toHaveTextContent('gusts 15.6 kn') // under the wind, as the warnings speak of gusts (sailor review S5)
-    expect(items[0]).toHaveTextContent('0 %') // every step, so the waves below line up
-
-    const days = within(screen.getByRole('table', { name: 'Next days' })).getAllByRole('row').slice(1)
-    // 11th to 14th; today is left out (its hours are above), the 15th has 3 steps only
-    expect(days.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['Thu 11 Jun', 'Fri 12 Jun', 'Sat 13 Jun', 'Sun 14 Jun'])
+    render(<Forecast steps={steps('2026-06-10T09:00:00Z', 39)} current={current} now={now} timeZone="UTC" />)
+    expect(screen.getByRole('button', { name: 'Temperature' })).toHaveAttribute('aria-pressed', 'true')
+    expect(hours()).toHaveLength(9) // now, 12:00 … 09:00 next day
+    expect(hours()[0]).toHaveTextContent('Now 14°')
+    expect(hours()[1]).toHaveTextContent('12:00 15°')
+    expect(days().map((r) => r.querySelector('.forecast-day')!.textContent!.trim())).toEqual(['Today', 'Thu 11 Jun', 'Fri 12 Jun', 'Sat 13 Jun', 'Sun 14 Jun'])
+    expect(days()[0]).toHaveTextContent('lowest 14°highest 15°') // the weather now counts
   })
 
-  it('a day: lowest to highest temperature, strongest wind with gusts, chance of rain', () => {
-    const temps = [280.15, 282.15, 286.15, 290.15, 291.15, 289.15, 285.15, 283.15]
-    render(
-      <Forecast
-        steps={steps('2026-06-11T00:00:00Z', 8, (i) => ({ temperature: temps[i]!, windSpeed: i === 4 ? 10 : 5, windGust: i === 4 ? 15 : 8, precipitation: i === 6 ? 0.45 : 0.1 }))}
-        now={now}
-        timeZone="UTC"
-      />,
-    )
-    const row = within(screen.getByRole('table', { name: 'Next days' })).getAllByRole('row')[1]!
-    const range = row.querySelector('.forecast-range')!
-    expect([...range.children].map((c) => c.textContent)).toEqual(['max 18 °C', 'min 7 °C']) // highest above lowest
-    expect(row).toHaveTextContent('19.4 kn')
-    expect(row).toHaveTextContent('gusts 29.2 kn')
-    expect(row).toHaveTextContent('45 %')
+  it('Temperature: one scale for the week; a chance of rain only from 20 %', () => {
+    // the 11th from 0 to 10 °C, the 12th from 10 to 20 °C
+    const at = (i: number) => 273.15 + (i < 8 ? (i === 4 ? 10 : 0) : i === 12 ? 20 : 10)
+    render(<Forecast steps={steps('2026-06-11T00:00:00Z', 16, (i) => ({ temperature: at(i), precipitation: i === 12 ? 0.45 : 0.1 }))} now={now} timeZone="UTC" />)
+    const bars = days().map((d) => d.querySelector<HTMLElement>('.forecast-bar > span')!.style)
+    expect(bars.map((b) => [b.left, b.right])).toEqual([['0%', '50%'], ['50%', '0%']])
+    expect(days()[0]).not.toHaveTextContent('%')
+    expect(days()[1]).toHaveTextContent('45 %')
   })
 
-  it('a day: the chance of rain and the highest waves share one column', () => {
-    render(<Forecast steps={steps('2026-06-11T00:00:00Z', 8, (i) => ({ precipitation: 0.45, waveHeight: i === 3 ? 1.2 : 0.5 }))} now={now} timeZone="UTC" />)
-    const row = within(screen.getByRole('table', { name: 'Next days' })).getAllByRole('row')[1]!
-    const cell = row.querySelector('.forecast-rain-waves')!
-    expect(cell).toHaveTextContent('45 %')
-    expect(cell).toHaveTextContent('Waves 1.2 m')
-    expect(row.querySelectorAll('td')).toHaveLength(4)
+  it('Wind: direction, speed and gusts; a day from lightest to strongest', () => {
+    render(<Forecast steps={steps('2026-06-11T00:00:00Z', 8, (i) => (i === 4 ? { windSpeed: 10, windGust: 15, windDirection: Math.PI / 2 } : {}))} now={now} timeZone="UTC" />)
+    choose('Wind')
+    expect(hours()[0]).toHaveTextContent('from 180° 10 kngusts 16 kn')
+    expect(days()[0]).toHaveTextContent('from 090° 10–19 kngusts 29 kn') // the strongest wind's direction
+  })
+
+  it('Rain: each column named by the start of its 3 hours; the evening counts for its own day', () => {
+    // 3 mm with the step at midnight = rain between 21:00 and 24:00 on the 10th
+    render(<Forecast steps={steps('2026-06-10T12:00:00Z', 16, (i) => ({ rain3h: i === 4 ? 3 : 0, precipitation: i === 4 ? 0.8 : 0 }))} current={current} now={now} timeZone="UTC" />)
+    choose('Rain')
+    expect(hours()[0]).toHaveTextContent('Now 0 mm')
+    expect(hours()[4]).toHaveTextContent('21:00 3.0 mmChance of rain: 80 %')
+    expect(days()[0]).toHaveTextContent('Rain 3.0 mmChance of rain: 80 %')
+    expect(days()[1]).toHaveTextContent('Rain 0 mmChance of rain: 0 %')
+  })
+
+  it('Waves only at sea; a stored choice falls back to Temperature inland', () => {
+    const { unmount } = render(<Forecast steps={steps('2026-06-11T00:00:00Z', 8, (i) => ({ waveHeight: i === 3 ? 1.2 : 0.5, waveDirection: 0, wavePeriod: 4 }))} now={now} timeZone="UTC" />)
+    choose('Waves')
+    expect(days()[0]).toHaveTextContent('from 000° 0.5–1.2 mevery 4 s')
+    unmount()
+    render(<Forecast steps={steps('2026-06-11T00:00:00Z', 8)} now={now} timeZone="UTC" />)
+    expect(screen.queryByRole('button', { name: 'Waves' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Temperature' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('the topic is remembered; a warned step is marked in each topic', () => {
+    const s = steps('2026-06-10T12:00:00Z', 16)
+    const { unmount } = render(<Forecast steps={s} now={now} timeZone="UTC" marked={[s[2]!.ts]} />)
+    for (const topic of ['Temperature', 'Rain', 'Wind']) {
+      choose(topic)
+      expect(hours().map((h) => h.classList.contains('forecast-warned')).indexOf(true)).toBe(2)
+    }
+    unmount()
+    render(<Forecast steps={s} now={now} timeZone="UTC" />)
+    expect(screen.getByRole('button', { name: 'Wind' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('nothing ahead: nothing shown', () => {
@@ -86,30 +115,34 @@ describe('Forecast', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('List / Chart: the charts instead of the list, the choice remembered', () => {
-    const view = steps('2026-06-10T12:00:00Z', 16, (i) => ({ waveHeight: 0.5 + i * 0.1, precipitation: i === 3 ? 0.6 : 0.1, rain3h: i === 3 ? 1.2 : 0 }))
-    const { unmount } = render(<Forecast steps={view} now={now} timeZone="UTC" marked={[view[2]!.ts]} />)
-    const switcher = screen.getByRole('group', { name: 'Show the forecast as' })
-    expect(within(switcher).getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(within(switcher).getByRole('button', { name: 'Chart' }))
-    expect(screen.queryByRole('list', { name: 'Next 24 hours' })).toBeNull()
-    expect(screen.queryByRole('table', { name: 'Next days' })).toBeNull()
-    const charts = screen.getAllByTestId('chart')
-    expect(charts.map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Wind', 'Waves', 'Temperature', 'Chance of rain'])
-    expect(charts[0]).toHaveAttribute('aria-label', 'Wind: 10 to 10 kn')
-    expect(charts[0]).toHaveAttribute('data-marked', '1') // the warning's peak
-    expect(charts[0]).toHaveAttribute('data-lines', '2') // midnights UTC: the 11th and the 12th
-    // legends: the first step until the pointer is on a chart
-    expect(screen.getAllByRole('figure')[2]).toHaveTextContent('Temperature15 °C')
-    unmount()
-    render(<Forecast steps={view} now={now} timeZone="UTC" />)
-    expect(screen.getByRole('button', { name: 'Chart' })).toHaveAttribute('aria-pressed', 'true')
+  it('an hour or a day opens the charts, at its time and with the topic on top', () => {
+    const view = steps('2026-06-10T12:00:00Z', 16, (i) => ({ temperature: 288.15 + i, waveHeight: 0.5, precipitation: 0.1 }))
+    render(<Forecast steps={view} now={now} timeZone="UTC" marked={[view[2]!.ts]} />)
+    const titles = () => screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])
+    fireEvent.click(hours()[2]!)
+    expect(titles()).toEqual(['Temperature', 'Wind', 'Waves', 'Chance of rain'])
+    expect(screen.getAllByRole('figure')[0]).toHaveTextContent('Temperature17 °C') // the third step
+    expect(screen.getAllByTestId('chart')[0]).toHaveAttribute('data-marked', '1') // the warning's peak
+    expect(screen.getAllByTestId('chart')[0]).toHaveAttribute('data-lines', '2') // midnights UTC: the 11th and the 12th
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByTestId('chart')).toBeNull()
+    choose('Rain')
+    fireEvent.click(days()[1]!)
+    expect(titles()[0]).toBe('Chance of rain')
+    expect(screen.getByRole('dialog')).toHaveTextContent('Temperature19 °C') // the 11th, 00:00
   })
 
   it('no waves inland: no waves chart', () => {
     render(<Forecast steps={steps('2026-06-10T12:00:00Z', 16)} now={now} timeZone="UTC" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Chart' }))
-    expect(screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Wind', 'Temperature', 'Chance of rain'])
+    fireEvent.click(hours()[0]!)
+    expect(screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Temperature', 'Wind', 'Chance of rain'])
+  })
+
+  it('the parts of a day follow the local clock', () => {
+    // 12:00 UTC = 14:00 in Berlin: rain between 11:00 and 14:00, mostly in the fifth part's neighbour (12–15)
+    const [day] = forecastDays([step('2026-06-10T12:00:00Z', { rain3h: 2 })], null, now, 'Europe/Berlin')
+    expect(day!.rain.map((r) => r.amount)).toEqual([null, null, null, null, 2, null, null, null])
+    expect(day!.rain.findIndex((r) => r.now)).toBe(4) // 12:20 in Berlin
   })
 })
 

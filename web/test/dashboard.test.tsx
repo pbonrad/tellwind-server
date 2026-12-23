@@ -210,7 +210,7 @@ const weatherNow = (): WeatherNow => {
       condition: 'Clouds',
       description: 'scattered clouds',
       icon: '03d',
-      waveHeight: i < 4 ? 0.6 : null,
+      waveHeight: i < 4 ? 0.6 : null, waveDirection: null, wavePeriod: null,
     })),
     simulated: false,
   }
@@ -356,7 +356,7 @@ describe('dashboard', () => {
     expect(weather).not.toHaveTextContent('At the boat, ')
     expect(screen.getByText(/^At the boat, /)).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Weather data by Open-Meteo.com' })[0]).toHaveAttribute('href', 'https://open-meteo.com/')
-    expect(screen.getByRole('region', { name: 'Forecast' })).toHaveTextContent('Waves')
+    expect(within(screen.getByRole('region', { name: 'Forecast' })).getByRole('button', { name: 'Waves' })).toBeInTheDocument()
     // below it the weather along the track: the table only (0.17), newest first
     const along = screen.getByRole('region', { name: 'Along the track' })
     expect(within(along).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Time', 'Weather', 'Windkn'])
@@ -744,7 +744,7 @@ describe('mooring mode', () => {
     const hours = within(forecast).getByRole('list', { name: 'Next 24 hours' })
     expect(within(hours).getAllByRole('listitem').length).toBeGreaterThanOrEqual(7)
     expect(hours).toHaveTextContent('Chance of rain: 60 %')
-    expect(within(forecast).getAllByRole('row').length).toBeGreaterThanOrEqual(4) // a heading row and the days
+    expect(within(within(forecast).getByRole('list', { name: 'Next days' })).getAllByRole('listitem').length).toBeGreaterThanOrEqual(3)
 
     const map = screen.getByTestId('map')
     expect(map).toHaveAttribute('data-points', '0') // the boat alone

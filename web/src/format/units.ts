@@ -170,6 +170,7 @@ export type Quantity =
   | 'voltage'
   | 'current'
   | 'precipitation'
+  | 'rainAmount'
 
 /** A display value split into number and unit (big number, small unit). `value` is "—" when missing. */
 export interface Measure {
@@ -215,6 +216,8 @@ export function measure(quantity: Quantity, si: number | null | undefined, digit
       return m(num(v, digits ?? 1), 'A')
     case 'precipitation':
       return m(num(v, digits ?? 1), 'mm/h')
+    case 'rainAmount':
+      return m(num(v, digits ?? (v > 0 && v < 9.95 ? 1 : 0)), 'mm')
   }
 }
 
