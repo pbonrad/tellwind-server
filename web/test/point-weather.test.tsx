@@ -190,7 +190,7 @@ describe('weather at a picked point', () => {
     act(() => fake.click(54.5, 10.9))
     const sheet = await screen.findByRole('region', { name: 'Weather at the picked point' })
     expect(sheet.closest('.pick-sheet')).toBeTruthy()
-    expect(fake.panned).toHaveLength(1)
+    await waitFor(() => expect(fake.panned).toHaveLength(1)) // in an effect, just after the sheet appears
     expect(fake.panned[0]).toBeGreaterThan(0)
   })
 
