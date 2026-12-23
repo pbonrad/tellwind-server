@@ -1670,8 +1670,8 @@ html.map-full body {
   display: grid;
   justify-items: center;
   align-content: start;
-  gap: var(--space-1);
-  height: 9.25rem; /* the same for every topic (owner's wish): nothing below moves when switching */
+  gap: 2px;
+  height: 7rem; /* the same for every topic (owner's wish): nothing below moves when switching */
   padding: var(--space-1) 0;
   border-top: 3px solid transparent; /* room for the warning's bar, so marked and plain steps line up */
   font-size: 0.85rem;
@@ -1700,9 +1700,6 @@ html.map-full body {
   font-size: 0.75rem;
   font-weight: 400;
   white-space: nowrap;
-}
-.forecast[data-topic='temperature'] .forecast-strip button {
-  row-gap: 0.7rem;
 }
 .forecast-under-icon {
   min-height: 1.4rem; /* with or without a chance of rain, the temperatures stay on one line */
@@ -1733,7 +1730,7 @@ html.map-full body {
   display: flex;
   align-items: flex-end;
   width: 28px;
-  height: 4rem;
+  height: 2.4rem;
   border-radius: var(--radius-small);
   background: var(--forecast-track);
   overflow: hidden;
@@ -1742,16 +1739,13 @@ html.map-full body {
   width: 100%;
   background: var(--wi-rain);
 }
-/* wind and waves: the curve through all columns, under their values; it lies over the hours' buttons, which reach
-   down behind it, so hovering and tapping it is hovering and tapping the hour */
-.forecast[data-topic='wind'] .forecast-strip button,
-.forecast[data-topic='waves'] .forecast-strip button {
-  padding-bottom: 42px;
-}
+/* wind and waves: the curve through all columns, close under their values: only the week's strongest gust reaches its
+   top, so it may overlap them a little. It lies over the hours' buttons, so hovering and tapping it is hovering and
+   tapping the hour */
 .forecast-strip-curve {
   position: absolute;
   inset: auto 0 var(--space-2);
-  height: 38px;
+  height: 34px;
   pointer-events: none;
   border-bottom: 1px solid var(--border);
 }
