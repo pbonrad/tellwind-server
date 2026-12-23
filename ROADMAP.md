@@ -383,14 +383,14 @@ Planned for a later release, decided 2026-12-19. These notifications are for own
 - Under way with a destination, these alerts replace the gust and thunder warning at the boat's position. Without a destination, and while moored, that warning stays as it is.
 - Still open: the route's Weather tab following the boat under way (the forecast from its real position, left over from 0.16) as the page the notification links to.
 
-## Country borders on the maps (tellwind-server)
+## Country borders on the maps - Release 0.30.0 (tellwind-server)
 
-Built 2026-12-23 on the branch `country-borders`, not released yet. As built: no joint areas (the data has one line in the Ems), and the 12 nm limits are drawn like the other borders, with the country's name, from zoom 6; On the way lists where a line leaves a country and where it enters the next. Before it the maps showed hardly any borders. Nautical and Standard draw them faint, and OpenFreeMap's tiles mark the whole Dutch land border as disputed, so it is fainter still. Satellite draws none. Nothing is drawn at sea.
+Decided 2026-12-20 and 2026-12-23. Before it the maps showed hardly any borders: faint on land, none at sea.
 
-- Land borders on all four map styles, from each style's own tiles, disputed lines included. They are drawn in chart style: a dash-dot purple-grey line with a thin white halo, quieter than the track.
-- Sea borders where two countries meet (Flensburg Fjord, Ems, Westerschelde, Øresund, Strait of Dover), from Marine Regions' territorial seas and internal waters (Flanders Marine Institute). These are the real treaty and median lines. First check that the licence is plain CC BY; if not, ask before building.
-- The server switches too: at sea, a point belongs to the country whose territorial or internal waters it lies in (Marine Regions), no longer to the nearest coast within 12 nm (Natural Earth). The On the way rows, the border markers and the *entered Germany* notification then match the map. Joint and disputed areas such as the Ems–Dollard belong to no country, so NL → DE is one crossing where Germany begins.
-- 12 nm limits are drawn only from zoom 8 up: thin and dotted. On a crossing from the Netherlands to England, across international waters, the limit shows under the *Border: NL → GB* marker. Zoomed out over the whole passage it stays hidden, and its file is downloaded only once a map reaches zoom 8.
+- One quiet dash-dot line on all four map styles, the same on land and at sea. On land from each style's own tiles, disputed lines included (OpenFreeMap's tiles mark the whole Dutch border so).
+- At sea from zoom 6, where one officially enters a country: where two countries' waters meet (Flensburg Fjord, Ems, Westerschelde, Øresund, Strait of Dover), else at the end of a country's own waters, 12 nm off the coast in most places. The names stand along the line; it is not clickable. No line in mid-sea between economic zones. From Marine Regions' territorial seas and internal waters (Flanders Marine Institute, CC BY 4.0).
+- The server uses the same waters, no longer the nearest coast within 12 nm, so the *On the way* rows, the markers and the *entered Germany* notification match the map. The Ems is one line, as in the data.
+- Across international waters *On the way* shows two points: leaving the Netherlands, entering the United Kingdom.
 
 ## On board without internet (tellwind-server + signalk-tellwind)
 
