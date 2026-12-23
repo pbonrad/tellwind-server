@@ -31,7 +31,8 @@ export const NO_PASSAGE_MAP: PassageMap = { expected: null, levels: null, marked
 /** A stretch of the route in one colour: its level (1 … 5), 0 where the forecast does not reach. */
 export interface LevelStretch {
   type: 'Feature'
-  properties: { level: number }
+  /** `ahead`: the way still ahead of a boat under way (0.28), dashed as that way always is. */
+  properties: { level: number; ahead?: boolean }
   geometry: { type: 'LineString'; coordinates: number[][] }
 }
 

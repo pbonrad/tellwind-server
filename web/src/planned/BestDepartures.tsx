@@ -20,7 +20,7 @@ export interface DepartureFilters {
 const DEFAULT_FILTERS: DepartureFilters = { arrive: true, depart: false }
 const filtersKey = (boatId: string, routeId: string) => `tellwind.departureFilters.${boatId}.${routeId}`
 
-function storedFilters(boatId: string, routeId: string): DepartureFilters {
+export function storedFilters(boatId: string, routeId: string): DepartureFilters {
   try {
     const v = JSON.parse(localStorage.getItem(filtersKey(boatId, routeId)) ?? 'null') as Partial<DepartureFilters> | null
     return { arrive: typeof v?.arrive === 'boolean' ? v.arrive : DEFAULT_FILTERS.arrive, depart: typeof v?.depart === 'boolean' ? v.depart : DEFAULT_FILTERS.depart }

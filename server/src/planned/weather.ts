@@ -333,7 +333,8 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
   const first = series.times[0]?.getTime()
   const last = series.times.at(-1)?.getTime()
   if (first !== undefined && last !== undefined && sailed.length) {
-    const startHour = Math.max(first, Math.floor((depart - MARGIN_HOURS * HOUR) / HOUR) * HOUR)
+    // under way (`from`) there are no hours before: the boat was elsewhere then
+    const startHour = Math.max(first, from > 0 ? Math.ceil(depart / HOUR) * HOUR : Math.floor((depart - MARGIN_HOURS * HOUR) / HOUR) * HOUR)
     const endHour = Math.min(last, Math.ceil((arrive + AFTER_HOURS * HOUR) / HOUR) * HOUR)
     // full hours, and the departure and arrival themselves (0.17, owner's wish: the charts' lines, the wind angle's
     // too, reach exactly to them), each within the forecast

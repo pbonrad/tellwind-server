@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 import { api, ApiError } from '../api/client.ts'
 import { routeWeatherQuery, type RouteWeatherChoice } from './routeWeather.ts'
 import { dashboardKey } from '../live/useLiveDashboard.ts'
-import type { CourseStart, DestinationInput, PlannedRoute, PlannedRouteUpdate, WayCorrection } from '../api/schema.gen.ts'
+import type { CourseStart, Destination, DestinationInput, PlannedRoute, PlannedRouteUpdate, WayCorrection } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
 import { useBoats } from '../app/boats.ts'
 import { t } from '../i18n/index.ts'
@@ -28,10 +28,12 @@ export function useRoutes(boatId: string) {
   })
 }
 
-export function useRoute(boatId: string, routeId: string) {
+/** `routeId` null: none to load (a dashboard without a destination). */
+export function useRoute(boatId: string, routeId: string | null) {
   return useQuery({
-    queryKey: keys.route(boatId, routeId),
-    queryFn: ({ signal }) => api('getRoute', { params: { boatId, routeId }, signal }),
+    enabled: routeId !== null,
+    queryKey: keys.route(boatId, routeId ?? ''),
+    queryFn: ({ signal }) => api('getRoute', { params: { boatId, routeId: routeId! }, signal }),
     // names: a few seconds; bridges and locks (0.22): the server fetches map tiles along the line, a little longer
     refetchInterval: (q) => (q.state.data && beingNamed(q.state.data) ? 5_000 : q.state.data?.onTheWay?.status === 'pending' ? 10_000 : false),
   })
@@ -63,16 +65,32 @@ export function useRouteWeather(boatId: string, routeId: string, choice: RouteWe
 }
 
 /**
+ * The weather on the way still ahead (0.28). Asked again with every new fix (`asOf`, about every 5 min): the server
+ * works it out from the forecast it holds, so that costs no weather call. The old answer stays until the new one is in,
+ * for the same destination only.
+ */
+export function useDestinationWeather(boatId: string, d: Pick<Destination, 'routeId' | 'reverse' | 'asOf'>) {
+  return useQuery({
+    queryKey: ['destinationWeather', boatId, d.routeId, d.reverse, d.asOf],
+    queryFn: ({ signal }) => api('getDestinationWeather', { params: { boatId }, signal }),
+    placeholderData: (last) => (last && last.routeId === d.routeId && last.reverse === d.reverse ? last : undefined),
+    staleTime: 10 * 60_000,
+    refetchInterval: 10 * 60_000,
+    retry: (count, err) => count < 1 && !(err instanceof ApiError),
+  })
+}
+
+/**
  * Every whole hour of the forecast as a departure, and the best windows (2026-12-19). Not by departure: stepping or
  * dragging the departure asks nothing new; the list moves on with the hour, so it is fetched again every 10 min.
  */
 export function useRouteDepartures(
   boatId: string,
   routeId: string,
-  choice: { reverse: boolean; speed: number; daylight: boolean; departDaylight: boolean },
+  choice: { reverse: boolean; speed: number; daylight: boolean; departDaylight: boolean; from?: number },
   enabled = true,
 ) {
-  const query = { reverse: choice.reverse, speed: Math.round(choice.speed * 1e4) / 1e4, daylight: choice.daylight, departDaylight: choice.departDaylight }
+  const query = { reverse: choice.reverse, speed: Math.round(choice.speed * 1e4) / 1e4, daylight: choice.daylight, departDaylight: choice.departDaylight, ...(choice.from ? { from: Math.round(choice.from) } : {}) }
   return useQuery({
     enabled,
     queryKey: ['routeDepartures', boatId, routeId, query],

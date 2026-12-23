@@ -126,7 +126,8 @@ export function TrackWeather({
   if (!data.timeline.some((s) => s.weather)) return <p className="tab-empty muted">{t('weather.unavailable')}</p>
   return (
     <section className="route-weather track-weather" aria-label={t('trackWeather.title')}>
-      <div className={query.isPlaceholderData ? 'route-weather-body updating' : 'route-weather-body'} aria-busy={query.isFetching}>
+      {/* not dimmed while it loads again: on the dashboard every record makes the track longer (0.28) */}
+      <div className="route-weather-body" aria-busy={query.isFetching}>
         <Overview
           answer={data}
           topic={topic}

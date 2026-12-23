@@ -141,14 +141,14 @@ export function sailIndexOver(
 export function departures(
   points: RoutePoint[],
   series: ForecastSeries,
-  opts: { speed: number; reverse: boolean; now: number },
+  opts: { speed: number; reverse: boolean; from?: number; now: number },
 ): DepartureDto[] {
   const first = series.times[0]?.getTime()
   const last = series.times.at(-1)?.getTime()
   if (first === undefined || last === undefined) return []
   const out: DepartureDto[] = []
   for (let t = Math.max(first, Math.ceil(opts.now / HOUR) * HOUR); t <= last; t += HOUR) {
-    const p = passage(points, series, { depart: new Date(t), speed: opts.speed, reverse: opts.reverse, rateOnly: true })
+    const p = passage(points, series, { depart: new Date(t), speed: opts.speed, reverse: opts.reverse, from: opts.from ?? 0, rateOnly: true })
     const setOut = p.points[0]?.position
     const { rating } = p
     const night = rating.warnings.find((w) => w.kind === 'darkArrival')

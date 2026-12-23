@@ -96,12 +96,13 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   await expect(instruments).toContainText('9.4 m') // depth beside the dial
   await expect(page.getByRole('region', { name: 'Current track' })).toContainText('Under way')
 
-  // history charts: speed and wind, drawn on a canvas, newest values in the legend
-  await page.getByRole('tab', { name: 'History' }).click()
-  const history = page.getByRole('region', { name: 'History' })
-  await expect(history.locator('canvas')).toHaveCount(2)
-  await expect(history.getByRole('img', { name: /^Speed: SOG average 5\.0 kn/ })).toBeVisible()
-  await expect(history).toContainText('14.0 kn')
+  // the Boat tab, as on the track page (0.28): the track's speed drawn on a canvas
+  await page.getByRole('tab', { name: 'Boat', exact: true }).click()
+  const speed = page.getByRole('img', { name: /^Speed: SOG average 5\.0 kn/ })
+  await expect(speed).toBeVisible()
+  await expect(speed.locator('canvas')).toHaveCount(1)
+  // without a destination: no On the way tab, and the weather is the track's so far
+  await expect(page.getByRole('tab', { name: 'On the way' })).toHaveCount(0)
 
   await page.getByRole('tab', { name: 'Instruments' }).click()
 
@@ -164,6 +165,55 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   }).toPass({ timeout: 3_000 })
 
   expect(problems).toEqual([])
+})
+
+/** Kiel out to the north along the boat's track, then on to the Danish islands. */
+const ROUTE = `<gpx version="1.1" creator="e2e"><rte><name>Kiel - Marstal</name>
+  <rtept lat="54.33" lon="10.15"/><rtept lat="54.45" lon="10.15"/><rtept lat="54.85" lon="10.52"/></rte></gpx>`
+
+/** Imports the route; the boat sails to its end from now on. */
+async function destination(page: Page) {
+  const id = /\/boats\/([^/?]+)/.exec(page.url())![1]!
+  const api = `/api/v1/boats/${id}`
+  const res = await page.request.post(`${api}/routes`, { headers: { 'Content-Type': 'application/gpx+xml' }, data: ROUTE })
+  expect(res.ok(), await res.text()).toBe(true)
+  const { routes } = (await (await page.request.get(`${api}/routes`)).json()) as { routes: Array<{ id: string }> }
+  const set = await page.request.put(`${api}/destination`, { data: { routeId: routes[0]!.id, reverse: false } })
+  expect(set.status(), await set.text()).toBe(204)
+}
+
+test('the way ahead (0.28): weather to the destination, So far, and the borders still to cross', async ({ page }) => {
+  await stubMapHosts(page)
+  await upload(page, snapshots(20, new Date(Date.now() - 60_000)))
+  await openDashboard(page)
+  await expect(page.getByText('Sailing', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await destination(page)
+
+  await page.getByRole('tab', { name: 'Weather' }).click()
+  const ahead = page.getByRole('region', { name: 'Weather ahead' })
+  await expect(ahead).toContainText("the boat’s own speed", { timeout: 15_000 })
+  await expect(ahead.getByText(/^Level \d/)).toBeVisible()
+  await page.getByRole('button', { name: 'So far' }).click()
+  await expect(ahead).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Weather on the way' })).toBeVisible({ timeout: 15_000 })
+
+  await page.getByRole('tab', { name: 'On the way' }).click({ timeout: 15_000 }) // the worker looks for borders
+  await expect(page.getByRole('tabpanel')).toContainText('Germany')
+  await expect(page.getByRole('tabpanel')).toContainText('Denmark')
+})
+
+test('moored with a next destination (0.28): the next passage, and on to its route page', async ({ page }) => {
+  await stubMapHosts(page)
+  const still = snapshots(30, new Date(Date.now() - 60_000), 0).map((r) => ({ ...r, values: { ...r.values, 'navigation.position': { latitude: 54.33, longitude: 10.15 } } }))
+  await upload(page, still)
+  await openDashboard(page)
+  await expect(page.getByText('Moored', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await destination(page)
+  const card = page.getByRole('region', { name: 'Next passage' })
+  await expect(card).toContainText('Leaving now', { timeout: 15_000 })
+  await expect(card).toContainText('Best window')
+  await card.getByRole('link', { name: 'Plan departure' }).click()
+  await expect(page).toHaveURL(/\/routes\/\d+/)
 })
 
 test('"Mark as moored" switches to mooring mode; "Under way again" back', async ({ page }) => {

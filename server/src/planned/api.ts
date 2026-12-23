@@ -109,13 +109,15 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   // departure and a speed, and the forecast for that hour there
   const weatherLimit = new RateLimiter(opts.routeWeatherPerMinute ?? 30)
   const unavailable = () => new HttpError(503, 'unavailable', 'Weather is not available', { 'Retry-After': '60' })
-  /** The direction and speed asked for (the boat's planning speed by default); 400 for odd ones. */
+  /** The direction, speed (the boat's planning speed by default) and start asked for; 400 for odd ones. */
   const passageChoice = (req: FastifyRequest, boat: { planningSpeed: number | null }) => {
-    const q = req.query as { reverse?: string; speed?: string }
+    const q = req.query as { reverse?: string; speed?: string; from?: string }
+    const from = q.from === undefined ? 0 : Number(q.from)
+    if (!(from >= 0 && from < Infinity)) throw new HttpError(400, 'bad_request', 'from: metres along the route')
     const speed = q.speed === undefined ? (boat.planningSpeed ?? DEFAULT_PLANNING_SPEED) : Number(q.speed)
     if (q.reverse !== undefined && q.reverse !== 'true' && q.reverse !== 'false') throw new HttpError(400, 'bad_request', 'reverse: true or false')
     if (!(speed >= PLANNING_SPEED.min && speed <= PLANNING_SPEED.max)) throw new HttpError(400, 'bad_request', `speed: ${PLANNING_SPEED.min} … ${PLANNING_SPEED.max} m/s`)
-    return { speed, reverse: q.reverse === 'true' }
+    return { speed, reverse: q.reverse === 'true', from }
   }
   /** The route's points and their forecast (cached an hour), counted against the user's limit; 404 / 429 / 503. */
   const routeForecast = async (req: FastifyRequest, boatId: string, id = routeId(req)) => {
@@ -167,7 +169,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const q = req.query as { depart?: string }
     const now = Date.now()
     let depart = q.depart === undefined ? new Date(now) : new Date(q.depart)
-    const { speed, reverse } = passageChoice(req, boat)
+    const { speed, reverse, from } = passageChoice(req, boat)
     if (Number.isNaN(depart.getTime()) || depart.getTime() < now - DEPART_PAST_MS) throw new HttpError(400, 'bad_request', 'depart: a time from an hour ago on')
     const { points, forecast, end } = await routeForecast(req, boat.id)
     // past the forecast: its own code with the forecast's end, so the page can say how far it reaches (0.18.1,
@@ -179,7 +181,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     // rated (0.18.1, QA review Q2, owner's decision)
     const first = forecast.series.times[0]!
     if (depart.getTime() < first.getTime()) depart = first
-    return routeWeather(points, forecast, end, { depart, speed, reverse })
+    return routeWeather(points, forecast, end, { depart, speed, reverse, from: Math.min(from, points.at(-1)?.along ?? 0) })
   })
 
   // the weather on the way still ahead (0.28; owner and crew, never share pages): from the boat's last fix at its own
@@ -208,14 +210,14 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   // `daylight`: suggest only those arriving in daylight)
   app.get(`${base}/:routeId/departures`, auth, async (req) => {
     const boat = await boatFor(req)
-    const { speed, reverse } = passageChoice(req, boat)
+    const { speed, reverse, from } = passageChoice(req, boat)
     const { daylight, departDaylight } = req.query as { daylight?: string; departDaylight?: string }
     for (const [name, v] of [['daylight', daylight], ['departDaylight', departDaylight]] as const) {
       if (v !== undefined && v !== 'true' && v !== 'false') throw new HttpError(400, 'bad_request', `${name}: true or false`)
     }
     const suggest = { daylightOnly: daylight !== 'false', departDaylight: departDaylight === 'true' }
     const { points, forecast, end } = await routeForecast(req, boat.id)
-    const list = departures(points, forecast.series, { speed, reverse, now: Date.now() })
+    const list = departures(points, forecast.series, { speed, reverse, from, now: Date.now() })
     return {
       reverse,
       speed,

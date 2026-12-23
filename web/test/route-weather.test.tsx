@@ -65,7 +65,7 @@ function points(n: number, at: (i: number) => Partial<RouteWeatherPoint> = () =>
 
 function answer(pts: RouteWeatherPoint[], timeline: RouteWeatherSample[] = []): Answer {
   return {
-    reverse: false, depart: iso(0), arrive: pts.at(-1)!.ts, speed: 5 * KNOT, distance: pts.at(-1)!.along, forecastEnd: iso(7 * 24 * 60),
+    reverse: false, from: 0, depart: iso(0), arrive: pts.at(-1)!.ts, speed: 5 * KNOT, distance: pts.at(-1)!.along, forecastEnd: iso(7 * 24 * 60),
     settings: { gustKn: 25, thunder: true }, points: pts, timeline,
     harbourTides: { departure: null, arrival: null },
     rating: { level: 2, setBy: null, windLevel: 2, seaLevel: 2, broken: false, coveredUntil: null, warnings: [] },

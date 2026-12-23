@@ -15,8 +15,8 @@ export interface WayMarker {
   label: string
   /** false: no marker, only its pop-up when opened from the list (the harbours at the route's ends). */
   marker?: boolean
-  /** The harbour at this end of the route: the route's own pin opens its pop-up, which opens above the pin. */
-  pin?: 'start' | 'end'
+  /** The harbour at this end of the route, or at the destination (0.28): that pin opens its pop-up, above the pin. */
+  pin?: 'start' | 'end' | 'destination'
 }
 
 /** A pop-up at a pin (anchored at its tip, 30 px tall) keeps clear of it; the others sit 12 px off their marker. */

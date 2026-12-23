@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rangeWindow, toChartData } from '../src/charts/series.ts'
+import { toChartData } from '../src/charts/series.ts'
 import { niceMax } from '../src/charts/TimeChart.tsx'
 
 const t0 = Date.parse('2026-06-01T08:00:00Z')
@@ -29,19 +29,6 @@ describe('chart data', () => {
       (v) => v,
     )
     expect(data.y.a).toEqual([1, 2, 3, null, 4]) // 140 min > 3 × 30 min
-  })
-})
-
-describe('time window', () => {
-  const now = new Date(t0)
-  const track = { start: iso(-120), end: iso(-30), underway: false }
-  it('track: its start and end; to now while under way', () => {
-    expect(rangeWindow('track', now, iso(0), track)).toEqual({ from: new Date(iso(-120)), to: new Date(t0 - 30 * 60_000 + 1000) })
-    expect(rangeWindow('track', now, iso(0), { ...track, underway: true }).to).toEqual(new Date(t0 + 1000))
-  })
-  it('hours back from now, or from newer data (the simulator runs ahead)', () => {
-    expect(rangeWindow('6h', now, iso(-5), null)).toEqual({ from: new Date(t0 - 6 * 3_600_000), to: new Date(t0 + 1000) })
-    expect(rangeWindow('24h', now, iso(90), null).to).toEqual(new Date(t0 + 90 * 60_000 + 1000))
   })
 })
 

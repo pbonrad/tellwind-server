@@ -1997,6 +1997,7 @@ paths:
         fetched once an hour; other directions, departures and speeds use it. At most 30 requests a minute per user.
       parameters:
         - { name: reverse, in: query, schema: { type: boolean, default: false }, description: 'Sailed from the end to the start.' }
+        - { name: from, in: query, schema: { type: number, minimum: 0, default: 0 }, description: 'Set out this far along the route (m, in the direction sailed; 0.28): a boat that stopped on the way.' }
         - { name: depart, in: query, schema: { type: string, format: date-time }, description: "Default now; from an hour ago up to the end of the forecast. Before the forecast's first hour the passage starts at that hour (0.18.1; `depart` in the answer says so)." }
         - { name: speed, in: query, schema: { type: number, minimum: 0.5, maximum: 25 }, description: "m/s; default the boat's planning speed, else 5 kn." }
       responses:
@@ -2041,6 +2042,7 @@ paths:
         the same forecast as the weather along the route and counts against the same 30 requests a minute per user.
       parameters:
         - { name: reverse, in: query, schema: { type: boolean, default: false }, description: 'Sailed from the end to the start.' }
+        - { name: from, in: query, schema: { type: number, minimum: 0, default: 0 }, description: 'Set out this far along the route (m, in the direction sailed; 0.28): a boat that stopped on the way.' }
         - { name: speed, in: query, schema: { type: number, minimum: 0.5, maximum: 25 }, description: "m/s; default the boat's planning speed, else 5 kn." }
         - { name: daylight, in: query, schema: { type: boolean, default: true }, description: 'Suggest only departures arriving in daylight (not after sunset); the others stay listed.' }
         - { name: departDaylight, in: query, schema: { type: boolean, default: false }, description: 'Suggest only departures in daylight where the boat sets out; the others stay listed.' }

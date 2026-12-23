@@ -433,13 +433,6 @@ html.map-full body {
   padding-left: 6px;
   border-left: 1px solid #d1d5db;
 }
-/* the light theme's port and starboard: the maps are always light */
-.map-expected-angle[data-side='port'] {
-  color: #d92d20;
-}
-.map-expected-angle[data-side='starboard'] {
-  color: #12805c;
-}
 .map-boat.no-direction svg path {
   d: path('M16 6 A10 10 0 1 1 15.99 6 Z');
 }
@@ -656,7 +649,8 @@ html.map-full body {
   border-bottom: 1px solid var(--border);
 }
 .tab-list [role='tab'] {
-  flex: 1;
+  flex: 1 1 auto; /* as wide as its words need: "On the way" stays on one line beside three others */
+  white-space: nowrap;
   min-height: 40px;
   padding: 0 var(--space-2);
   border: 0;
@@ -924,16 +918,7 @@ html.map-full body {
   letter-spacing: 0.04em;
 }
 
-/* history charts */
-.history-head {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-.history-head .section-label {
-  margin: 0;
-}
+/* the Boat tab's charts */
 .segmented {
   display: inline-flex;
   border: 1px solid var(--border);
@@ -2007,4 +1992,91 @@ button.weather-warning:hover {
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 2px rgb(0 0 0 / 50%);
+}
+
+/* the dashboard's Weather tab under way (0.28): the way below the weather now, ahead or so far */
+.way-weather {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.way-weather-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.way-weather-head .section-label,
+.ahead-weather-from {
+  margin: 0;
+}
+.ahead-weather-from {
+  font-size: 0.85rem;
+}
+/* moored: the next passage at a glance (0.28) */
+.next-passage {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.next-passage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.next-passage-head .section-label {
+  margin: 0;
+}
+.next-passage-plan {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.next-passage-low {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--danger);
+  font-weight: 600;
+}
+.next-passage-low svg {
+  flex: none;
+}
+.next-passage-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0 0;
+}
+.next-passage-facts dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+.next-passage-facts dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.next-passage-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.next-passage-note {
+  font-size: 0.85rem;
+}
+/* the best window's time on a line of its own, so its level and Sail index stay side by side */
+.next-passage-rating strong {
+  flex-basis: 100%;
 }

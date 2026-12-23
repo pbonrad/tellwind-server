@@ -32,6 +32,26 @@ export function wayItems(way: OnTheWayData): Item[] {
   ].sort((a, b) => (rank(a) !== 1 || rank(b) !== 1 ? rank(a) - rank(b) : 0) || a.distance - b.distance)
 }
 
+/**
+ * What of a route's bridges, locks and borders is still ahead of the boat (0.28, the dashboard's tab): in the order
+ * sailed, `distance` = what is left to sail to each, the destination's harbour last. `along`: how far the boat is, in
+ * the direction sailed.
+ */
+export function wayStillAhead(way: OnTheWayData, { length, along, reverse }: { length: number; along: number; reverse: boolean }): OnTheWayData {
+  const ahead = <T extends { distance: number }>(items: T[]) =>
+    items.map((x) => ({ ...x, distance: (reverse ? length - x.distance : x.distance) - along })).filter((x) => x.distance > 0)
+  const bridges = ahead(way.bridges)
+  return {
+    ...way,
+    bridges,
+    locks: ahead(way.locks),
+    borders: ahead(way.borders).map((b) => (reverse ? { ...b, from: b.to, to: b.from } : b)),
+    harbours: way.harbours.filter((h) => h.end === (reverse ? 'start' : 'end')).map((h) => ({ ...h, end: 'end' as const, distance: Math.max(0, length - along) })),
+    removed: ahead(way.removed),
+    tooLow: bridges.filter((b) => b.verdict === 'tooLow').length,
+  }
+}
+
 const UNNAMED = { bridge: 'way.unnamedBridge', lock: 'way.unnamedLock', harbour: 'way.unnamedHarbour' } as const
 /** A border's name: "Netherlands → Germany". */
 const nameOf = (item: Item) => (item.kind === 'border' ? `${countryName(item.from)} → ${countryName(item.to)}` : (item.name ?? t(UNNAMED[item.kind])))
@@ -132,7 +152,7 @@ function BridgeFacts({ bridge }: { bridge: RouteBridge }) {
 }
 
 /** The map's pop-up for one bridge or lock. */
-export function WayDetails({ way, id }: { way: OnTheWayData; id: string }) {
+export function WayDetails({ way, id, subject = 'route' }: { way: OnTheWayData; id: string; subject?: 'route' | 'ahead' }) {
   const item = wayItems(way).find((i) => i.id === id)
   if (!item) return null
   return (
@@ -149,18 +169,18 @@ export function WayDetails({ way, id }: { way: OnTheWayData; id: string }) {
       {(item.kind === 'bridge' || item.kind === 'lock') && item.name !== item.mappedName ? (
         <p className="muted way-facts">{item.mappedName ? t('way.mappedAs', { name: item.mappedName }) : t('way.mappedUnnamed')}</p>
       ) : null}
-      {item.kind !== 'harbour' ? <p className="muted way-facts">{t('way.fromStart', { distance: formatDistance(item.distance) })}</p> : null}
+      {item.kind !== 'harbour' ? <p className="muted way-facts">{t(subject === 'ahead' ? 'way.toGo' : 'way.fromStart', { distance: formatDistance(item.distance) })}</p> : null}
     </div>
   )
 }
 
 /** "1 fixed bridge on this route is lower than the boat's air height" above the tabs, on every tab (owner's decision). */
-export function WayWarning({ way, onShow }: { way: OnTheWayData | undefined; onShow: () => void }) {
+export function WayWarning({ way, onShow, subject = 'route' }: { way: OnTheWayData | null | undefined; onShow: () => void; subject?: 'route' | 'ahead' }) {
   if (!way?.tooLow) return null
   return (
     <p className="way-warning" role="alert">
       <Icon name="warning" size={18} />
-      <span>{tn('way.tooLowWarning', way.tooLow)}</span>
+      <span>{tn(subject === 'ahead' ? 'way.tooLowAhead' : 'way.tooLowWarning', way.tooLow)}</span>
       <button type="button" className="link-button" onClick={onShow}>
         {t('way.show')}
       </button>
@@ -168,7 +188,10 @@ export function WayWarning({ way, onShow }: { way: OnTheWayData | undefined; onS
   )
 }
 
-/** The "On the way" tab of a route, or (0.23) of a track: what it passed, bridges unchecked (`subject` track). */
+/**
+ * The "On the way" tab of a route, or (0.23) of a track: what it passed, bridges unchecked (`subject` track), or (0.28)
+ * of the dashboard under way: what is still `ahead` (`wayStillAhead`), with the distance to go.
+ */
 export function OnTheWay({
   way,
   airHeight,
@@ -187,7 +210,7 @@ export function OnTheWay({
   onOpen: (id: string) => void
   /** Renames, removes or restores a bridge or lock for the whole boat; none: not editable here. */
   onCorrect?: (id: string, change: WayCorrection) => Promise<unknown>
-  subject?: 'route' | 'track'
+  subject?: 'route' | 'track' | 'ahead'
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const track = subject === 'track'
@@ -196,7 +219,9 @@ export function OnTheWay({
   const items = wayItems(way)
   return (
     <section className="way" aria-label={t('tabs.way')}>
-      {track ? (
+      {subject === 'ahead' ? (
+        <p className="muted way-hint">{t('way.aheadHint')}</p>
+      ) : track ? (
         items.length ? null : <p className="muted">{t('way.noneTrack')}</p>
       ) : way.bridges.length + way.locks.length ? null : (
         <p className="muted">{t('way.none')}</p>

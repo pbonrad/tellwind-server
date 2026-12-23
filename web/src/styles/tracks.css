@@ -521,15 +521,6 @@ a.track-card:hover {
   display: grid;
   gap: var(--space-2);
 }
-.weather-along {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.weather-along > .section-label {
-  margin: 0;
-}
-
 /* longer units (km/h) on the narrowest phones: the table scrolls instead of widening the page */
 .weather-track {
   overflow-x: auto;

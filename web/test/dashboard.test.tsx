@@ -3,11 +3,10 @@ import { act, cleanup, render, renderHook, screen, waitFor, within } from '@test
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Boat, Dashboard, Track, UserBoat, WeatherNow } from '../src/api/schema.gen.ts'
+import type { Boat, Dashboard, Destination, DestinationWeather, OnTheWay, PlannedRoute, RouteDepartures, RouteWeather, Track, TrackWeather, UserBoat, WeatherNow } from '../src/api/schema.gen.ts'
 import { useConnection } from '../src/app/connection.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { DashboardPage, Instruments } from '../src/dashboard/DashboardPage.tsx'
-import { boatAtIndex, SpeedWindCharts } from '../src/dashboard/HistoryCharts.tsx'
 import { arc, dialAngle, polar } from '../src/dashboard/WindDial.tsx'
 import { applyDashboardEvent } from '../src/live/useLiveDashboard.ts'
 import { readFileSync } from 'node:fs'
@@ -16,7 +15,8 @@ import { MAP_HOSTS } from '../src/map/mapStyle.ts'
 import { NO_DETAILS } from './boat.ts'
 
 // jsdom has no canvas: charts are replaced by a stand-in that shows what they were given.
-vi.mock('../src/charts/TimeChart.tsx', () => ({
+vi.mock('../src/charts/TimeChart.tsx', async (original) => ({
+  ...(await original<typeof import('../src/charts/TimeChart.tsx')>()),
   TimeChart: (p: { series: Array<{ label: string }>; label: string; data: { x: number[] }; onHover?: (i: number | null) => void }) => (
     <>
       <div data-testid="chart" role="img" aria-label={p.label} data-series={p.series.map((s) => s.label).join(',')} data-points={p.data.x.length} />
@@ -29,8 +29,21 @@ vi.mock('../src/charts/TimeChart.tsx', () => ({
 
 // jsdom has no WebGL: the map is replaced by a stand-in that shows what it was given.
 vi.mock('../src/map/BoatMap.tsx', () => ({
-  BoatMap: (p: { track: { coordinates: number[][] } | null; boat: unknown; end: unknown }) => (
-    <div data-testid="map" data-points={p.track?.coordinates.length ?? 0} data-boat={p.boat ? 'yes' : 'no'} data-end={p.end ? 'yes' : 'no'} />
+  BoatMap: (p: {
+    track: { coordinates: number[][] } | null
+    boat: unknown
+    end: unknown
+    motoring?: unknown
+    levels?: Array<{ properties: { level: number; ahead?: boolean }; geometry: { coordinates: number[][] } }> | null
+    way?: { items: Array<{ id: string; pin?: string }> } | null
+    wind?: { hours?: number }
+  }) => (
+    <div
+      data-levels={p.levels?.map((l) => `${l.properties.level}${l.properties.ahead ? ' ahead' : ''}`).join(',') ?? ''}
+      data-from={p.levels?.[0]?.geometry.coordinates[0]?.map((x) => x.toFixed(2)).join() ?? ''}
+      data-way={p.way?.items.map((i) => i.id + (i.pin ? `@${i.pin}` : '')).join() ?? ''}
+      data-wind-hours={p.wind?.hours ?? ''}
+      data-testid="map" data-points={p.track?.coordinates.length ?? 0} data-boat={p.boat ? 'yes' : 'no'} data-end={p.end ? 'yes' : 'no'} />
   ),
 }))
 
@@ -216,10 +229,83 @@ const weatherNow = (): WeatherNow => {
   }
 }
 
+/** A route due north, 10 nm, with a bridge every other mile or so; the boat is 4 nm along it. */
+const NM = 1852
+const north = (nm: number) => ({ latitude: 54 + nm / 60, longitude: 10 })
+const bridge = (id: string, nm: number, tooLow = false): OnTheWay['bridges'][number] => ({
+  id, name: `Bridge ${id}`, mappedName: `Bridge ${id}`, position: north(nm), distance: nm * NM, osmId: Number(id), osmType: 'node', category: 'fixed', opens: false,
+  clearance: tooLow ? 5 : 30, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, verdict: tooLow ? 'tooLow' : 'fits',
+})
+const routeEnd = (name: string, nm: number) => ({ place: { name, country: 'DE' }, placeEdited: false, home: false, position: north(nm) })
+const plannedRoute = (way: Partial<OnTheWay> = {}): PlannedRoute =>
+  ({
+    id: '9', creator: null, createdAt: '2026-05-01T00:00:00Z', updatedAt: '2026-05-01T00:00:00Z', distance: 10 * NM, pointCount: 2, onBoard: false,
+    start: routeEnd('Southport', 0), end: routeEnd('Northport', 10),
+    geometry: { type: 'LineString', coordinates: [[10, 54], [10, 54 + 10 / 60]] },
+    onTheWay: {
+      status: 'ready', tooLow: 2, bridges: [bridge('1', 2, true), bridge('2', 7, true)], locks: [],
+      harbours: [
+        { id: '3', name: 'Southport', category: 'marina', end: 'start', position: north(0), distance: 0, osmId: 3, osmType: 'node' },
+        { id: '4', name: 'Northport', category: 'marina', end: 'end', position: north(10), distance: 10 * NM, osmId: 4, osmType: 'node' },
+      ],
+      borders: [], removed: [], ...way,
+    },
+  }) as PlannedRoute
+const bound = (over: Partial<Destination> = {}): Destination => ({
+  routeId: '9', reverse: false, setAt: '2026-06-01T08:00:00Z', place: { name: 'Northport', country: 'DE' }, position: north(10), home: false,
+  along: 4 * NM, distance: 6 * NM, eta: '2026-06-01T10:47:00Z', asOf: '2026-06-01T09:35:00Z',
+  line: { type: 'LineString', coordinates: [[10, 54 + 4 / 60], [10, 54 + 10 / 60]] }, ...over,
+})
+const forecastAt = (i: number, level: number) => {
+  const ts = new Date(Date.parse('2026-06-01T09:35:00Z') + i * 1_200_000).toISOString()
+  return {
+    ts, along: i * 2 * NM, direction: 0, position: north(4 + i * 2), level,
+    weather: {
+      ts, temperature: 288, feelsLike: 287, windSpeed: 6, windDirection: 4, windGust: 9, precipitation: 0.2, rain1h: null, conditionId: 802, description: null, icon: '03d',
+      visibility: 10_000, waveHeight: 0.6, waveDirection: 4, wavePeriod: 3, wavePeakPeriod: 4, currentDrift: null, currentSet: null, seaLevel: null,
+    },
+  }
+}
+const routeWeather = (): RouteWeather => {
+  const points = [2, 2, 3, 3].map((level, i) => forecastAt(i, level))
+  return {
+    reverse: false, from: 0, depart: points[0]!.ts, arrive: points[3]!.ts, speed: 3, distance: 6 * NM, forecastEnd: '2026-06-08T09:00:00Z', settings: { gustKn: 26, thunder: true },
+    points, timeline: points.map(({ level: _level, ...p }) => ({ ...p, phase: 'passage' as const })), harbourTides: { departure: null, arrival: null },
+    rating: {
+      level: 3, setBy: null, windLevel: 2, seaLevel: 3, broken: false, coveredUntil: null,
+      warnings: [
+        { kind: 'gusts', from: points[1]!.ts, to: points[1]!.ts, fromAlong: 2 * NM, toAlong: 2 * NM, peak: 14, peakAt: points[1]!.ts, counts: true },
+        { kind: 'thunder', from: points[2]!.ts, to: points[2]!.ts, fromAlong: 4 * NM, toAlong: 4 * NM, peak: null, peakAt: points[2]!.ts, counts: true },
+      ],
+    },
+    sailIndex: { sailIndex: 0.8, upwind: 0, lightWind: NM }, source: 'open-meteo', simulated: false,
+  }
+}
+const aheadWeather = (over: Partial<DestinationWeather> = {}): DestinationWeather => ({ ...routeWeather(), routeId: '9', asOf: '2026-06-01T09:35:00Z', ownSpeed: true, from: 4 * NM, ...over })
+const departures = (): RouteDepartures => {
+  const one = (depart: string, arrive: string) => ({ depart, arrive, level: 1, dark: 'day' as const, departDark: false, broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true })
+  return {
+    reverse: false, speed: 3, daylightOnly: true, departDaylight: false, forecastEnd: '2026-06-08T09:00:00Z', source: 'open-meteo', simulated: false,
+    departures: [one('2026-06-02T06:00:00Z', '2026-06-02T08:00:00Z'), one('2026-06-02T07:00:00Z', '2026-06-02T09:00:00Z')],
+    best: [{ from: '2026-06-02T06:00:00Z', to: '2026-06-02T07:00:00Z', best: '2026-06-02T06:00:00Z' }],
+  }
+}
+const trackWeather = (): TrackWeather => {
+  const w = routeWeather()
+  return {
+    depart: w.depart, arrive: w.arrive, distance: w.distance, harbourTides: w.harbourTides, rating: { ...w.rating, warnings: [] }, sailIndex: null, sources: ['open-meteo'], simulated: false,
+    timeline: w.points.map((p) => ({ ...p, phase: 'passage' as const, twa: null, windSource: 'model' as const, model: null })),
+  } as unknown as TrackWeather
+}
+
 /** Requests besides the dashboard's: method and path. */
 let otherRequests: string[] = []
 
-function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBoat = BOAT, opts: { weatherNow?: WeatherNow | 'unavailable'; url?: string } = {}) {
+function renderDashboard(
+  data: Dashboard | (() => Response),
+  boat: Boat | UserBoat = BOAT,
+  opts: { weatherNow?: WeatherNow | 'unavailable'; url?: string; route?: PlannedRoute; ahead?: DestinationWeather | 'not_underway' } = {},
+) {
   seriesRequests = []
   otherRequests = []
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -241,6 +327,18 @@ function renderDashboard(data: Dashboard | (() => Response), boat: Boat | UserBo
         otherRequests.push(`${init?.method ?? 'GET'} ${url.pathname}`)
         return new Response(null, { status: 204 })
       }
+      if (url.pathname.endsWith('/destination/weather')) {
+        otherRequests.push(`GET ${url.pathname}`)
+        return opts.ahead && opts.ahead !== 'not_underway'
+          ? json(opts.ahead)
+          : new Response(JSON.stringify({ error: 'not_underway', message: 'The boat is not under way on its route' }), { status: 409 })
+      }
+      if (/\/routes\/[^/]+\/(weather|departures)$/.test(url.pathname)) {
+        otherRequests.push(`GET ${url.pathname}${url.search}`)
+        return json(url.pathname.endsWith('/weather') ? routeWeather() : departures())
+      }
+      if (/\/routes\/[^/]+$/.test(url.pathname) && opts.route) return json(opts.route)
+      if (/\/tracks\/[^/]+\/weather$/.test(url.pathname)) return json(trackWeather())
       if (url.pathname.includes('/tracks')) return json({ tracks: [] })
       return typeof data === 'function' ? data() : json(data)
     }),
@@ -298,7 +396,7 @@ describe('dashboard', () => {
   })
 
   it('shows status, the track like the track page, the instruments around the dial and weather', async () => {
-    renderDashboard(dashboard({ trackWeather: [{ ...dashboard().weather!, recordTs: '2026-06-01T09:00:00Z', temperature: 290.15 }] }))
+    renderDashboard(dashboard())
     expect(await screen.findByRole('heading', { name: 'Blue Haven' })).toBeInTheDocument()
     expect(screen.getByText('Sailing')).toBeInTheDocument()
     expect(screen.getByText('Online')).toBeInTheDocument()
@@ -360,11 +458,11 @@ describe('dashboard', () => {
     expect(screen.getByText(/^At the boat, /)).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Weather data by Open-Meteo.com' })[0]).toHaveAttribute('href', 'https://open-meteo.com/')
     expect(within(screen.getByRole('region', { name: 'Forecast' })).getByRole('button', { name: 'Waves' })).toBeInTheDocument()
-    // below it the weather along the track: the table only (0.17), newest first
-    const along = screen.getByRole('region', { name: 'Along the track' })
-    expect(within(along).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Time', 'Weather', 'Windkn'])
-    expect(along.querySelector('tbody tr:not(.route-weather-day)')).toHaveTextContent('17')
-    expect(screen.queryByLabelText('The weather on this track at a glance')).toBeNull()
+    // below it the weather on the track so far, like on its page (0.28); no destination: no switch
+    const way = screen.getByRole('region', { name: 'This passage' })
+    expect(way).toHaveTextContent('So far')
+    expect(within(way).queryByRole('button', { name: 'Ahead' })).toBeNull()
+    expect(await screen.findByLabelText('The weather on this track at a glance')).toBeInTheDocument()
 
     const map = screen.getByTestId('map')
     expect(map).toHaveAttribute('data-points', '3')
@@ -372,96 +470,23 @@ describe('dashboard', () => {
     expect(map).toHaveAttribute('data-end', 'no') // no end pin while under way
   })
 
-  it('history: speed and wind charts over the track; series without values are left out', async () => {
+  it('Boat: the track so far like on its page (0.28, in place of History); a remembered or linked History opens it', async () => {
+    localStorage.setItem('tellwind.dashboardTab', 'history')
     renderDashboard(dashboard())
-    await userEvent.click(await screen.findByRole('tab', { name: 'History' }))
-    const history = await screen.findByRole('region', { name: 'History' })
-    const charts = await within(history).findAllByTestId('chart')
-    expect(charts.map((c) => c.dataset.series)).toEqual(['SOG', 'AWS,TWS']) // no STW values → no STW line; no roll → no heel chart
-    expect(charts[0]).toHaveAttribute('data-points', '10')
-    expect(charts[0]).toHaveAccessibleName('Speed: SOG average 4.9 kn, highest 5.8 kn')
-    // legend: newest values with their interval's highest, for every series (also when it equals the average)
-    expect(history).toHaveTextContent('5.8 knmax 5.8SOG')
-    expect(history).toHaveTextContent('14.0 knmax 16.0AWS')
-    expect(history).toHaveTextContent('11.0 knmax 15.2TWS')
-    // the request: the track's window, all five paths, at most 300 points
-    const q = seriesRequests[0]!.searchParams
-    expect(q.get('paths')).toBe(
-      'navigation.speedOverGround,navigation.speedThroughWater,environment.wind.speedApparent,environment.wind.speedTrue,environment.wind.angleTrueWater,navigation.attitude.roll',
-    )
-    expect(q.get('from')).toBe('2026-06-01T08:30:00.000Z')
-    expect(q.get('maxPoints')).toBe('300')
-
-    await userEvent.click(within(history).getByRole('button', { name: '6 h' }))
-    expect(within(history).getByRole('button', { name: '6 h' })).toHaveAttribute('aria-pressed', 'true')
-    await waitFor(() => expect(seriesRequests.length).toBe(2))
-    const span = Date.parse(seriesRequests[1]!.searchParams.get('to')!) - Date.parse(seriesRequests[1]!.searchParams.get('from')!)
-    expect(span / 3_600_000).toBeCloseTo(6, 1)
-  })
-
-  it('history of a finished track: the legend shows the average and top over the whole track', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(SERIES), { status: 200, headers: { 'Content-Type': 'application/json' } })))
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <SpeedWindCharts source={{ boatId: '1' }} from={new Date('2026-06-01T08:30:00Z')} to={new Date('2026-06-01T10:00:00Z')} whole />
-      </QueryClientProvider>,
-    )
-    const chart = (await screen.findAllByTestId('chart'))[0]!
+    expect(await screen.findByRole('tab', { name: 'Boat' })).toHaveAttribute('aria-selected', 'true')
+    const tab = await screen.findByRole('region', { name: 'The boat on the way' })
+    const chart = await within(tab).findByTestId('chart')
+    expect(chart).toHaveAttribute('data-series', 'SOG') // no STW values: no STW line
     expect(chart).toHaveAccessibleName('Speed: SOG average 4.9 kn, highest 5.8 kn')
-    // not the last interval's value (5.8): the average over the window, and its highest value
-    expect(document.body).toHaveTextContent(/4\.9 knmax 5\.\dSOG/)
-  })
-
-  it('history: the true wind angle as its size, side and band (0.17)', async () => {
-    const deg = (d: number) => (d * Math.PI) / 180
-    const withAngle = {
-      ...SERIES,
-      values: { ...SERIES.values, 'environment.wind.angleTrueWater': SERIES.ts.map((_, i) => (i < 5 ? deg(-45) : deg(100))) },
-    }
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(withAngle), { status: 200, headers: { 'Content-Type': 'application/json' } })))
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <SpeedWindCharts source={{ boatId: '1' }} from={new Date('2026-06-01T08:30:00Z')} to={new Date('2026-06-01T10:00:00Z')} />
-      </QueryClientProvider>,
-    )
-    const charts = await screen.findAllByTestId('chart')
-    expect(charts.map((c) => c.getAttribute('data-series'))).toEqual(['SOG', 'AWS,TWS', 'Port,Starboard']) // the wind angle: one line per side
-    // at rest the newest: 100° on starboard, reaching; pointing at the fourth: 45° on port, upwind
-    expect(document.body).toHaveTextContent('100° starboard · reaching')
-    await userEvent.click(screen.getAllByTestId('point')[0]!)
-    expect(document.body).toHaveTextContent('45° port · upwind')
-  })
-
-  it('history: pointing at a chart tells where the boat was, for the map (0.17)', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(SERIES), { status: 200, headers: { 'Content-Type': 'application/json' } })))
-    const onPosition = vi.fn()
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <SpeedWindCharts source={{ boatId: '1' }} from={new Date('2026-06-01T08:30:00Z')} to={new Date('2026-06-01T10:00:00Z')} whole onPosition={onPosition} />
-      </QueryClientProvider>,
-    )
-    await screen.findAllByTestId('chart')
-    await userEvent.click(screen.getAllByTestId('point')[0]!)
-    // heading north to the next fix; no wind without the boat's TWA
-    await waitFor(() => expect(onPosition).toHaveBeenLastCalledWith({ position: { latitude: 54.33, longitude: 10.1 }, direction: 0, wind: null }))
-    await userEvent.click(screen.getAllByTestId('leave')[0]!)
-    await waitFor(() => expect(onPosition).toHaveBeenLastCalledWith(null)) // after the short delay for crossing to the next chart
-  })
-
-  it('history: the boat on the map gets its measured wind, from = course + TWA, and the wind angle (0.17)', () => {
-    const data = {
-      x: [0, 300, 600],
-      y: { 'environment.wind.speedTrue': [10, 10, 10], 'environment.wind.angleTrueWater': [-50, -50, 120] },
-      positions: [[54.3, 10.1], [54.31, 10.1], null] as Array<[number, number] | null>,
-    }
-    const first = boatAtIndex(data, 0)!
-    expect(first.direction).toBeCloseTo(0, 6) // north
-    expect((first.wind!.from * 180) / Math.PI).toBeCloseTo(310, 6) // 50° on port: from the north-west
-    expect(first.wind!.speed).toBeCloseTo(10 * KN, 6) // shown in kn, handed over in m/s
-    expect(first.wind!.angle).toMatchObject({ side: 'port', band: 'upwind' })
-    expect(first.wind!.measured).toBe(true)
-    expect(boatAtIndex(data, 1)!.direction).toBeCloseTo(0, 6) // at the end: from the fix before
-    expect(boatAtIndex(data, 2)).toBeNull() // no fix
+    expect(tab).toHaveTextContent('5.8 knmax 5.8SOG') // under way: the newest value
+    expect(within(tab).getByRole('button', { name: /^Heel/ })).toBeDisabled() // no roll
+    const q = seriesRequests[0]!.searchParams
+    expect(q.get('paths')).toBe('navigation.speedOverGround,navigation.speedThroughWater,navigation.attitude.roll')
+    expect(q.get('from')).toBe('2026-06-01T08:30:00.000Z')
+    cleanup()
+    localStorage.clear()
+    renderDashboard(dashboard(), BOAT, { url: '/boats/7?tab=history' })
+    expect(await screen.findByRole('tab', { name: 'Boat' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('live: the stream replaces sections as they change', async () => {
@@ -504,8 +529,8 @@ describe('dashboard', () => {
 
     instruments.focus()
     await userEvent.keyboard('{ArrowRight}')
-    expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'History' })).toHaveFocus()
+    expect(screen.getByRole('tab', { name: 'Boat' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Boat' })).toHaveFocus()
     await userEvent.keyboard('{End}')
     expect(screen.getByRole('tab', { name: 'Weather' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('region', { name: 'Weather' })).toBeInTheDocument()
@@ -653,6 +678,61 @@ describe('dashboard', () => {
   })
 })
 
+describe('the way ahead (0.28)', () => {
+  it('Weather: ahead first, rated like a route, the dashed way ahead by level from the boat on; then so far', async () => {
+    renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: aheadWeather(), url: '/boats/7?tab=weather' })
+    const ahead = await screen.findByRole('region', { name: 'Weather ahead' })
+    expect(ahead).toHaveTextContent(/^From .* at 5\.8 kn, the boat’s own speed\. Arrives /)
+    expect(ahead).toHaveTextContent('Thunder')
+    expect(ahead).toHaveTextContent('not for navigation')
+    const map = screen.getByTestId('map')
+    await waitFor(() => expect(map).toHaveAttribute('data-levels', '2 ahead,3 ahead'))
+    expect(map).toHaveAttribute('data-from', '10.00,54.07') // 4 nm along: where the boat is
+    expect(map).toHaveAttribute('data-wind-hours', '168')
+
+    await userEvent.click(screen.getByRole('button', { name: 'So far' }))
+    expect(await screen.findByLabelText('The weather on this track at a glance')).toBeInTheDocument()
+    await waitFor(() => expect(map).toHaveAttribute('data-levels', '2,3'))
+    await userEvent.click(screen.getByRole('tab', { name: 'Instruments' }))
+    await waitFor(() => expect(map).toHaveAttribute('data-levels', '')) // nothing left on the map
+  })
+
+  it('at the planning speed it says so; offline there is no weather ahead, the track only', async () => {
+    renderDashboard(dashboard({ destination: bound({ eta: null }) }), BOAT, { route: plannedRoute(), ahead: aheadWeather({ ownSpeed: false }), url: '/boats/7?tab=weather' })
+    expect(await screen.findByRole('region', { name: 'Weather ahead' })).toHaveTextContent('the planning speed')
+    cleanup()
+    renderDashboard(dashboard({ destination: bound({ along: null, distance: null }) }), BOAT, { route: plannedRoute(), url: '/boats/7?tab=weather' })
+    expect(await screen.findByLabelText('The weather on this track at a glance')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ahead' })).toBeNull()
+    expect(otherRequests.some((r) => r.includes('/destination/weather'))).toBe(false)
+  })
+
+  it('an answer for another destination is not drawn on this route', async () => {
+    renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: aheadWeather({ routeId: '8' }), url: '/boats/7?tab=weather' })
+    await waitFor(() => expect(otherRequests.some((r) => r.includes('/destination/weather'))).toBe(true))
+    expect(await screen.findByText('Looking up the forecast for the way ahead…')).toBeInTheDocument()
+    expect(screen.getByTestId('map')).toHaveAttribute('data-levels', '')
+  })
+
+  it('On the way: only what is ahead with the distance to go, its warning on every tab, the harbour at the destination pin', async () => {
+    renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute() })
+    expect(await screen.findByText('1 fixed bridge ahead is lower than the boat’s air height.')).toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Instruments', 'Boat', 'Weather', 'On the way'])
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }))
+    const rows = within(screen.getByRole('region', { name: 'On the way' })).getAllByRole('listitem')
+    expect(rows.map((x) => x.textContent)).toEqual([expect.stringMatching(/^Bridge 2.*3\.0 nm$/), expect.stringMatching(/^Northport.*6\.0 nm$/)])
+    expect(screen.getByTestId('map')).toHaveAttribute('data-way', 'ahead-2,ahead-4@destination')
+  })
+
+  it('nothing ahead: no tab, and a remembered one opens Instruments', async () => {
+    localStorage.setItem('tellwind.dashboardTab', 'way')
+    renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute({ bridges: [bridge('1', 2, true)] }) })
+    expect(await screen.findByRole('tab', { name: 'Instruments' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: 'On the way' })).toBeNull()
+    expect(screen.queryByText(/lower than the boat’s air height/)).toBeNull()
+  })
+})
+
 describe('track link', () => {
   it('the label "Current track" opens the track page, which leads back to the dashboard', async () => {
     renderDashboard(dashboard())
@@ -764,6 +844,26 @@ describe('mooring mode', () => {
     // the last track's page, with the way back
     await userEvent.click(within(where).getByRole('link', { name: 'Last track' }))
     expect(await screen.findByTestId('back')).toHaveTextContent('Dashboard → /boats/7')
+  })
+
+  it('the next passage (0.28): leaving now, its alerts, the best window, a bridge too low, the way to plan it', async () => {
+    const destination = bound({ along: 0, distance: 10 * NM, eta: null, line: null })
+    renderDashboard(moored({ destination }), BOAT, { route: plannedRoute() })
+    const card = await screen.findByRole('region', { name: 'Next passage' })
+    await waitFor(() => expect(card).toHaveTextContent('Best window'))
+    expect(card).toHaveTextContent(/Leaving now.*Sustained/)
+    expect(card).toHaveTextContent('Thunder')
+    expect(card).toHaveTextContent(/Best window.*Easy.*arrives/)
+    await waitFor(() => expect(card).toHaveTextContent('2 fixed bridges ahead are lower'))
+    expect(within(card).getByRole('link', { name: 'Plan departure' })).toHaveAttribute('href', '/boats/7/routes/9')
+    expect(otherRequests.every((r) => !r.includes('from='))).toBe(true) // at the route's start: the whole route
+    expect(screen.queryByRole('tab', { name: 'On the way' })).toBeNull()
+    cleanup()
+    // stopped on the way, sailing the route from its end: from there on, and the route page opens that way
+    renderDashboard(moored({ destination: { ...destination, along: 4 * NM, reverse: true } }), BOAT, { route: plannedRoute() })
+    const link = await screen.findByRole('link', { name: 'Plan departure' })
+    expect(link).toHaveAttribute('href', '/boats/7/routes/9?reverse=1')
+    await waitFor(() => expect(otherRequests.filter((r) => r.includes('from=7408') && r.includes('reverse=true'))).toHaveLength(2))
   })
 
   it('online: the instruments without their age; a remembered History tab under way opens Weather moored', async () => {

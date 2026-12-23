@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client.ts'
 import type { Position, Series, TrackDetail } from '../api/schema.gen.ts'
 import { hasValues, toChartData, type ChartData } from '../charts/series.ts'
-import { boatAtIndex, Chart, heelOf, heelSeries, SPEED, type SeriesSource } from '../dashboard/HistoryCharts.tsx'
 import { PATHS } from '../dashboard/values.ts'
 import { formatDateTime } from '../format/time.ts'
 import { currentUnitsKey, format, toDisplay } from '../format/units.ts'
@@ -14,6 +13,7 @@ import { boatBadge } from '../weather/badges.ts'
 import type { PassageMap } from '../weather/passage.ts'
 import { markerSamples } from '../weather/timeline.ts'
 import { TOPIC_CHART_HEIGHT, weatherFormatX } from '../weather/WeatherCharts.tsx'
+import { boatAtIndex, Chart, heelOf, heelSeries, SPEED, type SeriesSource } from './BoatCharts.tsx'
 
 /** The Boat tab's topics (0.20, owner's decision): how fast and how far over, one at a time like the weather's. */
 export type BoatTopic = 'speed' | 'heel'
@@ -79,12 +79,15 @@ export function TrackBoat({
   const from = new Date(Math.floor(Date.parse(track.start.ts) / 60_000) * 60_000).toISOString()
   const to = new Date(Math.ceil((Date.parse(track.end.ts) + 1000) / 60_000) * 60_000).toISOString()
   const paths = PATH_LIST.join(',')
+  const key = 'boatId' in source ? ['series', source.boatId, `boat-${track.id}`, from, to] : ['shared', source.token, `boat-${source.trackId}`, from, to]
   const query = useQuery({
-    queryKey: 'boatId' in source ? ['series', source.boatId, `boat-${track.id}`, from, to] : ['shared', source.token, 'boat', source.trackId, from, to],
+    queryKey: key,
     queryFn: ({ signal }) =>
       'boatId' in source
         ? api('getSeries', { params: { boatId: source.boatId }, query: { from, to, paths, maxPoints: 300 }, signal })
         : api('getSharedSeries', { params: { token: source.token, trackId: source.trackId }, query: { paths, maxPoints: 300 }, signal }),
+    // a track under way grows: the charts stay until the new ones are in (the same track only)
+    placeholderData: (last, query) => (query?.queryKey.slice(0, 3).join() === key.slice(0, 3).join() ? last : undefined),
     staleTime: 30_000,
   })
   const series = query.data

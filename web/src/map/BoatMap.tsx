@@ -4,6 +4,7 @@ import {
   NavigationControl,
   ScaleControl,
   setWorkerUrl,
+  type ExpressionSpecification,
   type GeoJSONSource,
   type LngLatBoundsLike,
   type MapMouseEvent,
@@ -24,7 +25,6 @@ import { pointsOf } from './geometry.ts'
 import { Icon } from '../components/Icon.tsx'
 import { t } from '../i18n/index.ts'
 import { format } from '../format/units.ts'
-import type { PointOfSail } from '../weather/pointOfSail.ts'
 import { badgeTurn, markerWhen, type TopicBadge } from '../weather/badges.ts'
 import { BADGE_GAP, BOAT_BADGE_GAP, badgeOffset, badgePlaces, badgeRect, boatBadgeSides, placeBadges, placeBoatBadge, preferredSides, type BadgePlace, type Rect } from './badgePlacement.ts'
 import { formatWeekdayTime } from '../format/time.ts'
@@ -69,9 +69,10 @@ export interface BoatMapProps {
   expected?: ExpectedBoat | null
   /**
    * The route line by how demanding each stretch is (0.18): drawn over the line in the level's colour (1 … 5,
-   * calm to red; 0 = beyond the forecast, grey). Empty or null: the line as it is.
+   * calm to red; 0 = beyond the forecast, grey). `ahead` (0.28): the way still ahead, dashed in place of its blue
+   * line; the track keeps its own colours. Empty or null: the line as it is.
    */
-  levels?: Array<{ type: 'Feature'; properties: { level: number }; geometry: { type: 'LineString'; coordinates: number[][] } }> | null
+  levels?: Array<{ type: 'Feature'; properties: { level: number; ahead?: boolean }; geometry: { type: 'LineString'; coordinates: number[][] } }> | null
   /**
    * Stretches of the route to mark (2026-12-17: the alert hovered or tapped on a planned route's weather): a wide,
    * soft band under the level colours, so they stay readable. Empty or null: none.
@@ -149,10 +150,12 @@ const markedCollection = (marked: BoatMapProps['marked']): MarkedCollection => (
 const LINE_REACH = 8
 /** The lines a moment can be pointed at on: the level line (a route's or a track's weather), else a track's own (0.20). */
 const HOVER_LAYERS = ['levels-line', 'track-line', 'motoring-line']
+/** With the way ahead by level (0.28) only that: the track beside it is not what the moments lie on. */
+const AHEAD_LAYERS = ['levels-ahead']
 
 /** Whether a point on the map (px) lies on the level line or the track, within `LINE_REACH` (times `stretch`). */
-function onHoverLine(map: MapLibreMap, x: number, y: number, stretch = 1): boolean {
-  const layers = HOVER_LAYERS.filter((l) => map.getLayer(l))
+function onHoverLine(map: MapLibreMap, x: number, y: number, ahead: boolean, stretch = 1): boolean {
+  const layers = (ahead ? AHEAD_LAYERS : HOVER_LAYERS).filter((l) => map.getLayer(l))
   if (!layers.length) return false
   const reach = (window.matchMedia?.('(pointer: coarse)').matches ? 2 : 1) * stretch * LINE_REACH
   return map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers }).length > 0
@@ -256,15 +259,31 @@ function addOverlay(
   if (!map.getSource('levels')) {
     map.addSource('levels', { type: 'geojson', data: levels })
     // over the line, as wide: the route in the colour of its level (0.18)
+    const color: ExpressionSpecification = ['match', ['get', 'level'], 1, LEVEL_COLORS[0], 2, LEVEL_COLORS[1], 3, LEVEL_COLORS[2], 4, LEVEL_COLORS[3], 5, LEVEL_COLORS[4], LEVEL_NONE]
     map.addLayer({
       id: 'levels-line',
       type: 'line',
       source: 'levels',
+      filter: ['!', ['has', 'ahead']],
       layout: { 'line-cap': 'butt', 'line-join': 'round' },
-      paint: {
-        'line-color': ['match', ['get', 'level'], 1, LEVEL_COLORS[0], 2, LEVEL_COLORS[1], 3, LEVEL_COLORS[2], 4, LEVEL_COLORS[3], 5, LEVEL_COLORS[4], LEVEL_NONE],
-        'line-width': 4,
-      },
+      paint: { 'line-color': color, 'line-width': 4 },
+    })
+    // the way still ahead (0.28): dashes, on a casing that covers the blue ones under it
+    map.addLayer({
+      id: 'levels-ahead-casing',
+      type: 'line',
+      source: 'levels',
+      filter: ['has', 'ahead'],
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': colors.casing, 'line-width': 6 },
+    })
+    map.addLayer({
+      id: 'levels-ahead',
+      type: 'line',
+      source: 'levels',
+      filter: ['has', 'ahead'],
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': color, 'line-width': 4, 'line-dasharray': [2, 1] },
     })
   }
   if (!map.getSource('motoring')) {
@@ -351,8 +370,7 @@ function waypointElement(): HTMLElement {
 export interface ExpectedBoat {
   position: Position
   direction: number | null
-  wind?: { from: number; speed: number; angle?: PointOfSail | null; measured?: boolean } | null
-  /** Instead of `wind`: the chosen topic's badge (a route, 0.18), as on the markers. */
+  /** The chosen topic's badge (0.18), as on the markers. */
   badge?: TopicBadge | null
   /**
    * With `badge`: the moment lies in alerts, in words for screen readers (no mark on the badge since 2026-12-19,
@@ -393,8 +411,8 @@ function fillBadge(el: HTMLElement, b: TopicBadge, when?: { time: string; distan
   if (turn !== null) svg.style.transform = `rotate(${turn}deg)`
   el.querySelector('.map-badge-value')!.textContent = b.text
   const angleEl = el.querySelector<HTMLElement>('.map-expected-angle')!
+  // plain text: on the map red and green are the levels' (owner's choice)
   angleEl.textContent = b.angle ?? ''
-  delete angleEl.dataset.side // plain text: on the route map red and green are the levels' (owner's choice)
   angleEl.hidden = !b.angle
   const time = el.querySelector<HTMLElement>('.map-topic-time')!
   const distance = el.querySelector<HTMLElement>('.map-topic-distance')!
@@ -441,7 +459,7 @@ function badgeElement(m: MapBadge, firstTs: string): HTMLElement {
 type MapMarkers = { start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker; waypoint?: Marker; expected?: Marker; wind?: Marker }
 
 /** The map's lines a badge keeps off where it can. */
-const LINE_LAYERS = ['levels-line', 'track-line', 'ghost-line', 'ahead-line', 'motoring-line']
+const LINE_LAYERS = ['levels-line', 'levels-ahead', 'track-line', 'ghost-line', 'ahead-line', 'motoring-line']
 
 /** Whether `r` (map pixels, a few px inside: a badge's tail may touch a line) covers a line as drawn. */
 function onLines(map: MapLibreMap, r: Rect): boolean {
@@ -533,15 +551,6 @@ function windElement(): HTMLElement {
   el.innerHTML =
     '<span class="map-topic-head"><svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M6 1v9M2.5 6.5 6 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg><span class="map-badge-value"></span></span><span class="map-expected-angle"></span><span class="map-topic-time" hidden></span><span class="map-topic-distance" hidden></span>'
   return el
-}
-
-/**
- * "52° starboard" for the wind badge on history and track maps; dead ahead or astern without a side. On purpose not
- * `angleText` from pointOfSail.ts ("52° STBD", the route's badges and table, owner's wish there).
- */
-function angleWords(p: PointOfSail): string {
-  const degrees = `${Math.round(p.angle)}°`
-  return p.side ? `${degrees} ${t(p.side === 'port' ? 'pointOfSail.onPort' : 'pointOfSail.onStarboard')}` : degrees
 }
 
 function boatElement(expected = false): HTMLElement {
@@ -744,7 +753,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     }
     const at = (e: MapMouseEvent) => {
       // once on the line, it takes twice as far to leave it: no flicker at the edge
-      if (!onLineAtRef.current || !onHoverLine(map, e.point.x, e.point.y, on ? 2 : 1)) return false
+      if (!onLineAtRef.current || !onHoverLine(map, e.point.x, e.point.y, !!levelsRef.current.features[0]?.properties.ahead, on ? 2 : 1)) return false
       on = true
       map.getCanvas().style.cursor = 'crosshair'
       // the reach in metres there (0.20: which pass of a track that crosses itself is meant)
@@ -862,9 +871,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const expectedDirection = expected?.direction
     place('expected', expected?.position, () => boatElement(true), expectedDirection == null ? 0 : (expectedDirection * 180) / Math.PI)
     markers.current.expected?.getElement().classList.toggle('no-direction', expectedDirection == null)
-    const wind = expected?.badge ? null : expected?.wind
     const badge = expected?.badge
-    place('wind', wind || badge ? expected!.position : null, windElement)
+    place('wind', badge ? expected!.position : null, windElement)
     const windEl = markers.current.wind?.getElement()
     if (windEl && badge) {
       const at = expected?.when
@@ -873,20 +881,6 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       const alert = expected?.alert
       const said = alert ? `${badge.label}. ${t('map.inAlert', { alerts: alert.label })}` : badge.label
       windEl.setAttribute('aria-label', at ? `${formatWeekdayTime(at.ts)}${when?.distance ? ` · ${when.distance}` : ''}: ${said}` : said)
-    }
-    if (windEl && wind) {
-      for (const sel of ['.map-topic-time', '.map-topic-distance']) windEl.querySelector<HTMLElement>(sel)!.hidden = true
-      windEl.removeAttribute('data-rows')
-      windEl.querySelector('svg')!.style.transform = `rotate(${(wind.from * 180) / Math.PI}deg)`
-      const speed = format('windSpeed', wind.speed, 0)
-      windEl.querySelector('.map-badge-value')!.textContent = speed
-      const angleEl = windEl.querySelector<HTMLElement>('.map-expected-angle')!
-      const angle = wind.angle ? angleWords(wind.angle) : ''
-      angleEl.textContent = angle
-      angleEl.dataset.side = wind.angle?.side ?? ''
-      angleEl.hidden = !angle
-      const label = t(wind.measured ? 'map.measuredWind' : 'map.expectedWind', { speed, from: format('bearing', wind.from) })
-      windEl.setAttribute('aria-label', angle ? `${label}, ${angle}` : label)
     }
     // the outlined boat's badge beside it, then the markers' badges around it (their sides off the line kept)
     layoutBadges(map, badgeMarkers.current, badges, badgeSides.current, false, markers.current, boatDirectionRef.current, boatTsRef.current)
@@ -899,7 +893,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   useEffect(() => {
     if (!ready || !wayItems || !onWayOpen) return
     const undo: Array<() => void> = []
-    for (const key of ['start', 'end'] as const) {
+    for (const key of ['start', 'end', 'destination'] as const) {
       const el = markers.current[key]?.getElement()
       const item = wayItems.find((i) => i.pin === key)
       if (!el || !item) continue
@@ -917,7 +911,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       })
     }
     return () => undo.forEach((u) => u())
-  }, [wayItems, onWayOpen, start, end, ready, mapStyle])
+  }, [wayItems, onWayOpen, start, end, ahead?.position, ready, mapStyle])
 
   /** While following, scroll and pinch zoom around the centre (the boat) instead of the pointer. */
   function applyZoomAround(map: MapLibreMap, m: FollowMode) {
@@ -1062,12 +1056,12 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} {...way} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkBadges map={mapRef.current} exclude={wayPositions} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkStatus map={mapRef.current} /> : null}
-      {seamarksShown && ready && mapRef.current ? <SeamarkPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y)} /> : null}
+      {seamarksShown && ready && mapRef.current ? <SeamarkPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y, !!levelsRef.current.features[0]?.properties.ahead)} /> : null}
       {pick && controls && ready && mapRef.current ? (
         <PointPick
           map={mapRef.current}
           // the level line and the seamarks take their clicks themselves
-          skip={(x, y) => (!!onLineAtRef.current && onHoverLine(mapRef.current!, x, y)) || (seamarksShown && seamarksAt(mapRef.current!, x, y, seamarkReach()).length > 0)}
+          skip={(x, y) => (!!onLineAtRef.current && onHoverLine(mapRef.current!, x, y, !!levelsRef.current.features[0]?.properties.ahead)) || (seamarksShown && seamarksAt(mapRef.current!, x, y, seamarkReach()).length > 0)}
           boatId={pick.boatId}
           from={pick.from ?? null}
           {...(pick.setHome ? { setHome: true } : {})}

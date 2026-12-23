@@ -462,6 +462,20 @@ describe('GET …/routes/{routeId}/weather', () => {
     expect((await call(url, '/api/v1/boats/{boatId}/routes/{routeId}/weather', { cookie, params: { boatId: other.id, routeId } })).status).toBe(404)
   })
 
+  it('from a place along the route (0.28): only the rest of the way, no hours before; past the end it is there already', async () => {
+    const whole = (await ask()).body as any
+    const half = (await ask({ from: String(whole.distance / 2) })).body as any
+    expect(half.from).toBeCloseTo(whole.distance / 2, 3)
+    expect(half.distance).toBeCloseTo(whole.distance / 2, 3)
+    expect(half.points[0].along).toBe(0)
+    expect(half.timeline.some((s: any) => s.phase === 'before')).toBe(false)
+    expect(Date.parse(half.arrive) - Date.parse(half.depart)).toBeCloseTo((Date.parse(whole.arrive) - Date.parse(whole.depart)) / 2, -4)
+    const past = await ask({ from: '99999999' })
+    expect(past.status).toBe(200)
+    expect((past.body as any).arrive).toBe((past.body as any).depart)
+    for (const from of ['-1', 'x']) expect((await ask({ from })).status, from).toBe(400)
+  })
+
   it('past the forecast: its own code and the forecast\'s end (0.18.1)', async () => {
     const res = await ask({ depart: new Date(Date.now() + 9 * 86_400_000).toISOString() })
     expect(res.status).toBe(400)

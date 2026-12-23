@@ -587,9 +587,8 @@
     padding-left: var(--space-3);
   }
   }
-/* the route's panel and a track's weather list (track page, dashboard, share pages) narrow the table alike */
-.route-weather,
-.weather-along {
+/* the panel narrows the table */
+.route-weather {
   container: route-weather / inline-size;
 }
 
@@ -798,6 +797,7 @@
 /* a tile per topic (0.18): three a row, a button that chooses the topic; the chosen one outlined. A track's
    Weather and Boat tabs use the same tiles (0.20) */
 .route-passage .topic-tiles,
+.ahead-weather .topic-tiles,
 .track-weather .topic-tiles,
 .track-boat .topic-tiles {
   grid-auto-flow: row;

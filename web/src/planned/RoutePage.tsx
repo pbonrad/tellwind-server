@@ -43,6 +43,8 @@ export function RoutePage() {
   const correctWay = useCorrectRouteWay(boat.id, routeId)
   const route = query.data
   const [params, setParams] = useSearchParams()
+  // `?reverse=1` (the dashboard's next passage, 0.28): the weather for sailing it from its end
+  const [startReverse] = useState(params.get('reverse') === '1')
   const way = route?.onTheWay
   const asked = params.get('tab')
   const tab: RouteTab = asked === 'history' ? 'history' : asked === 'way' && way ? 'way' : 'weather'
@@ -106,7 +108,7 @@ export function RoutePage() {
           <WayWarning way={way} onShow={() => selectTab('way')} />
           <Tabs
             tabs={[
-              { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} /> },
+              { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} startReverse={startReverse} /> },
               ...(way
                 ? [
                     {

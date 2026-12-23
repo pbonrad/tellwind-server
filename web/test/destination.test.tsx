@@ -41,7 +41,7 @@ describe('destination', () => {
   })
 
   it('the destination name leads from the dashboard to its route, moored and under way', () => {
-    const own = { ...d, routeId: '7', reverse: false, setAt: '2026-06-01T09:00:00Z' }
+    const own = { ...d, routeId: '7', reverse: false, along: 0, setAt: '2026-06-01T09:00:00Z' }
     wrap(
       <>
         <UnderwayDestination boatId="1" destination={own} now={NOW} offline={false} onEdit={() => {}} />

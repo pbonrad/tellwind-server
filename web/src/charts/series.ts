@@ -57,25 +57,3 @@ export function toChartData(series: Series, paths: string[], convert: (v: number
 
 /** True when a series has at least one value (series without any are left out of the chart). */
 export const hasValues = (values: (number | null)[] | undefined) => !!values?.some((v) => v !== null)
-
-export type RangeKey = 'track' | '6h' | '24h'
-
-/**
- * The time window of a range. `track`: the shown track (to now while under way); `6h` / `24h`:
- * back from now, or from the newest snapshot when that lies ahead (the simulator's fast clock).
- */
-export function rangeWindow(
-  range: RangeKey,
-  now: Date,
-  newest: string | null | undefined,
-  track: { start: string; end: string; underway: boolean } | null,
-): { from: Date; to: Date } {
-  const latest = newest ? Math.max(now.getTime(), Date.parse(newest)) : now.getTime()
-  if (range === 'track' && track) {
-    const from = Date.parse(track.start)
-    const to = track.underway ? Math.max(latest, Date.parse(track.end)) : Date.parse(track.end)
-    return { from: new Date(from), to: new Date(to + 1000) } // `to` is exclusive
-  }
-  const hours = range === '24h' ? 24 : 6
-  return { from: new Date(latest - hours * 3_600_000), to: new Date(latest + 1000) }
-}

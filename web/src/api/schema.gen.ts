@@ -2948,6 +2948,8 @@ export interface Operations {
     query: {
       /** Sailed from the end to the start. */
       reverse?: boolean
+      /** Set out this far along the route (m, in the direction sailed; 0.28): a boat that stopped on the way. */
+      from?: number
       /** Default now; from an hour ago up to the end of the forecast. Before the forecast's first hour the passage starts at that hour (0.18.1; `depart` in the answer says so). */
       depart?: string
       /** m/s; default the boat's planning speed, else 5 kn. */
@@ -2967,6 +2969,8 @@ export interface Operations {
     query: {
       /** Sailed from the end to the start. */
       reverse?: boolean
+      /** Set out this far along the route (m, in the direction sailed; 0.28): a boat that stopped on the way. */
+      from?: number
       /** m/s; default the boat's planning speed, else 5 kn. */
       speed?: number
       /** Suggest only departures arriving in daylight (not after sunset); the others stay listed. */

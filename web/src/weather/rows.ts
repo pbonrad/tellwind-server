@@ -1,5 +1,3 @@
-import type { WeatherObservation } from '../api/schema.gen.ts'
-
 /**
  * The weather one topic row, tile, badge or table cell reads (0.18.1, maintainer review C1): neutral, all nullable, in
  * Signal K units, so a track's recording can fill it as well as a route's forecast (0.19). A route's
@@ -30,57 +28,4 @@ export interface TopicWeather {
   currentSet: number | null
   /** m above mean sea level */
   seaLevel: number | null
-}
-
-/**
- * One row of a track's recorded weather (release 0.17; the route's forecast had rows too until its own table and tiles
- * in 0.18): when, how far from the start, and the values, flat and in Signal K units; `rain` in mm in the hour.
- */
-export interface WeatherRow {
-  key: string
-  ts: string
-  /** m from the start; null where unknown (before a track's first fix). */
-  along: number | null
-  position: { latitude: number; longitude: number }
-  /** rad: where the boat goes there (a route's direction); null for a track, whose wind angle the boat measures itself. */
-  course: number | null
-  weather: {
-    icon: string | null
-    conditionId: number | null
-    description: string | null
-    temperature: number | null
-    windSpeed: number | null
-    windDirection: number | null
-    windGust: number | null
-    waveHeight: number | null
-    waveDirection: number | null
-    currentDrift: number | null
-    currentSet: number | null
-    rain: number | null
-  } | null
-}
-
-/** A track's observations as rows (rain and snow of the hour, mm). */
-export function observationRows(weather: WeatherObservation[]): WeatherRow[] {
-  return weather.map((w) => ({
-    key: w.recordTs,
-    ts: w.recordTs,
-    along: w.along ?? null,
-    position: w.position,
-    course: null, // no angle column for a track; the map's badge works its angle out from the track's line (TrackWeather)
-    weather: {
-      icon: w.icon,
-      conditionId: w.conditionId,
-      description: w.description ?? w.condition,
-      temperature: w.temperature,
-      windSpeed: w.windSpeed,
-      windDirection: w.windDirection,
-      windGust: w.windGust,
-      waveHeight: w.waves?.height ?? null,
-      waveDirection: w.waves?.direction ?? null,
-      currentDrift: w.waterCurrent?.drift ?? null,
-      currentSet: w.waterCurrent?.set ?? null,
-      rain: w.rain1h === null && w.snow1h === null ? null : (w.rain1h ?? 0) + (w.snow1h ?? 0),
-    },
-  }))
 }

@@ -6,7 +6,6 @@ import { WindArrow } from '../components/WindArrow.tsx'
 import { formatDayParts, formatTime } from '../format/time.ts'
 import { format, measure, unitOf, type Quantity } from '../format/units.ts'
 import { t, type MessageKey } from '../i18n/index.ts'
-import { WaveGlyph } from '../tracks/WeatherList.tsx'
 import { ForecastCharts } from './ForecastCharts.tsx'
 import { bandPath, dayStart, forecastDays, HOUR, linePath, maxOf, middayOf, minOf, nowStep, rainOf, temperatureColor, type CurvePoint, type Day } from './forecastDays.ts'
 
@@ -394,3 +393,12 @@ export function Forecast({
 
 /** A rain column's height; a little rain still shows. */
 const rainHeight = (mm: number | null, top: number) => (mm ? `${Math.max(6, (mm / top) * 100)}%` : '0')
+
+/** Two small waves (the words are there for screen readers). */
+function WaveGlyph() {
+  return (
+    <svg className="wave-glyph" width="16" height="10" viewBox="0 0 16 10" aria-hidden="true">
+      <path d="M1 4c2-2.5 3.5-2.5 5 0s3 2.5 5 0 3-2.5 4 0M1 8.5c2-2.5 3.5-2.5 5 0s3 2.5 5 0 3-2.5 4 0" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}

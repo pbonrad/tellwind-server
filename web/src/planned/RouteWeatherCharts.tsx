@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
-import type { RouteWeather } from '../api/schema.gen.ts'
 import type { ChartDecoration } from '../charts/TimeChart.tsx'
 import { t } from '../i18n/index.ts'
 import type { NoteWindow } from '../weather/timeline.ts'
 import type { Topic } from '../weather/topics.ts'
+import type { PassageAnswer } from '../weather/PassageView.tsx'
 import { PassageCharts, passageChartData } from '../weather/PassageCharts.tsx'
 
 /** The timeline → chart columns, in display units (shared with tracks since 0.20). */
@@ -44,8 +44,9 @@ export function RouteWeatherCharts({
   shiftSeconds = 0,
   onPan,
   holdScale = false,
+  hint = t('routeWeather.chartHint'),
 }: {
-  answer: RouteWeather
+  answer: PassageAnswer
   topic: Topic
   /** The sailing notes' hours (2026-12-17), hatched calm. */
   notes?: NoteWindow[]
@@ -56,6 +57,8 @@ export function RouteWeatherCharts({
   onPan?: (hours: number, done: boolean) => void
   /** The y axes held (owner's decision 2026-12-19): while dragging and until the chosen departure's answer is in. */
   holdScale?: boolean
+  /** The line above the charts while nothing is pointed at. */
+  hint?: string
 }) {
   const shift = shiftSeconds
   const [depart, arrive] = [Date.parse(answer.depart) / 1000 + shift, Date.parse(answer.arrive) / 1000 + shift]
@@ -81,7 +84,7 @@ export function RouteWeatherCharts({
       topic={topic}
       hovered={hovered}
       onHover={onHover}
-      hint={t('routeWeather.chartHint')}
+      hint={hint}
       phaseWords
       syncKey="route-weather"
       {...(onPan ? { onPan } : {})}
