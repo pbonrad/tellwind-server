@@ -13,6 +13,7 @@ import { ErrorMessage, ListSkeleton, showError } from '../pages/misc.tsx'
 import { MapThumb } from '../tracks/TrackThumb.tsx'
 import { MapCredits } from '../tracks/TracksPage.tsx'
 import { TripForm } from './TripForm.tsx'
+import { planProgress } from './LegList.tsx'
 import { useCreateTrip, useTrips } from './queries.ts'
 
 const SECTIONS: Array<{ state: TripState; label: MessageKey }> = [
@@ -74,7 +75,7 @@ export function TripsPage() {
           ) : null
         })
       )}
-      {trips.data.some((trip) => trip.geometry) ? <MapCredits /> : null}
+      {trips.data.some((trip) => trip.geometry || trip.plan) ? <MapCredits /> : null}
 
       {creating ? (
         <TripForm
@@ -95,21 +96,25 @@ export function TripsPage() {
 
 /** Start and end place of a trip: "Kiel → Bagenkop", or "Round trip from Kiel". */
 export function tripRoute(trip: Trip): string | undefined {
-  const a = trip.startPlace?.name
-  const b = trip.endPlace?.name
+  const planned = trip.summary.trackCount || trip.state === 'past' ? null : trip.plan
+  const a = (planned ?? trip).startPlace?.name
+  const b = (planned ?? trip).endPlace?.name
   if (!a && !b) return undefined
-  if (a && a === b && trip.state === 'past') return t('trips.roundTrip', { place: a })
+  if (a && a === b && (trip.state === 'past' || planned)) return t('trips.roundTrip', { place: a })
   return a && b && a !== b ? `${a} → ${b}` : `${a ?? '…'} → ${b ?? '…'}`
 }
 
 function TripCard({ trip, to }: { trip: Trip; to: string }) {
+  // over: a trip like any other
+  const plan = trip.state === 'past' ? null : trip.plan
   const route = tripRoute(trip)
   return (
     <Link className="track-card" to={to}>
       <MapThumb
         cacheKey={`trip-${trip.id}`}
-        lines={trip.geometry}
-        live={trip.state === 'current'}
+        // nothing sailed yet: the way planned
+        lines={trip.geometry ?? plan?.geometry ?? null}
+        live={trip.state === 'current' && !!trip.geometry}
         fallback={
           <div className="thumb-empty">
             <Icon name="trips" size={28} />
@@ -138,7 +143,10 @@ function TripCard({ trip, to }: { trip: Trip; to: string }) {
               <span>{formatDistance(trip.summary.distance)}</span>
               <span>{formatDuration(trip.summary.underwaySeconds)}</span>
               <SailedShare engine={trip.summary.engine} />
+              {plan && trip.state === 'current' ? <span>{t('legs.ofLegs', { sailed: String(plan.sailed), legs: String(plan.legs) })}</span> : null}
             </>
+          ) : plan ? (
+            <span>{planProgress(plan)}</span>
           ) : (
             <span className="muted">{trip.state === 'planned' ? t('trips.notStarted') : t('trips.noTracks')}</span>
           )}

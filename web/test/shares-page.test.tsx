@@ -15,12 +15,12 @@ function shares(): ShareListItem[] {
   return [
     {
       id: '5', kind: 'trip', tripId: '3', trackId: null, token: 'aaa', url: 'http://localhost/share/aaa',
-      expiresAt: null, expired: false, trackDetails: true, createdAt: '2026-11-20T10:00:00Z',
+      expiresAt: null, expired: false, trackDetails: true, showPlan: false, createdAt: '2026-11-20T10:00:00Z',
       subject: { title: 'Danish South Sea', start: '2026-11-21T00:00:00Z', end: '2026-12-01T22:59:00Z', startPlace: null, endPlace: null },
     },
     {
       id: '6', kind: 'track', tripId: null, trackId: '9', token: 'bbb', url: 'http://localhost/share/bbb',
-      expiresAt: FUTURE, expired: false, trackDetails: false, createdAt: '2026-11-25T10:00:00Z',
+      expiresAt: FUTURE, expired: false, trackDetails: false, showPlan: false, createdAt: '2026-11-25T10:00:00Z',
       subject: {
         title: null, start: '2026-11-25T09:00:00Z', end: '2026-11-25T14:00:00Z',
         startPlace: { name: 'Laboe', country: 'DE' }, endPlace: { name: 'Marstal', country: 'DK' },
@@ -28,7 +28,7 @@ function shares(): ShareListItem[] {
     },
     {
       id: '7', kind: 'trip', tripId: '2', trackId: null, token: 'ccc', url: 'http://localhost/share/ccc',
-      expiresAt: '2026-06-01T00:00:00Z', expired: true, trackDetails: true, createdAt: '2026-05-01T10:00:00Z',
+      expiresAt: '2026-06-01T00:00:00Z', expired: true, trackDetails: true, showPlan: false, createdAt: '2026-05-01T10:00:00Z',
       subject: { title: 'Spring', start: '2026-05-01T00:00:00Z', end: '2026-05-10T00:00:00Z', startPlace: null, endPlace: null },
     },
   ]

@@ -4,8 +4,10 @@ import { HttpError } from '../errors.ts'
 import type { LatLon } from '../tracks/geo.ts'
 import type { Place } from '../tracks/geocode.ts'
 import { withTrackLock } from '../tracks/lock.ts'
-import { DEFAULT_TRACK_PARAMS, HOME_RADIUS, type TrackParams } from '../tracks/params.ts'
+import { DEFAULT_TRACK_PARAMS, type TrackParams } from '../tracks/params.ts'
 import { getBoatStatus, type BoatStatus } from '../tracks/status.ts'
+import { nextLegs } from '../trips/legs.ts'
+import { directed, ROUTE_COLUMNS, type RouteRow } from './line.ts'
 import { arrivalRadius, etaAt, locate, MIN_SPEED, NEAR_ROUTE, type OnRoute } from './progress.ts'
 
 /**
@@ -49,6 +51,8 @@ export interface DestinationProposalDto {
   distance: number
   /** It is the destination now. */
   current: boolean
+  /** The next leg of this trip (its title), which is on or starts within a week; null for all others. */
+  nextLegOf: string | null
 }
 
 /** Why a route cannot be the destination. */
@@ -104,32 +108,7 @@ function check(line: number[][], length: number, w: Whereabouts): { problem: Des
   return { problem: null, distance: near ? here.remaining : length }
 }
 
-interface RouteRow {
-  id: string
-  creator: string | null
-  distance_m: number
-  line: { coordinates: number[][] }
-  start_place: Place | null
-  end_place: Place | null
-  shome: boolean
-  ehome: boolean
-}
-
-/** Lines simplified to about 10 m: they go out with every live update. */
-const ROUTE_COLUMNS = `r.id::text, r.creator, r.distance_m, r.start_place, r.end_place,
-  ST_AsGeoJSON(COALESCE(ST_Simplify(r.geom::geometry, 0.0001, true), r.geom::geometry), 6)::json AS line,
-  COALESCE(ST_DWithin(r.start_position, b.home_position, ${HOME_RADIUS}), false) AS shome,
-  COALESCE(ST_DWithin(r.end_position, b.home_position, ${HOME_RADIUS}), false) AS ehome`
-
-/** A route in the direction sailed. */
-function directed(r: RouteRow, reverse: boolean) {
-  const line = reverse ? [...r.line.coordinates].reverse() : r.line.coordinates
-  const end = ([longitude, latitude]: number[], place: Place | null, home: boolean) => ({ place, position: { latitude: latitude!, longitude: longitude! }, home })
-  const [start, finish] = [end(r.line.coordinates[0]!, r.start_place, r.shome), end(r.line.coordinates[r.line.coordinates.length - 1]!, r.end_place, r.ehome)]
-  return { line, from: reverse ? finish : start, to: reverse ? start : finish }
-}
-
-/** Both directions of every route the boat can take from where it is (or started from), newest route first. */
+/** Both directions of every route the boat can take from where it is (or started from): a trip's next leg first, then the newest route. */
 export async function proposeDestinations(pool: Pool, boatId: string, now = new Date()): Promise<DestinationProposalDto[]> {
   const w = await whereabouts(pool, boatId, now)
   if (!w) return []
@@ -141,13 +120,15 @@ export async function proposeDestinations(pool: Pool, boatId: string, now = new 
       ORDER BY r.created_at DESC, r.id DESC`,
     [boatId, w.boat.lon, w.boat.lat, start.lon, start.lat, NEAR_ROUTE * 1.02], // a little more: check() decides
   )
-  return rows.flatMap((r) =>
+  const next = await nextLegs(pool, boatId, now)
+  const proposals = rows.flatMap((r) =>
     [false, true].flatMap((reverse) => {
       const { line, from, to } = directed(r, reverse)
       const { problem, distance } = check(line, r.distance_m, w)
-      return problem ? [] : [{ routeId: r.id, reverse, creator: r.creator, ...to, from: { place: from.place, position: from.position }, distance, current: r.bound === reverse }]
+      return problem ? [] : [{ routeId: r.id, reverse, creator: r.creator, ...to, from: { place: from.place, position: from.position }, distance, current: r.bound === reverse, nextLegOf: next.find((l) => l.routeId === r.id && l.reverse === reverse)?.title ?? null }]
     }),
   )
+  return proposals.sort((a, b) => Number(b.nextLegOf !== null) - Number(a.nextLegOf !== null))
 }
 
 /** Whether a file's routes could become the destination (its only route, to its end). For the import's preview. */

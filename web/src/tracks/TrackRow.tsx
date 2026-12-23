@@ -2,6 +2,8 @@ import type { PointerEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Track } from '../api/schema.gen.ts'
 import { trackCountries, trackRoute } from '../dashboard/values.ts'
+import { Icon } from '../components/Icon.tsx'
+import { t } from '../i18n/index.ts'
 import { formatDate, formatTime } from '../format/time.ts'
 import { CountryFlags } from '../stats/flags.tsx'
 import { LevelBadge, SailIndexBadge } from '../weather/WeatherOverview.tsx'
@@ -10,9 +12,10 @@ import { LevelBadge, SailIndexBadge } from '../weather/WeatherOverview.tsx'
 const hovers = (e: PointerEvent) => e.pointerType === 'mouse' || e.pointerType === 'pen'
 
 /**
- * One track in a short list (a trip, a shared trip, a route's History; 0.21): the route, then flags and level badge
- * together on the right of the first line (owner's wish 2026-12-18, as on the Tracks page: long names wrap on the
- * left, the badges line up), the start below and `numbers` beside it. `onHover` gets the track's id while the
+ * One track in a short list (a trip, a shared trip, a route's History; 0.21): the route with the flags on the
+ * right of its first line, the start below with `numbers` beside it, then level and Sail index on a row of their own
+ * (owner's decision 2026-12-23: beside the name there was no room for all of them; the Tracks page has it). `done`: in a
+ * trip's plan, a ✓ where the planned legs below have their number, so the names line up. `onHover` gets the track's id while the
  * pointer or focus is on the row (the trip's map marks it), null when it leaves.
  */
 export function TrackRow({
@@ -20,28 +23,40 @@ export function TrackRow({
   numbers,
   to,
   state,
+  done = false,
   onHover,
 }: {
   track: Track
   numbers: ReactNode
   to?: string | undefined
   state?: unknown
+  done?: boolean
   onHover?: ((id: string | null) => void) | undefined
 }) {
   const row = (
     <>
+      {done ? (
+        <span className="trip-track-done">
+          <Icon name="check" size={16} />
+          <span className="visually-hidden">{t('legs.sailed')}: </span>
+        </span>
+      ) : null}
       <span className="trip-track-route">
         <span className="trip-track-name">{trackRoute(track)}</span>
         <span className="trip-track-tags">
           <CountryFlags codes={trackCountries(track)} />
-          <LevelBadge level={track.level} />
-          {track.sailIndex ? <SailIndexBadge value={track.sailIndex} /> : null}
         </span>
       </span>
       <span className="muted trip-track-when">
         {formatDate(track.start.ts)}, {formatTime(track.start.ts)}
       </span>
       <span className="trip-track-numbers">{numbers}</span>
+      {track.level || track.sailIndex ? (
+        <span className="trip-track-badges">
+          <LevelBadge level={track.level} />
+          {track.sailIndex ? <SailIndexBadge value={track.sailIndex} /> : null}
+        </span>
+      ) : null}
     </>
   )
   const events = onHover

@@ -50,6 +50,8 @@ export function ShareDialog({
   const create = useCreateShare(boatId, target)
   const [fresh, setFresh] = useState<string | null>(null) // id of the link just made
   const [details, setDetails] = useState(true)
+  // tells where the boat will be: only when chosen (owner's decision)
+  const [plan, setPlan] = useState(false)
   return (
     <Dialog
       title={'tripId' in target ? t('share.tripTitle') : t('share.trackTitle')}
@@ -100,8 +102,9 @@ export function ShareDialog({
           busy={create.isPending}
           error={create.error}
           details={{ kind: 'tripId' in target ? 'trip' : 'track', value: details, onChange: setDetails }}
+          {...('tripId' in target ? { plan: { value: plan, onChange: setPlan } } : {})}
           onSubmit={(until) =>
-            create.mutate({ expiresAt: until, trackDetails: details }, { onSuccess: (link) => setFresh(link.id) })
+            create.mutate({ expiresAt: until, trackDetails: details, ...('tripId' in target ? { showPlan: plan } : {}) }, { onSuccess: (link) => setFresh(link.id) })
           }
         />
       )}
@@ -119,11 +122,14 @@ function ExpiryForm({
   busy,
   error,
   details,
+  plan,
   onSubmit,
   onCancel,
 }: {
   /** The "open the tracks" setting, shown under the expiry when creating a link. */
   details?: { kind: 'trip' | 'track'; value: boolean; onChange: (v: boolean) => void }
+  /** A trip's "show the planned route", under it. */
+  plan?: { value: boolean; onChange: (v: boolean) => void }
   legend: string
   submit: string
   icon?: 'link'
@@ -178,6 +184,7 @@ function ExpiryForm({
         {choice === 'date' && until === undefined ? <p className="form-error">{t('share.dateInPast')}</p> : null}
       </fieldset>
       {details ? <DetailsCheckbox kind={details.kind} checked={details.value} onChange={details.onChange} /> : null}
+      {plan ? <PlanCheckbox checked={plan.value} onChange={plan.onChange} /> : null}
       <div className="share-form-actions">
         <button type="submit" className="button-primary" disabled={busy || until === undefined}>
           {icon ? <Icon name={icon} size={18} /> : null}
@@ -251,6 +258,7 @@ function ShareRow({
         disabled={update.isPending}
         onChange={(trackDetails) => update.mutate({ trackDetails })}
       />
+      {target === 'trip' ? <PlanCheckbox checked={share.showPlan} disabled={update.isPending} onChange={(showPlan) => update.mutate({ showPlan })} /> : null}
       {mode === 'view' ? (
         <div className="share-actions">
           <button type="button" className="button-secondary" onClick={() => setMode('change')}>
@@ -321,6 +329,19 @@ function DetailsCheckbox({
       <span>
         {t(kind === 'trip' ? 'share.detailsTrip' : 'share.detailsTrack')}
         <span className="muted share-details-hint">{t(kind === 'trip' ? 'share.detailsHintTrip' : 'share.detailsHintTrack')}</span>
+      </span>
+    </label>
+  )
+}
+
+/** Whether visitors see the trip's planned legs. */
+function PlanCheckbox({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label className="share-details">
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        {t('share.plan')}
+        <span className="muted share-details-hint">{t('share.planHint')}</span>
       </span>
     </label>
   )

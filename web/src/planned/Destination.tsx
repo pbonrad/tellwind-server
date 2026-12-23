@@ -263,7 +263,7 @@ export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId:
                 </span>
                 <span>{formatDistance(p.distance)}</span>
                 <span className="destination-details muted">
-                  {[t('destination.from', { place: shortEndName(p.from) }), p.creator].filter(Boolean).join(' · ')}
+                  {[p.nextLegOf ? t('destination.nextLegOf', { trip: p.nextLegOf }) : null, t('destination.from', { place: shortEndName(p.from) }), p.creator].filter(Boolean).join(' · ')}
                 </span>
               </li>
             ))}
@@ -284,15 +284,17 @@ export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId:
 
 /**
  * A route's page: makes one of its ends the destination. Where both directions are possible (the boat lies
- * along the route) a button for each; none when the route does not pass near the boat.
+ * along the route) a button for each; none when the route does not pass near the boat. `only`: just sailing it that
+ * way (reverse or not; a trip's next leg), and nothing at all while the boat is elsewhere.
  */
-export function SetAsDestination({ boatId, routeId }: { boatId: string; routeId: string }) {
+export function SetAsDestination({ boatId, routeId, only }: { boatId: string; routeId: string; only?: boolean }) {
   const proposals = useDestinations(boatId)
   const set = useSetDestination(boatId)
   // short: the route page's action bar stays one row on a phone (0.18.1, UX review U1)
   const sentence = useDestinationSentence(boatId, true)
   if (!proposals.data) return null
-  const mine = proposals.data.filter((p) => p.routeId === routeId)
+  const mine = proposals.data.filter((p) => p.routeId === routeId && (only === undefined || p.reverse === only))
+  if (!mine.length && only !== undefined) return null
   if (!mine.length) return <p className="route-not-near muted">{t('destination.routeNotNear')}</p>
   return (
     <>

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { Destination, UserBoat } from '../api/schema.gen.ts'
+import type { Destination, RouteDeparture, RouteDepartures, UserBoat } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
@@ -23,6 +23,21 @@ function passageOf(boat: UserBoat, d: Destination) {
 
 const useLeavingNow = (boat: UserBoat, d: Destination) => useRouteWeather(boat.id, d.routeId, { ...passageOf(boat, d), depart: null })
 
+/** The route's page with its best departures unfolded and the suggested one chosen (owner's decision 2026-12-23). */
+function planTo(boatId: string, routeId: string, reverse: boolean, depart: string | undefined): string {
+  const q = new URLSearchParams({ ...(reverse ? { reverse: '1' } : {}), plan: '1', ...(depart ? { depart } : {}) })
+  return `/boats/${encodeURIComponent(boatId)}/routes/${encodeURIComponent(routeId)}?${q}`
+}
+
+function PlanLink({ to, back }: { to: string; back: BackState }) {
+  return (
+    <Link className="next-passage-plan" to={to} state={back}>
+      {t('nextPassage.plan')}
+      <Icon name="chevron" size={14} />
+    </Link>
+  )
+}
+
 /** The level of leaving now in the Next destination box, on every tab (0.28); nothing until it is known. */
 export function LeavingNowLevel({ boat, destination, onShow }: { boat: UserBoat; destination: Destination; onShow: () => void }) {
   const { data, isPlaceholderData } = useLeavingNow(boat, destination)
@@ -35,26 +50,16 @@ export function LeavingNowLevel({ boat, destination, onShow }: { boat: UserBoat;
  * route's own daylight filters) and the way to the route page to plan it. For planning, not for navigation.
  */
 export function NextPassage({ boat, destination: d }: { boat: UserBoat; destination: Destination }) {
-  const [filters] = useState(() => storedFilters(boat.id, d.routeId))
   const weather = useLeavingNow(boat, d)
-  const departures = useRouteDepartures(boat.id, d.routeId, { ...passageOf(boat, d), daylight: filters.arrive, departDaylight: filters.depart })
+  const { departures, window, best } = useBestWindow(boat, d.routeId, passageOf(boat, d))
   const now = weather.data
   const alerts = now ? mergeAlerts(now.rating.warnings.filter((w) => !SHOWN_ELSEWHERE.has(w.kind))).slice(0, MAX_ALERTS) : []
-  const window = departures.data?.best[0]
-  const best = window && departures.data?.departures.find((x) => x.depart === window.best)
   const dashboard = `/boats/${encodeURIComponent(boat.id)}`
   return (
     <section className="next-passage" aria-label={t('nextPassage.title')}>
       <div className="next-passage-head">
         <h2 className="section-label">{t('nextPassage.title')}</h2>
-        <Link
-          className="next-passage-plan"
-          to={`${dashboard}/routes/${encodeURIComponent(d.routeId)}${d.reverse ? '?reverse=1' : ''}`}
-          state={{ back: { to: dashboard, label: t('nav.dashboard') } } satisfies BackState}
-        >
-          {t('nextPassage.plan')}
-          <Icon name="chevron" size={14} />
-        </Link>
+        <PlanLink to={planTo(boat.id, d.routeId, d.reverse, best?.depart)} back={{ back: { to: dashboard, label: t('nav.dashboard') } }} />
       </div>
       {now ? (
         <dl className="next-passage-facts">
@@ -74,18 +79,7 @@ export function NextPassage({ boat, destination: d }: { boat: UserBoat; destinat
             <>
               <dt>{t('nextPassage.best')}</dt>
               <dd>
-                {window && best ? (
-                  <>
-                    <span className="next-passage-rating">
-                      <strong>{windowText(window)}</strong>
-                      <LevelBadge level={best.level} />
-                      <SailIndexBadge value={best} />
-                    </span>
-                    <span className="next-passage-note muted">{t('departures.arrives', { when: formatWeekdayTime(best.arrive) })}</span>
-                  </>
-                ) : (
-                  <span className="muted">{t('nextPassage.noBest')}</span>
-                )}
+                <Window window={window} best={best} />
               </dd>
             </>
           ) : null}
@@ -96,6 +90,71 @@ export function NextPassage({ boat, destination: d }: { boat: UserBoat; destinat
         </p>
       )}
     </section>
+  )
+}
+
+/** The best window of a route's forecast, with the daylight filters chosen on its page. */
+function useBestWindow(boat: UserBoat, routeId: string, passage: { reverse: boolean; speed: number; from?: number }) {
+  const [filters] = useState(() => storedFilters(boat.id, routeId))
+  const departures = useRouteDepartures(boat.id, routeId, { ...passage, daylight: filters.arrive, departDaylight: filters.depart })
+  const window = departures.data?.best[0]
+  return { departures, window, best: window && departures.data?.departures.find((x) => x.depart === window.best) }
+}
+
+function Window({ window, best }: { window: RouteDepartures['best'][number] | undefined; best: RouteDeparture | undefined }) {
+  if (!window || !best) return <span className="muted">{t('nextPassage.noBest')}</span>
+  return (
+    <>
+      <span className="next-passage-rating">
+        <strong>{windowText(window)}</strong>
+        <LevelBadge level={best.level} />
+        <SailIndexBadge value={best} />
+      </span>
+      <span className="next-passage-note muted">{t('departures.arrives', { when: formatWeekdayTime(best.arrive) })}</span>
+    </>
+  )
+}
+
+/**
+ * A trip's next leg (owner's decision 2026-12-23): its best departure in the coming days, at the planning speed. Lines
+ * like a sailed track's in the same list: when and until when, then level and Sail index.
+ * One window only: to compare, "Plan departure" opens the route's page beside what `children` offers.
+ */
+export function BestWindow({ boat, routeId, reverse, back, children }: { boat: UserBoat; routeId: string; reverse: boolean; back: BackState; children?: ReactNode }) {
+  const { departures, window, best } = useBestWindow(boat, routeId, { reverse, speed: boat.planningSpeed ?? DEFAULT_PLANNING_SPEED })
+  const actions = (
+    <div className="leg-next-actions">
+      {children}
+      <PlanLink to={planTo(boat.id, routeId, reverse, best?.depart)} back={back} />
+    </div>
+  )
+  if (!departures.data)
+    return (
+      <>
+        {departures.isError ? <p className="muted">{t('nextPassage.unavailable')}</p> : <p className="muted" role="status">{t('nextPassage.loading')}</p>}
+        {actions}
+      </>
+    )
+  return (
+    <>
+    <div className="leg-window">
+      <span>
+        <span className="muted">{t('nextPassage.best')}</span> {window && best ? <strong>{windowText(window)}</strong> : <span className="muted">· {t('nextPassage.noBest')}</span>}
+      </span>
+      {window && best ? (
+        <>
+          <span className="muted leg-window-arrives">
+            {t('departures.arrives', { when: dayKey(best.arrive) === dayKey(window.to) ? formatTime(best.arrive) : formatWeekdayTime(best.arrive) })}
+          </span>
+          <span className="trip-track-badges">
+            <LevelBadge level={best.level} />
+            <SailIndexBadge value={best} />
+          </span>
+        </>
+      ) : null}
+    </div>
+    {actions}
+    </>
   )
 }
 

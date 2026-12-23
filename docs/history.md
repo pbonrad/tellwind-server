@@ -344,6 +344,11 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   crew only, with a destination, off until chosen. They open the dashboard's Passage tab on *Ahead*; the route's Weather tab
   does not follow the boat. They replace the weather warning at the boat's position only for those who turned "gets worse"
   on, and only while the passage is watched. Times as "in about 5 hours": the server knows no time zone.
+- Planning a trip from routes (owner's decisions 2026-12-23): a trip has planned routes as legs, in order only: no day per
+  leg, no nights per harbour. Every leg is a planned route in one direction; where one is missing the list says so (no stops
+  without a route). One list in sailing order: a sailed leg is replaced by its track, a trip that is over looks like any past trip (no plan), the next one is suggested, and only the next one shows weather
+  (its best departure, from 7 days before the trip starts). The leg being sailed says "Under way" with the distance to go
+  and ETA instead. On share links the plan is a choice per link, off by default.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

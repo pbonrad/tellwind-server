@@ -491,11 +491,11 @@ describe('the route page section', () => {
       }),
     )
   }
-  const show = (b: BoatWithStatus = boat, onMap: (m: RouteWeatherMap) => void = () => {}) =>
+  const show = (b: BoatWithStatus = boat, onMap: (m: RouteWeatherMap) => void = () => {}, startPlan: { depart: string | null } | null = null) =>
     render(
       <MemoryRouter>
         <QueryClientProvider client={createQueryClient()}>
-          <RouteWeather boat={b} route={route} onMap={onMap} />
+          <RouteWeather boat={b} route={route} onMap={onMap} startPlan={startPlan} />
         </QueryClientProvider>
       </MemoryRouter>,
     )
@@ -897,6 +897,23 @@ describe('the route page section', () => {
     expect(hourOk(days[2]!, 6, now, new Date(2026, 11, 19, 6).getTime())).toBe(true)
     expect(hourOk(days[2]!, 7, now, new Date(2026, 11, 19, 6).getTime())).toBe(false)
     expect(pickerDays(now, undefined)).toHaveLength(8) // a week ahead while the forecast's end is not known
+  })
+
+  it('opened with "Plan departure": the best departures unfolded, the suggested one chosen; one that has passed is now', async () => {
+    const HOUR = 3_600_000
+    const depart = new Date(Math.ceil(Date.now() / HOUR) * HOUR + 3 * HOUR).toISOString()
+    const best = { from: depart, to: depart, best: depart }
+    const departure: RouteDeparture = {
+      depart, arrive: new Date(Date.parse(depart) + 2 * HOUR).toISOString(), level: 1, dark: 'day', departDark: false, broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true,
+    }
+    serve(answer(points(3)), 200, { ...noDepartures, departures: [departure], best: [best] })
+    const { unmount } = show(undefined, undefined, { depart })
+    expect((await screen.findByRole('button', { name: 'Best departures' })).getAttribute('aria-expanded')).toBe('true')
+    await waitFor(() => expect(document.querySelector('.best-departure')!.getAttribute('aria-current')).toBe('true'))
+    unmount()
+    show(undefined, undefined, { depart: new Date(Date.now() - HOUR).toISOString() })
+    await waitFor(() => expect(document.querySelector('.best-departure')).not.toBeNull())
+    expect(document.querySelector('.best-departure')!.hasAttribute('aria-current')).toBe(false)
   })
 
   it('the best departures: suggested windows and every hour by level; a tap sets the departure, asked once (2026-12-19)', async () => {

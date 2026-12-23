@@ -61,7 +61,8 @@ trips, look back with statistics, and export them as a readable logbook.
   (*Fl(2) G 6s*), clearances, restrictions and notes from OpenStreetMap. Bridges and locks get a
   badge of their own, so they are easy to find. Not for navigation.
 - **Trips:** group a holiday or a season into a trip, with all its tracks on one map and the
-  totals.
+  totals. Plan the next one from your routes: put them in order, see how far it is, and Tellwind
+  follows along: each leg you sail becomes a track of the trip.
 - **Statistics:** per year or all years: miles, time under way, days on the water, a map of every
   place you sailed from or to, the countries with their flags, records (top speed, strongest
   wind and gust, longest sail) and the distance month by month; on its own tab the boat's polar
@@ -503,7 +504,7 @@ Good to know:
     or a day for the charts of all of them in the same place. This weather is fetched from
     Open-Meteo when the page opens and every 15 minutes while it is open; it is not stored.
     With a next destination there is a *Passage* tab between them: how demanding leaving now would be, the best
-    window, *Plan departure* to the route's page, and the bridges, locks and borders on the way; the map then shows the
+    window, *Plan departure* to the route's page (its best departures unfolded, the suggested one chosen), and the bridges, locks and borders on the way; the map then shows the
     whole way. The level of leaving now also stands beside the next destination on every tab.
     A boat that went offline while under way keeps its track on the dashboard.
   - **Wind on the map:** the wind button on the dashboard's map (owner and crew, not on share
@@ -710,14 +711,17 @@ Good to know:
   show it. Share pages show the destination and the way
   ahead only while the boat is under way, never what lies behind it or a next destination while
   moored.
-- **Trips:** a title, a description and a start and end, in the past or planned. Every track
+- **Trips:** a title, a description and a first and last day, in the past or planned. Every track
   inside that time belongs to the trip, also tracks sailed later. The trip list shows the flags
   of the countries its tracks started or ended in. On a trip's page, pointing at a track in the
-  list marks it on the map. Deleting a trip keeps its tracks.
+  list marks it on the map. Deleting a trip keeps its tracks. *Planned route* on the page puts your
+  routes in order as the legs of the trip: see [Plan a trip](#plan-a-trip).
 - **Share links:** *Share* on a trip or track page creates a public link (one per trip or track).
   - **How long it works:** until deleted, until the end of the trip, a day, a week, 30 days, or
     until a time you choose. You can change it later, and the link stays the same.
   - **Track pages for visitors:** you choose whether visitors can open each track of a trip.
+  - **Planned route:** you choose whether visitors see the legs still to come (off at first: they
+    tell where you will be).
   - **Overview:** *Shared links* in the account menu lists everything that is shared.
 - **Settings** (menu under your name), in three tabs: *Boat* (name, when it was last online,
   how it records, the plugin's API key or the phones, the key for sending routes from other apps), *Instruments* (Signal K boats: what the
@@ -872,11 +876,42 @@ Visitors need no login and see a read-only page:
   boat lies, the weather and forecast there), then the trip's tracks. When the trip ends or the
   boat arrives, the page gets a final update and stops.
 - **Only the shared window:** visitors only see data from within the shared time window, never
-  where the boat was before or after.
+  where the boat was before or after. The one thing about the future they can see is the trip's
+  planned route, only if you tick *Show the planned route* on the link, and until the trip is over.
 - **No electrical values:** batteries and electrical data are never shown.
 - **Revoking:** deleting a link, or its expiry, takes effect at once, also for pages that are
   open on it.
 - **Copy again:** you can copy an existing link again from the trip or track.
+
+### Plan a trip
+
+Create a trip with dates in the future, then add your planned routes to it as **legs**, in the order
+you want to sail them:
+
+- *Add leg* offers each route in both directions, first those that start where the last leg ends. You
+  can also import a route there, or use *Add to trip* (the flag) on a route's page.
+- Where no route leads from one leg to the next, the list says so. *Add leg* puts a route at the end, *Edit order* moves it to its place.
+- *Edit order* moves legs up and down, turns them round or removes them, right in the list.
+- The page sums up the legs, the distance, the time at your planning speed and the longest leg. The
+  map shows the way still ahead dashed.
+
+Legs have an order, but no days. Once the trip is on:
+
+- A leg is done when a track of the trip went from its start to its end, also over several tracks in a
+  row (a lock, a night at anchor). Its track then takes its place in the list, as on any trip. A leg you
+  left out goes with it. The list always reads in sailing order: tracks first, then what is still to come.
+- The leg you are sailing says **Under way**, with the distance to go and the ETA once its end is the
+  destination. If you are bound for somewhere else, no leg does. It is done about half an hour
+  after you arrive; on the map the track then replaces the planned line.
+- The **next leg** shows its best departure in the coming days, from a week before the trip starts.
+  *Plan departure* opens the route's page with that departure chosen, to compare it with the others; the
+  trip does not keep the one you pick. When the boat is near its route, *Sail to …* makes it the destination. Tellwind never sets one by
+  itself. The leg also comes first in *Set destination*.
+
+Once the trip is over it looks like any past trip: its tracks, without the plan.
+
+Deleting a route takes it out of the trips that use it. The plan is not part of exports, and like the
+routes it is for planning, not for navigation.
 
 ### Exports
 

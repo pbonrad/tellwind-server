@@ -21,6 +21,8 @@ import { RouteHistory } from './RouteHistory.tsx'
 import { RouteWeather, type RouteWeatherMap } from './RouteWeather.tsx'
 import { useCorrectRouteWay, useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
+import { AddToTrip } from '../trips/AddToTrip.tsx'
+import { useTrips } from '../trips/queries.ts'
 
 type RouteTab = 'weather' | 'way' | 'history'
 
@@ -45,6 +47,8 @@ export function RoutePage() {
   const [params, setParams] = useSearchParams()
   // `?reverse=1` (the dashboard's next passage, 0.28): the weather for sailing it from its end
   const [startReverse] = useState(params.get('reverse') === '1')
+  // `?plan=1&depart=…` ("Plan departure", see `planTo`): the best departures unfolded, that one chosen
+  const [startPlan] = useState(() => (params.get('plan') === '1' ? { depart: params.get('depart') } : null))
   const way = route?.onTheWay
   const asked = params.get('tab')
   const tab: RouteTab = asked === 'history' ? 'history' : asked === 'way' && way ? 'way' : 'weather'
@@ -108,7 +112,7 @@ export function RoutePage() {
           <WayWarning way={way} onShow={() => selectTab('way')} />
           <Tabs
             tabs={[
-              { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} startReverse={startReverse} /> },
+              { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} startReverse={startReverse} startPlan={startPlan} /> },
               ...(way
                 ? [
                     {
@@ -138,6 +142,7 @@ export function RoutePage() {
         </div>
         <section className="track-actions" aria-label={t('route.actions')}>
           <SetAsDestination boatId={boat.id} routeId={route.id} />
+          <AddToTrip boatId={boat.id} route={route} />
           <DeleteRoute boatId={boat.id} route={route} base={base} />
         </section>
       </div>
@@ -170,6 +175,7 @@ function RouteFacts({ route }: { route: PlannedRoute }) {
 function DeleteRoute({ boatId, route, base }: { boatId: string; route: PlannedRoute; base: string }) {
   const [confirming, setConfirming] = useState(false)
   const remove = useDeleteRoute(boatId)
+  const trips = (useTrips(boatId).data ?? []).filter((trip) => trip.plan?.routeIds.includes(route.id))
   const navigate = useNavigate()
   const close = () => {
     setConfirming(false)
@@ -201,6 +207,7 @@ function DeleteRoute({ boatId, route, base }: { boatId: string; route: PlannedRo
           }
         >
           <p>{t('route.deleteText', { route: routeTitle(route) })}</p>
+          {trips.length ? <p>{t('route.deleteFromTrips', { trips: trips.map((trip) => trip.title).join(', ') })}</p> : null}
           {route.onBoard ? <p>{t('route.deleteOnBoard')}</p> : null}
           {remove.error ? (
             <p className="form-error" role="alert">

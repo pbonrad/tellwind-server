@@ -101,7 +101,7 @@ export async function sharedRoutes(app: FastifyInstance, opts: SharedOptions): P
         return v ? ({ ...v } as Record<string, unknown>) : undefined
       },
       // `live` last: when it turns false the other final changes have gone out already
-      sections: ['trip', 'summary', 'tracks', 'track', 'status', 'latest', 'weather', 'trackDetails', 'mooring', 'destination', 'live', 'motoring'],
+      sections: ['trip', 'summary', 'tracks', 'track', 'status', 'latest', 'weather', 'trackDetails', 'mooring', 'destination', 'plan', 'live', 'motoring'],
       initialEvent: 'shared',
     }
     await streamFeed(req, reply, {

@@ -104,6 +104,32 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto(`${base}/routes`)
     await page.locator('.track-card').first().waitFor()
     found.push(...(await check(page, 'routes')))
+    // a trip planned from that route: its legs, a gap, the picker and the order
+    const { routes } = await (await page.request.get(`/api/v1${base}/routes`)).json()
+    const origin = { origin: baseURL! }
+    const planned = await (
+      await page.request.post(`/api/v1${base}/trips`, {
+        headers: origin,
+        data: { title: 'Planned', start: new Date(Date.now() + 864e5).toISOString(), end: new Date(Date.now() + 9 * 864e5).toISOString() },
+      })
+    ).json()
+    await page.request.put(`/api/v1${base}/trips/${planned.id}/legs`, {
+      headers: origin,
+      data: { legs: [false, false].map((reverse) => ({ routeId: routes[0].id, reverse })) },
+    })
+    await page.goto(`${base}/trips/${planned.id}`)
+    await page.getByText('Best window').waitFor()
+    found.push(...(await check(page, 'planned trip')))
+    await page.getByRole('button', { name: 'Add leg' }).click()
+    await page.getByRole('dialog').getByRole('listitem').first().waitFor()
+    found.push(...(await check(page, 'add leg')))
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Edit order' }).click()
+    found.push(...(await check(page, 'edit legs')))
+    await page.keyboard.press('Escape')
+    await page.request.delete(`/api/v1${base}/trips/${planned.id}`, { headers: origin })
+    await page.goto(`${base}/routes`)
+    await page.locator('.track-card').first().waitFor()
     await page.getByRole('button', { name: 'Import' }).click()
     await page.getByRole('dialog').getByLabel('Choose a file').setInputFiles({
       name: 'plan.gpx',

@@ -39,19 +39,17 @@
 .trip-tracks a:focus-visible {
   background: var(--surface-2);
 }
-/* the route over the whole width: place names wrap on the left (never cut), flags and level badge together on the
-   right of the first line, so the badges line up (0.21, owner's wish: as on the Tracks page); date and numbers below.
-   A phone too narrow for both puts the tags under the name, still on the right. */
+/* the route over the whole width: place names wrap on the left (never cut), the flags on the right of the first line, as
+   on a planned leg; date and numbers below, then level and Sail index on a row of their own (owner's decision 2026-12-23) */
 .trip-track-route {
   grid-column: 1 / -1;
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 2px var(--space-2);
+  gap: var(--space-2);
   font-weight: 600;
 }
 .trip-track-name {
-  flex: 1 1 8rem;
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -62,7 +60,7 @@
   gap: var(--space-2);
   margin-left: auto;
   white-space: nowrap;
-  /* the badge's line next to the name's first line */
+  /* next to the name's first line */
   min-height: 1.5em;
 }
 .trip-track-tags .card-flags {
@@ -79,6 +77,24 @@
   align-self: baseline;
   font-size: 0.85rem;
   white-space: nowrap;
+}
+.trip-tracks li > :has(.trip-track-done) {
+  position: relative;
+  padding-left: calc(var(--space-3) + 1.5rem + var(--space-2)); /* as a planned leg's name */
+}
+.trip-track-done {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-3);
+  color: var(--muted);
+}
+.trip-track-badges {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  margin-top: 2px;
 }
 /* phones: the date and the numbers each on a line of their own, so the date doesn't wrap word by word */
 @media (max-width: 480px) {
@@ -120,6 +136,58 @@
 }
 .trip-form .form-error {
   margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+}
+/* Editing in place (owner's wish 2026-12-23: the page keeps its layout): a field stands where its text stood, in the
+   same type; its frame reaches outwards so the text doesn't move. */
+.inline-field {
+  min-width: 0;
+  min-height: 0;
+  margin: -1px 0 -1px -7px;
+  padding: 0 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+.inline-field:focus-visible {
+  outline-offset: -1px;
+}
+.trip-title .inline-field {
+  flex: 1;
+  height: 32px;
+  font-size: 1.2rem; /* as .track-page h1 */
+  font-weight: 700;
+}
+.trip-save {
+  color: var(--primary);
+}
+.trip-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-1);
+}
+.trip-dates .inline-field {
+  height: 26px;
+}
+.trip-dates .inline-field ~ .inline-field {
+  margin-left: 0;
+}
+.trip-description .inline-field {
+  display: block;
+  width: calc(100% + 14px);
+  field-sizing: content; /* as high as its text; elsewhere it can be pulled */
+  resize: vertical;
+}
+@media (pointer: coarse) {
+  /* iOS zooms into fields with smaller type */
+  .trip-dates .inline-field {
+    font-size: 1rem;
+  }
+}
+.leg-editor:focus {
+  outline: none; /* takes the focus from the button it replaces, no control itself */
 }
 .trip-form-hint {
   margin: 0;
@@ -838,4 +906,204 @@
   .imports-undo-text {
     display: none;
   }
+}
+
+/* A trip's planned legs (trip page, share pages): number or tick, name, flags; distance and what became of it below. */
+.legs-summary {
+  margin: 0 0 var(--space-2);
+}
+.leg-list,
+.leg-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.leg-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  gap: 2px var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+  color: var(--text);
+  text-decoration: none;
+}
+a.leg-row:hover,
+a.leg-row:focus-visible,
+.leg-options button:hover:not(:disabled),
+.leg-options button:focus-visible {
+  background: var(--surface-2);
+}
+.leg-number {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.leg-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.leg-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.5em;
+  align-self: start;
+  white-space: nowrap;
+}
+.leg-row .leg-details {
+  grid-column: 2 / -1;
+}
+.leg-details {
+  font-size: 0.85rem;
+}
+.leg-list li[data-state='skipped'] .leg-name {
+  font-weight: 400;
+}
+.leg-next {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2) calc(var(--space-3) + 1.5rem + var(--space-2));
+}
+.leg-window {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px var(--space-3);
+  width: 100%;
+  font-size: 0.85rem;
+}
+.leg-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.leg-window-arrives {
+  white-space: nowrap;
+}
+.leg-window .trip-track-badges {
+  flex-basis: 100%;
+}
+/* small, like "Plan departure" beside it: a frame made it the loudest thing on the page (owner's wish 2026-12-23) */
+.leg-next .route-sail-to {
+  position: relative;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.leg-next .route-sail-to:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+.leg-next .next-passage-plan {
+  text-decoration: none;
+}
+.leg-next .next-passage-plan:hover {
+  text-decoration: underline;
+}
+/* still 44 px to tap */
+.leg-next .route-sail-to::after {
+  content: '';
+  position: absolute;
+  inset: -12px -2px;
+}
+.leg-next .route-is-destination {
+  font-size: 0.85rem;
+}
+.leg-to-go {
+  margin: 0;
+}
+.leg-tags .badge-live {
+  margin-left: 0;
+}
+.leg-gap {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-1) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-small);
+  font-size: 0.9rem;
+}
+.leg-gap p {
+  margin: 0;
+}
+.legs-note {
+  margin: var(--space-2) 0 0;
+  font-size: 0.85rem;
+}
+.legs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+}
+.leg-added {
+  margin: 0;
+}
+.leg-added:not(:empty) {
+  margin-bottom: var(--space-2);
+}
+.leg-picker section {
+  margin-top: var(--space-3);
+}
+.leg-picker {
+  max-height: min(24rem, 45svh);
+  overflow-y: auto;
+}
+.leg-options button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.leg-options .leg-details {
+  grid-column: 1 / -1;
+}
+.leg-edit-buttons {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+  display: inline-flex;
+  margin: -4px -8px -4px 0;
+}
+.leg-row:has(.leg-edit-buttons) .leg-details {
+  grid-column: 2;
+}
+.leg-edit-buttons .leg-up svg {
+  transform: rotate(180deg);
+}
+.leg-edit-buttons [aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: default;
+}
+.leg-direction {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+}
+.leg-direction label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }

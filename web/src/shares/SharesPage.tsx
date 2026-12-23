@@ -101,6 +101,7 @@ function ShareItem({ boatId, share }: { boatId: string; share: ShareListItem }) 
         <p className={share.expired ? 'shares-status shares-status-expired' : 'shares-status'}>
           {status}
           {share.trackDetails ? <span className="muted"> · {trip ? t('shares.tracksOpen') : t('shares.chartsShown')}</span> : null}
+          {share.showPlan ? <span className="muted"> · {t('shares.planShown')}</span> : null}
         </p>
       </div>
       <div className="shares-actions">

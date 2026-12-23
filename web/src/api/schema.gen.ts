@@ -1176,6 +1176,8 @@ export type DestinationProposal = {
   distance: number
   /** It is the destination now. */
   current: boolean
+  /** The title of the trip this is the next leg of (on now or starting within 7 days); such proposals come first. */
+  nextLegOf: string | null
 }
 
 export type SharedDestination = {
@@ -1275,6 +1277,78 @@ export type TripUpdate = {
   end?: string
 }
 
+export type TripLegsInput = {
+  legs: {
+    routeId: string
+    /** Sailed from the route's end to its start. */
+    reverse: boolean
+  }[]
+}
+
+/**
+ * sailed = one of the trip's finished tracks, or several in a row, went from its start to its end; underway = the
+ * boat is sailing it now (then no leg is next); next = the first leg after the last sailed one; skipped = not sailed,
+ * but a later leg was or is being, or the trip is over; open = still to come.
+ */
+export type LegState = "sailed" | "skipped" | "underway" | "next" | "open"
+
+export type LegEnd = {
+  place: Place
+  position: Position
+  /** The boat's home harbour. */
+  home: boolean
+}
+
+/** A planned leg as visitors see it. */
+export type SharedLeg = {
+  from: LegEnd
+  to: LegEnd
+  /** m */
+  distance: number
+  /** In the direction sailed. */
+  geometry: LineString
+  /** It starts elsewhere than the leg before ended. */
+  gap: boolean
+  state: LegState
+}
+
+/** A planned route of a trip, in the direction it is to be sailed. */
+export type TripLeg = {
+  routeId: string
+  /** Sailed from the route's end to its start. */
+  reverse: boolean
+  from: LegEnd
+  to: LegEnd
+  /** m */
+  distance: number
+  /** In the direction sailed. */
+  geometry: LineString
+  /** It starts elsewhere than the leg before ended. */
+  gap: boolean
+  state: LegState
+  /** The tracks that sailed it, oldest first. */
+  trackIds: string[]
+  /** When the first of those tracks started. */
+  sailedAt: string | null
+}
+
+/** The planned legs of a trip, summed up. */
+export type TripPlan = {
+  legs: number
+  sailed: number
+  /** m, all legs */
+  distance: number
+  /** m, the planned length of the legs sailed */
+  sailedDistance: number
+  /** Where the first leg starts. */
+  startPlace: Place
+  /** Where the last leg ends. */
+  endPlace: Place
+  /** The routes used. */
+  routeIds: string[]
+  geometry: MultiLineString
+}
+
 export type TripSummary = {
   trackCount: number
   /** m, sum of the tracks */
@@ -1350,11 +1424,15 @@ export type Trip = {
   countries: string[]
   /** All tracks, simplified (~50 m), for a mini map; null without tracks. */
   geometry: null | MultiLineString
+  /** The planned routes it is made of; null without any. */
+  plan: null | TripPlan
 }
 
 export type TripDetail = Trip & {
   /** Oldest first, full geometry. */
   tracks: Track[]
+  /** The planned routes in the order to be sailed. */
+  legs: TripLeg[]
   shares: ShareLink[]
 }
 
@@ -1363,11 +1441,15 @@ export type ShareCreate = {
   expiresAt?: string | null
   /** Visitors may open each track (its page with speed and wind charts and weather). Default true. */
   trackDetails?: boolean
+  /** Visitors see the trip's planned legs, i.e. where the boat will be; ignored for a track. Default false. */
+  showPlan?: boolean
 }
 
 export type ShareUpdate = {
   /** Visitors may open each track (charts, weather). */
   trackDetails?: boolean
+  /** Visitors see the trip's planned legs; ignored for a track. */
+  showPlan?: boolean
   /** When the link stops working; null = never. Must be in the future. */
   expiresAt?: string | null
 }
@@ -1384,6 +1466,8 @@ export type ShareLink = {
   expired: boolean
   /** Visitors may open each track (charts, weather). */
   trackDetails: boolean
+  /** Visitors see the trip's planned legs; always false for a track. */
+  showPlan: boolean
   createdAt: string
 }
 
@@ -1457,6 +1541,8 @@ export type SharedView = {
    * only with the way still ahead; null while it lies still, also when a next destination is set.
    */
   destination: null | SharedDestination
+  /** The trip's planned legs, only where the link shows them (`showPlan`) and until the trip is over; else null. */
+  plan: SharedLeg[] | null
 }
 
 export type SharedTrack = Track & {
@@ -2593,6 +2679,18 @@ export interface Operations {
     response: TripDetail
     responseKind: 'json'
   }
+  setTripLegs: {
+    method: 'PUT'
+    path: '/api/v1/boats/{boatId}/trips/{tripId}/legs'
+    params: {
+      boatId: string
+      tripId: string
+    }
+    query: {}
+    body: TripLegsInput
+    response: TripDetail
+    responseKind: 'json'
+  }
   shareTrip: {
     method: 'POST'
     path: '/api/v1/boats/{boatId}/trips/{tripId}/shares'
@@ -3274,6 +3372,7 @@ export const operations = {
   getTrip: { method: 'GET', path: '/api/v1/boats/{boatId}/trips/{tripId}', responseKind: 'json' },
   deleteTrip: { method: 'DELETE', path: '/api/v1/boats/{boatId}/trips/{tripId}', responseKind: 'none' },
   updateTrip: { method: 'PATCH', path: '/api/v1/boats/{boatId}/trips/{tripId}', responseKind: 'json' },
+  setTripLegs: { method: 'PUT', path: '/api/v1/boats/{boatId}/trips/{tripId}/legs', responseKind: 'json' },
   shareTrip: { method: 'POST', path: '/api/v1/boats/{boatId}/trips/{tripId}/shares', responseKind: 'json' },
   listShares: { method: 'GET', path: '/api/v1/boats/{boatId}/shares', responseKind: 'json' },
   deleteShare: { method: 'DELETE', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'none' },

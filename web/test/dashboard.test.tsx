@@ -920,7 +920,7 @@ describe('mooring mode', () => {
     // below it what lies on the way, and the map shows the whole passage
     expect(within(screen.getByRole('region', { name: 'On the way' })).getAllByRole('listitem').length).toBeGreaterThan(1)
     expect(screen.getByTestId('map').getAttribute('data-way')).toContain('@destination')
-    expect(within(card).getByRole('link', { name: 'Plan departure' })).toHaveAttribute('href', '/boats/7/routes/9')
+    expect(within(card).getByRole('link', { name: 'Plan departure' })).toHaveAttribute('href', expect.stringMatching(/^\/boats\/7\/routes\/9\?plan=1&depart=20\d\d-/))
     expect(otherRequests.every((r) => !r.includes('from='))).toBe(true) // at the route's start: the whole route
     cleanup()
     // a bridge without a name on the map
@@ -930,7 +930,7 @@ describe('mooring mode', () => {
     // stopped on the way, sailing the route from its end: from there on, and the route page opens that way
     renderDashboard(moored({ destination: { ...destination, along: 4 * NM, reverse: true } }), BOAT, { route: plannedRoute(), url: '/boats/7?tab=passage' })
     const link = await screen.findByRole('link', { name: 'Plan departure' })
-    expect(link).toHaveAttribute('href', '/boats/7/routes/9?reverse=1')
+    expect(link).toHaveAttribute('href', expect.stringMatching(/^\/boats\/7\/routes\/9\?reverse=1&plan=1/))
     await waitFor(() => expect(otherRequests.filter((r) => r.includes('from=7408') && r.includes('reverse=true'))).toHaveLength(2))
   })
 

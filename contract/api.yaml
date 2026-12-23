@@ -1311,6 +1311,32 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/trips/{tripId}/legs:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: tripId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setTripLegs
+      description: |
+        Replaces the planned routes the trip is made of: in the order to be sailed, each in one direction. The same
+        route may appear more than once (out and back). `422` when the boat does not have one of the routes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TripLegsInput' }
+      responses:
+        '200':
+          description: The updated trip.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
   /api/v1/boats/{boatId}/trips/{tripId}/shares:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -1590,7 +1616,7 @@ paths:
         | Event | Data | Sent |
         |---|---|---|
         | `shared` | `SharedView` | once, right after connecting |
-        | `trip`, `summary`, `tracks`, `track`, `status`, `latest`, `weather`, `trackDetails`, `motoring`, `mooring` | that `SharedView` field | when it changes |
+        | `trip`, `summary`, `tracks`, `track`, `status`, `latest`, `weather`, `trackDetails`, `motoring`, `mooring`, `destination`, `plan` | that `SharedView` field | when it changes |
         | `live` | `false` | when the trip ends or the boat finished the shared track |
         | `end` | `null` | after the final update; the server then closes the stream |
 
@@ -3841,7 +3867,7 @@ components:
 
     DestinationProposal:
       type: object
-      required: [routeId, reverse, creator, place, position, home, from, distance, current]
+      required: [routeId, reverse, creator, place, position, home, from, distance, current, nextLegOf]
       properties:
         routeId: { type: string }
         reverse: { type: boolean }
@@ -3852,6 +3878,7 @@ components:
         from: { $ref: '#/components/schemas/RoutePreviewEnd' }
         distance: { type: number, description: "m from the boat along the route; the whole route when the boat is more than 5 nm off it." }
         current: { type: boolean, description: It is the destination now. }
+        nextLegOf: { type: [string, 'null'], description: 'The title of the trip this is the next leg of (on now or starting within 7 days); such proposals come first.' }
 
     SharedDestination:
       type: object
@@ -3991,6 +4018,81 @@ components:
         start: { type: string, format: date-time }
         end: { type: string, format: date-time }
 
+    TripLegsInput:
+      type: object
+      required: [legs]
+      additionalProperties: false
+      properties:
+        legs:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [routeId, reverse]
+            additionalProperties: false
+            properties:
+              routeId: { type: string }
+              reverse: { type: boolean, description: Sailed from the route's end to its start. }
+
+    LegState:
+      type: string
+      enum: [sailed, skipped, underway, next, open]
+      description: |
+        sailed = one of the trip's finished tracks, or several in a row, went from its start to its end; underway = the
+        boat is sailing it now (then no leg is next); next = the first leg after the last sailed one; skipped = not sailed,
+        but a later leg was or is being, or the trip is over; open = still to come.
+
+    LegEnd:
+      type: object
+      required: [place, position, home]
+      properties:
+        place: { $ref: '#/components/schemas/Place' }
+        position: { $ref: '#/components/schemas/Position' }
+        home: { type: boolean, description: The boat's home harbour. }
+
+    SharedLeg:
+      type: object
+      description: A planned leg as visitors see it.
+      additionalProperties: false
+      required: [from, to, distance, geometry, gap, state]
+      properties:
+        from: { $ref: '#/components/schemas/LegEnd' }
+        to: { $ref: '#/components/schemas/LegEnd' }
+        distance: { type: number, description: m }
+        geometry: { $ref: '#/components/schemas/LineString', description: In the direction sailed. }
+        gap: { type: boolean, description: It starts elsewhere than the leg before ended. }
+        state: { $ref: '#/components/schemas/LegState' }
+
+    TripLeg:
+      type: object
+      description: A planned route of a trip, in the direction it is to be sailed.
+      required: [routeId, reverse, from, to, distance, geometry, gap, state, trackIds, sailedAt]
+      properties:
+        routeId: { type: string }
+        reverse: { type: boolean, description: Sailed from the route's end to its start. }
+        from: { $ref: '#/components/schemas/LegEnd' }
+        to: { $ref: '#/components/schemas/LegEnd' }
+        distance: { type: number, description: m }
+        geometry: { $ref: '#/components/schemas/LineString', description: In the direction sailed. }
+        gap: { type: boolean, description: It starts elsewhere than the leg before ended. }
+        state: { $ref: '#/components/schemas/LegState' }
+        trackIds: { type: array, items: { type: string }, description: 'The tracks that sailed it, oldest first.' }
+        sailedAt: { type: [string, 'null'], format: date-time, description: When the first of those tracks started. }
+
+    TripPlan:
+      type: object
+      description: The planned legs of a trip, summed up.
+      required: [legs, sailed, distance, sailedDistance, startPlace, endPlace, routeIds, geometry]
+      properties:
+        legs: { type: integer }
+        sailed: { type: integer }
+        distance: { type: number, description: 'm, all legs' }
+        sailedDistance: { type: number, description: 'm, the planned length of the legs sailed' }
+        startPlace: { $ref: '#/components/schemas/Place', description: Where the first leg starts. }
+        endPlace: { $ref: '#/components/schemas/Place', description: Where the last leg ends. }
+        routeIds: { type: array, items: { type: string }, description: The routes used. }
+        geometry: { $ref: '#/components/schemas/MultiLineString' }
+
     TripSummary:
       type: object
       required: [trackCount, distance, underwaySeconds, engine]
@@ -4059,7 +4161,7 @@ components:
 
     Trip:
       type: object
-      required: [id, title, description, start, end, state, summary, startPlace, endPlace, shared, geometry, countries]
+      required: [id, title, description, start, end, state, summary, startPlace, endPlace, shared, geometry, countries, plan]
       properties:
         id: { type: string }
         title: { type: string }
@@ -4080,14 +4182,20 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/MultiLineString'
+        plan:
+          description: The planned routes it is made of; null without any.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/TripPlan'
 
     TripDetail:
       allOf:
         - $ref: '#/components/schemas/Trip'
         - type: object
-          required: [tracks, shares]
+          required: [tracks, legs, shares]
           properties:
             tracks: { type: array, items: { $ref: '#/components/schemas/Track' }, description: 'Oldest first, full geometry.' }
+            legs: { type: array, items: { $ref: '#/components/schemas/TripLeg' }, description: The planned routes in the order to be sailed. }
             shares: { type: array, items: { $ref: '#/components/schemas/ShareLink' } }
 
     ShareCreate:
@@ -4101,6 +4209,9 @@ components:
         trackDetails:
           description: Visitors may open each track (its page with speed and wind charts and weather). Default true.
           type: boolean
+        showPlan:
+          description: Visitors see the trip's planned legs, i.e. where the boat will be; ignored for a track. Default false.
+          type: boolean
 
     ShareUpdate:
       type: object
@@ -4110,6 +4221,9 @@ components:
         trackDetails:
           description: Visitors may open each track (charts, weather).
           type: boolean
+        showPlan:
+          description: Visitors see the trip's planned legs; ignored for a track.
+          type: boolean
         expiresAt:
           description: When the link stops working; null = never. Must be in the future.
           type: [string, 'null']
@@ -4117,7 +4231,7 @@ components:
 
     ShareLink:
       type: object
-      required: [id, kind, tripId, trackId, token, url, expiresAt, expired, trackDetails, createdAt]
+      required: [id, kind, tripId, trackId, token, url, expiresAt, expired, trackDetails, showPlan, createdAt]
       properties:
         id: { type: string }
         kind: { type: string, enum: [trip, track] }
@@ -4128,6 +4242,7 @@ components:
         expiresAt: { type: [string, 'null'], format: date-time }
         expired: { type: boolean }
         trackDetails: { type: boolean, description: 'Visitors may open each track (charts, weather).' }
+        showPlan: { type: boolean, description: Visitors see the trip's planned legs; always false for a track. }
         createdAt: { type: string, format: date-time }
 
     ShareListItem:
@@ -4153,7 +4268,7 @@ components:
         What a visitor of a share link sees. Only data within the shared window: a trip's
         [start, end] and the tracks lying in it, or the shared track itself. Battery and
         electrical values (`electrical.*`) are never included.
-      required: [kind, live, expiresAt, trackDetails, boat, trip, summary, tracks, track, status, latest, weather, motoring, mooring, destination]
+      required: [kind, live, expiresAt, trackDetails, boat, trip, summary, tracks, track, status, latest, weather, motoring, mooring, destination, plan]
       properties:
         kind: { type: string, enum: [trip, track] }
         live: { type: boolean, description: 'Trip: now is within [start, end]. Track: the boat is still under way on it. Only then are status, latest and the events stream available.' }
@@ -4227,6 +4342,10 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/SharedDestination'
+        plan:
+          description: The trip's planned legs, only where the link shows them (`showPlan`) and until the trip is over; else null.
+          type: [array, 'null']
+          items: { $ref: '#/components/schemas/SharedLeg' }
 
     SharedTrack:
       allOf:

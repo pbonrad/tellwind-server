@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api } from '../api/client.ts'
+import { choicesOf, type LegChoice } from './legs.ts'
 import type { Trip, TripDetail, TripInput, TripUpdate } from '../api/schema.gen.ts'
 
 const keys = {
@@ -50,6 +51,33 @@ export function useUpdateTrip(boatId: string, tripId: string) {
       client.setQueryData(keys.trip(boatId, tripId), trip)
       invalidateTrips(client, boatId)
     },
+  })
+}
+
+function legsSaved(client: QueryClient, boatId: string, trip: TripDetail) {
+  client.setQueryData(keys.trip(boatId, trip.id), trip)
+  invalidateTrips(client, boatId)
+  void client.invalidateQueries({ queryKey: ['destinations', boatId] }) // the next leg is proposed first
+}
+
+/** Replaces the planned legs of a trip. */
+export function useSetLegs(boatId: string, tripId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (legs: LegChoice[]) => api('setTripLegs', { params: { boatId, tripId }, body: { legs } }),
+    onSuccess: (trip: TripDetail) => legsSaved(client, boatId, trip),
+  })
+}
+
+/** Adds a route to the end of a trip, whatever its legs are by now. */
+export function useAppendLeg(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ tripId, leg }: { tripId: string; leg: LegChoice }) => {
+      const { legs } = await api('getTrip', { params: { boatId, tripId } })
+      return api('setTripLegs', { params: { boatId, tripId }, body: { legs: [...choicesOf(legs), leg] } })
+    },
+    onSuccess: (trip: TripDetail) => legsSaved(client, boatId, trip),
   })
 }
 

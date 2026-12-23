@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -50,6 +50,7 @@ const TRIP: SharedView = {
   motoring: null,
   mooring: null,
   destination: null,
+  plan: null,
 }
 
 /** The public API only: no session, no boats (a visitor). */
@@ -91,6 +92,25 @@ afterEach(() => {
 })
 
 describe('public share page', () => {
+  it('the planned legs, only where the link shows them; no links behind them', async () => {
+    const end = (name: string, latitude: number) => ({ place: { name, country: 'DK' }, position: { latitude, longitude: 10.2 }, home: false })
+    const leg = (a: string, b: string, state: 'sailed' | 'next') => ({
+      from: end(a, 54), to: end(b, 55), distance: 18520, gap: false, state, geometry: { type: 'LineString' as const, coordinates: [[10, 54], [10, 55]] },
+    })
+    const ahead: SharedView = { ...TRIP, trip: { ...TRIP.trip!, state: 'planned' }, tracks: [], summary: { ...TRIP.summary, trackCount: 0 } }
+    fakeServer({ off: ahead, on: { ...ahead, plan: [leg('Kiel', 'Bagenkop', 'sailed'), leg('Bagenkop', 'Marstal', 'next')] } })
+    renderAt('/share/on')
+    const plan = await screen.findByRole('region', { name: 'Planned route' })
+    expect(within(plan).getAllByRole('listitem').map((x) => x.textContent)).toEqual([expect.stringMatching(/^2Bagenkop → Marstal/)])
+    expect(within(plan).queryByRole('link')).toBeNull()
+    expect(within(plan).queryByRole('button')).toBeNull()
+    expect(screen.getByTestId('map')).toBeInTheDocument()
+    cleanup()
+    renderAt('/share/off')
+    await screen.findByRole('heading', { name: 'Summer 2026', level: 1 })
+    expect(screen.queryByText('Planned route')).toBeNull()
+  })
+
   it('a past trip: title, boat, summary, description, its tracks (not linked), no login asked', async () => {
     const calls = fakeServer({ abc: TRIP })
     const router = renderAt('/share/abc')

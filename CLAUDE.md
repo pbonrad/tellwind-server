@@ -77,7 +77,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 - A new table with `boat_id` goes into `BOAT_DATA` in `server/src/boat-data.ts`, or `boat clear` leaves its data behind.
 - Migrations are append-only: never edit an applied migration, add a new file.
 - Anything that may change a dashboard calls `app.live.notify(boatId)`.
-- Share pages never serve `electrical.*` values, the boat's position outside the shared window, the course on the instruments, MMSI or call sign, or owner-only weather warnings.
+- Share pages never serve `electrical.*` values, a trip's planned legs unless the link shows them (`share_links.show_plan`, off by default; never which routes they are), the boat's position outside the shared window, the course on the instruments, MMSI or call sign, or owner-only weather warnings.
 - Tellwind never engages a pilot, never replaces or stops a plotter's course, starts nothing while the pilot is in Track mode
   or its mode is unknown (nor moves on to the next waypoint there; the plugin's settings `advanceInTrackMode` and
   `ignoreUnknownPilot` allow it, both off by default),

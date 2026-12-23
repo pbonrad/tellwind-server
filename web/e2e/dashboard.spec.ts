@@ -218,7 +218,10 @@ test('moored with a next destination (0.28): the next passage, and on to its rou
   await expect(card).toContainText('Leaving now', { timeout: 15_000 })
   await expect(card).toContainText('Best window')
   await card.getByRole('link', { name: 'Plan departure' }).click()
-  await expect(page).toHaveURL(/\/routes\/\d+/)
+  await expect(page).toHaveURL(/\/routes\/\d+\?/)
+  // the best departures unfolded, to compare them
+  await expect(page.getByRole('button', { name: 'Best departures' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('group', { name: 'Every departure hour, coloured by level' })).toBeVisible({ timeout: 15_000 })
 })
 
 test('"Mark as moored" switches to mooring mode; "Under way again" back', async ({ page }) => {

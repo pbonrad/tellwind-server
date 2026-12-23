@@ -60,6 +60,8 @@ function trip(id: string, title: string, start: string, end: string, state: Trip
     shared: id === '1',
     countries: tracks.length ? ['DE', 'DK'] : [],
     geometry: tracks.length ? { type: 'MultiLineString', coordinates: tracks.map((x) => x.geometry.coordinates) } : null,
+    plan: null,
+    legs: [],
     tracks,
     shares: [],
   }
@@ -91,7 +93,7 @@ function fakeServer({ empty = false } = {}) {
       if (share && method === 'POST') {
         const link = {
           id: String(90 + calls.length), kind: 'trip' as const, tripId: share[1]!, trackId: null, token: 'tok', url: 'http://localhost/share/tok',
-          expiresAt: body?.expiresAt ?? null, expired: false, trackDetails: body?.trackDetails ?? true, createdAt: new Date().toISOString(),
+          expiresAt: body?.expiresAt ?? null, expired: false, trackDetails: body?.trackDetails ?? true, showPlan: body?.showPlan ?? false, createdAt: new Date().toISOString(),
         }
         trips.find((x) => x.id === share[1])!.shares.push(link)
         return json(201, link)
@@ -189,13 +191,13 @@ describe('trip list', () => {
     const start = within(dialog).getByLabelText('Start')
     const end = within(dialog).getByLabelText('End')
     await userEvent.clear(start)
-    await userEvent.type(start, '2026-07-01T00:00')
+    await userEvent.type(start, '2026-07-01')
     await userEvent.clear(end)
-    await userEvent.type(end, '2026-06-30T00:00')
-    expect(within(dialog).getByText('The end must be after the start.')).toBeInTheDocument()
+    await userEvent.type(end, '2026-06-30')
+    expect(within(dialog).getByText('The end must not be before the start.')).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Create trip' })).toBeDisabled()
     await userEvent.clear(end)
-    await userEvent.type(end, '2026-07-14T23:59')
+    await userEvent.type(end, '2026-07-14')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create trip' }))
     expect(await screen.findByRole('heading', { name: 'Danish islands', level: 1 })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/boats/1/trips/3')
@@ -244,7 +246,7 @@ describe('trip page', () => {
     const server = fakeServer()
     renderApp('/boats/1/trips/1')
     await userEvent.click(await screen.findByRole('button', { name: 'Edit trip' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Edit trip' })
+    const dialog = await screen.findByRole('form', { name: 'Edit trip' })
     const title = within(dialog).getByRole('textbox', { name: 'Title' })
     expect(title).toHaveValue('Summer 2026')
     await userEvent.clear(title)
@@ -252,6 +254,20 @@ describe('trip page', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('heading', { name: 'Summer in Denmark', level: 1 })).toBeInTheDocument()
     expect(server.calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ title: 'Summer in Denmark' })
+  })
+
+  it('days only; a day that was not changed keeps its exact time', async () => {
+    const server = fakeServer()
+    renderApp('/boats/1/trips/1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit trip' }))
+    const dialog = await screen.findByRole('form', { name: 'Edit trip' })
+    expect(within(dialog).getByLabelText('Start')).toHaveAttribute('type', 'date')
+    const end = within(dialog).getByLabelText('End')
+    await userEvent.clear(end)
+    await userEvent.type(end, '2026-06-25')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(server.calls.some((c) => c.method === 'PATCH')).toBe(true))
+    expect(server.calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ start: '2026-06-10T00:00:00Z', end: fromLocalInput('2026-06-25T23:59') })
   })
 
   it('shares the trip: one link, created for a week; its expiry changed (same link); then deleted', async () => {
@@ -313,7 +329,7 @@ describe('trip page', () => {
     await userEvent.click(within(dialog).getByRole('radio', { name: 'End of trip' }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create link' }))
     await within(dialog).findByRole('list', { name: 'Links' })
-    expect(server.calls.find((c) => c.method === 'POST')!.body).toEqual({ expiresAt: '2026-09-08T00:00:00Z', trackDetails: true })
+    expect(server.calls.find((c) => c.method === 'POST')!.body).toEqual({ expiresAt: '2026-09-08T00:00:00Z', trackDetails: true, showPlan: false })
     vi.useRealTimers()
   })
 

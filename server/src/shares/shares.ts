@@ -24,6 +24,7 @@ import type { Geocoder } from '../tracks/geocode.ts'
 import { getMooring, type MooringDto } from '../tracks/moored.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { getBoatStatus } from '../tracks/status.ts'
+import { legsOf, sharedLeg, type SharedLegDto } from '../trips/legs.ts'
 import { getTripRow, tripState, type TripState, type TripSummaryDto } from '../trips/trips.ts'
 
 const ID = /^\d{1,18}$/
@@ -39,6 +40,8 @@ export interface ShareDto {
   expired: boolean
   /** Visitors may open each track (charts, weather). */
   trackDetails: boolean
+  /** Visitors see the trip's planned legs. */
+  showPlan: boolean
   createdAt: string
 }
 
@@ -50,10 +53,11 @@ interface ShareRow {
   track_id: string | null
   expires_at: Date | null
   track_details: boolean
+  show_plan: boolean
   created_at: Date
 }
 
-const COLUMNS = 'id::text, boat_id::text, token, trip_id::text, track_id::text, expires_at, track_details, created_at'
+const COLUMNS = 'id::text, boat_id::text, token, trip_id::text, track_id::text, expires_at, track_details, show_plan, created_at'
 
 /** 128 random bits, URL-safe. */
 export const newToken = () => randomBytes(16).toString('base64url')
@@ -70,6 +74,7 @@ export function shareDto(r: ShareRow, baseUrl: string, now = new Date()): ShareD
     expiresAt: r.expires_at?.toISOString() ?? null,
     expired: r.expires_at !== null && r.expires_at <= now,
     trackDetails: r.track_details,
+    showPlan: r.show_plan,
     createdAt: r.created_at.toISOString(),
   }
 }
@@ -92,6 +97,8 @@ export async function createShare(
   now = new Date(),
   /** The user making it: their links go when they leave the crew (crew/crew.ts). */
   createdBy: string | null = null,
+  /** A trip's planned legs, for visitors too: they tell where the boat will be, so only when asked for. */
+  showPlan = false,
 ): Promise<ShareRow> {
   checkExpiry(expiresAt, now)
   const trip = 'tripId' in target
@@ -108,9 +115,9 @@ export async function createShare(
       throw new HttpError(409, 'conflict', `This ${trip ? 'trip' : 'track'} already has a link; change its expiry or delete it first`)
     }
     const { rows } = await client.query<ShareRow>(
-      `INSERT INTO share_links (boat_id, token, trip_id, track_id, expires_at, track_details, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${COLUMNS}`,
-      [boatId, newToken(), trip ? id : null, trip ? null : id, expiresAt, trackDetails, createdBy],
+      `INSERT INTO share_links (boat_id, token, trip_id, track_id, expires_at, track_details, created_by, show_plan)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLUMNS}`,
+      [boatId, newToken(), trip ? id : null, trip ? null : id, expiresAt, trackDetails, createdBy, trip && showPlan],
     )
     await client.query('COMMIT')
     return rows[0]!
@@ -123,14 +130,14 @@ export async function createShare(
 }
 
 /**
- * Changes a link: its expiry (also revives an expired one) and/or whether visitors may open the
- * tracks. Its URL stays the same.
+ * Changes a link: its expiry (also revives an expired one), whether visitors may open the
+ * tracks and/or see a trip's planned legs. Its URL stays the same.
  */
 export async function updateShare(
   pool: Pool,
   boatId: string,
   shareId: string,
-  change: { expiresAt?: Date | null; trackDetails?: boolean },
+  change: { expiresAt?: Date | null; trackDetails?: boolean; showPlan?: boolean },
   now = new Date(),
 ): Promise<ShareRow | undefined> {
   if (!ID.test(shareId)) return undefined
@@ -138,9 +145,10 @@ export async function updateShare(
   const { rows } = await pool.query<ShareRow>(
     `UPDATE share_links
         SET expires_at = CASE WHEN $3 THEN $4::timestamptz ELSE expires_at END,
-            track_details = coalesce($5, track_details)
+            track_details = coalesce($5, track_details),
+            show_plan = trip_id IS NOT NULL AND coalesce($6, show_plan)
       WHERE boat_id = $1 AND id = $2 RETURNING ${COLUMNS}`,
-    [boatId, shareId, change.expiresAt !== undefined, change.expiresAt ?? null, change.trackDetails ?? null],
+    [boatId, shareId, change.expiresAt !== undefined, change.expiresAt ?? null, change.trackDetails ?? null, change.showPlan ?? null],
   )
   return rows[0]
 }
@@ -197,6 +205,8 @@ export interface SharedViewDto {
    * ahead; never which route it is, nor the next destination while moored (owner's decision).
    */
   destination: SharedDestinationDto | null
+  /** The trip's planned legs, only where the link shows them and until the trip is over; never which routes they are. */
+  plan: SharedLegDto[] | null
 }
 
 /** Values visitors never see: batteries and everything electrical. */
@@ -221,6 +231,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date(), 
   let windowEnd: Date
   let live: boolean
   let trip: SharedViewDto['trip'] = null
+  let plan: SharedLegDto[] | null = null
   let finished: TrackDto[]
   let current: TrackDto | null = null
 
@@ -232,6 +243,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date(), 
     windowStart = t.start_ts
     windowEnd = t.end_ts
     live = state === 'current'
+    if (share.show_plan && state !== 'past') plan = (await legsOf(pool, boatId, [t], now)).get(t.id)?.map(sharedLeg) ?? null
     const simplified = await listTracksWithin(pool, boatId, t.start_ts, t.end_ts, 'simplified', now)
     finished = simplified.filter((x) => x.ended)
     const running = simplified.find((x) => !x.ended)
@@ -315,6 +327,7 @@ export async function sharedView(pool: Pool, share: ShareRow, now = new Date(), 
     motoring,
     mooring,
     destination,
+    plan,
   }
 }
 
@@ -359,7 +372,7 @@ export async function listSharesWithSubjects(
   now = new Date(),
 ): Promise<Array<ShareDto & { subject: ShareSubjectDto }>> {
   const { rows } = await pool.query<ShareRow & { title: string | null; start_ts: Date; end_ts: Date; start_place: PlaceJson; end_place: PlaceJson }>(
-    `SELECT s.id::text, s.boat_id::text, s.token, s.trip_id::text, s.track_id::text, s.expires_at, s.track_details, s.created_at,
+    `SELECT s.id::text, s.boat_id::text, s.token, s.trip_id::text, s.track_id::text, s.expires_at, s.track_details, s.show_plan, s.created_at,
             tr.title, coalesce(tr.start_ts, tk.start_ts) AS start_ts, coalesce(tr.end_ts, tk.end_ts) AS end_ts,
             tk.start_place, tk.end_place
        FROM share_links s

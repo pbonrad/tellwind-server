@@ -57,8 +57,8 @@ export interface BoatMapProps {
   defaultStyle?: MapStyleKey
   /** The whole route, drawn faintly under `track` (the replay: what is still to come). "Show all" fits it. */
   ghost?: LineString | null
-  /** Where the boat is bound for: a hollow pin, and the way still ahead dashed. "Show all" fits both. */
-  ahead?: Pick<SharedDestination, 'position' | 'home' | 'line'> | null
+  /** The way still ahead, dashed, and where the boat is bound for: a hollow pin (none for a trip's planned legs). "Show all" fits both. */
+  ahead?: (Partial<Pick<SharedDestination, 'position' | 'home'>> & { line: LineString | MultiLineString | null }) | null
   /** The next waypoint of the course on the boat's instruments: a small ring. */
   waypoint?: Position | null
   /** Stretches under engine, drawn dashed in their own colour over the track. */
@@ -977,7 +977,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const points = [...pointsOf(track), ...pointsOf(ghost)]
     if (boat) points.push([boat.position.longitude, boat.position.latitude])
     if (home) points.push([home.longitude, home.latitude])
-    if (ahead) points.push(...pointsOf(ahead.line), [ahead.position.longitude, ahead.position.latitude])
+    if (ahead) points.push(...pointsOf(ahead.line), ...(ahead.position ? [[ahead.position.longitude, ahead.position.latitude]] : []))
     const bounds = boundsOf(points)
     if (!bounds) return
     const el = map.getContainer()
@@ -1021,7 +1021,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (modeRef.current === 'fit') fit(false)
     else if (modeRef.current === 'follow') center(false)
   }
-  const hasData = !!(pointsOf(track).length || pointsOf(ghost).length || boat || home)
+  const hasData = !!(pointsOf(track).length || pointsOf(ghost).length || pointsOf(ahead?.line).length || boat || home)
   // the boat alone (mooring mode): "Follow boat" and "Show all" would do the same, so one button centres it
   const onlyBoat = !!boat && !pointsOf(track).length && !pointsOf(ghost).length && !home && !ahead
   const wasOnlyBoat = useRef(onlyBoat)

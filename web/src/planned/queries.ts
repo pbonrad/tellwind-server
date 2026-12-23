@@ -104,8 +104,12 @@ export function useRouteDepartures(
 
 export function invalidateRoutes(client: QueryClient, boatId: string) {
   void client.invalidateQueries({ queryKey: keys.all(boatId) })
+  invalidateLegs(client, boatId)
   invalidateDestination(client, boatId)
 }
+
+/** Trips show their legs' names and lines, and lose those of a deleted route. */
+const invalidateLegs = (client: QueryClient, boatId: string) => void client.invalidateQueries({ queryKey: ['trips', boatId] })
 
 /** The dashboard's stream brings a new destination too; this is quicker, and reaches other pages. */
 function invalidateDestination(client: QueryClient, boatId: string) {
@@ -146,6 +150,18 @@ export function useCourse(boatId: string) {
     queryFn: ({ signal }) => api('getDashboard', { params: { boatId }, signal }),
     select: (d) => ({ course: d.course, destination: d.destination }),
     refetchInterval: (q) => (q.state.data?.course ? (q.state.data.course.pending ? 2_000 : 30_000) : false),
+  })
+}
+
+/** Where the boat is bound for, with the distance and ETA (null: nowhere), on a page without the dashboard's stream. */
+export function useDestination(boatId: string, enabled = true) {
+  return useQuery({
+    queryKey: dashboardKey(boatId),
+    queryFn: ({ signal }) => api('getDashboard', { params: { boatId }, signal }),
+    select: (d) => d.destination,
+    enabled,
+    refetchOnMount: 'always',
+    refetchInterval: 30_000,
   })
 }
 
@@ -202,6 +218,7 @@ export function useUpdateRoute(boatId: string, routeId: string) {
     onSuccess: (route) => {
       client.setQueryData(keys.route(boatId, routeId), route)
       void client.invalidateQueries({ queryKey: keys.list(boatId) })
+      invalidateLegs(client, boatId)
       invalidateDestination(client, boatId) // it may be the destination
     },
   })
@@ -230,6 +247,7 @@ export function useDeleteRoute(boatId: string) {
     onSuccess: (_r, routeId) => {
       client.removeQueries({ queryKey: keys.route(boatId, routeId) })
       void client.invalidateQueries({ queryKey: keys.list(boatId) })
+      invalidateLegs(client, boatId)
       invalidateDestination(client, boatId) // it may be the destination
     },
   })

@@ -59,15 +59,19 @@ export function RouteWeather({
   route,
   onMap,
   startReverse = false,
+  startPlan = null,
 }: {
   boat: UserBoat
   route: PlannedRoute
   onMap: (m: RouteWeatherMap) => void
   /** The direction shown first (the dashboard's next passage may sail the route from its end). */
   startReverse?: boolean
+  /** Opened with "Plan departure": the best departures unfolded, and the one suggested there chosen. */
+  startPlan?: { depart: string | null } | null
 }) {
   const [reverse, setReverse] = useState(startReverse)
-  const [departText, setDepartText] = useState('') // '' = now
+  // '' = now; one suggested earlier may have passed
+  const [departText, setDepartText] = useState(() => (startPlan?.depart && Date.parse(startPlan.depart) > Date.now() ? toLocalInput(startPlan.depart) : ''))
   const now = useNowMinute()
   // the hours the charts are being dragged by (2026-12-19, see `onPan` below); null when they aren't. A drag back to
   // where it began (or to now) is still a drag: the scale stays held until it is let go (owner's report)
@@ -153,6 +157,7 @@ export function RouteWeather({
             reverse={reverse}
             speed={choice.speed}
             departAt={previewAt}
+            startOpen={!!startPlan}
             onChoose={(iso) => setDepartText(Date.parse(iso) <= Date.now() ? '' : toLocalInput(new Date(iso)))}
           />
           <Passage

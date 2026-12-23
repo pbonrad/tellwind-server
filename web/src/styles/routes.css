@@ -733,7 +733,7 @@
 /* …and so in a track list beside the level badge (owner's decision 2026-12-20) */
 .best-departure-head .sail-index-badge,
 .track-route .sail-index-badge,
-.trip-track-tags .sail-index-badge {
+.trip-track-badges .sail-index-badge {
   gap: 2px;
   padding: 0;
   border: 0;
@@ -743,7 +743,7 @@
 }
 .best-departure-head .sail-index-badge svg,
 .track-route .sail-index-badge svg,
-.trip-track-tags .sail-index-badge svg {
+.trip-track-badges .sail-index-badge svg {
   width: 12px;
   height: 12px;
 }

@@ -21,6 +21,7 @@ import { getStats } from '../stats/stats.ts'
 import { HttpError } from '../errors.ts'
 import { deleteTrack, mergeTracks, splitTrack, trimTrack, updateTrack, type TrackUpdate } from '../tracks/edit.ts'
 import { createShare, deleteShare, listShares, listSharesWithSubjects, shareDto, updateShare } from '../shares/shares.ts'
+import { setLegs, type LegInput } from '../trips/legs.ts'
 import { createTrip, deleteTrip, getTrip, listTrips, updateTrip, type TripInput } from '../trips/trips.ts'
 import { loadExport } from '../export/data.ts'
 import { exportChunks, exportFileName, FORMATS, type Format } from '../export/formats.ts'
@@ -98,6 +99,7 @@ const validateMerge = apiSpec.compile({ $ref: '#/components/schemas/MergeRequest
 const validateTrim = apiSpec.compile({ $ref: '#/components/schemas/TrimRequest' })
 const validateSplit = apiSpec.compile({ $ref: '#/components/schemas/SplitRequest' })
 const validateTripInput = apiSpec.compile({ $ref: '#/components/schemas/TripInput' })
+const validateTripLegs = apiSpec.compile({ $ref: '#/components/schemas/TripLegsInput' })
 const validateTripUpdate = apiSpec.compile({ $ref: '#/components/schemas/TripUpdate' })
 const validateShareCreate = apiSpec.compile({ $ref: '#/components/schemas/ShareCreate' })
 const validateShareUpdate = apiSpec.compile({ $ref: '#/components/schemas/ShareUpdate' })
@@ -645,6 +647,17 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     return (await tripDetail(req, boat.id, tripId))!
   })
 
+  // the planned routes the trip is made of, as one list in order (owner's decisions 2026-12-23)
+  app.put('/api/v1/boats/:boatId/trips/:tripId/legs', auth, async (req) => {
+    const boat = await boatFor(req)
+    const { tripId } = req.params as { tripId: string }
+    if (!(await setLegs(pool, boat.id, tripId, validBody<{ legs: LegInput[] }>(validateTripLegs, req.body).legs))) {
+      throw new HttpError(404, 'not_found', 'Unknown trip')
+    }
+    hub.notify(boat.id) // shared pages may show them
+    return (await tripDetail(req, boat.id, tripId))!
+  })
+
   app.delete('/api/v1/boats/:boatId/trips/:tripId', auth, async (req, reply) => {
     const boat = await boatFor(req)
     if (!(await deleteTrip(pool, boat.id, (req.params as { tripId: string }).tripId))) {
@@ -656,19 +669,23 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
 
   // Share links.
   const shareInput = (body: unknown) => {
-    const { expiresAt, trackDetails } = validBody<{ expiresAt?: string | null; trackDetails?: boolean }>(validateShareCreate, body ?? {})
-    return [expiresAt ? new Date(expiresAt) : null, trackDetails ?? true] as const
+    const { expiresAt, trackDetails, showPlan } = validBody<{ expiresAt?: string | null; trackDetails?: boolean; showPlan?: boolean }>(validateShareCreate, body ?? {})
+    return { expiresAt: expiresAt ? new Date(expiresAt) : null, trackDetails: trackDetails ?? true, showPlan: showPlan ?? false }
   }
 
   app.post('/api/v1/boats/:boatId/trips/:tripId/shares', auth, async (req, reply) => {
     const boat = await boatFor(req)
-    const row = await createShare(pool, boat.id, { tripId: (req.params as { tripId: string }).tripId }, ...shareInput(req.body), new Date(), currentUser(req).id)
+    const input = shareInput(req.body)
+    const target = { tripId: (req.params as { tripId: string }).tripId }
+    const row = await createShare(pool, boat.id, target, input.expiresAt, input.trackDetails, new Date(), currentUser(req).id, input.showPlan)
     return reply.code(201).send(shareDto(row, baseUrl(req)))
   })
 
   app.post('/api/v1/boats/:boatId/tracks/:trackId/shares', auth, async (req, reply) => {
     const boat = await boatFor(req)
-    const row = await createShare(pool, boat.id, { trackId: (req.params as { trackId: string }).trackId }, ...shareInput(req.body), new Date(), currentUser(req).id)
+    const input = shareInput(req.body)
+    const target = { trackId: (req.params as { trackId: string }).trackId }
+    const row = await createShare(pool, boat.id, target, input.expiresAt, input.trackDetails, new Date(), currentUser(req).id)
     return reply.code(201).send(shareDto(row, baseUrl(req)))
   })
 
@@ -679,13 +696,14 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
 
   app.patch('/api/v1/boats/:boatId/shares/:shareId', auth, async (req) => {
     const boat = await boatFor(req)
-    const body = validBody<{ expiresAt?: string | null; trackDetails?: boolean }>(validateShareUpdate, req.body ?? {})
+    const body = validBody<{ expiresAt?: string | null; trackDetails?: boolean; showPlan?: boolean }>(validateShareUpdate, req.body ?? {})
     const row = await updateShare(pool, boat.id, (req.params as { shareId: string }).shareId, {
       expiresAt: body.expiresAt === undefined ? undefined : body.expiresAt ? new Date(body.expiresAt) : null,
       trackDetails: body.trackDetails,
+      showPlan: body.showPlan,
     })
     if (!row) throw new HttpError(404, 'not_found', 'Unknown share link')
-    hub.notify(boat.id) // open pages show the new expiry and whether tracks open
+    hub.notify(boat.id) // open pages show the new expiry and what visitors may see
     return shareDto(row, baseUrl(req))
   })
 

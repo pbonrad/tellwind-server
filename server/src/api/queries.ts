@@ -607,7 +607,7 @@ function trackDto(r: TrackRow): TrackDto {
 }
 
 /** A track counts as ended once nothing extended it for this long. */
-const finishedBefore = (now: Date) => new Date(now.getTime() - DEFAULT_TRACK_PARAMS.maxGap)
+export const finishedBefore = (now: Date) => new Date(now.getTime() - DEFAULT_TRACK_PARAMS.maxGap)
 
 /** The current track, or else the most recent one (full geometry). */
 export async function getCurrentTrack(pool: Pool, boatId: string, now = new Date()): Promise<TrackDto | null> {

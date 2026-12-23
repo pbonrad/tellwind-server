@@ -37,8 +37,10 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   searched by `searchTracks`; in GPX `<desc>`, TXT and JSON exports; shown on share pages. Web:
   `tracks/TrackDescription.tsx` (pencil → `Dialog`; "Add a description" when empty; read-only without
   `boatId`) on TrackPage, the dashboard's track summary, SharePage (single track) and SharedTrackPage.
+- `trip_legs` (migration 0048, owner's decisions 2026-12-23): a trip's planned routes, `position` for the order only (a deleted
+  route takes its legs along and leaves a hole), `reverse`; what was sailed is worked out from the tracks, never stored. In `BOAT_DATA`.
 - `trips` (required start/end, end > start), `share_links` (trip_id XOR track_id, `expires_at` NULL =
-  never; `track_details` (default true, migration 0012): visitors may open each track, i.e. public
+  never; `show_plan` (default false, migration 0048, trips only): visitors see the planned legs until the trip is over; `track_details` (default true, migration 0012): visitors may open each track, i.e. public
   `GET /shared/{token}/tracks/{id}` (+ `/records`, exactly the track's time, no `electrical.*`) for tracks
   the shared view shows (`sharedTrack` in shares.ts), else 404; one link per trip/track: `createShare` locks the target row and answers 409 when one exists,
   `PATCH /shares/{id}` changes the expiry; `created_by` = the user who made it (migration 0031); not a unique index, since merges may move two links onto one track). Track share links move to the replacing track on merges and automatic rebuilds.

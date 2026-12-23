@@ -61,18 +61,21 @@ export function BestDepartures({
   reverse,
   speed,
   departAt,
+  startOpen = false,
   onChoose,
 }: {
   boatId: string
   routeId: string
   reverse: boolean
+  /** Unfolded at first: opened with "Plan departure". */
+  startOpen?: boolean
   /** m/s */
   speed: number
   /** The departure shown (now, chosen or dragged to). */
   departAt: string
   onChoose: (iso: string) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   // how they are ranked, behind an ⓘ (owner's wish: no paragraph of text in the way)
   const [explained, setExplained] = useState(false)
   const [filters, setFilters] = useState(() => storedFilters(boatId, routeId))

@@ -2,6 +2,7 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { engineDto, engineJoin, listTracksWithin, type EngineSplitDto, type TrackDto } from '../api/queries.ts'
 import type { Place } from '../tracks/geocode.ts'
+import { legsOf, planOf, type TripLegDto, type TripPlanDto } from './legs.ts'
 
 export type TripState = 'planned' | 'current' | 'past'
 
@@ -27,6 +28,8 @@ export interface TripDto {
   geometry: { type: 'MultiLineString'; coordinates: number[][][] } | null
   /** Countries its tracks started or ended in (ISO codes, upper case), in the order first reached. */
   countries: string[]
+  /** The planned routes it is made of (trips/legs.ts); null without any. */
+  plan: TripPlanDto | null
 }
 
 export interface TripRow {
@@ -97,7 +100,7 @@ interface Row extends TripRow {
   sail_m: number | null
 }
 
-function dto(r: Row, now: Date): TripDto {
+function dto(r: Row, now: Date, legs: TripLegDto[] | undefined): TripDto {
   return {
     id: r.id,
     title: r.title,
@@ -111,12 +114,14 @@ function dto(r: Row, now: Date): TripDto {
     shared: r.shared,
     geometry: r.n > 0 ? r.geometry : null,
     countries: r.countries,
+    plan: planOf(legs),
   }
 }
 
 export async function listTrips(pool: Pool, boatId: string, now = new Date()): Promise<TripDto[]> {
   const { rows } = await pool.query<Row>(`${SELECT} WHERE tr.boat_id = $1 ORDER BY tr.start_ts DESC`, [boatId])
-  return rows.map((r) => dto(r, now))
+  const legs = await legsOf(pool, boatId, rows, now)
+  return rows.map((r) => dto(r, now, legs.get(r.id)))
 }
 
 export async function getTripRow(pool: Pool, boatId: string, tripId: string): Promise<TripRow | undefined> {
@@ -137,13 +142,14 @@ export async function getTrip(
   boatId: string,
   tripId: string,
   now = new Date(),
-): Promise<(TripDto & { tracks: TrackDto[] }) | undefined> {
+): Promise<(TripDto & { tracks: TrackDto[]; legs: TripLegDto[] }) | undefined> {
   if (!ID.test(tripId)) return undefined
   const { rows } = await pool.query<Row>(`${SELECT} WHERE tr.boat_id = $1 AND tr.id = $2`, [boatId, tripId])
   const r = rows[0]
   if (!r) return undefined
-  const tracks = await listTracksWithin(pool, boatId, r.start_ts, r.end_ts, 'full', now)
-  return { ...dto(r, now), tracks }
+  const [tracks, plans] = await Promise.all([listTracksWithin(pool, boatId, r.start_ts, r.end_ts, 'full', now), legsOf(pool, boatId, [r], now)])
+  const legs = plans.get(r.id)
+  return { ...dto(r, now, legs), tracks, legs: legs ?? [] }
 }
 
 export interface TripInput {
