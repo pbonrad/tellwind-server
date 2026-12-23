@@ -26,6 +26,7 @@ export function DestinationRow({
   offline,
   action,
   route,
+  level,
 }: {
   destination: SharedDestination
   now: Date
@@ -33,6 +34,8 @@ export function DestinationRow({
   action?: ReactNode
   /** Owner and crew: the name opens the destination's route. */
   route?: { boatId: string; routeId: string }
+  /** Owner and crew: how demanding the way ahead is (0.28). */
+  level?: ReactNode
 }) {
   const left = d.eta && !offline ? (Date.parse(d.eta) - now.getTime()) / 1000 : 0
   const details = [
@@ -61,6 +64,7 @@ export function DestinationRow({
           {left >= 60 || d.distance !== null ? ` ${t('destination.toGo')}` : ''}
         </span>
       ) : null}
+      {level ? <span className="destination-level">{level}</span> : null}
     </li>
   )
 }
@@ -97,12 +101,14 @@ export function UnderwayDestination({
   now,
   offline,
   onEdit,
+  level,
 }: {
   boatId: string
   destination: Destination | null
   now: Date
   offline: boolean
   onEdit: () => void
+  level?: ReactNode
 }) {
   return destination ? (
     <DestinationRow
@@ -111,6 +117,7 @@ export function UnderwayDestination({
       offline={offline}
       action={<EditButton onClick={onEdit} />}
       route={{ boatId, routeId: destination.routeId }}
+      level={level}
     />
   ) : (
     <li className="destination-row">
@@ -122,8 +129,8 @@ export function UnderwayDestination({
   )
 }
 
-/** Mooring mode (owner and crew only): where the boat goes next. */
-export function NextDestination({ boatId, destination: d, onEdit }: { boatId: string; destination: Destination | null; onEdit: () => void }) {
+/** Mooring mode (owner and crew only): where the boat goes next. `level`: how demanding leaving now is (0.28). */
+export function NextDestination({ boatId, destination: d, onEdit, level }: { boatId: string; destination: Destination | null; onEdit: () => void; level?: ReactNode }) {
   return d ? (
     <div className="next-destination">
       <PinIcon kind="destination" home={d.home} size={20} />
@@ -136,6 +143,7 @@ export function NextDestination({ boatId, destination: d, onEdit }: { boatId: st
             </RouteName>
           </span>
           {d.distance !== null ? <span className="muted">{formatDistance(d.distance)}</span> : null}
+          {level}
         </p>
       </div>
       <button type="button" className="button-quiet button-small" onClick={onEdit}>

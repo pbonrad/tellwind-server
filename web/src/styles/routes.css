@@ -46,7 +46,31 @@
   grid-column: 2 / -1;
   font-size: 0.8rem;
 }
+/* the way ahead's level under the ETA (0.28), at the end of the time and distance to go */
+.destination-level {
+  grid-column: 3;
+  justify-self: end;
+}
+.destination-row:has(.destination-level) .destination-details {
+  grid-column: 2;
+}
+/* a badge that is a button, its touch area larger than it looks */
+.level-button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.level-button::after {
+  content: '';
+  position: absolute;
+  inset: -10px -6px;
+}
 .destination-row .end-time {
+  justify-self: end; /* also over a wider level */
   font-size: 0.9rem;
   font-weight: 600;
 }

@@ -370,10 +370,10 @@ Decided with it (2026-12-20): a track's Sail index sits beside its level on the 
 
 Decided 2026-12-19. Everything built on routes and track pages since 0.18 comes to the owner's and crew's dashboard; share pages stay as they are for now (they already have the track page's tabs under way; visitors may get the weather ahead later).
 
-- Under way the tabs are Instruments · Boat · Weather · On the way. The Boat tab replaces History: the track page's Speed and Heel tiles, chart and markers for the current or last track (the 6 h / 24 h ranges go).
-- Weather: the weather now with the forecast stays first, then a switch *Ahead | So far*. Ahead (with a destination): the rest of the route from the boat's position at the boat's own speed (the planning speed when unknown or below 1 kn), rated like a route: level, alerts, tiles, charts, table, the dashed line ahead coloured by level, markers, hovering, the wind overlay following the moment. Not while the boat is offline. So far: the track's weather like on the track page, in place of the list along the track.
-- On the way: the bridges, locks and borders still ahead on the destination's route with the distance to go; a too-low bridge ahead gets the red warning above the tabs.
-- Moored with a next destination: a compact *Next passage* card on the Weather tab: the level and main alerts for leaving now, the best window, a too-low bridge, and a link to plan the departure on the route page.
+- Under way the tabs are Instruments · Boat · Passage · Weather. The Boat tab replaces History: the track page's Speed and Heel tiles, chart and markers for the current or last track (the 6 h / 24 h ranges go).
+- Passage (a tab of its own since 2026-12-23) switches *Ahead | On the way | So far*. Ahead (with a destination): the rest of the route from the boat's position at the boat's own speed (the planning speed when unknown or below 1 kn), rated like a route: level, alerts, tiles, charts, table, the dashed line ahead coloured by level, markers, hovering, the wind overlay following the moment. Not while the boat is offline. On the way: the bridges, locks and borders still ahead with the distance to go; a too-low bridge ahead gets the red warning above the tabs. So far: the track's weather like on the track page.
+- Moored with a next destination: the Passage tab has a compact *Next passage* card (the level and main alerts for leaving now, the best window, a link to plan the departure on the route page) and what lies on the way; the map shows the whole way.
+- The level (ahead, or for leaving now) stands beside the destination on every tab.
 - The forecast for the rest of the way (`GET /destination/weather`) is the server piece *Passage notifications* below needs too: built.
 
 ## Choosing what the Sea chart shows (tellwind-server)

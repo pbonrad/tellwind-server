@@ -58,6 +58,17 @@ export function LevelBadge({ level }: { level: number | null }) {
   )
 }
 
+/** The level beside the dashboard's destination (0.28): a tap opens the Passage tab. `what`: for screen readers. */
+export function LevelButton({ level, what, onShow }: { level: number | null; what: string; onShow: () => void }) {
+  if (level === null) return null
+  return (
+    <button type="button" className="level-button" onClick={onShow} title={t('passage.show')}>
+      <span className="visually-hidden">{what}: </span>
+      <LevelBadge level={level} />
+    </button>
+  )
+}
+
 /** A share 0..1 as a whole percent, never over 100 %: "87 %". */
 export const percent = (x: number) => `${Math.round(Math.min(1, Math.max(0, x)) * 100)} %`
 

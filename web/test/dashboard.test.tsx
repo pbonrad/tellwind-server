@@ -458,10 +458,11 @@ describe('dashboard', () => {
     expect(screen.getByText(/^At the boat, /)).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Weather data by Open-Meteo.com' })[0]).toHaveAttribute('href', 'https://open-meteo.com/')
     expect(within(screen.getByRole('region', { name: 'Forecast' })).getByRole('button', { name: 'Waves' })).toBeInTheDocument()
-    // below it the weather on the track so far, like on its page (0.28); no destination: no switch
-    const way = screen.getByRole('region', { name: 'This passage' })
-    expect(way).toHaveTextContent('So far')
-    expect(within(way).queryByRole('button', { name: 'Ahead' })).toBeNull()
+    // the passage has a tab of its own (0.28): the weather on the track so far, like on its page; no destination: no switch
+    expect(screen.queryByLabelText('The weather on this track at a glance')).toBeNull()
+    await userEvent.click(screen.getByRole('tab', { name: 'Passage' }))
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('So far')
+    expect(screen.queryByRole('button', { name: 'Ahead' })).toBeNull()
     expect(await screen.findByLabelText('The weather on this track at a glance')).toBeInTheDocument()
 
     const map = screen.getByTestId('map')
@@ -679,8 +680,8 @@ describe('dashboard', () => {
 })
 
 describe('the way ahead (0.28)', () => {
-  it('Weather: ahead first, rated like a route, the dashed way ahead by level from the boat on; then so far', async () => {
-    renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: aheadWeather(), url: '/boats/7?tab=weather' })
+  it('Passage: ahead first, rated like a route, the dashed way ahead by level from the boat on; then so far', async () => {
+    renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: aheadWeather(), url: '/boats/7?tab=passage' })
     const ahead = await screen.findByRole('region', { name: 'Weather ahead' })
     expect(ahead).toHaveTextContent(/^From .* at 5\.8 kn, the boat’s own speed\. Arrives /)
     expect(ahead).toHaveTextContent('Thunder')
@@ -698,38 +699,53 @@ describe('the way ahead (0.28)', () => {
   })
 
   it('at the planning speed it says so; offline there is no weather ahead, the track only', async () => {
-    renderDashboard(dashboard({ destination: bound({ eta: null }) }), BOAT, { route: plannedRoute(), ahead: aheadWeather({ ownSpeed: false }), url: '/boats/7?tab=weather' })
+    renderDashboard(dashboard({ destination: bound({ eta: null }) }), BOAT, { route: plannedRoute(), ahead: aheadWeather({ ownSpeed: false }), url: '/boats/7?tab=passage' })
     expect(await screen.findByRole('region', { name: 'Weather ahead' })).toHaveTextContent('the planning speed')
     cleanup()
-    renderDashboard(dashboard({ destination: bound({ along: null, distance: null }) }), BOAT, { route: plannedRoute(), url: '/boats/7?tab=weather' })
+    renderDashboard(dashboard({ destination: bound({ along: null, distance: null }) }), BOAT, { route: plannedRoute(), url: '/boats/7?tab=passage' })
     expect(await screen.findByLabelText('The weather on this track at a glance')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ahead' })).toBeNull()
     expect(otherRequests.some((r) => r.includes('/destination/weather'))).toBe(false)
   })
 
   it('an answer for another destination is not drawn on this route', async () => {
-    renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: aheadWeather({ routeId: '8' }), url: '/boats/7?tab=weather' })
+    renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: aheadWeather({ routeId: '8' }), url: '/boats/7?tab=passage' })
     await waitFor(() => expect(otherRequests.some((r) => r.includes('/destination/weather'))).toBe(true))
     expect(await screen.findByText('Looking up the forecast for the way ahead…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Weather ahead/ })).toBeNull() // no level beside the ETA either
     expect(screen.getByTestId('map')).toHaveAttribute('data-levels', '')
   })
 
   it('On the way: only what is ahead with the distance to go, its warning on every tab, the harbour at the destination pin', async () => {
     renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute() })
     expect(await screen.findByText('1 fixed bridge ahead is lower than the boat’s air height.')).toBeInTheDocument()
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Instruments', 'Boat', 'Weather', 'On the way'])
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Instruments', 'Boat', 'Passage', 'Weather'])
     await userEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(screen.getByRole('tab', { name: 'Passage' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'On the way' })).toHaveAttribute('aria-pressed', 'true')
     const rows = within(screen.getByRole('region', { name: 'On the way' })).getAllByRole('listitem')
     expect(rows.map((x) => x.textContent)).toEqual([expect.stringMatching(/^Bridge 2.*3\.0 nm$/), expect.stringMatching(/^Northport.*6\.0 nm$/)])
     expect(screen.getByTestId('map')).toHaveAttribute('data-way', 'ahead-2,ahead-4@destination')
   })
 
-  it('nothing ahead: no tab, and a remembered one opens Instruments', async () => {
-    localStorage.setItem('tellwind.dashboardTab', 'way')
+  it('nothing on the way: only Ahead and So far; no passage at all: no tab, and a remembered one opens Instruments', async () => {
+    localStorage.setItem('tellwind.dashboardTab', 'passage')
     renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute({ bridges: [bridge('1', 2, true)] }) })
-    expect(await screen.findByRole('tab', { name: 'Instruments' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByRole('tab', { name: 'On the way' })).toBeNull()
+    expect(await screen.findByRole('tab', { name: 'Passage' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(screen.getByRole('group', { name: 'Passage' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Ahead', 'So far'])
     expect(screen.queryByText(/lower than the boat’s air height/)).toBeNull()
+    cleanup()
+    renderDashboard(dashboard({ track: null }))
+    expect(await screen.findByRole('tab', { name: 'Instruments' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: 'Passage' })).toBeNull()
+  })
+
+  it('the level beside the ETA on every tab; a tap opens the weather ahead', async () => {
+    renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: aheadWeather() })
+    const level = await screen.findByRole('button', { name: /^Weather ahead: ?Level \d/ })
+    expect(screen.getByRole('region', { name: 'Current track' })).toContainElement(level)
+    await userEvent.click(level)
+    expect(await screen.findByRole('region', { name: 'Weather ahead' })).toBeInTheDocument()
   })
 })
 
@@ -849,18 +865,27 @@ describe('mooring mode', () => {
   it('the next passage (0.28): leaving now, its alerts, the best window, a bridge too low, the way to plan it', async () => {
     const destination = bound({ along: 0, distance: 10 * NM, eta: null, line: null })
     renderDashboard(moored({ destination }), BOAT, { route: plannedRoute() })
+    // Weather first, the level of leaving now beside the destination; a tap opens the Passage tab
+    const level = await screen.findByRole('button', { name: /^Leaving now: ?Level \d/ })
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Instruments', 'Passage', 'Weather'])
+    expect(screen.getByRole('tab', { name: 'Weather' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('region', { name: 'Next passage' })).toBeNull()
+    expect(await screen.findByText('2 fixed bridges ahead are lower than the boat’s air height.')).toBeInTheDocument()
+    expect(screen.getByTestId('map')).toHaveAttribute('data-way', '') // the boat close up
+    await userEvent.click(level)
     const card = await screen.findByRole('region', { name: 'Next passage' })
     await waitFor(() => expect(card).toHaveTextContent('Best window'))
     expect(card).toHaveTextContent(/Leaving now.*Sustained/)
     expect(card).toHaveTextContent('Thunder')
     expect(card).toHaveTextContent(/Best window.*Easy.*arrives/)
-    await waitFor(() => expect(card).toHaveTextContent('2 fixed bridges ahead are lower'))
+    // below it what lies on the way, and the map shows the whole passage
+    expect(within(screen.getByRole('region', { name: 'On the way' })).getAllByRole('listitem').length).toBeGreaterThan(1)
+    expect(screen.getByTestId('map').getAttribute('data-way')).toContain('@destination')
     expect(within(card).getByRole('link', { name: 'Plan departure' })).toHaveAttribute('href', '/boats/7/routes/9')
     expect(otherRequests.every((r) => !r.includes('from='))).toBe(true) // at the route's start: the whole route
-    expect(screen.queryByRole('tab', { name: 'On the way' })).toBeNull()
     cleanup()
     // stopped on the way, sailing the route from its end: from there on, and the route page opens that way
-    renderDashboard(moored({ destination: { ...destination, along: 4 * NM, reverse: true } }), BOAT, { route: plannedRoute() })
+    renderDashboard(moored({ destination: { ...destination, along: 4 * NM, reverse: true } }), BOAT, { route: plannedRoute(), url: '/boats/7?tab=passage' })
     const link = await screen.findByRole('link', { name: 'Plan departure' })
     expect(link).toHaveAttribute('href', '/boats/7/routes/9?reverse=1')
     await waitFor(() => expect(otherRequests.filter((r) => r.includes('from=7408') && r.includes('reverse=true'))).toHaveLength(2))

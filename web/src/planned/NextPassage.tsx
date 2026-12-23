@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import type { Destination, OnTheWay, UserBoat } from '../api/schema.gen.ts'
+import type { Destination, UserBoat } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
-import { t, tn } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { alertText, alertWhen, mergeAlerts, SHOWN_ELSEWHERE } from '../weather/AlertsList.tsx'
-import { LevelBadge, SailIndexBadge } from '../weather/WeatherOverview.tsx'
+import { LevelBadge, LevelButton, SailIndexBadge } from '../weather/WeatherOverview.tsx'
 import { storedFilters } from './BestDepartures.tsx'
 import { useRouteDepartures, useRouteWeather } from './queries.ts'
 
@@ -16,18 +16,28 @@ const MAX_ALERTS = 2
 /** Within this (m) of the route's start the passage is the whole route, as on the route page (a berth lies off its line). */
 const AT_START = 1852
 
+/** The passage from where the boat lies, at its planning speed; one that stopped on the way sets out from there. */
+function passageOf(boat: UserBoat, d: Destination) {
+  return { reverse: d.reverse, speed: boat.planningSpeed ?? DEFAULT_PLANNING_SPEED, from: d.along !== null && d.along > AT_START ? d.along : 0 }
+}
+
+const useLeavingNow = (boat: UserBoat, d: Destination) => useRouteWeather(boat.id, d.routeId, { ...passageOf(boat, d), depart: null })
+
+/** The level of leaving now in the Next destination box, on every tab (0.28); nothing until it is known. */
+export function LeavingNowLevel({ boat, destination, onShow }: { boat: UserBoat; destination: Destination; onShow: () => void }) {
+  const { data, isPlaceholderData } = useLeavingNow(boat, destination)
+  return data && !isPlaceholderData ? <LevelButton level={data.rating.level} what={t('nextPassage.now')} onShow={onShow} /> : null
+}
+
 /**
- * The next passage while moored (0.28, owner's decision 2026-12-19: a compact card, not the route's whole weather): how
- * demanding leaving now is with its main alerts, the best window (with the route's own daylight filters), a bridge too
- * low, and the way to the route page to plan it. At the planning speed. A boat that stopped on the way sets out from
- * there. For planning, not for navigation. `way`: what is still ahead on the route.
+ * The next passage while moored (0.28, owner's decision 2026-12-19: a compact card, not the route's whole weather; first
+ * in the Passage tab since 2026-12-23): how demanding leaving now is with its main alerts, the best window (with the
+ * route's own daylight filters) and the way to the route page to plan it. For planning, not for navigation.
  */
-export function NextPassage({ boat, destination: d, way }: { boat: UserBoat; destination: Destination; way: OnTheWay | null }) {
-  const from = d.along !== null && d.along > AT_START ? d.along : 0
-  const speed = boat.planningSpeed ?? DEFAULT_PLANNING_SPEED
+export function NextPassage({ boat, destination: d }: { boat: UserBoat; destination: Destination }) {
   const [filters] = useState(() => storedFilters(boat.id, d.routeId))
-  const weather = useRouteWeather(boat.id, d.routeId, { reverse: d.reverse, depart: null, speed, from })
-  const departures = useRouteDepartures(boat.id, d.routeId, { reverse: d.reverse, speed, daylight: filters.arrive, departDaylight: filters.depart, from })
+  const weather = useLeavingNow(boat, d)
+  const departures = useRouteDepartures(boat.id, d.routeId, { ...passageOf(boat, d), daylight: filters.arrive, departDaylight: filters.depart })
   const now = weather.data
   const alerts = now ? mergeAlerts(now.rating.warnings.filter((w) => !SHOWN_ELSEWHERE.has(w.kind))).slice(0, MAX_ALERTS) : []
   const window = departures.data?.best[0]
@@ -46,12 +56,6 @@ export function NextPassage({ boat, destination: d, way }: { boat: UserBoat; des
           <Icon name="chevron" size={14} />
         </Link>
       </div>
-      {way?.tooLow ? (
-        <p className="next-passage-low">
-          <Icon name="warning" size={16} />
-          {tn('way.tooLowAhead', way.tooLow)}
-        </p>
-      ) : null}
       {now ? (
         <dl className="next-passage-facts">
           <dt>{t('nextPassage.now')}</dt>

@@ -7,6 +7,7 @@ import { formatTime, formatWeekdayTime } from '../format/time.ts'
 import { formatSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { sliceLine } from '../map/geometry.ts'
+import { LevelButton } from '../weather/WeatherOverview.tsx'
 import { NO_PASSAGE_MAP, type PassageMap } from '../weather/passage.ts'
 import { PassageLoading } from '../weather/PassageLoading.tsx'
 import { PassageDetails, PassageOverview, usePassageView, type PassageLine } from '../weather/PassageView.tsx'
@@ -24,8 +25,17 @@ export function lineAhead(route: Pick<PlannedRoute, 'geometry' | 'distance'>, fr
   }
 }
 
+/** The destination may have changed while the answer was under way: another route's says nothing about this one. */
+const answerFor = (a: Answer | undefined, d: Destination): Answer | undefined => (a?.routeId === d.routeId && a.reverse === d.reverse ? a : undefined)
+
+/** The way ahead's level beside the ETA, on every tab (0.28); nothing until it is known. */
+export function AheadLevel({ boatId, destination, onShow }: { boatId: string; destination: Destination; onShow: () => void }) {
+  const data = answerFor(useDestinationWeather(boatId, destination).data, destination)
+  return data ? <LevelButton level={data.rating.level} what={t('aheadWeather.title')} onShow={onShow} /> : null
+}
+
 /**
- * The weather on the way still ahead (0.28, owner's decisions 2026-12-19): the dashboard's *Ahead* in the Weather tab,
+ * The weather on the way still ahead (0.28, owner's decisions 2026-12-19): the dashboard's *Ahead* in the Passage tab,
  * rated and drawn like a route's weather, from the boat's last position at its own speed (the planning speed while
  * that is unknown or below 1 kn). Its level colours the dashed way ahead on the map. Owner and crew only; not for
  * navigation.
@@ -42,8 +52,7 @@ export function DestinationWeather({
   onMap: (m: PassageMap) => void
 }) {
   const query = useDestinationWeather(boatId, destination)
-  // the destination may have changed while the answer was under way: another route's is not drawn on this one
-  const data: Answer | undefined = query.data?.routeId === route.id && query.data.reverse === destination.reverse ? query.data : undefined
+  const data = answerFor(query.data, destination)
   const path = useMemo(() => lineAhead(route, data?.from ?? 0, destination.reverse), [route, data?.from, destination.reverse])
   const view = usePassageView({ data, path, onMap })
   // the map's level line, markers and boat go when the tab does

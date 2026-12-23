@@ -18,8 +18,8 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import type { WayMarkersOptions } from '../map/WayMarkers.tsx'
 import { CourseOnBoard } from '../planned/Course.tsx'
 import { DestinationPicker, DestinationSection, NextDestination, UnderwayDestination } from '../planned/Destination.tsx'
-import { DestinationWeather } from '../planned/DestinationWeather.tsx'
-import { NextPassage } from '../planned/NextPassage.tsx'
+import { AheadLevel, DestinationWeather, lineAhead } from '../planned/DestinationWeather.tsx'
+import { LeavingNowLevel, NextPassage } from '../planned/NextPassage.tsx'
 import { useCorrectRouteWay, useRoute } from '../planned/queries.ts'
 import { TrackBoat } from '../tracks/TrackBoat.tsx'
 import { TrackWeather } from '../tracks/TrackWeather.tsx'
@@ -55,15 +55,34 @@ export function DashboardPage() {
   // what the open tab shows on the map (0.28, as on the track page)
   const [passageMap, setPassageMap] = useState<PassageMap>(NO_PASSAGE_MAP)
   const ahead = useWayAhead(boat.id, dashboard.data?.destination ?? null)
+  const [side, setSide] = useState<PassageSide>('ahead')
 
   if (dashboard.isPending) return <Loading />
   if (showError(dashboard) || dashboard.data === undefined) return <ErrorMessage error={dashboard.error} onRetry={() => void dashboard.refetch()} />
   const d = dashboard.data
   const empty = !d.latest && !d.track
   const pick = () => setPicking(true)
-  // On the way is there only while something lies ahead
-  const tab = chosen === 'way' && !ahead.listed ? 'instruments' : chosen
-  const destination = <UnderwayDestination boatId={boat.id} destination={d.destination} now={now} offline={d.status.state === 'offline'} onEdit={pick} />
+  const sides = passageSides(d, ahead)
+  const shownSide = sides.includes(side) ? side : sides[0]
+  // Passage is there only with one to show: the way ahead or the track; moored a next destination whose route passes here
+  const tab = chosen === 'passage' && !shownSide ? (moored ? 'weather' : 'instruments') : chosen
+  const showSide = (to: PassageSide) => {
+    setSide(to)
+    selectTab('passage')
+  }
+  const destination = (
+    <UnderwayDestination
+      boatId={boat.id}
+      destination={d.destination}
+      now={now}
+      offline={d.status.state === 'offline'}
+      onEdit={pick}
+      level={sides.includes('ahead') ? <AheadLevel boatId={boat.id} destination={d.destination!} onShow={() => showSide('ahead')} /> : null}
+    />
+  )
+  // a fixed bridge too low, still ahead: on every tab, as on the route page
+  const warning = <WayWarning way={ahead.listed ? ahead.way : null} onShow={() => showSide('way')} subject="ahead" />
+  const passage = shownSide ? { sides, side: shownSide, setSide } : null
 
   const course = <CourseOnBoard boatId={boat.id} course={d.course} target={d.destination} />
 
@@ -84,10 +103,10 @@ export function DashboardPage() {
         </section>
       ) : (
         <>
-          <DashMap d={d} passageMap={passageMap} ahead={ahead} quiet={tab !== 'way'} />
+          <DashMap d={d} passageMap={passageMap} ahead={ahead} tab={tab} quiet={tab !== 'passage' || (!moored && shownSide !== 'way')} />
           <div className="dash-panel">
             {d.mooring ? (
-              // mooring mode: where the boat lies, no track; then Instruments and Weather (0.17)
+              // mooring mode: where the boat lies, no track; then Instruments, Passage (0.28) and Weather
               <>
                 <div className="dash-fixed">
                   <WeatherWarnings boatId={boat.id} position={d.mooring.position} onOpen={tab === 'weather' ? undefined : () => selectTab('weather')} />
@@ -97,10 +116,18 @@ export function DashboardPage() {
                     trackHref={d.mooring.lastTrackId ? `/boats/${encodeURIComponent(boat.id)}/tracks/${encodeURIComponent(d.mooring.lastTrackId)}` : null}
                     back={{ to: `/boats/${encodeURIComponent(boat.id)}`, label: t('nav.dashboard') }}
                     now={now}
-                    next={<NextDestination boatId={boat.id} destination={d.destination} onEdit={pick} />}
+                    next={
+                      <NextDestination
+                        boatId={boat.id}
+                        destination={d.destination}
+                        onEdit={pick}
+                        level={shownSide ? <LeavingNowLevel boat={boat} destination={d.destination!} onShow={() => selectTab('passage')} /> : null}
+                      />
+                    }
                   />
+                  {warning}
                 </div>
-                <PanelTabs d={d} boat={boat} now={now} tab={tab} onSelect={selectTab} onMap={setPassageMap} course={course} ahead={ahead} />
+                <PanelTabs d={d} boat={boat} now={now} tab={tab} onSelect={selectTab} onMap={setPassageMap} course={course} ahead={ahead} passage={passage} />
               </>
             ) : (
               <>
@@ -113,10 +140,9 @@ export function DashboardPage() {
                   {d.track ? (
                     <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} destination={d.track.ended ? null : destination} />
                   ) : null}
-                  {/* a fixed bridge too low, still ahead: on every tab, as on the route page */}
-                  <WayWarning way={ahead.listed ? ahead.way : null} onShow={() => selectTab('way')} subject="ahead" />
+                  {warning}
                 </div>
-                <PanelTabs d={d} boat={boat} now={now} tab={tab} onSelect={selectTab} onMap={setPassageMap} course={course} ahead={ahead} />
+                <PanelTabs d={d} boat={boat} now={now} tab={tab} onSelect={selectTab} onMap={setPassageMap} course={course} ahead={ahead} passage={passage} />
               </>
             )}
           </div>
@@ -162,16 +188,26 @@ export function ValuesFrom({ ts }: { ts: string }) {
 /** What the instruments read: also fed by the public share page and the replay. */
 export type LiveValues = Pick<Dashboard, 'latest' | 'weather' | 'track'>
 
-type PanelTab = 'instruments' | 'boat' | 'weather' | 'way'
+type PanelTab = 'instruments' | 'boat' | 'passage' | 'weather'
+/** What the Passage tab shows under way: the weather to the destination, what lies on the way there, the track's weather. */
+type PassageSide = 'ahead' | 'way' | 'soFar'
+
+/** What there is to show, the first one first. Moored only the next passage (one page, no switch): `ahead`. */
+function passageSides(d: Dashboard, ahead: WayAhead): PassageSide[] {
+  // off its route (more than 5 nm), or offline under way, the passage from here is not known
+  const known = !!d.destination && d.destination.along !== null
+  if (d.mooring) return known ? ['ahead'] : []
+  return [...(known && d.destination!.line ? ['ahead' as const] : []), ...(ahead.listed ? ['way' as const] : []), ...(d.track ? ['soFar' as const] : [])]
+}
+
 const TAB_KEY = 'tellwind.dashboardTab'
 /** Moored, the choice is kept apart (0.17): Weather first there, Instruments first under way. */
 const MOORED_TAB_KEY = 'tellwind.mooredTab'
 
-/** A stored or linked tab; History was the Boat tab's place until 0.28. Moored there are only Instruments and Weather. */
+/** A stored or linked tab; History was the Boat tab's place until 0.28 (moored there is no Boat). */
 function asPanelTab(v: string | null, moored: boolean): PanelTab | null {
-  if (v === 'instruments' || v === 'weather') return v
-  if (moored) return null
-  return v === 'boat' || v === 'history' ? 'boat' : v === 'way' ? 'way' : null
+  if (v === 'instruments' || v === 'passage' || v === 'weather') return v
+  return !moored && (v === 'boat' || v === 'history') ? 'boat' : null
 }
 
 function storedTab(moored: boolean): PanelTab {
@@ -185,7 +221,7 @@ function storedTab(moored: boolean): PanelTab {
 
 /**
  * The panel's tab: `?tab=` first (a weather warning's notification opens `?tab=weather`), else the one
- * chosen last in this mode (moored: Instruments / Weather, Weather first; under way: Instruments first). Choosing
+ * chosen last in this mode (moored: Weather first; under way: Instruments first). Choosing
  * one remembers it for the mode and drops `?tab=`.
  */
 function usePanelTab(moored: boolean): [PanelTab, (tab: PanelTab) => void] {
@@ -225,7 +261,7 @@ interface WayAhead {
   route: PlannedRoute | null
   /** The bridges, locks and borders ahead with the distance to go; null while the boat's place on the route is unknown (offline, off it). */
   way: OnTheWayData | null
-  /** Something to list: the tab is there. */
+  /** Something to list. */
   listed: boolean
   highlighted: string | null
   setHighlighted: (id: string | null) => void
@@ -248,11 +284,11 @@ function useWayAhead(boatId: string, d: Dashboard['destination']): WayAhead {
 }
 
 /**
- * The tabs below what is always visible; the choice is remembered. Under way (0.28, owner's decisions 2026-12-19):
- * Instruments, Boat (the track so far like on its page, in place of History), Weather and, with something ahead, On
- * the way. Moored (0.17): Instruments and Weather only, in the same order (owner's decision: the tabs keep their
- * place), the next passage and the weather at the mooring, and the instruments' age while offline (under way that
- * note is above the tabs).
+ * The tabs below what is always visible; the choice is remembered. Under way (0.28, owner's decisions 2026-12-23):
+ * Instruments, Boat (the track so far like on its page, in place of History), Passage (`UnderwayPassage`) and Weather
+ * (at the boat: now and the forecast; the passage below it was too far down on a phone). Moored in the same order
+ * without Boat (the tabs keep their place): Passage is the next one, only with a destination, and the instruments
+ * say their age while offline (under way that note is above the tabs).
  */
 function PanelTabs({
   d,
@@ -263,6 +299,7 @@ function PanelTabs({
   onMap,
   course,
   ahead,
+  passage,
 }: {
   d: Dashboard
   boat: UserBoat
@@ -274,6 +311,8 @@ function PanelTabs({
   /** First in Instruments: what they follow (owner's wish 2026-12-23). */
   course: ReactNode
   ahead: WayAhead
+  /** Null: no passage to show, no tab. */
+  passage: { sides: PassageSide[]; side: PassageSide; setSide: (side: PassageSide) => void } | null
 }) {
   const boatId = boat.id
   const correctWay = useCorrectRouteWay(boatId, d.destination?.routeId ?? '')
@@ -289,6 +328,18 @@ function PanelTabs({
       </>
     ),
   })
+  const way = () => (
+    <OnTheWay
+      way={ahead.way!}
+      airHeight={boat.details.airHeight}
+      owner={boat.role === 'owner'}
+      highlighted={ahead.highlighted}
+      onHighlight={ahead.setHighlighted}
+      onOpen={ahead.setOpened}
+      onCorrect={(featureId, change) => correctWay.mutateAsync({ featureId, change })}
+      subject="ahead"
+    />
+  )
   if (d.mooring) {
     const tabs: Array<TabSpec<PanelTab>> = [
       d.latest
@@ -303,19 +354,26 @@ function PanelTabs({
               </>
             ),
           },
-      {
-        key: 'weather',
-        label: t('tabs.weather'),
-        content: () => (
-          <>
-            {/* off its route (more than 5 nm) the passage from here is not known */}
-            {d.destination && d.destination.along !== null ? (
-              <NextPassage key={`${d.destination.routeId}-${d.destination.reverse}`} boat={boat} destination={d.destination} way={ahead.way} />
-            ) : null}
-            <WeatherNowCard source={{ boatId }} position={d.mooring!.position} now={now} />
-          </>
-        ),
-      },
+      ...(passage
+        ? [
+            {
+              key: 'passage' as const,
+              label: t('tabs.passage'),
+              content: () => (
+                <>
+                  <NextPassage key={`${d.destination!.routeId}-${d.destination!.reverse}`} boat={boat} destination={d.destination!} />
+                  {ahead.listed ? (
+                    <div>
+                      <h2 className="section-label">{t('tabs.way')}</h2>
+                      {way()}
+                    </div>
+                  ) : null}
+                </>
+              ),
+            },
+          ]
+        : []),
+      { key: 'weather', label: t('tabs.weather'), content: () => <WeatherNowCard source={{ boatId }} position={d.mooring!.position} now={now} /> },
     ]
     return <Tabs tabs={tabs} selected={tab} onSelect={select} label={t('tabs.label')} className="dash-tabs" />
   }
@@ -326,78 +384,74 @@ function PanelTabs({
       label: t('tabs.boat'),
       content: () => (d.track ? <TrackBoat key={d.track.id} source={{ boatId }} track={d.track} onMap={onMap} /> : <p className="tab-empty muted">{t('dash.noTrack')}</p>),
     },
+    ...(passage
+      ? [{ key: 'passage' as const, label: t('tabs.passage'), content: () => <UnderwayPassage d={d} boatId={boatId} route={ahead.route} {...passage} way={way} onMap={onMap} /> }]
+      : []),
     {
       key: 'weather',
       label: t('tabs.weather'),
-      content: () => <UnderwayWeather d={d} boatId={boatId} now={now} route={ahead.route} onMap={onMap} />,
+      content: () =>
+        d.latest?.position ? (
+          <WeatherNowCard source={{ boatId }} position={d.latest.position} now={now} fallback={d.weather} />
+        ) : d.weather ? (
+          <WeatherCard weather={d.weather} now={now} />
+        ) : (
+          <p className="tab-empty muted">{t('weather.unavailable')}</p>
+        ),
     },
   ]
-  if (ahead.listed) {
-    tabs.push({
-      key: 'way',
-      label: t('tabs.way'),
-      content: () => (
-        <OnTheWay
-          way={ahead.way!}
-          airHeight={boat.details.airHeight}
-          owner={boat.role === 'owner'}
-          highlighted={ahead.highlighted}
-          onHighlight={ahead.setHighlighted}
-          onOpen={ahead.setOpened}
-          onCorrect={(featureId, change) => correctWay.mutateAsync({ featureId, change })}
-          subject="ahead"
-        />
-      ),
-    })
-  }
   return <Tabs tabs={tabs} selected={tab} onSelect={select} label={t('tabs.label')} className="dash-tabs" />
 }
 
 /**
- * The Weather tab under way (0.28, owner's decisions 2026-12-19): the weather now where the boat is with the forecast,
- * then the way: *Ahead* to the destination first, or *So far* on the track; without a destination (or offline, or off
- * its route) the track's alone.
+ * The Passage tab under way (0.28, owner's decision 2026-12-23: a tab of its own, On the way inside it, so a phone keeps
+ * four tabs): *Ahead*, the weather to the destination; *On the way*, the bridges, locks and borders until there; *So
+ * far*, the track's weather. Without a destination, offline or off its route the track's alone.
  */
-function UnderwayWeather({ d, boatId, now, route, onMap }: { d: Dashboard; boatId: string; now: Date; route: PlannedRoute | null; onMap: (m: PassageMap) => void }) {
-  const [side, setSide] = useState<'ahead' | 'soFar'>('ahead')
+function UnderwayPassage({
+  d,
+  boatId,
+  route,
+  sides,
+  side,
+  setSide,
+  way,
+  onMap,
+}: {
+  d: Dashboard
+  boatId: string
+  route: PlannedRoute | null
+  sides: PassageSide[]
+  side: PassageSide
+  setSide: (side: PassageSide) => void
+  way: () => ReactNode
+  onMap: (m: PassageMap) => void
+}) {
   const { destination, track } = d
-  const canAhead = !!destination?.line && destination.along !== null
-  const shown = canAhead && (side === 'ahead' || !track) ? 'ahead' : 'soFar'
-  const names = { ahead: t('dash.ahead'), soFar: t(track?.ended ? 'dash.lastTrack' : 'dash.soFar') }
-  if (!d.latest?.position && !d.weather && !track) return <p className="tab-empty muted">{t('weather.unavailable')}</p>
+  const names: Record<PassageSide, string> = { ahead: t('dash.ahead'), way: t('tabs.way'), soFar: t(track?.ended ? 'dash.lastTrack' : 'dash.soFar') }
   return (
-    <>
-      {d.latest?.position ? (
-        <WeatherNowCard source={{ boatId }} position={d.latest.position} now={now} fallback={d.weather} />
-      ) : d.weather ? (
-        <WeatherCard weather={d.weather} now={now} />
-      ) : null}
-      {canAhead || track ? (
-        <section className="way-weather" aria-label={t('dash.weatherOf')}>
-          <div className="way-weather-head">
-            <h2 className="section-label">{t('dash.weatherOf')}</h2>
-            {canAhead && track ? (
-              <div className="segmented" role="group" aria-label={t('dash.weatherOf')}>
-                {(['ahead', 'soFar'] as const).map((k) => (
-                  <button key={k} type="button" aria-pressed={shown === k} onClick={() => setSide(k)}>
-                    {names[k]}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span className="muted">{names[shown]}</span>
-            )}
-          </div>
-          {shown === 'soFar' ? (
-            <TrackWeather key={track!.id} source={{ boatId }} track={track!} onMap={onMap} />
-          ) : route ? (
-            <DestinationWeather key={`${route.id}-${destination!.reverse}`} boatId={boatId} route={route} destination={destination!} onMap={onMap} />
-          ) : (
-            <PassageLoading text={t('aheadWeather.loading')} />
-          )}
-        </section>
-      ) : null}
-    </>
+    <div className="passage-tab">
+      {sides.length > 1 ? (
+        <div className="segmented passage-sides" role="group" aria-label={t('tabs.passage')}>
+          {sides.map((k) => (
+            <button key={k} type="button" aria-pressed={side === k} onClick={() => setSide(k)}>
+              {names[k]}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <h2 className="section-label">{names[side]}</h2>
+      )}
+      {side === 'soFar' ? (
+        <TrackWeather key={track!.id} source={{ boatId }} track={track!} onMap={onMap} />
+      ) : side === 'way' ? (
+        way()
+      ) : route ? (
+        <DestinationWeather key={`${route.id}-${destination!.reverse}`} boatId={boatId} route={route} destination={destination!} onMap={onMap} />
+      ) : (
+        <PassageLoading text={t('aheadWeather.loading')} />
+      )}
+    </div>
   )
 }
 
@@ -490,12 +544,12 @@ const AHEAD_ID = 'ahead-'
  * What a click on the map opens: the harbours at the track's pins (0.23), and what lies ahead on the way to the
  * destination with the harbour there (0.28).
  */
-function useDashWay(d: Dashboard, track: Track | null, ahead: WayAhead, quiet: boolean): WayMarkersOptions | null {
+function useDashWay(d: Dashboard, track: Track | null, ahead: WayAhead, quiet: boolean, planning: boolean): WayMarkersOptions | null {
   const pins = useHarbourPins(track?.start ?? null, track?.ended ? track.end : null)
   const { way, highlighted, opened, setOpened } = ahead
   const goal = d.destination?.position
-  // while moored the map shows the boat alone, close up
-  const shown = d.mooring ? null : way
+  // while moored the map shows the boat alone, close up, but for the Passage tab
+  const shown = d.mooring && !planning ? null : way
   const items = useMemo(() => {
     const markers = shown && goal ? wayMarkers(shown, { start: goal, end: goal }).map((m) => ({ ...m, id: AHEAD_ID + m.id, ...(m.pin ? { pin: 'destination' as const } : {}) })) : []
     return [...(pins?.items ?? []), ...markers]
@@ -521,13 +575,26 @@ function useDashWay(d: Dashboard, track: Track | null, ahead: WayAhead, quiet: b
   }
 }
 
-function DashMap({ d, passageMap, ahead, quiet }: { d: Dashboard; passageMap: PassageMap; ahead: WayAhead; quiet: boolean }) {
+/** Moored: the next passage's line from where the boat is on its route, for the map; the server sends one only under way. */
+function useNextWay(d: Dashboard, route: PlannedRoute | null) {
+  const to = d.mooring ? d.destination : null
+  const { along = null, reverse = false, home = false } = to ?? {}
+  const position = to?.position
+  return useMemo(
+    () => (route && position && along !== null ? { position, home, line: { type: 'LineString' as const, coordinates: lineAhead(route, along, reverse).line } } : null),
+    [route, position?.latitude, position?.longitude, along, reverse, home], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+}
+
+function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMap: PassageMap; ahead: WayAhead; tab: PanelTab; quiet: boolean }) {
   const boat = useOutletContext<UserBoat>()
   // mooring mode: the boat alone, close up; under way: the track and the boat
   const track = d.mooring ? null : d.track
   const position = d.mooring?.position ?? d.latest?.position ?? null
   const direction = firstValue(d.latest ?? undefined, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
-  const way = useDashWay(d, track, ahead, quiet)
+  // moored with the Passage tab open: the whole way there, not the boat close up (0.28)
+  const next = useNextWay(d, tab === 'passage' ? ahead.route : null)
+  const way = useDashWay(d, track, ahead, quiet, !!next)
   // the track by level (So far) goes without its engine stretches, as on the track page; with the way ahead by level it keeps them
   const levels = passageMap.levels
   const aheadShown = !!levels?.[0]?.properties.ahead
@@ -542,10 +609,10 @@ function DashMap({ d, passageMap, ahead, quiet }: { d: Dashboard; passageMap: Pa
         endHome={track?.end.home ?? false}
         boat={position ? { position, direction } : null}
         motoring={d.mooring || (levels?.length && !aheadShown) ? null : d.motoring}
-        ahead={d.mooring ? null : d.destination}
+        ahead={d.mooring ? next : d.destination}
         waypoint={d.course?.following?.position ?? null}
-        fitKey={d.mooring ? 'mooring' : (track?.id ?? 'none')}
-        {...(d.mooring ? { maxZoom: MOORING_ZOOM } : {})}
+        fitKey={next ? `next-${ahead.route!.id}` : d.mooring ? 'mooring' : (track?.id ?? 'none')}
+        {...(d.mooring && !next ? { maxZoom: MOORING_ZOOM } : {})}
         // the way ahead: the overlay shows the moment pointed at, as on a route
         wind={{ boatId: d.boat.id, ...(aheadShown ? { hours: AHEAD_WIND_HOURS, at: passageMap.at ?? null } : {}) }}
         pick={{ boatId: d.boat.id, from: position, ...homeFor(boat) }}

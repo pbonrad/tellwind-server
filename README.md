@@ -472,24 +472,25 @@ Good to know:
       *Depth* to see which.
     - *Boat:* the speed and heel over the track, as on the track's own page: pointing at the chart shows the
       boat on the map where it was then, and pointing at the track shows the moment in the chart.
+    - *Passage:* the way to the destination and the track so far, with a switch:
+      - *Ahead* reads like a planned route's weather (level, alerts, a tile and chart per topic, a table, the way on
+        the map coloured by level), from the boat's last position at its own speed, or at your planning speed while
+        it makes less than 1 kn. It needs a destination and a boat that is online. The level also stands beside the
+        ETA on every tab; tap it to come here.
+      - *On the way* lists the bridges, locks and borders still ahead, with the distance to go. A fixed bridge lower
+        than the boat's air height is also announced above the tabs. Not for navigation.
+      - *So far* is the weather the track has had.
     - *Weather:* the weather at the boat's position now, then the forecast (as in mooring mode, below), then
       air (pressure, humidity, visibility), sea (water temperature, swell, current) and tide (at sea: sea level
       against mean sea level, rising or falling, and the next high and low water where the tide is at least
-      30 cm) folded away under a line naming them. Below, *Ahead* and *So far* switch between the weather
-      still to come on the way to the destination and the weather the track has had. *Ahead* reads like a planned
-      route's weather (level, alerts, a tile and chart per topic, a table, the way on the map coloured by level),
-      from the boat's last position at its own speed, or at your planning speed while it makes less than 1 kn.
-      It needs a destination and a boat that is online. When the weather service doesn't answer, *Try again*
+      30 cm) folded away under a line naming them. When the weather service doesn't answer, *Try again*
       asks once more.
-    - *On the way* (with a destination): the bridges, locks and borders still ahead, with the distance to
-      go. A fixed bridge lower than the boat's air height is also announced above the tabs. Not for navigation.
   - **Mooring mode:** while the boat lies still (moored, also when it went offline after
     stopping), the dashboard shows no track. The map shows the boat close up, and next to it
     are the place where it lies, when it arrived there (when its last track ended there) and
-    *Last track*. Below are two tabs in the same order as under way, *Instruments* (the course, the wind
+    *Last track*. Below are the tabs in the same order as under way, *Instruments* (the course, the wind
     instrument and the batteries; while the boat is offline with the time of their last values) and
-    *Weather* (open first while moored): with a next destination first a *Next passage* card (how demanding leaving now
-    would be, the best window, a bridge that is too low, and *Plan departure* to the route's page), then the weather there now with sunrise and sunset, the chance of rain in
+    *Weather* (open first while moored): the weather there now with sunrise and sunset, the chance of rain in
     the next 3 hours, the forecast, and below it air, sea and tide, with an arrow for the air pressure's trend
     over 3 hours (from the boat's recorded weather while it is online, else from the forecast; steady, slowly,
     plain or quickly rising or falling, as in shipping forecasts). The forecast's symbols switch between
@@ -498,6 +499,9 @@ Good to know:
     3-hour columns, wind with its gusts and waves as curves, with the direction of the strongest. Tap an hour
     or a day for the charts of all of them in the same place. This weather is fetched from
     Open-Meteo when the page opens and every 15 minutes while it is open; it is not stored.
+    With a next destination there is a *Passage* tab between them: how demanding leaving now would be, the best
+    window, *Plan departure* to the route's page, and the bridges, locks and borders on the way; the map then shows the
+    whole way. The level of leaving now also stands beside the next destination on every tab.
     A boat that went offline while under way keeps its track on the dashboard.
   - **Wind on the map:** the wind button on the dashboard's map (owner and crew, not on share
     pages) turns it on and off. It draws the forecast wind around the shown area as moving

@@ -101,8 +101,9 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   const speed = page.getByRole('img', { name: /^Speed: SOG average 5\.0 kn/ })
   await expect(speed).toBeVisible()
   await expect(speed.locator('canvas')).toHaveCount(1)
-  // without a destination: no On the way tab, and the weather is the track's so far
-  await expect(page.getByRole('tab', { name: 'On the way' })).toHaveCount(0)
+  // without a destination the Passage tab has the track's weather alone
+  await page.getByRole('tab', { name: 'Passage' }).click()
+  await expect(page.getByRole('button', { name: 'Ahead' })).toHaveCount(0)
 
   await page.getByRole('tab', { name: 'Instruments' }).click()
 
@@ -189,7 +190,9 @@ test('the way ahead (0.28): weather to the destination, So far, and the borders 
   await expect(page.getByText('Sailing', { exact: true })).toBeVisible({ timeout: 15_000 })
   await destination(page)
 
-  await page.getByRole('tab', { name: 'Weather' }).click()
+  // the level beside the ETA opens the way ahead
+  await page.getByRole('button', { name: /^Weather ahead: ?Level/ }).click({ timeout: 15_000 })
+  await expect(page.getByRole('tab', { name: 'Passage' })).toHaveAttribute('aria-selected', 'true')
   const ahead = page.getByRole('region', { name: 'Weather ahead' })
   await expect(ahead).toContainText("the boat’s own speed", { timeout: 15_000 })
   await expect(ahead.getByText(/^Level \d/)).toBeVisible()
@@ -197,7 +200,7 @@ test('the way ahead (0.28): weather to the destination, So far, and the borders 
   await expect(ahead).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Weather on the way' })).toBeVisible({ timeout: 15_000 })
 
-  await page.getByRole('tab', { name: 'On the way' }).click({ timeout: 15_000 }) // the worker looks for borders
+  await page.getByRole('button', { name: 'On the way' }).click({ timeout: 15_000 }) // the worker looks for borders
   await expect(page.getByRole('tabpanel')).toContainText('Germany')
   await expect(page.getByRole('tabpanel')).toContainText('Denmark')
 })
@@ -209,6 +212,7 @@ test('moored with a next destination (0.28): the next passage, and on to its rou
   await openDashboard(page)
   await expect(page.getByText('Moored', { exact: true })).toBeVisible({ timeout: 15_000 })
   await destination(page)
+  await page.getByRole('button', { name: /^Leaving now: ?Level/ }).click({ timeout: 15_000 })
   const card = page.getByRole('region', { name: 'Next passage' })
   await expect(card).toContainText('Leaving now', { timeout: 15_000 })
   await expect(card).toContainText('Best window')

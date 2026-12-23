@@ -308,11 +308,14 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   crew was offered and declined). Kept from ours: 3-hour steps and the wind's direction. The charts open in the list's
   place, all topics at once. Tried and dropped: the charts in a pop-up, a "Charts" link, the symbols above the charts,
   and hours of a different height per topic. Air · Sea · Tide below the forecast.
-- Dashboards like routes and tracks (release 0.28.0, owner's decisions 2026-12-19): under way Instruments · Boat ·
-  Weather · On the way, Boat in place of History (the 6 h / 24 h ranges went); Weather now and the forecast first, then
-  *Ahead | So far*, nothing ahead while offline; at the boat's own speed, the planning speed when unknown or below
-  1 kn; moored a compact *Next passage* card, not the route's whole weather. Share pages unchanged (the weather ahead
-  for visitors maybe later).
+- Dashboards like routes and tracks (release 0.28.0, owner's decisions 2026-12-19 and 2026-12-23): under way
+  Instruments · Boat · Passage · Weather, moored Instruments · Passage · Weather (Passage only with a next destination).
+  Boat in place of History (the 6 h / 24 h ranges went). Passage is a tab of its own (first built below the forecast in
+  Weather, where it was more than a phone screen down); *Ahead | On the way | So far* inside it, since a fifth tab does
+  not fit a phone. Nothing ahead while offline; at the boat's own speed, the planning speed when unknown or below 1 kn.
+  Moored Passage has the compact *Next passage* card and the list of what lies on the way, not the route's whole weather;
+  Weather still opens first. The level stands beside the destination on every tab and opens Passage. Share pages
+  unchanged (the weather ahead for visitors maybe later).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

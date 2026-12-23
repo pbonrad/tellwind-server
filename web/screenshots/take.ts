@@ -227,9 +227,8 @@ async function main() {
     await shot('dashboard-desktop-light', { ...desktop, colorScheme: 'light' })
     await shot('dashboard-desktop-dark', { ...desktop, colorScheme: 'dark' })
     await shot('ahead-desktop-dark', { ...desktop, colorScheme: 'dark' }, async (page) => {
-      await page.getByRole('tab', { name: 'Weather' }).click()
+      await page.getByRole('tab', { name: 'Passage' }).click()
       await page.getByRole('region', { name: 'Weather ahead' }).waitFor()
-      await page.locator('.way-weather').evaluate((el) => el.scrollIntoView({ block: 'start' }))
       await page.waitForTimeout(1500)
     })
     // under way: the Weather tab (now, waves, forecast) and the wind over the map
