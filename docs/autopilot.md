@@ -18,6 +18,25 @@ the instruments*. Setting it up is described in the [README](../README.md#routes
   current waypoint. [Check that first](#check-first-does-signal-k-know-the-pilots-mode).
 - To take over, use the pilot's own controls (Standby), never Tellwind.
 
+## What you need
+
+1. **Tellwind Logger 0.5.0 or newer** in Signal K, and a Tellwind server 0.26.0 or newer.
+2. **The plugin setting** *Let Tellwind start a course on the instruments* switched on. It is off by default.
+3. **The pilot powered up**, even if only in Standby, so that Signal K knows its mode. If there is no pilot, or you
+   often sail with it switched off, see [Check first](#check-first-does-signal-k-know-the-pilots-mode).
+4. **For the plotter and the instrument displays:**
+   - a gateway that can also **write** to the NMEA 2000 network, and a connection in Signal K that allows it;
+   - the Signal K plugin `signalk-to-nmea2000` with its course messages switched on, and for Raymarine also the
+     route messages. The [README](../README.md#routes-and-course-on-the-instruments) lists their numbers.
+
+Without the fourth point the course is still shown in Tellwind and in Signal K's apps, but not on the plotter.
+
+### Useful without Track mode too
+
+You can use the course only to look at, and steer yourself or with the pilot in Auto or Wind. Tellwind shows the
+next waypoint with its distance and time, and the course moves on from waypoint to waypoint by itself. Nothing turns
+the boat. The plotter gets the same course; which values it and your displays show, and where, depends on them.
+
 ## Who does what
 
 | | Does | Does not |
