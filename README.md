@@ -477,8 +477,9 @@ Good to know:
         the map coloured by level), from the boat's last position at its own speed, or at your planning speed while
         it makes less than 1 kn. It needs a destination and a boat that is online. The level also stands beside the
         ETA on every tab; tap it to come here.
-      - *On the way* lists the bridges, locks and borders still ahead, with the distance to go. A fixed bridge lower
-        than the boat's air height is also announced above the tabs. Not for navigation.
+      - *On the way* lists the bridges, locks and borders still ahead, with the distance to go. The nearest fixed
+        bridge lower than the boat's air height is also announced above the tabs, with its name, distance and clearance.
+        Not for navigation.
       - *So far* is the weather the track has had.
     - *Weather:* the weather at the boat's position now, then the forecast (as in mooring mode, below), then
       air (pressure, humidity, visibility), sea (water temperature, swell, current) and tide (at sea: sea level

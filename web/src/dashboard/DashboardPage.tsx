@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { OnTheWay, useHarbourPins, WayDetails, wayMarkers, wayStillAhead, WayWarning } from '../map/OnTheWay.tsx'
+import { AheadWarning, OnTheWay, useHarbourPins, WayDetails, wayMarkers, wayStillAhead } from '../map/OnTheWay.tsx'
 import { BoatInfo } from '../components/BoatInfo.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
@@ -81,7 +81,7 @@ export function DashboardPage() {
     />
   )
   // a fixed bridge too low, still ahead: on every tab, as on the route page
-  const warning = <WayWarning way={ahead.listed ? ahead.way : null} onShow={() => showSide('way')} subject="ahead" />
+  const warning = <AheadWarning way={ahead.way} airHeight={boat.details.airHeight} onShow={() => showSide('way')} />
   const passage = shownSide ? { sides, side: shownSide, setSide } : null
 
   const course = <CourseOnBoard boatId={boat.id} course={d.course} target={d.destination} />

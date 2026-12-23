@@ -719,7 +719,7 @@ describe('the way ahead (0.28)', () => {
 
   it('On the way: only what is ahead with the distance to go, its warning on every tab, the harbour at the destination pin', async () => {
     renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute() })
-    expect(await screen.findByText('1 fixed bridge ahead is lower than the boat’s air height.')).toBeInTheDocument()
+    expect(await screen.findByText('Bridge 2 in 3.0 nm is too low: 5.00 m.')).toBeInTheDocument()
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Instruments', 'Boat', 'Passage', 'Weather'])
     await userEvent.click(screen.getByRole('button', { name: 'Show' }))
     expect(screen.getByRole('tab', { name: 'Passage' })).toHaveAttribute('aria-selected', 'true')
@@ -734,7 +734,7 @@ describe('the way ahead (0.28)', () => {
     renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute({ bridges: [bridge('1', 2, true)] }) })
     expect(await screen.findByRole('tab', { name: 'Passage' })).toHaveAttribute('aria-selected', 'true')
     expect(within(screen.getByRole('group', { name: 'Passage' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Ahead', 'So far'])
-    expect(screen.queryByText(/lower than the boat’s air height/)).toBeNull()
+    expect(screen.queryByText(/is too low/)).toBeNull()
     cleanup()
     renderDashboard(dashboard({ track: null }))
     expect(await screen.findByRole('tab', { name: 'Instruments' })).toHaveAttribute('aria-selected', 'true')
@@ -865,13 +865,13 @@ describe('mooring mode', () => {
 
   it('the next passage (0.28): leaving now, its alerts, the best window, a bridge too low, the way to plan it', async () => {
     const destination = bound({ along: 0, distance: 10 * NM, eta: null, line: null })
-    renderDashboard(moored({ destination }), BOAT, { route: plannedRoute() })
+    renderDashboard(moored({ destination }), { ...BOAT, details: { ...NO_DETAILS.details, airHeight: 14.5 } }, { route: plannedRoute() })
     // Weather first, the level of leaving now beside the destination; a tap opens the Passage tab
     const level = await screen.findByRole('button', { name: /^Leaving now: ?Level \d/ })
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Instruments', 'Passage', 'Weather'])
     expect(screen.getByRole('tab', { name: 'Weather' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('region', { name: 'Next passage' })).toBeNull()
-    expect(await screen.findByText('2 fixed bridges ahead are lower than the boat’s air height.')).toBeInTheDocument()
+    expect(await screen.findByText('Bridge 1 in 2.0 nm is too low: 5.00 m, the boat needs 14.50 m. And 1 more.')).toBeInTheDocument()
     expect(screen.getByTestId('map')).toHaveAttribute('data-way', '') // the boat close up
     await userEvent.click(level)
     const card = await screen.findByRole('region', { name: 'Next passage' })
@@ -884,6 +884,10 @@ describe('mooring mode', () => {
     expect(screen.getByTestId('map').getAttribute('data-way')).toContain('@destination')
     expect(within(card).getByRole('link', { name: 'Plan departure' })).toHaveAttribute('href', '/boats/7/routes/9')
     expect(otherRequests.every((r) => !r.includes('from='))).toBe(true) // at the route's start: the whole route
+    cleanup()
+    // a bridge without a name on the map
+    renderDashboard(moored({ destination }), BOAT, { route: plannedRoute({ bridges: [{ ...bridge('1', 2, true), name: null }] }) })
+    expect(await screen.findByText('A fixed bridge in 2.0 nm is too low: 5.00 m.')).toBeInTheDocument()
     cleanup()
     // stopped on the way, sailing the route from its end: from there on, and the route page opens that way
     renderDashboard(moored({ destination: { ...destination, along: 4 * NM, reverse: true } }), BOAT, { route: plannedRoute(), url: '/boats/7?tab=passage' })

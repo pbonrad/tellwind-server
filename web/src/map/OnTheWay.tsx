@@ -174,18 +174,39 @@ export function WayDetails({ way, id, subject = 'route' }: { way: OnTheWayData; 
   )
 }
 
-/** "1 fixed bridge on this route is lower than the boat's air height" above the tabs, on every tab (owner's decision). */
-export function WayWarning({ way, onShow, subject = 'route' }: { way: OnTheWayData | null | undefined; onShow: () => void; subject?: 'route' | 'ahead' }) {
-  if (!way?.tooLow) return null
+/** The warning's box: above the tabs, on every tab (owner's decision). */
+function WarningBox({ role, text, onShow }: { role: 'alert' | 'note'; text: string; onShow: () => void }) {
   return (
-    <p className="way-warning" role="alert">
+    <p className="way-warning" role={role}>
       <Icon name="warning" size={18} />
-      <span>{tn(subject === 'ahead' ? 'way.tooLowAhead' : 'way.tooLowWarning', way.tooLow)}</span>
+      <span>{text}</span>
       <button type="button" className="link-button" onClick={onShow}>
         {t('way.show')}
       </button>
     </p>
   )
+}
+
+/** The route page: "1 fixed bridge on this route is lower than the boat's air height." */
+export function WayWarning({ way, onShow }: { way: OnTheWayData | null | undefined; onShow: () => void }) {
+  return way?.tooLow ? <WarningBox role="alert" text={tn('way.tooLowWarning', way.tooLow)} onShow={onShow} /> : null
+}
+
+/** A number and its unit stay on one line. */
+const unbroken = (s: string) => s.replaceAll(' ', '\u00a0')
+
+/**
+ * The dashboard (0.28, owner's decision 2026-12-23): the nearest bridge too low by name, with the distance to go, its
+ * clearance and what the boat needs, "And 1 more." No alert: the distance changes with every fix, and a screen reader
+ * would read it out each time.
+ */
+export function AheadWarning({ way, airHeight, onShow }: { way: OnTheWayData | null; airHeight: number | null; onShow: () => void }) {
+  const low = (way?.bridges ?? []).filter((b) => b.verdict === 'tooLow').sort((a, b) => a.distance - b.distance)
+  const next = low[0]
+  if (!next) return null
+  const values = { name: next.name ?? t('way.aFixedBridge'), distance: unbroken(formatDistance(next.distance)), clearance: unbroken(formatBoatLength(next.clearance)) }
+  const text = airHeight === null ? t('way.tooLowNext', values) : t('way.tooLowNextNeeds', { ...values, needs: unbroken(formatBoatLength(airHeight)) })
+  return <WarningBox role="note" text={low.length > 1 ? `${text} ${t('way.andMore', { count: low.length - 1 })}` : text} onShow={onShow} />
 }
 
 /**
