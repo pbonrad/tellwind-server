@@ -2,7 +2,7 @@
  * Screenshots for the documentation (docs/screenshots/), made from simulator data only: never
  * from a real boat or the dev database.
  *
- *   npm run build && npm run screenshots
+ *   npm run build && npm run screenshots [-- course …]   # only those whose name starts so
  *
  * Starts its own server (port 3400, database `tellwind_screenshots` next to the test databases,
  * simulated weather), uploads yesterday's day trip (the boat back at its berth: mooring mode), then
@@ -20,6 +20,7 @@ const ROOT = resolve(import.meta.dirname, '../..')
 const OUT = join(ROOT, 'docs/screenshots')
 const PORT = 3400
 const BASE = `http://127.0.0.1:${PORT}`
+const ONLY = process.argv.slice(2)
 const USER = { name: 'skipper', password: 'screenshots-only-123' }
 
 const dbUrl = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://tellwind:tellwind@127.0.0.1:5432/tellwind_test')
@@ -136,6 +137,18 @@ async function boatDetails(boatId: string) {
   await c.end()
 }
 
+/**
+ * What the boat last said of its course, changed: the simulator has no pilot and no plotter (docs/autopilot.md shows
+ * what the dashboard says of them). `change` gets the report and returns the new one.
+ */
+async function reportCourse(change: (report: Record<string, unknown>) => Record<string, unknown>) {
+  const c = new pg.Client({ connectionString: env.DATABASE_URL })
+  await c.connect()
+  const { rows } = await c.query<{ report: Record<string, unknown> }>('SELECT report FROM boat_course')
+  await c.query('UPDATE boat_course SET report = $1, reported_at = now(), seen_at = now(), command = NULL, result = NULL', [JSON.stringify(change(rows[0]!.report))])
+  await c.end()
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true })
   await freshDatabase()
@@ -163,12 +176,17 @@ async function main() {
       act: (page: Page) => Promise<void> = async () => {},
       fullPage = false,
       visitor = false,
+      /** Only this part of the page, with a little room around it. */
+      part?: string,
     ) => {
+      if (ONLY.length && !ONLY.some((o) => name.startsWith(o))) return
       const ctx = await browser.newContext(context)
       const page = await ctx.newPage()
       if (!visitor) await open(page)
       await act(page)
-      await page.screenshot({ path: join(OUT, `${name}.png`), fullPage })
+      const box = part ? await page.locator(part).boundingBox() : null
+      const clip = box ? { clip: { x: box.x - 16, y: box.y - 12, width: box.width + 32, height: box.height + 24 } } : {}
+      await page.screenshot({ path: join(OUT, `${name}.png`), fullPage, ...clip })
       await ctx.close()
       console.log(`  docs/screenshots/${name}.png`)
     }
@@ -316,6 +334,42 @@ async function main() {
       },
       false,
       true,
+    )
+    // the course on the instruments (docs/autopilot.md): under way, then what the dashboard says in other cases
+    const near: BrowserContextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5, colorScheme: 'light' }
+    const instruments = async (page: Page) => {
+      await page.getByRole('tab', { name: 'Instruments' }).click()
+      await page.locator('.course-on-board').scrollIntoViewIfNeeded()
+      await page.waitForTimeout(500)
+    }
+    await shot('course-desktop-light', near, async (page) => {
+      await instruments(page)
+      await page.getByRole('button', { name: 'Follow boat' }).click()
+      await page.waitForTimeout(3500)
+    })
+    live.kill('SIGINT')
+    await sleep(3000)
+    let following: Record<string, unknown> = {}
+    await reportCourse((r) => (following = r))
+    const course = (name: string, act = instruments, part = '.course-on-board') => shot(name, { ...near, deviceScaleFactor: 2 }, act, false, false, part)
+    await course('course-active-light')
+    await reportCourse(() => ({ ...following, pilotInTrackMode: true }))
+    await course('course-track-mode-light')
+    await reportCourse(() => ({ ...following, course: { ...(following.course as object), source: 'plotter', routeId: null, pointIndex: null, pointTotal: null } }))
+    await course('course-plotter-light')
+    await reportCourse(() => ({ ...following, course: null, pilotModeUnknown: true }))
+    await course('course-unknown-pilot-light')
+    await reportCourse(() => ({ ...following, course: null }))
+    await course('course-send-light')
+    await course(
+      'course-send-dialog-light',
+      async (page) => {
+        await instruments(page)
+        await page.getByRole('button', { name: 'Send to instruments' }).click()
+        await page.getByRole('dialog').waitFor()
+        await page.waitForTimeout(500)
+      },
+      '[role="dialog"], dialog[open]',
     )
     await browser.close()
   } finally {

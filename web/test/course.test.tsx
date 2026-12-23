@@ -82,8 +82,14 @@ describe('the course on the instruments', () => {
   it("the plotter's course: shown, never touched", () => {
     show(course({ following: { ...following, source: 'plotter', routeId: null, point: null, pointTotal: null } }))
     expect(screen.getByRole('status').textContent).toBe("Plotter's course")
+    expect(screen.getByText(/^Next waypoint · 1.8 nm/)).toBeTruthy()
     expect(send()).toBeNull()
     expect(stop()).toBeNull()
+  })
+
+  it('nothing known of the next waypoint: the badge only', () => {
+    show(course({ following: { ...following, source: 'plotter', routeId: null, point: null, pointTotal: null, distance: null, timeToGo: null } }))
+    expect(screen.queryByText(/Next waypoint|as of/)).toBeNull()
   })
 
   it('pilot in Track mode: neither start nor stop', () => {

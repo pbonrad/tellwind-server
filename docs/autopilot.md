@@ -30,6 +30,55 @@ the instruments*. Setting it up is described in the [README](../README.md#routes
 
 The plugin runs on the boat. Once a course is started it needs neither the internet nor the Tellwind server.
 
+## What you see in Tellwind
+
+The course is the first section in the dashboard's *Instruments* tab, for the owner and the crew. Share pages never
+show it.
+
+![The dashboard under way: the route ahead on the map with a ring at the next waypoint, and the Course section above the wind instrument](screenshots/course-desktop-light.png)
+
+The ring on the map marks the next waypoint, here the turning point off Kiel. The badge says what the instruments
+follow, and the time below it is when the boat last reported; it does so about once a minute, and at once when
+something changes. If the last report is more than 5 minutes old, the distance and time disappear.
+
+| Badge | The instruments follow |
+|---|---|
+| **Active** (green) | the route to your destination |
+| **Other route** | another route, or the same one the other way |
+| **Other course** | something that is not a route in Tellwind, for example a single point |
+| **Plotter's course** | a course set on the plotter; Tellwind only shows it |
+| **Sending…**, **Stopping…** | your request is on its way to the boat |
+| no badge | nothing |
+
+**No course yet.** With a destination set, *Send to instruments* starts its course. Tellwind asks first:
+
+<img src="screenshots/course-send-light.png" alt="The Course section with the button Send to instruments" width="420">
+
+<img src="screenshots/course-send-dialog-light.png" alt="The question before sending: the boat follows the route at once, the pilot is not switched on" width="512">
+
+**The course is running.** *Stop* ends it; the destination stays.
+
+<img src="screenshots/course-active-light.png" alt="Course, Active: next waypoint 3 of 11 with its distance and time, and the button Stop" width="420">
+
+**The pilot is in Track mode.** *Stop* is locked, because the boat might turn:
+
+<img src="screenshots/course-track-mode-light.png" alt="Course, Active, with the note that the pilot is in Track mode, and Stop locked" width="420">
+
+**The pilot's mode is unknown.** *Send to instruments* is locked, and the note says what to do:
+
+<img src="screenshots/course-unknown-pilot-light.png" alt="Course with the note that the boat does not know the pilot's mode, and Send to instruments locked" width="420">
+
+**The plotter follows its own course.** Tellwind shows it and offers no button:
+
+<img src="screenshots/course-plotter-light.png" alt="Course, Plotter's course: the distance and time to its next waypoint, no button" width="420">
+
+If a request was refused on board, the reason stands here for up to 10 minutes, for example that the route does not
+pass near the boat.
+
+The section is missing when there is no course and none can be sent: no destination is set, the boat can't be
+reached, or the plugin setting is off. A route's own page also has *Send to instruments* while the route is your
+destination.
+
 ## What each pilot mode means
 
 | Pilot mode | What a course from Tellwind does |

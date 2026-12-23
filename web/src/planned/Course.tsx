@@ -82,7 +82,7 @@ export function CourseOnBoard({ boatId, course: c, target, compact = false }: { 
             ) : null}
           </div>
         )}
-        {f && !compact ? (
+        {f && !compact && (f.point !== null || numbers.length) ? (
           <>
             <p className="course-next">
               {[f.point !== null && f.pointTotal !== null ? t('course.waypointOf', { point: f.point, total: f.pointTotal }) : t('course.waypoint'), ...numbers].join(' · ')}
