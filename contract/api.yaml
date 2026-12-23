@@ -1787,6 +1787,31 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/destination/weather:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getDestinationWeather
+      description: |
+        The weather on the way still ahead to the destination (0.28; owner and crew, never on share pages; for planning,
+        not for navigation): as the weather along a route, from the boat's last position at its own speed of the last
+        hour, as the ETA (the planning speed while that is unknown or below 1 kn). Uses the same forecast as the
+        weather along the route and counts against the same 30 requests a minute per user.
+      responses:
+        '200':
+          description: The rest of the passage and its weather.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DestinationWeather' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "`not_underway`: the boat lies still, is offline or more than 5 nm off the route."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/boats/{boatId}/course:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     post:
@@ -2925,9 +2950,45 @@ components:
     RouteWeather:
       type: object
       additionalProperties: false
-      required: [reverse, depart, arrive, speed, distance, forecastEnd, settings, points, timeline, harbourTides, rating, sailIndex, source, simulated]
+      required: [reverse, from, depart, arrive, speed, distance, forecastEnd, settings, points, timeline, harbourTides, rating, sailIndex, source, simulated]
       properties:
         reverse: { type: boolean }
+        from: { type: number, minimum: 0, description: 'Where along the route the passage starts (m, in the direction sailed; 0.28): 0, or the boat under way. Every `along` counts from there.' }
+        depart: { type: string, format: date-time }
+        arrive: { type: string, format: date-time }
+        speed: { type: number, description: m/s }
+        distance: { type: number, description: m }
+        forecastEnd: { type: string, format: date-time, description: The last forecast hour. }
+        settings: { $ref: '#/components/schemas/WeatherAlertSettings' }
+        points: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/RouteWeatherPoint' } }
+        timeline: { type: array, items: { $ref: '#/components/schemas/RouteWeatherSample' } }
+        harbourTides:
+          type: object
+          additionalProperties: false
+          required: [departure, arrival]
+          properties:
+            departure: { $ref: '#/components/schemas/HarbourTide' }
+            arrival: { $ref: '#/components/schemas/HarbourTide' }
+        rating: { $ref: '#/components/schemas/RouteRating' }
+        sailIndex:
+          description: The passage's Sail index, as the best departures rank by it; null unless the forecast rates the whole passage.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PassageSailIndex'
+        source: { type: string, enum: [open-meteo, simulated] }
+        simulated: { type: boolean }
+
+    DestinationWeather:
+      type: object
+      description: "`RouteWeather` for the way still ahead of the boat (0.28)."
+      additionalProperties: false
+      required: [routeId, asOf, ownSpeed, reverse, from, depart, arrive, speed, distance, forecastEnd, settings, points, timeline, harbourTides, rating, sailIndex, source, simulated]
+      properties:
+        routeId: { type: string }
+        asOf: { type: string, format: date-time, description: The fix it starts from. }
+        ownSpeed: { type: boolean, description: "`speed` is the boat's own, as for the ETA; false: the planning speed (the boat's is unknown or below 1 kn)." }
+        reverse: { type: boolean }
+        from: { type: number, minimum: 0, description: 'Where along the route the passage starts (m, in the direction sailed; 0.28): 0, or the boat under way. Every `along` counts from there.' }
         depart: { type: string, format: date-time }
         arrive: { type: string, format: date-time }
         speed: { type: number, description: m/s }
@@ -3746,10 +3807,11 @@ components:
 
     Destination:
       type: object
-      required: [routeId, reverse, setAt, place, position, home, distance, eta, line, asOf]
+      required: [routeId, reverse, setAt, place, position, home, along, distance, eta, line, asOf]
       properties:
         routeId: { type: string }
         reverse: { type: boolean }
+        along: { type: [number, 'null'], description: "How far along the route the boat is (m, in the direction sailed; 0.28); null whenever `distance` is." }
         setAt: { type: string, format: date-time }
         place: { $ref: '#/components/schemas/Place' }
         position: { $ref: '#/components/schemas/Position' }

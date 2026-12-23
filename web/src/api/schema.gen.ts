@@ -479,6 +479,40 @@ export type RouteWeatherSample = {
 
 export type RouteWeather = {
   reverse: boolean
+  /** Where along the route the passage starts (m, in the direction sailed; 0.28): 0, or the boat under way. Every `along` counts from there. */
+  from: number
+  depart: string
+  arrive: string
+  /** m/s */
+  speed: number
+  /** m */
+  distance: number
+  /** The last forecast hour. */
+  forecastEnd: string
+  settings: WeatherAlertSettings
+  points: RouteWeatherPoint[]
+  timeline: RouteWeatherSample[]
+  harbourTides: {
+    departure: HarbourTide
+    arrival: HarbourTide
+  }
+  rating: RouteRating
+  /** The passage's Sail index, as the best departures rank by it; null unless the forecast rates the whole passage. */
+  sailIndex: null | PassageSailIndex
+  source: "open-meteo" | "simulated"
+  simulated: boolean
+}
+
+/** `RouteWeather` for the way still ahead of the boat (0.28). */
+export type DestinationWeather = {
+  routeId: string
+  /** The fix it starts from. */
+  asOf: string
+  /** `speed` is the boat's own, as for the ETA; false: the planning speed (the boat's is unknown or below 1 kn). */
+  ownSpeed: boolean
+  reverse: boolean
+  /** Where along the route the passage starts (m, in the direction sailed; 0.28): 0, or the boat under way. Every `along` counts from there. */
+  from: number
   depart: string
   arrive: string
   /** m/s */
@@ -1156,6 +1190,8 @@ export type SharedDestination = {
 export type Destination = {
   routeId: string
   reverse: boolean
+  /** How far along the route the boat is (m, in the direction sailed; 0.28); null whenever `distance` is. */
+  along: number | null
   setAt: string
   place: Place
   position: Position
@@ -2797,6 +2833,17 @@ export interface Operations {
     response: void
     responseKind: 'none'
   }
+  getDestinationWeather: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/destination/weather'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: DestinationWeather
+    responseKind: 'json'
+  }
   startCourse: {
     method: 'POST'
     path: '/api/v1/boats/{boatId}/course'
@@ -3169,6 +3216,7 @@ export const operations = {
   uploadRoutes: { method: 'POST', path: '/api/v1/route-upload', responseKind: 'text' },
   setDestination: { method: 'PUT', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
   removeDestination: { method: 'DELETE', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
+  getDestinationWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/destination/weather', responseKind: 'json' },
   startCourse: { method: 'POST', path: '/api/v1/boats/{boatId}/course', responseKind: 'none' },
   stopCourse: { method: 'DELETE', path: '/api/v1/boats/{boatId}/course', responseKind: 'none' },
   listRoutes: { method: 'GET', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },

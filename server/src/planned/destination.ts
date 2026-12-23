@@ -6,7 +6,7 @@ import type { Place } from '../tracks/geocode.ts'
 import { withTrackLock } from '../tracks/lock.ts'
 import { DEFAULT_TRACK_PARAMS, HOME_RADIUS, type TrackParams } from '../tracks/params.ts'
 import { getBoatStatus, type BoatStatus } from '../tracks/status.ts'
-import { arrivalRadius, etaAt, locate, NEAR_ROUTE, type OnRoute } from './progress.ts'
+import { arrivalRadius, etaAt, locate, MIN_SPEED, NEAR_ROUTE, type OnRoute } from './progress.ts'
 
 /**
  * The destination (release 0.15): an end of one of the boat's planned routes, chosen by owner or crew,
@@ -31,6 +31,8 @@ export interface SharedDestinationDto {
 export interface DestinationDto extends SharedDestinationDto {
   routeId: string
   reverse: boolean
+  /** How far along the route the boat is (m, in the direction sailed); null whenever `distance` is. */
+  along: number | null
   setAt: string
 }
 
@@ -240,20 +242,47 @@ export async function getDestination(
   if (!d) return null
   const { line, to } = directed(d, d.reverse)
   const base = { routeId: d.id, reverse: d.reverse, setAt: d.set_at.toISOString(), ...to }
-  const none = { ...base, distance: null, eta: null, line: null, asOf: null }
+  const none = { ...base, along: null, distance: null, eta: null, line: null, asOf: null }
   if (!position) return none
   const sailed = d.sailed !== null && d.slat !== null && d.slon !== null ? { start: { lat: d.slat, lon: d.slon }, sailed: d.sailed } : null
   const here = locateBoat(line, d.distance_m, at(position), sailed)
   if (here.offset > NEAR_ROUTE) return none
-  if (!status.moving) return { ...base, distance: here.remaining, eta: null, line: null, asOf: position.ts }
+  if (!status.moving) return { ...base, along: here.along, distance: here.remaining, eta: null, line: null, asOf: position.ts }
+  const offline = status.state === 'offline'
   const eta = etaAt(new Date(position.ts), here.remaining, await speedUnderWay(pool, boatId, new Date(position.ts), track))
   return {
     ...base,
-    distance: status.state === 'offline' ? null : here.remaining,
+    along: offline ? null : here.along,
+    distance: offline ? null : here.remaining,
     eta: eta?.toISOString() ?? null,
     line: { type: 'LineString', coordinates: here.line.map(([lon, lat]) => [Number(lon!.toFixed(6)), Number(lat!.toFixed(6))]) },
     asOf: position.ts,
   }
+}
+
+/** The way still ahead of a boat under way (0.28), for the weather along it. */
+export interface WayAhead {
+  routeId: string
+  reverse: boolean
+  /** Where the boat is along the route (m, in the direction sailed). */
+  along: number
+  /** What is left to sail (m), the way back to the route's line included, as the ETA counts it. */
+  remaining: number
+  /** The fix it starts from. */
+  asOf: Date
+  /** The boat's own speed (m/s), as for the ETA; null when unknown or below 1 kn. */
+  speed: number | null
+}
+
+/** The way ahead to the destination; why there is none otherwise: no destination, or not under way on its route. */
+export async function wayAhead(pool: Pool, boatId: string, now = new Date()): Promise<WayAhead | 'no_destination' | 'not_underway'> {
+  const [status, latest, track] = await Promise.all([getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, now), getLatest(pool, boatId), getCurrentTrack(pool, boatId, now)])
+  const d = await getDestination(pool, boatId, status, latest?.position ?? null, track)
+  if (!d) return 'no_destination'
+  if (!status.moving || d.along === null || d.distance === null || !d.asOf) return 'not_underway'
+  const asOf = new Date(d.asOf)
+  const speed = await speedUnderWay(pool, boatId, asOf, track)
+  return { routeId: d.routeId, reverse: d.reverse, along: d.along, remaining: d.distance, asOf, speed: speed !== null && speed >= MIN_SPEED ? speed : null }
 }
 
 const SPEED_WINDOW = 60 * 60 // s

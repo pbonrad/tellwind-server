@@ -6,6 +6,7 @@ import { createKey, upsertBoat } from '../src/keys.ts'
 import { expectedDuration } from '../src/planned/history.ts'
 import { arrivalRadius, etaAt, locate } from '../src/planned/progress.ts'
 import { createShare } from '../src/shares/shares.ts'
+import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { KIEL } from '../src/sim/voyage.ts'
 import { KNOT } from '../src/tracks/params.ts'
 import { createTrip } from '../src/trips/trips.ts'
@@ -88,7 +89,7 @@ describe('destination (API)', () => {
 
   beforeAll(async () => {
     pool = await testPool()
-    const server = await startServer(pool)
+    const server = await startServer(pool, {}, false, undefined, { weather: new SimulatedWeather() })
     app = server.app
     url = server.url
   })
@@ -194,6 +195,41 @@ describe('destination (API)', () => {
     const elsewhere = await addRoute(at(20), at(40))
     expect((await req(`/routes/{routeId}/sailings`, { params: { routeId: elsewhere } } as never)).body).toEqual({ sailings: [], expected: null })
     expect((await req(`/routes/{routeId}/sailings`, { params: { routeId: '999' } } as never)).status).toBe(404)
+  })
+
+  it('the weather ahead (0.28): from the boat at its own speed, arriving at the ETA, in both directions', async () => {
+    const ahead = () => req('/destination/weather')
+    expect(await ahead()).toMatchObject({ status: 404, body: { error: 'no_destination' } })
+    await store(recent(125, 0, 0), recent(120, 0, 0))
+    const id = await addRoute(at(0), at(10))
+    await set(id)
+    expect(await ahead()).toMatchObject({ status: 409, body: { error: 'not_underway' } }) // moored
+
+    await store(...sail(5, 0, 14)) // 7 nm at 6 kn
+    const { destination } = await dashboard()
+    expect(destination.along / NM).toBeCloseTo(7, 1)
+    const { status, body } = (await ahead()) as { status: number; body: any }
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ routeId: id, reverse: false, ownSpeed: true, asOf: destination.asOf })
+    expect(body.from).toBeCloseTo(destination.along, 0)
+    expect(body.speed / KNOT).toBeCloseTo(6, 1)
+    expect(body.distance / NM).toBeCloseTo(3, 1)
+    expect(Math.abs(Date.parse(body.arrive) - Date.parse(destination.eta))).toBeLessThan(5000)
+    expect(body.points[0].position.latitude).toBeCloseTo(at(7)[1]!, 3)
+    expect(body.points.at(-1).position.latitude).toBeCloseTo(at(10)[1]!, 3)
+
+    // the same route the other way: drawn from the north, sailed from its end
+    const other = await addRoute(at(12), at(0))
+    await set(other, true)
+    const back = (await ahead()).body as any
+    expect(back).toMatchObject({ routeId: other, reverse: true })
+    expect(back.from / NM).toBeCloseTo(7, 1)
+    expect(back.points[0].position.latitude).toBeCloseTo(at(7)[1]!, 3)
+    expect(back.points.at(-1).position.latitude).toBeCloseTo(at(12)[1]!, 3)
+
+    await pool.query("UPDATE ingest_batches SET received_at = now() - interval '1 hour'") // offline
+    expect(await ahead()).toMatchObject({ status: 409, body: { error: 'not_underway' } })
+    expect((await dashboard()).destination.along).toBeNull()
   })
 
   it('a stop short of it keeps the destination', async () => {

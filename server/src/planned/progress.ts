@@ -9,7 +9,7 @@ const SAME_SPOT = NM / 2
 /** The boat has arrived within this distance (m) of the route's end, less on short routes. */
 const ARRIVAL_RADIUS = NM
 /** Slower than this (m/s, 1 kn), an ETA would mean nothing. */
-const MIN_SPEED = NM / 3600
+export const MIN_SPEED = NM / 3600
 
 const RAD = Math.PI / 180
 const METRES_PER_DEGREE = 111_195

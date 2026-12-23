@@ -7,7 +7,7 @@ import { HttpError } from '../errors.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
 import { startCourse, stopCourse } from './course.ts'
-import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, type DestinationProblem } from './destination.ts'
+import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, wayAhead, type DestinationProblem } from './destination.ts'
 import { routeHistory } from './history.ts'
 import { createRoutesKey, getRoutesKey, removeRoutesKey } from './keys.ts'
 import { parseRoutes, type ParsedRoute } from './parse.ts'
@@ -15,7 +15,7 @@ import { correctFeature, wayChange, type WayChange } from '../seamap/corrections
 import { onTheWay, tooLowCounts } from '../seamap/on-the-way.ts'
 import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
-import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type RouteForecasts } from './weather.ts'
+import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type PassageOptions, type RouteForecast, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
 
 /** Largest route file: planned routes are small (Navionics: about 70 bytes a point). */
@@ -118,8 +118,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     return { speed, reverse: q.reverse === 'true' }
   }
   /** The route's points and their forecast (cached an hour), counted against the user's limit; 404 / 429 / 503. */
-  const routeForecast = async (req: FastifyRequest, boatId: string) => {
-    const route = await getRoute(pool, boatId, routeId(req))
+  const routeForecast = async (req: FastifyRequest, boatId: string, id = routeId(req)) => {
+    const route = await getRoute(pool, boatId, id)
     if (!route) throw unknown()
     const wait = weatherLimit.hit(currentUser(req).id)
     if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
@@ -136,6 +136,30 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const end = forecast.series.times.at(-1)
     if (!end) throw unavailable()
     return { points, forecast, end }
+  }
+
+  /** The passage and its weather as `RouteWeather`; `from`: where along the route it starts (under way). */
+  const routeWeather = (points: ReturnType<typeof routePoints>, forecast: RouteForecast, end: Date, opts: PassageOptions) => {
+    const p = passage(points, forecast.series, opts)
+    return {
+      reverse: opts.reverse,
+      from: opts.from ?? 0,
+      depart: opts.depart.toISOString(),
+      arrive: p.arrive.toISOString(),
+      speed: opts.speed,
+      distance: p.distance,
+      forecastEnd: end.toISOString(),
+      settings: ROUTE_ALERT,
+      points: p.points,
+      timeline: p.timeline,
+      harbourTides: p.harbourTides,
+      rating: p.rating,
+      // the Sail index, as the best departures rank by it (owner's decisions 2026-12-19/20: say why a departure is not
+      // suggested); only where the forecast rates the whole passage, as the departures suggest only those
+      sailIndex: p.rating.level !== null && p.rating.coveredUntil === null ? sailIndexOf(p) : null,
+      source: forecast.source,
+      simulated: forecast.source === 'simulated',
+    }
   }
 
   app.get(`${base}/:routeId/weather`, auth, async (req) => {
@@ -155,24 +179,27 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     // rated (0.18.1, QA review Q2, owner's decision)
     const first = forecast.series.times[0]!
     if (depart.getTime() < first.getTime()) depart = first
-    const p = passage(points, forecast.series, { depart, speed, reverse })
+    return routeWeather(points, forecast, end, { depart, speed, reverse })
+  })
+
+  // the weather on the way still ahead (0.28; owner and crew, never share pages): from the boat's last fix at its own
+  // speed, as the ETA; the planning speed when that is unknown or below 1 kn. The forecast is the route page's
+  app.get('/api/v1/boats/:boatId/destination/weather', auth, async (req) => {
+    const boat = await boatFor(req)
+    const way = await wayAhead(pool, boat.id)
+    if (way === 'no_destination') throw new HttpError(404, 'no_destination', 'The boat has no destination')
+    if (way === 'not_underway') throw new HttpError(409, 'not_underway', 'The boat is not under way on its route')
+    const { points, forecast, end } = await routeForecast(req, boat.id, way.routeId)
+    const speed = Math.min(PLANNING_SPEED.max, way.speed ?? boat.planningSpeed ?? DEFAULT_PLANNING_SPEED)
+    // off the route's line the boat first sails back to it, so the arrival is the ETA's
+    const back = Math.max(0, way.remaining - ((points.at(-1)?.along ?? 0) - way.along))
+    // a fix from before the forecast's first hour: still that hour's weather (up to half an hour, see `passage`)
+    const depart = new Date(Math.max(way.asOf.getTime() + (back / speed) * 1000, forecast.series.times[0]!.getTime() - 29 * 60_000))
     return {
-      reverse,
-      depart: depart.toISOString(),
-      arrive: p.arrive.toISOString(),
-      speed,
-      distance: p.distance,
-      forecastEnd: end.toISOString(),
-      settings: ROUTE_ALERT,
-      points: p.points,
-      timeline: p.timeline,
-      harbourTides: p.harbourTides,
-      rating: p.rating,
-      // the Sail index, as the best departures rank by it (owner's decisions 2026-12-19/20: say why a departure is not
-      // suggested); only where the forecast rates the whole passage, as the departures suggest only those
-      sailIndex: p.rating.level !== null && p.rating.coveredUntil === null ? sailIndexOf(p) : null,
-      source: forecast.source,
-      simulated: forecast.source === 'simulated',
+      ...routeWeather(points, forecast, end, { depart, speed, reverse: way.reverse, from: way.along }),
+      routeId: way.routeId,
+      asOf: way.asOf.toISOString(),
+      ownSpeed: way.speed !== null,
     }
   })
 

@@ -293,7 +293,23 @@ describe('the passage (pure)', () => {
     ])
   })
 
-  it('from a point along the way (kept open for following the boat under way)', () => {
+  it('from between two points (0.28, under way): the first point is the boat, either way', () => {
+    const s = series(pts, 24, (p) => ({ windSpeed: p }))
+    const step = length / 10
+    const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false, from: 3.3 * step })
+    expect(p.points).toHaveLength(8) // the boat, then 4 … 10
+    expect(p.points[0]).toMatchObject({ along: 0, weather: { windSpeed: 3 } }) // the nearer point's forecast
+    expect(p.points[0]!.position.latitude).toBeCloseTo(54 + 3.3 / 60, 6)
+    expect(p.points[1]!.along).toBeCloseTo(0.7 * step, 3)
+    expect(p.timeline[0]!.position.latitude).toBeCloseTo(54 + 3.3 / 60, 6)
+    const back = passage(pts, s, { depart: new Date(NOW), speed, reverse: true, from: 3.3 * step })
+    expect(back.points).toHaveLength(8) // the boat, then 6 … 0
+    expect(back.points[0]!.position.latitude).toBeCloseTo(54 + 6.7 / 60, 6)
+    expect(back.points.map((x) => x.weather!.windSpeed)).toEqual([7, 6, 5, 4, 3, 2, 1, 0])
+    expect(back.distance).toBeCloseTo(6.7 * step, 3)
+  })
+
+  it('from a point along the way', () => {
     const s = series(pts, 24)
     const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: false, from: length / 2 })
     expect(p.points).toHaveLength(6)

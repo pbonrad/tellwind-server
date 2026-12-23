@@ -167,8 +167,8 @@ export interface PassageOptions {
   /** Sailed from the route's end to its start. */
   reverse: boolean
   /**
-   * Where along the route (m, in the direction sailed) the boat sets out: 0 = the start. Kept open for
-   * following the boat under way (a later release).
+   * Where along the route (m, in the direction sailed) the boat sets out: 0 = the start; under way where the boat
+   * is now (0.28, the dashboard's weather ahead). The first point is then that place, not the next forecast point.
    */
   from?: number
   /**
@@ -281,6 +281,17 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
     }))
     .filter((x) => x.along >= -1e-6)
     .sort((a, b) => a.along - b.along)
+  // under way: the boat between two forecast points, with the nearer one's forecast
+  const next = sailed[0]
+  if (from > 0 && next && next.along > 1) {
+    const behind = points.length && (opts.reverse ? points.find((p) => p.along > length - from) : points.findLast((p) => p.along < from))
+    if (behind) {
+      const back = (opts.reverse ? length - behind.along : behind.along) - from // < 0
+      const f = -back / (next.along - back)
+      const p = { ...next.p, lat: behind.lat + f * (next.p.lat - behind.lat), lon: lonBetween(behind.lon, next.p.lon, f) }
+      sailed.unshift({ p, i: f < 0.5 ? points.indexOf(behind) : next.i, along: 0, direction: next.direction })
+    }
+  }
   const depart = opts.depart.getTime()
   const distance = length - from
   const arrive = depart + (distance / opts.speed) * 1000
