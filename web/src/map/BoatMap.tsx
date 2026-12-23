@@ -57,6 +57,8 @@ export interface BoatMapProps {
   ghost?: LineString | null
   /** Where the boat is bound for: a hollow pin, and the way still ahead dashed. "Show all" fits both. */
   ahead?: Pick<SharedDestination, 'position' | 'home' | 'line'> | null
+  /** The next waypoint of the course on the boat's instruments: a small ring. */
+  waypoint?: Position | null
   /** Stretches under engine, drawn dashed in their own colour over the track. */
   motoring?: MultiLineString | null
   /**
@@ -331,6 +333,16 @@ function destinationElement(): HTMLElement {
   return el
 }
 
+/** The next waypoint of the course on the instruments (0.26): a small ring. */
+function waypointElement(): HTMLElement {
+  const el = document.createElement('div')
+  el.className = 'map-waypoint'
+  el.setAttribute('role', 'img')
+  el.setAttribute('aria-label', t('course.nextWaypoint'))
+  el.title = t('course.nextWaypoint')
+  return el
+}
+
 /**
  * The outlined boat: where, heading which way, and the forecast wind there (`from` rad, `speed` m/s; `angle` = the
  * wind angle to the course where the page has one: a route before departure and under way, never after arrival;
@@ -426,7 +438,7 @@ function badgeElement(m: MapBadge, firstTs: string): HTMLElement {
 }
 
 /** The map's markers other than the topic's: pins, the boat, the outlined boat and its badge (`wind`). */
-type MapMarkers = { start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker; expected?: Marker; wind?: Marker }
+type MapMarkers = { start?: Marker; end?: Marker; boat?: Marker; home?: Marker; destination?: Marker; waypoint?: Marker; expected?: Marker; wind?: Marker }
 
 /** The map's lines a badge keeps off where it can. */
 const LINE_LAYERS = ['levels-line', 'track-line', 'ghost-line', 'ahead-line', 'motoring-line']
@@ -571,7 +583,7 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, motoring, expected, levels, marked, badges, onLineAt, focus, instant = false, controls = true, wind, pick, way, seamarks = false }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, marked, badges, onLineAt, focus, instant = false, controls = true, wind, pick, way, seamarks = false }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<MapMarkers>({})
@@ -803,7 +815,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const place = (key: 'start' | 'end' | 'boat' | 'home' | 'destination' | 'expected' | 'wind', position: Position | null | undefined, make: () => HTMLElement, rotation = 0) => {
+    const place = (key: 'start' | 'end' | 'boat' | 'home' | 'destination' | 'waypoint' | 'expected' | 'wind', position: Position | null | undefined, make: () => HTMLElement, rotation = 0) => {
       const existing = markers.current[key]
       if (!position) {
         existing?.remove()
@@ -819,7 +831,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
           rotation,
           rotationAlignment: 'map',
           // the outlined boat's badge never turned with it; `layoutBadges` puts it beside the boat (`setOffset`)
-          anchor: key === 'boat' || key === 'expected' || key === 'wind' ? 'center' : 'bottom',
+          anchor: key === 'boat' || key === 'waypoint' || key === 'expected' || key === 'wind' ? 'center' : 'bottom',
         })
           .setLngLat(lngLat)
           .addTo(map)
@@ -833,6 +845,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       el.setAttribute('aria-label', t('track.homeHarbourMeta'))
       return el
     })
+    place('waypoint', waypoint, waypointElement)
     place('destination', ahead?.position, destinationElement)
     const destinationEl = markers.current.destination?.getElement()
     if (destinationEl) {
@@ -877,7 +890,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     }
     // the outlined boat's badge beside it, then the markers' badges around it (their sides off the line kept)
     layoutBadges(map, badgeMarkers.current, badges, badgeSides.current, false, markers.current, boatDirectionRef.current, boatTsRef.current)
-  }, [start, end, startHome, endHome, home, boat, ahead, expected, badges, ready, mapStyle])
+  }, [start, end, startHome, endHome, home, boat, ahead, waypoint, expected, badges, ready, mapStyle])
 
   // a planned route's pins open the pop-up of the harbour at their end (0.22, owner's wish); the harbour's row in the
   // list does the same, so keyboard users have it there

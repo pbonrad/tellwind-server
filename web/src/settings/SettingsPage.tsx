@@ -19,6 +19,7 @@ import { CopyField } from './CopyField.tsx'
 import { PhonesCard, SourceRow } from './PhonesCard.tsx'
 import { BoatDetailsCard } from './BoatDetailsCard.tsx'
 import { PlanningCard } from './PlanningCard.tsx'
+import { useCourse } from '../planned/queries.ts'
 import { RoutesKeyCard } from './RoutesKeyCard.tsx'
 import { EngineCard } from './EngineCard.tsx'
 import { ReceivedCard } from './ReceivedCard.tsx'
@@ -288,6 +289,7 @@ function LastOnline({ boat }: { boat: BoatWithStatus }) {
 function ApiKeyCard({ boat }: { boat: BoatWithStatus }) {
   const key = useApiKey(boat.id)
   const generate = useGenerateApiKey(boat.id)
+  const course = useCourse(boat.id)
   const [confirming, setConfirming] = useState(false)
   const [token, setToken] = useState<string>()
   const headingId = useId()
@@ -323,6 +325,12 @@ function ApiKeyCard({ boat }: { boat: BoatWithStatus }) {
             <>
               <dt>{t('settings.keyClient')}</dt>
               <dd title={current.client}>{knownClient(current.client) ?? current.client}</dd>
+            </>
+          ) : null}
+          {course.data?.course ? (
+            <>
+              <dt>{t('settings.courseControl')}</dt>
+              <dd>{t(course.data.course.control ? 'settings.courseOn' : 'settings.courseOff')}</dd>
             </>
           ) : null}
         </dl>

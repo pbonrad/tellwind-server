@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 import { api, ApiError } from '../api/client.ts'
 import { routeWeatherQuery, type RouteWeatherChoice } from './routeWeather.ts'
 import { dashboardKey } from '../live/useLiveDashboard.ts'
-import type { DestinationInput, PlannedRoute, PlannedRouteUpdate, WayCorrection } from '../api/schema.gen.ts'
+import type { CourseStart, DestinationInput, PlannedRoute, PlannedRouteUpdate, WayCorrection } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
 import { useBoats } from '../app/boats.ts'
 import { t } from '../i18n/index.ts'
@@ -118,6 +118,33 @@ export function useRemoveDestination(boatId: string) {
   return useMutation({
     mutationFn: () => api('removeDestination', { params: { boatId } }),
     onSuccess: () => invalidateDestination(client, boatId),
+  })
+}
+
+/** What the instruments follow, on pages without the dashboard's stream: asked again now and then, often while a command is under way. */
+export function useCourse(boatId: string) {
+  return useQuery({
+    queryKey: dashboardKey(boatId),
+    queryFn: ({ signal }) => api('getDashboard', { params: { boatId }, signal }),
+    select: (d) => ({ course: d.course, destination: d.destination }),
+    refetchInterval: (q) => (q.state.data?.course ? (q.state.data.course.pending ? 2_000 : 30_000) : false),
+  })
+}
+
+/** Asks the boat to follow a route; whether it did comes with the dashboard's `course`. */
+export function useStartCourse(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CourseStart) => api('startCourse', { params: { boatId }, body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: dashboardKey(boatId) }),
+  })
+}
+
+export function useStopCourse(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api('stopCourse', { params: { boatId } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: dashboardKey(boatId) }),
   })
 }
 

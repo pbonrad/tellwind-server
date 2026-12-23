@@ -15,6 +15,7 @@ import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
 import { homeFor } from '../map/PointWeather.tsx'
 import { BoatMap, type ExpectedBoat } from '../map/BoatMap.tsx'
+import { CourseOnBoard } from '../planned/Course.tsx'
 import { DestinationPicker, DestinationSection, NextDestination, UnderwayDestination } from '../planned/Destination.tsx'
 import { HistoryCharts } from './HistoryCharts.tsx'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
@@ -54,6 +55,8 @@ export function DashboardPage() {
   const pick = () => setPicking(true)
   const destination = <UnderwayDestination boatId={boat.id} destination={d.destination} now={now} offline={d.status.state === 'offline'} onEdit={pick} />
 
+  const course = <CourseOnBoard boatId={boat.id} course={d.course} target={d.destination} />
+
   return (
     <div className="dash">
       <DashHeader
@@ -86,6 +89,7 @@ export function DashboardPage() {
                     now={now}
                     next={<NextDestination boatId={boat.id} destination={d.destination} onEdit={pick} />}
                   />
+                  {course}
                 </div>
                 <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} onPosition={setExpected} />
               </>
@@ -97,8 +101,9 @@ export function DashboardPage() {
                   {d.status.state === 'offline' && d.latest ? <ValuesFrom ts={d.latest.ts} /> : null}
                   {/* just under way: the track shown is still the last one */}
                   {d.latest?.position && d.track?.ended !== false ? <DestinationSection>{destination}</DestinationSection> : null}
+                  {d.track?.ended !== false ? course : null}
                   {d.track ? (
-                    <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} destination={d.track.ended ? null : destination} />
+                    <CurrentTrack boatId={boat.id} track={d.track} state={d.status.state} destination={d.track.ended ? null : destination} course={d.track.ended ? null : course} />
                   ) : null}
                 </div>
                 <PanelTabs d={d} boatId={boat.id} now={now} tab={tab} onSelect={selectTab} onPosition={setExpected} />
@@ -392,6 +397,7 @@ function DashMap({ d, expected }: { d: Dashboard; expected: ExpectedBoat | null 
         boat={position ? { position, direction } : null}
         motoring={d.mooring ? null : d.motoring}
         ahead={d.mooring ? null : d.destination}
+        waypoint={d.course?.following?.position ?? null}
         fitKey={d.mooring ? 'mooring' : (track?.id ?? 'none')}
         {...(d.mooring ? { maxZoom: MOORING_ZOOM } : {})}
         wind={{ boatId: d.boat.id }}
@@ -408,7 +414,7 @@ function DashMap({ d, expected }: { d: Dashboard; expected: ExpectedBoat | null 
  * The current (or last) track: the label links to its page, then the same overview and start / end
  * as on the track page, and its description.
  */
-function CurrentTrack({ boatId, track, state, destination }: { boatId: string; track: Track; state: Status['state']; destination: ReactNode }) {
+function CurrentTrack({ boatId, track, state, destination, course }: { boatId: string; track: Track; state: Status['state']; destination: ReactNode; course: ReactNode }) {
   const underway = !track.ended && (state === 'sailing' || state === 'motoring')
   const label = underway ? t('dash.currentTrack') : t('dash.lastTrack')
   return (
@@ -428,6 +434,7 @@ function CurrentTrack({ boatId, track, state, destination }: { boatId: string; t
         }
       />
       <TrackEnds track={track} boatId={boatId} underway={underway} destination={destination} />
+      {course}
       <TrackDescription track={track} boatId={boatId} />
     </section>
   )

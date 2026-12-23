@@ -1805,3 +1805,33 @@ button.weather-warning:hover {
 .weather-unavailable.compact p {
   font-size: 0.8rem;
 }
+
+/* the course on the instruments (0.26), under the destination */
+.course-on-board {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.course-text {
+  min-width: 0;
+}
+.course-text p {
+  margin: 0;
+}
+.course-next,
+.course-problem {
+  font-size: 0.875rem;
+}
+.course-on-board button {
+  flex: none;
+}
+/* the next waypoint: a ring, so the way ahead shows through */
+.map-waypoint {
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--pin-end);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 2px rgb(0 0 0 / 50%);
+}

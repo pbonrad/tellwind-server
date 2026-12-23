@@ -14,6 +14,7 @@ import { homeFor } from '../map/PointWeather.tsx'
 import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
+import { RouteCourse } from './Course.tsx'
 import { SetAsDestination } from './Destination.tsx'
 import { OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
@@ -101,6 +102,7 @@ export function RoutePage() {
               <EndRow kind="end" end={route.end} onSave={saveEnd('endPlace')} />
             </ol>
           </section>
+          <RouteCourse boatId={boat.id} routeId={route.id} />
           <WayWarning way={way} onShow={() => selectTab('way')} />
           <Tabs
             tabs={[
@@ -197,6 +199,7 @@ function DeleteRoute({ boatId, route, base }: { boatId: string; route: PlannedRo
           }
         >
           <p>{t('route.deleteText', { route: routeTitle(route) })}</p>
+          {route.onBoard ? <p>{t('route.deleteOnBoard')}</p> : null}
           {remove.error ? (
             <p className="form-error" role="alert">
               {errorText(remove.error)}

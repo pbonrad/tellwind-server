@@ -1,0 +1,128 @@
+import { useState } from 'react'
+import type { Course } from '../api/schema.gen.ts'
+import { Dialog } from '../components/Dialog.tsx'
+import { formatTime } from '../format/time.ts'
+import { formatDistance, formatDuration } from '../format/units.ts'
+import { t } from '../i18n/index.ts'
+import { errorText } from '../pages/misc.tsx'
+import { useCourse, useStartCourse, useStopCourse } from './queries.ts'
+
+/** What the boat is to follow: an end of one of its routes. */
+export interface CourseTarget {
+  routeId: string
+  reverse: boolean
+}
+
+const follows = (c: Course, target: CourseTarget | null) =>
+  !!target && c.following?.source === 'signalk' && c.following.routeId === target.routeId && c.following.reverse === target.reverse
+
+/**
+ * The course on the boat's instruments (0.26, owner's decisions: the next waypoint only, no cross-track error or
+ * steering values; owner and crew only). With a destination it can be sent to the boat, which has the last word:
+ * course control must be switched on in the plugin there, the pilot not be in Track mode, and a course of the plotter
+ * stays. `compact`: only the state and the buttons (route page).
+ */
+export function CourseOnBoard({ boatId, course: c, target, compact = false }: { boatId: string; course: Course | null; target: CourseTarget | null; compact?: boolean }) {
+  const start = useStartCourse(boatId)
+  const stop = useStopCourse(boatId)
+  const [asking, setAsking] = useState<'start' | 'stop' | null>(null)
+  if (!c) return null
+  const f = c.following
+  const following = follows(c, target)
+  const possible = c.control && c.reachable && !c.pending && f?.source !== 'plotter'
+  const canStart = possible && !!target && !following
+  const canStop = possible && !!f && !compact
+  if (!f && !canStart && !c.pending && !c.problem) return null
+
+  const state = c.pending
+    ? t(c.pending === 'start' ? 'course.sending' : 'course.stopping')
+    : !f
+      ? null
+      : f.source === 'plotter'
+        ? t('course.plotter')
+        : following
+          ? t('course.following')
+          : t(f.routeId ? 'course.otherRoute' : 'course.other')
+  const numbers = f
+    ? [f.distance !== null ? formatDistance(f.distance) : null, f.timeToGo !== null && f.timeToGo >= 60 ? formatDuration(f.timeToGo) : null].filter(Boolean)
+    : []
+  const close = () => {
+    setAsking(null)
+    start.reset()
+    stop.reset()
+  }
+  const run = asking === 'stop' ? stop : start
+  const go = () => {
+    if (asking === 'stop') stop.mutate(undefined, { onSuccess: close })
+    else if (target) start.mutate({ routeId: target.routeId, reverse: target.reverse, replace: !!f }, { onSuccess: close })
+  }
+
+  return (
+    <section className="course-on-board" aria-label={t('course.title')}>
+      <div className="course-text">
+        {state ? (
+          <p className="course-state" role="status">
+            {state}
+          </p>
+        ) : null}
+        {f && !compact ? (
+          <>
+            <p className="course-next">
+              {[f.point !== null && f.pointTotal !== null ? t('course.waypointOf', { point: f.point, total: f.pointTotal }) : t('course.waypoint'), ...numbers].join(' · ')}
+            </p>
+            <p className="muted course-next">{t('course.asOf', { time: formatTime(f.asOf) })}</p>
+          </>
+        ) : null}
+        {c.problem && !c.pending ? <p className="course-problem">{t(`course.problem.${c.problem}`)}</p> : null}
+        {possible && c.pilotInTrackMode && (canStart || canStop) ? <p className="muted course-next">{t('course.problem.pilot_in_track_mode')}</p> : null}
+      </div>
+      {canStart ? (
+        <button type="button" className="button-secondary button-small" disabled={c.pilotInTrackMode} onClick={() => setAsking('start')}>
+          {t('course.send')}
+        </button>
+      ) : canStop ? (
+        <button type="button" className="button-secondary button-small" disabled={c.pilotInTrackMode} onClick={() => setAsking('stop')}>
+          {t('course.stop')}
+        </button>
+      ) : null}
+      {asking ? (
+        <Dialog
+          title={t(asking === 'start' ? 'course.sendTitle' : 'course.stopTitle')}
+          onClose={close}
+          actions={
+            <>
+              <button type="button" className="button-quiet" onClick={close}>
+                {t('common.cancel')}
+              </button>
+              <button type="button" className="button-primary" disabled={run.isPending} onClick={go}>
+                {t(asking === 'start' ? 'course.send' : 'course.stop')}
+              </button>
+            </>
+          }
+        >
+          {asking === 'start' ? (
+            <>
+              {f ? <p>{t('course.replaces')}</p> : null}
+              <p>{t('course.sendText')}</p>
+              <p className="muted">{t('course.notForNavigation')}</p>
+            </>
+          ) : (
+            <p>{t('course.stopText')}</p>
+          )}
+          {run.error ? (
+            <p className="form-error" role="alert">
+              {errorText(run.error)}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
+    </section>
+  )
+}
+
+/** A route's page, under its ends: the same while the route is the destination. */
+export function RouteCourse({ boatId, routeId }: { boatId: string; routeId: string }) {
+  const { data } = useCourse(boatId)
+  if (data?.destination?.routeId !== routeId) return null
+  return <CourseOnBoard boatId={boatId} course={data.course} target={data.destination} compact />
+}
