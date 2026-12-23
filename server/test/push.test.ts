@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { setPassword } from '../src/auth/users.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
+import { NOTIFY_KINDS } from '../src/notify/events.ts'
 import { pruneVisitorSubscriptions, vapidKeys, vapidSubject, WebPush } from '../src/notify/push.ts'
 import { createShare } from '../src/shares/shares.ts'
 import { createTrip } from '../src/trips/trips.ts'
@@ -79,14 +80,21 @@ describe('Web Push (API)', () => {
   it('the owner chooses the server channels\' events', async () => {
     const params = { boatId }
     expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params })).body).toEqual({
-      // the border crossing (0.23) is off until the owner chooses it
+      // the border crossing (0.23) and the passage are off until the owner chooses it
       serverChannels: true,
-      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true, weather: true, noDestination: true, borderCrossed: false },
+      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true, weather: true, noDestination: true, borderCrossed: false, passageOutlook: false, passageWorse: false },
       weather: { gustKn: 25, thunder: true },
     })
     const put = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { online: false } } })
     expect(put.body).toMatchObject({ events: { offline: true, online: false } })
     expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { engine: true } } })).status).toBe(400)
+    // every kind can be switched (noDestination and borderCrossed were refused until 2026-12-23)
+    for (const kind of NOTIFY_KINDS) {
+      for (const on of [true, false]) {
+        const res = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { [kind]: on } } })
+        expect(res, kind).toMatchObject({ status: 200, body: { events: { [kind]: on } } })
+      }
+    }
     const w = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { weather: { gustKn: 30 } } })
     expect(w.body).toMatchObject({ events: { online: false }, weather: { gustKn: 30, thunder: true } })
     expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { weather: { gustKn: 5 } } })).status).toBe(400)
@@ -158,6 +166,25 @@ describe('Web Push (dispatcher)', () => {
       { endpoint: 'https://push.example/a', ok: true },
       { endpoint: 'https://push.example/c', ok: false },
     ])
+  })
+
+  it('only those who have, or have not, chosen another kind too (a weather warning during a watched passage)', async () => {
+    const calls: string[] = []
+    const fake = (async (u: string) => {
+      calls.push(String(u))
+      return new Response(null, { status: 201 })
+    }) as unknown as typeof fetch
+    await subscribe(['weather'], 'https://push.example/weather')
+    await subscribe(['weather', 'passageWorse'], 'https://push.example/both')
+    const push = new WebPush({ pool, log: quiet, fetch: fake, resolve: publicHost })
+    const event = { kind: 'weather', warning: { kind: 'thunder', from: new Date().toISOString(), peakAt: new Date().toISOString(), gust: null, direction: null } } as const
+    const to = async (audience?: Parameters<typeof push.send>[2]) => {
+      await push.send({ id: boatId, name: 'Blue Haven' }, event, audience)
+      return calls.splice(0).map((u) => u.split('/').at(-1)).sort()
+    }
+    expect(await to()).toEqual(['both', 'weather'])
+    expect(await to({ kind: 'passageWorse', on: false })).toEqual(['weather'])
+    expect(await to({ kind: 'passageWorse', on: true })).toEqual(['both'])
   })
 
   it('a user who left the crew or was deactivated gets nothing', async () => {

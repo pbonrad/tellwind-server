@@ -305,8 +305,8 @@ export type EngineSetting = {
   threshold: number
 }
 
-/** What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels). Visitors on share pages may get departed, arrived and borderCrossed only. */
-export type NotifyKind = "offline" | "online" | "departed" | "arrived" | "batteryLow" | "weather" | "noDestination" | "borderCrossed"
+/** What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels); `passageOutlook` = what to expect on the way to the destination, right after leaving; `passageWorse` = the forecast for the rest of the way got worse (both off until chosen; who has `passageWorse` gets no `weather` while that way is watched). Visitors on share pages may get departed, arrived and borderCrossed only. */
+export type NotifyKind = "offline" | "online" | "departed" | "arrived" | "batteryLow" | "weather" | "noDestination" | "borderCrossed" | "passageOutlook" | "passageWorse"
 
 export type NotifyEvents = {
   offline: boolean
@@ -317,6 +317,8 @@ export type NotifyEvents = {
   weather: boolean
   noDestination: boolean
   borderCrossed: boolean
+  passageOutlook: boolean
+  passageWorse: boolean
 }
 
 export type WeatherAlertSettings = {
@@ -655,6 +657,10 @@ export type NotifySettingsInput = {
     arrived?: boolean
     batteryLow?: boolean
     weather?: boolean
+    noDestination?: boolean
+    borderCrossed?: boolean
+    passageOutlook?: boolean
+    passageWorse?: boolean
   }
   weather?: {
     gustKn?: number

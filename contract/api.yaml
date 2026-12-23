@@ -2839,13 +2839,13 @@ components:
 
     NotifyKind:
       type: string
-      enum: [offline, online, departed, arrived, batteryLow, weather, noDestination, borderCrossed]
-      description: What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels). Visitors on share pages may get departed, arrived and borderCrossed only.
+      enum: [offline, online, departed, arrived, batteryLow, weather, noDestination, borderCrossed, passageOutlook, passageWorse]
+      description: What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels); `passageOutlook` = what to expect on the way to the destination, right after leaving; `passageWorse` = the forecast for the rest of the way got worse (both off until chosen; who has `passageWorse` gets no `weather` while that way is watched). Visitors on share pages may get departed, arrived and borderCrossed only.
 
     NotifyEvents:
       type: object
       additionalProperties: false
-      required: [offline, online, departed, arrived, batteryLow, weather, noDestination, borderCrossed]
+      required: [offline, online, departed, arrived, batteryLow, weather, noDestination, borderCrossed, passageOutlook, passageWorse]
       properties:
         offline: { type: boolean }
         online: { type: boolean }
@@ -2855,6 +2855,8 @@ components:
         weather: { type: boolean }
         noDestination: { type: boolean }
         borderCrossed: { type: boolean }
+        passageOutlook: { type: boolean }
+        passageWorse: { type: boolean }
 
     WeatherAlertSettings:
       type: object
@@ -3207,6 +3209,10 @@ components:
             arrived: { type: boolean }
             batteryLow: { type: boolean }
             weather: { type: boolean }
+            noDestination: { type: boolean }
+            borderCrossed: { type: boolean }
+            passageOutlook: { type: boolean }
+            passageWorse: { type: boolean }
         weather:
           type: object
           additionalProperties: false

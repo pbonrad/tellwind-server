@@ -2,7 +2,7 @@ import { checkEndpoint, resolveHost, type EndpointCheck, type ResolveHost } from
 import type { FastifyBaseLogger } from 'fastify'
 import { generateRequestDetails, generateVAPIDKeys } from 'web-push'
 import type { Pool } from '../db.ts'
-import { linkQuery, VISITOR_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
+import { type Audience, linkQuery, VISITOR_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
 import { messageFor } from './messages.ts'
 
 /** The server's VAPID key pair (base64url), made once and kept in server_settings. */
@@ -128,14 +128,14 @@ export class WebPush implements Dispatcher {
     return rows.length > 0
   }
 
-  async send(boat: { id: string; name: string }, event: NotifyEvent): Promise<void> {
+  async send(boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience): Promise<void> {
     const { rows } = await this.#pool.query<SubRow>(
       `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin
          FROM push_subscriptions s JOIN users u ON u.id = s.user_id AND u.disabled_at IS NULL
-        WHERE s.boat_id = $1 AND $2 = ANY (s.events)
+        WHERE s.boat_id = $1 AND $2 = ANY (s.events) AND ($3::text IS NULL OR ($3 = ANY (s.events)) = $4::boolean)
           AND (EXISTS (SELECT 1 FROM boats b WHERE b.id = s.boat_id AND b.user_id = s.user_id)
                OR EXISTS (SELECT 1 FROM boat_crew c WHERE c.boat_id = s.boat_id AND c.user_id = s.user_id))`,
-      [boat.id, event.kind],
+      [boat.id, event.kind, audience?.kind ?? null, audience?.on ?? null],
     )
     const m = messageFor(boat.name, event, undefined)
     const urgency = m.priority === 'high' ? 'high' : 'normal'

@@ -8,6 +8,7 @@ import { OpenWeatherMapGeocoder } from './openweathermap.ts'
 import { CallBudget } from './weather/budget.ts'
 import { WeatherNow } from './weather/now.ts'
 import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
+import { RouteForecasts } from './planned/weather.ts'
 import { BackgroundWorker } from './worker.ts'
 import { SeamapTiles, tileSource } from './seamap/tiles.ts'
 import { parseChannel } from './notify/channels/index.ts'
@@ -35,7 +36,10 @@ const weather = config.simulatedWeather
 const external = { ...(geocoder ? { geocoder } : {}), ...(weather ? { weather } : {}) }
 // one cache for the dashboards' weather and the worker's weather warnings
 const weatherNow = weather ? new WeatherNow(weather) : undefined
-const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...(weatherNow ? { weatherNow } : {}) })
+// and one for the weather along routes and the worker's passage notifications
+const routeForecasts = weather ? new RouteForecasts(weather) : undefined
+const shared = { ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
+const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...shared })
 app.live.start()
 
 const channels = config.notifyUrls.map((u) => parseChannel(u))
@@ -52,7 +56,7 @@ worker = new BackgroundWorker({
   ...(config.seamapEnabled ? { seamap: new SeamapTiles({ pool, source: tileSource(config.seamapTilesUrl) }) } : {}),
   onRoutesChecked: (boats) => boats.forEach((b) => app.live.notify(b)),
   ...external,
-  ...(weatherNow ? { weatherNow } : {}),
+  ...shared,
 })
 if (config.simulatedWeather) {
   app.log.warn(`SIMULATED_WEATHER: weather${owmKey ? '' : ' and place names'} are test data (development only)`)

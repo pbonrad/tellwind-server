@@ -1,4 +1,6 @@
 import type { Message } from './channels/index.ts'
+import { KNOT } from '../tracks/params.ts'
+import type { RatingWarningDto, RatingWarningKind } from '../weather/rating.ts'
 import type { NotifyEvent } from './events.ts'
 
 /** "12 minutes", "3 hours", "2 days" (English; translations later). */
@@ -22,6 +24,74 @@ export const compass = (rad: number) => COMPASS[Math.round((((rad * 180) / Math.
 
 /** The battery's id as people say it: "house battery", "starter battery", "battery 1". */
 const batteryName = (id: string) => (/^\d+$/.test(id) ? `battery ${id}` : `${id} battery`)
+
+/** The levels' names, as the web app says them (`rating.label.*`). */
+const LEVELS = ['Easy', 'Light', 'Sustained', 'Demanding', 'Dangerous']
+const levelName = (level: number) => LEVELS[level - 1] ?? `Level ${level}`
+
+const kn = (v: number | null) => `${Math.round((v ?? 0) / KNOT)} kn`
+const nm = (v: number | null | undefined) => {
+  const d = (v ?? 0) / 1852
+  return `${d < 10 ? d.toFixed(1).replace(/\.0$/, '') : Math.round(d)} nm`
+}
+
+/** An alert on the way in a few words, in nautical units as the other messages; null: not in a message. */
+function alertText(w: RatingWarningDto): string | null {
+  switch (w.kind) {
+    case 'wind':
+      return `wind up to ${kn(w.peak)}`
+    case 'gusts':
+      return `gusts up to ${kn(w.peak)}`
+    case 'sea':
+      return `waves up to ${(w.peak ?? 0).toFixed(1)} m`
+    case 'windAgainstTide':
+      return 'wind against tide'
+    case 'shortChop':
+      return w.counts ? 'short chop' : 'short chop from astern'
+    case 'thunder':
+      return 'thunderstorms'
+    case 'visibility':
+      return `visibility down to ${nm(w.peak)}`
+    case 'darkArrival':
+      return w.afterDusk === false ? 'arrival after sunset' : 'arrival after dark'
+    case 'upwind':
+      return `upwind for ${nm(w.distance)}`
+    case 'lightWind':
+      return `little wind for ${nm(w.distance)}`
+    case 'rain':
+      return null
+  }
+}
+
+/** At most this many alerts in a message: a banner shows about two lines. */
+const MAX_ALERTS = 3
+const LOWEST: ReadonlySet<RatingWarningKind> = new Set(['visibility', 'upwind', 'lightWind'])
+
+/**
+ * The passage's alerts in words, one per kind (its worst place; a beat's and a calm's distances added up), in the
+ * order given (by importance). `when`: with the time to it.
+ */
+function alertsText(warnings: RatingWarningDto[], now: Date, when: boolean): string {
+  const byKind = new Map<RatingWarningKind, RatingWarningDto>()
+  for (const w of warnings) {
+    const m = byKind.get(w.kind)
+    const worse = !m || (w.peak !== null && (m.peak === null || (LOWEST.has(w.kind) ? w.peak < m.peak : w.peak > m.peak)))
+    const distance = w.distance === undefined ? undefined : w.distance + (m?.distance ?? 0)
+    byKind.set(w.kind, { ...(worse ? w : m), ...(distance === undefined ? {} : { distance }) })
+  }
+  return [...byKind.values()]
+    .flatMap((w) => {
+      const text = alertText(w)
+      const time = when && w.kind !== 'darkArrival' ? ` ${inAbout(Date.parse(w.peakAt ?? w.from) - now.getTime())}` : ''
+      return text ? [text + time] : []
+    })
+    .slice(0, MAX_ALERTS)
+    .join(', ')
+}
+
+/** The title names the destination and the text the boat; without a name for it the title names the boat. */
+const passageBody = (boatName: string, place: { name: string } | null, text: string) =>
+  place ? `${boatName}: ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text.charAt(0).toUpperCase() + text.slice(1)
 
 /**
  * The text of a notification, in English (one place, for translations later). Places by name only, like
@@ -75,6 +145,26 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
       )
     case 'borderCrossed':
       return m(`${boatName} entered ${country(event.to)} ${flag(event.to)}`, `Under way from ${country(event.from)} into ${country(event.to)}.`, 'default', ['world_map'])
+    // the passage: how long from now, as the other messages (the server knows no time zone)
+    case 'passageOutlook': {
+      const alerts = alertsText(event.warnings, now, false)
+      const there = `There ${inAbout(event.arrive.getTime() - now.getTime())}.`
+      return m(
+        event.place ? `To ${event.place.name}: ${levelName(event.level)}` : `${boatName}: ${levelName(event.level)} passage`,
+        passageBody(boatName, event.place, alerts ? `${alerts}. ${there}` : there),
+        'default',
+        ['compass'],
+      )
+    }
+    case 'passageWorse': {
+      const alerts = alertsText(event.warnings, now, true)
+      return m(
+        `${event.place ? `To ${event.place.name}` : boatName}: ${event.raised ? `now ${levelName(event.level)}` : 'forecast worse'}`,
+        passageBody(boatName, event.place, `${alerts || 'the forecast for the rest of the way got worse'}.`),
+        'high',
+        ['warning', 'compass'],
+      )
+    }
     case 'arrived':
       return m(
         event.place ? `${boatName} arrived in ${event.place.name}` : `${boatName} has stopped`,

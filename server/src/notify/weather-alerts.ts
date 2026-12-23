@@ -4,7 +4,7 @@ import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
 import { HOME_RADIUS } from '../tracks/params.ts'
 import type { WeatherNow } from '../weather/now.ts'
 import { alertSettings, weatherWarnings, type WarningKind, type WeatherAlertSettings } from '../weather/warnings.ts'
-import type { Dispatcher } from './events.ts'
+import type { Audience, Dispatcher } from './events.ts'
 
 /** How often a boat's forecast is looked at for warnings (ms). */
 export const WEATHER_CHECK_MS = 30 * 60_000
@@ -21,23 +21,31 @@ export async function getWeatherAlert(pool: Pool, boatId: string): Promise<Weath
  * through the same WeatherNow cache as the dashboards. A kind is notified when it appears; it is kept in
  * boat_alerts.weather until the forecast no longer has it, so it is sent once per episode. Messages name the
  * place of that fix (looked up only when something is sent), else "where the boat is".
+ *
+ * While the passage to a destination is watched (`covers`, passage-alerts.ts), those who get `passageWorse` don't get
+ * these as well (owner's decision 2026-12-23: only they, it is off until chosen). Such a warning is kept in
+ * `withheld` and sent to them if it still stands once the passage is no longer watched (arrived, offline): a gale
+ * over tonight's harbour was in no passage forecast.
  */
 export class WeatherAlerts {
   readonly #checked = new Map<string, number>()
   readonly #pool: Pool
   readonly #weatherNow: WeatherNow
   readonly #geocoder: Geocoder | undefined
+  readonly #covers: (boatId: string) => boolean
 
-  constructor(pool: Pool, weatherNow: WeatherNow, geocoder?: Geocoder) {
+  constructor(pool: Pool, weatherNow: WeatherNow, geocoder?: Geocoder, covers: (boatId: string) => boolean = () => false) {
     this.#pool = pool
     this.#weatherNow = weatherNow
     this.#geocoder = geocoder
+    this.#covers = covers
   }
 
   async run(opts: { dispatchers: Dispatcher[]; log: Pick<FastifyBaseLogger, 'info' | 'warn'>; now: Date }): Promise<number> {
-    const { rows: boats } = await this.#pool.query<{ id: string; name: string; lat: number; lon: number; kinds: WarningKind[] | null }>(
+    const { rows: boats } = await this.#pool.query<{ id: string; name: string; lat: number; lon: number; kinds: WarningKind[] | null; withheld: WarningKind[] | null }>(
       `SELECT b.id::text, coalesce(b.name, 'Boat') AS name, ST_Y(p.position::geometry) AS lat, ST_X(p.position::geometry) AS lon,
-              (SELECT array_agg(k) FROM jsonb_array_elements_text(a.weather->'kinds') k) AS kinds
+              (SELECT array_agg(k) FROM jsonb_array_elements_text(a.weather->'kinds') k) AS kinds,
+              (SELECT array_agg(k) FROM jsonb_array_elements_text(a.weather->'withheld') k) AS withheld
          FROM boats b JOIN boat_alerts a ON a.boat_id = b.id
          JOIN LATERAL (SELECT position FROM records WHERE boat_id = b.id AND position IS NOT NULL AND NOT position_outlier
                          AND NOT is_hidden(boat_id, ts) ORDER BY ts DESC LIMIT 1) p ON true`,
@@ -58,18 +66,25 @@ export class WeatherAlerts {
         opts.log.warn({ err: { message: (err as Error).message }, boatId: boat.id }, 'weather warnings not checked')
         continue
       }
+      const covered = this.#covers(boat.id)
+      const fresh = warnings.filter((w) => !before.includes(w.kind))
+      const held = warnings.filter((w) => boat.withheld?.includes(w.kind))
+      const withheld = covered ? [...held, ...fresh] : []
       await this.#pool.query('UPDATE boat_alerts SET weather = $2, updated_at = now() WHERE boat_id = $1', [
         boat.id,
-        JSON.stringify({ kinds: warnings.map((w) => w.kind) }),
+        JSON.stringify({ kinds: warnings.map((w) => w.kind), withheld: withheld.map((w) => w.kind) }),
       ])
-      const fresh = warnings.filter((w) => !before.includes(w.kind))
-      const place: Place | null = fresh.length ? await placeAt(this.#pool, this.#geocoder, boat.id, boat.lat, boat.lon, HOME_RADIUS) : null
-      for (const warning of fresh) {
+      const sends: Array<{ warning: (typeof warnings)[number]; audience?: Audience }> = [
+        ...fresh.map((warning) => (covered ? { warning, audience: { kind: 'passageWorse', on: false } as const } : { warning })),
+        ...(covered ? [] : held.map((warning) => ({ warning, audience: { kind: 'passageWorse', on: true } as const }))),
+      ]
+      const place: Place | null = sends.length ? await placeAt(this.#pool, this.#geocoder, boat.id, boat.lat, boat.lon, HOME_RADIUS) : null
+      for (const { warning, audience } of sends) {
         sent++
         opts.log.info({ boatId: boat.id, event: 'weather', warning: warning.kind }, 'notification')
         for (const d of opts.dispatchers) {
           try {
-            await d.send({ id: boat.id, name: boat.name }, { kind: 'weather', warning, place })
+            await d.send({ id: boat.id, name: boat.name }, { kind: 'weather', warning, place }, audience)
           } catch (err) {
             opts.log.warn({ err: { message: (err as Error).message }, boatId: boat.id }, 'notification not sent')
           }

@@ -72,7 +72,8 @@ trips, look back with statistics, and export them as a readable logbook.
   outside the shared time.
 - **Notifications:** on your phone or computer when the boat leaves or arrives, enters another
   country, goes offline or comes back, a battery runs low, or the forecast brings strong gusts or
-  thunderstorms. Visitors of a share link can get told when the boat leaves, arrives and enters
+  thunderstorms. Sailing to a destination, also what to expect when leaving, and when the forecast
+  on the way gets worse. Visitors of a share link can get told when the boat leaves, arrives and enters
   another country. The server can also send to ntfy, or
   through an Apprise API to Telegram, e-mail and many more.
 - **Crew:** invite your crew with a link. They get their own login and see and use the boat like
@@ -1045,10 +1046,12 @@ Tellwind tells you what the boat does, without anyone watching the dashboard:
 | **Leaves** | A track has begun (after about 0.25 nm, so moving to another berth never counts). It names where, and the destination when one is set. |
 | **No destination** | Owner and crew: the boat left without a destination while a share link is live (a trip that is on, or a shared track under way) and the boat has routes. The message opens the dashboard's destination picker. |
 | **Enters another country** | Under way, the boat's position belongs to another country than before (*Blue Haven entered Germany*): on land, rivers and canals the country it lies in, at sea the country whose waters it lies in (international waters in between are no country). Then quiet for 30 minutes, for a river along a border. Off until chosen, also for the server channels. |
+| **Passage outlook** | Owner and crew, with a destination set: right after leaving (or when the destination is set under way), the level, the main alerts and how long it takes. Opens the dashboard's *Passage* tab on *Ahead*. Off until chosen, also for the server channels. |
+| **Forecast on the way gets worse** | Owner and crew, under way to a destination: the level for the rest of the way rises above the highest one told on this passage, or there is a new alert (strong wind or gusts, sea, thunderstorms, wind against tide, short chop, poor visibility, arrival after dark). Each alert once per passage; nothing when it eases. Looked at every 30 minutes, from the boat's position at its own speed, not while it is offline. Opens *Ahead* too. Off until chosen, also for the server channels. For planning, not for navigation. |
 | **Arrives** | The boat lies still again, also when it went offline right on arrival. It names where. |
 | **Offline / back online** | Offline when the next upload is overdue (see [How tracks are made](#how-tracks-are-made)); "back online" only after an "offline" was sent. |
 | **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). A battery that reports only its voltage (e.g. the starter, or a boat without a battery monitor): below 11.9 V, again after it was above 12.4 V (24 V systems: 23.8 / 24.8 V). |
-| **Weather warning** | The forecast for the next 12 hours at the boat's position has gusts from a threshold (default 25 kn) or thunderstorms. Once per episode; the dashboard shows the warning too. |
+| **Weather warning** | The forecast for the next 12 hours at the boat's position has gusts from a threshold (default 25 kn) or thunderstorms. Once per episode; the dashboard shows the warning too. Whoever has *Forecast on the way gets worse* turned on doesn't get it while that passage is watched; one that still stands on arrival, or when the boat goes offline, comes then. |
 
 **In the browser (Web Push).** Press the bell in the top bar (or go to Settings → *Notifications*),
 *Turn on notifications* on each phone or computer that should get them, and pick the events. They arrive also while Tellwind is closed.

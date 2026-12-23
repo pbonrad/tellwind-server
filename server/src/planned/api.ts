@@ -6,6 +6,7 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
+import { aheadOptions } from './ahead.ts'
 import { startCourse, stopCourse } from './course.ts'
 import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, wayAhead, type DestinationProblem } from './destination.ts'
 import { routeHistory } from './history.ts'
@@ -192,13 +193,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     if (way === 'no_destination') throw new HttpError(404, 'no_destination', 'The boat has no destination')
     if (way === 'not_underway') throw new HttpError(409, 'not_underway', 'The boat is not under way on its route')
     const { points, forecast, end } = await routeForecast(req, boat.id, way.routeId)
-    const speed = Math.min(PLANNING_SPEED.max, way.speed ?? boat.planningSpeed ?? DEFAULT_PLANNING_SPEED)
-    // off the route's line the boat first sails back to it, so the arrival is the ETA's
-    const back = Math.max(0, way.remaining - ((points.at(-1)?.along ?? 0) - way.along))
-    // a fix from before the forecast's first hour: still that hour's weather (up to half an hour, see `passage`)
-    const depart = new Date(Math.max(way.asOf.getTime() + (back / speed) * 1000, forecast.series.times[0]!.getTime() - 29 * 60_000))
     return {
-      ...routeWeather(points, forecast, end, { depart, speed, reverse: way.reverse, from: way.along }),
+      ...routeWeather(points, forecast, end, aheadOptions(way, points, forecast.series.times[0]!, boat.planningSpeed)),
       routeId: way.routeId,
       asOf: way.asOf.toISOString(),
       ownSpeed: way.speed !== null,

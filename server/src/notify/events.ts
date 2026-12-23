@@ -1,4 +1,5 @@
 import type { Place } from '../tracks/geocode.ts'
+import type { RatingWarningDto } from '../weather/rating.ts'
 import type { WeatherWarningDto } from '../weather/warnings.ts'
 
 /**
@@ -17,17 +18,23 @@ export type NotifyEvent =
   | { kind: 'noDestination' }
   /** Release 0.23: under way into another country (ISO 3166-1 alpha-2; notify/watch.ts). */
   | { kind: 'borderCrossed'; from: string; to: string }
+  /** What to expect on the way to the destination, right after leaving (notify/passage-alerts.ts). */
+  | { kind: 'passageOutlook'; place: Place | null; level: number; warnings: RatingWarningDto[]; arrive: Date }
+  /** The forecast for the rest of the way got worse: a higher level (`raised`) or new alerts. */
+  | { kind: 'passageWorse'; place: Place | null; level: number; raised: boolean; warnings: RatingWarningDto[] }
 
 export type NotifyKind = NotifyEvent['kind']
-export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather', 'noDestination', 'borderCrossed']
+export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather', 'noDestination', 'borderCrossed', 'passageOutlook', 'passageWorse']
 /** Kinds added later are off until chosen (owner's decision 2026-12-18), also for the server channels. */
-export const OFF_UNTIL_CHOSEN: readonly NotifyKind[] = ['borderCrossed']
+export const OFF_UNTIL_CHOSEN: readonly NotifyKind[] = ['borderCrossed', 'passageOutlook', 'passageWorse']
 /** The kinds visitors on share pages may get. */
 export const VISITOR_KINDS: readonly NotifyKind[] = ['departed', 'arrived', 'borderCrossed']
 
-/** The dashboard's query for an event's link: the Weather tab for warnings, the destination picker for the reminder. */
+/** The dashboard's query for an event's link: the Weather tab for warnings, the destination picker for the reminder, the Passage tab (it opens on Ahead) for the passage. */
 export function linkQuery(kind: NotifyKind): string {
-  return kind === 'weather' ? '?tab=weather' : kind === 'noDestination' ? '?destination=1' : ''
+  if (kind === 'weather') return '?tab=weather'
+  if (kind === 'passageOutlook' || kind === 'passageWorse') return '?tab=passage'
+  return kind === 'noDestination' ? '?destination=1' : ''
 }
 
 /** A low battery: state of charge below this (ratio, like the dashboard's `socLevel` "low"). */
@@ -127,9 +134,15 @@ export function diffAlerts(prev: AlertState | undefined, now: AlertSnapshot): { 
   return { state, events }
 }
 
+/** Only those who have (`on`) or have not chosen another kind too. */
+export interface Audience {
+  kind: NotifyKind
+  on: boolean
+}
+
 /** Sends events somewhere (server channels, Web Push). Must not throw: a failed send is logged and dropped. */
 export interface Dispatcher {
-  send(boat: { id: string; name: string }, event: NotifyEvent): Promise<void>
+  send(boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience): Promise<void>
   /** Whether anyone would get this kind for the boat (weather warnings are only fetched then). */
   wants(boatId: string, kind: NotifyKind): Promise<boolean>
 }

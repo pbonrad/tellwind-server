@@ -83,7 +83,8 @@ export function DashboardPage() {
   )
   // a fixed bridge too low, still ahead: on every tab, as on the route page
   const warning = <AheadWarning way={ahead.way} airHeight={boat.details.airHeight} onShow={() => showSide('way')} />
-  const passage = shownSide ? { sides, side: shownSide, setSide } : null
+  // choosing a side drops `?tab=` too, so a passage notification's link opens on Ahead again
+  const passage = shownSide ? { sides, side: shownSide, setSide: showSide } : null
 
   const course = <CourseOnBoard boatId={boat.id} course={d.course} target={d.destination} />
 

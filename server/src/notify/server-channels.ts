@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from '../db.ts'
 import type { Channel } from './channels/index.ts'
-import { linkQuery, NOTIFY_KINDS, OFF_UNTIL_CHOSEN, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
+import { type Audience, linkQuery, NOTIFY_KINDS, OFF_UNTIL_CHOSEN, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
 import { messageFor } from './messages.ts'
 
 /** The owner's choice for the server channels (`boats.notify_events`); unset kinds are on, except `OFF_UNTIL_CHOSEN`. */
@@ -39,9 +39,10 @@ export class ServerChannels implements Dispatcher {
     return this.#channels.length > 0 && (await getNotifyEvents(this.#pool, boatId))[kind]
   }
 
-  async send(boat: { id: string; name: string }, event: NotifyEvent): Promise<void> {
+  async send(boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience): Promise<void> {
     if (!this.#channels.length) return
-    if (!(await getNotifyEvents(this.#pool, boat.id))[event.kind]) return
+    const chosen = await getNotifyEvents(this.#pool, boat.id)
+    if (!chosen[event.kind] || (audience && chosen[audience.kind] !== audience.on)) return
     const message = messageFor(boat.name, event, dashboardUrl(this.#publicUrl, boat.id, event.kind))
     await Promise.all(
       this.#channels.map((c) =>

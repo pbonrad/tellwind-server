@@ -363,6 +363,7 @@ function renderDashboard(
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
+  return { router }
 }
 
 beforeEach(() => {
@@ -719,6 +720,14 @@ describe('the way ahead (0.28)', () => {
     expect(within(screen.getByRole('tabpanel')).queryByRole('table')).toBeNull()
     await userEvent.click(screen.getByRole('tab', { name: 'Instruments' }))
     await waitFor(() => expect(map).toHaveAttribute('data-levels', '')) // nothing left on the map
+  })
+
+  it('choosing a side drops the link\'s ?tab=, so a passage notification\'s link opens on Ahead again', async () => {
+    const { router } = renderDashboard(dashboard({ destination: bound() }), BOAT, { route: plannedRoute(), ahead: aheadWeather(), url: '/boats/7?tab=passage' })
+    expect(await screen.findByRole('button', { name: 'Ahead' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'So far' }))
+    expect(screen.getByRole('button', { name: 'So far' })).toHaveAttribute('aria-pressed', 'true')
+    expect(router.state.location.search).toBe('')
   })
 
   it('at the planning speed it says so; offline there is no weather ahead, the track only', async () => {

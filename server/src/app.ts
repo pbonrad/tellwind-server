@@ -73,6 +73,8 @@ export interface AppDeps {
   weather?: WeatherService
   /** The current weather's cache, shared with the worker's weather warnings (made from `weather` when not given). */
   weatherNow?: WeatherNow
+  /** The forecasts along routes, shared with the worker's passage notifications (made from `weather` when not given). */
+  routeForecasts?: RouteForecasts
   /** Name lookup for push addresses (tests: fake push hosts); default DNS. */
   resolveHost?: ResolveHost
 }
@@ -94,11 +96,12 @@ export function buildApp({
   geocoder,
   weather,
   weatherNow: sharedWeatherNow,
+  routeForecasts: sharedRouteForecasts,
   resolveHost,
 }: AppDeps): FastifyInstance {
   const weatherNow = sharedWeatherNow ?? (weather ? new WeatherNow(weather) : undefined)
   const wind = weather ? new WindFields(weather) : undefined
-  const routeForecasts = weather ? new RouteForecasts(weather) : undefined
+  const routeForecasts = sharedRouteForecasts ?? (weather ? new RouteForecasts(weather) : undefined)
   // high and low water at a track's harbours (0.20), for the owner's and the shared track pages
   const trackTides = new TrackTides(weather, pool)
   const app = Fastify({

@@ -3,10 +3,12 @@ import type { Pool } from './db.ts'
 import type { Dispatcher } from './notify/events.ts'
 import { watchBoats, type WatchResult } from './notify/watch.ts'
 import { pruneVisitorSubscriptions } from './notify/push.ts'
+import { PassageAlerts } from './notify/passage-alerts.ts'
 import { WeatherAlerts } from './notify/weather-alerts.ts'
 import type { WeatherNow } from './weather/now.ts'
 import { dropOldRequests } from './import/signalk.ts'
 import { clearArrived } from './planned/destination.ts'
+import type { RouteForecasts } from './planned/weather.ts'
 import { checkPendingRoutes, checkPendingTracks } from './seamap/features.ts'
 import type { SeamapTiles } from './seamap/tiles.ts'
 import { geocodePending, type Geocoder } from './tracks/geocode.ts'
@@ -22,7 +24,7 @@ import type { WeatherService } from './weather/provider.ts'
 /** Finished tracks looked at for bridges, locks, harbours and borders per run (0.23). */
 export const TRACKS_PER_RUN = 3
 
-type Step = 'weather' | 'history' | 'marine' | 'geocode' | 'warnings' | 'seamap'
+type Step = 'weather' | 'history' | 'marine' | 'geocode' | 'warnings' | 'passage' | 'seamap'
 
 export interface BackgroundWorkerOptions {
   pool: Pool
@@ -40,6 +42,8 @@ export interface BackgroundWorkerOptions {
   dispatchers?: Dispatcher[]
   /** The forecast for weather warnings (shared with the dashboards' cache); none: no warnings. */
   weatherNow?: WeatherNow
+  /** The forecast along routes for passage notifications (shared with the route page's cache); none: no such notifications. */
+  routeForecasts?: RouteForecasts
   /** Called after each run (e.g. to refresh live dashboards). */
   onRun?: (result: RunResult) => void
   /** Seamap tiles for bridges and locks along planned routes (0.22); none (`SEAMAP_ENABLED=false`): not looked for. */
@@ -55,6 +59,8 @@ export interface RunResult {
   notified: WatchResult | undefined
   /** Weather warnings sent. */
   warned: number | undefined
+  /** Passage notifications sent. */
+  passages: number | undefined
   weather: { fetched: number } | undefined
   history: HistoryResult | undefined
   marine: MarineResult | undefined
@@ -82,6 +88,7 @@ export class BackgroundWorker {
   readonly #onRun: BackgroundWorkerOptions['onRun']
   readonly #dispatchers: Dispatcher[]
   readonly #weatherAlerts: WeatherAlerts | undefined
+  readonly #passageAlerts: PassageAlerts | undefined
   readonly #pausedUntil = new Map<Step, number>()
   readonly #seamap: SeamapTiles | undefined
   readonly #onRoutesChecked: BackgroundWorkerOptions['onRoutesChecked']
@@ -104,7 +111,10 @@ export class BackgroundWorker {
     this.#backoffMs = opts.backoffMs ?? 5 * 60_000
     this.#onRun = opts.onRun
     this.#dispatchers = opts.dispatchers ?? []
-    this.#weatherAlerts = opts.weatherNow ? new WeatherAlerts(opts.pool, opts.weatherNow, opts.geocoder) : undefined
+    this.#passageAlerts = opts.routeForecasts ? new PassageAlerts(opts.pool, opts.routeForecasts, opts.geocoder) : undefined
+    this.#weatherAlerts = opts.weatherNow
+      ? new WeatherAlerts(opts.pool, opts.weatherNow, opts.geocoder, (boatId) => this.#passageAlerts?.covers(boatId) ?? false)
+      : undefined
     this.#seamap = opts.seamap
     this.#onRoutesChecked = opts.onRoutesChecked
   }
@@ -186,11 +196,15 @@ export class BackgroundWorker {
     const levels = await this.#levels(now)
     // last: the new track exists and its start is named; its own failure never stops the other steps
     const notified = await this.#notify(now)
+    // right after "departed", and before the warnings: a watched passage holds those back (weather-alerts.ts)
+    const passages = this.#passageAlerts
+      ? await this.#external('passage', now, () => this.#passageAlerts!.run({ dispatchers: this.#dispatchers, log: this.#log, now }))
+      : undefined
     const warned = this.#weatherAlerts
       ? await this.#external('warnings', now, () => this.#weatherAlerts!.run({ dispatchers: this.#dispatchers, log: this.#log, now }))
       : undefined
     this.#checkRoutes(now)
-    const result = { rebuilt, arrived, notified, warned, weather, history, marine, geocoded, levels }
+    const result = { rebuilt, arrived, notified, passages, warned, weather, history, marine, geocoded, levels }
     this.#onRun?.(result)
     return result
   }

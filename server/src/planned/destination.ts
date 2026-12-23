@@ -264,6 +264,9 @@ export async function getDestination(
 export interface WayAhead {
   routeId: string
   reverse: boolean
+  /** The destination's name; null where unknown. */
+  place: Place | null
+  position: { latitude: number; longitude: number }
   /** Where the boat is along the route (m, in the direction sailed). */
   along: number
   /** What is left to sail (m), the way back to the route's line included, as the ETA counts it. */
@@ -282,7 +285,7 @@ export async function wayAhead(pool: Pool, boatId: string, now = new Date()): Pr
   if (!status.moving || d.along === null || d.distance === null || !d.asOf) return 'not_underway'
   const asOf = new Date(d.asOf)
   const speed = await speedUnderWay(pool, boatId, asOf, track)
-  return { routeId: d.routeId, reverse: d.reverse, along: d.along, remaining: d.distance, asOf, speed: speed !== null && speed >= MIN_SPEED ? speed : null }
+  return { routeId: d.routeId, reverse: d.reverse, place: d.place, position: d.position, along: d.along, remaining: d.distance, asOf, speed: speed !== null && speed >= MIN_SPEED ? speed : null }
 }
 
 const SPEED_WINDOW = 60 * 60 // s

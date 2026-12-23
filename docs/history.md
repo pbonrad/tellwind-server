@@ -339,6 +339,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   the licence prevails: shipped simplified, with attribution). The server uses the same waters, no longer the nearest coast
   within 12 nm. The Ems is one line, as in the data.
 
+- Passage notifications (owner's decisions 2026-12-19 and 2026-12-23): an outlook right after "departed" and one when the
+  forecast for the rest of the way gets worse (a level above the highest told, or a new alert; easing stays quiet), owner and
+  crew only, with a destination, off until chosen. They open the dashboard's Passage tab on *Ahead*; the route's Weather tab
+  does not follow the boat. They replace the weather warning at the boat's position only for those who turned "gets worse"
+  on, and only while the passage is watched. Times as "in about 5 hours": the server knows no time zone.
+
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
 (+ weather recording) · 4 read API, login, live dashboard events · 5 trips, sharing, settings, merge/delete
