@@ -457,6 +457,10 @@ a.track-card:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.track-ends .end-word {
+  flex: none;
+  font-weight: 400;
+}
 .track-ends .end-edit {
   flex: none;
   margin: -6px 0;
@@ -923,6 +927,15 @@ a.track-card:hover {
 /* sailed vs. motored on the track page: a bar by distance, motored in the lighter blue of the map */
 .engine-split {
   margin: var(--space-3) 0 0;
+}
+.engine-all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  margin: var(--space-3) 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 .engine-bar {
   display: flex;

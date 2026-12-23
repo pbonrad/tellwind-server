@@ -409,15 +409,10 @@ describe('dashboard', () => {
     expect(screen.getByRole('region', { name: 'Current track' })).toHaveTextContent(/^Current track1 h 05 min · 5\.4 nm/)
     expect(screen.queryByRole('region', { name: 'Summary' })).toBeNull()
     await userEvent.click(screen.getByRole('tab', { name: 'Boat' }))
-    const summary = screen.getByRole('tabpanel')
-    expect(summary).toHaveTextContent('1 h 05 min')
-    expect(summary).toHaveTextContent('4.9 kn')
-    expect(summary).toHaveTextContent('6.2 knTop speed')
-    expect(summary).toHaveTextContent('gusts up to 18.0 kn')
-    expect(summary).toHaveTextContent('Start: Kiel, Germany')
-    expect(summary).toHaveTextContent('Under way')
-    expect(within(summary).getByRole('button', { name: 'Correct name: Start' })).toBeInTheDocument()
-    expect(within(summary).getByRole('button', { name: 'Add a description' })).toBeInTheDocument()
+    // only how she sails: nothing said elsewhere, the start in Passage, the description on the track's page
+    const tab = screen.getByRole('tabpanel')
+    expect(await within(tab).findByText('4.9 kn')).toBeInTheDocument()
+    for (const elsewhere of ['1 h 05 min', '5.4 nm', 'gusts', 'Kiel', 'Under way', 'description']) expect(tab).not.toHaveTextContent(elsewhere)
     await userEvent.click(screen.getByRole('tab', { name: 'Instruments' }))
 
     const instruments = screen.getByRole('region', { name: 'Instruments' })
@@ -467,6 +462,9 @@ describe('dashboard', () => {
     expect(screen.queryByLabelText('The weather on this track at a glance')).toBeNull()
     await userEvent.click(screen.getByRole('tab', { name: 'Passage' }))
     expect(screen.getByRole('tabpanel')).toHaveTextContent('So far')
+    const places = screen.getByRole('list', { name: 'Start and end' })
+    expect(within(places).getAllByRole('listitem')).toHaveLength(1) // under way: no end
+    expect(places).toHaveTextContent(/^FromKiel, Germany/)
     expect(screen.queryByRole('button', { name: 'Ahead' })).toBeNull()
     expect(await screen.findByLabelText('The weather on this track at a glance')).toBeInTheDocument()
 
@@ -493,6 +491,20 @@ describe('dashboard', () => {
     localStorage.clear()
     renderDashboard(dashboard(), BOAT, { url: '/boats/7?tab=history' })
     expect(await screen.findByRole('tab', { name: 'Boat' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('Boat: sailed and motored as a bar, in a word when it was all one; an ended track has its end in Passage', async () => {
+    localStorage.setItem('tellwind.dashboardTab', 'boat')
+    const engine = { sailDistance: 1852 * 4, motorDistance: 1852, sailSeconds: 3000, motorSeconds: 900 }
+    renderDashboard(dashboard({ track: { ...track, engine } }))
+    expect(await screen.findByRole('img', { name: '80 % sailed, 20 % motored' })).toBeInTheDocument()
+    cleanup()
+    renderDashboard(dashboard({ track: { ...track, ended: true, engine: { ...engine, sailDistance: 0, sailSeconds: 0 } } }))
+    expect(await screen.findByText('All under engine')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /motored$/ })).toBeNull()
+    await userEvent.click(screen.getByRole('tab', { name: 'Passage' }))
+    expect(within(screen.getByRole('list', { name: 'Start and end' })).getAllByRole('listitem')).toHaveLength(2)
+    localStorage.clear()
   })
 
   it('live: the stream replaces sections as they change', async () => {
@@ -522,8 +534,8 @@ describe('dashboard', () => {
     expect(await screen.findByText('Moored')).toBeInTheDocument()
     act(() => source.emit('track', { ...track, ended: true, end: { ...track.end, place: { name: 'Laboe', country: 'DE' } } }))
     expect(await screen.findByRole('region', { name: 'Last track' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('tab', { name: 'Boat' }))
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('End: Laboe, Germany')
+    await userEvent.click(screen.getByRole('tab', { name: 'Passage' }))
+    expect(screen.getByRole('list', { name: 'Start and end' })).toHaveTextContent(/ToLaboe, Germany/)
     expect(screen.getByTestId('map')).toHaveAttribute('data-end', 'yes')
   })
 
@@ -651,7 +663,7 @@ describe('dashboard', () => {
     renderDashboard({ ...d, track: { ...d.track!, start: { ...d.track!.start, home: true } } }, boat)
     expect(await screen.findByText('Hallberg-Rassy 31 (1985)')).toBeInTheDocument()
     expect(screen.queryByText(/· home harbour/)).toBeNull()
-    await userEvent.click(screen.getByRole('tab', { name: 'Boat' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Passage' }))
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Kiel, Germany, home harbour')
     await userEvent.click(screen.getByRole('button', { name: 'About Blue Haven' }))
     expect(within(screen.getByRole('dialog', { name: 'Blue Haven' })).getByText('211234560')).toBeInTheDocument()

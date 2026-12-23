@@ -24,12 +24,23 @@ export function SailedShare({ engine, separator = false }: { engine: Track['engi
 
 /**
  * Sailed and motored on a track: a bar split by distance (the motored part dashed like on the
- * map), then distance and time of each. Nothing without engine detection.
+ * map), then distance and time of each. Nothing without engine detection. `brief` (the dashboard, which
+ * gives the track's distance and time above): only a line when all of it was one or the other.
  */
-export function EngineSplit({ engine }: { engine: Track['engine'] }) {
+export function EngineSplit({ engine, brief = false }: { engine: Track['engine']; brief?: boolean }) {
   if (!engine) return null
   const share = sailedShare(engine)
   if (share === null) return null
+  // "all" as the bar's label would round it
+  if (brief && (share >= 0.995 || share < 0.005)) {
+    const sailed = share >= 0.995
+    return (
+      <p className="engine-all">
+        <span className={`engine-swatch ${sailed ? 'engine-swatch-sailed' : 'engine-swatch-motored'}`} aria-hidden="true" />
+        {t(sailed ? 'engine.allSailed' : 'engine.allMotored')}
+      </p>
+    )
+  }
   const label = t('engine.share', { sailed: formatPercent(share), motored: formatPercent(1 - share) })
   return (
     <div className="engine-split">

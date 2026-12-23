@@ -468,10 +468,9 @@ Good to know:
       wind there instead, labelled *Forecast*. Depth is the depth below surface, else below the
       transducer, else below the keel, whichever the depth instrument reports; hover over
       *Depth* to see which.
-    - *Boat:* the track so far as on its own page: duration, distance, average and top speed, the wind and gusts, how
-      much was sailed and motored, then speed and heel over the track (pointing at the chart shows the boat on the map
-      where it was then, and pointing at the track shows the moment in the chart), start and end (correct a wrong place
-      name with the pencil) and its description.
+    - *Boat:* speed and heel over the track so far (pointing at the chart shows the boat on the map where it was then,
+      and pointing at the track shows the moment in the chart), then how much was sailed and motored. To correct a
+      place name or write a description, open the track's page with *Current track*.
     - *Passage:* the way to the destination and the track so far, with a switch:
       - *Ahead* reads like a planned route's weather (level, alerts, a tile and chart per topic, a table, the way on
         the map coloured by level), from the boat's last position at its own speed, or at your planning speed while
@@ -480,7 +479,7 @@ Good to know:
       - *On the way* lists the bridges, locks and borders still ahead, with the distance to go. The nearest fixed
         bridge lower than the boat's air height is also announced above the tabs, with its name, distance and clearance.
         Not for navigation.
-      - *So far* is the weather the track has had.
+      - *So far* is where and when the track started, and the weather it has had.
     - *Weather:* the weather at the boat's position now, then the forecast (as in mooring mode, below), then
       air (pressure, humidity, visibility), sea (water temperature, swell, current) and tide (at sea: sea level
       against mean sea level, rising or falling, and the next high and low water where the tide is at least

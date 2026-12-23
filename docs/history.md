@@ -314,8 +314,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Weather, where it was more than a phone screen down); *Ahead | On the way | So far* inside it, since a fifth tab does
   not fit a phone. Nothing ahead while offline; at the boat's own speed, the planning speed when unknown or below 1 kn.
   Moored Passage has the compact *Next passage* card and the list of what lies on the way, not the route's whole weather;
-  Weather still opens first. Above the tabs only the track in a line, the destination and warnings: the track's numbers,
-  start, end and description moved into Boat (owner's report 2026-12-23: too little room left for the tabs). The warning above the tabs names the nearest bridge too low, with distance and clearance
+  Weather still opens first. Above the tabs only the track in a line, the destination and warnings: the track's numbers
+  left it (owner's report 2026-12-23: too little room left for the tabs). Boat repeats nothing: speed and heel, then
+  sailed and motored; the start is under *So far*, the description (written after the passage) and correcting names only on
+  the track's page. The warning above the tabs names the nearest bridge too low, with distance and clearance
   (the route page keeps its count), and the ETA is the only arrival time. The course card gives its time ("as of") only once the boat no longer answers. The level stands beside the destination on every tab and opens Passage. Share pages
   unchanged (the weather ahead for visitors maybe later).
 

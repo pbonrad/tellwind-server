@@ -26,8 +26,9 @@ import { TrackWeather } from '../tracks/TrackWeather.tsx'
 import { PassageLoading } from '../weather/PassageLoading.tsx'
 import { NO_PASSAGE_MAP, type PassageMap } from '../weather/passage.ts'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
-import { TrackDescription } from '../tracks/TrackDescription.tsx'
-import { TrackEnds, TrackOverview } from '../tracks/TrackOverview.tsx'
+import { EngineSplit } from '../tracks/EngineSplit.tsx'
+import { PinIcon } from '../components/PinIcon.tsx'
+import { FlaggedName } from '../stats/flags.tsx'
 import { WeatherCredit } from '../components/WeatherCredit.tsx'
 import { batteries, batteryName, depthOf, firstValue, PATHS, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
@@ -384,7 +385,7 @@ function PanelTabs({
     {
       key: 'boat',
       label: t('tabs.boat'),
-      content: () => (d.track ? <BoatTab boatId={boatId} track={d.track} state={d.status.state} onMap={onMap} /> : <p className="tab-empty muted">{t('dash.noTrack')}</p>),
+      content: () => (d.track ? <BoatTab boatId={boatId} track={d.track} onMap={onMap} /> : <p className="tab-empty muted">{t('dash.noTrack')}</p>),
     },
     ...(passage
       ? [{ key: 'passage' as const, label: t('tabs.passage'), content: () => <UnderwayPassage d={d} boatId={boatId} route={ahead.route} {...passage} way={way} onMap={onMap} /> }]
@@ -445,7 +446,10 @@ function UnderwayPassage({
         <h2 className="section-label">{names[side]}</h2>
       )}
       {side === 'soFar' ? (
-        <TrackWeather key={track!.id} source={{ boatId }} track={track!} onMap={onMap} />
+        <>
+          <TrackPlaces track={track!} />
+          <TrackWeather key={track!.id} source={{ boatId }} track={track!} onMap={onMap} />
+        </>
       ) : side === 'way' ? (
         way()
       ) : route ? (
@@ -654,15 +658,36 @@ function TrackLine({ boatId, track, state, children }: { boatId: string; track: 
   )
 }
 
-/** The Boat tab: the track so far as on its page: its numbers, speed and heel, start and end, description. */
-function BoatTab({ boatId, track, state, onMap }: { boatId: string; track: Track; state: Status['state']; onMap: (m: PassageMap) => void }) {
+/**
+ * The Boat tab: how the boat sails on this track, nothing said elsewhere on the dashboard (owner's decision 2026-12-23):
+ * speed and heel, sailed and motored. Start and end are in Passage, the description on the track's page only.
+ */
+function BoatTab({ boatId, track, onMap }: { boatId: string; track: Track; onMap: (m: PassageMap) => void }) {
   return (
     <>
-      <TrackOverview track={track} />
       <TrackBoat key={track.id} source={{ boatId }} track={track} onMap={onMap} />
-      <TrackEnds track={track} boatId={boatId} underway={isUnderway(track, state)} />
-      <TrackDescription track={track} boatId={boatId} />
+      <EngineSplit engine={track.engine} brief />
     </>
+  )
+}
+
+/** "From Kiel, 12:55", first under So far; once the track has ended "To …" too. Names are corrected on the track's page. */
+function TrackPlaces({ track }: { track: Track }) {
+  const time = (ts: string) => (dayKey(ts) === dayKey(new Date()) ? formatTime(ts) : formatDateTime(ts))
+  const ends = track.ended ? (['start', 'end'] as const) : (['start'] as const)
+  return (
+    <ul className="track-ends" aria-label={t('track.places')}>
+      {ends.map((k) => (
+        <li key={k}>
+          <PinIcon kind={k} home={track[k].home} />
+          <span className="end-name">
+            <span className="end-word muted">{t(k === 'start' ? 'dash.from' : 'dash.to')}</span>
+            <FlaggedName end={track[k]} />
+          </span>
+          <span className="end-time muted">{time(track[k].ts)}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

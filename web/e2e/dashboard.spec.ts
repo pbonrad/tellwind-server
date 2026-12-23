@@ -104,6 +104,7 @@ test('live dashboard: map, status, instruments; new uploads appear without reloa
   // without a destination the Passage tab has the track's weather alone
   await page.getByRole('tab', { name: 'Passage' }).click()
   await expect(page.getByRole('button', { name: 'Ahead' })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Start and end' })).toContainText('From')
 
   await page.getByRole('tab', { name: 'Instruments' }).click()
 

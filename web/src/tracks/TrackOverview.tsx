@@ -11,15 +11,12 @@ import { windRange } from './TracksPage.tsx'
 import { useUpdateTrack } from './queries.ts'
 
 /**
- * A track in numbers, the same block on the dashboard, the track page and share pages: duration,
- * distance, average and top speed, the true wind, sailed and motored. `label` heads it (the
- * dashboard's "Current track ›" link).
- */
-/** `wind` false: without the true wind line (the track page, 0.20: its Weather tab's tiles have it). */
-export function TrackOverview({ track, label, wind = true }: { track: Track; label?: ReactNode; wind?: boolean }) {
+ * A track in numbers, the same block on the track page and share pages: duration, distance, average
+ * and top speed, the true wind, sailed and motored.
+ * `wind` false: without the true wind line (the track page, 0.20: its Weather tab's tiles have it). */
+export function TrackOverview({ track, wind = true }: { track: Track; wind?: boolean }) {
   return (
     <section className="track-summary" aria-label={t('track.summary')}>
-      {label ? <h2 className="section-label">{label}</h2> : null}
       <div className="track-stats">
         <Stat label={t('dash.duration')} text={formatDuration(track.durationSeconds)} />
         <Stat label={t('dash.distance')} text={formatDistance(track.distance)} />
