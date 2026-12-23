@@ -41,6 +41,9 @@ trips, look back with statistics, and export them as a readable logbook.
   (or send them from the iPad with a Shortcut), or save a sailed track as a route. Choose one as
   the destination: the dashboard and share pages show the way ahead on the map, the time of arrival
   and the distance to go.
+- **Routes and course with Signal K:** Tellwind and the boat's Signal K server share their routes,
+  both ways. If you allow it on board, Tellwind starts the course to your destination on the
+  instruments, such as a chart plotter on NMEA 2000, and the dashboard shows the next waypoint.
 - **Weather along a planned route:** pick a departure (now or any time in the next week) and see
   what the passage holds: a level from 1 (easy) to 5 (dangerous), alerts for what the level and the charts
   don't show, such as wind against tide, short chop, thunderstorms, a beat (upwind) or arriving after dark, and one topic at a time (wind, temperature, rain,
@@ -285,7 +288,7 @@ them itself: share links with their random token, uploads with the boat's, phone
 - **Share links:** `/share/…`, `/api/v1/shared/…`, `/assets/…` and the icons (`/favicon.svg`,
   `/manifest.webmanifest`, `/apple-touch-icon.png`, `/icon-*.png`); for visitors' notifications
   also `/sw.js` and `/api/v1/push/key`.
-- **Uploads:** `/api/v1/ingest` and `/api/v1/vessel` (the plugin), `/api/v1/traccar` (its key is in
+- **Uploads:** `/api/v1/ingest`, `/api/v1/vessel` and `/api/v1/boat/…` (the plugin), `/api/v1/traccar` (its key is in
   the query string) and `/api/v1/owntracks` (phones), `/api/v1/route-upload` (routes sent from
   other apps; the rule matches the query string too). The plugin, the phone apps and a Shortcut can't
   log in to a proxy, and the plugin stops uploading after a 401 until it is set up again.
@@ -306,6 +309,7 @@ access_control:
         - '^/sw\.js$'
         - '^/api/v1/push/key$'
         - '^/api/v1/ingest$'
+        - '^/api/v1/boat/.*$'
         - '^/api/v1/vessel$'
         - '^/api/v1/traccar([/?].*)?$'
         - '^/api/v1/owntracks$'
@@ -367,6 +371,42 @@ The plugin's status line shows when it last uploaded. On the server you can foll
 ```sh
 docker compose logs -f app | grep '"msg":"ingest"'
 ```
+
+### Routes and course on the instruments
+
+With Tellwind Logger 0.5.0 or newer, the plugin keeps the routes in Tellwind and in Signal K the
+same, and can start a course on board. The connection always goes out from the boat, so no port has
+to be open there.
+
+**Routes** (plugin setting *Share routes with Signal K*, on):
+- Your planned routes appear in Signal K's apps such as Freeboard-SK, and routes made there appear
+  in Tellwind.
+- Deleting a route on either side deletes it on the other. Tellwind asks first. While the boat is
+  offline, changes wait until it is back.
+- A route you start on board becomes the destination in Tellwind.
+
+**Course** (plugin setting *Let Tellwind start a course on the instruments*, **off** until you
+switch it on, on the boat):
+- **On leaving:** with a destination set, its course starts by itself once the boat is under way,
+  unless a course is active.
+- **At any other time:** *Send to instruments* under the destination, on the dashboard and on the
+  route's page. *Stop* ends it.
+- A request the boat does not get within 2 minutes is dropped, so nothing starts hours later.
+
+**What Tellwind never does:** it never switches a pilot on, never replaces or stops a course set on
+the plotter, and neither starts nor stops anything while the pilot is in Track mode. But a pilot that
+somebody on board then sets to Track follows this course. Planned routes are not for navigation:
+check the route on the chart first, and keep someone at the helm.
+
+**To the plotter (NMEA 2000):**
+1. The gateway must be able to write to the network, and Signal K's connection to it must allow it.
+2. Install `signalk-to-nmea2000` from the Signal K Appstore and switch on its course messages
+   (129283, 129284, 129285), and for Raymarine the route messages (130848, 130918).
+3. Try it in the harbour first, with the pilot in standby.
+
+A Raymarine Axiom is reported to navigate to such a course without saving the route, so your route
+list does not appear on the plotter. Routes stored on the plotter can't be read either: Tellwind
+only shows that it follows its own course and the next waypoint.
 
 ### Recording with phones
 
@@ -634,7 +674,10 @@ Good to know:
   the way ahead dashed on the map. More than 5 nm off the route it shows only the name. While the
   boat is offline the route and ETA stay, marked with their time, and the distance is hidden.
   Arriving (lying still within 1 nm of the end, less for short routes) clears the destination;
-  stopping elsewhere, e.g. at a lock, keeps it. Share pages show the destination and the way
+  stopping elsewhere, e.g. at a lock, keeps it. If the boat's instruments follow a course, the next
+  waypoint is shown below, with its distance and time (see
+  [Routes and course on the instruments](#routes-and-course-on-the-instruments)); share pages never
+  show it. Share pages show the destination and the way
   ahead only while the boat is under way, never what lies behind it or a next destination while
   moored.
 - **Trips:** a title, a description and a start and end, in the past or planned. Every track
@@ -1106,6 +1149,10 @@ the plugin's `openapi/ingest.yaml`, and a check keeps the two identical.
 | `422` | Invalid structure, or a `schemaVersion` other than 2; the message names the field |
 | `429` / `503` | Rate limited / database unavailable, both with `Retry-After` |
 
+`/api/v1/boat/…` (contract 2.3, plugin 0.5.0) carries the boat's routes, its destination and the
+course, with the same key. So the key can read, add and delete the boat's planned routes, not only
+upload: keep it on the boat. It can't read tracks or positions.
+
 ### Read API
 
 The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (OpenAPI 3.1).
@@ -1206,7 +1253,7 @@ npm run simulate -- day-trip              # yesterday: Kiel → lighthouse → l
 npm run simulate -- lock                  # Kiel Canal with a 40-min wait at the Holtenau lock (two tracks to merge)
 npm run simulate -- week                  # a week of harbour hopping Kiel → Denmark → Kiel, with rest days
 npm run simulate -- passage               # Kiel → Oslo, about 3 days non-stop
-npm run simulate -- live --speed 60       # sail now, one 1-minute record per second
+npm run simulate -- live --speed 60       # sail now, one 1-minute record per second; the instruments follow the route
 npm run simulate -- week --reset          # delete the Demo Boat's data first (the boat and its URL stay)
 ```
 

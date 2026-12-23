@@ -290,6 +290,14 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   true wind angle are both triangles on the rim, pointing in, orange and blue, with a small key under the speed (the
   apparent wind's arrow with its shaft went). The top-left value is the speed through the water when the boat sends
   one, else over ground (STW / SOG).
+- Routes and course with Signal K (release 0.26.0 with plugin 0.5.0, owner's decisions 2026-12-23): all of the boat's
+  Signal K routes come into Tellwind by themselves; deleting one in Tellwind deletes it in Signal K too, after a
+  confirmation that says so. The course starts by itself on leaving (destination set, no course active), and with
+  "Send to instruments" at any other time. Never engages the pilot, never replaces a plotter's course, switched on in
+  the plugin on the boat. A known route started on board becomes the destination; stopping it there keeps it. The
+  dashboard shows the next waypoint only (distance, time, 4 of 12, source, marker): no cross-track error or steering
+  values. Agreed with the plan: nothing starts or stops while the pilot is in Track mode, commands expire after 2 min, a
+  changed or removed destination never changes a running course, share pages show nothing of the course.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

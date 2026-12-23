@@ -76,7 +76,10 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 - A new table with `boat_id` goes into `BOAT_DATA` in `server/src/boat-data.ts`, or `boat clear` leaves its data behind.
 - Migrations are append-only: never edit an applied migration, add a new file.
 - Anything that may change a dashboard calls `app.live.notify(boatId)`.
-- Share pages never serve `electrical.*` values, the boat's position outside the shared window, MMSI or call sign, or owner-only weather warnings.
+- Share pages never serve `electrical.*` values, the boat's position outside the shared window, the course on the instruments, MMSI or call sign, or owner-only weather warnings.
+- Tellwind never engages a pilot, never replaces or stops a plotter's course, starts nothing while the pilot is in Track mode,
+  and only when course control is on in the plugin (off by default). Course commands expire (2 min). The plugin enforces all of it; the server never sends anything that asks for more.
+- A planned route is deleted because the boat said so only on an explicit `DELETE`, never because it is missing somewhere.
 - Never log API keys, `Authorization` headers or share and invite tokens (request logs mask them via `maskShareTokens`).
 - Units are converted only in `web/src/format/units.ts`; all UI text lives in `web/src/i18n/`.
 - Weather comes from Open-Meteo; OpenWeatherMap is used for place names only; bridges and locks along routes and
@@ -104,7 +107,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
   those names (or update the plugin's `package.json`). CONTEXT.md is the owner's private notes: never commit it.
 
 ## The contract (source of truth: `contract/ingest.yaml`)
-Contract 2.2.0 (plugin 0.4.0; 2.1 only documents `belowKeel` and that true wind may be calculated by the plugin; 2.2 adds `PUT /api/v1/vessel`, the vessel's MMSI, call sign and dimensions from Signal K, see `boats/details.ts`, and documents the plugin's short first record ≈ 15 s after a start, uploaded at once (ts on a whole second, not a boundary; `intervalSeconds` = time covered). `POST /api/v1/ingest`, `Authorization: Bearer <apiKey>`, optional
+Contract 2.3.0 (plugin 0.5.0; 2.3 adds `/api/v1/boat/plan` (long poll), `/boat/routes/{id}` and `/boat/course`: routes, destination and course with the boat's Signal K, see `planned/signalk.ts` and `planned/course.ts`; 2.1 only documents `belowKeel` and that true wind may be calculated by the plugin; 2.2 adds `PUT /api/v1/vessel`, the vessel's MMSI, call sign and dimensions from Signal K, see `boats/details.ts`, and documents the plugin's short first record ≈ 15 s after a start, uploaded at once (ts on a whole second, not a boundary; `intervalSeconds` = time covered). `POST /api/v1/ingest`, `Authorization: Bearer <apiKey>`, optional
 `Content-Encoding: gzip` (accept gzip and identity). Body
 `{ schemaVersion: 2, boatId, sentAt, records: [{ ts, intervalSeconds, samples, values }] }`.
 **Only schemaVersion 2**: 1 (withdrawn, plugin 0.1.0) and anything else → 422 `unsupported schemaVersion N`.

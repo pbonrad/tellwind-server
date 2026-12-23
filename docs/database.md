@@ -81,6 +81,11 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   every route from before 0.22).
   0039 (release 0.23) adds `kind` border (`details {from, to}`, ISO 3166-1 alpha-2, where the line enters `to`) and set
   every route pending again.
+- Signal K (migration 0043, release 0.26): `planned_routes.signalk_id` (the route's id in Signal K, unique per boat) and
+  `signalk_provider` (NULL = served by Tellwind's plugin, else the Signal K provider that holds it); source `signalk`.
+  `route_deletions` (in `BOAT_DATA`): routes deleted in Tellwind; `confirmed_at` NULL = still to be deleted on board, and
+  until then the boat can't send the route again. `boat_course` (in `BOAT_DATA`), one row per boat: when the plugin was
+  last seen, its last course report, the open or last command and its result.
 - `track_features` (migration 0039, release 0.23, owner's decisions 2026-12-18): what a finished track passed, as
   `route_features` (bridges, locks, the harbours at its ends, borders), worked out by the worker for the line it has
   now: `tracks.features_key` = `md5(ST_AsBinary(geom))` when looked at (NULL: never), so a rebuild, trim, split or

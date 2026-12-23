@@ -28,5 +28,12 @@ The server and the web app in this repository: authentication, sessions, API key
 what shared pages reveal, uploads and imports. The boat-side plugin has its own repository,
 [signalk-tellwind](https://github.com/pbonrad/signalk-tellwind).
 
+Two things to know about the boat's API key and the course (since 0.26):
+- The key can read, add and delete the boat's planned routes, besides uploading.
+- Someone with an account on the server (owner or crew) can ask the boat to follow a route. The plugin
+  does so only if course control was switched on aboard. It never switches a pilot on, never replaces a
+  plotter's course and changes nothing while the pilot is in Track mode. A way around any of these is a
+  security problem: please report it.
+
 Your reverse proxy and server setup are outside Tellwind. The README's installation section has
 the recommended setup.
