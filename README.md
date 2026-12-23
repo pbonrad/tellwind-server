@@ -394,6 +394,8 @@ switch it on, on the boat):
 - **At a waypoint:** the course moves on to the next one when the boat reaches it, passes it, or misses it (it gets
   farther away while the next one comes closer). With the pilot in Track mode it stays on its waypoint, because the
   boat may turn: select the next one on board, or allow it in the plugin's settings (off by default).
+- **Pilot's mode:** while Signal K on the boat does not know it, no course is started or moved on, and the dashboard
+  says so. Without an autopilot, allow it in the plugin's settings.
 - A request the boat does not get within 2 minutes is dropped, so nothing starts hours later.
 
 **What Tellwind never does:** it never switches a pilot on, never replaces or stops a course set on

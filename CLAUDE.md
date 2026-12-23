@@ -79,7 +79,8 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 - Anything that may change a dashboard calls `app.live.notify(boatId)`.
 - Share pages never serve `electrical.*` values, the boat's position outside the shared window, the course on the instruments, MMSI or call sign, or owner-only weather warnings.
 - Tellwind never engages a pilot, never replaces or stops a plotter's course, starts nothing while the pilot is in Track mode
-  (nor moves on to the next waypoint there, unless the plugin's `advanceInTrackMode` is on),
+  or its mode is unknown (nor moves on to the next waypoint there; the plugin's settings `advanceInTrackMode` and
+  `ignoreUnknownPilot` allow it, both off by default),
   and only when course control is on in the plugin (off by default). Course commands expire (2 min). The plugin enforces all of it; the server never sends anything that asks for more.
 - A planned route is deleted because the boat said so only on an explicit `DELETE`, never because it is missing somewhere.
 - Never log API keys, `Authorization` headers or share and invite tokens (request logs mask them via `maskShareTokens`).

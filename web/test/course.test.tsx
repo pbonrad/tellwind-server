@@ -19,7 +19,7 @@ const following: NonNullable<Course['following']> = {
   timeToGo: 21 * 60,
   asOf: '2026-06-01T09:35:00Z',
 }
-const course = (over: Partial<Course> = {}): Course => ({ control: true, reachable: true, pilotInTrackMode: false, following: null, pending: null, problem: null, ...over })
+const course = (over: Partial<Course> = {}): Course => ({ control: true, reachable: true, pilotInTrackMode: false, pilotModeUnknown: false, following: null, pending: null, problem: null, ...over })
 
 const calls: Array<{ method: string; url: string; body: unknown }> = []
 function show(c: Course | null, props: { compact?: boolean; to?: typeof target | null } = {}) {
@@ -93,6 +93,17 @@ describe('the course on the instruments', () => {
     cleanup()
     show(course({ pilotInTrackMode: true, following }))
     expect((stop() as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it("the pilot's mode unknown: says so and what to do, no start; stopping stays possible", () => {
+    show(course({ pilotModeUnknown: true, problem: 'pilot_mode_unknown' }))
+    expect((send() as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(/does not know the pilot's mode/)).toBeTruthy()
+    expect(screen.queryByText(/^Not sent/)).toBeNull()
+    cleanup()
+    show(course({ pilotModeUnknown: true, following }))
+    expect(screen.getByText(/the course stays on this waypoint/)).toBeTruthy()
+    expect((stop() as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('control off, boat unreachable, no destination or no plugin that knows it: no button', () => {

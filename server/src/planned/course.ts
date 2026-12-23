@@ -20,13 +20,14 @@ const FRESH = 5 * 60_000
 const PROBLEM_SHOWN = 10 * 60_000
 
 export type CommandResult =
-  | 'started' | 'stopped' | 'disabled' | 'expired' | 'no_position' | 'not_near' | 'pilot_in_track_mode' | 'plotter_course'
+  | 'started' | 'stopped' | 'disabled' | 'expired' | 'no_position' | 'not_near' | 'pilot_in_track_mode' | 'pilot_mode_unknown' | 'plotter_course'
   | 'other_course' | 'unknown_route' | 'failed'
 
 /** As in contract/ingest.yaml (BoatCourseReport); routeId = the route's id on board. */
 export interface CourseReport {
   control: boolean
   pilotInTrackMode: boolean
+  pilotModeUnknown: boolean
   course: {
     source: 'signalk' | 'plotter'
     routeId: string | null
@@ -65,6 +66,7 @@ export interface CourseDto {
   /** The plugin answers now, so a command arrives within seconds. */
   reachable: boolean
   pilotInTrackMode: boolean
+  pilotModeUnknown: boolean
   following: {
     source: 'signalk' | 'plotter'
     /** One of the boat's routes; null: another one, or a single point. */
@@ -81,7 +83,7 @@ export interface CourseDto {
     asOf: string
   } | null
   pending: 'start' | 'stop' | null
-  /** Why the last command was not carried out. */
+  /** Why the last command was not carried out; until the course on board changes. */
   problem: Exclude<CommandResult, 'started' | 'stopped'> | null
 }
 
@@ -116,6 +118,7 @@ export async function getCourse(pool: Pool, boatId: string, now = new Date()): P
     control: r.report.control,
     reachable: age(r.seen_at, now) < REACHABLE,
     pilotInTrackMode: r.report.pilotInTrackMode,
+    pilotModeUnknown: r.report.pilotModeUnknown,
     following: c && {
       source: c.source,
       routeId: await routeOnBoard(pool, boatId, c.routeId),
@@ -143,7 +146,7 @@ export async function noteSeen(pool: Pool, boatId: string): Promise<void> {
  * when the route or its direction changed: a destination removed in Tellwind while the course goes on stays removed.
  */
 export async function storeReport(pool: Pool, boatId: string, report: CourseReport): Promise<void> {
-  const { control, pilotInTrackMode, course, command } = report
+  const { control, pilotInTrackMode, pilotModeUnknown, course, command } = report
   const { rows } = await pool.query<{ before: CourseReport | null }>(
     `WITH old AS (SELECT report FROM boat_course WHERE boat_id = $1),
      saved AS (
@@ -152,9 +155,18 @@ export async function storeReport(pool: Pool, boatId: string, report: CourseRepo
          result = CASE WHEN c.command->>'id' = $3 AND c.result IS NULL THEN $4 ELSE c.result END,
          result_at = CASE WHEN c.command->>'id' = $3 AND c.result IS NULL THEN now() ELSE c.result_at END)
      SELECT (SELECT report FROM old) AS before`,
-    [boatId, JSON.stringify({ control, pilotInTrackMode, course, command: null }), command?.id ?? null, command?.result ?? null],
+    [boatId, JSON.stringify({ control, pilotInTrackMode, pilotModeUnknown, course, command: null }), command?.id ?? null, command?.result ?? null],
   )
   const before = rows[0]?.before?.course
+  const followed = (c: CourseReport['course'] | undefined) => (c ? `${c.source} ${c.routeId} ${c.reverse}` : '')
+  if (!command && followed(before) !== followed(course)) {
+    // changed on board since: why an earlier press did nothing no longer matters
+    await pool.query(
+      `UPDATE boat_course SET command = NULL, command_at = NULL, result = NULL, result_at = NULL
+        WHERE boat_id = $1 AND (result IS NOT NULL OR command_at < now() - $2 * interval '1 ms')`,
+      [boatId, COMMAND_TTL],
+    )
+  }
   if (!course?.routeId || (before?.routeId === course.routeId && before.reverse === course.reverse)) return
   const routeId = await routeOnBoard(pool, boatId, course.routeId)
   // refused away from the route or at its end: the course is only shown then
@@ -168,6 +180,7 @@ async function command(pool: Pool, boatId: string, c: Omit<StoredCommand, 'id'>)
   if (!r?.report?.control) throw conflict('Course control is switched off in the plugin on the boat')
   if (age(r.seen_at, new Date()) >= REACHABLE) throw conflict('The boat cannot be reached')
   if (r.report.pilotInTrackMode) throw conflict('The pilot is in Track mode; put it in standby first')
+  if (c.action === 'start' && r.report.pilotModeUnknown) throw conflict("The pilot's mode is unknown on the boat")
   if (r.report.course?.source === 'plotter') throw conflict('The plotter follows its own course; stop it there first')
   await pool.query('UPDATE boat_course SET command = $2, command_at = now(), result = NULL, result_at = NULL WHERE boat_id = $1', [
     boatId,

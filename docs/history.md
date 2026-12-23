@@ -301,7 +301,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Moving on to the next waypoint (same day, after finding that no released Signal K does it): the plugin does, for
   courses Tellwind started: reached, passed, or missed (owner's idea: away from it and closer to the next; plus "nearer
   to the next leg", else a long tack would skip a mark). An earlier waypoint selected on board
-  stands until the boat has been back there (compared with Freeboard-SK). In Track mode only with a setting on the boat, off by default.
+  stands until the boat has been back there (compared with Freeboard-SK). While the pilot's mode is unknown nothing
+  starts or moves on (owner's decision), except with a setting for boats without a pilot; leaving waits for the mode. In Track mode only with a setting on the boat, off by default.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

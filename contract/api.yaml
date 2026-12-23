@@ -4421,11 +4421,12 @@ components:
 
     Course:
       type: object
-      required: [control, reachable, pilotInTrackMode, following, pending, problem]
+      required: [control, reachable, pilotInTrackMode, pilotModeUnknown, following, pending, problem]
       properties:
         control: { type: boolean, description: Course control is switched on in the plugin's settings on the boat. }
         reachable: { type: boolean, description: The plugin answers now. }
         pilotInTrackMode: { type: boolean }
+        pilotModeUnknown: { type: boolean, description: 'The boat does not know the pilot''s mode, so it starts no course.' }
         following:
           oneOf:
             - type: 'null'
@@ -4433,7 +4434,7 @@ components:
         pending: { type: [string, 'null'], enum: [start, stop, null], description: A command the boat has not answered yet. }
         problem:
           type: [string, 'null']
-          enum: [disabled, expired, no_position, not_near, pilot_in_track_mode, plotter_course, other_course, unknown_route, failed, null]
+          enum: [disabled, expired, no_position, not_near, pilot_in_track_mode, pilot_mode_unknown, plotter_course, other_course, unknown_route, failed, null]
           description: Why the last command was not carried out (shown for 10 minutes).
 
     CourseFollowing:

@@ -72,7 +72,7 @@ const course = (over: Record<string, unknown> = {}) => ({
   source: 'signalk', routeId: null, reverse: false, pointIndex: 0, pointTotal: 2, position: { latitude: at(5)[1], longitude: at(5)[0] }, name: 'WP1', distance: 1000, timeToGo: 400, ...over,
 })
 const report = (c: unknown = null, over: Record<string, unknown> = {}) =>
-  boat('PUT', 'course', { body: { boatId: BOAT, control: true, pilotInTrackMode: false, course: c, command: null, ...over } })
+  boat('PUT', 'course', { body: { boatId: BOAT, control: true, pilotInTrackMode: false, pilotModeUnknown: false, course: c, command: null, ...over } })
 const fix = (north: number, minutesAgo = 1) => {
   const [longitude, latitude] = at(north)
   return storeBatch(pool, {
@@ -89,7 +89,7 @@ describe('access', () => {
     for (const [method, path] of [['GET', 'plan'], ['GET', `routes/${randomUUID()}`], ['DELETE', `routes/${randomUUID()}`]] as const) {
       expect((await boat(method, path, { query: { boatId: 'urn:other' } })).status).toBe(403)
     }
-    expect((await boat('PUT', 'course', { body: { boatId: 'urn:other', control: true, pilotInTrackMode: false, course: null, command: null } })).status).toBe(403)
+    expect((await boat('PUT', 'course', { body: { boatId: 'urn:other', control: true, pilotInTrackMode: false, pilotModeUnknown: false, course: null, command: null } })).status).toBe(403)
     expect((await boat('PUT', `routes/${randomUUID()}`, { body: { boatId: 'urn:other', provider: null, coordinates: [at(0), at(1)] } })).status).toBe(403)
   })
 
@@ -245,6 +245,11 @@ describe('course', () => {
     await report(null, { command: { id: command.id, result: 'plotter_course' } })
     expect((await plan()).command).toBeNull()
     expect((await dashboard()).course).toMatchObject({ pending: null, problem: 'plotter_course' })
+    await report(null)
+    expect((await dashboard()).course.problem).toBe('plotter_course') // nothing changed on board
+    await report(course({ routeId: null }))
+    expect((await dashboard()).course.problem).toBeNull() // the instruments follow something now
+    await report(null)
     expect((await web('/course', { method: 'DELETE' })).status).toBe(202)
     expect((await plan()).command).toMatchObject({ action: 'stop' })
   })
@@ -272,6 +277,15 @@ describe('course', () => {
     await pool.query(`UPDATE boat_course SET seen_at = now() - interval '5 minutes'`)
     expect((await start(routeId)).status).toBe(409)
     expect((await plan()).command).toBeNull()
+  })
+
+  it("the pilot's mode unknown on the boat: no start, and the dashboard knows; stopping is possible", async () => {
+    await report(null, { pilotModeUnknown: true })
+    const res = await start(routeId)
+    expect(res.status).toBe(409)
+    expect((await dashboard()).course).toMatchObject({ pilotModeUnknown: true, pending: null })
+    await report(course({}), { pilotModeUnknown: true })
+    expect((await web('/course', { method: 'DELETE' })).status).toBe(202)
   })
 
   it('share pages show nothing of it', async () => {

@@ -1650,11 +1650,13 @@ export type Course = {
   /** The plugin answers now. */
   reachable: boolean
   pilotInTrackMode: boolean
+  /** The boat does not know the pilot's mode, so it starts no course. */
+  pilotModeUnknown: boolean
   following: null | CourseFollowing
   /** A command the boat has not answered yet. */
   pending: "start" | "stop" | null
   /** Why the last command was not carried out (shown for 10 minutes). */
-  problem: "disabled" | "expired" | "no_position" | "not_near" | "pilot_in_track_mode" | "plotter_course" | "other_course" | "unknown_route" | "failed" | null
+  problem: "disabled" | "expired" | "no_position" | "not_near" | "pilot_in_track_mode" | "pilot_mode_unknown" | "plotter_course" | "other_course" | "unknown_route" | "failed" | null
 }
 
 export type CourseFollowing = {

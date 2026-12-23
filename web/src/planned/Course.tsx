@@ -73,11 +73,13 @@ export function CourseOnBoard({ boatId, course: c, target, compact = false }: { 
             <p className="muted course-next">{t('course.asOf', { time: formatTime(f.asOf) })}</p>
           </>
         ) : null}
-        {c.problem && !c.pending ? <p className="course-problem">{t(`course.problem.${c.problem}`)}</p> : null}
+        {c.problem && !c.pending && !(c.problem === 'pilot_mode_unknown' && c.pilotModeUnknown) ? <p className="course-problem">{t(`course.problem.${c.problem}`)}</p> : null}
+        {possible && c.pilotModeUnknown && !c.pilotInTrackMode && canStart ? <p className="muted course-next">{t('course.pilotModeUnknown')}</p> : null}
+        {possible && c.pilotModeUnknown && following && f?.point !== f?.pointTotal ? <p className="muted course-next">{t('course.pilotModeUnknownRunning')}</p> : null}
         {possible && c.pilotInTrackMode && (canStart || canStop) ? <p className="muted course-next">{t('course.problem.pilot_in_track_mode')}</p> : null}
       </div>
       {canStart ? (
-        <button type="button" className="button-secondary button-small" disabled={c.pilotInTrackMode} onClick={() => setAsking('start')}>
+        <button type="button" className="button-secondary button-small" disabled={c.pilotInTrackMode || c.pilotModeUnknown} onClick={() => setAsking('start')}>
           {t('course.send')}
         </button>
       ) : canStop ? (

@@ -49,6 +49,7 @@ export class SimulatedCourse {
       boatId: this.o.boat,
       control: true,
       pilotInTrackMode: false,
+      pilotModeUnknown: false,
       course: this.course({ lat: position.latitude, lon: position.longitude }, sog),
       command: command && { id: command.id, result: command.action === 'stop' ? 'stopped' : this.following ? 'started' : 'unknown_route' },
     })

@@ -14,7 +14,8 @@ the instruments*. Setting it up is described in the [README](../README.md#routes
 - A pilot in **Track mode** steers along that course. You choose Track mode yourself, at the pilot.
 - While the pilot is in Track mode, Tellwind starts nothing, stops nothing, and stays on the current
   waypoint, unless you allow it to move on.
-- This works **only if Signal K knows the pilot's mode**. [Check that first](#check-first-does-signal-k-know-the-pilots-mode).
+- Tellwind sees the pilot's mode through Signal K. While the mode is unknown, it starts no course and stays on the
+  current waypoint. [Check that first](#check-first-does-signal-k-know-the-pilots-mode).
 - To take over, use the pilot's own controls (Standby), never Tellwind.
 
 ## Who does what
@@ -43,23 +44,31 @@ confirm each turn, others can turn by themselves. Find out how yours behaves bef
 
 ## Check first: does Signal K know the pilot's mode?
 
-Everything Tellwind holds back in Track mode depends on seeing that mode. **If Signal K does not receive
-it, the plugin assumes the pilot is not in Track mode**, and would start, stop and move on as usual. The
-boat could then turn without warning.
+Everything Tellwind holds back in Track mode depends on seeing that mode. While Signal K does not know it, the
+plugin starts no course and does not move on, and the dashboard says so. Usually the pilot is just not
+switched on yet.
 
 1. In the harbour, open *Data Browser* in Signal K and look for `steering.autopilot.state`.
 2. Switch the pilot through its modes, as far as that is possible at the berth. The value must follow.
-3. In Track mode it must read `route`, `track` or `nav`. Any other word is not recognised.
+3. In Track mode it must read `route`, `track` or `nav`. **A wrong word such as `auto` in Track mode would
+   mislead the plugin.**
 
-If the value is missing or wrong, leave *Let Tellwind start a course on the instruments* off, or don't use
-Track mode with it. Once a mode was seen, the last one counts until Signal K restarts, even if the pilot
+If the value is wrong, leave *Let Tellwind start a course on the instruments* off.
+
+If it stays missing, because the boat has no autopilot or the pilot does not report its mode, you can switch on
+*Start courses although the pilot's mode is unknown*. **The plugin then can't see Track mode**: a pilot in
+Track mode may turn the boat whenever a course starts or moves on. With such a pilot, don't use Track mode
+together with Tellwind's courses.
+
+Once a mode was seen, the last one counts until Signal K restarts, even if the pilot
 has gone silent since.
 
 ## The course, step by step
 
 ### Starting
 - **By itself on leaving:** a destination is set, the boat has lain still for 5 minutes, and then makes more
-  than 1 knot for 2 minutes. Once per destination, and only if no course is active.
+  than 1 knot for 2 minutes. Once per destination, and only if no course is active. If the pilot's mode is
+  still unknown then, the course starts as soon as the pilot is switched on and reports Standby, Auto or Wind.
 - **At any time:** *Send to instruments* in Tellwind, also from ashore. It expires after 2 minutes, so it
   can't take effect hours later. If another Signal K course is active, Tellwind asks before replacing it.
 
@@ -67,7 +76,7 @@ The first waypoint is the end of the nearest leg, or the route's first point if 
 route yet.
 
 **It does not start** when:
-- the pilot is in Track mode;
+- the pilot is in Track mode, or its mode is unknown;
 - the plotter follows a course of its own;
 - the boat's position is missing or older than 30 seconds;
 - the boat is more than 5 nm from the route.
@@ -101,6 +110,7 @@ with someone at the helm.
 
 ### Stopping
 - *Stop* in Tellwind ends the course, but not while the pilot is in Track mode or the plotter follows its own.
+  It also works while the pilot's mode is unknown.
 - At the end of the route the course stays on the last waypoint. It ends by itself once the boat has lain
   still near there for 5 minutes.
 - Changing or removing the destination in Tellwind does not change a running course.
