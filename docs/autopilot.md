@@ -64,9 +64,13 @@ something changes. If the last report is more than 5 minutes old, the distance a
 
 <img src="screenshots/course-track-mode-light.png" alt="Course, Active, with the note that the pilot is in Track mode, and Stop locked" width="420">
 
-**The pilot's mode is unknown.** *Send to instruments* is locked, and the note says what to do:
+**The pilot's mode is unknown.** *Send to instruments* is locked until the pilot is switched on and reports its mode:
 
-<img src="screenshots/course-unknown-pilot-light.png" alt="Course with the note that the boat does not know the pilot's mode, and Send to instruments locked" width="420">
+<img src="screenshots/course-unknown-pilot-light.png" alt="Course with the note that the pilot's mode is unknown, and Send to instruments locked" width="420">
+
+If there is no pilot, or it does not report its mode, see
+[Check first](#check-first-does-signal-k-know-the-pilots-mode). A course already running can be stopped, but stays on
+its waypoint.
 
 **The plotter follows its own course.** Tellwind shows it and offers no button:
 

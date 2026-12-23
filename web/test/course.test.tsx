@@ -104,11 +104,11 @@ describe('the course on the instruments', () => {
   it("the pilot's mode unknown: says so and what to do, no start; stopping stays possible", () => {
     show(course({ pilotModeUnknown: true, problem: 'pilot_mode_unknown' }))
     expect((send() as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText(/does not know the pilot's mode/)).toBeTruthy()
+    expect(screen.getByText(/mode unknown: switch the pilot on/)).toBeTruthy()
     expect(screen.queryByText(/^Not sent/)).toBeNull()
     cleanup()
     show(course({ pilotModeUnknown: true, following }))
-    expect(screen.getByText(/the course stays on this waypoint/)).toBeTruthy()
+    expect(screen.getByText(/mode unknown: stays on this waypoint/)).toBeTruthy()
     expect((stop() as HTMLButtonElement).disabled).toBe(false)
   })
 
