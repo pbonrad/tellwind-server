@@ -435,6 +435,18 @@ Planned for a later release, decided 2026-12-21/23. On board, the iPad is on the
 - New in the contract: the bundle and snapshot endpoints for the plugin, and the plugin reporting its local addresses with `PUT /api/v1/vessel`.
 - Later: AIS targets on the map from the same Signal K stream, and route weather ahead once *Dashboards like routes and tracks* is built.
 
+## Routes and course with Signal K - Release 0.26.0 (tellwind-server), 0.5.0 (signalk-tellwind)
+
+In progress, decided 2026-12-23. Tellwind's routes and the boat's Signal K routes are kept the same on both sides, a destination can be started on the instruments, and the dashboard shows what the boat is following. Not for navigation.
+
+- Every Signal K route comes into Tellwind, and Tellwind's routes are listed in Signal K (e.g. in Freeboard-SK). Deleting one in Tellwind also deletes it on the boat, after a confirmation that says so.
+- With a destination set, the plugin starts its route as Signal K's course when the boat leaves, if no course is active. A "Send to instruments" button does it at any other time. `signalk-to-nmea2000` passes the course on to the plotter and pilot.
+- Tellwind never engages the pilot, never replaces a course set on the plotter, and starts nothing while the pilot is in Track mode. It must be switched on in the plugin's settings on the boat.
+- A known route started on board becomes the destination. Stopping the course on board keeps the destination.
+- The dashboard shows the next waypoint: distance, time, its number and where the course came from. No cross-track error or steering values. Share pages show nothing of the course.
+- Not possible: a Raymarine Axiom follows the course but does not save routes, and the plotter's own routes can't be read; it only sends its next waypoints.
+- Before the release: tried on the boat with the owner's plotter and pilot.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
