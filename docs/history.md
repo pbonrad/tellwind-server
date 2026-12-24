@@ -346,6 +346,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   on, and only while the passage is watched. Times as "in about 5 hours": the server knows no time zone.
   After the sailor review (2026-12-24): a message names first what raised the level, thunder always gets one of its three
   places, and wind or gusts 8 kn or more above those told are news at the same level too.
+- Dashboard on phones and tablets (owner's decisions 2026-12-23/24): the map takes 40 % of the screen's height; the boat's name
+  only in the top bar, status, "Mark as moored" and ⓘ (with the model) in one line, so the tabs are on the first screen.
 - Best departures (owner's decision 2026-12-24): times are never cut. In a narrow list (phones) the Sail index starts the
   second line, else it stays beside the level; a window over midnight shows the level by number and colour only.
 - Planning a trip from routes (owner's decisions 2026-12-23): a trip has planned routes as legs, in order only: no day per

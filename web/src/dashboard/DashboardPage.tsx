@@ -515,16 +515,18 @@ function DashHeader({
   action?: ReactNode
 }) {
   return (
-    <header className="dash-header">
+    <header className="dash-header dash-header-boat">
       <div className="dash-title">
         <div className="dash-boat">
           <h1>{boatName(boat)}</h1>
           <BoatInfo name={boatName(boat)} details={boat.details} />
         </div>
-        <p className="dash-status">
-          <BoatStatusLabels status={status} now={now} />
+        <div className="dash-status-line">
+          <p className="dash-status">
+            <BoatStatusLabels status={status} now={now} />
+          </p>
           {action}
-        </p>
+        </div>
       </div>
       {/* the live connection only shows when it's lost: then the values may be out of date */}
       <span role="status">

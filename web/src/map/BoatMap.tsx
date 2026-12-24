@@ -604,6 +604,9 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
   }
 }
 
+/** A pin and a little air (px), kept free under the map's buttons. */
+const PIN_HEIGHT = 40
+
 /**
  * Map with a track, start/end pins and the boat. It shows the whole track first; zooming keeps the
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
@@ -985,7 +988,12 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     // the wind overlay's panel at the bottom left (0.21): the line's end shouldn't lie under it
     const panel = el.parentElement?.querySelector<HTMLElement>('.wind-panel')
     const bottom = panel ? Math.min(Math.round(el.clientHeight / 3), Math.max(padding, Math.round(el.getBoundingClientRect().bottom - panel.getBoundingClientRect().top) + 8)) : padding
-    map.fitBounds(bounds, { padding: { top: padding, right: padding, left: padding, bottom }, maxZoom: maxZoom ?? 14, animate, duration: animate ? 600 : 0 })
+    // room for the buttons at the top left and a pin's height under them: on a low map "Show all" hid the destination
+    const buttons = el.parentElement?.querySelector<HTMLElement>('.map-buttons')
+    const top = buttons?.offsetHeight
+      ? Math.min(Math.round(el.clientHeight / 3), Math.max(padding, Math.round(buttons.getBoundingClientRect().bottom - el.getBoundingClientRect().top) + PIN_HEIGHT))
+      : padding
+    map.fitBounds(bounds, { padding: { top, right: padding, left: padding, bottom }, maxZoom: maxZoom ?? 14, animate, duration: animate ? 600 : 0 })
   }
   // the wind overlay on or off, its panel loaded: "Show all" again, with or without room for the panel
   const showsWind = !!wind && windOn
