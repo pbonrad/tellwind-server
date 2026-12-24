@@ -479,9 +479,9 @@ Decided 2026-12-23. The boat's Signal K may hold tracks from before Tellwind was
 - Needs Signal K 2.33 with the tracks plugin (`@signalk/tracks-plugin`). Position, speed and course only.
 - Released with it: pages scroll past their maps (all on phones, the import maps on a computer), and the wind instrument shows arrows marked A and T.
 
-## Drawing and editing routes (tellwind-server)
+## Drawing and editing routes - Release 0.32.0 (tellwind-server)
 
-Built 2026-12-24, not released yet; decided the same day.
+Decided and built 2026-12-24.
 
 - Draw a route on the map, or change the line of any route of Tellwind's own: add, move, insert and delete points, undo and redo.
 - The ends catch on the home harbour and the ends of other routes, so that a trip's legs join. "Fewer points" thins out a route saved from a track. "Start from the boat".
@@ -566,7 +566,7 @@ Learned from the prototype (TypeScript A\* over a depth grid, on the IJsselmeer,
 
 Possible steps, each about one release unless noted:
 
-- Built 2026-12-24, not released yet: draw and edit a route on the map. A computed line is a first draft, and drawing is useful by itself.
+- Released in 0.32.0: draw and edit a route on the map. A computed line is a first draft, and drawing is useful by itself.
 - Open water from Seascape depths, with snapping and approaches (about two releases).
 - The tide in tidal waters: the depth at low water plus the height of tide at the time of passing. Essential for the Wadden Sea, not optional.
 - Done in 0.22.0: bridges and locks along any route, also the imported routes of today, so this step does not need computed routes:

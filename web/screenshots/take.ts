@@ -305,6 +305,25 @@ async function main() {
       await page.mouse.move(plot.x + plot.width * 0.45, plot.y + plot.height / 2)
       await page.waitForTimeout(3500)
     })
+    // drawing a route (0.32): along the Boontjes channel, through the bridge and lock at Kornwerderzand, whose Seamap tiles are among the test's
+    await shot('route-draw-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      const call = await ownerApi()
+      const { boats } = await call<{ boats: Array<{ id: string }> }>('GET', '/boats')
+      const routes = `/boats/${boats[0]!.id}/routes`
+      const coordinates = [[5.405, 53.176], [5.387, 53.1626], [5.3824, 53.1426], [5.3765, 53.1305], [5.3756, 53.1148], [5.3732, 53.1053], [5.3594, 53.0948], [5.3453, 53.087], [5.333, 53.079], [5.3351, 53.0739], [5.3369, 53.0693], [5.342, 53.06], [5.37, 53.054], [5.392, 53.0545]]
+      const { route } = await call<{ route: { id: string } }>('POST', `${routes}/drawn`, { coordinates })
+      await call('PATCH', `${routes}/${route.id}`, { startPlace: { name: 'Harlingen', country: 'NL' }, endPlace: { name: 'Makkum', country: 'NL' } })
+      const airHeight = (height: number | null) => call('PATCH', `/boats/${boats[0]!.id}/details`, { airHeight: height })
+      await airHeight(14)
+      await page.goto(`${BASE}${routes}/${route.id}?edit=1`)
+      await page.getByRole('region', { name: 'On the way' }).waitFor()
+      // the fifth point selected, with its bin
+      await page.getByRole('button', { name: 'Point 5', exact: true }).focus()
+      await page.keyboard.press('Enter')
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await page.waitForTimeout(3500)
+      await airHeight(null) // the other pictures are without
+    })
     // a track's Weather tab (0.20): like a route's, the line by level with the topic's markers; the panel scrolled to
     // the tabs, pointing at the wind chart puts the outlined boat on the map
     await shot('track-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
