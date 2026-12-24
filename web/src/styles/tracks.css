@@ -180,6 +180,11 @@
   padding-block: var(--space-2);
   background: var(--bg);
 }
+/* Export all stands at the right: its menu opens to the left, or it left a phone's screen (UX review U5) */
+.tracks-head .menu-popover {
+  right: 0;
+  left: auto;
+}
 .tracks-page .selection-bar {
   top: calc(var(--topbar-height) + var(--tracks-head, 0px) + var(--space-2));
 }

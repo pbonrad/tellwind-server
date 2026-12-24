@@ -378,7 +378,7 @@ Planned for a later release, decided 2026-12-18. These switches are for the Sea 
 Built 2026-12-23, not released yet; decided 2026-12-19 and 2026-12-23. These notifications are for owner and crew only, never visitors, and they need a destination. Like other notification kinds added later, they are off until chosen.
 
 - An outlook right after *departed*: the level, the main alerts and the ETA for the passage to the destination.
-- While under way, a notification when the forecast for the rest of the way gets worse: the level rises above the highest one sent on this passage, or a new alert appears that counts (wind, sea, gusts, thunder, wind against tide, short chop, poor visibility, arrival after dark). Each alert is sent once per passage. Conditions easing stay quiet.
+- While under way, a notification when the forecast for the rest of the way gets worse: the level rises above the highest one sent on this passage, a new alert appears that counts (wind, sea, gusts, thunder, wind against tide, short chop, poor visibility, arrival after dark), or wind or gusts are at least 8 kn above those told (decided 2026-12-24). Otherwise each alert is sent once per passage. Conditions easing stay quiet.
 - The rest of the way is checked every 30 minutes from the boat's position, at the boat's own speed (as the destination's ETA). The planning speed is used when the boat's speed is unknown or below 1 kn. The route forecast is shared with the route page (at most about 2 weather calls an hour per boat). Nothing is checked while the boat is offline.
 - Under way with a destination, these alerts replace the gust and thunder warning at the boat's position, but only for people who have turned on the notification about the forecast getting worse (decided 2026-12-23); everyone else keeps that warning. While the passage can't be watched (offline, no forecast) and after arriving, a warning that still stands reaches everyone. Without a destination, and while moored, that warning stays as it is.
 - Both notifications open the dashboard's Passage tab on *Ahead* (decided 2026-12-23), which has shown the forecast from the boat's position since 0.28.0. The route's Weather tab stays as it is.
@@ -388,7 +388,7 @@ Built 2026-12-23, not released yet; decided 2026-12-19 and 2026-12-23. These not
 Built 2026-12-23, not released yet; decided the same day. A trip can be planned from routes, for example next summer's sail.
 
 - A trip has legs: planned routes in the order to be sailed, each in one direction. Order only, no days and no nights per harbour.
-- Where no route leads from one leg to the next, the list says so and offers to choose or import one.
+- Where no route leads from one leg to the next, the list says so.
 - Under way, sailed legs are ticked off from the tracks and the next one is suggested as the destination, never set by itself.
 - Weather for the next leg only: its best departure in the coming 7 days, from a week before the trip starts until it ends.
 - Share links show the plan only where chosen, off by default.

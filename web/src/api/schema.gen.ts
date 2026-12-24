@@ -439,8 +439,10 @@ export type RouteRatingWarning = {
   counts: boolean
   /** gusts only (0.18.1): the mean wind (m/s) where the gusts peak; null where unknown. */
   wind?: number | null
-  /** darkArrival only (0.18.1): past civil dusk (sun 6° below the horizon); false in the twilight after sunset. */
+  /** darkArrival only (0.18.1): past civil dusk (sun 6° below the horizon); false in the twilight after sunset or before sunrise. */
   afterDusk?: boolean
+  /** darkArrival only: in the twilight before sunrise, not the one after sunset. */
+  beforeSunrise?: boolean
   /** darkArrival only (0.18.1): the next sunrise; null in a polar night. */
   sunrise?: string | null
   /** upwind and lightWind only: the distance along the passage with it (m). */
@@ -551,8 +553,8 @@ export type RouteDeparture = {
   arrive: string
   /** The passage's level; null without any forecast on it. */
   level: number | null
-  /** The light at the arrival: daylight, the twilight after sunset, or after dark. */
-  dark: "day" | "sunset" | "dark"
+  /** The light at the arrival: daylight, the twilight before sunrise or after sunset, or after dark. */
+  dark: "day" | "sunrise" | "sunset" | "dark"
   /** The sun is down where the boat sets out, at the departure. */
   departDark: boolean
   /** Wind against tide or short chop (not following) somewhere on the passage. */

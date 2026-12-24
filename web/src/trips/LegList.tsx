@@ -25,6 +25,7 @@ export function LegList<L extends AnyLeg>({
   below,
   actions,
   keyOf,
+  visitor = false,
   onHover,
 }: {
   legs: L[]
@@ -33,6 +34,8 @@ export function LegList<L extends AnyLeg>({
   below?: (leg: L) => ReactNode
   actions?: ((index: number) => ReactNode) | undefined
   keyOf?: ((index: number) => number) | undefined
+  /** On a share page: a gap is said plainly, without the warning sign (it is the owner's to close). */
+  visitor?: boolean
   onHover: (index: number | null) => void
 }) {
   return (
@@ -51,8 +54,8 @@ export function LegList<L extends AnyLeg>({
           <li key={index} data-state={leg.state} {...(leg.state === 'next' || leg.state === 'underway' ? { 'aria-current': 'step' as const } : {})}>
             {/* not under way: how the boat got there no longer matters */}
             {leg.gap && before && (leg.state === 'next' || leg.state === 'open') ? (
-              <div className="leg-gap">
-                <Icon name="warning" size={16} />
+              <div className={visitor ? 'leg-gap plain' : 'leg-gap'}>
+                {visitor ? null : <Icon name="warning" size={16} />}
                 <p>{t('legs.gap', { from: shortEndName(before.to), to: shortEndName(leg.from) })}</p>
               </div>
             ) : null}

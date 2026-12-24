@@ -731,7 +731,7 @@
  * keeps its room on a phone
  */
 /* …and so in a track list beside the level badge (owner's decision 2026-12-20) */
-.best-departure-head .sail-index-badge,
+.best-departure .sail-index-badge,
 .track-route .sail-index-badge,
 .trip-track-badges .sail-index-badge {
   gap: 2px;
@@ -741,7 +741,7 @@
   font-weight: 600;
   line-height: 1.6;
 }
-.best-departure-head .sail-index-badge svg,
+.best-departure .sail-index-badge svg,
 .track-route .sail-index-badge svg,
 .trip-track-badges .sail-index-badge svg {
   width: 12px;
@@ -1571,6 +1571,7 @@
   font-size: 0.8rem;
 }
 .best-departures-list {
+  container: best-departures / inline-size;
   display: grid;
   gap: 2px;
   margin: 0;
@@ -1578,11 +1579,13 @@
   list-style: none;
 }
 .best-departure {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 6px;
   width: 100%;
   min-width: 0;
-  padding: 4px var(--space-2);
+  padding: 4px 6px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: none;
@@ -1591,23 +1594,40 @@
   text-align: left;
   cursor: pointer;
 }
-/* each of the two lines stays one line (owner's report: wrapping moved the layout) */
-.best-departure-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+/* each of the two lines stays one line (owner's report: wrapping moved the layout): the break between them is an
+   empty item as wide as the row. The times are never cut; the notes are, at their end */
+.best-departure > * {
+  flex-shrink: 0;
   white-space: nowrap;
 }
-.best-departure-head .level-badge {
-  flex-shrink: 0;
+.best-departure::after {
+  content: '';
+  flex-basis: 100%;
+  order: 1;
 }
-.best-departure-when,
-.best-departure-notes {
+.best-departure > .best-departure-notes {
+  flex: 1 1 0;
+  order: 3;
   min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* a window over midnight names both days: its level by number and colour, the word for screen readers only */
+@container best-departures (max-width: 400px) {
+  .best-departure.across > .level-badge > strong + span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+/* no room for times, level and Sail index in one line (at most 356 px, measured over every hour and level; the desktop
+   panel's list has 360): the Sail index starts the second */
+@container best-departures (max-width: 356px) {
+  .best-departure > .sail-index-badge {
+    order: 2;
+  }
 }
 .best-departure:hover {
   background: var(--bg);

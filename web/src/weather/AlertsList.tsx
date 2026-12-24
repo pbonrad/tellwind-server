@@ -35,6 +35,7 @@ export function alertText(w: RouteRatingWarning): string {
     case 'darkArrival':
       // in the twilight after sunset (light enough to come in) or past civil dusk, until sunrise (0.18.1, sailor S7)
       if (!w.peakAt) return t('alert.darkArrivalPolar')
+      if (w.beforeSunrise && w.sunrise) return t('alert.sunriseArrival', { sunrise: formatTime(w.sunrise) })
       if (w.afterDusk === false) return t('alert.sunsetArrival', { sunset: formatTime(w.peakAt) })
       return w.sunrise ? t('alert.darkArrival', { sunrise: formatTime(w.sunrise) }) : t('alert.darkArrivalSunset', { sunset: formatTime(w.peakAt) })
     case 'upwind':
@@ -134,6 +135,7 @@ export function alertShort(w: RouteRatingWarning): string {
     case 'visibility':
       return t('alert.short.visibility', { value: format('distance', w.peak) })
     case 'darkArrival':
+      if (w.beforeSunrise) return t('alert.short.sunriseArrival')
       return t(w.afterDusk === false ? 'alert.short.sunsetArrival' : 'alert.short.darkArrival')
     case 'shortChop':
       return t('alert.short.shortChop')

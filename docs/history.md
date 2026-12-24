@@ -344,6 +344,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   crew only, with a destination, off until chosen. They open the dashboard's Passage tab on *Ahead*; the route's Weather tab
   does not follow the boat. They replace the weather warning at the boat's position only for those who turned "gets worse"
   on, and only while the passage is watched. Times as "in about 5 hours": the server knows no time zone.
+  After the sailor review (2026-12-24): a message names first what raised the level, thunder always gets one of its three
+  places, and wind or gusts 8 kn or more above those told are news at the same level too.
+- Best departures (owner's decision 2026-12-24): times are never cut. In a narrow list (phones) the Sail index starts the
+  second line, else it stays beside the level; a window over midnight shows the level by number and colour only.
 - Planning a trip from routes (owner's decisions 2026-12-23): a trip has planned routes as legs, in order only: no day per
   leg, no nights per harbour. Every leg is a planned route in one direction; where one is missing the list says so (no stops
   without a route). One list in sailing order: a sailed leg is replaced by its track, a trip that is over looks like any past trip (no plan), the next one is suggested, and only the next one shows weather

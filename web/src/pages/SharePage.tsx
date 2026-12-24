@@ -238,7 +238,8 @@ function Shared({ token, v, offline }: { token: string; v: SharedView; offline: 
               <TrackEnds track={single} underway={v.live} destination={destination} />
               <TrackDescription track={single} />
             </>
-          ) : plannedEnds ? null : (
+          ) : !all.length ? null : (
+            // no totals before the first track: "0.00 nm" looked broken to visitors (sailor review)
             <section className="track-summary" aria-label={t('track.summary')}>
               <div className="track-stats share-trip-stats">
                 <Stat label={t('dash.distance')} text={formatDistance(v.summary.distance)} />
@@ -362,14 +363,14 @@ function TripTracks({ v, all, token, onHover, onHoverLeg }: { v: SharedView; all
           </h2>
           {/* one list: the tracks in the place of the legs sailed */}
           {sailed.length ? <div className="trip-tracks">{items(sailed, true)}</div> : null}
-          <LegList legs={ahead} behind={plan.slice(0, plan.length - ahead.length)} onHover={onHoverLeg} />
+          <LegList legs={ahead} behind={plan.slice(0, plan.length - ahead.length)} visitor onHover={onHoverLeg} />
           <p className="muted legs-note">{t('legs.sharedNote')}</p>
         </section>
       ) : null}
       {ahead.length ? null : (
       <section className="trip-tracks" aria-labelledby="share-tracks-title">
         <h2 className="section-label" id="share-tracks-title">
-          {tn('count.tracks', all.length)}
+          {all.length ? tn('count.tracks', all.length) : t('trip.tracks')}
         </h2>
         {all.length ? (
           items([...all].reverse())

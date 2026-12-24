@@ -12,9 +12,13 @@ export function duration(ms: number): string {
   return `${Math.round(h / 24)} days`
 }
 
-/** "in about 5 hours", "within the hour". */
+/** "in about 5 hours", "within the hour"; from a day and a half in half days, "in about 2½ days". */
 export function inAbout(ms: number): string {
   const h = Math.round(ms / 3600_000)
+  if (h >= 36) {
+    const halves = Math.round(h / 12)
+    return `in about ${Math.floor(halves / 2)}${halves % 2 ? '½' : ''} days`
+  }
   return h < 1 ? 'within the hour' : `in about ${h} hour${h === 1 ? '' : 's'}`
 }
 
@@ -53,6 +57,7 @@ function alertText(w: RatingWarningDto): string | null {
     case 'visibility':
       return `visibility down to ${nm(w.peak)}`
     case 'darkArrival':
+      if (w.beforeSunrise) return 'arrival before sunrise'
       return w.afterDusk === false ? 'arrival after sunset' : 'arrival after dark'
     case 'upwind':
       return `upwind for ${nm(w.distance)}`
@@ -69,7 +74,8 @@ const LOWEST: ReadonlySet<RatingWarningKind> = new Set(['visibility', 'upwind', 
 
 /**
  * The passage's alerts in words, one per kind (its worst place; a beat's and a calm's distances added up), in the
- * order given (by importance). `when`: with the time to it.
+ * order given (by importance), but gusts before short chop, and thunderstorms always among those that fit (sailor
+ * review 2026-12-23). `when`: with the time to it.
  */
 function alertsText(warnings: RatingWarningDto[], now: Date, when: boolean): string {
   const byKind = new Map<RatingWarningKind, RatingWarningDto>()
@@ -79,7 +85,14 @@ function alertsText(warnings: RatingWarningDto[], now: Date, when: boolean): str
     const distance = w.distance === undefined ? undefined : w.distance + (m?.distance ?? 0)
     byKind.set(w.kind, { ...(worse ? w : m), ...(distance === undefined ? {} : { distance }) })
   }
-  return [...byKind.values()]
+  const alerts = [...byKind.values()]
+  const place = (kind: RatingWarningKind) => alerts.findIndex((w) => w.kind === kind)
+  const move = (from: number, to: number) => alerts.splice(to, 0, ...alerts.splice(from, 1))
+  if (place('shortChop') >= 0 && place('gusts') > place('shortChop')) move(place('gusts'), place('shortChop'))
+  const rain = place('rain')
+  if (rain >= 0) alerts.splice(rain, 1) // never in a message
+  if (place('thunder') >= MAX_ALERTS) move(place('thunder'), MAX_ALERTS - 1)
+  return alerts
     .flatMap((w) => {
       const text = alertText(w)
       const time = when && w.kind !== 'darkArrival' ? ` ${inAbout(Date.parse(w.peakAt ?? w.from) - now.getTime())}` : ''

@@ -611,8 +611,8 @@ Good to know:
     against tide, short chop), then thunderstorms, a beat of 2 nm or more ("Upwind for 14 nm": the wind
     closer than 45° to the bow, so tacking or the engine; it does not change the level, and the arrival
     time stays on the straight line), little wind ("Little wind for 6 nm": under 7 kn for 2 nm or more),
-    short chop from astern, poor visibility (under 1 nm) and arriving after sunset (in the twilight, until
-    the sun is 6° down) or after dark (with the sunrise). Each alert gives one time, its worst moment, to
+    short chop from astern, poor visibility (under 1 nm) and arriving after sunset or before sunrise (in the
+    twilight, while the sun is less than 6° down) or after dark (with the sunrise). Each alert gives one time, its worst moment, to
     10 minutes. With more than three, the ones that neither raise the level nor are thunderstorms or a beat
     fold into one line that names them ("Also: visibility 0.5 nm, arrival after dark"); a tap opens it. A tap on an alert shows its topic and
     puts its worst moment on the charts and the map. Hovering over an alert (or the tap) marks its

@@ -135,6 +135,8 @@ export interface RatingWarningDto {
   wind?: number | null
   /** darkArrival only (0.18.1): past civil dusk; false in the twilight after sunset ("Arrival after sunset"). */
   afterDusk?: boolean
+  /** darkArrival only: in the twilight before sunrise, not the one after sunset ("Arrival before sunrise"). */
+  beforeSunrise?: boolean
   /** darkArrival only (0.18.1): the next sunrise, "dark until 08:07"; null in a polar night. */
   sunrise?: string | null
   /** upwind and lightWind only: the distance along the passage with it (m). */
@@ -452,6 +454,7 @@ export function rate(
         peakAt: night.sunset === null ? null : new Date(night.sunset).toISOString(),
         counts: false,
         afterDusk: night.afterDusk,
+        beforeSunrise: !night.afterDusk && night.sunset !== null && night.sunrise !== null && night.sunrise - at < at - night.sunset,
         sunrise: night.sunrise === null ? null : new Date(night.sunrise).toISOString(),
       })
     }

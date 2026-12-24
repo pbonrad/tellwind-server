@@ -3062,7 +3062,8 @@ components:
         peakAt: { type: [string, 'null'], format: date-time, description: 'When it is reached; for darkArrival the sunset before the arrival (null in a polar night).' }
         counts: { type: boolean, description: 'It sets or raises the level (wind, sea, wind against tide, short chop that is not following; gusts where they raise a place''s level above its sustained wind and sea, 0.19.1).' }
         wind: { type: [number, 'null'], minimum: 0, description: 'gusts only (0.18.1): the mean wind (m/s) where the gusts peak; null where unknown.' }
-        afterDusk: { type: boolean, description: 'darkArrival only (0.18.1): past civil dusk (sun 6° below the horizon); false in the twilight after sunset.' }
+        afterDusk: { type: boolean, description: 'darkArrival only (0.18.1): past civil dusk (sun 6° below the horizon); false in the twilight after sunset or before sunrise.' }
+        beforeSunrise: { type: boolean, description: 'darkArrival only: in the twilight before sunrise, not the one after sunset.' }
         sunrise: { type: [string, 'null'], format: date-time, description: 'darkArrival only (0.18.1): the next sunrise; null in a polar night.' }
         distance: { type: number, minimum: 0, description: 'upwind and lightWind only: the distance along the passage with it (m).' }
 
@@ -3191,7 +3192,7 @@ components:
         depart: { type: string, format: date-time }
         arrive: { type: string, format: date-time }
         level: { type: [integer, 'null'], minimum: 1, maximum: 5, description: "The passage's level; null without any forecast on it." }
-        dark: { type: string, enum: [day, sunset, dark], description: 'The light at the arrival: daylight, the twilight after sunset, or after dark.' }
+        dark: { type: string, enum: [day, sunrise, sunset, dark], description: 'The light at the arrival: daylight, the twilight before sunrise or after sunset, or after dark.' }
         departDark: { type: boolean, description: 'The sun is down where the boat sets out, at the departure.' }
         broken: { type: boolean, description: 'Wind against tide or short chop (not following) somewhere on the passage.' }
         upwind: { type: number, minimum: 0, description: 'm upwind (a beat), by the share of the points passed.' }

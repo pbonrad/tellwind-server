@@ -104,6 +104,7 @@ describe('public share page', () => {
     expect(within(plan).getAllByRole('listitem').map((x) => x.textContent)).toEqual([expect.stringMatching(/^2Bagenkop → Marstal/)])
     expect(within(plan).queryByRole('link')).toBeNull()
     expect(within(plan).queryByRole('button')).toBeNull()
+    expect(document.querySelector('.track-summary')).toBeNull()
     expect(screen.getByTestId('map')).toBeInTheDocument()
     cleanup()
     renderAt('/share/off')

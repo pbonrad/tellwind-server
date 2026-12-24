@@ -104,8 +104,8 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   made every route and track with a lock due again, for lock names from the canal, gates or bridge and for the anchor.
 - `boat_alerts.country`, `border_notified_at` (migration 0040, release 0.23): the country the boat was last in (the
   latest fix; international waters keep it) and when a `borderCrossed` notification was last sent (30 min of quiet).
-- `boat_alerts.passage` (migration 0047): what was told about the passage under way, `{routeId, reverse, level, kinds}`
-  (the highest level and every alert sent); NULL once the boat has arrived or has no destination. `boat_alerts.weather`
+- `boat_alerts.passage` (migration 0047): what was told about the passage under way, `{routeId, reverse, level, kinds, peaks}`
+  (the highest level, every alert and the strongest wind and gusts told, m/s; `peaks` missing in older states); NULL once the boat has arrived or has no destination. `boat_alerts.weather`
   also holds `withheld`: warnings not sent to those who get `passageWorse`, sent to them once the passage is no longer watched.
 - `seamap_tiles` (migration 0037): the Seamap z14 tiles fetched for routes and (0.23) tracks, shared by all boats
   (overlapping lines reuse them), fetched again after 30 days; `data` NULL = no such tile. Holds no boat data.

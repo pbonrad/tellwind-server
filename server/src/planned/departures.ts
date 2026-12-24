@@ -16,8 +16,8 @@ import { passage, type Passage, type RoutePoint } from './weather.ts'
 
 const HOUR = 3_600_000
 
-/** Arriving in daylight, in the twilight after sunset, or after dark (the rating's `darkArrival`). */
-export type ArrivalLight = 'day' | 'sunset' | 'dark'
+/** Arriving in daylight, in the twilight before sunrise or after sunset, or after dark (the rating's `darkArrival`). */
+export type ArrivalLight = 'day' | 'sunrise' | 'sunset' | 'dark'
 
 /** How much of the passage sails, and the miles behind it (the departures' and the passage card's, one rule). */
 export interface SailIndexDto {
@@ -156,7 +156,7 @@ export function departures(
       depart: new Date(t).toISOString(),
       arrive: p.arrive.toISOString(),
       level: rating.level,
-      dark: night ? (night.afterDusk ? 'dark' : 'sunset') : 'day',
+      dark: night ? (night.afterDusk ? 'dark' : night.beforeSunrise ? 'sunrise' : 'sunset') : 'day',
       departDark: setOut ? darkAt(setOut.latitude, setOut.longitude, t).dark : false,
       broken: rating.broken,
       ...sailIndexOf(p),

@@ -221,7 +221,11 @@ describe('the rating (OhMyWind\'s rules, a cruiser\'s numbers)', () => {
     const kiel = { latitude: 54.33, longitude: 10.15, along: 10 * NM }
     // sunset about 14:55 UTC, civil dusk about 15:40 UTC, sunrise about 07:35 UTC
     const twilight = rate([], { ...kiel, ts: '2026-12-21T15:15:00Z' }).rating.warnings[0]!
-    expect(twilight).toMatchObject({ kind: 'darkArrival', afterDusk: false })
+    expect(twilight).toMatchObject({ kind: 'darkArrival', afterDusk: false, beforeSunrise: false })
+    const morning = rate([], { ...kiel, ts: '2026-12-22T07:15:00Z' }).rating.warnings[0]!
+    expect(morning).toMatchObject({ kind: 'darkArrival', afterDusk: false, beforeSunrise: true })
+    // dark at noon in the polar night: neither
+    expect(rate([], { latitude: 70, longitude: 20, along: 0, ts: '2026-12-21T10:40:00Z' }).rating.warnings[0]).toMatchObject({ peakAt: null, beforeSunrise: false })
     const dark = rate([], { ...kiel, ts: '2026-12-21T16:15:00Z' }).rating.warnings[0]!
     expect(dark).toMatchObject({ kind: 'darkArrival', afterDusk: true })
     const sunrise = Date.parse(dark.sunrise!)

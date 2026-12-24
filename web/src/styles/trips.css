@@ -1034,6 +1034,9 @@ a.leg-row:focus-visible,
   border-radius: var(--radius-small);
   font-size: 0.9rem;
 }
+.leg-gap.plain {
+  grid-template-columns: minmax(0, 1fr);
+}
 .leg-gap p {
   margin: 0;
 }

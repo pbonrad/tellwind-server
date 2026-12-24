@@ -3,7 +3,7 @@ import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { linkQuery, VISITOR_KINDS, type Audience, type Dispatcher, type NotifyEvent, type NotifyKind } from '../src/notify/events.ts'
-import { messageFor } from '../src/notify/messages.ts'
+import { inAbout, messageFor } from '../src/notify/messages.ts'
 import { passageNews, type PassageState } from '../src/notify/passage.ts'
 import { WEATHER_CHECK_MS } from '../src/notify/weather-alerts.ts'
 import { removeDestination, setDestination } from '../src/planned/destination.ts'
@@ -38,7 +38,7 @@ describe('passageNews (pure)', () => {
   it('first the outlook, also for another destination or the other way', () => {
     const first = passageNews(null, at(3, warning('gusts'), warning('upwind')))
     expect(first.news).toMatchObject({ kind: 'outlook', warnings: [{ kind: 'gusts' }, { kind: 'upwind' }] })
-    expect(first.state).toEqual({ routeId: '1', reverse: false, level: 3, kinds: ['gusts'] })
+    expect(first.state).toEqual({ routeId: '1', reverse: false, level: 3, kinds: ['gusts'], peaks: {} })
     expect(passageNews(told({ routeId: '2' }), at(1)).news?.kind).toBe('outlook')
     expect(passageNews(told({ reverse: true }), at(1)).news?.kind).toBe('outlook')
   })
@@ -55,6 +55,33 @@ describe('passageNews (pure)', () => {
     const storm = passageNews(told(), at(2, warning('thunder')))
     expect(storm.news).toMatchObject({ kind: 'worse', raised: false, warnings: [{ kind: 'thunder' }] })
     expect(passageNews(storm.state, at(2, warning('thunder'))).news).toBeNull()
+  })
+
+  it('a higher level names what set it before what is new (S1)', () => {
+    const gale = { wind: 36 * KNOT, gust: null, waveHeight: null, broken: null }
+    const now = at(5, warning('sea', { counts: true, peak: 1.5 }), warning('wind', { counts: true, peak: 36 * KNOT }), warning('darkArrival', { afterDusk: true }))
+    const { news } = passageNews(told({ level: 4, kinds: ['wind', 'sea'] }), { ...now, rating: { ...now.rating, setBy: gale } })
+    expect(news).toMatchObject({ raised: true, warnings: [{ kind: 'wind' }, { kind: 'darkArrival' }] })
+  })
+
+  it('much stronger wind or gusts are told at the same level too, also when they rise little by little', () => {
+    const gusts = (kn: number) => at(5, warning('gusts', { counts: true, peak: kn * KNOT }))
+    const first = passageNews(null, gusts(27)).state
+    expect(first.peaks!.gusts).toBeCloseTo(27 * KNOT)
+    const little = passageNews(first, gusts(31))
+    expect(little.news).toBeNull()
+    expect(passageNews(first, gusts(41)).news).toMatchObject({ kind: 'worse', raised: false, warnings: [{ kind: 'gusts' }] })
+    const adds = passageNews(little.state, gusts(35))
+    expect(adds.news).toMatchObject({ raised: false, warnings: [{ kind: 'gusts' }] })
+    expect(passageNews(adds.state, gusts(41)).news).toBeNull()
+    expect(passageNews(passageNews(adds.state, gusts(20)).state, gusts(35)).news).toBeNull() // easing and back
+  })
+
+  it('a state stored before the peaks were kept: today counts as told', () => {
+    const gusts = (kn: number) => at(2, warning('gusts', { peak: kn * KNOT }))
+    const next = passageNews(told({ kinds: ['gusts'] }), gusts(41))
+    expect(next.news).toBeNull()
+    expect(passageNews(next.state, gusts(49)).news?.kind).toBe('worse')
   })
 
   it('rain, a beat, little wind and an arrival in the twilight are no news', () => {
@@ -75,7 +102,7 @@ describe('passage messages', () => {
     ]
     expect(messageFor('Blue Haven', { kind: 'passageOutlook', place, level: 3, warnings, arrive: new Date(inHours(5)) }, undefined, NOW)).toMatchObject({
       title: 'To Sønderborg: Sustained',
-      body: 'Blue Haven: gusts up to 27 kn, upwind for 6.5 nm, arrival after dark. There in about 5 hours.',
+      body: 'Blue Haven: gusts up to 27 kn, upwind for 6.5 nm, thunderstorms. There in about 5 hours.',
       priority: 'default',
     })
     expect(messageFor('Blue Haven', { kind: 'passageOutlook', place: null, level: 1, warnings: [], arrive: new Date(inHours(5)) }, undefined, NOW)).toMatchObject({
@@ -101,6 +128,19 @@ describe('passage messages', () => {
     expect(messageFor('Blue Haven', { kind: 'passageWorse', place, level: 3, raised: true, warnings: [] }, undefined, NOW).body).toBe(
       'Blue Haven: the forecast for the rest of the way got worse.',
     )
+  })
+
+  it('thunder keeps its place, gusts come before short chop (S2); the morning twilight; long times in days', () => {
+    const outlook = (warnings: RatingWarningDto[], hours: number) =>
+      messageFor('Blue Haven', { kind: 'passageOutlook', place, level: 5, warnings, arrive: new Date(inHours(hours)) }, undefined, NOW).body
+    const all = [
+      warning('wind', { peak: 30 * KNOT, counts: true }), warning('windAgainstTide', { counts: true }), warning('shortChop', { counts: true }),
+      warning('thunder'), warning('gusts', { peak: 41 * KNOT }),
+    ]
+    expect(outlook(all, 61)).toBe('Blue Haven: wind up to 30 kn, wind against tide, thunderstorms. There in about 2½ days.')
+    expect(outlook(all.slice(2), 35)).toBe('Blue Haven: gusts up to 41 kn, short chop, thunderstorms. There in about 35 hours.')
+    expect(outlook([warning('darkArrival', { afterDusk: false, beforeSunrise: true })], 48)).toBe('Blue Haven: arrival before sunrise. There in about 2 days.')
+    expect([0.2, 1, 36].map((h) => inAbout(h * HOUR))).toEqual(['within the hour', 'in about 1 hour', 'in about 1½ days'])
   })
 
   it('both open the Passage tab; never for visitors', () => {

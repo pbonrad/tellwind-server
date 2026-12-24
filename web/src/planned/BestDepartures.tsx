@@ -164,6 +164,7 @@ function notes(d: RouteDeparture): string[] {
   // the Sail index in place of the miles upwind and becalmed (owner's decisions 2026-12-19/20); the hover says why
   if (d.covered) out.push(t('departures.sailIndex', { share: percent(d.sailIndex) }))
   if (d.dark === 'dark') out.push(t('departures.afterDark'))
+  else if (d.dark === 'sunrise') out.push(t('departures.beforeSunrise'))
   else if (d.dark === 'sunset') out.push(t('departures.afterSunset'))
   if (d.broken) out.push(t('departures.broken'))
   return out
@@ -181,7 +182,8 @@ function Suggestions({ data, departAt, onChoose }: { data: RouteDepartures; depa
         // the visible text is the button's name (axe: label-content-name-mismatch)
         const inside = shown >= Date.parse(w.from) && shown <= Date.parse(w.to)
         // the end with its weekday where it is another day ("Sat 23:00–Sun 04:00", not "–04:00")
-        const to = dayKey(w.to) === dayKey(w.from) ? formatTime(w.to) : formatWeekdayTime(w.to)
+        const across = dayKey(w.to) !== dayKey(w.from)
+        const to = across ? formatWeekdayTime(w.to) : formatTime(w.to)
         const when = w.from === w.to ? formatWeekdayTime(w.from) : t('departures.window', { from: formatWeekdayTime(w.from), to })
         // the Sail index beside the level (owner's decision 2026-12-20), not again in the notes
         const rest = [t('departures.arrives', { when: formatWeekdayTime(best.arrive) }), ...notes(best).slice(1)]
@@ -189,16 +191,15 @@ function Suggestions({ data, departAt, onChoose }: { data: RouteDepartures; depa
           <li key={w.best}>
             <button
               type="button"
-              className="best-departure"
+              className={across ? 'best-departure across' : 'best-departure'}
               aria-current={inside ? 'true' : undefined}
               onClick={() => onChoose(best.depart)}
             >
-              {/* two lines, each kept to one (owner's report: rows that wrapped moved the layout up and down) */}
-              <span className="best-departure-head">
-                <span className="best-departure-when">{when}</span>
-                <LevelBadge level={best.level} />
-                <SailIndexBadge value={best} />
-              </span>
+              {/* two lines, each kept to one (owner's report: rows that wrapped moved the layout up and down); where
+                  it is narrow the Sail index starts the second, so the times are never cut (2026-12-24) */}
+              <span className="best-departure-when">{when}</span>
+              <LevelBadge level={best.level} />
+              <SailIndexBadge value={best} />
               <span className="best-departure-notes muted" title={rest.join(' · ')}>
                 {rest.join(' · ')}
               </span>
@@ -332,6 +333,7 @@ function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: numbe
     for (const text of reasons(d)) lines.push({ text, reason: true })
   }
   if (d.dark === 'dark') lines.push({ text: t('departures.afterDark') })
+  else if (d.dark === 'sunrise') lines.push({ text: t('departures.beforeSunrise') })
   else if (d.dark === 'sunset') lines.push({ text: t('departures.afterSunset') })
   if (d.broken) lines.push({ text: t('departures.broken') })
   return (

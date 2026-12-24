@@ -396,6 +396,8 @@ describe('alerts (0.18, pure)', () => {
     expect(alertText(warn('darkArrival', { peakAt: iso(-90) }))).toBe(`Arrival after dark (sunset ${formatTime(iso(-90))})`) // older answers: no sunrise
     // in the twilight after sunset, then dark until sunrise (0.18.1, sailor review S7)
     expect(alertText(warn('darkArrival', { peakAt: iso(-30), afterDusk: false, sunrise: iso(900) }))).toBe(`Arrival after sunset (${formatTime(iso(-30))})`)
+    const morning = warn('darkArrival', { peakAt: iso(-900), afterDusk: false, beforeSunrise: true, sunrise: iso(30) })
+    expect([alertText(morning), alertShort(morning)]).toEqual([`Arrival before sunrise (${formatTime(iso(30))})`, 'arrival before sunrise'])
     expect(alertText(warn('darkArrival', { peakAt: iso(-90), afterDusk: true, sunrise: iso(900) }))).toBe(`Arrival after dark (sunrise ${formatTime(iso(900))})`)
     expect(alertShort(warn('darkArrival', { peakAt: iso(-30), afterDusk: false }))).toBe('arrival after sunset')
     expect(alertText(warn('darkArrival'))).toBe('Arrival in the polar night')
@@ -949,7 +951,7 @@ describe('the route page section', () => {
     ])
     expect(rows[0]!.querySelector('.rating-badge')!.textContent).toBe('Level 1Easy')
     // the Sail index beside the level (owner's decision 2026-12-20), its miles on hover; not again in the notes
-    const sail = rows[1]!.querySelector('.best-departure-head .sail-index-badge')!
+    const sail = rows[1]!.querySelector('.sail-index-badge')!
     expect(sail.textContent).toBe('Sail index 30 %')
     expect(sail.getAttribute('title')).toBe('Sail index 30 % · 4.0 nm upwind · 3.0 nm with little wind')
     expect(rows[1]!.querySelector('.best-departure-notes')!.textContent).toBe(`arrives ${formatWeekdayTime(at(8))} · arrives after sunset`)
