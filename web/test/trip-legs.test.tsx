@@ -24,7 +24,7 @@ const end = (name: string): LegEnd => ({ place: { name, country: name === 'Kiel'
 function route(id: string, from: string, to: string): PlannedRoute {
   const at = '2026-06-01T10:00:00Z'
   return {
-    id, creator: 'Navionics', source: 'file', onBoard: false, distance: 18520, start: { ...end(from), placeEdited: false }, end: { ...end(to), placeEdited: false },
+    id, creator: 'Navionics', source: 'file', onBoard: false, lineEditable: true, distance: 18520, start: { ...end(from), placeEdited: false }, end: { ...end(to), placeEdited: false },
     pointCount: 2, geometry: { type: 'LineString', coordinates: [[10.5, LAT[from]!], [10.5, LAT[to]!]] }, createdAt: at, updatedAt: at,
   }
 }

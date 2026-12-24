@@ -1007,11 +1007,13 @@ export type TrackUpdate = {
 /** A planned route - a line without times, to be sailed in either direction. */
 export type PlannedRoute = {
   id: string
-  /** The app that made it, e.g. Navionics Boating App; Tellwind for a saved track. */
+  /** The app that made it, e.g. Navionics Boating App; Tellwind for a saved track or a drawn route. */
   creator: string | null
-  source: "file" | "track" | "signalk"
+  source: "file" | "track" | "signalk" | "drawn"
   /** Stored in the boat's Signal K by another plugin (0.26): deleting it here deletes it there too. */
   onBoard: boolean
+  /** Its line can be changed here; false while another plugin on the boat holds it. */
+  lineEditable: boolean
   /** m */
   distance: number
   start: RouteEnd
@@ -1245,6 +1247,21 @@ export type RoutePreview = {
 
 export type RouteFromTrack = {
   trackId: string
+}
+
+/** [longitude, latitude] of each point, at least two different ones. */
+export type RouteCoordinates = number[][]
+
+export type DrawnRoute = {
+  coordinates: RouteCoordinates
+  /** The route it was drawn from. */
+  copyOf?: string
+}
+
+export type RouteLineUpdate = {
+  coordinates: RouteCoordinates
+  /** The route's `updatedAt` the change was drawn from. */
+  updatedAt: string
 }
 
 export type PlannedRouteUpdate = {
@@ -3180,6 +3197,29 @@ export interface Operations {
     response: SavedRoute
     responseKind: 'json'
   }
+  drawRoute: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/routes/drawn'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: DrawnRoute
+    response: SavedRoute
+    responseKind: 'json'
+  }
+  changeRouteLine: {
+    method: 'PUT'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}/line'
+    params: {
+      boatId: string
+      routeId: string
+    }
+    query: {}
+    body: RouteLineUpdate
+    response: PlannedRoute
+    responseKind: 'json'
+  }
   getRouteHistory: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/routes/{routeId}/sailings'
@@ -3531,6 +3571,8 @@ export const operations = {
   importRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },
   previewRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/preview', responseKind: 'json' },
   routeFromTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/from-track', responseKind: 'json' },
+  drawRoute: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/drawn', responseKind: 'json' },
+  changeRouteLine: { method: 'PUT', path: '/api/v1/boats/{boatId}/routes/{routeId}/line', responseKind: 'json' },
   getRouteHistory: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/sailings', responseKind: 'json' },
   exportRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/export', responseKind: 'text' },
   getRouteWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/weather', responseKind: 'json' },

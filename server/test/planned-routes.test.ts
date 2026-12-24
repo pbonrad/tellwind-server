@@ -197,6 +197,83 @@ describe('planned routes', () => {
     expect((await save(running.rows[0]!.id)).status).toBe(409)
   })
 
+  describe('drawn on the map', () => {
+    const DRAWN = `${LIST}/drawn`
+    const LINE = `${ONE}/line`
+    const draw = (coordinates: unknown, more: object = {}, as = cookie) => req(DRAWN, { method: 'POST', body: { coordinates, ...more }, cookie: as })
+    const change = (routeId: string, coordinates: unknown, updatedAt: string, as = cookie) =>
+      req(LINE, { method: 'PUT', params: { routeId }, body: { coordinates, updatedAt }, cookie: as })
+    const rename = async (routeId: string, body: object) => expect((await req(ONE, { method: 'PATCH', params: { routeId }, body })).status).toBe(200)
+    const BERTH: Coord = [10.221, 54.4005] // under 300 m from LABOE
+
+    it('stores a drawn line as a route, once, and looks its places up', async () => {
+      const res = await draw([KIEL, KIEL, LABOE])
+      expect(res.status).toBe(201)
+      expect(res.body).toMatchObject({ outcome: 'added', route: { source: 'drawn', creator: 'Tellwind', lineEditable: true, onBoard: false, pointCount: 2, start: { place: { name: 'Place 54.35' } } } })
+      expect((await draw([KIEL, LABOE])).body).toMatchObject({ outcome: 'unchanged', route: { id: (res.body as any).route.id } })
+      expect(await list()).toHaveLength(1)
+    })
+
+    it('a changed line: length, places and the lookups along it follow; typed names stay only with ends that stay', async () => {
+      const { route } = (await draw([KIEL, LABOE])).body as any
+      await rename(route.id, { startPlace: { name: 'My berth', country: 'DE' }, endPlace: { name: 'The club', country: 'DE' } })
+      await pool.query('UPDATE planned_routes SET features_checked_at = now()')
+      const named = (await req(ONE, { params: { routeId: route.id } })).body as any
+      const near = await change(route.id, [KIEL, [10.2, 54.36], BERTH], named.updatedAt)
+      expect(near.status).toBe(200)
+      expect(near.body).toMatchObject({ id: route.id, pointCount: 3, start: { place: { name: 'My berth' } }, end: { place: { name: 'The club' }, placeEdited: true } })
+      expect((near.body as any).distance).toBeGreaterThan(route.distance)
+      expect((await pool.query('SELECT features_checked_at FROM planned_routes')).rows[0].features_checked_at).toBeNull()
+      const far = await change(route.id, [KIEL, [10.4, 54.6]], (near.body as any).updatedAt)
+      expect(far.body).toMatchObject({ start: { place: { name: 'My berth' } }, end: { place: { name: 'Place 54.60' }, placeEdited: false } })
+    })
+
+    it('refuses a change of an older version, of a route stored on board, and a line another route has', async () => {
+      const { route } = (await draw([KIEL, LABOE])).body as any
+      const other = ((await draw([LABOE, MARSTAL])).body as any).route
+      expect((await change(route.id, [LABOE, MARSTAL], route.updatedAt)).body).toMatchObject({ error: 'same_line' })
+      expect((await change(route.id, [KIEL, MARSTAL], route.updatedAt)).status).toBe(200)
+      const late = await change(route.id, [KIEL, [10.3, 54.5], MARSTAL], route.updatedAt)
+      expect(late.status).toBe(409)
+      expect(late.body).toMatchObject({ error: 'changed' })
+      await pool.query(`UPDATE planned_routes SET signalk_provider = 'resources-provider' WHERE id = $1`, [other.id])
+      expect((await req(ONE, { params: { routeId: other.id } })).body).toMatchObject({ lineEditable: false })
+      expect((await change(other.id, [LABOE, KIEL], other.updatedAt)).body).toMatchObject({ error: 'on_board' })
+    })
+
+    it('importing the old file again adds a route and leaves the change alone', async () => {
+      const { route } = ((await send(v1)).body as any).routes[0]
+      const changed = [KIEL, [10.2, 54.36], LABOE]
+      expect((await change(route.id, changed, route.updatedAt)).status).toBe(200)
+      expect((await send(v1)).body).toMatchObject({ routes: [{ outcome: 'added' }] })
+      expect((await req(ONE, { params: { routeId: route.id } })).body).toMatchObject({ geometry: { coordinates: changed } })
+    })
+
+    it('saved as a new route: the old one stays, typed names come along where the end has not moved', async () => {
+      const { route } = (await draw([KIEL, LABOE])).body as any
+      await rename(route.id, { startPlace: { name: 'My berth', country: 'DE' }, endPlace: { name: 'The club', country: 'DE' } })
+      const copy = (await draw([KIEL, MARSTAL], { copyOf: route.id })).body as any
+      expect(copy).toMatchObject({ outcome: 'added', route: { start: { place: { name: 'My berth' }, placeEdited: true }, end: { place: { name: 'Place 54.85' }, placeEdited: false } } })
+      expect(await list()).toHaveLength(2)
+      expect((await draw([KIEL, LABOE], { copyOf: '999999' })).status).toBe(404)
+    })
+
+    it("needs a line, the boat's owner or crew", async () => {
+      expect((await draw([KIEL])).status).toBe(400)
+      expect((await draw([KIEL, KIEL])).status).toBe(422)
+      expect((await draw([KIEL, ['a', 1]])).status).toBe(400)
+      const { route } = (await draw([KIEL, LABOE])).body as any
+      expect((await change('x', [KIEL, MARSTAL], route.updatedAt)).status).toBe(404)
+      await setPassword(pool, 'mallory', 'a long enough password')
+      const res = await call(url, '/api/v1/session', { method: 'POST', body: { username: 'mallory', password: 'a long enough password' } })
+      const stranger = res.headers.get('set-cookie')!.split(';')[0]!
+      expect((await draw([KIEL, MARSTAL], {}, stranger)).status).toBe(404)
+      expect((await change(route.id, [KIEL, MARSTAL], route.updatedAt, stranger)).status).toBe(404)
+      await pool.query(`INSERT INTO boat_crew (boat_id, user_id) SELECT $1, id FROM users WHERE username = 'mallory'`, [boatId])
+      expect((await change(route.id, [KIEL, MARSTAL], route.updatedAt, stranger)).status).toBe(200)
+    })
+  })
+
   it('crew may do everything with routes, others see nothing; unknown and invalid requests', async () => {
     const id = ((await send(v1)).body as any).routes[0].route.id
     const as = async (username: string) => {

@@ -115,6 +115,17 @@ describe('routes', () => {
     expect(r.distance / NM).toBeCloseTo(10, 0)
   })
 
+  it('gives the boat a route drawn or changed on the map: another hash and line under the same id', async () => {
+    const { route } = (await web('/routes/drawn', { method: 'POST', body: { coordinates: [at(0), at(5)] } } as never)).body as any
+    const before = await plan()
+    expect(before.routes).toHaveLength(1)
+    await web('/routes/{routeId}/line', { method: 'PUT', params: { routeId: route.id }, body: { coordinates: [at(0), at(5), at(9)], updatedAt: route.updatedAt } } as never)
+    const after = await plan({ rev: before.rev })
+    expect(after.routes[0].id).toBe(before.routes[0].id)
+    expect(after.routes[0].hash).not.toBe(before.routes[0].hash)
+    expect((await boat('GET', `routes/${after.routes[0].id}`)).body.coordinates).toHaveLength(3)
+  })
+
   it('takes routes from the boat, and their later edits', async () => {
     const id = randomUUID()
     expect(await put(id, [at(0), at(5)])).toEqual({ id, outcome: 'added' })

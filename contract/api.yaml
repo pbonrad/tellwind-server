@@ -2053,6 +2053,60 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /api/v1/boats/{boatId}/routes/drawn:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: drawRoute
+      description: >-
+        Saves a line drawn on the map as a planned route (owner and crew). With `copyOf`, the route it was drawn from,
+        names typed for that route's ends stay where the end has not moved (300 m).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DrawnRoute' }
+      responses:
+        '201':
+          description: The route (`unchanged` when a route with this line is there already).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedRoute' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /api/v1/boats/{boatId}/routes/{routeId}/line:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: routeId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: changeRouteLine
+      description: >-
+        Replaces a route's line (owner and crew), everywhere the route is used: trips, the destination, the boat's Signal K.
+        409 `on_board`: another plugin on the boat holds it (`lineEditable` false); `changed`: the route is no longer the
+        one of `updatedAt`; `same_line`: another route has this line. A newer version in a file no longer updates it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteLineUpdate' }
+      responses:
+        '200':
+          description: The changed route.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlannedRoute' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
   /api/v1/boats/{boatId}/routes/{routeId}/sailings:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -3765,12 +3819,13 @@ components:
     PlannedRoute:
       type: object
       description: A planned route - a line without times, to be sailed in either direction.
-      required: [id, creator, source, onBoard, distance, start, end, pointCount, geometry, createdAt, updatedAt]
+      required: [id, creator, source, onBoard, lineEditable, distance, start, end, pointCount, geometry, createdAt, updatedAt]
       properties:
         id: { type: string }
-        creator: { type: [string, 'null'], description: 'The app that made it, e.g. Navionics Boating App; Tellwind for a saved track.' }
-        source: { type: string, enum: [file, track, signalk] }
+        creator: { type: [string, 'null'], description: 'The app that made it, e.g. Navionics Boating App; Tellwind for a saved track or a drawn route.' }
+        source: { type: string, enum: [file, track, signalk, drawn] }
         onBoard: { type: boolean, description: 'Stored in the boat''s Signal K by another plugin (0.26): deleting it here deletes it there too.' }
+        lineEditable: { type: boolean, description: 'Its line can be changed here; false while another plugin on the boat holds it.' }
         distance: { type: number, description: m }
         start: { $ref: '#/components/schemas/RouteEnd' }
         end: { $ref: '#/components/schemas/RouteEnd' }
@@ -4049,6 +4104,33 @@ components:
       additionalProperties: false
       properties:
         trackId: { type: string }
+
+    RouteCoordinates:
+      type: array
+      description: '[longitude, latitude] of each point, at least two different ones.'
+      minItems: 2
+      maxItems: 20000
+      items:
+        type: array
+        minItems: 2
+        maxItems: 2
+        items: { type: number }
+
+    DrawnRoute:
+      type: object
+      required: [coordinates]
+      additionalProperties: false
+      properties:
+        coordinates: { $ref: '#/components/schemas/RouteCoordinates' }
+        copyOf: { type: string, description: The route it was drawn from. }
+
+    RouteLineUpdate:
+      type: object
+      required: [coordinates, updatedAt]
+      additionalProperties: false
+      properties:
+        coordinates: { $ref: '#/components/schemas/RouteCoordinates' }
+        updatedAt: { type: string, format: date-time, description: The route's `updatedAt` the change was drawn from. }
 
     PlannedRouteUpdate:
       type: object

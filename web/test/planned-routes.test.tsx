@@ -26,7 +26,7 @@ function route(id: string, from: Place | null, to: Place | null): PlannedRoute {
   const at = '2026-06-01T10:00:00Z'
   const end = (place: Place, latitude: number) => ({ position: { latitude, longitude: 10.2 }, place, placeEdited: false, home: false })
   return {
-    id, creator: 'Navionics Boating App', source: 'file', onBoard: false, distance: 18520, start: end(from, 54.35), end: end(to, 54.85),
+    id, creator: 'Navionics Boating App', source: 'file', onBoard: false, lineEditable: true, distance: 18520, start: end(from, 54.35), end: end(to, 54.85),
     pointCount: 2, geometry: { type: 'LineString', coordinates: [[10.2, 54.35], [10.2, 54.85]] }, createdAt: at, updatedAt: at,
   }
 }

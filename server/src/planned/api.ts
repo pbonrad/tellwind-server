@@ -11,10 +11,10 @@ import { aheadOptions } from './ahead.ts'
 import { startCourse, stopCourse } from './course.ts'
 import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, wayAhead, type DestinationProblem } from './destination.ts'
 import { routeHistory } from './history.ts'
-import { parseRoutes, type ParsedRoute } from './parse.ts'
+import { clean, MAX_POINTS_PER_ROUTE, parseRoutes, type ParsedRoute } from './parse.ts'
 import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
 import { onTheWay, tooLowCounts } from '../seamap/on-the-way.ts'
-import { deleteRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
+import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type PassageOptions, type RouteForecast, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
@@ -37,6 +37,9 @@ export interface PlannedRouteOptions {
   seamap?: boolean
 }
 
+/** A drawn line of `MAX_POINTS_PER_ROUTE` points as JSON. */
+const LINE_BYTES = 3 * 1024 * 1024
+
 /** A departure may lie this far back (the page was left open). */
 const DEPART_PAST_MS = 3_600_000
 
@@ -44,11 +47,20 @@ const validateUpdate = apiSpec.compile({ $ref: '#/components/schemas/PlannedRout
 const validateWayCorrection = apiSpec.compile({ $ref: '#/components/schemas/WayCorrection' })
 const validateDestination = apiSpec.compile({ $ref: '#/components/schemas/DestinationInput' })
 const validateCourseStart = apiSpec.compile({ $ref: '#/components/schemas/CourseStart' })
+const validateDrawn = apiSpec.compile({ $ref: '#/components/schemas/DrawnRoute' })
+const validateLine = apiSpec.compile({ $ref: '#/components/schemas/RouteLineUpdate' })
 const validateFromTrack = apiSpec.compile({ $ref: '#/components/schemas/RouteFromTrack' })
 
 function validBody<T>(validate: ReturnType<typeof apiSpec.compile>, body: unknown): T {
   if (!validate(body)) throw new HttpError(400, 'bad_request', describeErrors(validate.errors))
   return body as T
+}
+
+/** A drawn line without repeated points; 422 when none is left. */
+function lineOf(coordinates: number[][]): ParsedRoute['coordinates'] {
+  const line = clean(coordinates.map(([lon, lat]) => [lon, lat]))
+  if (line.length < 2 || line.length > MAX_POINTS_PER_ROUTE) throw new HttpError(422, 'invalid', `coordinates: 2 to ${MAX_POINTS_PER_ROUTE} different positions`)
+  return line
 }
 
 const asDestination = (problem: DestinationProblem | null) => ({ ok: problem === null, problem })
@@ -275,6 +287,31 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     if (!saved) throw new HttpError(404, 'not_found', 'Unknown track')
     opts.onWorkDue(boat.id)
     return reply.code(201).send(saved)
+  })
+
+  // drawn on the map, or saved as a new route from an existing one (`copyOf`)
+  app.post(`${base}/drawn`, { ...auth, bodyLimit: LINE_BYTES }, async (req, reply) => {
+    const boat = await boatFor(req)
+    const { coordinates, copyOf } = validBody<{ coordinates: number[][]; copyOf?: string }>(validateDrawn, req.body)
+    const saved = await drawRoute(pool, boat.id, lineOf(coordinates), { geocoder, copyOf })
+    if (saved.outcome === 'added') {
+      req.log.info({ boatId: boat.id, route: saved.route.id }, 'route drawn')
+      opts.onWorkDue(boat.id)
+      opts.onChanged(boat.id) // the boat's plan waits for new routes
+    }
+    return reply.code(201).send(saved)
+  })
+
+  app.put(`${base}/:routeId/line`, { ...auth, bodyLimit: LINE_BYTES }, async (req) => {
+    const boat = await boatFor(req)
+    const { coordinates, updatedAt } = validBody<{ coordinates: number[][]; updatedAt: string }>(validateLine, req.body)
+    if (!(await changeLine(pool, boat.id, routeId(req), lineOf(coordinates), updatedAt, geocoder))) throw unknown()
+    req.log.info({ boatId: boat.id, route: routeId(req) }, 'route line changed')
+    opts.onWorkDue(boat.id)
+    opts.onChanged(boat.id)
+    const route = await getRoute(pool, boat.id, routeId(req))
+    if (!route) throw unknown()
+    return withWay(boat, route)
   })
 
   app.get('/api/v1/boats/:boatId/destinations', auth, async (req) => ({ destinations: await proposeDestinations(pool, (await boatFor(req)).id) }))
