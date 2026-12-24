@@ -20,9 +20,19 @@
   display: flex;
   gap: var(--space-2);
 }
-.settings-inline input {
+.settings-inline input,
+.settings-inline textarea {
   flex: 1;
   min-width: 0;
+}
+.settings-inline textarea {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: inherit;
+  white-space: pre;
+  resize: none;
 }
 .settings-inline button {
   min-height: 44px;

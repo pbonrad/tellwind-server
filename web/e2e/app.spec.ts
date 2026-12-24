@@ -84,13 +84,18 @@ test('nothing makes a page wider than the screen: long boat names in the header,
       await page.setViewportSize({ width, height: 800 })
       await page.goto('/settings')
       await expect(page.getByRole('banner').getByRole('button', { name: 'Get notifications' })).toBeVisible()
-      for (const tab of ['Boat', 'Instruments', 'Notifications', 'Account']) {
+      for (const tab of ['Boat', 'Connections', 'Instruments', 'Notifications', 'Account']) {
         await page.getByRole('tab', { name: tab }).click()
         await expect(page.getByRole('tabpanel', { name: tab }).locator('.card').first()).toBeVisible()
+        await expect(page.getByRole('tab', { name: tab })).toBeInViewport({ ratio: 0.95 }) // the bar scrolls to it on phones
         const wide = await page.evaluate(() => document.documentElement.scrollWidth)
         if (wide > width) tooWide.push(`${tab}, ${count} boat(s) at ${width} px: ${wide} px`)
       }
     }
   }
   expect(tooWide).toEqual([])
+  // opened by a link, the last tab is in view too
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto('/settings?tab=account')
+  await expect(page.getByRole('tab', { name: 'Account' })).toBeInViewport({ ratio: 0.95 })
 })

@@ -349,6 +349,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   without a route). One list in sailing order: a sailed leg is replaced by its track, a trip that is over looks like any past trip (no plan), the next one is suggested, and only the next one shows weather
   (its best departure, from 7 days before the trip starts). The leg being sailed says "Under way" with the distance to go
   and ETA instead. On share links the plan is a choice per link, off by default.
+- Widget for iPhone and iPad, and the Apple Watch (owner's decisions 2026-12-24): no native app (the Apple Developer Program
+  costs €99 a year, a free account means reinstalling every week and no push). The widget is a script in the free app Scriptable,
+  the watch uses a Shortcut. Visual, by state: moored = the wind and what is coming, under way = the arrival, offline = since when.
+  Batteries only when low, always as an option in the script. No map. The small widget has the wind chart instead of the dial.
+- Settings, tab Connections (owner's decision 2026-12-24): what talks to Tellwind in one place (source, API key or phones, routes from
+  other apps, widget); Boat keeps what the boat is. A new boat lands there, for its API key. Notification channels stay in Notifications.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

@@ -41,6 +41,9 @@ trips, look back with statistics, and export them as a readable logbook.
   (or send them from the iPad with a Shortcut), or save a sailed track as a route. Choose one as
   the destination: the dashboard and share pages show the way ahead on the map, the time of arrival
   and the distance to go.
+- **Widget and Apple Watch:** the boat on the Home Screen or Lock Screen of an iPhone or iPad: where it lies,
+  the wind and the gusts to come, or the time of arrival. A Shortcut tells the same on an Apple Watch
+  ([how](#widget-and-apple-watch)).
 - **Routes and course with Signal K:** Tellwind and the boat's Signal K server share their routes,
   both ways. If you allow it on board, Tellwind starts the course to your destination on the
   instruments, such as a chart plotter on NMEA 2000, and the dashboard shows the next waypoint.
@@ -286,7 +289,8 @@ curl https://tellwind.example.com/readyz      # {"status":"ok"} when the databas
 
 **Behind Authelia (or another login proxy).** Tellwind has its own login, so a login proxy in
 front is optional. If you use one, let these paths through without its login. Tellwind protects
-them itself: share links with their random token, uploads with the boat's, phones' and routes keys.
+them itself: share links with their random token, uploads with the boat's, phones' and routes keys,
+the widget with its own.
 - **Share links:** `/share/…`, `/api/v1/shared/…`, `/assets/…` and the icons (`/favicon.svg`,
   `/manifest.webmanifest`, `/apple-touch-icon.png`, `/icon-*.png`); for visitors' notifications
   also `/sw.js` and `/api/v1/push/key`.
@@ -294,6 +298,7 @@ them itself: share links with their random token, uploads with the boat's, phone
   the query string) and `/api/v1/owntracks` (phones), `/api/v1/route-upload` (routes sent from
   other apps; the rule matches the query string too). The plugin, the phone apps and a Shortcut can't
   log in to a proxy, and the plugin stops uploading after a 401 until it is set up again.
+- **Widget and Apple Watch:** `/api/v1/boat-status` (the rule matches the query string too).
 
 With Authelia, put these rules in `access_control` **above** the rule that protects the domain
 (the first match wins):
@@ -316,6 +321,7 @@ access_control:
         - '^/api/v1/traccar([/?].*)?$'
         - '^/api/v1/owntracks$'
         - '^/api/v1/route-upload([?].*)?$'
+        - '^/api/v1/boat-status([?].*)?$'
     - domain: 'tellwind.example.com'
       policy: one_factor   # or two_factor
 ```
@@ -353,7 +359,7 @@ It asks for the password twice. Setting a password this way logs out every sessi
 ### 4. Set up your boat
 
 Right after creating your account, the web app asks for your boat's name; nothing else opens
-until the boat is set up. Then, on the same *Settings* page, click **Generate API key**. The key is shown
+until the boat is set up. Then, in the *Connections* tab of *Settings* that opens, click **Generate API key**. The key is shown
 **once**: copy it. Only a hash is stored, so it can't be shown again; if you lose it, generate a
 new one, which replaces the old key at once (the boat can't upload until the plugin has the new
 key). *Settings* stays in the menu under your user name: rename the boat, see when it was last
@@ -421,7 +427,7 @@ only shows that it follows its own course and the next waypoint.
 ### Recording with phones
 
 A boat records either with the Signal K plugin or with phones, not both. To use phones, the owner
-chooses **Phones** under *Records with* in *Settings*. Then everyone on board (owner and crew)
+chooses **Phones** under *Records with* in *Settings → Connections*. Then everyone on board (owner and crew)
 connects their own phone in the *Phones* card there: give it a name, pick the app, and copy the
 two values it shows (the key is shown once) into the app. Quicker, with a QR code (drawn in your
 browser; the key never goes to an outside service):
@@ -723,9 +729,10 @@ Good to know:
   - **Planned route:** you choose whether visitors see the legs still to come (off at first: they
     tell where you will be).
   - **Overview:** *Shared links* in the account menu lists everything that is shared.
-- **Settings** (menu under your name), in three tabs: *Boat* (name, when it was last online,
-  how it records, the plugin's API key or the phones, the key for sending routes from other apps), *Instruments* (Signal K boats: what the
-  boat sends, sailing or motoring) and *Account* (your units and password).
+- **Settings** (menu under your name), in tabs: *Boat* (name, details, planning speed), *Connections*
+  (how the boat records and when it was last online, the plugin's API key or the phones, your keys for sending routes from other
+  apps and for the widget), *Instruments* (Signal K boats: what the boat sends, sailing or motoring), *Notifications*
+  and *Account* (your units and password).
 - **Boat details** (Settings → Boat): model, year built, home harbour, length, beam, draft, air
   height, MMSI and call sign, and the planning speed for the weather along a route (with the boat's
   average under way as a hint; never on share pages). The owner edits them; crew see them. With Tellwind Logger 0.4.0 or
@@ -999,7 +1006,7 @@ notification says what Tellwind did, e.g. "Lelystad ↔ Stavoren added and set a
 Tellwind ships no Shortcut and links to none: you build it once from the steps below, with your
 own address and key. Importing the file on the **Routes** page always works as well.
 
-In Tellwind, open **Settings → Boat**, card **Send routes from other apps**: it shows the two
+In Tellwind, open **Settings → Connections**, card **Send routes from other apps**: it shows the two
 addresses (the second one also sets the destination) and **Create key** makes your personal key
 (owner and crew each have their own; it is shown once). Your server needs HTTPS, and behind a login
 proxy `/api/v1/route-upload` must be let through (see *Behind Authelia*).
@@ -1027,6 +1034,43 @@ same works from any tool, e.g.:
 curl -H "Authorization: Bearer $KEY" --data-binary @route.gpx \
   "https://tellwind.example.com/api/v1/route-upload?destination=true"
 ```
+
+### Widget and Apple Watch
+
+Your boat at a glance on an iPhone or iPad, without opening Tellwind. The widget is a script in the free
+app [Scriptable](https://apps.apple.com/app/scriptable/id1405459188); on an Apple Watch a Shortcut shows
+or speaks the same.
+
+- **Moored:** the place, the wind now, and wind and gusts for the next 24 hours.
+- **Under way:** the time of arrival, the distance to go and the progress to the destination, else the distance sailed.
+- **Offline:** when the boat was last seen, and where it lay.
+- **When something needs a look:** strong gusts (from your threshold for weather warnings) or thunderstorms, and a low battery.
+
+The top right corner shows how old the data is. iOS decides when a widget refreshes, often every 15 minutes or
+less often, so it is a glance and not live; for alerts use [notifications](#notifications). Without a connection it keeps
+the last status. Texts are in English, with knots, nautical miles and °C. For planning and watching the boat, not for navigation.
+
+**Set up the widget** (your server needs HTTPS):
+1. On the phone, open Tellwind's **Settings → Connections**, card **Widget and Apple Watch**, and press **Create key**
+   (owner and crew each have their own). Copy the **widget script**: your address and key are in it already.
+2. In Scriptable, press **+**, paste the script and name it *Tellwind*. Run it once to see the preview.
+3. On the Home Screen, add a **Scriptable** widget, small or medium. Hold it, **Edit Widget**, and choose *Tellwind*
+   under *Script*. On the Lock Screen it works as the circular, the rectangular and the one-line widget.
+
+A battery shows only when it is low. To see it always, change `BATTERY` near the top of the script to `"always"`.
+
+**Set up the Shortcut** for the Apple Watch, in the Shortcuts app on the iPhone:
+1. **Get Contents of URL** with the *Address for the Shortcut* from the card, and a header `Authorization` with the
+   value `Bearer ` followed by your key.
+2. **Show Result** (or **Speak Text**) with *Contents of URL*.
+3. In the Shortcut's details, turn on **Show on Apple Watch**.
+
+An automation in the same app can run it every evening. The answer is a few sentences, e.g. "Blue Haven:
+moored in Kiel. Wind SW 12 kn, gusts up to 31 kn in about 12 hours. Data from 4 minutes ago."
+
+The key can only read this status, which names places but holds no coordinates. **Do not pass the script or the
+Shortcut on:** both hold your key. **Replace key** in Settings makes the old one useless.
+Anyone who can see your Lock Screen can read a widget there.
 
 ### Weather
 

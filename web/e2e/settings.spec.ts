@@ -31,6 +31,7 @@ test('a new user sets up the boat, generates its key, and the boat comes online'
   await page.getByRole('button', { name: 'Create boat' }).click()
 
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Connections' })).toHaveAttribute('aria-selected', 'true') // the key comes next
   await expect(page.getByText('Never: no data received yet')).toBeVisible()
   await page.getByRole('button', { name: 'Generate API key' }).click()
   const token = await page.getByRole('textbox', { name: 'API key' }).inputValue()

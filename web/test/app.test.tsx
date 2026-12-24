@@ -189,7 +189,9 @@ describe('app frame', () => {
     expect(screen.getAllByRole('link', { name: 'Tracks' }).length).toBeGreaterThan(0) // the app opens up
     expect(screen.getByText('Never: no data received yet')).toBeInTheDocument()
 
-    // the first key needs no confirmation
+    // straight to the Connections tab; the first key needs no confirmation
+    expect(screen.getByRole('tab', { name: 'Connections' })).toHaveAttribute('aria-selected', 'true')
+    expect(router.state.location.search).toBe('?tab=connections')
     await userEvent.click(await screen.findByRole('button', { name: 'Generate API key' }))
     const token = await screen.findByRole('textbox', { name: 'API key' })
     expect(token).toHaveValue(`tw_key1${'x'.repeat(37)}`)
@@ -199,7 +201,7 @@ describe('app frame', () => {
   it('a new key replaces the old one only after confirming', async () => {
     const server = fakeServer([BLUE])
     server.logIn()
-    renderApp('/settings')
+    renderApp('/settings?tab=connections')
     await userEvent.click(await screen.findByRole('button', { name: 'Generate API key' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Done, hide the key' }))
     expect(await screen.findByText('tw_key1…')).toBeInTheDocument()

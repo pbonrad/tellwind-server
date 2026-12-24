@@ -23,6 +23,8 @@ import { boatSyncRoutes } from './planned/signalk.ts'
 import { RouteForecasts } from './planned/weather.ts'
 import { TrackTides } from './tracks/weather.ts'
 import { routeUpload } from './planned/upload.ts'
+import { userKeyRoutes } from './user-key-routes.ts'
+import { widgetRoutes } from './widget/routes.ts'
 import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
 import { outlierParams } from './tracks/outliers.ts'
@@ -240,6 +242,13 @@ export function buildApp({
     rateLimitPerMinute: config.rateLimitPerMinute,
     onWorkDue: (boatId: string) => onIngested?.(boatId),
     onChanged: (boatId: string) => hub.notify(boatId),
+  })
+  void app.register(userKeyRoutes, { pool })
+  void app.register(widgetRoutes, {
+    pool,
+    ...(geocoder ? { geocoder } : {}),
+    ...(weatherNow ? { weatherNow } : {}),
+    rateLimitPerMinute: config.rateLimitPerMinute,
   })
   // development only: swagger-ui-dist is a dev dependency, not in the production image
   if (config.apiDocs ?? true) void app.register(async (scope) => (await import('./docs/routes.ts')).docsRoutes(scope))

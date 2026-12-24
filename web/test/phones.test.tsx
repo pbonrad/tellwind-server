@@ -80,7 +80,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('source and phones', () => {
   it('Traccar Client gets a QR code with the server URL, the key and its settings', async () => {
     fakeServer({ ...BOAT, source: 'phone' })
-    renderApp('/settings')
+    renderApp('/settings?tab=connections')
     await userEvent.click(await screen.findByRole('button', { name: 'Connect a phone' }))
     const dialog = await screen.findByRole('dialog', { name: 'Connect a phone' })
     await userEvent.type(within(dialog).getByLabelText('Name of the phone'), 'Pixel')
@@ -93,7 +93,7 @@ describe('source and phones', () => {
 
   it('the owner switches the boat to phones after confirming; the API key card gives way to the phones', async () => {
     const { calls } = fakeServer(BOAT)
-    renderApp('/settings')
+    renderApp('/settings?tab=connections')
     expect(await screen.findByRole('region', { name: 'API key' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Change how the boat records' }))
     const dialog = await screen.findByRole('dialog', { name: 'How does the boat record?' })
@@ -109,7 +109,7 @@ describe('source and phones', () => {
 
   it('connects a phone and shows its key and the steps for its app once', async () => {
     fakeServer({ ...BOAT, source: 'phone' })
-    renderApp('/settings')
+    renderApp('/settings?tab=connections')
     await userEvent.click(await screen.findByRole('button', { name: 'Connect a phone' }))
     const dialog = await screen.findByRole('dialog', { name: 'Connect a phone' })
     await userEvent.type(within(dialog).getByLabelText('Name of the phone'), 'Pixel')
@@ -143,7 +143,7 @@ describe('source and phones', () => {
 
   it('crew see the phones and disconnect only their own; no source choice', async () => {
     fakeServer({ ...BOAT, source: 'phone', role: 'crew' }, [phone({ id: '3', name: 'Skipper phone', mine: false }), phone({ id: '4', name: 'Anna phone', username: 'anna' })])
-    renderApp('/settings')
+    renderApp('/settings?tab=connections')
     const card = await screen.findByRole('region', { name: /Phones/ })
     await within(card).findByText('Anna phone')
     expect(screen.queryByRole('button', { name: 'Change how the boat records' })).toBeNull()

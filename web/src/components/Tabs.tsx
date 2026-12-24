@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 
 export interface TabSpec<K extends string> {
   key: K
@@ -27,6 +27,15 @@ export function Tabs<K extends string>({
   const id = useId()
   const buttons = useRef(new Map<K, HTMLButtonElement>())
   const current = tabs.find((t) => t.key === selected) ?? tabs[0]
+  const currentKey = current?.key
+  // a bar wider than a phone's screen scrolls: the selected tab is brought into view, without moving the page
+  useEffect(() => {
+    const button = currentKey === undefined ? undefined : buttons.current.get(currentKey)
+    const bar = button?.parentElement
+    if (!button || !bar || bar.scrollWidth <= bar.clientWidth) return
+    const [b, l] = [button.getBoundingClientRect(), bar.getBoundingClientRect()]
+    bar.scrollLeft += b.left + b.width / 2 - (l.left + l.width / 2)
+  }, [currentKey])
   if (!current) return null
 
   function onKeyDown(e: KeyboardEvent) {

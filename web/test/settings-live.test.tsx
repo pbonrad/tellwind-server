@@ -74,7 +74,7 @@ describe('settings refresh by themselves', () => {
   it('an upload reported by the live stream shows the Signal K id without reloading', async () => {
     vi.stubGlobal('EventSource', FakeEventSource)
     const server = fakeServer()
-    const router = createMemoryRouter(routes, { initialEntries: ['/settings'] })
+    const router = createMemoryRouter(routes, { initialEntries: ['/settings?tab=connections'] })
     const client = createQueryClient()
     client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } })
     render(

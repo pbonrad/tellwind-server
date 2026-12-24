@@ -1806,6 +1806,64 @@ export type Dashboard = {
   course: null | Course
 }
 
+export type WidgetStatus = {
+  boat: string
+  state: "sailing" | "motoring" | "moored" | "offline"
+  /** The boat lies in its home harbour. */
+  home: boolean
+  /** E.g. "Moored in Kiel", "Sailing to Laboe", "Offline". */
+  title: string
+  /** Offline only: what the boat did when last heard of. */
+  last: string | null
+  /** The newest record; offline: the last upload. */
+  asOf: string | null
+  /** The most important first. */
+  warnings: {
+    kind: "thunder" | "battery" | "gusts"
+    /** E.g. "Strong gusts: 31 kn". */
+    text: string
+    short: string
+    /** When it is worst; null: now. */
+    at: string | null
+  }[]
+  /** Now (kn); under way measured on board when the boat sends it, else from the weather service. */
+  wind: null | {
+    speed: number
+    /** Degrees. */
+    from: number | null
+    /** E.g. "SW". */
+    direction: string | null
+  }
+  /** E.g. "9°" (Celsius). */
+  temperature: string | null
+  /** Wind and gusts (kn) at the boat for the next 24 hours; empty without a weather service. */
+  forecast: {
+    ts: string
+    wind: number
+    gust: number | null
+  }[]
+  /** The strongest gust in `forecast`. */
+  peak: null | {
+    ts: string
+    gust: string
+  }
+  /** Under way and online only. */
+  passage: null | {
+    speed: string | null
+    sailed: string | null
+    destination: string | null
+    toGo: string | null
+    eta: string | null
+    progress: number | null
+  }
+  /** A low battery, else the house battery, else another. */
+  battery: null | {
+    name: string
+    text: string
+    low: boolean
+  }
+}
+
 export type CourseStart = {
   routeId: string
   reverse: boolean
@@ -2940,6 +2998,57 @@ export interface Operations {
     response: void
     responseKind: 'none'
   }
+  getWidgetKey: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/widget-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      key: null | ApiKey
+    }
+    responseKind: 'json'
+  }
+  createWidgetKey: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/widget-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      /** The key; shown once. */
+      token: string
+      key: ApiKey
+    }
+    responseKind: 'json'
+  }
+  deleteWidgetKey: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/widget-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  getBoatStatus: {
+    method: 'GET'
+    path: '/api/v1/boat-status'
+    params: {}
+    query: {
+      /** `text`: a few sentences of plain text for a Shortcut to show or speak; errors too. */
+      format?: "text"
+    }
+    body: never
+    response: WidgetStatus
+    responseKind: 'json'
+  }
   uploadRoutes: {
     method: 'POST'
     path: '/api/v1/route-upload'
@@ -3392,6 +3501,10 @@ export const operations = {
   getRoutesKey: { method: 'GET', path: '/api/v1/boats/{boatId}/routes-key', responseKind: 'json' },
   createRoutesKey: { method: 'POST', path: '/api/v1/boats/{boatId}/routes-key', responseKind: 'json' },
   deleteRoutesKey: { method: 'DELETE', path: '/api/v1/boats/{boatId}/routes-key', responseKind: 'none' },
+  getWidgetKey: { method: 'GET', path: '/api/v1/boats/{boatId}/widget-key', responseKind: 'json' },
+  createWidgetKey: { method: 'POST', path: '/api/v1/boats/{boatId}/widget-key', responseKind: 'json' },
+  deleteWidgetKey: { method: 'DELETE', path: '/api/v1/boats/{boatId}/widget-key', responseKind: 'none' },
+  getBoatStatus: { method: 'GET', path: '/api/v1/boat-status', responseKind: 'json' },
   uploadRoutes: { method: 'POST', path: '/api/v1/route-upload', responseKind: 'text' },
   setDestination: { method: 'PUT', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
   removeDestination: { method: 'DELETE', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },

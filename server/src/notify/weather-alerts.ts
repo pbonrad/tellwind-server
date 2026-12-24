@@ -2,8 +2,8 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from '../db.ts'
 import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
 import { HOME_RADIUS } from '../tracks/params.ts'
-import type { WeatherNow } from '../weather/now.ts'
-import { alertSettings, weatherWarnings, type WarningKind, type WeatherAlertSettings } from '../weather/warnings.ts'
+import type { ForecastStepDto, WeatherNow } from '../weather/now.ts'
+import { alertSettings, weatherWarnings, type WarningKind, type WeatherAlertSettings, type WeatherWarningDto } from '../weather/warnings.ts'
 import type { Audience, Dispatcher } from './events.ts'
 
 /** How often a boat's forecast is looked at for warnings (ms). */
@@ -13,6 +13,15 @@ export const WEATHER_CHECK_MS = 30 * 60_000
 export async function getWeatherAlert(pool: Pool, boatId: string): Promise<WeatherAlertSettings> {
   const { rows } = await pool.query<{ w: Partial<WeatherAlertSettings> | null }>('SELECT weather_alert AS w FROM boats WHERE id = $1', [boatId])
   return alertSettings(rows[0]?.w)
+}
+
+/** What a forecast at the boat's position warns about, as the notifications do (the owner's thresholds). Never on share pages. */
+export async function boatWarnings(pool: Pool, boatId: string, forecast: ForecastStepDto[], now = new Date()): Promise<WeatherWarningDto[]> {
+  const { rows } = await pool.query<{ kinds: WarningKind[] | null }>(
+    `SELECT (SELECT array_agg(k) FROM jsonb_array_elements_text(weather->'kinds') k) AS kinds FROM boat_alerts WHERE boat_id = $1`,
+    [boatId],
+  )
+  return weatherWarnings(forecast, await getWeatherAlert(pool, boatId), now, rows[0]?.kinds ?? [])
 }
 
 /**

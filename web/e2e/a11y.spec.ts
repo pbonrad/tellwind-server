@@ -199,7 +199,9 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: /^About / }).click()
     found.push(...(await check(page, 'boat info dialog')))
     await page.keyboard.press('Escape')
-    await page.goto('/settings')
+    await page.goto('/settings?tab=connections')
+    await page.getByRole('region', { name: 'Widget and Apple Watch' }).waitFor()
+    found.push(...(await check(page, 'settings: connections')))
     // phones: switch dialog, the card, connect dialog, the new phone's setup; then back to the plugin
     await page.getByRole('button', { name: 'Change how the boat records' }).first().click()
     await page.getByRole('dialog').getByRole('radio', { name: 'Phones', exact: true }).click()

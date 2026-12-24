@@ -23,14 +23,14 @@ const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 export const compass = (rad: number) => COMPASS[Math.round((((rad * 180) / Math.PI) % 360 + 360) % 360 / 45) % 8]!
 
 /** The battery's id as people say it: "house battery", "starter battery", "battery 1". */
-const batteryName = (id: string) => (/^\d+$/.test(id) ? `battery ${id}` : `${id} battery`)
+export const batteryName = (id: string) => (/^\d+$/.test(id) ? `battery ${id}` : `${id} battery`)
 
 /** The levels' names, as the web app says them (`rating.label.*`). */
 const LEVELS = ['Easy', 'Light', 'Sustained', 'Demanding', 'Dangerous']
 const levelName = (level: number) => LEVELS[level - 1] ?? `Level ${level}`
 
-const kn = (v: number | null) => `${Math.round((v ?? 0) / KNOT)} kn`
-const nm = (v: number | null | undefined) => {
+export const kn = (v: number | null) => `${Math.round((v ?? 0) / KNOT)} kn`
+export const nm = (v: number | null | undefined) => {
   const d = (v ?? 0) / 1852
   return `${d < 10 ? d.toFixed(1).replace(/\.0$/, '') : Math.round(d)} nm`
 }

@@ -5,7 +5,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
 ## Database
 - `boats` (`signalk_id` unique, NULL until the first upload for boats set up in the web app; `user_id` owner, NULL =
   nobody's, ON DELETE SET NULL; migration 0011 gave existing boats to the only user; `source` signalk | phone, migration 0015; `engine_battery` + `engine_threshold` for engine detection, migration 0016), `api_keys` (`token_hash`, `prefix`, `revoked_at`, `last_used_at`;
-  `kind` signalk | phone, phones with `user_id`, `app`, `last_fix`; `boat clear` resets `last_fix`),
+  `kind` signalk | phone | routes | widget (the last two one active per user and boat, migrations 0029, 0049), phones with `user_id`, `app`, `last_fix`; `boat clear` resets `last_fix`),
   `ingest_batches` (every accepted request: `sent_at` vs `received_at` = clock skew, counts),
   `records` (PK `(boat_id, ts)`, `ts` = **end** of the interval, `schema_version` = 2 (CHECK),
   `interval_seconds`, `samples`, `data` jsonb = `values` verbatim, extracted `position geography(Point)`

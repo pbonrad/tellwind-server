@@ -92,7 +92,7 @@ describe('crew page (owner)', () => {
   it('opens from the account menu; settings no longer hold the crew', async () => {
     fakeServer()
     const { router } = renderApp('/settings')
-    await screen.findByRole('region', { name: 'API key' })
+    await screen.findByRole('region', { name: 'Boat' })
     expect(screen.queryByRole('region', { name: 'Members' })).toBeNull()
     await userEvent.click(await screen.findByRole('button', { name: /skipper/ }))
     await userEvent.click(await screen.findByRole('link', { name: 'Crew' }))
@@ -172,8 +172,12 @@ describe('as crew', () => {
     fakeServer({ boats: [crewBoat], loggedIn: 'anna' })
     renderApp('/settings')
     expect(await screen.findByText(/Its owner, skipper, manages/)).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'API key' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Your own boat' })).toBeInTheDocument()
+    // their own keys, not the boat's
+    await userEvent.click(screen.getByRole('tab', { name: 'Connections' }))
+    expect(screen.getByRole('region', { name: 'Widget and Apple Watch' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'API key' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Boat data' })).toBeNull()
     await userEvent.click(await screen.findByRole('button', { name: /anna/ }))
     expect(await screen.findByRole('link', { name: 'Shared links' })).toBeInTheDocument() // the menu is open
     expect(screen.queryByRole('link', { name: 'Imports' })).toBeNull()

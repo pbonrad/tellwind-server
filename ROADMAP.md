@@ -395,6 +395,18 @@ Built 2026-12-23, not released yet; decided the same day. A trip can be planned 
 
 Ideas left out for now: a day or nights per leg, stops without a route, notifications about the next leg, the plan in the JSON export.
 
+## Widget for iPhone and iPad, and the Apple Watch (tellwind-server)
+
+Built 2026-12-24, not released yet; decided the same day. The boat at a glance without opening Tellwind, and without a native app.
+
+- A script for the free app Scriptable, copied from Settings with the address and a personal key filled in.
+- Moored: the wind now and the next 24 hours. Under way: arrival, distance to go, progress. Offline: since when and where.
+- Warnings for gusts, thunderstorms and a low battery.
+- An Apple Shortcut shows or speaks the same on the watch.
+- Still to be tried on real devices with real data: the Lock Screen sizes and the Shortcut on the watch.
+
+Ideas left out for now: a map or the track's shape, a large widget, a real watch complication (needs a native app).
+
 ## Country borders on the maps - Release 0.30.0 (tellwind-server)
 
 Decided 2026-12-20 and 2026-12-23. Before it the maps showed hardly any borders: faint on land, none at sea.

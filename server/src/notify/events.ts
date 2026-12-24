@@ -53,7 +53,7 @@ export const VOLTAGE_RECOVERED = 12.4
 export const VOLTAGE_24 = 18
 
 /** Whether a battery is low / charged again: by its state of charge, else by its voltage. */
-function batteryLevel(soc: number | undefined, voltage: number | undefined): 'low' | 'recovered' | 'between' | null {
+export function batteryLevel(soc: number | undefined, voltage: number | undefined): 'low' | 'recovered' | 'between' | null {
   if (soc !== undefined) return soc < BATTERY_LOW ? 'low' : soc > BATTERY_RECOVERED ? 'recovered' : 'between'
   if (voltage === undefined) return null
   const per12 = voltage > VOLTAGE_24 ? voltage / 2 : voltage

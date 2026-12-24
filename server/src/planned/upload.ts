@@ -4,9 +4,9 @@ import { HttpError } from '../errors.ts'
 import { bearerToken, noteClient } from '../keys.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
+import { authenticateUserKey } from '../user-keys.ts'
 import { importRoutes, ROUTE_MAX_BYTES } from './api.ts'
 import type { DestinationProblem } from './destination.ts'
-import { authenticateRoutesKey } from './keys.ts'
 import { parseRoutes } from './parse.ts'
 import type { PlannedRouteDto, SaveOutcome } from './routes.ts'
 
@@ -78,7 +78,7 @@ export async function routeUpload(app: FastifyInstance, opts: RouteUploadOptions
         if (retryAfter !== undefined) throw new HttpError(429, 'rate_limited', 'Too many uploads, try again in a minute', { 'Retry-After': String(retryAfter) })
         const token = bearerToken(req.headers.authorization)
         if (!token) throw new HttpError(401, 'unauthorized', 'No key: put "Authorization: Bearer <key>" in the request’s headers')
-        const key = await authenticateRoutesKey(pool, token)
+        const key = await authenticateUserKey(pool, 'routes', token)
         if (!key) throw new HttpError(401, 'unauthorized', 'The key does not work: create a new one in Tellwind’s Settings')
         keyOf.set(req, key.boatId)
         await noteClient(pool, key.keyId, req.headers['user-agent'])

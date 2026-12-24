@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { NotificationsCard, ServerChannelsCard, WeatherAlertCard } from './NotificationsCard.tsx'
 import { knownClient, VersionLink } from '../components/Version.tsx'
@@ -21,6 +21,7 @@ import { BoatDetailsCard } from './BoatDetailsCard.tsx'
 import { PlanningCard } from './PlanningCard.tsx'
 import { useCourse } from '../planned/queries.ts'
 import { RoutesKeyCard } from './RoutesKeyCard.tsx'
+import { WidgetCard } from './WidgetCard.tsx'
 import { EngineCard } from './EngineCard.tsx'
 import { ReceivedCard } from './ReceivedCard.tsx'
 import { useApiKey, useCreateBoat, useGenerateApiKey, useLiveSettings, useRenameBoat } from './queries.ts'
@@ -28,7 +29,7 @@ import { useApiKey, useCreateBoat, useGenerateApiKey, useLiveSettings, useRename
 const errorText = (err: unknown) => (isApiError(err) ? err.message : err instanceof Error ? err.message : String(err))
 
 /**
- * `/settings`: the boat chosen in the header in tabs (Boat, Instruments, Notifications, Account; see SettingsTabs). A user
+ * `/settings`: the boat chosen in the header in tabs (Boat, Connections, Instruments, Notifications, Account; see SettingsTabs). A user
  * without a boat is sent here (routes.tsx, RequireBoat) and sets it up first; nothing else opens until then. On a boat
  * the user is crew on, the Boat tab has a short card; a crew member without a boat of their own can set one up there.
  */
@@ -51,20 +52,21 @@ export function SettingsPage() {
   )
 }
 
-type SettingsTab = 'boat' | 'instruments' | 'notifications' | 'account'
+type SettingsTab = 'boat' | 'connections' | 'instruments' | 'notifications' | 'account'
 
-/** `?tab=instruments` / `?tab=notifications` / `?tab=account`; the Boat tab without it. Instruments only for Signal K boats. */
+/** `?tab=connections` / `?tab=instruments` / `?tab=notifications` / `?tab=account`; the Boat tab without it. Instruments only for Signal K boats. */
 function useSettingsTab(instruments: boolean): [SettingsTab, (tab: SettingsTab) => void] {
   const [params, setParams] = useSearchParams()
   const raw = params.get('tab')
   const tab: SettingsTab =
-    raw === 'account' ? 'account' : raw === 'notifications' ? 'notifications' : raw === 'instruments' && instruments ? 'instruments' : 'boat'
+    raw === 'account' || raw === 'notifications' || raw === 'connections' || (raw === 'instruments' && instruments) ? raw : 'boat'
   return [tab, (next) => setParams(next === 'boat' ? {} : { tab: next }, { replace: true })]
 }
 
 /**
  * The boat chosen in the header (an owner has one boat; crew may be aboard others) in tabs: Boat
- * (name, source, API key or phones), Instruments (what the boat sends, sailing or motoring;
+ * (name, details, planning speed), Connections (what talks to Tellwind: the plugin's API key or the phones, routes
+ * from other apps, the widget), Instruments (what the boat sends, sailing or motoring;
  * Signal K boats), Notifications (this device's Web Push, the owner's server channels) and Account (the user's units and password, not the boat's).
  */
 function SettingsTabs({ boat, ownsBoat }: { boat: BoatWithStatus; ownsBoat: boolean }) {
@@ -82,6 +84,7 @@ function SettingsTabs({ boat, ownsBoat }: { boat: BoatWithStatus; ownsBoat: bool
         </>
       ),
     },
+    { key: 'connections', label: t('settings.tab.connections'), content: () => <Connections boat={boat} /> },
     ...(signalk
       ? [
           {
@@ -130,15 +133,21 @@ function SettingsTabs({ boat, ownsBoat }: { boat: BoatWithStatus; ownsBoat: bool
 }
 
 /**
- * First visit: name the boat. The API key follows on the settings page that replaces this.
+ * First visit: name the boat. The Connections tab follows, with the API key to generate.
  * `embedded`: a card on the settings page of someone who is only crew so far.
  */
 function SetupBoat({ embedded = false }: { embedded?: boolean }) {
   const create = useCreateBoat()
+  const navigate = useNavigate()
   const [name, setName] = useState('')
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (name.trim()) create.mutate(name.trim())
+    if (!name.trim()) return
+    // the promise, not mutate's onSuccess: that is not called once the new boat has replaced this form
+    create.mutateAsync(name.trim()).then(
+      () => navigate('/settings?tab=connections', { replace: true }),
+      () => {}, // shown below
+    )
   }
   const Heading = embedded ? 'h2' : 'h1'
   const form = (
@@ -171,8 +180,6 @@ function BoatSettings({ boat }: { boat: BoatWithStatus }) {
         <CrewBoatCard boat={boat} />
         <BoatDetailsCard boat={boat} />
         <PlanningCard boat={boat} />
-        {boat.source === 'phone' ? <PhonesCard boat={boat} /> : null}
-        <RoutesKeyCard boat={boat} />
       </>
     )
   }
@@ -181,9 +188,42 @@ function BoatSettings({ boat }: { boat: BoatWithStatus }) {
       <BoatCard boat={boat} />
       <BoatDetailsCard boat={boat} />
       <PlanningCard boat={boat} />
-      {boat.source === 'phone' ? <PhonesCard boat={boat} /> : <ApiKeyCard boat={boat} />}
-      <RoutesKeyCard boat={boat} />
     </>
+  )
+}
+
+/** What talks to Tellwind: where the boat's data comes from first, then each user's own keys. The API key is the owner's. */
+function Connections({ boat }: { boat: BoatWithStatus }) {
+  return (
+    <>
+      {boat.role === 'owner' ? <SourceCard boat={boat} /> : null}
+      {boat.source === 'phone' ? <PhonesCard boat={boat} /> : boat.role === 'owner' ? <ApiKeyCard boat={boat} /> : null}
+      <RoutesKeyCard boat={boat} />
+      <WidgetCard boat={boat} />
+    </>
+  )
+}
+
+/** What the boat records with, when it was last online, its Signal K link. */
+function SourceCard({ boat }: { boat: BoatWithStatus }) {
+  const headingId = useId()
+  return (
+    <section className="card settings-card" aria-labelledby={headingId}>
+      <h2 id={headingId}>{t('settings.boatData')}</h2>
+      <dl className="settings-facts">
+        <SourceRow boat={boat} />
+        <dt>{t('settings.lastOnline')}</dt>
+        <dd>
+          <LastOnline boat={boat} />
+        </dd>
+        {boat.source === 'signalk' ? (
+          <>
+            <dt>{t('settings.signalk')}</dt>
+            <dd>{boat.signalkId ? <code>{boat.signalkId}</code> : <span className="muted">{t('settings.signalkPending')}</span>}</dd>
+          </>
+        ) : null}
+      </dl>
+    </section>
   )
 }
 
@@ -205,7 +245,7 @@ function CrewBoatCard({ boat }: { boat: BoatWithStatus }) {
   )
 }
 
-/** Name (editable at any time), when the boat was last online, its Signal K link. */
+/** The boat's name, editable at any time. */
 function BoatCard({ boat }: { boat: BoatWithStatus }) {
   const rename = useRenameBoat(boat.id)
   const [name, setName] = useState(boat.name ?? '')
@@ -256,19 +296,6 @@ function BoatCard({ boat }: { boat: BoatWithStatus }) {
           ) : null}
         </p>
       </form>
-      <dl className="settings-facts">
-        <dt>{t('settings.lastOnline')}</dt>
-        <dd>
-          <LastOnline boat={boat} />
-        </dd>
-        <SourceRow boat={boat} />
-        {boat.source === 'signalk' ? (
-          <>
-            <dt>{t('settings.signalk')}</dt>
-            <dd>{boat.signalkId ? <code>{boat.signalkId}</code> : <span className="muted">{t('settings.signalkPending')}</span>}</dd>
-          </>
-        ) : null}
-      </dl>
     </section>
   )
 }

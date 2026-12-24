@@ -51,7 +51,7 @@ describe('versions', () => {
 
   it("Settings: the plugin's version with the API key, the app's version at the end, linked to its release notes", async () => {
     fakeServer()
-    renderApp('/settings')
+    renderApp('/settings?tab=connections')
     const card = await screen.findByRole('region', { name: 'API key' })
     expect(await within(card).findByText('Tellwind Logger 0.2.3')).toHaveAttribute('title', 'signalk-tellwind/0.2.3')
     // the app's version: at the end of the Account tab

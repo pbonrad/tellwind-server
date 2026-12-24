@@ -91,15 +91,15 @@ describe('what the boat sends', () => {
   it('phone boats have no Instruments tab', async () => {
     fakeServer({ records: 0, from: null, to: null, values: [] }, { ...BOAT, source: 'phone' })
     renderSettings()
-    await screen.findByRole('heading', { name: 'Phones' })
+    await screen.findByRole('region', { name: 'Boat' })
     expect(screen.queryByRole('region', { name: 'What the boat sends' })).not.toBeInTheDocument()
     // phones only send positions: no Instruments tab, the link falls back to the Boat tab
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Boat', 'Notifications', 'Account'])
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Boat', 'Connections', 'Notifications', 'Account'])
   })
 })
 
 describe('settings in tabs', () => {
-  it('Boat first; Instruments (what the boat sends, sailing or motoring); Notifications; Account; in the URL', async () => {
+  it('Boat first; Connections; Instruments (what the boat sends, sailing or motoring); Notifications; Account; in the URL', async () => {
     fakeServer({ records: 0, from: null, to: null, values: [] })
     const router = createMemoryRouter(routes, { initialEntries: ['/settings'] })
     const client = createQueryClient()
@@ -109,10 +109,15 @@ describe('settings in tabs', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     )
-    expect(await screen.findByRole('region', { name: 'API key' })).toBeInTheDocument()
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Boat', 'Instruments', 'Notifications', 'Account'])
+    expect(await screen.findByRole('region', { name: 'Boat' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'API key' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Boat', 'Connections', 'Instruments', 'Notifications', 'Account'])
     expect(screen.queryByRole('region', { name: 'What the boat sends' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Units' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Connections' }))
+    expect(router.state.location.search).toBe('?tab=connections')
+    // where the data comes from first, then the user's own keys
+    expect(screen.getAllByRole('region').map((r) => r.querySelector('h2')?.textContent).filter(Boolean)).toEqual(['Boat data', 'API key', 'Send routes from other apps', 'Widget and Apple Watch'])
     fireEvent.click(screen.getByRole('tab', { name: 'Instruments' }))
     expect(router.state.location.search).toBe('?tab=instruments')
     expect(await screen.findByRole('region', { name: 'What the boat sends' })).toBeInTheDocument()
