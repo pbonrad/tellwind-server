@@ -1,6 +1,7 @@
 node_modules/
 dist/
 coverage/
+!server/test/fixtures/seascape/coverage/
 .env
 .env.*
 *.log
