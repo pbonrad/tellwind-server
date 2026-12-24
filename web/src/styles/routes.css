@@ -1800,7 +1800,7 @@
 }
 .editor-tools {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
 }
 .editor-tools button {
@@ -1831,23 +1831,42 @@
   background: var(--surface-2);
 }
 .editor-point {
-  display: grid;
   flex: 1;
-  grid-template-columns: 2.25rem 4rem 1fr;
-  align-items: center;
   min-height: 40px;
-  padding: 0;
+  padding: 0 var(--space-2);
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  font-variant-numeric: tabular-nums;
   text-align: left;
   cursor: pointer;
 }
-.editor-point-number {
-  color: var(--muted);
-  text-align: center;
+/* for the keyboard: there once the focus is */
+.editor-points:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* the selected point's bin, on the map */
+.map-point-bin {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--danger);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+  cursor: pointer;
+}
+.map-point-bin::after {
+  position: absolute;
+  inset: -4px;
+  content: '';
 }
 .editor-bar {
   position: fixed;
@@ -1882,13 +1901,9 @@
   justify-content: space-between;
   gap: 0 var(--space-3);
 }
-.editor-details .editor-points {
+.editor-bar .editor-points:focus-within {
   max-height: 30vh;
   overflow-y: auto;
-}
-.editor-details summary {
-  padding: var(--space-1) 0;
-  cursor: pointer;
 }
 .boat-map.boat-map-full.boat-map-edit {
   inset: var(--editor-top, 0) 0 var(--editor-bottom, 0);

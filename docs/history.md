@@ -389,7 +389,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   destination, Signal K), "Save as new route" keeps the old one. A route stored on board by another plugin (e.g. from
   Freeboard-SK) can only be saved as a new one, since the boat would send its old line again; changing it on board is to follow
   (ROADMAP). The ends catch on the home harbour and other routes' ends; "Fewer points"; "Start from the boat". Left
-  out: adding points before the start. A changed route is no longer updated by a newer file, so importing the old file can't undo the change.
+  out: adding points before the start. After trying it (same day): a point is deleted with a bin beside it on the map, the panel has no
+  list of points (it appears for the keyboard only) and no courses, which matter under way and not while planning; the editor opens
+  on the Sea chart (depths, seamarks) without changing the other maps' choice. A changed route is no longer updated by a newer file, so importing the old file can't undo the change.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

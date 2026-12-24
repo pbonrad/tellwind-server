@@ -580,7 +580,9 @@ Good to know:
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
 - **Drawing a route:** *Draw* on the Routes page, or the pencil among the buttons on a route's page to change
   its line. Tap the map to add points, drag a point to move it, drag or tap the dot between two points
-  to add one there, tap a point to select and delete it. The distance and the course of each leg are listed.
+  to add one there, tap a point to select it and delete it with the bin beside it. With a keyboard, Tab
+  leads to a list of the points: Enter selects one, the arrow keys move it, Delete removes it. The map opens as the Sea chart, for its
+  depths and seamarks; another map chosen here is remembered for drawing only.
   The first and last point catch on your home harbour and the ends of your other routes (the rings), so that the legs of a
   trip join. *Fewer points* thins out a route with many points and says how far the line moves. On phones and tablets the map fills the
   screen. *Save* changes the route wherever it is used: in trips, as the destination, in Signal K. *Save as new route*

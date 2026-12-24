@@ -114,7 +114,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByText('Tap the map where the route starts.').waitFor()
     await drawMap.click({ position: { x: drawBox.width * 0.3, y: drawBox.height * 0.6 } })
     await drawMap.click({ position: { x: drawBox.width * 0.6, y: drawBox.height * 0.4 } })
-    await page.getByRole('list', { name: 'Points and legs' }).waitFor()
+    // the points' list as the keyboard shows it, and the selected point's bin on the map
+    await page.getByRole('button', { name: 'Point 1', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Delete point 1' }).waitFor()
     found.push(...(await check(page, 'drawing a route')))
     await page.getByRole('button', { name: 'Cancel' }).click()
     await page.getByRole('dialog').waitFor()

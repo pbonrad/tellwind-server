@@ -4,7 +4,7 @@ import { isApiError } from '../api/client.ts'
 import type { PlannedRoute, Position, UserBoat } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { formatBearing, formatDistance, formatLocale } from '../format/units.ts'
+import { formatDistance, formatLocale } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { LineEditorOptions } from '../map/LineEditor.tsx'
 import { errorText } from '../pages/misc.tsx'
@@ -13,7 +13,6 @@ import {
   cleaned,
   fewerPoints,
   insertAfter,
-  legsOf,
   lengthOf,
   middleAfter,
   movePoint,
@@ -33,7 +32,7 @@ import { useChangeLine, useCourse, useDrawRoute, useRoutes } from './queries.ts'
 /** Phones and tablets: the map fills the screen while drawing (owner's decision 2026-12-24). */
 const FULL = '(max-width: 899px), (pointer: coarse)'
 
-/** More rows than this say nothing, and make the page slow. */
+/** More rows than this only make the page slow. */
 const LISTED = 300
 
 function useFull(): boolean {
@@ -211,10 +210,6 @@ function Tools({ editor }: { editor: RouteEditor }) {
           <Icon name="redo" size={18} />
           {t('editor.redo')}
         </button>
-        <button type="button" className="button-secondary" disabled={d.selected === null} aria-label={t('editor.remove')} onClick={() => change((x) => (x.selected === null ? x : removePoint(x, x.selected)))}>
-          <Icon name="trash" size={18} />
-          {t('editor.removeShort')}
-        </button>
       </div>
       {boat && !d.points.length ? (
         <button type="button" className="button-secondary editor-wide" onClick={() => change((x) => append(x, [boat.longitude, boat.latitude]))}>
@@ -280,39 +275,29 @@ function SaveButtons({ editor, short = false }: { editor: RouteEditor; short?: b
   )
 }
 
-/** The points in order with the leg to each: select one, add one after it, delete it; also the way to draw by keyboard. */
+/**
+ * The points for keyboard and screen reader, unseen until the focus comes to them (owner's decision 2026-12-24: no list in the
+ * panel, the map is where one draws; no courses either, they matter under way): select one, add one after it; the arrow
+ * keys then move it and Delete removes it.
+ */
 function PointList({ editor }: { editor: RouteEditor }) {
   const { drawing: d, change } = editor
-  if (!d.points.length) return null
-  if (d.points.length > LISTED) return <p className="muted">{t('editor.tooMany')}</p>
-  const legs = legsOf(d.points)
+  if (!d.points.length || d.points.length > LISTED) return null
   return (
     <ol className="editor-points" aria-label={t('editor.pointList')}>
       {d.points.map((_, i) => {
         const number = String(i + 1)
-        const leg = legs[i - 1]
         const middle = middleAfter(d.points, i)
         return (
           <li key={i} data-selected={d.selected === i || undefined}>
             <button type="button" className="editor-point" aria-pressed={d.selected === i} onClick={() => change((x) => select(x, x.selected === i ? null : i))}>
-              <span className="editor-point-number">{number}</span>{' '}
-              {leg ? (
-                <>
-                  <span>{formatBearing(leg.course)}</span>{' '}
-                  <span>{formatDistance(leg.distance)}</span>
-                </>
-              ) : (
-                <span>{t('map.start')}</span>
-              )}
+              {t('editor.point', { number })}
             </button>
             {middle ? (
               <button type="button" className="icon-button" aria-label={t('editor.insertAfter', { number })} title={t('editor.insertAfter', { number })} onClick={() => change((x) => insertAfter(x, i, middle))}>
                 <Icon name="plus" size={16} />
               </button>
             ) : null}
-            <button type="button" className="icon-button" aria-label={t('editor.removeNumber', { number })} title={t('editor.removeNumber', { number })} onClick={() => change((x) => removePoint(x, i))}>
-              <Icon name="trash" size={16} />
-            </button>
           </li>
         )
       })}
@@ -381,12 +366,7 @@ export function EditorBars({ editor }: { editor: RouteEditor }) {
         <p className="muted editor-hint">{hintOf(editor)}</p>
         <Notes editor={editor} />
         <Tools editor={editor} />
-        {editor.drawing.points.length ? (
-          <details className="editor-details">
-            <summary>{t('editor.pointList')}</summary>
-            <PointList editor={editor} />
-          </details>
-        ) : null}
+        <PointList editor={editor} />
       </div>
     </>
   )

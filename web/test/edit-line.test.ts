@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { append, cleaned, fewerPoints, insertAfter, legsOf, lengthOf, MANY_POINTS, MAX_DEVIATION, middleAfter, movePoint, redo, removePoint, sameLine, select, startDrawing, undo, type Point } from '../src/planned/editLine.ts'
+import { append, cleaned, fewerPoints, insertAfter, lengthOf, MANY_POINTS, MAX_DEVIATION, middleAfter, movePoint, redo, removePoint, sameLine, select, startDrawing, undo, type Point } from '../src/planned/editLine.ts'
 
 const A: Point = [10, 54]
 const B: Point = [10, 54.1]
@@ -39,12 +39,10 @@ describe('drawing a line', () => {
     expect(sameLine([A, B], [A, C])).toBe(false)
   })
 
-  it('legs with their course and distance', () => {
-    const [north, east] = legsOf([A, B, C])
-    expect(north).toMatchObject({ course: 0 })
-    expect(north!.distance / 1852).toBeCloseTo(6, 1)
-    expect((east!.course! * 180) / Math.PI).toBeCloseTo(90, 0)
-    expect(lengthOf([A, B, C])).toBeCloseTo(north!.distance + east!.distance, 6)
+  it('length and half way', () => {
+    expect(lengthOf([A, B]) / 1852).toBeCloseTo(6, 1)
+    expect(lengthOf([A, B, C])).toBeCloseTo(lengthOf([A, B]) + lengthOf([B, C]), 6)
+    expect(lengthOf([A])).toBe(0)
     expect(middleAfter([A, B], 0)).toEqual([10, 54.05])
     expect(middleAfter([A, B], 1)).toBeNull()
   })

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +12,7 @@ import type { TrackDetail } from '../src/api/schema.gen.ts'
 import { NO_DETAILS } from './boat.ts'
 
 // the map's last props: the route's bridges and locks as markers (0.22)
-const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null } | null } }))
+const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null } | null; edit?: { points: number[][]; onRemove: (index: number) => void } | null } }))
 vi.mock('../src/map/BoatMap.tsx', () => ({
   BoatMap: (props: typeof map.props) => {
     map.props = props
@@ -366,12 +366,13 @@ describe('changing a route on the map', () => {
     expect(await screen.findByRole('heading', { name: 'Edit Kiel ↔ Marstal' })).toBeInTheDocument()
     return { calls, router }
   }
-  const removeSecond = () => fireEvent.click(screen.getByRole('button', { name: 'Delete point 2' }))
+  // the bin is on the map
+  const removeSecond = () => act(() => map.props!.edit!.onRemove(1))
   const button = (name: string) => screen.getByRole('button', { name })
 
-  it('lists the points with their legs; saves what was changed, from the version it was drawn from', async () => {
+  it('lists the points for the keyboard; saves what was changed, from the version it was drawn from', async () => {
     const { calls, router } = await edit(three())
-    expect(within(screen.getByRole('list', { name: 'Points and legs' })).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(screen.getByRole('list', { name: 'Points' })).getAllByRole('listitem')).toHaveLength(3)
     expect(button('Save')).toBeDisabled()
     removeSecond()
     fireEvent.click(button('Undo'))
@@ -398,7 +399,7 @@ describe('changing a route on the map', () => {
     removeSecond()
     fireEvent.click(button('Save'))
     expect(await screen.findByRole('alert')).toHaveTextContent('changed elsewhere meanwhile')
-    expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(2)
+    expect(map.props!.edit!.points).toHaveLength(2)
     expect(button('Save as new route')).toBeEnabled()
   })
 
@@ -407,7 +408,7 @@ describe('changing a route on the map', () => {
     fireEvent.click(button('Cancel'))
     await waitFor(() => expect(router.state.location.search).toBe(''))
     fireEvent.click(await screen.findByRole('button', { name: 'Edit route' }))
-    await screen.findByRole('list', { name: 'Points and legs' })
+    await screen.findByRole('list', { name: 'Points' })
     removeSecond()
     fireEvent.click(button('Cancel'))
     const dialog = await screen.findByRole('dialog', { name: 'Discard your changes?' })
@@ -419,11 +420,11 @@ describe('changing a route on the map', () => {
   it('offers fewer points for a long line, one step to undo', async () => {
     const coordinates = Array.from({ length: 500 }, (_, i) => [10 + i / 2000, 54.4 + Math.sin(i / 40) / 100])
     await edit({ ...three(), geometry: { type: 'LineString', coordinates } })
-    expect(screen.getByText(/Too many points to list/)).toBeInTheDocument()
+    expect(map.props!.edit!.points).toHaveLength(500)
     expect(screen.getByText(/^500 → \d+ points, the line moves at most \d+ m$/)).toBeInTheDocument()
     fireEvent.click(button('Fewer points'))
-    expect(screen.getByRole('list', { name: 'Points and legs' })).toBeInTheDocument()
+    expect(map.props!.edit!.points.length).toBeLessThan(100)
     fireEvent.click(button('Undo'))
-    expect(screen.getByText(/Too many points to list/)).toBeInTheDocument()
+    expect(map.props!.edit!.points).toHaveLength(500)
   })
 })

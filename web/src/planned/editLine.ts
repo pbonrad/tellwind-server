@@ -1,4 +1,4 @@
-import { bearingBetween, distanceBetween } from '../map/geometry.ts'
+import { distanceBetween } from '../map/geometry.ts'
 
 /** [longitude, latitude] */
 export type Point = [number, number]
@@ -69,22 +69,9 @@ export const cleaned = (points: Point[]): Point[] => points.filter((p, i) => !sa
 
 export const sameLine = (a: Point[], b: Point[]): boolean => a.length === b.length && a.every((p, i) => same(p, b[i]))
 
-export interface Leg {
-  /** m */
-  distance: number
-  /** rad, true; null: no length */
-  course: number | null
-}
-
-/** From each point to the next. */
-export const legsOf = (points: Point[]): Leg[] =>
-  points.slice(1).map((b, i) => {
-    const a = points[i]!
-    const distance = distanceBetween(a[1], a[0], b[1], b[0])
-    return { distance, course: distance > 0 ? bearingBetween(a[1], a[0], b[1], b[0]) : null }
-  })
-
-export const lengthOf = (points: Point[]): number => legsOf(points).reduce((sum, l) => sum + l.distance, 0)
+/** m */
+export const lengthOf = (points: Point[]): number =>
+  points.slice(1).reduce((sum, b, i) => sum + distanceBetween(points[i]![1], points[i]![0], b[1], b[0]), 0)
 
 /** From this many points on, fewer are offered … */
 export const MANY_POINTS = 50

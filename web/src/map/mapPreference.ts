@@ -35,6 +35,27 @@ export function reloadMapStyle(): void {
   for (const l of listeners) l()
 }
 
+const DRAW_KEY = 'tellwind.drawMapStyle'
+
+/** The style while drawing a route: the Sea chart, which alone shows depths, until another is picked there; apart from the other maps' choice. */
+export function drawMapStyle(): MapStyleKey {
+  try {
+    const v = localStorage.getItem(DRAW_KEY)
+    if ((MAP_STYLE_KEYS as readonly string[]).includes(v ?? '')) return v as MapStyleKey
+  } catch {
+    // storage disabled
+  }
+  return 'seamap'
+}
+
+export function setDrawMapStyle(style: MapStyleKey): void {
+  try {
+    localStorage.setItem(DRAW_KEY, style)
+  } catch {
+    // storage disabled: lasts until the page is left
+  }
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => listeners.delete(listener)

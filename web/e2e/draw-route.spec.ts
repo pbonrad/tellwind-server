@@ -68,6 +68,8 @@ test('draw a route, change it, save the change as a new one', async ({ page, bas
     const at = await open()
     if (touch) await expect(page.locator('.boat-map-full')).toBeVisible()
     await expect(save).toBeDisabled()
+    // depths matter while planning: the Sea chart, whatever the other maps show
+    await expect(page.getByRole('button', { name: /^Map.*: Sea chart$/ })).toBeVisible()
     await shot('1-empty')
     const [a, b, c] = [at(0.25, 0.7), at(0.4, 0.35), at(0.75, 0.3)]
     await press(a)
@@ -79,9 +81,9 @@ test('draw a route, change it, save the change as a new one', async ({ page, bas
     // the dot half way adds one
     await press({ x: Math.round((b.x + c.x) / 2), y: Math.round((b.y + c.y) / 2) })
     await points(4)
-    await expect(page.getByText('Point 3 is selected.')).toBeVisible()
+    await expect(page.getByText('Point 3 is selected')).toBeVisible()
     await shot('3-selected')
-    await page.getByRole('button', { name: 'Delete point', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete point 3' }).click()
     await points(3)
     await page.getByRole('button', { name: 'Undo' }).click()
     await points(4)
@@ -124,8 +126,8 @@ test('draw a route, change it, save the change as a new one', async ({ page, bas
     await page.getByRole('button', { name: 'Edit route' }).click()
     await expect(page).toHaveURL(/edit=1/)
     await expect(save).toBeDisabled()
-    if (touch) await page.getByText('Points and legs').click()
-    await page.getByRole('button', { name: 'Add a point after point 1' }).click()
+    await page.getByRole('button', { name: 'Add a point after point 1' }).focus()
+    await page.keyboard.press('Enter')
     await page.keyboard.press('Shift+ArrowUp')
     await points(3)
     await shot('4-edit')
@@ -136,8 +138,10 @@ test('draw a route, change it, save the change as a new one', async ({ page, bas
 
     // … and once more as a new route: the old one stays
     await page.getByRole('button', { name: 'Edit route' }).click()
-    if (touch) await page.getByText('Points and legs').click()
-    await page.getByRole('button', { name: 'Delete point 2', exact: true }).click()
+    await page.getByRole('button', { name: 'Point 2', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Delete')
+    await points(2)
     await page.getByRole('button', { name: /^Save as new/ }).click()
     await expect.poll(async () => new URL(page.url()).pathname.endsWith(`/routes/${second}`)).toBe(false)
     made.push(await idNow())

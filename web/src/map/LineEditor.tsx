@@ -1,5 +1,7 @@
-import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent, MapTouchEvent } from 'maplibre-gl'
+import { Marker, type GeoJSONSource, type Map as MapLibreMap, type MapMouseEvent, type MapTouchEvent } from 'maplibre-gl'
 import { useEffect, useRef } from 'react'
+import { iconElement } from '../components/Icon.tsx'
+import { t } from '../i18n/index.ts'
 import { MAP_COLORS } from './mapStyle.ts'
 
 type Point = [number, number]
@@ -29,6 +31,8 @@ const CLICK = { mouse: 3, touch: 8 }
 const DOT_ROOM = 56
 /** Points closer than this (px) to one shown before are left out until the map is zoomed in: a white band otherwise. */
 const APART = 14
+/** The bin's centre beside the selected point (px), clear of a finger's reach around it, and the room it needs to the map's edge. */
+const BIN = { x: 34, y: -34, edge: 58 }
 /** The browser's click after a finger has dragged a point is none. */
 const GHOST_CLICK_MS = 500
 
@@ -90,6 +94,29 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
     let drag: { hit: Hit; by: By; from: { x: number; y: number }; at: Point | null } | null = null
     let draggedAt = -Infinity
 
+    // the selected point's bin (owner's wish 2026-12-24: delete on the map, not in the panel)
+    const bin = document.createElement('button')
+    bin.type = 'button'
+    bin.className = 'map-point-bin'
+    bin.append(iconElement('trash', 18))
+    bin.addEventListener('click', () => {
+      const { selected, onRemove } = latest.current
+      if (selected !== null) onRemove(selected)
+    })
+    // its presses are not the map's: no new point under it, no panning
+    for (const type of ['click', 'dblclick', 'mousedown', 'touchstart']) bin.addEventListener(type, (e) => e.stopPropagation())
+    const binMarker = new Marker({ element: bin })
+    const placeBin = (points: Point[], selected: number | null) => {
+      const p = selected === null ? undefined : points[selected]
+      if (!p || drag) return void binMarker.remove()
+      const s = map.project(p)
+      const { clientWidth } = map.getContainer()
+      // MapLibre keeps an aria-label that is set, and would name an unnamed marker itself
+      bin.setAttribute('aria-label', t('editor.removeNumber', { number: String(selected! + 1) }))
+      bin.title = t('editor.remove')
+      binMarker.setOffset([s.x > clientWidth - BIN.edge ? -BIN.x : BIN.x, s.y < BIN.edge ? -BIN.y : BIN.y]).setLngLat(p).addTo(map)
+    }
+
     /** The line as it looks now, with the point under the finger. */
     const current = (): { points: Point[]; selected: number | null } => {
       const { points, selected } = latest.current
@@ -125,6 +152,7 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
     draw.current = () => {
       if (!map.getSource('edit-line')) return
       const { points, selected } = current()
+      placeBin(points, selected)
       const last = points.length - 1
       ;(map.getSource('edit-line') as GeoJSONSource).setData(collection(points.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points } }] : []))
       ;(map.getSource('edit-points') as GeoJSONSource).setData(
@@ -284,6 +312,7 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
       window.removeEventListener('touchend', release)
       window.removeEventListener('touchcancel', stop)
       window.removeEventListener('keydown', onKey, true)
+      binMarker.remove()
       if (!map.style) return // the whole map is gone
       if (zoomsOnDoubleClick) map.doubleClickZoom.enable()
       map.getCanvas().style.cursor = ''

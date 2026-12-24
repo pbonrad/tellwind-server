@@ -486,6 +486,7 @@ Built 2026-12-24, not released yet; decided the same day.
 - Draw a route on the map, or change the line of any route of Tellwind's own: add, move, insert and delete points, undo and redo.
 - The ends catch on the home harbour and the ends of other routes, so that a trip's legs join. "Fewer points" thins out a route saved from a track. "Start from the boat".
 - On phones and tablets the map fills the screen while drawing.
+- The map is the Sea chart while drawing, for its depths and seamarks. The selected point has a bin beside it; the panel shows the distance only, no courses and no list of points.
 - Save changes the route everywhere, or keeps the old one and adds a new one.
 
 Next: changing routes on board. A route stored in Signal K by another plugin (Freeboard-SK) can only be saved as a new one today, because the boat would send its old line again.
@@ -494,7 +495,7 @@ Next: changing routes on board. A route stored in Signal K by another plugin (Fr
 - Until it has, the server ignores the boat's old line, as it does for deleted routes.
 - Contract change, plugin first. The server alone decides whether a line can be changed (`lineEditable`), so the web app needs no change.
 
-Ideas left out for now: adding points before the start, typing coordinates, a warning when the line crosses land or shallow water (comes with computed routes).
+Ideas left out for now: a seamark's details while drawing (once a few routes have shown whether they are missed), adding points before the start, typing coordinates, a warning when the line crosses land or shallow water (comes with computed routes).
 
 ## Computed routes
 

@@ -31,7 +31,7 @@ import { BADGE_GAP, BOAT_BADGE_GAP, badgeOffset, badgePlaces, badgeRect, boatBad
 import { formatWeekdayTime } from '../format/time.ts'
 import { addBorders } from './borders.ts'
 import { usePageScroll } from './pageScroll.ts'
-import { setMapStyle, useMapStyle } from './mapPreference.ts'
+import { drawMapStyle, setDrawMapStyle, setMapStyle, useMapStyle } from './mapPreference.ts'
 import { LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
 
 // The worker is bundled as a file of its own (/assets/…): served by this server like the app.
@@ -639,7 +639,9 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   const boatRef = useRef(boat)
   boatRef.current = boat
   const fitted = useRef<string | undefined>(undefined)
-  const mapStyle = useMapStyle(defaultStyle)
+  const preferred = useMapStyle(defaultStyle)
+  const [drawStyle, setDrawStyle] = useState(drawMapStyle)
+  const mapStyle = edit ? drawStyle : preferred
   const shown = useRef(mapStyle)
   const trackRef = useRef(lineFeature(track))
   trackRef.current = lineFeature(track)
@@ -1108,7 +1110,19 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       ) : null}
       {controls ? <FullscreenToggle full={full} fixed={!!edit?.full} onChange={(on) => setFull(on)} onResize={resized} /> : null}
       {controls && wind && !edit ? <WindToggle /> : null}
-      {controls ? <StyleMenu style={mapStyle} /> : null}
+      {controls ? (
+        <StyleMenu
+          style={mapStyle}
+          {...(edit
+            ? {
+                onChoose: (style: MapStyleKey) => {
+                  setDrawMapStyle(style)
+                  setDrawStyle(style)
+                },
+              }
+            : {})}
+        />
+      ) : null}
       {wind && !edit && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
       {edit && ready && mapRef.current ? <LineEditor map={mapRef.current} {...edit} /> : null}
       {way && !edit && ready && mapRef.current ? <WayMarkers map={mapRef.current} {...way} /> : null}
@@ -1176,7 +1190,7 @@ export function WindToggle() {
 }
 
 /** "Map" button with the map styles; the choice is remembered in this browser. */
-export function StyleMenu({ style }: { style: MapStyleKey }) {
+export function StyleMenu({ style, onChoose = setMapStyle }: { style: MapStyleKey; onChoose?: (style: MapStyleKey) => void }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -1213,7 +1227,7 @@ export function StyleMenu({ style }: { style: MapStyleKey }) {
               type="button"
               aria-pressed={key === style}
               onClick={() => {
-                setMapStyle(key)
+                onChoose(key)
                 setOpen(false)
               }}
             >
