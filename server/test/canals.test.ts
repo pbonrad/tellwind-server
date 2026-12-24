@@ -1,0 +1,183 @@
+import { PbfWriter } from 'pbf'
+import { describe, expect, it } from 'vitest'
+import { distances } from '../src/geo/line.ts'
+import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
+import { emptyGrid, type Grid } from '../src/routing/grid.ts'
+import { suggestOn } from '../src/routing/suggest.ts'
+import { LAND } from '../src/seascape/tiles.ts'
+
+/** One search over open water and canals (0.34), on 256 × 256 cells of 46 m: two seas with land between, and what the tiles draw on it. */
+const [X, Y] = [1055, 668]
+const seas = (from = 100, to = 150): Grid => {
+  const grid = emptyGrid({ x: X, y: Y, columns: 1, rows: 1 })
+  grid.depth.fill(1000)
+  for (let y = 0; y < grid.height; y++) grid.depth.fill(LAND, y * grid.width + from, y * grid.width + to + 1)
+  return grid
+}
+
+/** In cells of the grid. */
+type Point = [number, number]
+interface Shape {
+  layer: 'waterway' | 'seamark' | 'water' | 'land'
+  type: 1 | 2 | 3
+  points: Point[]
+  properties: Record<string, string | number>
+}
+/** One tile with these shapes, at zoom 11 or (`x`, `y`) at 14. */
+const tile = (grid: Grid, shapes: Shape[], zoom = 11, x = X, y = Y): Tile => {
+  const zig = (v: number) => (v << 1) ^ (v >> 31)
+  const pbf = new PbfWriter()
+  for (const name of new Set(shapes.map((s) => s.layer))) {
+    pbf.writeMessage(3, (_: null, layer: PbfWriter) => {
+      const own = shapes.filter((s) => s.layer === name)
+      const keys: string[] = []
+      const values: (string | number)[] = []
+      layer.writeVarintField(15, 2)
+      layer.writeStringField(1, name)
+      for (const s of own) {
+        const at = s.points.map(([cx, cy]) => {
+          const [lon, lat] = grid.placeAt(cx, cy)
+          return [Math.round((mercatorX(lon, 2 ** zoom) - x) * 4096), Math.round((mercatorY(lat, 2 ** zoom) - y) * 4096)] as const
+        })
+        const tags = Object.entries(s.properties).flatMap(([k, v]) => [keys.includes(k) ? keys.indexOf(k) : keys.push(k) - 1, values.push(v) - 1])
+        layer.writeMessage(2, (_f: null, f: PbfWriter) => {
+          f.writePackedVarint(2, tags)
+          f.writeVarintField(3, s.type)
+          const lines = at.slice(1).flatMap((p, k) => [zig(p[0] - at[k]![0]), zig(p[1] - at[k]![1])])
+          f.writePackedVarint(4, [9, zig(at[0]![0]), zig(at[0]![1]), ...(s.type === 1 ? [] : [((at.length - 1) << 3) | 2, ...lines]), ...(s.type === 3 ? [15] : [])])
+        }, null)
+      }
+      for (const k of keys) layer.writeStringField(3, k)
+      for (const v of values) layer.writeMessage(4, (_v: null, w: PbfWriter) => (typeof v === 'string' ? w.writeStringField(1, v) : w.writeDoubleField(3, v)), null)
+      layer.writeVarintField(5, 4096)
+    }, null)
+  }
+  return { x, y, data: pbf.finish() }
+}
+const canal = (...points: Point[]): Shape => ({ layer: 'waterway', type: 2, points, properties: { category: 'canal' } })
+const bridge = (at: Point, id: number, category: string, clearance?: number, name = `Bridge ${id}`): Shape => ({
+  layer: 'seamark', type: 1, points: [at],
+  properties: { type: 'bridge', osm_id: id, name, category, ...(clearance === undefined ? {} : { [`seamark:bridge:clearance_height${category === 'opening' ? '_closed' : ''}`]: clearance }) },
+})
+const box = (layer: 'land' | 'water', [x0, y0]: Point, [x1, y1]: Point, properties: Shape['properties'] = {}): Shape => ({ layer, type: 3, points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], properties })
+/** The same shapes at zoom 14, wherever a tile is asked for. */
+const close = (grid: Grid, shapes: Shape[]) => async (ids: { x: number; y: number }[]): Promise<Tile[]> => ids.map((t) => tile(grid, shapes, 14, t.x, t.y))
+
+const [WEST, EAST]: [Point, Point] = [[30, 128], [220, 128]]
+const go = async (grid: Grid, shapes: Shape[], more: Partial<Parameters<typeof suggestOn>[3]> = {}) => {
+  const found = await suggestOn(grid, grid.placeAt(...WEST), grid.placeAt(...EAST), { draft: 1.9, airHeight: 17, beam: 3.8, ...more }, [tile(grid, shapes)])
+  const [route] = 'routes' in found ? found.routes : []
+  return { ...found, route, ys: route?.line.map((p) => grid.positionOf(...p)).filter((p) => p.x > 105 && p.x < 145).map((p) => p.y) ?? [] }
+}
+/** Two canals through the land: the short one straight on, the other further south. */
+const short = canal([95, 128], [155, 128])
+const long = canal([95, 195], [155, 195])
+
+describe('suggested routes through canals (0.34)', () => {
+  it('no way without a canal; with one exactly along it, open water on both sides', async () => {
+    const grid = seas()
+    expect((await go(grid, [])).status).toBe('no_way')
+    const bent = canal([95, 128], [110, 140], [140, 140], [155, 128])
+    const { status, route, ys } = await go(grid, [bent])
+    expect(status).toBe('ok')
+    expect(ys.length).toBeGreaterThan(20)
+    expect(Math.max(...ys)).toBeCloseTo(140, 0)
+    expect(route!.length).toBeCloseTo(distances(route!.line).at(-1)!, 3)
+    expect(route!.passed!.canals / grid.cellM).toBeGreaterThan(45)
+    expect(route!.line[0]).toEqual(grid.placeAt(...WEST))
+    expect(route!.line.at(-1)).toEqual(grid.placeAt(...EAST))
+  })
+
+  it('open water rather than a canal, unless the way round is long', async () => {
+    const gap = (to: number) => {
+      const grid = seas()
+      for (let y = to; y < grid.height; y++) grid.depth.fill(1000, y * grid.width + 100, y * grid.width + 151)
+      return grid
+    }
+    expect((await go(gap(140), [short])).route!.passed!.canals).toBe(0)
+    expect((await go(gap(250), [short])).route!.passed!.canals).toBeGreaterThan(0)
+  })
+
+  it('round a bridge too low or of unknown height; one that opens is taken, and said', async () => {
+    const grid = seas()
+    const at: Point = [125, 128]
+    const south = async (b: Shape) => Math.round((await go(grid, [short, long, b])).ys.at(5)!)
+    expect(await south(bridge(at, 1, 'fixed', 5))).toBe(195)
+    expect(await south(bridge(at, 1, 'fixed'))).toBe(195)
+    expect(await south(bridge(at, 1, 'fixed', 20))).toBe(128)
+    const opens = await go(grid, [short, long, bridge(at, 1, 'opening', 5)])
+    expect(Math.round(opens.ys.at(5)!)).toBe(128)
+    expect(opens.route!.passed!.bridges).toEqual([{ name: 'Bridge 1', verdict: 'mustOpen', clearance: 5 }])
+  })
+
+  it('without another way: under one of unknown height, never under one too low, which is named', async () => {
+    const grid = seas()
+    const unknown = await go(grid, [short, bridge([125, 128], 1, 'fixed')])
+    expect(unknown.route!.passed!.bridges).toEqual([{ name: 'Bridge 1', verdict: 'unknown', clearance: null }])
+    const low = await go(grid, [short, bridge([125, 128], 1, 'fixed', 5)])
+    expect(low).toMatchObject({ status: 'no_way', blockers: [{ name: 'Bridge 1', verdict: 'tooLow', clearance: 5 }] })
+    // nothing to say where no canal leads there at all
+    expect(await go(grid, [])).not.toHaveProperty('blockers')
+  })
+
+  it('a bridge over open water: only through the span that opens, wherever the others are too low', async () => {
+    // a strait 40 cells wide between the seas
+    const grid = seas()
+    for (let y = 100; y <= 140; y++) grid.depth.fill(1000, y * grid.width + 100, y * grid.width + 151)
+    const spans = [104, 112, 120, 128, 136].map((y, k) => bridge([125, y], k + 1, 'fixed', 12, 'Long Bridge'))
+    const crossing = async (shapes: Shape[]) => {
+      const { status, route, blockers } = { blockers: undefined, ...(await go(grid, shapes)) }
+      const line = route?.line.map((p) => grid.positionOf(...p)) ?? []
+      const k = line.findIndex((p) => p.x > 125.5)
+      const [a, b] = [line[k - 1], line[k]]
+      return { status, blockers, route, y: a && b ? a.y + ((b.y - a.y) * (125.5 - a.x)) / (b.x - a.x) : null }
+    }
+    expect((await crossing([])).y).toBeCloseTo(128, 0)
+    const opens = await crossing([...spans, bridge([125, 108], 9, 'opening', 11, 'The Opening Span')])
+    expect(Math.abs(opens.y! - 108)).toBeLessThan(2)
+    expect(opens.route!.passed!.bridges).toMatchObject([{ name: 'The Opening Span', verdict: 'mustOpen' }])
+    expect(await crossing(spans)).toMatchObject({ status: 'no_way', blockers: [{ name: 'Long Bridge', verdict: 'tooLow' }] })
+  })
+
+  it('a barrier over open water is closed', async () => {
+    const grid = seas()
+    for (let y = 100; y <= 140; y++) grid.depth.fill(1000, y * grid.width + 100, y * grid.width + 151)
+    const barrier: Shape = { layer: 'waterway', type: 2, points: [[125, 95], [125, 145]], properties: { category: 'dam' } }
+    expect((await go(grid, [])).status).toBe('ok')
+    expect((await go(grid, [barrier])).status).toBe('no_way')
+  })
+
+  it('the finer tiles close a canal that runs in a pipe, or is too narrow for the boat; a high one keeps out of narrow ones', async () => {
+    const grid = seas()
+    /** Land with a canal so many metres wide through it at `y`; all land but for that between `from` and `to`. */
+    const banks = (metres: number): Shape[] => {
+      const half = metres / 2 / grid.cellM
+      return [box('land', [100, 110], [151, 128 - half]), box('land', [100, 128 + half], [151, 149])]
+    }
+    const south = async (shapes: Shape[], more: object = {}) => Math.round((await go(grid, [short, long], { seamap: close(grid, shapes), ...more })).ys.at(5)!)
+    expect(await south(banks(30))).toBe(128)
+    expect(await south([...banks(30), box('land', [120, 127], [122, 129])])).toBe(195)
+    expect(await south(banks(4))).toBe(195)
+    // 12 m: room enough, but not for a mast where bridges may be missing on the map
+    expect(await south(banks(12))).toBe(195)
+    expect(await south(banks(12), { airHeight: 3 })).toBe(128)
+    const only = await go(grid, [short], { seamap: close(grid, banks(12)) })
+    expect(only.status).toBe('ok')
+    expect(only.route!.passed!.narrow).toBeGreaterThan(1000)
+  })
+
+  it('a lock costs its time and is counted once', async () => {
+    const grid = seas()
+    const lock = box('water', [120, 127.5], [124, 128.5], { water: 'lock', name: 'Great Lock' })
+    expect((await go(grid, [short, lock])).route!.passed!.locks).toEqual([{ name: 'Great Lock' }])
+    // 2 nm: less than the way through the other canal here
+    expect(Math.round((await go(grid, [short, long, lock])).ys.at(5)!)).toBe(195)
+  })
+
+  it('a place beside a canal starts there', async () => {
+    const grid = seas(100, 255)
+    const found = await suggestOn(grid, grid.placeAt(...WEST), grid.placeAt(170, 129), { draft: 1.9 }, [tile(grid, [canal([95, 128], [200, 128])])])
+    expect(found.status).toBe('ok')
+    expect('moved' in found && found.moved[1]).toBeLessThan(2 * grid.cellM)
+  })
+})

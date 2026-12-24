@@ -62,7 +62,7 @@ describe('suggested routes: API and thread (0.33)', () => {
   it('one still searching answers pending; asked again it goes on instead of starting anew', async () => {
     const { ask, suggester } = await start({}, 1)
     expect((await ask()).body).toMatchObject({ status: 'pending', routes: [] })
-    const found = await suggester.ask({ from: KORNWERDERZAND, to: SOUTH, draft: 1.9 }, 30_000)
+    const found = await suggester.ask({ from: KORNWERDERZAND, to: SOUTH, draft: 1.9, airHeight: null, beam: null }, 30_000)
     expect(found).toMatchObject({ status: 'ok' })
     expect((await ask()).body).toMatchObject({ status: 'ok' })
   })
@@ -89,7 +89,7 @@ describe('suggested routes: API and thread (0.33)', () => {
 
   it('one at a time, few waiting; those nobody waits for are dropped', async () => {
     const { suggester } = await start({ forgottenMs: 100 })
-    const job = (i: number) => ({ from: KORNWERDERZAND, to: [5.3, 52.98 + i / 1000] as [number, number], draft: 1.9 })
+    const job = (i: number) => ({ from: KORNWERDERZAND, to: [5.3, 52.98 + i / 1000] as [number, number], draft: 1.9, airHeight: null, beam: null })
     const first = await Promise.all([0, 1, 2, 3, 4, 5, 6].map((i) => suggester.ask(job(i), 1)))
     expect(first).toEqual(['pending', 'pending', 'pending', 'pending', 'pending', 'pending', 'busy'])
     await new Promise((resolve) => setTimeout(resolve, 400))

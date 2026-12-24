@@ -85,6 +85,17 @@ export class Passages {
     }
   }
 
+  /** Every bridge known. */
+  get bridges(): Bridge[] {
+    return [...this.#bridges.values()]
+  }
+
+  /** The lock a place on the plane lies in. */
+  lockAt(x: number, y: number): { name: string | null } | null {
+    for (const lock of this.#locks.values()) if (inside(lock.area, x, y)) return lock
+    return null
+  }
+
   inLock = (lon: number, lat: number): boolean => {
     const { x, y } = this.#plane.at(lon, lat)
     return this.#inLock(x, y)
@@ -125,9 +136,11 @@ export class Passages {
   }
 
   #inLock(x: number, y: number): boolean {
-    for (const { area } of this.#locks.values()) if (inside(area, x, y)) return true
-    return false
+    return this.lockAt(x, y) !== null
   }
+
+  /** A low fixed span beside one that opens: they are one bridge. */
+  opensBeside = (b: Bridge): boolean => this.#opensBeside(b, this.bridges)
 
   #opensBeside(b: Bridge, all: Bridge[]): boolean {
     const near = (o: Bridge, metres: number) => b.points.some((p) => o.points.some((q) => Math.hypot(p.x - q.x, p.y - q.y) * this.#plane.unit <= metres))

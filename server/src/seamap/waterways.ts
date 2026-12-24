@@ -25,6 +25,11 @@ export const CULVERT_M = 25
 const STEP_M = 8
 /** Drawn lines are not exact: land counts only where it lies this far to both sides too (m). */
 const BESIDE_M = 5
+/** Water is measured in steps of this size, up to `WIDEST_M` (m): wider canals all count the same. */
+const WIDTH_STEP_M = 1
+export const WIDEST_M = 24
+/** The line may lie beside the water by so much (m). */
+const ASIDE_M = [0, 3, -3, 6, -6]
 /** Joins are looked for in squares of this size (m). */
 const SQUARE_M = 200
 
@@ -46,6 +51,8 @@ export interface Way {
   fairway: boolean
   /** Over land: null while not looked at. */
   land: boolean | null
+  /** Of the water across it (m, at most `WIDEST_M`); null while not measured, or where the map says nothing. */
+  width: number | null
 }
 
 interface P {
@@ -181,6 +188,26 @@ export class Waterways {
     end()
   }
 
+  /** How wide the water is across a way, by the map's land. */
+  measure(way: number, onLand: (lon: number, lat: number) => boolean | null): void {
+    const w = this.ways[way]!
+    const { unit } = this.#plane
+    const [ax, ay] = [this.x[w.a]!, this.y[w.a]!]
+    const [dx, dy] = [this.x[w.b]! - ax, this.y[w.b]! - ay]
+    const size = Math.hypot(dx, dy) || 1
+    const land = (m: number) => onLand(...this.#plane.place(ax + dx / 2 - ((dy / size) * m) / unit, ay + dy / 2 + ((dx / size) * m) / unit))
+    if (land(0) === null) return
+    const middle = ASIDE_M.find((m) => !land(m))
+    if (middle === undefined) {
+      w.width = 0
+      return
+    }
+    let [from, to] = [middle, middle]
+    while (to - from < WIDEST_M && !land(to + WIDTH_STEP_M)) to += WIDTH_STEP_M
+    while (to - from < WIDEST_M && !land(from - WIDTH_STEP_M)) from -= WIDTH_STEP_M
+    w.width = Math.min(WIDEST_M, to - from + WIDTH_STEP_M)
+  }
+
   #point({ x, y }: P): number {
     const step = SAME_M / this.#plane.unit
     const [cx, cy] = [Math.round(x / step), Math.round(y / step)]
@@ -211,7 +238,7 @@ export class Waterways {
   #way(a: number, b: number, line: number, fairway: boolean): void {
     if (a === b) return
     const length = Math.hypot(this.x[a]! - this.x[b]!, this.y[a]! - this.y[b]!) * this.#plane.unit
-    const way = this.ways.push({ a, b, length, line, fairway, land: null }) - 1
+    const way = this.ways.push({ a, b, length, line, fairway, land: null, width: null }) - 1
     this.at[a]!.push(way)
     this.at[b]!.push(way)
     if (line < 0) return

@@ -51,6 +51,8 @@ export interface Grid {
   placeOf(cell: number): [number, number]
   /** A place in cells from the grid's corner, not rounded. */
   positionOf(lon: number, lat: number): { x: number; y: number }
+  /** The place of such a position. */
+  placeAt(x: number, y: number): [number, number]
 }
 
 /** The tiles around two places ([lon, lat]); null: too far apart. */
@@ -89,6 +91,7 @@ export function emptyGrid(area: Area): Grid {
       return x >= 0 && y >= 0 && x < width && y < height ? y * width + x : -1
     },
     positionOf: (lon, lat) => ({ x: mercatorX(lon, WORLD) - left, y: mercatorY(lat, WORLD) - top }),
+    placeAt: (x, y) => [mercatorLon(left + x, WORLD), mercatorLat(top + y, WORLD)],
     placeOf: (cell) => [mercatorLon(left + (cell % width) + 0.5, WORLD), mercatorLat(top + Math.floor(cell / width) + 0.5, WORLD)],
   }
 }

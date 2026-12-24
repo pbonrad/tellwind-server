@@ -1,12 +1,15 @@
 import { Worker } from 'node:worker_threads'
 import type { RouteDepths } from '../seascape/routes.ts'
+import type { Passed } from './canals.ts'
 import type { SuggestedRoute, Suggestion } from './suggest.ts'
 
-/** What to look for: from, to ([lon, lat]) and the boat's draft (m). */
+/** What to look for: from, to ([lon, lat]), and the boat's draft, height above water and beam (m; null: not known). */
 export interface SuggestJob {
   from: [number, number]
   to: [number, number]
   draft: number
+  airHeight: number | null
+  beam: number | null
 }
 
 export interface SuggestedRoutes {
@@ -14,6 +17,8 @@ export interface SuggestedRoutes {
   routes: (SuggestedRoute & { depths: RouteDepths })[]
   /** How far each end was moved (m). */
   moved: [number, number]
+  /** No way: the bridges too low that close it, where that is why. */
+  blockers: Passed['bridges']
 }
 
 export interface SuggesterOptions {
@@ -64,7 +69,7 @@ export class Suggester {
 
   /** The routes; pending when they take longer than `waitMs` (ask again), busy when too many others wait. Throws when the search failed. */
   async ask(job: SuggestJob, waitMs: number, signal?: AbortSignal): Promise<SuggestedRoutes | 'pending' | 'busy'> {
-    const key = JSON.stringify([job.from, job.to, job.draft])
+    const key = JSON.stringify([job.from, job.to, job.draft, job.airHeight, job.beam])
     let entry = this.#entries.get(key)
     if (!entry) {
       if (this.#queue.length >= MOST_WAITING) return 'busy'

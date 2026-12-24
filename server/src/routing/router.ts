@@ -11,8 +11,32 @@ import { closed, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
  * - near land and too shallow water up to half more: a preference, so narrow entrances stay possible
  * - a marked channel (`channel`, seamap/channels.ts) hardly more than deep water, whatever the depth there says
  * Never over land, ground that falls dry or `blocked` cells (rocks), nor diagonally between two of them.
+ * Where the grid shows no water, a network of lines (canals.ts, release 0.34) goes on: its points are numbered on from the
+ * grid's cells, and it is entered and left wherever one of them lies in an open cell. One search uses both.
  */
+export interface Network {
+  /** The points, in cells from the grid's corner. */
+  x: number[]
+  y: number[]
+  ways: { a: number; b: number }[]
+  /** The ways at each point. */
+  at: number[][]
+  /** What each way costs, all of it (in cells); Infinity: closed. */
+  cost: Float64Array
+}
+
+/** Between a cell and a point of the network in it: about how far apart they are. */
+const CHANGE_COST = 0.7
+/** `barred`: closed whatever else is there (a barrier, a bridge too low), a bridge to open, one of unknown height, one too low while looking for what closes the way. */
+export const BARRED = { closed: 1, opens: 2, unknown: 3, low: 4 }
+/** A network of canals this long (m) is a water one may start in, without any large water beside it. */
+const NETWORK_M = 20_000
+/** A route starts on the network only where that is so much nearer than open water (cells): out there the depths decide. */
+const NETWORK_LATER = 3
+
 export interface Costs {
+  /** The network of canals, times its length: open water rather than canals (owner, 2026-12-24). */
+  canal: number
   /** Tight water: at its upper limit, and at the draft. */
   tight: [number, number]
   /** Too shallow water: at the draft, and for each metre missing on top; null: closed. */
@@ -23,10 +47,10 @@ export interface Costs {
   edge: number
 }
 
-export const RECOMMENDED: Costs = { tight: [2, 4], red: null, shore: 0.5, edge: 3 }
+export const RECOMMENDED: Costs = { canal: 1.6, tight: [2, 4], red: null, shore: 0.5, edge: 3 }
 /** When there is no way without it: too shallow as briefly, and as little, as possible. */
-export const THROUGH_RED: Costs = { tight: [2, 4], red: [10, 20], shore: 0.5, edge: 3 }
-export const SHORTEST: Costs = { tight: [1, 1.05], red: [1.6, 1.5], shore: 0.1, edge: 0.5 }
+export const THROUGH_RED: Costs = { canal: 1.6, tight: [2, 4], red: [10, 20], shore: 0.5, edge: 3 }
+export const SHORTEST: Costs = { canal: 1.05, tight: [1, 1.05], red: [1.6, 1.5], shore: 0.1, edge: 0.5 }
 
 const UNKNOWN_COST = 2
 const DOUBTFUL_COST = 5
@@ -57,12 +81,20 @@ export class Router {
   readonly marked: Uint8Array
   /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark and near wind turbines: round it unless that is far; 3: close to a mark; 4: in a fairway for ships: outside of it, or square across. */
   readonly slow: Uint8Array
+  /** By `BARRED`; 0: nothing. And what a bridge costs in each of its cells. */
+  readonly barred: Uint8Array
+  barredCost = [0, 0, 0, 0, 0]
   readonly #draft: number
   readonly #away: Uint8Array
   readonly #far: number
-  readonly #cost: Float32Array
+  /** Cells, then the network's points. */
+  #cost: Float32Array
+  /** The step into a cell; −1: from a point of the network. */
   readonly #from: Int8Array
-  readonly #done: Uint8Array
+  #done: Uint8Array
+  #network: Network | null = null
+  /** The network's points by cell. */
+  readonly #within = new Map<number, number[]>()
 
   constructor(grid: Grid, draftM: number) {
     this.grid = grid
@@ -75,13 +107,76 @@ export class Router {
     this.beside = new Uint8Array(cells)
     this.slow = new Uint8Array(cells)
     this.marked = new Uint8Array(cells)
+    this.barred = new Uint8Array(cells)
     this.#cost = new Float32Array(cells)
     this.#from = new Int8Array(cells)
     this.#done = new Uint8Array(cells)
   }
 
+  get cells(): number {
+    return this.blocked.length
+  }
+
+  get network(): Network | null {
+    return this.#network
+  }
+
+  /** Lines to go on where the grid shows no water; only their costs may change afterwards. */
+  connect(network: Network): void {
+    this.#network = network
+    this.#within.clear()
+    network.x.forEach((x, point) => {
+      const cell = this.#cellAt(x, network.y[point]!)
+      if (cell < 0) return
+      const there = this.#within.get(cell)
+      if (there) there.push(point)
+      else this.#within.set(cell, [point])
+    })
+    this.#cost = new Float32Array(this.cells + network.x.length)
+    this.#done = new Uint8Array(this.cells + network.x.length)
+  }
+
+  #cellAt(x: number, y: number): number {
+    const { width, height } = this.grid
+    return x >= 0 && y >= 0 && x < width && y < height ? Math.floor(y) * width + Math.floor(x) : -1
+  }
+
+  /** Where a cell's middle or a point of the network lies, in cells from the grid's corner. */
+  positionOf(i: number): { x: number; y: number } {
+    const { width } = this.grid
+    if (i >= this.cells) return { x: this.#network!.x[i - this.cells]!, y: this.#network!.y[i - this.cells]! }
+    return { x: (i % width) + 0.5, y: Math.floor(i / width) + 0.5 }
+  }
+
+  placeOf(i: number): [number, number] {
+    if (i < this.cells) return this.grid.placeOf(i)
+    const { x, y } = this.positionOf(i)
+    return this.grid.placeAt(x, y)
+  }
+
+  /** The cheapest way from one point of the network to the next. */
+  wayBetween(a: number, b: number): number {
+    const { ways, at, cost } = this.#network!
+    let best = -1
+    for (const k of at[a - this.cells]!) {
+      const w = ways[k]!
+      if (w.a + w.b === a + b - 2 * this.cells && (w.a === b - this.cells || w.b === b - this.cells) && (best < 0 || cost[k]! < cost[best]!)) best = k
+    }
+    return best
+  }
+
+  /** On top by `slow`; a line of the network pays it too. */
+  slowCostOf = (i: number) => SLOW_COST[this.slow[i]!]!
+
   /** What a cell costs per cell of length; 0: closed. */
   costOf(i: number, costs: Costs): number {
+    const bar = this.barred[i]!
+    if (bar === BARRED.closed) return 0
+    const c = this.#waterCost(i, costs)
+    return c && bar ? c + this.barredCost[bar]! : c
+  }
+
+  #waterCost(i: number, costs: Costs): number {
     if (this.channel[i]) return CHANNEL_COST + SLOW_COST[this.slow[i]!]!
     const d = this.grid.depth[i]!
     if (closed(d) || this.blocked[i]) return 0
@@ -102,7 +197,7 @@ export class Router {
   /** Whether a channel is needed here: too shallow, closed or not known without it. */
   needsChannel = (i: number) => this.isRed(i) || this.grid.depth[i]! >= DOUBTFUL
 
-  /** The cheapest way between two cells, as cells one after the other; null: there is none. */
+  /** The cheapest way between two cells or points of the network, as those passed one after the other; null: there is none. */
   search(start: number, end: number, costs: Costs): { path: number[]; costs: number[] } | null {
     const { width, height } = this.grid
     const cost = this.#cost.fill(Infinity)
@@ -110,11 +205,15 @@ export class Router {
     const done = this.#done.fill(0)
     const steps = [-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1]
     const queue = new FlatQueue<number>()
-    const endX = end % width
-    const endY = Math.floor(end / width)
+    const net = this.#network
+    const cells = this.cells
+    /** Where a point was reached from; and a cell reached from a point. */
+    const before = new Int32Array(net?.x.length ?? 0)
+    const entered = new Map<number, number>()
+    const { x: endX, y: endY } = this.positionOf(end)
     const left = (i: number) => {
-      const x = Math.abs((i % width) - endX)
-      const y = Math.abs(Math.floor(i / width) - endY)
+      const x = Math.abs((i < cells ? (i % width) + 0.5 : net!.x[i - cells]!) - endX)
+      const y = Math.abs((i < cells ? Math.floor(i / width) + 0.5 : net!.y[i - cells]!) - endY)
       return (Math.max(x, y) + (Math.SQRT2 - 1) * Math.min(x, y)) * LEAST_COST
     }
     cost[start] = 0
@@ -124,6 +223,36 @@ export class Router {
       if (done[i]) continue
       done[i] = 1
       if (i === end) break
+      if (i >= cells) {
+        const point = i - cells
+        for (const k of net!.at[point]!) {
+          const w = net!.ways[k]!
+          const next = w.a === point ? w.b : w.a
+          if (done[cells + next]) continue
+          const g = cost[i]! + net!.cost[k]!
+          if (g < cost[cells + next]!) {
+            cost[cells + next] = g
+            before[next] = i
+            queue.push(cells + next, g + left(cells + next))
+          }
+        }
+        const cell = this.#cellAt(net!.x[point]!, net!.y[point]!)
+        const g = cost[i]! + CHANGE_COST
+        if (cell >= 0 && !done[cell] && g < cost[cell]! && this.costOf(cell, costs)) {
+          cost[cell] = g
+          from[cell] = -1
+          entered.set(cell, i)
+          queue.push(cell, g + left(cell))
+        }
+        continue
+      }
+      for (const point of (net && this.#within.get(i)) ?? []) {
+        const g = cost[i]! + CHANGE_COST
+        if (done[cells + point] || g >= cost[cells + point]!) continue
+        cost[cells + point] = g
+        before[point] = i
+        queue.push(cells + point, g + left(cells + point))
+      }
       const x = i % width
       const y = Math.floor(i / width)
       for (let k = 0; k < 8; k++) {
@@ -144,7 +273,11 @@ export class Router {
     }
     if (!done[end]) return null
     const path = [end]
-    for (let i = end; i !== start; ) path.push((i -= steps[from[i]!]!))
+    for (let i = end; i !== start; ) {
+      if (i >= cells) i = before[i - cells]!
+      else i = from[i]! < 0 ? entered.get(i)! : i - steps[from[i]!]!
+      path.push(i)
+    }
     path.reverse()
     return { path, costs: path.map((i) => cost[i]!) }
   }
@@ -233,13 +366,29 @@ export class Router {
   }
 
   /**
-   * The cells a route from one place to another starts and ends at: both in one water large enough, the pair moved least.
-   * `none`: no such water near one of them; `apart`: only in different ones.
+   * The cells a route from one place to another starts and ends at (or points of the network): both in one water large
+   * enough, the pair moved least. Waters the network leads between are one. `none`: no such water near one of them; `apart`: only in different ones.
    */
   ends(from: number, to: number, costs: Costs): [number, number] | 'none' | 'apart' {
     const { water, sizes } = this.waters(costs)
     const least = WATER_M2 / this.grid.cellM ** 2
-    const [a, b] = [from, to].map((i) => this.#nearest(i, water, (w) => sizes[w]! >= least)) as [Map<number, Near>, Map<number, Near>]
+    const net = this.#network
+    // waters, then the network's points, joined as far as there is an open way
+    const joined = Int32Array.from({ length: sizes.length + (net?.x.length ?? 0) }, (_, i) => i)
+    const whole = (i: number): number => {
+      while (joined[i] !== i) i = joined[i] = joined[joined[i]!]!
+      return i
+    }
+    net?.ways.forEach((w, k) => {
+      if (net.cost[k]! < Infinity) joined[whole(sizes.length + w.a)] = whole(sizes.length + w.b)
+    })
+    for (const [cell, points] of net ? this.#within : []) if (water[cell]! >= 0) for (const p of points) joined[whole(sizes.length + p)] = whole(water[cell]!)
+    const large = new Float64Array(joined.length)
+    sizes.forEach((size, w) => (large[whole(w)]! += size / least))
+    net?.ways.forEach((w, k) => {
+      if (net.cost[k]! < Infinity) large[whole(sizes.length + w.a)]! += (Math.hypot(net.x[w.a]! - net.x[w.b]!, net.y[w.a]! - net.y[w.b]!) * this.grid.cellM) / NETWORK_M
+    })
+    const [a, b] = [from, to].map((i) => this.#nearest(i, water, sizes.length, whole, (w) => large[w]! >= 1)) as [Map<number, Near>, Map<number, Near>]
     if (!a.size || !b.size) return 'none'
     let best: { ends: [number, number]; off: number } | null = null
     for (const [w, start] of a) {
@@ -249,18 +398,26 @@ export class Router {
     return best?.ends ?? 'apart'
   }
 
-  /** The nearest cell of each water within `MOVED_MAX_M`. */
-  #nearest(at: number, water: Int32Array, large: (water: number) => boolean): Map<number, Near> {
+  /** The nearest cell or point of each water within `MOVED_MAX_M`. */
+  #nearest(at: number, water: Int32Array, waters: number, whole: (water: number) => number, large: (water: number) => boolean): Map<number, Near> {
     const { width, height, cellM } = this.grid
     const reach = Math.ceil(MOVED_MAX_M / cellM)
     const [cx, cy] = [at % width, Math.floor(at / width)]
     const found = new Map<number, Near>()
     for (let y = Math.max(0, cy - reach); y <= Math.min(height - 1, cy + reach); y++) {
       for (let x = Math.max(0, cx - reach); x <= Math.min(width - 1, cx + reach); x++) {
-        const w = water[y * width + x]!
+        const cell = y * width + x
         const off = Math.hypot(x - cx, y - cy)
-        if (w < 0 || off > reach || !large(w) || off >= (found.get(w)?.off ?? Infinity)) continue
-        found.set(w, { cell: y * width + x, off })
+        if (off > reach) continue
+        const near = (i: number, water: number, off: number) => {
+          const w = whole(water)
+          if (large(w) && off < (found.get(w)?.off ?? Infinity)) found.set(w, { cell: i, off })
+        }
+        if (water[cell]! >= 0) near(cell, water[cell]!, off)
+        for (const point of (this.#network && this.#within.get(cell)) ?? []) {
+          // one no way leads from is none
+          if (this.#network!.at[point]!.some((k) => this.#network!.cost[k]! < Infinity)) near(this.cells + point, waters + point, off + NETWORK_LATER)
+        }
       }
     }
     return found

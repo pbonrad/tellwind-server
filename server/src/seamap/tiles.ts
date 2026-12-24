@@ -23,7 +23,7 @@ export class SeamapTiles {
   }
 
   /** Each tile's bytes; see `TileCache.get`. */
-  get(tiles: TileId[], now = new Date(), signal?: AbortSignal): Promise<Tile[]> {
-    return this.#cache.get(SEAMAP_ZOOM, tiles, now, signal)
+  get(tiles: TileId[], now = new Date(), signal?: AbortSignal, zoom = SEAMAP_ZOOM): Promise<Tile[]> {
+    return this.#cache.get(zoom, tiles, now, signal)
   }
 }

@@ -376,7 +376,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const boat = await boatFor(req)
     if (!opts.suggester) throw new HttpError(404, 'not_found', 'Suggested routes are switched off')
     const { from, to } = validBody<{ from: Position; to: Position }>(validateSuggest, req.body)
-    const { draft } = boat.details
+    const { draft, airHeight, beam } = boat.details
     if (draft === null) throw new HttpError(422, 'no_draft', "The boat's draft is not known")
     if (from.latitude === to.latitude && from.longitude === to.longitude) throw new HttpError(422, 'invalid', 'from and to are the same place')
     const wait = suggestLimit.hit(currentUser(req).id)
@@ -384,7 +384,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const stop = new AbortController()
     reply.raw.once('close', () => stop.abort())
     const found = await opts.suggester
-      .ask({ from: [from.longitude, from.latitude], to: [to.longitude, to.latitude], draft }, opts.wayCheckMs ?? 10_000, stop.signal)
+      .ask({ from: [from.longitude, from.latitude], to: [to.longitude, to.latitude], draft, airHeight, beam }, opts.wayCheckMs ?? 10_000, stop.signal)
       .catch((err: Error) => {
         req.log.warn({ err: { message: err.message } }, 'suggesting a route failed')
         return 'busy' as const

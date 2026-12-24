@@ -1,0 +1,447 @@
+import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
+import { decodeTile } from '../seamap/features.ts'
+import { landIn } from '../seamap/land.ts'
+import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
+import { barriersIn, Waterways, WATERWAYS_ZOOM, WIDEST_M } from '../seamap/waterways.ts'
+import { LAND } from '../seascape/tiles.ts'
+import { closed, DOUBTFUL, type Grid } from './grid.ts'
+import { Passages, TOLL, type Bridge } from './passages.ts'
+import { BARRED, type Costs, type Router } from './router.ts'
+
+/**
+ * Canals, rivers and fairways beside the grid of depths (release 0.34, suggested routes): the network of their lines
+ * (seamap/waterways.ts) with its bridges and locks (passages.ts), put on the search (router.ts), and on the grid the
+ * bridges and barriers over open water. Made from the tiles of a whole area at zoom 11, then corrected by those at
+ * zoom 14 along each line found (`read`): culverts, canals too narrow for the boat, more bridges and clearances.
+ * Owner's decisions 2026-12-24: open water rather than canals; a bridge of unknown height only without a reasonable way else;
+ * boats higher than `TALL_M` keep out of narrow canals, whose bridges are often not mapped, unless there is no way else.
+ */
+/** Lines over water the depths show as too shallow, and joins of loose ends: rather not (times their length). */
+const SHOAL = 5
+const JOINED = 3
+/** A canal narrower than `NARROW_M` for a boat higher than `TALL_M`, times its length. */
+const TALL_M = 4
+const NARROW_M = 20
+const NARROW = 6
+/** A canal has to be so much wider than the boat (m); a boat whose beam is not known counts as `BEAM_M` wide. */
+const SPARE_M = 2
+const BEAM_M = 4
+/** Narrow for less than this (m) is a bridge or a gate. */
+const NARROW_RUN_M = 100
+/** A bridge too low, only to find out which one closes the way (m). */
+const CLOSED_TOLL = 37_040
+/** Spans of one name up to this far apart are one bridge over open water; it goes on to land at most so far (m), or so many times its own length. */
+const SPAN_M = 1000
+/** Chambers this near are one lock (m). */
+const SAME_LOCK_M = 400
+/** Rows of spans further apart are one bridge up to this long (m) where they point at each other (the sine between). */
+const LONGEST_M = 6000
+const IN_LINE = 0.17
+const TO_LAND = { least: 500, times: 2, most: 5000 }
+/** A single bridge crosses water at most so wide (m). */
+const SINGLE_M = 1000
+const DIRECTIONS = 16
+
+export interface Boat {
+  /** m; null: not known, bridges say nothing. */
+  airHeight: number | null
+  beam: number | null
+}
+
+/** What a line passes on canals and under bridges. */
+export interface Passed {
+  /** m on the network. */
+  canals: number
+  /** Of these in canals so narrow that bridges may be missing on the map, for a high boat (m). */
+  narrow: number
+  locks: { name: string | null }[]
+  /** Those to open, of unknown height, or (`blockers`) too low. */
+  bridges: { name: string | null; verdict: Bridge['verdict']; clearance: number | null }[]
+}
+
+interface P {
+  x: number
+  y: number
+}
+
+const middleOf = (points: P[]): P => points[Math.floor(points.length / 2)]!
+const apart = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y)
+
+export class Canals {
+  readonly net: Waterways
+  readonly #router: Router
+  readonly #grid: Grid
+  readonly #boat: Boat
+  readonly #passages: Passages
+  /** Closed for the whole length of the cells they cross. */
+  readonly #barriers: [P, P][] = []
+  /** The ways whose middle lies in each tile at zoom 14. */
+  readonly #byTile = new Map<string, number[]>()
+  readonly #lands = new Map<string, ReturnType<typeof landIn>>()
+  readonly #cost: Float64Array
+  /** In canals too narrow for the boat, or (a high one) better avoided. */
+  readonly #shut = new Set<number>()
+  readonly #narrow = new Set<number>()
+  #extra: Float64Array
+  #bridges: Map<number, Bridge[]> = new Map()
+  readonly #doors = new Map<number, Bridge>()
+  #anyBridge = false
+
+  constructor(router: Router, tiles: Tile[], boat: Boat) {
+    const { grid } = router
+    this.#router = router
+    this.#grid = grid
+    this.#boat = boat
+    const plane = { unit: grid.cellM, at: grid.positionOf, place: grid.placeAt }
+    this.net = new Waterways(tiles, WATERWAYS_ZOOM, plane)
+    this.#passages = new Passages(plane, boat.airHeight)
+    for (const t of tiles) if (t.data) this.#passages.add(decodeTile(t.data, t.x, t.y, WATERWAYS_ZOOM), WATERWAYS_ZOOM)
+    this.#addBarriers(tiles, WATERWAYS_ZOOM)
+    this.net.ways.forEach((_, way) => {
+      const key = this.#tileOf(way)
+      const there = this.#byTile.get(key)
+      if (there) there.push(way)
+      else this.#byTile.set(key, [way])
+    })
+    this.#cost = new Float64Array(this.net.ways.length)
+    this.#extra = new Float64Array(this.net.ways.length)
+    router.connect({ x: this.net.x, y: this.net.y, ways: this.net.ways, at: this.net.at, cost: this.#cost })
+    this.#judge()
+  }
+
+  #middle(way: number): P {
+    const { a, b } = this.net.ways[way]!
+    return { x: (this.net.x[a]! + this.net.x[b]!) / 2, y: (this.net.y[a]! + this.net.y[b]!) / 2 }
+  }
+
+  #tileOf(way: number): string {
+    const { x, y } = this.#middle(way)
+    const [lon, lat] = this.#grid.placeAt(x, y)
+    const n = 2 ** SEAMAP_ZOOM
+    return `${Math.floor(mercatorX(lon, n))}/${Math.floor(mercatorY(lat, n))}`
+  }
+
+  #cellOf({ x, y }: P): number {
+    const { width, height } = this.#grid
+    return x >= 0 && y >= 0 && x < width && y < height ? Math.floor(y) * width + Math.floor(x) : -1
+  }
+
+  readonly #onLand = (lon: number, lat: number): boolean | null => {
+    const n = 2 ** SEAMAP_ZOOM
+    return this.#lands.get(`${Math.floor(mercatorX(lon, n))}/${Math.floor(mercatorY(lat, n))}`)?.(lon, lat) ?? null
+  }
+
+  /** What tiles at zoom 14 say about the lines and bridges in them. */
+  read(tiles: Tile[]): void {
+    const fresh: number[] = []
+    for (const t of tiles) {
+      const key = `${t.x}/${t.y}`
+      if (!t.data || this.#lands.has(key)) continue
+      this.#lands.set(key, landIn([t]))
+      this.#passages.add(decodeTile(t.data, t.x, t.y), SEAMAP_ZOOM)
+      fresh.push(...(this.#byTile.get(key) ?? []))
+    }
+    this.#addBarriers(tiles, SEAMAP_ZOOM)
+    // in the order they were made, those of a line follow each other
+    this.#compare(fresh.sort((a, b) => a - b))
+    this.#judge()
+  }
+
+  /** Ways one after the other against the map's land: over it, or too narrow. */
+  #compare(ways: number[]): void {
+    const { net } = this
+    net.check(this.#onLand, this.#passages.inLock, ways)
+    const least = (this.#boat.beam ?? BEAM_M) + SPARE_M
+    const tall = (this.#boat.airHeight ?? 0) > TALL_M
+    for (const way of ways) if (net.ways[way]!.width === null) net.measure(way, this.#onLand)
+    const mark = (below: number, to: Set<number>) => {
+      let run: number[] = []
+      let length = 0
+      const end = () => {
+        if (length >= NARROW_RUN_M) for (const way of run) to.add(way)
+        run = []
+        length = 0
+      }
+      ways.forEach((way, k) => {
+        const w = net.ways[way]!
+        const last = k ? net.ways[ways[k - 1]!]! : null
+        if (last && last.a !== w.a && last.b !== w.a && last.a !== w.b && last.b !== w.b) end()
+        const { x, y } = this.#middle(way)
+        if (w.width === null || w.width >= below || w.fairway || this.#passages.lockAt(x, y)) return end()
+        run.push(way)
+        length += w.length
+      })
+      end()
+    }
+    mark(Math.min(least, WIDEST_M), this.#shut)
+    if (tall) mark(NARROW_M, this.#narrow)
+  }
+
+  #addBarriers(tiles: Tile[], zoom: number): void {
+    for (const [a, b] of barriersIn(tiles, zoom)) this.#barriers.push([this.#grid.positionOf(...a), this.#grid.positionOf(...b)])
+  }
+
+  /** Bridges and locks again, on the lines and over open water. */
+  #judge(): void {
+    const { extra, bridges } = this.#passages.tolls(this.net)
+    this.#extra = extra
+    this.#bridges = bridges
+    this.#bar()
+  }
+
+  /** Whether the depths show water a boat may be in, so that the search goes there by itself. */
+  #isWater(cell: number): boolean {
+    return cell >= 0 && !closed(this.#grid.depth[cell]!)
+  }
+
+  /** Bridges over open water as walls on the grid with a door at each span the boat may pass, and barriers as walls without. */
+  #bar(): void {
+    const { barred, barredCost } = this.#router
+    const { cellM } = this.#grid
+    barred.fill(0)
+    this.#doors.clear()
+    // a door is about three cells deep
+    barredCost[BARRED.opens] = TOLL.opens / 3 / cellM
+    barredCost[BARRED.unknown] = TOLL.unknown / 3 / cellM
+    barredCost[BARRED.low] = CLOSED_TOLL / 3 / cellM
+    const passable = (b: Bridge) => b.verdict !== 'tooLow' || this.#anyBridge
+    const doors: { at: P; bridge: Bridge }[] = []
+    const all = this.#passages.bridges.filter((b) => b.points.some((p) => this.#beside(p)))
+    const alone = new Set(all)
+    for (const spans of this.#long(all)) {
+      for (const b of spans) alone.delete(b)
+      if (spans.every((b) => b.verdict === 'fits')) continue
+      const at = spans.map((b) => middleOf(b.points))
+      const [first, last] = [at[0]!, at.at(-1)!]
+      const length = apart(first, last)
+      const [ux, uy] = [(last.x - first.x) / length, (last.y - first.y) / length]
+      const most = Math.min(TO_LAND.most / cellM, Math.max(TO_LAND.least / cellM, length * TO_LAND.times))
+      this.#wall(first, this.#toLand(first, -ux, -uy, most) ?? first)
+      this.#wall(last, this.#toLand(last, ux, uy, most) ?? last)
+      for (let k = 1; k < at.length; k++) this.#wall(at[k - 1]!, at[k]!)
+      // the span that opens may have a name of its own: it lies on the wall
+      spans.forEach((bridge, k) => passable(bridge) && doors.push({ at: at[k]!, bridge }))
+    }
+    for (const bridge of alone) {
+      if (bridge.verdict === 'fits') continue
+      const at = middleOf(bridge.points)
+      const across = this.#across(bridge)
+      if (across) this.#wall(...across)
+      // one with a span beside it that opens: that one is the door
+      if (bridge.verdict !== 'mustOpen' && this.#passages.opensBeside(bridge)) continue
+      if (passable(bridge)) doors.push({ at, bridge })
+      else if (!across) this.#wall(at, at)
+    }
+    // the one that opens last: it counts where both lie close together
+    const rank = { tooLow: 0, unknown: 1, mustOpen: 2, fits: 3 }
+    const kind = { tooLow: BARRED.low, unknown: BARRED.unknown, mustOpen: BARRED.opens, fits: 0 }
+    doors.sort((a, b) => rank[a.bridge.verdict] - rank[b.bridge.verdict])
+    for (const { at, bridge } of doors) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const cell = this.#cellOf({ x: at.x + dx, y: at.y + dy })
+          if (cell < 0) continue
+          barred[cell] = kind[bridge.verdict]
+          if (bridge.verdict === 'fits') this.#doors.delete(cell)
+          else this.#doors.set(cell, bridge)
+        }
+      }
+    }
+    for (const [a, b] of this.#barriers) this.#wall(a, b)
+  }
+
+  #beside({ x, y }: P): boolean {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (this.#isWater(this.#cellOf({ x: x + dx, y: y + dy }))) return true
+    return false
+  }
+
+  /** Spans of one name in a row, in order along it. */
+  #long(all: Bridge[]): Bridge[][] {
+    const { cellM } = this.#grid
+    const named = new Map<string, Bridge[]>()
+    for (const b of all) {
+      const name = b.name?.replace(/[,(].*/, '').trim()
+      if (!name) continue
+      const there = named.get(name)
+      if (there) there.push(b)
+      else named.set(name, [b])
+    }
+    const at = (b: Bridge) => middleOf(b.points)
+    /** In order from one end; and which way they run. */
+    const inOrder = (row: Bridge[]): Bridge[] => {
+      const farthest = (from: Bridge) => row.reduce((best, b) => (apart(at(b), at(from)) > apart(at(best), at(from)) ? b : best), from)
+      const end = farthest(row[0]!)
+      return [...row].sort((a, b) => apart(at(a), at(end)) - apart(at(b), at(end)))
+    }
+    const rows: Bridge[][] = []
+    for (const list of named.values()) {
+      const left = new Set(list)
+      const own: Bridge[][] = []
+      while (left.size) {
+        const start = [...left][0]!
+        left.delete(start)
+        const row = [start]
+        for (const b of row) {
+          for (const o of left) {
+            if (apart(at(b), at(o)) * cellM > SPAN_M) continue
+            left.delete(o)
+            row.push(o)
+          }
+        }
+        // less than a cell or so: one bridge mapped twice
+        const sorted = inOrder(row)
+        if (apart(at(sorted[0]!), at(sorted.at(-1)!)) >= 1.5) own.push(sorted)
+      }
+      // only the spans at both ends are mapped (Zeelandbrug): rows that point at each other are one
+      for (let i = 0; i < own.length; i++) {
+        for (let k = i + 1; k < own.length; k++) {
+          const [a, b] = [own[i]!, own[k]!]
+          const [from, to] = [at(a[0]!), at(b[0]!)]
+          const along = (row: Bridge[]) => {
+            const [p, q] = [at(row[0]!), at(row.at(-1)!)]
+            const [dx, dy, ex, ey] = [q.x - p.x, q.y - p.y, to.x - from.x, to.y - from.y]
+            return Math.abs(dx * ey - dy * ex) / (Math.hypot(dx, dy) * Math.hypot(ex, ey)) < IN_LINE
+          }
+          if (apart(from, to) * cellM > LONGEST_M || !along(a) || !along(b)) continue
+          own[i] = inOrder([...a, ...b])
+          own.splice(k, 1)
+          k = i
+        }
+      }
+      rows.push(...own)
+    }
+    return rows
+  }
+
+  /** The way from shore to shore a single bridge takes: along its line, else (a point) where the water is narrowest. */
+  #across(bridge: Bridge): [P, P] | null {
+    const most = SINGLE_M / this.#grid.cellM
+    const at = middleOf(bridge.points)
+    const along = (ux: number, uy: number): [P, P] | null => {
+      const [a, b] = [this.#toLand(at, -ux, -uy, most), this.#toLand(at, ux, uy, most)]
+      return a && b && apart(a, b) <= most ? [a, b] : null
+    }
+    const [first, last] = [bridge.points[0]!, bridge.points.at(-1)!]
+    const length = apart(first, last)
+    if (length > 0.5) return along((last.x - first.x) / length, (last.y - first.y) / length)
+    let best: [P, P] | null = null
+    for (let k = 0; k < DIRECTIONS; k++) {
+      const angle = (k / DIRECTIONS) * Math.PI
+      const found = along(Math.cos(angle), Math.sin(angle))
+      if (found && (!best || apart(...found) < apart(...best))) best = found
+    }
+    return best
+  }
+
+  /** The nearest land from a place in one direction. */
+  #toLand(from: P, ux: number, uy: number, most: number): P | null {
+    for (let k = 0; k <= most; k += 0.5) {
+      const p = { x: from.x + ux * k, y: from.y + uy * k }
+      const cell = this.#cellOf(p)
+      if (cell < 0) return null
+      if (this.#grid.depth[cell] === LAND && this.#isShore(p)) return p
+    }
+    return null
+  }
+
+  /** Land, not a bridge's pillar: at least as much of it around as at a straight shore. */
+  #isShore({ x, y }: P): boolean {
+    let land = 0
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (this.#grid.depth[this.#cellOf({ x: x + dx, y: y + dy })] === LAND) land++
+    return land >= 10
+  }
+
+  #wall(a: P, b: P): void {
+    const { barred } = this.#router
+    const { width } = this.#grid
+    const parts = Math.max(1, Math.ceil(apart(a, b) * 8))
+    let last = -1
+    for (let k = 0; k <= parts; k++) {
+      const cell = this.#cellOf({ x: a.x + ((b.x - a.x) * k) / parts, y: a.y + ((b.y - a.y) * k) / parts })
+      if (cell < 0) continue
+      barred[cell] = BARRED.closed
+      // no gap at the corner between two cells
+      if (last >= 0 && last !== cell && last % width !== cell % width && Math.floor(last / width) !== Math.floor(cell / width)) barred[Math.floor(last / width) * width + (cell % width)] = BARRED.closed
+      last = cell
+    }
+  }
+
+  /**
+   * From now on under bridges too low as well, at a price: to find out which one closes the way.
+   */
+  openAll(): void {
+    this.#anyBridge = true
+    this.#bar()
+  }
+
+  /** What each way costs now. `shut`: cells no line may go through, whatever the map draws there. */
+  price(costs: Costs, shut: (cell: number, water: boolean) => boolean, draft: number): void {
+    const { depth, cellM } = this.#grid
+    const { barred, barredCost, slowCostOf } = this.#router
+    this.net.ways.forEach((w, way) => {
+      const cell = this.#cellOf(this.#middle(way))
+      const water = this.#isWater(cell)
+      let extra = this.#extra[way]!
+      if (this.#anyBridge && extra === Infinity && !w.land) extra = CLOSED_TOLL
+      const bar = cell >= 0 && water ? barred[cell]! : 0
+      if (cell < 0 || w.land || this.#shut.has(way) || extra === Infinity || bar === BARRED.closed || shut(cell, water)) {
+        this.#cost[way] = Infinity
+        return
+      }
+      const shoal = water && depth[cell]! < DOUBTFUL && depth[cell]! < draft * 100
+      const factor = w.line < 0 ? JOINED : shoal ? SHOAL : this.#narrow.has(way) ? NARROW : costs.canal
+      this.#cost[way] = (w.length * (factor + slowCostOf(cell) + (extra ? 0 : (barredCost[bar] ?? 0))) + extra) / cellM
+    })
+  }
+
+  /** The ways between points of the network one after the other. */
+  #waysOf(points: number[]): number[] {
+    return points.slice(1).map((b, k) => this.#router.wayBetween(points[k]!, b))
+  }
+
+  /** What a part of a path costs now. */
+  costOf(points: number[]): number {
+    return this.#waysOf(points).reduce((sum, way) => sum + this.#cost[way]!, 0)
+  }
+
+  /** Compares a part of a path with the map again, now that its ways are known to follow each other. */
+  checkAlong(points: number[]): void {
+    this.#compare(this.#waysOf(points))
+  }
+
+  /** What a route passes: its parts on the network, and its lines over open water. */
+  passed(onNet: number[][], lines: [number, number][][]): Passed {
+    const bridges = new Set<Bridge>()
+    const locks: { name: string | null; at: P }[] = []
+    let [canals, narrow] = [0, 0]
+    for (const points of onNet) {
+      for (const way of this.#waysOf(points)) {
+        const w = this.net.ways[way]!
+        const at = this.#middle(way)
+        // a fairway through open water is none
+        if (!w.fairway || !this.#isWater(this.#cellOf(at))) canals += w.length
+        if (this.#narrow.has(way)) narrow += w.length
+        for (const b of this.#bridges.get(way) ?? []) bridges.add(b)
+        const lock = this.#passages.lockAt(at.x, at.y)
+        if (!lock) continue
+        const same = locks.find((l) => (l.name !== null && l.name === lock.name) || apart(l.at, at) * this.#grid.cellM < SAME_LOCK_M)
+        if (same) same.name ??= lock.name
+        else locks.push({ name: lock.name, at })
+      }
+    }
+    for (const line of lines) {
+      for (let k = 1; k < line.length; k++) {
+        const [p, q] = [this.#grid.positionOf(...line[k - 1]!), this.#grid.positionOf(...line[k]!)]
+        const parts = Math.max(1, Math.ceil(apart(p, q) * 3))
+        for (let i = 0; i <= parts; i++) {
+          const b = this.#doors.get(this.#cellOf({ x: p.x + ((q.x - p.x) * i) / parts, y: p.y + ((q.y - p.y) * i) / parts }))
+          if (b) bridges.add(b)
+        }
+      }
+    }
+    // several spans of one name are one bridge
+    const named = new Map<string, Bridge>()
+    for (const b of bridges) named.set(b.name ?? `${middleOf(b.points).x}`, b)
+    return { canals, narrow, locks: locks.map(({ name }) => ({ name })), bridges: [...named.values()].map((b) => ({ name: b.name, verdict: b.verdict, clearance: b.details.clearance })) }
+  }
+}
