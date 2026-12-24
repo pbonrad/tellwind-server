@@ -1,6 +1,6 @@
 import { PbfWriter } from 'pbf'
 import { describe, expect, it } from 'vitest'
-import { distances } from '../src/geo/line.ts'
+import { distances, simplify } from '../src/geo/line.ts'
 import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
 import { emptyGrid, type Grid } from '../src/routing/grid.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
@@ -67,7 +67,14 @@ const [WEST, EAST]: [Point, Point] = [[30, 128], [220, 128]]
 const go = async (grid: Grid, shapes: Shape[], more: Partial<Parameters<typeof suggestOn>[3]> = {}) => {
   const found = await suggestOn(grid, grid.placeAt(...WEST), grid.placeAt(...EAST), { draft: 1.9, airHeight: 17, beam: 3.8, ...more }, [tile(grid, shapes)])
   const [route] = 'routes' in found ? found.routes : []
-  return { ...found, route, ys: route?.line.map((p) => grid.positionOf(...p)).filter((p) => p.x > 105 && p.x < 145).map((p) => p.y) ?? [] }
+  // where it lies on its way through the land, every cell: straight pieces have no points of their own
+  const line = route?.line.map((p) => grid.positionOf(...p)) ?? []
+  const ys: number[] = []
+  for (let x = 106; x < 145; x++) {
+    const k = line.findIndex((p, i) => i > 0 && line[i - 1]!.x <= x && p.x > x)
+    if (k > 0) ys.push(line[k - 1]!.y + ((line[k]!.y - line[k - 1]!.y) * (x - line[k - 1]!.x)) / (line[k]!.x - line[k - 1]!.x))
+  }
+  return { ...found, route, ys }
 }
 /** Two canals through the land: the short one straight on, the other further south. */
 const short = canal([95, 128], [155, 128])
@@ -179,5 +186,13 @@ describe('suggested routes through canals (0.34)', () => {
     const found = await suggestOn(grid, grid.placeAt(...WEST), grid.placeAt(170, 129), { draft: 1.9 }, [tile(grid, [canal([95, 128], [200, 128])])])
     expect(found.status).toBe('ok')
     expect('moved' in found && found.moved[1]).toBeLessThan(2 * grid.cellM)
+  })
+})
+
+describe('a line with fewer points', () => {
+  it('keeps the bends, drops what lies on straight pieces', () => {
+    const line: [number, number][] = [[5, 53], [5.001, 53], [5.002, 53.000005], [5.003, 53], [5.003, 53.001], [5.003, 53.002]]
+    expect(simplify(line, 3)).toEqual([[5, 53], [5.003, 53], [5.003, 53.002]])
+    expect(simplify(line.slice(0, 2), 3)).toHaveLength(2)
   })
 })

@@ -324,6 +324,11 @@ function merge(group: Found[]): Found {
   const [best, ...rest] = [...group].sort((a, b) => a.off - b.off)
   const out = { ...best!, details: { ...best!.details } }
   out.name ??= rest.find((r) => r.name)?.name ?? null
+  // a fixed span right beside one that opens: boats go through that one, "too low" would be wrong (Alphen, Dr. Albert Schweitzerbrug)
+  if (out.kind === 'bridge' && (out.details as BridgeDetails).opens === false) {
+    const opens = rest.find((r) => (r.details as BridgeDetails).opens === true && apart(r.position, out.position) <= SAME_UNNAMED_M)
+    if (opens) out.details = { ...opens.details }
+  }
   if (out.kind === 'bridge') {
     const d = out.details as BridgeDetails
     for (const k of Object.keys(d) as Array<keyof BridgeDetails>) {

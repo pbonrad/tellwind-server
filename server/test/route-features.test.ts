@@ -128,6 +128,14 @@ describe('reading Seamap tiles', () => {
     expect(found[0]!.details).toMatchObject({ vhf: '18', clearance: 5.15 })
   })
 
+  it('a fixed span on the line right beside one that opens is not too low; further off it is (0.34)', () => {
+    const span = (osmId: number, off: number, lat: number, details: object): Found => ({ kind: 'bridge', osmId, name: 'Schweitzerbrug', details: { ...bridgeDetails({}), ...details }, geometry: {}, off, along: 100, position: { latitude: lat, longitude: 4.6 } })
+    const fixed = span(1, 0, 52, { opens: false, clearance: 6 })
+    const opens = { opens: true, clearance: 5.5, vhf: '18' }
+    expect(groupFound([fixed, span(2, 34, 52.0003, opens)])).toMatchObject([{ osmId: 1, details: { opens: true, clearance: 5.5 } }])
+    expect(groupFound([fixed, span(2, 55, 52.002, opens)])).toMatchObject([{ osmId: 1, details: { opens: false, clearance: 6 } }])
+  })
+
   it('a seamark on a bridge named otherwise is the same bridge where the line passes', () => {
     // Sonderborg: the road's way "Kong Christian D. X's Bro" says nothing, the seamark node "Kong Christian X's Bro" opens
     const at = { latitude: 54.911, longitude: 9.783025 }

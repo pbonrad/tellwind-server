@@ -25,6 +25,31 @@ export const LONGEST_LINE_M = 50_000_000
 
 export const tooLong = (line: number[][]): boolean => distances(line).at(-1)! > LONGEST_LINE_M
 
+/** A line with as few of its points as keep it within `metres` of all others (Douglas-Peucker). */
+export function simplify(line: [number, number][], metres: number): [number, number][] {
+  if (line.length < 3) return line
+  const [latM, lonM] = perDegree(line[0]![1])
+  const keep = new Set([0, line.length - 1])
+  const stack: [number, number][] = [[0, line.length - 1]]
+  for (let part = stack.pop(); part; part = stack.pop()) {
+    const [from, to] = part
+    const [a, b] = [line[from]!, line[to]!]
+    const [dx, dy] = [(b[0] - a[0]) * lonM, (b[1] - a[1]) * latM]
+    const size = dx * dx + dy * dy
+    let worst = { k: -1, off: metres }
+    for (let k = from + 1; k < to; k++) {
+      const [x, y] = [(line[k]![0] - a[0]) * lonM, (line[k]![1] - a[1]) * latM]
+      const t = size ? Math.max(0, Math.min(1, (x * dx + y * dy) / size)) : 0
+      const off = Math.hypot(x - t * dx, y - t * dy)
+      if (off > worst.off) worst = { k, off }
+    }
+    if (worst.k < 0) continue
+    keep.add(worst.k)
+    stack.push([from, worst.k], [worst.k, to])
+  }
+  return line.filter((_, k) => keep.has(k))
+}
+
 /** The part of a line from one distance to another, with the points between them. */
 export function part(line: number[][], along: number[], from: number, to: number): [number, number][] {
   const at = (d: number): [number, number] => {

@@ -104,19 +104,26 @@ export class Passages {
   tolls(net: Waterways): Tolls {
     const extra = new Float64Array(net.ways.length)
     const bridges: Tolls['bridges'] = new Map()
-    const list = [...this.#bridges.values()]
-    for (const b of list) {
-      if (b.verdict === 'fits' || (b.verdict !== 'mustOpen' && this.#opensBeside(b, list))) continue
+    const list = this.bridges
+    /** Each bridge that opens once on a line, however many of its spans lie there. */
+    const counted = new Set<string>()
+    for (const span of list) {
+      if (span.verdict === 'fits') continue
+      // a low fixed span beside one that opens is that one, also where only the fixed one lies on the line (Alphen)
+      const b = span.verdict === 'mustOpen' ? span : (this.#opensBeside(span, list) ?? span)
       /** The nearest way of each line; each join by itself, or it would lead round the bridge (Amsterdam, Leliesluis). */
       const nearest = new Map<number, { way: number; off: number }>()
-      for (const p of b.points) {
+      for (const p of span.points) {
         for (const found of net.near(p, ON_M)) {
           const { line: of } = net.ways[found.way]!
           const line = of < 0 ? -1 - found.way : of
           if (found.off < (nearest.get(line)?.off ?? Infinity)) nearest.set(line, found)
         }
       }
-      for (const { way } of nearest.values()) {
+      for (const [line, { way }] of nearest) {
+        const once = `${line}/${list.indexOf(b)}`
+        if (counted.has(once)) continue
+        counted.add(once)
         extra[way]! += b.verdict === 'tooLow' ? Infinity : b.verdict === 'mustOpen' ? TOLL.opens : TOLL.unknown
         const there = bridges.get(way)
         if (there) there.push(b)
@@ -141,10 +148,10 @@ export class Passages {
   }
 
   /** A low fixed span beside one that opens: they are one bridge. */
-  opensBeside = (b: Bridge): boolean => this.#opensBeside(b, this.bridges)
+  opensBeside = (b: Bridge): boolean => this.#opensBeside(b, this.bridges) !== null
 
-  #opensBeside(b: Bridge, all: Bridge[]): boolean {
+  #opensBeside(b: Bridge, all: Bridge[]): Bridge | null {
     const near = (o: Bridge, metres: number) => b.points.some((p) => o.points.some((q) => Math.hypot(p.x - q.x, p.y - q.y) * this.#plane.unit <= metres))
-    return all.some((o) => o !== b && o.verdict === 'mustOpen' && (near(o, BESIDE_M) || (o.name !== null && o.name === b.name && near(o, SAME_NAMED_M))))
+    return all.find((o) => o !== b && o.verdict === 'mustOpen' && (near(o, BESIDE_M) || (o.name !== null && o.name === b.name && near(o, SAME_NAMED_M)))) ?? null
   }
 }

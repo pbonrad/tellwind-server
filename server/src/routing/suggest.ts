@@ -1,4 +1,4 @@
-import { distances, part, perDegree } from '../geo/line.ts'
+import { distances, part, perDegree, simplify } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import { cardinalsIn, channelsIn, gatesIn, lateralsIn, nearestOn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
@@ -50,6 +50,8 @@ const MOST_AREA_TILES = 200
 const MOST_SEARCHES = 12
 /** With canals, whose culverts and widths are only known once looked at. */
 const MOST_WITH_CANALS = 25
+/** A canal's line needs no more points than keep it this near (m): few enough to edit, and for a plotter. */
+const CANAL_LINE_M = 3
 /** What is given up, one after the other, when there is no way without: the distance from rocks, at the very last staying out of areas with entry prohibited. */
 interface Last {
   through: boolean
@@ -337,12 +339,12 @@ class Obstacles {
     return pieces
   }
 
-  /** The pieces as one line: exactly along the network, `drawn` between; where they meet, the network's point counts. */
+  /** The pieces as one line: along the network to within `CANAL_LINE_M`, `drawn` between; where they meet, the network's point counts. */
   #joined(pieces: Piece[], drawn: (piece: Piece) => [number, number][]): [number, number][] {
     const line: [number, number][] = []
     pieces.forEach((piece, k) => {
       let points: [number, number][]
-      if (piece.onNet) points = piece.path.map((i) => this.#router.placeOf(i))
+      if (piece.onNet) points = simplify(piece.path.map((i) => this.#router.placeOf(i)), CANAL_LINE_M)
       else {
         points = drawn(piece)
         points = points.slice(k ? 1 : 0, k < pieces.length - 1 ? -1 : undefined)

@@ -59,6 +59,20 @@ describe('suggested routes: API and thread (0.33)', () => {
     expect((await call(url, '/api/v1/session', { cookie })).body).toMatchObject({ suggestRoutes: true })
   })
 
+  it('through the lock and under the bridge that opens at Kornwerderzand; a boat without a height is told so (0.34)', async () => {
+    const north: [number, number] = [5.333, 53.0795]
+    await pool.query(`UPDATE boats SET details = '{"draft": 1.9, "airHeight": 17, "beam": 3.8}' WHERE id = $1`, [boatId])
+    const { ask } = await start()
+    const found = (await ask(north, SOUTH)).body as { airHeight: number | null; blockers: unknown[]; routes: { coordinates: number[][]; passes: { locks: { name: string }[]; bridges: { name: string; verdict: string }[] } }[] }
+    expect(found).toMatchObject({ airHeight: 17, blockers: [] })
+    expect(found.routes[0]!.passes.locks).toHaveLength(1)
+    expect(found.routes[0]!.passes.bridges).toMatchObject([{ name: expect.stringContaining('Kornwerderzand'), verdict: 'mustOpen', clearance: 5.15 }])
+    // the canal's line without a point every few metres
+    expect(found.routes[0]!.coordinates.length).toBeLessThan(60)
+    await pool.query(`UPDATE boats SET details = '{"draft": 1.9}' WHERE id = $1`, [boatId])
+    expect((await ask(north, SOUTH)).body).toMatchObject({ airHeight: null, routes: [{ passes: { bridges: [] } }] })
+  })
+
   it('one still searching answers pending; asked again it goes on instead of starting anew', async () => {
     const { ask, suggester } = await start({}, 1)
     expect((await ask()).body).toMatchObject({ status: 'pending', routes: [] })

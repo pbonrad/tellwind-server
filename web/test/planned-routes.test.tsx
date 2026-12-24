@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -516,9 +516,9 @@ describe('suggested routes (0.33)', () => {
     localStorage.clear()
   })
   const depths = (tooShallow: number) => ({ status: 'ready', stretches: [], noDepth: 0, tooShallow })
-  const recommended = { kind: 'recommended', coordinates: [[10.2, 54.35], [10.4, 54.5], [10.2, 54.85]], distance: 85_192, clearOfRocks: 100, prohibited: false, depths: depths(0) }
-  const shortest = { kind: 'shortest', coordinates: [[10.2, 54.35], [10.1, 54.6], [10.2, 54.85]], distance: 53_152, clearOfRocks: 100, prohibited: false, depths: depths(5371) }
-  const answer = (over: object = {}) => ({ status: 200, body: { status: 'ok', draft: 1.9, routes: [recommended], moved: { start: 0, end: 0 }, ...over } })
+  const recommended = { kind: 'recommended', coordinates: [[10.2, 54.35], [10.4, 54.5], [10.2, 54.85]], distance: 85_192, clearOfRocks: 100, prohibited: false, passes: { canals: 0, locks: [], bridges: [] }, depths: depths(0) }
+  const shortest = { kind: 'shortest', coordinates: [[10.2, 54.35], [10.1, 54.6], [10.2, 54.85]], distance: 53_152, clearOfRocks: 100, prohibited: false, passes: { canals: 0, locks: [], bridges: [] }, depths: depths(5371) }
+  const answer = (over: object = {}) => ({ status: 200, body: { status: 'ok', draft: 1.9, airHeight: 17, blockers: [], routes: [recommended], moved: { start: 0, end: 0 }, ...over } })
   const draw = async (answers: typeof suggestions, on = true) => {
     suggestRoutes = on
     suggestions = answers
@@ -608,7 +608,43 @@ describe('suggested routes (0.33)', () => {
     expect(cards.getByRole('button', { name: /Recommended/ })).toHaveTextContent(/entry prohibited · close to rocks/)
     expect(cards.getByRole('button', { name: /Shortest/ })).toHaveTextContent(/too shallow for 2.9 nm/)
     expect(screen.getByText(/no way round it was found/)).toBeInTheDocument()
-    expect(screen.getByText(/does not know bridges, locks, traffic separation, tides or weather/)).toBeInTheDocument()
+    expect(screen.getByText(/does not know opening hours, traffic separation, tides or weather/)).toBeInTheDocument()
+  })
+
+  const bridge = (name: string | null, verdict: string, clearance: number | null) => ({ name, verdict, clearance })
+  const passes = { canals: 48_000, locks: [{ name: 'Nieuwe Meersluis' }], bridges: [bridge('Hefbrug Boskoop', 'mustOpen', 2.5), bridge('Alphensebrug', 'mustOpen', 1.9), bridge('Old Bridge', 'unknown', null)] }
+
+  it('counts the locks and the bridges to open, names those of unknown height and says that canals may have more (0.34)', async () => {
+    draft = 1.9
+    await draw([answer({ routes: [{ ...recommended, passes }] })])
+    expect(await screen.findByText('1 lock · 2 bridges to open · 1 bridge of unknown height')).toBeInTheDocument()
+    expect(screen.getByText(/Check the height of Old Bridge: it is not on the map.*25.9 nm in canals: bridges and depths may be missing/)).toBeInTheDocument()
+    expect(screen.queryByText(/bridges are not checked/)).toBeNull()
+  })
+
+  it('locks and bridges on the card of each of two; nothing about them on open water (0.34)', async () => {
+    draft = 1.9
+    await draw([answer({ routes: [recommended, { ...shortest, passes: { ...passes, canals: 300 } }] })])
+    const cards = within(await screen.findByRole('group', { name: 'Suggested routes' }))
+    expect(cards.getByRole('button', { name: /Shortest/ })).toHaveTextContent(/nm · 1 lock · 2 bridges to open · 1 bridge of unknown height · too shallow/)
+    expect(cards.getByRole('button', { name: /Recommended/ })).not.toHaveTextContent(/lock|bridge/)
+    expect(screen.queryByText(/in canals/)).toBeNull()
+  })
+
+  it('says when bridges were not checked: no air height, or nothing could be looked up (0.34)', async () => {
+    draft = 1.9
+    await draw([answer({ airHeight: null })])
+    expect(await screen.findByText(/Without the boat’s air height, bridges are not checked/)).toBeInTheDocument()
+    cleanup()
+    await draw([answer({ routes: [{ ...recommended, passes: null }] })])
+    expect(await screen.findByText(/could not be looked up: it stays on open water/)).toBeInTheDocument()
+  })
+
+  it('no way because of a bridge too low: which one (0.34)', async () => {
+    draft = 1.9
+    await draw([answer({ status: 'no_way', routes: [], blockers: [bridge('Leliesluis, brug', 'tooLow', 2.44)] })])
+    expect(await screen.findByText(/No way found: Leliesluis, brug \(2.4\d? m\) is too low for the boat \(17.0?0? m high\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/No way by water/)).toBeNull()
   })
 
   it('no way, or it failed: the two points stay', async () => {

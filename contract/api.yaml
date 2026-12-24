@@ -2113,8 +2113,8 @@ paths:
       operationId: suggestRoute
       description: >-
         Suggests a route between two places by the depths (0.33, owner and crew): off land, round water too shallow for the boat's draft at
-        the lowest tide, away from mapped rocks. A draft for the editor: nothing is stored. Knows no tide, locks, fairways or traffic
-        schemes: check it on a chart, not for navigation. `pending`: not done within about 10 s; ask the same again. 422 `no_draft`: the
+        the lowest tide, away from mapped rocks; through canals and locks and under bridges the boat fits or that open (0.34). A draft for
+        the editor: nothing is stored. Knows no tide or traffic schemes, nor bridges the map does not have: check it on a chart, not for navigation. `pending`: not done within about 10 s; ask the same again. 422 `no_draft`: the
         boat's draft is not known. 404 also when switched off (ROUTING_ENABLED, off by default). 503: too many wait, or it failed.
       requestBody:
         required: true
@@ -3969,17 +3969,22 @@ components:
 
     RouteSuggestion:
       type: object
-      required: [status, draft, routes, moved]
+      required: [status, draft, airHeight, routes, blockers, moved]
       properties:
         status:
           type: string
           enum: [pending, ok, shallow, no_way, no_water, too_far]
           description: >-
             shallow: no way without too shallow water, the routes go through it as briefly as possible; no_way: the places lie in separate
-            waters (a lock or a dam between them); no_water: no large enough water within 2 nm of one of them; too_far: more than about
+            waters (a dam between them, or a bridge too low: `blockers`); no_water: no large enough water within 2 nm of one of them; too_far: more than about
             60 to 100 nm apart.
         draft: { type: number, description: "m, the boat's draft it was worked out for" }
+        airHeight: { type: [number, 'null'], description: "m, the boat's height above water its bridges were checked for; null: not known, bridges were not checked." }
         routes: { type: array, maxItems: 2, items: { $ref: '#/components/schemas/SuggestedRoute' } }
+        blockers:
+          type: array
+          description: With no_way, the bridges too low for the boat on the way there is else (0.34); none where they are not the reason.
+          items: { $ref: '#/components/schemas/PassedBridge' }
         moved:
           type: object
           description: How far (m) each end lies from where it was asked for; the way between is not part of the route.
@@ -3990,7 +3995,7 @@ components:
 
     SuggestedRoute:
       type: object
-      required: [kind, coordinates, distance, clearOfRocks, prohibited, depths]
+      required: [kind, coordinates, distance, clearOfRocks, prohibited, passes, depths]
       properties:
         kind: { type: string, enum: [recommended, shortest], description: 'shortest: at least 3 nm and 20 % shorter, through tight or too shallow water' }
         coordinates:
@@ -4001,7 +4006,28 @@ components:
         distance: { type: number, description: m }
         clearOfRocks: { type: [number, 'null'], description: 'm it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them); null: they could not be checked.' }
         prohibited: { type: boolean, description: 'It goes through an area with entry prohibited: no other way was found.' }
+        passes:
+          type: [object, 'null']
+          description: Canals, locks and bridges it goes through (0.34); null when they could not be looked up, then it stays on open water.
+          required: [canals, locks, bridges]
+          properties:
+            canals: { type: number, description: "m in canals and narrow rivers, where the map may miss bridges" }
+            locks:
+              type: array
+              items: { type: object, required: [name], properties: { name: { type: [string, 'null'] } } }
+            bridges:
+              type: array
+              description: Those that have to open or whose height is not known; those the boat fits under are left out.
+              items: { $ref: '#/components/schemas/PassedBridge' }
         depths: { $ref: '#/components/schemas/RouteDepths' }
+
+    PassedBridge:
+      type: object
+      required: [name, verdict, clearance]
+      properties:
+        name: { type: [string, 'null'] }
+        verdict: { type: string, enum: [fits, mustOpen, tooLow, unknown] }
+        clearance: { type: [number, 'null'], description: 'm, closed; null: not mapped' }
 
     RouteLand:
       type: object

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate } from 'react-router'
 import { isApiError } from '../api/client.ts'
-import type { OnTheWay as OnTheWayData, PlannedRoute, Position, RouteDepth, RouteSuggestion, SuggestedRoute, UserBoat } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, PlannedRoute, Position, PassedBridge, RouteDepth, RouteSuggestion, SuggestedRoute, UserBoat } from '../api/schema.gen.ts'
 import { useSession } from '../app/session.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
@@ -413,13 +413,37 @@ function Tools({ editor }: { editor: RouteEditor }) {
   )
 }
 
-/** "46.2 nm · entry prohibited · too shallow for 0.3 nm · tight for 1.1 nm" */
-function suggestedText({ coordinates, depths, clearOfRocks, prohibited }: SuggestedRoute): string {
+/** "2 locks", "6 bridges to open": what a suggested route asks for on the way (0.34). */
+function passesText({ passes }: SuggestedRoute): string[] {
+  if (!passes) return []
+  const count = (verdict: PassedBridge['verdict']) => passes.bridges.filter((b) => b.verdict === verdict).length
+  return [
+    passes.locks.length ? tn('suggest.locks', passes.locks.length) : null,
+    count('mustOpen') ? tn('suggest.opening', count('mustOpen')) : null,
+    count('unknown') ? tn('suggest.heightUnknown', count('unknown')) : null,
+  ].filter((p) => p !== null)
+}
+
+/** Bridges by name, the first few. */
+function bridgeNames(bridges: PassedBridge[]): string {
+  const names = bridges.slice(0, MOST_NAMED).map((b) => {
+    const name = b.name ?? t('suggest.aBridge')
+    return b.clearance === null ? name : t('suggest.bridgeNamed', { name, clearance: formatBoatLength(b.clearance) })
+  })
+  const more = bridges.length - names.length
+  return more ? t('suggest.andMore', { names: names.join(', '), count: String(more) }) : names.join(', ')
+}
+const MOST_NAMED = 3
+
+/** "46.2 nm · entry prohibited · 2 locks · too shallow for 0.3 nm · tight for 1.1 nm" */
+function suggestedText(route: SuggestedRoute): string {
+  const { coordinates, depths, clearOfRocks, prohibited } = route
   const tight = depths.stretches.reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
   return [
     formatDistance(lengthOf(coordinates as Point[])), // as the total above, not the server's by a hair
     prohibited ? t('suggest.withProhibited') : null,
     clearOfRocks === 0 ? t('suggest.withRocks') : null,
+    ...passesText(route),
     depths.tooShallow ? t('editor.way.shallow', { length: formatDistance(depths.tooShallow) }) : null,
     tight ? t('editor.way.tight', { length: formatDistance(tight) }) : null,
   ]
@@ -429,6 +453,8 @@ function suggestedText({ coordinates, depths, clearOfRocks, prohibited }: Sugges
 
 /** An end moved less than this (m) is the grid's rounding, not worth a word. */
 const MOVED_FROM_M = 100
+/** Less than this in canals (m) is a lock and its approach. */
+const CANALS_FROM_M = 1000
 
 /** "Suggest a route" between two points, and what to know about the one suggested; one of two is chosen here or on the map. */
 function SuggestRoute({ editor }: { editor: RouteEditor }) {
@@ -464,20 +490,27 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
         )}
         {none || s.state === 'failed' ? (
           <p className="editor-note" role="status">
-            {t(`suggest.${none ?? 'failed'}`)}
+            {answer?.blockers.length && none === 'no_way'
+              ? tn('suggest.blocked', answer.blockers.length, { names: bridgeNames(answer.blockers), height: formatBoatLength(answer.airHeight) })
+              : t(`suggest.${none ?? 'failed'}`)}
           </p>
         ) : null}
       </>
     )
   }
-  const { routes, moved, draft } = answer
+  const { routes, moved, draft, airHeight } = answer
   const route = routes[s.chosen]
+  const asks = route ? passesText(route).join(' · ') : ''
+  const unknown = route?.passes?.bridges.filter((b) => b.verdict === 'unknown') ?? []
   const notes = [
     answer.status === 'shallow' ? t('suggest.shallow') : null,
     route?.prohibited ? t('suggest.prohibited') : null,
     moved.start >= MOVED_FROM_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
     moved.end >= MOVED_FROM_M ? t('suggest.movedEnd', { distance: formatDistance(moved.end) }) : null,
     route?.clearOfRocks === 0 ? t('suggest.rocksNear') : route?.clearOfRocks === null ? t('suggest.rocksUnknown') : null,
+    unknown.length ? t('suggest.checkHeight', { names: bridgeNames(unknown) }) : null,
+    (route?.passes?.canals ?? 0) >= CANALS_FROM_M ? t('suggest.canals', { distance: formatDistance(route!.passes!.canals) }) : null,
+    route?.passes === null ? t('suggest.noPasses') : null,
   ].filter((n) => n !== null)
   return (
     <div className="editor-suggested">
@@ -491,9 +524,19 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
           ))}
         </div>
       ) : null}
+      {routes.length === 1 && asks ? (
+        <p className="editor-asks">
+          <strong>{asks}</strong>
+        </p>
+      ) : null}
       {notes.length ? (
         <p className="editor-note" role="status">
           {notes.join(' ')}
+        </p>
+      ) : null}
+      {airHeight === null && route?.passes ? (
+        <p className="muted editor-hint">
+          {t('suggest.noAirHeight')} {s.owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : null}
         </p>
       ) : null}
       <p className="muted editor-hint">{t('suggest.note', { draft: formatBoatLength(draft) })}</p>

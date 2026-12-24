@@ -58,7 +58,7 @@ trips, look back with statistics, and export them as a readable logbook.
   it, and areas where entry is prohibited or restricted, also while you draw. Approximate, for planning, not for navigation.
 - **Suggested routes** (switched off by default): pick a start and an end, and Tellwind suggests a way for the boat's draft at the
   lowest tide: off land, rocks, wind farms and prohibited areas, on the right side of cardinal marks, through marked channels.
-  One line, or two to choose from. A first draft to change and check on a chart: no tide, no locks, no bridges yet.
+  One line, or two to choose from. It goes through locks and canals and under bridges the boat fits or that open. A first draft to change and check on a chart: no tide yet.
 - **Bridges and locks along a route:** every bridge and lock near a planned route from
   OpenStreetMap, as markers on the route's map and a list in route order, with each bridge's
   clearance checked against the boat's air height (fits, must open with its VHF channel, or too low).
@@ -611,7 +611,12 @@ Good to know:
     cardinal marks on their named side. Between a channel's red and green marks it may go where a coarse survey shows too little water;
     beside a wide fairway for ships, such as the Elbe's, it rather stays outside, and crosses it the short way.
   - Where there is no way deep enough it shows the one with the least shallow water, in red; only where there is no other way at all does it cross an area with entry prohibited, and it says so. An end in a shallow place or a small harbour basin moves to the nearest water that fits, and the page says so.
-  - It does **not** know tides and streams, the weather, locks, bridges, canals without depths or traffic separation schemes, and goes at most about 100 nm.
+  - It goes through locks, along canals and under bridges, for the boat's air height (Settings → Boat → details; without it bridges are not checked): never
+    under a fixed bridge that is too low, round one of unknown height where that is not far, and through the span that opens. The page counts the locks and the
+    bridges to open. Open water comes first: a lock counts like 2 nm more, a bridge that opens like half a mile. Canals narrower than the boat's beam and 2 m are
+    left out, and boats over 4 m high keep out of canals under 20 m wide where they can, because **many town bridges are missing on the map**.
+    If a low bridge is why there is no way, the page names it.
+  - It does **not** know tides and streams, the weather, opening hours, bridges and canals missing on the map or traffic separation schemes, and goes at most about 100 nm.
     Depths and marks may be wrong, missing or out of date. A first draft for planning, not for navigation: check every line on a chart.
 - **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
   three tabs under the route's name, ends and distance, *Weather* (open first), *On the way* and *History*. Choose the direction
@@ -1278,7 +1283,7 @@ Set these in `.env`:
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
 | `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks, and where routes cross land: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
-| `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no bridges, locks, traffic separation or tides, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
+| `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no traffic separation, tides or bridges missing on the map, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
 
 ### Images and updates
 

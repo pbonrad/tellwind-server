@@ -390,12 +390,14 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
         return 'busy' as const
       })
     if (found === 'busy') throw new HttpError(503, 'unavailable', 'No route could be worked out now', { 'Retry-After': '30' })
-    if (found === 'pending') return { status: 'pending', draft, routes: [], moved: { start: 0, end: 0 } }
+    if (found === 'pending') return { status: 'pending', draft, airHeight, routes: [], blockers: [], moved: { start: 0, end: 0 } }
     const places = (line: [number, number][]) => line.map((p) => p.map((v) => Number(v.toFixed(6))))
     return {
       status: found.status,
       draft,
-      routes: found.routes.map((r) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, prohibited: r.prohibited, depths: r.depths })),
+      airHeight,
+      blockers: found.blockers,
+      routes: found.routes.map((r) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, prohibited: r.prohibited, passes: r.passed && { canals: Math.round(r.passed.canals), locks: r.passed.locks, bridges: r.passed.bridges }, depths: r.depths })),
       moved: { start: Math.round(found.moved[0]), end: Math.round(found.moved[1]) },
     }
   })

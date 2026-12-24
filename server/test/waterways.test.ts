@@ -157,6 +157,8 @@ describe('canals as a network (0.34)', () => {
   it('a low fixed span beside one that opens is one bridge (Gouda)', () => {
     const [low, opens] = [bridge(1, 600, 505, { opens: false, clearance: 2.5 }), bridge(2, 640, 505, { opens: true, clearance: 2.5 })]
     expect(tollOf([low, opens])).toBe(TOLL.opens)
+    // only the fixed one lies on the canal's line (Alphen)
+    expect(tollOf([low, bridge(2, 610, 545, { opens: true, clearance: 2.5 })])).toBe(TOLL.opens)
     expect(tollOf([low, bridge(2, 900, 505, { opens: true, clearance: 2.5 })])).toBe(Infinity)
   })
 

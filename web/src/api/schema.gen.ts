@@ -1061,11 +1061,15 @@ export type RouteSuggestionInput = {
 }
 
 export type RouteSuggestion = {
-  /** shallow: no way without too shallow water, the routes go through it as briefly as possible; no_way: the places lie in separate waters (a lock or a dam between them); no_water: no large enough water within 2 nm of one of them; too_far: more than about 60 to 100 nm apart. */
+  /** shallow: no way without too shallow water, the routes go through it as briefly as possible; no_way: the places lie in separate waters (a dam between them, or a bridge too low: `blockers`); no_water: no large enough water within 2 nm of one of them; too_far: more than about 60 to 100 nm apart. */
   status: "pending" | "ok" | "shallow" | "no_way" | "no_water" | "too_far"
   /** m, the boat's draft it was worked out for */
   draft: number
+  /** m, the boat's height above water its bridges were checked for; null: not known, bridges were not checked. */
+  airHeight: number | null
   routes: SuggestedRoute[]
+  /** With no_way, the bridges too low for the boat on the way there is else (0.34); none where they are not the reason. */
+  blockers: PassedBridge[]
   /** How far (m) each end lies from where it was asked for; the way between is not part of the route. */
   moved: {
     start: number
@@ -1084,7 +1088,24 @@ export type SuggestedRoute = {
   clearOfRocks: number | null
   /** It goes through an area with entry prohibited: no other way was found. */
   prohibited: boolean
+  /** Canals, locks and bridges it goes through (0.34); null when they could not be looked up, then it stays on open water. */
+  passes: {
+    /** m in canals and narrow rivers, where the map may miss bridges */
+    canals: number
+    locks: {
+      name: string | null
+    }[]
+    /** Those that have to open or whose height is not known; those the boat fits under are left out. */
+    bridges: PassedBridge[]
+  } | null
   depths: RouteDepths
+}
+
+export type PassedBridge = {
+  name: string | null
+  verdict: "fits" | "mustOpen" | "tooLow" | "unknown"
+  /** m, closed; null: not mapped */
+  clearance: number | null
 }
 
 export type RouteLand = {
