@@ -1,6 +1,6 @@
 import { distances, part, perDegree } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
-import { cardinalsIn, channelsIn, lateralsIn, nearestOn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
+import { cardinalsIn, channelsIn, gatesIn, lateralsIn, nearestOn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
 import { openAtTimes, restrictedAt, restrictedIn } from '../seamap/restricted.ts'
@@ -49,8 +49,8 @@ const MOST_LOOKS = 4
 const CARDINAL_FACTOR = 1.5
 /** Further out on that side, up to this far from the mark or to land, the water is gone round unless that is far (m): it may mark a bank that wide. */
 const CARDINAL_SIDE_M = 1000
-/** Where there is room a line rather keeps this far from a mark on every side (m): cardinal, and red or green. */
-const ROOM_M = { cardinal: 250, lateral: 50 }
+/** Where there is room a line rather keeps this far from a mark on every side (m): cardinal, red or green, and one of a wide fairway: beside it, clear of its marks and of the ships (owner, 2026-12-24: the Elbe). */
+const ROOM_M = { cardinal: 250, lateral: 50, fairway: 150 }
 /** Tiles are read this far around a line, so that such a mark is known. */
 const TILE_BUFFER_M = CARDINAL_SIDE_M
 /** All round it, so many times as far as rocks; beside a marked channel that leads past it, this many metres. */
@@ -114,6 +114,12 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
   return { status: nothing }
 }
 
+/** A line and what it costs (in cells). */
+interface Straight {
+  line: [number, number][]
+  cost: number
+}
+
 interface Rock {
   /** In cells. */
   x: number
@@ -141,6 +147,8 @@ class Obstacles {
   /** Every tile read, for the channels: their marks may lie in several. */
   readonly #read: Tile[] = []
   #channels: Channel[] = []
+  /** From gate to gate, where marks stand too far apart for a channel. */
+  #gates: ReturnType<typeof gatesIn> = []
   readonly #places: (cells: number[]) => [number, number][]
   #failed = false
   #areaTiles = 0
@@ -162,7 +170,8 @@ class Obstacles {
         const found = this.#router.search(ends[0], ends[1], costs)
         // closed by rocks: keep less away from them
         if (!found) break
-        const line = this.#straighter(this.#lineOf(found, costs), costs)
+        const [a, b] = [true, false].map((apart) => this.#straighter(this.#lineOf(found, costs, apart), costs)) as [Straight, Straight]
+        const { line } = a.cost <= b.cost ? a : b
         const channels = this.#channels
         const limited = this.#limited.size
         const marks = this.#marks
@@ -189,9 +198,12 @@ class Obstacles {
     }
   }
 
-  /** A path as a line: midway between the marks in a channel, straightened elsewhere (`open`, as cells). */
-  #lineOf(found: { path: number[]; costs: number[] }, costs: Costs): [number, number][] {
-    const { channel, grid } = this.#router
+  /**
+   * A path as a line: midway between the marks in a channel, straightened elsewhere. `apart`: piece by piece, so that where it
+   * goes in and out between marks stays a place to turn; the cheaper of both is taken.
+   */
+  #lineOf(found: { path: number[]; costs: number[] }, costs: Costs, apart: boolean): [number, number][] {
+    const { channel, marked, grid } = this.#router
     const { path } = found
     const line: [number, number][] = []
     const add = (points: [number, number][]) => {
@@ -218,7 +230,13 @@ class Obstacles {
         }
         if (b === path.length - 1) add([this.#places(path).at(-1)!])
       } else {
-        const cells = this.#router.straighten({ path: path.slice(a, b + 1), costs: found.costs.slice(a, b + 1) }, costs)
+        const cells: number[] = []
+        for (let i = a; i <= b; ) {
+          let j = i
+          while (j < b && (!apart || marked[path[j + 1]!] === marked[path[i]!])) j++
+          cells.push(...this.#router.straighten({ path: path.slice(i, j + 1), costs: found.costs.slice(i, j + 1) }, costs))
+          i = j + 1
+        }
         const whole = this.#places([path[0]!, ...cells, path.at(-1)!]).slice(1, -1)
         if (a === 0) whole[0] = this.#places(path)[0]!
         if (b === path.length - 1) whole[whole.length - 1] = this.#places(path).at(-1)!
@@ -230,11 +248,11 @@ class Obstacles {
   }
 
   /** The search goes in eight directions, which leaves corners in open water; `#natural` until it finds no shorter way (owner, 2026-12-24: Split to Vis). */
-  #straighter(line: [number, number][], costs: Costs): [number, number][] {
+  #straighter(line: [number, number][], costs: Costs): Straight {
     let best = this.#natural(line, costs)
     for (let k = 1; k < MOST_ROUNDS; k++) {
-      const next = this.#natural(best, costs)
-      if (distances(best).at(-1)! - distances(next).at(-1)! < CORNER_M && next.length >= best.length) break
+      const next = this.#natural(best.line, costs)
+      if (best.cost - next.cost < CORNER_M / 2 / this.#router.grid.cellM) break
       best = next
     }
     return best
@@ -244,7 +262,7 @@ class Obstacles {
    * The same way with as few corners as it needs. The marks say where the boat may go, not that it must keep to the middle
    * (owner, 2026-12-24): the line enters and leaves a channel wherever the water beside it allows, and cuts its bends.
    */
-  #natural(line: [number, number][], costs: Costs): [number, number][] {
+  #natural(line: [number, number][], costs: Costs): Straight {
     const legs = this.#channels.flatMap((c) => c.half.map((half, k) => ({ a: c.line[k]!, b: c.line[k + 1]!, half })))
     const { cellM } = this.#router.grid
     const near = (p: number[]) => legs.some(({ a, b, half }) => nearestOn(a, b, p).off < half + TURNS.near)
@@ -299,7 +317,7 @@ class Obstacles {
     }
     const out: [number, number][] = []
     for (let k = points.length - 1; k >= 0; k = from[k]!) out.push(points[k]!)
-    return out.reverse()
+    return { line: out.reverse(), cost: best.at(-1)! }
   }
 
   /** What a straight line costs, and how much of it is doubtful (in cells); null: more than `most`, closed, or too near a channel's marks. */
@@ -406,6 +424,16 @@ class Obstacles {
         if (cells.some((i) => grid.coarse[i] && this.#router.needsChannel(i))) for (const i of cells) if (grid.coarse[i] || !this.#router.needsChannel(i)) channel[i] = 1
       })
     }
+    for (const { a, b, half } of this.#gates) {
+      const reach = Math.max(half * MIDDLE, 0.75 * cellM)
+      const [p, q] = [grid.positionOf(a[0], a[1]), grid.positionOf(b[0], b[1])]
+      const more = reach / cellM + 1
+      for (let y = Math.max(0, Math.floor(Math.min(p.y, q.y) - more)); y <= Math.min(height - 1, Math.max(p.y, q.y) + more); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(p.x, q.x) - more)); x <= Math.min(width - 1, Math.max(p.x, q.x) + more); x++) {
+          if (nearestOn(a, b, grid.placeOf(y * width + x)).off <= reach) marked[y * width + x] = 1
+        }
+      }
+    }
     // one channel's inside may lie beside another
     for (let i = 0; i < inside.length; i++) if (inside[i]) beside[i] = 0
   }
@@ -475,7 +503,8 @@ class Obstacles {
     // y grows to the south
     const danger = { north: Math.PI / 2, east: Math.PI, south: -Math.PI / 2, west: 0 }
     const rays = Math.ceil(far * Math.PI)
-    const near = [...marks.map((m) => ({ ...m, room: ROOM_M.cardinal / cellM })), ...[...this.#laterals.values()].map(({ place }) => ({ ...grid.positionOf(...place), room: ROOM_M.lateral / cellM }))]
+    const laterals = [...this.#laterals.values()]
+    const near = [...marks.map((m) => ({ ...m, room: ROOM_M.cardinal / cellM })), ...laterals.map((l) => ({ ...grid.positionOf(...l.place), room: (oppositeOf(l, laterals) ? ROOM_M.lateral : ROOM_M.fairway) / cellM }))]
     for (const { room, ...m } of near) {
       for (let y = Math.max(0, Math.floor(m.y - room)); y <= Math.min(height - 1, m.y + room); y++) {
         for (let x = Math.max(0, Math.floor(m.x - room)); x <= Math.min(width - 1, m.x + room); x++) {
@@ -548,8 +577,10 @@ class Obstacles {
     for (const l of lateralsIn(tiles)) this.#laterals.set(l.place.map((v) => v.toFixed(5)).join(), l)
     for (const c of cardinalsIn(tiles)) this.#cardinals.set(c.place.map((v) => v.toFixed(5)).join(), c)
     const channels = channelsIn(this.#read)
-    if (JSON.stringify(channels) === JSON.stringify(this.#channels)) return
+    const gates = gatesIn(this.#read)
+    if (JSON.stringify([channels, gates]) === JSON.stringify([this.#channels, this.#gates])) return
     this.#channels = channels
+    this.#gates = gates
     this.#open()
   }
 

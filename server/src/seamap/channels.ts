@@ -123,6 +123,42 @@ function marksIn(tiles: Tile[]): Record<Side, [number, number][]> {
   return Object.fromEntries(Object.entries(found).map(([side, marks]) => [side, [...marks.values()]])) as Record<Side, [number, number][]>
 }
 
+/** From one gate to the next (m), and how far the way may turn off from it. */
+const GATES = { next: 2500, cos: Math.cos((40 * Math.PI) / 180) }
+
+/**
+ * The ways from gate to gate: a red and a green mark across from each other, however far it is to the next pair (off Gedser half
+ * a mile and more; owner, 2026-12-24). Too far apart to say that shallow water between them is a channel: only that it is
+ * rather sailed there than alongside.
+ */
+export function gatesIn(tiles: Tile[]): { a: [number, number]; b: [number, number]; half: number }[] {
+  const { port, starboard } = marksIn(tiles)
+  const first = port[0]
+  if (!first || !starboard.length) return []
+  const onLand = landIn(tiles)
+  const [latM, lonM] = perDegree(first[1])
+  const flat = (p: [number, number]): P => ({ x: (p[0] - first[0]) * lonM, y: (p[1] - first[1]) * latM })
+  const place = (p: P): [number, number] => [first[0] + p.x / lonM, first[1] + p.y / latM]
+  const [reds, greens] = [port.map(flat), starboard.map(flat)]
+  const nearest = (to: P, among: P[]) => among.reduce((best, p) => (size(sub(p, to)) < size(sub(best, to)) ? p : best))
+  const gates = reds.flatMap((red) => {
+    const green = nearest(red, greens)
+    const right = sub(green, red)
+    if (nearest(green, reds) !== red || size(right) > WIDEST_M || !size(right)) return []
+    return [{ at: middle(red, green), heading: { x: -right.y, y: right.x }, width: size(right) }]
+  })
+  return gates.flatMap((gate) => {
+    const next = gates
+      .map((to) => ({ to, way: sub(to.at, gate.at) }))
+      .filter(({ to, way }) => to !== gate && size(way) <= GATES.next && cosBetween(way, gate.heading) >= GATES.cos && cosBetween(way, to.heading) >= GATES.cos)
+      .sort((a, b) => size(a.way) - size(b.way))[0]
+    if (!next) return []
+    const parts = Math.ceil(size(next.way) / LAND_STEP_M)
+    for (let k = 1; k < parts; k++) if (onLand(...place({ x: gate.at.x + (next.way.x * k) / parts, y: gate.at.y + (next.way.y * k) / parts }))) return []
+    return [{ a: place(gate.at), b: place(next.to.at), half: Math.min(gate.width, next.to.width) / 2 }]
+  })
+}
+
 /** The marked channels in these tiles; land on the map cuts them. */
 export function channelsIn(tiles: Tile[]): Channel[] {
   const { port, starboard } = marksIn(tiles)

@@ -420,6 +420,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Red and green marks get 25 m, on the channel's side. No corners in open water (owner, Split to Vis): the line is made straighter until nothing is gained; a corner must save 100 m.
 - Lemmer (owner, 2026-12-24): in deep water too a suggestion now rather goes between a channel's marks than alongside, a
   preference, not a rail; and round wind turbines and platforms (500 m where there is room), not between those of a farm. It had passed a turbine at 7 m.
+- Gedser and the Elbe (owner, 2026-12-24): pairs of a red and a green mark (up to 300 m apart) count as a channel to prefer however far the next pair is (up to
+  2.5 km), but never open shallow water. Beside a wide fairway like the Elbe a suggestion stays outside, 150 m from its marks where there is room.
 - A stretch says its usual depth beside the least one where they differ by half a metre: one shallow spot off Harlingen made miles of channel read 0.1 m.
 - "Create" instead of "Draw", and *Manual* or *Automatic* chosen before the first point (owner's wishes 2026-12-24): automatic suggests as soon as
   start and end are set, manual never; remembered in the browser; no choice where `ROUTING_ENABLED` is off.

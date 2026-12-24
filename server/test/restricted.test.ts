@@ -6,7 +6,7 @@ import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { emptyGrid, type Grid } from '../src/routing/grid.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
-import { nearestOn } from '../src/seamap/channels.ts'
+import { gatesIn, nearestOn } from '../src/seamap/channels.ts'
 import { restrictedAlong, restrictedAt, restrictionOf } from '../src/seamap/restricted.ts'
 import { SeamapTiles } from '../src/seamap/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
@@ -153,6 +153,19 @@ describe('restricted areas (0.34)', () => {
     const line = await lineOf(marks)
     const middle = at(g, 80 + 5 * step, 128 + aside)
     expect(Math.min(...line.slice(1).map((b, k) => nearestOn(line[k]!, b, middle).off))).toBeLessThan(75)
+  })
+
+  it('gates: pairs of marks up to 2.5 km apart lead on; a wide fairway has none (Gedser and the Elbe)', async () => {
+    const g = grid()
+    const pairs = (half: number, step: number) =>
+      [0, 1, 2].flatMap((k) =>
+        ([['port', -half], ['starboard', half]] as const).map(([side, off]) => {
+          const [x, y] = [Math.round(40 + (k * step) / g.cellM), 128 + Math.round(off / g.cellM)]
+          return box(g, x, y, x, y, { osm_id: k, 'seamark:type': 'buoy_lateral', 'seamark:buoy_lateral:category': side })
+        }),
+      )
+    expect(gatesIn(await tilesOf(pairs(75, 1500)))).toHaveLength(2)
+    expect(gatesIn(await tilesOf(pairs(450, 1500)))).toEqual([])
   })
 
   it('a way out of a prohibited area, or through one that closes all of the water, rather than none', async () => {

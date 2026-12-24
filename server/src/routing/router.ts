@@ -86,7 +86,8 @@ export class Router {
     const d = this.grid.depth[i]!
     if (closed(d) || this.blocked[i]) return 0
     const away = this.#away[i]!
-    const shore = costs.shore * (1 - away / this.#far) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0) - (this.marked[i] ? MARKED_LESS : 0) + SLOW_COST[this.slow[i]!]!
+    // between marks the shore beside says nothing: that is where the way is (Lemmer, along the dyke)
+    const shore = (this.marked[i] ? 0 : costs.shore * (1 - away / this.#far)) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0) - (this.marked[i] ? MARKED_LESS : 0) + SLOW_COST[this.slow[i]!]!
     if (d === UNKNOWN) return UNKNOWN_COST + shore
     if (d === DOUBTFUL) return DOUBTFUL_COST + shore
     if (d < this.#draft) return costs.red ? costs.red[0] + (costs.red[1] * (this.#draft - d)) / 100 + shore : 0
@@ -159,7 +160,9 @@ export class Router {
     const before = [0]
     for (const i of path) before.push(before[before.length - 1]! + doubtful(i))
     const fits = (a: number, b: number): boolean => {
-      const most = (spent[b]! - spent[a]!) * 1.01 + 0.5
+      const straight = spent[b]! - spent[a]!
+      // on a long leg a hundredth would be more than what a channel or a mark is worth
+      const most = straight + Math.min(straight * 0.01, 2) + 0.5
       const clean = before[b + 1]! === before[a]!
       let sum = 0
       return this.#walk(path[a]!, path[b]!, (i, length) => {
