@@ -19,6 +19,11 @@ export interface LineEditorOptions {
   /** Moved with the arrow keys. */
   onNudge: (index: number, to: Point) => void
   onRemove: (index: number) => void
+  /** Other suggested routes (0.34): grey under the line, a click takes one. */
+  others?: Point[][]
+  /** Counts the suggestions: with each the map shows all of the lines. */
+  suggested?: number
+  onOther?: (index: number) => void
 }
 
 /** How near (px) a press must be to a point or an in-between dot; a finger covers more. */
@@ -43,12 +48,28 @@ const ARROWS: Record<string, [x: number, y: number]> = { ArrowLeft: [-1, 0], Arr
 type Hit = { kind: 'point' | 'between'; index: number }
 type By = 'mouse' | 'touch'
 
-const SOURCES = ['edit-snaps', 'edit-line', 'edit-points'] as const
-const LAYERS = ['edit-snaps', 'edit-casing', 'edit-line', 'edit-between', 'edit-point'] as const
+const SOURCES = ['edit-others', 'edit-snaps', 'edit-line', 'edit-points'] as const
+const LAYERS = ['edit-others-casing', 'edit-others', 'edit-snaps', 'edit-casing', 'edit-line', 'edit-between', 'edit-point'] as const
 
 type Feature = { type: 'Feature'; properties: Record<string, unknown>; geometry: { type: 'Point'; coordinates: Point } | { type: 'LineString'; coordinates: Point[] } }
 const collection = (features: Feature[]) => ({ type: 'FeatureCollection' as const, features })
 const dot = (coordinates: Point, properties: Record<string, unknown> = {}): Feature => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates } })
+
+/** A route not chosen: grey on every map style. */
+const OTHER = '#6b7780'
+
+/** From a place on the screen to a line (px). */
+function pixelsTo(map: MapLibreMap, points: Point[], x: number, y: number): number {
+  const px = points.map((p) => map.project(p))
+  return Math.min(
+    ...px.slice(1).map((b, i) => {
+      const a = px[i]!
+      const [dx, dy] = [b.x - a.x, b.y - a.y]
+      const f = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+      return Math.hypot(x - a.x - f * dx, y - a.y - f * dy)
+    }),
+  )
+}
 
 /** Where the line is tight or too shallow (`BoatMap shoals`): over the line drawn, under its points. */
 const SHOALS = ['shoal-casing', 'shoal-tight', 'shoal-shallow']
@@ -57,6 +78,9 @@ function addLayers(map: MapLibreMap): void {
   if (map.getSource('edit-line')) return
   for (const id of SOURCES) map.addSource(id, { type: 'geojson', data: collection([]) })
   const { track, casing, start, end } = MAP_COLORS
+  const round = { 'line-cap': 'round', 'line-join': 'round' } as const
+  map.addLayer({ id: 'edit-others-casing', type: 'line', source: 'edit-others', layout: round, paint: { 'line-color': casing, 'line-width': 7, 'line-opacity': 0.85 } })
+  map.addLayer({ id: 'edit-others', type: 'line', source: 'edit-others', layout: round, paint: { 'line-color': OTHER, 'line-width': 4 } })
   map.addLayer({ id: 'edit-snaps', type: 'circle', source: 'edit-snaps', paint: { 'circle-radius': 9, 'circle-opacity': 0, 'circle-stroke-width': 2, 'circle-stroke-color': track, 'circle-stroke-opacity': 0.7 } })
   map.addLayer({ id: 'edit-casing', type: 'line', source: 'edit-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': casing, 'line-width': 7, 'line-opacity': 0.85 } })
   map.addLayer({ id: 'edit-line', type: 'line', source: 'edit-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': track, 'line-width': 3.5 } })
@@ -165,6 +189,7 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
           ...visible(points, selected).map((i) => dot(points[i]!, { kind: 'point', selected: i === selected, end: i === 0 ? 'start' : i === last ? 'end' : '' })),
         ]),
       )
+      ;(map.getSource('edit-others') as GeoJSONSource).setData(collection((latest.current.others ?? []).map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }))))
       ;(map.getSource('edit-snaps') as GeoJSONSource).setData(collection(latest.current.snapTo.map((p) => dot(p))))
     }
 
@@ -190,6 +215,15 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
         if (d <= least) [best, least] = [{ kind: 'between', index: m.index }, d]
       }
       return best
+    }
+
+    /** The other route pressed, unless the line itself is as near (they often share a part). */
+    const otherAt = (x: number, y: number, by: By): number | null => {
+      const { others = [], points } = latest.current
+      if (!others.length) return null
+      const away = others.map((o) => pixelsTo(map, o, x, y))
+      const least = Math.min(...away)
+      return least <= REACH[by] && least < pixelsTo(map, points, x, y) ? away.indexOf(least) : null
     }
 
     /** Where a point goes: an end on the place near it, if there is one. */
@@ -254,14 +288,16 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
     const remember = (e: PointerEvent) => void (lastBy = e.pointerType === 'mouse' ? 'mouse' : 'touch')
     const onClick = (e: MapMouseEvent) => {
       if (performance.now() - draggedAt < GHOST_CLICK_MS) return
-      const { points, selected, onSelect, onInsert, onAppend } = latest.current
+      const { points, selected, onSelect, onInsert, onAppend, onOther } = latest.current
       const hit = hitAt(e.point.x, e.point.y, lastBy)
+      const other = hit ? null : otherAt(e.point.x, e.point.y, lastBy)
       if (hit?.kind === 'point') onSelect(hit.index === selected ? null : hit.index)
       else if (hit) onInsert(hit.index, between(points).find((m) => m.index === hit.index)!.at)
+      else if (other !== null) onOther?.(other)
       else onAppend(placed(e.point.x, e.point.y, true, lastBy))
     }
     const onHover = (e: MapMouseEvent) => {
-      if (!drag) map.getCanvas().style.cursor = hitAt(e.point.x, e.point.y, 'mouse') ? 'grab' : 'crosshair'
+      if (!drag) map.getCanvas().style.cursor = hitAt(e.point.x, e.point.y, 'mouse') ? 'grab' : otherAt(e.point.x, e.point.y, 'mouse') !== null ? 'pointer' : 'crosshair'
     }
 
     // the selected point by keyboard: arrows move it, Delete removes it, Escape lets go of it (capture: before the map's own keys)
@@ -325,8 +361,8 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
     }
   }, [map])
 
-  const { points, selected, snapTo } = options
-  useEffect(() => draw.current(), [points, selected, snapTo])
+  const { points, selected, snapTo, others } = options
+  useEffect(() => draw.current(), [points, selected, snapTo, others])
   // one selected in the list may lie outside the map
   useEffect(() => {
     const p = selected === null ? undefined : latest.current.points[selected]

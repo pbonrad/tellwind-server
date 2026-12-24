@@ -84,6 +84,8 @@ export type SetupRequest = {
 export type Session = {
   /** Tellwind's version (only for logged-in users). */
   version: string
+  /** Routes can be suggested (0.34, ROUTING_ENABLED). */
+  suggestRoutes?: boolean
   user: {
     username: string
     units: Units
@@ -1049,6 +1051,36 @@ export type OnTheWay = {
   /** Where the line crosses land for 50 m or more, in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known. */
   land?: RouteLand[]
   depths?: RouteDepths
+}
+
+export type RouteSuggestionInput = {
+  from: Position
+  to: Position
+}
+
+export type RouteSuggestion = {
+  /** shallow: no way without too shallow water, the routes go through it as briefly as possible; no_way: the places lie in separate waters (a lock or a dam between them); no_water: no large enough water within 2 nm of one of them; too_far: more than about 60 to 100 nm apart. */
+  status: "pending" | "ok" | "shallow" | "no_way" | "no_water" | "too_far"
+  /** m, the boat's draft it was worked out for */
+  draft: number
+  routes: SuggestedRoute[]
+  /** How far (m) each end lies from where it was asked for; the way between is not part of the route. */
+  moved: {
+    start: number
+    end: number
+  }
+}
+
+export type SuggestedRoute = {
+  /** shortest: at least 3 nm and 20 % shorter, through tight or too shallow water */
+  kind: "recommended" | "shortest"
+  /** [longitude, latitude] */
+  coordinates: number[][]
+  /** m */
+  distance: number
+  /** m it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them); null: they could not be checked. */
+  clearOfRocks: number | null
+  depths: RouteDepths
 }
 
 export type RouteLand = {
@@ -3285,6 +3317,17 @@ export interface Operations {
     response: OnTheWay
     responseKind: 'json'
   }
+  suggestRoute: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/routes/suggest'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: RouteSuggestionInput
+    response: RouteSuggestion
+    responseKind: 'json'
+  }
   changeRouteLine: {
     method: 'PUT'
     path: '/api/v1/boats/{boatId}/routes/{routeId}/line'
@@ -3650,6 +3693,7 @@ export const operations = {
   routeFromTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/from-track', responseKind: 'json' },
   drawRoute: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/drawn', responseKind: 'json' },
   checkDrawnWay: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/drawn/way', responseKind: 'json' },
+  suggestRoute: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/suggest', responseKind: 'json' },
   changeRouteLine: { method: 'PUT', path: '/api/v1/boats/{boatId}/routes/{routeId}/line', responseKind: 'json' },
   getRouteHistory: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/sailings', responseKind: 'json' },
   exportRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/export', responseKind: 'text' },

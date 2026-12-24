@@ -13,6 +13,7 @@ import { BackgroundWorker } from './worker.ts'
 import { SeamapTiles, tileSource } from './seamap/tiles.ts'
 import { Depths } from './seascape/along.ts'
 import { SeascapeTiles } from './seascape/tiles.ts'
+import { Suggester } from './routing/suggester.ts'
 import { parseChannel } from './notify/channels/index.ts'
 import { ServerChannels } from './notify/server-channels.ts'
 import { WebPush } from './notify/push.ts'
@@ -43,8 +44,12 @@ const routeForecasts = weather ? new RouteForecasts(weather) : undefined
 // one for the worker and the lines being drawn
 const seamapTiles = config.seamapEnabled ? new SeamapTiles({ pool, source: tileSource(config.seamapTilesUrl) }) : undefined
 const depths = config.depthsEnabled ? new Depths(SeascapeTiles.from(pool, config.seascapeTilesUrl)) : undefined
+const suggester =
+  config.routingEnabled && config.depthsEnabled
+    ? new Suggester({ databaseUrl: config.databaseUrl, seascapeUrl: config.seascapeTilesUrl, seamapUrl: config.seamapEnabled ? config.seamapTilesUrl : null })
+    : undefined
 const shared = { ...(depths ? { depths } : {}), ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
-const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}) })
+const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}), ...(suggester ? { suggester } : {}) })
 app.live.start()
 
 const channels = config.notifyUrls.map((u) => parseChannel(u))
@@ -70,6 +75,7 @@ if (!owmKey && !config.simulatedWeather) app.log.warn('OPENWEATHERMAP_API_KEY no
 if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
 if (!config.seamapEnabled) app.log.info('SEAMAP_ENABLED=false: no bridges and locks along routes')
 if (!config.depthsEnabled) app.log.info('DEPTHS_ENABLED=false: no depths along routes')
+if (config.routingEnabled && !config.depthsEnabled) app.log.warn('ROUTING_ENABLED needs the depths (DEPTHS_ENABLED=false): no suggested routes')
 if (config.trustProxy === true) {
   app.log.warn('TRUST_PROXY=true believes every X-Forwarded-For entry, also ones a client writes itself: set the number of proxies in front instead (1 behind Traefik, Caddy or nginx)')
 }

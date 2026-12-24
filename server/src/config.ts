@@ -65,6 +65,11 @@ export interface Config {
   depthsEnabled: boolean
   /** Where the depth tiles come from (`…/{z}/{x}/{y}.webp`, `…/coverage/{z}/{x}/{y}.pbf`); a `file://` folder for tests. */
   seascapeTilesUrl: string
+  /**
+   * Suggested routes (release 0.34, owner's decision 2026-12-24: only when asked for with `ROUTING_ENABLED=true`): a search on the
+   * depth tiles of the whole area between two places, so it needs `depthsEnabled`.
+   */
+  routingEnabled: boolean
 }
 
 export type TrustProxy = boolean | number | string[]
@@ -131,6 +136,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     seamapTilesUrl: tilesUrl('SEAMAP_TILES_URL', env.SEAMAP_TILES_URL, DEFAULT_SEAMAP_URL),
     depthsEnabled: bool(env.DEPTHS_ENABLED, true),
     seascapeTilesUrl: tilesUrl('SEASCAPE_TILES_URL', env.SEASCAPE_TILES_URL, DEFAULT_SEASCAPE_URL),
+    routingEnabled: bool(env.ROUTING_ENABLED, false),
   }
 }
 

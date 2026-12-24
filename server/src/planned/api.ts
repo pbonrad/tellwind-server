@@ -15,6 +15,7 @@ import { clean, MAX_POINTS_PER_ROUTE, parseRoutes, type ParsedRoute } from './pa
 import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
 import { drawnOnTheWay, onTheWay, landLengths, tooLowCounts, WAY_OFF, type OnTheWayDto } from '../seamap/on-the-way.ts'
 import type { SeamapTiles } from '../seamap/tiles.ts'
+import type { Suggester } from '../routing/suggester.ts'
 import type { Depths } from '../seascape/along.ts'
 import { drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
 import { haversine } from '../tracks/geo.ts'
@@ -43,13 +44,21 @@ export interface PlannedRouteOptions {
   seamapTiles?: SeamapTiles
   /** Reads the depths along routes and lines being drawn (0.33, `DEPTHS_ENABLED`, default on); none: no depths. */
   depths?: Depths
-  /** How long that check may take before it answers `pending` (default 10 s). */
+  /** Suggests routes (0.34, `ROUTING_ENABLED`, default off). */
+  suggester?: Suggester
+  /** How long that check, or a suggestion, may take before it answers `pending` (default 10 s). */
   wayCheckMs?: number
 }
 
 /** A line being drawn is checked for bridges and locks up to this length (m); once saved, any is. */
 const WAY_CHECK_MAX_M = 2_000_000
 const WAY_CHECKS_PER_MINUTE = 60
+const SUGGESTIONS_PER_MINUTE = 30
+
+interface Position {
+  latitude: number
+  longitude: number
+}
 
 /** A drawn line of `MAX_POINTS_PER_ROUTE` points as JSON. */
 const LINE_BYTES = 3 * 1024 * 1024
@@ -63,6 +72,7 @@ const validateDestination = apiSpec.compile({ $ref: '#/components/schemas/Destin
 const validateCourseStart = apiSpec.compile({ $ref: '#/components/schemas/CourseStart' })
 const validateDrawn = apiSpec.compile({ $ref: '#/components/schemas/DrawnRoute' })
 const validateWayCheck = apiSpec.compile({ $ref: '#/components/schemas/DrawnLine' })
+const validateSuggest = apiSpec.compile({ $ref: '#/components/schemas/RouteSuggestionInput' })
 const validateLine = apiSpec.compile({ $ref: '#/components/schemas/RouteLineUpdate' })
 const validateFromTrack = apiSpec.compile({ $ref: '#/components/schemas/RouteFromTrack' })
 
@@ -355,6 +365,36 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       throw notNow()
     } finally {
       clearTimeout(timer)
+    }
+  })
+
+  // a line between two places, by the depths (0.34): an offer for the editor, nothing is stored but the tiles
+  const suggestLimit = new RateLimiter(SUGGESTIONS_PER_MINUTE)
+  app.post(`${base}/suggest`, auth, async (req, reply) => {
+    const boat = await boatFor(req)
+    if (!opts.suggester) throw new HttpError(404, 'not_found', 'Suggested routes are switched off')
+    const { from, to } = validBody<{ from: Position; to: Position }>(validateSuggest, req.body)
+    const { draft } = boat.details
+    if (draft === null) throw new HttpError(422, 'no_draft', "The boat's draft is not known")
+    if (from.latitude === to.latitude && from.longitude === to.longitude) throw new HttpError(422, 'invalid', 'from and to are the same place')
+    const wait = suggestLimit.hit(currentUser(req).id)
+    if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
+    const stop = new AbortController()
+    reply.raw.once('close', () => stop.abort())
+    const found = await opts.suggester
+      .ask({ from: [from.longitude, from.latitude], to: [to.longitude, to.latitude], draft }, opts.wayCheckMs ?? 10_000, stop.signal)
+      .catch((err: Error) => {
+        req.log.warn({ err: { message: err.message } }, 'suggesting a route failed')
+        return 'busy' as const
+      })
+    if (found === 'busy') throw new HttpError(503, 'unavailable', 'No route could be worked out now', { 'Retry-After': '30' })
+    if (found === 'pending') return { status: 'pending', draft, routes: [], moved: { start: 0, end: 0 } }
+    const places = (line: [number, number][]) => line.map((p) => p.map((v) => Number(v.toFixed(6))))
+    return {
+      status: found.status,
+      draft,
+      routes: found.routes.map((r) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, depths: r.depths })),
+      moved: { start: Math.round(found.moved[0]), end: Math.round(found.moved[1]) },
     }
   })
 

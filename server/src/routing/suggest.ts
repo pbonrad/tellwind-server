@@ -57,8 +57,14 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
   const router = new Router(grid, opts.draft)
   const asked = [grid.cellAt(from[0]!, from[1]!), grid.cellAt(to[0]!, to[1]!)] as const
   if (asked[0] < 0 || asked[1] < 0) return { status: 'too_far' }
-  const obstacles = new Obstacles(router, opts)
   let nothing: 'no_way' | 'no_water' = 'no_way'
+  /** A line from cell to cell, its ends exactly where they were asked for unless they had to be moved. */
+  const places = (cells: number[]): [number, number][] =>
+    cells.map((cell, i) => {
+      const end = i === 0 ? 0 : i === cells.length - 1 ? 1 : null
+      return end !== null && cell === asked[end] ? ([from, to][end]!.slice(0, 2) as [number, number]) : grid.placeOf(cell)
+    })
+  const obstacles = new Obstacles(router, opts, places)
   for (const costs of [RECOMMENDED, THROUGH_RED]) {
     const ends = router.ends(asked[0], asked[1], costs)
     nothing = ends === 'none' ? 'no_water' : 'no_way'
@@ -68,8 +74,8 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
     const routes = [best]
     const short = await obstacles.route('shortest', ends, SHORTEST)
     if (short && best.length - short.length >= Math.max(SAVES.metres, best.length * SAVES.share)) routes.push(short)
-    const off = (cell: number, place: number[]) => distances([place, grid.placeOf(cell)])[1]!
-    return { status: costs === RECOMMENDED ? 'ok' : 'shallow', routes, moved: [off(ends[0], from), off(ends[1], to)] }
+    const moved = (end: 0 | 1, place: number[]) => (ends[end] === asked[end] ? 0 : distances([place, grid.placeOf(ends[end])])[1]!)
+    return { status: costs === RECOMMENDED ? 'ok' : 'shallow', routes, moved: [moved(0, from), moved(1, to)] }
   }
   return { status: nothing }
 }
@@ -87,16 +93,17 @@ class Obstacles {
   readonly #seen = new Set<string>()
   readonly #rocks = new Map<string, Rock>()
   readonly #land = new Set<number>()
+  readonly #places: (cells: number[]) => [number, number][]
   #failed = false
 
-  constructor(router: Router, opts: Omit<SuggestOptions, 'tiles'>) {
+  constructor(router: Router, opts: Omit<SuggestOptions, 'tiles'>, places: (cells: number[]) => [number, number][]) {
     this.#router = router
+    this.#places = places
     this.#opts = opts
   }
 
   /** The way between two cells, searched again until it is clear of what the tiles along it show. */
   async route(kind: SuggestedRoute['kind'], ends: [number, number], costs: Costs): Promise<SuggestedRoute | null> {
-    const { grid } = this.#router
     for (const radius of ROCK_RADII) {
       for (let k = 0; k < MOST_SEARCHES; k++) {
         this.#opts.signal?.throwIfAborted()
@@ -105,7 +112,7 @@ class Obstacles {
         // closed by rocks: keep less away from them
         if (!found) break
         const cells = this.#router.straighten(found, costs)
-        const line = cells.map((i) => grid.placeOf(i))
+        const line = this.#places(cells)
         await this.#look(line)
         this.#block(radius, ends)
         if (this.#router.crossesBlocked(cells)) continue

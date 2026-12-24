@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useBlocker, useNavigate } from 'react-router'
+import { Link, useBlocker, useNavigate } from 'react-router'
 import { isApiError } from '../api/client.ts'
-import type { OnTheWay as OnTheWayData, PlannedRoute, Position, RouteDepth, UserBoat } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, PlannedRoute, Position, RouteDepth, RouteSuggestion, SuggestedRoute, UserBoat } from '../api/schema.gen.ts'
+import { useSession } from '../app/session.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { formatDistance, formatLocale } from '../format/units.ts'
+import { formatBoatLength, formatDistance, formatLocale } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { LineEditorOptions } from '../map/LineEditor.tsx'
 import { badStretches, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
@@ -25,11 +26,12 @@ import {
   sameLine,
   select,
   startDrawing,
+  swapPoints,
   undo,
   type Drawing,
   type Point,
 } from './editLine.ts'
-import { useChangeLine, useCourse, useDrawnWay, useDrawRoute, useRoutes, type DrawnWay } from './queries.ts'
+import { useChangeLine, useCourse, useDrawnWay, useDrawRoute, useRoutes, useSuggestRoute, type DrawnWay } from './queries.ts'
 
 /** Phones and tablets: the map fills the screen while drawing (owner's decision 2026-12-24). */
 const FULL = '(max-width: 899px), (pointer: coarse)'
@@ -75,6 +77,27 @@ export interface RouteEditor {
   shoals: Pick<RouteDepth, 'kind' | 'line'>[] | null
   /** … and the map (`BoatMap way`). */
   wayMap: WayMarkersOptions | null
+  suggest: Suggest | null
+}
+
+/** Suggested routes (0.34): offered for a line of two points, null when switched off on the server or with nothing to say. */
+interface Suggest {
+  /** The button's state; `draft`: the boat's is missing. */
+  state: 'offer' | 'draft' | 'working' | 'failed' | 'none' | 'found'
+  answer: RouteSuggestion | null
+  /** The one drawn. */
+  chosen: number
+  owner: boolean
+  ask: () => void
+  stop: () => void
+  choose: (index: number) => void
+}
+
+/** The last answer, for the two points asked about. */
+interface Suggestion {
+  asked: Point[]
+  answer: RouteSuggestion
+  lines: Point[][]
 }
 
 const START = 'new'
@@ -86,10 +109,10 @@ const START = 'new'
  */
 export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDone: () => void, fresh?: { boat: Position | null }): RouteEditor | null {
   const key = route?.id ?? (fresh ? START : null)
-  const [state, setState] = useState<{ key: string; route: PlannedRoute | null; from: Point[]; drawing: Drawing } | null>(null)
+  const [state, setState] = useState<{ key: string; route: PlannedRoute | null; from: Point[]; drawing: Drawing; suggestion: Suggestion | null; suggested: number } | null>(null)
   if ((state?.key ?? null) !== key) {
     const drawing = startDrawing(route?.geometry.coordinates)
-    setState(key === null ? null : { key, route, from: drawing.points, drawing })
+    setState(key === null ? null : { key, route, from: drawing.points, drawing, suggestion: null, suggested: 0 })
   }
   const full = useFull()
   const navigate = useNavigate()
@@ -105,6 +128,17 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   }, [home, routes])
   const change = useCallback((to: (d: Drawing) => Drawing) => setState((s) => s && { ...s, drawing: to(s.drawing) }), [])
   const drawing = state?.drawing
+  const suggested = state?.suggested ?? 0
+  const line = useMemo(() => cleaned(drawing?.points ?? []), [drawing?.points])
+  const canSuggest = useSession().data?.suggestRoutes ?? false
+  const suggestRoute = useSuggestRoute(boat.id)
+  const search = useRef<AbortController | null>(null)
+  const suggestion = state?.suggestion ?? null
+  const chosen = suggestion ? suggestion.lines.findIndex((l) => sameLine(l, line)) : -1
+  // the others only as long as the line is one of them: changed by hand, it is the user's
+  const others = useMemo(() => (suggestion && chosen >= 0 ? suggestion.lines.flatMap((l, index) => (index === chosen ? [] : [{ index, line: l }])) : []), [suggestion, chosen])
+  const otherLines = useMemo(() => others.map((o) => o.line), [others])
+  const choose = useCallback((index: number) => setState((s) => (s?.suggestion?.lines[index] ? { ...s, drawing: swapPoints(s.drawing, s.suggestion.lines[index]) } : s)), [])
   const map = useMemo(
     () => ({
       points: drawing?.points ?? [],
@@ -117,13 +151,17 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       onNudge: (i: number, to: Point) => change((d) => movePoint(d, i, to, true)),
       onSelect: (i: number | null) => change((d) => select(d, i)),
       onRemove: (i: number) => change((d) => removePoint(d, i)),
+      others: otherLines,
+      suggested,
+      onOther: (i: number) => others[i] && choose(others[i].index),
     }),
-    [drawing, snapTo, full, change],
+    [drawing, snapTo, full, change, others, otherLines, suggested, choose],
   )
   useEffect(() => {
     left.current = false
   }, [key])
-  const line = useMemo(() => cleaned(drawing?.points ?? []), [drawing?.points])
+  // a search is for the two points it was asked for
+  useEffect(() => () => search.current?.abort(), [line])
   const from = useMemo(() => cleaned(state?.from ?? []), [state?.from])
   const dirty = !sameLine(line, from)
   const drawnWay = useDrawnWay(boat.id, line, dirty)
@@ -137,6 +175,34 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
 
   const coordinates = line
   const failed = changeLine.error ?? draw.error
+  const ask = () => {
+    const [from, to] = line
+    if (!from || !to || line.length !== 2) return
+    const stop = new AbortController()
+    search.current = stop
+    suggestRoute.mutate(
+      { from, to, signal: stop.signal },
+      {
+        onSuccess: (answer) => {
+          if (stop.signal.aborted) return
+          const lines = answer.routes.map((r) => cleaned(r.coordinates.map(rounded)))
+          setState((s) => s && { ...s, suggestion: { asked: line, answer, lines }, ...(lines[0] ? { drawing: replacePoints(s.drawing, lines[0]), suggested: s.suggested + 1 } : {}) })
+        },
+      },
+    )
+  }
+  const two = line.length === 2
+  const asking = !!search.current && !search.current.signal.aborted
+  const suggestState = (): Suggest['state'] | null => {
+    if (!canSuggest) return null
+    if (chosen >= 0) return 'found'
+    if (!two) return null
+    if (boat.details.draft === null) return 'draft'
+    if (asking && suggestRoute.isPending) return 'working'
+    if (asking && suggestRoute.isError) return 'failed'
+    return suggestion && !suggestion.lines.length && sameLine(suggestion.asked, line) ? 'none' : 'offer'
+  }
+  const suggestNow = suggestState()
   const saveNew = () => {
     changeLine.reset()
     draw.mutate(
@@ -179,6 +245,18 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     way: { ...drawnWay, airHeight: boat.details.airHeight, owner: boat.role === 'owner', highlighted, onHighlight: setHighlighted, onOpen: setOpened },
     shoals,
     wayMap: way && items.length ? { items, highlighted, opened, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> } : null,
+    suggest: suggestNow && {
+      state: suggestNow,
+      answer: suggestion?.answer ?? null,
+      chosen,
+      owner: boat.role === 'owner',
+      ask,
+      stop: () => {
+        search.current?.abort()
+        suggestRoute.reset()
+      },
+      choose,
+    },
   }
 }
 
@@ -246,6 +324,91 @@ function Tools({ editor }: { editor: RouteEditor }) {
         </div>
       ) : null}
     </>
+  )
+}
+
+/** "46.2 nm · too shallow for 0.3 nm · tight for 1.1 nm" */
+function suggestedText({ coordinates, depths }: SuggestedRoute): string {
+  const tight = depths.stretches.reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
+  return [
+    formatDistance(lengthOf(coordinates as Point[])), // as the total above, not the server's by a hair
+    depths.tooShallow ? t('editor.way.shallow', { length: formatDistance(depths.tooShallow) }) : null,
+    tight ? t('editor.way.tight', { length: formatDistance(tight) }) : null,
+  ]
+    .filter((p) => p !== null)
+    .join(' · ')
+}
+
+/** An end moved less than this (m) is the grid's rounding, not worth a word. */
+const MOVED_FROM_M = 100
+
+/** "Suggest a route" between two points, and what to know about the one suggested; one of two is chosen here or on the map. */
+function SuggestRoute({ editor }: { editor: RouteEditor }) {
+  const s = editor.suggest
+  if (!s) return null
+  if (s.state === 'draft') {
+    return (
+      <p className="muted editor-hint">
+        {t('suggest.noDraft')} {s.owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : t('way.depth.askOwner')}
+      </p>
+    )
+  }
+  if (s.state === 'working') {
+    return (
+      <p className="editor-suggesting" role="status">
+        <span>{t('suggest.working')}</span>
+        <button type="button" className="link-button" onClick={s.stop}>
+          {t('common.cancel')}
+        </button>
+      </p>
+    )
+  }
+  const { answer } = s
+  if (s.state !== 'found' || !answer) {
+    const none = s.state === 'none' && answer && (answer.status === 'no_water' || answer.status === 'too_far' || answer.status === 'no_way') ? answer.status : null
+    return (
+      <>
+        {none ? null : (
+          <button type="button" className="button-secondary editor-wide" onClick={s.ask}>
+            <Icon name="routes" size={18} />
+            {t('suggest.button')}
+          </button>
+        )}
+        {none || s.state === 'failed' ? (
+          <p className="editor-note" role="status">
+            {t(`suggest.${none ?? 'failed'}`)}
+          </p>
+        ) : null}
+      </>
+    )
+  }
+  const { routes, moved, draft } = answer
+  const route = routes[s.chosen]
+  const notes = [
+    answer.status === 'shallow' ? t('suggest.shallow') : null,
+    moved.start >= MOVED_FROM_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
+    moved.end >= MOVED_FROM_M ? t('suggest.movedEnd', { distance: formatDistance(moved.end) }) : null,
+    route?.clearOfRocks === 0 ? t('suggest.rocksNear') : route?.clearOfRocks === null ? t('suggest.rocksUnknown') : null,
+  ].filter((n) => n !== null)
+  return (
+    <div className="editor-suggested">
+      {routes.length > 1 ? (
+        <div className="editor-choice" role="group" aria-label={t('suggest.title')}>
+          {routes.map((r, i) => (
+            <button key={r.kind} type="button" aria-pressed={i === s.chosen} onClick={() => s.choose(i)}>
+              <strong>{t(`suggest.${r.kind}`)}</strong>
+              <span>{suggestedText(r)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {notes.length ? (
+        <p className="editor-note" role="status">
+          {notes.join(' ')}
+        </p>
+      ) : null}
+      <p className="muted editor-hint">{t('suggest.note', { draft: formatBoatLength(draft) })}</p>
+    </div>
   )
 }
 
@@ -409,6 +572,7 @@ export function EditorPanel({ editor }: { editor: RouteEditor }) {
         <Totals editor={editor} />
         <p className="muted editor-hint">{hintOf(editor)}</p>
         <Tools editor={editor} />
+        <SuggestRoute editor={editor} />
         <Notes editor={editor} />
         <PointList editor={editor} />
         <Way editor={editor} />
@@ -460,7 +624,9 @@ export function EditorBars({ editor }: { editor: RouteEditor }) {
           <Totals editor={editor} />
           <span className="muted editor-credit">{t('legs.notForNavigation')}</span>
         </div>
-        <p className="muted editor-hint">{hintOf(editor)}</p>
+        {/* the suggestion's own notes need the room */}
+        {editor.suggest?.state === 'found' && editor.drawing.selected === null ? null : <p className="muted editor-hint">{hintOf(editor)}</p>}
+        <SuggestRoute editor={editor} />
         <Way editor={editor} short />
         <Notes editor={editor} />
         <Tools editor={editor} />

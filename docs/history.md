@@ -400,6 +400,11 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   (`DEPTHS_ENABLED`). No source that covers one country only. Not for tracks, share pages or the dashboard under way. Settled while building: harbours,
   canals and the water beside a shore count as "no depth known" where the survey is too coarse for them, since otherwise nearly every route
   was marked; rocks mapped well below the draft are left out. Added the same day: a warning where a route crosses land (from 50 m).
+- Suggested routes (owner's decisions 2026-12-24, planned as 0.34.0): only when switched on (`ROUTING_ENABLED`). One or two routes like
+  Google Maps: the recommended one, and the shortest where it saves 3 nm and 20 %; "Most water" dropped. Rocks are kept 100 m away, less only
+  where there is no other way; where nothing is deep enough the way with the least shallow water is shown and marked. Never called safe, never the
+  destination by itself. Locks and the tide are later releases. Settled while building: the suggestion goes straight into the drawing, one undo takes
+  it back, a click swaps the two; once saved it is a drawn route like any other.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

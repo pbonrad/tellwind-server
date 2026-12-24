@@ -12,7 +12,7 @@ import type { TrackDetail } from '../src/api/schema.gen.ts'
 import { NO_DETAILS } from './boat.ts'
 
 // the map's last props: the route's bridges and locks as markers (0.22)
-const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null } | null; edit?: { points: number[][]; onRemove: (index: number) => void } | null } }))
+const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null } | null; edit?: { suggested?: number; points: number[][]; others?: number[][][]; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; onOther?: (index: number) => void } | null } }))
 vi.mock('../src/map/BoatMap.tsx', () => ({
   BoatMap: (props: typeof map.props) => {
     map.props = props
@@ -36,6 +36,10 @@ let history: unknown = { sailings: [], expected: null }
 let nearby: string[] = []
 /** The boat's air height (0.22: bridges are checked against it). */
 let airHeight: number | null = null
+/** Suggested routes (0.34): switched on, the boat's draft, and the server's answers, the last one again and again. */
+let suggestRoutes = false
+let draft: number | null = null
+let suggestions: Array<{ status: number; body: unknown }> = []
 /** What the server says to a changed line; null: it takes it. */
 let checkAnswer: { status: number; body: unknown } = { status: 200, body: null }
 let changeAnswer: { status: number; body: unknown } | null = null
@@ -50,14 +54,19 @@ function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = [], ends: 
       const method = init?.method ?? 'GET'
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body
       calls.push({ method, path: p, body })
-      if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' } })
+      if (p === '/api/v1/session') return json(200, { user: { username: 'skipper' }, suggestRoutes })
       if (p === '/api/v1/boats') {
-        const details = { ...NO_DETAILS.details, airHeight }
+        const details = { ...NO_DETAILS.details, airHeight, draft }
         return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, status: { state: 'moored', lastSeenAt: null, lastRecordAt: null }, ...NO_DETAILS, details }] })
       }
+      if (p.endsWith('/dashboard')) return json(200, { latest: null })
       if (p.endsWith('/sailings')) return json(200, history)
       if (p.endsWith('/destinations')) return json(200, { destinations: nearby.flatMap((routeId) => [{ routeId, reverse: false, ...ends[0] }, { routeId, reverse: true, ...ends[1] }]) })
       if (p.endsWith('/routes/preview')) return json(200, { routes: preview, destination: preview.length === 1 ? { ok: true, problem: null } : { ok: false, problem: 'several_routes' } })
+      if (p.endsWith('/routes/suggest')) {
+        const answer = suggestions.length > 1 ? suggestions.shift()! : suggestions[0]!
+        return json(answer.status, answer.body)
+      }
       if (p.endsWith('/routes/drawn/way')) return json(checkAnswer.status, checkAnswer.body ?? { status: 'ready', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0 })
       if (p.endsWith('/routes/drawn')) {
         const drawn = { ...route('8', de('Kiel'), de('Laboe')), source: 'drawn' as const }
@@ -496,5 +505,114 @@ describe('changing a route on the map', () => {
     expect(map.props!.edit!.points.length).toBeLessThan(100)
     fireEvent.click(button('Undo'))
     expect(map.props!.edit!.points).toHaveLength(500)
+  })
+})
+
+describe('suggested routes (0.34)', () => {
+  afterEach(() => {
+    suggestRoutes = false
+    draft = null
+    suggestions = []
+  })
+  const depths = (tooShallow: number) => ({ status: 'ready', stretches: [], noDepth: 0, tooShallow })
+  const recommended = { kind: 'recommended', coordinates: [[10.2, 54.35], [10.4, 54.5], [10.2, 54.85]], distance: 85_192, clearOfRocks: 100, depths: depths(0) }
+  const shortest = { kind: 'shortest', coordinates: [[10.2, 54.35], [10.1, 54.6], [10.2, 54.85]], distance: 53_152, clearOfRocks: 100, depths: depths(5371) }
+  const answer = (over: object = {}) => ({ status: 200, body: { status: 'ok', draft: 1.9, routes: [recommended], moved: { start: 0, end: 0 }, ...over } })
+  const draw = async (answers: typeof suggestions, on = true) => {
+    suggestRoutes = on
+    suggestions = answers
+    const calls = fakeServer([])
+    open('/boats/1/routes/new')
+    await screen.findByRole('heading', { name: 'Draw a route' })
+    act(() => map.props!.edit!.onAppend([10.2, 54.35]))
+    expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
+    act(() => map.props!.edit!.onAppend([10.2, 54.85]))
+    return calls
+  }
+  const suggest = () => fireEvent.click(screen.getByRole('button', { name: 'Suggest a route' }))
+  const points = () => map.props!.edit!.points
+
+  it('one route goes into the drawing, all of it in view; one undo brings the two points back', async () => {
+    draft = 1.9
+    const calls = await draw([answer({ status: 'pending', routes: [] }), answer()])
+    expect(map.props!.edit!.suggested).toBe(0)
+    suggest()
+    expect(await screen.findByText(/Looking for a way/)).toBeInTheDocument()
+    await waitFor(() => expect(points()).toEqual(recommended.coordinates), { timeout: 3000 })
+    expect(calls.filter((c) => c.path.endsWith('/suggest')).map((c) => c.body)).toEqual(Array(2).fill({ from: { longitude: 10.2, latitude: 54.35 }, to: { longitude: 10.2, latitude: 54.85 } }))
+    expect(map.props!.edit!.suggested).toBe(1)
+    expect(map.props!.edit!.others).toEqual([])
+    expect(screen.getByText(/draft of 1.90? m at lowest tide.*check it on a chart/)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Suggested routes' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(points()).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Suggest a route' })).toBeEnabled()
+  })
+
+  it('two to choose from, in the panel and on the map, still one step to undo; changed by hand the other goes', async () => {
+    draft = 1.9
+    await draw([answer({ routes: [recommended, shortest] })])
+    suggest()
+    const choice = within(await screen.findByRole('group', { name: 'Suggested routes' }))
+    expect(choice.getAllByRole('button').map((b) => b.textContent)).toEqual([expect.stringMatching(/^Recommended[\d.]+ nm$/), expect.stringMatching(/^Shortest[\d.]+ nm · too shallow for 2.9 nm$/)])
+    expect(choice.getByRole('button', { name: /Recommended/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(map.props!.edit!.others).toEqual([shortest.coordinates])
+    fireEvent.click(choice.getByRole('button', { name: /Shortest/ }))
+    expect(points()).toEqual(shortest.coordinates)
+    act(() => map.props!.edit!.onOther!(0)) // the grey one on the map
+    expect(points()).toEqual(recommended.coordinates)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(points()).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+    expect(map.props!.edit!.others).toHaveLength(1)
+    act(() => map.props!.edit!.onAppend([10.3, 54.9]))
+    expect(map.props!.edit!.others).toEqual([])
+    expect(screen.queryByRole('group', { name: 'Suggested routes' })).toBeNull()
+  })
+
+  it('says what is not as asked: moved ends, too shallow, rocks', async () => {
+    draft = 1.9
+    await draw([answer({ status: 'shallow', routes: [{ ...recommended, clearOfRocks: null }], moved: { start: 46, end: 2037 } })])
+    suggest()
+    expect(await screen.findByText(/No way is deep enough/)).toHaveTextContent(/It ends 1.1 nm before your last point.*Rocks could not be checked/)
+    expect(screen.queryByText(/It starts/)).toBeNull()
+  })
+
+  it('no way, or it failed: the two points stay', async () => {
+    draft = 1.9
+    await draw([{ status: 503, body: { error: 'unavailable', message: 'x' } }, answer({ status: 'no_way', routes: [] })])
+    suggest()
+    expect(await screen.findByText('No route could be suggested now.')).toBeInTheDocument()
+    suggest()
+    expect(await screen.findByText(/No way by water found/)).toBeInTheDocument()
+    expect(points()).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
+  })
+
+  it('can be stopped; the answer of a search for other points is dropped', async () => {
+    draft = 1.9
+    await draw([answer({ status: 'pending', routes: [] })])
+    suggest()
+    fireEvent.click(within((await screen.findByText(/Looking for a way/)).parentElement!).getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByRole('button', { name: 'Suggest a route' })).toBeEnabled()
+    suggest()
+    suggestions = [answer()]
+    act(() => map.props!.edit!.onAppend([10.3, 54.9]))
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    expect(points()).toHaveLength(3)
+  })
+
+  it('without a draft a hint, switched off nothing', async () => {
+    await draw([])
+    expect(screen.getByText(/once the boat’s draft is known/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
+  })
+
+  it('switched off on the server: no button, no hint', async () => {
+    draft = 1.9
+    await draw([], false)
+    expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
+    expect(screen.queryByText(/draft is known/)).toBeNull()
   })
 })

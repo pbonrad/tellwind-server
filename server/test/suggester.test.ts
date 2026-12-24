@@ -1,0 +1,105 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { loadConfig } from '../src/config.ts'
+import type { Pool } from '../src/db.ts'
+import { upsertBoat } from '../src/keys.ts'
+import { Suggester, type SuggesterOptions } from '../src/routing/suggester.ts'
+import { call, login } from './helpers/api.ts'
+import { resetData, TEST_DATABASE_URL, testPool } from './helpers/db.ts'
+import { startServer } from './helpers/server.ts'
+
+/** Suggested routes through the API and their thread, on the real tiles around Enkhuizen and Kornwerderzand (test/fixtures). */
+const FIXTURES = { databaseUrl: TEST_DATABASE_URL, seascapeUrl: new URL('./fixtures/seascape', import.meta.url).href, seamapUrl: new URL('./fixtures/seamap', import.meta.url).href }
+const PATH = '/api/v1/boats/{boatId}/routes/suggest'
+const place = ([longitude, latitude]: [number, number]) => ({ longitude, latitude })
+const KORNWERDERZAND: [number, number] = [5.33, 53.06]
+const SOUTH: [number, number] = [5.3, 52.98]
+
+type Answer = { status: string; draft: number; moved: { start: number; end: number }; routes: { kind: string; coordinates: number[][]; distance: number; clearOfRocks: number | null; depths: { status: string; tooShallow: number } }[] }
+
+let pool: Pool
+let boatId: string
+const running: { close: () => unknown }[] = []
+
+const start = async (opts: Partial<SuggesterOptions> = {}, wayCheckMs = 30_000, on = true) => {
+  const suggester = new Suggester({ ...FIXTURES, ...opts })
+  const { app, url } = await startServer(pool, {}, false, undefined, { wayCheckMs, ...(on ? { suggester } : {}) })
+  running.push(app, suggester)
+  const cookie = await login(url, pool)
+  const ask = (from = KORNWERDERZAND, to = SOUTH) => call(url, PATH, { method: 'POST', cookie, params: { boatId }, body: { from: place(from), to: place(to) } })
+  return { url, cookie, ask, suggester }
+}
+
+beforeAll(async () => {
+  pool = await testPool()
+})
+beforeEach(async () => {
+  await resetData(pool)
+  boatId = (await upsertBoat(pool, 'urn:mrn:imo:mmsi:244000001', 'Blue Haven')).id
+  await pool.query(`UPDATE boats SET details = '{"draft": 1.9}' WHERE id = $1`, [boatId])
+})
+afterEach(async () => {
+  for (const r of running.splice(0)) await r.close()
+})
+
+describe('suggested routes: API and thread (0.34)', () => {
+  it('a route between two places in open water, from exactly there to exactly there, with its depths', async () => {
+    const { ask, url, cookie } = await start()
+    const res = await ask()
+    const found = res.body as Answer
+    expect(res.status).toBe(200)
+    expect(found).toMatchObject({ status: 'ok', draft: 1.9, moved: { start: 0, end: 0 } })
+    expect(found.routes).toHaveLength(1)
+    const [route] = found.routes
+    expect(route).toMatchObject({ kind: 'recommended', depths: { status: 'ready', tooShallow: 0 } })
+    expect(route!.coordinates[0]).toEqual(KORNWERDERZAND)
+    expect(route!.coordinates.at(-1)).toEqual(SOUTH)
+    expect(route!.distance).toBeGreaterThan(9000)
+    expect(route!.distance).toBeLessThan(10_000)
+    expect((await pool.query('SELECT 1 FROM planned_routes')).rowCount).toBe(0)
+    expect((await call(url, '/api/v1/session', { cookie })).body).toMatchObject({ suggestRoutes: true })
+  })
+
+  it('one still searching answers pending; asked again it goes on instead of starting anew', async () => {
+    const { ask, suggester } = await start({}, 1)
+    expect((await ask()).body).toMatchObject({ status: 'pending', routes: [] })
+    const found = await suggester.ask({ from: KORNWERDERZAND, to: SOUTH, draft: 1.9 }, 30_000)
+    expect(found).toMatchObject({ status: 'ok' })
+    expect((await ask()).body).toMatchObject({ status: 'ok' })
+  })
+
+  it('needs the draft, two places and the switch; strangers get nothing', async () => {
+    const { ask, url } = await start()
+    expect((await call(url, PATH, { method: 'POST', params: { boatId }, body: {} })).status).toBe(401)
+    expect(await ask(SOUTH, SOUTH)).toMatchObject({ status: 422 })
+    expect((await ask([5.3, 52.98], [12, 60])).body).toMatchObject({ status: 'too_far', routes: [] })
+    await pool.query(`UPDATE boats SET details = '{}'`)
+    expect(await ask()).toMatchObject({ status: 422, body: { error: 'no_draft' } })
+    const off = await start({}, 1000, false)
+    expect((await off.ask()).status).toBe(404)
+    expect((await call(off.url, '/api/v1/session', { cookie: off.cookie })).body).toMatchObject({ suggestRoutes: false })
+  })
+
+  it('a search that takes too long or breaks answers 503, and the next one starts again', async () => {
+    const slow = await start({ limitMs: 1 })
+    expect((await slow.ask()).status).toBe(503)
+    expect((await slow.ask()).status).toBe(503)
+    const broken = await start({ databaseUrl: 'postgres://nobody:wrong@127.0.0.1:1/none' })
+    expect((await broken.ask()).status).toBe(503)
+  })
+
+  it('one at a time, few waiting; those nobody waits for are dropped', async () => {
+    const { suggester } = await start({ forgottenMs: 100 })
+    const job = (i: number) => ({ from: KORNWERDERZAND, to: [5.3, 52.98 + i / 1000] as [number, number], draft: 1.9 })
+    const first = await Promise.all([0, 1, 2, 3, 4, 5, 6].map((i) => suggester.ask(job(i), 1)))
+    expect(first).toEqual(['pending', 'pending', 'pending', 'pending', 'pending', 'pending', 'busy'])
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    // all forgotten: this one's turn comes at once
+    expect(await suggester.ask(job(6), 10_000)).toMatchObject({ status: 'ok' })
+  })
+
+  it('off unless asked for', () => {
+    const env = { DATABASE_URL: 'postgres://x' }
+    expect(loadConfig(env).routingEnabled).toBe(false)
+    expect(loadConfig({ ...env, ROUTING_ENABLED: 'true' }).routingEnabled).toBe(true)
+  })
+})

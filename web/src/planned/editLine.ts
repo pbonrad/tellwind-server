@@ -52,6 +52,9 @@ export const removePoint = (d: Drawing, index: number): Drawing => (d.points[ind
 
 export const replacePoints = (d: Drawing, points: Point[]): Drawing => step(d, points, null)
 
+/** Another line in the place of the last step's: choosing between suggested routes stays one step to undo. */
+export const swapPoints = (d: Drawing, points: Point[]): Drawing => ({ ...d, points, selected: null, future: [], nudged: null })
+
 export const select = (d: Drawing, index: number | null): Drawing => (d.selected === index ? d : { ...d, selected: index, nudged: null })
 
 export function undo(d: Drawing): Drawing {

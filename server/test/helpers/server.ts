@@ -22,7 +22,7 @@ export async function startServer(
   config: Partial<AppConfig> = {},
   logger: boolean | Writable = false,
   onIngested?: (boatId: string) => void,
-  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min' | 'sharedPerMinute' | 'webDir' | 'setup' | 'geocoder' | 'weather' | 'resolveHost' | 'seamapTiles' | 'depths' | 'wayCheckMs'> = {},
+  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min' | 'sharedPerMinute' | 'webDir' | 'setup' | 'geocoder' | 'weather' | 'resolveHost' | 'seamapTiles' | 'depths' | 'suggester' | 'wayCheckMs'> = {},
 ): Promise<{ app: FastifyInstance; url: string }> {
   const app = buildApp({
     config: { ...defaultTestConfig, ...config },
@@ -37,6 +37,7 @@ export async function startServer(
     ...(extra.weather ? { weather: extra.weather } : {}),
     ...(extra.seamapTiles ? { seamapTiles: extra.seamapTiles } : {}),
     ...(extra.depths ? { depths: extra.depths } : {}),
+    ...(extra.suggester ? { suggester: extra.suggester } : {}),
     ...(extra.wayCheckMs ? { wayCheckMs: extra.wayCheckMs } : {}),
     // test push hosts (push.example) resolve to a public address; real DNS is never asked
     resolveHost: extra.resolveHost ?? publicHost,

@@ -61,9 +61,9 @@ describe('first-run setup API', () => {
 
     const res = await setup({ code: CODE, username: 'skipper', password: 'a-long-password' })
     expect(res.status).toBe(201)
-    expect(res.body).toEqual({ user: { username: 'skipper', units: DEFAULT_UNITS }, version: VERSION })
+    expect(res.body).toEqual({ user: { username: 'skipper', units: DEFAULT_UNITS }, version: VERSION, suggestRoutes: false })
     const cookie = res.headers.get('set-cookie')!.split(';')[0]!
-    expect((await call(url, '/api/v1/session', { cookie })).body).toEqual({ user: { username: 'skipper', units: DEFAULT_UNITS }, version: VERSION })
+    expect((await call(url, '/api/v1/session', { cookie })).body).toEqual({ user: { username: 'skipper', units: DEFAULT_UNITS }, version: VERSION, suggestRoutes: false })
     const boats = (await call(url, '/api/v1/boats', { cookie })).body as { boats: Array<{ id: string }> }
     expect(boats.boats.map((b) => b.id)).toEqual([orphan.id])
 

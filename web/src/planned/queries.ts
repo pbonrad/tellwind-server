@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 import { api, ApiError } from '../api/client.ts'
 import { routeWeatherQuery, type RouteWeatherChoice } from './routeWeather.ts'
 import { dashboardKey } from '../live/useLiveDashboard.ts'
-import type { CourseStart, Destination, DestinationInput, DrawnRoute, OnTheWay, PlannedRoute, PlannedRouteUpdate, RouteLineUpdate, WayCorrection } from '../api/schema.gen.ts'
+import type { CourseStart, Destination, DestinationInput, DrawnRoute, OnTheWay, PlannedRoute, PlannedRouteUpdate, RouteLineUpdate, RouteSuggestion, WayCorrection } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
 import { useBoats } from '../app/boats.ts'
 import { t } from '../i18n/index.ts'
@@ -363,4 +363,20 @@ export function useDestinationSentence(boatId: string, short = false): (place: s
   const underway = state === 'sailing' || state === 'motoring'
   if (short) return (place) => t(underway ? 'destination.isShort' : 'destination.isNextShort', { place })
   return (place) => t(underway ? 'destination.is' : 'destination.isNext', { place })
+}
+
+/** Suggested routes between two places (0.34): asks again until the server is done, `signal` ends it. */
+export function useSuggestRoute(boatId: string) {
+  return useMutation({
+    mutationFn: async ({ from, to, signal }: { from: [number, number]; to: [number, number]; signal: AbortSignal }): Promise<RouteSuggestion> => {
+      const place = ([longitude, latitude]: [number, number]) => ({ latitude, longitude })
+      for (;;) {
+        // the server answers "pending" after 10 s by itself: no pause needed
+        const found = await api('suggestRoute', { params: { boatId }, body: { from: place(from), to: place(to) }, signal })
+        if (found.status !== 'pending') return found
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        signal.throwIfAborted()
+      }
+    },
+  })
 }

@@ -1038,7 +1038,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const map = mapRef.current
     if (!map) return
     // a line being drawn: that alone, once there is one
-    const drawn: number[][] = edit?.points ?? []
+    const drawn: number[][] = [...(edit?.points ?? []), ...(edit?.others ?? []).flat()]
     const points = drawn.length > 1 ? [...drawn] : [...pointsOf(track), ...pointsOf(ghost), ...pointsOf(view)]
     if (boat && drawn.length < 2) points.push([boat.position.longitude, boat.position.latitude])
     if (home && drawn.length < 2) points.push([home.longitude, home.latitude])
@@ -1085,6 +1085,12 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showsWind, ready])
+  // a route was suggested: all of it, wherever the map was (other changes of the line leave the map alone)
+  const suggested = edit?.suggested ?? 0
+  useEffect(() => {
+    if (ready && suggested) fit(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, suggested])
   // the map got bigger or smaller (full screen): keep showing what the mode shows
   const resized = () => {
     mapRef.current?.resize()

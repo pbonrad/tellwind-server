@@ -34,7 +34,8 @@ const empty = (status: RouteDepths['status']): RouteDepths => ({ status, stretch
 const round = (v: number, digits: number) => Number(v.toFixed(digits))
 const lengthOf = (list: Stretch[]) => list.reduce((sum, s) => (s.kind === 'shallow' ? sum + s.to - s.from : sum), 0)
 
-function dtoOf(samples: DepthSamples, line: number[][], draft: number | null): RouteDepths {
+/** What is tight or too shallow along a line, from its samples. */
+export function depthsOf(samples: DepthSamples, line: number[][], draft: number | null): RouteDepths {
   // without a draft everything counts as deep: only what is not known is left
   const { stretches: list, noDepth } = stretches(samples, draft ?? -1000)
   const along = distances(line)
@@ -81,7 +82,7 @@ export async function routeDepths(pool: Pool, routeId: string, draft: number | n
     [routeId],
   )
   const row = rows[0]
-  return row ? dtoOf(samplesOf(row), row.line.coordinates, draft) : empty('pending')
+  return row ? depthsOf(samplesOf(row), row.line.coordinates, draft) : empty('pending')
 }
 
 /** How much of each route is too shallow (m), for the routes list; none without a draft. */
@@ -102,7 +103,7 @@ export async function drawnDepths(depths: Depths, line: number[][], draft: numbe
   const late = new Promise<null>((resolve) => signal.addEventListener('abort', () => resolve(null), { once: true }))
   try {
     const samples = await Promise.race([depths.along(line, signal), late])
-    return samples ? dtoOf(samples, line, draft) : empty('pending')
+    return samples ? depthsOf(samples, line, draft) : empty('pending')
   } catch (err) {
     if (signal.aborted) return empty('pending')
     onError(err as Error)

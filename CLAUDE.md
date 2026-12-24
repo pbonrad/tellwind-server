@@ -93,6 +93,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
   in `server/test/fixtures/seamap` (`SEAMAP_TILES_URL=file://…`), never the internet. Depths along planned routes from Open Waters
   Seascape (`seascape/`, `DEPTHS_ENABLED`; test tiles in `server/test/fixtures/seascape`, `SEASCAPE_TILES_URL`), taken down to the lowest tide with
   `server/data/msl-lat.gz`. They mark a route and never say that the boat fits; not under way (dashboard) and not on share pages.
+  Suggested routes (`routing/`, `ROUTING_ENABLED`, off by default) use the same tiles: "suggested, check it on a chart", never "safe", never the destination by themselves.
 - A new setting also goes into `docker-compose.yml`'s `environment`, or `.env` never reaches the container.
 - Tellwind is for planning, reviewing and the logbook, never for navigation. Say "not for navigation" where a sailor might take a number as a fix.
 

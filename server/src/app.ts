@@ -29,6 +29,7 @@ import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
 import type { SeamapTiles } from './seamap/tiles.ts'
 import type { Depths } from './seascape/along.ts'
+import type { Suggester } from './routing/suggester.ts'
 import { outlierParams } from './tracks/outliers.ts'
 import { DEFAULT_WEB_DIR, webRoutes } from './web/routes.ts'
 import { inviteRoutes } from './crew/invite-routes.ts'
@@ -79,6 +80,8 @@ export interface AppDeps {
   seamapTiles?: SeamapTiles
   /** Reads the depths along routes (0.33); none: no depths. */
   depths?: Depths
+  /** Suggests routes (0.34); none: switched off. */
+  suggester?: Suggester
   /** Tuning for tests: how long that check may take. */
   wayCheckMs?: number
   /** The current weather's cache, shared with the worker's weather warnings (made from `weather` when not given). */
@@ -109,6 +112,7 @@ export function buildApp({
   routeForecasts: sharedRouteForecasts,
   seamapTiles,
   depths,
+  suggester,
   wayCheckMs,
   resolveHost,
 }: AppDeps): FastifyInstance {
@@ -151,7 +155,10 @@ export function buildApp({
   })
   app.decorate('live', hub)
   // End open event streams first, or closing the server would wait for them forever.
-  app.addHook('preClose', async () => hub.closeAll())
+  app.addHook('preClose', async () => {
+    hub.closeAll()
+    suggester?.close()
+  })
 
   // JSON answers compressed (track lists, trips with geometry); streams (SSE) and files untouched
   app.addHook('onSend', async (req, reply, payload) => {
@@ -195,7 +202,7 @@ export function buildApp({
       onIngested?.(boatId)
     },
   })
-  void app.register(authRoutes, { pool, setup, ...(loginAttemptsPer5Min ? { loginAttemptsPer5Min } : {}) })
+  void app.register(authRoutes, { pool, setup, suggestRoutes: !!suggester, ...(loginAttemptsPer5Min ? { loginAttemptsPer5Min } : {}) })
   void app.register(inviteRoutes, { pool, ...(loginAttemptsPer5Min ? { attemptsPer5Min: loginAttemptsPer5Min } : {}) })
   void app.register(apiRoutes, {
     pool,
@@ -242,6 +249,7 @@ export function buildApp({
     seamap: config.seamapEnabled ?? true,
     ...(seamapTiles ? { seamapTiles } : {}),
     ...(depths ? { depths } : {}),
+    ...(suggester ? { suggester } : {}),
     ...(wayCheckMs ? { wayCheckMs } : {}),
   })
   void app.register(boatSyncRoutes, {

@@ -110,6 +110,9 @@ jobs:
           # the image can read depth tiles (WebAssembly decoder, 0.33)
           docker compose exec -T app node -e "import('/app/server/dist/seascape/tiles.js').then(async (t) => { const d = await t.decodeDepths(require('node:fs').readFileSync(0)); if (d?.length !== 512 * 512) process.exit(1) })" \
             < server/test/fixtures/seascape/11/1051/667.webp
+          # and suggest a route: the search's thread, its files and the land and tide data are there (0.34)
+          docker compose cp server/test/fixtures app:/tmp/fixtures
+          docker compose exec -T app node -e "import('/app/server/dist/routing/suggester.js').then(async ({ Suggester }) => { const s = new Suggester({ databaseUrl: process.env.DATABASE_URL, seascapeUrl: 'file:///tmp/fixtures/seascape', seamapUrl: 'file:///tmp/fixtures/seamap' }); const r = await s.ask({ from: [5.33, 53.06], to: [5.3, 52.98], draft: 1.9 }, 60000); console.log(r.status, r.routes.length); process.exit(r.status === 'ok' ? 0 : 1) })"
 
       - name: Container logs
         if: failure()

@@ -224,6 +224,8 @@ All boat data is stored only on your server. Two kinds of outside services are u
   asked for them.)
 - **Open Waters Seascape** (depths along planned routes): the server fetches the depth tiles along each planned route,
   also while it is drawn (about 13 KB a tile of 6 nm, kept for 180 days). Set `DEPTHS_ENABLED=false` to switch this off.
+  With `ROUTING_ENABLED=true` it also fetches the depth and sea chart tiles of the whole area between two places when you ask
+  for a suggested route there.
 
 Nothing else is contacted, and the app has no tracking or analytics.
 
@@ -1258,6 +1260,7 @@ Set these in `.env`:
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
 | `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks, and where routes cross land: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
+| `ROUTING_ENABLED` | `false` | *Suggest a route* while drawing: a line between two places by the depths, for the boat's draft at the lowest tide, off land and mapped rocks. For planning only: it knows no locks, fairways or traffic separation, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
 
 ### Images and updates
 

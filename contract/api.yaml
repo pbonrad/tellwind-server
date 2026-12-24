@@ -2107,6 +2107,34 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /api/v1/boats/{boatId}/routes/suggest:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: suggestRoute
+      description: >-
+        Suggests a route between two places by the depths (0.34, owner and crew): off land, round water too shallow for the boat's draft at
+        the lowest tide, away from mapped rocks. A draft for the editor: nothing is stored. Knows no tide, locks, fairways or traffic
+        schemes: check it on a chart, not for navigation. `pending`: not done within about 10 s; ask the same again. 422 `no_draft`: the
+        boat's draft is not known. 404 also when switched off (ROUTING_ENABLED, off by default). 503: too many wait, or it failed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteSuggestionInput' }
+      responses:
+        '200':
+          description: One or two routes, the recommended one first; none unless ok or shallow.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteSuggestion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/boats/{boatId}/routes/{routeId}/line:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -2760,6 +2788,7 @@ components:
       required: [user, version]
       properties:
         version: { type: string, description: "Tellwind's version (only for logged-in users)." }
+        suggestRoutes: { type: boolean, description: 'Routes can be suggested (0.34, ROUTING_ENABLED).' }
         user:
           type: object
           required: [username, units]
@@ -3922,6 +3951,49 @@ components:
             Where the line crosses land for 50 m or more, in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals
             and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known.
           items: { $ref: '#/components/schemas/RouteLand' }
+        depths: { $ref: '#/components/schemas/RouteDepths' }
+
+    RouteSuggestionInput:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from: { $ref: '#/components/schemas/Position' }
+        to: { $ref: '#/components/schemas/Position' }
+
+    RouteSuggestion:
+      type: object
+      required: [status, draft, routes, moved]
+      properties:
+        status:
+          type: string
+          enum: [pending, ok, shallow, no_way, no_water, too_far]
+          description: >-
+            shallow: no way without too shallow water, the routes go through it as briefly as possible; no_way: the places lie in separate
+            waters (a lock or a dam between them); no_water: no large enough water within 2 nm of one of them; too_far: more than about
+            60 to 100 nm apart.
+        draft: { type: number, description: "m, the boat's draft it was worked out for" }
+        routes: { type: array, maxItems: 2, items: { $ref: '#/components/schemas/SuggestedRoute' } }
+        moved:
+          type: object
+          description: How far (m) each end lies from where it was asked for; the way between is not part of the route.
+          required: [start, end]
+          properties:
+            start: { type: number }
+            end: { type: number }
+
+    SuggestedRoute:
+      type: object
+      required: [kind, coordinates, distance, clearOfRocks, depths]
+      properties:
+        kind: { type: string, enum: [recommended, shortest], description: 'shortest: at least 3 nm and 20 % shorter, through tight or too shallow water' }
+        coordinates:
+          type: array
+          minItems: 2
+          description: '[longitude, latitude]'
+          items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
+        distance: { type: number, description: m }
+        clearOfRocks: { type: [number, 'null'], description: 'm it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them); null: they could not be checked.' }
         depths: { $ref: '#/components/schemas/RouteDepths' }
 
     RouteLand:

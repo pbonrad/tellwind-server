@@ -269,3 +269,54 @@ test('a route over land says so: on its page, in the list and while it is drawn'
     await page.request.delete(`${api}/${id}`, { headers })
   }
 })
+
+// the e2e server reads the test tiles (server/test/fixtures/seascape), never the internet
+test('a route is suggested between two points, taken back with one undo, and saved', async ({ page, baseURL }, info) => {
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const boat = new URL(page.url()).pathname.split('/')[2]!
+  const api = `/api/v1/boats/${boat}`
+  const headers = { origin: baseURL! }
+  const { details } = (await (await page.request.get(`${api}`)).json().catch(() => ({}))) as { details?: { draft?: number | null } }
+  expect((await page.request.patch(`${api}/details`, { headers, data: { draft: 1.9 } })).ok()).toBe(true)
+  // the shallows off Enkhuizen
+  expect((await page.request.put(`${api}/home`, { headers, data: { latitude: 52.72, longitude: 5.33 } })).ok()).toBe(true)
+  let saved: string | null = null
+  try {
+    await page.goto(`/boats/${boat}/routes/new`)
+    const pin = page.locator('.map-pin, .map-boat').first()
+    await expect(pin).toBeVisible()
+    await page.waitForTimeout(500) // the map's size and its first fit
+    const box = (await page.locator('.boat-map-canvas canvas').boundingBox())!
+    const press = async (dx: number, dy: number) => {
+      const at = { x: Math.round(box.x + box.width / 2 + dx), y: Math.round(box.y + box.height / 2 + dy) }
+      if (info.project.name === 'phone') await page.touchscreen.tap(at.x, at.y)
+      else await page.mouse.click(at.x, at.y)
+    }
+    const suggest = page.getByRole('button', { name: 'Suggest a route' })
+    await press(-150, 120)
+    await expect(suggest).toHaveCount(0)
+    await press(150, -120)
+    await suggest.click()
+    await expect(page.getByText(/^Suggested for a draft of 1.90? m/)).toBeVisible({ timeout: 30_000 })
+    await expect(suggest).toHaveCount(0)
+    const total = page.locator('.editor-totals')
+    await expect(total).not.toContainText('2 points')
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(total).toContainText('2 points')
+    await expect(suggest).toBeVisible()
+    await page.getByRole('button', { name: 'Redo' }).click()
+    await expect(total).not.toContainText('2 points')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.waitForURL(/\/routes\/\d+$/)
+    saved = new URL(page.url()).pathname.split('/').at(-1)!
+  } finally {
+    if (saved) await page.request.delete(`${api}/routes/${saved}`, { headers })
+    await page.request.delete(`${api}/home`, { headers })
+    await page.request.patch(`${api}/details`, { headers, data: { draft: details?.draft ?? null } })
+  }
+})

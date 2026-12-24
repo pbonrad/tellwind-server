@@ -70,12 +70,12 @@ export function registerOriginCheck(app: FastifyInstance): void {
 
 export async function authRoutes(
   app: FastifyInstance,
-  opts: { pool: Pool; setup: SetupCode; loginAttemptsPer5Min?: number },
+  opts: { pool: Pool; setup: SetupCode; loginAttemptsPer5Min?: number; suggestRoutes?: boolean },
 ): Promise<void> {
   const { pool, setup } = opts
   /** What the web app needs of the logged-in user: name and display units. */
   // the version only for logged-in users: public answers don't tell which known holes to try
-  const sessionBody = async (user: User) => ({ user: { username: user.username, units: await getUnits(pool, user.id) }, version: VERSION })
+  const sessionBody = async (user: User) => ({ user: { username: user.username, units: await getUnits(pool, user.id) }, version: VERSION, suggestRoutes: opts.suggestRoutes ?? false })
   const limiter = new RateLimiter(opts.loginAttemptsPer5Min ?? 10, 5 * 60_000)
   // wrong setup codes, counted like failed logins
   const setupLimiter = new RateLimiter(opts.loginAttemptsPer5Min ?? 10, 5 * 60_000)
