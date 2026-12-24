@@ -200,6 +200,30 @@ test('best departures (2026-12-19): a suggestion and a cell of the strip set the
     await expect(pill).toHaveAttribute('aria-pressed', 'false')
     const lineHeights = await best.locator('.best-departure').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
     expect(new Set(lineHeights.map((h) => Math.round(h))).size).toBe(1)
+    // … whatever the hours suggested: the longest texts of a 24-hour and a 12-hour clock, at every level (2026-12-24: the
+    // rows folded to three lines on CI only, by the time of day)
+    const folded = await best.locator('.best-departures-list').evaluate((list) => {
+      const li = list.querySelector('li')!.cloneNode(true) as HTMLElement
+      list.append(li)
+      const row = li.querySelector('.best-departure')!
+      const height = (when: string, across: boolean, word: string) => {
+        row.className = ['best-departure', across && 'across', when.length > 20 && 'long'].filter(Boolean).join(' ')
+        row.querySelector('.best-departure-when')!.textContent = when
+        row.querySelector('.level-badge > strong + span')!.textContent = word
+        return row.getBoundingClientRect().height
+      }
+      const two = height('Thu 13:00', false, 'Easy')
+      const out: string[] = []
+      for (const word of ['Easy', 'Light', 'Sustained', 'Demanding', 'Dangerous']) {
+        for (const when of ['Wed 00:00–10:00', 'Wed 12:00–Thu 00:00', 'Wed 12:00 AM–10:00 AM', 'Wed 12:00 PM–Thu 12:00 AM']) {
+          const h = height(when, when.includes('Thu'), word)
+          if (Math.abs(h - two) > 2) out.push(`${when} ${word}: ${h} px, not ${two}`)
+        }
+      }
+      li.remove()
+      return out
+    })
+    expect(folded).toEqual([])
     if (process.env.BEST_SHOT) await page.screenshot({ path: `${process.env.BEST_SHOT}-${page.viewportSize()!.width}.png`, fullPage: true })
     const when = weather.locator('.route-depart-when')
     const asked = page.waitForRequest((r) => /\/routes\/[^/]+\/weather\?.*depart=/.test(r.url()))

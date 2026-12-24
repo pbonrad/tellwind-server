@@ -99,7 +99,10 @@ test('trips: plan one from routes, change the order, share it with and without t
     await plan.getByRole('button', { name: 'Edit order' }).click()
     const edit = page.getByRole('group', { name: 'Edit the legs' })
     await edit.getByRole('button', { name: /^Remove / }).nth(1).click()
+    // one leg is listed before the save already: without waiting for its answer the reload could cut it off
+    const legs = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/legs') && r.ok())
     await plan.getByRole('button', { name: 'Save' }).click()
+    await legs
     await expect(plan.getByRole('listitem')).toHaveCount(1)
     await page.reload()
     await expect(plan.getByText(/^1 leg /)).toBeVisible()

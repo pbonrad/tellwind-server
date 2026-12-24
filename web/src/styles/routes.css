@@ -1480,25 +1480,30 @@
   text-align: left;
   cursor: pointer;
 }
-/* each of the two lines stays one line (owner's report: wrapping moved the layout): the break between them is an
-   empty item as wide as the row. The times are never cut; the notes are, at their end */
+/* two lines, never three (owner's report: wrapping moved the layout), whatever the font and the clock (12-hour times
+   are half as wide again): the notes ask for all of a line but the Sail index's room, so they start the second, and an
+   index that finds no room on the first goes there too. The times are never cut; the notes are, at their end */
 .best-departure > * {
   flex-shrink: 0;
   white-space: nowrap;
 }
-.best-departure::after {
-  content: '';
-  flex-basis: 100%;
-  order: 1;
-}
 .best-departure > .best-departure-notes {
-  flex: 1 1 0;
+  flex: 1 1 calc(100% - 4.5rem);
   order: 3;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* a window over midnight names both days: its level by number and colour, the word for screen readers only */
+/* room for the number at least; the word wraps out of sight where it doesn't fit */
+.best-departure > .level-badge {
+  flex: 1 1 6.4em;
+  flex-wrap: wrap;
+  max-width: max-content;
+  height: 1.6em;
+  overflow: hidden;
+}
+/* a window over midnight names both days, and 12-hour times are long: the level by number and colour, the word for
+   screen readers only */
 @container best-departures (max-width: 400px) {
   .best-departure.across > .level-badge > strong + span {
     position: absolute;
@@ -1508,11 +1513,29 @@
     clip: rect(0 0 0 0);
   }
 }
-/* no room for times, level and Sail index in one line (at most 356 px, measured over every hour and level; the desktop
-   panel's list has 360): the Sail index starts the second */
+@container best-departures (max-width: 460px) {
+  .best-departure.long > .level-badge > strong + span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+/* phones (the desktop panel's list has 360): the Sail index always starts the second line, after an empty item as wide
+   as the row */
 @container best-departures (max-width: 356px) {
+  .best-departure::after {
+    content: '';
+    flex-basis: 100%;
+    order: 1;
+  }
   .best-departure > .sail-index-badge {
     order: 2;
+  }
+  .best-departure.long > .best-departure-when {
+    font-size: 0.8rem;
+    line-height: calc(1.5 * 1rem); /* as tall as the other rows */
   }
 }
 .best-departure:hover {

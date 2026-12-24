@@ -199,7 +199,7 @@ function Suggestions({ data, departAt, onChoose }: { data: RouteDepartures; depa
           <li key={w.best}>
             <button
               type="button"
-              className={across ? 'best-departure across' : 'best-departure'}
+              className={['best-departure', across && 'across', when.length > 20 && 'long'].filter(Boolean).join(' ')}
               aria-current={inside ? 'true' : undefined}
               onClick={() => onChoose(best.depart)}
             >
