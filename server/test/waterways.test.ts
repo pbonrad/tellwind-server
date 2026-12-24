@@ -160,6 +160,16 @@ describe('canals as a network (0.34)', () => {
     expect(tollOf([low, bridge(2, 900, 505, { opens: true, clearance: 2.5 })])).toBe(Infinity)
   })
 
+  it('a join does not lead past a bridge', () => {
+    const net = new Waterways(tilesWith([{ kind: 'canal', points: [[200, 500], [600, 500]] }, { kind: 'canal', points: [[720, 500], [1200, 500]] }]), 14, here)
+    const passages = new Passages(here, 17)
+    passages.add([bridge(1, 660, 505, { opens: false, clearance: 2.44 })], 14)
+    const { extra } = passages.tolls(net)
+    const joins = net.ways.flatMap((w, k) => (w.line < 0 ? [extra[k]] : []))
+    expect(joins.length).toBeGreaterThan(0)
+    expect(joins.every((v) => v === Infinity)).toBe(true)
+  })
+
   it('a finer tile corrects a coarser one', () => {
     const passages = new Passages(here, 17)
     passages.add([bridge(1, 600, 505, { opens: true, clearance: 5 })], 14)

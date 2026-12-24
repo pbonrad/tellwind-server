@@ -134,18 +134,18 @@ export class Waterways {
   /** The ways within `metres` of a place on the plane, with how far off each is (m). */
   near(p: P, metres: number): { way: number; off: number }[] {
     const side = SQUARE_M / this.#plane.unit
-    // a way is at most a unit long, and filed under its middle
+    // a way is filed under places on it at most a unit apart
     const reach = Math.ceil((metres / this.#plane.unit + 1) / side)
-    const found: { way: number; off: number }[] = []
+    const found = new Map<number, { way: number; off: number }>()
     for (let i = -reach; i <= reach; i++) {
       for (let j = -reach; j <= reach; j++) {
         for (const way of this.#squares.get(`${Math.floor(p.x / side) + i}/${Math.floor(p.y / side) + j}`) ?? []) {
           const off = this.#off(this.ways[way]!, p)
-          if (off <= metres) found.push({ way, off })
+          if (off <= metres) found.set(way, { way, off })
         }
       }
     }
-    return found
+    return [...found.values()]
   }
 
   /**
@@ -241,12 +241,16 @@ export class Waterways {
     const way = this.ways.push({ a, b, length, line, fairway, land: null, width: null }) - 1
     this.at[a]!.push(way)
     this.at[b]!.push(way)
-    if (line < 0) return
     const side = SQUARE_M / this.#plane.unit
-    const square = `${Math.floor((this.x[a]! + this.x[b]!) / 2 / side)}/${Math.floor((this.y[a]! + this.y[b]!) / 2 / side)}`
-    const there = this.#squares.get(square)
-    if (there) there.push(way)
-    else this.#squares.set(square, [way])
+    // a join may be longer than a unit
+    const parts = Math.ceil(length / this.#plane.unit)
+    for (let k = 0; k < parts; k++) {
+      const t = (k + 0.5) / parts
+      const square = `${Math.floor((this.x[a]! + (this.x[b]! - this.x[a]!) * t) / side)}/${Math.floor((this.y[a]! + (this.y[b]! - this.y[a]!) * t) / side)}`
+      const there = this.#squares.get(square)
+      if (!there) this.#squares.set(square, [way])
+      else if (there.at(-1) !== way) there.push(way)
+    }
   }
 
   #off(w: Way, p: P): number {
@@ -265,7 +269,7 @@ export class Waterways {
       const best = new Map<number, { way: Way; off: number }>()
       for (const { way, off } of this.near(p, JOIN_M)) {
         const w = this.ways[way]!
-        if (w.line === own.line || w.a === point || w.b === point) continue
+        if (w.line < 0 || w.line === own.line || w.a === point || w.b === point) continue
         if (off < (best.get(w.line)?.off ?? Infinity)) best.set(w.line, { way: w, off })
       }
       const far = (q: number) => Math.hypot(this.x[q]! - p.x, this.y[q]! - p.y)

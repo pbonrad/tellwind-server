@@ -107,11 +107,12 @@ export class Passages {
     const list = [...this.#bridges.values()]
     for (const b of list) {
       if (b.verdict === 'fits' || (b.verdict !== 'mustOpen' && this.#opensBeside(b, list))) continue
-      /** The nearest way of each line. */
+      /** The nearest way of each line; each join by itself, or it would lead round the bridge (Amsterdam, Leliesluis). */
       const nearest = new Map<number, { way: number; off: number }>()
       for (const p of b.points) {
         for (const found of net.near(p, ON_M)) {
-          const { line } = net.ways[found.way]!
+          const { line: of } = net.ways[found.way]!
+          const line = of < 0 ? -1 - found.way : of
           if (found.off < (nearest.get(line)?.off ?? Infinity)) nearest.set(line, found)
         }
       }
