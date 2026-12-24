@@ -479,6 +479,23 @@ Decided 2026-12-23. The boat's Signal K may hold tracks from before Tellwind was
 - Needs Signal K 2.33 with the tracks plugin (`@signalk/tracks-plugin`). Position, speed and course only.
 - Released with it: pages scroll past their maps (all on phones, the import maps on a computer), and the wind instrument shows arrows marked A and T.
 
+## Drawing and editing routes (tellwind-server)
+
+Built 2026-12-24, not released yet; decided the same day.
+
+- Draw a route on the map, or change the line of any route of Tellwind's own: add, move, insert and delete points, undo and redo.
+- The ends catch on the home harbour and the ends of other routes, so that a trip's legs join. "Fewer points" thins out a route saved from a track. "Start from the boat".
+- On phones and tablets the map fills the screen while drawing.
+- Save changes the route everywhere, or keeps the old one and adds a new one.
+
+Next: changing routes on board. A route stored in Signal K by another plugin (Freeboard-SK) can only be saved as a new one today, because the boat would send its old line again.
+
+- The boat's plan lists the changed routes of other providers, the Signal K plugin writes them there and confirms.
+- Until it has, the server ignores the boat's old line, as it does for deleted routes.
+- Contract change, plugin first. The server alone decides whether a line can be changed (`lineEditable`), so the web app needs no change.
+
+Ideas left out for now: adding points before the start, typing coordinates, a warning when the line crosses land or shallow water (comes with computed routes).
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
@@ -547,7 +564,7 @@ Learned from the prototype (TypeScript A\* over a depth grid, on the IJsselmeer,
 
 Possible steps, each about one release unless noted:
 
-- Draw and edit a route on the map. A computed line is a first draft, and drawing is useful by itself.
+- Built 2026-12-24, not released yet: draw and edit a route on the map. A computed line is a first draft, and drawing is useful by itself.
 - Open water from Seascape depths, with snapping and approaches (about two releases).
 - The tide in tidal waters: the depth at low water plus the height of tide at the time of passing. Essential for the Wadden Sea, not optional.
 - Done in 0.22.0: bridges and locks along any route, also the imported routes of today, so this step does not need computed routes:

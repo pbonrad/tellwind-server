@@ -384,6 +384,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Set-up (release 0.31.0, 2026-12-24, after the reviews): until the first data arrives, *Settings → Connections* lists the steps on the boat
   from installing the plugin on, and an empty dashboard leads there. The notifications one can get are listed before turning
   them on, as plain lines; what goes wrong is said in plain words, never in the browser's.
+- Drawing and editing routes (owner's decisions 2026-12-24): on phones and tablets the map fills the screen, with a bar
+  above and below it; on a computer the route page keeps its layout and the panel changes. Save changes the route everywhere (trips, the
+  destination, Signal K), "Save as new route" keeps the old one. A route stored on board by another plugin (e.g. from
+  Freeboard-SK) can only be saved as a new one, since the boat would send its old line again; changing it on board is to follow
+  (ROADMAP). The ends catch on the home harbour and other routes' ends; "Fewer points"; "Start from the boat". Left
+  out: adding points before the start. A changed route is no longer updated by a newer file, so importing the old file can't undo the change.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

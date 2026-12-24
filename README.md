@@ -38,7 +38,7 @@ trips, look back with statistics, and export them as a readable logbook.
   the instruments showing what they showed then, at up to 3000× speed. Download it as a Full HD
   video for YouTube or a slideshow, at the length you choose, made in your browser.
 - **Planned routes and destination:** import the routes you planned in Navionics or another app
-  (or send them from the iPad with a Shortcut), or save a sailed track as a route. Choose one as
+  (or send them from the iPad with a Shortcut), draw and change them on the map, or save a sailed track as a route. Choose one as
   the destination: the dashboard and share pages show the way ahead on the map, the time of arrival
   and the distance to go.
 - **Widget and Apple Watch:** the boat on the Home Screen or Lock Screen of an iPhone or iPad: where it lies,
@@ -391,6 +391,8 @@ to be open there.
 **Routes** (plugin setting *Share routes with Signal K*, on):
 - Your planned routes appear in Signal K's apps such as Freeboard-SK, and routes made there appear
   in Tellwind.
+- A route changed in Tellwind changes in Signal K too, except while the instruments follow it: they keep the old line until the
+  course is stopped. Routes made in Freeboard-SK are changed there; Tellwind can save a change of one as a new route.
 - Deleting a route on either side deletes it on the other. Tellwind asks first. While the boat is
   offline, changes wait until it is back.
 - A route you start on board becomes the destination in Tellwind.
@@ -576,6 +578,14 @@ Good to know:
   as long are listed but don't count). The download button at the bottom saves the route as GPX for a
   plotter or another app. On the dashboard the destination's name opens its route. See
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
+- **Drawing a route:** *Draw* on the Routes page, or the pencil among the buttons on a route's page to change
+  its line. Tap the map to add points, drag a point to move it, drag or tap the dot between two points
+  to add one there, tap a point to select and delete it. The distance and the course of each leg are listed.
+  The first and last point catch on your home harbour and the ends of your other routes (the rings), so that the legs of a
+  trip join. *Fewer points* thins out a route with many points and says how far the line moves. On phones and tablets the map fills the
+  screen. *Save* changes the route wherever it is used: in trips, as the destination, in Signal K. *Save as new route*
+  keeps the old one too. A changed route is no longer updated by a newer file from Navionics: importing it adds
+  another route. For planning, not for navigation: Tellwind does not check depths or land, so check the route on a chart.
 - **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
   three tabs under the route's name, ends and distance, *Weather* (open first), *On the way* and *History*. Choose the direction
   (⇅ beside the two harbours sails the other way) and the departure (now, any time within the 7-day forecast, or an hour earlier or later with the
