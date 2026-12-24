@@ -1,0 +1,287 @@
+import { VectorTile } from '@mapbox/vector-tile'
+import { PbfReader } from 'pbf'
+import { perDegree } from '../geo/line.ts'
+import type { Tile } from '../geo/tiles.ts'
+import { landIn } from './land.ts'
+import { SEAMAP_ZOOM } from './tiles.ts'
+
+/**
+ * Marked channels (release 0.34, owner's decision 2026-12-24): where red and green lateral marks lead through water that a
+ * coarse depth survey shows as too shallow, because the channel is narrower than its cells (off Marstal: 45 m between
+ * the buoys, cells of 115 m). From the marks in the Seamap tiles (OpenStreetMap); port and starboard are those of the direction
+ * of buoyage, so it holds in both IALA regions.
+ * Both rows of marks are followed step by step from pairs of a port and a starboard mark; the line runs midway and keeps
+ * clear of each mark. Marks on one side only make no channel: a guessed one would be worse than none. Says nothing about depth.
+ */
+export interface Channel {
+  /** Midway between the marks, in the direction of buoyage, [lon, lat]. */
+  line: [number, number][]
+  /** From the line to the marks (m), for each of its legs. */
+  half: number[]
+  /** Which points of the line lie between two marks. */
+  pairs: number[]
+}
+
+/** The two marks of a pair are at most this far apart (m). */
+const WIDEST_M = 300
+/** From one mark of a row to the next (m). */
+const NEXT_M = 700
+/** A row bends less than this from mark to mark. */
+const BEND_COS = Math.cos((75 * Math.PI) / 180)
+/** The line keeps this far from every mark, or half the channel's width where that is less (m). */
+const CLEAR_M = 25
+/** Straight on past the first and last pair, unless there is land: to turn right between two marks passes one of them closely (m). */
+export const PAST_M = 60
+const LAND_STEP_M = 10
+
+interface P {
+  x: number
+  y: number
+}
+interface Pair {
+  port: number
+  starboard: number
+}
+
+const sub = (a: P, b: P): P => ({ x: a.x - b.x, y: a.y - b.y })
+const dot = (a: P, b: P) => a.x * b.x + a.y * b.y
+const cross = (a: P, b: P) => a.x * b.y - a.y * b.x
+const size = (a: P) => Math.hypot(a.x, a.y)
+const cosBetween = (a: P, b: P) => dot(a, b) / (size(a) * size(b) || 1)
+const middle = (a: P, b: P): P => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+
+/** The side a lateral mark is on in the direction of buoyage; a preferred channel's mark counts for that channel. */
+function sideOf(p: Record<string, unknown>): 'port' | 'starboard' | null {
+  const type = p['seamark:type'] ?? p.type
+  if (type !== 'buoy_lateral' && type !== 'beacon_lateral') return null
+  const category = p[`seamark:${type}:category`] ?? p[`${type}:category`] ?? p.category
+  if (category === 'port' || category === 'preferred_channel_starboard') return 'port'
+  if (category === 'starboard' || category === 'preferred_channel_port') return 'starboard'
+  return null
+}
+
+type Side = 'port' | 'starboard' | 'north' | 'east' | 'south' | 'west'
+
+/** The side of a cardinal mark that is safe. */
+function cardinalOf(p: Record<string, unknown>): 'north' | 'east' | 'south' | 'west' | null {
+  const type = p['seamark:type'] ?? p.type
+  if (type !== 'buoy_cardinal' && type !== 'beacon_cardinal') return null
+  const category = p[`seamark:${type}:category`] ?? p[`${type}:category`] ?? p.category
+  return category === 'north' || category === 'east' || category === 'south' || category === 'west' ? category : null
+}
+
+export interface Cardinal {
+  /** Where the safe water is from the mark; the danger lies on the other side. */
+  safe: 'north' | 'east' | 'south' | 'west'
+  place: [number, number]
+}
+
+/** The cardinal marks in these tiles. */
+export function cardinalsIn(tiles: Tile[]): Cardinal[] {
+  const marks = marksIn(tiles)
+  return (['north', 'east', 'south', 'west'] as const).flatMap((safe) => marks[safe].map((place) => ({ safe, place })))
+}
+
+function marksIn(tiles: Tile[]): Record<Side, [number, number][]> {
+  const found: Record<Side, Map<string, [number, number]>> = { port: new Map(), starboard: new Map(), north: new Map(), east: new Map(), south: new Map(), west: new Map() }
+  for (const t of tiles) {
+    if (!t.data) continue
+    try {
+      const layer = new VectorTile(new PbfReader(t.data)).layers.seamark
+      for (let i = 0; layer && i < layer.length; i++) {
+        const f = layer.feature(i)
+        const side = f.type === 1 ? (sideOf(f.properties) ?? cardinalOf(f.properties)) : null
+        if (!side) continue
+        const { geometry } = f.toGeoJSON(t.x, t.y, SEAMAP_ZOOM)
+        if (geometry.type !== 'Point') continue
+        const [lon, lat] = geometry.coordinates as [number, number]
+        // one near a tile's edge is in both
+        found[side].set(`${lon.toFixed(5)},${lat.toFixed(5)}`, [lon, lat])
+      }
+    } catch {
+      // a tile that cannot be read says nothing
+    }
+  }
+  return Object.fromEntries(Object.entries(found).map(([side, marks]) => [side, [...marks.values()]])) as Record<Side, [number, number][]>
+}
+
+/** The marked channels in these tiles; land on the map cuts them. */
+export function channelsIn(tiles: Tile[]): Channel[] {
+  const { port, starboard } = marksIn(tiles)
+  return channelsBetween(port, starboard, landIn(tiles))
+}
+
+/** The same from the marks themselves ([lon, lat]). */
+export function channelsBetween(port: [number, number][], starboard: [number, number][], onLand: (lon: number, lat: number) => boolean | null = () => null): Channel[] {
+  const first = port[0]
+  if (!first || !starboard.length) return []
+  const [latM, lonM] = perDegree(first[1])
+  const flat = (p: [number, number]): P => ({ x: (p[0] - first[0]) * lonM, y: (p[1] - first[1]) * latM })
+  const place = (p: P): [number, number] => [first[0] + p.x / lonM, first[1] + p.y / latM]
+  const reds = port.map(flat)
+  const greens = starboard.map(flat)
+  const nearest = (to: P, among: P[]) => among.reduce((best, p, i) => (size(sub(p, to)) < size(sub(among[best]!, to)) ? i : best), 0)
+
+  const keyOf = (s: Pair) => `${s.port}/${s.starboard}`
+  const width = (s: Pair) => size(sub(reds[s.port]!, greens[s.starboard]!))
+  const next = new Map<string, Pair | null>()
+  const seeds: Pair[] = []
+  const follow = (start: Pair) => {
+    const right = sub(greens[start.starboard]!, reds[start.port]!)
+    let heading: P = { x: -right.y, y: right.x }
+    let at = start
+    while (!next.has(keyOf(at))) {
+      const to = ahead(at, heading)
+      next.set(keyOf(at), to && { port: to.port, starboard: to.starboard })
+      if (!to) break
+      heading = to.heading
+      at = to
+    }
+  }
+  /** The next pair: one row's mark moves on, or both, whichever leaves the marks closest together. */
+  const ahead = (s: Pair, heading: P): (Pair & { heading: P }) | null => {
+    const on = (row: P[], from: number): number | null => {
+      let best: number | null = null
+      row.forEach((p, i) => {
+        const way = sub(p, row[from]!)
+        const far = size(way)
+        if (i === from || far > NEXT_M || cosBetween(way, heading) < BEND_COS) return
+        if (best === null || far < size(sub(row[best]!, row[from]!))) best = i
+      })
+      return best
+    }
+    const r = on(reds, s.port)
+    const g = on(greens, s.starboard)
+    const options: Pair[] = []
+    if (r !== null) options.push({ port: r, starboard: s.starboard })
+    if (g !== null) options.push({ port: s.port, starboard: g })
+    if (r !== null && g !== null) options.push({ port: r, starboard: g })
+    let best: (Pair & { heading: P }) | null = null
+    for (const o of options) {
+      if (width(o) > WIDEST_M || (best && width(o) >= width(best))) continue
+      const way = { x: 0, y: 0 }
+      for (const step of [sub(reds[o.port]!, reds[s.port]!), sub(greens[o.starboard]!, greens[s.starboard]!)]) {
+        way.x += step.x
+        way.y += step.y
+      }
+      best = { ...o, heading: way }
+    }
+    return best
+  }
+
+  reds.forEach((red, i) => {
+    const g = nearest(red, greens)
+    if (nearest(greens[g]!, reds) === i && size(sub(red, greens[g]!)) <= WIDEST_M) seeds.push({ port: i, starboard: g })
+  })
+  seeds.forEach(follow)
+
+  // from each pair nothing leads to, up to its end or where another channel has it already
+  const led = new Set([...next.values()].flatMap((s) => (s ? [keyOf(s)] : [])))
+  const taken = new Set<string>()
+  const channels: Channel[] = []
+  for (const seed of [...seeds.filter((s) => !led.has(keyOf(s))), ...seeds]) {
+    let points: P[] = []
+    let half: number[] = []
+    let pairs = [0]
+    const end = () => {
+      if (points.length > 1) {
+        const before = past(points[1]!, points[0]!)
+        const after = past(points.at(-2)!, points.at(-1)!)
+        channels.push({
+          line: [...before, ...points, ...after].map(place),
+          pairs: pairs.map((p) => p + before.length),
+          half: [...before.map(() => half[0]!), ...half, ...after.map(() => half.at(-1)!)],
+        })
+      }
+      points = []
+      half = []
+      pairs = [0]
+    }
+    let at: Pair | null = seed
+    while (at && !taken.has(keyOf(at))) {
+      taken.add(keyOf(at))
+      const to: Pair | null = next.get(keyOf(at)) ?? null
+      if (!to) break
+      const leg = legBetween(at, to)
+      if (!leg) end()
+      else {
+        const wide = Math.min(width(at), width(to)) / 2
+        points.push(...(points.length ? leg.slice(1) : leg))
+        pairs.push(points.length - 1)
+        half.push(...Array.from({ length: leg.length - 1 }, () => wide))
+      }
+      at = to
+    }
+    end()
+  }
+  return channels
+
+  function past(from: P, to: P): P[] {
+    const way = sub(to, from)
+    const f = PAST_M / (size(way) || 1)
+    const end = { x: to.x + way.x * f, y: to.y + way.y * f }
+    return overLand([to, end]) ? [] : [end]
+  }
+
+  /** Midway from pair to pair, bent round marks that would be on the wrong side or too near; null: that does not work, or it crosses land. */
+  function legBetween(a: Pair, b: Pair): P[] | null {
+    const clear = Math.min(CLEAR_M, width(a) / 2.2, width(b) / 2.2)
+    let points = [middle(reds[a.port]!, greens[a.starboard]!), middle(reds[b.port]!, greens[b.starboard]!)]
+    for (let turn = 0; turn < 8; turn++) {
+      const bent = bend(points, clear)
+      if (bent === points) return overLand(points) ? null : points
+      points = bent
+    }
+    return null
+  }
+
+  /** One more point beside the mark that is most in the way; the same points when none is. */
+  function bend(points: P[], clear: number): P[] {
+    let worst: { leg: number; short: number; at: P } | null = null
+    for (let k = 1; k < points.length; k++) {
+      const from = points[k - 1]!
+      const way = sub(points[k]!, from)
+      const length = size(way)
+      if (length < 1) continue
+      // to the right, a unit long
+      const right = { x: way.y / length, y: -way.x / length }
+      for (const [row, side] of [[reds, 1], [greens, -1]] as const) {
+        for (const mark of row) {
+          const along = dot(sub(mark, from), way) / length
+          if (along <= 0 || along >= length) continue
+          // a port mark belongs to the left: how far it is short of that; one far on the wrong side belongs to another channel
+          const off = -dot(sub(mark, from), right) * side
+          const short = clear - off
+          if (short <= clear / 4 || off < -2 * CLEAR_M || (worst && short <= worst.short)) continue
+          worst = { leg: k, short, at: { x: mark.x + right.x * clear * side, y: mark.y + right.y * clear * side } }
+        }
+      }
+    }
+    return worst ? [...points.slice(0, worst.leg), worst.at, ...points.slice(worst.leg)] : points
+  }
+
+  function overLand(points: P[]): boolean {
+    for (let k = 1; k < points.length; k++) {
+      const [a, b] = [points[k - 1]!, points[k]!]
+      const parts = Math.max(1, Math.ceil(size(sub(b, a)) / LAND_STEP_M))
+      for (let i = 0; i <= parts; i++) if (onLand(...place({ x: a.x + ((b.x - a.x) * i) / parts, y: a.y + ((b.y - a.y) * i) / parts }))) return true
+    }
+    return false
+  }
+}
+
+/** Whether places lie between the marks of a channel; `spare` (m) for a line drawn by hand. */
+export function inChannels(channels: Channel[], spare = 10): (lon: number, lat: number) => boolean {
+  const legs = channels.flatMap((c) => c.half.map((half, k) => ({ a: c.line[k]!, b: c.line[k + 1]!, reach: half + spare })))
+  return (lon, lat) => legs.some(({ a, b, reach }) => nearestOn(a, b, [lon, lat]).off <= reach)
+}
+
+/** The place on a short leg nearest to another: how far along (0..1) and how far off (m). */
+export function nearestOn(a: number[], b: number[], p: number[]): { t: number; off: number } {
+  const [latM, lonM] = perDegree(p[1]!)
+  const [bx, by] = [(b[0]! - a[0]!) * lonM, (b[1]! - a[1]!) * latM]
+  const [px, py] = [(p[0]! - a[0]!) * lonM, (p[1]! - a[1]!) * latM]
+  const length = bx * bx + by * by
+  const t = length ? Math.max(0, Math.min(1, (px * bx + py * by) / length)) : 0
+  return { t, off: Math.hypot(px - t * bx, py - t * by) }
+}

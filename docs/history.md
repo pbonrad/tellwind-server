@@ -405,6 +405,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   where there is no other way; where nothing is deep enough the way with the least shallow water is shown and marked. Never called safe, never the
   destination by itself. Locks and the tide are later releases. Settled while building: the suggestion goes straight into the drawing, one undo takes
   it back, a click swaps the two; once saved it is a drawn route like any other.
+- Marked channels (owner's decision 2026-12-24, after trying Marstal to Skarø): the depth surveys show the bank beside a narrow channel, so the first
+  suggestion ran over it. Suggestions now follow red and green marks, but only where the depths show too little water and the survey is too coarse for
+  a channel; a detailed survey is believed. "On the way" says "Marked channel, depth not known" there instead of "Too shallow"; outside the
+  marks red stays red. The wrong side of a cardinal mark is avoided whatever the depth.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

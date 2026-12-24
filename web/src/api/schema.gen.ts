@@ -1078,7 +1078,7 @@ export type SuggestedRoute = {
   coordinates: number[][]
   /** m */
   distance: number
-  /** m it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them); null: they could not be checked. */
+  /** m it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them, or of the wrong side of a cardinal mark); null: they could not be checked. */
   clearOfRocks: number | null
   depths: RouteDepths
 }
@@ -1123,14 +1123,14 @@ export type RouteDepths = {
 
 export type RouteDepth = {
   id: string
-  /** At the lowest tide: shallow (less than the draft); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. */
-  kind: "tight" | "shallow"
+  /** At the lowest tide: shallow (less than the draft); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. marked: between the red and green marks of a channel (0.34) that the survey is too coarse to show; the depth there is not known and not part of tooShallow. */
+  kind: "tight" | "shallow" | "marked"
   /** m from the start along the line to where it begins */
   distance: number
   /** m */
   length: number
-  /** m, the least depth at the lowest tide; 0 or less: falls dry */
-  depth: number
+  /** m, the least depth at the lowest tide; 0 or less: falls dry; null: marked */
+  depth: number | null
   position: Position
   /** The stretch's line, [longitude, latitude]. */
   line: number[][]

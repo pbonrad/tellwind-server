@@ -1,0 +1,122 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createPool, type Pool } from '../src/db.ts'
+import { distances } from '../src/geo/line.ts'
+import { suggestRoutes } from '../src/routing/suggest.ts'
+import { cardinalsIn, channelsBetween, channelsIn, inChannels, type Channel } from '../src/seamap/channels.ts'
+import { SeamapTiles, tileSource, tilesAlong } from '../src/seamap/tiles.ts'
+import { Depths, stretches, type GetSeamap } from '../src/seascape/along.ts'
+import { SeascapeTiles } from '../src/seascape/tiles.ts'
+import { TEST_DATABASE_URL, testPool } from './helpers/db.ts'
+
+/** Places as metres east and north of one off Marstal. */
+const O = [10.5273, 54.86] as const
+const [KX, KY] = [64_190, 111_320]
+const at = ([x, y]: number[]): [number, number] => [O[0] + x! / KX, O[1] + y! / KY]
+const metres = ([lon, lat]: number[]) => [(lon! - O[0]) * KX, (lat! - O[1]) * KY]
+const between = (port: number[][], starboard: number[][], onLand?: (x: number, y: number) => boolean) =>
+  channelsBetween(port.map(at), starboard.map(at), onLand && ((lon, lat) => onLand(...(metres([lon, lat]) as [number, number]))))
+const lines = (channels: Channel[]) => channels.map((c) => c.line.map((p) => metres(p).map((v) => Math.round(v / 5) * 5)))
+/** The side of a line's nearest leg a mark is on (m): left is positive. */
+const leftOf = (line: number[][], mark: number[]) => {
+  let best = { off: Infinity, left: 0 }
+  for (let k = 1; k < line.length; k++) {
+    const [a, b] = [line[k - 1]!, line[k]!]
+    const [dx, dy] = [b[0]! - a[0]!, b[1]! - a[1]!]
+    const t = Math.max(0, Math.min(1, ((mark[0]! - a[0]!) * dx + (mark[1]! - a[1]!) * dy) / (dx * dx + dy * dy)))
+    const off = Math.hypot(mark[0]! - a[0]! - t * dx, mark[1]! - a[1]! - t * dy)
+    if (off < best.off) best = { off, left: Math.sign(dx * (mark[1]! - a[1]!) - dy * (mark[0]! - a[0]!)) * off }
+  }
+  return best.left
+}
+
+describe('marked channels (0.34)', () => {
+  it('midway between two rows, in the direction of buoyage: port on the left', () => {
+    // northwards: red in the west
+    expect(lines(between([[0, 0], [0, 400], [0, 800]], [[60, 0], [60, 400], [60, 800]]))).toEqual([[[30, -60], [30, 0], [30, 400], [30, 800], [30, 860]]])
+    // the same marks the other way round lead south
+    expect(lines(between([[60, 0], [60, 400]], [[0, 0], [0, 400]]))).toEqual([[[30, 460], [30, 400], [30, 0], [30, -60]]])
+  })
+
+  it('none from marks on one side, too far apart, or a single pair', () => {
+    expect(between([[0, 0], [0, 400]], [])).toEqual([])
+    expect(between([[0, 0], [0, 400]], [[400, 0], [400, 400]])).toEqual([])
+    expect(between([[0, 0]], [[60, 0]])).toEqual([])
+    expect(between([[0, 0], [0, 900]], [[60, 0], [60, 900]])).toEqual([])
+  })
+
+  it('marks in turn on either side; a bend keeps clear of the marks inside it', () => {
+    const [zigzag] = lines(between([[0, 0], [0, 400], [0, 800]], [[80, 200], [80, 600]]))
+    expect(zigzag!.every(([x]) => x! > 20 && x! < 60)).toBe(true)
+    // northwards, then to the west round the red marks
+    const port = [[0, 0], [0, 300], [-60, 380], [-300, 420]]
+    const starboard = [[50, 0], [50, 300], [-300, 480]]
+    const [c] = between(port, starboard)
+    const line = c!.line.map(metres)
+    for (const m of port) expect(leftOf(line, m)).toBeGreaterThan(15)
+    for (const m of starboard) expect(leftOf(line, m)).toBeLessThan(-15)
+  })
+
+  it('land between the pairs cuts it', () => {
+    const rows = [[[0, 0], [0, 300], [0, 600]], [[60, 0], [60, 300], [60, 600]]] as const
+    expect(lines(between(rows[0] as never, rows[1] as never, (_, y) => y > 400 && y < 430))).toEqual([[[30, -60], [30, 0], [30, 300], [30, 360]]])
+  })
+
+  it('between the marks, with a little to spare for a line drawn by hand; not beside them', () => {
+    const inside = inChannels(between([[0, 0], [0, 400]], [[60, 0], [60, 400]]))
+    expect([[30, 200], [0, 200], [-5, 200], [-30, 200], [100, 200], [30, 560]].map((p) => inside(...at(p)))).toEqual([true, true, true, false, false, false])
+  })
+})
+
+describe('off Marstal, on the real tiles', () => {
+  const HARBOUR: [number, number] = [10.52456, 54.85507]
+  const NORTH = at([-130, 1500])
+  /** The route over the bank that the first version suggested. */
+  const OVER_BANK = [[10.52593, 54.85547], [10.52799, 54.85942], [10.52456, 54.86218]]
+  let pool: Pool
+  let seamap: GetSeamap
+  let tiles: SeascapeTiles
+  beforeAll(async () => {
+    await testPool()
+    pool = createPool(TEST_DATABASE_URL)
+    const marks = new SeamapTiles({ pool, source: tileSource(new URL('./fixtures/seamap', import.meta.url).href) })
+    seamap = (wanted, signal) => marks.get(wanted, new Date(), signal)
+    tiles = SeascapeTiles.from(pool, new URL('./fixtures/seascape', import.meta.url).href)
+  })
+  afterAll(() => pool.end())
+  const kinds = async (line: number[][], use: GetSeamap | undefined = seamap) => stretches(await new Depths(tiles, use).along(line), 1.83).stretches.map((s) => s.kind)
+
+  it('finds the channel round its bend, and the cardinal marks', async () => {
+    const read = await seamap(tilesAlong([HARBOUR, NORTH], 700))
+    expect(channelsIn(read).some((c) => c.line.length >= 10)).toBe(true)
+    const near = cardinalsIn(read).map((c) => [c.safe, ...metres(c.place).map(Math.round)])
+    expect(near).toContainEqual(['south', expect.closeTo(63, -1), expect.closeTo(-403, -1)])
+    expect(near).toContainEqual(['north', expect.closeTo(-316, -1), expect.closeTo(929, -1)])
+  })
+
+  it('the suggestion follows the marks instead of the bank, and passes the north mark not south of it', async () => {
+    const found = await suggestRoutes(HARBOUR, NORTH, { tiles, seamap, draft: 1.83 })
+    expect(found.status).toBe('ok')
+    const line = 'routes' in found ? found.routes[0]!.line : []
+    const way = line.map(metres)
+    // towards the sea, against the direction of buoyage: red on the right here
+    for (const red of [[-297, -263], [-310, -201], [-321, 139], [-317, 584]]) expect(leftOf(way, red)).toBeLessThan(-16)
+    for (const green of [[-349, -195], [-364, 126], [-396, 581]]) expect(leftOf(way, green)).toBeGreaterThan(16)
+    // the last pair is passed straight, the turn comes after it
+    expect(way.some(([x, y]) => Math.abs(x! + 357) < 6 && y! > 630 && y! < 655)).toBe(true)
+    const north = [-316, 929]
+    const samples = way.slice(1).flatMap((b, k) => Array.from({ length: 50 }, (_, i) => way[k]!.map((v, d) => v + ((b[d]! - v) * i) / 50)))
+    expect(samples.some(([x, y]) => y! < north[1]! && Math.hypot(x! - north[0]!, y! - north[1]!) < 100)).toBe(false)
+    expect(distances(line).at(-1)).toBeLessThan(3500)
+    const marks = await kinds(line)
+    expect(marks).toContain('marked')
+    expect(marks).not.toContain('shallow')
+  })
+
+  it('beside the marks too shallow stays too shallow; without the sea chart tiles so does the channel', async () => {
+    expect(await kinds(OVER_BANK)).toContain('shallow')
+    const channel = [[-330, -198], [-343, 132], [-357, 583]].map(at)
+    expect(await kinds(channel)).toContain('marked')
+    expect(await kinds(channel)).not.toContain('shallow')
+    expect(stretches(await new Depths(tiles).along(channel), 1.83).stretches.map((s) => s.kind)).toContain('shallow')
+  })
+})

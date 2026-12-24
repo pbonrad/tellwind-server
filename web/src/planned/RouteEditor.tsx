@@ -384,10 +384,12 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   }
   const { routes, moved, draft } = answer
   const route = routes[s.chosen]
+  const marked = (route?.depths.stretches ?? []).reduce((sum, d) => (d.kind === 'marked' ? sum + d.length : sum), 0)
   const notes = [
     answer.status === 'shallow' ? t('suggest.shallow') : null,
     moved.start >= MOVED_FROM_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
     moved.end >= MOVED_FROM_M ? t('suggest.movedEnd', { distance: formatDistance(moved.end) }) : null,
+    marked ? t('suggest.marked', { length: formatDistance(marked) }) : null,
     route?.clearOfRocks === 0 ? t('suggest.rocksNear') : route?.clearOfRocks === null ? t('suggest.rocksUnknown') : null,
   ].filter((n) => n !== null)
   return (
@@ -461,12 +463,14 @@ function SaveButtons({ editor, short = false }: { editor: RouteEditor; short?: b
 /** "Crosses land for 0.5 nm · 3 bridges, 1 too low · 1 lock · too shallow for 1.2 nm"; borders only where there is neither (owner's decision: they are in the list). */
 function waySummary({ bridges, locks, borders, tooLow, rocks = [], land = [], depths }: OnTheWayData): string {
   const tight = (depths?.stretches ?? []).reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
+  const marked = (depths?.stretches ?? []).reduce((sum, d) => (d.kind === 'marked' ? sum + d.length : sum), 0)
   const parts = [
     land.length ? t('editor.way.land', { length: formatDistance(land.reduce((sum, l) => sum + l.length, 0)) }) : null,
     depths?.tooShallow ? t('editor.way.shallow', { length: formatDistance(depths.tooShallow) }) : null,
     bridges.length ? `${tn('editor.way.bridges', bridges.length)}${tooLow ? `, ${t('editor.way.tooLow', { count: String(tooLow) })}` : ''}` : null,
     locks.length ? tn('editor.way.locks', locks.length) : null,
     tight ? t('editor.way.tight', { length: formatDistance(tight) }) : null,
+    marked ? t('editor.way.marked', { length: formatDistance(marked) }) : null,
     rocks.length ? tn('editor.way.rocks', rocks.reduce((sum, r) => sum + r.count, 0)) : null,
   ].filter((p) => p !== null)
   const text = parts.join(' · ')

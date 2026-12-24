@@ -89,6 +89,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
 - `route_depths` (migration 0052, release 0.33): a planned route's depths evenly along its line (`depths` cm at the lowest tide, NULL = not
   known; `uncertainty` cm; `length_m`), for the line with `geom_hash`: no row or another hash = still to be worked out by the worker. No
   verdict stored (it depends on the draft). No `boat_id` (cascades with its route), so not in `BOAT_DATA`.
+  `marked` (0054, release 0.34): per sample, between the marks of a channel the survey is too coarse to show; empty = nowhere.
 - Signal K (migration 0043, release 0.26): `planned_routes.signalk_id` (the route's id in Signal K, unique per boat) and
   `signalk_provider` (NULL = served by Tellwind's plugin, else the Signal K provider that holds it); source `signalk`. Migration 0051: source `drawn` (drawn on the map).
   `route_deletions` (in `BOAT_DATA`): routes deleted in Tellwind; `confirmed_at` NULL = still to be deleted on board, and

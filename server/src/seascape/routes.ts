@@ -13,8 +13,8 @@ export interface DepthDto {
   /** From the route's start along its line to where it begins (m), and how long it is. */
   distance: number
   length: number
-  /** Least depth at the lowest tide (m, 0 or less: falls dry), and where. */
-  depth: number
+  /** Least depth at the lowest tide (m, 0 or less: falls dry), and where; null in a marked channel, where the survey does not show it. */
+  depth: number | null
   position: { latitude: number; longitude: number }
   /** The stretch's line. */
   line: [number, number][]
@@ -58,7 +58,7 @@ export function depthsOf(samples: DepthSamples, line: number[][], draft: number 
         kind: s.kind,
         distance: s.from,
         length: s.to - s.from,
-        depth: round(s.depth, 2),
+        depth: s.kind === 'marked' ? null : round(s.depth, 2),
         position: { latitude: round(lat, 6), longitude: round(lon, 6) },
         line: part(line, along, s.from, s.to).map(([x, y]) => [round(x, 6), round(y, 6)]),
       }
@@ -71,13 +71,14 @@ interface Row {
   length_m: number
   depths: (number | null)[]
   uncertainty: number[]
+  marked: boolean[]
 }
-const samplesOf = (r: Row): DepthSamples => ({ length: r.length_m, depths: r.depths, uncertainty: r.uncertainty })
+const samplesOf = (r: Row): DepthSamples => ({ length: r.length_m, depths: r.depths, uncertainty: r.uncertainty, marked: r.marked })
 
 /** A route's tight and too shallow stretches; pending until the worker has looked at its line as it is. */
 export async function routeDepths(pool: Pool, routeId: string, draft: number | null): Promise<RouteDepths> {
   const { rows } = await pool.query<Row & { line: { coordinates: number[][] } }>(
-    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, ST_AsGeoJSON(r.geom::geometry, 7)::json AS line
+    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked, ST_AsGeoJSON(r.geom::geometry, 7)::json AS line
        FROM planned_routes r JOIN route_depths d ON d.route_id = r.id AND d.geom_hash = r.geom_hash WHERE r.id = $1`,
     [routeId],
   )
@@ -90,7 +91,7 @@ export async function shallowParts(pool: Pool, routeIds: string[], draft: number
   if (draft === null || !routeIds.length) return new Map()
   // most routes have none: their samples stay in the database
   const { rows } = await pool.query<Row>(
-    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty
+    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked
        FROM planned_routes r JOIN route_depths d ON d.route_id = r.id AND d.geom_hash = r.geom_hash
       WHERE r.id = ANY($1::bigint[]) AND (SELECT min(v) FROM unnest(d.depths) AS v) < $2`,
     [routeIds, Math.round(draft * 100)],
@@ -124,11 +125,11 @@ export async function checkPendingDepths(pool: Pool, depths: Depths, limit = 5):
     const s = await depths.along(r.line.coordinates)
     // only for the line it was worked out for; the route may be gone or changed meanwhile (then it is still due)
     await pool.query(
-      `INSERT INTO route_depths (route_id, geom_hash, length_m, depths, uncertainty)
-       SELECT id, geom_hash, $3, $4::smallint[], $5::smallint[] FROM planned_routes WHERE id = $1 AND geom_hash = $2 FOR SHARE
+      `INSERT INTO route_depths (route_id, geom_hash, length_m, depths, uncertainty, marked)
+       SELECT id, geom_hash, $3, $4::smallint[], $5::smallint[], $6::boolean[] FROM planned_routes WHERE id = $1 AND geom_hash = $2 FOR SHARE
        ON CONFLICT (route_id) DO UPDATE SET geom_hash = EXCLUDED.geom_hash, length_m = EXCLUDED.length_m,
-              depths = EXCLUDED.depths, uncertainty = EXCLUDED.uncertainty, checked_at = now()`,
-      [r.id, r.hash, s.length, s.depths, s.uncertainty],
+              depths = EXCLUDED.depths, uncertainty = EXCLUDED.uncertainty, marked = EXCLUDED.marked, checked_at = now()`,
+      [r.id, r.hash, s.length, s.depths, s.uncertainty, s.marked ?? []],
     )
     boats.add(r.boat_id)
   }

@@ -9,6 +9,7 @@ import { closed, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
  * - too shallow water (`red`) only where asked for, by what is missing
  * - water of unknown depth and doubtful water (grid.ts) more: for harbours and entrances, no shortcut
  * - near land and too shallow water up to half more: a preference, so narrow entrances stay possible
+ * - a marked channel (`channel`, seamap/channels.ts) hardly more than deep water, whatever the depth there says
  * Never over land, ground that falls dry or `blocked` cells (rocks), nor diagonally between two of them.
  */
 export interface Costs {
@@ -29,16 +30,19 @@ export const SHORTEST: Costs = { tight: [1, 1.05], red: [1.6, 1.5], shore: 0.1, 
 
 const UNKNOWN_COST = 2
 const DOUBTFUL_COST = 5
+/** Between the marks of a channel that the depths don't show. */
+const CHANNEL_COST = 1.1
 const SHORE_M = 300
 /** Water smaller than this (m²) is a harbour basin or a pond: no route starts there. */
 const WATER_M2 = 10_000_000
 /** A route's end is moved at most this far to such water (m). */
 export const MOVED_MAX_M = 3704
 
-/** Everything about one grid and draft; `blocked` (1: closed) can be changed between searches. */
+/** Everything about one grid and draft; `blocked` (1: closed) and `channel` (1: between the marks) can be changed between searches. */
 export class Router {
   readonly grid: Grid
   readonly blocked: Uint8Array
+  readonly channel: Uint8Array
   readonly #draft: number
   readonly #away: Uint8Array
   readonly #far: number
@@ -53,6 +57,7 @@ export class Router {
     this.#away = distanceFrom(grid.width, grid.height, (i) => closed(grid.depth[i]!) || grid.depth[i]! < this.#draft, this.#far)
     const cells = grid.width * grid.height
     this.blocked = new Uint8Array(cells)
+    this.channel = new Uint8Array(cells)
     this.#cost = new Float32Array(cells)
     this.#from = new Int8Array(cells)
     this.#done = new Uint8Array(cells)
@@ -60,6 +65,7 @@ export class Router {
 
   /** What a cell costs per cell of length; 0: closed. */
   costOf(i: number, costs: Costs): number {
+    if (this.channel[i]) return CHANNEL_COST
     const d = this.grid.depth[i]!
     if (closed(d) || this.blocked[i]) return 0
     const away = this.#away[i]!
@@ -74,6 +80,9 @@ export class Router {
 
   /** Whether the water here is too shallow for the draft. */
   isRed = (i: number) => this.grid.depth[i]! < this.#draft
+
+  /** Whether a channel is needed here: too shallow, closed or not known without it. */
+  needsChannel = (i: number) => this.isRed(i) || this.grid.depth[i]! >= DOUBTFUL
 
   /** The cheapest way between two cells, as cells one after the other; null: there is none. */
   search(start: number, end: number, costs: Costs): { path: number[]; costs: number[] } | null {
@@ -162,9 +171,14 @@ export class Router {
     return out
   }
 
+  /** Whether the way between two cells is deep enough, known and free. */
+  isClear(a: number, b: number): boolean {
+    return this.#walk(a, b, (i) => !this.blocked[i] && !this.needsChannel(i))
+  }
+
   /** Whether a line of cells enters a blocked one. */
   crossesBlocked(line: number[]): boolean {
-    return line.some((b, k) => k > 0 && !this.#walk(line[k - 1]!, b, (i) => !this.blocked[i]))
+    return line.some((b, k) => k > 0 && !this.#walk(line[k - 1]!, b, (i) => !this.blocked[i] || !!this.channel[i]))
   }
 
   /** Every cell between two, with how much of the way lies in it (in cells). False as soon as `visit` says so. */

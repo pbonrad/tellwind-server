@@ -44,6 +44,8 @@ export interface Grid {
   depth: Int16Array
   /** How far the correction to the lowest tide may be wrong (cm). */
   uncertainty: Uint8Array
+  /** 1 where the survey is too coarse to show a narrow channel. */
+  coarse: Uint8Array
   /** The cell at a place, −1 outside; and a cell's middle, [lon, lat]. */
   cellAt(lon: number, lat: number): number
   placeOf(cell: number): [number, number]
@@ -80,6 +82,7 @@ export function emptyGrid(area: Area): Grid {
     cellM: perDegree(middle)[1] * (360 / WORLD),
     depth: new Int16Array(width * height).fill(LAND),
     uncertainty: new Uint8Array(width * height),
+    coarse: new Uint8Array(width * height),
     cellAt: (lon, lat) => {
       const x = Math.floor(mercatorX(lon, WORLD)) - left
       const y = Math.floor(mercatorY(lat, WORLD)) - top
@@ -125,6 +128,7 @@ function fill(grid: Grid, coarse: Uint16Array, at: { x: number; y: number }, pix
           const p = 2 * y * TILE_PIXELS + 2 * x
           const four = [pixels[p]!, pixels[p + 1]!, pixels[p + TILE_PIXELS]!, pixels[p + TILE_PIXELS + 1]!]
           const cell = (at.y + y) * grid.width + at.x + x
+          grid.coarse[cell] = survey.cell ? 1 : 0
           const code = Math.max(...four)
           if (code >= UNKNOWN) {
             grid.depth[cell] = code

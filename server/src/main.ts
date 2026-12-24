@@ -43,7 +43,7 @@ const weatherNow = weather ? new WeatherNow(weather) : undefined
 const routeForecasts = weather ? new RouteForecasts(weather) : undefined
 // one for the worker and the lines being drawn
 const seamapTiles = config.seamapEnabled ? new SeamapTiles({ pool, source: tileSource(config.seamapTilesUrl) }) : undefined
-const depths = config.depthsEnabled ? new Depths(SeascapeTiles.from(pool, config.seascapeTilesUrl)) : undefined
+const depths = config.depthsEnabled ? new Depths(SeascapeTiles.from(pool, config.seascapeTilesUrl), seamapTiles && ((wanted, signal) => seamapTiles.get(wanted, new Date(), signal))) : undefined
 const suggester =
   config.routingEnabled && config.depthsEnabled
     ? new Suggester({ databaseUrl: config.databaseUrl, seascapeUrl: config.seascapeTilesUrl, seamapUrl: config.seamapEnabled ? config.seamapTilesUrl : null })

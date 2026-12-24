@@ -1,5 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
-import { mercatorX, mercatorY, tilesAlong, type TileId } from '../geo/tiles.ts'
+import { mercatorX, mercatorY, tilesAlong, type Tile, type TileId } from '../geo/tiles.ts'
+import { channelsIn, inChannels } from '../seamap/channels.ts'
+import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
 import { correctionFor, lowWaterAt, NO_CORRECTION, Surveys, TIDELESS_M, type LowWater, type Survey } from './datum.ts'
 import { distances, perDegree } from '../geo/line.ts'
 import { decodeDepths, DEPTH_ZOOM, DRYING, LAND, OVERVIEW_ZOOM, TILE_PIXELS as N, UNKNOWN, type SeascapeTiles } from './tiles.ts'
@@ -14,6 +16,8 @@ import { Lakes } from './waters.ts'
  * too): ground said to fall dry where there is no tide, which is only the shore; and shallow water nearer to land than the
  * survey's cells are wide, with the last bit of its slope (dropFeet). In canals, harbours and along quays such a survey has a slope from land to deep water that
  * is not there.
+ * Between the red and green marks of a channel a coarse survey is not believed either (0.34, owner's decision 2026-12-24): it
+ * shows the banks beside a narrow channel, not the channel. `marked`: the depth there is not known, look at the chart.
  * Not for navigation: the surveys are coarse and some are old, and a rock may be missing.
  */
 export const SAMPLE_M = 25
@@ -38,10 +42,12 @@ export interface DepthSamples {
   depths: (number | null)[]
   /** How far the correction may be wrong (cm). */
   uncertainty: number[]
+  /** Between the marks of a channel, where the survey is too coarse to show one. */
+  marked?: boolean[]
 }
 
 export interface Stretch {
-  kind: 'tight' | 'shallow'
+  kind: 'tight' | 'shallow' | 'marked'
   /** Metres from the line's start. */
   from: number
   to: number
@@ -105,23 +111,33 @@ export function dropFeet(samples: DepthSamples, cells: number[], step: number): 
 
 const DECODED = 6
 
+export type GetSeamap = (tiles: TileId[], signal?: AbortSignal) => Promise<Tile[]>
+/** Marks this far from the line are looked at (m). */
+const MARKS_M = 700
+
 /** Reads depths off tiles; keeps what was worked out about the lakes. */
 export class Depths {
   readonly #tiles: SeascapeTiles
   readonly #lakes: Lakes
+  readonly #seamap: GetSeamap | undefined
 
-  constructor(tiles: SeascapeTiles) {
+  /** `seamap`: the Seamap tiles by id, for marked channels; none: SEAMAP_ENABLED=false. */
+  constructor(tiles: SeascapeTiles, seamap?: GetSeamap) {
     this.#tiles = tiles
+    this.#seamap = seamap
     this.#lakes = new Lakes(tiles)
   }
 
   /** The depths along a line ([lon, lat]). Throws when tiles could not be fetched, or once `signal` is aborted. */
   async along(line: number[][], signal?: AbortSignal): Promise<DepthSamples> {
     const wanted = tilesAlong(line, OCEAN_CELL_M, DEPTH_ZOOM)
-    const [depthTiles, coverage] = await Promise.all([
+    const [depthTiles, coverage, seamap] = await Promise.all([
       this.#tiles.depths(DEPTH_ZOOM, wanted, signal),
       this.#tiles.coverage(tilesAlong(line, 2 * NEAR_M, OVERVIEW_ZOOM), signal),
+      this.#seamap?.(tilesAlong(line, MARKS_M, SEAMAP_ZOOM), signal) ?? [],
     ])
+    const channels = channelsIn(seamap)
+    const between = channels.length ? inChannels(channels) : null
     const bytes = new Map(depthTiles.map((t) => [`${t.x}/${t.y}`, t.data]))
     const surveys = new Surveys(coverage)
 
@@ -149,7 +165,8 @@ export class Depths {
     const length = along[along.length - 1]!
     const parts = Math.max(1, Math.ceil(length / SAMPLE_M))
     const size = 2 ** DEPTH_ZOOM * N
-    const out: DepthSamples = { length, depths: [], uncertainty: [] }
+    const marked: boolean[] = []
+    const out: DepthSamples = { length, depths: [], uncertainty: [], marked }
     const cells: number[] = []
     let leg = 1
     for (let k = 0; k <= parts; k++) {
@@ -173,6 +190,7 @@ export class Depths {
         return t.depths?.[(y - ty * N) * N + x - tx * N] ?? UNKNOWN
       }
       cells.push(0)
+      marked.push(false)
       const none = () => {
         out.depths.push(null)
         out.uncertainty.push(0)
@@ -187,6 +205,7 @@ export class Depths {
       if (!place) places.set(block, (place = { survey: surveys.at(lat, lon), low: lowWaterAt(lat, lon) }))
       const { survey, low } = place
       cells[k] = survey.cell
+      marked[k] = survey.cell > 0 && !!between?.(lon, lat)
       if (tile.lake === undefined) tile.lake = await this.#lakes.inTile(own, tile.depths!)
       const inLake = tile.lake?.(ox, oy) ?? false
       const correction = survey.lowWater ? NO_CORRECTION : correctionFor(low, inLake)
@@ -228,6 +247,7 @@ export function stretches(samples: DepthSamples, draft: number): { stretches: St
   const kindOf = (i: number): Stretch['kind'] | null => {
     const d = depths[i]
     if (d === null || d === undefined) return null
+    if (samples.marked?.[i]) return d < need + SPARE_M * 100 + uncertainty[i]! ? 'marked' : null
     return d < need ? 'shallow' : d < need + SPARE_M * 100 + uncertainty[i]! ? 'tight' : null
   }
   const kinds = depths.map((_, i) => kindOf(i))
@@ -252,6 +272,8 @@ export function stretches(samples: DepthSamples, draft: number): { stretches: St
   // what a too shallow stretch covers is not tight as well
   const taken = new Uint8Array(n)
   for (const [a, b] of shallow) taken.fill(1, a, b + 1)
+  const marked = runs('marked', taken)
+  for (const [a, b] of marked) taken.fill(1, a, b + 1)
   const tight = runs('tight', taken).filter(([a, b]) => to(b) - from(a) >= SHORTEST_TIGHT_M)
   const stretch = (kind: Stretch['kind'], [a, b]: [number, number]): Stretch => {
     let at = a
@@ -260,7 +282,7 @@ export function stretches(samples: DepthSamples, draft: number): { stretches: St
   }
   const missing = depths.reduce((sum: number, d, i) => (d === null ? sum + to(i) - from(i) : sum), 0)
   return {
-    stretches: [...shallow.map((r) => stretch('shallow', r)), ...tight.map((r) => stretch('tight', r))].sort((a, b) => a.from - b.from),
+    stretches: [...shallow.map((r) => stretch('shallow', r)), ...marked.map((r) => stretch('marked', r)), ...tight.map((r) => stretch('tight', r))].sort((a, b) => a.from - b.from),
     noDepth: missing,
   }
 }

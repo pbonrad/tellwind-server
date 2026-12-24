@@ -9,3 +9,6 @@ Also 14/8439/5372 (Lelystad: Houtribsluizen, chambers without a name of their ow
 unnamed locks.
 
 Also 14/8656/5225 (Kiel Fjord: 29 rocks, most with a mapped depth), fetched 2026-12-24 for the rocks near a route.
+
+Also 14/8670 and 8671/5192 to 5194 (Marstal: the marked channel north of the harbour and its cardinal marks), fetched
+2026-12-24 for marked channels (release 0.34).

@@ -579,6 +579,21 @@ describe('suggested routes (0.34)', () => {
     expect(screen.queryByText(/It starts/)).toBeNull()
   })
 
+  it('a marked channel: depth not known, keep between the marks; not counted as too shallow', async () => {
+    draft = 1.9
+    const at = { latitude: 54.4, longitude: 10.2 }
+    const channel = { id: 'marked:1', kind: 'marked', distance: 200, length: 600, depth: null, position: at, line: [[10.2, 54.4], [10.21, 54.41]] }
+    const marked = { ...depths(0), stretches: [channel] }
+    checkAnswer = { status: 200, body: { status: 'ready', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0, depths: marked } }
+    await draw([answer({ routes: [{ ...recommended, depths: marked }] })])
+    suggest()
+    expect(await screen.findByText(/follows red and green marks through water whose depth is not known/)).toHaveTextContent('For 0.32 nm')
+    const row = await screen.findByRole('button', { name: /^Marked channel/ }, { timeout: 5000 })
+    expect(row).toHaveTextContent(/survey is too coarse. Keep between the red and green marks/)
+    expect(screen.queryByText(/shallower than/)).toBeNull()
+    checkAnswer = { status: 200, body: null }
+  })
+
   it('no way, or it failed: the two points stay', async () => {
     draft = 1.9
     await draw([{ status: 503, body: { error: 'unavailable', message: 'x' } }, answer({ status: 'no_way', routes: [] })])

@@ -3,3 +3,4 @@ https://tiles.openwaters.io/seascape/{z}/{x}/{y}.webp (depths: zoom 11 along the
 https://tiles.openwaters.io/seascape/coverage/{z}/{x}/{y}.pbf (which survey a depth comes from, zoom 8).
 © Open Waters: Seascape, © OpenStreetMap contributors (ODbL). Around the Afsluitdijk, Harlingen, Enkhuizen, Lemmer,
 Den Helder and Cuxhaven, and along the Kiel Canal near Holtenau, which the survey is too coarse for (no depth known).
+Also 11/1083/649 (Marstal, for its marked channel, release 0.34).
