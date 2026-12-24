@@ -128,6 +128,13 @@ describe('passage messages', () => {
     expect(messageFor('Blue Haven', { kind: 'passageWorse', place, level: 3, raised: true, warnings: [] }, undefined, NOW).body).toBe(
       'Blue Haven: the forecast for the rest of the way got worse.',
     )
+    expect(messageFor('Blue Haven', { kind: 'passageWorse', place, level: 3, raised: true, warnings: [], arrive: new Date(inHours(4)) }, undefined, NOW).body).toBe('Blue Haven: there in about 4 hours.')
+    // one time for all of them is said once
+    const say = (...warnings: RatingWarningDto[]) => messageFor('Blue Haven', { kind: 'passageWorse', place, level: 4, raised: true, warnings }, undefined, NOW).body
+    const wind = warning('wind', { peak: 26 * KNOT })
+    const gusts = warning('gusts', { peak: 33 * KNOT })
+    expect(say(wind, warning('darkArrival'), gusts)).toBe('Blue Haven: wind up to 26 kn, gusts up to 33 kn, in about 3 hours, arrival after dark.')
+    expect(say(wind, { ...gusts, peakAt: inHours(5) })).toBe('Blue Haven: wind up to 26 kn in about 3 hours, gusts up to 33 kn in about 5 hours.')
   })
 
   it('thunder keeps its place, gusts come before short chop (S2); the morning twilight; long times in days', () => {

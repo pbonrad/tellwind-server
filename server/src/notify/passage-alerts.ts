@@ -96,7 +96,7 @@ export class PassageAlerts {
       const place = ahead.place ?? (await placeAt(this.#pool, this.#geocoder, boat.id, latitude, longitude, HOME_RADIUS))
       const about = { place, level, warnings: news.warnings }
       const event: NotifyEvent =
-        news.kind === 'outlook' ? { kind: 'passageOutlook', ...about, arrive: ahead.arrive } : { kind: 'passageWorse', ...about, raised: news.raised }
+        news.kind === 'outlook' ? { kind: 'passageOutlook', ...about, arrive: ahead.arrive } : { kind: 'passageWorse', ...about, raised: news.raised, arrive: ahead.arrive }
       sent++
       opts.log.info({ boatId: boat.id, event: event.kind, level }, 'notification')
       for (const d of opts.dispatchers) {

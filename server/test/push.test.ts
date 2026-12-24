@@ -5,7 +5,7 @@ import { setPassword } from '../src/auth/users.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { NOTIFY_KINDS } from '../src/notify/events.ts'
-import { pruneVisitorSubscriptions, vapidKeys, vapidSubject, WebPush } from '../src/notify/push.ts'
+import { pruneVisitorSubscriptions, tagFor, vapidKeys, vapidSubject, WebPush } from '../src/notify/push.ts'
 import { createShare } from '../src/shares/shares.ts'
 import { createTrip } from '../src/trips/trips.ts'
 import { call, login, PASSWORD } from './helpers/api.ts'
@@ -242,6 +242,31 @@ describe('Web Push for visitors of a share link', () => {
 
     expect((await call(url, '/api/v1/shared/{token}/push', { params, method: 'DELETE', query: { endpoint: sub.endpoint } })).status).toBe(204)
     expect((await call(url, '/api/v1/shared/{token}/push', { params, query: { endpoint: sub.endpoint } })).status).toBe(404)
+  })
+
+  it('"left" tells visitors when the boat will be there, owner and crew only how far (2026-12-24)', async () => {
+    const share = await tripShare(HOUR, HOUR)
+    const sub = browserSubscription()
+    await call(url, '/api/v1/shared/{token}/push', { params: { token: share.token }, method: 'PUT', body: { subscription: sub, events: ['departed'] } })
+    const own = browserSubscription()
+    const { rows } = await pool.query('SELECT id FROM users LIMIT 1')
+    await pool.query(`INSERT INTO push_subscriptions (boat_id, user_id, endpoint, p256dh, auth, origin, events) VALUES ($1, $2, $3, $4, $5, 'https://boat.example', '{departed}')`, [boatId, rows[0].id, own.endpoint, own.keys.p256dh, own.keys.auth])
+    const sent: string[] = []
+    class Spy extends WebPush {
+      override async deliver(_rows: never, payload: { url: string; body: string }) {
+        sent.push(`${payload.url.split('/')[1]}: ${payload.body}`)
+        return []
+      }
+    }
+    const ahead = { distance: 45 * 1852, arrive: new Date(Date.now() + 9 * 3600_000) }
+    await new Spy({ pool, log: quiet }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'departed', place: null, destination: { name: 'Laboe', country: 'DE' }, ahead })
+    expect(sent).toEqual(['boats: To Laboe, 45 nm to go.', 'share: To Laboe, 45 nm, there in about 9 hours.'])
+  })
+
+  it('two warnings or two batteries never replace each other; offline and online do', () => {
+    expect(tagFor('1', 'weather', 'gusts')).not.toBe(tagFor('1', 'weather', 'thunder'))
+    expect(tagFor('1', 'batteryLow', 'house')).not.toBe(tagFor('1', 'batteryLow', 'starter'))
+    expect(tagFor('1', 'offline')).toBe(tagFor('1', 'online'))
   })
 
   it('ends with the trip, the link\'s expiry or the link', async () => {

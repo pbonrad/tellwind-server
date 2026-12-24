@@ -5,7 +5,8 @@ import { central } from '../records.ts'
 import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
 import { HOME_RADIUS, type TrackParams } from '../tracks/params.ts'
 import { getBoatStatus } from '../tracks/status.ts'
-import { diffAlerts, type AlertSnapshot, type AlertState, type Dispatcher, type NotifyEvent } from './events.ts'
+import { wayAhead } from '../planned/destination.ts'
+import { diffAlerts, type AlertSnapshot, type Ahead, type AlertState, type Dispatcher, type NotifyEvent } from './events.ts'
 
 const SOC = /^electrical\.batteries\.([^.]+)\.capacity\.stateOfCharge$/
 const VOLTAGE = /^electrical\.batteries\.([^.]+)\.voltage$/
@@ -32,7 +33,7 @@ export async function alertSnapshot(
   boatId: string,
   params: TrackParams,
   now: Date,
-): Promise<{ snapshot: AlertSnapshot; track: TrackStart | null; position: { lat: number; lon: number } | null }> {
+): Promise<{ snapshot: AlertSnapshot; track: TrackStart | null; position: { lat: number; lon: number } | null; lastRecordAt: Date | null }> {
   const status = await getBoatStatus(pool, boatId, params, now)
   const { rows: latest } = await pool.query<{ data: Record<string, unknown>; lat: number | null; lon: number | null }>(
     `SELECT r.data, ST_Y(p.position::geometry) AS lat, ST_X(p.position::geometry) AS lon
@@ -46,7 +47,7 @@ export async function alertSnapshot(
   if (status.moving) {
     // the track the boat is on: unended and reaching its newest snapshot
     const { rows } = await pool.query<TrackStart>(
-      `SELECT ST_Y(start_position::geometry) AS lat, ST_X(start_position::geometry) AS lon, start_place AS place FROM tracks
+      `SELECT ST_Y(start_position::geometry) AS lat, ST_X(start_position::geometry) AS lon, start_place AS place, start_ts AS since FROM tracks
         WHERE boat_id = $1 AND NOT ended AND end_ts >= $2 ORDER BY start_ts DESC LIMIT 1`,
       [boatId, new Date((status.lastRecordAt ?? now).getTime() - params.maxGap)],
     )
@@ -63,6 +64,7 @@ export async function alertSnapshot(
     },
     track,
     position: row?.lat != null && row.lon != null ? { lat: row.lat, lon: row.lon } : null,
+    lastRecordAt: status.lastRecordAt,
   }
 }
 
@@ -70,6 +72,7 @@ interface TrackStart {
   lat: number
   lon: number
   place: Place | null
+  since: Date
 }
 
 /** After a border notification, another one waits this long (a boat on a border river may flip between countries). */
@@ -103,8 +106,9 @@ export async function watchBoats(
     battery_low: string[] | null
     country: string | null
     border_notified_at: Date | null
+    offline_since: Date | null
   }>(
-    `SELECT b.id::text, coalesce(b.name, 'Boat') AS name, a.online, a.moving, a.battery_low, a.country, a.border_notified_at
+    `SELECT b.id::text, coalesce(b.name, 'Boat') AS name, a.online, a.moving, a.battery_low, a.country, a.border_notified_at, a.offline_since
        FROM boats b LEFT JOIN boat_alerts a ON a.boat_id = b.id
       WHERE EXISTS (SELECT 1 FROM ingest_batches i WHERE i.boat_id = b.id AND i.import_id IS NULL)`,
   )
@@ -112,13 +116,13 @@ export async function watchBoats(
   for (const boat of boats) {
     const prev: AlertState | undefined =
       boat.online === null ? undefined : { online: boat.online, moving: boat.moving, batteryLow: boat.battery_low ?? [] }
-    const { snapshot, track, position } = await alertSnapshot(pool, boat.id, opts.params, opts.now)
+    const { snapshot, track, position, lastRecordAt } = await alertSnapshot(pool, boat.id, opts.params, opts.now)
     const { state, events } = diffAlerts(prev, snapshot)
     if (!prev || events.length || JSON.stringify(state) !== JSON.stringify(prev)) {
       await pool.query(
-        `INSERT INTO boat_alerts (boat_id, online, moving, battery_low) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (boat_id) DO UPDATE SET online = $2, moving = $3, battery_low = $4, updated_at = now()`,
-        [boat.id, state.online, state.moving, state.batteryLow],
+        `INSERT INTO boat_alerts (boat_id, online, moving, battery_low, offline_since) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (boat_id) DO UPDATE SET online = $2, moving = $3, battery_low = $4, offline_since = $5, updated_at = now()`,
+        [boat.id, state.online, state.moving, state.batteryLow, state.online ? null : prev?.online === false ? boat.offline_since : snapshot.lastSeenAt],
       )
     }
     // into another country while under way (0.23): international waters keep the country it was in last
@@ -129,6 +133,12 @@ export async function watchBoats(
       await pool.query(`UPDATE boat_alerts SET country = $2${crossed ? ', border_notified_at = $3' : ''} WHERE boat_id = $1`, crossed ? [boat.id, here, opts.now] : [boat.id, here])
       if (crossed) events.push({ kind: 'borderCrossed', from: boat.country!, to: here })
     }
+    // the way to the destination: only for the events that say it, one look for both
+    const ahead = events.some((e) => e.kind === 'departed' || e.kind === 'borderCrossed') ? await aheadOf(pool, boat.id, opts.now) : null
+    for (const e of events) {
+      if (e.kind === 'borderCrossed' && ahead) Object.assign(e, ahead)
+      if (e.kind === 'departed' && ahead) e.ahead = ahead.ahead
+    }
     // leaving: the destination for "departed", and a reminder when there is none (release 0.15)
     const departed = events.find((e) => e.kind === 'departed')
     if (departed) {
@@ -136,19 +146,47 @@ export async function watchBoats(
       departed.destination = destination
       if (remind) events.splice(events.indexOf(departed) + 1, 0, { kind: 'noDestination' })
     }
+    // where the boat lies, looked up once
+    let lying: Promise<Place | null> | undefined
+    const placeHere = () => (lying ??= position ? placeAt(pool, opts.geocoder, boat.id, position.lat, position.lon, HOME_RADIUS) : Promise.resolve(null))
     for (const event of events) {
       count++
       // places only for the events that name one (the geocoder is asked on a cache miss only)
       if (event.kind === 'departed' && track) {
+        event.since = track.since
         event.place = track.place ?? (await placeAt(pool, opts.geocoder, boat.id, track.lat, track.lon, HOME_RADIUS))
-      } else if ((event.kind === 'arrived' || (event.kind === 'offline' && event.moored)) && position) {
-        event.place = await placeAt(pool, opts.geocoder, boat.id, position.lat, position.lon, HOME_RADIUS)
+      } else if (event.kind === 'arrived') {
+        event.place = await placeHere()
+        const sailed = lastRecordAt && (await sailedTo(pool, boat.id, new Date(lastRecordAt.getTime() - opts.params.maxGap)))
+        if (sailed) event.sailed = sailed
+      } else if (event.kind === 'offline' || event.kind === 'online' || event.kind === 'batteryLow') {
+        if (event.kind === 'online') event.offlineSince = boat.offline_since
+        if (snapshot.moving !== null) event.moored = !snapshot.moving
+        if (event.moored) event.place = await placeHere()
       }
       opts.log.info({ boatId: boat.id, event: event.kind }, 'notification')
       await dispatch(opts.dispatchers, { id: boat.id, name: boat.name }, event, opts.log)
     }
   }
   return { boats: boats.length, events: count }
+}
+
+/** The way to the destination as the dashboard and share pages show it; null without one, or away from its route. */
+async function aheadOf(pool: Pool, boatId: string, now: Date): Promise<{ destination: Place | null; ahead: Ahead } | null> {
+  const way = await wayAhead(pool, boatId, now)
+  if (typeof way === 'string') return null
+  const arrive = way.speed === null ? null : new Date(way.asOf.getTime() + (way.remaining / way.speed) * 1000)
+  return { destination: way.place, ahead: { distance: way.remaining, arrive } }
+}
+
+/** The track that ended where the boat lies now; null when its newest one ended before `after` (silent on the way in). */
+async function sailedTo(pool: Pool, boatId: string, after: Date): Promise<{ distance: number; ms: number } | null> {
+  const { rows } = await pool.query<{ distance: number; start: Date; end: Date }>(
+    'SELECT distance_m AS distance, start_ts AS start, end_ts AS end FROM tracks WHERE boat_id = $1 ORDER BY start_ts DESC LIMIT 1',
+    [boatId],
+  )
+  const t = rows[0]
+  return t && t.end >= after ? { distance: t.distance, ms: t.end.getTime() - t.start.getTime() } : null
 }
 
 /**

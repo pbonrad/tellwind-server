@@ -139,7 +139,7 @@ export class WebPush implements Dispatcher {
     )
     const m = messageFor(boat.name, event, undefined)
     const urgency = m.priority === 'high' ? 'high' : 'normal'
-    const tag = tagFor(boat.id, event.kind)
+    const tag = tagFor(boat.id, event.kind, event.kind === 'weather' ? event.warning.kind : event.kind === 'batteryLow' ? event.battery : undefined)
     if (rows.length) await this.deliver(rows, { title: m.title, body: m.body, url: `/boats/${boat.id}${linkQuery(event.kind)}`, tag }, urgency)
     if (!VISITOR_KINDS.includes(event.kind)) return
     const visitors = await this.#pool.query<SubRow & { token: string }>(
@@ -148,7 +148,8 @@ export class WebPush implements Dispatcher {
     )
     const byToken = new Map<string, SubRow[]>()
     for (const v of visitors.rows) byToken.set(v.token, [...(byToken.get(v.token) ?? []), v])
-    for (const [token, subs] of byToken) await this.deliver(subs, { title: m.title, body: m.body, url: `/share/${token}`, tag }, urgency)
+    const forVisitors = messageFor(boat.name, event, undefined, undefined, true)
+    for (const [token, subs] of byToken) await this.deliver(subs, { title: forVisitors.title, body: forVisitors.body, url: `/share/${token}`, tag }, urgency)
   }
 
   /** Sends to the given subscriptions; also used for visitors and test messages. */
@@ -174,10 +175,10 @@ export class WebPush implements Dispatcher {
   }
 }
 
-/** offline and online replace each other, so do departed and arrived. */
-export function tagFor(boatId: string, kind: NotifyKind): string {
+/** offline and online replace each other, so do departed and arrived. `about`: which warning or battery, so two of them never hide each other. */
+export function tagFor(boatId: string, kind: NotifyKind, about?: string): string {
   const group = kind === 'offline' || kind === 'online' ? 'link' : kind === 'departed' || kind === 'arrived' ? 'moving' : kind
-  return `tellwind-${boatId}-${group}`
+  return `tellwind-${boatId}-${group}${about ? `-${about}` : ''}`
 }
 
 /** A device's subscription to a boat (owner or crew). */

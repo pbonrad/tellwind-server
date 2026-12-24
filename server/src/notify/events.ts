@@ -7,22 +7,37 @@ import type { WeatherWarningDto } from '../weather/warnings.ts'
  * share pages only `departed`, `arrived` and (0.23) `borderCrossed` (owner's decisions).
  */
 export type NotifyEvent =
-  /** `moored`: with the place it lies at; `batteries`: as last reported, those with a state of charge first. */
-  | { kind: 'offline'; lastSeenAt: Date | null; moored?: boolean; place?: Place | null; batteries?: BatteryState[] }
-  | { kind: 'online' }
-  | { kind: 'departed'; place: Place | null; destination?: Place | null }
-  | { kind: 'arrived'; place: Place | null }
+  /** `batteries`: as last reported, those with a state of charge first. */
+  | ({ kind: 'offline'; lastSeenAt: Date | null; batteries?: BatteryState[] } & Whereabouts)
+  /** `offlineSince`: the last upload before it went offline. */
+  | ({ kind: 'online'; offlineSince?: Date | null } & Whereabouts)
+  /** `since`: when the track began; `ahead`: only with a destination and near its route. */
+  | { kind: 'departed'; place: Place | null; destination?: Place | null; since?: Date; ahead?: Ahead }
+  /** `sailed`: the track that ended here. */
+  | { kind: 'arrived'; place: Place | null; sailed?: { distance: number; ms: number } }
   /** `stateOfCharge` (ratio) when the battery reports one, else its `voltage` (sailor review S14). */
-  | { kind: 'batteryLow'; battery: string; stateOfCharge: number | null; voltage?: number | null }
+  | ({ kind: 'batteryLow'; battery: string; stateOfCharge: number | null; voltage?: number | null } & Whereabouts)
   | { kind: 'weather'; warning: WeatherWarningDto; place?: Place | null }
   /** Release 0.15: left without a destination while visitors follow a share link (notify/watch.ts). */
   | { kind: 'noDestination' }
   /** Release 0.23: under way into another country (ISO 3166-1 alpha-2; notify/watch.ts). */
-  | { kind: 'borderCrossed'; from: string; to: string }
+  | { kind: 'borderCrossed'; from: string; to: string; destination?: Place | null; ahead?: Ahead }
   /** What to expect on the way to the destination, right after leaving (notify/passage-alerts.ts). */
   | { kind: 'passageOutlook'; place: Place | null; level: number; warnings: RatingWarningDto[]; arrive: Date }
   /** The forecast for the rest of the way got worse: a higher level (`raised`) or new alerts. */
-  | { kind: 'passageWorse'; place: Place | null; level: number; raised: boolean; warnings: RatingWarningDto[] }
+  | { kind: 'passageWorse'; place: Place | null; level: number; raised: boolean; warnings: RatingWarningDto[]; arrive?: Date }
+
+/** Whether the boat lies still (missing: not known), and where. */
+export interface Whereabouts {
+  moored?: boolean
+  place?: Place | null
+}
+
+/** The way still to go to the destination (m), and when it is there at its own speed (null: unknown). */
+export interface Ahead {
+  distance: number
+  arrive: Date | null
+}
 
 export interface BatteryState {
   id: string
@@ -117,7 +132,7 @@ export function diffAlerts(prev: AlertState | undefined, now: AlertSnapshot): { 
     const batteries = levels
       .map((b): BatteryState => ({ id: b.id, stateOfCharge: b.soc ?? null, voltage: b.voltage ?? null }))
       .sort((a, b) => Number(b.stateOfCharge !== null) - Number(a.stateOfCharge !== null) || a.id.localeCompare(b.id))
-    events.push({ kind: 'offline', lastSeenAt: now.lastSeenAt, moored: now.moving === false, batteries })
+    events.push({ kind: 'offline', lastSeenAt: now.lastSeenAt, ...(now.moving === null ? {} : { moored: !now.moving }), batteries })
   }
   if (!prev.online && now.online) events.push({ kind: 'online' })
   state.online = now.online
@@ -136,7 +151,7 @@ export function diffAlerts(prev: AlertState | undefined, now: AlertSnapshot): { 
     for (const { id, soc, voltage, level } of levels) {
       const notified = state.batteryLow.includes(id)
       if (level === 'low' && !notified) {
-        events.push(soc !== undefined ? { kind: 'batteryLow', battery: id, stateOfCharge: soc } : { kind: 'batteryLow', battery: id, stateOfCharge: null, voltage: voltage! })
+        events.push(soc !== undefined ? { kind: 'batteryLow', battery: id, stateOfCharge: soc, ...(voltage === undefined ? {} : { voltage }) } : { kind: 'batteryLow', battery: id, stateOfCharge: null, voltage: voltage! })
         state.batteryLow.push(id)
       } else if (level === 'recovered' && notified) {
         state.batteryLow = state.batteryLow.filter((b) => b !== id)

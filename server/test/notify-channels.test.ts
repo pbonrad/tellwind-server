@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadConfig, ConfigError } from '../src/config.ts'
 import { parseChannel, splitUrls } from '../src/notify/channels/index.ts'
+import type { NotifyEvent } from '../src/notify/events.ts'
 import { duration, messageFor } from '../src/notify/messages.ts'
 import { dashboardUrl } from '../src/notify/server-channels.ts'
 
@@ -101,7 +102,7 @@ describe('messages', () => {
       url: 'https://b/boats/1',
     })
     expect(messageFor('Blue Haven', { kind: 'arrived', place: null }, undefined)).not.toHaveProperty('url')
-    expect(messageFor('Blue Haven', { kind: 'offline', lastSeenAt: new Date('2026-06-01T11:48:00Z') }, undefined, now).body).toBe('Nothing received for 12 minutes.')
+    expect(messageFor('Blue Haven', { kind: 'offline', lastSeenAt: new Date('2026-06-01T11:48:00Z') }, undefined, now).body).toBe('Last seen 12 minutes ago.')
     const batteries = [
       { id: 'house', stateOfCharge: 0.714, voltage: 12.81 },
       { id: 'starter', stateOfCharge: null, voltage: 12.7 },
@@ -109,23 +110,44 @@ describe('messages', () => {
     ]
     const silent = { kind: 'offline', lastSeenAt: new Date('2026-06-01T11:48:00Z'), moored: true, place: { name: 'Kiel', country: 'DE' }, batteries } as const
     expect(messageFor('Blue Haven', { ...silent, batteries }, undefined, now).body).toBe(
-      'Moored in Kiel, nothing received for 12 minutes. Last: house battery 71 % (12.8 V), starter battery 12.7 V.',
+      'Last seen moored in Kiel, 12 minutes ago. House battery 71 % (12.8 V), starter battery 12.7 V.',
     )
-    expect(messageFor('Blue Haven', { ...silent, moored: false, batteries: [] }, undefined, now).body).toBe('Nothing received for 12 minutes.')
+    expect(messageFor('Blue Haven', { ...silent, moored: false, batteries: [] }, undefined, now).body).toBe('Last seen under way, 12 minutes ago.')
     expect(messageFor('Blue Haven', { kind: 'batteryLow', battery: 'house', stateOfCharge: 0.243 }, undefined)).toMatchObject({
       title: 'Blue Haven: house battery low',
-      body: 'State of charge 24 %.',
+      body: '24 %.',
       priority: 'high',
     })
-    expect(messageFor('Blue Haven', { kind: 'batteryLow', battery: 'starter', stateOfCharge: null, voltage: 11.74 }, undefined).body).toBe('Voltage 11.7 V.')
+    expect(messageFor('Blue Haven', { kind: 'batteryLow', battery: 'starter', stateOfCharge: null, voltage: 11.74 }, undefined).body).toBe('11.7 V.')
+    expect(messageFor('Blue Haven', { kind: 'batteryLow', battery: 'house', stateOfCharge: 0.28, voltage: 12.08, moored: true, place: { name: 'Kiel', country: 'DE' } }, undefined).body).toBe('28 %, 12.1 V. Moored in Kiel.')
   })
   it('the destination on departure, and the reminder linking to the picker (0.15)', () => {
     const kiel = { name: 'Kiel', country: 'DE' }
-    expect(messageFor('Blue Haven', { kind: 'departed', place: kiel, destination: { name: 'Laboe', country: 'DE' } }, undefined).body).toBe('Under way from Kiel to Laboe.')
+    const left = { kind: 'departed', place: kiel, destination: { name: 'Laboe', country: 'DE' }, since: new Date(now.getTime() - 15 * 60_000) } as const
+    const ahead = { distance: 45 * 1852, arrive: new Date(now.getTime() + 9 * 3600_000) }
+    const body = (event: NotifyEvent, visitor = false) => messageFor('Blue Haven', event, undefined, now, visitor).body
+    expect(body(left)).toBe('To Laboe.') // away from its route
+    expect(body({ ...left, ahead })).toBe('To Laboe, 45 nm to go.')
+    // visitors get no outlook: they read the arrival here (owner's decision 2026-12-24)
+    expect(body({ ...left, ahead }, true)).toBe('To Laboe, 45 nm, there in about 9 hours.')
+    expect(body({ ...left, ahead: { ...ahead, arrive: null } }, true)).toBe('To Laboe, 45 nm to go.')
+    expect(body({ ...left, destination: null })).toBe('Under way for 15 minutes.')
+    expect(body({ ...left, destination: null, place: null })).toBe('Started 15 minutes ago.') // the title says "is under way"
     expect(messageFor('Blue Haven', { kind: 'noDestination' }, undefined)).toMatchObject({ title: 'Blue Haven: no destination set', priority: 'low' })
     expect(dashboardUrl('https://b', '1', 'noDestination')).toBe('https://b/boats/1?destination=1')
     expect(dashboardUrl('https://b', '1', 'weather')).toBe('https://b/boats/1?tab=weather')
     expect(dashboardUrl('https://b', '1', 'departed')).toBe('https://b/boats/1')
+  })
+  it('the text says what the title does not (2026-12-24)', () => {
+    const say = (event: NotifyEvent) => messageFor('Blue Haven', event, undefined, now)
+    const place = { name: 'Kiel', country: 'DE' }
+    expect(say({ kind: 'arrived', place, sailed: { distance: 46 * 1852, ms: 9 * 3600_000 } })).toMatchObject({ title: 'Blue Haven arrived in Kiel', body: '46 nm in 9 hours.' })
+    expect(say({ kind: 'arrived', place }).body).toBe('The boat lies still.')
+    expect(say({ kind: 'online', offlineSince: new Date(now.getTime() - 3 * 3600_000), moored: true, place }).body).toBe('Was offline for 3 hours. Moored in Kiel.')
+    expect(say({ kind: 'online', offlineSince: null, moored: false }).body).toBe('Data is coming in again. Under way.')
+    const border = { kind: 'borderCrossed', from: 'DE', to: 'NL' } as const
+    expect(say(border)).toMatchObject({ title: 'Blue Haven is in the Netherlands 🇳🇱', body: 'Coming from Germany.' })
+    expect(say({ ...border, destination: { name: 'Delfzijl', country: 'NL' }, ahead: { distance: 12 * 1852, arrive: null } }).body).toBe('12 nm to go to Delfzijl.')
   })
   it('durations', () => {
     expect(duration(60_000)).toBe('1 minute')

@@ -675,7 +675,7 @@ Good to know:
 - **Country borders:** every map draws them as a dash-dot line, on land and, zoomed in to a coast, at
   sea: where two countries' waters meet (*Denmark – Germany*), else where a country's own waters end
   (*Netherlands · territorial waters*, 12 nm off the coast in most places). Beyond it are international
-  waters. The same lines decide which country the boat is in, so *entered Germany* comes when the boat
+  waters. The same lines decide which country the boat is in, so *Blue Haven is in Germany* comes when the boat
   crosses one.
 - **On the way for tracks:** a track's third tab (after *Boat* and *Weather*) lists the same for
   what the boat passed: bridges and locks with their clearance (not checked against the air height:
@@ -1122,15 +1122,16 @@ again. Weather recorded with OpenWeatherMap before 0.13 stays as it was.
 
 ### Notifications
 
-Tellwind tells you what the boat does, without anyone watching the dashboard:
+Tellwind tells you what the boat does, without anyone watching the dashboard. [Tellwind's notifications](docs/notifications.md)
+shows each one with its text:
 
 | Event | When |
 |---|---|
-| **Leaves** | A track has begun (after about 0.25 nm, so moving to another berth never counts). It names where, and the destination when one is set. |
+| **Leaves** | A track has begun (after about 0.25 nm, so moving to another berth never counts). It names where, the destination when one is set and how far that is; visitors also read when the boat will be there. |
 | **No destination** | Owner and crew: the boat left without a destination while a share link is live (a trip that is on, or a shared track under way) and the boat has routes. The message opens the dashboard's destination picker. |
-| **Enters another country** | Under way, the boat's position belongs to another country than before (*Blue Haven entered Germany*): on land, rivers and canals the country it lies in, at sea the country whose waters it lies in (international waters in between are no country). Then quiet for 30 minutes, for a river along a border. Off until chosen, also for the server channels. |
+| **Enters another country** | Under way, the boat's position belongs to another country than before (*Blue Haven is in Germany*): on land, rivers and canals the country it lies in, at sea the country whose waters it lies in (international waters in between are no country). Then quiet for 30 minutes, for a river along a border. Off until chosen, also for the server channels. |
 | **Passage outlook** | Owner and crew, with a destination set: right after leaving (or when the destination is set under way), the level, the main alerts and how long it takes. Opens the dashboard's *Passage* tab on *Ahead*. Off until chosen, also for the server channels. |
-| **Forecast on the way gets worse** | Owner and crew, under way to a destination: the level for the rest of the way rises above the highest one told on this passage, or there is a new alert (strong wind or gusts, sea, thunderstorms, wind against tide, short chop, poor visibility, arrival after dark). Each alert once per passage; nothing when it eases. Looked at every 30 minutes, from the boat's position at its own speed, not while it is offline. Opens *Ahead* too. Off until chosen, also for the server channels. For planning, not for navigation. |
+| **Forecast on the way gets worse** | Owner and crew, under way to a destination: the level for the rest of the way rises above the highest one told on this passage, there is a new alert (strong wind or gusts, sea, thunderstorms, wind against tide, short chop, poor visibility, arrival after dark), or wind or gusts are at least 8 kn stronger than last told. Each alert once per passage; nothing when it eases. Looked at every 30 minutes, from the boat's position at its own speed, not while it is offline. Opens *Ahead* too. Off until chosen, also for the server channels. For planning, not for navigation. |
 | **Arrives** | The boat lies still again, also when it went offline right on arrival. It names where. |
 | **Offline / back online** | Offline when the next upload is overdue (see [How tracks are made](#how-tracks-are-made)): it says where the boat lies and how its batteries were (at most two); "back online" only after an "offline" was sent. |
 | **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). A battery that reports only its voltage (e.g. the starter, or a boat without a battery monitor): below 11.9 V, again after it was above 12.4 V (24 V systems: 23.8 / 24.8 V). |

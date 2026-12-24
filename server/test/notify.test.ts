@@ -160,6 +160,28 @@ describe('notification step (worker)', () => {
     expect(rows[0]).toEqual({ online: true, moving: false, battery_low: ['house', 'starter'] })
   })
 
+  it('"arrived" knows what was sailed, "online" how long the boat was silent', async () => {
+    await run([recent(70, 0, 0), recent(65, 0, 0)])
+    await run(Array.from({ length: 12 }, (_, i) => recent(60 - i * 5, i * 772, 5)))
+    const step = async (records: ReturnType<typeof recent>[], now = new Date()) => {
+      if (records.length) await storeBatch(pool, { boatId, apiKeyId: keyId, sentAt: new Date().toISOString(), records })
+      await new BackgroundWorker({ pool, log: quiet, dispatchers: [capture] }).runOnce(now)
+      return sent.splice(0).map((s) => s.event)
+    }
+    const [arrived] = await step([recent(2, 8500, 0), recent(1, 8500, 0)])
+    if (arrived?.kind !== 'arrived') throw new Error('not arrived')
+    expect(arrived.sailed!.distance / 1852).toBeCloseTo(4.6, 0)
+    expect(arrived.sailed!.ms / MIN).toBeGreaterThan(50)
+    const since = async () => (await pool.query('SELECT offline_since FROM boat_alerts WHERE boat_id = $1', [boatId])).rows[0].offline_since as Date | null
+    expect(await step([], new Date(Date.now() + 20 * MIN))).toMatchObject([{ kind: 'offline', moored: true }])
+    const from = await since()
+    expect(from).toBeInstanceOf(Date)
+    await step([], new Date(Date.now() + 40 * MIN))
+    expect(await since()).toEqual(from) // still the same outage
+    expect(await step([recent(0, 8500, 0)])).toMatchObject([{ kind: 'online', moored: true, offlineSince: from }])
+    expect(await since()).toBeNull()
+  })
+
   describe('destination on departure (0.15)', () => {
     const north = (metres: number): [number, number] => [KIEL.lon, KIEL.lat + metres * M]
     const withRoute = async () => {
@@ -189,8 +211,10 @@ describe('notification step (worker)', () => {
     it('no reminder without a live link; "departed" names the destination', async () => {
       const routeId = await withRoute()
       const events = await capturing(() => setDestination(pool, boatId, routeId, false))
-      expect(events).toEqual([{ kind: 'departed', place: null, destination: { name: 'Laboe', country: 'DE' } }])
-      expect(messageFor('Blue Haven', events[0]!, undefined).body).toBe('Under way to Laboe.')
+      expect(events).toMatchObject([{ kind: 'departed', place: null, destination: { name: 'Laboe', country: 'DE' }, since: expect.any(Date), ahead: { arrive: expect.any(Date) } }])
+      // 18 km of route, 8.5 km sailed at 5 kn
+      expect(messageFor('Blue Haven', events[0]!, undefined).body).toBe('To Laboe, 5.1 nm to go.')
+      expect(messageFor('Blue Haven', events[0]!, undefined, new Date(), true).body).toBe('To Laboe, 5.1 nm, there in about 1 hour.')
     })
     it('no reminder for a boat without routes', async () => {
       await liveTrip()
@@ -212,8 +236,8 @@ describe('notification step (worker)', () => {
     expect(await run([recent(0, 9300, 5)])).toEqual([])
     expect(await country()).toBe('DE')
     expect(messageFor('Blue Haven', { kind: 'borderCrossed', from: 'NL', to: 'DE' }, undefined)).toMatchObject({
-      title: 'Blue Haven entered Germany 🇩🇪',
-      body: 'Under way from Netherlands into Germany.',
+      title: 'Blue Haven is in Germany 🇩🇪',
+      body: 'Coming from the Netherlands.',
     })
   })
 

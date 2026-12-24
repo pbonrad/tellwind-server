@@ -346,6 +346,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   on, and only while the passage is watched. Times as "in about 5 hours": the server knows no time zone.
   After the sailor review (2026-12-24): a message names first what raised the level, thunder always gets one of its three
   places, and wind or gusts 8 kn or more above those told are news at the same level too.
+- Notification texts (owner's decisions 2026-12-24): the title says what happened, the text only what the title doesn't
+  ("46 nm in 9 hours", not "Moored in Sønderborg"). Visitors see the distances too, and in "left" also when the boat will be
+  there; owner and crew get that from the outlook. Two warnings or two low batteries no longer replace each other on a device.
 - Dashboard on phones and tablets (owner's decisions 2026-12-23/24): the map takes 40 % of the screen's height; the boat's name
   only in the top bar, status, "Mark as moored" and ⓘ (with the model) in one line, so the tabs are on the first screen.
 - The boat at home (sailor review, 2026-12-24): offline it is always "last seen yesterday 21:00", with the time; the offline
