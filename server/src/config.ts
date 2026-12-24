@@ -66,7 +66,7 @@ export interface Config {
   /** Where the depth tiles come from (`…/{z}/{x}/{y}.webp`, `…/coverage/{z}/{x}/{y}.pbf`); a `file://` folder for tests. */
   seascapeTilesUrl: string
   /**
-   * Suggested routes (release 0.34, owner's decision 2026-12-24: only when asked for with `ROUTING_ENABLED=true`): a search on the
+   * Suggested routes (release 0.33, owner's decision 2026-12-24: only when asked for with `ROUTING_ENABLED=true`): a search on the
    * depth tiles of the whole area between two places, so it needs `depthsEnabled`.
    */
   routingEnabled: boolean

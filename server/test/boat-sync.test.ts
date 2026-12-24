@@ -97,7 +97,7 @@ describe('access', () => {
     expect((await boat('GET', 'plan', { query: { boatId: BOAT, wait: '500' } })).status).toBe(422)
     expect((await boat('GET', 'routes/12')).status).toBe(422)
     expect((await boat('GET', `routes/${randomUUID()}`)).status).toBe(404)
-    for (const coordinates of [[at(0)], [at(0), at(0)], [[0, 95], [1, 95]]]) {
+    for (const coordinates of [[at(0)], [at(0), at(0)], [[0, 95], [1, 95]], Array.from({ length: 2000 }, (_, i) => [i % 2, 54])]) {
       expect((await boat('PUT', `routes/${randomUUID()}`, { body: { boatId: BOAT, provider: 'x', coordinates } })).status).toBe(422)
     }
     expect((await boat('PUT', 'course', { body: { boatId: BOAT, control: 'yes' } })).status).toBe(422)

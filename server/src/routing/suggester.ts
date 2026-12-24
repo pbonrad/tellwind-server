@@ -42,7 +42,7 @@ const MOST_WAITING = 5
 const KEPT = { ms: 600_000, most: 20 }
 
 /**
- * Suggested routes (release 0.34), one search at a time, each in a thread of its own (thread.ts) so that the server answers
+ * Suggested routes (release 0.33), one search at a time, each in a thread of its own (thread.ts) so that the server answers
  * meanwhile. Asked again for the same, it goes on with the search under way or answers from the last ones.
  */
 export class Suggester {

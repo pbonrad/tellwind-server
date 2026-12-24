@@ -29,7 +29,7 @@ const leftOf = (line: number[][], mark: number[]) => {
   return best.left
 }
 
-describe('marked channels (0.34)', () => {
+describe('marked channels (0.33)', () => {
   it('midway between two rows, in the direction of buoyage: port on the left', () => {
     // northwards: red in the west
     expect(lines(between([[0, 0], [0, 400], [0, 800]], [[60, 0], [60, 400], [60, 800]]))).toEqual([[[30, -60], [30, 0], [30, 400], [30, 800], [30, 860]]])

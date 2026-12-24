@@ -13,7 +13,7 @@ import { areaAround, depthGrid, type Grid } from './grid.ts'
 import { LEAST_COST, RECOMMENDED, Router, SHORTEST, THROUGH_RED, type Costs } from './router.ts'
 
 /**
- * Suggested routes on open water (release 0.34, owner's decisions 2026-12-24): one line, or two when a much shorter one
+ * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
  * exists. Where nothing is deep enough a way is shown nevertheless, as briefly through too shallow water as possible. Each line
  * is then compared with the Seamap tiles along it, and searched again until it keeps away from mapped rocks and stays off
  * the map's land, the wrong side of cardinal marks and areas with entry prohibited; round those with entry restricted where that is not far (a firing range, open at times, is crossed). Where the depths show no way, it follows channels marked in red and

@@ -80,7 +80,7 @@ export interface AppDeps {
   seamapTiles?: SeamapTiles
   /** Reads the depths along routes (0.33); none: no depths. */
   depths?: Depths
-  /** Suggests routes (0.34); none: switched off. */
+  /** Suggests routes (0.33); none: switched off. */
   suggester?: Suggester
   /** Tuning for tests: how long that check may take. */
   wayCheckMs?: number

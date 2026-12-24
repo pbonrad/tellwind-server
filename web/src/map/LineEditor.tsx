@@ -19,7 +19,7 @@ export interface LineEditorOptions {
   /** Moved with the arrow keys. */
   onNudge: (index: number, to: Point) => void
   onRemove: (index: number) => void
-  /** Other suggested routes (0.34): grey under the line, a click takes one. */
+  /** Other suggested routes (0.33): grey under the line, a click takes one. */
   others?: Point[][]
   /** Counts the suggestions: with each the map shows all of the lines. */
   suggested?: number

@@ -78,6 +78,8 @@ describe('reading route files', () => {
     }
     const many = Array.from({ length: MAX_ROUTES_PER_FILE + 1 }, (_, i) => ({ name: `${i}`, time: 1760000000 + i, points: [KIEL, [10 + i / 1000, 55] as Coord] }))
     expect(() => parse(navionics(many))).toThrow(/more than 100 routes/)
+    const zigzag = Array.from({ length: 2000 }, (_, i) => [i % 2, 54] as Coord)
+    expect(() => parse(navionics([{ name: 'z', time: 1760000000, points: zigzag }]))).toThrow(/longer than 50000 km/)
   })
 })
 

@@ -54,8 +54,11 @@ trips, look back with statistics, and export them as a readable logbook.
   line is coloured by level. Tellwind also rates every hour of the week as a departure and suggests the
   best windows, with a strip of every hour coloured by level. For planning, not for navigation.
 - **Depths, rocks and land along a route:** a warning where a planned route crosses land, where it is tight or too shallow for the boat's draft at the
-  lowest tide, marked orange and red on its line and listed with the least depth, and mapped rocks and wrecks close to
-  it, also while you draw. Approximate, for planning, not for navigation.
+  lowest tide, marked orange and red on its line and listed with the least depth, mapped rocks and wrecks close to
+  it, and areas where entry is prohibited or restricted, also while you draw. Approximate, for planning, not for navigation.
+- **Suggested routes** (switched off by default): pick a start and an end, and Tellwind suggests a way for the boat's draft at the
+  lowest tide: off land, rocks, wind farms and prohibited areas, on the right side of cardinal marks, through marked channels.
+  One line, or two to choose from. A first draft to change and check on a chart: no tide, no locks, no low bridges yet.
 - **Bridges and locks along a route:** every bridge and lock near a planned route from
   OpenStreetMap, as markers on the route's map and a list in route order, with each bridge's
   clearance checked against the boat's air height (fits, must open with its VHF channel, or too low).
@@ -218,12 +221,12 @@ All boat data is stored only on your server. Two kinds of outside services are u
 - **OpenWeatherMap** (place names): only if you set a key. The server then sends it the start and
   end positions of tracks.
 - **Open Waters Seamap** (bridges and locks along routes and tracks): the server fetches the map tiles
-  along each planned route and each finished track once (about 0.4 MB for 50 nm, kept for 30 days),
+  along each planned route and each finished track once (about 0.4 MB for 50 nm, fetched again after 30 days),
   which shows Open Waters roughly where the boat sails or plans to, not who you are. Set
   `SEAMAP_ENABLED=false` to switch this off. (Borders come from a country map in the image: nothing is
   asked for them.)
 - **Open Waters Seascape** (depths along planned routes): the server fetches the depth tiles along each planned route,
-  also while it is drawn (about 13 KB a tile of 6 nm, kept for 180 days). Set `DEPTHS_ENABLED=false` to switch this off.
+  also while it is drawn (about 13 KB a tile of 6 nm, fetched again after 180 days). Set `DEPTHS_ENABLED=false` to switch this off.
   With `ROUTING_ENABLED=true` it also fetches the depth and sea chart tiles of the whole area between two places when you ask
   for a suggested route there.
 
@@ -589,7 +592,7 @@ Good to know:
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
 - **Creating a route:** *Create* on the Routes page, or the pencil among the buttons on a route's page to change
   its line. With suggested routes switched on (`ROUTING_ENABLED`) you first choose *Manual* or *Automatic*: automatic
-  takes a start and an end and suggests the way between them. Tap the map to add points, drag a point to move it, drag or tap the dot between two points
+  takes a start and an end and suggests the way between them ([Suggested routes](#suggested-routes)). Tap the map to add points, drag a point to move it, drag or tap the dot between two points
   to add one there, tap a point to select it and delete it with the bin beside it. With a keyboard, Tab
   leads to a list of the points: Enter selects one, the arrow keys move it, Delete removes it. The map opens as the Sea chart, for its
   depths and seamarks; another map chosen here is remembered for drawing only.
@@ -599,7 +602,17 @@ Good to know:
   trip join. *Fewer points* thins out a route with many points and says how far the line moves. On phones and tablets the map fills the
   screen. *Save* changes the route wherever it is used: in trips, as the destination, in Signal K. *Save as new route*
   keeps the old one too. A changed route is no longer updated by a newer file from Navionics: importing it adds
-  another route. For planning, not for navigation: Tellwind does not check depths or land, so check the route on a chart.
+  another route. What is too shallow or tight, on land, close to a rock or in a prohibited area is
+  marked while you draw (see *Depths and rocks on the way* below). For planning, not for navigation: check the route on a chart.
+- <a id="suggested-routes"></a>**Suggested routes** (only with `ROUTING_ENABLED=true`, and with the boat's draft in Settings → Boat → details): *Create* → *Automatic*,
+  then tap the start and the end. The first time in an area takes up to half a minute, while depths and marks are fetched; then a few seconds. The line
+  goes into the drawing, to change, save or undo; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
+  - It keeps off land, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
+    cardinal marks on their named side. Between a channel's red and green marks it may go where a coarse survey shows too little water;
+    beside a wide fairway, such as the Elbe's, it stays outside.
+  - Where there is no way deep enough it shows the one with the least shallow water, in red. An end in a shallow place or a small harbour basin moves to the nearest water that fits, and the page says so.
+  - It does **not** know the tide, locks, low bridges, canals without depths or traffic separation schemes, and goes at most about 100 nm.
+    Depths and marks may be wrong, missing or out of date. A first draft for planning, not for navigation: check every line on a chart.
 - **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
   three tabs under the route's name, ends and distance, *Weather* (open first), *On the way* and *History*. Choose the direction
   (⇅ beside the two harbours sails the other way) and the departure (now, any time within the 7-day forecast, or an hour earlier or later with the

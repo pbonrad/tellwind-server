@@ -5,7 +5,7 @@ import { landIn } from './land.ts'
 import { SEAMAP_ZOOM } from './tiles.ts'
 
 /**
- * What stands in the water without being a mark (0.34, owner, 2026-12-24: off Lemmer a suggestion passed a wind turbine
+ * What stands in the water without being a mark (0.33, owner, 2026-12-24: off Lemmer a suggestion passed a wind turbine
  * at 7 m and ran between the wind farm and the dyke). `large`: wind turbines and platforms, gone round like rocks, and round
  * all of a farm; else a single pile. Those on land say nothing, nor do a harbour's mooring posts.
  */

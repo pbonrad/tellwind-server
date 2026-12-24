@@ -82,7 +82,7 @@ export interface RouteEditor {
   how: { value: How; choose: (how: How) => void; noDraft: boolean; owner: boolean } | null
 }
 
-/** Suggested routes (0.34): offered for a line of two points, null when switched off on the server or with nothing to say. */
+/** Suggested routes (0.33): offered for a line of two points, null when switched off on the server or with nothing to say. */
 interface Suggest {
   /** The button's state; `draft`: the boat's is missing. */
   state: 'offer' | 'draft' | 'working' | 'failed' | 'none' | 'found'

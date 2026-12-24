@@ -14,7 +14,7 @@ import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
 
-/** Areas a boat may not, or not always, enter (0.34), on made-up tiles. */
+/** Areas a boat may not, or not always, enter (0.33), on made-up tiles. */
 interface Box {
   west: number
   south: number
@@ -69,7 +69,7 @@ const area = (restriction: string, category: string, osmId: number, name?: strin
   ...(name ? { 'seamark:name': name } : {}),
 })
 
-describe('restricted areas (0.34)', () => {
+describe('restricted areas (0.33)', () => {
   it('what is restricted counts, not that something is', () => {
     const of = (p: Record<string, unknown>) => restrictionOf({ 'seamark:type': 'restricted_area', ...p })?.entry ?? null
     const says = (r: string) => of({ 'seamark:restricted_area:restriction': r })

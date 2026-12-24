@@ -7,7 +7,7 @@ import { decodeDepths, DEPTH_ZOOM, DRYING, LAND, OVERVIEW_ZOOM, TILE_PIXELS, UNK
 import { Lakes } from '../seascape/waters.ts'
 
 /**
- * The water between two places as a grid of cells (release 0.34, suggested routes): each 2 × 2 pixels of the depth tiles
+ * The water between two places as a grid of cells (release 0.33, suggested routes): each 2 × 2 pixels of the depth tiles
  * (46 m in the Netherlands) with its shallowest one, at the lowest tide by the same rules as the depths along a route
  * (seascape/datum.ts), so that a suggested line and its marks agree.
  */

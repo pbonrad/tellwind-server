@@ -5,7 +5,7 @@ import { tileSource } from '../src/seamap/tiles.ts'
 import { DRYING, LAND, UNKNOWN } from '../src/seascape/tiles.ts'
 import { distances } from '../src/geo/line.ts'
 
-/** Suggested routes (0.34) on made-up waters of 256 × 256 cells of 46 m, 10 m deep unless drawn otherwise. */
+/** Suggested routes (0.33) on made-up waters of 256 × 256 cells of 46 m, 10 m deep unless drawn otherwise. */
 const water = (draw: (set: (x0: number, y0: number, x1: number, y1: number, depth: number) => void) => void): Grid => {
   const grid = emptyGrid({ x: 1055, y: 668, columns: 1, rows: 1 })
   grid.depth.fill(1000)
@@ -43,7 +43,7 @@ const through = (grid: Grid, line: number[][], depth: number) => {
   return Math.min(inside, length)
 }
 
-describe('suggested routes (0.34)', () => {
+describe('suggested routes (0.33)', () => {
   it('open water: one straight line between the places asked for', async () => {
     const found = await go(water(() => {}))
     expect(found).toMatchObject({ status: 'ok', routes: [{ kind: 'recommended', clearOfRocks: null }] })

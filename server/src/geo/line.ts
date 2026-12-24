@@ -20,6 +20,11 @@ export function distances(line: number[][]): number[] {
   return out
 }
 
+/** The longest line looked at for depths, bridges, land and borders, and the longest planned route (m): more than once round the world. */
+export const LONGEST_LINE_M = 50_000_000
+
+export const tooLong = (line: number[][]): boolean => distances(line).at(-1)! > LONGEST_LINE_M
+
 /** The part of a line from one distance to another, with the points between them. */
 export function part(line: number[][], along: number[], from: number, to: number): [number, number][] {
   const at = (d: number): [number, number] => {

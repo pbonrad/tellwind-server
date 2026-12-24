@@ -105,7 +105,7 @@ export interface LandDto {
   line: [number, number][]
 }
 
-/** Where a planned route lies in an area with entry prohibited (`closed`) or restricted (`limited`), 0.34. */
+/** Where a planned route lies in an area with entry prohibited (`closed`) or restricted (`limited`), 0.33. */
 export interface AreaDto extends LandDto {
   name: string | null
   entry: Entry
@@ -126,7 +126,7 @@ export interface OnTheWayDto {
   /** Routes only (0.33). */
   rocks?: RockDto[]
   land?: LandDto[]
-  /** Routes only (0.34). */
+  /** Routes only (0.33). */
   areas?: AreaDto[]
   /** Routes only (0.33); absent: DEPTHS_ENABLED=false. */
   depths?: RouteDepths

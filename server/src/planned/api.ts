@@ -15,6 +15,7 @@ import { clean, MAX_POINTS_PER_ROUTE, parseRoutes, type ParsedRoute } from './pa
 import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
 import { drawnOnTheWay, onTheWay, landLengths, tooLowCounts, WAY_OFF, type OnTheWayDto } from '../seamap/on-the-way.ts'
 import type { SeamapTiles } from '../seamap/tiles.ts'
+import { LONGEST_LINE_M, tooLong } from '../geo/line.ts'
 import type { Suggester } from '../routing/suggester.ts'
 import type { Depths } from '../seascape/along.ts'
 import { drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
@@ -44,7 +45,7 @@ export interface PlannedRouteOptions {
   seamapTiles?: SeamapTiles
   /** Reads the depths along routes and lines being drawn (0.33, `DEPTHS_ENABLED`, default on); none: no depths. */
   depths?: Depths
-  /** Suggests routes (0.34, `ROUTING_ENABLED`, default off). */
+  /** Suggests routes (0.33, `ROUTING_ENABLED`, default off). */
   suggester?: Suggester
   /** How long that check, or a suggestion, may take before it answers `pending` (default 10 s). */
   wayCheckMs?: number
@@ -85,6 +86,7 @@ function validBody<T>(validate: ReturnType<typeof apiSpec.compile>, body: unknow
 function lineOf(coordinates: number[][]): ParsedRoute['coordinates'] {
   const line = clean(coordinates.map(([lon, lat]) => [lon, lat]))
   if (line.length < 2 || line.length > MAX_POINTS_PER_ROUTE) throw new HttpError(422, 'invalid', `coordinates: 2 to ${MAX_POINTS_PER_ROUTE} different positions`)
+  if (tooLong(line)) throw new HttpError(422, 'invalid', `coordinates: at most ${LONGEST_LINE_M / 1000} km`)
   return line
 }
 
@@ -368,7 +370,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     }
   })
 
-  // a line between two places, by the depths (0.34): an offer for the editor, nothing is stored but the tiles
+  // a line between two places, by the depths (0.33): an offer for the editor, nothing is stored but the tiles
   const suggestLimit = new RateLimiter(SUGGESTIONS_PER_MINUTE)
   app.post(`${base}/suggest`, auth, async (req, reply) => {
     const boat = await boatFor(req)

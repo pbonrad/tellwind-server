@@ -394,13 +394,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   on the Sea chart (depths, seamarks) without changing the other maps' choice. Bridges, locks and borders of the line are listed while drawing (a low
   bridge changes where one draws), not the end harbours; nothing is said where there are none, a failed check is. On phones one line opens
   the list. The route page's *Sail to …* is an icon that opens the ends by name, so its buttons take one row. A changed route is no longer updated by a newer file, so importing the old file can't undo the change.
-- Depths and rocks on the way (owner's decisions 2026-12-24, planned as 0.33.0): the first of two releases, before suggested routes. Depths
+- Depths and rocks on the way (owner's decisions 2026-12-24, release 0.33.0): planned as a release before suggested routes, then both in one. Depths
   mark, they never block: orange = tight, red = shallower than the draft at the lowest tide ("simply mark the sections where depth might be
   critical", instead of a fixed margin); the route's line itself is marked, not on the Weather tab, whose line has the levels' colours. On by default
   (`DEPTHS_ENABLED`). No source that covers one country only. Not for tracks, share pages or the dashboard under way. Settled while building: harbours,
   canals and the water beside a shore count as "no depth known" where the survey is too coarse for them, since otherwise nearly every route
   was marked; rocks mapped well below the draft are left out. Added the same day: a warning where a route crosses land (from 50 m).
-- Suggested routes (owner's decisions 2026-12-24, planned as 0.34.0): only when switched on (`ROUTING_ENABLED`). One or two routes like
+- Suggested routes (owner's decisions 2026-12-24, release 0.33.0): only when switched on (`ROUTING_ENABLED`). One or two routes like
   Google Maps: the recommended one, and the shortest where it saves 3 nm and 20 %; "Most water" dropped. Rocks are kept 100 m away, less only
   where there is no other way; where nothing is deep enough the way with the least shallow water is shown and marked. Never called safe, never the
   destination by itself. Locks and the tide are later releases. Settled while building: the suggestion goes straight into the drawing, one undo takes

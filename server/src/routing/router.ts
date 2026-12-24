@@ -4,7 +4,7 @@ import { UNKNOWN } from '../seascape/tiles.ts'
 import { closed, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
 
 /**
- * The search for a route on a grid (release 0.34): A* in eight directions. Every cell costs its length, times:
+ * The search for a route on a grid (release 0.33): A* in eight directions. Every cell costs its length, times:
  * - tight water more the shallower it is, so that a route goes round it for a small detour but not for a long one
  * - too shallow water (`red`) only where asked for, by what is missing
  * - water of unknown depth and doubtful water (grid.ts) more: for harbours and entrances, no shortcut

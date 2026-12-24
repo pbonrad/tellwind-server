@@ -498,20 +498,20 @@ Next: changing routes on board. A route stored in Signal K by another plugin (Fr
 
 Ideas left out for now: a seamark's details while drawing (once a few routes have shown whether they are missed), adding points before the start, typing coordinates.
 
-## Depths and rocks on the way (tellwind-server)
+## Depths on the way and suggested routes - Release 0.33.0 (tellwind-server)
 
-Built 2026-12-24, not released yet; decided the same day. The first of two releases; suggested routes in open water come after it.
+Decided and built 2026-12-24.
 
-- *On the way* of a planned route lists where the water is tight or too shallow for the boat's draft at the lowest tide, and mapped rocks near the line; also while drawing.
+- *On the way* of a planned route lists where the water is tight or too shallow for the boat's draft at the lowest tide, mapped rocks near the line, where it crosses land, and areas with entry prohibited or restricted; also while drawing.
 - The route's line is marked there: orange, and red dashes.
-- A warning when a route crosses land, from the land areas of the map.
 - Depths from Open Waters Seascape, corrected to the lowest tide; on by default, `DEPTHS_ENABLED=false` switches it off.
+- Suggested routes on open water (*Create*, *Automatic*): off by default, `ROUTING_ENABLED=true` switches them on. By depths, channels, cardinal marks, rocks, restricted areas and wind farms; one line, or two to choose from.
 
-Not in it: the real tide, depths under way, removing a wrong rock or depth.
+Next, in this order: bridges and locks for suggested routes, then the tide. Not in it: depths under way, removing a wrong rock or depth, traffic separation schemes, passages over about 100 nm.
 
 ## Computed routes
 
-Assessed and prototyped 2026-12-18; no release is planned yet. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
+Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks, canals and the tide are to follow. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
 
 Decided with the assessment:
 
@@ -578,14 +578,14 @@ Learned from the prototype (TypeScript A\* over a depth grid, on the IJsselmeer,
 Possible steps, each about one release unless noted:
 
 - Released in 0.32.0: draw and edit a route on the map. A computed line is a first draft, and drawing is useful by itself.
-- Open water from Seascape depths, with snapping and approaches (about two releases).
+- Released in 0.33.0: open water from Seascape depths.
 - The tide in tidal waters: the depth at low water plus the height of tide at the time of passing. Essential for the Wadden Sea, not optional.
 - Done in 0.22.0: bridges and locks along any route, also the imported routes of today, so this step does not need computed routes:
   - a list on the route page with each bridge's clearance against the air height ("fits under closed" or "must open, VHF 18") and each lock's name
   - markers on the route's map
   - worked out when a route is saved, then stored
 - Locks as links for computed routes, and canals as water of unknown depth.
-- Seamarks from the same tiles: rocks, wrecks, restricted areas, traffic separation schemes, fairways.
+- Seamarks from the same tiles: rocks, wrecks, restricted areas and channels are in 0.33.0; traffic separation schemes are open.
 
 ## Using AIS
 

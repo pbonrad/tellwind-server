@@ -3,7 +3,7 @@ import { mercatorX, mercatorY, tilesAlong, type Tile, type TileId } from '../geo
 import { channelsIn, inChannels } from '../seamap/channels.ts'
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
 import { correctionFor, lowWaterAt, NO_CORRECTION, Surveys, TIDELESS_M, type LowWater, type Survey } from './datum.ts'
-import { distances, perDegree } from '../geo/line.ts'
+import { distances, LONGEST_LINE_M, perDegree } from '../geo/line.ts'
 import { decodeDepths, DEPTH_ZOOM, DRYING, LAND, OVERVIEW_ZOOM, TILE_PIXELS as N, UNKNOWN, type SeascapeTiles } from './tiles.ts'
 import { Lakes } from './waters.ts'
 
@@ -16,7 +16,7 @@ import { Lakes } from './waters.ts'
  * too): ground said to fall dry where there is no tide, which is only the shore; and shallow water nearer to land than the
  * survey's cells are wide, with the last bit of its slope (dropFeet). In canals, harbours and along quays such a survey has a slope from land to deep water that
  * is not there.
- * Between the red and green marks of a channel a coarse survey is not believed either (0.34, owner's decision 2026-12-24): it
+ * Between the red and green marks of a channel a coarse survey is not believed either (0.33, owner's decision 2026-12-24): it
  * shows the banks beside a narrow channel, not the channel. Too shallow or tight there counts as no depth known.
  * Not for navigation: the surveys are coarse and some are old, and a rock may be missing.
  */
@@ -112,6 +112,8 @@ export function dropFeet(samples: DepthSamples, cells: number[], step: number): 
 }
 
 const DECODED = 6
+/** The server answers others at least this often while a line is looked at. */
+const PAUSE_MS = 25
 
 export type GetSeamap = (tiles: TileId[], signal?: AbortSignal) => Promise<Tile[]>
 /** Marks this far from the line are looked at (m). */
@@ -132,6 +134,10 @@ export class Depths {
 
   /** The depths along a line ([lon, lat]). Throws when tiles could not be fetched, or once `signal` is aborted. */
   async along(line: number[][], signal?: AbortSignal): Promise<DepthSamples> {
+    const along = distances(line)
+    const length = along[along.length - 1]!
+    // stored before routes had a longest length, or made from a track: no depth known anywhere
+    if (length > LONGEST_LINE_M) return { length, depths: [null, null], uncertainty: [0, 0], marked: [false, false] }
     const wanted = tilesAlong(line, OCEAN_CELL_M, DEPTH_ZOOM)
     const [depthTiles, coverage, seamap] = await Promise.all([
       this.#tiles.depths(DEPTH_ZOOM, wanted, signal),
@@ -163,18 +169,21 @@ export class Depths {
     // survey and tide hardly change within 16 pixels (about 400 m)
     const places = new Map<string, { survey: Survey; low: LowWater | null }>()
 
-    const along = distances(line)
-    const length = along[along.length - 1]!
     const parts = Math.max(1, Math.ceil(length / SAMPLE_M))
     const size = 2 ** DEPTH_ZOOM * N
     const marked: boolean[] = []
     const out: DepthSamples = { length, depths: [], uncertainty: [], marked }
     const cells: number[] = []
     let leg = 1
+    let paused = performance.now()
     for (let k = 0; k <= parts; k++) {
       const d = (length * k) / parts
       // a long passage has tens of thousands of samples: other requests come in between
-      if (k % 4000 === 3999) await setImmediate()
+      if (k % 100 === 99 && performance.now() - paused > PAUSE_MS) {
+        await setImmediate()
+        signal?.throwIfAborted()
+        paused = performance.now()
+      }
       while (leg < line.length - 1 && along[leg]! < d) leg++
       const [a, b] = [line[leg - 1]!, line[leg]!]
       const legM = along[leg]! - along[leg - 1]!

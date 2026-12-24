@@ -6,7 +6,7 @@ import { areaOf, inside, type Area } from './land.ts'
 import { SEAMAP_ZOOM } from './tiles.ts'
 
 /**
- * Areas a boat may not, or not always, enter (release 0.34, owner's decision 2026-12-24), from the Seamap tiles (OpenStreetMap).
+ * Areas a boat may not, or not always, enter (release 0.33, owner's decision 2026-12-24), from the Seamap tiles (OpenStreetMap).
  * What counts is what is restricted, not that something is: most "restricted areas" are nature reserves as large as the
  * IJsselmeer, or forbid anchoring, fishing or dredging. Those are no news here.
  * - `closed`: entry prohibited (no_entry, entry_prohibited, no_boating …, access=no)

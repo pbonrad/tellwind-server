@@ -41,7 +41,7 @@ afterEach(async () => {
   for (const r of running.splice(0)) await r.close()
 })
 
-describe('suggested routes: API and thread (0.34)', () => {
+describe('suggested routes: API and thread (0.33)', () => {
   it('a route between two places in open water, from exactly there to exactly there, with its depths', async () => {
     const { ask, url, cookie } = await start()
     const res = await ask()

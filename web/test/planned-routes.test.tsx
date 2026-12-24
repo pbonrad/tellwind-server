@@ -36,7 +36,7 @@ let history: unknown = { sailings: [], expected: null }
 let nearby: string[] = []
 /** The boat's air height (0.22: bridges are checked against it). */
 let airHeight: number | null = null
-/** Suggested routes (0.34): switched on, the boat's draft, and the server's answers, the last one again and again. */
+/** Suggested routes (0.33): switched on, the boat's draft, and the server's answers, the last one again and again. */
 let suggestRoutes = false
 let draft: number | null = null
 let suggestions: Array<{ status: number; body: unknown }> = []
@@ -508,7 +508,7 @@ describe('changing a route on the map', () => {
   })
 })
 
-describe('suggested routes (0.34)', () => {
+describe('suggested routes (0.33)', () => {
   afterEach(() => {
     suggestRoutes = false
     draft = null

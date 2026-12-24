@@ -193,6 +193,15 @@ describe('depths along real lines', () => {
     }
   })
 
+  it('stops working out a line nobody waits for any more', async () => {
+    const zigzag = Array.from({ length: 200 }, (_, i) => [5.2 + (i % 2) / 20, 52.95 + i / 1e5])
+    await depths.along(zigzag.slice(0, 2))
+    const stop = new AbortController()
+    const found = depths.along(zigzag, stop.signal)
+    setTimeout(() => stop.abort(), 60)
+    await expect(found).rejects.toThrow(/abort/)
+  })
+
   it('tiles are fetched once; missing ones are no depth, unreachable ones an error, old ones better than none', async () => {
     await depths.along(BESIDE_DIKE)
     const count = fetched.length
@@ -282,6 +291,20 @@ describe('depths and rocks on a route\'s page', () => {
     await setDraft(null)
     expect((await way(routeId)).depths).toMatchObject({ status: 'no_draft', stretches: [], tooShallow: 0 })
     expect(((await req(LIST)).body as any).routes[0].tooShallow).toBe(0)
+  })
+
+  it('a longest length: refused when drawn; one stored before is done at once, without fetching a tile', async () => {
+    await setDraft(1.9)
+    const zigzag = Array.from({ length: 2000 }, (_, i) => [i % 2, 54])
+    expect((await req('/api/v1/boats/{boatId}/routes/drawn', { method: 'POST', body: { coordinates: zigzag } })).status).toBe(422)
+    const routeId = await importRoute(WADDEN)
+    await pool.query('UPDATE planned_routes SET geom = ST_GeomFromGeoJSON($2)::geography, geom_hash = md5($2) WHERE id = $1', [
+      routeId,
+      JSON.stringify({ type: 'LineString', coordinates: zigzag }),
+    ])
+    expect(await checkPendingDepths(pool, failing())).toEqual([boatId])
+    expect(await checkPendingRoutes(pool, new SeamapTiles({ pool, source: async () => Promise.reject(new Error('offline')) }))).toEqual([boatId])
+    expect((await way(routeId)).depths).toMatchObject({ status: 'ready', stretches: [] })
   })
 
   it('a changed line is worked out again; until then the old depths are not shown', async () => {

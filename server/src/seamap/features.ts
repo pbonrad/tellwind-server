@@ -2,6 +2,7 @@ import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import type { Pool } from '../db.ts'
 import { bordersAlong } from '../geo/countries.ts'
+import { tooLong } from '../geo/line.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { withTrackLock } from '../tracks/lock.ts'
 import { landAlong } from './land.ts'
@@ -20,7 +21,7 @@ import { SEAMAP_ZOOM, tilesAlong, type SeamapTiles, type TileId } from './tiles.
  * - rocks, wrecks and obstructions (0.33, routes only): `seamark` features of those types within `ROCK_NEAR_M`, each with
  *   its mapped depth where there is one; on-the-way.ts gathers those close together and leaves out the deep ones
  * - land (0.33, routes only): where the line crosses it, from the tiles' `land` areas (land.ts)
- * - areas (0.34, routes only): where it lies in one with entry prohibited or restricted (restricted.ts)
+ * - areas (0.33, routes only): where it lies in one with entry prohibited or restricted (restricted.ts)
  * - borders (0.23): where the line enters another country, from the bundled country map (geo/countries.ts)
  *
  * A bridge belongs to the route when it lies within `NEAR_M` of the line: towns have a bridge every 100–200 m, so
@@ -489,6 +490,7 @@ function rocksOf(found: Found[]): Found[] {
  * route (`planned`), the rocks near it, where it crosses land and restricted areas. Throws when tiles could not be fetched.
  */
 export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number[][], opts: { planned: boolean; signal?: AbortSignal | undefined }): Promise<{ rows: FeatureRow[]; counts: FeatureCounts }> {
+  if (tooLong(line)) return { rows: [], counts: { bridges: 0, locks: 0, harbours: 0, borders: 0 } }
   const wanted = new Map<string, TileId>()
   for (const t of [...tilesAlong(line, TILE_BUFFER_M), ...tilesAlong([line[0]!], HARBOUR_NEAR_M), ...tilesAlong([line[line.length - 1]!], HARBOUR_NEAR_M)]) {
     wanted.set(`${t.x}/${t.y}`, t)

@@ -1,3 +1,4 @@
+import { LONGEST_LINE_M, tooLong } from '../geo/line.ts'
 import { csvRows, detectFormat, LAT_KEYS, LON_KEYS, parseTime, toNum, unprocessable, unzipKml, xmlParser } from '../import/parse.ts'
 
 /** A planned route as read from a file: a line, no times and no name (it is named by its ends, like a track). */
@@ -142,6 +143,7 @@ export function parseRoutes(data: Buffer): ParsedRoute[] {
     const coordinates = clean(r.coordinates)
     if (coordinates.length < 2) continue
     if (coordinates.length > MAX_POINTS_PER_ROUTE) throw unprocessable(`A route has more than ${MAX_POINTS_PER_ROUTE} points`)
+    if (tooLong(coordinates)) throw unprocessable(`A route is longer than ${LONGEST_LINE_M / 1000} km`)
     const line = JSON.stringify(coordinates)
     if (lines.has(line)) continue // the same route twice in a file
     lines.add(line)

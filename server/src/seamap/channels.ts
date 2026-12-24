@@ -6,7 +6,7 @@ import { landIn } from './land.ts'
 import { SEAMAP_ZOOM } from './tiles.ts'
 
 /**
- * Marked channels (release 0.34, owner's decision 2026-12-24): where red and green lateral marks lead through water that a
+ * Marked channels (release 0.33, owner's decision 2026-12-24): where red and green lateral marks lead through water that a
  * coarse depth survey shows as too shallow, because the channel is narrower than its cells (off Marstal: 45 m between
  * the buoys, cells of 115 m). From the marks in the Seamap tiles (OpenStreetMap); port and starboard are those of the direction
  * of buoyage, so it holds in both IALA regions.

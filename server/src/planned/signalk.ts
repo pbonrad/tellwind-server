@@ -9,6 +9,7 @@ import type { LiveHub } from '../live/hub.ts'
 import type { Place } from '../tracks/geocode.ts'
 import { commandFor, noteSeen, storeReport, type CourseReport } from './course.ts'
 import { alongRoute } from './destination.ts'
+import { LONGEST_LINE_M, tooLong } from '../geo/line.ts'
 import { clean, MAX_POINTS_PER_ROUTE } from './parse.ts'
 import { deleteRoute, saveRoutes } from './routes.ts'
 
@@ -183,6 +184,7 @@ export async function boatSyncRoutes(app: FastifyInstance, opts: BoatSyncOptions
     checkBoat(key, body.boatId)
     const coordinates = clean(body.coordinates.map(([lon, lat]) => [lon, lat]))
     if (coordinates.length < 2 || coordinates.length > MAX_POINTS_PER_ROUTE) throw new HttpError(422, 'invalid', 'coordinates: at least two different positions')
+    if (tooLong(coordinates)) throw new HttpError(422, 'invalid', `coordinates: at most ${LONGEST_LINE_M / 1000} km`)
     // deleted in Tellwind: another provider's until the boat has deleted it too, Tellwind's own for good
     const gone = await pool.query('SELECT 1 FROM route_deletions WHERE boat_id = $1 AND signalk_id = $2 AND (signalk_provider IS NULL OR confirmed_at IS NULL)', [key.boatId, id])
     if (gone.rowCount) return { id, outcome: 'deleted' }

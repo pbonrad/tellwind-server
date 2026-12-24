@@ -1875,7 +1875,7 @@
   inset: -4px;
   content: '';
 }
-/* suggested routes: the one drawn and the other (0.34) */
+/* suggested routes: the one drawn and the other (0.33) */
 .editor-suggesting {
   display: flex;
   align-items: center;

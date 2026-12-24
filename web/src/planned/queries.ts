@@ -365,7 +365,7 @@ export function useDestinationSentence(boatId: string, short = false): (place: s
   return (place) => t(underway ? 'destination.is' : 'destination.isNext', { place })
 }
 
-/** Suggested routes between two places (0.34): asks again until the server is done, `signal` ends it. */
+/** Suggested routes between two places (0.33): asks again until the server is done, `signal` ends it. */
 export function useSuggestRoute(boatId: string) {
   return useMutation({
     mutationFn: async ({ from, to, signal }: { from: [number, number]; to: [number, number]; signal: AbortSignal }): Promise<RouteSuggestion> => {

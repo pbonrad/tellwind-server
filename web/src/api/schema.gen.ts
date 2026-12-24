@@ -84,7 +84,7 @@ export type SetupRequest = {
 export type Session = {
   /** Tellwind's version (only for logged-in users). */
   version: string
-  /** Routes can be suggested (0.34, ROUTING_ENABLED). */
+  /** Routes can be suggested (0.33, ROUTING_ENABLED). */
   suggestRoutes?: boolean
   user: {
     username: string
@@ -1050,7 +1050,7 @@ export type OnTheWay = {
   rocks?: RouteRock[]
   /** Where the line crosses land for 50 m or more, in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known. */
   land?: RouteLand[]
-  /** Where the line lies for 50 m or more in an area with entry prohibited or restricted, in order along it; not for tracks (0.34). From OpenStreetMap; other restrictions (anchoring, fishing, nature reserves open to boats) are left out. */
+  /** Where the line lies for 50 m or more in an area with entry prohibited or restricted, in order along it; not for tracks (0.33). From OpenStreetMap; other restrictions (anchoring, fishing, nature reserves open to boats) are left out. */
   areas?: RouteArea[]
   depths?: RouteDepths
 }
