@@ -2,11 +2,11 @@ import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
 import { decodeTile } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
-import { barriersIn, Waterways, WATERWAYS_ZOOM, WIDEST_M } from '../seamap/waterways.ts'
+import { barriersIn, canalsThroughLakes, gatesIn, Waterways, WATERWAYS_ZOOM, WIDEST_M } from '../seamap/waterways.ts'
 import { LAND } from '../seascape/tiles.ts'
 import { closed, DOUBTFUL, type Grid } from './grid.ts'
 import { Passages, TOLL, type Bridge } from './passages.ts'
-import { BARRED, type Costs, type Router } from './router.ts'
+import { BARRED, THROUGH_RED, type Costs, type Router } from './router.ts'
 
 /**
  * Canals, rivers and fairways beside the grid of depths (release 0.34, suggested routes): the network of their lines
@@ -41,6 +41,14 @@ const TO_LAND = { least: 500, times: 2, most: 5000 }
 /** A single bridge crosses water at most so wide (m). */
 const SINGLE_M = 1000
 const DIRECTIONS = 16
+/** Land this near a lock's gate (m) is the lock: many have no chamber drawn (Crinan). */
+const GATE_M = 20
+/** And land this near a canal's line through a lake is a bridge over it (m). */
+const LEAD_M = 30
+/** Water smaller than this (m²) is a puddle in the depths, no water a canal ends in. */
+const PUDDLE_M2 = 300_000
+/** These close a canal's line where they cross it; the gates of the other barriers stand open but in a flood. */
+const CLOSES_LINES = new Set(['dam', 'weir'])
 
 export interface Boat {
   /** m; null: not known, bridges say nothing. */
@@ -67,6 +75,19 @@ interface P {
 const middleOf = (points: P[]): P => points[Math.floor(points.length / 2)]!
 const apart = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y)
 
+/** How far a place is from a leg. */
+const beside = (p: P, a: P, b: P): number => {
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y)
+}
+
+/** Whether two legs cross. */
+const cross = (a: P, b: P, c: P, d: P): boolean => {
+  const side = (p: P, q: P, r: P) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+  return side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0
+}
+
 export class Canals {
   readonly net: Waterways
   readonly #router: Router
@@ -75,6 +96,12 @@ export class Canals {
   readonly #passages: Passages
   /** Closed for the whole length of the cells they cross. */
   readonly #barriers: [P, P][] = []
+  /** Ways a dam or weir crosses. One beside a canal, as at most locks, leaves its line open. */
+  readonly #dammed = new Set<number>()
+  /** Closed by a bridge, without the barriers. */
+  #walled: Uint8Array = new Uint8Array(0)
+  readonly #gates: P[] = []
+  readonly #leads: [P, P][] = []
   /** The ways whose middle lies in each tile at zoom 14. */
   readonly #byTile = new Map<string, number[]>()
   readonly #lands = new Map<string, ReturnType<typeof landIn>>()
@@ -93,7 +120,12 @@ export class Canals {
     this.#grid = grid
     this.#boat = boat
     const plane = { unit: grid.cellM, at: grid.positionOf, place: grid.placeAt }
-    this.net = new Waterways(tiles, WATERWAYS_ZOOM, plane)
+    const { water, sizes } = router.waters(THROUGH_RED)
+    const least = PUDDLE_M2 / grid.cellM ** 2
+    this.net = new Waterways(tiles, WATERWAYS_ZOOM, plane, (p) => {
+      const cell = this.#cellOf(p)
+      return cell >= 0 && water[cell]! >= 0 && sizes[water[cell]!]! >= least
+    })
     this.#passages = new Passages(plane, boat.airHeight)
     for (const t of tiles) if (t.data) this.#passages.add(decodeTile(t.data, t.x, t.y, WATERWAYS_ZOOM), WATERWAYS_ZOOM)
     this.#addBarriers(tiles, WATERWAYS_ZOOM)
@@ -131,6 +163,14 @@ export class Canals {
     return this.#lands.get(`${Math.floor(mercatorX(lon, n))}/${Math.floor(mercatorY(lat, n))}`)?.(lon, lat) ?? null
   }
 
+  /** Where the map's land does not close a line. */
+  readonly #passable = (lon: number, lat: number): boolean => {
+    if (this.#passages.inLock(lon, lat)) return true
+    const p = this.#grid.positionOf(lon, lat)
+    const { cellM } = this.#grid
+    return this.#gates.some((g) => apart(g, p) * cellM <= GATE_M) || this.#leads.some(([a, b]) => beside(p, a, b) * cellM <= LEAD_M)
+  }
+
   /** What tiles at zoom 14 say about the lines and bridges in them. */
   read(tiles: Tile[]): void {
     const fresh: number[] = []
@@ -142,6 +182,8 @@ export class Canals {
       fresh.push(...(this.#byTile.get(key) ?? []))
     }
     this.#addBarriers(tiles, SEAMAP_ZOOM)
+    for (const p of gatesIn(tiles, SEAMAP_ZOOM)) this.#gates.push(this.#grid.positionOf(...p))
+    for (const [a, b] of canalsThroughLakes(tiles, SEAMAP_ZOOM)) this.#leads.push([this.#grid.positionOf(...a), this.#grid.positionOf(...b)])
     // in the order they were made, those of a line follow each other
     this.#compare(fresh.sort((a, b) => a - b))
     this.#judge()
@@ -150,7 +192,7 @@ export class Canals {
   /** Ways one after the other against the map's land: over it, or too narrow. */
   #compare(ways: number[]): void {
     const { net } = this
-    net.check(this.#onLand, this.#passages.inLock, ways)
+    net.check(this.#onLand, this.#passable, ways)
     const least = (this.#boat.beam ?? BEAM_M) + SPARE_M
     const tall = (this.#boat.airHeight ?? 0) > TALL_M
     for (const way of ways) if (net.ways[way]!.width === null) net.measure(way, this.#onLand)
@@ -178,7 +220,17 @@ export class Canals {
   }
 
   #addBarriers(tiles: Tile[], zoom: number): void {
-    for (const [a, b] of barriersIn(tiles, zoom)) this.#barriers.push([this.#grid.positionOf(...a), this.#grid.positionOf(...b)])
+    const { x, y, ways } = this.net
+    for (const { kind, leg } of barriersIn(tiles, zoom)) {
+      const [a, b] = leg.map((p) => this.#grid.positionOf(...p)) as [P, P]
+      this.#barriers.push([a, b])
+      if (!CLOSES_LINES.has(kind)) continue
+      const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+      for (const { way } of this.net.near(middle, (apart(a, b) / 2) * this.#grid.cellM + 1)) {
+        const w = ways[way]!
+        if (cross(a, b, { x: x[w.a]!, y: y[w.a]! }, { x: x[w.b]!, y: y[w.b]! })) this.#dammed.add(way)
+      }
+    }
   }
 
   /** Bridges and locks again, on the lines and over open water. */
@@ -247,6 +299,7 @@ export class Canals {
         }
       }
     }
+    this.#walled = Uint8Array.from(barred)
     for (const [a, b] of this.#barriers) this.#wall(a, b)
   }
 
@@ -374,17 +427,29 @@ export class Canals {
     this.#bar()
   }
 
+  /** A join may be longer than a cell: whether it leads through a bridge's wall anywhere. */
+  #overWall(a: number, b: number): boolean {
+    const { x, y } = this.net
+    const [dx, dy] = [x[b]! - x[a]!, y[b]! - y[a]!]
+    const parts = Math.ceil(Math.hypot(dx, dy) * 2)
+    for (let k = 0; k <= parts; k++) {
+      const cell = this.#cellOf({ x: x[a]! + (dx * k) / parts, y: y[a]! + (dy * k) / parts })
+      if (this.#isWater(cell) && this.#walled[cell] === BARRED.closed) return true
+    }
+    return false
+  }
+
   /** What each way costs now. `shut`: cells no line may go through, whatever the map draws there. */
   price(costs: Costs, shut: (cell: number, water: boolean) => boolean, draft: number): void {
     const { depth, cellM } = this.#grid
-    const { barred, barredCost, slowCostOf } = this.#router
+    const { barredCost, slowCostOf } = this.#router
     this.net.ways.forEach((w, way) => {
       const cell = this.#cellOf(this.#middle(way))
       const water = this.#isWater(cell)
       let extra = this.#extra[way]!
       if (this.#anyBridge && extra === Infinity && !w.land) extra = CLOSED_TOLL
-      const bar = cell >= 0 && water ? barred[cell]! : 0
-      if (cell < 0 || w.land || this.#shut.has(way) || extra === Infinity || bar === BARRED.closed || shut(cell, water)) {
+      const bar = w.line < 0 && this.#overWall(w.a, w.b) ? BARRED.closed : cell >= 0 && water ? this.#walled[cell]! : 0
+      if (cell < 0 || w.land || this.#dammed.has(way) || this.#shut.has(way) || extra === Infinity || bar === BARRED.closed || shut(cell, water)) {
         this.#cost[way] = Infinity
         return
       }

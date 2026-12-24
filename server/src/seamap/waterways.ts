@@ -13,11 +13,19 @@ import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
  */
 /** Lines a boat may follow; `fairway` leads through open water, where the depths decide. */
 const KINDS = new Set(['canal', 'river', 'fairway', 'link', 'tidal_channel', 'lock'])
+/** Leads streams through lakes, but also a canal, where it has a canal's name (Loch Oich). At zoom 14 only. */
+const FLOW = 'flowline'
 const BARRIERS = new Set(['dam', 'weir', 'security_lock', 'floating_barrier'])
+const GATES = new Set(['lock_gate'])
 export const WATERWAYS_ZOOM = 11
 /** A loose end is joined to other lines up to this far (m), to at most so many. */
 const JOIN_M = 150
 const MOST_JOINS = 4
+const WATER_DIRECTIONS = 16
+/** In units of the plane. */
+const PAST_WEIR = 2.5
+/** A line's end is joined to open water up to this far (m): in a harbour or at a sea lock the depths often begin later (Caledonian Canal at Loch Oich, 290 m). */
+const TO_WATER_M = 350
 /** Points closer together than this (m) are one. */
 const SAME_M = 7
 /** Land under a line for longer than this (m) closes it. */
@@ -75,9 +83,9 @@ function cut(a: P, b: P, extent: number): [P, P] | null {
 }
 
 /** The lines of the `waterway` layer of a tile with their kind, as places; cut at its edge. */
-function linesIn(tile: Tile, zoom: number, wanted: Set<string>): { kind: string; legs: [[number, number], [number, number]][] }[] {
+function linesIn(tile: Tile, zoom: number, wanted: Set<string>): { kind: string; name: string; legs: [[number, number], [number, number]][] }[] {
   if (!tile.data) return []
-  const found: { kind: string; legs: [[number, number], [number, number]][] }[] = []
+  const found: { kind: string; name: string; legs: [[number, number], [number, number]][] }[] = []
   try {
     const layer = new VectorTile(new PbfReader(tile.data)).layers.waterway
     const world = 2 ** zoom
@@ -92,7 +100,7 @@ function linesIn(tile: Tile, zoom: number, wanted: Set<string>): { kind: string;
           const leg = cut(line[k - 1]!, line[k]!, layer.extent)
           if (leg) legs.push([place(leg[0]), place(leg[1])])
         }
-        if (legs.length) found.push({ kind, legs })
+        if (legs.length) found.push({ kind, name: String(f.properties.name ?? ''), legs })
       }
     }
   } catch {
@@ -102,7 +110,18 @@ function linesIn(tile: Tile, zoom: number, wanted: Set<string>): { kind: string;
 }
 
 /** Dams, weirs and barriers no boat passes, as legs: a storm surge barrier looks like open water in the depths. Some are mapped at zoom 14 only. */
-export const barriersIn = (tiles: Tile[], zoom: number): [[number, number], [number, number]][] => tiles.flatMap((t) => linesIn(t, zoom, BARRIERS).flatMap((l) => l.legs))
+export const barriersIn = (tiles: Tile[], zoom: number): { kind: string; leg: [[number, number], [number, number]] }[] =>
+  tiles.flatMap((t) => linesIn(t, zoom, BARRIERS).flatMap((l) => l.legs.map((leg) => ({ kind: l.kind, leg }))))
+
+/** The gates of locks, as places. */
+export const gatesIn = (tiles: Tile[], zoom: number): [number, number][] => tiles.flatMap((t) => linesIn(t, zoom, GATES).flatMap((l) => l.legs.flat()))
+
+/** Where a canal goes on through a lake, as legs: also under a bridge that the map draws as land. */
+export const canalsThroughLakes = (tiles: Tile[], zoom: number): [[number, number], [number, number]][] => {
+  const found = tiles.flatMap((t) => linesIn(t, zoom, new Set(['canal', FLOW])))
+  const canals = new Set(found.flatMap((l) => (l.kind === 'canal' && l.name ? [l.name] : [])))
+  return found.flatMap((l) => (l.kind === FLOW && canals.has(l.name) ? l.legs : []))
+}
 
 export class Waterways {
   readonly #plane: Plane
@@ -112,19 +131,26 @@ export class Waterways {
   readonly ways: Way[] = []
   /** The ways at each point. */
   readonly at: number[][] = []
+  /** Where a line of a tile begins or ends, also where another one meets it. */
+  readonly #lineEnds = new Set<number>()
   readonly #points = new Map<string, number>()
   readonly #squares = new Map<string, number[]>()
 
-  constructor(tiles: Tile[], zoom: number, plane: Plane) {
+  /** `isWater`: whether the search goes to a place on the plane by itself; lines are joined to such water. */
+  constructor(tiles: Tile[], zoom: number, plane: Plane, isWater?: (p: { x: number; y: number }) => boolean) {
     this.#plane = plane
     let line = 0
     for (const t of tiles) {
       for (const { kind, legs } of linesIn(t, zoom, KINDS)) {
         line++
         for (const [from, to] of legs) this.#add(plane.at(...from), plane.at(...to), line, kind === 'fairway')
+        if (kind !== 'canal') continue
+        for (const p of [legs[0]![0], legs.at(-1)![1]]) this.#lineEnds.add(this.#point(plane.at(...p)))
       }
     }
-    this.#join()
+    const loose = this.at.flatMap((ways, point) => (ways.length === 1 ? [point] : []))
+    this.#join(loose)
+    if (isWater) this.#toWater([...new Set([...loose, ...this.#lineEnds])], isWater)
   }
 
   place(point: number): [number, number] {
@@ -175,7 +201,8 @@ export class Waterways {
       let known = true
       for (let k = 0; k < parts; k++) {
         const [x, y] = [this.x[p]! + (dx * (k + 0.5)) / parts, this.y[p]! + (dy * (k + 0.5)) / parts]
-        const lands = [0, BESIDE_M, -BESIDE_M].map((d) => onLand(...this.#plane.place(x - ((dy / size) * d) / unit, y + ((dx / size) * d) / unit)))
+        // a join is ours, not a line drawn a little off: along a shore it would hide behind the water beside it (Crinan)
+        const lands = (w.line < 0 ? [0] : [0, BESIDE_M, -BESIDE_M]).map((d) => onLand(...this.#plane.place(x - ((dy / size) * d) / unit, y + ((dx / size) * d) / unit)))
         if (lands[0] === null) known = false
         if (lands.every((l) => l === true) && !inLock(...this.#plane.place(x, y))) {
           run += w.length / parts
@@ -260,9 +287,32 @@ export class Waterways {
     return Math.hypot(ax + t * dx - p.x, ay + t * dy - p.y) * this.#plane.unit
   }
 
+  /**
+   * Each loose end with the open water around it, one join in each direction: which of them lead over land only the finer map
+   * tells (`check`). Also from an end in open water, a little further: a weir beside the last lock may close its place on the grid.
+   */
+  #toWater(loose: number[], isWater: (p: P) => boolean): void {
+    const reach = TO_WATER_M / this.#plane.unit
+    for (const point of loose) {
+      const p = { x: this.x[point]!, y: this.y[point]! }
+      const own = this.ways[this.at[point]![0] ?? -1]
+      if (!own) continue
+      const back = own.a === point ? own.b : own.a
+      const ahead = Math.atan2(p.y - this.y[back]!, p.x - this.x[back]!)
+      for (let k = 0; k < WATER_DIRECTIONS; k++) {
+        const angle = ahead + (k / WATER_DIRECTIONS) * 2 * Math.PI
+        for (let off = isWater(p) ? PAST_WEIR : 0.5; off <= reach; off += 0.5) {
+          const at = { x: p.x + Math.cos(angle) * off, y: p.y + Math.sin(angle) * off }
+          if (!isWater(at)) continue
+          this.#way(point, this.#point(at), -1, false)
+          break
+        }
+      }
+    }
+  }
+
   /** Each loose end with the nearest point of the lines around it. */
-  #join(): void {
-    const loose = this.at.flatMap((ways, point) => (ways.length === 1 ? [point] : []))
+  #join(loose: number[]): void {
     for (const point of loose) {
       const own = this.ways[this.at[point]![0]!]!
       const p = { x: this.x[point]!, y: this.y[point]! }
