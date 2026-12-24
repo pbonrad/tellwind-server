@@ -283,6 +283,7 @@ class Obstacles {
     const own = new Set(this.#channels.flatMap((c) => c.marks.map((m) => m.place.map((v) => v.toFixed(5)).join())))
     const laterals = [...this.#laterals.values()]
     const foreign = [...this.#laterals].filter(([key]) => !own.has(key)).map(([, l]) => l.place)
+    const cardinals = new Set([...this.#cardinals.values()].map((c) => c.place))
     this.#clear = [...this.#piles.values(), ...[...this.#cardinals.values()].map((c) => c.place), ...foreign]
     const across = new Map(laterals.map((l) => [l.place, oppositeOf(l, laterals)?.place] as const))
     for (const place of this.#clear) {
@@ -296,9 +297,14 @@ class Obstacles {
       const to = across.get(place) ?? (near.off < 1 ? null : [a[0] + (b[0] - a[0]) * near.t, a[1] + (b[1] - a[1]) * near.t])
       if (!to) continue
       const f = (CARDINAL_ROUND.channel * 1.5) / Math.hypot((to[0]! - place[0]) * lonM, (to[1]! - place[1]) * latM)
-      const turn: [number, number] = [place[0] + (to[0]! - place[0]) * f, place[1] + (to[1]! - place[1]) * f]
-      // not where a rock is as near: the search would never get clear of it
-      if (!this.#crossesBlocked([a, turn, b])) points.splice(near.k, 0, turn)
+      // a red or green mark on its other side where this one is closed (Helgoland: a prohibited area right beside the buoy);
+      // not at all where a rock is as near: the search would never get clear of it
+      for (const side of cardinals.has(place) ? [f] : [f, -f]) {
+        const turn: [number, number] = [place[0] + (to[0]! - place[0]) * side, place[1] + (to[1]! - place[1]) * side]
+        if (this.#enters([a, turn, b], (i) => !!this.#router.blocked[i] && !this.#router.channel[i])) continue
+        points.splice(near.k, 0, turn)
+        break
+      }
     }
     // water of doubtful or unknown depth (cells), up to each point: no shortcut goes through more of it
     const legsCost = points.map((b, k) => (k ? this.#legCost(points[k - 1]!, b, costs, legs, Infinity) : null))
