@@ -1043,7 +1043,7 @@ curl -H "Authorization: Bearer $KEY" --data-binary @route.gpx \
 
 Your boat at a glance on an iPhone or iPad, without opening Tellwind. The widget is a script in the free
 app [Scriptable](https://apps.apple.com/app/scriptable/id1405459188); on an Apple Watch a Shortcut shows
-or speaks the same.
+or speaks the same. [Tellwind's widget](docs/widget.md) shows every size in every state.
 
 - **Moored:** the place, the wind now, and wind and gusts for the next 24 hours.
 - **Under way:** the time of arrival, the distance to go and the progress to the destination, else the distance sailed.
