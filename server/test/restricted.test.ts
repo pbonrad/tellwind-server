@@ -29,8 +29,9 @@ function tileWith(boxes: Box[], x: number, y: number): Uint8Array | null {
   const n = 2 ** 14
   const px = (v: number) => Math.round(Math.max(-BUFFER, Math.min(EXTENT + BUFFER, v * EXTENT)))
   const found = boxes
+    .filter((b) => b.properties['seamark:type'] !== 'buoy_cardinal' || (Math.floor(mercatorX(b.west, n)) === x && Math.floor(mercatorY(b.north, n)) === y))
     .map(({ west, south, east, north, properties }) => ({ properties, x0: px(mercatorX(west, n) - x), x1: px(mercatorX(east, n) - x), y0: px(mercatorY(north, n) - y), y1: px(mercatorY(south, n) - y) }))
-    .filter((b) => b.x1 > b.x0 && b.y1 > b.y0)
+    .filter((b) => b.properties['seamark:type'] === 'buoy_cardinal' || (b.x1 > b.x0 && b.y1 > b.y0))
   if (!found.length) return null
   const keys: string[] = []
   const values: (string | number)[] = []
@@ -43,6 +44,11 @@ function tileWith(boxes: Box[], x: number, y: number): Uint8Array | null {
     for (const b of found) {
       layer.writeMessage(2, (_f: null, f: PbfWriter) => {
         f.writePackedVarint(2, Object.entries(b.properties).flatMap(([k, v]) => [index(keys, k), index(values, v)]))
+        if (b.properties['seamark:type'] === 'buoy_cardinal') {
+          f.writeVarintField(3, 1)
+          f.writePackedVarint(4, [9, zig(b.x0), zig(b.y0)])
+          return
+        }
         f.writeVarintField(3, 3)
         f.writePackedVarint(4, [9, zig(b.x0), zig(b.y0), 26, zig(b.x1 - b.x0), 0, 0, zig(b.y1 - b.y0), zig(b.x0 - b.x1), 0, 15])
       }, null)
@@ -131,6 +137,41 @@ describe('restricted areas (0.34)', () => {
     const all = await go([box(g, 100, -5, 110, 260, area('no_entry', 'military', 1))])
     expect(all.status).toBe('ok')
     expect(all.inside).toBeGreaterThan(300)
+  })
+
+  it('no corner in open water: straight to the island in the way, and on (owner, 2026-12-24: Split to Vis)', async () => {
+    const g = grid()
+    for (let y = 120; y < 160; y++) for (let x = 120; x < 235; x++) g.depth[y * g.width + x] = 0
+    const [from, to] = [at(g, 150, 10), at(g, 60, 245)]
+    const found = await suggestOn(g, from, to, { draft: 1.9 })
+    const line = 'routes' in found ? found.routes[0]!.line : []
+    expect(line.length).toBeLessThanOrEqual(4)
+    // hardly longer than round the island's corner, 300 m off
+    const round = distances([from, at(g, 118, 118), to]).at(-1)!
+    expect(distances(line).at(-1)!).toBeLessThan(round * 1.01)
+  })
+
+  it('passes a cardinal mark on its named side, also well away from it', async () => {
+    const g = grid()
+    const mark = (safe: string, x: number, y: number) => box(g, x, y, x, y, { osm_id: 1, 'seamark:type': 'buoy_cardinal', 'seamark:buoy_cardinal:category': safe })
+    // Secca Corsara (owner, 2026-12-24): the line passed 430 m north of a south mark, between it and an island
+    const off = Math.round(430 / g.cellM)
+    const lat = (y: number) => at(g, 128, y)[1]
+    const pass = async (boxes: Box[], y: number, island = 0) => {
+      const g = grid()
+      // an island 200 m to 2.5 km beyond the line
+      for (let d = Math.round(200 / g.cellM); island && d < 2500 / g.cellM; d++) for (let x = 108; x < 148; x++) g.depth[(y + island * d) * g.width + x] = 0
+      const found = await suggestOn(g, at(g, 20, y), at(g, 235, y), { draft: 1.9, seamap: serve(boxes) })
+      const line = 'routes' in found ? found.routes[0]!.line : []
+      const mid = at(g, 128, y)[0]
+      const k = line.findIndex((p) => p[0] >= mid)
+      const [a, b] = [line[k - 1]!, line[k]!]
+      return a[1] + ((b[1] - a[1]) * (mid - a[0])) / (b[0] - a[0])
+    }
+    expect(await pass([mark('south', 128, 128 + off)], 128, -1)).toBeLessThan(lat(128 + off) - 150 / 111_320)
+    expect(await pass([mark('north', 128, 128 - off)], 128, 1)).toBeGreaterThan(lat(128 - off) + 150 / 111_320)
+    // on the right side already: straight on
+    expect(await pass([mark('north', 128, 128 + off)], 128)).toBeCloseTo(lat(128), 3)
   })
 
   describe('on a route\'s page', () => {

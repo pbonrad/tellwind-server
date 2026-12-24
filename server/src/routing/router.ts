@@ -34,8 +34,8 @@ const DOUBTFUL_COST = 5
 const CHANNEL_COST = 1.1
 /** On top, just outside of them. */
 const BESIDE_COST = 2
-/** On top in an area with restricted entry, by `slow`. */
-const SLOW_COST = [0, 0.3, 5]
+/** On top by `slow`. */
+const SLOW_COST = [0, 0.3, 5, 1.5]
 const SHORE_M = 300
 /** Water smaller than this (m²) is a harbour basin or a pond: no route starts there. */
 const WATER_M2 = 10_000_000
@@ -49,7 +49,7 @@ export class Router {
   readonly channel: Uint8Array
   /** 1: just outside a channel's marks, where a coarse survey is worth least. */
   readonly beside: Uint8Array
-  /** In an area with restricted entry: 1: one open at times (a firing range), 2: any other, round it unless that is far. */
+  /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark: round it unless that is far; 3: close to a mark. */
   readonly slow: Uint8Array
   readonly #draft: number
   readonly #away: Uint8Array

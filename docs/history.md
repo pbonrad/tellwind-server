@@ -415,6 +415,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   not all of them may not be entered, so only the kind of restriction counts. Entry prohibited: never suggested (but rather than no way at all),
   red on every planned route. Restricted entry: orange; suggestions go round sanctuaries, and through firing ranges, which are wide and
   open when not in use. Anything else (nature reserve, no anchoring, no fishing) is left out.
+- Cardinal marks count up to 1 km out on their dangerous side, or to land (owner, 2026-12-24: Bonifacio to La Maddalena passed 430 m north of the south
+  mark Secca Corsara, between it and Spargi): gone round, not closed, so harbours behind such a mark stay possible; with 250 m of room where there is any.
+  Red and green marks get 25 m, on the channel's side. No corners in open water (owner, Split to Vis): the line is made straighter until nothing is gained; a corner must save 100 m.
 - A stretch says its usual depth beside the least one where they differ by half a metre: one shallow spot off Harlingen made miles of channel read 0.1 m.
 - "Create" instead of "Draw", and *Manual* or *Automatic* chosen before the first point (owner's wishes 2026-12-24): automatic suggests as soon as
   start and end are set, manual never; remembered in the browser; no choice where `ROUTING_ENABLED` is off.

@@ -1,6 +1,6 @@
 import { distances, part, perDegree } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
-import { cardinalsIn, channelsIn, nearestOn, type Cardinal, type Channel } from '../seamap/channels.ts'
+import { cardinalsIn, channelsIn, lateralsIn, nearestOn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
 import { openAtTimes, restrictedAt, restrictedIn } from '../seamap/restricted.ts'
@@ -41,22 +41,29 @@ const ROCK_RADII = [100, 50, 0]
 /** Areas with entry restricted are read whole, so that the search goes round them at once: at most so many tiles. */
 const MOST_AREA_TILES = 200
 const MOST_SEARCHES = 12
-const TILE_BUFFER_M = 150
 /** Marked channels are looked for this far around both ends and the shortest way (m), at most so often. */
 const CHANNELS_M = { ends: 2000, way: 700 }
 const MOST_LOOKS = 4
 /** The wrong side of a cardinal mark is closed this many times as far as rocks are. */
 const CARDINAL_FACTOR = 1.5
+/** Further out on that side, up to this far from the mark or to land, the water is gone round unless that is far (m): it may mark a bank that wide. */
+const CARDINAL_SIDE_M = 1000
+/** Where there is room a line rather keeps this far from a mark on every side (m): cardinal, and red or green. */
+const ROOM_M = { cardinal: 250, lateral: 50 }
+/** Tiles are read this far around a line, so that such a mark is known. */
+const TILE_BUFFER_M = CARDINAL_SIDE_M
 /** All round it, so many times as far as rocks; beside a marked channel that leads past it, this many metres. */
 const CARDINAL_ROUND = { factor: 0.75, channel: 25 }
 /** Straight on from a channel's end the water stays open beside cardinal marks, this far (m). */
 const AHEAD_M = 500
-/** Near a channel and near its corners a line may turn anywhere: a place to do so this often, up to this far from them (m). */
-const TURNS = { every: 40, near: 600, corner: 200 }
+/** Near a channel and near its corners a line may turn anywhere: a place to do so this often, up to this far from them (m); elsewhere so many over its whole length. */
+const TURNS = { every: 40, near: 600, corner: 200, along: 100 }
+/** A line is made straighter at most so often: each time it finds new places to turn on the straighter one. */
+const MOST_ROUNDS = 5
 /** Outside a channel's marks up to this far from its middle a coarse survey is worth least: the line rather stays between them (m). */
 const BESIDE_M = 150
 /** A corner more has to save this much (m). */
-const CORNER_M = 20
+const CORNER_M = 100
 
 export interface SuggestOptions {
   tiles: SeascapeTiles
@@ -121,6 +128,9 @@ class Obstacles {
   /** The last resort: through a prohibited area rather than no way at all ("On the way" says so). */
   #through = false
   readonly #cardinals = new Map<string, Cardinal>()
+  /** The marks a line keeps `CARDINAL_ROUND.channel` from. */
+  #clear: [number, number][] = []
+  readonly #laterals = new Map<string, Lateral>()
   /** Every tile read, for the channels: their marks may lie in several. */
   readonly #read: Tile[] = []
   #channels: Channel[] = []
@@ -145,12 +155,13 @@ class Obstacles {
         const found = this.#router.search(ends[0], ends[1], costs)
         // closed by rocks: keep less away from them
         if (!found) break
-        const line = this.#natural(this.#lineOf(found, costs), costs)
+        const line = this.#straighter(this.#lineOf(found, costs), costs)
         const channels = this.#channels
         const limited = this.#limited.size
+        const marks = this.#cardinals.size + this.#laterals.size
         await this.#look(line, TILE_BUFFER_M)
         this.#block(radius, ends)
-        if (channels !== this.#channels || limited !== this.#limited.size || this.#crossesBlocked(line)) continue
+        if (channels !== this.#channels || limited !== this.#limited.size || (marks !== this.#cardinals.size + this.#laterals.size && this.#enters(line, (i) => this.#router.slow[i]! > 0)) || this.#crossesBlocked(line)) continue
         return { kind, line, length: distances(line).at(-1)!, clearOfRocks: this.#failed || !this.#opts.seamap ? null : radius }
       }
     }
@@ -211,6 +222,17 @@ class Obstacles {
     return line
   }
 
+  /** The search goes in eight directions, which leaves corners in open water; `#natural` until it finds no shorter way (owner, 2026-12-24: Split to Vis). */
+  #straighter(line: [number, number][], costs: Costs): [number, number][] {
+    let best = this.#natural(line, costs)
+    for (let k = 1; k < MOST_ROUNDS; k++) {
+      const next = this.#natural(best, costs)
+      if (distances(best).at(-1)! - distances(next).at(-1)! < CORNER_M && next.length >= best.length) break
+      best = next
+    }
+    return best
+  }
+
   /**
    * The same way with as few corners as it needs. The marks say where the boat may go, not that it must keep to the middle
    * (owner, 2026-12-24): the line enters and leaves a channel wherever the water beside it allows, and cuts its bends.
@@ -220,28 +242,35 @@ class Obstacles {
     const { cellM } = this.#router.grid
     const near = (p: number[]) => legs.some(({ a, b, half }) => nearestOn(a, b, p).off < half + TURNS.near)
     const points: [number, number][] = [line[0]!]
+    const seldom = Math.max(1, Math.round(distances(line).at(-1)! / TURNS.along / TURNS.every))
     for (let k = 1; k < line.length; k++) {
       const [a, b] = [line[k - 1]!, line[k]!]
       const parts = Math.ceil(distances([a, b])[1]! / TURNS.every)
       for (let i = 1; i < parts; i++) {
         const p: [number, number] = [a[0] + ((b[0] - a[0]) * i) / parts, a[1] + ((b[1] - a[1]) * i) / parts]
-        if (Math.min(i, parts - i) * TURNS.every <= TURNS.corner || near(p)) points.push(p)
+        if (i % seldom === 0 || Math.min(i, parts - i) * TURNS.every <= TURNS.corner || near(p)) points.push(p)
       }
       points.push(b)
     }
-    // where it comes too close to a cardinal mark, a place to turn a little further out on the same side
+    // where it comes too close to a mark, a place to turn a little further out: on the same side of a cardinal mark,
+    // on the channel's side of a red or green one (a channel that is followed keeps clear of its own)
     const [latM, lonM] = perDegree(line[0]![1])
-    for (const { place } of this.#cardinals.values()) {
+    const own = new Set(this.#channels.flatMap((c) => c.marks.map((m) => m.place.join())))
+    const laterals = [...this.#laterals.values()]
+    this.#clear = [...[...this.#cardinals.values()].map((c) => c.place), ...laterals.filter((l) => !own.has(l.place.join())).map((l) => l.place)]
+    const across = new Map(laterals.map((l) => [l.place, oppositeOf(l, laterals)?.place] as const))
+    for (const place of this.#clear) {
       let near = { k: 0, off: CARDINAL_ROUND.channel * 1.5, t: 0 }
       for (let k = 1; k < points.length; k++) {
         const { t, off } = nearestOn(points[k - 1]!, points[k]!, place)
         if (off < near.off) near = { k, off, t }
       }
-      if (!near.k || near.off < 1) continue
+      if (!near.k) continue
       const [a, b] = [points[near.k - 1]!, points[near.k]!]
-      const at = [a[0] + (b[0] - a[0]) * near.t, a[1] + (b[1] - a[1]) * near.t]
-      const f = (CARDINAL_ROUND.channel * 1.5) / Math.hypot((at[0]! - place[0]) * lonM, (at[1]! - place[1]) * latM)
-      points.splice(near.k, 0, [place[0] + (at[0]! - place[0]) * f, place[1] + (at[1]! - place[1]) * f])
+      const to = across.get(place) ?? (near.off < 1 ? null : [a[0] + (b[0] - a[0]) * near.t, a[1] + (b[1] - a[1]) * near.t])
+      if (!to) continue
+      const f = (CARDINAL_ROUND.channel * 1.5) / Math.hypot((to[0]! - place[0]) * lonM, (to[1]! - place[1]) * latM)
+      points.splice(near.k, 0, [place[0] + (to[0]! - place[0]) * f, place[1] + (to[1]! - place[1]) * f])
     }
     // water of doubtful or unknown depth (cells), up to each point: no shortcut goes through more of it
     const legsCost = points.map((b, k) => (k ? this.#legCost(points[k - 1]!, b, costs, legs, Infinity) : null))
@@ -290,20 +319,25 @@ class Obstacles {
     }
     // a quarter less than asked for: as the line midway is allowed
     for (const { marks } of this.#channels) for (const m of marks) if (nearestOn(a, b, m.place).off < m.clear * 0.75) return null
-    for (const { place } of this.#cardinals.values()) if (nearestOn(a, b, place).off < CARDINAL_ROUND.channel) return null
+    for (const place of this.#clear) if (nearestOn(a, b, place).off < CARDINAL_ROUND.channel) return null
     return { cost: sum, doubtful }
   }
 
   /** Whether a line enters a blocked cell outside a channel. */
   #crossesBlocked(line: [number, number][]): boolean {
-    const { grid, blocked, channel } = this.#router
+    const { blocked, channel } = this.#router
+    return this.#enters(line, (i) => !!blocked[i] && !channel[i])
+  }
+
+  #enters(line: [number, number][], is: (cell: number) => boolean): boolean {
+    const { grid } = this.#router
     return line.some((b, k) => {
       if (!k) return false
       const [p, q] = [grid.positionOf(...line[k - 1]!), grid.positionOf(...b)]
       const parts = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) * 3))
       for (let i = 0; i <= parts; i++) {
         const cell = Math.floor(p.y + ((q.y - p.y) * i) / parts) * grid.width + Math.floor(p.x + ((q.x - p.x) * i) / parts)
-        if (blocked[cell] && !channel[cell]) return true
+        if (is(cell)) return true
       }
       return false
     })
@@ -382,6 +416,8 @@ class Obstacles {
         return { a: b, b: [b[0] + (b[0] - a[0]) * f, b[1] + (b[1] - a[1]) * f], reach: Math.max(side, 1.25 * cellM) }
       }),
     )
+    const open = (cell: number) => ahead.some((l) => nearestOn(l.a, l.b, grid.placeOf(cell)).off <= l.reach)
+    this.#avoidMarks(open)
     for (const { safe, place } of radius ? this.#cardinals.values() : []) {
       const at = grid.positionOf(place[0], place[1])
       const r = wide / cellM
@@ -392,12 +428,46 @@ class Obstacles {
           const danger = safe === 'north' ? dy : safe === 'south' ? -dy : safe === 'east' ? -dx : dx
           const cell = cy * width + cx
           const off = Math.hypot(dx, dy)
-          if ((off >= r * (CARDINAL_ROUND.factor / CARDINAL_FACTOR) && (danger <= 0 || danger < Math.abs(across) || off >= r)) || (off * cellM >= CARDINAL_ROUND.channel && ahead.some((l) => nearestOn(l.a, l.b, grid.placeOf(cell)).off <= l.reach))) continue
+          if ((off >= r * (CARDINAL_ROUND.factor / CARDINAL_FACTOR) && (danger <= 0 || danger < Math.abs(across) || off >= r)) || (off * cellM >= CARDINAL_ROUND.channel && open(cell))) continue
           blocked[cell] = 1
         }
       }
     }
     for (const i of ends) blocked[i] = 0
+  }
+
+  /** The quarter on a cardinal mark's dangerous side, out to `CARDINAL_SIDE_M` or land, is `slow`; where another mark is nearer, that one counts. Close to any mark a little on every side. */
+  #avoidMarks(open: (cell: number) => boolean): void {
+    const { grid, slow, channel } = this.#router
+    const { width, height, cellM } = grid
+    const far = CARDINAL_SIDE_M / cellM
+    const marks = [...this.#cardinals.values()].map(({ safe, place }) => ({ safe, ...grid.positionOf(place[0], place[1]) }))
+    // y grows to the south
+    const danger = { north: Math.PI / 2, east: Math.PI, south: -Math.PI / 2, west: 0 }
+    const rays = Math.ceil(far * Math.PI)
+    const near = [...marks.map((m) => ({ ...m, room: ROOM_M.cardinal / cellM })), ...[...this.#laterals.values()].map(({ place }) => ({ ...grid.positionOf(...place), room: ROOM_M.lateral / cellM }))]
+    for (const { room, ...m } of near) {
+      for (let y = Math.max(0, Math.floor(m.y - room)); y <= Math.min(height - 1, m.y + room); y++) {
+        for (let x = Math.max(0, Math.floor(m.x - room)); x <= Math.min(width - 1, m.x + room); x++) {
+          const cell = y * width + x
+          if (Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y) < room && !slow[cell] && !channel[cell] && !open(cell)) slow[cell] = 3
+        }
+      }
+    }
+    for (const m of marks) {
+      const others = marks.filter((o) => o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 2 * far)
+      for (let k = 0; k <= rays; k++) {
+        const angle = danger[m.safe] + ((k / rays - 0.5) * Math.PI) / 2
+        for (let off = 0.5; off <= far; off += 0.5) {
+          const [x, y] = [m.x + Math.cos(angle) * off, m.y + Math.sin(angle) * off]
+          if (x < 0 || y < 0 || x >= width || y >= height) break
+          const cell = Math.floor(y) * width + Math.floor(x)
+          if (this.#land.has(cell)) break
+          if (channel[cell] || others.some((o) => Math.hypot(o.x - x, o.y - y) < off) || open(cell)) continue
+          slow[cell] = 2
+        }
+      }
+    }
   }
 
   /** Reads the tiles along a line that were not read yet. */
@@ -437,6 +507,7 @@ class Obstacles {
     }
     this.#areaTiles += areas.size
     if (areas.size && this.#areaTiles <= MOST_AREA_TILES) await this.#lookAt([...areas.values()])
+    for (const l of lateralsIn(tiles)) this.#laterals.set(l.place.map((v) => v.toFixed(5)).join(), l)
     for (const c of cardinalsIn(tiles)) this.#cardinals.set(c.place.map((v) => v.toFixed(5)).join(), c)
     const channels = channelsIn(this.#read)
     if (JSON.stringify(channels) === JSON.stringify(this.#channels)) return

@@ -1,6 +1,6 @@
 import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
-import { perDegree } from '../geo/line.ts'
+import { distances, perDegree } from '../geo/line.ts'
 import type { Tile } from '../geo/tiles.ts'
 import { landIn } from './land.ts'
 import { SEAMAP_ZOOM } from './tiles.ts'
@@ -80,6 +80,24 @@ export interface Cardinal {
 export function cardinalsIn(tiles: Tile[]): Cardinal[] {
   const marks = marksIn(tiles)
   return (['north', 'east', 'south', 'west'] as const).flatMap((safe) => marks[safe].map((place) => ({ safe, place })))
+}
+
+/** The red and green marks in these tiles. */
+export function lateralsIn(tiles: Tile[]): Lateral[] {
+  const marks = marksIn(tiles)
+  return (['port', 'starboard'] as const).flatMap((side) => marks[side].map((place) => ({ side, place })))
+}
+
+export interface Lateral {
+  side: 'port' | 'starboard'
+  place: [number, number]
+}
+
+/** The mark of the other colour across the channel; null: none near enough. */
+export function oppositeOf(mark: Lateral, among: Lateral[]): Lateral | null {
+  const metres = (m: Lateral) => distances([mark.place, m.place])[1]!
+  const others = among.filter((m) => m.side !== mark.side && metres(m) <= WIDEST_M)
+  return others.length ? others.reduce((a, b) => (metres(b) < metres(a) ? b : a)) : null
 }
 
 function marksIn(tiles: Tile[]): Record<Side, [number, number][]> {
