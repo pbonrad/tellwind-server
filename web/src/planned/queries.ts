@@ -36,7 +36,7 @@ export function useRoute(boatId: string, routeId: string | null) {
     queryKey: keys.route(boatId, routeId ?? ''),
     queryFn: ({ signal }) => api('getRoute', { params: { boatId, routeId: routeId! }, signal }),
     // names: a few seconds; bridges and locks (0.22): the server fetches map tiles along the line, a little longer
-    refetchInterval: (q) => (q.state.data && beingNamed(q.state.data) ? 5_000 : q.state.data?.onTheWay?.status === 'pending' ? 10_000 : false),
+    refetchInterval: (q) => (q.state.data && beingNamed(q.state.data) ? 5_000 : wayPending(q.state.data?.onTheWay) ? 10_000 : false),
   })
 }
 
@@ -217,6 +217,11 @@ const CHECK_AFTER_MS = 1000
 /** Said only when a check takes longer: most are done before anybody has read it. */
 const SAY_CHECKING_MS = 1500
 
+/** Bridges and locks, or the depths, are still being looked up. */
+function wayPending(way: OnTheWay | undefined): boolean {
+  return way?.status === 'pending' || way?.depths?.status === 'pending'
+}
+
 export interface DrawnWay {
   /** What the line passes, without the harbours at its ends (owner's decision: one draws to them). Null: not known. */
   way: OnTheWay | null
@@ -248,10 +253,10 @@ export function useDrawnWay(boatId: string, points: Array<[number, number]>, cha
     placeholderData: keepPreviousData,
     retry: 1,
     // not done yet: the server goes on from there
-    refetchInterval: (q) => (q.state.data?.status === 'pending' ? 1000 : false),
+    refetchInterval: (q) => (wayPending(q.state.data) ? 1000 : false),
   })
   const data = line !== null && asked !== null ? query.data : undefined
-  const way = data?.status === 'ready' ? data : null
+  const way = data && data.status !== 'pending' ? data : null
   const stale = !!way && (asked !== line || query.isPlaceholderData)
   // switched off on the server: nothing to say
   const off = query.error instanceof ApiError && query.error.status === 404

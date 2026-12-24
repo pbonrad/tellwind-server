@@ -496,7 +496,17 @@ Next: changing routes on board. A route stored in Signal K by another plugin (Fr
 - Until it has, the server ignores the boat's old line, as it does for deleted routes.
 - Contract change, plugin first. The server alone decides whether a line can be changed (`lineEditable`), so the web app needs no change.
 
-Ideas left out for now: a seamark's details while drawing (once a few routes have shown whether they are missed), adding points before the start, typing coordinates, a warning when the line crosses land or shallow water (comes with computed routes).
+Ideas left out for now: a seamark's details while drawing (once a few routes have shown whether they are missed), adding points before the start, typing coordinates, a warning when the line crosses land.
+
+## Depths and rocks on the way (tellwind-server)
+
+Built 2026-12-24, not released yet; decided the same day. The first of two releases; suggested routes in open water come after it.
+
+- *On the way* of a planned route lists where the water is tight or too shallow for the boat's draft at the lowest tide, and mapped rocks near the line; also while drawing.
+- The route's line is marked there: orange, and red dashes.
+- Depths from Open Waters Seascape, corrected to the lowest tide; on by default, `DEPTHS_ENABLED=false` switches it off.
+
+Not in it: the real tide, depths under way, removing a wrong rock or depth.
 
 ## Computed routes
 

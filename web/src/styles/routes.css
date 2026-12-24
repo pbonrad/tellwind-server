@@ -1874,6 +1874,13 @@
 .editor-way[data-stale] {
   opacity: 0.55;
 }
+/* below the warnings' boxes */
+.editor-way .way-hint {
+  margin-top: var(--space-2);
+}
+.way-no-depth {
+  margin: var(--space-2) 0 0;
+}
 .editor-way-summary {
   display: flex;
   align-items: center;

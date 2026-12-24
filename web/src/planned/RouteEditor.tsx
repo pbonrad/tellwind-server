@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate } from 'react-router'
 import { isApiError } from '../api/client.ts'
-import type { OnTheWay as OnTheWayData, PlannedRoute, Position, UserBoat } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, PlannedRoute, Position, RouteDepth, UserBoat } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { formatDistance, formatLocale } from '../format/units.ts'
@@ -71,6 +71,8 @@ export interface RouteEditor {
   boat: Position | null
   /** What the line passes (owner's decisions 2026-12-24): bridges, locks and borders, for the panel … */
   way: DrawnWay & { airHeight: number | null; owner: boolean; highlighted: string | null; onHighlight: (id: string | null) => void; onOpen: (id: string | null) => void }
+  /** Where the line is tight or too shallow, for the map; null while it is not known for the line as it is. */
+  shoals: RouteDepth[] | null
   /** … and the map (`BoatMap way`). */
   wayMap: WayMarkersOptions | null
 }
@@ -129,6 +131,8 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const [opened, setOpened] = useState<string | null>(null)
   const { way } = drawnWay
   const items = useMemo(() => (way ? wayMarkers(way) : []), [way])
+  // on the line as it was: gone while it changes
+  const shoals = drawnWay.stale ? null : (way?.depths?.stretches ?? null)
   if (!state || !drawing || state.key !== key) return null
 
   const coordinates = line
@@ -173,6 +177,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     asks: () => dirty && !left.current,
     boat: fresh?.boat ?? null,
     way: { ...drawnWay, airHeight: boat.details.airHeight, owner: boat.role === 'owner', highlighted, onHighlight: setHighlighted, onOpen: setOpened },
+    shoals,
     wayMap: way && items.length ? { items, highlighted, opened, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> } : null,
   }
 }
@@ -290,13 +295,18 @@ function SaveButtons({ editor, short = false }: { editor: RouteEditor; short?: b
   )
 }
 
-/** "3 bridges, 1 too low · 1 lock"; borders only where there is neither (owner's decision: they are in the list). */
-function waySummary({ bridges, locks, borders, tooLow }: OnTheWayData): string {
+/** "3 bridges, 1 too low · 1 lock · too shallow for 1.2 nm"; borders only where there is neither (owner's decision: they are in the list). */
+function waySummary({ bridges, locks, borders, tooLow, rocks = [], depths }: OnTheWayData): string {
+  const tight = (depths?.stretches ?? []).reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
   const parts = [
+    depths?.tooShallow ? t('editor.way.shallow', { length: formatDistance(depths.tooShallow) }) : null,
     bridges.length ? `${tn('editor.way.bridges', bridges.length)}${tooLow ? `, ${t('editor.way.tooLow', { count: String(tooLow) })}` : ''}` : null,
     locks.length ? tn('editor.way.locks', locks.length) : null,
+    tight ? t('editor.way.tight', { length: formatDistance(tight) }) : null,
+    rocks.length ? tn('editor.way.rocks', rocks.reduce((sum, r) => sum + r.count, 0)) : null,
   ].filter((p) => p !== null)
-  return parts.length ? parts.join(' · ') : tn('editor.way.borders', borders.length)
+  const text = parts.join(' · ')
+  return text ? text[0]!.toUpperCase() + text.slice(1) : borders.length ? tn('editor.way.borders', borders.length) : t('way.depth.noDraft')
 }
 
 /**
@@ -318,9 +328,10 @@ function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }
       </p>
     )
   }
-  const found = way && way.bridges.length + way.locks.length + way.borders.length ? way : null
+  const found = way && (way.bridges.length + way.locks.length + way.borders.length + (way.rocks?.length ?? 0) + (way.depths?.stretches.length ?? 0) || way.depths?.status === 'no_draft') ? way : null
+  const alert = !!found && (found.tooLow > 0 || !!found.depths?.tooShallow)
+  const noDepths = !stale && way?.depths?.status === 'failed'
   const list = found ? <OnTheWay way={found} airHeight={airHeight} owner={owner} highlighted={highlighted} onHighlight={onHighlight} onOpen={onOpen} subject="drawing" /> : null
-  const lowest = found?.bridges.find((b) => b.verdict === 'tooLow')
   return (
     <>
       {checking ? (
@@ -328,12 +339,20 @@ function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }
           {t('editor.way.checking')}
         </p>
       ) : null}
+      {noDepths ? (
+        <p className="editor-note" role="status">
+          {t('way.depth.failed')}{' '}
+          <button type="button" className="link-button" onClick={retry}>
+            {t('error.retry')}
+          </button>
+        </p>
+      ) : null}
       {found ? (
         <div className="editor-way" data-stale={stale || undefined}>
           {short ? (
             <>
-              <button type="button" className="editor-way-summary" data-tone={found.tooLow ? 'alert' : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
-                {found.tooLow ? <Icon name="warning" size={16} /> : null}
+              <button type="button" className="editor-way-summary" data-tone={alert ? 'alert' : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
+                {alert ? <Icon name="warning" size={16} /> : null}
                 <span>{waySummary(found)}</span>
                 <Icon name="caret" size={16} />
               </button>
@@ -341,7 +360,7 @@ function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }
             </>
           ) : (
             <>
-              <WayWarning way={found} onShow={() => onOpen(lowest?.id ?? null)} />
+              <WayWarning way={found} onShow={onOpen} />
               {list}
             </>
           )}

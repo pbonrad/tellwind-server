@@ -53,6 +53,9 @@ trips, look back with statistics, and export them as a readable logbook.
   waves, current, tide) as charts with direction arrows and markers along the route, whose
   line is coloured by level. Tellwind also rates every hour of the week as a departure and suggests the
   best windows, with a strip of every hour coloured by level. For planning, not for navigation.
+- **Depths and rocks along a route:** where a planned route is tight or too shallow for the boat's draft at the
+  lowest tide, marked orange and red on its line and listed with the least depth, and mapped rocks and wrecks close to
+  it, also while you draw. Approximate, for planning, not for navigation.
 - **Bridges and locks along a route:** every bridge and lock near a planned route from
   OpenStreetMap, as markers on the route's map and a list in route order, with each bridge's
   clearance checked against the boat's air height (fits, must open with its VHF channel, or too low).
@@ -219,6 +222,8 @@ All boat data is stored only on your server. Two kinds of outside services are u
   which shows Open Waters roughly where the boat sails or plans to, not who you are. Set
   `SEAMAP_ENABLED=false` to switch this off. (Borders come from a country map in the image: nothing is
   asked for them.)
+- **Open Waters Seascape** (depths along planned routes): the server fetches the depth tiles along each planned route,
+  also while it is drawn (about 13 KB a tile of 6 nm, kept for 180 days). Set `DEPTHS_ENABLED=false` to switch this off.
 
 Nothing else is contacted, and the app has no tracking or analytics.
 
@@ -688,6 +693,18 @@ Good to know:
   on land and, at sea, the internal waters and territorial seas of
   [Marine Regions](https://www.marineregions.org) (Flanders Marine Institute, CC BY 4.0), simplified;
   further out a position belongs to no country. Not for navigation, and no legal statement.
+- **Depths and rocks on the way:** the same tab lists where a planned route is *Too shallow* (less water than the
+  boat's draft at the lowest tide) or *Tight* (less than half a metre more than that, plus how far the depth may be off), with the
+  least depth and for how long, and marks these stretches on the route's line: red dashes and orange. *Tight* does not say that
+  the boat fits. Too shallow water also puts a red line above the tabs and a warning sign in the routes list. It needs the draft
+  (Settings → Boat → details). While you draw a route the marks follow about a second after each change.
+  Mapped rocks, wrecks and obstructions within 100 m of the line are listed too, unless they are mapped 2 m or more deeper than the
+  draft. Many rocks are not mapped at all: no entry does not mean safe.
+  The depths come from public surveys through [Open Waters Seascape](https://openwaters.io/charts/seascape/). Surveys that
+  measure from mean sea level are taken down to the lowest tide; lakes such as the IJsselmeer have none, only their
+  changing level (0.3 m). *No depth known for …* adds up what the surveys don't show: most harbours and canals, and water beside
+  the shore where a survey is too coarse. Dredged channels and entrances can look shallower than they are. Real tides are
+  not used: at high water there is more. For planning, not for navigation: check the chart.
 - **Country borders:** every map draws them as a dash-dot line, on land and, zoomed in to a coast, at
   sea: where two countries' waters meet (*Denmark – Germany*), else where a country's own waters end
   (*Netherlands · territorial waters*, 12 nm off the coast in most places). Beyond it are international
@@ -1237,6 +1254,7 @@ Set these in `.env`:
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
 | `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
+| `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
 
 ### Images and updates
 

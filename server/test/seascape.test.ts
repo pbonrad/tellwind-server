@@ -4,7 +4,7 @@ import { tileSource as anyTileSource, type TileSource } from '../src/geo/tiles.t
 import { upsertBoat } from '../src/keys.ts'
 import { checkPendingRoutes } from '../src/seamap/features.ts'
 import { SeamapTiles, tileSource } from '../src/seamap/tiles.ts'
-import { Depths, distances, part, stretches, type DepthSamples } from '../src/seascape/along.ts'
+import { dropFeet, Depths, distances, part, stretches, type DepthSamples } from '../src/seascape/along.ts'
 import { correctionFor, lowWaterAt, Surveys } from '../src/seascape/datum.ts'
 import { checkPendingDepths } from '../src/seascape/routes.ts'
 import { decodeDepths, DRYING, LAND, SeascapeTiles, UNKNOWN } from '../src/seascape/tiles.ts'
@@ -103,10 +103,10 @@ describe('down to the lowest tide', () => {
     const source = anyTileSource(`${SEASCAPE}/coverage`, { name: 'x', extension: 'pbf' })
     const tiles = await Promise.all([[131, 82], [131, 83], [133, 82]].map(async ([x, y]) => ({ x: x!, y: y!, data: await source(8, x!, y!) })))
     const surveys = new Surveys(tiles)
-    expect(surveys.lowWater(53.09, 5.33)).toBe(false) // Wadden Sea: Vaklodingen over EMODnet
-    expect(surveys.lowWater(53.98, 8.4)).toBe(true) // off Cuxhaven: EMODnet and the German waterways
-    expect(surveys.lowWater(0, 0)).toBe(false) // no survey: the world's ocean map, on mean sea level
-    expect(new Surveys([{ x: 131, y: 82, data: new Uint8Array([7, 7]) }]).lowWater(53.09, 5.33)).toBe(false)
+    expect(surveys.at(53.09, 5.33)).toEqual({ lowWater: false, cell: 0 }) // Wadden Sea: Vaklodingen over EMODnet
+    expect(surveys.at(53.98, 8.4).lowWater).toBe(true) // off Cuxhaven: EMODnet and the German waterways
+    expect(surveys.at(0, 0)).toEqual({ lowWater: false, cell: 450 }) // no survey: the world's ocean map, on mean sea level
+    expect(new Surveys([{ x: 131, y: 82, data: new Uint8Array([7, 7]) }]).at(53.09, 5.33)).toEqual({ lowWater: false, cell: 450 })
   })
 })
 
@@ -162,6 +162,25 @@ describe('depths along real lines', () => {
     expect(flats!.kind).toBe('shallow')
     expect(flats!.depth).toBeLessThan(0)
     expect(flats!.to - flats!.from).toBeGreaterThan(9000)
+  })
+
+  it('the Kiel Canal, 11 m deep but narrower than the survey\'s cells: no depth known, not too shallow', async () => {
+    const canal = [[10.023, 54.3604], [10.0224, 54.3604], [10.0218, 54.36], [10.0085, 54.3563], [9.992, 54.3476], [9.9787, 54.3439], [9.9382, 54.3408], [9.9211, 54.3439], [9.9021, 54.3497]]
+    const found = stretches(await depths.along(canal), 1.9)
+    expect(found.stretches).toEqual([])
+    expect(found.noDepth).toBeCloseTo(distances(canal).at(-1)!, 0)
+  })
+
+  it('the foot of a coarse survey\'s slope to land is no depth known; a small shoal in open water stays', () => {
+    const after = (depths: (number | null)[], cell = 115) => {
+      const samples = { length: 25 * (depths.length - 1), depths: [...depths], uncertainty: depths.map(() => 10) }
+      dropFeet(samples, depths.map(() => cell), 25)
+      return samples.depths
+    }
+    expect(after([900, 800, 700, 150, 90, null, null])).toEqual([900, 800, 700, null, null, null, null])
+    // open water, a longer shoal beside unknown water, and a fine survey: all kept
+    for (const kept of [[900, 800, 150, 90, 700, 900, 900, 900], [900, 150, 120, 90, 100, 120, 150, 140, null]]) expect(after(kept)).toEqual(kept)
+    expect(after([900, 150, 90, null], 0)).toEqual([900, 150, 90, null])
   })
 
   it('measures lines as PostGIS does, so stretches and bridges share their distances', async () => {

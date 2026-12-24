@@ -40,7 +40,7 @@ function Draw({ boat, position }: { boat: BoatWithStatus; position: Position | n
       </header>
       <div className="dash-map">
         {/* the boat until there is a start, which often lies under it */}
-        <BoatMap boat={editor?.map.points.length ? null : boatOnMap} home={boatOnMap ? null : boat.home} view={boatOnMap || boat.home ? null : (last?.geometry ?? null)} fitKey="draw" maxZoom={12} edit={editor?.map ?? null} way={editor?.wayMap ?? null} />
+        <BoatMap boat={editor?.map.points.length ? null : boatOnMap} home={boatOnMap ? null : boat.home} view={boatOnMap || boat.home ? null : (last?.geometry ?? null)} fitKey="draw" maxZoom={12} edit={editor?.map ?? null} shoals={editor?.shoals ?? null} way={editor?.wayMap ?? null} />
       </div>
       {editor ? (
         <>

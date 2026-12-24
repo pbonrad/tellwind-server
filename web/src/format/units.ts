@@ -257,6 +257,8 @@ export const formatDepth = (m: number | null | undefined) => format('depth', m)
 /** Boat dimensions (length, beam, draft, air height): feet when depth is in feet, else metres (fathoms are for water). */
 export const boatLengthUnit = (): 'm' | 'ft' => (units.depth === 'ft' ? 'ft' : 'm')
 export const formatBoatLength = (m: number | null | undefined) => format('boatLength', m)
+/** A short distance (m), e.g. a rock's from the line: "40 m", "131 ft". */
+export const formatNear = (m: number) => format('boatLength', m, 0)
 /** m → the number to put in a form field, in `boatLengthUnit()` (no grouping, the user's decimal mark). */
 export function boatLengthInput(m: number | null): string {
   if (m === null) return ''

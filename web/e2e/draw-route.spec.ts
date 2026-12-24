@@ -182,15 +182,53 @@ test('bridges and locks along the line while it is drawn', async ({ page, baseUR
     await page.locator('.map-way-marker').click()
     await expect(page.locator('.way-popup')).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: '3 points' })).toBeVisible()
-    // ending north of the bridge nothing is on the way any more: nothing is said
+    // ending north of the bridge nothing is on the way any more: only the note that depths need the boat's draft stays
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Point 3', exact: true }).focus()
     await page.keyboard.press('Enter')
     await page.keyboard.press('Delete')
     await expect(page.getByRole('status').filter({ hasText: '2 points' })).toBeVisible()
     await expect(page.locator('.map-way-marker')).toHaveCount(0, { timeout: 10_000 })
-    await expect(list).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'On the way' }).getByRole('listitem')).toHaveCount(0)
   } finally {
     await page.request.delete(`${api}/${id}`, { headers })
+  }
+})
+
+// the e2e server reads the test tiles (server/test/fixtures/seascape), never the internet
+test('too shallow water is marked on the route\'s page and while it is drawn', async ({ page, baseURL }, info) => {
+  const phone = info.project.name === 'phone'
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const boat = new URL(page.url()).pathname.split('/')[2]!
+  const api = `/api/v1/boats/${boat}`
+  const headers = { origin: baseURL! }
+  const { details } = (await (await page.request.get(`${api}`)).json().catch(() => ({}))) as { details?: { draft?: number | null } }
+  expect((await page.request.patch(`${api}/details`, { headers, data: { draft: 1.9 } })).ok()).toBe(true)
+  // over the flats of the Wadden Sea
+  const drawn = await page.request.post(`${api}/routes/drawn`, { headers, data: { coordinates: [[5.33, 53.085], [5.36, 53.13], [5.39, 53.17]] } })
+  const { id } = ((await drawn.json()) as { route: { id: string } }).route
+  try {
+    await page.goto(`/boats/${boat}/routes/${id}?tab=way`)
+    const list = page.getByRole('region', { name: 'On the way' })
+    // the worker looks the depths up after saving
+    await expect(list.getByRole('button', { name: /^Too shallow/ })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('alert').filter({ hasText: 'shallower than the boat’s draft' })).toBeVisible()
+    await list.getByRole('button', { name: /^Too shallow/ }).click()
+    await expect(page.locator('.way-popup')).toContainText('Falls dry')
+    await page.keyboard.press('Escape')
+
+    await page.goto(`/boats/${boat}/routes/${id}?edit=1`)
+    const summary = page.getByRole('button', { name: /^Too shallow for/ })
+    if (phone) await expect(summary).toBeVisible()
+    else await expect(list.getByRole('button', { name: /^Too shallow/ })).toBeVisible()
+    await expect(page.locator('.map-way-marker[data-tone="alert"]')).toHaveCount(1)
+  } finally {
+    await page.request.delete(`${api}/routes/${id}`, { headers })
+    await page.request.patch(`${api}/details`, { headers, data: { draft: details?.draft ?? null } })
   }
 })

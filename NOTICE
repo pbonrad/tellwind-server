@@ -2,3 +2,10 @@ Tellwind server (tellwind-server)
 Copyright 2026 Peter Bonrad
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+server/data/msl-lat.gz: how far the lowest astronomical tide lies below mean sea level, from
+https://github.com/marcelrv/signalk-router-data (datums/msl-lat.gz, commit 10604f77d60afb34ef0ade482a0797bc82f4a473),
+unchanged, CC BY 4.0. Chart datum below MSL: Shom BathyElli and Références Altimétriques Maritimes (Licence Ouverte
+Etalab 2.0); SDFI DKLAT, DKMSL and NSGI NLLAT2018, NLGEO2018 (CC BY 4.0); EOT20, Hart-Davis et al. 2021, DGFI-TUM,
+https://doi.org/10.17882/79489 (CC BY 4.0); TICON-3, Hart-Davis et al. 2022,
+https://doi.org/10.1594/PANGAEA.951610 (CC BY 4.0).

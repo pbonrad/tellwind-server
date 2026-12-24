@@ -57,7 +57,7 @@ export function RoutePage() {
   // the bridge or lock pointed at in the list, and the one whose pop-up is open
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
-  const markers = useMemo(() => (way && route ? wayMarkers(way, { start: route.start.position, end: route.end.position }) : null), [way, route])
+  const markers = useMemo(() => (way && route ? wayMarkers(way, { start: route.start.position, end: route.end.position }, tab !== 'way') : null), [way, route, tab])
   // `?edit=1`: the line is being changed, in place (the map stays)
   const editing = params.get('edit') === '1'
   const editor = useRouteEditor(boat, editing ? (route ?? null) : null, () => setParams({}, { replace: true }))
@@ -96,6 +96,7 @@ export function RoutePage() {
           seamarks
           expected={shown ? weatherMap.expected : null}
           levels={shown ? weatherMap.levels : null}
+          shoals={editor ? editor.shoals : tab === 'way' ? (way?.depths?.stretches ?? null) : null}
           marked={shown ? weatherMap.marked : null}
           badges={shown ? weatherMap.badges : null}
           onLineAt={shown ? (weatherMap.onHover ?? undefined) : undefined}
@@ -123,7 +124,13 @@ export function RoutePage() {
             </ol>
           </section>
           <RouteCourse boatId={boat.id} routeId={route.id} />
-          <WayWarning way={way} onShow={() => selectTab('way')} />
+          <WayWarning
+            way={way}
+            onShow={(id) => {
+              selectTab('way')
+              setOpened(id)
+            }}
+          />
           <Tabs
             tabs={[
               { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} startReverse={startReverse} startPlan={startPlan} /> },

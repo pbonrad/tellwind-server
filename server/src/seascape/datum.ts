@@ -138,14 +138,28 @@ export function correctionFor(low: LowWater | null, inLake: boolean): Correction
 
 interface Area {
   lowWater: boolean
+  cell: number
   extent: number
   rings: { x: number; y: number }[][]
 }
 
+/** What is known about the depths at a position. */
+export interface Survey {
+  /** They already refer to the lowest tide. */
+  lowWater: boolean
+  /** How far apart its depths lie (m); 0: closer than a depth tile's pixels. */
+  cell: number
+}
+
+/** The world's ocean map (GEBCO), where there is no survey. */
+const OCEAN: Survey = { lowWater: false, cell: 450 }
+/** A survey's cell from the finest zoom Seascape makes of it: 10 for EMODnet (115 m) and the Danish and Norwegian 50 m models. */
+const cellOf = (maxZoom: number) => (maxZoom >= 11 ? 0 : maxZoom === 10 ? 115 : 450)
+
 /**
- * Whether the depths at a position already refer to the lowest tide, from Seascape's coverage tiles. Surveys overlap,
- * and the tiles do not say which one a depth comes from: one that has to be corrected decides (rather too shallow
- * than too deep). Outside all surveys (the world's ocean map) and in a tile that cannot be read: corrected.
+ * The survey at a position, from Seascape's coverage tiles. Surveys overlap, and the tiles do not say which one a depth
+ * comes from: one that has to be corrected to the lowest tide decides (rather too shallow than too deep), and the
+ * finest one for the cell. Outside all surveys and in a tile that cannot be read: the ocean map.
  */
 export class Surveys {
   readonly #tiles = new Map<string, Area[]>()
@@ -154,18 +168,14 @@ export class Surveys {
     for (const t of tiles) if (t.data) this.#tiles.set(`${t.x}/${t.y}`, areasOf(t.data))
   }
 
-  lowWater(lat: number, lon: number): boolean {
+  at(lat: number, lon: number): Survey {
     const n = 2 ** OVERVIEW_ZOOM
     const x = mercatorX(lon, n)
     const y = mercatorY(lat, n)
     const areas = this.#tiles.get(`${Math.floor(x)}/${Math.floor(y)}`) ?? []
-    let covered = false
-    for (const a of areas) {
-      if (!inside(a.rings, (x - Math.floor(x)) * a.extent, (y - Math.floor(y)) * a.extent)) continue
-      if (!a.lowWater) return false
-      covered = true
-    }
-    return covered
+    const here = areas.filter((a) => inside(a.rings, (x - Math.floor(x)) * a.extent, (y - Math.floor(y)) * a.extent))
+    if (!here.length) return OCEAN
+    return { lowWater: here.every((a) => a.lowWater), cell: Math.min(...here.map((a) => a.cell)) }
   }
 }
 
@@ -174,7 +184,7 @@ function areasOf(data: Uint8Array): Area[] {
     const layer = new VectorTile(new PbfReader(data)).layers.coverage
     return Array.from({ length: layer?.length ?? 0 }, (_, i) => {
       const f = layer!.feature(i)
-      return { lowWater: LOW_WATER_SURVEYS.has(String(f.properties.source_id)), extent: f.extent, rings: f.loadGeometry() }
+      return { lowWater: LOW_WATER_SURVEYS.has(String(f.properties.source_id)), cell: cellOf(Number(f.properties.source_maxzoom)), extent: f.extent, rings: f.loadGeometry() }
     })
   } catch {
     return []

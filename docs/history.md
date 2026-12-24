@@ -394,6 +394,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   on the Sea chart (depths, seamarks) without changing the other maps' choice. Bridges, locks and borders of the line are listed while drawing (a low
   bridge changes where one draws), not the end harbours; nothing is said where there are none, a failed check is. On phones one line opens
   the list. The route page's *Sail to …* is an icon that opens the ends by name, so its buttons take one row. A changed route is no longer updated by a newer file, so importing the old file can't undo the change.
+- Depths and rocks on the way (owner's decisions 2026-12-24, planned as 0.33.0): the first of two releases, before suggested routes. Depths
+  mark, they never block: orange = tight, red = shallower than the draft at the lowest tide ("simply mark the sections where depth might be
+  critical", instead of a fixed margin); the route's line itself is marked, not on the Weather tab, whose line has the levels' colours. On by default
+  (`DEPTHS_ENABLED`). No source that covers one country only. Not for tracks, share pages or the dashboard under way. Settled while building: harbours,
+  canals and the water beside a shore count as "no depth known" where the survey is too coarse for them, since otherwise nearly every route
+  was marked; rocks mapped well below the draft are left out.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

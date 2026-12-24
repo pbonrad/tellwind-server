@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises'
 import { mercatorX, mercatorY, tilesAlong, type TileId } from '../geo/tiles.ts'
-import { correctionFor, lowWaterAt, NO_CORRECTION, Surveys, type Correction } from './datum.ts'
+import { correctionFor, lowWaterAt, NO_CORRECTION, Surveys, TIDELESS_M, type LowWater, type Survey } from './datum.ts'
 import { decodeDepths, DEPTH_ZOOM, DRYING, LAND, OVERVIEW_ZOOM, TILE_PIXELS as N, UNKNOWN, type SeascapeTiles } from './tiles.ts'
 import { Lakes } from './waters.ts'
 
@@ -9,10 +9,20 @@ import { Lakes } from './waters.ts'
  * the lowest tide (datum.ts). They only mark a route (owner's decision 2026-12-24):
  * - shallow: less than the draft at the lowest tide
  * - tight: less than half a metre more than the draft, plus how far the correction may be wrong
+ * Not known, rather than too shallow (tried on 2026-12-24 on the simulator's routes: every one was marked, the Kiel Canal
+ * too): ground said to fall dry where there is no tide, which is only the shore; and shallow water nearer to land than the
+ * survey's cells are wide, with the last bit of its slope (dropFeet). In canals, harbours and along quays such a survey has a slope from land to deep water that
+ * is not there.
  * Not for navigation: the surveys are coarse and some are old, and a rock may be missing.
  */
 export const SAMPLE_M = 25
 const NEAR_M = 25
+/** Tiles are fetched this far around the line: the widest cell of a survey (datum.ts). */
+const OCEAN_CELL_M = 460
+/** Deeper than this (cm) a coarse survey is believed beside land too: its slope makes the water shallower, not deeper. */
+const BELIEVED_CM = 500
+/** The foot of such a slope is looked for at each of these depths (cm), as any of them may be a boat's draft. */
+const FOOT_CM = [500, 450, 400, 350, 300, 250, 200]
 /** Under the keel, below which it is tight (m). */
 export const SPARE_M = 0.5
 /** Stretches of one kind closer together than this are one. */
@@ -73,6 +83,59 @@ export function part(line: number[][], along: number[], from: number, to: number
   return [at(from), ...between, at(to)]
 }
 
+/** Whether there is land within `r` pixels of a place. */
+async function landWithin(pixel: (x: number, y: number) => Promise<number>, px: number, py: number, r: number): Promise<boolean> {
+  for (let y = Math.floor(py - r); y <= Math.floor(py + r); y++) {
+    for (let x = Math.floor(px - r); x <= Math.floor(px + r); x++) {
+      if (Math.hypot(x + 0.5 - px, y + 0.5 - py) <= r && (await pixel(x, y)) === LAND) return true
+    }
+  }
+  return false
+}
+
+/**
+ * A few depths of a coarse survey between water without any, less than two of its cells long, say nothing: where a
+ * canal is a little wider.
+ */
+function dropSpecks(samples: DepthSamples, cells: number[], step: number): void {
+  const { depths, uncertainty } = samples
+  for (let i = 0; i < depths.length; i++) {
+    if (depths[i] === null) continue
+    let end = i
+    let cell = cells[i]!
+    while (end + 1 < depths.length && depths[end + 1] !== null) cell = Math.min(cell, cells[++end]!)
+    if (cell && i > 0 && end < depths.length - 1 && (end - i + 1) * step < 2 * cell) {
+      depths.fill(null, i, end + 1)
+      uncertainty.fill(0, i, end + 1)
+    }
+    i = end
+  }
+}
+
+/**
+ * Shallow water for less than one cell of a coarse survey, with water of unknown depth within a cell of it: the foot of
+ * the slope to land, no depth known either. Not in open water, where so small a shoal may be real.
+ */
+export function dropFeet(samples: DepthSamples, cells: number[], step: number): void {
+  const { depths, uncertainty } = samples
+  const unknown = depths.map((d) => d === null)
+  for (const level of FOOT_CM) {
+    const low = (i: number) => depths[i] != null && depths[i]! < level
+    for (let i = 0; i < depths.length; i++) {
+      if (!low(i)) continue
+      let end = i
+      let cell = cells[i]!
+      while (end + 1 < depths.length && low(end + 1)) cell = Math.min(cell, cells[++end]!)
+      const reach = Math.floor(cell / step)
+      if ((end - i + 1) * step < cell && unknown.slice(Math.max(0, i - reach), end + 1 + reach).includes(true)) {
+        depths.fill(null, i, end + 1)
+        uncertainty.fill(0, i, end + 1)
+      }
+      i = end
+    }
+  }
+}
+
 const DECODED = 6
 
 /** Reads depths off tiles; keeps what was worked out about the lakes. */
@@ -87,7 +150,7 @@ export class Depths {
 
   /** The depths along a line ([lon, lat]). Throws when tiles could not be fetched, or once `signal` is aborted. */
   async along(line: number[][], signal?: AbortSignal): Promise<DepthSamples> {
-    const wanted = tilesAlong(line, 2 * NEAR_M, DEPTH_ZOOM)
+    const wanted = tilesAlong(line, OCEAN_CELL_M, DEPTH_ZOOM)
     const [depthTiles, coverage] = await Promise.all([
       this.#tiles.depths(DEPTH_ZOOM, wanted, signal),
       this.#tiles.coverage(tilesAlong(line, 2 * NEAR_M, OVERVIEW_ZOOM), signal),
@@ -112,14 +175,15 @@ export class Depths {
       return it
     }
 
-    // the correction hardly changes within 16 pixels (about 400 m); null: the survey needs none
-    const corrections = new Map<string, ReturnType<typeof lowWaterAt> | 'none'>()
+    // survey and tide hardly change within 16 pixels (about 400 m)
+    const places = new Map<string, { survey: Survey; low: LowWater | null }>()
 
     const along = distances(line)
     const length = along[along.length - 1]!
     const parts = Math.max(1, Math.ceil(length / SAMPLE_M))
     const size = 2 ** DEPTH_ZOOM * N
     const out: DepthSamples = { length, depths: [], uncertainty: [] }
+    const cells: number[] = []
     let leg = 1
     for (let k = 0; k <= parts; k++) {
       const d = (length * k) / parts
@@ -136,35 +200,54 @@ export class Depths {
       const own = { x: Math.floor(px / N), y: Math.floor(py / N) }
       const [ox, oy] = [Math.floor(px) - own.x * N, Math.floor(py) - own.y * N]
       const tile = await tileAt(own)
-      const here = tile.depths?.[oy * N + ox] ?? UNKNOWN
-      if (here === LAND || here === UNKNOWN) {
+      const pixel = async (x: number, y: number): Promise<number> => {
+        const [tx, ty] = [Math.floor(x / N), Math.floor(y / N)]
+        const t = tx === own.x && ty === own.y ? tile : await tileAt({ x: tx, y: ty })
+        return t.depths?.[(y - ty * N) * N + x - tx * N] ?? UNKNOWN
+      }
+      cells.push(0)
+      const none = () => {
         out.depths.push(null)
         out.uncertainty.push(0)
+      }
+      const here = tile.depths?.[oy * N + ox] ?? UNKNOWN
+      if (here === LAND || here === UNKNOWN) {
+        none()
+        continue
+      }
+      const block = `${Math.floor(px / 16)}/${Math.floor(py / 16)}`
+      let place = places.get(block)
+      if (!place) places.set(block, (place = { survey: surveys.at(lat, lon), low: lowWaterAt(lat, lon) }))
+      const { survey, low } = place
+      cells[k] = survey.cell
+      if (tile.lake === undefined) tile.lake = await this.#lakes.inTile(own, tile.depths!)
+      const inLake = tile.lake?.(ox, oy) ?? false
+      const correction = survey.lowWater ? NO_CORRECTION : correctionFor(low, inLake)
+      const tide = !inLake && low !== null && low.value >= TIDELESS_M
+      if (!correction || (here === DRYING && !tide)) {
+        none()
         continue
       }
       let least = here === DRYING ? 0 : here
-      const r = NEAR_M / (perDegree(lat)[1] * (360 / size))
+      const metres = perDegree(lat)[1] * (360 / size)
+      const r = NEAR_M / metres
       for (let y = Math.floor(py - r); y <= Math.floor(py + r); y++) {
         for (let x = Math.floor(px - r); x <= Math.floor(px + r); x++) {
-          const [tx, ty] = [Math.floor(x / N), Math.floor(y / N)]
-          const other = tx === own.x && ty === own.y ? tile : await tileAt({ x: tx, y: ty })
-          const v = other.depths?.[(y - ty * N) * N + x - tx * N] ?? UNKNOWN
-          if (v === DRYING) least = 0
+          const v = await pixel(x, y)
+          if (v === DRYING) least = tide ? 0 : least
           else if (v !== LAND && v !== UNKNOWN && v < least) least = v
         }
       }
-      const block = `${Math.floor(px / 16)}/${Math.floor(py / 16)}`
-      let low = corrections.get(block)
-      if (low === undefined) corrections.set(block, (low = surveys.lowWater(lat, lon) ? 'none' : lowWaterAt(lat, lon)))
-      let correction: Correction | null
-      if (low === 'none') correction = NO_CORRECTION
-      else {
-        if (tile.lake === undefined) tile.lake = await this.#lakes.inTile(own, tile.depths!)
-        correction = correctionFor(low, tile.lake?.(ox, oy) ?? false)
+      const depth = least - correction.cm
+      if (survey.cell && depth < BELIEVED_CM && (await landWithin(pixel, px, py, survey.cell / metres))) {
+        none()
+        continue
       }
-      out.depths.push(correction ? least - correction.cm : null)
-      out.uncertainty.push(correction?.uncertainty ?? 0)
+      out.depths.push(depth)
+      out.uncertainty.push(correction.uncertainty)
     }
+    dropSpecks(out, cells, length / parts)
+    dropFeet(out, cells, length / parts)
     return out
   }
 }

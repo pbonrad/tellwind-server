@@ -83,6 +83,11 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   every route from before 0.22).
   0039 (release 0.23) adds `kind` border (`details {from, to}`, ISO 3166-1 alpha-2, where the line enters `to`) and set
   every route pending again.
+  0052 (release 0.33) adds `kind` rock (rocks, wrecks and obstructions near the line, one row each: `details {type, depth, waterLevel, off}`)
+  and set every route pending again.
+- `route_depths` (migration 0052, release 0.33): a planned route's depths evenly along its line (`depths` cm at the lowest tide, NULL = not
+  known; `uncertainty` cm; `length_m`), for the line with `geom_hash`: no row or another hash = still to be worked out by the worker. No
+  verdict stored (it depends on the draft). No `boat_id` (cascades with its route), so not in `BOAT_DATA`.
 - Signal K (migration 0043, release 0.26): `planned_routes.signalk_id` (the route's id in Signal K, unique per boat) and
   `signalk_provider` (NULL = served by Tellwind's plugin, else the Signal K provider that holds it); source `signalk`. Migration 0051: source `drawn` (drawn on the map).
   `route_deletions` (in `BOAT_DATA`): routes deleted in Tellwind; `confirmed_at` NULL = still to be deleted on board, and
@@ -110,6 +115,8 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   also holds `withheld`: warnings not sent to those who get `passageWorse`, sent to them once the passage is no longer watched.
 - `seamap_tiles` (migration 0037): the Seamap z14 tiles fetched for routes and (0.23) tracks, shared by all boats
   (overlapping lines reuse them), fetched again after 30 days; `data` NULL = no such tile. Holds no boat data.
+- `seascape_tiles`, `seascape_coverage` (migration 0052): Seascape's depth tiles (zoom 11 and 8) and which survey they come from (zoom 8), the same
+  way, fetched again after 180 days; an old one is used when that fails.
 - Track rebuild rules: grow the window until it contains every unlocked track it touches and no
   moving snapshot within 30 min of either edge; match detected tracks to existing ones by overlap
   (ids stay stable for URLs); delete leftovers. Worker = one transaction per boat with an advisory lock.

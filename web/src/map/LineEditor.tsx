@@ -50,6 +50,9 @@ type Feature = { type: 'Feature'; properties: Record<string, unknown>; geometry:
 const collection = (features: Feature[]) => ({ type: 'FeatureCollection' as const, features })
 const dot = (coordinates: Point, properties: Record<string, unknown> = {}): Feature => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates } })
 
+/** Where the line is tight or too shallow (`BoatMap shoals`): over the line drawn, under its points. */
+const SHOALS = ['shoal-casing', 'shoal-tight', 'shoal-shallow']
+
 function addLayers(map: MapLibreMap): void {
   if (map.getSource('edit-line')) return
   for (const id of SOURCES) map.addSource(id, { type: 'geojson', data: collection([]) })
@@ -77,6 +80,7 @@ function addLayers(map: MapLibreMap): void {
       'circle-stroke-color': casing,
     },
   })
+  for (const id of SHOALS) if (map.getLayer(id)) map.moveLayer(id, 'edit-between')
 }
 
 /**

@@ -90,7 +90,10 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
   tracks from Open Waters Seamap tiles the server fetches (`seamap/`, `SEAMAP_ENABLED`); borders from the bundled
   Natural Earth map on land and Marine Regions at sea (`server/data/countries.json.gz`, `waters.json.gz`, `geo/countries.ts`; the maps' sea borders
   come from the same build, `scripts/countries/waters.mjs`), never an online lookup. Tests, e2e and screenshots read the tiles
-  in `server/test/fixtures/seamap` (`SEAMAP_TILES_URL=file://…`), never the internet.
+  in `server/test/fixtures/seamap` (`SEAMAP_TILES_URL=file://…`), never the internet. Depths along planned routes from Open Waters
+  Seascape (`seascape/`, `DEPTHS_ENABLED`; test tiles in `server/test/fixtures/seascape`, `SEASCAPE_TILES_URL`), taken down to the lowest tide with
+  `server/data/msl-lat.gz`. They mark a route and never say that the boat fits; not under way (dashboard) and not on share pages.
+- A new setting also goes into `docker-compose.yml`'s `environment`, or `.env` never reaches the container.
 - Tellwind is for planning, reviewing and the logbook, never for navigation. Say "not for navigation" where a sailor might take a number as a fix.
 
 ## Deployment (README.md has the user-facing guide)

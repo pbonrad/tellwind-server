@@ -116,6 +116,8 @@ export const SEAMARK_ATTRIBUTION = '<a href="https://www.openseamap.org" target=
  * The pins use the CSS variables `--pin-start` / `--pin-end` (theme.css), which hold `start`/`end`.
  */
 export const MAP_COLORS = { track: '#0b5cad', casing: '#ffffff', start: '#12805c', end: '#c2410c', boat: '#0b5cad', motoring: '#60a5fa', border: '#7a5c8f', borderOnDark: '#cdb4dd' }
+/** A planned route where the water is tight or too shallow (0.33); too shallow is dashed as well. */
+export const DEPTH_COLORS = { tight: '#ea580c', shallow: '#dc2626' } as const
 /**
  * How demanding each stretch of a planned route is (0.18): level 1 … 5, calm to red; = `--level-1` … in theme.css.
  * Level 3 is a clear yellow, apart from the alert amber: it raises no alert, 4 and 5 always do (2026-12-17).

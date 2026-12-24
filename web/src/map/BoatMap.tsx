@@ -21,7 +21,7 @@ import { SeamarkPick, seamarkReach } from './SeamarkPick.tsx'
 import { SeamarkBadges } from './SeamarkBadges.tsx'
 import { SeamarkStatus } from './SeamarkStatus.tsx'
 import { SEAMAP_ATTRIBUTION, SEAMARK_HITS, SEAMAP_TILEJSON, seamarkHitLayers, seamarkHoverLayers, seamarksAt } from './seamarks.ts'
-import type { LineString, MultiLineString, Position, SharedDestination } from '../api/schema.gen.ts'
+import type { LineString, MultiLineString, Position, RouteDepth, SharedDestination } from '../api/schema.gen.ts'
 import { pointsOf } from './geometry.ts'
 import { Icon } from '../components/Icon.tsx'
 import { t } from '../i18n/index.ts'
@@ -32,7 +32,7 @@ import { formatWeekdayTime } from '../format/time.ts'
 import { addBorders } from './borders.ts'
 import { usePageScroll } from './pageScroll.ts'
 import { drawMapStyle, setDrawMapStyle, setMapStyle, useMapStyle } from './mapPreference.ts'
-import { LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
+import { DEPTH_COLORS, LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
 
 // The worker is bundled as a file of its own (/assets/…): served by this server like the app.
 setWorkerUrl(workerUrl)
@@ -76,6 +76,8 @@ export interface BoatMapProps {
    * line; the track keeps its own colours. Empty or null: the line as it is.
    */
   levels?: Array<{ type: 'Feature'; properties: { level: number; ahead?: boolean }; geometry: { type: 'LineString'; coordinates: number[][] } }> | null
+  /** Where a planned route is tight or too shallow (0.33): orange, and red dashes, over its line. Never with `levels`. */
+  shoals?: RouteDepth[] | null
   /**
    * Stretches of the route to mark (2026-12-17: the alert hovered or tapped on a planned route's weather): a wide,
    * soft band under the level colours, so they stay readable. Empty or null: none.
@@ -154,6 +156,14 @@ interface LevelCollection {
   type: 'FeatureCollection'
   features: NonNullable<BoatMapProps['levels']>
 }
+type ShoalCollection = { type: 'FeatureCollection'; features: Array<{ type: 'Feature'; properties: { kind: RouteDepth['kind'] }; geometry: { type: 'LineString'; coordinates: number[][] } }> }
+const shoalCollection = (shoals: BoatMapProps['shoals']): ShoalCollection => ({
+  type: 'FeatureCollection',
+  // the red ones last: over the orange where they meet
+  features: [...(shoals ?? [])]
+    .sort((a, b) => Number(a.kind === 'shallow') - Number(b.kind === 'shallow'))
+    .map((s) => ({ type: 'Feature', properties: { kind: s.kind }, geometry: { type: 'LineString', coordinates: s.line } })),
+})
 const levelCollection = (levels: BoatMapProps['levels']): LevelCollection => ({ type: 'FeatureCollection', features: levels ?? [] })
 interface MarkedCollection {
   type: 'FeatureCollection'
@@ -209,6 +219,7 @@ function addOverlay(
   marked: MarkedCollection,
   focus: LineFeature,
   picked: MarkedCollection,
+  shoals: ShoalCollection,
 ) {
   const colors = MAP_COLORS
   if (seamarks && !map.getSource('seamarks')) {
@@ -299,6 +310,34 @@ function addOverlay(
       filter: ['has', 'ahead'],
       layout: { 'line-cap': 'butt', 'line-join': 'round' },
       paint: { 'line-color': color, 'line-width': 4, 'line-dasharray': [2, 1] },
+    })
+  }
+  if (!map.getSource('shoals')) {
+    map.addSource('shoals', { type: 'geojson', data: shoals })
+    // tight and too shallow stretches of a planned route (0.33) over its line; the red dashes on white, so they do not
+    // depend on the colour alone. While a line is drawn they lie over that one (LineEditor)
+    map.addLayer({
+      id: 'shoal-casing',
+      type: 'line',
+      source: 'shoals',
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': colors.casing, 'line-width': 6 },
+    })
+    map.addLayer({
+      id: 'shoal-tight',
+      type: 'line',
+      source: 'shoals',
+      filter: ['==', ['get', 'kind'], 'tight'],
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': DEPTH_COLORS.tight, 'line-width': 4.5 },
+    })
+    map.addLayer({
+      id: 'shoal-shallow',
+      type: 'line',
+      source: 'shoals',
+      filter: ['==', ['get', 'kind'], 'shallow'],
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': DEPTH_COLORS.shallow, 'line-width': 4.5, 'line-dasharray': [1.6, 0.8] },
     })
   }
   if (!map.getSource('motoring')) {
@@ -620,7 +659,7 @@ const PIN_HEIGHT = 40
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, marked, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, way, seamarks = false, edit = null, view = null }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, shoals, marked, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, way, seamarks = false, edit = null, view = null }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<MapMarkers>({})
@@ -653,6 +692,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   motoringRef.current = lineFeature(motoring)
   const levelsRef = useRef(levelCollection(levels))
   levelsRef.current = levelCollection(levels)
+  const shoalsRef = useRef(shoalCollection(shoals))
+  shoalsRef.current = shoalCollection(shoals)
   const markedRef = useRef(markedCollection(marked))
   markedRef.current = markedCollection(marked)
   const pickedRef = useRef(markedCollection(picked))
@@ -697,7 +738,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     }
     map.on('style.load', () => {
       addBorders(map, shown.current)
-      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, levelsRef.current, markedRef.current, focusRef.current, pickedRef.current)
+      addOverlay(map, trackRef.current, MAP_STYLES[shown.current].seamarks, ghostRef.current, motoringRef.current, aheadRef.current, levelsRef.current, markedRef.current, focusRef.current, pickedRef.current, shoalsRef.current)
       // seamarks drawn as pictures (Nautical): Seamap's, invisible, tell what was clicked; the Sea chart has its own
       if (seamarksRef.current && MAP_STYLES[shown.current].seamarkPopups && !map.getSource('seamap') && !map.getSource(SEAMARK_HITS)) {
         map.addSource(SEAMARK_HITS, { type: 'vector', url: SEAMAP_TILEJSON, attribution: SEAMAP_ATTRIBUTION })
@@ -777,6 +818,12 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const source = mapRef.current?.getSource('levels') as GeoJSONSource | undefined
     source?.setData(levelCollection(levels))
   }, [levels, ready])
+
+  // where the route is tight or too shallow (0.33)
+  useEffect(() => {
+    const source = mapRef.current?.getSource('shoals') as GeoJSONSource | undefined
+    source?.setData(shoalCollection(shoals))
+  }, [shoals, ready])
 
   // the mouse along the route by level, or a tap on it (2026-12-18): within a few pixels of the line, so it is easy
   // to stay on; null only when the mouse leaves the line, so a moment shown otherwise (a tapped alert) stays while

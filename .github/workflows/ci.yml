@@ -107,6 +107,9 @@ jobs:
             -H 'Content-Encoding: gzip' --data-binary @- http://127.0.0.1:3000/api/v1/ingest)
           echo "$RESULT"
           test "$RESULT" = '{"accepted":1,"duplicates":0}'
+          # the image can read depth tiles (WebAssembly decoder, 0.33)
+          docker compose exec -T app node -e "import('/app/server/dist/seascape/tiles.js').then(async (t) => { const d = await t.decodeDepths(require('node:fs').readFileSync(0)); if (d?.length !== 512 * 512) process.exit(1) })" \
+            < server/test/fixtures/seascape/11/1051/667.webp
 
       - name: Container logs
         if: failure()

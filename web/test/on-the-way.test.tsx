@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OnTheWay as OnTheWayData, WayCorrection } from '../src/api/schema.gen.ts'
-import { OnTheWay, WayDetails, wayItems, wayMarkers, wayStillAhead } from '../src/map/OnTheWay.tsx'
+import { OnTheWay, WayDetails, WayWarning, wayItems, wayMarkers, wayStillAhead } from '../src/map/OnTheWay.tsx'
 
 afterEach(cleanup)
 
@@ -149,5 +149,86 @@ describe('renaming and removing bridges and locks (owner\'s decisions 2026-12-18
     show(data)
     expect(screen.queryByRole('button', { name: /Rename or remove/ })).toBeNull()
     expect(screen.queryByText('1 removed')).toBeNull()
+  })
+})
+
+describe('depths and rocks along a planned route (0.33)', () => {
+  type Depth = NonNullable<OnTheWayData['depths']>['stretches'][number]
+  const stretch = (id: string, kind: Depth['kind'], distance: number, length: number, depth: number): Depth => ({
+    id, kind, distance, length, depth, position: at(53.05), line: [[5.3, 53], [5.4, 53.1]],
+  })
+  const shoals = (stretches: Depth[], more: Partial<NonNullable<OnTheWayData['depths']>> = {}): OnTheWayData => ({
+    ...way(),
+    borders: [],
+    depths: { status: 'ready', stretches, noDepth: 0, tooShallow: stretches.reduce((n, s) => (s.kind === 'shallow' ? n + s.length : n), 0), ...more },
+  })
+  const rock = { id: '20', types: ['rock' as const], count: 1, name: null, off: 40, position: at(53.2), distance: 12_000, depth: 1.5 }
+  const text = () => document.body.textContent!
+
+  it('rows in the order of the line with the least depth, rounded down, and for how long', () => {
+    show({ ...shoals([stretch('a', 'shallow', 2000, 1852, 1.86), stretch('b', 'tight', 20_000, 926, 2.1), stretch('c', 'shallow', 30_000, 1852, -0.4)]), rocks: [rock] }, 'route')
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Too shallowLeast depth 1.8 m, for 1.0 nm1.1 nm',
+      expect.stringContaining('Molenbrug'),
+      'Rock40 m from the line · mapped at 1.5 m6.5 nm',
+      'TightLeast depth 2.1 m, for 0.50 nm10.8 nm',
+      'Too shallowFalls dry, for 1.0 nm16.2 nm',
+    ])
+    expect(text()).toContain('No entry does not mean safe')
+    expect(text()).toContain('Open Waters: Seascape')
+  })
+
+  it('several rocks are one row with the nearest; one without a mapped depth says none', () => {
+    show({ ...shoals([]), rocks: [{ ...rock, count: 4, depth: null }, { ...rock, id: '21', count: 2, types: ['rock', 'wreck'], depth: 0 }] }, 'route')
+    expect(text()).toContain('4 rocksThe nearest 40 m from the line6.5 nm')
+    expect(text()).toContain('2 rocks, wrecks or obstructionsThe nearest 40 m from the line · mapped as falling dry')
+  })
+
+  it('the short tight edge of a shoal is no row of its own, a long one is', () => {
+    const items = (tight: Depth) => wayItems(shoals([stretch('a', 'shallow', 2000, 1000, 1), tight])).filter((i) => i.kind === 'depth').map((i) => i.id)
+    expect(items(stretch('b', 'tight', 3000, 300, 2))).toEqual(['a'])
+    expect(items(stretch('b', 'tight', 1700, 300, 2))).toEqual(['a'])
+    expect(items(stretch('b', 'tight', 3000, 800, 2))).toEqual(['a', 'b'])
+    expect(items(stretch('b', 'tight', 5000, 300, 2))).toEqual(['a', 'b'])
+  })
+
+  it('markers: red and amber; beside the weather only the too shallow ones', () => {
+    const data = { ...shoals([stretch('a', 'shallow', 2000, 1000, 1), stretch('b', 'tight', 9000, 800, 2)]), rocks: [rock] }
+    expect(wayMarkers(data).map((m) => [m.id, m.tone])).toEqual([['a', 'alert'], ['b', 'open'], ['1', 'plain'], ['20', 'open']])
+    expect(wayMarkers(data, undefined, true).map((m) => m.id)).toEqual(['a', '1'])
+  })
+
+  it('the warning names how much is too shallow and leads to the first such stretch', () => {
+    const onShow = vi.fn()
+    const { rerender, container } = render(<WayWarning way={shoals([stretch('t', 'tight', 0, 600, 2), stretch('a', 'shallow', 2000, 1852, 1)])} onShow={onShow} />)
+    expect(screen.getByRole('alert').textContent).toContain('1.0 nm of this route is shallower than the boat’s draft at lowest tide.')
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(onShow).toHaveBeenCalledWith('a')
+    rerender(<WayWarning way={shoals([stretch('t', 'tight', 0, 600, 2)])} onShow={onShow} />)
+    expect(container.textContent).toBe('')
+  })
+
+  it('says what is not known: no draft, no depth, depths or bridges not there yet, bridges switched off', () => {
+    show(shoals([], { status: 'no_draft', noDepth: 3704 }), 'route')
+    expect(text()).toContain('Without the boat’s draft, depths are not checked.')
+    expect(screen.getAllByRole('link').some((a) => a.getAttribute('href') === '/settings')).toBe(true)
+    expect(text()).toContain('No depth known for 2.0 nm of this route')
+    cleanup()
+    show(shoals([], { status: 'pending' }), 'route')
+    expect(text()).toContain('Looking up the depths')
+    cleanup()
+    show({ ...shoals([stretch('a', 'shallow', 2000, 1852, 1)]), status: 'pending', bridges: [] }, 'route')
+    expect(text()).toContain('Looking for bridges and locks')
+    expect(text()).toContain('Too shallow')
+    cleanup()
+    show({ ...shoals([]), status: 'off', bridges: [] }, 'route')
+    expect(text()).toContain('switched off on this server')
+    expect(text()).not.toContain('From OpenStreetMap (')
+  })
+
+  it('not under way: the dashboard shows neither', () => {
+    const ahead = wayStillAhead({ ...shoals([stretch('a', 'shallow', 2000, 1000, 1)]), rocks: [rock] }, { length: 50_000, along: 0, reverse: false })
+    expect(ahead).not.toHaveProperty('depths')
+    expect(ahead).not.toHaveProperty('rocks')
   })
 })

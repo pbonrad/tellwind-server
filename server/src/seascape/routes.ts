@@ -37,6 +37,14 @@ function dtoOf(samples: DepthSamples, line: number[][], draft: number | null): R
   // without a draft everything counts as deep: only what is not known is left
   const { stretches: list, noDepth } = stretches(samples, draft ?? -1000)
   const along = distances(line)
+  const seen = new Map<string, number>()
+  /** Stays while the line behind it is moved; the same place passed twice gets a number. */
+  const idOf = (kind: string, lon: number, lat: number) => {
+    const id = `${kind}:${lon.toFixed(4)},${lat.toFixed(4)}`
+    const n = (seen.get(id) ?? 0) + 1
+    seen.set(id, n)
+    return n === 1 ? id : `${id}:${n}`
+  }
   return {
     status: draft === null ? 'no_draft' : 'ready',
     noDepth: Math.round(noDepth),
@@ -44,8 +52,7 @@ function dtoOf(samples: DepthSamples, line: number[][], draft: number | null): R
     stretches: list.map((s) => {
       const [lon, lat] = part(line, along, s.depthAt, s.depthAt)[0]!
       return {
-        // stays while the line behind it is moved
-        id: `${s.kind}:${lon.toFixed(4)},${lat.toFixed(4)}`,
+        id: idOf(s.kind, lon, lat),
         kind: s.kind,
         distance: s.from,
         length: s.to - s.from,
