@@ -149,6 +149,7 @@ describe('canals as a network (0.34)', () => {
     expect(tollOf([bridge(1, 600, 505, { opens: false, clearance: 5 })], 2.5)).toBe(0)
     expect(tollOf([bridge(1, 600, 505, { opens: true, clearance: 5 })])).toBe(TOLL.opens)
     expect(tollOf([bridge(1, 600, 505, { opens: false })])).toBe(TOLL.unknown)
+    expect(tollOf([bridge(1, 600, 505, { opens: true })])).toBe(TOLL.opens)
     // of the canal next door; and without the boat's air height
     expect(tollOf([bridge(1, 600, 560, { opens: false, clearance: 5 })])).toBe(0)
     expect(tollOf([bridge(1, 600, 505, { opens: false, clearance: 5 })], null)).toBe(0)
