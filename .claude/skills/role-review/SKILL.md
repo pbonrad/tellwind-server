@@ -37,10 +37,10 @@ Examples: `/role-review security` · `/role-review sailor ux "release 0.15.1"` �
 3. Start `npm run review:env` **in the background** (Bash `run_in_background`), wait for `READY` in its
    output (about a minute: it uploads a week, a day trip and starts sailing live), then read the
    address, login and share links from the lines above `READY`. The sailor runs against
-   `npm run review:env -- --state home` instead (the Demo Boat at its home berth: moored and online for
-   20 minutes, then offline; the `at home:` line gives both times; pass them in the sailor's prompt):
-   run it after the other browser roles, on a restarted server. Its under-way flows were reviewed with
-   `--state underway`; add `under way` to the sailor's focus to run that state instead.
+   `--state home` (moored at the home berth, online) and `--state offline` (nothing sent since yesterday
+   evening: offline at once, no waiting) instead, two servers at the same time, both addresses in its
+   prompt; add `under way` to the sailor's focus for the default state, as a run of its own.
+   A second server beside the first needs `--port 3501`, `3502` … (each has a database of its own).
 4. It keeps the Demo Boat sailing until stopped; keep it running until the last browser role is done.
 
 ## 3. Run the agents
@@ -54,8 +54,10 @@ Prompt for each agent (Agent tool, `subagent_type` = the agent's name):
 > [Visitor:] Use only the share links; never log in.
 
 - Code-only roles (security, qa, maintainer) run **in parallel**, started first.
-- Browser roles (sailor, ux, self-hoster, visitor, marketing) run **one after another**: the built-in
-  browser is one pane, and two agents driving it at once disturb each other. Without the built-in
+- Browser roles (sailor, ux, self-hoster, visitor, marketing) with the built-in browser run **one after
+  another**: it is one pane, and two agents driving it at once disturb each other. With the Playwright fallback
+  they run **side by side** (at most three), each on a server of its own (`REVIEW_URL`; one agent's changes
+  must not show up in another's review). Without the built-in
   browser tools (an editor session) they use the Playwright fallback in `review-rules.md`
   (`.claude/review-browser.mjs`); say so in their prompt, with `REVIEW_DIR` for their screenshot folder.
 - An agent's report is not proof: open each report file and check it exists and follows the format.

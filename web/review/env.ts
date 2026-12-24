@@ -3,14 +3,16 @@
  * only: never from a real boat or the dev database.
  *
  *   npm run build && npm run review:env [-- --route kiel-oslo --speed 20]
- *   npm run build && npm run review:env -- --state home [--online 20]
+ *   npm run build && npm run review:env -- --state home|offline [--online 20] [--port 3501]
  *
  * Starts its own server (port 3500, database `tellwind_review` next to the test databases, simulated
- * weather), uploads last week's harbour hopping and yesterday's day trip, sets the boat's details and
- * home harbour, creates trips and share links (live, past, expired), then, with `--state underway`
+ * weather; another `--port` runs a second one beside it, database `tellwind_review_<port>`), uploads last week's harbour hopping and yesterday's day trip, sets the boat's details and
+ * home harbour, creates trips (one planned from routes, with a gap) and share links (live, past, planned, expired), then, with `--state underway`
  * (default), sails the Demo Boat live until stopped (Ctrl-C). With `--state home` the Demo Boat lies at
- * its home berth in Kiel instead, sending a still snapshot every minute for `--online` minutes
- * (moored, online), then nothing (offline about 6 minutes later), as an owner sees it from home.
+ * its home berth in Kiel instead, sending a still snapshot every minute (moored, online), as an owner sees
+ * it from home; with `--online` minutes it then goes quiet (offline about 6 minutes later). With
+ * `--state offline` it has sent nothing since yesterday evening, at the same berth: offline at once, no
+ * waiting. In both its next destination is Bagenkop.
  * Prints the address, the login and the share links. Needs `npm run db:up`.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
@@ -19,8 +21,6 @@ import { parseArgs } from 'node:util'
 import pg from 'pg'
 
 const ROOT = resolve(import.meta.dirname, '../..')
-const PORT = 3500
-const BASE = `http://127.0.0.1:${PORT}`
 /** Review-only login on a throwaway local database; not a secret. */
 const USER = { name: 'reviewer', password: 'review-only-123' }
 
@@ -28,13 +28,18 @@ const { values: args } = parseArgs({
   options: {
     route: { type: 'string', default: 'kiel-oslo' }, // long enough to stay under way during a review
     speed: { type: 'string', default: '20' },
-    state: { type: 'string', default: 'underway' }, // underway | home
-    online: { type: 'string', default: '20' }, // home: minutes of uploads before the boat goes quiet
+    state: { type: 'string', default: 'underway' }, // underway | home | offline
+    online: { type: 'string', default: '720' }, // home: minutes of uploads before the boat goes quiet
+    port: { type: 'string', default: '3500' }, // another port = another server beside it, with a database of its own
   },
 })
+const PORT = Number(args.port)
+if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) throw new Error('--port must be a number from 1024 to 65535')
+const BASE = `http://127.0.0.1:${PORT}`
+const DB = PORT === 3500 ? 'tellwind_review' : `tellwind_review_${PORT}`
 
 const dbUrl = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://tellwind:tellwind@127.0.0.1:5432/tellwind_test')
-dbUrl.pathname = '/tellwind_review'
+dbUrl.pathname = `/${DB}`
 const env: Record<string, string | undefined> = { ...process.env, DATABASE_URL: dbUrl.toString(), PORT: String(PORT), HOST: '127.0.0.1', LOG_LEVEL: 'warn' }
 delete env.OPENWEATHERMAP_API_KEY // simulated weather and places, never real calls
 delete env.OPEN_METEO_API_KEY
@@ -50,8 +55,8 @@ async function freshDatabase() {
   admin.pathname = '/postgres'
   const c = new pg.Client({ connectionString: admin.toString() })
   await c.connect()
-  await c.query('DROP DATABASE IF EXISTS tellwind_review WITH (FORCE)')
-  await c.query('CREATE DATABASE tellwind_review')
+  await c.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`)
+  await c.query(`CREATE DATABASE ${DB}`)
   await c.end()
   node(['server/src/migrate-cli.ts'])
   node(['server/src/cli.ts', 'user', 'set-password', USER.name], USER.password)
@@ -96,8 +101,8 @@ const dayStart = (ms: number, end = false) => {
   return d.toISOString()
 }
 
-/** Boat details, home harbour (the Kiel berth), trips and share links. */
-async function setUp(home: boolean) {
+/** Boat details, home harbour (the Kiel berth), trips (one planned from routes), share links and, at home, a destination. */
+async function setUp(home: boolean, offline: boolean) {
   const call = await ownerApi()
   const { boats } = await call<{ boats: Array<{ id: string }> }>('GET', '/boats')
   const boatId = boats[0]!.id
@@ -126,6 +131,28 @@ async function setUp(home: boolean) {
   })
   const live = await call<{ url: string }>('POST', `/boats/${boatId}/trips/${passage.id}/shares`, { expiresAt: null, trackDetails: true })
   const past = await call<{ url: string }>('POST', `/boats/${boatId}/trips/${weekTrip.id}/shares`, { expiresAt: null, trackDetails: true })
+  // a trip planned from the simulator's routes, with a gap (Sønderborg to Bagenkop has no leg)
+  const routeId = async (name: string) => {
+    const { rows } = await db.query<{ id: string }>('SELECT id::text FROM planned_routes WHERE boat_id = $1 AND external_key LIKE $2', [boatId, `% ${name}`])
+    if (!rows[0]) throw new Error(`no simulated route ${name}`)
+    return rows[0].id
+  }
+  const planned = await call<{ id: string }>('POST', `/boats/${boatId}/trips`, {
+    title: 'Summer sail',
+    description: 'Out to Marstal and Sønderborg, home by way of Bagenkop.',
+    start: dayStart(now + 180 * 864e5),
+    end: dayStart(now + 190 * 864e5, true),
+  })
+  const legs = []
+  for (const name of ['kiel-laboe', 'laboe-marstal', 'marstal-sonderborg', 'bagenkop-kiel']) legs.push({ routeId: await routeId(name), reverse: false })
+  await call('PUT', `/boats/${boatId}/trips/${planned.id}/legs`, { legs })
+  const plan = await call<{ url: string }>('POST', `/boats/${boatId}/trips/${planned.id}/shares`, { expiresAt: null, trackDetails: true, showPlan: true })
+  if (home) await call('PUT', `/boats/${boatId}/destination`, { routeId: await routeId('bagenkop-kiel'), reverse: true })
+  if (offline) {
+    // "last seen" is the time of the upload, which was just now: back to when the boat recorded it
+    await db.query('UPDATE ingest_batches b SET received_at = (SELECT max(ts) FROM records r WHERE r.batch_id = b.id) WHERE boat_id = $1 AND EXISTS (SELECT 1 FROM records r WHERE r.batch_id = b.id)', [boatId])
+    await db.query('UPDATE api_keys SET last_used_at = (SELECT max(ts) FROM records WHERE boat_id = $1) WHERE boat_id = $1', [boatId])
+  }
   // an expired link: one of the week's tracks, shared for an hour, then moved into the past
   const old = await call<{ id: string; url: string }>('POST', `/boats/${boatId}/tracks/${week[0]!.id}/shares`, {
     expiresAt: new Date(now + 3600_000).toISOString(),
@@ -134,12 +161,13 @@ async function setUp(home: boolean) {
   await db.query("UPDATE share_links SET expires_at = now() - interval '1 day' WHERE id = $1", [old.id])
   await db.end()
   const path = (u: string) => BASE + new URL(u).pathname
-  return { boatId, links: { live: path(live.url), past: path(past.url), expired: path(old.url) } }
+  return { boatId, links: { live: path(live.url), past: path(past.url), planned: path(plan.url), expired: path(old.url) } }
 }
 
 async function main() {
-  const home = args.state === 'home'
-  if (!home && args.state !== 'underway') throw new Error(`--state must be underway or home, not ${args.state}`)
+  const offline = args.state === 'offline'
+  const home = offline || args.state === 'home'
+  if (!home && args.state !== 'underway') throw new Error(`--state must be underway, home or offline, not ${args.state}`)
   const online = Number(args.online)
   if (!(online > 0)) throw new Error('--online must be a number of minutes > 0')
   await freshDatabase()
@@ -160,14 +188,11 @@ async function main() {
       ? ['moored', '--url', BASE, '--harbour', 'kiel', '--minutes', String(online)]
       : ['live', '--url', BASE, '--route', args.route, '--speed', args.speed]
     const quietAt = new Date(Date.now() + online * 60_000)
-    const live = spawn(process.execPath, ['server/src/sim/cli.ts', ...simArgs], {
-      cwd: ROOT,
-      env,
-      stdio: 'ignore',
-    })
-    procs.push(live)
-    await sleep(home ? 5000 : 20_000) // under way: a track has begun; home: the first still snapshots are in
-    const { boatId, links } = await setUp(home)
+    if (!offline) {
+      procs.push(spawn(process.execPath, ['server/src/sim/cli.ts', ...simArgs], { cwd: ROOT, env, stdio: 'ignore' }))
+      await sleep(home ? 5000 : 20_000) // under way: a track has begun; home: the first still snapshots are in
+    }
+    const { boatId, links } = await setUp(home, offline)
     const time = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
     console.log(
       [
@@ -177,8 +202,11 @@ async function main() {
         `  login:          ${USER.name} / ${USER.password}`,
         `  share, live:    ${links.live}`,
         `  share, past:    ${links.past}`,
+        `  share, planned: ${links.planned}`,
         `  share, expired: ${links.expired}`,
-        home
+        offline
+          ? '  offline:        at the Kiel berth, nothing sent since yesterday evening (server runs until Ctrl-C)'
+          : home
           ? `  at home:        moored at the Kiel berth, online until ${time(quietAt)}, offline from about ${time(new Date(quietAt.getTime() + 7 * 60_000))} (server runs until Ctrl-C)`
           : `  sailing live:   ${args.route} at ${args.speed}× until stopped (Ctrl-C)`,
         'READY',

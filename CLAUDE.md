@@ -47,7 +47,7 @@ npm run gen:api          # contract/api.yaml → web/src/api/schema.gen.ts (type
 npm run check:sim-routes # simulator harbours/routes on the water (Chrome + OpenFreeMap tiles); new routes: scripts/sim-routes/build.mjs
 npm run screenshots      # docs/screenshots/*.png for README and docs/autopilot.md; `-- course` = only those whose name starts so (simulator data only; own server :3400 + DB tellwind_screenshots)
 npm run e2e              # Playwright (needs db:up + build; DB tellwind_e2e; PLAYWRIGHT_CHANNEL=chrome locally)
-npm run review:env       # review server for /role-review (simulator data only; :3500, DB tellwind_review, sails live until Ctrl-C; -- --state home: moored at the home berth, offline after --online minutes)
+npm run review:env       # review server for /role-review (simulator data only; :3500, DB tellwind_review, sails live until Ctrl-C; -- --state home: moored at the home berth; --state offline: there, silent since yesterday; --port 3501: a second one beside it)
 ```
 `npm test`, `npm run typecheck` and `npm run build` cover both workspaces.
 

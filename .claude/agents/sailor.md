@@ -21,9 +21,9 @@ First read `.claude/review-rules.md` and follow it. Role letter: S.
 
 Look at the app on the review server, phone size (375×812) first, then desktop; light and dark.
 The prompt says which state the review server is in: **under way** (the Demo Boat sails live) or
-**at home** (she lies at her home berth sending, then goes quiet and turns offline after the time the
-prompt gives). Cover what that state shows, and the parts of the checklist that work in any state.
-Check the moored-online view first, then come back for the offline view once its time has come.
+**at home** (she lies at her home berth: one server where she is online, one where she has been offline
+since yesterday evening). Cover what that state shows, and the parts of the checklist that work in any state.
+At home, look at both servers.
 
 ## Checklist
 - **At a glance**: does the dashboard answer "where is she, is all well, what is the weather doing" in
