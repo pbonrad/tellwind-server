@@ -52,6 +52,35 @@ describe('notifications settings', () => {
     expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull()
   })
 
+  it('before turning on: what one can be told about; a failure in plain words, never the browser\'s (UX review U18)', async () => {
+    fakeServer(false)
+    let answer: NotificationPermission = 'granted'
+    let failure = new DOMException('Registration failed - permission denied', 'NotAllowedError')
+    const reg = { pushManager: { getSubscription: async () => null, subscribe: async () => { throw failure } } }
+    vi.stubGlobal('PushManager', class {})
+    vi.stubGlobal('Notification', { permission: 'default', requestPermission: async () => answer })
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register: async () => reg, ready: Promise.resolve(reg), getRegistration: async () => reg } })
+    const fetched = vi.fn(async () => new Response(JSON.stringify({ publicKey: 'AAAA' }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetched)
+    try {
+      renderIt(<NotificationsCard boat={boat()} />)
+      const list = await screen.findByRole('list', { name: 'Tellwind can tell you when' })
+      expect(list.querySelectorAll('li')).toHaveLength(10)
+      expect(screen.queryByRole('checkbox')).toBeNull() // nothing looks switched on
+      const turnOn = async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'Turn on notifications' }))
+        return screen.findByRole('alert')
+      }
+      expect(await turnOn()).toHaveTextContent(/^This browser blocks Tellwind's notifications/)
+      failure = new DOMException('Registration failed - push service error', 'AbortError')
+      await vi.waitFor(async () => expect(await turnOn()).toHaveTextContent(/could not reach its notification service/))
+      answer = 'default' // the question closed
+      await vi.waitFor(async () => expect(await turnOn()).toHaveTextContent('Not turned on yet: when the browser asks, choose "Allow".'))
+    } finally {
+      delete (navigator as { serviceWorker?: unknown }).serviceWorker
+    }
+  })
+
   it('the bell in the top bar opens the notifications of this device, with a way to Settings', async () => {
     fakeServer(false)
     renderIt(

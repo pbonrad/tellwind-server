@@ -62,7 +62,7 @@ export const en = {
 
   'setup.title': 'Set up your boat',
   'setup.text':
-    'Give your boat a name to start. Next you generate an API key for the Tellwind Logger plugin, so the boat can send its data.',
+    'Give your boat a name to start. Next you connect it: with the Tellwind Logger plugin for Signal K, or with phones on board.',
   'setup.submit': 'Create boat',
 
   'settings.title': 'Settings',
@@ -141,9 +141,13 @@ export const en = {
   'settings.newKeyOnce': 'Copy it now: it is shown only this once. If you lose it, generate a new one.',
   'settings.copy': 'Copy',
   'settings.copied': 'Copied',
+  'settings.stepsTitle': 'Connect the boat',
+  'settings.stepInstall': 'On the boat, open Signal K → Appstore → Available, search for “Tellwind” and install Tellwind Logger. Restart the Signal K server.',
+  'settings.stepGenerate': 'Here, generate the API key and copy it.',
+  'settings.stepWait': 'The first values arrive about a minute later.',
   'settings.step1': 'In Signal K, open Server → Plugin Config → Tellwind Logger.',
   'settings.step2': 'Server URL:',
-  'settings.step3': 'API key: paste the key above, then submit.',
+  'settings.step3': 'API key: paste the key, then submit.',
   'settings.newKeyDone': 'Done, hide the key',
 
   'source.label': 'Records with',
@@ -224,6 +228,10 @@ export const en = {
   'dash.noData.title': 'No data from the boat yet',
   'dash.noData.text':
     'The map, track and instruments appear once the Tellwind Logger plugin on board has uploaded its first snapshots.',
+  'dash.noData.phone': 'The map and the track appear once a phone on board has sent its first positions.',
+  'dash.noData.connect': 'Connect the boat',
+  'dash.noData.connectPhone': 'Connect a phone',
+  'dash.noData.crew': '{owner} connects the boat in the settings.',
   'dash.valuesFrom': 'The boat is offline. Values from {time}.',
   'dash.noInstruments': 'No instrument values from the boat yet.',
   'dash.trueWind': 'True wind',
@@ -388,6 +396,11 @@ export const en = {
     'On iPhone and iPad, notifications work in the app on the home screen: tap Share, then "Add to Home Screen", open Tellwind from there and turn them on.',
   'notify.denied':
     "This browser blocks Tellwind's notifications. Allow them in the site settings (the icon next to the address), then turn them on here.",
+  'notify.notAllowed': 'Not turned on yet: when the browser asks, choose "Allow".',
+  'notify.noService': "The browser could not reach its notification service. Check the connection and try again; some browsers, such as Brave, have the service switched off in their settings.",
+  'notify.failed': 'This browser could not turn on notifications. Reload the page and try again, or use another browser.',
+  'notify.preview': 'Tellwind can tell you when',
+  'notify.previewChoose': 'All are on at first; you can untick any of them once notifications are on.',
   'notify.test.sent': 'Test sent. It should appear in a moment.',
   'notify.test.gone': 'The browser no longer accepts notifications for this device. Turn them on again.',
   'notify.test.failed': 'The push service did not take the test. Try again later.',

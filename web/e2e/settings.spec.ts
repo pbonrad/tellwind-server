@@ -33,6 +33,10 @@ test('a new user sets up the boat, generates its key, and the boat comes online'
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Connections' })).toHaveAttribute('aria-selected', 'true') // the key comes next
   await expect(page.getByText('Never: no data received yet')).toBeVisible()
+  // the empty dashboard leads to the steps, which start with installing the plugin
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Connect the boat' }).click()
+  await expect(page.getByText(/Appstore → Available/)).toBeVisible()
   await page.getByRole('button', { name: 'Generate API key' }).click()
   const token = await page.getByRole('textbox', { name: 'API key' }).inputValue()
   expect(token).toMatch(/^tw_[\w-]{43}$/)
@@ -54,6 +58,7 @@ test('a new user sets up the boat, generates its key, and the boat comes online'
   await page.reload()
   await expect(page.getByText(/^Online · last upload/)).toBeVisible()
   await expect(page.getByText(signalkId)).toBeVisible()
+  await expect(page.getByText(/Appstore → Available/)).toHaveCount(0) // done
 
   // the account menu leads back here from anywhere
   await page.getByRole('navigation', { name: 'Main' }).filter({ visible: true }).getByRole('link', { name: 'Tracks' }).click()

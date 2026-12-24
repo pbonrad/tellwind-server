@@ -100,6 +100,10 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.85rem;
 }
+.settings-steps-title {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
 .settings-steps {
   margin: 0 0 var(--space-3);
   padding-left: var(--space-5);
@@ -500,6 +504,16 @@
 .notify-warning {
   border-left: 3px solid var(--warning);
   padding-left: var(--space-2);
+}
+.notify-preview {
+  margin-top: var(--space-3);
+}
+.notify-preview p {
+  margin: 0;
+}
+.notify-preview ul {
+  margin: var(--space-1) 0 var(--space-2);
+  padding-left: var(--space-5);
 }
 .notify-kinds {
   border: 0;

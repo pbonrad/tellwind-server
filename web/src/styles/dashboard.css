@@ -113,6 +113,9 @@
   margin: var(--space-4);
   max-width: 40rem;
 }
+.dash-empty a {
+  text-decoration: none;
+}
 
 /* ---- map ---- */
 

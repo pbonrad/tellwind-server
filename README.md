@@ -370,7 +370,9 @@ self id, shown on the settings page); a key used on another Signal K server afte
 
 ### 5. Configure the plugin
 
-In the Signal K admin UI, open *Server → Plugin Config → Tellwind Logger* and set:
+If the plugin is not installed yet: in the Signal K admin UI open *Appstore → Available*, search for
+*Tellwind*, install **Tellwind Logger** and restart the Signal K server. *Settings → Connections* in Tellwind
+lists these steps too, until the first data arrives. Then open *Server → Plugin Config → Tellwind Logger* and set:
 - **Server URL** to `https://tellwind.example.com`.
 - **API key** to the key from step 4.
 
@@ -1135,7 +1137,7 @@ Tellwind tells you what the boat does, without anyone watching the dashboard:
 | **Weather warning** | The forecast for the next 12 hours at the boat's position has gusts from a threshold (default 25 kn) or thunderstorms. Once per episode; the dashboard shows the warning too. Whoever has *Forecast on the way gets worse* turned on doesn't get it while that passage is watched; one that still stands on arrival, or when the boat goes offline, comes then. |
 
 **In the browser (Web Push).** Press the bell in the top bar (or go to Settings → *Notifications*),
-*Turn on notifications* on each phone or computer that should get them, and pick the events. They arrive also while Tellwind is closed.
+*Turn on notifications* on each phone or computer that should get them, and pick the events (the list shows before you turn them on). They arrive also while Tellwind is closed.
 Each person and each device chooses their own. On an iPhone or iPad, add Tellwind to the home screen
 first (Share → *Add to Home Screen*, iOS 16.4 or later) and turn them on there. Web Push needs
 HTTPS (or `localhost`). The server makes its own key pair for this on the first start; the

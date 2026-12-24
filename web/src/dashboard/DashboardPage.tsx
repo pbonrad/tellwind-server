@@ -103,7 +103,17 @@ export function DashboardPage() {
       {empty ? (
         <section className="dash-empty card">
           <h2>{t('dash.noData.title')}</h2>
-          <p className="muted">{t('dash.noData.text')}</p>
+          <p className="muted">{t(boat.source === 'phone' ? 'dash.noData.phone' : 'dash.noData.text')}</p>
+          {/* the way to the steps (sailor review H8): the plugin's key is the owner's, a phone anyone's on board */}
+          {boat.role === 'owner' || boat.source === 'phone' ? (
+            <p>
+              <Link className="button-primary" to="/settings?tab=connections">
+                {t(boat.source === 'phone' ? 'dash.noData.connectPhone' : 'dash.noData.connect')}
+              </Link>
+            </p>
+          ) : boat.owner ? (
+            <p>{t('dash.noData.crew', { owner: boat.owner })}</p>
+          ) : null}
         </section>
       ) : (
         <>

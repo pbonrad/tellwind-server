@@ -677,6 +677,20 @@ describe('dashboard', () => {
     expect(screen.queryByTestId('map')).toBeNull()
   })
 
+  it('no data yet: the owner gets the way to the steps, crew learns who connects the boat, with phones anyone can', async () => {
+    const empty = dashboard({ latest: null, track: null, weather: null, status: { state: 'offline', online: false, activity: null, lastSeenAt: null, lastRecordAt: null } })
+    const as = (role: 'owner' | 'crew', source: 'signalk' | 'phone') => ({ ...BOAT, ...NO_DETAILS, role, source, owner: 'skipper', engine: null }) as UserBoat
+    renderDashboard(empty, as('owner', 'signalk'))
+    expect(await screen.findByRole('link', { name: 'Connect the boat' })).toHaveAttribute('href', '/settings?tab=connections')
+    cleanup()
+    renderDashboard(empty, as('crew', 'signalk'))
+    expect(await screen.findByText('skipper connects the boat in the settings.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^Connect/ })).toBeNull()
+    cleanup()
+    renderDashboard(empty, as('crew', 'phone'))
+    expect(await screen.findByRole('link', { name: 'Connect a phone' })).toBeInTheDocument()
+  })
+
   it('a refused stream is retried with a delay', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {

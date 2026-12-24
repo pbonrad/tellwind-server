@@ -4,13 +4,11 @@ import { api, isApiError } from '../api/client.ts'
 import type { BoatWithStatus, NotifyKind } from '../api/schema.gen.ts'
 import { toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
-import { currentSubscription, needsHomeScreen, permission, PermissionError, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
+import { errorText } from '../pages/misc.tsx'
+import { currentSubscription, needsHomeScreen, permission, pushErrorText, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
 
 /** Every kind, in the order the cards list them. */
 export const NOTIFY_KINDS: NotifyKind[] = ['departed', 'passageOutlook', 'passageWorse', 'noDestination', 'borderCrossed', 'arrived', 'offline', 'online', 'batteryLow', 'weather']
-
-const errorText = (err: unknown) =>
-  err instanceof PermissionError ? t('notify.denied') : isApiError(err) ? err.message : err instanceof Error ? err.message : String(err)
 
 /** This device's choice for the boat: null = no notifications here. */
 export function useDevice(boatId: string) {
@@ -85,7 +83,10 @@ export function DevicePush({ boatId }: { boatId: string }) {
   return (
     <>
       {!pushSupported() ? (
-        <p>{needsHomeScreen() ? t('notify.homeScreen') : t('notify.unsupported')}</p>
+        <>
+          <p>{needsHomeScreen() ? t('notify.homeScreen') : t('notify.unsupported')}</p>
+          {needsHomeScreen() ? <KindList /> : null}
+        </>
       ) : (
         <>
           {perm === 'denied' ? <p className="notify-warning">{t('notify.denied')}</p> : null}
@@ -108,15 +109,31 @@ export function DevicePush({ boatId }: { boatId: string }) {
               {tested ?? ''}
             </p>
           </div>
-          {on ? <KindChecks kinds={NOTIFY_KINDS} chosen={events} disabled={save.isPending} onChange={toggle} legend={t('notify.which')} /> : null}
           {save.isError || device.isError || test.isError ? (
             <p className="form-error" role="alert">
-              {errorText(save.error ?? device.error ?? test.error)}
+              {pushErrorText(save.error ?? device.error ?? test.error)}
             </p>
           ) : null}
+          {on ? <KindChecks kinds={NOTIFY_KINDS} chosen={events} disabled={save.isPending} onChange={toggle} legend={t('notify.which')} /> : device.isPending ? null : <KindList />}
         </>
       )}
     </>
+  )
+}
+
+/** What one can be told about, before turning on (UX review U18): a plain list, as ticked boxes would look switched on already. */
+function KindList() {
+  const id = useId()
+  return (
+    <div className="notify-preview">
+      <p id={id}>{t('notify.preview')}</p>
+      <ul aria-labelledby={id}>
+        {NOTIFY_KINDS.map((kind) => (
+          <li key={kind}>{t(`notify.kind.${kind}`)}</li>
+        ))}
+      </ul>
+      <p className="muted">{t('notify.previewChoose')}</p>
+    </div>
   )
 }
 

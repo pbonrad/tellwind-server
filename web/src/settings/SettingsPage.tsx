@@ -328,6 +328,8 @@ function ApiKeyCard({ boat }: { boat: BoatWithStatus }) {
       },
     })
   const current = key.data?.apiKey ?? null
+  // nothing received yet: the way from installing the plugin on; later a new key only has to be entered there
+  const first = !boat.status.lastSeenAt
   return (
     <section className="card settings-card" aria-labelledby={headingId}>
       <h2 id={headingId}>{t('settings.apiKey')}</h2>
@@ -366,7 +368,7 @@ function ApiKeyCard({ boat }: { boat: BoatWithStatus }) {
       )}
       {key.data && key.data.activeKeys > 1 ? <p className="muted">{t('settings.severalKeys', { count: key.data.activeKeys })}</p> : null}
 
-      {token ? <NewKey token={token} onDone={() => setToken(undefined)} /> : null}
+      {token ? <NewKey token={token} first={first} onDone={() => setToken(undefined)} /> : first && !key.isPending ? <PluginSteps first generate={!current} /> : null}
 
       {generate.isError && !confirming ? (
         <p className="form-error" role="alert">
@@ -418,7 +420,7 @@ function ApiKeyCard({ boat }: { boat: BoatWithStatus }) {
 }
 
 /** The new key, shown this once, with what to do with it. */
-function NewKey({ token, onDone }: { token: string; onDone: () => void }) {
+function NewKey({ token, first, onDone }: { token: string; first: boolean; onDone: () => void }) {
   return (
     <div className="settings-new-key" role="status">
       <p className="settings-new-key-title">
@@ -426,18 +428,31 @@ function NewKey({ token, onDone }: { token: string; onDone: () => void }) {
       </p>
       <CopyField label={t('settings.apiKey')} value={token} />
       <p>{t('settings.newKeyOnce')}</p>
-      <ol className="settings-steps">
-        <li>{t('settings.step1')}</li>
-        <li>
-          {t('settings.step2')} <code>{window.location.origin}</code>
-        </li>
-        <li>{t('settings.step3')}</li>
-      </ol>
+      <PluginSteps first={first} />
       <div className="form-actions">
         <button type="button" className="button-quiet" onClick={onDone}>
           {t('settings.newKeyDone')}
         </button>
       </div>
     </div>
+  )
+}
+
+/** What to do on the boat; `first`: from installing the plugin on (sailor review H8: the steps took it for granted). `generate`: the key is still to be made. */
+function PluginSteps({ first, generate = false }: { first: boolean; generate?: boolean }) {
+  return (
+    <>
+      {first ? <h3 className="settings-steps-title">{t('settings.stepsTitle')}</h3> : null}
+      <ol className="settings-steps">
+        {first ? <li>{t('settings.stepInstall')}</li> : null}
+        {generate ? <li>{t('settings.stepGenerate')}</li> : null}
+        <li>{t('settings.step1')}</li>
+        <li>
+          {t('settings.step2')} <code>{window.location.origin}</code>
+        </li>
+        <li>{t('settings.step3')}</li>
+      </ol>
+      {first ? <p className="muted">{t('settings.stepWait')}</p> : null}
+    </>
   )
 }

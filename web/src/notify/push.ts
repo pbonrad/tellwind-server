@@ -1,4 +1,6 @@
 import { api } from '../api/client.ts'
+import { t } from '../i18n/index.ts'
+import { errorText } from '../pages/misc.tsx'
 
 /**
  * Web Push in the browser (release 0.14): one service worker (`/sw.js`, notifications only, no caching) and
@@ -40,7 +42,7 @@ const fromBase64Url = (s: string) => {
 export async function subscribe(): Promise<PushSubscription> {
   const granted = await Notification.requestPermission()
   if (granted !== 'granted') throw new PermissionError(granted)
-  await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+  await browser(navigator.serviceWorker.register('/sw.js', { scope: '/' }))
   const reg = await navigator.serviceWorker.ready
   const { publicKey } = await api('getPushKey')
   const key = fromBase64Url(publicKey)
@@ -50,7 +52,7 @@ export async function subscribe(): Promise<PushSubscription> {
     if (used && sameKey(new Uint8Array(used), key)) return existing
     await existing.unsubscribe()
   }
-  return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+  return browser(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }))
 }
 
 const sameKey = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
@@ -61,6 +63,24 @@ export class PermissionError extends Error {
     super(`Notifications ${permission}`)
     this.permission = permission
   }
+}
+
+/** The browser itself refused or failed while turning on, after the permission; `cause` is its own error. */
+export class PushError extends Error {}
+
+const browser = <T>(step: Promise<T>): Promise<T> =>
+  step.catch((cause: unknown) => {
+    throw new PushError('push', { cause })
+  })
+
+/** What went wrong with notifications, in plain words with a next step: never the browser's own text (UX review U18). */
+export function pushErrorText(err: unknown): string {
+  // the question closed without an answer is no refusal: it can be asked again
+  if (err instanceof PermissionError) return t(err.permission === 'denied' ? 'notify.denied' : 'notify.notAllowed')
+  if (!(err instanceof PushError)) return errorText(err)
+  const name = (err.cause as { name?: string } | undefined)?.name
+  // "Registration failed - permission denied", "Registration failed - push service error"
+  return t(name === 'NotAllowedError' ? 'notify.denied' : name === 'AbortError' ? 'notify.noService' : 'notify.failed')
 }
 
 /** The JSON the server takes (`PushInput.subscription`). */

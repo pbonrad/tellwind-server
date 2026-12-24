@@ -5,14 +5,11 @@ import type { NotifyKind } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { t } from '../i18n/index.ts'
-import { currentSubscription, needsHomeScreen, permission, PermissionError, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
+import { currentSubscription, needsHomeScreen, permission, pushErrorText, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
 import { KindChecks } from '../settings/NotificationsCard.tsx'
 
 /** Visitors may only hear when the boat leaves and arrives (owner's decision). */
 const VISITOR_KINDS: NotifyKind[] = ['departed', 'borderCrossed', 'arrived']
-
-const errorText = (err: unknown) =>
-  err instanceof PermissionError ? t('notify.denied') : isApiError(err) ? err.message : err instanceof Error ? err.message : String(err)
 
 /**
  * The bell in a live share page's top bar (release 0.14): visitors turn on notifications when the boat
@@ -114,7 +111,7 @@ export function ShareNotify({ token, boatName }: { token: string; boatName: stri
           ) : null}
           {save.isError || device.isError ? (
             <p className="form-error" role="alert">
-              {errorText(save.error ?? device.error)}
+              {pushErrorText(save.error ?? device.error)}
             </p>
           ) : null}
         </Dialog>

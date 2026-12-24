@@ -192,10 +192,15 @@ describe('app frame', () => {
     // straight to the Connections tab; the first key needs no confirmation
     expect(screen.getByRole('tab', { name: 'Connections' })).toHaveAttribute('aria-selected', 'true')
     expect(router.state.location.search).toBe('?tab=connections')
+    // the steps on the boat, from installing the plugin on (sailor review H8)
+    const steps = () => screen.getAllByRole('listitem').filter((li) => li.closest('.settings-steps'))
+    expect(await screen.findByText(/Appstore → Available/)).toBe(steps()[0])
+    expect(steps()).toHaveLength(5)
     await userEvent.click(await screen.findByRole('button', { name: 'Generate API key' }))
     const token = await screen.findByRole('textbox', { name: 'API key' })
     expect(token).toHaveValue(`tw_key1${'x'.repeat(37)}`)
     expect(screen.getByText(/shown only this once/)).toBeInTheDocument()
+    expect(steps()).toHaveLength(4) // the key is made
   })
 
   it('a new key replaces the old one only after confirming', async () => {

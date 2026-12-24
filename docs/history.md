@@ -375,6 +375,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   2026-12-23); in the app the ⓘ beside it explains it. Merge and "Save as route" ask first and name the tracks or the routes
   already there. The route page's buttons are never cut: the destination takes a line of its own where the bar is too
   narrow. Another tab never moves the tabs under the pointer.
+- Set-up (2026-12-24, after the reviews): until the first data arrives, *Settings → Connections* lists the steps on the boat
+  from installing the plugin on, and an empty dashboard leads there. The notifications one can get are listed before turning
+  them on, as plain lines; what goes wrong is said in plain words, never in the browser's.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
