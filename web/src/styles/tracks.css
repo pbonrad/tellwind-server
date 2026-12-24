@@ -27,7 +27,7 @@
 }
 .dialog .button-danger {
   background: var(--danger);
-  color: #fff;
+  color: var(--surface); /* white; dark on the dark theme's light red */
 }
 .link-button {
   padding: 0;
