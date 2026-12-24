@@ -170,6 +170,7 @@ async function main() {
     await boatDetails(boatId)
 
     const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {})
+    let ahead: { at: number; body: string } | null = null
     const shot = async (
       name: string,
       context: BrowserContextOptions,
@@ -181,6 +182,16 @@ async function main() {
     ) => {
       if (ONLY.length && !ONLY.some((o) => name.startsWith(o))) return
       const ctx = await browser.newContext(context)
+      // the boat sails 60 times as fast, so the dashboard asks for the way ahead with every fix, once a second: a few
+      // pictures used up the server's 30 a minute and the next ones had no level. One answer lasts 5 s (5 min sailed)
+      await ctx.route(/\/destination\/weather/, async (route) => {
+        if (!ahead || Date.now() - ahead.at > 5000) {
+          const res = await route.fetch()
+          if (!res.ok()) return route.fulfill({ response: res })
+          ahead = { at: Date.now(), body: await res.text() }
+        }
+        await route.fulfill({ contentType: 'application/json', body: ahead.body })
+      })
       const page = await ctx.newPage()
       if (!visitor) await open(page)
       await act(page)
@@ -286,6 +297,9 @@ async function main() {
         const controls = document.querySelector('.route-weather-controls')!
         const pinned = box.getBoundingClientRect().top + (parseFloat(getComputedStyle(controls).top) || 0) + controls.getBoundingClientRect().height
         box.scrollTop += passage.getBoundingClientRect().top - pinned - 12
+        // … and further where the chart would not fit above the action bar
+        const chart = document.querySelector('.topic-panel .uplot')!
+        box.scrollTop += Math.max(0, chart.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom + 12)
       })
       const plot = (await page.locator('.topic-panel .u-over').boundingBox())!
       await page.mouse.move(plot.x + plot.width * 0.45, plot.y + plot.height / 2)
