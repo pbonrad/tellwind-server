@@ -5,7 +5,7 @@ import { NavLink, useNavigate } from 'react-router'
 import type { Boat, BoatWithStatus } from '../api/schema.gen.ts'
 import { boatName, isOwner } from '../app/boats.ts'
 import { useLogout, useSession } from '../app/session.ts'
-import { formatRelative } from '../format/time.ts'
+import { formatLastSeen, formatRelative } from '../format/time.ts'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { Icon, type IconName } from './Icon.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
@@ -100,7 +100,7 @@ function BoatIcon({ boat }: { boat: Boat | BoatWithStatus }) {
   const status = 'status' in boat ? boat.status : undefined
   if (!status) return <Icon name="boat" />
   const online = status.state !== 'offline'
-  const when = status.lastSeenAt ? formatRelative(status.lastSeenAt, i18n.language, new Date()) : null
+  const when = status.lastSeenAt ? (online ? formatRelative : formatLastSeen)(status.lastSeenAt, i18n.language, new Date()) : null
   const label =
     when === null ? t('boat.neverSeen') : online ? t('boat.online', { when }) : t('boat.offline', { when })
   return (

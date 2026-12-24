@@ -7,7 +7,8 @@ import type { WeatherWarningDto } from '../weather/warnings.ts'
  * share pages only `departed`, `arrived` and (0.23) `borderCrossed` (owner's decisions).
  */
 export type NotifyEvent =
-  | { kind: 'offline'; lastSeenAt: Date | null }
+  /** `moored`: with the place it lies at; `batteries`: as last reported, those with a state of charge first. */
+  | { kind: 'offline'; lastSeenAt: Date | null; moored?: boolean; place?: Place | null; batteries?: BatteryState[] }
   | { kind: 'online' }
   | { kind: 'departed'; place: Place | null; destination?: Place | null }
   | { kind: 'arrived'; place: Place | null }
@@ -22,6 +23,13 @@ export type NotifyEvent =
   | { kind: 'passageOutlook'; place: Place | null; level: number; warnings: RatingWarningDto[]; arrive: Date }
   /** The forecast for the rest of the way got worse: a higher level (`raised`) or new alerts. */
   | { kind: 'passageWorse'; place: Place | null; level: number; raised: boolean; warnings: RatingWarningDto[] }
+
+export interface BatteryState {
+  id: string
+  /** Ratio. */
+  stateOfCharge: number | null
+  voltage: number | null
+}
 
 export type NotifyKind = NotifyEvent['kind']
 export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather', 'noDestination', 'borderCrossed', 'passageOutlook', 'passageWorse']
@@ -105,7 +113,12 @@ export function diffAlerts(prev: AlertState | undefined, now: AlertSnapshot): { 
   const events: NotifyEvent[] = []
   const state: AlertState = { ...prev, batteryLow: [...prev.batteryLow] }
 
-  if (prev.online && !now.online) events.push({ kind: 'offline', lastSeenAt: now.lastSeenAt })
+  if (prev.online && !now.online) {
+    const batteries = levels
+      .map((b): BatteryState => ({ id: b.id, stateOfCharge: b.soc ?? null, voltage: b.voltage ?? null }))
+      .sort((a, b) => Number(b.stateOfCharge !== null) - Number(a.stateOfCharge !== null) || a.id.localeCompare(b.id))
+    events.push({ kind: 'offline', lastSeenAt: now.lastSeenAt, moored: now.moving === false, batteries })
+  }
   if (!prev.online && now.online) events.push({ kind: 'online' })
   state.online = now.online
 

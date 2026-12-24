@@ -856,7 +856,7 @@ describe('mooring mode', () => {
     // moored, also while offline; the line beside it says offline
     expect(screen.getByText('Moored')).toBeInTheDocument()
     expect(screen.getByText('Offline')).toBeInTheDocument()
-    expect(screen.getByText('last seen 3 hours ago')).toBeInTheDocument()
+    expect(screen.getByText(/^last seen (today|yesterday) \d\d:\d\d$/)).toBeInTheDocument()
     expect(where).toHaveTextContent('Strande, Germany')
     expect(where).toHaveTextContent(/Arrived .*2026/)
     // no track summary; tabs as under way without History, same order, Weather first while moored (0.17)

@@ -401,7 +401,7 @@ export const en = {
   'notify.kind.borderCrossed': 'the boat enters another country',
   'notify.kindHint.departed': 'Once a track has begun, a few minutes after leaving.',
   'notify.kindHint.arrived': 'When it lies still, or someone marks it moored.',
-  'notify.kindHint.offline': 'When the next upload is overdue.',
+  'notify.kindHint.offline': 'After 10 minutes without data (30 for a phone; longer where the plugin sends less often than every 5 minutes). Says where the boat lies and how its batteries were.',
   'notify.kindHint.online': 'Only after an offline notification.',
   'notify.kindHint.batteryLow': 'Below 30 % charge, or below 11.9 V for a battery that reports no charge; again after it was charged.',
   'notify.kindHint.noDestination': 'A reminder to choose one from your routes, while visitors follow a share link.',
@@ -410,8 +410,10 @@ export const en = {
   'notify.kindHint.passageWorse':
     'Under way to a destination: a higher level or a new alert on the rest of the way. Replaces the weather warning where the boat is meanwhile.',
   'notify.kindHint.weather': 'Gusts or thunderstorms in the next 12 hours where the boat is (see Weather warnings).',
-  'warning.gusts': 'Gusts up to {gust}, strongest {time}',
-  'warning.thunder': 'Thunderstorms from {time}',
+  'warning.gusts': 'Gusts at the boat to {gust}, {time}',
+  'warning.thunder': 'Thunderstorms at the boat from {time}',
+  /** The eight directions from north, clockwise. */
+  'compass.points': 'N NE E SE S SW W NW',
   'warning.open': 'Show the forecast',
   'warning.title': 'Weather warnings',
   'warning.text':

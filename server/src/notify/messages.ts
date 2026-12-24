@@ -1,7 +1,7 @@
 import type { Message } from './channels/index.ts'
 import { KNOT } from '../tracks/params.ts'
 import type { RatingWarningDto, RatingWarningKind } from '../weather/rating.ts'
-import type { NotifyEvent } from './events.ts'
+import type { BatteryState, NotifyEvent } from './events.ts'
 
 /** "12 minutes", "3 hours", "2 days" (English; translations later). */
 export function duration(ms: number): string {
@@ -102,6 +102,15 @@ function alertsText(warnings: RatingWarningDto[], now: Date, when: boolean): str
     .join(', ')
 }
 
+/** "house battery 71 % (12.8 V)", "starter battery 12.8 V". */
+function batteryText({ id, stateOfCharge, voltage }: BatteryState): string {
+  const volts = voltage === null ? null : `${voltage.toFixed(1)} V`
+  if (stateOfCharge === null) return `${batteryName(id)} ${volts}`
+  return `${batteryName(id)} ${Math.round(stateOfCharge * 100)} %${volts ? ` (${volts})` : ''}`
+}
+/** At most this many batteries in "offline": it must stay short. */
+const MAX_BATTERIES = 2
+
 /** The title names the destination and the text the boat; without a name for it the title names the boat. */
 const passageBody = (boatName: string, place: { name: string } | null, text: string) =>
   place ? `${boatName}: ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text.charAt(0).toUpperCase() + text.slice(1)
@@ -131,13 +140,17 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
     ...(url ? { url } : {}),
   })
   switch (event.kind) {
-    case 'offline':
+    case 'offline': {
+      // where it lies and how the batteries were: whether someone has to go and look (sailor review)
+      const since = event.lastSeenAt ? `othing received for ${duration(now.getTime() - event.lastSeenAt.getTime())}.` : 'othing received yet.'
+      const batteries = (event.batteries ?? []).slice(0, MAX_BATTERIES).map(batteryText).join(', ')
       return m(
         `${boatName} is offline`,
-        event.lastSeenAt ? `Nothing received for ${duration(now.getTime() - event.lastSeenAt.getTime())}.` : 'Nothing received yet.',
+        `${event.moored && event.place ? `Moored in ${event.place.name}, n` : 'N'}${since}${batteries ? ` Last: ${batteries}.` : ''}`,
         'default',
         ['satellite'],
       )
+    }
     case 'online':
       return m(`${boatName} is online again`, 'Data is coming in again.', 'low', ['satellite'])
     case 'departed': {

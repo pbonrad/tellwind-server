@@ -95,6 +95,23 @@ export function formatRelative(v: Input, language: string, now: Date = new Date(
   return rtf.format(Math.round(seconds / (365 * 86400)), 'year')
 }
 
+/**
+ * When an offline boat was last seen, always with the time (sailor review: "yesterday" left open whether it was the
+ * evening or the morning): "12 minutes ago", "today 14:05", "yesterday 21:00", "Sun, 20 Dec, 21:00".
+ */
+export function formatLastSeen(v: Input, language: string, now: Date = new Date()): string {
+  const d = toDate(v)
+  if (!d) return NONE
+  const ago = now.getTime() - d.getTime()
+  if (ago < 45 * 60_000) return formatRelative(d, language, now)
+  const day = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
+  if (dayKey(d) === dayKey(now)) return `${day.format(0, 'day')} ${formatTime(d)}`
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (dayKey(d) === dayKey(yesterday)) return `${day.format(-1, 'day')} ${formatTime(d)}`
+  return ago < 300 * 86_400_000 ? fmt({ weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(d) : formatDateTime(d)
+}
+
 /** "2–9 Dec 2026", "28 Nov – 3 Dec 2026" (trip dates); the end is inclusive as shown. */
 export function formatDateRange(start: Input, end: Input, timeZone?: string): string {
   const a = toDate(start)

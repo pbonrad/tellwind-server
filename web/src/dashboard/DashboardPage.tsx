@@ -8,7 +8,7 @@ import type { Dashboard, OnTheWay as OnTheWayData, PlannedRoute, Status, Track, 
 import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { dayKey, formatClock, formatDateTime, formatRelative, formatTime, formatWeekdayTime } from '../format/time.ts'
+import { dayKey, formatClock, formatDateTime, formatLastSeen, formatRelative, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { format, formatDistance, formatDuration, measure, type Quantity } from '../format/units.ts'
 import { passageMapProps, type BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
@@ -494,10 +494,11 @@ export function BoatStatusLabels({ status, now, lastSeen = 'always' }: { status:
   )
 }
 
-/** "last seen 5 minutes ago", or "no data received yet". */
+/** "last seen 5 minutes ago", offline with the time ("last seen yesterday 21:00"), or "no data received yet". */
 export function lastSeenText(status: Status, now: Date): string {
   if (!status.lastSeenAt) return t('status.neverSeen')
-  return t('status.lastSeen', { when: formatRelative(status.lastSeenAt, i18n.language, now) })
+  const format = status.online ? formatRelative : formatLastSeen
+  return t('status.lastSeen', { when: format(status.lastSeenAt, i18n.language, now) })
 }
 
 function DashHeader({

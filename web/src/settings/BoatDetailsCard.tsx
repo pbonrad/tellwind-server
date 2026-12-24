@@ -5,7 +5,7 @@ import { Dialog } from '../components/Dialog.tsx'
 import { errorText } from '../pages/misc.tsx'
 import { boatLengthInput, boatLengthUnit, formatBoatLength, parseBoatLength } from '../format/units.ts'
 import { i18n, t } from '../i18n/index.ts'
-import { formatRelative } from '../format/time.ts'
+import { formatLastSeen } from '../format/time.ts'
 import { isApiError } from '../api/client.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { useSetHome, useUpdateBoatDetails } from './queries.ts'
@@ -160,7 +160,7 @@ function HomeHarbourField({ boat, value, onChange }: { boat: BoatWithStatus; val
           </>
         ) : confirm ? (
           <>
-            <span>{offline ? t('home.offline', { when: formatRelative(boat.status.lastSeenAt, i18n.language) }) : t('home.underWay')}</span>
+            <span>{offline ? t('home.offline', { when: formatLastSeen(boat.status.lastSeenAt, i18n.language) }) : t('home.underWay')}</span>
             <button
               type="button"
               className="link-button"

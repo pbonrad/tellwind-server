@@ -102,6 +102,16 @@ describe('messages', () => {
     })
     expect(messageFor('Blue Haven', { kind: 'arrived', place: null }, undefined)).not.toHaveProperty('url')
     expect(messageFor('Blue Haven', { kind: 'offline', lastSeenAt: new Date('2026-06-01T11:48:00Z') }, undefined, now).body).toBe('Nothing received for 12 minutes.')
+    const batteries = [
+      { id: 'house', stateOfCharge: 0.714, voltage: 12.81 },
+      { id: 'starter', stateOfCharge: null, voltage: 12.7 },
+      { id: 'thruster', stateOfCharge: null, voltage: 12.6 },
+    ]
+    const silent = { kind: 'offline', lastSeenAt: new Date('2026-06-01T11:48:00Z'), moored: true, place: { name: 'Kiel', country: 'DE' }, batteries } as const
+    expect(messageFor('Blue Haven', { ...silent, batteries }, undefined, now).body).toBe(
+      'Moored in Kiel, nothing received for 12 minutes. Last: house battery 71 % (12.8 V), starter battery 12.7 V.',
+    )
+    expect(messageFor('Blue Haven', { ...silent, moored: false, batteries: [] }, undefined, now).body).toBe('Nothing received for 12 minutes.')
     expect(messageFor('Blue Haven', { kind: 'batteryLow', battery: 'house', stateOfCharge: 0.243 }, undefined)).toMatchObject({
       title: 'Blue Haven: house battery low',
       body: 'State of charge 24 %.',

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { formatDate, formatDateTime, formatMonth, formatRelative, formatTime } from '../src/format/time.ts'
+import { compass } from '../src/format/compass.ts'
+import { formatDate, formatDateTime, formatLastSeen, formatMonth, formatRelative, formatTime } from '../src/format/time.ts'
 import {
   convert,
   formatAngle,
@@ -141,5 +142,19 @@ describe('time (browser time zone; fixed here)', () => {
     expect(formatRelative('2026-06-01T09:00:00Z', 'en', now)).toBe('3 hours ago')
     expect(formatRelative('2026-05-31T12:00:00Z', 'en', now)).toBe('yesterday')
     expect(formatRelative('2026-03-01T12:00:00Z', 'en', now)).toBe('3 months ago')
+  })
+
+  it('an offline boat was last seen at a time, not just "yesterday"', () => {
+    const now = new Date(2026, 5, 10, 13, 0) // local times: a local calendar day decides
+    expect(formatLastSeen(new Date(2026, 5, 10, 12, 48), 'en', now)).toBe('12 minutes ago')
+    expect(formatLastSeen(new Date(2026, 5, 10, 9, 5), 'en', now)).toMatch(/^today 0?9:05/)
+    expect(formatLastSeen(new Date(2026, 5, 9, 21, 0), 'en', now)).toMatch(/^yesterday (21|0?9):00/)
+    expect(formatLastSeen(new Date(2026, 5, 8, 23, 0), 'en', now)).toMatch(/Mon.*8.*(23|11):00/)
+    expect(formatLastSeen(new Date(2025, 5, 8, 23, 0), 'en', now)).toMatch(/2025/)
+    expect(formatLastSeen(new Date(2026, 5, 10, 0, 10), 'en', new Date(2026, 5, 10, 0, 40))).toBe('30 minutes ago')
+  })
+
+  it('a direction in letters', () => {
+    expect([0, Math.PI / 4, 3.9, 2 * Math.PI - 0.1, -Math.PI / 2, null].map(compass)).toEqual(['N', 'NE', 'SW', 'N', 'W', ''])
   })
 })

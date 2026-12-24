@@ -97,7 +97,7 @@ export interface ChartArrows {
 /** The arrows' band above the plot (css px), and the least room between two arrows. */
 const ARROW_BAND = 20
 const ARROW_GAP = 16
-/** Hours between arrows, the first that leaves `ARROW_GAP`. */
+/** Hours between arrows (data every hour or closer), the first that leaves `ARROW_GAP`. */
 const ARROW_STEPS = [1, 2, 3, 6, 12, 24]
 
 export interface ChartDecoration {
@@ -462,12 +462,16 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
 }
 
 /** The decoration on uPlot's canvas, inside the plot area (canvas pixels). */
-/** The arrows over the plot (`ChartArrows`): in the band above it, at whole hours, thinned so they never touch. */
+/** The arrows over the plot (`ChartArrows`): in the band above it, at whole hours, or with hours between the
+ * points (the forecast's 3-hour steps) at every point; thinned so they never touch. */
 function drawArrows(u: uPlot, a: ChartArrows | undefined) {
   if (!a) return
   const xs = u.data[0] as number[]
   const dpr = devicePixelRatio
   const perHour = Math.abs(u.valToPos(xs[0]! + 3600, 'x') - u.valToPos(xs[0]!, 'x'))
+  const stepHours = xs.length > 1 ? (xs[1]! - xs[0]!) / 3600 : 1
+  let nth = 1
+  while (stepHours > 1 && nth < 64 && nth * stepHours * perHour < ARROW_GAP) nth *= 2
   const every = ARROW_STEPS.find((h) => h * perHour >= ARROW_GAP) ?? 48
   const { left, top, width } = u.bbox
   const y = top - (ARROW_BAND / 2) * dpr
@@ -481,7 +485,9 @@ function drawArrows(u: uPlot, a: ChartArrows | undefined) {
     const turn = a.turn[i]
     if (turn === null || turn === undefined) return
     const at = new Date(x * 1000)
-    if (at.getMinutes() !== 0 || at.getSeconds() !== 0 || at.getHours() % every !== 0) return // whole hours, every n
+    if (stepHours > 1) {
+      if (i % nth !== 0) return
+    } else if (at.getMinutes() !== 0 || at.getSeconds() !== 0 || at.getHours() % every !== 0) return // whole hours, every n
     const px = u.valToPos(x, 'x', true)
     if (px < left || px > left + width) return
     ctx.strokeStyle = a.active && (x < a.active[0] || x > a.active[1]) ? muted : text

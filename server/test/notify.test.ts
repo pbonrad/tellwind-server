@@ -37,6 +37,12 @@ describe('diffAlerts (pure)', () => {
   it('offline, then online only after offline was sent', () => {
     const off = diffAlerts(state(), snap({ online: false }))
     expect(kinds(off)).toEqual(['offline'])
+    const silent = diffAlerts(state(), snap({ online: false, batteries: { house: 0.7 }, voltages: { house: 12.8, a: 12.6 } })).events[0]
+    expect(silent).toMatchObject({
+      moored: true,
+      batteries: [{ id: 'house', stateOfCharge: 0.7, voltage: 12.8 }, { id: 'a', stateOfCharge: null, voltage: 12.6 }],
+    })
+    expect(diffAlerts(state({ moving: true }), snap({ online: false, moving: true })).events[0]).toMatchObject({ moored: false })
     expect(off.state.online).toBe(false)
     expect(kinds(diffAlerts(off.state, snap({ online: false })))).toEqual([])
     expect(kinds(diffAlerts(off.state, snap()))).toEqual(['online'])

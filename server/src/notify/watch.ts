@@ -141,7 +141,7 @@ export async function watchBoats(
       // places only for the events that name one (the geocoder is asked on a cache miss only)
       if (event.kind === 'departed' && track) {
         event.place = track.place ?? (await placeAt(pool, opts.geocoder, boat.id, track.lat, track.lon, HOME_RADIUS))
-      } else if (event.kind === 'arrived' && position) {
+      } else if ((event.kind === 'arrived' || (event.kind === 'offline' && event.moored)) && position) {
         event.place = await placeAt(pool, opts.geocoder, boat.id, position.lat, position.lon, HOME_RADIUS)
       }
       opts.log.info({ boatId: boat.id, event: event.kind }, 'notification')

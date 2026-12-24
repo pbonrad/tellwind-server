@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { ForecastStep } from '../api/schema.gen.ts'
-import { smallStep, TimeChart, type ChartDecoration, type ChartSeries } from '../charts/TimeChart.tsx'
+import { smallStep, TimeChart, type ChartArrows, type ChartDecoration, type ChartSeries } from '../charts/TimeChart.tsx'
 import type { ChartData } from '../charts/series.ts'
+import { compass } from '../format/compass.ts'
 import { boatLengthUnit, convert, currentUnitsKey, formatLocale, toDisplay, unitOf } from '../format/units.ts'
 import { dayKey, formatWeekdayTime } from '../format/time.ts'
 import { t, type MessageKey } from '../i18n/index.ts'
@@ -62,6 +63,9 @@ interface Chart {
   digits: number
   step?: (top: number) => number
   yRange?: (min: number | null, max: number | null) => [number, number]
+  arrows?: ChartArrows
+  /** Where it comes from at a step (rad), said after the first value. */
+  from?: (s: ForecastStep) => number | null
 }
 
 /**
@@ -87,6 +91,9 @@ export function ForecastCharts({
   const unitsKey = currentUnitsKey()
   const data = useMemo(() => forecastChartData(steps), [steps, unitsKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const decorate = useMemo(() => forecastDecoration(steps, marked, timeZone), [steps, marked, timeZone])
+  // where the wind and the waves come from, over their charts as on a route's (sailor review: no direction there at all)
+  const windArrows = useMemo((): ChartArrows => ({ turn: steps.map((s) => s.windDirection) }), [steps])
+  const waveArrows = useMemo((): ChartArrows => ({ turn: steps.map((s) => s.waveDirection) }), [steps])
   if (data.x.length < 2) return null
   const range: [number, number] = [data.x[0]!, data.x[data.x.length - 1]!]
   const formatX = (sec: number) => {
@@ -107,8 +114,10 @@ export function ForecastCharts({
       unit: unitOf('windSpeed'),
       digits: 0,
       step: windStep,
+      arrows: windArrows,
+      from: (s) => s.windDirection,
     },
-    ...(has('waves') ? [{ title: 'weather.waves', series: [{ key: 'waves', label: t('weather.waves'), colorVar: '--series-1', area: true }], unit: boatLengthUnit(), digits: 1, step: smallStep } satisfies Chart] : []),
+    ...(has('waves') ? [{ title: 'weather.waves', series: [{ key: 'waves', label: t('weather.waves'), colorVar: '--series-1', area: true }], unit: boatLengthUnit(), digits: 1, step: smallStep, arrows: waveArrows, from: (s) => s.waveDirection } satisfies Chart] : []),
     ...(has('temperature')
       ? [
           {
@@ -147,14 +156,15 @@ export function ForecastCharts({
           <figcaption>
             <span className="history-title">{t(c.title)}</span>
             <ul className="history-legend">
-              {c.series.map((s) => {
+              {c.series.map((s, n) => {
+                const from = n === 0 && c.from && steps[at] ? compass(c.from(steps[at])) : ''
                 const value = data.y[s.key]?.[at] ?? null
                 return (
                   <li key={s.key}>
                     <span className={s.area ? 'legend-key legend-area' : 'legend-key'} data-color={s.colorVar} />
                     <span className="legend-value">
                       {value === null ? '—' : value.toFixed(c.digits)}
-                      {value !== null ? <small> {c.unit}</small> : null}
+                      {value !== null ? <small> {[c.unit, from].filter(Boolean).join(' ')}</small> : null}
                     </span>
                     {c.series.length > 1 ? <span className="legend-name">{s.label}</span> : null}
                   </li>
@@ -183,6 +193,7 @@ export function ForecastCharts({
             formatX={formatX}
             decorate={decorate}
             {...(c.step ? { step: c.step } : {})}
+            {...(c.arrows ? { arrows: c.arrows } : {})}
             {...(c.yRange ? { yRange: c.yRange } : {})}
           />
         </figure>

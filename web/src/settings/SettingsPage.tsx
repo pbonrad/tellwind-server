@@ -10,7 +10,7 @@ import { boatName, pickBoat, useBoats } from '../app/boats.ts'
 import { AppShell } from '../components/AppShell.tsx'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { formatDateTime, formatRelative } from '../format/time.ts'
+import { formatDateTime, formatLastSeen, formatRelative } from '../format/time.ts'
 import { i18n, t } from '../i18n/index.ts'
 import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { AccountCard } from './AccountCard.tsx'
@@ -303,7 +303,7 @@ function BoatCard({ boat }: { boat: BoatWithStatus }) {
 function LastOnline({ boat }: { boat: BoatWithStatus }) {
   const { state, lastSeenAt } = boat.status
   if (!lastSeenAt) return <span className="muted">{t('settings.neverOnline')}</span>
-  const when = formatRelative(lastSeenAt, i18n.language, new Date())
+  const when = (state === 'offline' ? formatLastSeen : formatRelative)(lastSeenAt, i18n.language, new Date())
   return (
     <span title={formatDateTime(lastSeenAt)}>
       <span className={state === 'offline' ? 'settings-dot' : 'settings-dot settings-dot-online'} aria-hidden="true" />

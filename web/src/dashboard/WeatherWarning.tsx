@@ -1,15 +1,17 @@
 import type { WeatherWarning as Warning } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
-import { WindArrow } from '../components/WindArrow.tsx'
 import { formatWeekdayTime } from '../format/time.ts'
+import { compass } from '../format/compass.ts'
 import { formatWindSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { useWeatherNow } from './mooring.ts'
 
-/** "Gusts up to 32 kn from SW, Thu 14:00" / "Thunderstorms from Thu 17:00", in the user's units and time zone. */
+/** "Gusts at the boat to 32 kn SW, Thu 14:00" / "Thunderstorms at the boat from Thu 17:00", in the user's units and time zone. */
 export function warningText(w: Warning): string {
   if (w.kind === 'thunder') return t('warning.thunder', { time: formatWeekdayTime(w.from) })
-  return t('warning.gusts', { gust: formatWindSpeed(w.gust, 0), time: formatWeekdayTime(w.peakAt) })
+  // the direction in letters: an arrow at the end read like "open" (2026-12-24)
+  const gust = [formatWindSpeed(w.gust, 0), compass(w.direction)].filter(Boolean).join(' ')
+  return t('warning.gusts', { gust, time: formatWeekdayTime(w.peakAt) })
 }
 
 /**
@@ -28,7 +30,6 @@ export function WeatherWarnings({ boatId, position, onOpen }: { boatId: string; 
           <>
             <Icon name="warning" size={16} />
             <span>{warningText(w)}</span>
-            {w.kind === 'gusts' && w.direction !== null ? <WindArrow from={w.direction} /> : null}
           </>
         )
         return onOpen ? (
