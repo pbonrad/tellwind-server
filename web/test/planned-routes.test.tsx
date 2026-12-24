@@ -37,9 +37,10 @@ let nearby: string[] = []
 /** The boat's air height (0.22: bridges are checked against it). */
 let airHeight: number | null = null
 /** What the server says to a changed line; null: it takes it. */
+let checkAnswer: { status: number; body: unknown } = { status: 200, body: null }
 let changeAnswer: { status: number; body: unknown } | null = null
 
-function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
+function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = [], ends: object[] = []) {
   const calls: Array<{ method: string; path: string; body: unknown }> = []
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
   vi.stubGlobal(
@@ -55,8 +56,9 @@ function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
         return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, status: { state: 'moored', lastSeenAt: null, lastRecordAt: null }, ...NO_DETAILS, details }] })
       }
       if (p.endsWith('/sailings')) return json(200, history)
-      if (p.endsWith('/destinations')) return json(200, { destinations: nearby.flatMap((routeId) => [{ routeId, reverse: false }, { routeId, reverse: true }]) })
+      if (p.endsWith('/destinations')) return json(200, { destinations: nearby.flatMap((routeId) => [{ routeId, reverse: false, ...ends[0] }, { routeId, reverse: true, ...ends[1] }]) })
       if (p.endsWith('/routes/preview')) return json(200, { routes: preview, destination: preview.length === 1 ? { ok: true, problem: null } : { ok: false, problem: 'several_routes' } })
+      if (p.endsWith('/routes/drawn/way')) return json(checkAnswer.status, checkAnswer.body ?? { status: 'ready', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0 })
       if (p.endsWith('/routes/drawn')) {
         const drawn = { ...route('8', de('Kiel'), de('Laboe')), source: 'drawn' as const }
         routes.unshift(drawn)
@@ -356,8 +358,38 @@ describe('bridges and locks along a route (0.22)', () => {
   })
 })
 
+describe('the destination among a route\'s buttons', () => {
+  afterEach(() => void (nearby = []))
+  const proposal = (place: string) => ({ place: de(place), home: false, distance: null, current: false })
+
+  it('one icon that opens the ends by name; nothing is set before one is chosen', async () => {
+    nearby = ['1']
+    const calls = fakeServer([route('1', de('Kiel'), de('Marstal'))], [], [proposal('Marstal'), proposal('Kiel')])
+    open('/boats/1/routes/1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Set destination' }))
+    const menu = screen.getByRole('group', { name: 'Destination' })
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Sail to Marstal', 'Sail to Kiel'])
+    const sets = () => calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/destination'))
+    expect(sets()).toHaveLength(0)
+    fireEvent.click(within(menu).getByRole('button', { name: 'Sail to Kiel' }))
+    await waitFor(() => expect(sets().map((c) => c.body)).toEqual([{ routeId: '1', reverse: true }]))
+  })
+
+  it('away from the route it says why there is nothing to choose; Escape closes it', async () => {
+    fakeServer([route('1', de('Kiel'), de('Marstal'))])
+    open('/boats/1/routes/1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Set destination' }))
+    expect(screen.getByText('It can be the destination once the boat is near it.')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('group', { name: 'Destination' })).toBeNull()
+  })
+})
+
 describe('changing a route on the map', () => {
-  afterEach(() => void (changeAnswer = null))
+  afterEach(() => {
+    changeAnswer = null
+    checkAnswer = { status: 200, body: null }
+  })
   const three = (): PlannedRoute => ({ ...route('1', de('Kiel'), de('Marstal')), pointCount: 3, geometry: { type: 'LineString', coordinates: [[10.2, 54.35], [10.3, 54.6], [10.2, 54.85]] } })
   const edit = async (r: PlannedRoute) => {
     const calls = fakeServer([r])
@@ -415,6 +447,44 @@ describe('changing a route on the map', () => {
     expect(router.state.location.search).toBe('?edit=1')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Discard', hidden: true }))
     await waitFor(() => expect(router.state.location.search).toBe(''))
+  })
+
+  const at = { latitude: 54.5, longitude: 10.2 }
+  const low: RouteBridge = { id: 'bridge:1', name: 'Low bridge', mappedName: 'Low bridge', position: at, distance: 1852, osmId: 1, osmType: 'way', category: 'fixed', opens: false, clearance: 3, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, verdict: 'tooLow' }
+  const passes: OnTheWayData = {
+    status: 'ready', bridges: [low], locks: [{ id: 'lock:1', name: 'Big lock', mappedName: 'Big lock', position: at, distance: 3704 }], removed: [], tooLow: 1,
+    harbours: [{ id: 'harbour:1', name: 'Kiel', category: 'marina', end: 'start', position: at, distance: 0, osmId: 2, osmType: 'way' }],
+    borders: [{ id: 'border:1', from: 'DE', to: 'DK', position: at, distance: 9260 }],
+  }
+
+  it('shows the bridges, locks and borders of the line as drawn, not the harbours; a row opens it on the map', async () => {
+    checkAnswer = { status: 200, body: passes }
+    const { calls } = await edit(three())
+    const list = await screen.findByRole('region', { name: 'On the way' })
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('Low bridge'), expect.stringContaining('Big lock'), expect.stringContaining('Denmark')])
+    expect(screen.getByRole('alert')).toHaveTextContent('1 fixed bridge on this route is lower')
+    fireEvent.click(within(list).getByRole('button', { name: /Low bridge/ }))
+    expect(map.props!.way).toMatchObject({ opened: 'bridge:1' })
+    expect(map.props!.way!.items.map((i) => i.tone)).toEqual(['alert', 'plain', 'plain'])
+    // a changed line is checked again, after a moment
+    removeSecond()
+    const checks = () => calls.filter((c) => c.path.endsWith('/drawn/way'))
+    expect(checks()).toHaveLength(1)
+    await waitFor(() => expect(checks()).toHaveLength(2), { timeout: 3000 })
+    expect(checks()[1]!.body).toEqual({ coordinates: [[10.2, 54.35], [10.2, 54.85]] })
+  })
+
+  it('says nothing where there is nothing on the way, but does when it could not be checked', async () => {
+    const { calls } = await edit(three())
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/drawn/way'))).toBe(true))
+    expect(screen.queryByRole('region', { name: 'On the way' })).toBeNull()
+    expect(screen.queryByText(/bridges/i)).toBeNull()
+    checkAnswer = { status: 429, body: { error: 'rate_limited', message: 'x' } }
+    removeSecond()
+    expect(await screen.findByText(/could not be checked/, {}, { timeout: 5000 })).toBeInTheDocument()
+    checkAnswer = { status: 200, body: passes }
+    fireEvent.click(button('Try again'))
+    expect(await screen.findByRole('region', { name: 'On the way' })).toBeInTheDocument()
   })
 
   it('offers fewer points for a long line, one step to undo', async () => {

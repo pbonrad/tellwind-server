@@ -22,10 +22,15 @@ export interface WayMarker {
 /** A pop-up at a pin (anchored at its tip, 30 px tall) keeps clear of it; the others sit 12 px off their marker. */
 const PIN_OFFSET: Offset = { top: [0, 4], 'top-left': [0, 4], 'top-right': [0, 4], bottom: [0, -32], 'bottom-left': [0, -32], 'bottom-right': [0, -32], left: [13, -15], right: [-13, -15], center: [0, 0] }
 
+/** Clear of a point's dot, on the side the selected point's bin is not (px). */
+const ASIDE: [number, number] = [-20, 20]
+
 export interface WayMarkersOptions {
   items: WayMarker[]
   /** Smaller and fainter (the Weather tab, where its own markers matter more). */
   quiet?: boolean
+  /** Beside the line rather than on it: a point being drawn may lie there. */
+  aside?: boolean
   /** The item pointed at in the "On the way" list: raised and outlined. */
   highlighted?: string | null
   /** The item whose pop-up is open (a marker clicked, or a row of the list). */
@@ -39,7 +44,7 @@ export interface WayMarkersOptions {
  * Bridges and locks on the route's line, each a small round button with its icon; a click opens a pop-up with the
  * details (owner's decision 2026-12-18). The map's click for the weather at a point skips markers and pop-ups.
  */
-export function WayMarkers({ map, items, quiet = false, highlighted = null, opened = null, onOpen, details }: WayMarkersOptions & { map: MapLibreMap }) {
+export function WayMarkers({ map, items, quiet = false, aside = false, highlighted = null, opened = null, onOpen, details }: WayMarkersOptions & { map: MapLibreMap }) {
   const markers = useRef(new Map<string, Marker>())
   const onOpenRef = useRef(onOpen)
   onOpenRef.current = onOpen
@@ -63,13 +68,13 @@ export function WayMarkers({ map, items, quiet = false, highlighted = null, open
         e.stopPropagation()
         onOpenRef.current(item.id)
       })
-      made.set(item.id, new Marker({ element: el, anchor: 'center' }).setLngLat([item.position.longitude, item.position.latitude]).addTo(map))
+      made.set(item.id, new Marker({ element: el, anchor: 'center', ...(aside ? { offset: ASIDE } : {}) }).setLngLat([item.position.longitude, item.position.latitude]).addTo(map))
     }
     markers.current = made
     return () => {
       for (const m of made.values()) m.remove()
     }
-  }, [map, items])
+  }, [map, items, aside])
 
   useEffect(() => {
     for (const [id, m] of markers.current) {

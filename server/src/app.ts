@@ -27,6 +27,7 @@ import { userKeyRoutes } from './user-key-routes.ts'
 import { widgetRoutes } from './widget/routes.ts'
 import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
+import type { SeamapTiles } from './seamap/tiles.ts'
 import { outlierParams } from './tracks/outliers.ts'
 import { DEFAULT_WEB_DIR, webRoutes } from './web/routes.ts'
 import { inviteRoutes } from './crew/invite-routes.ts'
@@ -73,6 +74,10 @@ export interface AppDeps {
   geocoder?: Geocoder
   /** Weather and forecast on demand, wind for the map; without one the pages say it is not available. */
   weather?: WeatherService
+  /** Bridges and locks along a line being drawn; without them that check is not available. */
+  seamapTiles?: SeamapTiles
+  /** Tuning for tests: how long that check may take. */
+  wayCheckMs?: number
   /** The current weather's cache, shared with the worker's weather warnings (made from `weather` when not given). */
   weatherNow?: WeatherNow
   /** The forecasts along routes, shared with the worker's passage notifications (made from `weather` when not given). */
@@ -99,6 +104,8 @@ export function buildApp({
   weather,
   weatherNow: sharedWeatherNow,
   routeForecasts: sharedRouteForecasts,
+  seamapTiles,
+  wayCheckMs,
   resolveHost,
 }: AppDeps): FastifyInstance {
   const weatherNow = sharedWeatherNow ?? (weather ? new WeatherNow(weather) : undefined)
@@ -229,6 +236,8 @@ export function buildApp({
     onChanged: (boatId: string) => hub.notify(boatId), // the destination, or the route it belongs to
     ...(routeForecasts ? { routeForecasts } : {}),
     seamap: config.seamapEnabled ?? true,
+    ...(seamapTiles ? { seamapTiles } : {}),
+    ...(wayCheckMs ? { wayCheckMs } : {}),
   })
   void app.register(boatSyncRoutes, {
     pool,

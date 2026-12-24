@@ -423,7 +423,7 @@ export async function harboursAtEnds(pool: Pool, line: number[][], all: Candidat
 }
 
 /** One row of `route_features` / `track_features`. */
-interface FeatureRow {
+export interface FeatureRow {
   kind: 'bridge' | 'lock' | 'harbour' | 'border'
   osmId: number | null
   name: string | null
@@ -441,12 +441,12 @@ export interface FeatureCounts {
 }
 
 /** What a line passes: its bridges and locks, the harbours at its ends and the borders it crosses. Throws when tiles could not be fetched. */
-async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number[][]): Promise<{ rows: FeatureRow[]; counts: FeatureCounts }> {
+export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number[][], signal?: AbortSignal): Promise<{ rows: FeatureRow[]; counts: FeatureCounts }> {
   const wanted = new Map<string, TileId>()
   for (const t of [...tilesAlong(line, TILE_BUFFER_M), ...tilesAlong([line[0]!], HARBOUR_NEAR_M), ...tilesAlong([line[line.length - 1]!], HARBOUR_NEAR_M)]) {
     wanted.set(`${t.x}/${t.y}`, t)
   }
-  const fetched = await tiles.get([...wanted.values()])
+  const fetched = await tiles.get([...wanted.values()], new Date(), signal)
   const candidates = fetched.flatMap((t) => (t.data ? decodeTile(t.data, t.x, t.y) : []))
   const found = groupFound(await nearLine(pool, line, candidates))
   const harbours = await harboursAtEnds(pool, line, candidates)

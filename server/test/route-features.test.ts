@@ -280,6 +280,77 @@ describe('bridges and locks along a route', () => {
     expect((await pool.query('SELECT count(*)::int AS n FROM route_features')).rows[0].n).toBe(0)
   })
 
+  describe('a line being drawn (2026-12-24)', () => {
+    const CHECK = '/api/v1/boats/{boatId}/routes/drawn/way'
+    const withServer = async (extra: Parameters<typeof startServer>[4], run: (check: (coordinates: number[][], opts?: object) => Promise<any>) => Promise<void>, config = {}) => {
+      const server = await startServer(pool, config, false, undefined, extra)
+      try {
+        await run((coordinates, opts = {}) => call(server.url, CHECK, { cookie, method: 'POST', body: { coordinates }, params: { boatId }, ...opts }))
+      } finally {
+        await server.app.close()
+      }
+    }
+
+    it('answers at once what the saved route will show, with the boat\'s corrections, and stores nothing', async () => {
+      const routeId = await importRoute(KORNWERDERZAND)
+      await checkPendingRoutes(pool, tiles)
+      const saved = (await route(routeId)).onTheWay
+      const plain = (way: any) => ({ ...way, ...Object.fromEntries(['bridges', 'locks', 'harbours', 'borders'].map((k) => [k, way[k].map(({ id: _, ...x }: any) => x)])) })
+      await withServer({ seamapTiles: tiles }, async (check) => {
+        const res = await check(KORNWERDERZAND)
+        expect(res.status).toBe(200)
+        expect(plain(res.body)).toEqual(plain(saved))
+        expect(new Set([...res.body.bridges, ...res.body.locks].map((f: any) => f.id)).size).toBe(2)
+
+        await req('/api/v1/boats/{boatId}/routes/{routeId}/way/{featureId}', { method: 'PATCH', params: { routeId, featureId: saved.locks[0].id }, body: { name: 'Our lock' } })
+        await req('/api/v1/boats/{boatId}/routes/{routeId}/way/{featureId}', { method: 'PATCH', params: { routeId, featureId: saved.bridges[0].id }, body: { hidden: true } })
+        const after = (await check(KORNWERDERZAND)).body
+        expect(after.locks[0]).toMatchObject({ name: 'Our lock', mappedName: 'Grote Lorentzsluis' })
+        expect(after.bridges).toEqual([])
+      })
+      expect((await pool.query('SELECT count(*)::int AS n FROM planned_routes')).rows[0].n).toBe(1)
+    })
+
+    it('passes the same bridge twice: two entries with ids of their own; borders at sea', async () => {
+      await withServer({ seamapTiles: tiles }, async (check) => {
+        const back = (await check([...KORNWERDERZAND, ...[...KORNWERDERZAND].reverse().slice(1)])).body
+        const ids = [...back.bridges, ...back.locks, ...back.borders].map((f: any) => f.id)
+        expect(new Set(ids).size).toBe(ids.length)
+        const abroad = (await check([[10.2, 54.5], [10.4, 54.9]])).body
+        expect(abroad.borders.map((b: any) => [b.from, b.to])).toEqual([['DE', 'DK']])
+      })
+    })
+
+    it('slow tiles: pending, and the next request goes on from those fetched; no tiles: 503', async () => {
+      const files = tileSource(FIXTURES)
+      const slow = new SeamapTiles({
+        pool,
+        concurrency: 1,
+        source: async (z, x, y) => {
+          await new Promise((r) => setTimeout(r, 60))
+          return files(z, x, y)
+        },
+      })
+      await withServer({ seamapTiles: slow, wayCheckMs: 100 }, async (check) => {
+        expect((await check(KORNWERDERZAND)).body).toMatchObject({ status: 'pending', bridges: [] })
+        await expect.poll(async () => (await check(KORNWERDERZAND)).body.status, { timeout: 5000 }).toBe('ready')
+      })
+      const failing = new SeamapTiles({ pool, source: async () => Promise.reject(new Error('offline')) })
+      await withServer({ seamapTiles: failing }, async (check) => expect((await check([[5, 53], [5.1, 53]])).status).toBe(503))
+    })
+
+    it('refuses what it should', async () => {
+      await withServer({ seamapTiles: tiles }, async (check) => {
+        expect((await check([[5, 53]])).status).toBe(400)
+        expect((await check([[5, 53], [5, 53]])).status).toBe(422)
+        expect((await check([[-60, 40], [-10, 50]])).body).toMatchObject({ error: 'too_long' })
+        expect((await check(KORNWERDERZAND, { params: { boatId: '999999' } })).status).toBe(404)
+        expect((await check(KORNWERDERZAND, { cookie: undefined })).status).toBe(401)
+      })
+      await withServer({ seamapTiles: tiles }, async (check) => expect((await check(KORNWERDERZAND)).status).toBe(404), { seamapEnabled: false })
+    })
+  })
+
   it('switched off (SEAMAP_ENABLED=false): routes have no onTheWay and no tooLow', async () => {
     const off = await startServer(pool, { seamapEnabled: false })
     try {

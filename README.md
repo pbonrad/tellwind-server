@@ -583,6 +583,8 @@ Good to know:
   to add one there, tap a point to select it and delete it with the bin beside it. With a keyboard, Tab
   leads to a list of the points: Enter selects one, the arrow keys move it, Delete removes it. The map opens as the Sea chart, for its
   depths and seamarks; another map chosen here is remembered for drawing only.
+  Bridges, locks and borders along the line are listed and marked on the map while you draw, a second after each change; a fixed
+  bridge lower than the boat's air height stands out in red. If they could not be checked, the page says so.
   The first and last point catch on your home harbour and the ends of your other routes (the rings), so that the legs of a
   trip join. *Fewer points* thins out a route with many points and says how far the line moves. On phones and tablets the map fills the
   screen. *Save* changes the route wherever it is used: in trips, as the destination, in Signal K. *Save as new route*
@@ -719,7 +721,7 @@ Good to know:
 - **Destination:** always an end of one of your routes, in either direction. *Set destination*
   under "Under way" on the dashboard (or *Set next destination* while moored, for when you
   leave) offers the routes that pass within 5 nm of the boat; type to narrow them down. A route's
-  page has *Sail to …* (one button for each end the boat can head for), and the import preview a
+  page has a pin among its buttons, which offers *Sail to …* for each end the boat can head for, and the import preview a
   checkbox *Sail to …* (off unless you tick it:
   Tellwind never makes a route the destination by itself). Under way the dashboard shows the
   destination with a hollow pin, the estimated time of arrival, the time and the distance to go

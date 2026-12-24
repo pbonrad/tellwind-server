@@ -22,7 +22,7 @@ export async function startServer(
   config: Partial<AppConfig> = {},
   logger: boolean | Writable = false,
   onIngested?: (boatId: string) => void,
-  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min' | 'sharedPerMinute' | 'webDir' | 'setup' | 'geocoder' | 'weather' | 'resolveHost'> = {},
+  extra: Pick<AppDeps, 'live' | 'loginAttemptsPer5Min' | 'sharedPerMinute' | 'webDir' | 'setup' | 'geocoder' | 'weather' | 'resolveHost' | 'seamapTiles' | 'wayCheckMs'> = {},
 ): Promise<{ app: FastifyInstance; url: string }> {
   const app = buildApp({
     config: { ...defaultTestConfig, ...config },
@@ -35,6 +35,8 @@ export async function startServer(
     ...(extra.setup ? { setup: extra.setup } : {}),
     ...(extra.geocoder ? { geocoder: extra.geocoder } : {}),
     ...(extra.weather ? { weather: extra.weather } : {}),
+    ...(extra.seamapTiles ? { seamapTiles: extra.seamapTiles } : {}),
+    ...(extra.wayCheckMs ? { wayCheckMs: extra.wayCheckMs } : {}),
     // test push hosts (push.example) resolve to a public address; real DNS is never asked
     resolveHost: extra.resolveHost ?? publicHost,
     // API tests don't depend on whether the web app was built locally

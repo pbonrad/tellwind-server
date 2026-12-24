@@ -95,8 +95,11 @@ export class SeamapTiles {
     this.#concurrency = opts.concurrency ?? 4
   }
 
-  /** Each tile's bytes (null: no such tile). Throws when a tile could not be fetched: the route is tried again later. */
-  async get(tiles: TileId[], now = new Date()): Promise<Array<TileId & { data: Uint8Array | null }>> {
+  /**
+   * Each tile's bytes (null: no such tile). Throws when a tile could not be fetched: the route is tried again later.
+   * `signal`: no more are fetched once aborted, and it throws; those fetched are kept.
+   */
+  async get(tiles: TileId[], now = new Date(), signal?: AbortSignal): Promise<Array<TileId & { data: Uint8Array | null }>> {
     if (!tiles.length) return []
     const { rows } = await this.#pool.query<{ x: number; y: number; data: Buffer | null }>(
       `SELECT x, y, data FROM seamap_tiles t JOIN unnest($2::int[], $3::int[]) AS w(x, y) USING (x, y)
@@ -108,6 +111,7 @@ export class SeamapTiles {
     let next = 0
     const worker = async () => {
       while (next < missing.length) {
+        signal?.throwIfAborted()
         const t = missing[next++]!
         const data = await this.#source(SEAMAP_ZOOM, t.x, t.y)
         await this.#pool.query(

@@ -17,7 +17,7 @@ import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
 import { RouteCourse } from './Course.tsx'
 import { EditorBars, EditorPanel, LeaveGuard, useRouteEditor } from './RouteEditor.tsx'
-import { SetAsDestination } from './Destination.tsx'
+import { DestinationMenu } from './Destination.tsx'
 import { OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
 import { RouteWeather, type RouteWeatherMap } from './RouteWeather.tsx'
@@ -102,7 +102,7 @@ export function RoutePage() {
           // the dashboard's wind overlay, as far as the route's forecast, at the moment shown (0.21)
           wind={{ boatId: boat.id, hours: ROUTE_WIND_HOURS, at: shown ? (weatherMap.at ?? null) : null }}
           way={
-            way && markers?.length
+            editor ? editor.wayMap : way && markers?.length
               ? { items: markers, quiet: tab === 'weather', highlighted, opened, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> }
               : null
           }
@@ -155,15 +155,13 @@ export function RoutePage() {
           />
         </div>
         <section className="track-actions" aria-label={t('route.actions')}>
-          <div className="route-destination">
-            <SetAsDestination boatId={boat.id} routeId={route.id} />
-          </div>
           <div className="route-more-actions">
+            <DestinationMenu boatId={boat.id} routeId={route.id} />
             <AddToTrip boatId={boat.id} route={route} />
-            <button type="button" className="button-secondary route-export" onClick={() => setParams({ edit: '1' })} aria-label={t('route.edit')} title={t('route.edit')}>
+            <button type="button" className="button-secondary button-icon route-export" onClick={() => setParams({ edit: '1' })} aria-label={t('route.edit')} title={t('route.edit')}>
               <Icon name="pencil" size={18} />
             </button>
-            <a className="button-secondary route-export" href={urlFor('exportRoute', { params: { boatId: boat.id, routeId: route.id } })} download aria-label={t('route.export')} title={t('route.export')}>
+            <a className="button-secondary button-icon route-export" href={urlFor('exportRoute', { params: { boatId: boat.id, routeId: route.id } })} download aria-label={t('route.export')} title={t('route.export')}>
               <Icon name="download" size={18} />
             </a>
             <DeleteRoute boatId={boat.id} route={route} base={base} />

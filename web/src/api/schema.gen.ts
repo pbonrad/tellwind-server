@@ -1258,6 +1258,10 @@ export type DrawnRoute = {
   copyOf?: string
 }
 
+export type DrawnLine = {
+  coordinates: RouteCoordinates
+}
+
 export type RouteLineUpdate = {
   coordinates: RouteCoordinates
   /** The route's `updatedAt` the change was drawn from. */
@@ -3208,6 +3212,17 @@ export interface Operations {
     response: SavedRoute
     responseKind: 'json'
   }
+  checkDrawnWay: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/routes/drawn/way'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: DrawnLine
+    response: OnTheWay
+    responseKind: 'json'
+  }
   changeRouteLine: {
     method: 'PUT'
     path: '/api/v1/boats/{boatId}/routes/{routeId}/line'
@@ -3572,6 +3587,7 @@ export const operations = {
   previewRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/preview', responseKind: 'json' },
   routeFromTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/from-track', responseKind: 'json' },
   drawRoute: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/drawn', responseKind: 'json' },
+  checkDrawnWay: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/drawn/way', responseKind: 'json' },
   changeRouteLine: { method: 'PUT', path: '/api/v1/boats/{boatId}/routes/{routeId}/line', responseKind: 'json' },
   getRouteHistory: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/sailings', responseKind: 'json' },
   exportRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/export', responseKind: 'text' },

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate } from 'react-router'
 import { isApiError } from '../api/client.ts'
-import type { PlannedRoute, Position, UserBoat } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, PlannedRoute, Position, UserBoat } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { formatDistance, formatLocale } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { LineEditorOptions } from '../map/LineEditor.tsx'
+import { OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
+import type { WayMarkersOptions } from '../map/WayMarkers.tsx'
 import { errorText } from '../pages/misc.tsx'
 import {
   append,
@@ -27,7 +29,7 @@ import {
   type Drawing,
   type Point,
 } from './editLine.ts'
-import { useChangeLine, useCourse, useDrawRoute, useRoutes } from './queries.ts'
+import { useChangeLine, useCourse, useDrawnWay, useDrawRoute, useRoutes, type DrawnWay } from './queries.ts'
 
 /** Phones and tablets: the map fills the screen while drawing (owner's decision 2026-12-24). */
 const FULL = '(max-width: 899px), (pointer: coarse)'
@@ -67,6 +69,10 @@ export interface RouteEditor {
   /** Whether leaving needs a question: not while saving moves on by itself. */
   asks: () => boolean
   boat: Position | null
+  /** What the line passes (owner's decisions 2026-12-24): bridges, locks and borders, for the panel … */
+  way: DrawnWay & { airHeight: number | null; owner: boolean; highlighted: string | null; onHighlight: (id: string | null) => void; onOpen: (id: string | null) => void }
+  /** … and the map (`BoatMap way`). */
+  wayMap: WayMarkersOptions | null
 }
 
 const START = 'new'
@@ -115,10 +121,17 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   useEffect(() => {
     left.current = false
   }, [key])
+  const line = useMemo(() => cleaned(drawing?.points ?? []), [drawing?.points])
+  const from = useMemo(() => cleaned(state?.from ?? []), [state?.from])
+  const dirty = !sameLine(line, from)
+  const drawnWay = useDrawnWay(boat.id, line, dirty)
+  const [highlighted, setHighlighted] = useState<string | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
+  const { way } = drawnWay
+  const items = useMemo(() => (way ? wayMarkers(way) : []), [way])
   if (!state || !drawing || state.key !== key) return null
 
-  const coordinates = cleaned(drawing.points)
-  const dirty = !sameLine(coordinates, cleaned(state.from))
+  const coordinates = line
   const failed = changeLine.error ?? draw.error
   const saveNew = () => {
     changeLine.reset()
@@ -159,6 +172,8 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     cancel: onDone,
     asks: () => dirty && !left.current,
     boat: fresh?.boat ?? null,
+    way: { ...drawnWay, airHeight: boat.details.airHeight, owner: boat.role === 'owner', highlighted, onHighlight: setHighlighted, onOpen: setOpened },
+    wayMap: way && items.length ? { items, highlighted, opened, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> } : null,
   }
 }
 
@@ -275,6 +290,67 @@ function SaveButtons({ editor, short = false }: { editor: RouteEditor; short?: b
   )
 }
 
+/** "3 bridges, 1 too low · 1 lock"; borders only where there is neither (owner's decision: they are in the list). */
+function waySummary({ bridges, locks, borders, tooLow }: OnTheWayData): string {
+  const parts = [
+    bridges.length ? `${tn('editor.way.bridges', bridges.length)}${tooLow ? `, ${t('editor.way.tooLow', { count: String(tooLow) })}` : ''}` : null,
+    locks.length ? tn('editor.way.locks', locks.length) : null,
+  ].filter((p) => p !== null)
+  return parts.length ? parts.join(' · ') : tn('editor.way.borders', borders.length)
+}
+
+/**
+ * Bridges, locks and borders along the line as it is drawn (owner's decisions 2026-12-24): a low bridge changes where one
+ * draws. Nothing where there are none, but a check that failed is said. `short` (phones): one line that opens the list.
+ */
+function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }) {
+  const { way, stale, checking, problem, retry, airHeight, owner, highlighted, onHighlight, onOpen } = editor.way
+  const [open, setOpen] = useState(false)
+  if (problem) {
+    return (
+      <p className="editor-note" role="status">
+        {t(`editor.way.${problem}`)}{' '}
+        {problem === 'failed' ? (
+          <button type="button" className="link-button" onClick={retry}>
+            {t('error.retry')}
+          </button>
+        ) : null}
+      </p>
+    )
+  }
+  const found = way && way.bridges.length + way.locks.length + way.borders.length ? way : null
+  const list = found ? <OnTheWay way={found} airHeight={airHeight} owner={owner} highlighted={highlighted} onHighlight={onHighlight} onOpen={onOpen} subject="drawing" /> : null
+  const lowest = found?.bridges.find((b) => b.verdict === 'tooLow')
+  return (
+    <>
+      {checking ? (
+        <p className="muted editor-hint" role="status">
+          {t('editor.way.checking')}
+        </p>
+      ) : null}
+      {found ? (
+        <div className="editor-way" data-stale={stale || undefined}>
+          {short ? (
+            <>
+              <button type="button" className="editor-way-summary" data-tone={found.tooLow ? 'alert' : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
+                {found.tooLow ? <Icon name="warning" size={16} /> : null}
+                <span>{waySummary(found)}</span>
+                <Icon name="caret" size={16} />
+              </button>
+              {open ? <div className="editor-way-list">{list}</div> : null}
+            </>
+          ) : (
+            <>
+              <WayWarning way={found} onShow={() => onOpen(lowest?.id ?? null)} />
+              {list}
+            </>
+          )}
+        </div>
+      ) : null}
+    </>
+  )
+}
+
 /**
  * The points for keyboard and screen reader, unseen until the focus comes to them (owner's decision 2026-12-24: no list in the
  * panel, the map is where one draws; no courses either, they matter under way): select one, add one after it; the arrow
@@ -315,6 +391,7 @@ export function EditorPanel({ editor }: { editor: RouteEditor }) {
         <Tools editor={editor} />
         <Notes editor={editor} />
         <PointList editor={editor} />
+        <Way editor={editor} />
         <p className="muted editor-credit">{t('editor.notForNavigation')}</p>
       </div>
       <section className="track-actions editor-actions" aria-label={t('route.actions')}>
@@ -364,6 +441,7 @@ export function EditorBars({ editor }: { editor: RouteEditor }) {
           <span className="muted editor-credit">{t('legs.notForNavigation')}</span>
         </div>
         <p className="muted editor-hint">{hintOf(editor)}</p>
+        <Way editor={editor} short />
         <Notes editor={editor} />
         <Tools editor={editor} />
         <PointList editor={editor} />

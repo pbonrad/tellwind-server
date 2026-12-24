@@ -1,8 +1,9 @@
+import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client.ts'
 import { routeWeatherQuery, type RouteWeatherChoice } from './routeWeather.ts'
 import { dashboardKey } from '../live/useLiveDashboard.ts'
-import type { CourseStart, Destination, DestinationInput, DrawnRoute, PlannedRoute, PlannedRouteUpdate, RouteLineUpdate, WayCorrection } from '../api/schema.gen.ts'
+import type { CourseStart, Destination, DestinationInput, DrawnRoute, OnTheWay, PlannedRoute, PlannedRouteUpdate, RouteLineUpdate, WayCorrection } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
 import { useBoats } from '../app/boats.ts'
 import { t } from '../i18n/index.ts'
@@ -209,6 +210,66 @@ export function useRouteFromTrack(boatId: string) {
     mutationFn: (trackId: string) => api('routeFromTrack', { params: { boatId }, body: { trackId } }),
     onSuccess: () => invalidateRoutes(client, boatId),
   })
+}
+
+/** A line is checked once nothing has been drawn for this long. */
+const CHECK_AFTER_MS = 1000
+/** Said only when a check takes longer: most are done before anybody has read it. */
+const SAY_CHECKING_MS = 1500
+
+export interface DrawnWay {
+  /** What the line passes, without the harbours at its ends (owner's decision: one draws to them). Null: not known. */
+  way: OnTheWay | null
+  /** `way` is of the line before the last change. */
+  stale: boolean
+  /** The check is taking a while. */
+  checking: boolean
+  /** Not checked: the lookup failed, or the line is too long for it. Never mistaken for "no bridges". */
+  problem: 'failed' | 'too_long' | null
+  retry: () => void
+}
+
+/** Bridges, locks and borders along the line being drawn (owner's decisions 2026-12-24); `changed` false: a route as it is saved. */
+export function useDrawnWay(boatId: string, points: Array<[number, number]>, changed: boolean): DrawnWay {
+  const line = useMemo(() => (points.length >= 2 ? JSON.stringify(points) : null), [points])
+  const [asked, setAsked] = useState<string | null>(null)
+  useEffect(() => {
+    const timer = setTimeout(() => setAsked(line), changed && line ? CHECK_AFTER_MS : 0)
+    return () => clearTimeout(timer)
+  }, [line, changed])
+  const query = useQuery({
+    // under `all`: a renamed or removed bridge loads it again
+    queryKey: [...keys.all(boatId), 'drawnWay', asked],
+    queryFn: async ({ signal }) => {
+      const way = await api('checkDrawnWay', { params: { boatId }, body: { coordinates: JSON.parse(asked!) as number[][] }, signal })
+      return { ...way, harbours: [] }
+    },
+    enabled: asked !== null,
+    placeholderData: keepPreviousData,
+    retry: 1,
+    // not done yet: the server goes on from there
+    refetchInterval: (q) => (q.state.data?.status === 'pending' ? 1000 : false),
+  })
+  const data = line !== null && asked !== null ? query.data : undefined
+  const way = data?.status === 'ready' ? data : null
+  const stale = !!way && (asked !== line || query.isPlaceholderData)
+  // switched off on the server: nothing to say
+  const off = query.error instanceof ApiError && query.error.status === 404
+  const failed = line !== null && asked === line && !query.data && query.isError && !off
+  const waiting = line !== null && asked === line && !failed && !off && (!way || stale)
+  const [checking, setChecking] = useState(false)
+  useEffect(() => {
+    if (!waiting) return setChecking(false)
+    const timer = setTimeout(() => setChecking(true), SAY_CHECKING_MS)
+    return () => clearTimeout(timer)
+  }, [waiting])
+  return {
+    way,
+    stale,
+    checking: checking && waiting,
+    problem: !failed ? null : query.error instanceof ApiError && query.error.code === 'too_long' ? 'too_long' : 'failed',
+    retry: () => void query.refetch(),
+  }
 }
 
 /** A line drawn on the map as a new route; `copyOf`: drawn from that route. */

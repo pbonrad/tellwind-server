@@ -234,7 +234,8 @@ export function OnTheWay({
   onOpen: (id: string) => void
   /** Renames, removes or restores a bridge or lock for the whole boat; none: not editable here. */
   onCorrect?: (id: string, change: WayCorrection) => Promise<unknown>
-  subject?: 'route' | 'track' | 'ahead'
+  /** `drawing`: beside a line being drawn (2026-12-24): short, and nothing said when there is nothing. */
+  subject?: 'route' | 'track' | 'ahead' | 'drawing'
   /** Under way: when the boat gets to what is that far ahead (m). A route has no times (owner's decision, 0.22). */
   timeAt?: ((distance: number) => string) | undefined
 }) {
@@ -249,7 +250,7 @@ export function OnTheWay({
         <p className="muted way-hint">{t(timeAt ? 'way.aheadHintTimes' : 'way.aheadHint')}</p>
       ) : track ? (
         items.length ? null : <p className="muted">{t('way.noneTrack')}</p>
-      ) : way.bridges.length + way.locks.length ? null : (
+      ) : subject === 'drawing' || way.bridges.length + way.locks.length ? null : (
         <p className="muted">{t('way.none')}</p>
       )}
       {!track && airHeight === null && way.bridges.length ? (
@@ -283,7 +284,7 @@ export function OnTheWay({
                       <span className="way-verdict" data-tone={toneOf(item)}>
                         {verdictText(item, true)}
                       </span>
-                      {item.kind === 'bridge' ? <BridgeFacts bridge={item} /> : null}
+                      {item.kind === 'bridge' && subject !== 'drawing' ? <BridgeFacts bridge={item} /> : null}
                     </span>
                     <span className="way-distance muted">
                       {item.kind === 'harbour' && item.end === 'start' ? '' : formatDistance(item.distance)}
@@ -309,7 +310,7 @@ export function OnTheWay({
         </ol>
       ) : null}
       {onCorrect && way.removed.length ? <Removed removed={way.removed} onRestore={(id) => onCorrect(id, { hidden: false })} /> : null}
-      <p className="muted way-source">{t('way.source')}</p>
+      <p className="muted way-source">{t(subject === 'drawing' ? 'editor.way.source' : 'way.source')}</p>
     </section>
   )
 }

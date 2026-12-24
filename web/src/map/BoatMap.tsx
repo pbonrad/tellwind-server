@@ -1125,7 +1125,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       ) : null}
       {wind && !edit && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
       {edit && ready && mapRef.current ? <LineEditor map={mapRef.current} {...edit} /> : null}
-      {way && !edit && ready && mapRef.current ? <WayMarkers map={mapRef.current} {...way} /> : null}
+      {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} aside={!!edit} {...way} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkBadges map={mapRef.current} exclude={wayPositions} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkStatus map={mapRef.current} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y, !!levelsRef.current.features[0]?.properties.ahead)} /> : null}

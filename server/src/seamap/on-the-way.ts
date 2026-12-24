@@ -1,7 +1,8 @@
 import type { Pool } from '../db.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { correctionJoin, FEATURE_OWNER, type FeatureTable } from './corrections.ts'
-import { TRACK_FEATURES_KEY, type BridgeDetails, type HarbourDetails } from './features.ts'
+import type { SeamapTiles } from './tiles.ts'
+import { featuresAlong, TRACK_FEATURES_KEY, type FeatureRow, type BridgeDetails, type HarbourDetails } from './features.ts'
 
 /**
  * What a planned route passes (release 0.22, the route page's "On the way" tab): its bridges and locks, the harbours
@@ -134,11 +135,14 @@ const bridge = (r: Row, airHeight: number | null): BridgeDto => {
   }
 }
 
+/** The columns of `Row` but its ids, of feature `f` with its correction `c`. */
+const ROW = `f.kind, f.osm_id::text, f.name, ST_Y(f.position::geometry) AS lat, ST_X(f.position::geometry) AS lon,
+            f.distance_m, f.details, c.name AS corrected_name, coalesce(c.hidden, false) AS hidden`
+
 async function rowsOf(pool: Pool, table: FeatureTable, ids: string[], kind?: 'bridge'): Promise<Row[]> {
   const owner = FEATURE_OWNER[table]
   const { rows } = await pool.query<Row>(
-    `SELECT f.id::text, f.${owner.column}::text AS owner_id, f.kind, f.osm_id::text, f.name, ST_Y(f.position::geometry) AS lat, ST_X(f.position::geometry) AS lon,
-            f.distance_m, f.details, c.name AS corrected_name, coalesce(c.hidden, false) AS hidden
+    `SELECT f.id::text, f.${owner.column}::text AS owner_id, ${ROW}
        FROM ${table} f JOIN ${owner.table} o ON o.id = f.${owner.column}
        ${correctionJoin('o.boat_id')}
       WHERE f.${owner.column} = ANY($1::bigint[]) ${kind ? 'AND f.kind = $2' : ''} ORDER BY f.${owner.column}, f.distance_m, f.id`,
@@ -204,6 +208,40 @@ export async function trackOnTheWay(pool: Pool, boatId: string, trackId: string,
   if (!track.finished) return { status: 'underway', ...EMPTY }
   if (!track.checked) return { status: 'pending', ...EMPTY }
   return dtoOf(await rowsOf(pool, 'track_features', [trackId]), null)
+}
+
+/** An id that stays while the line around the feature is moved; the same one passed twice gets a number. */
+function drawnIds(features: FeatureRow[]): string[] {
+  const seen = new Map<string, number>()
+  return features.map((f) => {
+    const id = `${f.kind}:${f.osmId ?? `${f.lon.toFixed(5)},${f.lat.toFixed(5)}`}`
+    const n = (seen.get(id) ?? 0) + 1
+    seen.set(id, n)
+    return n === 1 ? id : `${id}:${n}`
+  })
+}
+
+/**
+ * What a line being drawn passes (2026-12-24), worked out at once and stored nowhere, with the boat's corrections. Until
+ * `signal` is aborted: then pending, and asked again it goes on from the tiles fetched so far. Throws when tiles could
+ * not be fetched.
+ */
+export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: string, line: number[][], airHeight: number | null, signal: AbortSignal): Promise<OnTheWayDto> {
+  const late = new Promise<null>((resolve) => signal.addEventListener('abort', () => resolve(null), { once: true }))
+  const found = await Promise.race([featuresAlong(pool, tiles, line, signal), late])
+  if (!found) return { status: 'pending', ...EMPTY }
+  const ids = drawnIds(found.rows)
+  const { rows } = await pool.query<Row>(
+    `SELECT f.id, '' AS owner_id, ${ROW}
+       FROM (SELECT e->>'id' AS id, e->>'kind' AS kind, (e->>'osmId')::bigint AS osm_id, e->>'name' AS name,
+                    ST_SetSRID(ST_MakePoint((e->>'lon')::float8, (e->>'lat')::float8), 4326)::geography AS position,
+                    (e->>'along')::float8 AS distance_m, e->'details' AS details
+               FROM jsonb_array_elements($2::jsonb) AS e) f
+       ${correctionJoin('$1::bigint')}
+      ORDER BY f.distance_m, f.id`,
+    [boatId, JSON.stringify(found.rows.map((r, i) => ({ ...r, id: ids[i] })))],
+  )
+  return dtoOf(rows, airHeight)
 }
 
 /** Each route's fixed bridges lower than the air height (the routes list's warning). */

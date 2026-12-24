@@ -65,7 +65,7 @@ export function urlFor<O extends OperationId>(op: O, request: Omit<Request<O>, '
  * Operations that ask an outside service through the server (the weather): their 503 says that service
  * is not available, not that the server is unreachable, so it leaves the connection banner alone.
  */
-const OUTSIDE_SERVICE: ReadonlySet<OperationId> = new Set<OperationId>(['getWeatherNow', 'getWeatherAt', 'getSharedWeatherNow', 'getWindField', 'getRouteWeather'])
+const OUTSIDE_SERVICE: ReadonlySet<OperationId> = new Set<OperationId>(['getWeatherNow', 'getWeatherAt', 'getSharedWeatherNow', 'getWindField', 'getRouteWeather', 'checkDrawnWay'])
 
 /**
  * Calls an operation of the read API (`contract/api.yaml`) on this origin with the session cookie.

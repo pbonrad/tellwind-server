@@ -13,7 +13,9 @@ import { checkImport, proposeDestinations, removeDestination, setDestination, tr
 import { routeHistory } from './history.ts'
 import { clean, MAX_POINTS_PER_ROUTE, parseRoutes, type ParsedRoute } from './parse.ts'
 import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
-import { onTheWay, tooLowCounts } from '../seamap/on-the-way.ts'
+import { drawnOnTheWay, onTheWay, tooLowCounts, type OnTheWayDto } from '../seamap/on-the-way.ts'
+import type { SeamapTiles } from '../seamap/tiles.ts'
+import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type PassageOptions, type RouteForecast, type RouteForecasts } from './weather.ts'
@@ -35,7 +37,15 @@ export interface PlannedRouteOptions {
   routeWeatherPerMinute?: number
   /** Bridges and locks along routes (0.22, `SEAMAP_ENABLED`, default on); off: routes have no `onTheWay` / `tooLow`. */
   seamap?: boolean
+  /** The tiles for the check of a line being drawn; without them it is not available (503). */
+  seamapTiles?: SeamapTiles
+  /** How long that check may take before it answers `pending` (default 10 s). */
+  wayCheckMs?: number
 }
+
+/** A line being drawn is checked for bridges and locks up to this length (m); once saved, any is. */
+const WAY_CHECK_MAX_M = 2_000_000
+const WAY_CHECKS_PER_MINUTE = 60
 
 /** A drawn line of `MAX_POINTS_PER_ROUTE` points as JSON. */
 const LINE_BYTES = 3 * 1024 * 1024
@@ -48,6 +58,7 @@ const validateWayCorrection = apiSpec.compile({ $ref: '#/components/schemas/WayC
 const validateDestination = apiSpec.compile({ $ref: '#/components/schemas/DestinationInput' })
 const validateCourseStart = apiSpec.compile({ $ref: '#/components/schemas/CourseStart' })
 const validateDrawn = apiSpec.compile({ $ref: '#/components/schemas/DrawnRoute' })
+const validateWayCheck = apiSpec.compile({ $ref: '#/components/schemas/DrawnLine' })
 const validateLine = apiSpec.compile({ $ref: '#/components/schemas/RouteLineUpdate' })
 const validateFromTrack = apiSpec.compile({ $ref: '#/components/schemas/RouteFromTrack' })
 
@@ -300,6 +311,34 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       opts.onChanged(boat.id) // the boat's plan waits for new routes
     }
     return reply.code(201).send(saved)
+  })
+
+  // what a line passes while it is being drawn (2026-12-24, owner's decision: a low bridge changes where one draws):
+  // nothing is stored but the tiles. Stops when the browser asks no longer (the line was changed again)
+  const wayLimit = new RateLimiter(WAY_CHECKS_PER_MINUTE)
+  app.post(`${base}/drawn/way`, { ...auth, bodyLimit: LINE_BYTES }, async (req, reply): Promise<OnTheWayDto> => {
+    const boat = await boatFor(req)
+    if (!seamap) throw new HttpError(404, 'not_found', 'Bridges and locks are switched off')
+    const line = lineOf(validBody<{ coordinates: number[][] }>(validateWayCheck, req.body).coordinates)
+    const at = ([lon, lat]: number[]) => ({ lat: lat!, lon: lon! })
+    const length = line.reduce((sum, p, i) => (i ? sum + haversine(at(line[i - 1]!), at(p)) : 0), 0)
+    if (length > WAY_CHECK_MAX_M) throw new HttpError(422, 'too_long', `coordinates: at most ${WAY_CHECK_MAX_M / 1000} km`)
+    const wait = wayLimit.hit(currentUser(req).id)
+    if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
+    const notNow = () => new HttpError(503, 'unavailable', 'Bridges and locks could not be looked up', { 'Retry-After': '60' })
+    if (!opts.seamapTiles) throw notNow()
+    const stop = new AbortController()
+    const end = () => stop.abort()
+    const timer = setTimeout(end, opts.wayCheckMs ?? 10_000)
+    reply.raw.once('close', end)
+    try {
+      return await drawnOnTheWay(pool, opts.seamapTiles, boat.id, line, boat.details.airHeight, stop.signal)
+    } catch (err) {
+      req.log.warn({ err: { message: (err as Error).message } }, 'way check of a drawn line failed')
+      throw notNow()
+    } finally {
+      clearTimeout(timer)
+    }
   })
 
   app.put(`${base}/:routeId/line`, { ...auth, bodyLimit: LINE_BYTES }, async (req) => {

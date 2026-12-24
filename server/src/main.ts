@@ -38,8 +38,10 @@ const external = { ...(geocoder ? { geocoder } : {}), ...(weather ? { weather } 
 const weatherNow = weather ? new WeatherNow(weather) : undefined
 // and one for the weather along routes and the worker's passage notifications
 const routeForecasts = weather ? new RouteForecasts(weather) : undefined
+// one for the worker and the lines being drawn
+const seamapTiles = config.seamapEnabled ? new SeamapTiles({ pool, source: tileSource(config.seamapTilesUrl) }) : undefined
 const shared = { ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
-const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...shared })
+const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}) })
 app.live.start()
 
 const channels = config.notifyUrls.map((u) => parseChannel(u))
@@ -53,7 +55,7 @@ worker = new BackgroundWorker({
   // tracks, weather and places may have changed: refresh open dashboards
   onRun: () => app.live.notifyAll(),
   // bridges and locks along routes (0.22): only when switched on
-  ...(config.seamapEnabled ? { seamap: new SeamapTiles({ pool, source: tileSource(config.seamapTilesUrl) }) } : {}),
+  ...(seamapTiles ? { seamap: seamapTiles } : {}),
   onRoutesChecked: (boats) => boats.forEach((b) => app.live.notify(b)),
   ...external,
   ...shared,

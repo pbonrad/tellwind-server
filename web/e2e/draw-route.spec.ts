@@ -152,3 +152,45 @@ test('draw a route, change it, save the change as a new one', async ({ page, bas
     await page.request.delete(`${api}/home`, { headers })
   }
 })
+
+// the e2e server reads the test tiles (server/test/fixtures/seamap), never the internet
+test('bridges and locks along the line while it is drawn', async ({ page, baseURL }, info) => {
+  const phone = info.project.name === 'phone'
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const boat = new URL(page.url()).pathname.split('/')[2]!
+  const api = `/api/v1/boats/${boat}/routes`
+  const headers = { origin: baseURL! }
+  // past the bridge at Kornwerderzand, not yet in its lock
+  const drawn = await page.request.post(`${api}/drawn`, { headers, data: { coordinates: [[5.331, 53.084], [5.333, 53.079], [5.3358, 53.0721]] } })
+  const { id } = ((await drawn.json()) as { route: { id: string } }).route
+  try {
+    await page.goto(`/boats/${boat}/routes/${id}?edit=1`)
+    const list = page.getByRole('region', { name: 'On the way' })
+    if (phone) await page.getByRole('button', { name: /^1 bridge$/ }).click()
+    await expect(list.getByRole('listitem')).toHaveText([/^Kornwerderzand, brug in de A-7/])
+    await expect(page.locator('.map-way-marker')).toHaveCount(1)
+    // a row shows it on the map; its marker does too, and draws no point there
+    await list.getByRole('button', { name: /^Kornwerderzand/ }).click()
+    await expect(page.locator('.way-popup')).toContainText(/VHF 18/)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.way-popup')).toHaveCount(0)
+    await page.locator('.map-way-marker').click()
+    await expect(page.locator('.way-popup')).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: '3 points' })).toBeVisible()
+    // ending north of the bridge nothing is on the way any more: nothing is said
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Point 3', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Delete')
+    await expect(page.getByRole('status').filter({ hasText: '2 points' })).toBeVisible()
+    await expect(page.locator('.map-way-marker')).toHaveCount(0, { timeout: 10_000 })
+    await expect(list).toHaveCount(0)
+  } finally {
+    await page.request.delete(`${api}/${id}`, { headers })
+  }
+})

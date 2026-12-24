@@ -2078,6 +2078,34 @@ paths:
         '413': { $ref: '#/components/responses/TooLarge' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /api/v1/boats/{boatId}/routes/drawn/way:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: checkDrawnWay
+      description: >-
+        What a line passes while it is being drawn (owner and crew): bridges, locks and borders as on a saved route's page,
+        nothing is stored. `pending`: not done within about 10 s (tiles still to be fetched); ask again, it goes on from there.
+        422 `too_long`: over 2000 km; 404 also when bridges and locks are switched off (SEAMAP_ENABLED=false).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DrawnLine' }
+      responses:
+        '200':
+          description: Its ids hold for this answer only, not for `…/way/{featureId}`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OnTheWay' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/boats/{boatId}/routes/{routeId}/line:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -4123,6 +4151,13 @@ components:
       properties:
         coordinates: { $ref: '#/components/schemas/RouteCoordinates' }
         copyOf: { type: string, description: The route it was drawn from. }
+
+    DrawnLine:
+      type: object
+      required: [coordinates]
+      additionalProperties: false
+      properties:
+        coordinates: { $ref: '#/components/schemas/RouteCoordinates' }
 
     RouteLineUpdate:
       type: object

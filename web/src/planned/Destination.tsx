@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Destination, DestinationProposal, SharedDestination } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
@@ -284,19 +284,85 @@ export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId:
 }
 
 /**
- * A route's page: makes one of its ends the destination. Where both directions are possible (the boat lies
- * along the route) a button for each; none when the route does not pass near the boat. `only`: just sailing it that
- * way (reverse or not; a trip's next leg), and nothing at all while the boat is elsewhere.
+ * A route's page: one icon among its actions (owner's wish 2026-12-24: the words took a row of their own), which opens the
+ * ends the boat can head for, by name: an icon alone would not say which, and choosing one changes the dashboard for all.
+ * Filled while the route leads to the destination; away from the route it says why there is nothing to choose.
  */
-export function SetAsDestination({ boatId, routeId, only }: { boatId: string; routeId: string; only?: boolean }) {
+export function DestinationMenu({ boatId, routeId }: { boatId: string; routeId: string }) {
   const proposals = useDestinations(boatId)
   const set = useSetDestination(boatId)
-  // short: the route page's action bar stays one row on a phone (0.18.1, UX review U1)
+  const sentence = useDestinationSentence(boatId, true)
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const id = useId()
+  useEffect(() => {
+    if (!open) return
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key !== 'Escape' : root.current?.contains(e.target as Node)) return
+      setOpen(false)
+      if (e instanceof KeyboardEvent) button.current?.focus()
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [open])
+  if (!proposals.data) return null
+  const mine = proposals.data.filter((p) => p.routeId === routeId)
+  const current = mine.find((p) => p.current)
+  const label = current ? sentence(shortEndName(current)) : t('destination.set')
+  return (
+    <div className="menu" ref={root}>
+      <button
+        ref={button}
+        type="button"
+        className="button-secondary button-icon route-destination"
+        data-current={current ? true : undefined}
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen(!open)}
+      >
+        <PinIcon kind={current ? 'end' : 'destination'} size={18} />
+      </button>
+      {open ? (
+        <div className="menu-popover route-destination-menu" id={id} role="group" aria-label={t('destination.title')}>
+          {mine.map((p) =>
+            p.current ? (
+              <p key={String(p.reverse)} className="menu-option route-is-destination" role="status">
+                <Icon name="check" size={18} />
+                {sentence(shortEndName(p))}
+              </p>
+            ) : (
+              <button key={String(p.reverse)} type="button" className="menu-option" disabled={set.isPending} onClick={() => set.mutate({ routeId, reverse: p.reverse })}>
+                {t('destination.sailTo', { place: shortEndName(p) })}
+              </button>
+            ),
+          )}
+          {mine.length ? null : <p className="muted">{t('destination.routeNotNear')}</p>}
+          {set.error ? (
+            <p className="form-error" role="alert">
+              {errorText(set.error)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** A trip's next leg: makes its end the destination, sailed that way (`only`: reverse or not); nothing while the boat is elsewhere. */
+export function SetAsDestination({ boatId, routeId, only }: { boatId: string; routeId: string; only: boolean }) {
+  const proposals = useDestinations(boatId)
+  const set = useSetDestination(boatId)
   const sentence = useDestinationSentence(boatId, true)
   if (!proposals.data) return null
-  const mine = proposals.data.filter((p) => p.routeId === routeId && (only === undefined || p.reverse === only))
-  if (!mine.length && only !== undefined) return null
-  if (!mine.length) return <p className="route-not-near muted">{t('destination.routeNotNear')}</p>
+  const mine = proposals.data.filter((p) => p.routeId === routeId && p.reverse === only)
+  if (!mine.length) return null
   return (
     <>
       {mine.map((p) =>

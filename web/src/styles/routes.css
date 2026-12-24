@@ -165,12 +165,6 @@
 .routes-destination {
   margin-top: var(--space-3);
 }
-.route-not-near {
-  flex: 1;
-  align-self: center;
-  margin: 0;
-  font-size: 0.85rem;
-}
 .route-is-destination {
   display: inline-flex;
   align-items: center;
@@ -179,26 +173,34 @@
   font-size: 0.9rem;
   font-weight: 600;
 }
-/* the route page's action bar: names are never cut (UX review 2026-12-23, "Destination: …"). One row where all of it
-   fits, else the destination on a line of its own above the icons. (0.18.1 kept it to one
-   row because the bar then stood over a phone's charts; since 2026-12-19 it scrolls with the page there.) */
+/* the route page's action bar: icons on one row (owner's wish 2026-12-24); the pin opens the ends to sail to */
 .route-page .track-actions {
   align-items: center;
 }
-.route-destination {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+.route-destination[data-current] {
+  border-color: var(--primary);
 }
-.route-destination:empty {
-  display: none;
+.route-destination-menu {
+  max-width: calc(100vw - 2 * var(--space-4));
 }
-/* the hint gives way beside the icons: it is a sentence and may wrap */
-.route-destination:has(.route-not-near) {
-  flex: 1 1 10rem;
+.route-destination-menu button,
+.route-destination-menu p {
+  min-height: 44px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+.route-destination-menu button {
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.route-destination-menu button:hover,
+.route-destination-menu button:focus-visible {
+  background: var(--surface-2);
 }
 .route-more-actions {
   display: flex;
@@ -1867,6 +1869,42 @@
   position: absolute;
   inset: -4px;
   content: '';
+}
+/* bridges, locks and borders of the line as drawn; faint while a changed line is checked */
+.editor-way[data-stale] {
+  opacity: 0.55;
+}
+.editor-way-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.editor-way-summary[data-tone='alert'] {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.editor-way-summary span {
+  flex: 1;
+}
+.editor-way-summary[aria-expanded='true'] .icon:last-child {
+  transform: rotate(180deg);
+}
+.editor-way-list {
+  max-height: 30vh;
+  margin-top: var(--space-2);
+  overflow-y: auto;
 }
 .editor-bar {
   position: fixed;
