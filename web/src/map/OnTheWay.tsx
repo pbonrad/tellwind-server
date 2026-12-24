@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteBorder, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLock, RouteRock, WayCorrection } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteBorder, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLand, RouteLock, RouteRock, WayCorrection } from '../api/schema.gen.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { formatBoatLength, formatDepth, formatDistance, formatNear } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -20,7 +20,7 @@ import type { WayMarker, WayMarkersOptions } from './WayMarkers.tsx'
  * 0.33: a planned route also where the water is tight or too shallow for the draft at the lowest tide, and mapped rocks near the
  * line (owner's decisions 2026-12-24). They mark, they never say that the boat fits.
  */
-type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'depth'; tight: boolean } & Omit<RouteDepth, 'kind'>)
+type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'land' } & RouteLand) | ({ kind: 'depth'; tight: boolean } & Omit<RouteDepth, 'kind'>)
 
 /** The start harbour before anything at the same distance, the end harbour after. */
 const rank = (item: Item) => (item.kind === 'harbour' ? (item.end === 'start' ? 0 : 2) : 1)
@@ -42,6 +42,7 @@ export function wayItems(way: OnTheWayData): Item[] {
     ...way.harbours.map((h) => ({ kind: 'harbour' as const, ...h })),
     ...way.borders.map((b) => ({ kind: 'border' as const, ...b })),
     ...(way.rocks ?? []).map((r) => ({ kind: 'rock' as const, ...r })),
+    ...(way.land ?? []).map((l) => ({ kind: 'land' as const, ...l })),
     ...depthItems(way.depths),
   ].sort((a, b) => (rank(a) !== 1 || rank(b) !== 1 ? rank(a) - rank(b) : 0) || a.distance - b.distance)
 }
@@ -49,13 +50,13 @@ export function wayItems(way: OnTheWayData): Item[] {
 /**
  * What of a route's bridges, locks and borders is still ahead of the boat (0.28, the dashboard's tab): in the order
  * sailed, `distance` = what is left to sail to each, the destination's harbour last. `along`: how far the boat is, in
- * the direction sailed. Without rocks and depths: under way those would come close to navigation.
+ * the direction sailed. Without rocks, depths and land: under way those would come close to navigation.
  */
 export function wayStillAhead(way: OnTheWayData, { length, along, reverse }: { length: number; along: number; reverse: boolean }): OnTheWayData {
   const ahead = <T extends { distance: number }>(items: T[]) =>
     items.map((x) => ({ ...x, distance: (reverse ? length - x.distance : x.distance) - along })).filter((x) => x.distance > 0)
   const bridges = ahead(way.bridges)
-  const { rocks: _rocks, depths: _depths, ...rest } = way
+  const { rocks: _rocks, depths: _depths, land: _land, ...rest } = way
   return {
     ...rest,
     bridges,
@@ -73,6 +74,7 @@ const sideName = (code: string | null) => (code ? countryName(code) : t('way.int
 /** A border's name: "Netherlands → Germany", "Netherlands → International waters". */
 const nameOf = (item: Item): string => {
   if (item.kind === 'border') return `${sideName(item.from)} → ${sideName(item.to)}`
+  if (item.kind === 'land') return t('way.land')
   if (item.kind === 'depth') return t(item.tight ? 'way.depth.tight' : 'way.depth.shallow')
   if (item.kind === 'rock') return item.name ?? rockName(item)
   return item.name ?? t(UNNAMED[item.kind])
@@ -87,7 +89,7 @@ function rockName({ types, count }: RouteRock): string {
 /** A depth rounded down: 1.86 m must not read as 1.9 m beside a draft of 1.9 m. */
 const depthText = (m: number) => formatDepth(Math.floor(m * 10 + 1e-6) / 10)
 
-const ICONS: Record<Item['kind'], IconName> = { bridge: 'bridge', lock: 'lock', harbour: 'anchor', border: 'trips', rock: 'rock', depth: 'depth' }
+const ICONS: Record<Item['kind'], IconName> = { bridge: 'bridge', lock: 'lock', harbour: 'anchor', border: 'trips', rock: 'rock', depth: 'depth', land: 'land' }
 /** A bridge that opens has its own icon (both leaves raised); fixed ones and those not known keep the arch. */
 const iconOf = (item: Item): IconName => (item.kind === 'bridge' && item.opens ? 'bridgeOpening' : ICONS[item.kind])
 
@@ -127,6 +129,7 @@ export function verdictText(item: Item, inRow = false): string {
   if (item.kind === 'harbour') return `${harbourKind(item)} · ${t(item.end === 'start' ? 'way.atStart' : 'way.atEnd')}`
   if (item.kind === 'lock') return t('way.lock')
   if (item.kind === 'border') return t('way.border')
+  if (item.kind === 'land') return t('way.land.for', { length: formatDistance(item.length) })
   if (item.kind === 'depth') return t(item.depth <= 0 ? 'way.depth.dry' : 'way.depth.least', { depth: depthText(item.depth), length: formatDistance(item.length) })
   if (item.kind === 'rock') {
     const off = t(item.count > 1 ? 'way.rock.nearest' : 'way.rock.off', { off: formatNear(item.off) })
@@ -148,6 +151,7 @@ export function verdictText(item: Item, inRow = false): string {
 
 const toneOf = (item: Item): WayMarker['tone'] => {
   if (item.kind === 'bridge') return item.verdict === 'tooLow' ? 'alert' : item.verdict === 'mustOpen' ? 'open' : 'plain'
+  if (item.kind === 'land') return 'alert'
   if (item.kind === 'depth') return item.tight ? 'open' : 'alert'
   return item.kind === 'rock' ? 'open' : 'plain'
 }
@@ -155,7 +159,7 @@ const toneOf = (item: Item): WayMarker['tone'] => {
 /**
  * Harbours get no marker of their own (the route's pins mark them, owner's decision): the pin at their end and their
  * row open their pop-up, at the pin (`ends`: the route's start and end).
- * `brief`: beside the weather only the too shallow stretches of the depths and rocks: the line has its colours there.
+ * `brief`: beside the weather only land and the too shallow stretches, no rocks: the line has its colours there.
  */
 export function wayMarkers(way: OnTheWayData, ends?: { start: Position; end: Position }, brief = false): WayMarker[] {
   const items = wayItems(way).filter((i) => !brief || (i.kind !== 'rock' && !(i.kind === 'depth' && i.tight)))
@@ -169,6 +173,10 @@ export function wayMarkers(way: OnTheWayData, ends?: { start: Position; end: Pos
     ...(item.kind === 'harbour' ? { pin: item.end } : {}),
   }))
 }
+
+/** What is drawn over a planned route's line: tight (orange), too shallow or land (red dashes). */
+export const badStretches = (way: OnTheWayData | null | undefined): Pick<RouteDepth, 'kind' | 'line'>[] | null =>
+  way ? [...(way.depths?.stretches ?? []), ...(way.land ?? []).map((l) => ({ kind: 'shallow' as const, line: l.line }))] : null
 
 /** A bridge's kind as people say it: "Bascule bridge", "Fixed bridge"; none when not mapped. */
 function categoryText(b: RouteBridge): string | null {
@@ -230,13 +238,15 @@ function WarningBox({ role, text, onShow }: { role: 'alert' | 'note'; text: stri
 }
 
 /**
- * The route page: "1 fixed bridge on this route is lower than the boat's air height.", "1.2 nm of this route are shallower
+ * The route page: "1.4 nm of this route crosses land.", "1 fixed bridge on this route is lower than the boat's air height.", "1.2 nm of this route are shallower
  * than the boat's draft at the lowest tide." `onShow` gets the first such bridge or stretch.
  */
 export function WayWarning({ way, onShow }: { way: OnTheWayData | null | undefined; onShow: (id: string | null) => void }) {
   const shallow = way?.depths?.stretches.find((d) => d.kind === 'shallow')
+  const land = way?.land?.[0]
   return (
     <>
+      {land ? <WarningBox role="alert" text={landWarning(way!.land!.reduce((sum, l) => sum + l.length, 0))} onShow={() => onShow(land.id)} /> : null}
       {way?.tooLow ? (
         <WarningBox role="alert" text={tn('way.tooLowWarning', way.tooLow)} onShow={() => onShow(way.bridges.find((b) => b.verdict === 'tooLow')?.id ?? null)} />
       ) : null}
@@ -247,6 +257,8 @@ export function WayWarning({ way, onShow }: { way: OnTheWayData | null | undefin
 
 /** How much of a route is too shallow, in words (its page, the routes list). */
 export const shallowWarning = (metres: number) => t('way.depth.warning', { length: formatDistance(metres) })
+
+export const landWarning = (metres: number) => t('way.land.warning', { length: formatDistance(metres) })
 
 /** What is to be said once about the depths, above the list. */
 function DepthHints({ depths, owner }: { depths: RouteDepths; owner: boolean }) {

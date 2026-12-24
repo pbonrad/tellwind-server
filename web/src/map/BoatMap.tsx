@@ -76,8 +76,8 @@ export interface BoatMapProps {
    * line; the track keeps its own colours. Empty or null: the line as it is.
    */
   levels?: Array<{ type: 'Feature'; properties: { level: number; ahead?: boolean }; geometry: { type: 'LineString'; coordinates: number[][] } }> | null
-  /** Where a planned route is tight or too shallow (0.33): orange, and red dashes, over its line. Never with `levels`. */
-  shoals?: RouteDepth[] | null
+  /** Where a planned route is tight, or too shallow or on land (0.33): orange, and red dashes, over its line. Never with `levels`. */
+  shoals?: Pick<RouteDepth, 'kind' | 'line'>[] | null
   /**
    * Stretches of the route to mark (2026-12-17: the alert hovered or tapped on a planned route's weather): a wide,
    * soft band under the level colours, so they stay readable. Empty or null: none.

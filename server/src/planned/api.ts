@@ -13,7 +13,7 @@ import { checkImport, proposeDestinations, removeDestination, setDestination, tr
 import { routeHistory } from './history.ts'
 import { clean, MAX_POINTS_PER_ROUTE, parseRoutes, type ParsedRoute } from './parse.ts'
 import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
-import { drawnOnTheWay, onTheWay, tooLowCounts, WAY_OFF, type OnTheWayDto } from '../seamap/on-the-way.ts'
+import { drawnOnTheWay, onTheWay, landLengths, tooLowCounts, WAY_OFF, type OnTheWayDto } from '../seamap/on-the-way.ts'
 import type { SeamapTiles } from '../seamap/tiles.ts'
 import type { Depths } from '../seascape/along.ts'
 import { drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
@@ -122,8 +122,9 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const routes = await listRoutes(pool, boat.id)
     const ids = routes.map((r) => r.id)
     const tooLow = seamap ? await tooLowCounts(pool, ids, boat.details.airHeight) : undefined
+    const land = seamap ? await landLengths(pool, ids) : undefined
     const shallow = opts.depths ? await shallowParts(pool, ids, boat.details.draft) : undefined
-    return { routes: routes.map((r) => ({ ...r, ...(tooLow ? { tooLow: tooLow.get(r.id) ?? 0 } : {}), ...(shallow ? { tooShallow: shallow.get(r.id) ?? 0 } : {}) })) }
+    return { routes: routes.map((r) => ({ ...r, ...(tooLow ? { tooLow: tooLow.get(r.id) ?? 0 } : {}), ...(land ? { crossesLand: land.get(r.id) ?? 0 } : {}), ...(shallow ? { tooShallow: shallow.get(r.id) ?? 0 } : {}) })) }
   })
 
   app.get(`${base}/:routeId`, auth, async (req) => {

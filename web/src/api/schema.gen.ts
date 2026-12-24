@@ -1027,6 +1027,8 @@ export type PlannedRoute = {
   tooLow?: number
   /** In the list of routes: m of it that are shallower than the boat's draft at the lowest tide (0.33); 0 also while not worked out or without a draft. Absent with DEPTHS_ENABLED=false. */
   tooShallow?: number
+  /** In the list of routes: m of it that cross land (0.33); 0 also while not looked up yet. Absent with SEAMAP_ENABLED=false. */
+  crossesLand?: number
 }
 
 /** A route's or (0.23) a track's bridges and locks in order along the line, the harbours at its start and end and (0.23) the borders it crosses (the route and track pages only; absent when SEAMAP_ENABLED=false, for a route only when DEPTHS_ENABLED=false too), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m; borders from Natural Earth and, at sea, Marine Regions' waters (with international waters in between: one where the line leaves a country, one where it enters the next). May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route or track was saved or changed; underway: a track not ended yet (looked at once it has). A track's bridges are not checked against the air height (the boat has passed them): their verdict is always unknown, and tooLow 0. Bridges and locks come with the boat's corrections (renamed, or removed: then only in removed, and not counted in tooLow). A route has rocks and depths as well (0.33). off: bridges, locks and rocks are switched off (SEAMAP_ENABLED=false) and only the depths are there. */
@@ -1044,7 +1046,21 @@ export type OnTheWay = {
   tooLow: number
   /** Mapped rocks, wrecks and obstructions near the line, in order along it; not for tracks (0.33). */
   rocks?: RouteRock[]
+  /** Where the line crosses land for 50 m or more, in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known. */
+  land?: RouteLand[]
   depths?: RouteDepths
+}
+
+export type RouteLand = {
+  id: string
+  /** m from the start along the line to where it begins */
+  distance: number
+  /** m */
+  length: number
+  /** The middle of the stretch. */
+  position: Position
+  /** The stretch's line, [longitude, latitude]. */
+  line: number[][]
 }
 
 /** Rocks, wrecks and obstructions within 100 m of the line (OpenStreetMap; many are not mapped); those within 200 m of each other along it are one entry, placed at the nearest. Left out when mapped 2 m or more deeper than the boat's draft. */

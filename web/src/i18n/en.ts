@@ -1353,6 +1353,7 @@ export const en = {
   'editor.way.locks_other': '{count} locks',
   'editor.way.borders_one': '{count} border',
   'editor.way.borders_other': '{count} borders',
+  'editor.way.land': 'crosses land for {length}',
   'editor.way.shallow': 'too shallow for {length}',
   'editor.way.tight': 'tight for {length}',
   'editor.way.rocks_one': '{count} rock',
@@ -1472,6 +1473,9 @@ export const en = {
   'way.removedCount_other': '{count} removed',
   'way.hideRemoved': 'Hide',
   'way.restore': 'Restore',
+  'way.land': 'Crosses land',
+  'way.land.for': 'For {length}',
+  'way.land.warning': '{length} of this route crosses land.',
   'way.source': 'From OpenStreetMap (© OpenStreetMap contributors, tiles © Open Waters), Natural Earth and Marine Regions (Flanders Marine Institute, CC BY). May be missing or out of date, and clearances depend on the water level. Not for navigation: check the chart and the almanac.',
   // seamark pop-ups (0.22): kinds and OpenStreetMap values; one missing here is shown as its OpenStreetMap words
   'seamark.popup': 'Seamark',

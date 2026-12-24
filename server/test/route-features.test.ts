@@ -295,7 +295,7 @@ describe('bridges and locks along a route', () => {
       const routeId = await importRoute(KORNWERDERZAND)
       await checkPendingRoutes(pool, tiles)
       const saved = (await route(routeId)).onTheWay
-      const plain = (way: any) => ({ ...way, ...Object.fromEntries(['bridges', 'locks', 'harbours', 'borders'].map((k) => [k, way[k].map(({ id: _, ...x }: any) => x)])) })
+      const plain = (way: any) => ({ ...way, ...Object.fromEntries(['bridges', 'locks', 'harbours', 'borders', 'land'].map((k) => [k, way[k].map(({ id: _, ...x }: any) => x)])) })
       await withServer({ seamapTiles: tiles }, async (check) => {
         const res = await check(KORNWERDERZAND)
         expect(res.status).toBe(200)

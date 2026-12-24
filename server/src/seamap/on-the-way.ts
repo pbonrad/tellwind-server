@@ -94,6 +94,16 @@ export interface RockDto {
   depth: number | null
 }
 
+/** Where a planned route crosses land (0.33); `position` is the middle of the stretch. */
+export interface LandDto {
+  id: string
+  /** From the route's start to where it begins (m), and how long it is. */
+  distance: number
+  length: number
+  position: { latitude: number; longitude: number }
+  line: [number, number][]
+}
+
 export interface OnTheWayDto {
   /** underway: a track still under way (looked at once it has ended); off: SEAMAP_ENABLED=false, only the depths are there. */
   status: 'pending' | 'underway' | 'ready' | 'off'
@@ -106,6 +116,7 @@ export interface OnTheWayDto {
   tooLow: number
   /** Routes only (0.33). */
   rocks?: RockDto[]
+  land?: LandDto[]
   /** Routes only (0.33); absent: DEPTHS_ENABLED=false. */
   depths?: RouteDepths
 }
@@ -119,13 +130,13 @@ export function verdictOf(d: Pick<BridgeDetails, 'clearance' | 'opens'>, airHeig
 interface Row {
   id: string
   owner_id: string
-  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock'
+  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land'
   osm_id: string | null
   name: string | null
   lat: number
   lon: number
   distance_m: number
-  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & Partial<RockDetails> & { from?: string; to?: string }
+  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & Partial<RockDetails> & { from?: string; to?: string; length?: number; line?: [number, number][] }
   /** The boat's correction: its name (null: as mapped) and whether removed. */
   corrected_name: string | null
   hidden: boolean
@@ -219,6 +230,11 @@ function rocksOf(rows: Row[], draft: number | null): RockDto[] {
   })
 }
 
+const landOf = (rows: Row[]): LandDto[] =>
+  rows
+    .filter((r) => r.kind === 'land')
+    .map((r) => ({ id: r.id, distance: r.distance_m, length: r.details.length ?? 0, position: { latitude: r.lat, longitude: r.lon }, line: r.details.line ?? [] }))
+
 /** The DTO from stored rows; bridges checked against `airHeight` (null: not checked). */
 function dtoOf(all: Row[], airHeight: number | null): OnTheWayDto {
   const features = all.filter((r) => !r.hidden)
@@ -250,7 +266,7 @@ export async function onTheWay(pool: Pool, routeId: string, boat: BoatSize): Pro
   const { rows } = await pool.query<{ checked: boolean }>('SELECT features_checked_at IS NOT NULL AS checked FROM planned_routes WHERE id = $1', [routeId])
   if (!rows[0]?.checked) return { status: 'pending', ...EMPTY }
   const all = await rowsOf(pool, 'route_features', [routeId])
-  return { ...dtoOf(all, boat.airHeight), rocks: rocksOf(all, boat.draft) }
+  return { ...dtoOf(all, boat.airHeight), rocks: rocksOf(all, boat.draft), land: landOf(all) }
 }
 
 /**
@@ -288,7 +304,7 @@ function drawnIds(features: FeatureRow[]): string[] {
  */
 export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: string, line: number[][], boat: BoatSize, signal: AbortSignal): Promise<OnTheWayDto> {
   const late = new Promise<null>((resolve) => signal.addEventListener('abort', () => resolve(null), { once: true }))
-  const found = await Promise.race([featuresAlong(pool, tiles, line, { rocks: true, signal }), late])
+  const found = await Promise.race([featuresAlong(pool, tiles, line, { planned: true, signal }), late])
   if (!found) return { status: 'pending', ...EMPTY }
   const ids = drawnIds(found.rows)
   const { rows } = await pool.query<Row>(
@@ -301,7 +317,7 @@ export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: stri
       ORDER BY f.distance_m, f.id`,
     [boatId, JSON.stringify(found.rows.map((r, i) => ({ ...r, id: ids[i] })))],
   )
-  return { ...dtoOf(rows, boat.airHeight), rocks: rocksOf(rows, boat.draft) }
+  return { ...dtoOf(rows, boat.airHeight), rocks: rocksOf(rows, boat.draft), land: landOf(rows) }
 }
 
 /** The answer when bridges and locks are switched off: only the depths. */
@@ -315,4 +331,13 @@ export async function tooLowCounts(pool: Pool, routeIds: string[], airHeight: nu
     if (!r.hidden && bridge(r, airHeight).verdict === 'tooLow') counts.set(r.owner_id, (counts.get(r.owner_id) ?? 0) + 1)
   }
   return counts
+}
+
+/** How much of each route crosses land (m; the routes list's warning, 0.33); none when it does not. */
+export async function landLengths(pool: Pool, routeIds: string[]): Promise<Map<string, number>> {
+  const { rows } = await pool.query<{ id: string; metres: number }>(
+    `SELECT route_id::text AS id, sum((details->>'length')::float8) AS metres FROM route_features WHERE route_id = ANY($1::bigint[]) AND kind = 'land' GROUP BY route_id`,
+    [routeIds],
+  )
+  return new Map(rows.map((r) => [r.id, Math.round(r.metres)]))
 }

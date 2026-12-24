@@ -1,6 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { mercatorX, mercatorY, tilesAlong, type TileId } from '../geo/tiles.ts'
 import { correctionFor, lowWaterAt, NO_CORRECTION, Surveys, TIDELESS_M, type LowWater, type Survey } from './datum.ts'
+import { distances, perDegree } from '../geo/line.ts'
 import { decodeDepths, DEPTH_ZOOM, DRYING, LAND, OVERVIEW_ZOOM, TILE_PIXELS as N, UNKNOWN, type SeascapeTiles } from './tiles.ts'
 import { Lakes } from './waters.ts'
 
@@ -47,40 +48,6 @@ export interface Stretch {
   /** Least depth at the lowest tide (m; 0 or less: falls dry), and where along the line. */
   depth: number
   depthAt: number
-}
-
-/** Metres per degree of latitude and longitude at a latitude (WGS 84, as PostGIS measures). */
-function perDegree(lat: number): [number, number] {
-  const f = (lat * Math.PI) / 180
-  const e2 = 0.00669437999014
-  const w = 1 - e2 * Math.sin(f) ** 2
-  return [((6_378_137 * (1 - e2)) / w ** 1.5) * (Math.PI / 180), (6_378_137 / Math.sqrt(w)) * Math.cos(f) * (Math.PI / 180)]
-}
-
-function legLength(a: number[], b: number[]): number {
-  const [lat, lon] = perDegree((a[1]! + b[1]!) / 2)
-  return Math.hypot((b[1]! - a[1]!) * lat, (b[0]! - a[0]!) * lon)
-}
-
-/** How far along the line each of its points is; the last is its length. */
-export function distances(line: number[][]): number[] {
-  const out = [0]
-  for (let i = 1; i < line.length; i++) out.push(out[i - 1]! + legLength(line[i - 1]!, line[i]!))
-  return out
-}
-
-/** The part of a line from one distance to another, with the points between them. */
-export function part(line: number[][], along: number[], from: number, to: number): [number, number][] {
-  const at = (d: number): [number, number] => {
-    let i = 1
-    while (i < line.length - 1 && along[i]! < d) i++
-    const leg = along[i]! - along[i - 1]!
-    const t = leg > 0 ? Math.max(0, Math.min(1, (d - along[i - 1]!) / leg)) : 0
-    const [a, b] = [line[i - 1]!, line[i]!]
-    return [a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t]
-  }
-  const between = line.filter((_, i) => along[i]! > from && along[i]! < to) as [number, number][]
-  return [at(from), ...between, at(to)]
 }
 
 /** Whether there is land within `r` pixels of a place. */

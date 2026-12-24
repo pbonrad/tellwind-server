@@ -1150,6 +1150,9 @@
 
 /* Bridges and locks along a route (0.22). Markers: small round buttons on the line; maps are always light, so fixed
    colours (red: a fixed bridge too low, amber: must open). */
+.maplibregl-popup {
+  z-index: 2;
+}
 .map-way-marker {
   display: grid;
   place-items: center;
@@ -1192,6 +1195,8 @@
 }
 /* a route's start or end pin that opens the harbour there */
 .map-pin-link {
+  /* above the markers of what lies beside the end (a stretch over land), below pop-ups */
+  z-index: 1;
   cursor: pointer;
 }
 .way-popup .maplibregl-popup-close-button {

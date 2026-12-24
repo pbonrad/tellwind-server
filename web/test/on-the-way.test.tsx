@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OnTheWay as OnTheWayData, WayCorrection } from '../src/api/schema.gen.ts'
-import { OnTheWay, WayDetails, WayWarning, wayItems, wayMarkers, wayStillAhead } from '../src/map/OnTheWay.tsx'
+import { badStretches, OnTheWay, WayDetails, WayWarning, wayItems, wayMarkers, wayStillAhead } from '../src/map/OnTheWay.tsx'
 
 afterEach(cleanup)
 
@@ -224,6 +224,22 @@ describe('depths and rocks along a planned route (0.33)', () => {
     show({ ...shoals([]), status: 'off', bridges: [] }, 'route')
     expect(text()).toContain('switched off on this server')
     expect(text()).not.toContain('From OpenStreetMap (')
+  })
+
+  it('land: the first warning, also without a draft, with its row and marker beside the weather too', () => {
+    const land = { id: 'l', distance: 5000, length: 2600, position: at(53.07), line: [[5.3, 53.1], [5.3, 53.05]] }
+    const data = { ...shoals([stretch('a', 'shallow', 2000, 1852, 1)]), land: [land, { ...land, id: 'm', distance: 9000, length: 178 }] }
+    const onShow = vi.fn()
+    render(<WayWarning way={data} onShow={onShow} />)
+    expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([expect.stringContaining('1.5 nm of this route crosses land.'), expect.stringContaining('shallower')])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Show' })[0]!)
+    expect(onShow).toHaveBeenCalledWith('l')
+    cleanup()
+    show({ ...data, depths: { ...data.depths!, status: 'no_draft', stretches: [] } }, 'route')
+    expect(text()).toContain('Crosses landFor 1.4 nm2.7 nm')
+    expect(wayMarkers(data, undefined, true).filter((m) => m.tone === 'alert').map((m) => m.id)).toEqual(['a', 'l', 'm'])
+    expect(badStretches(data)!.map((s) => s.kind)).toEqual(['shallow', 'shallow', 'shallow'])
+    expect(wayStillAhead(data, { length: 50_000, along: 0, reverse: false })).not.toHaveProperty('land')
   })
 
   it('not under way: the dashboard shows neither', () => {

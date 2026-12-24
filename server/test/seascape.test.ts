@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { tileSource as anyTileSource, type TileSource } from '../src/geo/tiles.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { checkPendingRoutes } from '../src/seamap/features.ts'
 import { SeamapTiles, tileSource } from '../src/seamap/tiles.ts'
-import { dropFeet, Depths, distances, part, stretches, type DepthSamples } from '../src/seascape/along.ts'
+import { distances, part } from '../src/geo/line.ts'
+import { landAlong } from '../src/seamap/land.ts'
+import { dropFeet, Depths, stretches, type DepthSamples } from '../src/seascape/along.ts'
 import { correctionFor, lowWaterAt, Surveys } from '../src/seascape/datum.ts'
 import { checkPendingDepths } from '../src/seascape/routes.ts'
 import { decodeDepths, DRYING, LAND, SeascapeTiles, UNKNOWN } from '../src/seascape/tiles.ts'
@@ -204,6 +207,22 @@ describe('depths along real lines', () => {
   })
 })
 
+describe('land along a line (0.33)', () => {
+  it('a dike is found each time it is crossed; tiles without data and unreadable ones say nothing', () => {
+    const at = (x: number, y: number) => ({ x, y, data: readFileSync(new URL(`./fixtures/seamap/14/${x}/${y}.pbf`, import.meta.url)) as Uint8Array | null })
+    const tiles = [at(8434, 5331), at(8434, 5332), at(8435, 5331), at(8435, 5332)]
+    const line = [[5.345, 53.085], [5.35, 53.07]]
+    expect(landAlong(line, tiles)).toHaveLength(1)
+    expect(landAlong(line, tiles.map((t) => ({ ...t, data: null })))).toEqual([])
+    expect(landAlong(line, tiles.map((t) => ({ ...t, data: new Uint8Array([1, 2, 3]) })))).toEqual([])
+    // there and back over the dike: two crossings, in order
+    const back = landAlong([...line, [5.345, 53.085]], tiles)
+    expect(back).toHaveLength(2)
+    expect(back[0]!.to).toBeLessThan(back[1]!.from)
+    expect(back[0]!.line).toHaveLength(2)
+  })
+})
+
 describe('depths and rocks on a route\'s page', () => {
   const LIST = '/api/v1/boats/{boatId}/routes'
   const ONE = '/api/v1/boats/{boatId}/routes/{routeId}'
@@ -335,6 +354,24 @@ describe('depths and rocks on a route\'s page', () => {
     }
   })
 
+  it('a route over land: found with its bridges, without a draft, on its page, in the list and while drawn', async () => {
+    // across the Afsluitdijk beside the locks, and through them
+    const OVER = [[5.345, 53.085], [5.35, 53.07]]
+    const over = await importRoute(OVER)
+    const past = await importRoute([[5.331, 53.084], [5.333, 53.079], [5.3358, 53.0721]])
+    await checkPendingRoutes(pool, seamapTiles)
+    const { land } = await way(over)
+    expect(land).toEqual([{ id: expect.any(String), distance: expect.any(Number), length: expect.any(Number), position: expect.any(Object), line: expect.any(Array) }])
+    expect(land[0].length).toBeGreaterThan(100)
+    expect(land[0].length).toBeLessThan(250)
+    expect(land[0].position.latitude).toBeCloseTo(53.0767, 3)
+    expect((await way(past)).land).toEqual([])
+    const list = ((await req(LIST)).body as any).routes
+    expect(list.map((r: any) => [r.id, r.crossesLand]).sort()).toEqual([[over, Math.round(land[0].length)], [past, 0]].sort())
+    const drawn = (await req(CHECK, { method: 'POST', body: { coordinates: OVER } })).body as any
+    expect(drawn.land).toMatchObject([{ distance: land[0].distance, length: land[0].length }])
+  })
+
   it('each switch for itself: depths without bridges and rocks, bridges without depths', async () => {
     await setDraft(1.9)
     const routeId = await importRoute(WADDEN)
@@ -347,6 +384,7 @@ describe('depths and rocks on a route\'s page', () => {
       const list = ((await call(only.url, LIST, { cookie, params: { boatId } })).body as any).routes[0]
       expect(list.tooShallow).toBeGreaterThan(0)
       expect(list).not.toHaveProperty('tooLow')
+      expect(list).not.toHaveProperty('crossesLand')
       const drawn = (await call(only.url, CHECK, { cookie, method: 'POST', body: { coordinates: WADDEN }, params: { boatId } })).body as any
       expect(drawn).toMatchObject({ status: 'off', depths: { status: 'ready' } })
     } finally {

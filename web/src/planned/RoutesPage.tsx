@@ -12,7 +12,7 @@ import { ErrorMessage, ListSkeleton, showError } from '../pages/misc.tsx'
 import { CountryFlags } from '../stats/flags.tsx'
 import { TrackOutline } from '../tracks/TrackOutline.tsx'
 import { MapCredits, SearchField } from '../tracks/TracksPage.tsx'
-import { shallowWarning } from '../map/OnTheWay.tsx'
+import { landWarning, shallowWarning } from '../map/OnTheWay.tsx'
 import { MapThumb } from '../tracks/TrackThumb.tsx'
 import { ImportRoutes, PROBLEM, type Imported } from './ImportRoutes.tsx'
 import { useDestinationSentence, useDestinations, useRoutes } from './queries.ts'
@@ -156,7 +156,7 @@ function Done({ boatId, imported, onClose }: { boatId: string; imported: Importe
 }
 
 const routeWarning = (route: PlannedRoute) =>
-  [route.tooLow ? tn('way.tooLowWarning', route.tooLow) : null, route.tooShallow ? shallowWarning(route.tooShallow) : null].filter(Boolean).join(' ')
+  [route.crossesLand ? landWarning(route.crossesLand) : null, route.tooLow ? tn('way.tooLowWarning', route.tooLow) : null, route.tooShallow ? shallowWarning(route.tooShallow) : null].filter(Boolean).join(' ')
 
 function RouteCard({ route, to }: { route: PlannedRoute; to: string }) {
   const origin = routeOrigin(route)
@@ -167,8 +167,8 @@ function RouteCard({ route, to }: { route: PlannedRoute; to: string }) {
         <p className="track-route">
           <span>{routeTitle(route)}</span>
           <CountryFlags codes={routeCountries(route)} />
-          {route.tooLow || route.tooShallow ? (
-            // a fixed bridge lower than the air height (0.22, owner's decision), or shallower than the draft (0.33): the
+          {route.crossesLand || route.tooLow || route.tooShallow ? (
+            // a fixed bridge lower than the air height (0.22, owner's decision), shallower than the draft or over land (0.33): the
             // route page says which
             <span className="way-list-warning" role="img" aria-label={routeWarning(route)} title={routeWarning(route)}>
               <Icon name="warning" size={16} />

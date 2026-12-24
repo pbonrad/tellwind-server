@@ -399,7 +399,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   critical", instead of a fixed margin); the route's line itself is marked, not on the Weather tab, whose line has the levels' colours. On by default
   (`DEPTHS_ENABLED`). No source that covers one country only. Not for tracks, share pages or the dashboard under way. Settled while building: harbours,
   canals and the water beside a shore count as "no depth known" where the survey is too coarse for them, since otherwise nearly every route
-  was marked; rocks mapped well below the draft are left out.
+  was marked; rocks mapped well below the draft are left out. Added the same day: a warning where a route crosses land (from 50 m).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

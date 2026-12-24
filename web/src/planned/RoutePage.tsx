@@ -18,7 +18,7 @@ import { backFrom } from '../tracks/TrackPage.tsx'
 import { RouteCourse } from './Course.tsx'
 import { EditorBars, EditorPanel, LeaveGuard, useRouteEditor } from './RouteEditor.tsx'
 import { DestinationMenu } from './Destination.tsx'
-import { OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
+import { badStretches, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
 import { RouteWeather, type RouteWeatherMap } from './RouteWeather.tsx'
 import { useCorrectRouteWay, useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
@@ -58,6 +58,7 @@ export function RoutePage() {
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
   const markers = useMemo(() => (way && route ? wayMarkers(way, { start: route.start.position, end: route.end.position }, tab !== 'way') : null), [way, route, tab])
+  const shoals = useMemo(() => badStretches(way), [way])
   // `?edit=1`: the line is being changed, in place (the map stays)
   const editing = params.get('edit') === '1'
   const editor = useRouteEditor(boat, editing ? (route ?? null) : null, () => setParams({}, { replace: true }))
@@ -96,7 +97,7 @@ export function RoutePage() {
           seamarks
           expected={shown ? weatherMap.expected : null}
           levels={shown ? weatherMap.levels : null}
-          shoals={editor ? editor.shoals : tab === 'way' ? (way?.depths?.stretches ?? null) : null}
+          shoals={editor ? editor.shoals : tab === 'way' ? shoals : null}
           marked={shown ? weatherMap.marked : null}
           badges={shown ? weatherMap.badges : null}
           onLineAt={shown ? (weatherMap.onHover ?? undefined) : undefined}

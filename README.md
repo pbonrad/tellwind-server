@@ -53,7 +53,7 @@ trips, look back with statistics, and export them as a readable logbook.
   waves, current, tide) as charts with direction arrows and markers along the route, whose
   line is coloured by level. Tellwind also rates every hour of the week as a departure and suggests the
   best windows, with a strip of every hour coloured by level. For planning, not for navigation.
-- **Depths and rocks along a route:** where a planned route is tight or too shallow for the boat's draft at the
+- **Depths, rocks and land along a route:** a warning where a planned route crosses land, where it is tight or too shallow for the boat's draft at the
   lowest tide, marked orange and red on its line and listed with the least depth, and mapped rocks and wrecks close to
   it, also while you draw. Approximate, for planning, not for navigation.
 - **Bridges and locks along a route:** every bridge and lock near a planned route from
@@ -705,6 +705,9 @@ Good to know:
   changing level (0.3 m). *No depth known for …* adds up what the surveys don't show: most harbours and canals, and water beside
   the shore where a survey is too coarse. Dredged channels and entrances can look shallower than they are. Real tides are
   not used: at high water there is more. For planning, not for navigation: check the chart.
+- **Crosses land:** a red warning when 50 m or more of a planned route lie on land, with each such stretch in the list and in red
+  dashes on the line, also while you draw and in the routes list. It needs no draft. Rivers, canals and harbours count as water;
+  a line that cuts the corner of a narrow canal is reported too.
 - **Country borders:** every map draws them as a dash-dot line, on land and, zoomed in to a coast, at
   sea: where two countries' waters meet (*Denmark – Germany*), else where a country's own waters end
   (*Netherlands · territorial waters*, 12 nm off the coast in most places). Beyond it are international
@@ -1253,7 +1256,7 @@ Set these in `.env`:
 | `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
-| `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
+| `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks, and where routes cross land: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
 
 ### Images and updates

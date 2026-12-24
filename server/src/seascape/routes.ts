@@ -1,5 +1,6 @@
 import type { Pool } from '../db.ts'
-import { distances, part, stretches, type Depths, type DepthSamples, type Stretch } from './along.ts'
+import { distances, part } from '../geo/line.ts'
+import { stretches, type Depths, type DepthSamples, type Stretch } from './along.ts'
 
 /**
  * Depths along planned routes (release 0.33), beside their bridges and locks: worked out by the worker once per line

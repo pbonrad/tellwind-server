@@ -1,0 +1,113 @@
+import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile'
+import { PbfReader } from 'pbf'
+import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
+import { distances, part } from '../geo/line.ts'
+import { SEAMAP_ZOOM } from './tiles.ts'
+
+/**
+ * Where a planned route crosses land (release 0.33, owner's decision 2026-12-24): from the `land` areas (OpenStreetMap) of
+ * the Seamap tiles read for its bridges. Rivers, canals and harbours are cut out of them, down to town canals, unlike in the
+ * depth surveys, where all of these look like land. Checked on 2026-12-24: canals of twelve towns are free of it but for
+ * culverts and brooks; dikes with a road on them are 85 m wide and more.
+ * Not known where there is no tile (nothing mapped there): nothing said.
+ */
+const SAMPLE_M = 10
+/** Less is a lock's gate, a pier or a pontoon drawn as land. */
+export const SHORTEST_LAND_M = 50
+/** Land on both sides of less water than this is one crossing (a ditch, a pond). */
+const JOIN_LAND_M = 100
+
+export interface LandStretch {
+  /** From the line's start along it (m). */
+  from: number
+  to: number
+  /** Its middle and its line, [lon, lat]. */
+  middle: [number, number]
+  line: [number, number][]
+}
+
+interface Area {
+  rings: { x: number; y: number }[][]
+  box: [number, number, number, number]
+}
+
+function landAreas(data: Uint8Array): { extent: number; areas: Area[] } | null {
+  try {
+    const layer = new VectorTile(new PbfReader(data)).layers.land
+    if (!layer) return null
+    const areas: Area[] = []
+    for (let i = 0; i < layer.length; i++) {
+      const f: VectorTileFeature = layer.feature(i)
+      if (f.type !== 3) continue
+      const rings = f.loadGeometry()
+      const box: Area['box'] = [Infinity, Infinity, -Infinity, -Infinity]
+      for (const p of rings.flat()) {
+        if (p.x < box[0]) box[0] = p.x
+        if (p.y < box[1]) box[1] = p.y
+        if (p.x > box[2]) box[2] = p.x
+        if (p.y > box[3]) box[3] = p.y
+      }
+      areas.push({ rings, box })
+    }
+    return { extent: layer.extent, areas }
+  } catch {
+    // a tile that cannot be read says nothing
+    return null
+  }
+}
+
+/** Even-odd over all rings: holes are water. */
+function inside({ rings, box }: Area, x: number, y: number): boolean {
+  if (x < box[0] || y < box[1] || x > box[2] || y > box[3]) return false
+  let within = false
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [a, b] = [ring[i]!, ring[j]!]
+      if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) within = !within
+    }
+  }
+  return within
+}
+
+/** Where a line ([lon, lat]) crosses land, in order along it. */
+export function landAlong(line: number[][], tiles: Tile[]): LandStretch[] {
+  const bytes = new Map(tiles.map((t) => [`${t.x}/${t.y}`, t.data]))
+  const read = new Map<string, ReturnType<typeof landAreas>>()
+  const world = 2 ** SEAMAP_ZOOM
+  const onLand = (lon: number, lat: number): boolean => {
+    const [x, y] = [mercatorX(lon, world), mercatorY(lat, world)]
+    const key = `${Math.floor(x)}/${Math.floor(y)}`
+    let tile = read.get(key)
+    if (tile === undefined) {
+      const data = bytes.get(key)
+      read.set(key, (tile = data ? landAreas(data) : null))
+    }
+    if (!tile) return false
+    const [px, py] = [(x - Math.floor(x)) * tile.extent, (y - Math.floor(y)) * tile.extent]
+    return tile.areas.some((a) => inside(a, px, py))
+  }
+
+  const along = distances(line)
+  const length = along[along.length - 1]!
+  const parts = Math.max(1, Math.ceil(length / SAMPLE_M))
+  const step = length / parts
+  const runs: { from: number; to: number; land: number }[] = []
+  let leg = 1
+  // each sample stands for the step around it
+  for (let k = 0; k < parts; k++) {
+    const d = (k + 0.5) * step
+    while (leg < line.length - 1 && along[leg]! < d) leg++
+    const [a, b] = [line[leg - 1]!, line[leg]!]
+    const legM = along[leg]! - along[leg - 1]!
+    const t = legM > 0 ? (d - along[leg - 1]!) / legM : 0
+    if (!onLand(a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t)) continue
+    const last = runs[runs.length - 1]
+    if (last && k * step - last.to < JOIN_LAND_M) {
+      last.to = (k + 1) * step
+      last.land += step
+    } else runs.push({ from: k * step, to: (k + 1) * step, land: step })
+  }
+  return runs
+    .filter((r) => r.land >= SHORTEST_LAND_M)
+    .map((r) => ({ from: r.from, to: r.to, middle: part(line, along, (r.from + r.to) / 2, (r.from + r.to) / 2)[0]!, line: part(line, along, r.from, r.to) }))
+}

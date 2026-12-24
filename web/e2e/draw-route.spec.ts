@@ -232,3 +232,40 @@ test('too shallow water is marked on the route\'s page and while it is drawn', a
     await page.request.patch(`${api}/details`, { headers, data: { draft: details?.draft ?? null } })
   }
 })
+
+test('a route over land says so: on its page, in the list and while it is drawn', async ({ page, baseURL }, info) => {
+  const phone = info.project.name === 'phone'
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const boat = new URL(page.url()).pathname.split('/')[2]!
+  const api = `/api/v1/boats/${boat}/routes`
+  const headers = { origin: baseURL! }
+  // straight across the Afsluitdijk
+  const drawn = await page.request.post(`${api}/drawn`, { headers, data: { coordinates: [[5.345, 53.085], [5.35, 53.07], [5.345, 53.084]] } })
+  const { id } = ((await drawn.json()) as { route: { id: string } }).route
+  try {
+    await page.goto(`/boats/${boat}/routes/${id}?tab=way`)
+    const warning = page.getByRole('alert').filter({ hasText: 'of this route crosses land' })
+    await expect(warning).toBeVisible({ timeout: 30_000 })
+    await warning.getByRole('button', { name: 'Show' }).click()
+    await expect(page.locator('.way-popup')).toContainText('Crosses land')
+    await page.keyboard.press('Escape')
+    await page.goto(`/boats/${boat}/routes`)
+    await expect(page.getByRole('img', { name: /crosses land/ })).toBeVisible()
+    // drawn back to the north of the dike it is gone
+    await page.goto(`/boats/${boat}/routes/${id}?edit=1`)
+    const said = phone ? page.getByRole('button', { name: /^Crosses land for/ }) : warning
+    await expect(said).toBeVisible()
+    await page.getByRole('button', { name: 'Point 2', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Delete')
+    await expect(page.getByRole('status').filter({ hasText: '2 points' })).toBeVisible()
+    await expect(said).toHaveCount(0, { timeout: 10_000 })
+  } finally {
+    await page.request.delete(`${api}/${id}`, { headers })
+  }
+})
