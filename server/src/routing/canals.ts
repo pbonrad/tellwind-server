@@ -2,7 +2,7 @@ import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
 import { decodeTile } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
-import { barriersIn, canalsThroughLakes, gatesIn, Waterways, WATERWAYS_ZOOM, WIDEST_M } from '../seamap/waterways.ts'
+import { barriersIn, canalsThroughLakes, GATE_M, gatesIn, LEAD_M, Waterways, WATERWAYS_ZOOM, WIDEST_M } from '../seamap/waterways.ts'
 import { LAND } from '../seascape/tiles.ts'
 import { closed, DOUBTFUL, type Grid } from './grid.ts'
 import { Passages, TOLL, type Bridge } from './passages.ts'
@@ -41,10 +41,6 @@ const TO_LAND = { least: 500, times: 2, most: 5000 }
 /** A single bridge crosses water at most so wide (m). */
 const SINGLE_M = 1000
 const DIRECTIONS = 16
-/** Land this near a lock's gate (m) is the lock: many have no chamber drawn (Crinan). */
-const GATE_M = 20
-/** And land this near a canal's line through a lake is a bridge over it (m). */
-const LEAD_M = 30
 /** Water smaller than this (m²) is a puddle in the depths, no water a canal ends in. */
 const PUDDLE_M2 = 300_000
 /** These close a canal's line where they cross it; the gates of the other barriers stand open but in a flood. */
@@ -209,7 +205,8 @@ export class Canals {
         const last = k ? net.ways[ways[k - 1]!]! : null
         if (last && last.a !== w.a && last.b !== w.a && last.a !== w.b && last.b !== w.b) end()
         const { x, y } = this.#middle(way)
-        if (w.width === null || w.width >= below || w.fairway || this.#passages.lockAt(x, y)) return end()
+        // a join is measured at its middle only, which may lie in a gate; whether it leads over land is known
+        if (w.width === null || w.width >= below || (w.line < 0 && w.width === 0) || w.fairway || this.#passages.lockAt(x, y)) return end()
         run.push(way)
         length += w.length
       })

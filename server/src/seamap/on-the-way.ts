@@ -13,9 +13,9 @@ import type { RouteDepths } from '../seascape/routes.ts'
  * bridge's verdict is worked out on reading, against the boat's air height as it is now (a track's bridges are not
  * checked, owner's decision: the boat has passed them; always `unknown`):
  * - fits: its clearance (closed) is at least the air height
- * - mustOpen: lower, but it opens
+ * - mustOpen: lower, but it opens; also one that opens whose clearance is not mapped (0.34: Lindaunis on the Schlei)
  * - tooLow: lower, and fixed (owner's decision: a warning on the route page and in the routes list)
- * - unknown: no air height, no clearance, or lower and not known whether it opens
+ * - unknown: no air height, a fixed bridge without clearance, or lower and not known whether it opens
  *
  * Bridges and locks come with the boat's corrections (owner's decisions 2026-12-18, seamap/corrections.ts): a new
  * name (`mappedName` keeps OpenStreetMap's), or removed: then only in `removed`, and never counted as too low.
@@ -133,7 +133,8 @@ export interface OnTheWayDto {
 }
 
 export function verdictOf(d: Pick<BridgeDetails, 'clearance' | 'opens'>, airHeight: number | null): Verdict {
-  if (airHeight === null || d.clearance === null) return 'unknown'
+  if (airHeight === null) return 'unknown'
+  if (d.clearance === null) return d.opens === true ? 'mustOpen' : 'unknown'
   if (d.clearance >= airHeight) return 'fits'
   return d.opens === true ? 'mustOpen' : d.opens === false ? 'tooLow' : 'unknown'
 }

@@ -70,8 +70,7 @@ export class Passages {
         const details = c.details as BridgeDetails
         // cut by a tile's edge it is in two of them
         const more = known?.zoom === zoom ? known.points : []
-        // one that opens can be passed, whatever its height closed (Lindaunis)
-        this.#bridges.set(key, { name: c.name, details, verdict: details.opens && details.clearance === null ? 'mustOpen' : verdictOf(details, this.#airHeight), points: [...more, ...points.map(on)], zoom })
+        this.#bridges.set(key, { name: c.name, details, verdict: verdictOf(details, this.#airHeight), points: [...more, ...points.map(on)], zoom })
       }
       if (c.kind === 'lock') {
         const { type, coordinates } = c.geometry as { type: string; coordinates: [number, number][][] | [number, number][][][] }

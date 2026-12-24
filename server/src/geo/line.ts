@@ -63,3 +63,13 @@ export function part(line: number[][], along: number[], from: number, to: number
   const between = line.filter((_, i) => along[i]! > from && along[i]! < to) as [number, number][]
   return [at(from), ...between, at(to)]
 }
+
+/** The place on a short leg nearest to another: how far along (0..1) and how far off (m). */
+export function nearestOn(a: number[], b: number[], p: number[]): { t: number; off: number } {
+  const [latM, lonM] = perDegree(p[1]!)
+  const [bx, by] = [(b[0]! - a[0]!) * lonM, (b[1]! - a[1]!) * latM]
+  const [px, py] = [(p[0]! - a[0]!) * lonM, (p[1]! - a[1]!) * latM]
+  const length = bx * bx + by * by
+  const t = length ? Math.max(0, Math.min(1, (px * bx + py * by) / length)) : 0
+  return { t, off: Math.hypot(px - t * bx, py - t * by) }
+}

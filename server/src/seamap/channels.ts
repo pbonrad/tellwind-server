@@ -1,6 +1,6 @@
 import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
-import { distances, perDegree } from '../geo/line.ts'
+import { distances, nearestOn, perDegree } from '../geo/line.ts'
 import type { Tile } from '../geo/tiles.ts'
 import { landIn } from './land.ts'
 import { SEAMAP_ZOOM } from './tiles.ts'
@@ -331,14 +331,4 @@ export function channelsBetween(port: [number, number][], starboard: [number, nu
 export function inChannels(channels: Channel[], spare = 10): (lon: number, lat: number) => boolean {
   const legs = channels.flatMap((c) => c.half.map((half, k) => ({ a: c.line[k]!, b: c.line[k + 1]!, reach: half + spare })))
   return (lon, lat) => legs.some(({ a, b, reach }) => nearestOn(a, b, [lon, lat]).off <= reach)
-}
-
-/** The place on a short leg nearest to another: how far along (0..1) and how far off (m). */
-export function nearestOn(a: number[], b: number[], p: number[]): { t: number; off: number } {
-  const [latM, lonM] = perDegree(p[1]!)
-  const [bx, by] = [(b[0]! - a[0]!) * lonM, (b[1]! - a[1]!) * latM]
-  const [px, py] = [(p[0]! - a[0]!) * lonM, (p[1]! - a[1]!) * latM]
-  const length = bx * bx + by * by
-  const t = length ? Math.max(0, Math.min(1, (px * bx + py * by) / length)) : 0
-  return { t, off: Math.hypot(px - t * bx, py - t * by) }
 }

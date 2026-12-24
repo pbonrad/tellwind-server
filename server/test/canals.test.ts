@@ -4,6 +4,7 @@ import { distances, simplify } from '../src/geo/line.ts'
 import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
 import { emptyGrid, type Grid } from '../src/routing/grid.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
+import { landAlong } from '../src/seamap/land.ts'
 import { LAND } from '../src/seascape/tiles.ts'
 
 /** One search over open water and canals (0.34), on 256 × 256 cells of 46 m: two seas with land between, and what the tiles draw on it. */
@@ -171,6 +172,49 @@ describe('suggested routes through canals (0.34)', () => {
     const only = await go(grid, [short], { seamap: close(grid, banks(12)) })
     expect(only.status).toBe('ok')
     expect(only.route!.passed!.narrow).toBeGreaterThan(1000)
+  })
+
+  it('a canal that ends short of the water reaches it, but not over land; a gate and a bridge over its line are none', async () => {
+    const grid = seas()
+    /** Whether the way starts in the western sea: else it begins on the canal, up to 2 nm away. */
+    const reaches = async (shapes: Shape[], near?: Shape[]) => {
+      const found = await go(grid, shapes, near ? { seamap: close(grid, near) } : {})
+      return 'moved' in found && found.moved[0] === 0
+    }
+    // 5 cells of 46 m between its end and the western sea
+    const stops = canal([105, 128], [155, 128])
+    expect(await reaches([stops])).toBe(true)
+    expect(await reaches([canal([112, 128], [155, 128])])).toBe(false)
+    const shore = [box('land', [100.5, 110], [103, 149])]
+    expect(await reaches([stops], shore)).toBe(false)
+    const thin = [box('land', [101.5, 110], [102.3, 149])]
+    expect(await reaches([stops], thin)).toBe(false)
+    const gate: Shape = { layer: 'waterway', type: 2, points: [[101.9, 127.9], [101.9, 128.1]], properties: { category: 'lock_gate' } }
+    expect(await reaches([stops], [...thin, gate])).toBe(true)
+    const named = { ...stops, properties: { category: 'canal', name: 'Great Canal' } }
+    const through = (name: string): Shape => ({ layer: 'waterway', type: 2, points: [[99, 128], [105, 128]], properties: { category: 'flowline', name } })
+    expect(await reaches([stops], [...shore, named, through('Great Canal')])).toBe(true)
+    expect(await reaches([stops], [...shore, named, through('Little Brook')])).toBe(false)
+  })
+
+  it("a lock's gate or a bridge over a canal is no land the route crosses", async () => {
+    const grid = seas()
+    const line = [grid.placeAt(99, 128), grid.placeAt(106, 128)]
+    const [lon, lat] = grid.placeAt(102, 128)
+    const at = { x: Math.floor(mercatorX(lon, 2 ** 14)), y: Math.floor(mercatorY(lat, 2 ** 14)) }
+    const land = (...more: Shape[]) => landAlong(line, [tile(grid, [box('land', [101, 127], [102.3, 129]), ...more], 14, at.x, at.y)])
+    expect(land()).toHaveLength(1)
+    expect(land({ layer: 'waterway', type: 2, points: [[101.7, 127.9], [101.7, 128.1]], properties: { category: 'lock_gate' } })).toEqual([])
+    const named = (category: string): Shape => ({ layer: 'waterway', type: 2, points: [[99, 128], [105, 128]], properties: { category, name: 'Great Canal' } })
+    expect(land(named('flowline'))).toHaveLength(1)
+    expect(land(named('flowline'), named('canal'))).toEqual([])
+  })
+
+  it('a weir closes the canal it crosses, not the one beside it', async () => {
+    const grid = seas()
+    const weir = (from: number, to: number): Shape => ({ layer: 'waterway', type: 2, points: [[125.5, from], [125.5, to]], properties: { category: 'weir' } })
+    expect((await go(grid, [short, weir(128.3, 129.5)])).status).toBe('ok')
+    expect((await go(grid, [short, weir(127, 129.5)])).status).toBe('no_way')
   })
 
   it('a lock costs its time and is counted once', async () => {

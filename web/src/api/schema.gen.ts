@@ -1234,7 +1234,7 @@ export type RouteBridge = {
   openingHours: string | null
   /** seamark:information as mapped, e.g. no operation from 7 Beaufort. */
   note: string | null
-  /** Against the boat's air height: fits under it closed; mustOpen (lower, but it opens); tooLow (lower and fixed); unknown (no air height, no clearance, or not known whether it opens). */
+  /** Against the boat's air height: fits under it closed; mustOpen (it opens, and is lower or of unknown clearance); tooLow (lower and fixed); unknown (no air height, or not known whether it opens or how high it is). */
   verdict: "fits" | "mustOpen" | "tooLow" | "unknown"
 }
 

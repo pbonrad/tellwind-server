@@ -158,6 +158,7 @@ export function verdictText(item: Item, inRow = false): string {
     case 'fits':
       return t('way.fits', { clearance: formatBoatLength(item.clearance) })
     case 'mustOpen':
+      if (item.clearance === null) return `${t('way.opensNoClearance')}${vhf}`
       return `${t(inRow ? 'way.closed' : 'way.mustOpen', { clearance: formatBoatLength(item.clearance) })}${vhf}`
     case 'tooLow':
       return t('way.tooLow', { clearance: formatBoatLength(item.clearance) })

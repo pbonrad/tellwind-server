@@ -113,9 +113,13 @@ function linesIn(tile: Tile, zoom: number, wanted: Set<string>): { kind: string;
 export const barriersIn = (tiles: Tile[], zoom: number): { kind: string; leg: [[number, number], [number, number]] }[] =>
   tiles.flatMap((t) => linesIn(t, zoom, BARRIERS).flatMap((l) => l.legs.map((leg) => ({ kind: l.kind, leg }))))
 
+/** Land this near a lock's gate (m) is the lock: many have no chamber drawn (Crinan). */
+export const GATE_M = 20
 /** The gates of locks, as places. */
 export const gatesIn = (tiles: Tile[], zoom: number): [number, number][] => tiles.flatMap((t) => linesIn(t, zoom, GATES).flatMap((l) => l.legs.flat()))
 
+/** Land this near a canal's line through a lake (m) is a bridge over it. */
+export const LEAD_M = 30
 /** Where a canal goes on through a lake, as legs: also under a bridge that the map draws as land. */
 export const canalsThroughLakes = (tiles: Tile[], zoom: number): [[number, number], [number, number]][] => {
   const found = tiles.flatMap((t) => linesIn(t, zoom, new Set(['canal', FLOW])))
@@ -199,6 +203,8 @@ export class Waterways {
       const size = Math.hypot(dx, dy) || 1
       const parts = Math.max(1, Math.round(w.length / STEP_M))
       let known = true
+      /** m of land on a join in all: in pieces, between gates, it is land as well. */
+      let onJoin = 0
       for (let k = 0; k < parts; k++) {
         const [x, y] = [this.x[p]! + (dx * (k + 0.5)) / parts, this.y[p]! + (dy * (k + 0.5)) / parts]
         // a join is ours, not a line drawn a little off: along a shore it would hide behind the water beside it (Crinan)
@@ -206,9 +212,11 @@ export class Waterways {
         if (lands[0] === null) known = false
         if (lands.every((l) => l === true) && !inLock(...this.#plane.place(x, y))) {
           run += w.length / parts
+          if (w.line < 0) onJoin += w.length / parts
           if (over.at(-1) !== w) over.push(w)
         } else end()
       }
+      if (onJoin > CULVERT_M) w.land = true
       if (known) w.land ??= false
       last = w
     }

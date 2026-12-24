@@ -1,14 +1,16 @@
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
-import { distances, part } from '../geo/line.ts'
+import { distances, nearestOn, part } from '../geo/line.ts'
 import { SEAMAP_ZOOM } from './tiles.ts'
+import { canalsThroughLakes, GATE_M, gatesIn, LEAD_M } from './waterways.ts'
 
 /**
  * Where a planned route crosses land (release 0.33, owner's decision 2026-12-24): from the `land` areas (OpenStreetMap) of
  * the Seamap tiles read for its bridges. Rivers, canals and harbours are cut out of them, down to town canals, unlike in the
  * depth surveys, where all of these look like land. Checked on 2026-12-24: canals of twelve towns are free of it but for
  * culverts and brooks; dikes with a road on them are 85 m wide and more.
+ * Land a canal's own line leads through is a bridge over it, and that by a lock's gate the lock (0.34, Loch Oich and Crinan).
  * Not known where there is no tile (nothing mapped there): nothing said.
  */
 const SAMPLE_M = 10
@@ -96,6 +98,8 @@ export function landIn(tiles: Tile[]): (lon: number, lat: number) => boolean | n
 /** Where a line ([lon, lat]) crosses land, in order along it. */
 export function landAlong(line: number[][], tiles: Tile[]): LandStretch[] {
   const onLand = landIn(tiles)
+  const canals = canalsThroughLakes(tiles, SEAMAP_ZOOM)
+  const gates = gatesIn(tiles, SEAMAP_ZOOM)
   const along = distances(line)
   const length = along[along.length - 1]!
   const parts = Math.max(1, Math.ceil(length / SAMPLE_M))
@@ -109,7 +113,8 @@ export function landAlong(line: number[][], tiles: Tile[]): LandStretch[] {
     const [a, b] = [line[leg - 1]!, line[leg]!]
     const legM = along[leg]! - along[leg - 1]!
     const t = legM > 0 ? (d - along[leg - 1]!) / legM : 0
-    if (!onLand(a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t)) continue
+    const p: [number, number] = [a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t]
+    if (!onLand(...p) || canals.some(([from, to]) => nearestOn(from, to, p).off <= LEAD_M) || gates.some((g) => nearestOn(g, g, p).off <= GATE_M)) continue
     const last = runs[runs.length - 1]
     if (last && k * step - last.to < JOIN_LAND_M) {
       last.to = (k + 1) * step

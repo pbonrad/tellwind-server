@@ -1,6 +1,6 @@
-import { distances, part, perDegree, simplify } from '../geo/line.ts'
+import { distances, nearestOn, part, perDegree, simplify } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
-import { cardinalsIn, channelsIn, gatesIn, lateralsIn, nearestOn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
+import { cardinalsIn, channelsIn, gatesIn, lateralsIn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
 import { openAtTimes, restrictedAt, restrictedIn } from '../seamap/restricted.ts'
