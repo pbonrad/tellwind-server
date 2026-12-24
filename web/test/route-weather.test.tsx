@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router'
 import type { BoatWithStatus, PassageSailIndex, PlannedRoute, RouteRating, RouteRatingWarning, RouteWeather as Answer, RouteDepartures as Departures, RouteDeparture, RouteWeatherPoint, RouteWeatherSample, RouteWeatherValues } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
-import { dayKey, formatDay, formatTime, formatWeekdayTime } from '../src/format/time.ts'
+import { dayKey, formatDay, formatTime, formatWeekdayTime, formatWeekdayDay } from '../src/format/time.ts'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { hourOk, pickerDays } from '../src/planned/DeparturePicker.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
@@ -135,14 +135,14 @@ describe('weather along a route (pure)', () => {
     expect(currentFrom(null)).toBeNull()
   })
 
-  it("the table's angle: the degrees, PT / STBD small under them (owner's wish)", () => {
+  it("the table for screen readers says the angle with its side", () => {
     applyUnits(undefined)
     const row = (min: number, dir: number) => ({ ts: iso(min), along: 0, course: 0, weather: values(min, { windDirection: dir * RADIANS }) })
     const rows = [row(0, 40), row(60, -100), row(120, 180)].map((r, i) => ({ i, row: r, next: undefined }))
-    render(<TopicTable rows={rows} topic="wind" label="Wind" hovered={null} onHover={() => {}} />)
+    render(<TopicTable rows={rows} topic="wind" label="Wind" onPick={() => {}} />)
     const cells = [...document.querySelectorAll('tbody tr')].filter((tr) => tr.children.length > 1).map((tr) => tr.lastElementChild!)
     expect(cells.map((c) => c.textContent)).toEqual(['40° STBD', '100° PT', '180°'])
-    expect(cells.map((c) => c.querySelector('small.angle-side')?.textContent ?? null)).toEqual(['STBD', 'PT', null])
+    expect(document.querySelector('.topic-table')).toHaveClass('visually-hidden') // the chart and the map say it to the eye
   })
 
   it('the hours a topic’s sailing notes cover, half an hour either side; alerts mark none (2026-12-17)', () => {
@@ -533,8 +533,8 @@ describe('the route page section', () => {
     // the speed in the arrival line; the owner's links to Settings
     expect(screen.getByRole('link', { name: '6.0 kn: the boat’s planning speed. Change it in Settings.' }).getAttribute('href')).toBe('/settings')
     // the table at the marker places (0.18): a 2-hour passage, the departure and the arrival; the wind topic's columns
-    expect(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')).toHaveLength(2)
-    expect([...document.querySelectorAll('.route-weather-table thead th')].map((th) => th.textContent)).toEqual(['Time', 'Weather', 'Windkn', 'Angle'])
+    expect(document.querySelectorAll('.topic-table tbody tr:not(.topic-table-day)')).toHaveLength(2)
+    expect([...document.querySelectorAll('.topic-table thead th')].map((th) => th.textContent)).toEqual(['Time', 'Weather', 'Wind kn', 'Angle'])
     expect(screen.queryByText(/Marked on the map/)).toBeNull() // 0.16's legend: the alerts say it now (0.18)
     expect(screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Wind']) // the wind topic (0.18), the angle in the table and on the map
   })
@@ -598,9 +598,9 @@ describe('the route page section', () => {
     expect(tile('Waves').getAttribute('aria-pressed')).toBe('true')
     expect(alert.getAttribute('aria-current')).toBe('true') // marked while its moment shows
     // the peak's hour, and where the waves come from and their period (wind from 4 rad = 229°, peak period 4 s)
-    expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(60))} · under way · from 229°, 4 s`)
+    expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(60))} · 0 nm · from 229°, 131° PT, 4 s`)
     // another hour: no longer marked
-    await userEvent.click(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[0]!)
+    await userEvent.click(document.querySelectorAll('.topic-table tbody tr:not(.topic-table-day)')[0]!)
     expect(alert.getAttribute('aria-current')).toBeNull()
   })
 
@@ -679,17 +679,17 @@ describe('the route page section', () => {
     serve({ ...answer(pts, timeline), arrive: iso(120) })
     show()
     await screen.findByText(/^Arrives/)
-    const heads = () => [...document.querySelectorAll('.route-weather-table thead th')].map((th) => th.textContent)
-    const cells = (r: number) => [...document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[r]!.querySelectorAll('td')].map((td) => td.textContent)
+    const heads = () => [...document.querySelectorAll('.topic-table thead th')].map((th) => th.textContent)
+    const cells = (r: number) => [...document.querySelectorAll('.topic-table tbody tr:not(.topic-table-day)')[r]!.querySelectorAll('td')].map((td) => td.textContent)
     await userEvent.click(tile('Current'))
-    expect(heads()).toEqual(['Time', 'Currentkn', 'Angle'])
+    expect(heads()).toEqual(['Time', 'Current kn', 'Angle'])
     // flowing south against a boat sailing north (the arrow's words for screen readers in the cell)
     expect(cells(0)[2]).toBe('0°') // flowing south against a boat sailing north: the angle alone
     await userEvent.click(tile('Tide'))
-    expect(heads()).toEqual(['Time', 'Sea levelm', 'Tide'])
+    expect(heads()).toEqual(['Time', 'Sea level m', 'Tide'])
     expect(cells(0)[2]).toBe('rising')
-    await userEvent.click(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[1]!)
-    expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(120))} · under way`)
+    await userEvent.click(document.querySelectorAll('.topic-table tbody tr:not(.topic-table-day)')[1]!)
+    expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(120))} · 2 nm`)
   })
 
   it('an alert hovered marks its stretches on the map, each run of a merged one; a tap keeps them while its moment shows (2026-12-17)', async () => {
@@ -739,7 +739,7 @@ describe('the route page section', () => {
     // the second row's time and distance (2026-12-19)
     expect(maps.at(-1)!.badges!.map((b) => b.along)).toEqual([0, 2 * NM])
     // a table row: the outlined boat there, with the waves' badge
-    await userEvent.click(document.querySelectorAll('.route-weather-table tbody tr:not(.route-weather-day)')[1]!)
+    await userEvent.click(document.querySelectorAll('.topic-table tbody tr:not(.topic-table-day)')[1]!)
     await waitFor(() => expect(maps.at(-1)!.expected!.badge!.text).toBe('1.7 m'))
     expect(maps.at(-1)!.expected!.position.latitude).toBeCloseTo(54 + 2 / 60, 4)
     // the moment lies in the chop: its stretch marked, its row lit (2026-12-18), the boat's label says it; its time
@@ -906,7 +906,7 @@ describe('the route page section', () => {
     const depart = new Date(Math.ceil(Date.now() / HOUR) * HOUR + 3 * HOUR).toISOString()
     const best = { from: depart, to: depart, best: depart }
     const departure: RouteDeparture = {
-      depart, arrive: new Date(Date.parse(depart) + 2 * HOUR).toISOString(), level: 1, dark: 'day', departDark: false, broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true,
+      depart, arrive: new Date(Date.parse(depart) + 2 * HOUR).toISOString(), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true,
     }
     serve(answer(points(3)), 200, { ...noDepartures, departures: [departure], best: [best] })
     const { unmount } = show(undefined, undefined, { depart })
@@ -924,9 +924,9 @@ describe('the route page section', () => {
     const first = Math.ceil(Date.now() / HOUR) * HOUR + 2 * HOUR
     const at = (h: number) => new Date(first + h * HOUR).toISOString()
     const dep = (h: number, v: Partial<RouteDeparture> = {}): RouteDeparture => ({
-      depart: at(h), arrive: new Date(first + (h + 2) * HOUR).toISOString(), level: h < 3 ? 4 : h < 6 ? 1 : 3, dark: 'day', departDark: false, broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, ...v,
+      depart: at(h), arrive: new Date(first + (h + 2) * HOUR).toISOString(), level: h < 3 ? 4 : h < 6 ? 1 : 3, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, ...v,
     })
-    const departures = Array.from({ length: 30 }, (_, h) => dep(h, h === 29 ? { covered: false } : h === 6 ? { dark: 'sunset', upwind: 4 * NM, lightWind: 3 * NM, sailIndex: 0.3 } : {}))
+    const departures = Array.from({ length: 30 }, (_, h) => dep(h, h === 29 ? { covered: false } : h === 6 ? { departDark: true, departLight: 'dark', dark: 'sunset', upwind: 4 * NM, lightWind: 3 * NM, sailIndex: 0.3 } : {}))
     serve(answer(points(3)), 200, { ...noDepartures, departures, best: [{ from: at(3), to: at(5), best: at(3) }, { from: at(6), to: at(28), best: at(6) }] })
     show()
     // closed at first (owner's wish: it takes room), and asked for only once opened
@@ -954,7 +954,7 @@ describe('the route page section', () => {
     const sail = rows[1]!.querySelector('.sail-index-badge')!
     expect(sail.textContent).toBe('Sail index 30 %')
     expect(sail.getAttribute('title')).toBe('Sail index 30 % · 4.0 nm upwind · 3.0 nm with little wind')
-    expect(rows[1]!.querySelector('.best-departure-notes')!.textContent).toBe(`arrives ${formatWeekdayTime(at(8))} · arrives after sunset`)
+    expect(rows[1]!.querySelector('.best-departure-notes')!.textContent).toBe(`leaves in the dark · arrives ${formatWeekdayTime(at(8))} · arrives after sunset`)
     // the miles stay for the details: the cell's label (and its hover card) says why not all of the way is sailed
     expect(askedDepartures[0]!.get('speed')).toBe(String(Math.round(6 * KNOT * 1e4) / 1e4))
     // the strip: a cell per hour, by level; the forecast ends before the last one arrives
@@ -968,8 +968,10 @@ describe('the route page section', () => {
     expect(cells[0]!.hasAttribute('data-low')).toBe(false)
     expect(cells[6]!.getAttribute('data-low')).toBe('true')
     expect(cells[29]!.hasAttribute('data-low')).toBe(false)
-    expect(cells[6]!.getAttribute('aria-label')).toContain('Sail index 30 %, arrives after sunset, 4.0 nm upwind, 3.0 nm with little wind')
-    expect(strip.querySelector('.departure-strip-key')!.textContent!.trim()).toBe('Sail index under 50 %')
+    expect(cells[6]!.getAttribute('aria-label')).toContain('leaves in the dark, Sail index 30 %, arrives after sunset, 4.0 nm upwind, 3.0 nm with little wind')
+    expect(strip.querySelector('.departure-strip-key')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Easy Sustained Demanding Sail index under 50 % left out by the filters forecast ends on the way')
+    // the date beside the weekday
+    expect(strip.querySelector('.departure-strip-label')!.textContent).toBe(formatWeekdayDay(at(0)))
     // a suggestion sets its best hour as the departure; it and its cell show it
     await userEvent.click(rows[0]!)
     await waitFor(() => expect(asked.at(-1)!.get('depart')).toBe(at(3)))

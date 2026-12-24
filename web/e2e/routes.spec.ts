@@ -54,7 +54,7 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   // ⇅ beside the passage's ends sails the other way (0.18.1)
   await weather.getByRole('button', { name: 'Kiel → Laboe. Sail Laboe → Kiel instead' }).click()
   await expect(weather.getByRole('button', { name: 'Laboe → Kiel. Sail Kiel → Laboe instead' })).toBeVisible()
-  await expect(weather.locator('.route-weather-table tbody tr').first()).toBeVisible()
+  await expect(weather.locator('.topic-panel canvas').first()).toBeVisible()
   const chart = weather.locator('.time-chart').first()
   await chart.evaluate((el) => el.scrollIntoView({ block: 'center' })) // not behind the action bar fixed to the bottom
   const box = (await chart.boundingBox())!
@@ -217,7 +217,7 @@ test('best departures (2026-12-19): a suggestion and a cell of the strip set the
   }
 })
 
-test('route wind: the overlay opens at the departure hour and follows the moment pointed at in the table (0.21)', async ({ page }) => {
+test('route wind: the overlay opens at the departure hour and follows the moment pointed at on the chart (0.21)', async ({ page }) => {
   await stubMapHosts(page)
   await page.goto('/login')
   await page.getByLabel('Username').fill(E2E.username)
@@ -234,7 +234,7 @@ test('route wind: the overlay opens at the departure hour and follows the moment
     page.on('request', (r) => r.url().includes('/weather/wind') && asked.push(r.url()))
     await page.goto(`/boats/${boatId}/routes/${routeId}`)
     const weather = page.getByRole('region', { name: 'Weather along the route' })
-    await expect(weather.locator('.topic-table')).toBeVisible()
+    await expect(weather.locator('.topic-panel canvas').first()).toBeVisible()
     await page.locator('.map-wind-toggle').click()
     const time = page.locator('.wind-time-long')
     await expect(time).toBeVisible()
@@ -243,14 +243,21 @@ test('route wind: the overlay opens at the departure hour and follows the moment
     const later = weather.getByRole('button', { name: 'An hour later' })
     for (let i = 0; i < 24; i++) await later.click()
     const row = (n: number) => weather.locator('.topic-table tbody tr').filter({ hasText: /\d{1,2}:\d\d/ }).nth(n)
-    await expect(row(0)).toBeVisible()
+    await expect(row(0)).toBeAttached()
     const hour = async (n: number) => /(\d{1,2}):\d\d/.exec((await row(n).textContent())!)![1]!
     // the departure's hour, a day ahead (more than the dashboard's 48 h would not matter here, the day must)
     await expect(time).toContainText(`${await hour(0)}:00`)
-    // pointing at a later row: that hour
-    const last = (await weather.locator('.topic-table tbody tr').filter({ hasText: /\d{1,2}:\d\d/ }).count()) - 1
-    await row(last).hover()
-    await expect(time).toContainText(`${await hour(last)}:00`)
+    // pointing at a later moment on the chart: the hour its caption names
+    const plot = weather.locator('.topic-panel .u-over').first()
+    await plot.scrollIntoViewIfNeeded()
+    const box = (await plot.boundingBox())!
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2, { steps: 5 })
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, { steps: 5 })
+    const caption = weather.locator('.topic-panel .history-when')
+    await expect(caption).toContainText(/\d{1,2}:\d\d/)
+    const pointed = /(\d{1,2}):\d\d/.exec((await caption.textContent())!)![1]!
+    expect(pointed).not.toBe(await hour(0))
+    await expect(time).toContainText(`${pointed}:00`)
   } finally {
     await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`)
   }

@@ -1,7 +1,7 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
-import { formatPosition } from '../src/export/formats.ts'
+import { formatPosition, routeFileName } from '../src/export/formats.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import type { Geocoder } from '../src/tracks/geocode.ts'
@@ -62,6 +62,12 @@ afterAll(async () => {
 })
 
 describe('export formats', () => {
+  it("a route's file name keeps the letters of Danish and German harbours", () => {
+    const end = (name: string) => ({ place: { name, country: 'DK' } })
+    expect(routeFileName({ start: end('Sønderborg'), end: end('Ærøskøbing'), geometry: { coordinates: [] } })).toBe('tellwind-route-sonderborg-aeroskobing.gpx')
+    expect(routeFileName({ start: { place: null }, end: end('Großenbrode'), geometry: { coordinates: [] } })).toBe('tellwind-route-start-grossenbrode.gpx')
+  })
+
   it('GPX: valid XML, one trk per track, every positioned snapshot with time, speed and course', async () => {
     const res = await get({ format: 'gpx', tracks: trackIds.join(',') })
     expect(res.status).toBe(200)

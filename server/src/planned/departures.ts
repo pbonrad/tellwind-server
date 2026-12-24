@@ -1,6 +1,6 @@
 import { sailingOf as windOnCourse, type RatingValues } from '../weather/rating.ts'
 import type { ForecastSeries } from '../weather/provider.ts'
-import { darkAt } from '../weather/sun.ts'
+import { darkAt, lightOf, type Light } from '../weather/sun.ts'
 import { passage, type Passage, type RoutePoint } from './weather.ts'
 
 /**
@@ -17,7 +17,7 @@ import { passage, type Passage, type RoutePoint } from './weather.ts'
 const HOUR = 3_600_000
 
 /** Arriving in daylight, in the twilight before sunrise or after sunset, or after dark (the rating's `darkArrival`). */
-export type ArrivalLight = 'day' | 'sunrise' | 'sunset' | 'dark'
+export type ArrivalLight = Light
 
 /** How much of the passage sails, and the miles behind it (the departures' and the passage card's, one rule). */
 export interface SailIndexDto {
@@ -40,6 +40,8 @@ export interface DepartureDto extends SailIndexDto {
   dark: ArrivalLight
   /** The sun is down where the boat sets out, at the departure. */
   departDark: boolean
+  /** The light there then: a suggestion that leaves in the dark says so (sailor review). */
+  departLight: Light
   /** Wind against tide or short chop (not following) somewhere on the passage. */
   broken: boolean
   /** The forecast reaches to the arrival; else the passage is rated only in part and never suggested. */
@@ -151,13 +153,15 @@ export function departures(
     const p = passage(points, series, { depart: new Date(t), speed: opts.speed, reverse: opts.reverse, from: opts.from ?? 0, rateOnly: true })
     const setOut = p.points[0]?.position
     const { rating } = p
+    const departLight = setOut ? lightOf(darkAt(setOut.latitude, setOut.longitude, t), t) : 'day'
     const night = rating.warnings.find((w) => w.kind === 'darkArrival')
     out.push({
       depart: new Date(t).toISOString(),
       arrive: p.arrive.toISOString(),
       level: rating.level,
       dark: night ? (night.afterDusk ? 'dark' : night.beforeSunrise ? 'sunrise' : 'sunset') : 'day',
-      departDark: setOut ? darkAt(setOut.latitude, setOut.longitude, t).dark : false,
+      departDark: departLight !== 'day',
+      departLight,
       broken: rating.broken,
       ...sailIndexOf(p),
       covered: rating.level !== null && rating.coveredUntil === null,

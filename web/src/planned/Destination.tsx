@@ -5,6 +5,7 @@ import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
 import { shortEndName } from '../dashboard/values.ts'
+import { formatEta } from '../format/eta.ts'
 import { formatClock } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
@@ -54,7 +55,7 @@ export function DestinationRow({
         )}
         {action}
       </span>
-      {d.eta ? <span className="end-time">{t('destination.eta', { time: formatClock(d.eta, now) })}</span> : null}
+      {d.eta ? <span className="end-time">{t('destination.eta', { time: formatEta(d.eta, now) })}</span> : null}
       {details.length ? (
         <span className="destination-details muted">
           {details.join(' · ')}

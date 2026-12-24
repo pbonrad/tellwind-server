@@ -3,6 +3,7 @@ import { getUserBoat } from '../api/queries.ts'
 import { currentUser, requireUser } from '../auth/routes.ts'
 import { apiSpec, describeErrors } from '../contract.ts'
 import type { Pool } from '../db.ts'
+import { FORMATS, routeFileName, routeGpx } from '../export/formats.ts'
 import { HttpError } from '../errors.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
@@ -103,6 +104,17 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const history = await routeHistory(pool, (await boatFor(req)).id, routeId(req))
     if (!history) throw unknown()
     return history
+  })
+
+  // the route for a plotter (2026-12-24)
+  app.get(`${base}/:routeId/export`, auth, async (req, reply) => {
+    const route = await getRoute(pool, (await boatFor(req)).id, routeId(req))
+    if (!route) throw unknown()
+    return reply
+      .header('Content-Type', FORMATS.gpx.contentType)
+      .header('Content-Disposition', `attachment; filename="${routeFileName(route)}"`)
+      .header('Cache-Control', 'no-store')
+      .send(routeGpx(route, new Date()))
   })
 
   // the weather along a route (0.16; owner and crew, never share pages): when the boat passes each point at a

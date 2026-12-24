@@ -33,6 +33,7 @@ const dep = (h: number, v: Partial<DepartureDto> = {}): DepartureDto => ({
   level: 1,
   dark: 'day',
   departDark: false,
+  departLight: 'day',
   broken: false,
   upwind: 0,
   lightWind: 0,

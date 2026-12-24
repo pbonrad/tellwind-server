@@ -530,54 +530,6 @@ a.track-card:hover {
   display: grid;
   gap: var(--space-2);
 }
-/* longer units (km/h) on the narrowest phones: the table scrolls instead of widening the page */
-.weather-track {
-  overflow-x: auto;
-}
-.weather-track table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
-  --wi-cloud-fill: var(--bg);
-}
-.weather-track th {
-  padding: 0 0 var(--space-1);
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--muted);
-  text-align: left;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--border);
-}
-.weather-track td {
-  padding: var(--space-1) 0;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-  vertical-align: middle;
-}
-.weather-track th + th,
-.weather-track td + td {
-  padding-left: var(--space-2);
-}
-/* the icon column only as wide as the icon */
-.weather-track th:nth-child(2),
-.weather-track td:nth-child(2) {
-  width: 24px;
-  line-height: 0;
-}
-.weather-track-strong {
-  font-weight: 600;
-}
-.weather-track-directed {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.weather-track .weather-source {
-  margin: var(--space-2) 0 0;
-  font-size: 0.75rem;
-}
 .wave-glyph {
   flex: none;
   color: var(--series-1);

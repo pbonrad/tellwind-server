@@ -299,16 +299,55 @@ export async function* toJson(d: ExportData): AsyncGenerator<string> {
   yield '\n  ]\n}'
 }
 
+/** ASCII, for file names. */
+const slug = (s: string) =>
+  s
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[øæœßł]/g, (c) => ({ ø: 'o', æ: 'ae', œ: 'oe', ß: 'ss', ł: 'l' })[c]!) // letters NFKD leaves whole: "Sønderborg"
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+
+/** A planned route's ends and line, for a plotter. */
+export interface RouteExport {
+  start: { place: Place | null }
+  end: { place: Place | null }
+  geometry: { coordinates: number[][] }
+}
+
+/** "Kiel - Laboe": plain characters, plotters show few others. */
+const routeName = (r: RouteExport) => `${r.start.place?.name ?? 'Start'} - ${r.end.place?.name ?? 'End'}`
+
+/**
+ * A planned route as GPX 1.1 `<rte>` (2026-12-24), as stored: from its start to its end. Every waypoint has a name, as
+ * some plotters ask for one: the ends their places', those between a number.
+ */
+export function routeGpx(r: RouteExport, exportedAt: Date): string {
+  const points = r.geometry.coordinates
+  const name = (i: number) =>
+    i === 0 ? (r.start.place?.name ?? 'Start') : i === points.length - 1 ? (r.end.place?.name ?? 'End') : String(i + 1).padStart(3, '0')
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<gpx version="1.1" creator="Tellwind" xmlns="http://www.topografix.com/GPX/1/1"' +
+      ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"' +
+      ' xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">',
+    `  <metadata><time>${exportedAt.toISOString()}</time></metadata>`,
+    '  <rte>',
+    `    <name>${xml(routeName(r))}</name>`,
+    ...points.map(([lon, lat], i) => `    <rtept lat="${lat}" lon="${lon}"><name>${xml(name(i))}</name></rtept>`),
+    '  </rte>',
+    '</gpx>',
+    '',
+  ].join('\n')
+}
+
+/** e.g. tellwind-route-kiel-laboe.gpx */
+export const routeFileName = (r: RouteExport) => `tellwind-route-${slug(routeName(r)) || 'route'}.gpx`
+
 /** ASCII file name, e.g. tellwind-blue-haven-2026-06-01.gpx or tellwind-kieler-woche.gpx */
 export function exportFileName(d: ExportData, format: Format): string {
-  const slug = (s: string) =>
-    s
-      .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60)
   const first = d.tracks[0]?.start.ts.slice(0, 10)
   const last = d.tracks.at(-1)?.start.ts.slice(0, 10)
   const what = d.trip ? slug(d.trip.title) || 'trip' : first === last ? first : `${first}_${last}`

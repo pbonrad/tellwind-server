@@ -437,15 +437,15 @@ describe('track page', () => {
     await waitFor(() => expect(screen.getByTestId('map')).toHaveAttribute('data-levels', '1'))
     expect(screen.getByTestId('map')).toHaveAttribute('data-markers', '12 (16) kn 12 (16) kn 10 (14) kn') // departure, 2 h, arrival
     const table = within(weather).getByRole('table')
-    const rows = table.querySelectorAll('tbody tr:not(.route-weather-day)')
+    const rows = table.querySelectorAll('tbody tr:not(.topic-table-day)')
     expect(rows).toHaveLength(3)
     // a row shows where the boat was on the map, with the topic's badge
-    await userEvent.hover(rows[2]!)
+    await userEvent.click(rows[2]!)
     expect(screen.getByTestId('map')).toHaveAttribute('data-badge', '10 (14) kn')
     // rain: the amount only (a recording has no chance of rain)
     await userEvent.click(within(tiles).getByRole('button', { name: /^Rain/ }))
     expect(within(tiles).getByRole('button', { name: /^Rain/ })).toHaveTextContent('0.6 mm')
-    expect(within(within(weather).getByRole('table')).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Time', 'Weather', 'Rain in the hourmm'])
+    expect(within(within(weather).getByRole('table')).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Time', 'Weather', 'Rain in the hour mm'])
     expect(screen.getByRole('region', { name: 'Track actions' })).toBeInTheDocument() // export and delete stay below
     cleanup()
 

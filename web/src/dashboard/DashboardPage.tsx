@@ -8,7 +8,8 @@ import type { Dashboard, OnTheWay as OnTheWayData, PlannedRoute, Status, Track, 
 import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { dayKey, formatClock, formatDateTime, formatLastSeen, formatRelative, formatTime, formatWeekdayTime } from '../format/time.ts'
+import { formatEta } from '../format/eta.ts'
+import { dayKey, formatDateTime, formatLastSeen, formatRelative, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { format, formatDistance, formatDuration, measure, type Quantity } from '../format/units.ts'
 import { passageMapProps, type BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
@@ -640,7 +641,7 @@ function timeAhead(d: Dashboard['destination'], now: Date): ((distance: number) 
   if (!d?.eta || !d.asOf || !d.distance) return undefined
   const from = Date.parse(d.asOf)
   const perMetre = (Date.parse(d.eta) - from) / d.distance
-  return (distance) => formatClock(new Date(from + distance * perMetre), now)
+  return (distance) => formatEta(new Date(from + distance * perMetre), now)
 }
 
 const isUnderway = (track: Track, state: Status['state']) => !track.ended && (state === 'sailing' || state === 'motoring')

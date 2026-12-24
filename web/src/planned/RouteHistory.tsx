@@ -1,5 +1,5 @@
 import type { PlannedRoute } from '../api/schema.gen.ts'
-import { formatDuration, formatSpeed } from '../format/units.ts'
+import { formatDistance, formatDuration, formatSpeed } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import { SailedShare } from '../tracks/EngineSplit.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
@@ -44,7 +44,7 @@ export function RouteHistory({ boatId, route }: { boatId: string; route: Planned
                 state={back}
                 numbers={
                   <>
-                    {formatDuration(track.durationSeconds)} · {formatSpeed(track.avgSpeed)}
+                    {formatDistance(track.distance)} · {formatDuration(track.durationSeconds)} · {formatSpeed(track.avgSpeed)}
                     {track.engine ? <SailedShare engine={track.engine} separator /> : null}
                   </>
                 }

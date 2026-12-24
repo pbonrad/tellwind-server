@@ -364,6 +364,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Batteries only when low, always as an option in the script. No map. The small widget has the wind chart instead of the dial.
 - Settings, tab Connections (owner's decision 2026-12-24): what talks to Tellwind in one place (source, API key or phones, routes from
   other apps, widget); Boat keeps what the boat is. A new boat lands there, for its API key. Notification channels stay in Notifications.
+- Choosing a departure (owner's decisions 2026-12-23/24, after the reviews): no table under the weather charts on route and
+  track pages, on any screen; it stays in the page for screen readers, and the line above the charts says what only the
+  table said (the distance, the angle to the course, the waves' period, the sky). Night departures still count in Best
+  departures but say that they leave in the dark; the strip has dates and a key of the colours it shows. "Usually about"
+  counts sailings of 0.8 to 2 times the route's length (a tacked passage counts, another way between the same ends doesn't);
+  the History list keeps them all, each with its distance. An arrival more than 24 hours ahead is a rough hour, "Sat about
+  18:00". A route can be saved as GPX.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

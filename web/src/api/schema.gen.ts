@@ -553,6 +553,8 @@ export type RouteDeparture = {
   arrive: string
   /** The passage's level; null without any forecast on it. */
   level: number | null
+  /** The light where and when the boat sets out: daylight, the twilight before sunrise or after sunset, or dark. */
+  departLight: "day" | "sunrise" | "sunset" | "dark"
   /** The light at the arrival: daylight, the twilight before sunrise or after sunset, or after dark. */
   dark: "day" | "sunrise" | "sunset" | "dark"
   /** The sun is down where the boat sets out, at the departure. */
@@ -1134,7 +1136,7 @@ export type RouteSailing = {
   track: Track
 }
 
-/** What a sailing of the route usually takes (the median of the sailings); null before the first one. */
+/** What a sailing of the route usually takes; the median of the sailings of 0.8 to 2 times the route's length (another way between the same ends does not count); null without one. */
 export type ExpectedDuration = {
   medianSeconds: number
   minSeconds: number
@@ -3190,6 +3192,18 @@ export interface Operations {
     response: RouteHistory
     responseKind: 'json'
   }
+  exportRoute: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}/export'
+    params: {
+      boatId: string
+      routeId: string
+    }
+    query: {}
+    body: never
+    response: string
+    responseKind: 'text'
+  }
   getRouteWeather: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/routes/{routeId}/weather'
@@ -3518,6 +3532,7 @@ export const operations = {
   previewRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/preview', responseKind: 'json' },
   routeFromTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/from-track', responseKind: 'json' },
   getRouteHistory: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/sailings', responseKind: 'json' },
+  exportRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/export', responseKind: 'text' },
   getRouteWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/weather', responseKind: 'json' },
   getRouteDepartures: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/departures', responseKind: 'json' },
   getRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },

@@ -2073,6 +2073,24 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/routes/{routeId}/export:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: routeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: exportRoute
+      description: |
+        Downloads a planned route for a plotter (owner and crew): GPX 1.1, one `<rte>` from its start to its end, every
+        waypoint named (the ends by their places, the others by number).
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/gpx+xml:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/routes/{routeId}/weather:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -3187,11 +3205,12 @@ components:
     RouteDeparture:
       type: object
       additionalProperties: false
-      required: [depart, arrive, level, dark, departDark, broken, upwind, lightWind, sailIndex, covered]
+      required: [depart, arrive, level, dark, departDark, departLight, broken, upwind, lightWind, sailIndex, covered]
       properties:
         depart: { type: string, format: date-time }
         arrive: { type: string, format: date-time }
         level: { type: [integer, 'null'], minimum: 1, maximum: 5, description: "The passage's level; null without any forecast on it." }
+        departLight: { type: string, enum: [day, sunrise, sunset, dark], description: 'The light where and when the boat sets out: daylight, the twilight before sunrise or after sunset, or dark.' }
         dark: { type: string, enum: [day, sunrise, sunset, dark], description: 'The light at the arrival: daylight, the twilight before sunrise or after sunset, or after dark.' }
         departDark: { type: boolean, description: 'The sun is down where the boat sets out, at the departure.' }
         broken: { type: boolean, description: 'Wind against tide or short chop (not following) somewhere on the passage.' }
@@ -3901,7 +3920,7 @@ components:
 
     ExpectedDuration:
       type: [object, 'null']
-      description: What a sailing of the route usually takes (the median of the sailings); null before the first one.
+      description: What a sailing of the route usually takes; the median of the sailings of 0.8 to 2 times the route's length (another way between the same ends does not count); null without one.
       required: [medianSeconds, minSeconds, maxSeconds, count]
       properties:
         medianSeconds: { type: number }

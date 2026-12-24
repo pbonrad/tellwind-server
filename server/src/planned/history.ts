@@ -47,6 +47,12 @@ export function expectedDuration(seconds: number[]): ExpectedDurationDto | null 
   return { medianSeconds: Math.round(median), minSeconds: sorted[0]!, maxSeconds: sorted.at(-1)!, count: sorted.length }
 }
 
+/**
+ * The sailings that count for the usual duration: 0.8 to 2 times the route's length (owner's decision 2026-12-24). A tacked
+ * passage is longer and counts; another way between the same ends (5 nm beside a 17 nm route) does not.
+ */
+export const COMPARABLE: readonly [number, number] = [0.8, 2]
+
 /** undefined: no such route. */
 export async function routeHistory(pool: Pool, boatId: string, routeId: string, now = new Date()): Promise<RouteHistoryDto | undefined> {
   if (!/^\d{1,18}$/.test(routeId)) return undefined
@@ -63,6 +69,8 @@ export async function routeHistory(pool: Pool, boatId: string, routeId: string, 
   const tracks = await listTracksBetween(pool, boatId, start, end, arrivalRadius(route.distance_m), now)
   return {
     sailings: tracks.map((track) => ({ reverse: near(track.start.position, end) < near(track.start.position, start), track })),
-    expected: expectedDuration(tracks.map((t) => t.durationSeconds)),
+    expected: expectedDuration(
+      tracks.filter((t) => t.distance >= COMPARABLE[0] * route.distance_m && t.distance <= COMPARABLE[1] * route.distance_m).map((t) => t.durationSeconds),
+    ),
   }
 }

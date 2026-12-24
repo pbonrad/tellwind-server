@@ -50,7 +50,7 @@ trips, look back with statistics, and export them as a readable logbook.
 - **Weather along a planned route:** pick a departure (now or any time in the next week) and see
   what the passage holds: a level from 1 (easy) to 5 (dangerous), alerts for what the level and the charts
   don't show, such as wind against tide, short chop, thunderstorms, a beat (upwind) or arriving after dark, and one topic at a time (wind, temperature, rain,
-  waves, current, tide) as charts with direction arrows, a table and markers along the route, whose
+  waves, current, tide) as charts with direction arrows and markers along the route, whose
   line is coloured by level. Tellwind also rates every hour of the week as a departure and suggests the
   best windows, with a strip of every hour coloured by level. For planning, not for navigation.
 - **Bridges and locks along a route:** every bridge and lock near a planned route from
@@ -547,11 +547,11 @@ Good to know:
     (average under way, the most either side); the chosen one shows its chart and its values on
     markers along the line, every 2 hours sailed.
   - *Weather:* the passage's weather like a planned route's: the level and the Sail index, the alerts, tiles for wind,
-    temperature, rain, waves, current and tide, the chosen one's chart and a table at the markers'
+    temperature, rain, waves, current and tide, the chosen one's chart and markers at the same
     places, and the line on the map coloured by level. The wind is what the boat measured, where it
     measured one (the chart also shows Open-Meteo's as a faint *Forecast* line); everything else
     comes from Open-Meteo.
-  On both tabs pointing at a chart, a row or the line on the map shows that moment everywhere (where a
+  On both tabs pointing at a chart or the line on the map shows that moment everywhere (where a
   track passes a place twice, the pass nearer the moment already shown). Export and delete sit at the
   bottom; the arrows next to its
   name open the track before or after it. **Replay** (▷) plays a finished track like the live dashboard: the
@@ -570,7 +570,9 @@ Good to know:
   track into a route, e.g. to sail it again. A route's page lists every track that went from one
   of its ends to the other, either way and whatever the course between, also tracks from before
   you added the route, and under their count how long the route takes (from two sailings on the
-  median, with the shortest and longest). On the dashboard the destination's name opens its route. See
+  median, with the shortest and longest; sailings much shorter than the route or more than twice
+  as long are listed but don't count). The download button at the bottom saves the route as GPX for a
+  plotter or another app. On the dashboard the destination's name opens its route. See
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
 - **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
   three tabs under the route's name, ends and distance, *Weather* (open first), *On the way* and *History*. Choose the direction
@@ -582,7 +584,7 @@ Good to know:
   - **Best departures:** a button above the passage opens up to three suggested windows and a strip with every
     hour of the forecast as a departure, coloured by its level, a row per day. Easy and Light passages come first (they
     count the same), then Sustained and harder ones; the level itself says how demanding the passage is and doesn't
-    change. Each hour also gets a **Sail index**: the share of the way that is neither upwind (a beat) nor with too
+    change. A suggestion that leaves in the dark, before sunrise or after sunset says so. Each hour also gets a **Sail index**: the share of the way that is neither upwind (a beat) nor with too
     little wind (under 7 kn), each stretch counted once. It is 100 % when neither comes up and 0 % when the whole way is
     one or the other, so 10 nm becalmed on a 100 nm passage is 90 %. A beat can be sailed, only slower; the hover card
     and the alerts list the miles behind the number. Within the levels, the higher Sail index comes first, in steps of
@@ -633,7 +635,7 @@ Good to know:
     it. Dragging a chart sideways moves the departure (to the left is later); the forecast for it loads whenever the drag rests, so the curves fill in as you go, and the scale holds until you let go.
     Pointing at a chart moves an outlined boat
     along the route on the map, with the topic's values next to it; pointing at the route's line on the map
-    (or tapping it) shows that moment on the charts and the table. Each place along the route takes the
+    (or tapping it) shows that moment on the charts. Each place along the route takes the
     forecast blended from the two hours around the moment the boat passes, so a short peak in a narrows shows.
   - **Table and map:** a row at most every 2 hours sailed (12 at most, grouped by day), with the
     topic's values and the angle to the course (PT / STBD). The map shows the same places as

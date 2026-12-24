@@ -1,3 +1,4 @@
+import { urlFor } from '../api/client.ts'
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import type { BoatWithStatus, PlaceInput, PlannedRoute } from '../api/schema.gen.ts'
@@ -143,6 +144,9 @@ export function RoutePage() {
         <section className="track-actions" aria-label={t('route.actions')}>
           <SetAsDestination boatId={boat.id} routeId={route.id} />
           <AddToTrip boatId={boat.id} route={route} />
+          <a className="button-secondary route-export" href={urlFor('exportRoute', { params: { boatId: boat.id, routeId: route.id } })} download aria-label={t('route.export')} title={t('route.export')}>
+            <Icon name="download" size={18} />
+          </a>
           <DeleteRoute boatId={boat.id} route={route} base={base} />
         </section>
       </div>

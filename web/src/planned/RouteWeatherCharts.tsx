@@ -85,7 +85,6 @@ export function RouteWeatherCharts({
       hovered={hovered}
       onHover={onHover}
       hint={hint}
-      phaseWords
       syncKey="route-weather"
       {...(onPan ? { onPan } : {})}
       holdScale={holdScale}

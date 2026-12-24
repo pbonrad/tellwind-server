@@ -39,6 +39,16 @@ export function sunTimes(lat: number, lon: number, at: Date, altitude = SUNSET_A
   return { rise: toUnix(transit - h), set: toUnix(transit + h) }
 }
 
+/** Daylight, the twilight before sunrise or after sunset, or dark. */
+export type Light = 'day' | 'sunrise' | 'sunset' | 'dark'
+
+/** Which it is at `at`, from `darkAt` there; the twilight is the nearer of the two. */
+export function lightOf(night: ReturnType<typeof darkAt>, at: number): Light {
+  if (!night.dark) return 'day'
+  if (night.afterDusk) return 'dark'
+  return night.sunset !== null && night.sunrise !== null && night.sunrise - at < at - night.sunset ? 'sunrise' : 'sunset'
+}
+
 /** Whether the sun is below `altitude` at `at` (ms), and when it last went below it (ms; null in a polar night). */
 function below(lat: number, lon: number, at: number, altitude: number): { below: boolean; since: number | null } {
   const days = [-1, 0, 1].map((d) => sunTimes(lat, lon, new Date(at + d * DAY), altitude))

@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DestinationProposal, SharedDestination } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
+import { formatEta } from '../src/format/eta.ts'
+import { formatClock, formatTime, formatWeekday } from '../src/format/time.ts'
 import { DestinationPicker, DestinationRow, NextDestination, UnderwayDestination } from '../src/planned/Destination.tsx'
 
 const NOW = new Date('2026-06-01T10:00:00Z')
@@ -31,6 +33,13 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('destination', () => {
   const d: SharedDestination = { place: { name: 'Marstal', country: 'DK' }, position: at(54.85), home: false, distance: 1852 * 12.5, eta: '2026-06-01T12:30:00Z', line: null, asOf: '2026-06-01T09:59:00Z' }
+
+  it('more than a day ahead the arrival is a rough hour (sailor review)', () => {
+    const now = new Date(2026, 5, 1, 10, 0)
+    expect(formatEta(new Date(2026, 5, 2, 9, 50), now)).toBe(formatClock(new Date(2026, 5, 2, 9, 50), now)) // to the minute
+    expect(formatEta(new Date(2026, 5, 3, 17, 40), now)).toBe(`${formatWeekday(new Date(2026, 5, 3))} about ${formatTime(new Date(2026, 5, 3, 18, 0))}`)
+    expect(formatEta(new Date(2026, 5, 3, 23, 40), now)).toMatch(new RegExp(`^${formatWeekday(new Date(2026, 5, 4))} about `)) // midnight: the next day
+  })
 
   it('name, ETA and what is left; offline only as of the last position, without distance', () => {
     wrap(<DestinationRow destination={d} now={NOW} offline={false} />)

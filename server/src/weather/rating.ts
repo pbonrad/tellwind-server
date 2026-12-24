@@ -1,5 +1,5 @@
 import { KNOT } from '../tracks/params.ts'
-import { darkAt } from './sun.ts'
+import { darkAt, lightOf } from './sun.ts'
 import { isThunder } from './warnings.ts'
 
 /**
@@ -454,7 +454,7 @@ export function rate(
         peakAt: night.sunset === null ? null : new Date(night.sunset).toISOString(),
         counts: false,
         afterDusk: night.afterDusk,
-        beforeSunrise: !night.afterDusk && night.sunset !== null && night.sunrise !== null && night.sunrise - at < at - night.sunset,
+        beforeSunrise: lightOf(night, at) === 'sunrise',
         sunrise: night.sunrise === null ? null : new Date(night.sunrise).toISOString(),
       })
     }

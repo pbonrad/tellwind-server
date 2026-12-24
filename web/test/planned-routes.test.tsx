@@ -174,6 +174,8 @@ describe('planned routes', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'History' }))
     expect(router.state.location.search).toBe('?tab=history')
     expect(await screen.findByRole('heading', { name: 'Sailed 2 times' })).toBeInTheDocument()
+    expect(document.body.textContent).toMatch(/10\.0 nm · 1 h/) // each with its distance
+    expect(screen.getByRole('link', { name: 'Export as GPX' })).toHaveAttribute('href', '/api/v1/boats/1/routes/1/export')
     await userEvent.click(screen.getByRole('tab', { name: 'Weather' }))
     expect(router.state.location.search).toBe('')
     await userEvent.click(screen.getByRole('tab', { name: 'History' }))

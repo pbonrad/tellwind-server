@@ -192,7 +192,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.route-page .track-actions .button-danger {
+.route-page .track-actions .button-danger,
+.route-page .route-export {
   flex: none;
 }
 /* narrower than the desktop panel: the bar scrolls with the page at its end, not fixed to the bottom like a
@@ -279,9 +280,6 @@
 .route-weather .weather-source {
   font-size: 0.75rem;
 }
-.route-weather-table tbody tr {
-  cursor: default;
-}
 
 .route-weather-charts {
   display: grid;
@@ -291,13 +289,6 @@
 .route-weather > *,
 .route-weather-body > * {
   min-width: 0;
-}
-.route-weather-table th small {
-  display: block;
-  font-weight: 400;
-}
-.route-weather-table th {
-  vertical-align: bottom;
 }
 
 /* the first answer on its way: words with a spinner over stand-ins shaped like the passage, the tiles and a chart */
@@ -537,129 +528,18 @@
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
 }
-/* the table: a heading per day, numbers right-aligned, marked values bold with a sign */
-.route-weather-table .num {
-  text-align: right;
-}
-.route-weather-table {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  padding: var(--space-1) var(--space-2) var(--space-2);
-}
-.route-weather-table th,
-.route-weather-table td {
-  border-bottom: 0;
-}
-.route-weather-table thead th {
-  padding-top: var(--space-1);
-  border-bottom: 1px solid var(--border);
-}
-/* light stripes instead of a line under every row */
-.route-weather-table tbody tr.stripe td {
-  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
-}
-.route-weather-table .route-weather-day th {
-  padding: var(--space-3) 0 var(--space-1);
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text);
-}
 
-.route-weather-table td.route-weather-sky {
-  line-height: 0;
-  vertical-align: middle; /* the hour's sky for the whole row, between its two lines */
-}
-.route-weather-sky .route-weather-sub {
-  line-height: normal; /* a recording's temperature under the icon */
-}
 
-/* labels on one line, units under them; the arrow at a fixed place, the number right-aligned after it */
-.route-weather-table thead th {
-  vertical-align: top;
-}
-.route-weather-table .weather-track-directed {
-  justify-content: space-between;
-  min-width: 2.4em;
-}
-.route-weather-table tbody tr.hovered td {
-  background: var(--surface-2);
-}
 
-/* airy rows (owner's wish); on narrow panels less room between the columns, still no sideways scrolling */
-.route-weather-table td {
-  padding-block: 0.5rem;
-  vertical-align: top;
-}
-.route-weather-table th + th,
-.route-weather-table td + td {
-  padding-left: var(--space-4);
-}
-.route-weather-sub {
-  display: block;
-  margin-top: 1px;
-  font-size: 0.75rem;
-  color: var(--muted);
-  white-space: nowrap;
-}
 @container route-weather (max-width: 420px) {
-  .route-weather-table {
-    padding-inline: var(--space-2);
-  }
-  .route-weather-table th + th,
-  .route-weather-table td + td {
-    padding-left: var(--space-3);
-  }
   }
 /* the panel narrows the table */
 .route-weather {
   container: route-weather / inline-size;
 }
 
-/* the outer columns' text clear of the stripes' edges and the bar */
-.route-weather-table th:first-child,
-.route-weather-table td:first-child {
-  padding-left: var(--space-2);
-}
-.route-weather-table th:last-child,
-.route-weather-table td:last-child {
-  padding-right: var(--space-2);
-}
 
-/* even gaps: time and sky set, the value columns share the rest equally, so the right-aligned numbers stand
-   at the same distance from each other whatever their headers are */
-.route-weather-table table {
-  table-layout: fixed;
-}
-.route-weather-table .route-col-time {
-  width: 4.6rem;
-}
-.route-weather-table th.route-col-sky {
-  width: 2.75rem;
-}
-.route-weather-table .route-col-wind {
-  width: 24%; /* "gusts 29" under the wind */
-}
-/* the track table's second column is its sky icon (24 px, line-height 0); in the topic table only Wind has one */
-.topic-table th:nth-child(2):not(.route-col-sky),
-.topic-table td:nth-child(2):not(.route-weather-sky) {
-  width: auto;
-  line-height: inherit;
-}
 @container route-weather (max-width: 420px) {
-  .route-weather-table .route-col-time {
-    width: 4rem;
-  }
-  .route-weather-table th.route-col-sky {
-    width: 2.4rem;
-  }
-  .route-weather-table .route-col-wind {
-    width: 22%;
-  }
-  .route-weather-table th + th,
-  .route-weather-table td + td {
-    padding-left: var(--space-2);
-  }
 }
 
 /* what the route takes, under "Sailed N times" */
@@ -1710,7 +1590,7 @@
 .departure-strip-hours,
 .departure-strip-day {
   display: grid;
-  grid-template-columns: 2.5rem repeat(24, minmax(0, 1fr));
+  grid-template-columns: 2.75rem repeat(24, minmax(0, 1fr));
   gap: 1px;
   align-items: center;
 }
@@ -1761,6 +1641,13 @@
   align-items: center;
   gap: 4px;
 }
+.departure-key-cell {
+  --level: var(--muted);
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--level);
+}
 .sailing-mark {
   position: relative;
   display: inline-block;
@@ -1769,12 +1656,18 @@
   border-radius: 2px;
   background: var(--level-1);
 }
-.departure-cell[data-level='1'] { --level: var(--level-1); }
-.departure-cell[data-level='2'] { --level: var(--level-2); }
-.departure-cell[data-level='3'] { --level: var(--level-3); }
-.departure-cell[data-level='4'] { --level: var(--level-4); }
-.departure-cell[data-level='5'] { --level: var(--level-5); }
+.departure-cell[data-level='1'],
+.departure-key-cell[data-level='1'] { --level: var(--level-1); }
+.departure-cell[data-level='2'],
+.departure-key-cell[data-level='2'] { --level: var(--level-2); }
+.departure-cell[data-level='3'],
+.departure-key-cell[data-level='3'] { --level: var(--level-3); }
+.departure-cell[data-level='4'],
+.departure-key-cell[data-level='4'] { --level: var(--level-4); }
+.departure-cell[data-level='5'],
+.departure-key-cell[data-level='5'] { --level: var(--level-5); }
 /* the forecast ends before the arrival: rated in part, hatched */
+.departure-key-cell[data-covered='false'],
 .departure-cell[data-covered='false'] {
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--level) 45%, var(--surface)) 0 3px, var(--surface) 3px 6px);
 }
@@ -1823,8 +1716,13 @@
   border-color: color-mix(in srgb, var(--primary) 60%, var(--border));
   color: var(--text);
 }
+.departure-key-cell[data-out='true'],
 .departure-cell[data-out='true'] {
   opacity: 0.3;
+}
+/* on the dark page a third of the colour is nearly black (UX review) */
+:root[data-theme='dark'] :is(.departure-cell, .departure-key-cell)[data-out='true'] {
+  opacity: 0.45;
 }
 @media (pointer: coarse) {
   .filter-pill {

@@ -54,6 +54,18 @@ export function formatWeekdayDayTime(v: Input, timeZone?: string): string {
   return d ? fmt({ weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }, timeZone).format(d) : NONE
 }
 
+/** "Sat" */
+export function formatWeekday(v: Input, timeZone?: string): string {
+  const d = toDate(v)
+  return d ? fmt({ weekday: 'short' }, timeZone).format(d) : NONE
+}
+
+/** "Thu 24": a day of the coming week. */
+export function formatWeekdayDay(v: Input, timeZone?: string): string {
+  const d = toDate(v)
+  return d ? fmt({ weekday: 'short', day: 'numeric' }, timeZone).format(d) : NONE
+}
+
 /** "Thu 16:00" (the wind slider on phones: within the next two days the weekday is enough). */
 export function formatWeekdayTime(v: Input, timeZone?: string): string {
   const d = toDate(v)

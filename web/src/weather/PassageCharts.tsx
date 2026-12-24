@@ -8,6 +8,7 @@ import { t } from '../i18n/index.ts'
 import { WeatherCharts, weatherChartData } from './WeatherCharts.tsx'
 import type { Topic } from './topics.ts'
 import { badgeTurn, topicBadge } from './badges.ts'
+import { angleText, currentFrom } from './pointOfSail.ts'
 
 /**
  * A sample of a passage's timeline, whatever made it (out of planned/ in 0.20: a route's forecast, a track's
@@ -15,6 +16,8 @@ import { badgeTurn, topicBadge } from './badges.ts'
  */
 export interface PassageSample {
   ts: string
+  /** m from the departure */
+  along: number
   phase: 'before' | 'passage' | 'after'
   direction: number
   weather: RouteWeatherValues | null
@@ -45,22 +48,31 @@ export function passageChartData(timeline: PassageSample[]): ChartData {
   return data
 }
 
-/** What the legend doesn't say, for the hovered hour (0.18): where waves come from and their period, where the current flows. */
-export function topicDetail(topic: Topic, s: PassageSample | undefined): string | null {
+/**
+ * What the legend doesn't say, for the hovered hour (0.18; all of it since the table went, 2026-12-24): where the wind and
+ * waves come from, the waves' period, where the current flows, each with its angle to `course` (rad, null: none), the sky.
+ */
+export function topicDetail(topic: Topic, s: PassageSample | undefined, course: number | null = null): string | null {
   const w = s?.weather
   if (!w) return null
   switch (topic) {
+    case 'wind':
+      return w.windDirection === null ? null : [t('topic.from', { bearing: format('bearing', w.windDirection) }), angleText(w.windDirection, course)].filter(Boolean).join(', ')
+    case 'rain':
+    case 'temperature':
+      return w.description || null
     case 'waves':
       return (
         [
           w.waveDirection === null ? null : t('topic.from', { bearing: format('bearing', w.waveDirection) }),
-          w.wavePeakPeriod === null ? null : format('period', w.wavePeakPeriod),
+          angleText(w.waveDirection, course),
+          (w.wavePeakPeriod ?? w.wavePeriod) === null ? null : format('period', w.wavePeakPeriod ?? w.wavePeriod),
         ]
           .filter(Boolean)
           .join(', ') || null
       )
     case 'current':
-      return w.currentSet === null ? null : t('topic.flowsTo', { bearing: format('bearing', w.currentSet) })
+      return w.currentSet === null ? null : [t('topic.flowsTo', { bearing: format('bearing', w.currentSet) }), angleText(currentFrom(w.currentSet), course)].filter(Boolean).join(', ')
     default:
       return null
   }
@@ -80,7 +92,7 @@ export function PassageCharts({
   hovered,
   onHover,
   hint,
-  phaseWords = false,
+  courseAt = (s) => (s.phase === 'after' ? null : s.direction),
   syncKey,
   onPan,
   holdScale = false,
@@ -95,8 +107,8 @@ export function PassageCharts({
   onHover: (i: number | null) => void
   /** The line above the charts while nothing is pointed at. */
   hint: string
-  /** Say before / under way / after with the moment (a route's hours around the passage). */
-  phaseWords?: boolean
+  /** What a sample's angles are measured against (a track's: `courseOf`); null: no angle. */
+  courseAt?: (s: PassageSample, i: number) => number | null
   syncKey: string
   /** Dragging the charts sideways (a route's departure, 2026-12-19). */
   onPan?: (hours: number, done: boolean) => void
@@ -124,7 +136,12 @@ export function PassageCharts({
       onHover={onHover}
       caption={
         sample
-          ? [formatWeekdayTime(sample.ts), phaseWords ? t(`routeWeather.phase.${sample.phase}`) : null, topicDetail(topic, sample)].filter(Boolean).join(' · ')
+          ? [
+              formatWeekdayTime(sample.ts),
+              // under way how far, as on the map's markers (the map may be out of view on a phone); else still there or arrived
+              sample.phase === 'passage' ? format('distance', sample.along, 0) : t(`routeWeather.phase.${sample.phase}`),
+              topicDetail(topic, sample, courseAt(sample, hovered!)),
+            ].filter(Boolean).join(' · ')
           : hint
       }
       syncKey={syncKey}

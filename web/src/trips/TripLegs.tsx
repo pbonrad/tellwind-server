@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TripDetail, TripLeg, UserBoat } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
-import { formatClock } from '../format/time.ts'
+import { formatEta } from '../format/eta.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { SetAsDestination } from '../planned/Destination.tsx'
@@ -173,7 +173,7 @@ function ToGo({ boatId, leg }: { boatId: string; leg: TripLeg }) {
   return (
     <p className="leg-to-go">
       <strong>{formatDistance(d.distance)}</strong> {t('destination.toGo')}
-      {d.eta ? ` · ${t('destination.eta', { time: formatClock(d.eta, new Date(dataUpdatedAt)) })}` : null}
+      {d.eta ? ` · ${t('destination.eta', { time: formatEta(d.eta, new Date(dataUpdatedAt)) })}` : null}
     </p>
   )
 }

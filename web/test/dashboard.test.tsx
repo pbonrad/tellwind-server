@@ -283,7 +283,7 @@ const routeWeather = (): RouteWeather => {
 }
 const aheadWeather = (over: Partial<DestinationWeather> = {}): DestinationWeather => ({ ...routeWeather(), routeId: '9', asOf: '2026-06-01T09:35:00Z', ownSpeed: true, from: 4 * NM, ...over })
 const departures = (): RouteDepartures => {
-  const one = (depart: string, arrive: string) => ({ depart, arrive, level: 1, dark: 'day' as const, departDark: false, broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true })
+  const one = (depart: string, arrive: string) => ({ depart, arrive, level: 1, dark: 'day' as const, departDark: false, departLight: 'day' as const, broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true })
   return {
     reverse: false, speed: 3, daylightOnly: true, departDaylight: false, forecastEnd: '2026-06-08T09:00:00Z', source: 'open-meteo', simulated: false,
     departures: [one('2026-06-02T06:00:00Z', '2026-06-02T08:00:00Z'), one('2026-06-02T07:00:00Z', '2026-06-02T09:00:00Z')],

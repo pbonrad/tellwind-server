@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon.tsx'
 import type { RouteDeparture, RouteDepartures } from '../api/schema.gen.ts'
-import { dayKey, formatDayParts, formatTime, formatWeekdayTime } from '../format/time.ts'
+import { dayKey, formatTime, formatWeekdayDay, formatWeekdayTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
 import { LevelBadge, percent, SailIndexBadge, sailReasons } from '../weather/WeatherOverview.tsx'
 import { useRouteDepartures } from './queries.ts'
@@ -158,6 +158,13 @@ const hourOf = (iso: string) => Math.floor(Date.parse(iso) / HOUR) * HOUR
 /** Why not all of the way sails: the miles upwind and with little wind, from half a mile. */
 const reasons = (d: RouteDeparture): string[] => (d.covered ? sailReasons(d) : [])
 
+/** "leaves in the dark" (sailor review: night departures count, but say so); null by day. */
+export function leaves(d: Pick<RouteDeparture, 'departLight'>): string | null {
+  if (d.departLight === 'dark') return t('departures.leavesDark')
+  if (d.departLight === 'sunrise') return t('departures.leavesBeforeSunrise')
+  return d.departLight === 'sunset' ? t('departures.leavesAfterSunset') : null
+}
+
 /** What makes it less than easy, in words: the Sail index, the light at the arrival, a broken sea. */
 function notes(d: RouteDeparture): string[] {
   const out: string[] = []
@@ -186,7 +193,7 @@ function Suggestions({ data, departAt, onChoose }: { data: RouteDepartures; depa
         const to = across ? formatWeekdayTime(w.to) : formatTime(w.to)
         const when = w.from === w.to ? formatWeekdayTime(w.from) : t('departures.window', { from: formatWeekdayTime(w.from), to })
         // the Sail index beside the level (owner's decision 2026-12-20), not again in the notes
-        const rest = [t('departures.arrives', { when: formatWeekdayTime(best.arrive) }), ...notes(best).slice(1)]
+        const rest = [leaves(best), t('departures.arrives', { when: formatWeekdayTime(best.arrive) }), ...notes(best).slice(1)].filter(Boolean)
         return (
           <li key={w.best}>
             <button
@@ -252,20 +259,20 @@ function DepartureStrip({
         ))}
       </div>
       {days.map((day) => {
-        const [weekday, date] = formatDayParts(day.first)
         return (
           <div key={day.key} className="departure-strip-day">
-            <span className="departure-strip-label" title={`${weekday} ${date}`}>
-              {weekday}
-            </span>
+            <span className="departure-strip-label">{formatWeekdayDay(day.first)}</span>
             {[...day.hours].map(([h, d]) => {
               const chosen = hourOf(d.depart) === shown
               const rest = [
                 d.covered ? t('departures.arrives', { when: formatWeekdayTime(d.arrive) }) : t('departures.notCovered'),
+                leaves(d),
                 ...notes(d),
                 ...reasons(d),
-                ...(chosen ? [t('departures.chosen')] : []),
-              ].join(', ')
+                chosen ? t('departures.chosen') : null,
+              ]
+                .filter(Boolean)
+                .join(', ')
               const label = t('departures.cell', {
                 when: formatWeekdayTime(d.depart),
                 level: d.level === null ? '–' : `${t('rating.level', { level: d.level })} ${t(`rating.label.${d.level}` as 'rating.label.1')}`,
@@ -298,13 +305,42 @@ function DepartureStrip({
         )
       })}
       {tip ? <DepartureTip d={tip.d} x={tip.x} y={tip.y} out={filteredOut(tip.d, filters)} /> : null}
-      {/* what the mark means (owner's decision 2026-12-20: only a low Sail index, the colour staying the level) */}
-      <p className="departure-strip-key muted" aria-hidden="true">
+      <StripKey departures={departures} filters={filters} />
+    </div>
+  )
+}
+
+/**
+ * What the colours and marks mean, only those the strip has (UX review: the grid had no key): the levels, the hours the
+ * filters leave out, those the forecast does not reach, and a low Sail index (owner's decision 2026-12-20: a mark, the
+ * colour staying the level). The cells say it all to screen readers.
+ */
+function StripKey({ departures, filters }: { departures: RouteDeparture[]; filters: DepartureFilters }) {
+  const levels = [1, 2, 3, 4, 5].filter((level) => departures.some((d) => d.level === level))
+  const cell = (props: Record<string, string>) => <span className="departure-key-cell" {...props} />
+  return (
+    <p className="departure-strip-key muted" aria-hidden="true">
+      {levels.map((level) => (
+        <span key={level}>
+          {cell({ 'data-level': String(level) })} {t(`rating.label.${level}` as 'rating.label.1')}
+        </span>
+      ))}
+      {departures.some(low) ? (
         <span>
           <span className="sailing-mark" /> {t('departures.keyLow')}
         </span>
-      </p>
-    </div>
+      ) : null}
+      {departures.some((d) => filteredOut(d, filters)) ? (
+        <span>
+          {cell({ 'data-level': String(levels[0] ?? 1), 'data-out': 'true' })} {t('departures.keyOut')}
+        </span>
+      ) : null}
+      {departures.some((d) => !d.covered) ? (
+        <span>
+          {cell({ 'data-covered': 'false' })} {t('departures.keyBeyond')}
+        </span>
+      ) : null}
+    </p>
   )
 }
 
@@ -332,6 +368,8 @@ function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: numbe
     lines.push({ text: t('departures.sailIndex', { share: percent(d.sailIndex) }), mark: low(d) })
     for (const text of reasons(d)) lines.push({ text, reason: true })
   }
+  const left = leaves(d)
+  if (left) lines.push({ text: left })
   if (d.dark === 'dark') lines.push({ text: t('departures.afterDark') })
   else if (d.dark === 'sunrise') lines.push({ text: t('departures.beforeSunrise') })
   else if (d.dark === 'sunset') lines.push({ text: t('departures.afterSunset') })

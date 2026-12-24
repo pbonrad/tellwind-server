@@ -7,7 +7,7 @@ import { WindArrow } from '../components/WindArrow.tsx'
  */
 export function Directed({ from, words, children }: { from: number | null; words: string | null; children: ReactNode }) {
   return (
-    <span className="weather-track-directed">
+    <span>
       {from !== null ? <WindArrow from={from} /> : null}
       {children}
       {words ? <span className="visually-hidden"> {words}</span> : null}

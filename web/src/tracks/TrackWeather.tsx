@@ -158,8 +158,7 @@ export function TrackWeather({
               rows={markers.map((i) => ({ i, row: tableRow(data.timeline[i]!), next: data.timeline[i + 1] && tableRow(data.timeline[i + 1]!) }))}
               topic={topic}
               label={t('trackWeather.tableTitle')}
-              hovered={hovered}
-              onHover={setHovered}
+              onPick={setHovered}
             />
           )}
         </TopicPanel>
@@ -230,6 +229,7 @@ function TrackCharts({
       hovered={hovered}
       onHover={onHover}
       hint={t('trackWeather.chartHint')}
+      courseAt={(_, i) => courseOf(answer.timeline[i]!)}
       syncKey="track-weather"
     />
   )

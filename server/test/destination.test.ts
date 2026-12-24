@@ -4,6 +4,7 @@ import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { expectedDuration } from '../src/planned/history.ts'
+import { parseRoutes } from '../src/planned/parse.ts'
 import { arrivalRadius, etaAt, locate } from '../src/planned/progress.ts'
 import { createShare } from '../src/shares/shares.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
@@ -191,6 +192,25 @@ describe('destination (API)', () => {
     const [backTrack, outTrack] = h.sailings.map((s: any) => s.track.durationSeconds)
     expect(backTrack).toBeLessThan(outTrack) // back at twice the speed
     expect(h.expected).toEqual({ count: 2, minSeconds: backTrack, maxSeconds: outTrack, medianSeconds: Math.round((backTrack + outTrack) / 2) })
+
+    // another way between the same ends, far longer than what was sailed: listed, but no word on the usual time
+    const detour = await addRoute(at(0), at(5, 6), at(10))
+    const around = (await req(`/routes/{routeId}/sailings`, { params: { routeId: detour } } as never)).body as any
+    expect(around.sailings).toHaveLength(2)
+    expect(around.expected).toBeNull()
+
+    // as a file for a plotter: from start to end, every waypoint named
+    const file = await call(url, '/api/v1/boats/{boatId}/routes/{routeId}/export', { cookie, params: { boatId, routeId: id } })
+    expect(file.status).toBe(200)
+    expect(file.headers.get('content-type')).toBe('application/gpx+xml; charset=utf-8')
+    expect(file.headers.get('content-disposition')).toMatch(/^attachment; filename="tellwind-route-[a-z0-9-]+\.gpx"$/)
+    const read = parseRoutes(Buffer.from(file.body as string))
+    expect(read).toHaveLength(1)
+    expect(read[0]!.coordinates).toHaveLength(3)
+    expect(read[0]!.coordinates[1]![1]).toBeCloseTo(at(5)[1]!, 5)
+    expect(file.body).toContain('<name>002</name>')
+    expect((await call(url, '/api/v1/boats/{boatId}/routes/{routeId}/export', { cookie, params: { boatId, routeId: '999' } })).status).toBe(404)
+    expect((await call(url, '/api/v1/boats/{boatId}/routes/{routeId}/export', { params: { boatId, routeId: id } })).status).toBe(401)
 
     const elsewhere = await addRoute(at(20), at(40))
     expect((await req(`/routes/{routeId}/sailings`, { params: { routeId: elsewhere } } as never)).body).toEqual({ sailings: [], expected: null })

@@ -154,7 +154,7 @@ export function PassageOverview({ answer, view, compact = false }: { answer: Pas
   )
 }
 
-/** Where the forecast stops, the chosen topic's charts and table, and what it is not for. */
+/** Where the forecast stops, the chosen topic's charts (and their table, for screen readers), and what it is not for. */
 export function PassageDetails({
   answer,
   view,
@@ -173,7 +173,7 @@ export function PassageDetails({
   pan?: { shiftSeconds: number; onPan: (hours: number, done: boolean) => void; holdScale: boolean }
   /** The line above the charts while nothing is pointed at. */
   hint?: string
-  /** Without the table (the dashboard, owner's decision 2026-12-23: the map's markers and the chart say the same). */
+  /** Without the table for screen readers (the dashboard). */
   compact?: boolean
 }) {
   const { topic, panel, notes, hovered, setHovered } = view
@@ -184,7 +184,7 @@ export function PassageDetails({
       <TopicPanel topic={topic} panel={panel}>
         <RouteWeatherCharts answer={answer} topic={topic} notes={notes} hovered={hovered} onHover={setHovered} {...pan} {...(hint ? { hint } : {})} />
         {topic === 'tide' ? <HarbourTides tides={answer.harbourTides} from={from} to={to} /> : null}
-        {compact ? null : <PassageTable answer={answer} topic={topic} hovered={hovered} onHover={setHovered} />}
+        {compact ? null : <PassageTable answer={answer} topic={topic} onPick={setHovered} />}
       </TopicPanel>
       <p className="weather-source muted">
         {t('routeWeather.notForNavigation')}
@@ -203,7 +203,7 @@ export function PassageDetails({
  * The table at the marker places (0.18, owner's decisions: at most 12 rows, the chosen topic's columns); its rows
  * are timeline samples, so a row's moment is the charts' too.
  */
-function PassageTable({ answer, topic, hovered, onHover }: { answer: PassageAnswer; topic: Topic; hovered: number | null; onHover: (i: number | null) => void }) {
+function PassageTable({ answer, topic, onPick }: { answer: PassageAnswer; topic: Topic; onPick: (i: number) => void }) {
   const rows = useMemo(() => {
     const row = (i: number) => {
       const s = answer.timeline[i]
@@ -211,5 +211,5 @@ function PassageTable({ answer, topic, hovered, onHover }: { answer: PassageAnsw
     }
     return markerSamples(answer).map((i) => ({ i, row: row(i)!, next: row(i + 1) }))
   }, [answer])
-  return <TopicTable rows={rows} topic={topic} label={t('routeWeather.tableTitle')} hovered={hovered} onHover={onHover} />
+  return <TopicTable rows={rows} topic={topic} label={t('routeWeather.tableTitle')} onPick={onPick} />
 }

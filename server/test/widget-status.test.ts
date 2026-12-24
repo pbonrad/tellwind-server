@@ -140,7 +140,7 @@ describe('boat status for the widget', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('no-store')
     expect((res.body as WidgetStatusDto).boat).toBe('Blue Haven')
-    expect(JSON.stringify(res.body)).not.toMatch(/latitude|longitude|coordinates|54\.\d{2}/)
+    expect(JSON.stringify(res.body)).not.toMatch(/latitude|longitude|coordinates|(?<!:)54\.\d{2}/) // not a time's seconds, ":54.000Z"
     const text = await status(token, 'text')
     expect(text.headers.get('content-type')).toMatch(/^text\/plain/)
     expect(text.body).toMatch(/^Blue Haven: moored\..*\.\n$/)
