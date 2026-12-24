@@ -1763,3 +1763,133 @@
 .best-departures-list > li {
   min-width: 0;
 }
+
+/* Drawing a route or changing its line (2026-12-24): the panel on a computer, bars above and below the map elsewhere */
+.page-head-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.routes-page a.button-secondary {
+  text-decoration: none;
+}
+.editor-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+.editor-panel p,
+.editor-bar p {
+  margin: 0;
+}
+.editor-totals {
+  font-variant-numeric: tabular-nums;
+}
+.editor-totals strong {
+  font-size: 1.15rem;
+}
+.editor-hint,
+.editor-credit,
+.editor-fewer span {
+  font-size: 0.8125rem;
+}
+.editor-note {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--warning);
+  background: var(--surface-2);
+  font-size: 0.875rem;
+}
+.editor-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.editor-tools button {
+  padding-inline: var(--space-2);
+  justify-content: center;
+  white-space: nowrap;
+}
+.editor-fewer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.editor-actions .button-quiet {
+  margin-right: auto;
+}
+.editor-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.editor-points li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.editor-points li[data-selected] {
+  background: var(--surface-2);
+}
+.editor-point {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 2.25rem 4rem 1fr;
+  align-items: center;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+.editor-point-number {
+  color: var(--muted);
+  text-align: center;
+}
+.editor-bar {
+  position: fixed;
+  right: 0;
+  left: 0;
+  z-index: 201;
+  padding: var(--space-2) calc(var(--space-3) + env(safe-area-inset-right)) var(--space-2) calc(var(--space-3) + env(safe-area-inset-left));
+  background: var(--bg);
+}
+.editor-bar-top {
+  top: 0;
+  display: flex;
+  gap: var(--space-2);
+  padding-top: calc(var(--space-2) + env(safe-area-inset-top));
+  border-bottom: 1px solid var(--border);
+}
+.editor-bar-top .button-quiet {
+  margin-right: auto;
+}
+.editor-bar-bottom {
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+.editor-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+.editor-details .editor-points {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.editor-details summary {
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+.boat-map.boat-map-full.boat-map-edit {
+  inset: var(--editor-top, 0) 0 var(--editor-bottom, 0);
+}

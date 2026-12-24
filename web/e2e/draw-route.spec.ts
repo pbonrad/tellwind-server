@@ -1,0 +1,150 @@
+import { expect, test, type Page } from '@playwright/test'
+import { E2E } from './data.ts'
+import { stubMapHosts } from './map-stub.ts'
+
+/** One finger, as the browser sends it: Playwright itself only taps. */
+async function finger(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] })
+  await send('touchStart', from)
+  for (let i = 1; i <= 6; i++) await send('touchMove', { x: from.x + ((to.x - from.x) * i) / 6, y: from.y + ((to.y - from.y) * i) / 6 })
+  await send('touchEnd')
+  await cdp.detach()
+}
+
+test('draw a route, change it, save the change as a new one', async ({ page, baseURL }, info) => {
+  const touch = info.project.name === 'phone'
+  const shot = async (name: string) => {
+    if (process.env.DRAW_SHOT) await page.screenshot({ path: `${process.env.DRAW_SHOT}-${info.project.name}-${name}.png` })
+  }
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const boat = new URL(page.url()).pathname.split('/')[2]!
+  const api = `/api/v1/boats/${boat}`
+  const headers = { origin: baseURL! }
+  type Route = { id: string; geometry: { coordinates: number[][] } }
+  const routeAt = async (id: string) => (await (await page.request.get(`${api}/routes/${id}`)).json()) as Route
+  const idNow = async () => {
+    await page.waitForURL(/\/routes\/\d+$/)
+    return new URL(page.url()).pathname.split('/').at(-1)!
+  }
+  // both drawings begin at the same view, whatever tests ran before
+  expect((await page.request.put(`${api}/home`, { headers, data: { latitude: 54.35, longitude: 10.15 } })).ok()).toBe(true)
+  const made: string[] = []
+
+  const open = async () => {
+    await page.goto(`/boats/${boat}/routes`)
+    await page.getByRole('link', { name: 'Draw a route' }).click()
+    const canvas = page.locator('.boat-map-canvas canvas')
+    await expect(canvas).toBeVisible()
+    await expect(page.locator('.map-pin, .map-boat').first()).toBeVisible()
+    await page.waitForTimeout(500) // the map's size and its first fit
+    const box = (await canvas.boundingBox())!
+    return (x: number, y: number) => ({ x: Math.round(box.x + box.width * x), y: Math.round(box.y + box.height * y) })
+  }
+  const press = async (at: { x: number; y: number }) => {
+    if (touch) await page.touchscreen.tap(at.x, at.y)
+    else await page.mouse.click(at.x, at.y)
+  }
+  const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    if (touch) {
+      await finger(page, from, to)
+      await page.waitForTimeout(600) // a tap right after it would be the browser's own click
+      return
+    }
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 6 })
+    await page.mouse.up()
+  }
+  const points = (n: number) => expect(page.getByRole('status').filter({ hasText: n === 1 ? '1 point' : `${n} points` })).toBeVisible()
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+
+  try {
+    const at = await open()
+    if (touch) await expect(page.locator('.boat-map-full')).toBeVisible()
+    await expect(save).toBeDisabled()
+    await shot('1-empty')
+    const [a, b, c] = [at(0.25, 0.7), at(0.4, 0.35), at(0.75, 0.3)]
+    await press(a)
+    await points(1)
+    await press(b)
+    await press(c)
+    await points(3)
+    await shot('2-drawn')
+    // the dot half way adds one
+    await press({ x: Math.round((b.x + c.x) / 2), y: Math.round((b.y + c.y) / 2) })
+    await points(4)
+    await expect(page.getByText('Point 3 is selected.')).toBeVisible()
+    await shot('3-selected')
+    await page.getByRole('button', { name: 'Delete point', exact: true }).click()
+    await points(3)
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await points(4)
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await points(3)
+    // leaving asks
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('dialog', { name: 'Discard your changes?' }).getByRole('button', { name: 'Keep drawing' }).click()
+    await points(3)
+    // dragging a point moves it and nothing else
+    const total = await page.locator('.editor-totals').innerText()
+    await drag(b, at(0.5, 0.6))
+    await points(3)
+    await expect(page.locator('.editor-totals')).not.toHaveText(total)
+    await save.click()
+    const first = await idNow()
+    made.push(first)
+    const drawn = (await routeAt(first)).geometry.coordinates
+    expect(drawn).toHaveLength(3)
+    // the moved point lies where it was let go: right of a, left of c
+    expect(drawn[1]![0]).toBeGreaterThan(drawn[0]![0]!)
+    expect(drawn[1]![0]).toBeLessThan(drawn[2]![0]!)
+
+    // an end near another route's end joins it exactly
+    const again = await open()
+    await press({ x: a.x + 7, y: a.y + 5 })
+    await press(again(0.6, 0.75))
+    await points(2)
+    if (touch) {
+      // a finger beside the points moves the map
+      await drag(again(0.8, 0.3), again(0.5, 0.35))
+      await points(2)
+    }
+    await save.click()
+    const second = await idNow()
+    made.push(second)
+    expect((await routeAt(second)).geometry.coordinates[0]).toEqual(drawn[0])
+
+    // changing it in place, by keyboard: every point is in the list
+    await page.getByRole('button', { name: 'Edit route' }).click()
+    await expect(page).toHaveURL(/edit=1/)
+    await expect(save).toBeDisabled()
+    if (touch) await page.getByText('Points and legs').click()
+    await page.getByRole('button', { name: 'Add a point after point 1' }).click()
+    await page.keyboard.press('Shift+ArrowUp')
+    await points(3)
+    await shot('4-edit')
+    await save.click()
+    await expect(page).not.toHaveURL(/edit=1/)
+    const changed = (await routeAt(second)).geometry.coordinates
+    expect(changed).toHaveLength(3)
+
+    // … and once more as a new route: the old one stays
+    await page.getByRole('button', { name: 'Edit route' }).click()
+    if (touch) await page.getByText('Points and legs').click()
+    await page.getByRole('button', { name: 'Delete point 2', exact: true }).click()
+    await page.getByRole('button', { name: /^Save as new/ }).click()
+    await expect.poll(async () => new URL(page.url()).pathname.endsWith(`/routes/${second}`)).toBe(false)
+    made.push(await idNow())
+    expect((await routeAt(second)).geometry.coordinates).toEqual(changed)
+    expect((await routeAt(made[2]!)).geometry.coordinates).toHaveLength(2)
+  } finally {
+    for (const id of made) await page.request.delete(`${api}/routes/${id}`, { headers })
+    await page.request.delete(`${api}/home`, { headers })
+  }
+})

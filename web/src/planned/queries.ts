@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 import { api, ApiError } from '../api/client.ts'
 import { routeWeatherQuery, type RouteWeatherChoice } from './routeWeather.ts'
 import { dashboardKey } from '../live/useLiveDashboard.ts'
-import type { CourseStart, Destination, DestinationInput, PlannedRoute, PlannedRouteUpdate, WayCorrection } from '../api/schema.gen.ts'
+import type { CourseStart, Destination, DestinationInput, DrawnRoute, PlannedRoute, PlannedRouteUpdate, RouteLineUpdate, WayCorrection } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
 import { useBoats } from '../app/boats.ts'
 import { t } from '../i18n/index.ts'
@@ -209,6 +209,40 @@ export function useRouteFromTrack(boatId: string) {
     mutationFn: (trackId: string) => api('routeFromTrack', { params: { boatId }, body: { trackId } }),
     onSuccess: () => invalidateRoutes(client, boatId),
   })
+}
+
+/** A line drawn on the map as a new route; `copyOf`: drawn from that route. */
+export function useDrawRoute(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: DrawnRoute) => api('drawRoute', { params: { boatId }, body }),
+    onSuccess: () => invalidateRoutes(client, boatId),
+  })
+}
+
+/** A route's line, changed on the map. */
+export function useChangeLine(boatId: string, routeId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: RouteLineUpdate) => api('changeRouteLine', { params: { boatId, routeId }, body }),
+    onSuccess: (route) => {
+      client.setQueryData(keys.route(boatId, routeId), route)
+      // the forecasts are for the old line, and shown while the new ones load: away with them
+      for (const key of ['routeWeather', 'routeDepartures']) client.removeQueries({ queryKey: [key, boatId, routeId] })
+      client.removeQueries({ queryKey: ['destinationWeather', boatId] })
+      invalidateRoutes(client, boatId)
+    },
+  })
+}
+
+/** Where the boat was last; undefined while it is asked, null when unknown. */
+export function useBoatPosition(boatId: string) {
+  const query = useQuery({
+    queryKey: dashboardKey(boatId),
+    queryFn: ({ signal }) => api('getDashboard', { params: { boatId }, signal }),
+    select: (d) => d.latest?.position ?? null,
+  })
+  return query.isPending ? undefined : (query.data ?? null)
 }
 
 export function useUpdateRoute(boatId: string, routeId: string) {

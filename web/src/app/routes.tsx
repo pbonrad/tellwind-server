@@ -17,6 +17,7 @@ import { TrackPage } from '../tracks/TrackPage.tsx'
 import { ReplayPage } from '../replay/ReplayPage.tsx'
 import { TrackEditPage } from '../tracks/TrackEditPage.tsx'
 import { TracksPage } from '../tracks/TracksPage.tsx'
+import { DrawRoutePage } from '../planned/DrawRoutePage.tsx'
 import { RoutePage } from '../planned/RoutePage.tsx'
 import { RoutesPage } from '../planned/RoutesPage.tsx'
 import { TripPage } from '../trips/TripPage.tsx'
@@ -60,6 +61,7 @@ export const routes: RouteObject[] = [
                   { path: 'tracks/:trackId/replay', element: <ReplayPage /> },
                   { path: 'tracks/:trackId/edit', element: <TrackEditPage /> },
                   { path: 'routes', element: <RoutesPage /> },
+                  { path: 'routes/new', element: <DrawRoutePage /> },
                   { path: 'routes/:routeId', element: <RoutePage /> },
                   { path: 'trips', element: <TripsPage /> },
                   { path: 'trips/:tripId', element: <TripPage /> },

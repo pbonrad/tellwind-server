@@ -107,6 +107,20 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto(`${base}/routes`)
     await page.locator('.track-card').first().waitFor()
     found.push(...(await check(page, 'routes')))
+    // drawing a route and changing one
+    await page.goto(`${base}/routes/new`)
+    const drawMap = page.locator('.boat-map-canvas canvas')
+    const drawBox = (await drawMap.boundingBox())!
+    await page.getByText('Tap the map where the route starts.').waitFor()
+    await drawMap.click({ position: { x: drawBox.width * 0.3, y: drawBox.height * 0.6 } })
+    await drawMap.click({ position: { x: drawBox.width * 0.6, y: drawBox.height * 0.4 } })
+    await page.getByRole('list', { name: 'Points and legs' }).waitFor()
+    found.push(...(await check(page, 'drawing a route')))
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('dialog').waitFor()
+    found.push(...(await check(page, 'drawing a route: discard?')))
+    await page.getByRole('button', { name: 'Discard' }).click()
+    await page.waitForURL(/\/routes$/)
     // a trip planned from that route: its legs, a gap, the picker and the order
     const { routes } = await (await page.request.get(`/api/v1${base}/routes`)).json()
     const origin = { origin: baseURL! }

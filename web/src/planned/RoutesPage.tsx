@@ -56,11 +56,23 @@ export function RoutesPage() {
     </button>
   )
 
+  const drawLink = (
+    <Link className="button-secondary" to={`/boats/${encodeURIComponent(boat.id)}/routes/new`} aria-label={t('routes.drawTitle')}>
+      <Icon name="pencil" size={18} />
+      {t('routes.draw')}
+    </Link>
+  )
+
   return (
     <section className="page tracks-page routes-page">
       <div className="page-head">
         <h1>{t('nav.routes')}</h1>
-        {routes.data.length ? importButton : null}
+        {routes.data.length ? (
+          <div className="page-head-actions">
+            {drawLink}
+            {importButton}
+          </div>
+        ) : null}
       </div>
       {done ? <Done boatId={boat.id} imported={done} onClose={() => setDone(null)} /> : null}
 
@@ -68,7 +80,9 @@ export function RoutesPage() {
         <div className="card empty">
           <h2>{t('routes.none')}</h2>
           <p className="muted">{t('routes.noneText')}</p>
-          <p className="actions">{importButton}</p>
+          <p className="actions">
+            {importButton} {drawLink}
+          </p>
         </div>
       ) : (
         <>

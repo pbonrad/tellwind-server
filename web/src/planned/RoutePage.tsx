@@ -16,6 +16,7 @@ import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
 import { RouteCourse } from './Course.tsx'
+import { EditorBars, EditorPanel, LeaveGuard, useRouteEditor } from './RouteEditor.tsx'
 import { SetAsDestination } from './Destination.tsx'
 import { OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
@@ -57,10 +58,14 @@ export function RoutePage() {
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
   const markers = useMemo(() => (way && route ? wayMarkers(way, { start: route.start.position, end: route.end.position }) : null), [way, route])
-  usePageTitle(route ? routeTitle(route) : t('nav.routes'), boatName(boat))
+  // `?edit=1`: the line is being changed, in place (the map stays)
+  const editing = params.get('edit') === '1'
+  const editor = useRouteEditor(boat, editing ? (route ?? null) : null, () => setParams({}, { replace: true }))
+  usePageTitle(route ? (editing ? t('editor.title', { route: routeTitle(route) }) : routeTitle(route)) : t('nav.routes'), boatName(boat))
   if (query.isPending) return <Loading />
   if (showError(query) || !route) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
   const base = `/boats/${encodeURIComponent(boat.id)}/routes`
+  const shown = tab === 'weather' && !editor
   const saveEnd = (which: 'startPlace' | 'endPlace') => (place: PlaceInput | null) => update.mutateAsync({ [which]: place })
   const selectTab = (next: RouteTab) => setParams(next === 'weather' ? {} : { tab: next }, { replace: true })
 
@@ -72,28 +77,30 @@ export function RoutePage() {
             <Icon name="back" size={16} />
             {back?.label ?? t('nav.routes')}
           </Link>
-          <h1>{routeTitle(route)}</h1>
-          <RouteFacts route={route} />
+          <h1>{editor ? t('editor.title', { route: routeTitle(route) }) : routeTitle(route)}</h1>
+          {editor ? null : <RouteFacts route={route} />}
         </div>
       </header>
       <div className="dash-map">
         <BoatMap
           key={route.id}
-          track={route.geometry}
-          start={route.start.position}
-          end={route.end.position}
+          track={editor ? null : route.geometry}
+          ghost={editor ? route.geometry : null}
+          edit={editor?.map ?? null}
+          start={editor ? null : route.start.position}
+          end={editor ? null : route.end.position}
           startHome={route.start.home}
           endHome={route.end.home}
           fitKey={`${route.id}-${route.updatedAt}`}
           pick={{ boatId: boat.id, ...homeFor(boat) }}
           seamarks
-          expected={tab === 'weather' ? weatherMap.expected : null}
-          levels={tab === 'weather' ? weatherMap.levels : null}
-          marked={tab === 'weather' ? weatherMap.marked : null}
-          badges={tab === 'weather' ? weatherMap.badges : null}
-          onLineAt={tab === 'weather' ? (weatherMap.onHover ?? undefined) : undefined}
+          expected={shown ? weatherMap.expected : null}
+          levels={shown ? weatherMap.levels : null}
+          marked={shown ? weatherMap.marked : null}
+          badges={shown ? weatherMap.badges : null}
+          onLineAt={shown ? (weatherMap.onHover ?? undefined) : undefined}
           // the dashboard's wind overlay, as far as the route's forecast, at the moment shown (0.21)
-          wind={{ boatId: boat.id, hours: ROUTE_WIND_HOURS, at: tab === 'weather' ? (weatherMap.at ?? null) : null }}
+          wind={{ boatId: boat.id, hours: ROUTE_WIND_HOURS, at: shown ? (weatherMap.at ?? null) : null }}
           way={
             way && markers?.length
               ? { items: markers, quiet: tab === 'weather', highlighted, opened, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> }
@@ -101,6 +108,12 @@ export function RoutePage() {
           }
         />
       </div>
+      {editor ? (
+        <>
+          <LeaveGuard editor={editor} />
+          {editor.map.full ? <EditorBars editor={editor} /> : <EditorPanel editor={editor} />}
+        </>
+      ) : (
       <div className="dash-panel">
         <div className="tab-panel track-panel">
           <section className="track-places" aria-label={t('track.places')}>
@@ -147,6 +160,9 @@ export function RoutePage() {
           </div>
           <div className="route-more-actions">
             <AddToTrip boatId={boat.id} route={route} />
+            <button type="button" className="button-secondary route-export" onClick={() => setParams({ edit: '1' })} aria-label={t('route.edit')} title={t('route.edit')}>
+              <Icon name="pencil" size={18} />
+            </button>
             <a className="button-secondary route-export" href={urlFor('exportRoute', { params: { boatId: boat.id, routeId: route.id } })} download aria-label={t('route.export')} title={t('route.export')}>
               <Icon name="download" size={18} />
             </a>
@@ -154,6 +170,7 @@ export function RoutePage() {
           </div>
         </section>
       </div>
+      )}
     </div>
   )
 }

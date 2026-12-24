@@ -16,6 +16,7 @@ import { setWindOverlay, useWindOverlay } from './windField.ts'
 import { WindOverlay } from './WindOverlay.tsx'
 import { PointPick, type PickOptions } from './PointWeather.tsx'
 import { WayMarkers, type WayMarkersOptions } from './WayMarkers.tsx'
+import { LineEditor, type LineEditorOptions } from './LineEditor.tsx'
 import { SeamarkPick, seamarkReach } from './SeamarkPick.tsx'
 import { SeamarkBadges } from './SeamarkBadges.tsx'
 import { SeamarkStatus } from './SeamarkStatus.tsx'
@@ -127,6 +128,13 @@ export interface BoatMapProps {
    * seamarks (Sea chart, Nautical). Nautical gets Seamap's seamarks as invisible layers for it.
    */
   seamarks?: boolean
+  /**
+   * A line drawn or changed by hand: clicks and drags belong to it, so nothing else on the map reacts (weather at a point,
+   * seamarks, bridges, the wind) and the map never moves by itself. `full`: over the whole window (phones, tablets).
+   */
+  edit?: (LineEditorOptions & { full: boolean }) | null
+  /** Fitted to, not drawn: where to begin when there is nothing else to show. */
+  view?: LineString | null
   className?: string
 }
 
@@ -612,7 +620,7 @@ const PIN_HEIGHT = 40
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, marked, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, way, seamarks = false }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, marked, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, way, seamarks = false, edit = null, view = null }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<MapMarkers>({})
@@ -655,8 +663,11 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   seamarksRef.current = seamarks
   const [ready, setReady] = useState(false)
   const windOn = useWindOverlay()
-  const [full, setFull] = useState(false)
-  const seamarksShown = seamarks && controls && MAP_STYLES[mapStyle].seamarkPopups
+  const [userFull, setFull] = useState(false)
+  const full = edit ? edit.full || userFull : userFull
+  const editRef = useRef(!!edit)
+  editRef.current = !!edit
+  const seamarksShown = seamarks && !edit && controls && MAP_STYLES[mapStyle].seamarkPopups
   // the route's own bridges and locks have markers: no badges beside them
   const wayPositions = useMemo(() => (way?.items ?? []).map((i) => i.position), [way?.items])
 
@@ -977,9 +988,11 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   const fit = (animate: boolean) => {
     const map = mapRef.current
     if (!map) return
-    const points = [...pointsOf(track), ...pointsOf(ghost)]
-    if (boat) points.push([boat.position.longitude, boat.position.latitude])
-    if (home) points.push([home.longitude, home.latitude])
+    // a line being drawn: that alone, once there is one
+    const drawn: number[][] = edit?.points ?? []
+    const points = drawn.length > 1 ? [...drawn] : [...pointsOf(track), ...pointsOf(ghost), ...pointsOf(view)]
+    if (boat && drawn.length < 2) points.push([boat.position.longitude, boat.position.latitude])
+    if (home && drawn.length < 2) points.push([home.longitude, home.latitude])
     if (ahead) points.push(...pointsOf(ahead.line), ...(ahead.position ? [[ahead.position.longitude, ahead.position.latitude]] : []))
     const bounds = boundsOf(points)
     if (!bounds) return
@@ -996,7 +1009,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     map.fitBounds(bounds, { padding: { top, right: padding, left: padding, bottom }, maxZoom: maxZoom ?? 14, animate, duration: animate ? 600 : 0 })
   }
   // the wind overlay on or off, its panel loaded: "Show all" again, with or without room for the panel
-  const showsWind = !!wind && windOn
+  const showsWind = !!wind && !edit && windOn
   const windWas = useRef(showsWind)
   useEffect(() => {
     if (!ready) return
@@ -1026,10 +1039,11 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   // the map got bigger or smaller (full screen): keep showing what the mode shows
   const resized = () => {
     mapRef.current?.resize()
+    if (editRef.current && !edit?.full) return
     if (modeRef.current === 'fit') fit(false)
     else if (modeRef.current === 'follow') center(false)
   }
-  const hasData = !!(pointsOf(track).length || pointsOf(ghost).length || pointsOf(ahead?.line).length || boat || home)
+  const hasData = !!(pointsOf(track).length || pointsOf(ghost).length || pointsOf(ahead?.line).length || pointsOf(view).length || edit?.points.length || boat || home)
   // the boat alone (mooring mode): "Follow boat" and "Show all" would do the same, so one button centres it
   const onlyBoat = !!boat && !pointsOf(track).length && !pointsOf(ghost).length && !home && !ahead
   const wasOnlyBoat = useRef(onlyBoat)
@@ -1039,6 +1053,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const first = fitted.current === undefined
     const changed = fitted.current !== key
     fitted.current = key
+    if (editRef.current && !first) return // the line is being drawn: the map stays where the user has it
     // switching between the boat alone and a track (moored ↔ under way) is a new picture: back to "Show all"
     if (wasOnlyBoat.current !== onlyBoat) {
       wasOnlyBoat.current = onlyBoat
@@ -1059,7 +1074,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   }, [ready, hasData, onlyBoat, fitKey, track, boat, home, ahead])
 
   return (
-    <div className={`boat-map ${className ?? ''}${full ? ' boat-map-full' : ''}`} data-focus={focus ? 'track' : undefined}>
+    <div className={`boat-map ${className ?? ''}${full ? ' boat-map-full' : ''}${edit ? ' boat-map-edit' : ''}`} data-focus={focus ? 'track' : undefined}>
       <div ref={container} className="boat-map-canvas" role="region" aria-label={t('map.label')} />
       {hasData && controls ? (
         <div className="map-buttons">
@@ -1080,7 +1095,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
           <button
             type="button"
             className="map-button"
-            aria-pressed={mode === 'fit'}
+            aria-pressed={edit ? undefined : mode === 'fit'}
             onClick={() => {
               changeMode('showAll')
               fit(true)
@@ -1091,15 +1106,16 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
           </button>
         </div>
       ) : null}
-      {controls ? <FullscreenToggle full={full} onChange={(on) => setFull(on)} onResize={resized} /> : null}
-      {controls && wind ? <WindToggle /> : null}
+      {controls ? <FullscreenToggle full={full} fixed={!!edit?.full} onChange={(on) => setFull(on)} onResize={resized} /> : null}
+      {controls && wind && !edit ? <WindToggle /> : null}
       {controls ? <StyleMenu style={mapStyle} /> : null}
-      {wind && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
-      {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} {...way} /> : null}
+      {wind && !edit && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
+      {edit && ready && mapRef.current ? <LineEditor map={mapRef.current} {...edit} /> : null}
+      {way && !edit && ready && mapRef.current ? <WayMarkers map={mapRef.current} {...way} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkBadges map={mapRef.current} exclude={wayPositions} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkStatus map={mapRef.current} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y, !!levelsRef.current.features[0]?.properties.ahead)} /> : null}
-      {pick && controls && ready && mapRef.current ? (
+      {pick && !edit && controls && ready && mapRef.current ? (
         <PointPick
           map={mapRef.current}
           // the level line and the seamarks take their clicks themselves
@@ -1117,14 +1133,14 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
  * The map over the whole window (owner's wish, mainly for phones), by CSS rather than the Fullscreen API,
  * which iPhones don't offer for pages. Escape leaves it; the page behind doesn't scroll meanwhile.
  */
-export function FullscreenToggle({ full, onChange, onResize }: { full: boolean; onChange: (full: boolean) => void; onResize?: () => void }) {
+export function FullscreenToggle({ full, fixed = false, onChange, onResize }: { full: boolean; /** Full screen belongs to what is being done (drawing a route): no button, and Escape doesn't leave it. */ fixed?: boolean; onChange: (full: boolean) => void; onResize?: () => void }) {
   useEffect(() => {
     onResize?.()
     if (!full) return
     const root = document.documentElement
     root.classList.add('map-full')
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onChange(false)
+      if (e.key === 'Escape' && !fixed) onChange(false)
     }
     window.addEventListener('keydown', onKey)
     return () => {
@@ -1132,7 +1148,8 @@ export function FullscreenToggle({ full, onChange, onResize }: { full: boolean; 
       window.removeEventListener('keydown', onKey)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [full])
+  }, [full, fixed])
+  if (fixed) return null
   const label = t(full ? 'map.fullscreenExit' : 'map.fullscreen')
   return (
     <button type="button" className="map-button map-fullscreen-toggle" aria-pressed={full} aria-label={label} title={label} onClick={() => onChange(!full)}>

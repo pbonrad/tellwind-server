@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -36,6 +36,8 @@ let history: unknown = { sailings: [], expected: null }
 let nearby: string[] = []
 /** The boat's air height (0.22: bridges are checked against it). */
 let airHeight: number | null = null
+/** What the server says to a changed line; null: it takes it. */
+let changeAnswer: { status: number; body: unknown } | null = null
 
 function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
   const calls: Array<{ method: string; path: string; body: unknown }> = []
@@ -55,6 +57,12 @@ function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = []) {
       if (p.endsWith('/sailings')) return json(200, history)
       if (p.endsWith('/destinations')) return json(200, { destinations: nearby.flatMap((routeId) => [{ routeId, reverse: false }, { routeId, reverse: true }]) })
       if (p.endsWith('/routes/preview')) return json(200, { routes: preview, destination: preview.length === 1 ? { ok: true, problem: null } : { ok: false, problem: 'several_routes' } })
+      if (p.endsWith('/routes/drawn')) {
+        const drawn = { ...route('8', de('Kiel'), de('Laboe')), source: 'drawn' as const }
+        routes.unshift(drawn)
+        return json(201, { outcome: 'added', route: drawn })
+      }
+      if (p.endsWith('/line')) return changeAnswer ? json(changeAnswer.status, changeAnswer.body) : json(200, { ...routes[0], updatedAt: '2026-06-02T10:00:00Z' })
       if (p.endsWith('/routes') && method === 'POST') {
         const added = route('9', de('Laboe'), de('Schleimünde'))
         routes.unshift(added)
@@ -345,5 +353,77 @@ describe('bridges and locks along a route (0.22)', () => {
     open('/boats/1/routes')
     expect(await screen.findByRole('img', { name: '1 fixed bridge on this route is lower than the boat’s air height.' })).toBeInTheDocument()
     expect(screen.getAllByTitle(/lower than the boat’s air height/)).toHaveLength(1) // the other route has none
+  })
+})
+
+describe('changing a route on the map', () => {
+  afterEach(() => void (changeAnswer = null))
+  const three = (): PlannedRoute => ({ ...route('1', de('Kiel'), de('Marstal')), pointCount: 3, geometry: { type: 'LineString', coordinates: [[10.2, 54.35], [10.3, 54.6], [10.2, 54.85]] } })
+  const edit = async (r: PlannedRoute) => {
+    const calls = fakeServer([r])
+    const router = open('/boats/1/routes/1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit route' }))
+    expect(await screen.findByRole('heading', { name: 'Edit Kiel ↔ Marstal' })).toBeInTheDocument()
+    return { calls, router }
+  }
+  const removeSecond = () => fireEvent.click(screen.getByRole('button', { name: 'Delete point 2' }))
+  const button = (name: string) => screen.getByRole('button', { name })
+
+  it('lists the points with their legs; saves what was changed, from the version it was drawn from', async () => {
+    const { calls, router } = await edit(three())
+    expect(within(screen.getByRole('list', { name: 'Points and legs' })).getAllByRole('listitem')).toHaveLength(3)
+    expect(button('Save')).toBeDisabled()
+    removeSecond()
+    fireEvent.click(button('Undo'))
+    expect(button('Save')).toBeDisabled() // as it was
+    fireEvent.click(button('Redo'))
+    fireEvent.click(button('Save'))
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(calls.find((c) => c.path.endsWith('/routes/1/line'))).toMatchObject({ method: 'PUT', body: { coordinates: [[10.2, 54.35], [10.2, 54.85]], updatedAt: '2026-06-01T10:00:00Z' } })
+  })
+
+  it('a route stored on board can only be saved as a new one, and the page says why', async () => {
+    const { calls, router } = await edit({ ...three(), onBoard: true, lineEditable: false })
+    expect(screen.getByText(/stored in another app on board/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    removeSecond()
+    fireEvent.click(button('Save as new route'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1/routes/8'))
+    expect(calls.find((c) => c.path.endsWith('/routes/drawn'))).toMatchObject({ body: { copyOf: '1' } })
+  })
+
+  it('says so when the route was changed elsewhere meanwhile; the drawing stays', async () => {
+    changeAnswer = { status: 409, body: { error: 'changed', message: 'x' } }
+    await edit(three())
+    removeSecond()
+    fireEvent.click(button('Save'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('changed elsewhere meanwhile')
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(2)
+    expect(button('Save as new route')).toBeEnabled()
+  })
+
+  it('leaving asks only when something was drawn', async () => {
+    const { router } = await edit(three())
+    fireEvent.click(button('Cancel'))
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit route' }))
+    await screen.findByRole('list', { name: 'Points and legs' })
+    removeSecond()
+    fireEvent.click(button('Cancel'))
+    const dialog = await screen.findByRole('dialog', { name: 'Discard your changes?' })
+    expect(router.state.location.search).toBe('?edit=1')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard', hidden: true }))
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+  })
+
+  it('offers fewer points for a long line, one step to undo', async () => {
+    const coordinates = Array.from({ length: 500 }, (_, i) => [10 + i / 2000, 54.4 + Math.sin(i / 40) / 100])
+    await edit({ ...three(), geometry: { type: 'LineString', coordinates } })
+    expect(screen.getByText(/Too many points to list/)).toBeInTheDocument()
+    expect(screen.getByText(/^500 → \d+ points, the line moves at most \d+ m$/)).toBeInTheDocument()
+    fireEvent.click(button('Fewer points'))
+    expect(screen.getByRole('list', { name: 'Points and legs' })).toBeInTheDocument()
+    fireEvent.click(button('Undo'))
+    expect(screen.getByText(/Too many points to list/)).toBeInTheDocument()
   })
 })
