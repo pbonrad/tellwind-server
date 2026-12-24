@@ -176,6 +176,37 @@ describe('restricted areas (0.33)', () => {
     expect(all.inside).toBeGreaterThan(300)
   })
 
+  it('rather through a little shallow water than through a prohibited area (sailor review: Stralsund to Vitte)', async () => {
+    const g = grid()
+    // a bank right across, a prohibited area round its deep end
+    for (let y = 20; y < 256; y++) for (let x = 120; x < 124; x++) g.depth[y * g.width + x] = 150
+    const found = await suggestOn(g, at(g, 20, 128), at(g, 235, 128), { draft: 1.9, seamap: serve([box(g, 100, -5, 145, 40, area('no_entry', 'military', 1))]) })
+    expect(found).toMatchObject({ status: 'shallow', routes: [{ prohibited: false }] })
+    const closed = await suggestOn(g, at(g, 20, 128), at(g, 235, 128), { draft: 1.9, seamap: serve([box(g, 100, -5, 145, 260, area('no_entry', 'military', 1))]) })
+    expect(closed).toMatchObject({ routes: [{ prohibited: true }] })
+  })
+
+  it('a fairway for ships: beside it, and square across (sailor review: the Elbe)', async () => {
+    const g = grid()
+    const mark = (x: number, y: number, category: string, id: number) => box(g, x, y, x, y, { osm_id: id, 'seamark:type': 'buoy_lateral', 'seamark:buoy_lateral:category': category })
+    // 900 m wide, from west to east, port to the north
+    const rows = [20, 60, 100, 140, 180, 220].flatMap((x, i) => [mark(x, 118, 'port', 2 * i + 1), mark(x, 138, 'starboard', 2 * i + 2)])
+    const ends = [at(g, 25, 145), at(g, 215, 111)] as const
+    const found = await suggestOn(g, ...ends, { draft: 1.9, seamap: serve(rows) })
+    const line = 'routes' in found ? found.routes[0]!.line : []
+    let inside = 0
+    for (let k = 1; k < line.length; k++) {
+      const leg = distances([line[k - 1]!, line[k]!])[1]!
+      for (let t = 0; t < 500; t++) {
+        const y = Math.floor(g.cellAt(line[k - 1]![0] + ((line[k]![0] - line[k - 1]![0]) * t) / 500, line[k - 1]![1] + ((line[k]![1] - line[k - 1]![1]) * t) / 500) / g.width)
+        if (y > 118 && y < 138) inside += leg / 500
+      }
+    }
+    // straight on it would be 5 km between the rows
+    expect(inside).toBeGreaterThan(800)
+    expect(inside).toBeLessThan(2000)
+  })
+
   it('no corner in open water: straight to the island in the way, and on (owner, 2026-12-24: Split to Vis)', async () => {
     const g = grid()
     for (let y = 120; y < 160; y++) for (let x = 120; x < 235; x++) g.depth[y * g.width + x] = 0

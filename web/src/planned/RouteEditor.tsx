@@ -413,11 +413,13 @@ function Tools({ editor }: { editor: RouteEditor }) {
   )
 }
 
-/** "46.2 nm · too shallow for 0.3 nm · tight for 1.1 nm" */
-function suggestedText({ coordinates, depths }: SuggestedRoute): string {
+/** "46.2 nm · entry prohibited · too shallow for 0.3 nm · tight for 1.1 nm" */
+function suggestedText({ coordinates, depths, clearOfRocks, prohibited }: SuggestedRoute): string {
   const tight = depths.stretches.reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
   return [
     formatDistance(lengthOf(coordinates as Point[])), // as the total above, not the server's by a hair
+    prohibited ? t('suggest.withProhibited') : null,
+    clearOfRocks === 0 ? t('suggest.withRocks') : null,
     depths.tooShallow ? t('editor.way.shallow', { length: formatDistance(depths.tooShallow) }) : null,
     tight ? t('editor.way.tight', { length: formatDistance(tight) }) : null,
   ]
@@ -472,6 +474,7 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   const route = routes[s.chosen]
   const notes = [
     answer.status === 'shallow' ? t('suggest.shallow') : null,
+    route?.prohibited ? t('suggest.prohibited') : null,
     moved.start >= MOVED_FROM_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
     moved.end >= MOVED_FROM_M ? t('suggest.movedEnd', { distance: formatDistance(moved.end) }) : null,
     route?.clearOfRocks === 0 ? t('suggest.rocksNear') : route?.clearOfRocks === null ? t('suggest.rocksUnknown') : null,

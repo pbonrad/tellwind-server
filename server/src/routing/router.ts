@@ -39,7 +39,7 @@ const MARKED_LESS = 0.15
 /** The least any cell can cost. */
 export const LEAST_COST = 1 - MARKED_LESS
 /** On top by `slow`. */
-const SLOW_COST = [0, 0.3, 5, 1.5]
+const SLOW_COST = [0, 0.3, 5, 1.5, 1]
 const SHORE_M = 300
 /** Water smaller than this (m²) is a harbour basin or a pond: no route starts there. */
 const WATER_M2 = 10_000_000
@@ -55,7 +55,7 @@ export class Router {
   readonly beside: Uint8Array
   /** 1: between a channel's marks and clear of them, whatever the depth. */
   readonly marked: Uint8Array
-  /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark and near wind turbines: round it unless that is far; 3: close to a mark. */
+  /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark and near wind turbines: round it unless that is far; 3: close to a mark; 4: in a fairway for ships: outside of it, or square across. */
   readonly slow: Uint8Array
   readonly #draft: number
   readonly #away: Uint8Array

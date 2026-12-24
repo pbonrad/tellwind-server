@@ -27,6 +27,8 @@ export interface SuggestedRoute {
   length: number
   /** Mapped rocks: how far it keeps from them (m; 0: no clear way), null: they could not be looked up. */
   clearOfRocks: number | null
+  /** It goes through an area with entry prohibited: there was no way else. */
+  prohibited: boolean
 }
 
 export type Suggestion =
@@ -38,10 +40,20 @@ export type Suggestion =
 /** The shortest is offered when it saves at least this much. */
 const SAVES = { metres: 5556, share: 0.2 }
 /** Kept from mapped rocks (m); less only where there is no way else. */
-const ROCK_RADII = [100, 50, 0]
+const ROCK_RADII = [100, 50]
 /** Areas with entry restricted are read whole, so that the search goes round them at once: at most so many tiles. */
 const MOST_AREA_TILES = 200
 const MOST_SEARCHES = 12
+/** What is given up, one after the other, when there is no way without: the distance from rocks, at the very last staying out of areas with entry prohibited. */
+interface Last {
+  through: boolean
+  radii: readonly number[]
+}
+const LASTS: Last[] = [
+  { through: false, radii: ROCK_RADII },
+  { through: false, radii: [0] },
+  { through: true, radii: [...ROCK_RADII, 0] },
+]
 /** Marked channels are looked for this far around both ends and the shortest way (m), at most so often. */
 const CHANNELS_M = { ends: 2000, way: 700 }
 const MOST_LOOKS = 4
@@ -99,17 +111,20 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
     })
   const obstacles = new Obstacles(router, opts, places)
   await obstacles.findChannels(from, to, asked)
-  for (const costs of [RECOMMENDED, THROUGH_RED]) {
-    const ends = router.ends(asked[0], asked[1], costs)
-    nothing = ends === 'none' ? 'no_water' : 'no_way'
-    if (typeof ends === 'string') continue
-    const best = await obstacles.route('recommended', ends, costs)
-    if (!best) continue
-    const routes = [best]
-    const short = await obstacles.route('shortest', ends, SHORTEST)
-    if (short && best.length - short.length >= Math.max(SAVES.metres, best.length * SAVES.share)) routes.push(short)
-    const moved = (end: 0 | 1, place: number[]) => (ends[end] === asked[end] ? 0 : distances([place, grid.placeOf(ends[end])])[1]!)
-    return { status: costs === RECOMMENDED ? 'ok' : 'shallow', routes, moved: [moved(0, from), moved(1, to)] }
+  // rather through shallow water than right past rocks or through an area with entry prohibited (sailor review, 2026-12-24: Stralsund to Vitte)
+  for (const last of LASTS) {
+    for (const costs of [RECOMMENDED, THROUGH_RED]) {
+      const ends = router.ends(asked[0], asked[1], costs)
+      nothing = ends === 'none' ? 'no_water' : 'no_way'
+      if (typeof ends === 'string') continue
+      const best = await obstacles.route('recommended', ends, costs, last)
+      if (!best) continue
+      const routes = [best]
+      const short = await obstacles.route('shortest', ends, SHORTEST, last)
+      if (short && best.length - short.length >= Math.max(SAVES.metres, best.length * SAVES.share)) routes.push(short)
+      const moved = (end: 0 | 1, place: number[]) => (ends[end] === asked[end] ? 0 : distances([place, grid.placeOf(ends[end])])[1]!)
+      return { status: costs === RECOMMENDED ? 'ok' : 'shallow', routes, moved: [moved(0, from), moved(1, to)] }
+    }
   }
   return { status: nothing }
 }
@@ -149,6 +164,13 @@ class Obstacles {
   #channels: Channel[] = []
   /** From gate to gate, where marks stand too far apart for a channel. */
   #gates: ReturnType<typeof gatesIn> = []
+  /** The cells between the rows of the fairways of ships, and what they were worked out from. */
+  #fairway = new Set<number>()
+  #fairways = ''
+  /** What each cell costs while one path is made straighter (−1: not looked at yet). */
+  readonly #costs: Float32Array
+  /** The places asked for, as cells. */
+  #asked: readonly number[] = []
   readonly #places: (cells: number[]) => [number, number][]
   #failed = false
   #areaTiles = 0
@@ -157,19 +179,21 @@ class Obstacles {
     this.#router = router
     this.#places = places
     this.#opts = opts
+    this.#costs = new Float32Array(router.blocked.length)
   }
 
   /** The way between two cells, searched again until it is clear of what the tiles along it show. */
-  async route(kind: SuggestedRoute['kind'], ends: [number, number], costs: Costs): Promise<SuggestedRoute | null> {
-    for (const [radius, through] of [...ROCK_RADII.map((r) => [r, false] as const), [0, true] as const]) {
-      if (through && !this.#closed.size) break
-      this.#through = through
+  async route(kind: SuggestedRoute['kind'], ends: [number, number], costs: Costs, { through, radii }: Last): Promise<SuggestedRoute | null> {
+    if (through && !this.#closed.size) return null
+    this.#through = through
+    for (const radius of radii) {
       for (let k = 0; k < MOST_SEARCHES; k++) {
         this.#opts.signal?.throwIfAborted()
         this.#block(radius, ends)
         const found = this.#router.search(ends[0], ends[1], costs)
         // closed by rocks: keep less away from them
         if (!found) break
+        this.#costs.fill(-1)
         const [a, b] = [true, false].map((apart) => this.#straighter(this.#lineOf(found, costs, apart), costs)) as [Straight, Straight]
         const { line } = a.cost <= b.cost ? a : b
         const channels = this.#channels
@@ -178,7 +202,7 @@ class Obstacles {
         await this.#look(line, TILE_BUFFER_M)
         this.#block(radius, ends)
         if (channels !== this.#channels || limited !== this.#limited.size || (marks !== this.#marks && this.#enters(line, (i) => this.#router.slow[i]! > 0)) || this.#crossesBlocked(line)) continue
-        return { kind, line, length: distances(line).at(-1)!, clearOfRocks: this.#failed || !this.#opts.seamap ? null : radius }
+        return { kind, line, length: distances(line).at(-1)!, clearOfRocks: this.#failed || !this.#opts.seamap ? null : radius, prohibited: this.#closed.size > 0 && this.#enters(line, (i) => this.#closed.has(i)) }
       }
     }
     return null
@@ -186,6 +210,7 @@ class Obstacles {
 
   /** Reads the tiles around both ends and along the shortest way, again while channels found there change it. */
   async findChannels(from: number[], to: number[], asked: readonly [number, number]): Promise<void> {
+    this.#asked = asked
     if (!this.#opts.seamap) return
     for (const p of [from, to]) await this.#look([p as [number, number], p as [number, number]], CHANNELS_M.ends)
     for (let k = 0; k < MOST_LOOKS && !this.#failed; k++) {
@@ -334,14 +359,17 @@ class Obstacles {
     const length = Math.hypot(q.x - p.x, q.y - p.y)
     if (length * LEAST_COST > most) return null
     const parts = Math.max(1, Math.ceil(length * 3))
+    const known = this.#costs
     let sum = 0
     let doubtful = 0
     for (let k = 0; k <= parts; k++) {
       const i = Math.floor(p.y + ((q.y - p.y) * k) / parts) * grid.width + Math.floor(p.x + ((q.x - p.x) * k) / parts)
-      const c = router.costOf(i, costs)
+      let c = known[i]!
+      if (c < 0) c = known[i] = router.costOf(i, costs)
       if (!c) return null
       sum += (c * length) / (parts + 1)
-      if (sum > most) return null
+      // even if the rest cost as little as any water
+      if (sum + ((parts - k) * length * LEAST_COST) / (parts + 1) > most) return null
       if (!router.needsChannel(i)) continue
       if (!router.channel[i]) {
         doubtful += length / (parts + 1)
@@ -451,8 +479,9 @@ class Obstacles {
     for (const i of this.#land) blocked[i] = 1
     slow.fill(0)
     for (const [i, how] of this.#limited) slow[i] = how
+    const around = this.#around()
     for (const i of this.#closed) {
-      if (this.#through) slow[i] = 2
+      if (this.#through || around.has(i)) slow[i] = 2
       else blocked[i] = 1
     }
     const reach = radius / cellM + 0.5
@@ -492,6 +521,39 @@ class Obstacles {
     for (const i of ends) blocked[i] = 0
   }
 
+  #fairwaysOf(gates: ReturnType<typeof gatesIn>): void {
+    const key = JSON.stringify(gates)
+    if (key === this.#fairways) return
+    this.#fairways = key
+    this.#fairway.clear()
+    const { grid } = this.#router
+    const { width, height, cellM } = grid
+    for (const { a, b, half } of gates) {
+      const [p, q] = [grid.positionOf(...a), grid.positionOf(...b)]
+      const [dx, dy] = [q.x - p.x, q.y - p.y]
+      const reach = half / cellM
+      for (let y = Math.max(0, Math.floor(Math.min(p.y, q.y) - reach)); y <= Math.min(height - 1, Math.max(p.y, q.y) + reach); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(p.x, q.x) - reach)); x <= Math.min(width - 1, Math.max(p.x, q.x) + reach); x++) {
+          const t = Math.max(0, Math.min(1, ((x + 0.5 - p.x) * dx + (y + 0.5 - p.y) * dy) / (dx * dx + dy * dy || 1)))
+          if (Math.hypot(p.x + t * dx - x - 0.5, p.y + t * dy - y - 0.5) <= reach) this.#fairway.add(y * width + x)
+        }
+      }
+    }
+  }
+
+  /** The cells of the prohibited areas the places asked for lie in: a way out of them, or into them, is always open. */
+  #around(): Set<number> {
+    const { width } = this.#router.grid
+    const found = new Set<number>()
+    const stack = this.#asked.filter((i) => this.#closed.has(i))
+    for (let i = stack.pop(); i !== undefined; i = stack.pop()) {
+      if (found.has(i) || !this.#closed.has(i)) continue
+      found.add(i)
+      stack.push(i - 1, i + 1, i - width, i + width)
+    }
+    return found
+  }
+
   /** The quarter on a cardinal mark's dangerous side, out to `CARDINAL_SIDE_M` or land, is `slow`; where another mark is nearer, that one counts. Close to any mark a little on every side. */
   #avoidMarks(open: (cell: number) => boolean): void {
     const { grid, slow, marked } = this.#router
@@ -519,6 +581,7 @@ class Obstacles {
         }
       }
     }
+    for (const cell of this.#fairway) if (!slow[cell] && !marked[cell]) slow[cell] = 4
     for (const m of marks) {
       const others = marks.filter((o) => o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 2 * far)
       for (let k = 0; k <= rays; k++) {
@@ -584,6 +647,7 @@ class Obstacles {
     for (const c of cardinalsIn(tiles)) this.#cardinals.set(c.place.map((v) => v.toFixed(5)).join(), c)
     const channels = channelsIn(this.#read)
     const gates = gatesIn(this.#read)
+    this.#fairwaysOf(gatesIn(this.#read, true))
     if (JSON.stringify([channels, gates]) === JSON.stringify([this.#channels, this.#gates])) return
     this.#channels = channels
     this.#gates = gates

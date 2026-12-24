@@ -58,7 +58,7 @@ trips, look back with statistics, and export them as a readable logbook.
   it, and areas where entry is prohibited or restricted, also while you draw. Approximate, for planning, not for navigation.
 - **Suggested routes** (switched off by default): pick a start and an end, and Tellwind suggests a way for the boat's draft at the
   lowest tide: off land, rocks, wind farms and prohibited areas, on the right side of cardinal marks, through marked channels.
-  One line, or two to choose from. A first draft to change and check on a chart: no tide, no locks, no low bridges yet.
+  One line, or two to choose from. A first draft to change and check on a chart: no tide, no locks, no bridges yet.
 - **Bridges and locks along a route:** every bridge and lock near a planned route from
   OpenStreetMap, as markers on the route's map and a list in route order, with each bridge's
   clearance checked against the boat's air height (fits, must open with its VHF channel, or too low).
@@ -609,9 +609,9 @@ Good to know:
   goes into the drawing, to change, save or undo; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
   - It keeps off land, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
     cardinal marks on their named side. Between a channel's red and green marks it may go where a coarse survey shows too little water;
-    beside a wide fairway, such as the Elbe's, it stays outside.
-  - Where there is no way deep enough it shows the one with the least shallow water, in red. An end in a shallow place or a small harbour basin moves to the nearest water that fits, and the page says so.
-  - It does **not** know the tide, locks, low bridges, canals without depths or traffic separation schemes, and goes at most about 100 nm.
+    beside a wide fairway for ships, such as the Elbe's, it rather stays outside, and crosses it the short way.
+  - Where there is no way deep enough it shows the one with the least shallow water, in red; only where there is no other way at all does it cross an area with entry prohibited, and it says so. An end in a shallow place or a small harbour basin moves to the nearest water that fits, and the page says so.
+  - It does **not** know tides and streams, the weather, locks, bridges, canals without depths or traffic separation schemes, and goes at most about 100 nm.
     Depths and marks may be wrong, missing or out of date. A first draft for planning, not for navigation: check every line on a chart.
 - **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
   three tabs under the route's name, ends and distance, *Weather* (open first), *On the way* and *History*. Choose the direction

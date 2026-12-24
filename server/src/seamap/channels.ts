@@ -123,15 +123,17 @@ function marksIn(tiles: Tile[]): Record<Side, [number, number][]> {
   return Object.fromEntries(Object.entries(found).map(([side, marks]) => [side, [...marks.values()]])) as Record<Side, [number, number][]>
 }
 
+/** Between the rows of a fairway for ships (m): the Elbe off Cuxhaven 800, further out 1500 (sailor review, 2026-12-24). */
+const FAIRWAY_M = [WIDEST_M, 2000] as const
 /** From one gate to the next (m), and how far the way may turn off from it. */
 const GATES = { next: 2500, cos: Math.cos((40 * Math.PI) / 180) }
 
 /**
  * The ways from gate to gate: a red and a green mark across from each other, however far it is to the next pair (off Gedser half
  * a mile and more; owner, 2026-12-24). Too far apart to say that shallow water between them is a channel: only that it is
- * rather sailed there than alongside.
+ * rather sailed there than alongside. `wide`: a fairway for ships instead, `FAIRWAY_M` wide, where a small boat rather stays outside.
  */
-export function gatesIn(tiles: Tile[]): { a: [number, number]; b: [number, number]; half: number }[] {
+export function gatesIn(tiles: Tile[], wide = false): { a: [number, number]; b: [number, number]; half: number }[] {
   const { port, starboard } = marksIn(tiles)
   const first = port[0]
   if (!first || !starboard.length) return []
@@ -144,7 +146,8 @@ export function gatesIn(tiles: Tile[]): { a: [number, number]; b: [number, numbe
   const gates = reds.flatMap((red) => {
     const green = nearest(red, greens)
     const right = sub(green, red)
-    if (nearest(green, reds) !== red || size(right) > WIDEST_M || !size(right)) return []
+    const [least, most] = wide ? FAIRWAY_M : [0, WIDEST_M]
+    if (nearest(green, reds) !== red || size(right) > most || size(right) <= least) return []
     return [{ at: middle(red, green), heading: { x: -right.y, y: right.x }, width: size(right) }]
   })
   return gates.flatMap((gate) => {

@@ -395,7 +395,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     return {
       status: found.status,
       draft,
-      routes: found.routes.map((r) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, depths: r.depths })),
+      routes: found.routes.map((r) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, prohibited: r.prohibited, depths: r.depths })),
       moved: { start: Math.round(found.moved[0]), end: Math.round(found.moved[1]) },
     }
   })

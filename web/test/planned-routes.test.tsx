@@ -516,8 +516,8 @@ describe('suggested routes (0.33)', () => {
     localStorage.clear()
   })
   const depths = (tooShallow: number) => ({ status: 'ready', stretches: [], noDepth: 0, tooShallow })
-  const recommended = { kind: 'recommended', coordinates: [[10.2, 54.35], [10.4, 54.5], [10.2, 54.85]], distance: 85_192, clearOfRocks: 100, depths: depths(0) }
-  const shortest = { kind: 'shortest', coordinates: [[10.2, 54.35], [10.1, 54.6], [10.2, 54.85]], distance: 53_152, clearOfRocks: 100, depths: depths(5371) }
+  const recommended = { kind: 'recommended', coordinates: [[10.2, 54.35], [10.4, 54.5], [10.2, 54.85]], distance: 85_192, clearOfRocks: 100, prohibited: false, depths: depths(0) }
+  const shortest = { kind: 'shortest', coordinates: [[10.2, 54.35], [10.1, 54.6], [10.2, 54.85]], distance: 53_152, clearOfRocks: 100, prohibited: false, depths: depths(5371) }
   const answer = (over: object = {}) => ({ status: 200, body: { status: 'ok', draft: 1.9, routes: [recommended], moved: { start: 0, end: 0 }, ...over } })
   const draw = async (answers: typeof suggestions, on = true) => {
     suggestRoutes = on
@@ -599,6 +599,16 @@ describe('suggested routes (0.33)', () => {
     await draw([answer({ status: 'shallow', routes: [{ ...recommended, clearOfRocks: null }], moved: { start: 46, end: 2037 } })])
     expect(await screen.findByText(/No way is deep enough/)).toHaveTextContent(/It ends 1.1 nm before your last point.*Rocks could not be checked/)
     expect(screen.queryByText(/It starts/)).toBeNull()
+  })
+
+  it('each card says what is wrong with its route: prohibited, rocks, shallow (sailor review)', async () => {
+    draft = 1.9
+    await draw([answer({ routes: [{ ...recommended, clearOfRocks: 0, prohibited: true }, shortest] })])
+    const cards = within(await screen.findByRole('group', { name: 'Suggested routes' }))
+    expect(cards.getByRole('button', { name: /Recommended/ })).toHaveTextContent(/entry prohibited · close to rocks/)
+    expect(cards.getByRole('button', { name: /Shortest/ })).toHaveTextContent(/too shallow for 2.9 nm/)
+    expect(screen.getByText(/no way round it was found/)).toBeInTheDocument()
+    expect(screen.getByText(/does not know bridges, locks, traffic separation, tides or weather/)).toBeInTheDocument()
   })
 
   it('no way, or it failed: the two points stay', async () => {

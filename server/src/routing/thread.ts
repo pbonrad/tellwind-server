@@ -27,7 +27,9 @@ try {
     const depths = new Depths(tiles, seamap)
     const routes = []
     for (const r of found.routes) routes.push({ ...r, depths: depthsOf(await depths.along(r.line), r.line, job.draft) })
-    answer = { status: found.status, routes, moved: found.moved }
+    // looked for through shallow water, but the line found stays clear of it
+    const deep = routes.every((r) => !r.depths.tooShallow)
+    answer = { status: found.status === 'shallow' && deep ? 'ok' : found.status, routes, moved: found.moved }
   }
   parentPort!.postMessage({ found: answer })
 } finally {

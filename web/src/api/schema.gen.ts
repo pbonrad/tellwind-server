@@ -1082,6 +1082,8 @@ export type SuggestedRoute = {
   distance: number
   /** m it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them); null: they could not be checked. */
   clearOfRocks: number | null
+  /** It goes through an area with entry prohibited: no other way was found. */
+  prohibited: boolean
   depths: RouteDepths
 }
 

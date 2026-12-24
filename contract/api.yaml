@@ -3990,7 +3990,7 @@ components:
 
     SuggestedRoute:
       type: object
-      required: [kind, coordinates, distance, clearOfRocks, depths]
+      required: [kind, coordinates, distance, clearOfRocks, prohibited, depths]
       properties:
         kind: { type: string, enum: [recommended, shortest], description: 'shortest: at least 3 nm and 20 % shorter, through tight or too shallow water' }
         coordinates:
@@ -4000,6 +4000,7 @@ components:
           items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
         distance: { type: number, description: m }
         clearOfRocks: { type: [number, 'null'], description: 'm it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them); null: they could not be checked.' }
+        prohibited: { type: boolean, description: 'It goes through an area with entry prohibited: no other way was found.' }
         depths: { $ref: '#/components/schemas/RouteDepths' }
 
     RouteLand:
