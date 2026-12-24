@@ -129,7 +129,8 @@ export class Suggester {
     }
     const limit = setTimeout(() => stop(new Error('took too long')), this.#opts.limitMs ?? 60_000)
     this.#running = { key, stop }
-    thread.on('message', (result: SuggestedRoutes) => end(result))
+    // under `node --watch` Node sends messages of its own from the thread (the files it loads)
+    thread.on('message', (message: { found?: SuggestedRoutes }) => message.found && end(message.found))
     thread.on('error', (err) => end(err instanceof Error ? err : new Error(String(err))))
     thread.on('exit', () => end(new Error('ended without a result')))
   }

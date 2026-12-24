@@ -28,7 +28,7 @@ try {
     for (const r of found.routes) routes.push({ ...r, depths: depthsOf(await depths.along(r.line), r.line, job.draft) })
     answer = { status: found.status, routes, moved: found.moved }
   }
-  parentPort!.postMessage(answer)
+  parentPort!.postMessage({ found: answer })
 } finally {
   await pool.end()
 }

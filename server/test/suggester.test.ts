@@ -97,6 +97,16 @@ describe('suggested routes: API and thread (0.34)', () => {
     expect(await suggester.ask(job(6), 10_000)).toMatchObject({ status: 'ok' })
   })
 
+  it('under `node --watch` (npm run dev), where Node sends messages of its own from the thread', async () => {
+    process.env.WATCH_REPORT_DEPENDENCIES = '1' // what --watch sets
+    try {
+      const { ask } = await start()
+      expect(await ask()).toMatchObject({ status: 200, body: { status: 'ok' } })
+    } finally {
+      delete process.env.WATCH_REPORT_DEPENDENCIES
+    }
+  })
+
   it('off unless asked for', () => {
     const env = { DATABASE_URL: 'postgres://x' }
     expect(loadConfig(env).routingEnabled).toBe(false)
