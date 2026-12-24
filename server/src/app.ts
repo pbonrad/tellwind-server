@@ -28,6 +28,7 @@ import { widgetRoutes } from './widget/routes.ts'
 import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
 import type { SeamapTiles } from './seamap/tiles.ts'
+import type { Depths } from './seascape/along.ts'
 import { outlierParams } from './tracks/outliers.ts'
 import { DEFAULT_WEB_DIR, webRoutes } from './web/routes.ts'
 import { inviteRoutes } from './crew/invite-routes.ts'
@@ -76,6 +77,8 @@ export interface AppDeps {
   weather?: WeatherService
   /** Bridges and locks along a line being drawn; without them that check is not available. */
   seamapTiles?: SeamapTiles
+  /** Reads the depths along routes (0.33); none: no depths. */
+  depths?: Depths
   /** Tuning for tests: how long that check may take. */
   wayCheckMs?: number
   /** The current weather's cache, shared with the worker's weather warnings (made from `weather` when not given). */
@@ -105,6 +108,7 @@ export function buildApp({
   weatherNow: sharedWeatherNow,
   routeForecasts: sharedRouteForecasts,
   seamapTiles,
+  depths,
   wayCheckMs,
   resolveHost,
 }: AppDeps): FastifyInstance {
@@ -237,6 +241,7 @@ export function buildApp({
     ...(routeForecasts ? { routeForecasts } : {}),
     seamap: config.seamapEnabled ?? true,
     ...(seamapTiles ? { seamapTiles } : {}),
+    ...(depths ? { depths } : {}),
     ...(wayCheckMs ? { wayCheckMs } : {}),
   })
   void app.register(boatSyncRoutes, {

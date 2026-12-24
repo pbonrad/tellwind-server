@@ -13,8 +13,10 @@ import { checkImport, proposeDestinations, removeDestination, setDestination, tr
 import { routeHistory } from './history.ts'
 import { clean, MAX_POINTS_PER_ROUTE, parseRoutes, type ParsedRoute } from './parse.ts'
 import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
-import { drawnOnTheWay, onTheWay, tooLowCounts, type OnTheWayDto } from '../seamap/on-the-way.ts'
+import { drawnOnTheWay, onTheWay, tooLowCounts, WAY_OFF, type OnTheWayDto } from '../seamap/on-the-way.ts'
 import type { SeamapTiles } from '../seamap/tiles.ts'
+import type { Depths } from '../seascape/along.ts'
+import { drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
 import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
@@ -39,6 +41,8 @@ export interface PlannedRouteOptions {
   seamap?: boolean
   /** The tiles for the check of a line being drawn; without them it is not available (503). */
   seamapTiles?: SeamapTiles
+  /** Reads the depths along routes and lines being drawn (0.33, `DEPTHS_ENABLED`, default on); none: no depths. */
+  depths?: Depths
   /** How long that check may take before it answers `pending` (default 10 s). */
   wayCheckMs?: number
 }
@@ -106,14 +110,20 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   const seamap = opts.seamap ?? true
   type Boat = Awaited<ReturnType<typeof boatFor>>
   // a route with its bridges and locks (0.22), checked against the boat's air height as it is now
-  const withWay = async (boat: Boat, route: PlannedRouteDto) => (seamap ? { ...route, onTheWay: await onTheWay(pool, route.id, boat.details.airHeight) } : route)
+  // and its rocks and depths (0.33), against its draft
+  const wayOf = async (boat: Boat, id: string): Promise<OnTheWayDto> => ({
+    ...(seamap ? await onTheWay(pool, id, boat.details) : WAY_OFF),
+    ...(opts.depths ? { depths: await routeDepths(pool, id, boat.details.draft) } : {}),
+  })
+  const withWay = async (boat: Boat, route: PlannedRouteDto) => (seamap || opts.depths ? { ...route, onTheWay: await wayOf(boat, route.id) } : route)
 
   app.get(base, auth, async (req) => {
     const boat = await boatFor(req)
     const routes = await listRoutes(pool, boat.id)
-    if (!seamap) return { routes }
-    const tooLow = await tooLowCounts(pool, routes.map((r) => r.id), boat.details.airHeight)
-    return { routes: routes.map((r) => ({ ...r, tooLow: tooLow.get(r.id) ?? 0 })) }
+    const ids = routes.map((r) => r.id)
+    const tooLow = seamap ? await tooLowCounts(pool, ids, boat.details.airHeight) : undefined
+    const shallow = opts.depths ? await shallowParts(pool, ids, boat.details.draft) : undefined
+    return { routes: routes.map((r) => ({ ...r, ...(tooLow ? { tooLow: tooLow.get(r.id) ?? 0 } : {}), ...(shallow ? { tooShallow: shallow.get(r.id) ?? 0 } : {}) })) }
   })
 
   app.get(`${base}/:routeId`, auth, async (req) => {
@@ -281,7 +291,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     if (result === 'not_found') throw new HttpError(404, 'not_found', 'Unknown bridge or lock')
     if (result === 'not_editable') throw new HttpError(422, 'invalid', 'Only bridges and locks can be changed')
     opts.onChanged(boat.id)
-    return onTheWay(pool, routeId(req), boat.details.airHeight)
+    return wayOf(boat, routeId(req))
   })
 
   app.delete(`${base}/:routeId`, auth, async (req, reply) => {
@@ -318,7 +328,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   const wayLimit = new RateLimiter(WAY_CHECKS_PER_MINUTE)
   app.post(`${base}/drawn/way`, { ...auth, bodyLimit: LINE_BYTES }, async (req, reply): Promise<OnTheWayDto> => {
     const boat = await boatFor(req)
-    if (!seamap) throw new HttpError(404, 'not_found', 'Bridges and locks are switched off')
+    if (!seamap && !opts.depths) throw new HttpError(404, 'not_found', 'Bridges, locks and depths are switched off')
     const line = lineOf(validBody<{ coordinates: number[][] }>(validateWayCheck, req.body).coordinates)
     const at = ([lon, lat]: number[]) => ({ lat: lat!, lon: lon! })
     const length = line.reduce((sum, p, i) => (i ? sum + haversine(at(line[i - 1]!), at(p)) : 0), 0)
@@ -326,13 +336,19 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const wait = wayLimit.hit(currentUser(req).id)
     if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
     const notNow = () => new HttpError(503, 'unavailable', 'Bridges and locks could not be looked up', { 'Retry-After': '60' })
-    if (!opts.seamapTiles) throw notNow()
+    if (seamap && !opts.seamapTiles) throw notNow()
     const stop = new AbortController()
     const end = () => stop.abort()
     const timer = setTimeout(end, opts.wayCheckMs ?? 10_000)
     reply.raw.once('close', end)
     try {
-      return await drawnOnTheWay(pool, opts.seamapTiles, boat.id, line, boat.details.airHeight, stop.signal)
+      // depths that cannot be had never hold up the bridges
+      const failed = (err: Error) => req.log.warn({ err: { message: err.message } }, 'depths of a drawn line failed')
+      const [way, depths] = await Promise.all([
+        seamap ? drawnOnTheWay(pool, opts.seamapTiles!, boat.id, line, boat.details, stop.signal) : WAY_OFF,
+        opts.depths ? drawnDepths(opts.depths, line, boat.details.draft, stop.signal, failed) : undefined,
+      ])
+      return { ...way, ...(depths ? { depths } : {}) }
     } catch (err) {
       req.log.warn({ err: { message: (err as Error).message } }, 'way check of a drawn line failed')
       throw notNow()

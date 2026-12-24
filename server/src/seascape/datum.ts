@@ -1,0 +1,194 @@
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { VectorTile } from '@mapbox/vector-tile'
+import { PbfReader } from 'pbf'
+import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
+import { OVERVIEW_ZOOM } from './tiles.ts'
+
+/**
+ * From a survey's reference level to the lowest tide. Seascape's depths keep each survey's own level: mean sea level
+ * or a national one (NAP in the Netherlands), where the water can be metres lower than the number says, or the
+ * lowest astronomical tide (LAT), which needs nothing. How far LAT lies below mean sea level comes from the grid
+ * `server/data/msl-lat.gz` (signalk-router-data, commit 10604f7, SHA-256 872f0cb5…; CC BY 4.0, attribution in its
+ * header and in NOTICE): official grids of France, Denmark and the Netherlands, else a global tide model.
+ *
+ * Checked on 2026-12-24 against published chart datums: the official grids are within 0.2 m nearly everywhere, the
+ * model reads up to 0.6 m too little in Britain. Hence the additions and uncertainties below.
+ */
+
+/** Surveys that already refer to the lowest tide. Every other one, also one not known here, is corrected. */
+const LOW_WATER_SURVEYS = new Set(['emodnet', 'dgm_w', 'infomar_10m', 'infomar_25m'])
+
+/** Below this the sea has almost no tide (m). */
+export const TIDELESS_M = 0.2
+
+export interface Correction {
+  /** To be taken off the surveyed depth (cm). */
+  cm: number
+  /** How far that may be wrong (cm): only widens "tight". */
+  uncertainty: number
+}
+
+export const NO_CORRECTION: Correction = { cm: 0, uncertainty: 0 }
+/**
+ * Lakes and tideless seas: their level varies too. The IJsselmeer is kept between NAP −0.10 and −0.30 m in summer
+ * and at about −0.25 m on average in winter (Rijkswaterstaat's level decision of 2018).
+ */
+export const TIDELESS: Correction = { cm: 30, uncertainty: 10 }
+
+interface Grid {
+  name: string
+  lon0: number
+  lat0: number
+  di: number
+  dj: number
+  ni: number
+  nj: number
+  scale: number
+  nodata: number
+  offset: number
+}
+
+let loaded: { bytes: Buffer; view: DataView; grids: Grid[] } | undefined
+
+/** The file: a line "MSLLAT2", a line of JSON describing the grids, then their values (uint16, little endian). */
+function grids() {
+  if (loaded) return loaded
+  const bytes = gunzipSync(readFileSync(new URL('../../data/msl-lat.gz', import.meta.url)))
+  const first = bytes.indexOf(10)
+  const second = bytes.indexOf(10, first + 1)
+  if (bytes.toString('latin1', 0, first) !== 'MSLLAT2') throw new Error('msl-lat.gz: unknown format')
+  const header = JSON.parse(bytes.toString('utf8', first + 1, second)) as { grids: Omit<Grid, 'offset'>[] }
+  let offset = second + 1
+  const list = header.grids.map((g) => {
+    const at = offset
+    offset += 2 * g.ni * g.nj
+    return { ...g, offset: at }
+  })
+  if (offset > bytes.length) throw new Error('msl-lat.gz: too short')
+  loaded = { bytes, view: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), grids: list }
+  return loaded
+}
+
+export interface LowWater {
+  /** How far the lowest tide lies below mean sea level (m). */
+  value: number
+  /** From a country's official grid, not the tide model. */
+  official: boolean
+}
+
+/**
+ * The lowest tide at a position, from the first grid with a value near it: between the four values around it, those
+ * without one left out; beside the coast the nearest one within two cells. Null: no value (inland, or a gap).
+ */
+export function lowWaterAt(lat: number, lon: number): LowWater | null {
+  const { view, grids: list } = grids()
+  for (const g of list) {
+    const world = g.ni * g.di > 359.9
+    const east = world ? (((lon - g.lon0) % 360) + 360) % 360 : lon - g.lon0
+    const x = east / g.di
+    const y = (lat - g.lat0) / g.dj
+    const i = Math.floor(x)
+    const j = Math.floor(y)
+    const at = (p: number, q: number): number | null => {
+      const c = world ? ((p % g.ni) + g.ni) % g.ni : p
+      if (c < 0 || q < 0 || c >= g.ni || q >= g.nj) return null
+      const v = view.getUint16(g.offset + 2 * (q * g.ni + c), true)
+      return v === g.nodata ? null : v * g.scale
+    }
+    const official = g.name !== 'eot20' && g.name !== 'ram'
+    let sum = 0
+    let weights = 0
+    for (const p of [0, 1]) {
+      for (const q of [0, 1]) {
+        const v = at(i + p, j + q)
+        if (v === null) continue
+        const w = (p ? x - i : 1 - x + i) * (q ? y - j : 1 - y + j)
+        sum += v * w
+        weights += w
+      }
+    }
+    if (weights > 1e-9) return { value: sum / weights, official }
+    let nearest: number | null = null
+    let off = Infinity
+    for (let p = -2; p < 4; p++) {
+      for (let q = -2; q < 4; q++) {
+        const v = at(i + p, j + q)
+        const d = (i + p - x) ** 2 + (j + q - y) ** 2
+        if (v !== null && d < off) {
+          off = d
+          nearest = v
+        }
+      }
+    }
+    if (nearest !== null) return { value: nearest, official }
+  }
+  return null
+}
+
+/** The correction of a survey that does not refer to the lowest tide; null: not known, so the depth isn't either. */
+export function correctionFor(low: LowWater | null, inLake: boolean): Correction | null {
+  if (inLake) return TIDELESS
+  if (!low) return null
+  if (low.value < TIDELESS_M) return TIDELESS
+  if (low.official) return { cm: Math.max(TIDELESS.cm, Math.round(low.value * 100)), uncertainty: 20 }
+  // the tide model reads too little by 0.3 m as a rule, and more where the tide is larger
+  return { cm: Math.round(low.value * 100) + 30, uncertainty: Math.round(low.value * 20) }
+}
+
+interface Area {
+  lowWater: boolean
+  extent: number
+  rings: { x: number; y: number }[][]
+}
+
+/**
+ * Whether the depths at a position already refer to the lowest tide, from Seascape's coverage tiles. Surveys overlap,
+ * and the tiles do not say which one a depth comes from: one that has to be corrected decides (rather too shallow
+ * than too deep). Outside all surveys (the world's ocean map) and in a tile that cannot be read: corrected.
+ */
+export class Surveys {
+  readonly #tiles = new Map<string, Area[]>()
+
+  constructor(tiles: Tile[]) {
+    for (const t of tiles) if (t.data) this.#tiles.set(`${t.x}/${t.y}`, areasOf(t.data))
+  }
+
+  lowWater(lat: number, lon: number): boolean {
+    const n = 2 ** OVERVIEW_ZOOM
+    const x = mercatorX(lon, n)
+    const y = mercatorY(lat, n)
+    const areas = this.#tiles.get(`${Math.floor(x)}/${Math.floor(y)}`) ?? []
+    let covered = false
+    for (const a of areas) {
+      if (!inside(a.rings, (x - Math.floor(x)) * a.extent, (y - Math.floor(y)) * a.extent)) continue
+      if (!a.lowWater) return false
+      covered = true
+    }
+    return covered
+  }
+}
+
+function areasOf(data: Uint8Array): Area[] {
+  try {
+    const layer = new VectorTile(new PbfReader(data)).layers.coverage
+    return Array.from({ length: layer?.length ?? 0 }, (_, i) => {
+      const f = layer!.feature(i)
+      return { lowWater: LOW_WATER_SURVEYS.has(String(f.properties.source_id)), extent: f.extent, rings: f.loadGeometry() }
+    })
+  } catch {
+    return []
+  }
+}
+
+function inside(rings: { x: number; y: number }[][], x: number, y: number): boolean {
+  let odd = false
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i]!
+      const b = ring[j]!
+      if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) odd = !odd
+    }
+  }
+  return odd
+}

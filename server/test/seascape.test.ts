@@ -1,0 +1,350 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Pool } from '../src/db.ts'
+import { tileSource as anyTileSource, type TileSource } from '../src/geo/tiles.ts'
+import { upsertBoat } from '../src/keys.ts'
+import { checkPendingRoutes } from '../src/seamap/features.ts'
+import { SeamapTiles, tileSource } from '../src/seamap/tiles.ts'
+import { Depths, distances, part, stretches, type DepthSamples } from '../src/seascape/along.ts'
+import { correctionFor, lowWaterAt, Surveys } from '../src/seascape/datum.ts'
+import { checkPendingDepths } from '../src/seascape/routes.ts'
+import { decodeDepths, DRYING, LAND, SeascapeTiles, UNKNOWN } from '../src/seascape/tiles.ts'
+import { BackgroundWorker } from '../src/worker.ts'
+import { call, login } from './helpers/api.ts'
+import { resetData, testPool } from './helpers/db.ts'
+import { startServer } from './helpers/server.ts'
+
+/** Real Seascape and Seamap tiles (test/fixtures), never the internet. */
+const SEASCAPE = new URL('./fixtures/seascape', import.meta.url).href
+const SEAMAP = new URL('./fixtures/seamap', import.meta.url).href
+/** On the IJsselmeer, along the Afsluitdijk within 1 to 2 km of it. */
+const BESIDE_DIKE = [[5.12, 52.95], [5.33, 53.055]]
+/** On its other side: the Wadden Sea from Kornwerderzand towards Harlingen, over the flats. */
+const WADDEN = [[5.33, 53.085], [5.39, 53.17]]
+const KORNWERDERZAND = [[5.333, 53.079], [5.3351, 53.0739], [5.3369, 53.0693], [5.342, 53.06]]
+/** Past mapped rocks in the Kiel Fjord. */
+const KIEL = [[10.2015, 54.447], [10.1988, 54.458]]
+
+/** Samples every 25 m from depths in m. */
+const samples = (depths: (number | null)[], uncertainty = 0): DepthSamples => ({
+  length: (depths.length - 1) * 25,
+  depths: depths.map((d) => (d === null ? null : Math.round(d * 100))),
+  uncertainty: depths.map(() => uncertainty),
+})
+const many = (n: number, d: number | null) => Array.from({ length: n }, () => d)
+const brief = (s: DepthSamples, draft = 1.9) => stretches(s, draft).stretches.map((x) => [x.kind, Math.round(x.from), Math.round(x.to), x.depth])
+
+describe('what is tight or too shallow along a line', () => {
+  it('red below the draft, orange below half a metre more plus the uncertainty, else nothing', () => {
+    const line = [...many(20, 5), ...many(10, 2.2), ...many(20, 5), ...many(10, 1.8), ...many(20, 5)]
+    expect(brief(samples(line))).toEqual([['tight', 488, 738, 2.2], ['shallow', 1238, 1488, 1.8]])
+    expect(brief(samples([...many(20, 5), ...many(10, 2.5), ...many(20, 5)]))).toEqual([])
+    expect(brief(samples([...many(20, 5), ...many(10, 2.5), ...many(20, 5)], 20))).toEqual([['tight', 488, 738, 2.5]])
+    // the uncertainty never makes it red
+    expect(brief(samples(many(20, 1.9), 100))).toEqual([['tight', 0, 475, 1.9]])
+  })
+
+  it('the same samples with another draft', () => {
+    const s = samples([...many(20, 5), ...many(10, 1.8), ...many(20, 5)])
+    expect(brief(s, 1.9)[0]![0]).toBe('shallow')
+    expect(brief(s, 1.5)[0]![0]).toBe('tight')
+    expect(brief(s, 1.2)).toEqual([])
+  })
+
+  it('stretches less than 200 m apart are one, with the least depth and where it is', () => {
+    const s = samples([...many(10, 5), 1.5, ...many(6, 5), 1.2, ...many(20, 5), 1.6, ...many(10, 5)])
+    expect(brief(s)).toEqual([['shallow', 238, 438, 1.2], ['shallow', 938, 963, 1.6]])
+    expect(stretches(s, 1.9).stretches[0]!.depthAt).toBeCloseTo(17 * 25)
+  })
+
+  it('a short tight stretch is left out, a short too shallow one never; the tight water beside red is listed apart', () => {
+    expect(brief(samples([...many(20, 5), 2, 2, ...many(20, 5)]))).toEqual([])
+    expect(brief(samples([...many(20, 5), 1, ...many(20, 5)]))).toEqual([['shallow', 488, 513, 1]])
+    expect(brief(samples([...many(10, 5), ...many(8, 2), 1, ...many(8, 2), ...many(10, 5)])).map((x) => x[0])).toEqual(['tight', 'shallow', 'tight'])
+  })
+
+  it('no depth known is no stretch, and counted', () => {
+    const r = stretches(samples([...many(10, 5), ...many(8, null), ...many(10, 5)]), 1.9)
+    expect(r).toEqual({ stretches: [], noDepth: 200 })
+    expect(stretches(samples(many(5, null)), 1.9)).toEqual({ stretches: [], noDepth: 100 })
+  })
+
+  it('the part of a line between two distances, with the points between', () => {
+    const line = [[5, 53], [5.01, 53], [5.01, 53.01]]
+    const along = distances(line)
+    expect(along[1]).toBeCloseTo(671.2, 0)
+    const middle = part(line, along, along[1]! - 100, along[1]! + 100)
+    expect(middle).toHaveLength(3)
+    expect(middle[1]).toEqual([5.01, 53])
+    expect(part(line, along, 0, along[2]!)).toEqual(line)
+  })
+})
+
+describe('down to the lowest tide', () => {
+  it('the grid\'s value at known places', () => {
+    const at = (lat: number, lon: number) => lowWaterAt(lat, lon)
+    expect(at(52.965, 4.785)).toMatchObject({ official: true, value: expect.closeTo(1.21, 1) }) // Den Helder
+    expect(at(51.44, 3.6)).toMatchObject({ official: true, value: expect.closeTo(2.5, 1) }) // Vlissingen
+    expect(at(48.65, -2.05)).toMatchObject({ official: true, value: expect.closeTo(6.6, 1) }) // St Malo
+    expect(at(50.76, -1.3)).toMatchObject({ official: false, value: expect.closeTo(2.05, 1) }) // Solent: the tide model
+    expect(at(39.5, 2.6)!.value).toBeCloseTo(0, 1) // Palma
+    expect(at(47.5, 10)).toBeNull() // far inland
+  })
+
+  it('official grids as they are, the model with an addition, little tide at least 0.3 m, no value: not known', () => {
+    expect(correctionFor({ value: 1.4, official: true }, false)).toEqual({ cm: 140, uncertainty: 20 })
+    expect(correctionFor({ value: 2, official: false }, false)).toEqual({ cm: 230, uncertainty: 40 })
+    expect(correctionFor({ value: 0.05, official: true }, false)).toEqual({ cm: 30, uncertainty: 10 })
+    expect(correctionFor({ value: 1.2, official: true }, true)).toEqual({ cm: 30, uncertainty: 10 })
+    expect(correctionFor(null, true)).toEqual({ cm: 30, uncertainty: 10 })
+    expect(correctionFor(null, false)).toBeNull()
+  })
+
+  it('which surveys refer to the lowest tide already: EMODnet does, the Dutch one over it does not', async () => {
+    const source = anyTileSource(`${SEASCAPE}/coverage`, { name: 'x', extension: 'pbf' })
+    const tiles = await Promise.all([[131, 82], [131, 83], [133, 82]].map(async ([x, y]) => ({ x: x!, y: y!, data: await source(8, x!, y!) })))
+    const surveys = new Surveys(tiles)
+    expect(surveys.lowWater(53.09, 5.33)).toBe(false) // Wadden Sea: Vaklodingen over EMODnet
+    expect(surveys.lowWater(53.98, 8.4)).toBe(true) // off Cuxhaven: EMODnet and the German waterways
+    expect(surveys.lowWater(0, 0)).toBe(false) // no survey: the world's ocean map, on mean sea level
+    expect(new Surveys([{ x: 131, y: 82, data: new Uint8Array([7, 7]) }]).lowWater(53.09, 5.33)).toBe(false)
+  })
+})
+
+describe('depths along real lines', () => {
+  let pool: Pool
+  let depths: Depths
+  let fetched: string[]
+  const files = anyTileSource(SEASCAPE, { name: 'x', extension: 'webp' })
+  const coverage = anyTileSource(`${SEASCAPE}/coverage`, { name: 'x', extension: 'pbf' })
+  const reader = (source: TileSource = files) => new Depths(new SeascapeTiles({ pool, depths: source, coverage }))
+
+  beforeAll(async () => {
+    pool = await testPool()
+  })
+  beforeEach(async () => {
+    await resetData(pool)
+    fetched = []
+    depths = reader(async (z, x, y) => {
+      fetched.push(`${z}/${x}/${y}`)
+      return files(z, x, y)
+    })
+  })
+
+  it('a tile: depths in cm, land, drying and unknown apart; an unreadable or cut-off one has none', async () => {
+    const data = (await files(11, 1051, 667))!
+    const d = (await decodeDepths(data))!
+    expect(d).toHaveLength(512 * 512)
+    expect(d.some((v) => v === LAND)).toBe(true)
+    expect(d.some((v) => v > 0 && v < UNKNOWN)).toBe(true)
+    expect([LAND, DRYING, UNKNOWN]).toEqual([32_767, 32_766, 32_765])
+    expect(await decodeDepths(new Uint8Array([1, 2, 3]))).toBeNull()
+    expect(await decodeDepths(data.slice(0, data.length / 2))).toBeNull()
+  })
+
+  it('the IJsselmeer right beside the Afsluitdijk is a lake: no tide taken off, nothing marked', async () => {
+    const s = await depths.along(BESIDE_DIKE)
+    // the grid itself reaches across the dike
+    expect(lowWaterAt(53.05, 5.32)!.value).toBeGreaterThan(0.3)
+    expect(new Set(s.uncertainty)).toEqual(new Set([10]))
+    expect(brief(s)).toEqual([])
+    expect(Math.min(...(s.depths as number[]))).toBeGreaterThan(220)
+    // the tiles near the line, and 3 × 3 coarse ones to see the lake as a whole
+    expect(fetched.filter((f) => f.startsWith('11/')).length).toBeLessThan(8)
+    expect(fetched.filter((f) => f.startsWith('8/')).length).toBeLessThanOrEqual(12)
+  })
+
+  it('on the dike\'s other side the Wadden Sea gets its tide: the flats fall dry', async () => {
+    const s = await depths.along(WADDEN)
+    expect(s.uncertainty).toContain(20)
+    expect(s.uncertainty).not.toContain(10)
+    const [flats, ...rest] = stretches(s, 1.9).stretches
+    expect(rest).toEqual([])
+    expect(flats!.kind).toBe('shallow')
+    expect(flats!.depth).toBeLessThan(0)
+    expect(flats!.to - flats!.from).toBeGreaterThan(9000)
+  })
+
+  it('measures lines as PostGIS does, so stretches and bridges share their distances', async () => {
+    for (const line of [BESIDE_DIKE, [[-5, 48], [-4.2, 50.1], [-1, 50.5]]]) {
+      const { rows } = await pool.query<{ m: number }>('SELECT ST_Length(ST_SetSRID(ST_GeomFromGeoJSON($1), 4326)::geography) AS m', [JSON.stringify({ type: 'LineString', coordinates: line })])
+      expect(distances(line).at(-1)! / rows[0]!.m).toBeCloseTo(1, 3)
+    }
+  })
+
+  it('tiles are fetched once; missing ones are no depth, unreachable ones an error, old ones better than none', async () => {
+    await depths.along(BESIDE_DIKE)
+    const count = fetched.length
+    await depths.along(BESIDE_DIKE)
+    expect(fetched).toHaveLength(count)
+
+    expect(stretches(await reader().along([[30, 10], [30.01, 10]]), 1.9)).toMatchObject({ stretches: [], noDepth: expect.closeTo(1096, -1) })
+    const offline = reader(async () => Promise.reject(new Error('offline')))
+    await expect(offline.along([[4, 54], [4.01, 54]])).rejects.toThrow('offline')
+    await pool.query("UPDATE seascape_tiles SET fetched_at = now() - interval '200 days'")
+    expect(brief(await offline.along(BESIDE_DIKE))).toEqual([])
+  })
+})
+
+describe('depths and rocks on a route\'s page', () => {
+  const LIST = '/api/v1/boats/{boatId}/routes'
+  const ONE = '/api/v1/boats/{boatId}/routes/{routeId}'
+  const CHECK = '/api/v1/boats/{boatId}/routes/drawn/way'
+  let pool: Pool
+  let url: string
+  let close: () => Promise<void>
+  let cookie: string
+  let boatId: string
+  let depths: Depths
+  let seamapTiles: SeamapTiles
+
+  const req = (template: string, opts: Parameters<typeof call>[2] = {}) => call(url, template, { cookie, ...opts, params: { boatId, ...opts.params } })
+  const importRoute = async (points: number[][]) => {
+    const body = `<gpx version="1.1" creator="x"><rte>${points.map(([lon, lat]) => `<rtept lat="${lat}" lon="${lon}"/>`).join('')}</rte></gpx>`
+    return ((await req(LIST, { method: 'POST', body, headers: { 'content-type': 'application/octet-stream' } })).body as any).routes[0].route.id as string
+  }
+  const way = async (routeId: string) => ((await req(ONE, { params: { routeId } })).body as any).onTheWay
+  const setDraft = (draft: number | null) => pool.query('UPDATE boats SET details = $2 WHERE id = $1', [boatId, JSON.stringify(draft === null ? {} : { draft })])
+  const failing = () => new Depths(new SeascapeTiles({ pool, depths: async () => Promise.reject(new Error('offline')), coverage: async () => null }))
+
+  beforeAll(async () => {
+    pool = await testPool()
+    depths = new Depths(SeascapeTiles.from(pool, SEASCAPE))
+    seamapTiles = new SeamapTiles({ pool, source: tileSource(SEAMAP) })
+    const server = await startServer(pool, {}, false, undefined, { depths, seamapTiles })
+    url = server.url
+    close = () => server.app.close()
+  })
+  afterAll(async () => {
+    await close()
+    await pool.end()
+  })
+  beforeEach(async () => {
+    await resetData(pool)
+    boatId = (await upsertBoat(pool, 'urn:mrn:signalk:uuid:eeeeeeee-0000-0000-0000-000000000033', 'Blue Haven')).id
+    cookie = await login(url, pool)
+  })
+
+  it('pending after saving, then against the draft as it is now, on the page and in the list', async () => {
+    await setDraft(1.9)
+    const routeId = await importRoute(WADDEN)
+    expect((await way(routeId)).depths).toEqual({ status: 'pending', stretches: [], noDepth: 0, tooShallow: 0 })
+    const changed: string[][] = []
+    const worker = new BackgroundWorker({ pool, log: { info() {}, warn() {}, error() {}, debug() {} } as never, depths, onRoutesChecked: (b) => changed.push(b) })
+    await worker.runOnce()
+    await worker.idle()
+    expect(changed).toEqual([[boatId]])
+
+    const found = (await way(routeId)).depths
+    expect(found).toMatchObject({ status: 'ready', stretches: [{ kind: 'shallow', depth: expect.any(Number), position: expect.any(Object) }] })
+    expect(found.tooShallow).toBe(Math.round(found.stretches[0].length))
+    expect(found.stretches[0].line.length).toBeGreaterThanOrEqual(2)
+    expect(((await req(LIST)).body as any).routes[0].tooShallow).toBe(found.tooShallow)
+
+    // a dinghy over the flats at the lowest tide: still dry; no draft: nothing to compare with
+    await setDraft(null)
+    expect((await way(routeId)).depths).toMatchObject({ status: 'no_draft', stretches: [], tooShallow: 0 })
+    expect(((await req(LIST)).body as any).routes[0].tooShallow).toBe(0)
+  })
+
+  it('a changed line is worked out again; until then the old depths are not shown', async () => {
+    await setDraft(1.9)
+    const routeId = await importRoute(WADDEN)
+    await checkPendingDepths(pool, depths)
+    expect(await checkPendingDepths(pool, depths)).toEqual([])
+    const { updatedAt } = (await req(ONE, { params: { routeId } })).body as any
+    const res = await req('/api/v1/boats/{boatId}/routes/{routeId}/line', { method: 'PUT', params: { routeId }, body: { coordinates: BESIDE_DIKE, updatedAt } })
+    expect(res.status).toBe(200)
+    expect((await way(routeId)).depths.status).toBe('pending')
+    expect(((await req(LIST)).body as any).routes[0].tooShallow).toBe(0)
+    expect(await checkPendingDepths(pool, depths)).toEqual([boatId])
+    expect((await way(routeId)).depths).toMatchObject({ status: 'ready', stretches: [], tooShallow: 0 })
+  })
+
+  it('depths out of reach do not hold up the bridges, nor bridges the depths', async () => {
+    await setDraft(1.9)
+    const routeId = await importRoute(KORNWERDERZAND)
+    const log = { info() {}, warn() {}, error() {}, debug() {} } as never
+    const run = async (opts: object) => {
+      const worker = new BackgroundWorker({ pool, log, ...opts })
+      await worker.runOnce()
+      await worker.idle()
+    }
+    await run({ seamap: seamapTiles, depths: failing() })
+    expect(await way(routeId)).toMatchObject({ status: 'ready', bridges: [{}], depths: { status: 'pending' } })
+    await pool.query('UPDATE planned_routes SET features_checked_at = NULL')
+    await pool.query('TRUNCATE seamap_tiles')
+    await run({ seamap: new SeamapTiles({ pool, source: async () => Promise.reject(new Error('offline')) }), depths })
+    expect(await way(routeId)).toMatchObject({ status: 'pending', depths: { status: 'ready' } })
+  })
+
+  it('rocks near the route: those close together as one, the deep ones left out for the boat\'s draft', async () => {
+    await setDraft(1.9)
+    const routeId = await importRoute(KIEL)
+    await checkPendingRoutes(pool, seamapTiles)
+    const rocks = (await way(routeId)).rocks
+    expect(rocks.length).toBeGreaterThan(0)
+    for (const r of rocks) {
+      expect(r.off).toBeLessThanOrEqual(100)
+      expect(r.types).toEqual(['rock'])
+      expect(r.depth === null || r.depth < 3.9).toBe(true)
+    }
+    const count = (list: any[]) => list.reduce((n, r) => n + r.count, 0)
+    await setDraft(null)
+    const all = count((await way(routeId)).rocks)
+    expect(all).toBe((await pool.query("SELECT count(*)::int AS n FROM route_features WHERE kind = 'rock'")).rows[0].n)
+    await setDraft(0.2)
+    expect(count((await way(routeId)).rocks)).toBeLessThan(all)
+    // a rock is no bridge: it cannot be renamed or removed
+    const res = await req('/api/v1/boats/{boatId}/routes/{routeId}/way/{featureId}', { method: 'PATCH', params: { routeId, featureId: rocks[0].id }, body: { hidden: true } })
+    expect(res.status).toBe(422)
+  })
+
+  it('a line being drawn: its depths and rocks at once; tiles out of reach leave the bridges', async () => {
+    await setDraft(1.9)
+    const check = async (at: string, coordinates: number[][]) => (await call(at, CHECK, { cookie, method: 'POST', body: { coordinates }, params: { boatId } })).body as any
+    expect((await check(url, WADDEN)).depths).toMatchObject({ status: 'ready', stretches: [{ kind: 'shallow' }] })
+    expect((await check(url, BESIDE_DIKE)).depths).toMatchObject({ status: 'ready', stretches: [] })
+    expect((await check(url, KIEL)).rocks.length).toBeGreaterThan(0)
+    expect((await pool.query('SELECT 1 FROM route_depths')).rowCount).toBe(0)
+
+    await pool.query('TRUNCATE seascape_tiles')
+    const server = await startServer(pool, {}, false, undefined, { depths: failing(), seamapTiles })
+    try {
+      expect(await check(server.url, KORNWERDERZAND)).toMatchObject({ status: 'ready', bridges: [{}], depths: { status: 'failed', stretches: [] } })
+    } finally {
+      await server.app.close()
+    }
+  })
+
+  it('each switch for itself: depths without bridges and rocks, bridges without depths', async () => {
+    await setDraft(1.9)
+    const routeId = await importRoute(WADDEN)
+    await checkPendingDepths(pool, depths)
+    const only = await startServer(pool, { seamapEnabled: false }, false, undefined, { depths })
+    try {
+      const route = (await call(only.url, ONE, { cookie, params: { boatId, routeId } })).body as any
+      expect(route.onTheWay).toMatchObject({ status: 'off', bridges: [], depths: { status: 'ready', stretches: [{}] } })
+      expect(route.onTheWay).not.toHaveProperty('rocks')
+      const list = ((await call(only.url, LIST, { cookie, params: { boatId } })).body as any).routes[0]
+      expect(list.tooShallow).toBeGreaterThan(0)
+      expect(list).not.toHaveProperty('tooLow')
+      const drawn = (await call(only.url, CHECK, { cookie, method: 'POST', body: { coordinates: WADDEN }, params: { boatId } })).body as any
+      expect(drawn).toMatchObject({ status: 'off', depths: { status: 'ready' } })
+    } finally {
+      await only.app.close()
+    }
+    const without = await startServer(pool, {}, false, undefined, { seamapTiles })
+    try {
+      const route = (await call(without.url, ONE, { cookie, params: { boatId, routeId } })).body as any
+      expect(route.onTheWay).not.toHaveProperty('depths')
+      expect(route.onTheWay.rocks).toBeUndefined() // pending
+    } finally {
+      await without.app.close()
+    }
+  })
+
+  it('another user\'s boat: unknown', async () => {
+    const routeId = await importRoute(WADDEN)
+    expect((await call(url, ONE, { cookie, params: { boatId: '999999', routeId } })).status).toBe(404)
+  })
+})

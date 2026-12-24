@@ -11,6 +11,8 @@ import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
 import { RouteForecasts } from './planned/weather.ts'
 import { BackgroundWorker } from './worker.ts'
 import { SeamapTiles, tileSource } from './seamap/tiles.ts'
+import { Depths } from './seascape/along.ts'
+import { SeascapeTiles } from './seascape/tiles.ts'
 import { parseChannel } from './notify/channels/index.ts'
 import { ServerChannels } from './notify/server-channels.ts'
 import { WebPush } from './notify/push.ts'
@@ -40,7 +42,8 @@ const weatherNow = weather ? new WeatherNow(weather) : undefined
 const routeForecasts = weather ? new RouteForecasts(weather) : undefined
 // one for the worker and the lines being drawn
 const seamapTiles = config.seamapEnabled ? new SeamapTiles({ pool, source: tileSource(config.seamapTilesUrl) }) : undefined
-const shared = { ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
+const depths = config.depthsEnabled ? new Depths(SeascapeTiles.from(pool, config.seascapeTilesUrl)) : undefined
+const shared = { ...(depths ? { depths } : {}), ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
 const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}) })
 app.live.start()
 
@@ -66,6 +69,7 @@ if (config.simulatedWeather) {
 if (!owmKey && !config.simulatedWeather) app.log.warn('OPENWEATHERMAP_API_KEY not set: no track place names')
 if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
 if (!config.seamapEnabled) app.log.info('SEAMAP_ENABLED=false: no bridges and locks along routes')
+if (!config.depthsEnabled) app.log.info('DEPTHS_ENABLED=false: no depths along routes')
 if (config.trustProxy === true) {
   app.log.warn('TRUST_PROXY=true believes every X-Forwarded-For entry, also ones a client writes itself: set the number of proxies in front instead (1 behind Traefik, Caddy or nginx)')
 }

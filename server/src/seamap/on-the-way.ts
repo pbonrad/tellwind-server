@@ -2,7 +2,8 @@ import type { Pool } from '../db.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { correctionJoin, FEATURE_OWNER, type FeatureTable } from './corrections.ts'
 import type { SeamapTiles } from './tiles.ts'
-import { featuresAlong, TRACK_FEATURES_KEY, type FeatureRow, type BridgeDetails, type HarbourDetails } from './features.ts'
+import { featuresAlong, TRACK_FEATURES_KEY, type FeatureRow, type BridgeDetails, type HarbourDetails, type RockDetails, type RockType } from './features.ts'
+import type { RouteDepths } from '../seascape/routes.ts'
 
 /**
  * What a planned route passes (release 0.22, the route page's "On the way" tab): its bridges and locks, the harbours
@@ -78,9 +79,24 @@ export interface RemovedDto {
   distance: number
 }
 
+/** Mapped rocks, wrecks and obstructions within 100 m of a planned route (0.33); those close together are one. */
+export interface RockDto {
+  id: string
+  types: RockType[]
+  count: number
+  /** Only of a single one. */
+  name: string | null
+  /** The nearest one: how far from the line (m), where, and how far along the route. */
+  off: number
+  position: { latitude: number; longitude: number }
+  distance: number
+  /** The least mapped depth (m); null when one of them has none. */
+  depth: number | null
+}
+
 export interface OnTheWayDto {
-  /** underway: a track still under way (looked at once it has ended). */
-  status: 'pending' | 'underway' | 'ready'
+  /** underway: a track still under way (looked at once it has ended); off: SEAMAP_ENABLED=false, only the depths are there. */
+  status: 'pending' | 'underway' | 'ready' | 'off'
   bridges: BridgeDto[]
   locks: LockDto[]
   harbours: HarbourDto[]
@@ -88,6 +104,10 @@ export interface OnTheWayDto {
   removed: RemovedDto[]
   /** Fixed bridges lower than the air height. */
   tooLow: number
+  /** Routes only (0.33). */
+  rocks?: RockDto[]
+  /** Routes only (0.33); absent: DEPTHS_ENABLED=false. */
+  depths?: RouteDepths
 }
 
 export function verdictOf(d: Pick<BridgeDetails, 'clearance' | 'opens'>, airHeight: number | null): Verdict {
@@ -99,13 +119,13 @@ export function verdictOf(d: Pick<BridgeDetails, 'clearance' | 'opens'>, airHeig
 interface Row {
   id: string
   owner_id: string
-  kind: 'bridge' | 'lock' | 'harbour' | 'border'
+  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock'
   osm_id: string | null
   name: string | null
   lat: number
   lon: number
   distance_m: number
-  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & { from?: string; to?: string }
+  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & Partial<RockDetails> & { from?: string; to?: string }
   /** The boat's correction: its name (null: as mapped) and whether removed. */
   corrected_name: string | null
   hidden: boolean
@@ -166,6 +186,39 @@ export const harbourOf = (r: HarbourRow): HarbourDto => ({
   osmType: r.details.osmType ?? null,
 })
 
+/** Rocks this near each other along the route are one entry (m). */
+const ROCKS_TOGETHER_M = 200
+/**
+ * One mapped at least this much deeper than the draft is left out (m): a wreck on 20 m is no news to a yacht. More than
+ * the depths' own spare: how deep it lies is mapped against levels not always known.
+ */
+const ROCK_SPARE_M = 2
+
+function rocksOf(rows: Row[], draft: number | null): RockDto[] {
+  const groups: Row[][] = []
+  for (const r of rows) {
+    if (r.kind !== 'rock') continue
+    if (draft !== null && r.details.depth != null && r.details.depth >= draft + ROCK_SPARE_M) continue
+    const last = groups[groups.length - 1]
+    if (last && r.distance_m - last[last.length - 1]!.distance_m <= ROCKS_TOGETHER_M) last.push(r)
+    else groups.push([r])
+  }
+  return groups.map((g) => {
+    const nearest = g.reduce((a, b) => ((b.details.off ?? 0) < (a.details.off ?? 0) ? b : a))
+    const depths = g.map((r) => r.details.depth ?? null)
+    return {
+      id: nearest.id,
+      types: [...new Set(g.map((r) => r.details.type ?? 'rock'))].sort(),
+      count: g.length,
+      name: g.length === 1 ? nearest.name : null,
+      off: nearest.details.off ?? 0,
+      position: { latitude: nearest.lat, longitude: nearest.lon },
+      distance: nearest.distance_m,
+      depth: depths.includes(null) ? null : Math.min(...(depths as number[])),
+    }
+  })
+}
+
 /** The DTO from stored rows; bridges checked against `airHeight` (null: not checked). */
 function dtoOf(all: Row[], airHeight: number | null): OnTheWayDto {
   const features = all.filter((r) => !r.hidden)
@@ -186,11 +239,18 @@ function dtoOf(all: Row[], airHeight: number | null): OnTheWayDto {
   return { status: 'ready', bridges, locks, harbours, borders, removed, tooLow: bridges.filter((b) => b.verdict === 'tooLow').length }
 }
 
-/** A route's bridges and locks in route order; pending while the worker has not looked yet. */
-export async function onTheWay(pool: Pool, routeId: string, airHeight: number | null): Promise<OnTheWayDto> {
+/** What a boat needs: its air height for bridges, its draft for rocks (null: not known). */
+export interface BoatSize {
+  airHeight: number | null
+  draft: number | null
+}
+
+/** A route's bridges, locks and rocks in route order; pending while the worker has not looked yet. */
+export async function onTheWay(pool: Pool, routeId: string, boat: BoatSize): Promise<OnTheWayDto> {
   const { rows } = await pool.query<{ checked: boolean }>('SELECT features_checked_at IS NOT NULL AS checked FROM planned_routes WHERE id = $1', [routeId])
   if (!rows[0]?.checked) return { status: 'pending', ...EMPTY }
-  return dtoOf(await rowsOf(pool, 'route_features', [routeId]), airHeight)
+  const all = await rowsOf(pool, 'route_features', [routeId])
+  return { ...dtoOf(all, boat.airHeight), rocks: rocksOf(all, boat.draft) }
 }
 
 /**
@@ -226,9 +286,9 @@ function drawnIds(features: FeatureRow[]): string[] {
  * `signal` is aborted: then pending, and asked again it goes on from the tiles fetched so far. Throws when tiles could
  * not be fetched.
  */
-export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: string, line: number[][], airHeight: number | null, signal: AbortSignal): Promise<OnTheWayDto> {
+export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: string, line: number[][], boat: BoatSize, signal: AbortSignal): Promise<OnTheWayDto> {
   const late = new Promise<null>((resolve) => signal.addEventListener('abort', () => resolve(null), { once: true }))
-  const found = await Promise.race([featuresAlong(pool, tiles, line, signal), late])
+  const found = await Promise.race([featuresAlong(pool, tiles, line, { rocks: true, signal }), late])
   if (!found) return { status: 'pending', ...EMPTY }
   const ids = drawnIds(found.rows)
   const { rows } = await pool.query<Row>(
@@ -241,8 +301,11 @@ export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: stri
       ORDER BY f.distance_m, f.id`,
     [boatId, JSON.stringify(found.rows.map((r, i) => ({ ...r, id: ids[i] })))],
   )
-  return dtoOf(rows, airHeight)
+  return { ...dtoOf(rows, boat.airHeight), rocks: rocksOf(rows, boat.draft) }
 }
+
+/** The answer when bridges and locks are switched off: only the depths. */
+export const WAY_OFF: OnTheWayDto = { status: 'off', ...EMPTY }
 
 /** Each route's fixed bridges lower than the air height (the routes list's warning). */
 export async function tooLowCounts(pool: Pool, routeIds: string[], airHeight: number | null): Promise<Map<string, number>> {

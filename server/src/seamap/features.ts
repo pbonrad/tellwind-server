@@ -15,6 +15,8 @@ import { SEAMAP_ZOOM, tilesAlong, type SeamapTiles, type TileId } from './tiles.
  * - harbours: `seamark` features with `seamark:type=harbour` (a polygon and a point each), only at the route's start
  *   and end (owner's decision 2026-12-18: name and kind, not the harbours passed): see `harboursAtEnds`
  *
+ * - rocks, wrecks and obstructions (0.33, routes only): `seamark` features of those types within `ROCK_NEAR_M`, each with
+ *   its mapped depth where there is one; on-the-way.ts gathers those close together and leaves out the deep ones
  * - borders (0.23): where the line enters another country, from the bundled country map (geo/countries.ts)
  *
  * A bridge belongs to the route when it lies within `NEAR_M` of the line: towns have a bridge every 100–200 m, so
@@ -24,6 +26,7 @@ import { SEAMAP_ZOOM, tilesAlong, type SeamapTiles, type TileId } from './tiles.
  */
 export const NEAR_M = 60
 export const LOCK_NEAR_M = 100
+export const ROCK_NEAR_M = 100
 /** Tiles are fetched this far around the line (a feature's nearest point may lie in the next tile). */
 const TILE_BUFFER_M = 150
 /** Spans of one named bridge lie within this distance of each other; unnamed ones within `SAME_UNNAMED_M`. */
@@ -55,6 +58,18 @@ export interface BridgeDetails {
   osmType: 'node' | 'way' | null
 }
 
+export type RockType = 'rock' | 'wreck' | 'obstruction'
+
+export interface RockDetails {
+  type: RockType
+  /** Mapped depth (m); null: not mapped. */
+  depth: number | null
+  /** OpenStreetMap's water level: submerged, awash, covers, dry … */
+  waterLevel: string | null
+  /** How far from the line (m). */
+  off?: number
+}
+
 /** A lock's chamber (the one nearest the line): a point inside it, [longitude, latitude]. */
 export interface LockDetails {
   anchor?: [number, number]
@@ -69,10 +84,10 @@ export interface HarbourDetails {
 }
 
 export interface Candidate {
-  kind: 'bridge' | 'lock' | 'harbour'
+  kind: 'bridge' | 'lock' | 'harbour' | 'rock'
   osmId: number | null
   name: string | null
-  details: BridgeDetails | Omit<HarbourDetails, 'end'> | LockDetails | Record<string, never>
+  details: BridgeDetails | Omit<HarbourDetails, 'end'> | LockDetails | RockDetails | Record<string, never>
   geometry: object
 }
 
@@ -131,7 +146,7 @@ export function bridgeDetails(p: Props): BridgeDetails {
   }
 }
 
-/** The bridges and locks in one tile; a tile that cannot be read gives none. */
+/** The bridges, locks, harbours and rocks in one tile; a tile that cannot be read gives none. */
 export function decodeTile(data: Uint8Array, x: number, y: number, z = SEAMAP_ZOOM): Candidate[] {
   let tile: VectorTile
   try {
@@ -152,6 +167,17 @@ export function decodeTile(data: Uint8Array, x: number, y: number, z = SEAMAP_ZO
         osmId: Number.isSafeInteger(osm) && osm > 0 ? osm : null,
         name: text(p.name ?? p['seamark:name']),
         details: { category: text(p['seamark:harbour:category'] ?? p.category)?.toLowerCase().split(';')[0] ?? null, osmType: f.type === 1 ? 'node' : 'way' },
+        geometry: f.toGeoJSON(x, y, z).geometry,
+      })
+      continue
+    }
+    if (type === 'rock' || type === 'wreck' || type === 'obstruction') {
+      const depth = Number(p.depth ?? NaN)
+      out.push({
+        kind: 'rock',
+        osmId: Number.isSafeInteger(osm) && osm > 0 ? osm : null,
+        name: text(p.name ?? p['seamark:name']),
+        details: { type, depth: Number.isFinite(depth) ? depth : null, waterLevel: text(p[`seamark:${type}:water_level`])?.toLowerCase() ?? null },
         geometry: f.toGeoJSON(x, y, z).geometry,
       })
       continue
@@ -335,7 +361,7 @@ export function groupFound(found: Found[]): Found[] {
 const LINE = 'ST_SetSRID(ST_GeomFromGeoJSON($1), 4326)'
 const lineJson = (line: number[][]) => JSON.stringify({ type: 'LineString', coordinates: line })
 
-/** The bridges within `NEAR_M` and locks within `LOCK_NEAR_M` of a line, with their distance along it from the start. */
+/** The bridges within `NEAR_M`, locks within `LOCK_NEAR_M` and rocks within `ROCK_NEAR_M` of a line, with their distance along it from the start. */
 async function nearLine(pool: Pool, line: number[][], all: Candidate[]): Promise<Found[]> {
   const candidates = all.filter((c) => c.kind !== 'harbour')
   if (!candidates.length) return []
@@ -349,7 +375,7 @@ async function nearLine(pool: Pool, line: number[][], all: Candidate[]): Promise
             ST_Y(ST_ClosestPoint(f, g)) AS lat, ST_X(ST_ClosestPoint(f, g)) AS lon,
             ST_Y(ST_PointOnSurface(f)) AS clat, ST_X(ST_PointOnSurface(f)) AS clon
        FROM near`,
-    [lineJson(line), JSON.stringify(candidates.map((c) => c.geometry)), Math.max(NEAR_M, LOCK_NEAR_M)],
+    [lineJson(line), JSON.stringify(candidates.map((c) => c.geometry)), Math.max(...Object.values(NEAR))],
   )
   return rows
     .map((r) => {
@@ -359,8 +385,10 @@ async function nearLine(pool: Pool, line: number[][], all: Candidate[]): Promise
       const details = c.kind === 'lock' ? { anchor: [round6(r.clon), round6(r.clat)] as [number, number] } : c.details
       return { ...c, details, off: r.off, along: r.along, position: { latitude: r.lat, longitude: r.lon } }
     })
-    .filter((f) => f.off <= (f.kind === 'lock' ? LOCK_NEAR_M : NEAR_M))
+    .filter((f) => f.off <= NEAR[f.kind as keyof typeof NEAR])
 }
+
+const NEAR = { bridge: NEAR_M, lock: LOCK_NEAR_M, rock: ROCK_NEAR_M }
 
 const round6 = (v: number) => Math.round(v * 1e6) / 1e6
 
@@ -424,7 +452,7 @@ export async function harboursAtEnds(pool: Pool, line: number[][], all: Candidat
 
 /** One row of `route_features` / `track_features`. */
 export interface FeatureRow {
-  kind: 'bridge' | 'lock' | 'harbour' | 'border'
+  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock'
   osmId: number | null
   name: string | null
   lon: number
@@ -440,19 +468,35 @@ export interface FeatureCounts {
   borders: number
 }
 
-/** What a line passes: its bridges and locks, the harbours at its ends and the borders it crosses. Throws when tiles could not be fetched. */
-export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number[][], signal?: AbortSignal): Promise<{ rows: FeatureRow[]; counts: FeatureCounts }> {
+/** Each rock near a line once: tiles repeat those at their edges. */
+function rocksOf(found: Found[]): Found[] {
+  const once = new Map<string, Found>()
+  for (const f of found) {
+    if (f.kind !== 'rock') continue
+    const key = f.osmId !== null ? `osm:${f.osmId}` : `${f.position.latitude.toFixed(5)},${f.position.longitude.toFixed(5)}`
+    const known = once.get(key)
+    if (!known || f.off < known.off) once.set(key, f)
+  }
+  return [...once.values()].map((f) => ({ ...f, details: { ...(f.details as RockDetails), off: Math.round(f.off) } })).sort((a, b) => a.along - b.along)
+}
+
+/**
+ * What a line passes: its bridges and locks, the harbours at its ends, the borders it crosses and, for a route
+ * (`rocks`), the rocks near it. Throws when tiles could not be fetched.
+ */
+export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number[][], opts: { rocks: boolean; signal?: AbortSignal | undefined }): Promise<{ rows: FeatureRow[]; counts: FeatureCounts }> {
   const wanted = new Map<string, TileId>()
   for (const t of [...tilesAlong(line, TILE_BUFFER_M), ...tilesAlong([line[0]!], HARBOUR_NEAR_M), ...tilesAlong([line[line.length - 1]!], HARBOUR_NEAR_M)]) {
     wanted.set(`${t.x}/${t.y}`, t)
   }
-  const fetched = await tiles.get([...wanted.values()], new Date(), signal)
-  const candidates = fetched.flatMap((t) => (t.data ? decodeTile(t.data, t.x, t.y) : []))
-  const found = groupFound(await nearLine(pool, line, candidates))
+  const fetched = await tiles.get([...wanted.values()], new Date(), opts.signal)
+  const candidates = fetched.flatMap((t) => (t.data ? decodeTile(t.data, t.x, t.y) : [])).filter((c) => opts.rocks || c.kind !== 'rock')
+  const near = await nearLine(pool, line, candidates)
+  const found = groupFound(near.filter((f) => f.kind !== 'rock'))
   const harbours = await harboursAtEnds(pool, line, candidates)
   const borders = bordersAlong(line)
   const rows: FeatureRow[] = [
-    ...found.map((f) => ({ kind: f.kind, osmId: f.osmId, name: f.name, lon: f.position.longitude, lat: f.position.latitude, along: f.along, details: f.details })),
+    ...[...found, ...rocksOf(near)].map((f) => ({ kind: f.kind, osmId: f.osmId, name: f.name, lon: f.position.longitude, lat: f.position.latitude, along: f.along, details: f.details })),
     ...harbours.map((h) => ({ kind: 'harbour' as const, osmId: h.osmId, name: h.name, lon: h.position.longitude, lat: h.position.latitude, along: h.along, details: h.details })),
     ...borders.map((b) => ({ kind: 'border' as const, osmId: null, name: null, lon: b.position.longitude, lat: b.position.latitude, along: b.distance, details: { from: b.from, to: b.to } })),
   ]
@@ -487,7 +531,7 @@ export async function findOnRoute(pool: Pool, tiles: SeamapTiles, routeId: strin
   )
   const route = rows[0]
   if (!route) return undefined
-  const { rows: features, counts } = await featuresAlong(pool, tiles, route.line.coordinates)
+  const { rows: features, counts } = await featuresAlong(pool, tiles, route.line.coordinates, { rocks: true })
   // under the boat's track lock like every route change, and only for the line it was worked out for
   const stored = await withTrackLock(pool, route.boat_id, async (client) => {
     const { rowCount } = await client.query('UPDATE planned_routes SET features_checked_at = now() WHERE id = $1 AND geom_hash = $2', [routeId, route.hash])
@@ -533,7 +577,7 @@ export async function findOnTrack(pool: Pool, tiles: SeamapTiles, trackId: strin
   const track = rows[0]
   if (!track) return undefined
   const line = track.line?.type === 'LineString' ? track.line.coordinates : []
-  const found = line.length >= 2 ? await featuresAlong(pool, tiles, line) : { rows: [], counts: { bridges: 0, locks: 0, harbours: 0, borders: 0 } }
+  const found = line.length >= 2 ? await featuresAlong(pool, tiles, line, { rocks: false }) : { rows: [], counts: { bridges: 0, locks: 0, harbours: 0, borders: 0 } }
   const stored = await withTrackLock(pool, track.boat_id, async (client) => {
     const { rowCount } = await client.query(`UPDATE tracks SET features_key = $2 WHERE id = $1 AND ${TRACK_FEATURES_KEY} = $2`, [trackId, track.key])
     if (!rowCount) return false

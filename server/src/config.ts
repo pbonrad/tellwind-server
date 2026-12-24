@@ -2,6 +2,7 @@ import { isIP } from 'node:net'
 import { MIN_SETUP_CODE_LENGTH } from './auth/setup.ts'
 import { parseChannel, splitUrls } from './notify/channels/index.ts'
 import { DEFAULT_SEAMAP_URL } from './seamap/tiles.ts'
+import { DEFAULT_SEASCAPE_URL } from './seascape/tiles.ts'
 
 /** Runtime configuration, read from environment variables only. */
 export interface Config {
@@ -57,6 +58,13 @@ export interface Config {
   seamapEnabled: boolean
   /** Where the Seamap vector tiles come from (`…/{z}/{x}/{y}.pbf`); a `file://` folder for tests and the e2e server. */
   seamapTilesUrl: string
+  /**
+   * Depths along planned routes (release 0.33): the server fetches Open Waters Seascape tiles along each route. On
+   * unless `DEPTHS_ENABLED=false`; off: nothing is fetched and no depths are shown.
+   */
+  depthsEnabled: boolean
+  /** Where the depth tiles come from (`…/{z}/{x}/{y}.webp`, `…/coverage/{z}/{x}/{y}.pbf`); a `file://` folder for tests. */
+  seascapeTilesUrl: string
 }
 
 export type TrustProxy = boolean | number | string[]
@@ -120,14 +128,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     notifyUrls: notifyUrls(env.NOTIFY_URLS),
     publicUrl: publicUrl(env.PUBLIC_URL),
     seamapEnabled: bool(env.SEAMAP_ENABLED, true),
-    seamapTilesUrl: seamapTilesUrl(env.SEAMAP_TILES_URL),
+    seamapTilesUrl: tilesUrl('SEAMAP_TILES_URL', env.SEAMAP_TILES_URL, DEFAULT_SEAMAP_URL),
+    depthsEnabled: bool(env.DEPTHS_ENABLED, true),
+    seascapeTilesUrl: tilesUrl('SEASCAPE_TILES_URL', env.SEASCAPE_TILES_URL, DEFAULT_SEASCAPE_URL),
   }
 }
 
-function seamapTilesUrl(value: string | undefined): string {
+function tilesUrl(name: string, value: string | undefined, fallback: string): string {
   const v = value?.trim()
-  if (!v) return DEFAULT_SEAMAP_URL
-  if (!/^(https?|file):\/\/\S+$/i.test(v)) throw new ConfigError('SEAMAP_TILES_URL must be an http(s):// or file:// address')
+  if (!v) return fallback
+  if (!/^(https?|file):\/\/\S+$/i.test(v)) throw new ConfigError(`${name} must be an http(s):// or file:// address`)
   return v
 }
 

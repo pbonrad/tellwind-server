@@ -1,0 +1,127 @@
+import type { Pool } from '../db.ts'
+import { distances, part, stretches, type Depths, type DepthSamples, type Stretch } from './along.ts'
+
+/**
+ * Depths along planned routes (release 0.33), beside their bridges and locks: worked out by the worker once per line
+ * and kept in `route_depths` as they are; what is tight or too shallow follows from the boat's draft as it is now, on
+ * reading. A line being drawn is worked out at once and stored nowhere.
+ */
+export interface DepthDto {
+  id: string
+  kind: Stretch['kind']
+  /** From the route's start along its line to where it begins (m), and how long it is. */
+  distance: number
+  length: number
+  /** Least depth at the lowest tide (m, 0 or less: falls dry), and where. */
+  depth: number
+  position: { latitude: number; longitude: number }
+  /** The stretch's line. */
+  line: [number, number][]
+}
+
+export interface RouteDepths {
+  /** no_draft: worked out, but the boat's draft is not known; failed: tiles out of reach (a line being drawn). */
+  status: 'ready' | 'pending' | 'no_draft' | 'failed'
+  stretches: DepthDto[]
+  /** How much of the line has no depth (m). */
+  noDepth: number
+  /** How much of it is too shallow (m). */
+  tooShallow: number
+}
+
+const empty = (status: RouteDepths['status']): RouteDepths => ({ status, stretches: [], noDepth: 0, tooShallow: 0 })
+const round = (v: number, digits: number) => Number(v.toFixed(digits))
+const lengthOf = (list: Stretch[]) => list.reduce((sum, s) => (s.kind === 'shallow' ? sum + s.to - s.from : sum), 0)
+
+function dtoOf(samples: DepthSamples, line: number[][], draft: number | null): RouteDepths {
+  // without a draft everything counts as deep: only what is not known is left
+  const { stretches: list, noDepth } = stretches(samples, draft ?? -1000)
+  const along = distances(line)
+  return {
+    status: draft === null ? 'no_draft' : 'ready',
+    noDepth: Math.round(noDepth),
+    tooShallow: Math.round(lengthOf(list)),
+    stretches: list.map((s) => {
+      const [lon, lat] = part(line, along, s.depthAt, s.depthAt)[0]!
+      return {
+        // stays while the line behind it is moved
+        id: `${s.kind}:${lon.toFixed(4)},${lat.toFixed(4)}`,
+        kind: s.kind,
+        distance: s.from,
+        length: s.to - s.from,
+        depth: round(s.depth, 2),
+        position: { latitude: round(lat, 6), longitude: round(lon, 6) },
+        line: part(line, along, s.from, s.to).map(([x, y]) => [round(x, 6), round(y, 6)]),
+      }
+    }),
+  }
+}
+
+interface Row {
+  id: string
+  length_m: number
+  depths: (number | null)[]
+  uncertainty: number[]
+}
+const samplesOf = (r: Row): DepthSamples => ({ length: r.length_m, depths: r.depths, uncertainty: r.uncertainty })
+
+/** A route's tight and too shallow stretches; pending until the worker has looked at its line as it is. */
+export async function routeDepths(pool: Pool, routeId: string, draft: number | null): Promise<RouteDepths> {
+  const { rows } = await pool.query<Row & { line: { coordinates: number[][] } }>(
+    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, ST_AsGeoJSON(r.geom::geometry, 7)::json AS line
+       FROM planned_routes r JOIN route_depths d ON d.route_id = r.id AND d.geom_hash = r.geom_hash WHERE r.id = $1`,
+    [routeId],
+  )
+  const row = rows[0]
+  return row ? dtoOf(samplesOf(row), row.line.coordinates, draft) : empty('pending')
+}
+
+/** How much of each route is too shallow (m), for the routes list; none without a draft. */
+export async function shallowParts(pool: Pool, routeIds: string[], draft: number | null): Promise<Map<string, number>> {
+  if (draft === null || !routeIds.length) return new Map()
+  // most routes have none: their samples stay in the database
+  const { rows } = await pool.query<Row>(
+    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty
+       FROM planned_routes r JOIN route_depths d ON d.route_id = r.id AND d.geom_hash = r.geom_hash
+      WHERE r.id = ANY($1::bigint[]) AND (SELECT min(v) FROM unnest(d.depths) AS v) < $2`,
+    [routeIds, Math.round(draft * 100)],
+  )
+  return new Map(rows.map((r) => [r.id, Math.round(lengthOf(stretches(samplesOf(r), draft).stretches))]))
+}
+
+/** The depths of a line being drawn: pending once `signal` is aborted, failed (and `onError`) when tiles are out of reach. */
+export async function drawnDepths(depths: Depths, line: number[][], draft: number | null, signal: AbortSignal, onError: (err: Error) => void): Promise<RouteDepths> {
+  const late = new Promise<null>((resolve) => signal.addEventListener('abort', () => resolve(null), { once: true }))
+  try {
+    const samples = await Promise.race([depths.along(line, signal), late])
+    return samples ? dtoOf(samples, line, draft) : empty('pending')
+  } catch (err) {
+    if (signal.aborted) return empty('pending')
+    onError(err as Error)
+    return empty('failed')
+  }
+}
+
+/** Works out the depths of routes without them or with a changed line, at most `limit`. Returns the boats changed. */
+export async function checkPendingDepths(pool: Pool, depths: Depths, limit = 5): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string; boat_id: string; hash: string; line: { coordinates: number[][] } }>(
+    `SELECT r.id::text, r.boat_id::text, r.geom_hash AS hash, ST_AsGeoJSON(r.geom::geometry, 7)::json AS line
+       FROM planned_routes r LEFT JOIN route_depths d ON d.route_id = r.id
+      WHERE d.geom_hash IS DISTINCT FROM r.geom_hash ORDER BY r.updated_at, r.id LIMIT $1`,
+    [limit],
+  )
+  const boats = new Set<string>()
+  for (const r of rows) {
+    const s = await depths.along(r.line.coordinates)
+    // only for the line it was worked out for; the route may be gone or changed meanwhile (then it is still due)
+    await pool.query(
+      `INSERT INTO route_depths (route_id, geom_hash, length_m, depths, uncertainty)
+       SELECT id, geom_hash, $3, $4::smallint[], $5::smallint[] FROM planned_routes WHERE id = $1 AND geom_hash = $2 FOR SHARE
+       ON CONFLICT (route_id) DO UPDATE SET geom_hash = EXCLUDED.geom_hash, length_m = EXCLUDED.length_m,
+              depths = EXCLUDED.depths, uncertainty = EXCLUDED.uncertainty, checked_at = now()`,
+      [r.id, r.hash, s.length, s.depths, s.uncertainty],
+    )
+    boats.add(r.boat_id)
+  }
+  return [...boats]
+}

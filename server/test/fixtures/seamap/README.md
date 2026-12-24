@@ -7,3 +7,5 @@ Krabbershaven), fetched 2026-12-18 for the harbours at a route's ends.
 
 Also 14/8439/5372 (Lelystad: Houtribsluizen, chambers without a name of their own), fetched 2026-12-18 for the names of
 unnamed locks.
+
+Also 14/8656/5225 (Kiel Fjord: 29 rocks, most with a mapped depth), fetched 2026-12-24 for the rocks near a route.

@@ -1,0 +1,5 @@
+Open Waters Seascape tiles for the tests of depths along routes (release 0.33), fetched 2026-12-24 from
+https://tiles.openwaters.io/seascape/{z}/{x}/{y}.webp (depths: zoom 11 along the test lines, zoom 8 around them) and
+https://tiles.openwaters.io/seascape/coverage/{z}/{x}/{y}.pbf (which survey a depth comes from, zoom 8).
+© Open Waters: Seascape, © OpenStreetMap contributors (ODbL). Around the Afsluitdijk, Harlingen, Enkhuizen, Lemmer,
+Den Helder and Cuxhaven.

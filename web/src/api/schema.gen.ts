@@ -1025,11 +1025,13 @@ export type PlannedRoute = {
   onTheWay?: OnTheWay
   /** In the list of routes: its fixed bridges lower than the boat's air height (0.22). Absent when bridges and locks are switched off on the server (SEAMAP_ENABLED=false). */
   tooLow?: number
+  /** In the list of routes: m of it that are shallower than the boat's draft at the lowest tide (0.33); 0 also while not worked out or without a draft. Absent with DEPTHS_ENABLED=false. */
+  tooShallow?: number
 }
 
-/** A route's or (0.23) a track's bridges and locks in order along the line, the harbours at its start and end and (0.23) the borders it crosses (the route and track pages only; absent when SEAMAP_ENABLED=false), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m; borders from Natural Earth and, at sea, Marine Regions' waters (with international waters in between: one where the line leaves a country, one where it enters the next). May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route or track was saved or changed; underway: a track not ended yet (looked at once it has). A track's bridges are not checked against the air height (the boat has passed them): their verdict is always unknown, and tooLow 0. Bridges and locks come with the boat's corrections (renamed, or removed: then only in removed, and not counted in tooLow). */
+/** A route's or (0.23) a track's bridges and locks in order along the line, the harbours at its start and end and (0.23) the borders it crosses (the route and track pages only; absent when SEAMAP_ENABLED=false, for a route only when DEPTHS_ENABLED=false too), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m; borders from Natural Earth and, at sea, Marine Regions' waters (with international waters in between: one where the line leaves a country, one where it enters the next). May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route or track was saved or changed; underway: a track not ended yet (looked at once it has). A track's bridges are not checked against the air height (the boat has passed them): their verdict is always unknown, and tooLow 0. Bridges and locks come with the boat's corrections (renamed, or removed: then only in removed, and not counted in tooLow). A route has rocks and depths as well (0.33). off: bridges, locks and rocks are switched off (SEAMAP_ENABLED=false) and only the depths are there. */
 export type OnTheWay = {
-  status: "pending" | "underway" | "ready"
+  status: "pending" | "underway" | "ready" | "off"
   bridges: RouteBridge[]
   locks: RouteLock[]
   /** The harbour at the start and the one at the end, where mapped (the start first; a round trip has the same at both). */
@@ -1040,6 +1042,50 @@ export type OnTheWay = {
   removed: RemovedWayItem[]
   /** Fixed bridges lower than the boat's air height. */
   tooLow: number
+  /** Mapped rocks, wrecks and obstructions near the line, in order along it; not for tracks (0.33). */
+  rocks?: RouteRock[]
+  depths?: RouteDepths
+}
+
+/** Rocks, wrecks and obstructions within 100 m of the line (OpenStreetMap; many are not mapped); those within 200 m of each other along it are one entry, placed at the nearest. Left out when mapped 2 m or more deeper than the boat's draft. */
+export type RouteRock = {
+  id: string
+  types: ("rock" | "wreck" | "obstruction")[]
+  count: number
+  /** Only of a single one. */
+  name: string | null
+  /** m, the nearest one's distance from the line */
+  off: number
+  position: Position
+  /** m from the start along the line */
+  distance: number
+  /** m, the least mapped depth; null when one has none. */
+  depth: number | null
+}
+
+/** Where a planned route is tight or too shallow for the boat's draft (0.33; absent with DEPTHS_ENABLED=false), from Open Waters Seascape's public surveys, taken down to the lowest tide. Approximate and possibly old: not for navigation, and no stretch does not mean deep enough. pending: not worked out yet; no_draft: the boat's draft is not known, only noDepth says something; failed: the tiles are out of reach (a line being drawn; a saved route stays pending). */
+export type RouteDepths = {
+  status: "ready" | "pending" | "no_draft" | "failed"
+  stretches: RouteDepth[]
+  /** m of the line without a known depth (harbours, canals, gaps in the surveys) */
+  noDepth: number
+  /** m of the line that are too shallow */
+  tooShallow: number
+}
+
+export type RouteDepth = {
+  id: string
+  /** At the lowest tide: shallow (less than the draft); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. */
+  kind: "tight" | "shallow"
+  /** m from the start along the line to where it begins */
+  distance: number
+  /** m */
+  length: number
+  /** m, the least depth at the lowest tide; 0 or less: falls dry */
+  depth: number
+  position: Position
+  /** The stretch's line, [longitude, latitude]. */
+  line: number[][]
 }
 
 export type RemovedWayItem = {
