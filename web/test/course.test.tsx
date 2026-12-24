@@ -117,7 +117,7 @@ describe('the course on the instruments', () => {
     expect(screen.queryByText(/^Not sent/)).toBeNull()
     cleanup()
     show(course({ pilotModeUnknown: true, following }))
-    expect(screen.getByText(/mode unknown: stays on this waypoint/)).toBeTruthy()
+    expect(screen.getByText(/mode unknown on the boat/)).toBeTruthy()
     expect((stop() as HTMLButtonElement).disabled).toBe(false)
   })
 

@@ -303,6 +303,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   to the next leg", else a long tack would skip a mark). An earlier waypoint selected on board
   stands until the boat has been back there (compared with Freeboard-SK). While the pilot's mode is unknown nothing
   starts or moves on (owner's decision), except with a setting for boats without a pilot; leaving waits for the mode. `gps` counts as Track mode (older pypilots follow routes in it; owner's decision). In Track mode only with a setting on the boat, off by default.
+  Simplified 2026-12-24 (plugin 0.6.1), when Signal K's development version moved routes on by itself: one setting on the
+  boat, "Move on to the next waypoint automatically", off by default; on, in every mode of the pilot. Locked where Signal K
+  does it itself. No hold in Track mode any more.
 - Forecast like Apple Weather (release 0.27.0, owner's decisions 2026-12-20/23, from his iOS screenshots): symbols for
   Temperature / Rain / Wind / Waves change the hours and the days, Temperature first for everyone (Wind first for owner and
   crew was offered and declined). Kept from ours: 3-hour steps and the wind's direction. The charts open in the list's

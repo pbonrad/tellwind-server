@@ -1280,7 +1280,7 @@ export const en = {
   'course.problem.not_near': 'Not sent: the route does not pass near the boat.',
   'course.problem.pilot_in_track_mode': 'The pilot is in Track mode: put it in standby first.',
   'course.problem.pilot_mode_unknown': "Not sent: the pilot's mode is unknown on the boat.",
-  'course.pilotModeUnknownRunning': "Pilot's mode unknown: stays on this waypoint.",
+  'course.pilotModeUnknownRunning': "Pilot's mode unknown on the boat.",
   'course.pilotModeUnknown': "Pilot's mode unknown: switch the pilot on.",
   'course.problem.plotter_course': 'Not changed: the plotter follows its own course. Stop it there first.',
   'course.problem.other_course': 'Not sent: the boat follows another course.',

@@ -401,10 +401,10 @@ switch it on, on the boat):
   unless a course is active.
 - **At any other time:** *Send to instruments*, on the dashboard at the top of the *Instruments* tab and on the
   route's page. *Stop* ends it.
-- **At a waypoint:** the course moves on to the next one when the boat reaches it, passes it, or misses it (it gets
-  farther away while the next one comes closer). With the pilot in Track mode it stays on its waypoint, because the
-  boat may turn: select the next one on board, or allow it in the plugin's settings (off by default).
-- **Pilot's mode:** while Signal K on the boat does not know it, no course is started or moved on, and the dashboard
+- **At a waypoint:** select the next one on board, or switch on *Move on to the next waypoint automatically* in the
+  plugin's settings (off by default). The course then moves on when the boat reaches the waypoint, passes it, or misses it.
+  **With the pilot in Track mode the boat may turn then.** Newer Signal K servers (after 2.38) move on by themselves.
+- **Pilot's mode:** while Signal K on the boat does not know it, no course is started, and the dashboard
   says so. Without an autopilot, allow it in the plugin's settings.
 - A request the boat does not get within 2 minutes is dropped, so nothing starts hours later.
 
