@@ -67,6 +67,12 @@ describe('marked channels (0.34)', () => {
   })
 })
 
+/** The place on a way (m) nearest to a point. */
+function nearestTo(way: number[][], p: number[]): { off: number; at: number[] } {
+  const all = way.slice(1).flatMap((b, k) => Array.from({ length: 201 }, (_, i) => way[k]!.map((v, d) => v + ((b[d]! - v) * i) / 200)))
+  return all.map((at) => ({ at, off: Math.hypot(at[0]! - p[0]!, at[1]! - p[1]!) })).reduce((a, b) => (b.off < a.off ? b : a))
+}
+
 describe('off Marstal, on the real tiles', () => {
   const HARBOUR: [number, number] = [10.52456, 54.85507]
   const NORTH = at([-130, 1500])
@@ -83,6 +89,7 @@ describe('off Marstal, on the real tiles', () => {
     tiles = SeascapeTiles.from(pool, new URL('./fixtures/seascape', import.meta.url).href)
   })
   afterAll(() => pool.end())
+  const noDepth = async (line: number[][]) => stretches(await new Depths(tiles, seamap).along(line), 1.83).noDepth
   const kinds = async (line: number[][], use: GetSeamap | undefined = seamap) => stretches(await new Depths(tiles, use).along(line), 1.83).stretches.map((s) => s.kind)
 
   it('finds the channel round its bend, and the cardinal marks', async () => {
@@ -93,30 +100,33 @@ describe('off Marstal, on the real tiles', () => {
     expect(near).toContainEqual(['north', expect.closeTo(-316, -1), expect.closeTo(929, -1)])
   })
 
-  it('the suggestion follows the marks instead of the bank, and passes the north mark not south of it', async () => {
+  it('the suggestion follows the marks instead of the bank, and does not cut inside the north mark', async () => {
     const found = await suggestRoutes(HARBOUR, NORTH, { tiles, seamap, draft: 1.83 })
     expect(found.status).toBe('ok')
     const line = 'routes' in found ? found.routes[0]!.line : []
     const way = line.map(metres)
     // towards the sea, against the direction of buoyage: red on the right here
-    for (const red of [[-297, -263], [-310, -201], [-321, 139], [-317, 584]]) expect(leftOf(way, red)).toBeLessThan(-16)
-    for (const green of [[-349, -195], [-364, 126], [-396, 581]]) expect(leftOf(way, green)).toBeGreaterThan(16)
-    // the last pair is passed straight, the turn comes after it
-    expect(way.some(([x, y]) => Math.abs(x! + 357) < 6 && y! > 630 && y! < 655)).toBe(true)
+    for (const red of [[-297, -263], [-310, -201], [-321, 139], [-317, 584]]) expect(leftOf(way, red)).toBeLessThan(-14)
+    for (const green of [[-349, -195], [-364, 126], [-396, 581]]) expect(leftOf(way, green)).toBeGreaterThan(14)
+    // the natural way (owner, 2026-12-24): out of the harbour without a hook to the first pair, few corners, straight on past the last pair
+    expect(Math.max(...way.slice(0, -1).filter(([, y]) => y! < 600).map(([x]) => x!))).toBeLessThan(-120)
+    expect(way.filter(([, y]) => y! < 700).length).toBeLessThan(10)
     const north = [-316, 929]
+    // straight on from the last pair past the mark, not close to it (as a skipper and another planner do)
+    const beside = nearestTo(way, north)
+    expect(beside.off).toBeGreaterThan(25)
+    expect(beside.at[0]).toBeLessThan(north[0]!)
     const samples = way.slice(1).flatMap((b, k) => Array.from({ length: 50 }, (_, i) => way[k]!.map((v, d) => v + ((b[d]! - v) * i) / 50)))
-    expect(samples.some(([x, y]) => y! < north[1]! && Math.hypot(x! - north[0]!, y! - north[1]!) < 100)).toBe(false)
+    expect(samples.some(([x, y]) => x! > north[0]! && y! < north[1]! && Math.hypot(x! - north[0]!, y! - north[1]!) < 100)).toBe(false)
     expect(distances(line).at(-1)).toBeLessThan(3500)
-    const marks = await kinds(line)
-    expect(marks).toContain('marked')
-    expect(marks).not.toContain('shallow')
+    expect(await kinds(line)).not.toContain('shallow')
   })
 
   it('beside the marks too shallow stays too shallow; without the sea chart tiles so does the channel', async () => {
     expect(await kinds(OVER_BANK)).toContain('shallow')
     const channel = [[-330, -198], [-343, 132], [-357, 583]].map(at)
-    expect(await kinds(channel)).toContain('marked')
-    expect(await kinds(channel)).not.toContain('shallow')
+    expect(await kinds(channel)).toEqual([])
+    expect(await noDepth(channel)).toBeGreaterThan(300)
     expect(stretches(await new Depths(tiles).along(channel), 1.83).stretches.map((s) => s.kind)).toContain('shallow')
   })
 })

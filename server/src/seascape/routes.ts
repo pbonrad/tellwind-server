@@ -13,8 +13,8 @@ export interface DepthDto {
   /** From the route's start along its line to where it begins (m), and how long it is. */
   distance: number
   length: number
-  /** Least depth at the lowest tide (m, 0 or less: falls dry), and where; null in a marked channel, where the survey does not show it. */
-  depth: number | null
+  /** Least depth at the lowest tide (m, 0 or less: falls dry), and where. */
+  depth: number
   position: { latitude: number; longitude: number }
   /** The stretch's line. */
   line: [number, number][]
@@ -58,7 +58,7 @@ export function depthsOf(samples: DepthSamples, line: number[][], draft: number 
         kind: s.kind,
         distance: s.from,
         length: s.to - s.from,
-        depth: s.kind === 'marked' ? null : round(s.depth, 2),
+        depth: round(s.depth, 2),
         position: { latitude: round(lat, 6), longitude: round(lon, 6) },
         line: part(line, along, s.from, s.to).map(([x, y]) => [round(x, 6), round(y, 6)]),
       }

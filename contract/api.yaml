@@ -3993,7 +3993,7 @@ components:
           description: '[longitude, latitude]'
           items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
         distance: { type: number, description: m }
-        clearOfRocks: { type: [number, 'null'], description: 'm it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them, or of the wrong side of a cardinal mark); null: they could not be checked.' }
+        clearOfRocks: { type: [number, 'null'], description: 'm it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them); null: they could not be checked.' }
         depths: { $ref: '#/components/schemas/RouteDepths' }
 
     RouteLand:
@@ -4037,7 +4037,7 @@ components:
       properties:
         status: { type: string, enum: [ready, pending, no_draft, failed] }
         stretches: { type: array, items: { $ref: '#/components/schemas/RouteDepth' } }
-        noDepth: { type: number, description: 'm of the line without a known depth (harbours, canals, gaps in the surveys)' }
+        noDepth: { type: number, description: 'm of the line without a known depth (harbours, canals, gaps in the surveys, between the marks of a channel that a coarse survey shows as too shallow or tight)' }
         tooShallow: { type: number, description: 'm of the line that are too shallow' }
 
     RouteDepth:
@@ -4047,14 +4047,13 @@ components:
         id: { type: string }
         kind:
           type: string
-          enum: [tight, shallow, marked]
+          enum: [tight, shallow]
           description: >-
             At the lowest tide: shallow (less than the draft); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may
-            be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. marked: between the red and green
-            marks of a channel (0.34) that the survey is too coarse to show; the depth there is not known and not part of tooShallow.
+            be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits.
         distance: { type: number, description: "m from the start along the line to where it begins" }
         length: { type: number, description: m }
-        depth: { type: [number, 'null'], description: 'm, the least depth at the lowest tide; 0 or less: falls dry; null: marked' }
+        depth: { type: number, description: 'm, the least depth at the lowest tide; 0 or less: falls dry' }
         position: { $ref: '#/components/schemas/Position' }
         line:
           type: array

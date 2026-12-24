@@ -407,8 +407,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   it back, a click swaps the two; once saved it is a drawn route like any other.
 - Marked channels (owner's decision 2026-12-24, after trying Marstal to Skarø): the depth surveys show the bank beside a narrow channel, so the first
   suggestion ran over it. Suggestions now follow red and green marks, but only where the depths show too little water and the survey is too coarse for
-  a channel; a detailed survey is believed. "On the way" says "Marked channel, depth not known" there instead of "Too shallow"; outside the
+  a channel; a detailed survey is believed. Between the marks nothing is called too shallow or tight: it counts as "No depth known" (no entry of its own, owner); outside the
   marks red stays red. The wrong side of a cardinal mark is avoided whatever the depth.
+  The marks say where the boat may go, not that it must keep to the middle: the line takes the natural way between them, with few corners.
+  It passes cardinal marks at some distance and stays between the marks to the channel's end. Checked against a route of another planner.
+- "Create" instead of "Draw", and *Manual* or *Automatic* chosen before the first point (owner's wishes 2026-12-24): automatic suggests as soon as
+  start and end are set, manual never; remembered in the browser; no choice where `ROUTING_ENABLED` is off.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

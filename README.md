@@ -587,8 +587,9 @@ Good to know:
   as long are listed but don't count). The download button at the bottom saves the route as GPX for a
   plotter or another app. On the dashboard the destination's name opens its route. See
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
-- **Drawing a route:** *Draw* on the Routes page, or the pencil among the buttons on a route's page to change
-  its line. Tap the map to add points, drag a point to move it, drag or tap the dot between two points
+- **Creating a route:** *Create* on the Routes page, or the pencil among the buttons on a route's page to change
+  its line. With suggested routes switched on (`ROUTING_ENABLED`) you first choose *Manual* or *Automatic*: automatic
+  takes a start and an end and suggests the way between them. Tap the map to add points, drag a point to move it, drag or tap the dot between two points
   to add one there, tap a point to select it and delete it with the bin beside it. With a keyboard, Tab
   leads to a list of the points: Enter selects one, the arrow keys move it, Delete removes it. The map opens as the Sea chart, for its
   depths and seamarks; another map chosen here is remembered for drawing only.
@@ -1260,7 +1261,7 @@ Set these in `.env`:
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
 | `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks, and where routes cross land: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
-| `ROUTING_ENABLED` | `false` | *Suggest a route* while drawing: a line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no locks or traffic separation, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
+| `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no locks or traffic separation, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
 
 ### Images and updates
 

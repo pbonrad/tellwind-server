@@ -18,8 +18,8 @@ export interface Channel {
   line: [number, number][]
   /** From the line to the marks (m), for each of its legs. */
   half: number[]
-  /** Which points of the line lie between two marks. */
-  pairs: number[]
+  /** Its marks, and how far a line has to keep from each (m). */
+  marks: { place: [number, number]; clear: number }[]
 }
 
 /** The two marks of a pair are at most this far apart (m). */
@@ -31,7 +31,7 @@ const BEND_COS = Math.cos((75 * Math.PI) / 180)
 /** The line keeps this far from every mark, or half the channel's width where that is less (m). */
 const CLEAR_M = 25
 /** Straight on past the first and last pair, unless there is land: to turn right between two marks passes one of them closely (m). */
-export const PAST_M = 60
+const PAST_M = 60
 const LAND_STEP_M = 10
 
 interface P {
@@ -182,20 +182,20 @@ export function channelsBetween(port: [number, number][], starboard: [number, nu
   for (const seed of [...seeds.filter((s) => !led.has(keyOf(s))), ...seeds]) {
     let points: P[] = []
     let half: number[] = []
-    let pairs = [0]
+    let marks = new Map<P, number>()
     const end = () => {
       if (points.length > 1) {
         const before = past(points[1]!, points[0]!)
         const after = past(points.at(-2)!, points.at(-1)!)
         channels.push({
           line: [...before, ...points, ...after].map(place),
-          pairs: pairs.map((p) => p + before.length),
+          marks: [...marks].map(([p, clear]) => ({ place: place(p), clear })),
           half: [...before.map(() => half[0]!), ...half, ...after.map(() => half.at(-1)!)],
         })
       }
       points = []
       half = []
-      pairs = [0]
+      marks = new Map()
     }
     let at: Pair | null = seed
     while (at && !taken.has(keyOf(at))) {
@@ -207,7 +207,7 @@ export function channelsBetween(port: [number, number][], starboard: [number, nu
       else {
         const wide = Math.min(width(at), width(to)) / 2
         points.push(...(points.length ? leg.slice(1) : leg))
-        pairs.push(points.length - 1)
+        for (const s of [at, to]) for (const p of [reds[s.port]!, greens[s.starboard]!]) marks.set(p, Math.min(marks.get(p) ?? CLEAR_M, width(s) / 2.2))
         half.push(...Array.from({ length: leg.length - 1 }, () => wide))
       }
       at = to

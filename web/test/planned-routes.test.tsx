@@ -513,6 +513,7 @@ describe('suggested routes (0.34)', () => {
     suggestRoutes = false
     draft = null
     suggestions = []
+    localStorage.clear()
   })
   const depths = (tooShallow: number) => ({ status: 'ready', stretches: [], noDepth: 0, tooShallow })
   const recommended = { kind: 'recommended', coordinates: [[10.2, 54.35], [10.4, 54.5], [10.2, 54.85]], distance: 85_192, clearOfRocks: 100, depths: depths(0) }
@@ -523,20 +524,22 @@ describe('suggested routes (0.34)', () => {
     suggestions = answers
     const calls = fakeServer([])
     open('/boats/1/routes/new')
-    await screen.findByRole('heading', { name: 'Draw a route' })
+    await screen.findByRole('heading', { name: 'Create a route' })
+    if (on) fireEvent.click(screen.getByRole('button', { name: 'Automatic' }))
     act(() => map.props!.edit!.onAppend([10.2, 54.35]))
     expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
+    if (on) expect(screen.getByText('Tap the map where the route ends.')).toBeInTheDocument()
     act(() => map.props!.edit!.onAppend([10.2, 54.85]))
     return calls
   }
-  const suggest = () => fireEvent.click(screen.getByRole('button', { name: 'Suggest a route' }))
+  /** Again, after the first one that came by itself. */
+  const suggest = async () => fireEvent.click(await screen.findByRole('button', { name: 'Suggest a route' }))
   const points = () => map.props!.edit!.points
 
   it('one route goes into the drawing, all of it in view; one undo brings the two points back', async () => {
     draft = 1.9
     const calls = await draw([answer({ status: 'pending', routes: [] }), answer()])
     expect(map.props!.edit!.suggested).toBe(0)
-    suggest()
     expect(await screen.findByText(/Looking for a way/)).toBeInTheDocument()
     await waitFor(() => expect(points()).toEqual(recommended.coordinates), { timeout: 3000 })
     expect(calls.filter((c) => c.path.endsWith('/suggest')).map((c) => c.body)).toEqual(Array(2).fill({ from: { longitude: 10.2, latitude: 54.35 }, to: { longitude: 10.2, latitude: 54.85 } }))
@@ -548,12 +551,32 @@ describe('suggested routes (0.34)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(points()).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Suggest a route' })).toBeEnabled()
+    // taken back: not asked again by itself
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(points()).toHaveLength(2)
+  })
+
+  it('manual or automatic, chosen before the first point and remembered; manual suggests nothing', async () => {
+    draft = 1.9
+    const calls = await draw([answer()])
+    await waitFor(() => expect(points()).toHaveLength(3))
+    expect(screen.queryByRole('group', { name: 'How to create the route' })).toBeNull() // decided
+    expect(localStorage.getItem('tellwind.newRoute')).toBe('automatic')
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    const asked = calls.filter((c) => c.path.endsWith('/suggest')).length
+    fireEvent.click(screen.getByRole('button', { name: 'Manual' }))
+    expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(calls.filter((c) => c.path.endsWith('/suggest'))).toHaveLength(asked)
+    expect(screen.queryByRole('group', { name: 'How to create the route' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getByRole('button', { name: 'Manual' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('two to choose from, in the panel and on the map, still one step to undo; changed by hand the other goes', async () => {
     draft = 1.9
     await draw([answer({ routes: [recommended, shortest] })])
-    suggest()
     const choice = within(await screen.findByRole('group', { name: 'Suggested routes' }))
     expect(choice.getAllByRole('button').map((b) => b.textContent)).toEqual([expect.stringMatching(/^Recommended[\d.]+ nm$/), expect.stringMatching(/^Shortest[\d.]+ nm · too shallow for 2.9 nm$/)])
     expect(choice.getByRole('button', { name: /Recommended/ })).toHaveAttribute('aria-pressed', 'true')
@@ -574,32 +597,15 @@ describe('suggested routes (0.34)', () => {
   it('says what is not as asked: moved ends, too shallow, rocks', async () => {
     draft = 1.9
     await draw([answer({ status: 'shallow', routes: [{ ...recommended, clearOfRocks: null }], moved: { start: 46, end: 2037 } })])
-    suggest()
     expect(await screen.findByText(/No way is deep enough/)).toHaveTextContent(/It ends 1.1 nm before your last point.*Rocks could not be checked/)
     expect(screen.queryByText(/It starts/)).toBeNull()
-  })
-
-  it('a marked channel: depth not known, keep between the marks; not counted as too shallow', async () => {
-    draft = 1.9
-    const at = { latitude: 54.4, longitude: 10.2 }
-    const channel = { id: 'marked:1', kind: 'marked', distance: 200, length: 600, depth: null, position: at, line: [[10.2, 54.4], [10.21, 54.41]] }
-    const marked = { ...depths(0), stretches: [channel] }
-    checkAnswer = { status: 200, body: { status: 'ready', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0, depths: marked } }
-    await draw([answer({ routes: [{ ...recommended, depths: marked }] })])
-    suggest()
-    expect(await screen.findByText(/follows red and green marks through water whose depth is not known/)).toHaveTextContent('For 0.32 nm')
-    const row = await screen.findByRole('button', { name: /^Marked channel/ }, { timeout: 5000 })
-    expect(row).toHaveTextContent(/survey is too coarse. Keep between the red and green marks/)
-    expect(screen.queryByText(/shallower than/)).toBeNull()
-    checkAnswer = { status: 200, body: null }
   })
 
   it('no way, or it failed: the two points stay', async () => {
     draft = 1.9
     await draw([{ status: 503, body: { error: 'unavailable', message: 'x' } }, answer({ status: 'no_way', routes: [] })])
-    suggest()
     expect(await screen.findByText('No route could be suggested now.')).toBeInTheDocument()
-    suggest()
+    await suggest()
     expect(await screen.findByText(/No way by water found/)).toBeInTheDocument()
     expect(points()).toHaveLength(2)
     expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
@@ -608,10 +614,9 @@ describe('suggested routes (0.34)', () => {
   it('can be stopped; the answer of a search for other points is dropped', async () => {
     draft = 1.9
     await draw([answer({ status: 'pending', routes: [] })])
-    suggest()
     fireEvent.click(within((await screen.findByText(/Looking for a way/)).parentElement!).getByRole('button', { name: 'Cancel' }))
     expect(await screen.findByRole('button', { name: 'Suggest a route' })).toBeEnabled()
-    suggest()
+    await suggest()
     suggestions = [answer()]
     act(() => map.props!.edit!.onAppend([10.3, 54.9]))
     await new Promise((resolve) => setTimeout(resolve, 800))
@@ -624,9 +629,10 @@ describe('suggested routes (0.34)', () => {
     expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
   })
 
-  it('switched off on the server: no button, no hint', async () => {
+  it('switched off on the server: no choice, no button, no hint', async () => {
     draft = 1.9
     await draw([], false)
+    expect(screen.queryByRole('group', { name: 'How to create the route' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
     expect(screen.queryByText(/draft is known/)).toBeNull()
   })

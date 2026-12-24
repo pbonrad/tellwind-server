@@ -38,7 +38,7 @@ test('draw a route, change it, save the change as a new one', async ({ page, bas
 
   const open = async () => {
     await page.goto(`/boats/${boat}/routes`)
-    await page.getByRole('link', { name: 'Draw a route' }).click()
+    await page.getByRole('link', { name: 'Create a route' }).click()
     const canvas = page.locator('.boat-map-canvas canvas')
     await expect(canvas).toBeVisible()
     await expect(page.locator('.map-pin, .map-boat').first()).toBeVisible()
@@ -91,7 +91,7 @@ test('draw a route, change it, save the change as a new one', async ({ page, bas
     await points(3)
     // leaving asks
     await page.getByRole('button', { name: 'Cancel' }).click()
-    await page.getByRole('dialog', { name: 'Discard your changes?' }).getByRole('button', { name: 'Keep drawing' }).click()
+    await page.getByRole('dialog', { name: 'Discard your changes?' }).getByRole('button', { name: 'Keep editing' }).click()
     await points(3)
     // dragging a point moves it and nothing else
     const total = await page.locator('.editor-totals').innerText()
@@ -298,10 +298,12 @@ test('a route is suggested between two points, taken back with one undo, and sav
       else await page.mouse.click(at.x, at.y)
     }
     const suggest = page.getByRole('button', { name: 'Suggest a route' })
+    await page.getByRole('button', { name: 'Automatic' }).click()
+    await page.waitForTimeout(500) // the bar's new height moves the map on phones
     await press(-150, 120)
     await expect(suggest).toHaveCount(0)
     await press(150, -120)
-    await suggest.click()
+    // by itself
     await expect(page.getByText(/^Suggested for a draft of 1.90? m/)).toBeVisible({ timeout: 30_000 })
     await expect(suggest).toHaveCount(0)
     const total = page.locator('.editor-totals')

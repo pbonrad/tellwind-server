@@ -32,6 +32,8 @@ const UNKNOWN_COST = 2
 const DOUBTFUL_COST = 5
 /** Between the marks of a channel that the depths don't show. */
 const CHANNEL_COST = 1.1
+/** On top, just outside of them. */
+const BESIDE_COST = 2
 const SHORE_M = 300
 /** Water smaller than this (m²) is a harbour basin or a pond: no route starts there. */
 const WATER_M2 = 10_000_000
@@ -43,6 +45,8 @@ export class Router {
   readonly grid: Grid
   readonly blocked: Uint8Array
   readonly channel: Uint8Array
+  /** 1: just outside a channel's marks, where a coarse survey is worth least. */
+  readonly beside: Uint8Array
   readonly #draft: number
   readonly #away: Uint8Array
   readonly #far: number
@@ -58,6 +62,7 @@ export class Router {
     const cells = grid.width * grid.height
     this.blocked = new Uint8Array(cells)
     this.channel = new Uint8Array(cells)
+    this.beside = new Uint8Array(cells)
     this.#cost = new Float32Array(cells)
     this.#from = new Int8Array(cells)
     this.#done = new Uint8Array(cells)
@@ -69,7 +74,7 @@ export class Router {
     const d = this.grid.depth[i]!
     if (closed(d) || this.blocked[i]) return 0
     const away = this.#away[i]!
-    const shore = costs.shore * (1 - away / this.#far) + (away && away <= 14 ? costs.edge : 0)
+    const shore = costs.shore * (1 - away / this.#far) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0)
     if (d === UNKNOWN) return UNKNOWN_COST + shore
     if (d === DOUBTFUL) return DOUBTFUL_COST + shore
     if (d < this.#draft) return costs.red ? costs.red[0] + (costs.red[1] * (this.#draft - d)) / 100 + shore : 0
@@ -169,16 +174,6 @@ export class Router {
       a = b
     }
     return out
-  }
-
-  /** Whether the way between two cells is deep enough, known and free. */
-  isClear(a: number, b: number): boolean {
-    return this.#walk(a, b, (i) => !this.blocked[i] && !this.needsChannel(i))
-  }
-
-  /** Whether a line of cells enters a blocked one. */
-  crossesBlocked(line: number[]): boolean {
-    return line.some((b, k) => k > 0 && !this.#walk(line[k - 1]!, b, (i) => !this.blocked[i] || !!this.channel[i]))
   }
 
   /** Every cell between two, with how much of the way lies in it (in cells). False as soon as `visit` says so. */

@@ -17,7 +17,7 @@ import { Lakes } from './waters.ts'
  * survey's cells are wide, with the last bit of its slope (dropFeet). In canals, harbours and along quays such a survey has a slope from land to deep water that
  * is not there.
  * Between the red and green marks of a channel a coarse survey is not believed either (0.34, owner's decision 2026-12-24): it
- * shows the banks beside a narrow channel, not the channel. `marked`: the depth there is not known, look at the chart.
+ * shows the banks beside a narrow channel, not the channel. Too shallow or tight there counts as no depth known.
  * Not for navigation: the surveys are coarse and some are old, and a rock may be missing.
  */
 export const SAMPLE_M = 25
@@ -47,7 +47,7 @@ export interface DepthSamples {
 }
 
 export interface Stretch {
-  kind: 'tight' | 'shallow' | 'marked'
+  kind: 'tight' | 'shallow'
   /** Metres from the line's start. */
   from: number
   to: number
@@ -244,10 +244,11 @@ export function stretches(samples: DepthSamples, draft: number): { stretches: St
   const n = depths.length
   const step = n > 1 ? length / (n - 1) : 0
   const need = Math.round(draft * 100)
+  /** A coarse survey's banks between the marks of a channel. */
+  const notShown = (i: number) => !!samples.marked?.[i] && depths[i] != null && depths[i]! < need + SPARE_M * 100 + uncertainty[i]!
   const kindOf = (i: number): Stretch['kind'] | null => {
     const d = depths[i]
-    if (d === null || d === undefined) return null
-    if (samples.marked?.[i]) return d < need + SPARE_M * 100 + uncertainty[i]! ? 'marked' : null
+    if (d === null || d === undefined || notShown(i)) return null
     return d < need ? 'shallow' : d < need + SPARE_M * 100 + uncertainty[i]! ? 'tight' : null
   }
   const kinds = depths.map((_, i) => kindOf(i))
@@ -272,17 +273,15 @@ export function stretches(samples: DepthSamples, draft: number): { stretches: St
   // what a too shallow stretch covers is not tight as well
   const taken = new Uint8Array(n)
   for (const [a, b] of shallow) taken.fill(1, a, b + 1)
-  const marked = runs('marked', taken)
-  for (const [a, b] of marked) taken.fill(1, a, b + 1)
   const tight = runs('tight', taken).filter(([a, b]) => to(b) - from(a) >= SHORTEST_TIGHT_M)
   const stretch = (kind: Stretch['kind'], [a, b]: [number, number]): Stretch => {
     let at = a
     for (let i = a; i <= b; i++) if (depths[i] != null && (depths[at] == null || depths[i]! < depths[at]!)) at = i
     return { kind, from: from(a), to: to(b), depth: depths[at]! / 100, depthAt: at * step }
   }
-  const missing = depths.reduce((sum: number, d, i) => (d === null ? sum + to(i) - from(i) : sum), 0)
+  const missing = depths.reduce((sum: number, d, i) => (d === null || notShown(i) ? sum + to(i) - from(i) : sum), 0)
   return {
-    stretches: [...shallow.map((r) => stretch('shallow', r)), ...marked.map((r) => stretch('marked', r)), ...tight.map((r) => stretch('tight', r))].sort((a, b) => a.from - b.from),
+    stretches: [...shallow.map((r) => stretch('shallow', r)), ...tight.map((r) => stretch('tight', r))].sort((a, b) => a.from - b.from),
     noDepth: missing,
   }
 }
