@@ -91,6 +91,9 @@ for (const theme of ['light', 'dark'] as const) {
     // planned routes: the track saved as one, the list, the import dialog
     const trackUrl = page.url()
     await page.getByRole('button', { name: 'Save as route' }).click()
+    await page.getByRole('dialog').waitFor()
+    found.push(...(await check(page, 'save as route')))
+    await page.getByRole('dialog').getByRole('button', { name: 'Save as route' }).click()
     await page.waitForURL(/\/routes\/\d+$/)
     await page.getByRole('button', { name: 'Delete route' }).waitFor()
     found.push(...(await check(page, 'route'))) // the history tab, open first

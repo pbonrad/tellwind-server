@@ -335,6 +335,7 @@ function TripTracks({ v, all, token, onHover, onHoverLeg }: { v: SharedView; all
             <TrackRow
               track={track}
               done={done}
+              visitor
               to={details ? `/share/${encodeURIComponent(token)}/tracks/${encodeURIComponent(track.id)}` : undefined}
               onHover={onHover}
               numbers={

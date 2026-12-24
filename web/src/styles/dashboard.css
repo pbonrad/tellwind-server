@@ -2075,8 +2075,10 @@ button.weather-warning:hover {
 }
 
 /* the dashboard's Passage tab under way (0.28) */
-.passage-tab {
+.passage-tab,
+.passage-side {
   display: grid;
+  align-content: start;
   gap: var(--space-3);
   min-width: 0;
 }

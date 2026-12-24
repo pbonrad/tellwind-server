@@ -371,6 +371,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   counts sailings of 0.8 to 2 times the route's length (a tacked passage counts, another way between the same ends doesn't);
   the History list keeps them all, each with its distance. An arrival more than 24 hours ahead is a rough hour, "Sat about
   18:00". A route can be saved as GPX.
+- Phone and handling (2026-12-24, after the reviews): share pages show a track's level but not the Sail index (owner's decision
+  2026-12-23); in the app the ⓘ beside it explains it. Merge and "Save as route" ask first and name the tracks or the routes
+  already there. The route page's buttons are never cut: the destination takes a line of its own where the bar is too
+  narrow. Another tab never moves the tabs under the pointer.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

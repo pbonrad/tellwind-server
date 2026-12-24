@@ -10,7 +10,9 @@ import { TOPICS, type Topic, type TopicSummary } from './topics.ts'
  * The rating's bands, as the server's weather/rating.ts has them (`WIND_BANDS_KN`, `GUST_BANDS_KN` (0.19.1), `SEA_BANDS_M`): kept in
  * step by hand until the shared constants move to one source (maintainer review C6, with 0.19).
  */
-const KNOT = 1852 / 3600
+export const KNOT = 1852 / 3600
+/** Under this there is too little wind to sail (the server's `LIGHT_WIND_KN`, kept in step by hand). */
+export const LIGHT_WIND_KN = 7
 const WIND_BANDS_KN = [11, 17, 22, 28]
 const GUST_BANDS_KN = [17, 26, 33, 42]
 const SEA_BANDS_M = [0.5, 1.25, 2.5, 4]
@@ -127,8 +129,8 @@ export function RatingBadge({ rating, sailIndex }: { rating: RouteRating; sailIn
           className="icon-button rating-info"
           aria-expanded={open}
           aria-controls={id}
-          aria-label={t('rating.explain')}
-          title={t('rating.explain')}
+          aria-label={t(sailIndex ? 'rating.explainBoth' : 'rating.explain')}
+          title={t(sailIndex ? 'rating.explainBoth' : 'rating.explain')}
           onClick={() => setOpen((o) => !o)}
         >
           <Icon name="info" size={18} />
@@ -159,6 +161,11 @@ export function RatingBadge({ rating, sailIndex }: { rating: RouteRating; sailIn
             <span className="alert-mark" aria-hidden="true" /> {t('rating.key.alert')}
           </span>
         </p>
+        {sailIndex ? (
+          <p>
+            <strong>{t('departures.sailIndex', { share: percent(sailIndex.sailIndex) })}:</strong> {t('rating.sailIndexHint', { wind: kn(LIGHT_WIND_KN) })}
+          </p>
+        ) : null}
         <p>{t('rating.notForNavigation')}</p>
       </div>
     </div>

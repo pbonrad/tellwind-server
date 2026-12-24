@@ -5,8 +5,9 @@ import { boatName, isOwner } from '../app/boats.ts'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import type { Boat, Track } from '../api/schema.gen.ts'
+import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { shortEndName, trackCountries } from '../dashboard/values.ts'
+import { shortEndName, trackCountries, trackRoute } from '../dashboard/values.ts'
 import { formatDate, formatTime } from '../format/time.ts'
 import { formatDistance, formatDuration, formatSpeed, formatWindSpeed, measure } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -55,6 +56,7 @@ export function TracksPage() {
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Track[]>([])
   const merge = useMergeTracks(boat.id)
+  const [merging, setMerging] = useState(false)
   const navigate = useNavigate()
   // the search lives in the URL (?q=), so coming back from a track shows the same results
   const [params, setParams] = useSearchParams()
@@ -96,7 +98,12 @@ export function TracksPage() {
     merge.reset()
   }
   // oldest first, as the server merges and exports them
-  const ids = [...selected].sort((a, b) => a.start.ts.localeCompare(b.start.ts)).map((x) => x.id)
+  const ordered = [...selected].sort((a, b) => a.start.ts.localeCompare(b.start.ts))
+  const ids = ordered.map((x) => x.id)
+  const closeMerge = () => {
+    setMerging(false)
+    merge.reset()
+  }
 
   if (months.isPending) return <ListSkeleton title={t('nav.tracks')} />
   if (showError(months) || months.data === undefined) return <ErrorMessage error={months.error} onRetry={() => void months.refetch()} />
@@ -132,27 +139,61 @@ export function TracksPage() {
           <button
             type="button"
             className="button-primary"
-            disabled={selected.length < 2 || merge.isPending}
-            onClick={() =>
-              merge.mutate(ids, {
-                onSuccess: (track) => {
-                  stopSelecting()
-                  void navigate(`/boats/${encodeURIComponent(boat.id)}/tracks/${encodeURIComponent(track.id)}`)
-                },
-              })
-            }
+            disabled={selected.length < 2}
+            onClick={() => setMerging(true)}
           >
             <Icon name="merge" size={18} />
             {t('tracks.merge')}
           </button>
           <ExportMenu boatId={boat.id} trackIds={ids} disabled={!selected.length} />
           <p className="selection-hint muted">{t('tracks.selectHint')}</p>
+        </div>
+      ) : null}
+      {merging ? (
+        <Dialog
+          title={t('tracks.mergeTitle')}
+          onClose={closeMerge}
+          actions={
+            <>
+              <button type="button" className="button-quiet" onClick={closeMerge}>
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="button-primary"
+                disabled={merge.isPending}
+                onClick={() =>
+                  merge.mutate(ids, {
+                    onSuccess: (track) => {
+                      setMerging(false)
+                      stopSelecting()
+                      void navigate(`/boats/${encodeURIComponent(boat.id)}/tracks/${encodeURIComponent(track.id)}`)
+                    },
+                  })
+                }
+              >
+                {t('tracks.merge')}
+              </button>
+            </>
+          }
+        >
+          <ul className="dialog-names">
+            {ordered.map((track) => (
+              <li key={track.id}>
+                <strong>{trackRoute(track)}</strong>
+                <span className="muted">
+                  {formatDate(track.start.ts)}, {formatTime(track.start.ts)} · {formatDistance(track.distance)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p>{t('tracks.mergeText')}</p>
           {merge.error ? (
             <p className="form-error" role="alert">
               {isApiError(merge.error, 409) ? t('tracks.mergeNotConsecutive') : t('tracks.mergeFailed', { message: merge.error.message })}
             </p>
           ) : null}
-        </div>
+        </Dialog>
       ) : null}
 
       {months.data.length ? (

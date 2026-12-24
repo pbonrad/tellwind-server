@@ -258,6 +258,17 @@ test('route wind: the overlay opens at the departure hour and follows the moment
     const pointed = /(\d{1,2}):\d\d/.exec((await caption.textContent())!)![1]!
     expect(pointed).not.toBe(await hour(0))
     await expect(time).toContainText(`${pointed}:00`)
+    // a shorter tab picked at the end of the page doesn't move the tabs (UX review U8)
+    const history = page.getByRole('tab', { name: 'History' })
+    await history.evaluate((el) => {
+      for (let box: Element | null = el; box; box = box.parentElement) box.scrollTop = 1e6
+    })
+    const top = () => history.evaluate((el) => el.getBoundingClientRect().top)
+    const before = await top()
+    await history.dispatchEvent('click')
+    await expect(history).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.route-weather')).toHaveCount(0)
+    expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1)
   } finally {
     await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`)
   }

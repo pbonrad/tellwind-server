@@ -7,6 +7,8 @@ import type { OnTheWay as OnTheWayData, Place, PlannedRoute, RouteBridge, RouteH
 import { routes as appRoutes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { routeMatches, routeOrigin, routeTitle } from '../src/planned/text.ts'
+import { SaveAsRoute } from '../src/planned/SaveAsRoute.tsx'
+import type { TrackDetail } from '../src/api/schema.gen.ts'
 import { NO_DETAILS } from './boat.ts'
 
 // the map's last props: the route's bridges and locks as markers (0.22)
@@ -95,6 +97,25 @@ describe('planned routes', () => {
     expect(routeMatches(named, 'marstal kiel')).toBe(true)
     expect(routeMatches(named, 'navionics')).toBe(true)
     expect(routeMatches(named, 'kiel laboe')).toBe(false)
+  })
+
+  it('"Save as route" asks first and names a route that already joins the two places, either way (UX review U7)', async () => {
+    const calls = fakeServer([route('1', de('Marstal'), de('Kiel')), route('2', de('Kiel'), de('Laboe'))])
+    const end = (name: string) => ({ ts: '2026-06-12T07:00:00Z', position: { latitude: 54.3, longitude: 10.1 }, place: de(name), placeEdited: false, home: false, harbour: null })
+    const track = { id: '7', ended: true, start: end('Kiel'), end: end('Marstal') } as unknown as TrackDetail
+    const router = createMemoryRouter([{ path: '*', element: <SaveAsRoute boatId="1" track={track} /> }])
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Save as route' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Save this track as a route?' }))
+    expect(dialog.getByText(/from Kiel to Marstal/)).toBeInTheDocument()
+    expect((await dialog.findAllByRole('link')).map((l) => l.textContent)).toEqual(['Marstal ↔ Kiel'])
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
   })
 
   it('lists the routes and filters them while typing', async () => {

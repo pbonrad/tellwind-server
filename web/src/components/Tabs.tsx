@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { holdScroll } from './holdScroll.ts'
 
 export interface TabSpec<K extends string> {
   key: K
@@ -9,7 +10,8 @@ export interface TabSpec<K extends string> {
 /**
  * Tabs (WAI-ARIA tabs pattern): a tablist of buttons, arrow keys / Home / End move between them,
  * only the selected tab is in the Tab order. Only the selected panel is rendered, so hidden
- * charts don't draw at zero width; data stays in the query cache, switching is instant.
+ * charts don't draw at zero width; data stays in the query cache, switching is instant. A shorter
+ * tab doesn't move the page (`holdScroll`).
  */
 export function Tabs<K extends string>({
   tabs,
@@ -25,6 +27,7 @@ export function Tabs<K extends string>({
   className?: string
 }) {
   const id = useId()
+  const panel = useRef<HTMLDivElement>(null)
   const buttons = useRef(new Map<K, HTMLButtonElement>())
   const current = tabs.find((t) => t.key === selected) ?? tabs[0]
   const currentKey = current?.key
@@ -38,6 +41,11 @@ export function Tabs<K extends string>({
   }, [currentKey])
   if (!current) return null
 
+  const select = (key: K) => {
+    if (key !== current.key) holdScroll(panel.current)
+    onSelect(key)
+  }
+
   function onKeyDown(e: KeyboardEvent) {
     const i = tabs.findIndex((t) => t.key === current!.key)
     const next =
@@ -49,7 +57,7 @@ export function Tabs<K extends string>({
     if (next === undefined) return
     e.preventDefault()
     const key = tabs[next]!.key
-    onSelect(key)
+    select(key)
     buttons.current.get(key)?.focus()
   }
 
@@ -71,7 +79,7 @@ export function Tabs<K extends string>({
               aria-selected={active}
               aria-controls={`${id}-panel-${t.key}`}
               tabIndex={active ? 0 : -1}
-              onClick={() => onSelect(t.key)}
+              onClick={() => select(t.key)}
             >
               {t.label}
             </button>
@@ -79,7 +87,7 @@ export function Tabs<K extends string>({
         })}
       </div>
       {/* focusable: it scrolls on its own on desktop, so keyboard users must be able to reach it */}
-      <div className="tab-panel" role="tabpanel" tabIndex={0} id={`${id}-panel-${current.key}`} aria-labelledby={`${id}-tab-${current.key}`}>
+      <div className="tab-panel" ref={panel} role="tabpanel" tabIndex={0} id={`${id}-panel-${current.key}`} aria-labelledby={`${id}-tab-${current.key}`}>
         {current.content()}
       </div>
     </div>

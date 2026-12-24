@@ -309,12 +309,21 @@ describe('track list', () => {
     await userEvent.click(boxes[0]!)
     await userEvent.click(boxes[2]!)
     await userEvent.click(screen.getByRole('button', { name: 'Merge' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Only consecutive tracks can be merged')
+    // it asks first and names them (UX review U7)
+    const ask = () => within(screen.getByRole('dialog', { name: 'Merge these tracks?' }))
+    expect(ask().getAllByRole('listitem')).toHaveLength(2)
+    expect(server.calls.filter((c) => c.path.endsWith('/merge'))).toHaveLength(0)
+    await userEvent.click(ask().getByRole('button', { name: 'Merge' }))
+    expect(await ask().findByRole('alert')).toHaveTextContent('Only consecutive tracks can be merged')
+    await userEvent.click(ask().getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
 
     await userEvent.click(boxes[0]!) // keep the oldest, add the middle one
     await userEvent.click(boxes[1]!)
     expect(screen.getByText('2 tracks selected')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Merge' }))
+    expect(screen.queryByRole('alert')).toBeNull() // the last try's error is gone
+    await userEvent.click(ask().getByRole('button', { name: 'Merge' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1/tracks/1'))
     expect(server.calls.filter((c) => c.path.endsWith('/merge')).at(-1)?.body).toEqual({ trackIds: ['1', '2'] })
   })

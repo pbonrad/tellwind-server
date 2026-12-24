@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client.ts'
 import type { Position, Series, TrackDetail } from '../api/schema.gen.ts'
 import { hasValues, toChartData, type ChartData } from '../charts/series.ts'
+import { holdScroll } from '../components/holdScroll.ts'
 import { PATHS } from '../dashboard/values.ts'
 import { formatDateTime } from '../format/time.ts'
 import { currentUnitsKey, format, toDisplay } from '../format/units.ts'
@@ -99,6 +100,7 @@ export function TrackBoat({
   )
   const summary = useMemo(() => (series ? boatSummary(series, track) : null), [series, track])
   const [chosen, setChosen] = useState<BoatTopic>('speed')
+  const content = useRef<HTMLDivElement>(null)
   const enabled = (k: BoatTopic) => !!summary?.[k]
   const topic: BoatTopic = !summary || enabled(chosen) ? chosen : (BOAT_TOPICS.find(enabled) ?? 'speed')
   const [hovered, setHovered] = useState<number | null>(null)
@@ -160,7 +162,10 @@ export function TrackBoat({
                 className={k === topic ? 'weather-tile topic-tile selected' : 'weather-tile topic-tile'}
                 aria-pressed={k === topic}
                 disabled={!!summary && !enabled(k)}
-                onClick={() => setChosen(k)}
+                onClick={() => {
+                  holdScroll(content.current)
+                  setChosen(k)
+                }}
               >
                 <span className="topic-tile-name">{t(`boatTab.${k}`)}</span>
                 <span className="weather-tile-value">{text ? text.value : '—'}</span>
@@ -173,20 +178,22 @@ export function TrackBoat({
       <p className="history-when muted" aria-live="polite">
         {when ?? (track.ended ? t('history.atEnd') : t('history.latest'))}
       </p>
-      {!data ? (
-        <div className="history-placeholder" />
-      ) : !speed.length && !heel.length ? (
-        <p className="muted history-empty">{t('history.empty')}</p>
-      ) : (
-        <div className="history-charts">
-          {topic === 'speed' && speed.length ? (
-            <Chart title={t('history.speed')} series={speed} data={data} index={hovered} whole={track.ended} range={range} formatX={formatX} onHover={setHovered} syncKey="track-boat" height={TOPIC_CHART_HEIGHT} />
-          ) : null}
-          {topic === 'heel' && heel.length ? (
-            <Chart title={t('history.heel')} series={heel} data={data} index={hovered} whole={track.ended} range={range} formatX={formatX} onHover={setHovered} syncKey="track-boat" height={TOPIC_CHART_HEIGHT} />
-          ) : null}
-        </div>
-      )}
+      <div ref={content}>
+        {!data ? (
+          <div className="history-placeholder" />
+        ) : !speed.length && !heel.length ? (
+          <p className="muted history-empty">{t('history.empty')}</p>
+        ) : (
+          <div className="history-charts">
+            {topic === 'speed' && speed.length ? (
+              <Chart title={t('history.speed')} series={speed} data={data} index={hovered} whole={track.ended} range={range} formatX={formatX} onHover={setHovered} syncKey="track-boat" height={TOPIC_CHART_HEIGHT} />
+            ) : null}
+            {topic === 'heel' && heel.length ? (
+              <Chart title={t('history.heel')} series={heel} data={data} index={hovered} whole={track.ended} range={range} formatX={formatX} onHover={setHovered} syncKey="track-boat" height={TOPIC_CHART_HEIGHT} />
+            ) : null}
+          </div>
+        )}
+      </div>
     </section>
   )
 }

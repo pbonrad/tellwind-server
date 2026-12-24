@@ -142,12 +142,16 @@ export function RoutePage() {
           />
         </div>
         <section className="track-actions" aria-label={t('route.actions')}>
-          <SetAsDestination boatId={boat.id} routeId={route.id} />
-          <AddToTrip boatId={boat.id} route={route} />
-          <a className="button-secondary route-export" href={urlFor('exportRoute', { params: { boatId: boat.id, routeId: route.id } })} download aria-label={t('route.export')} title={t('route.export')}>
-            <Icon name="download" size={18} />
-          </a>
-          <DeleteRoute boatId={boat.id} route={route} base={base} />
+          <div className="route-destination">
+            <SetAsDestination boatId={boat.id} routeId={route.id} />
+          </div>
+          <div className="route-more-actions">
+            <AddToTrip boatId={boat.id} route={route} />
+            <a className="button-secondary route-export" href={urlFor('exportRoute', { params: { boatId: boat.id, routeId: route.id } })} download aria-label={t('route.export')} title={t('route.export')}>
+              <Icon name="download" size={18} />
+            </a>
+            <DeleteRoute boatId={boat.id} route={route} base={base} />
+          </div>
         </section>
       </div>
     </div>

@@ -112,6 +112,14 @@ describe('public share page', () => {
     expect(screen.queryByText('Planned route')).toBeNull()
   })
 
+  it("a visitor sees a track's level but not the Sail index (owner's decision 2026-12-23)", async () => {
+    const sailed = { ...TRIP.tracks[0]!, level: 2, sailIndex: { sailIndex: 0.8, upwind: 1852, lightWind: 0 } }
+    fakeServer({ abc: { ...TRIP, tracks: [sailed] } })
+    renderAt('/share/abc')
+    expect(await screen.findByText('Light')).toBeInTheDocument()
+    expect(document.querySelector('.sail-index-badge')).toBeNull()
+  })
+
   it('a past trip: title, boat, summary, description, its tracks (not linked), no login asked', async () => {
     const calls = fakeServer({ abc: TRIP })
     const router = renderAt('/share/abc')

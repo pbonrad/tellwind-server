@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { holdScroll } from '../components/holdScroll.ts'
+import { useRef, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { AheadWarning, OnTheWay, useHarbourPins, WayDetails, wayMarkers, wayStillAhead } from '../map/OnTheWay.tsx'
 import { BoatInfo } from '../components/BoatInfo.tsx'
 import { usePageTitle } from '../app/title.ts'
@@ -435,12 +436,13 @@ function UnderwayPassage({
 }) {
   const { destination, track } = d
   const names: Record<PassageSide, string> = { ahead: t('dash.ahead'), way: t('tabs.way'), soFar: t(track?.ended ? 'dash.lastTrack' : 'dash.soFar') }
+  const content = useRef<HTMLDivElement>(null)
   return (
     <div className="passage-tab">
       {sides.length > 1 ? (
         <div className="segmented passage-sides" role="group" aria-label={t('tabs.passage')}>
           {sides.map((k) => (
-            <button key={k} type="button" aria-pressed={side === k} onClick={() => setSide(k)}>
+            <button key={k} type="button" aria-pressed={side === k} onClick={() => (holdScroll(content.current), setSide(k))}>
               {names[k]}
             </button>
           ))}
@@ -448,18 +450,20 @@ function UnderwayPassage({
       ) : (
         <h2 className="section-label">{names[side]}</h2>
       )}
-      {side === 'soFar' ? (
-        <>
-          <TrackPlaces track={track!} />
-          <TrackWeather key={track!.id} source={{ boatId }} track={track!} onMap={onMap} compact />
-        </>
-      ) : side === 'way' ? (
-        way()
-      ) : route ? (
-        <DestinationWeather key={`${route.id}-${destination!.reverse}`} boatId={boatId} route={route} destination={destination!} onMap={onMap} />
-      ) : (
-        <PassageLoading text={t('aheadWeather.loading')} />
-      )}
+      <div className="passage-side" ref={content}>
+        {side === 'soFar' ? (
+          <>
+            <TrackPlaces track={track!} />
+            <TrackWeather key={track!.id} source={{ boatId }} track={track!} onMap={onMap} compact />
+          </>
+        ) : side === 'way' ? (
+          way()
+        ) : route ? (
+          <DestinationWeather key={`${route.id}-${destination!.reverse}`} boatId={boatId} route={route} destination={destination!} onMap={onMap} />
+        ) : (
+          <PassageLoading text={t('aheadWeather.loading')} />
+        )}
+      </div>
     </div>
   )
 }

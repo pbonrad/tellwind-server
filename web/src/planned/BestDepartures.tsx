@@ -2,8 +2,9 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon.tsx'
 import type { RouteDeparture, RouteDepartures } from '../api/schema.gen.ts'
 import { dayKey, formatTime, formatWeekdayDay, formatWeekdayTime } from '../format/time.ts'
+import { format } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
-import { LevelBadge, percent, SailIndexBadge, sailReasons } from '../weather/WeatherOverview.tsx'
+import { KNOT, LevelBadge, LIGHT_WIND_KN, percent, SailIndexBadge, sailReasons } from '../weather/WeatherOverview.tsx'
 import { useRouteDepartures } from './queries.ts'
 
 const HOUR = 3_600_000
@@ -113,7 +114,7 @@ export function BestDepartures({
       {open ? (
         <div id={id} className="best-departures-body">
           <p id={`${id}-hint`} className="best-departures-hint muted" hidden={!explained}>
-            {t('departures.hint')}
+            {t('departures.hint', { wind: format('windSpeed', LIGHT_WIND_KN * KNOT, 0) })}
           </p>
           {/* the filters as pills right under the title (owner's report: a checkbox on its own line looked lost) */}
           <div className="best-departures-filters" role="group" aria-label={t('departures.filters')}>

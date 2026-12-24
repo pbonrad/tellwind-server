@@ -566,7 +566,7 @@ Good to know:
   with latitude and longitude, and shows a preview before anything is saved: each route's start,
   end and distance, and which are already there. Sending the same route again from Navionics
   updates it instead of adding it twice. The ends are named after the places there (correct them
-  with the pencil, like a track's). *Save as route* on a finished track's page turns a sailed
+  with the pencil, like a track's). *Save as route* on a finished track's page (it asks first and names the routes you already have between the two places) turns a sailed
   track into a route, e.g. to sail it again. A route's page lists every track that went from one
   of its ends to the other, either way and whatever the course between, also tracks from before
   you added the route, and under their count how long the route takes (from two sailings on the
@@ -835,7 +835,7 @@ the rules:
   are recomputed, and merged if the late data fills the gap between them.
 
 You can correct what the automatic detection produced:
-- **Merge** consecutive tracks into one, e.g. after waiting at a lock. The merged track is
+- **Merge** consecutive tracks into one, e.g. after waiting at a lock; Tellwind names them and asks first. The merged track is
   locked, so automatic detection never splits it again.
 - **Delete** a track. Its time range is hidden everywhere (charts, latest values, weather) and
   never becomes a track again, even if late data for that time arrives. The data itself stays

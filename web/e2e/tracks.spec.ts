@@ -76,6 +76,7 @@ test('tracks: list, merge, rename a place, export, delete', async ({ page }) => 
   await page.getByRole('button', { name: 'Select' }).click()
   for (const box of await page.getByRole('checkbox').all()) await box.check()
   await page.getByRole('button', { name: 'Merge' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Merge' }).click()
   await expect(page).toHaveURL(/\/tracks\/\d+$/)
   await expect(page.getByText('Edited', { exact: true })).toBeVisible()
   // first start to last end, the wait included (two half-hour trips ~1 h 45 min apart)

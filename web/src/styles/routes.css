@@ -179,22 +179,31 @@
   font-size: 0.9rem;
   font-weight: 600;
 }
-/* the route page's action bar is one row on any width (0.18.1, UX review U1: the delete button wrapped to a second
-   row, 121 px over the charts): the destination's name gives way first */
+/* the route page's action bar: names are never cut (UX review 2026-12-23, "Destination: …"). One row where all of it
+   fits, else the destination on a line of its own above the icons. (0.18.1 kept it to one
+   row because the bar then stood over a phone's charts; since 2026-12-19 it scrolls with the page there.) */
 .route-page .track-actions {
-  flex-wrap: nowrap;
   align-items: center;
 }
-.route-is-destination-text,
-.route-page .route-sail-to {
+.route-destination {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
-.route-page .track-actions .button-danger,
-.route-page .route-export {
-  flex: none;
+.route-destination:empty {
+  display: none;
+}
+/* the hint gives way beside the icons: it is a sentence and may wrap */
+.route-destination:has(.route-not-near) {
+  flex: 1 1 10rem;
+}
+.route-more-actions {
+  display: flex;
+  flex: 1 0 auto;
+  gap: var(--space-2);
 }
 /* narrower than the desktop panel: the bar scrolls with the page at its end, not fixed to the bottom like a
    track's (owner's decision 2026-12-19: with the pinned departure, the top bar and the tab bar it left too little
@@ -214,9 +223,6 @@
 }
 
 /* the route's history: the usual duration above the tracks that sailed it */
-.route-history {
-  margin-top: var(--space-4);
-}
 /* the destination's name opens its route: the text stays as it is, a quiet underline says it is a link */
 .route-name-link {
   color: inherit;

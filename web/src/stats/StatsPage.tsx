@@ -97,9 +97,8 @@ export function StatsPage() {
     <section className={`page stats-page${stats.isPlaceholderData && view === 'overview' ? ' is-updating' : ''}`}>
       <div className="page-head">
         <h1>{t('nav.stats')}</h1>
-        {/* the polar is always made from all data, so the year only applies to the overview */}
-        {view === 'overview' ? (
-          <div className="stats-year">
+        {/* the polar is always made from all data, so the year only applies to the overview; its room stays, or the tabs moved */}
+          <div className="stats-year" style={view === 'overview' ? undefined : { visibility: 'hidden' }}>
             <label htmlFor={selectId}>{t('stats.year')}</label>
             <select id={selectId} value={year ?? 'all'} onChange={(e) => setYear(e.target.value === 'all' ? null : Number(e.target.value))}>
               {years.map((y) => (
@@ -110,7 +109,6 @@ export function StatsPage() {
               <option value="all">{t('stats.allYears')}</option>
             </select>
           </div>
-        ) : null}
       </div>
 
       <Tabs

@@ -184,7 +184,7 @@ describe('statistics page', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Polar diagram' }))
     expect(router.state.location.search).toBe('?year=2025&view=polar')
     expect(screen.queryByRole('region', { name: 'Records' })).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Year')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Year')).not.toBeVisible() // its room stays, so the tabs don't move
     const card = await screen.findByRole('region', { name: 'Polar diagram' })
     expect(await within(card).findByText(/only works with engine detection/)).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: 'Switch it on in Settings.' })).toHaveAttribute('href', '/settings?tab=instruments')

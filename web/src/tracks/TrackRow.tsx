@@ -24,6 +24,7 @@ export function TrackRow({
   to,
   state,
   done = false,
+  visitor = false,
   onHover,
 }: {
   track: Track
@@ -31,8 +32,11 @@ export function TrackRow({
   to?: string | undefined
   state?: unknown
   done?: boolean
+  /** On a share page: without the Sail index, a planner's number nobody explains there (owner's decision 2026-12-23). */
+  visitor?: boolean
   onHover?: ((id: string | null) => void) | undefined
 }) {
+  const sailIndex = visitor ? null : track.sailIndex
   const row = (
     <>
       {done ? (
@@ -51,10 +55,10 @@ export function TrackRow({
         {formatDate(track.start.ts)}, {formatTime(track.start.ts)}
       </span>
       <span className="trip-track-numbers">{numbers}</span>
-      {track.level || track.sailIndex ? (
+      {track.level || sailIndex ? (
         <span className="trip-track-badges">
           <LevelBadge level={track.level} />
-          {track.sailIndex ? <SailIndexBadge value={track.sailIndex} /> : null}
+          {sailIndex ? <SailIndexBadge value={sailIndex} /> : null}
         </span>
       ) : null}
     </>

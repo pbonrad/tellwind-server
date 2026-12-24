@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
@@ -428,6 +428,12 @@ describe('alerts (0.18, pure)', () => {
     expect(badge.querySelector('.visually-hidden')!.textContent).toBe('Sail index ')
     expect(badge.getAttribute('title')).toBe('Sail index 70 % · 3.0 nm upwind')
     expect(document.querySelector('.rating')!.textContent).not.toContain('nm upwind')
+    // the ⓘ beside it explains it, only where it shows (UX review U4)
+    expect(screen.getByRole('button', { name: 'What the level and the Sail index mean' })).toBeInTheDocument()
+    expect(document.querySelector('.rating-hint')!.textContent).toContain('Sail index 70 %: the share of the way that is neither upwind nor with less than 7 kn of wind.')
+    cleanup()
+    render(<RatingBadge rating={rating} />)
+    expect(document.querySelector('.rating-hint')!.textContent).not.toContain('Sail index')
   })
   it('one short time: the worst moment, none for a dark arrival (0.18.1)', () => {
     // one short time, the worst moment (0.18.1, owner's decision); none for a dark arrival (the arrival shows above)
@@ -552,7 +558,7 @@ describe('the route page section', () => {
     show()
     await screen.findByText(/^Arrives/)
     expect(document.querySelector('.rating-badge')!.textContent).toMatch(/^Level 3Sustaineduntil .+, where the forecast ends$/)
-    const explain = screen.getByRole('button', { name: 'What the level means' })
+    const explain = screen.getByRole('button', { name: /^What the level/ })
     expect(document.querySelector('.rating-hint')!.hasAttribute('hidden')).toBe(true)
     await userEvent.click(explain)
     expect(explain.getAttribute('aria-expanded')).toBe('true')

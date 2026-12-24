@@ -133,6 +133,7 @@ export function TrackWeather({
       <div className="route-weather-body" aria-busy={query.isFetching}>
         <Overview
           answer={data}
+          visitor={'token' in source}
           topic={topic}
           onTopic={chooseTopic}
           enabled={enabled}
@@ -182,12 +183,15 @@ const tableRow = (s: TrackWeatherSample) => ({ ts: s.ts, along: s.along, course:
 /** The level, the alerts and the tiles (a route's overview without its passage block). */
 function Overview({
   answer,
+  visitor,
   topic,
   onTopic,
   enabled,
   alerts,
 }: {
   answer: TrackWeatherAnswer
+  /** On a share page: without the Sail index (owner's decision 2026-12-23), the level stays. */
+  visitor: boolean
   topic: Topic
   onTopic: (t: Topic) => void
   enabled: (t: Topic) => boolean
@@ -196,7 +200,7 @@ function Overview({
   const summary = useMemo(() => topicSummary(answer.timeline.map((s) => s.weather), answer.harbourTides, answer.arrive), [answer])
   return (
     <div className="route-passage-overview">
-      <RatingBadge rating={answer.rating} sailIndex={answer.sailIndex} />
+      <RatingBadge rating={answer.rating} sailIndex={visitor ? null : answer.sailIndex} />
       {alerts}
       <TopicTiles summary={summary} topic={topic} onTopic={onTopic} enabled={enabled} label={t('trackWeather.extremes')} />
     </div>
