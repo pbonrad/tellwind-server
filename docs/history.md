@@ -342,46 +342,46 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   the licence prevails: shipped simplified, with attribution). The server uses the same waters, no longer the nearest coast
   within 12 nm. The Ems is one line, as in the data.
 
-- Passage notifications (owner's decisions 2026-12-19 and 2026-12-23): an outlook right after "departed" and one when the
+- Passage notifications (release 0.31.0, owner's decisions 2026-12-19 and 2026-12-23): an outlook right after "departed" and one when the
   forecast for the rest of the way gets worse (a level above the highest told, or a new alert; easing stays quiet), owner and
   crew only, with a destination, off until chosen. They open the dashboard's Passage tab on *Ahead*; the route's Weather tab
   does not follow the boat. They replace the weather warning at the boat's position only for those who turned "gets worse"
   on, and only while the passage is watched. Times as "in about 5 hours": the server knows no time zone.
   After the sailor review (2026-12-24): a message names first what raised the level, thunder always gets one of its three
   places, and wind or gusts 8 kn or more above those told are news at the same level too.
-- Notification texts (owner's decisions 2026-12-24): the title says what happened, the text only what the title doesn't
+- Notification texts (release 0.31.0, owner's decisions 2026-12-24): the title says what happened, the text only what the title doesn't
   ("46 nm in 9 hours", not "Moored in Sønderborg"). Visitors see the distances too, and in "left" also when the boat will be
   there; owner and crew get that from the outlook. Two warnings or two low batteries no longer replace each other on a device.
-- Dashboard on phones and tablets (owner's decisions 2026-12-23/24): the map takes 40 % of the screen's height; the boat's name
+- Dashboard on phones and tablets (release 0.31.0, owner's decisions 2026-12-23/24): the map takes 40 % of the screen's height; the boat's name
   only in the top bar, status, "Mark as moored" and ⓘ (with the model) in one line, so the tabs are on the first screen.
-- The boat at home (sailor review, 2026-12-24): offline it is always "last seen yesterday 21:00", with the time; the offline
+- The boat at home (release 0.31.0, sailor review, 2026-12-24): offline it is always "last seen yesterday 21:00", with the time; the offline
   message says where the boat lies and at most two batteries (state of charge first); the gust banner says "at the boat" and
   the direction in letters (an arrow there read like "open"); the forecast's wind and wave charts have arrows like a route's.
-- Best departures (owner's decision 2026-12-24): times are never cut. In a narrow list (phones) the Sail index starts the
+- Best departures (release 0.31.0, owner's decision 2026-12-24): times are never cut. In a narrow list (phones) the Sail index starts the
   second line, else it stays beside the level; a window over midnight shows the level by number and colour only.
-- Planning a trip from routes (owner's decisions 2026-12-23): a trip has planned routes as legs, in order only: no day per
+- Planning a trip from routes (release 0.31.0, owner's decisions 2026-12-23): a trip has planned routes as legs, in order only: no day per
   leg, no nights per harbour. Every leg is a planned route in one direction; where one is missing the list says so (no stops
   without a route). One list in sailing order: a sailed leg is replaced by its track, a trip that is over looks like any past trip (no plan), the next one is suggested, and only the next one shows weather
   (its best departure, from 7 days before the trip starts). The leg being sailed says "Under way" with the distance to go
   and ETA instead. On share links the plan is a choice per link, off by default.
-- Widget for iPhone and iPad, and the Apple Watch (owner's decisions 2026-12-24): no native app (the Apple Developer Program
+- Widget for iPhone and iPad, and the Apple Watch (release 0.31.0, owner's decisions 2026-12-24): no native app (the Apple Developer Program
   costs €99 a year, a free account means reinstalling every week and no push). The widget is a script in the free app Scriptable,
   the watch uses a Shortcut. Visual, by state: moored = the wind and what is coming, under way = the arrival, offline = since when.
   Batteries only when low, always as an option in the script. No map. The small widget has the wind chart instead of the dial.
-- Settings, tab Connections (owner's decision 2026-12-24): what talks to Tellwind in one place (source, API key or phones, routes from
+- Settings, tab Connections (release 0.31.0, owner's decision 2026-12-24): what talks to Tellwind in one place (source, API key or phones, routes from
   other apps, widget); Boat keeps what the boat is. A new boat lands there, for its API key. Notification channels stay in Notifications.
-- Choosing a departure (owner's decisions 2026-12-23/24, after the reviews): no table under the weather charts on route and
+- Choosing a departure (release 0.31.0, owner's decisions 2026-12-23/24, after the reviews): no table under the weather charts on route and
   track pages, on any screen; it stays in the page for screen readers, and the line above the charts says what only the
   table said (the distance, the angle to the course, the waves' period, the sky). Night departures still count in Best
   departures but say that they leave in the dark; the strip has dates and a key of the colours it shows. "Usually about"
   counts sailings of 0.8 to 2 times the route's length (a tacked passage counts, another way between the same ends doesn't);
   the History list keeps them all, each with its distance. An arrival more than 24 hours ahead is a rough hour, "Sat about
   18:00". A route can be saved as GPX.
-- Phone and handling (2026-12-24, after the reviews): share pages show a track's level but not the Sail index (owner's decision
+- Phone and handling (release 0.31.0, 2026-12-24, after the reviews): share pages show a track's level but not the Sail index (owner's decision
   2026-12-23); in the app the ⓘ beside it explains it. Merge and "Save as route" ask first and name the tracks or the routes
   already there. The route page's buttons are never cut: the destination takes a line of its own where the bar is too
   narrow. Another tab never moves the tabs under the pointer.
-- Set-up (2026-12-24, after the reviews): until the first data arrives, *Settings → Connections* lists the steps on the boat
+- Set-up (release 0.31.0, 2026-12-24, after the reviews): until the first data arrives, *Settings → Connections* lists the steps on the boat
   from installing the plugin on, and an empty dashboard leads there. The notifications one can get are listed before turning
   them on, as plain lines; what goes wrong is said in plain words, never in the browser's.
 

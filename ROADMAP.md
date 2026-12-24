@@ -156,7 +156,7 @@ The name (country) of the destination could then already being shown as the end 
 - When you have a track open, there should be a possibility to store a this track as a planned route.
 - We could send a notification to the owner/crew to enter a destination once started to move and not having a destination yet. But that would only make sense if the track is shared and notifications are already possible.
 - When knowing the destination we could handle situations at locks and bridges better where the track usually would stop and start again.
-- As a next step (not now) we could think about creating future trips with planned routes. So you can plan your next holiday that exists of multiple routes planned. (Built 2026-12-23: see "Planning a trip from routes".)
+- As a next step (not now) we could think about creating future trips with planned routes. So you can plan your next holiday that exists of multiple routes planned. (Released in 0.31.0: see "Planning a trip from routes".)
 - It would be great to find a really simple way to get the routes planned on Navionics Boating App into Tellwind. Using/create “Shortcuts” could be an option on the iPad at least.
 
 ## Weather on the map - Release 0.15.1 (tellwind-server)
@@ -373,9 +373,9 @@ Planned for a later release, decided 2026-12-18. These switches are for the Sea 
 - Sea: lights (lights, light sectors, light descriptions, fog signals), buoys and beacons, depths (shading, seabed relief, contours, soundings, data sources), areas and routes (restricted areas, anchorages, traffic separation, ferry routes, leading lines, cables), harbours, hazards, harbour details (piles, pontoons, shoreline constructions), other marks, Tellwind's bridge and lock badges
 - Land: roads and paths, railways and transport, buildings and land use, labels (places, streets, addresses, water names, points of interest), borders
 
-## Passage notifications (tellwind-server)
+## Passage notifications - Release 0.31.0 (tellwind-server)
 
-Built 2026-12-23, not released yet; decided 2026-12-19 and 2026-12-23. These notifications are for owner and crew only, never visitors, and they need a destination. Like other notification kinds added later, they are off until chosen.
+Released. Decided 2026-12-19 and 2026-12-23. These notifications are for owner and crew only, never visitors, and they need a destination. Like other notification kinds added later, they are off until chosen.
 
 - An outlook right after *departed*: the level, the main alerts and the ETA for the passage to the destination.
 - While under way, a notification when the forecast for the rest of the way gets worse: the level rises above the highest one sent on this passage, a new alert appears that counts (wind, sea, gusts, thunder, wind against tide, short chop, poor visibility, arrival after dark), or wind or gusts are at least 8 kn above those told (decided 2026-12-24). Otherwise each alert is sent once per passage. Conditions easing stay quiet.
@@ -383,9 +383,9 @@ Built 2026-12-23, not released yet; decided 2026-12-19 and 2026-12-23. These not
 - Under way with a destination, these alerts replace the gust and thunder warning at the boat's position, but only for people who have turned on the notification about the forecast getting worse (decided 2026-12-23); everyone else keeps that warning. While the passage can't be watched (offline, no forecast) and after arriving, a warning that still stands reaches everyone. Without a destination, and while moored, that warning stays as it is.
 - Both notifications open the dashboard's Passage tab on *Ahead* (decided 2026-12-23), which has shown the forecast from the boat's position since 0.28.0. The route's Weather tab stays as it is.
 
-## Planning a trip from routes (tellwind-server)
+## Planning a trip from routes - Release 0.31.0 (tellwind-server)
 
-Built 2026-12-23, not released yet; decided the same day. A trip can be planned from routes, for example next summer's sail.
+Released. Decided 2026-12-23. A trip can be planned from routes, for example next summer's sail.
 
 - A trip has legs: planned routes in the order to be sailed, each in one direction. Order only, no days and no nights per harbour.
 - Where no route leads from one leg to the next, the list says so.
@@ -395,9 +395,9 @@ Built 2026-12-23, not released yet; decided the same day. A trip can be planned 
 
 Ideas left out for now: a day or nights per leg, stops without a route, notifications about the next leg, the plan in the JSON export.
 
-## Widget for iPhone and iPad, and the Apple Watch (tellwind-server)
+## Widget for iPhone and iPad, and the Apple Watch - Release 0.31.0 (tellwind-server)
 
-Built 2026-12-24, not released yet; decided the same day. The boat at a glance without opening Tellwind, and without a native app.
+Released. Decided 2026-12-24. The boat at a glance without opening Tellwind, and without a native app.
 
 - A script for the free app Scriptable, copied from Settings with the address and a personal key filled in.
 - Moored: the wind now and the next 24 hours. Under way: arrival, distance to go, progress. Offline: since when and where.
