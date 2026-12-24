@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OnTheWay as OnTheWayData, WayCorrection } from '../src/api/schema.gen.ts'
-import { badStretches, OnTheWay, WayDetails, WayWarning, wayItems, wayMarkers, wayStillAhead } from '../src/map/OnTheWay.tsx'
+import { badStretches, OnTheWay, WayDetails, wayItems, wayMarkers, wayStillAhead, WayWarning } from '../src/map/OnTheWay.tsx'
 
 afterEach(cleanup)
 
@@ -154,8 +154,8 @@ describe('renaming and removing bridges and locks (owner\'s decisions 2026-12-18
 
 describe('depths and rocks along a planned route (0.33)', () => {
   type Depth = NonNullable<OnTheWayData['depths']>['stretches'][number]
-  const stretch = (id: string, kind: Depth['kind'], distance: number, length: number, depth: number): Depth => ({
-    id, kind, distance, length, depth, position: at(53.05), line: [[5.3, 53], [5.4, 53.1]],
+  const stretch = (id: string, kind: Depth['kind'], distance: number, length: number, depth: number, usual = depth): Depth => ({
+    id, kind, distance, length, depth, usual, position: at(53.05), line: [[5.3, 53], [5.4, 53.1]],
   })
   const shoals = (stretches: Depth[], more: Partial<NonNullable<OnTheWayData['depths']>> = {}): OnTheWayData => ({
     ...way(),
@@ -176,6 +176,30 @@ describe('depths and rocks along a planned route (0.33)', () => {
     ])
     expect(text()).toContain('No entry does not mean safe')
     expect(text()).toContain('Open Waters: Seascape')
+  })
+
+  it('one shallow spot does not speak for miles: the usual depth beside the least', () => {
+    show(shoals([stretch('a', 'shallow', 2000, 3704, 0.14, 1.41), stretch('b', 'shallow', 9000, 1852, -0.4, 1.1), stretch('c', 'tight', 20_000, 1852, 1.9, 2.2)]), 'route')
+    expect(text()).toContain('Least depth 0.1 m, mostly 1.4 m, for 2.0 nm')
+    expect(text()).toContain('Falls dry in places, mostly 1.1 m, for 1.0 nm')
+    expect(text()).toContain('Least depth 1.9 m, for 1.0 nm')
+  })
+
+  it('restricted areas: prohibited red with a warning, restricted amber with a hint; on the line too', () => {
+    const area = { id: '30', name: 'Doove Balg', entry: 'limited' as const, categories: ['seal_sanctuary'], distance: 4000, length: 926, position: at(53.1), line: [[5.3, 53], [5.31, 53]] }
+    const closed = { ...area, id: '31', name: null, entry: 'closed' as const, categories: ['something_new'], distance: 9000 }
+    const data = { ...shoals([]), areas: [area, closed] }
+    show(data, 'route')
+    expect(text()).toContain('Restricted entryDoove Balg, seal sanctuary, for 0.50 nm')
+    expect(text()).toContain('Entry prohibitedFor 0.50 nm')
+    expect(wayMarkers(data).filter((m) => m.id.startsWith('3')).map((m) => [m.id, m.tone])).toEqual([['30', 'open'], ['31', 'alert']])
+    expect(badStretches(data)!.map((s) => s.kind)).toEqual(['tight', 'shallow'])
+    cleanup()
+    render(<WayDetails way={data} id="30" />)
+    expect(screen.getByText(/only with permission/)).toBeTruthy()
+    cleanup()
+    render(<WayWarning way={data} onShow={() => {}} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('0.50 nm of this route lies in an area where entry is prohibited.')
   })
 
   it('several rocks are one row with the nearest; one without a mapped depth says none', () => {

@@ -3,6 +3,7 @@ import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { correctionJoin, FEATURE_OWNER, type FeatureTable } from './corrections.ts'
 import type { SeamapTiles } from './tiles.ts'
 import { featuresAlong, TRACK_FEATURES_KEY, type FeatureRow, type BridgeDetails, type HarbourDetails, type RockDetails, type RockType } from './features.ts'
+import type { Entry } from './restricted.ts'
 import type { RouteDepths } from '../seascape/routes.ts'
 
 /**
@@ -104,6 +105,14 @@ export interface LandDto {
   line: [number, number][]
 }
 
+/** Where a planned route lies in an area with entry prohibited (`closed`) or restricted (`limited`), 0.34. */
+export interface AreaDto extends LandDto {
+  name: string | null
+  entry: Entry
+  /** As mapped: military, nature_reserve, seal_sanctuary … */
+  categories: string[]
+}
+
 export interface OnTheWayDto {
   /** underway: a track still under way (looked at once it has ended); off: SEAMAP_ENABLED=false, only the depths are there. */
   status: 'pending' | 'underway' | 'ready' | 'off'
@@ -117,6 +126,8 @@ export interface OnTheWayDto {
   /** Routes only (0.33). */
   rocks?: RockDto[]
   land?: LandDto[]
+  /** Routes only (0.34). */
+  areas?: AreaDto[]
   /** Routes only (0.33); absent: DEPTHS_ENABLED=false. */
   depths?: RouteDepths
 }
@@ -130,13 +141,13 @@ export function verdictOf(d: Pick<BridgeDetails, 'clearance' | 'opens'>, airHeig
 interface Row {
   id: string
   owner_id: string
-  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land'
+  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land' | 'area'
   osm_id: string | null
   name: string | null
   lat: number
   lon: number
   distance_m: number
-  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & Partial<RockDetails> & { from?: string; to?: string; length?: number; line?: [number, number][] }
+  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & Partial<RockDetails> & { from?: string; to?: string; length?: number; line?: [number, number][]; entry?: Entry; categories?: string[] }
   /** The boat's correction: its name (null: as mapped) and whether removed. */
   corrected_name: string | null
   hidden: boolean
@@ -230,10 +241,15 @@ function rocksOf(rows: Row[], draft: number | null): RockDto[] {
   })
 }
 
-const landOf = (rows: Row[]): LandDto[] =>
+const landOf = (rows: Row[], kind: 'land' | 'area' = 'land'): LandDto[] =>
   rows
-    .filter((r) => r.kind === 'land')
+    .filter((r) => r.kind === kind)
     .map((r) => ({ id: r.id, distance: r.distance_m, length: r.details.length ?? 0, position: { latitude: r.lat, longitude: r.lon }, line: r.details.line ?? [] }))
+
+const areasOf = (rows: Row[]): AreaDto[] => {
+  const areas = rows.filter((r) => r.kind === 'area')
+  return landOf(rows, 'area').map((a, i) => ({ ...a, name: areas[i]!.name, entry: areas[i]!.details.entry ?? 'limited', categories: areas[i]!.details.categories ?? [] }))
+}
 
 /** The DTO from stored rows; bridges checked against `airHeight` (null: not checked). */
 function dtoOf(all: Row[], airHeight: number | null): OnTheWayDto {
@@ -266,7 +282,7 @@ export async function onTheWay(pool: Pool, routeId: string, boat: BoatSize): Pro
   const { rows } = await pool.query<{ checked: boolean }>('SELECT features_checked_at IS NOT NULL AS checked FROM planned_routes WHERE id = $1', [routeId])
   if (!rows[0]?.checked) return { status: 'pending', ...EMPTY }
   const all = await rowsOf(pool, 'route_features', [routeId])
-  return { ...dtoOf(all, boat.airHeight), rocks: rocksOf(all, boat.draft), land: landOf(all) }
+  return { ...dtoOf(all, boat.airHeight), rocks: rocksOf(all, boat.draft), land: landOf(all), areas: areasOf(all) }
 }
 
 /**
@@ -317,7 +333,7 @@ export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: stri
       ORDER BY f.distance_m, f.id`,
     [boatId, JSON.stringify(found.rows.map((r, i) => ({ ...r, id: ids[i] })))],
   )
-  return { ...dtoOf(rows, boat.airHeight), rocks: rocksOf(rows, boat.draft), land: landOf(rows) }
+  return { ...dtoOf(rows, boat.airHeight), rocks: rocksOf(rows, boat.draft), land: landOf(rows), areas: areasOf(rows) }
 }
 
 /** The answer when bridges and locks are switched off: only the depths. */

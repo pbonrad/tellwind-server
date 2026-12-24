@@ -711,6 +711,10 @@ Good to know:
 - **Crosses land:** a red warning when 50 m or more of a planned route lie on land, with each such stretch in the list and in red
   dashes on the line, also while you draw and in the routes list. It needs no draft. Rivers, canals and harbours count as water;
   a line that cuts the corner of a narrow canal is reported too.
+- **Restricted areas:** the list shows where a planned route lies in an area with *Entry prohibited* (red, with a warning) or
+  *Restricted entry* (orange: closed at certain times or only with permission, such as firing ranges and seal sanctuaries), with
+  its name and what it is for. When such an area is closed is not mapped: check it before you go. Areas that only restrict
+  anchoring or fishing, and nature reserves open to boats, are left out.
 - **Country borders:** every map draws them as a dash-dot line, on land and, zoomed in to a coast, at
   sea: where two countries' waters meet (*Denmark – Germany*), else where a country's own waters end
   (*Netherlands · territorial waters*, 12 nm off the coast in most places). Beyond it are international
@@ -1261,7 +1265,7 @@ Set these in `.env`:
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
 | `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks, and where routes cross land: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
-| `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no locks or traffic separation, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
+| `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no locks or traffic separation, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
 
 ### Images and updates
 

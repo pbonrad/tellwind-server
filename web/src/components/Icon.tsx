@@ -59,6 +59,8 @@ const PATHS = {
   bridge: 'M2 8h20M4 8v11M20 8v11M4 15a8 6 0 0 1 16 0',
   // a bridge that opens: two piers, both leaves raised (a bascule bridge, open)
   bridgeOpening: 'M2 12h2M20 12h2M4 12v8M20 12v8M4 12l4-7.5M20 12l-4-7.5',
+  // a circle with a bar: entry prohibited or restricted
+  restricted: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M7 12h10',
   // an island: the line crosses land
   land: 'M2 19h20M4 19c1-4 3-6 5-6s3 1 4 3M11 13l4-7 5 13',
   // a rock breaking the water (a mapped rock, wreck or obstruction)

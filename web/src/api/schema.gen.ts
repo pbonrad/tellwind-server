@@ -1050,6 +1050,8 @@ export type OnTheWay = {
   rocks?: RouteRock[]
   /** Where the line crosses land for 50 m or more, in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known. */
   land?: RouteLand[]
+  /** Where the line lies for 50 m or more in an area with entry prohibited or restricted, in order along it; not for tracks (0.34). From OpenStreetMap; other restrictions (anchoring, fishing, nature reserves open to boats) are left out. */
+  areas?: RouteArea[]
   depths?: RouteDepths
 }
 
@@ -1085,6 +1087,23 @@ export type SuggestedRoute = {
 
 export type RouteLand = {
   id: string
+  /** m from the start along the line to where it begins */
+  distance: number
+  /** m */
+  length: number
+  /** The middle of the stretch. */
+  position: Position
+  /** The stretch's line, [longitude, latitude]. */
+  line: number[][]
+}
+
+export type RouteArea = {
+  id: string
+  name: string | null
+  /** closed: entry prohibited; limited: only at certain times or with permission (when is not mapped) */
+  entry: "closed" | "limited"
+  /** As mapped: military, firing, nature_reserve, bird_sanctuary, seal_sanctuary, safety … */
+  categories: string[]
   /** m from the start along the line to where it begins */
   distance: number
   /** m */
@@ -1131,6 +1150,8 @@ export type RouteDepth = {
   length: number
   /** m, the least depth at the lowest tide; 0 or less: falls dry */
   depth: number
+  /** m at the lowest tide: half of the stretch is deeper than this */
+  usual: number
   position: Position
   /** The stretch's line, [longitude, latitude]. */
   line: number[][]

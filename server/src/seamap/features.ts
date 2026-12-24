@@ -5,6 +5,7 @@ import { bordersAlong } from '../geo/countries.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { withTrackLock } from '../tracks/lock.ts'
 import { landAlong } from './land.ts'
+import { restrictedAlong } from './restricted.ts'
 import { SEAMAP_ZOOM, tilesAlong, type SeamapTiles, type TileId } from './tiles.ts'
 
 /**
@@ -19,6 +20,7 @@ import { SEAMAP_ZOOM, tilesAlong, type SeamapTiles, type TileId } from './tiles.
  * - rocks, wrecks and obstructions (0.33, routes only): `seamark` features of those types within `ROCK_NEAR_M`, each with
  *   its mapped depth where there is one; on-the-way.ts gathers those close together and leaves out the deep ones
  * - land (0.33, routes only): where the line crosses it, from the tiles' `land` areas (land.ts)
+ * - areas (0.34, routes only): where it lies in one with entry prohibited or restricted (restricted.ts)
  * - borders (0.23): where the line enters another country, from the bundled country map (geo/countries.ts)
  *
  * A bridge belongs to the route when it lies within `NEAR_M` of the line: towns have a bridge every 100–200 m, so
@@ -454,7 +456,7 @@ export async function harboursAtEnds(pool: Pool, line: number[][], all: Candidat
 
 /** One row of `route_features` / `track_features`. */
 export interface FeatureRow {
-  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land'
+  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land' | 'area'
   osmId: number | null
   name: string | null
   lon: number
@@ -484,7 +486,7 @@ function rocksOf(found: Found[]): Found[] {
 
 /**
  * What a line passes: its bridges and locks, the harbours at its ends, the borders it crosses and, for a planned
- * route (`planned`), the rocks near it and where it crosses land. Throws when tiles could not be fetched.
+ * route (`planned`), the rocks near it, where it crosses land and restricted areas. Throws when tiles could not be fetched.
  */
 export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number[][], opts: { planned: boolean; signal?: AbortSignal | undefined }): Promise<{ rows: FeatureRow[]; counts: FeatureCounts }> {
   const wanted = new Map<string, TileId>()
@@ -498,11 +500,13 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   const harbours = await harboursAtEnds(pool, line, candidates)
   const borders = bordersAlong(line)
   const land = opts.planned ? landAlong(line, fetched) : []
+  const areas = opts.planned ? restrictedAlong(line, fetched) : []
   const rows: FeatureRow[] = [
     ...[...found, ...rocksOf(near)].map((f) => ({ kind: f.kind, osmId: f.osmId, name: f.name, lon: f.position.longitude, lat: f.position.latitude, along: f.along, details: f.details })),
     ...harbours.map((h) => ({ kind: 'harbour' as const, osmId: h.osmId, name: h.name, lon: h.position.longitude, lat: h.position.latitude, along: h.along, details: h.details })),
     ...borders.map((b) => ({ kind: 'border' as const, osmId: null, name: null, lon: b.position.longitude, lat: b.position.latitude, along: b.distance, details: { from: b.from, to: b.to } })),
     ...land.map((l) => ({ kind: 'land' as const, osmId: null, name: null, lon: l.middle[0], lat: l.middle[1], along: l.from, details: { length: l.to - l.from, line: l.line } })),
+    ...areas.map((a) => ({ kind: 'area' as const, osmId: a.osmId, name: a.name, lon: a.middle[0], lat: a.middle[1], along: a.from, details: { entry: a.entry, categories: a.categories, length: a.to - a.from, line: a.line } })),
   ]
   return {
     rows,

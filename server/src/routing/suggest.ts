@@ -3,6 +3,7 @@ import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import { cardinalsIn, channelsIn, nearestOn, type Cardinal, type Channel } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
+import { openAtTimes, restrictedAt, restrictedIn } from '../seamap/restricted.ts'
 import { SEAMAP_ZOOM, tilesAlong } from '../seamap/tiles.ts'
 import { ROCK_SPARE_M } from '../seamap/on-the-way.ts'
 import type { GetSeamap } from '../seascape/along.ts'
@@ -14,7 +15,7 @@ import { RECOMMENDED, Router, SHORTEST, THROUGH_RED, type Costs } from './router
  * Suggested routes on open water (release 0.34, owner's decisions 2026-12-24): one line, or two when a much shorter one
  * exists. Where nothing is deep enough a way is shown nevertheless, as briefly through too shallow water as possible. Each line
  * is then compared with the Seamap tiles along it, and searched again until it keeps away from mapped rocks and stays off
- * the map's land and the wrong side of cardinal marks. Where the depths show no way, it follows channels marked in red and
+ * the map's land, the wrong side of cardinal marks and areas with entry prohibited; round those with entry restricted where that is not far (a firing range, open at times, is crossed). Where the depths show no way, it follows channels marked in red and
  * green (seamap/channels.ts, owner's decision 2026-12-24). What is tight or too shallow is not said here: "On the way" does, for the line as it is.
  * A suggestion to check on a chart, never for navigation: no tide, no locks, no traffic schemes.
  */
@@ -37,6 +38,8 @@ export type Suggestion =
 const SAVES = { metres: 5556, share: 0.2 }
 /** Kept from mapped rocks (m); less only where there is no way else. */
 const ROCK_RADII = [100, 50, 0]
+/** Areas with entry restricted are read whole, so that the search goes round them at once: at most so many tiles. */
+const MOST_AREA_TILES = 200
 const MOST_SEARCHES = 12
 const TILE_BUFFER_M = 150
 /** Marked channels are looked for this far around both ends and the shortest way (m), at most so often. */
@@ -112,12 +115,18 @@ class Obstacles {
   readonly #seen = new Set<string>()
   readonly #rocks = new Map<string, Rock>()
   readonly #land = new Set<number>()
+  /** Cells in areas with entry prohibited, and with it restricted (the router's `slow`). */
+  readonly #closed = new Set<number>()
+  readonly #limited = new Map<number, 1 | 2>()
+  /** The last resort: through a prohibited area rather than no way at all ("On the way" says so). */
+  #through = false
   readonly #cardinals = new Map<string, Cardinal>()
   /** Every tile read, for the channels: their marks may lie in several. */
   readonly #read: Tile[] = []
   #channels: Channel[] = []
   readonly #places: (cells: number[]) => [number, number][]
   #failed = false
+  #areaTiles = 0
 
   constructor(router: Router, opts: Omit<SuggestOptions, 'tiles'>, places: (cells: number[]) => [number, number][]) {
     this.#router = router
@@ -127,7 +136,9 @@ class Obstacles {
 
   /** The way between two cells, searched again until it is clear of what the tiles along it show. */
   async route(kind: SuggestedRoute['kind'], ends: [number, number], costs: Costs): Promise<SuggestedRoute | null> {
-    for (const radius of ROCK_RADII) {
+    for (const [radius, through] of [...ROCK_RADII.map((r) => [r, false] as const), [0, true] as const]) {
+      if (through && !this.#closed.size) break
+      this.#through = through
       for (let k = 0; k < MOST_SEARCHES; k++) {
         this.#opts.signal?.throwIfAborted()
         this.#block(radius, ends)
@@ -136,9 +147,10 @@ class Obstacles {
         if (!found) break
         const line = this.#natural(this.#lineOf(found, costs), costs)
         const channels = this.#channels
+        const limited = this.#limited.size
         await this.#look(line, TILE_BUFFER_M)
         this.#block(radius, ends)
-        if (channels !== this.#channels || this.#crossesBlocked(line)) continue
+        if (channels !== this.#channels || limited !== this.#limited.size || this.#crossesBlocked(line)) continue
         return { kind, line, length: distances(line).at(-1)!, clearOfRocks: this.#failed || !this.#opts.seamap ? null : radius }
       }
     }
@@ -343,10 +355,16 @@ class Obstacles {
   }
 
   #block(radius: number, ends: [number, number]): void {
-    const { grid, blocked } = this.#router
+    const { grid, blocked, slow } = this.#router
     const { width, height, cellM } = grid
     blocked.fill(0)
     for (const i of this.#land) blocked[i] = 1
+    slow.fill(0)
+    for (const [i, how] of this.#limited) slow[i] = how
+    for (const i of this.#closed) {
+      if (this.#through) slow[i] = 2
+      else blocked[i] = 1
+    }
     const reach = radius / cellM + 0.5
     for (const { x, y } of radius ? this.#rocks.values() : []) {
       for (let cy = Math.max(0, Math.floor(y - reach)); cy <= Math.min(height - 1, y + reach); cy++) {
@@ -384,7 +402,11 @@ class Obstacles {
 
   /** Reads the tiles along a line that were not read yet. */
   async #look(line: [number, number][], buffer: number): Promise<void> {
-    const wanted = tilesAlong(line, buffer).filter((t) => !this.#seen.has(`${t.x}/${t.y}`))
+    await this.#lookAt(tilesAlong(line, buffer))
+  }
+
+  async #lookAt(ids: { x: number; y: number }[]): Promise<void> {
+    const wanted = ids.filter((t) => !this.#seen.has(`${t.x}/${t.y}`))
     if (!this.#opts.seamap || this.#failed || !wanted.length) return
     let tiles: Tile[]
     try {
@@ -396,6 +418,7 @@ class Obstacles {
       return
     }
     const { grid } = this.#router
+    const areas = new Map<string, { x: number; y: number }>()
     for (const t of tiles) {
       this.#seen.add(`${t.x}/${t.y}`)
       if (!t.data) continue
@@ -409,8 +432,11 @@ class Obstacles {
         this.#rocks.set(`${lon.toFixed(5)},${lat.toFixed(5)}`, at)
       }
       this.#landOf(t)
+      for (const n of this.#areasOf(t)) if (!this.#seen.has(`${n.x}/${n.y}`)) areas.set(`${n.x}/${n.y}`, n)
       this.#read.push(t)
     }
+    this.#areaTiles += areas.size
+    if (areas.size && this.#areaTiles <= MOST_AREA_TILES) await this.#lookAt([...areas.values()])
     for (const c of cardinalsIn(tiles)) this.#cardinals.set(c.place.map((v) => v.toFixed(5)).join(), c)
     const channels = channelsIn(this.#read)
     if (JSON.stringify(channels) === JSON.stringify(this.#channels)) return
@@ -418,19 +444,39 @@ class Obstacles {
     this.#open()
   }
 
+  /** The cells of a tile in areas with entry prohibited or restricted; returns the tiles beside it such an area goes on in. */
+  #areasOf(tile: Tile): { x: number; y: number }[] {
+    const found = restrictedIn(tile)
+    if (!found?.areas.length) return []
+    const { grid } = this.#router
+    const at = restrictedAt([tile])
+    for (const cell of this.#cellsOf(tile)) {
+      const area = at(...grid.placeOf(cell))
+      if (area?.entry === 'closed') this.#closed.add(cell)
+      else if (area) this.#limited.set(cell, openAtTimes(area) ? 1 : 2)
+    }
+    return found.areas.flatMap(({ box }) => [
+      ...(box[0] <= 0 ? [{ x: tile.x - 1, y: tile.y }] : []),
+      ...(box[1] <= 0 ? [{ x: tile.x, y: tile.y - 1 }] : []),
+      ...(box[2] >= found.extent ? [{ x: tile.x + 1, y: tile.y }] : []),
+      ...(box[3] >= found.extent ? [{ x: tile.x, y: tile.y + 1 }] : []),
+    ])
+  }
+
   /** The cells of a tile whose middle is land on the map. */
   #landOf(tile: Tile): void {
-    const { grid } = this.#router
     const onLand = landIn([tile])
+    for (const cell of this.#cellsOf(tile)) if (onLand(...this.#router.grid.placeOf(cell))) this.#land.add(cell)
+  }
+
+  /** The grid's cells whose middle lies in a tile. */
+  *#cellsOf(tile: Tile): Generator<number> {
+    const { grid } = this.#router
     const n = 2 ** SEAMAP_ZOOM
     const a = grid.positionOf(mercatorLon(tile.x, n), mercatorLat(tile.y, n))
     const b = grid.positionOf(mercatorLon(tile.x + 1, n), mercatorLat(tile.y + 1, n))
     for (let y = Math.max(0, Math.floor(a.y)); y < Math.min(grid.height, b.y); y++) {
-      for (let x = Math.max(0, Math.floor(a.x)); x < Math.min(grid.width, b.x); x++) {
-        const cell = y * grid.width + x
-        const [lon, lat] = grid.placeOf(cell)
-        if (onLand(lon, lat)) this.#land.add(cell)
-      }
+      for (let x = Math.max(0, Math.floor(a.x)); x < Math.min(grid.width, b.x); x++) yield y * grid.width + x
     }
   }
 }

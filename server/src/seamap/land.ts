@@ -26,9 +26,22 @@ export interface LandStretch {
   line: [number, number][]
 }
 
-interface Area {
+export interface Area {
   rings: { x: number; y: number }[][]
   box: [number, number, number, number]
+}
+
+/** A polygon with its box, in the tile's units. */
+export function areaOf(f: VectorTileFeature): Area {
+  const rings = f.loadGeometry()
+  const box: Area['box'] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const p of rings.flat()) {
+    if (p.x < box[0]) box[0] = p.x
+    if (p.y < box[1]) box[1] = p.y
+    if (p.x > box[2]) box[2] = p.x
+    if (p.y > box[3]) box[3] = p.y
+  }
+  return { rings, box }
 }
 
 function landAreas(data: Uint8Array): { extent: number; areas: Area[] } | null {
@@ -39,15 +52,7 @@ function landAreas(data: Uint8Array): { extent: number; areas: Area[] } | null {
     for (let i = 0; i < layer.length; i++) {
       const f: VectorTileFeature = layer.feature(i)
       if (f.type !== 3) continue
-      const rings = f.loadGeometry()
-      const box: Area['box'] = [Infinity, Infinity, -Infinity, -Infinity]
-      for (const p of rings.flat()) {
-        if (p.x < box[0]) box[0] = p.x
-        if (p.y < box[1]) box[1] = p.y
-        if (p.x > box[2]) box[2] = p.x
-        if (p.y > box[3]) box[3] = p.y
-      }
-      areas.push({ rings, box })
+      areas.push(areaOf(f))
     }
     return { extent: layer.extent, areas }
   } catch {
@@ -57,7 +62,7 @@ function landAreas(data: Uint8Array): { extent: number; areas: Area[] } | null {
 }
 
 /** Even-odd over all rings: holes are water. */
-function inside({ rings, box }: Area, x: number, y: number): boolean {
+export function inside({ rings, box }: Area, x: number, y: number): boolean {
   if (x < box[0] || y < box[1] || x > box[2] || y > box[3]) return false
   let within = false
   for (const ring of rings) {

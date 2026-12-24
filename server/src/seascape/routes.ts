@@ -15,6 +15,8 @@ export interface DepthDto {
   length: number
   /** Least depth at the lowest tide (m, 0 or less: falls dry), and where. */
   depth: number
+  /** Half of the stretch is deeper than this (m). */
+  usual: number
   position: { latitude: number; longitude: number }
   /** The stretch's line. */
   line: [number, number][]
@@ -59,6 +61,7 @@ export function depthsOf(samples: DepthSamples, line: number[][], draft: number 
         distance: s.from,
         length: s.to - s.from,
         depth: round(s.depth, 2),
+        usual: round(s.usual, 2),
         position: { latitude: round(lat, 6), longitude: round(lon, 6) },
         line: part(line, along, s.from, s.to).map(([x, y]) => [round(x, 6), round(y, 6)]),
       }

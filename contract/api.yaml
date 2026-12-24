@@ -3951,6 +3951,12 @@ components:
             Where the line crosses land for 50 m or more, in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals
             and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known.
           items: { $ref: '#/components/schemas/RouteLand' }
+        areas:
+          type: array
+          description: >-
+            Where the line lies for 50 m or more in an area with entry prohibited or restricted, in order along it; not for tracks (0.34).
+            From OpenStreetMap; other restrictions (anchoring, fishing, nature reserves open to boats) are left out.
+          items: { $ref: '#/components/schemas/RouteArea' }
         depths: { $ref: '#/components/schemas/RouteDepths' }
 
     RouteSuggestionInput:
@@ -4010,6 +4016,26 @@ components:
           description: The stretch's line, [longitude, latitude].
           items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
 
+    RouteArea:
+      type: object
+      required: [id, name, entry, categories, distance, length, position, line]
+      properties:
+        id: { type: string }
+        name: { type: [string, 'null'] }
+        entry:
+          type: string
+          enum: [closed, limited]
+          description: 'closed: entry prohibited; limited: only at certain times or with permission (when is not mapped)'
+        categories: { type: array, items: { type: string }, description: 'As mapped: military, firing, nature_reserve, bird_sanctuary, seal_sanctuary, safety …' }
+        distance: { type: number, description: "m from the start along the line to where it begins" }
+        length: { type: number, description: m }
+        position: { $ref: '#/components/schemas/Position', description: The middle of the stretch. }
+        line:
+          type: array
+          minItems: 2
+          description: The stretch's line, [longitude, latitude].
+          items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
+
     RouteRock:
       type: object
       description: >-
@@ -4042,7 +4068,7 @@ components:
 
     RouteDepth:
       type: object
-      required: [id, kind, distance, length, depth, position, line]
+      required: [id, kind, distance, length, depth, usual, position, line]
       properties:
         id: { type: string }
         kind:
@@ -4054,6 +4080,7 @@ components:
         distance: { type: number, description: "m from the start along the line to where it begins" }
         length: { type: number, description: m }
         depth: { type: number, description: 'm, the least depth at the lowest tide; 0 or less: falls dry' }
+        usual: { type: number, description: 'm at the lowest tide: half of the stretch is deeper than this' }
         position: { $ref: '#/components/schemas/Position' }
         line:
           type: array

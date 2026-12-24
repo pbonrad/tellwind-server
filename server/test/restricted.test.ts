@@ -1,0 +1,175 @@
+import { PbfWriter } from 'pbf'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Pool } from '../src/db.ts'
+import { distances } from '../src/geo/line.ts'
+import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
+import { upsertBoat } from '../src/keys.ts'
+import { emptyGrid, type Grid } from '../src/routing/grid.ts'
+import { suggestOn } from '../src/routing/suggest.ts'
+import { restrictedAlong, restrictedAt, restrictionOf } from '../src/seamap/restricted.ts'
+import { SeamapTiles } from '../src/seamap/tiles.ts'
+import { BackgroundWorker } from '../src/worker.ts'
+import { call, login } from './helpers/api.ts'
+import { resetData, testPool } from './helpers/db.ts'
+import { startServer } from './helpers/server.ts'
+
+/** Areas a boat may not, or not always, enter (0.34), on made-up tiles. */
+interface Box {
+  west: number
+  south: number
+  east: number
+  north: number
+  properties: Record<string, string | number>
+}
+const EXTENT = 4096
+const BUFFER = 64
+
+/** A Seamap tile with rectangles in its `seamark` layer, cut at its edge as real ones are; null: nothing in it. */
+function tileWith(boxes: Box[], x: number, y: number): Uint8Array | null {
+  const n = 2 ** 14
+  const px = (v: number) => Math.round(Math.max(-BUFFER, Math.min(EXTENT + BUFFER, v * EXTENT)))
+  const found = boxes
+    .map(({ west, south, east, north, properties }) => ({ properties, x0: px(mercatorX(west, n) - x), x1: px(mercatorX(east, n) - x), y0: px(mercatorY(north, n) - y), y1: px(mercatorY(south, n) - y) }))
+    .filter((b) => b.x1 > b.x0 && b.y1 > b.y0)
+  if (!found.length) return null
+  const keys: string[] = []
+  const values: (string | number)[] = []
+  const index = <T,>(list: T[], v: T) => (list.includes(v) ? list.indexOf(v) : list.push(v) - 1)
+  const zig = (v: number) => (v << 1) ^ (v >> 31)
+  const pbf = new PbfWriter()
+  pbf.writeMessage(3, (_: null, layer: PbfWriter) => {
+    layer.writeVarintField(15, 2)
+    layer.writeStringField(1, 'seamark')
+    for (const b of found) {
+      layer.writeMessage(2, (_f: null, f: PbfWriter) => {
+        f.writePackedVarint(2, Object.entries(b.properties).flatMap(([k, v]) => [index(keys, k), index(values, v)]))
+        f.writeVarintField(3, 3)
+        f.writePackedVarint(4, [9, zig(b.x0), zig(b.y0), 26, zig(b.x1 - b.x0), 0, 0, zig(b.y1 - b.y0), zig(b.x0 - b.x1), 0, 15])
+      }, null)
+    }
+    for (const k of keys) layer.writeStringField(3, k)
+    for (const v of values) layer.writeMessage(4, (_v: null, w: PbfWriter) => (typeof v === 'string' ? w.writeStringField(1, v) : w.writeVarintField(5, v)), null)
+    layer.writeVarintField(5, EXTENT)
+  }, null)
+  return pbf.finish()
+}
+const area = (restriction: string, category: string, osmId: number, name?: string) => ({
+  osm_id: osmId,
+  'seamark:type': 'restricted_area',
+  'seamark:restricted_area:restriction': restriction,
+  'seamark:restricted_area:category': category,
+  ...(name ? { 'seamark:name': name } : {}),
+})
+
+describe('restricted areas (0.34)', () => {
+  it('what is restricted counts, not that something is', () => {
+    const of = (p: Record<string, unknown>) => restrictionOf({ 'seamark:type': 'restricted_area', ...p })?.entry ?? null
+    const says = (r: string) => of({ 'seamark:restricted_area:restriction': r })
+    expect(['no_entry', 'entry_prohibited', 'no_boating', 'no_anchoring;no_entry'].map(says)).toEqual(Array(4).fill('closed'))
+    expect(says('restricted_entry')).toBe('limited')
+    expect(['no_anchoring', 'no_fishing;no_anchoring', 'no_dredging', 'restricted_fishing'].map(says)).toEqual(Array(4).fill(null))
+    // the whole IJsselmeer
+    expect(of({ category: 'nature_reserve', 'seamark:name': 'IJsselmeer' })).toBeNull()
+    expect([of({ access: 'no' }), of({ access: 'yes' })]).toEqual(['closed', null])
+    expect(restrictionOf({ 'seamark:type': 'military_area', 'seamark:military_area:restriction': 'restricted_entry', 'seamark:military_area:category': 'firing' })).toEqual({ entry: 'limited', name: null, categories: ['firing'] })
+    // a private marina is no restricted area
+    expect(restrictionOf({ 'seamark:type': 'harbour', access: 'no' })).toBeNull()
+  })
+
+  // 1055/668 at zoom 11 is 8440…8447 / 5344…5351 at zoom 14
+  const grid = (): Grid => {
+    const g = emptyGrid({ x: 1055, y: 668, columns: 1, rows: 1 })
+    g.depth.fill(1000)
+    return g
+  }
+  const at = (g: Grid, x: number, y: number) => g.placeOf(y * g.width + x)
+  const box = (g: Grid, x0: number, y0: number, x1: number, y1: number, properties: Box['properties']): Box => {
+    const [west, north] = at(g, x0, y0)
+    const [east, south] = at(g, x1, y1)
+    return { west, south, east, north, properties }
+  }
+  const serve = (boxes: Box[]) => async (ids: { x: number; y: number }[]): Promise<Tile[]> => ids.map((t) => ({ ...t, data: tileWith(boxes, t.x, t.y) }))
+  const tilesOf = async (boxes: Box[]) => serve(boxes)(Array.from({ length: 100 }, (_, i) => ({ x: 8439 + (i % 10), y: 5343 + Math.floor(i / 10) })))
+  const go = async (boxes: Box[], from: [number, number] = [20, 128], to: [number, number] = [235, 128]) => {
+    const g = grid()
+    const found = await suggestOn(g, at(g, ...from), at(g, ...to), { draft: 1.9, seamap: serve(boxes) })
+    const line = 'routes' in found ? found.routes[0]!.line : []
+    const inside = restrictedAlong(line, await tilesOf(boxes)).reduce((sum, a) => sum + a.to - a.from, 0)
+    return { status: found.status, inside, cells: line.length ? distances(line).at(-1)! / g.cellM : 0 }
+  }
+
+  it('along a line: each area once, from where to where, the stricter one where two overlap', async () => {
+    const g = grid()
+    const boxes = [box(g, 60, 100, 120, 160, area('restricted_entry', 'seal_sanctuary', 1, 'Seals')), box(g, 100, 100, 140, 160, area('no_entry', 'military', 2)), box(g, 10, 10, 250, 250, area('no_anchoring', 'nature_reserve', 3))]
+    const tiles = await tilesOf(boxes)
+    expect(restrictedAt(tiles)(...at(g, 110, 130))).toMatchObject({ entry: 'closed', osmId: 2 })
+    const found = restrictedAlong([at(g, 20, 128), at(g, 235, 128)], tiles)
+    expect(found.map((a) => [a.entry, a.name, Math.round((a.to - a.from) / g.cellM)])).toEqual([['limited', 'Seals', 40], ['closed', null, 40]])
+    expect(restrictedAlong([at(g, 20, 200), at(g, 235, 200)], tiles)).toEqual([])
+    expect(restrictedAlong([at(g, 20, 128), at(g, 235, 128)], tiles.map((t) => ({ ...t, data: new Uint8Array([1, 2, 3]) })))).toEqual([])
+  })
+
+  it('a suggestion goes round where entry is prohibited, however far; straight through a nature reserve', async () => {
+    const g = grid()
+    const long = await go([box(g, 100, 20, 140, 250, area('no_entry', 'bird_sanctuary', 1))])
+    expect(long).toMatchObject({ status: 'ok', inside: 0 })
+    expect(long.cells).toBeGreaterThan(260)
+    expect((await go([box(g, 100, 20, 140, 250, area('no_anchoring', 'nature_reserve', 1))])).cells).toBeCloseTo(215, 0)
+  })
+
+  it('restricted entry: round a sanctuary, through a wide firing range open at times', async () => {
+    const g = grid()
+    expect(await go([box(g, 100, 90, 140, 250, area('restricted_entry', 'seal_sanctuary', 1))])).toMatchObject({ inside: 0 })
+    const range = await go([box(g, 60, 20, 200, 250, area('restricted_entry', 'military', 1))])
+    expect(range.inside).toBeGreaterThan(5000)
+    expect(range.cells).toBeCloseTo(215, 0)
+  })
+
+  it('a way out of a prohibited area, or through one that closes all of the water, rather than none', async () => {
+    const g = grid()
+    expect(await go([box(g, 10, 110, 40, 150, area('no_entry', 'safety', 1))])).toMatchObject({ status: 'ok' })
+    const all = await go([box(g, 100, -5, 110, 260, area('no_entry', 'military', 1))])
+    expect(all.status).toBe('ok')
+    expect(all.inside).toBeGreaterThan(300)
+  })
+
+  describe('on a route\'s page', () => {
+    let pool: Pool
+    let close: () => Promise<void>
+    let url: string
+    const g = grid()
+    const tiles = [box(g, 60, 100, 120, 160, area('restricted_entry', 'seal_sanctuary', 7, 'Doove Balg')), box(g, 150, 100, 170, 160, area('no_entry', 'military', 8))]
+    beforeAll(async () => {
+      pool = await testPool()
+      await resetData(pool)
+      const seamapTiles = new SeamapTiles({ pool, source: async (_z, x, y) => tileWith(tiles, x, y) as never })
+      const server = await startServer(pool, {}, false, undefined, { seamapTiles })
+      url = server.url
+      close = () => server.app.close()
+    })
+    afterAll(async () => {
+      await close()
+      await pool.query('DELETE FROM seamap_tiles')
+      await pool.end()
+    })
+
+    it('saved and while drawing: name, what it is for, how far', async () => {
+      await pool.query('DELETE FROM seamap_tiles')
+      const boatId = (await upsertBoat(pool, 'urn:mrn:signalk:uuid:eeeeeeee-0000-0000-0000-000000000034', 'Blue Haven')).id
+      const cookie = await login(url, pool)
+      const coordinates = [at(g, 20, 128), at(g, 235, 128)]
+      const expected = [
+        { name: 'Doove Balg', entry: 'limited', categories: ['seal_sanctuary'], length: expect.any(Number), distance: expect.any(Number) },
+        { name: null, entry: 'closed', categories: ['military'] },
+      ]
+      const check = await call(url, '/api/v1/boats/{boatId}/routes/drawn/way', { method: 'POST', cookie, params: { boatId }, body: { coordinates } })
+      expect((check.body as any).areas).toMatchObject(expected)
+      const saved = await call(url, '/api/v1/boats/{boatId}/routes/drawn', { method: 'POST', cookie, params: { boatId }, body: { coordinates } })
+      const worker = new BackgroundWorker({ pool, log: { info() {}, warn() {}, error() {}, debug() {} } as never, seamap: new SeamapTiles({ pool, source: async (_z, x, y) => tileWith(tiles, x, y) as never }) })
+      await worker.runOnce()
+      await worker.idle()
+      const page = await call(url, '/api/v1/boats/{boatId}/routes/{routeId}', { cookie, params: { boatId, routeId: (saved.body as any).route.id } })
+      expect((page.body as any).onTheWay.areas).toMatchObject(expected)
+    })
+  })
+})

@@ -54,6 +54,8 @@ export interface Stretch {
   /** Least depth at the lowest tide (m; 0 or less: falls dry), and where along the line. */
   depth: number
   depthAt: number
+  /** Half of it is deeper than this (m): one shallow spot does not speak for miles of a channel. */
+  usual: number
 }
 
 /** Whether there is land within `r` pixels of a place. */
@@ -277,7 +279,8 @@ export function stretches(samples: DepthSamples, draft: number): { stretches: St
   const stretch = (kind: Stretch['kind'], [a, b]: [number, number]): Stretch => {
     let at = a
     for (let i = a; i <= b; i++) if (depths[i] != null && (depths[at] == null || depths[i]! < depths[at]!)) at = i
-    return { kind, from: from(a), to: to(b), depth: depths[at]! / 100, depthAt: at * step }
+    const known = depths.slice(a, b + 1).filter((d): d is number => d != null).sort((x, y) => x - y)
+    return { kind, from: from(a), to: to(b), depth: depths[at]! / 100, depthAt: at * step, usual: known[Math.floor(known.length / 2)]! / 100 }
   }
   const missing = depths.reduce((sum: number, d, i) => (d === null || notShown(i) ? sum + to(i) - from(i) : sum), 0)
   return {

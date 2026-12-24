@@ -411,6 +411,11 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   marks red stays red. The wrong side of a cardinal mark is avoided whatever the depth.
   The marks say where the boat may go, not that it must keep to the middle: the line takes the natural way between them, with few corners.
   It passes cardinal marks at some distance and stays between the marks to the channel's end. Checked against a route of another planner.
+- Restricted areas (owner's decision 2026-12-24, after comparing Den Helder to Harlingen: the suggestion crossed a firing range and a seal sanctuary):
+  not all of them may not be entered, so only the kind of restriction counts. Entry prohibited: never suggested (but rather than no way at all),
+  red on every planned route. Restricted entry: orange; suggestions go round sanctuaries, and through firing ranges, which are wide and
+  open when not in use. Anything else (nature reserve, no anchoring, no fishing) is left out.
+- A stretch says its usual depth beside the least one where they differ by half a metre: one shallow spot off Harlingen made miles of channel read 0.1 m.
 - "Create" instead of "Draw", and *Manual* or *Automatic* chosen before the first point (owner's wishes 2026-12-24): automatic suggests as soon as
   start and end are set, manual never; remembered in the browser; no choice where `ROUTING_ENABLED` is off.
 

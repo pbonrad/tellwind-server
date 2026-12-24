@@ -34,6 +34,8 @@ const DOUBTFUL_COST = 5
 const CHANNEL_COST = 1.1
 /** On top, just outside of them. */
 const BESIDE_COST = 2
+/** On top in an area with restricted entry, by `slow`. */
+const SLOW_COST = [0, 0.3, 5]
 const SHORE_M = 300
 /** Water smaller than this (m²) is a harbour basin or a pond: no route starts there. */
 const WATER_M2 = 10_000_000
@@ -47,6 +49,8 @@ export class Router {
   readonly channel: Uint8Array
   /** 1: just outside a channel's marks, where a coarse survey is worth least. */
   readonly beside: Uint8Array
+  /** In an area with restricted entry: 1: one open at times (a firing range), 2: any other, round it unless that is far. */
+  readonly slow: Uint8Array
   readonly #draft: number
   readonly #away: Uint8Array
   readonly #far: number
@@ -63,6 +67,7 @@ export class Router {
     this.blocked = new Uint8Array(cells)
     this.channel = new Uint8Array(cells)
     this.beside = new Uint8Array(cells)
+    this.slow = new Uint8Array(cells)
     this.#cost = new Float32Array(cells)
     this.#from = new Int8Array(cells)
     this.#done = new Uint8Array(cells)
@@ -70,11 +75,11 @@ export class Router {
 
   /** What a cell costs per cell of length; 0: closed. */
   costOf(i: number, costs: Costs): number {
-    if (this.channel[i]) return CHANNEL_COST
+    if (this.channel[i]) return CHANNEL_COST + SLOW_COST[this.slow[i]!]!
     const d = this.grid.depth[i]!
     if (closed(d) || this.blocked[i]) return 0
     const away = this.#away[i]!
-    const shore = costs.shore * (1 - away / this.#far) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0)
+    const shore = costs.shore * (1 - away / this.#far) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0) + SLOW_COST[this.slow[i]!]!
     if (d === UNKNOWN) return UNKNOWN_COST + shore
     if (d === DOUBTFUL) return DOUBTFUL_COST + shore
     if (d < this.#draft) return costs.red ? costs.red[0] + (costs.red[1] * (this.#draft - d)) / 100 + shore : 0
