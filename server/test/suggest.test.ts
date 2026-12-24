@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest'
+import { areaAround, DOUBTFUL, emptyGrid, type Grid } from '../src/routing/grid.ts'
+import { suggestOn } from '../src/routing/suggest.ts'
+import { tileSource } from '../src/seamap/tiles.ts'
+import { DRYING, LAND, UNKNOWN } from '../src/seascape/tiles.ts'
+import { distances } from '../src/geo/line.ts'
+
+/** Suggested routes (0.34) on made-up waters of 256 × 256 cells of 46 m, 10 m deep unless drawn otherwise. */
+const water = (draw: (set: (x0: number, y0: number, x1: number, y1: number, depth: number) => void) => void): Grid => {
+  const grid = emptyGrid({ x: 1055, y: 668, columns: 1, rows: 1 })
+  grid.depth.fill(1000)
+  draw((x0, y0, x1, y1, depth) => {
+    for (let y = y0; y <= y1; y++) grid.depth.fill(depth, y * grid.width + x0, y * grid.width + x1 + 1)
+  })
+  return grid
+}
+const at = (grid: Grid, x: number, y: number) => grid.placeOf(y * grid.width + x)
+const go = async (grid: Grid, from: [number, number] = [20, 128], to: [number, number] = [235, 128], more: Partial<Parameters<typeof suggestOn>[3]> = {}) => {
+  const found = await suggestOn(grid, at(grid, ...from), at(grid, ...to), { draft: 1.9, ...more })
+  return { ...found, routes: 'routes' in found ? found.routes : [] }
+}
+/** The depths of the cells a line passes. */
+const depthsOf = (grid: Grid, line: number[][]) => {
+  const out = new Set<number>()
+  for (let k = 1; k < line.length; k++) {
+    for (let t = 0; t <= 2000; t++) {
+      const [a, b] = [line[k - 1]!, line[k]!]
+      out.add(grid.depth[grid.cellAt(a[0]! + ((b[0]! - a[0]!) * t) / 2000, a[1]! + ((b[1]! - a[1]!) * t) / 2000)]!)
+    }
+  }
+  return [...out].sort((a, b) => a - b)
+}
+
+/** How much of a line lies in water of one depth, in cells. */
+const through = (grid: Grid, line: number[][], depth: number) => {
+  const length = distances(line).at(-1)! / grid.cellM
+  let inside = 0
+  for (let k = 1; k < line.length; k++) {
+    const [a, b] = [line[k - 1]!, line[k]!]
+    const leg = distances([a, b])[1]! / grid.cellM
+    for (let t = 0; t < 2000; t++) if (grid.depth[grid.cellAt(a[0]! + ((b[0]! - a[0]!) * t) / 2000, a[1]! + ((b[1]! - a[1]!) * t) / 2000)] === depth) inside += leg / 2000
+  }
+  return Math.min(inside, length)
+}
+
+describe('suggested routes (0.34)', () => {
+  it('open water: one straight line between the places asked for', async () => {
+    const found = await go(water(() => {}))
+    expect(found).toMatchObject({ status: 'ok', routes: [{ kind: 'recommended', clearOfRocks: null }] })
+    expect(found.routes).toHaveLength(1)
+    expect(found.routes[0]!.line).toHaveLength(2)
+    expect('moved' in found && Math.max(...found.moved)).toBeLessThan(1)
+  })
+
+  it('round an island and drying ground, with some distance, never over them', async () => {
+    const grid = water((set) => {
+      set(100, 100, 150, 200, LAND)
+      set(100, 90, 150, 99, DRYING)
+    })
+    const { status, routes } = await go(grid)
+    expect(status).toBe('ok')
+    expect(depthsOf(grid, routes[0]!.line)).toEqual([1000])
+    const top = Math.max(...routes[0]!.line.map((p) => p[1]))
+    expect((top - at(grid, 0, 90)[1]) * 111_320).toBeGreaterThan(90)
+  })
+
+  it('not diagonally between two cells of land; a dam through all of it: no way', async () => {
+    const grid = water((set) => {
+      set(120, 0, 120, 128, LAND)
+      set(121, 129, 121, 255, LAND)
+    })
+    expect((await go(grid)).status).toBe('no_way')
+  })
+
+  it('tight water: round it for a small detour, through it when the way round is long', async () => {
+    const patch = water((set) => set(110, 120, 140, 135, 210))
+    // a corner of it at most, of 31 cells
+    expect(through(patch, (await go(patch)).routes[0]!.line, 210)).toBeLessThan(3)
+    const bar = water((set) => set(125, 0, 127, 255, 210))
+    const { status, routes } = await go(bar)
+    expect(status).toBe('ok')
+    expect(depthsOf(bar, routes[0]!.line)).toEqual([210, 1000])
+  })
+
+  it('too shallow everywhere: shown all the same, where it is deepest', async () => {
+    const grid = water((set) => {
+      set(120, 0, 130, 255, 50)
+      set(120, 60, 130, 64, 170)
+    })
+    const { status, routes } = await go(grid)
+    expect(status).toBe('shallow')
+    expect(depthsOf(grid, routes[0]!.line)).toEqual([170, 1000])
+    // the draft decides
+    expect((await go(grid, undefined, undefined, { draft: 1.2 })).status).toBe('ok')
+  })
+
+  it('a much shorter way through too shallow water is a second route; hardly shorter: one', async () => {
+    const far = water((set) => {
+      set(118, 0, 138, 235, LAND)
+      set(118, 20, 138, 26, 150)
+    })
+    const two = await go(far, [100, 20], [156, 20])
+    expect(two.routes.map((r) => r.kind)).toEqual(['recommended', 'shortest'])
+    expect(two.status).toBe('ok')
+    expect(depthsOf(far, two.routes[0]!.line)).toEqual([1000])
+    expect(depthsOf(far, two.routes[1]!.line)).toContain(150)
+    expect(two.routes[1]!.length).toBeCloseTo(distances(two.routes[1]!.line).at(-1)!, 3)
+    const near = water((set) => set(118, 0, 138, 135, 150))
+    expect((await go(near)).routes).toHaveLength(1)
+  })
+
+  it('water of unknown depth and doubtful water: used for an entrance, not as a shortcut', async () => {
+    for (const code of [UNKNOWN, DOUBTFUL]) {
+      const entrance = water((set) => {
+        set(200, 0, 204, 255, LAND)
+        set(200, 126, 204, 130, code)
+      })
+      const { status, routes } = await go(entrance)
+      expect(status).toBe('ok')
+      expect(depthsOf(entrance, routes[0]!.line)).toEqual([1000, code])
+      const shortcut = water((set) => set(90, 118, 160, 138, code))
+      expect(through(shortcut, (await go(shortcut)).routes[0]!.line, code)).toBeLessThan(3)
+    }
+  })
+
+  it('an end on land is moved to the nearest large water and it is said how far; a pond is none', async () => {
+    const grid = water((set) => {
+      set(0, 0, 60, 255, LAND)
+      set(28, 126, 32, 130, 1000)
+    })
+    const found = await go(grid, [30, 128])
+    expect(found.status).toBe('ok')
+    expect('moved' in found && found.moved[0] / grid.cellM).toBeCloseTo(31, 0)
+    expect('moved' in found && found.moved[1]).toBeLessThan(1)
+    expect((await go(water((set) => set(0, 0, 200, 255, LAND)), [20, 128])).status).toBe('no_water')
+  })
+
+  it('stays off the map\'s land where the depths know of none, and says when rocks could not be looked up', async () => {
+    // open water by the depths over the Afsluitdijk at Kornwerderzand; the map's tiles know the dike
+    const source = tileSource(new URL('./fixtures/seamap', import.meta.url).href)
+    const seamap = async (tiles: { x: number; y: number }[]) => Promise.all(tiles.map(async (t) => ({ ...t, data: await source(14, t.x, t.y) })))
+    const area = areaAround([5.345, 53.085], [5.35, 53.07])!
+    const grid = emptyGrid(area)
+    grid.depth.fill(1000)
+    const opts = { draft: 1.9, seamap }
+    const found = await suggestOn(grid, [5.345, 53.085], [5.35, 53.07], opts)
+    const line = 'routes' in found ? found.routes[0]!.line : []
+    // straight across it would be 1.7 km
+    expect(distances(line).at(-1)!).toBeGreaterThan(2000)
+    expect('routes' in found && found.routes[0]!.clearOfRocks).toBe(100)
+    const offline = await suggestOn(grid, [5.345, 53.085], [5.35, 53.07], { draft: 1.9, seamap: async () => Promise.reject(new Error('offline')) })
+    expect(offline).toMatchObject({ status: 'ok', routes: [{ clearOfRocks: null }] })
+  })
+
+  it('too far apart, and stopped', async () => {
+    expect(areaAround([4.8, 53], [-9, 38])).toBeNull()
+    expect(areaAround([4.785, 52.965], [5.408, 53.175])).toMatchObject({ rows: expect.any(Number) })
+    await expect(go(water(() => {}), undefined, undefined, { signal: AbortSignal.abort(new Error('gone')) })).rejects.toThrow('gone')
+  })
+})

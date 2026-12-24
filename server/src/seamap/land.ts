@@ -69,12 +69,12 @@ function inside({ rings, box }: Area, x: number, y: number): boolean {
   return within
 }
 
-/** Where a line ([lon, lat]) crosses land, in order along it. */
-export function landAlong(line: number[][], tiles: Tile[]): LandStretch[] {
+/** Whether a place lies on land, from these tiles; null where there is no tile. */
+export function landIn(tiles: Tile[]): (lon: number, lat: number) => boolean | null {
   const bytes = new Map(tiles.map((t) => [`${t.x}/${t.y}`, t.data]))
   const read = new Map<string, ReturnType<typeof landAreas>>()
   const world = 2 ** SEAMAP_ZOOM
-  const onLand = (lon: number, lat: number): boolean => {
+  return (lon, lat) => {
     const [x, y] = [mercatorX(lon, world), mercatorY(lat, world)]
     const key = `${Math.floor(x)}/${Math.floor(y)}`
     let tile = read.get(key)
@@ -82,11 +82,15 @@ export function landAlong(line: number[][], tiles: Tile[]): LandStretch[] {
       const data = bytes.get(key)
       read.set(key, (tile = data ? landAreas(data) : null))
     }
-    if (!tile) return false
+    if (!tile) return null
     const [px, py] = [(x - Math.floor(x)) * tile.extent, (y - Math.floor(y)) * tile.extent]
     return tile.areas.some((a) => inside(a, px, py))
   }
+}
 
+/** Where a line ([lon, lat]) crosses land, in order along it. */
+export function landAlong(line: number[][], tiles: Tile[]): LandStretch[] {
+  const onLand = landIn(tiles)
   const along = distances(line)
   const length = along[along.length - 1]!
   const parts = Math.max(1, Math.ceil(length / SAMPLE_M))

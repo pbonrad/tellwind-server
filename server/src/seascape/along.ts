@@ -21,7 +21,7 @@ const NEAR_M = 25
 /** Tiles are fetched this far around the line: the widest cell of a survey (datum.ts). */
 const OCEAN_CELL_M = 460
 /** Deeper than this (cm) a coarse survey is believed beside land too: its slope makes the water shallower, not deeper. */
-const BELIEVED_CM = 500
+export const BELIEVED_CM = 500
 /** The foot of such a slope is looked for at each of these depths (cm), as any of them may be a boat's draft. */
 const FOOT_CM = [500, 450, 400, 350, 300, 250, 200]
 /** Under the keel, below which it is tight (m). */

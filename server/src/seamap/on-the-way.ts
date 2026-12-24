@@ -203,7 +203,7 @@ const ROCKS_TOGETHER_M = 200
  * One mapped at least this much deeper than the draft is left out (m): a wreck on 20 m is no news to a yacht. More than
  * the depths' own spare: how deep it lies is mapped against levels not always known.
  */
-const ROCK_SPARE_M = 2
+export const ROCK_SPARE_M = 2
 
 function rocksOf(rows: Row[], draft: number | null): RockDto[] {
   const groups: Row[][] = []
