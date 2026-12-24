@@ -34,6 +34,10 @@ const DOUBTFUL_COST = 5
 const CHANNEL_COST = 1.1
 /** On top, just outside of them. */
 const BESIDE_COST = 2
+/** Less between a marked channel's marks, in deep water too: rather there than alongside. Not dearer beside it: that would drive a line away from it. */
+const MARKED_LESS = 0.15
+/** The least any cell can cost. */
+export const LEAST_COST = 1 - MARKED_LESS
 /** On top by `slow`. */
 const SLOW_COST = [0, 0.3, 5, 1.5]
 const SHORE_M = 300
@@ -49,7 +53,9 @@ export class Router {
   readonly channel: Uint8Array
   /** 1: just outside a channel's marks, where a coarse survey is worth least. */
   readonly beside: Uint8Array
-  /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark: round it unless that is far; 3: close to a mark. */
+  /** 1: between a channel's marks and clear of them, whatever the depth. */
+  readonly marked: Uint8Array
+  /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark and near wind turbines: round it unless that is far; 3: close to a mark. */
   readonly slow: Uint8Array
   readonly #draft: number
   readonly #away: Uint8Array
@@ -68,6 +74,7 @@ export class Router {
     this.channel = new Uint8Array(cells)
     this.beside = new Uint8Array(cells)
     this.slow = new Uint8Array(cells)
+    this.marked = new Uint8Array(cells)
     this.#cost = new Float32Array(cells)
     this.#from = new Int8Array(cells)
     this.#done = new Uint8Array(cells)
@@ -79,7 +86,7 @@ export class Router {
     const d = this.grid.depth[i]!
     if (closed(d) || this.blocked[i]) return 0
     const away = this.#away[i]!
-    const shore = costs.shore * (1 - away / this.#far) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0) + SLOW_COST[this.slow[i]!]!
+    const shore = costs.shore * (1 - away / this.#far) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0) - (this.marked[i] ? MARKED_LESS : 0) + SLOW_COST[this.slow[i]!]!
     if (d === UNKNOWN) return UNKNOWN_COST + shore
     if (d === DOUBTFUL) return DOUBTFUL_COST + shore
     if (d < this.#draft) return costs.red ? costs.red[0] + (costs.red[1] * (this.#draft - d)) / 100 + shore : 0
@@ -107,7 +114,7 @@ export class Router {
     const left = (i: number) => {
       const x = Math.abs((i % width) - endX)
       const y = Math.abs(Math.floor(i / width) - endY)
-      return Math.max(x, y) + (Math.SQRT2 - 1) * Math.min(x, y)
+      return (Math.max(x, y) + (Math.SQRT2 - 1) * Math.min(x, y)) * LEAST_COST
     }
     cost[start] = 0
     queue.push(start, left(start))

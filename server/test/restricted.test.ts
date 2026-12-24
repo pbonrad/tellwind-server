@@ -6,6 +6,7 @@ import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { emptyGrid, type Grid } from '../src/routing/grid.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
+import { nearestOn } from '../src/seamap/channels.ts'
 import { restrictedAlong, restrictedAt, restrictionOf } from '../src/seamap/restricted.ts'
 import { SeamapTiles } from '../src/seamap/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
@@ -23,15 +24,16 @@ interface Box {
 }
 const EXTENT = 4096
 const BUFFER = 64
+const POINTS = new Set<unknown>(['buoy_cardinal', 'buoy_lateral', 'landmark'])
 
 /** A Seamap tile with rectangles in its `seamark` layer, cut at its edge as real ones are; null: nothing in it. */
 function tileWith(boxes: Box[], x: number, y: number): Uint8Array | null {
   const n = 2 ** 14
   const px = (v: number) => Math.round(Math.max(-BUFFER, Math.min(EXTENT + BUFFER, v * EXTENT)))
   const found = boxes
-    .filter((b) => b.properties['seamark:type'] !== 'buoy_cardinal' || (Math.floor(mercatorX(b.west, n)) === x && Math.floor(mercatorY(b.north, n)) === y))
+    .filter((b) => !POINTS.has(b.properties['seamark:type']) || (Math.floor(mercatorX(b.west, n)) === x && Math.floor(mercatorY(b.north, n)) === y))
     .map(({ west, south, east, north, properties }) => ({ properties, x0: px(mercatorX(west, n) - x), x1: px(mercatorX(east, n) - x), y0: px(mercatorY(north, n) - y), y1: px(mercatorY(south, n) - y) }))
-    .filter((b) => b.properties['seamark:type'] === 'buoy_cardinal' || (b.x1 > b.x0 && b.y1 > b.y0))
+    .filter((b) => POINTS.has(b.properties['seamark:type']) || (b.x1 > b.x0 && b.y1 > b.y0))
   if (!found.length) return null
   const keys: string[] = []
   const values: (string | number)[] = []
@@ -44,7 +46,7 @@ function tileWith(boxes: Box[], x: number, y: number): Uint8Array | null {
     for (const b of found) {
       layer.writeMessage(2, (_f: null, f: PbfWriter) => {
         f.writePackedVarint(2, Object.entries(b.properties).flatMap(([k, v]) => [index(keys, k), index(values, v)]))
-        if (b.properties['seamark:type'] === 'buoy_cardinal') {
+        if (POINTS.has(b.properties['seamark:type'])) {
           f.writeVarintField(3, 1)
           f.writePackedVarint(4, [9, zig(b.x0), zig(b.y0)])
           return
@@ -129,6 +131,28 @@ describe('restricted areas (0.34)', () => {
     const range = await go([box(g, 60, 20, 200, 250, area('restricted_entry', 'military', 1))])
     expect(range.inside).toBeGreaterThan(5000)
     expect(range.cells).toBeCloseTo(215, 0)
+  })
+
+  it('round a wind farm, not between its turbines; along a marked channel between its marks, in deep water too', async () => {
+    const g = grid()
+    const point = (x: number, y: number, properties: Box['properties']) => box(g, x, y, x, y, properties)
+    const lineOf = async (boxes: Box[]) => {
+      const found = await suggestOn(g, at(g, 20, 128), at(g, 235, 128), { draft: 1.9, seamap: serve(boxes) })
+      return 'routes' in found ? found.routes[0]!.line : []
+    }
+    const farm = [80, 100, 120, 140, 160].map((y, i) => point(128, y + 4, { osm_id: i, 'seamark:type': 'landmark', 'seamark:landmark:category': 'windmotor' }))
+    const round = await lineOf(farm)
+    for (const t of farm) expect(Math.min(...round.slice(1).map((b, k) => nearestOn(round[k]!, b, [t.west, t.north]).off))).toBeGreaterThan(400)
+    // 150 m wide, 120 m beside the straight line
+    const aside = Math.round(120 / g.cellM)
+    const half = Math.round(75 / g.cellM)
+    const step = Math.round(500 / g.cellM)
+    const marks = Array.from({ length: 11 }, (_, k) => k).flatMap((k) =>
+      ([['port', -half], ['starboard', half]] as const).map(([side, off]) => point(80 + k * step, 128 + aside + off, { osm_id: k, 'seamark:type': 'buoy_lateral', 'seamark:buoy_lateral:category': side })),
+    )
+    const line = await lineOf(marks)
+    const middle = at(g, 80 + 5 * step, 128 + aside)
+    expect(Math.min(...line.slice(1).map((b, k) => nearestOn(line[k]!, b, middle).off))).toBeLessThan(75)
   })
 
   it('a way out of a prohibited area, or through one that closes all of the water, rather than none', async () => {

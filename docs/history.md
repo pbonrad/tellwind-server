@@ -418,6 +418,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Cardinal marks count up to 1 km out on their dangerous side, or to land (owner, 2026-12-24: Bonifacio to La Maddalena passed 430 m north of the south
   mark Secca Corsara, between it and Spargi): gone round, not closed, so harbours behind such a mark stay possible; with 250 m of room where there is any.
   Red and green marks get 25 m, on the channel's side. No corners in open water (owner, Split to Vis): the line is made straighter until nothing is gained; a corner must save 100 m.
+- Lemmer (owner, 2026-12-24): in deep water too a suggestion now rather goes between a channel's marks than alongside, a
+  preference, not a rail; and round wind turbines and platforms (500 m where there is room), not between those of a farm. It had passed a turbine at 7 m.
 - A stretch says its usual depth beside the least one where they differ by half a metre: one shallow spot off Harlingen made miles of channel read 0.1 m.
 - "Create" instead of "Draw", and *Manual* or *Automatic* chosen before the first point (owner's wishes 2026-12-24): automatic suggests as soon as
   start and end are set, manual never; remembered in the browser; no choice where `ROUTING_ENABLED` is off.
