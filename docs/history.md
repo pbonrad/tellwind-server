@@ -478,6 +478,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   - The wind counts for the whole forecast: Open-Meteo's own older forecasts, compared with the gauges, halve the tide's error up to 3 days ahead.
   - Too little water beside a lock also where a deeper gap of less than 200 m lies between (the lake side of Kornwerderzand).
   - The gauges' non-commercial licence is fine for a release (owner).
+- Enough water on the route page (0.36.0, 2026-12-25; owner's decisions on pictures): a card under the departure instead of the box about the lowest tide; a blue bar
+  under each day of the best departures rather than dimming alone; only hours with enough water suggested, not just enough; the marks follow the departure.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

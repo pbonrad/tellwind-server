@@ -45,6 +45,8 @@ export interface RouteWaterDto {
   windows: WaterWindowDto[]
   /** The place that decides for the most departures; null where every one has enough. */
   decides: { distance: number; position: { latitude: number; longitude: number }; depth: number } | null
+  /** Where no departure has even just enough: the least depth on the way at the best one (m); else null. */
+  atBest: number | null
   /** The wind counts up to then; null: the tide alone. */
   windUntil: string | null
   /** The marks at the departure asked for. */
@@ -157,7 +159,7 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
     const i = Math.floor(k)
     return place.curve[i]! + (place.curve[i + 1]! - place.curve[i]!) * (k - i)
   }
-  const answer = { reverse, speed, from: iso(first), to: iso(last), windows: [], decides: null, windUntil: null, passing: null }
+  const answer = { reverse, speed, from: iso(first), to: iso(last), windows: [], decides: null, atBest: null, windUntil: null, passing: null }
   // where the lowest tide is enough an unknown one does no harm
   if ([...spots.values()].some((s) => s.place && unknown.has(s.place) && s.lack > 0)) return { status: 'no_tide', ...answer }
 
@@ -165,12 +167,15 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
   const windows: WaterWindowDto[] = []
   const deciding = new Map<(typeof list)[number], number>()
   let before: WaterKind = 'shallow'
+  let atBest = -Infinity
   for (let depart = first; depart <= last; depart += STEP_MS) {
     let worst: (typeof list)[number] | null = null
     let most = 0
     let kind: WaterKind = 'enough'
+    let least = Infinity
     for (const s of list) {
       const rise = riseAt(s.place, depart + s.after)
+      least = Math.min(least, s.depth + rise)
       if (s.depth + rise < need) kind = 'shallow'
       else if (rise < s.lack && kind === 'enough') kind = 'tight'
       if (s.lack - rise > most) {
@@ -178,6 +183,7 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
         worst = s
       }
     }
+    atBest = Math.max(atBest, least)
     if (worst) deciding.set(worst, (deciding.get(worst) ?? 0) + 1)
     if (kind !== 'shallow') {
       if (kind === before) windows.at(-1)!.to = iso(depart)
@@ -191,6 +197,7 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
     ...answer,
     windows,
     decides: decides ? { distance: Math.round(decides.at), position: positionOf(line, along, decides.at), depth: decides.depth / 100 } : null,
+    atBest: windows.length ? null : Math.round(atBest) / 100,
     windUntil: windUntil === null || windUntil === Infinity ? null : iso(windUntil),
     passing: choice.depart ? passingAt(choice.depart.getTime()) : null,
   }
@@ -208,10 +215,20 @@ function positionOf(line: number[][], along: number[], at: number) {
   return { latitude: Number(lat.toFixed(6)), longitude: Number(lon.toFixed(6)) }
 }
 
+/** The water at a departure; null: outside the week looked at, or nothing is known. */
+export function waterAt(w: Pick<RouteWaterDto, 'status' | 'from' | 'to' | 'windows'>, depart: number): WaterKind | null {
+  if (w.status !== 'ready' || depart < Date.parse(w.from) || depart > Date.parse(w.to)) return null
+  return w.windows.find((x) => depart >= Date.parse(x.from) && depart < Date.parse(x.to) + STEP_MS)?.kind ?? 'shallow'
+}
+
+/** Always just enough (a lake, a sea without a tide): there is no better departure to wait for. */
+export const alwaysTight = (w: Pick<RouteWaterDto, 'status' | 'from' | 'to' | 'windows'>): boolean =>
+  w.status === 'ready' && w.windows.length === 1 && w.windows[0]!.kind === 'tight' && w.windows[0]!.from === w.from && w.windows[0]!.to === w.to
+
 /** The same of a planned route. */
 export async function routeWater(pool: Pool, routeId: string, draft: number | null, levelsAt: LevelsAt, choice: WaterChoice, onError: (err: Error) => void): Promise<RouteWaterDto> {
   const first = Math.ceil(choice.now / STEP_MS) * STEP_MS
-  const none = (status: RouteWaterDto['status']): RouteWaterDto => ({ status, reverse: choice.reverse, speed: choice.speed, from: iso(first), to: iso(first + AHEAD_MS), windows: [], decides: null, windUntil: null, passing: null })
+  const none = (status: RouteWaterDto['status']): RouteWaterDto => ({ status, reverse: choice.reverse, speed: choice.speed, from: iso(first), to: iso(first + AHEAD_MS), windows: [], decides: null, atBest: null, windUntil: null, passing: null })
   const stored = await storedDepths(pool, routeId)
   if (!stored) return none('pending')
   if (draft === null) return none('no_draft')

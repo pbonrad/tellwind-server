@@ -3,6 +3,7 @@ import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { waterAlong, type LevelsAt, type WaterChoice } from '../src/planned/water.ts'
 import { stretches, type Depths, type DepthSamples } from '../src/seascape/along.ts'
+import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { lowWaterAt } from '../src/seascape/datum.ts'
 import { TideGauges } from '../src/tides/gauges.ts'
 import { WaterLevels } from '../src/tides/levels.ts'
@@ -62,8 +63,11 @@ describe('when a route has enough water (pure)', () => {
   })
 
   it('never, always, and a lake that keeps its level', async () => {
-    expect((await along(samples(bar(6, 6.3, -100)))).windows).toEqual([])
+    const never = await along(samples(bar(6, 6.3, -100)))
+    expect(never.windows).toEqual([])
+    expect(never.atBest).toBeCloseTo((LOW + 1 - 1), 1)
     const always = await along(samples(() => 500))
+    expect(always.atBest).toBeNull()
     expect(always.windows).toEqual([{ from: always.from, to: always.to, kind: 'enough' }])
     const lake = await along(samples(bar(6, 6.3, 200), 10), {}, async () => {
       throw new Error('no gauge is asked for a lake')
@@ -179,6 +183,7 @@ describe('how high the water stands at a place', () => {
     let down = false
     const server = await startServer(pool, {}, false, undefined, {
       depths: {} as Depths,
+      weather: new SimulatedWeather(),
       waterLevels: async (_lat, _lon, times) => {
         if (down) throw new Error('offline')
         return { levels: times.map(tide), windUntil: null }
@@ -204,6 +209,13 @@ describe('how high the water stands at a place', () => {
       expect(status).toBe(200)
       expect(body).toMatchObject({ status: 'ready', speed: 2.5, passing: { depart } })
       expect((body as { windows: unknown[] }).windows.length).toBeGreaterThan(5)
+      // the best departures know it
+      const best = await call(server.url, '/api/v1/boats/{boatId}/routes/{routeId}/departures', { cookie, params: { boatId: boat.id, routeId: rows[0]!.id }, query: { daylight: 'false', speed: '2.5' } })
+      const { enoughWater, departures, best: windows } = best.body as { enoughWater: boolean; departures: Array<{ depart: string; water: string }>; best: Array<{ best: string }> }
+      expect(enoughWater).toBe(true)
+      expect(new Set(departures.map((d) => d.water)).size).toBeGreaterThan(1)
+      expect(windows.length).toBeGreaterThan(0)
+      for (const w of windows) expect(departures.find((d) => d.depart === w.best)!.water).toBe('enough')
       expect((await get({ depart: new Date(now + 9 * DAY).toISOString() })).status).toBe(400)
       expect((await get({ depart: 'soon' })).status).toBe(400)
       expect((await get({}, {})).status).toBe(401)

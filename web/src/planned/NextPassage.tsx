@@ -47,7 +47,7 @@ export function LeavingNowLevel({ boat, destination, onShow }: { boat: UserBoat;
 /**
  * The next passage while moored (0.28, owner's decision 2026-12-19: a compact card, not the route's whole weather; first
  * in the Passage tab since 2026-12-23): how demanding leaving now is with its main alerts, the best window (with the
- * route's own daylight filters) and the way to the route page to plan it. For planning, not for navigation.
+ * route's own filters) and the way to the route page to plan it. For planning, not for navigation.
  */
 export function NextPassage({ boat, destination: d }: { boat: UserBoat; destination: Destination }) {
   const weather = useLeavingNow(boat, d)
@@ -93,10 +93,10 @@ export function NextPassage({ boat, destination: d }: { boat: UserBoat; destinat
   )
 }
 
-/** The best window of a route's forecast, with the daylight filters chosen on its page. */
+/** The best window of a route's forecast, with the filters chosen on its page. */
 function useBestWindow(boat: UserBoat, routeId: string, passage: { reverse: boolean; speed: number; from?: number }) {
   const [filters] = useState(() => storedFilters(boat.id, routeId))
-  const departures = useRouteDepartures(boat.id, routeId, { ...passage, daylight: filters.arrive, departDaylight: filters.depart })
+  const departures = useRouteDepartures(boat.id, routeId, { ...passage, daylight: filters.arrive, departDaylight: filters.depart, enoughWater: filters.water })
   const window = departures.data?.best[0]
   return { departures, window, best: window && departures.data?.departures.find((x) => x.depart === window.best) }
 }

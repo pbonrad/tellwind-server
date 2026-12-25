@@ -19,7 +19,7 @@ import type { WayMarker, WayMarkersOptions } from './WayMarkers.tsx'
  * Bridges and locks can be renamed and removed (wrong, or listed twice), for the whole boat, and removed ones restored
  * (owner's decisions 2026-12-18; `onCorrect`, server seamap/corrections.ts).
  * 0.33: a planned route also where the water is tight or too shallow for the draft at the lowest tide, and mapped rocks near the
- * line (owner's decisions 2026-12-24). They mark, they never say that the boat fits.
+ * line (owner's decisions 2026-12-24); since 0.36.0 the depths when the boat passes at the chosen departure (`passing`). They mark, they never say that the boat fits.
  * 0.34: from an official register (so far the Dutch one) the phone number and what is out of service, now or soon: shown, the route stays (owner, 2026-12-25).
  */
 type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'land' } & RouteLand) | ({ kind: 'area' } & RouteArea) | ({ kind: 'breakwater' } & RouteBreakwater) | ({ kind: 'depth'; tight: boolean } & Omit<RouteDepth, 'kind'>)
@@ -93,7 +93,7 @@ function rockName({ types, count }: RouteRock): string {
 }
 
 /** A depth rounded down: 1.86 m must not read as 1.9 m beside a draft of 1.9 m. */
-const depthText = (m: number) => formatDepth(Math.floor(m * 10 + 1e-6) / 10)
+export const depthText = (m: number) => formatDepth(Math.floor(m * 10 + 1e-6) / 10)
 
 const ICONS: Record<Item['kind'], IconName> = { bridge: 'bridge', lock: 'lock', harbour: 'anchor', border: 'trips', rock: 'rock', depth: 'depth', land: 'land', breakwater: 'breakwater', area: 'restricted' }
 /** A bridge that opens has its own icon (both leaves raised); fixed ones and those not known keep the arch. */
@@ -306,7 +306,7 @@ function WarningBox({ role, text, onShow }: { role: 'alert' | 'note'; text: stri
  * The route page: "1.4 nm of this route crosses land.", "1 fixed bridge on this route is lower than the boat's air height.", "1.2 nm of this route are shallower
  * than the boat's draft at the lowest tide." `onShow` gets the first such bridge or stretch.
  */
-export function WayWarning({ way, onShow }: { way: OnTheWayData | null | undefined; onShow: (id: string | null) => void }) {
+export function WayWarning({ way, shallows = true, onShow }: { way: OnTheWayData | null | undefined; /** The too shallow stretches too (not where the water by departure is known, 0.36.0). */ shallows?: boolean; onShow: (id: string | null) => void }) {
   const shallow = way?.depths?.stretches.find((d) => d.kind === 'shallow')
   const land = way?.land?.[0]
   const breakwaters = way?.breakwaters ?? []
@@ -321,7 +321,7 @@ export function WayWarning({ way, onShow }: { way: OnTheWayData | null | undefin
         <WarningBox role="alert" text={tn('way.tooLowWarning', way.tooLow)} onShow={() => onShow(way.bridges.find((b) => b.verdict === 'tooLow')?.id ?? null)} />
       ) : null}
       {shut[0] ? <WarningBox role="alert" text={tn('way.closure.warning', shut.length)} onShow={() => onShow(shut[0]!.id)} /> : null}
-      {shallow ? <WarningBox role="alert" text={shallowWarning(way!.depths!.tooShallow)} onShow={() => onShow(shallow.id)} /> : null}
+      {shallow && shallows ? <WarningBox role="alert" text={shallowWarning(way!.depths!.tooShallow)} onShow={() => onShow(shallow.id)} /> : null}
     </>
   )
 }
@@ -334,7 +334,7 @@ export const landWarning = (metres: number) => t('way.land.warning', { length: f
 export const breakwaterWarning = (count: number) => tn('way.breakwater.warning', count)
 
 /** What is to be said once about the depths, above the list. */
-function DepthHints({ depths, owner }: { depths: RouteDepths; owner: boolean }) {
+function DepthHints({ depths, owner, then }: { depths: RouteDepths; owner: boolean; then: boolean }) {
   if (depths.status === 'pending' || depths.status === 'failed') return <p className="muted way-hint">{t(`way.depth.${depths.status}`)}</p>
   if (depths.status === 'no_draft') {
     return (
@@ -343,7 +343,7 @@ function DepthHints({ depths, owner }: { depths: RouteDepths; owner: boolean }) 
       </p>
     )
   }
-  return <p className="muted way-hint">{t('way.depth.hint')}</p>
+  return <p className="muted way-hint">{t(then ? 'way.depth.hintThen' : 'way.depth.hint')}</p>
 }
 
 /** Less of a line without a known depth is not worth a word (m): every route starts in a harbour. */
@@ -380,6 +380,7 @@ export function OnTheWay({
   onCorrect,
   subject = 'route',
   timeAt,
+  passing,
 }: {
   way: OnTheWayData
   airHeight: number | null
@@ -393,6 +394,8 @@ export function OnTheWay({
   subject?: 'route' | 'track' | 'ahead' | 'drawing'
   /** Under way: when the boat gets to what is that far ahead (m). A route has no times (owner's decision, 0.22). */
   timeAt?: ((distance: number) => string) | undefined
+  /** The depths are those at a departure (0.36.0), or at the lowest tide: a switch between the two. */
+  passing?: { label: string; lowest: boolean; onLowest: (lowest: boolean) => void } | undefined
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const track = subject === 'track'
@@ -405,6 +408,16 @@ export function OnTheWay({
   if (underway && !items.length) return underway
   return (
     <section className="way" aria-label={t('tabs.way')}>
+      {passing ? (
+        <div className="segmented way-tide" role="group" aria-label={t('way.depthsAt')}>
+          <button type="button" aria-pressed={!passing.lowest} onClick={() => passing.onLowest(false)}>
+            {passing.label}
+          </button>
+          <button type="button" aria-pressed={passing.lowest} onClick={() => passing.onLowest(true)}>
+            {t('way.lowestTide')}
+          </button>
+        </div>
+      ) : null}
       {subject === 'ahead' ? (
         <p className="muted way-hint">{t(timeAt ? 'way.aheadHintTimes' : 'way.aheadHint')}</p>
       ) : underway ? (
@@ -418,7 +431,7 @@ export function OnTheWay({
       ) : subject === 'drawing' || way.bridges.length + way.locks.length ? null : (
         <p className="muted">{t('way.none')}</p>
       )}
-      {way.depths ? <DepthHints depths={way.depths} owner={owner} /> : null}
+      {way.depths ? <DepthHints depths={way.depths} owner={owner} then={!!passing && !passing.lowest} /> : null}
       {!track && airHeight === null && way.bridges.length ? (
         <p className="muted way-hint">
           {t('way.noAirHeight')} {owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : null}
@@ -479,7 +492,7 @@ export function OnTheWay({
       {way.depths && way.depths.noDepth >= NO_DEPTH_FROM_M ? <p className="muted way-no-depth">{t('way.depth.none', { length: formatDistance(way.depths.noDepth) })}</p> : null}
       {onCorrect && way.removed.length ? <Removed removed={way.removed} onRestore={(id) => onCorrect(id, { hidden: false })} /> : null}
       <p className="muted way-source">
-        {way.status === 'off' ? null : t(subject === 'drawing' ? 'editor.way.source' : 'way.source')} {way.depths ? t('way.depth.source') : null}
+        {way.status === 'off' ? null : t(subject === 'drawing' ? 'editor.way.source' : 'way.source')} {way.depths ? t('way.depth.source') : null} {passing && !passing.lowest ? `${t('weather.creditTide')}.` : null}
       </p>
     </section>
   )

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { bestWindows, compareDepartures, departures, sailIndexOf, suggestable, type DepartureDto } from '../src/planned/departures.ts'
+import { alwaysTight, waterAt } from '../src/planned/water.ts'
 import { DEFAULT_PLANNING_SPEED, passage, routePoints, type RoutePoint } from '../src/planned/weather.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { KNOT } from '../src/tracks/params.ts'
@@ -34,6 +35,7 @@ const dep = (h: number, v: Partial<DepartureDto> = {}): DepartureDto => ({
   dark: 'day',
   departDark: false,
   departLight: 'day',
+  water: null,
   broken: false,
   upwind: 0,
   lightWind: 0,
@@ -86,15 +88,15 @@ describe('ranking departures (pure)', () => {
       { from: at(0), to: at(0), best: at(0) },
       { from: at(3), to: at(3), best: at(3) }, // the hours after sunset between them split the run
     ])
-    expect(bestWindows(list, 5, { daylightOnly: true, departDaylight: false })).toEqual(bestWindows(list, 5))
-    expect(bestWindows(list, 1, { daylightOnly: false, departDaylight: false })).toEqual([{ from: at(1), to: at(2), best: at(1) }]) // the higher index first; after sunset and after dark in one window
+    expect(bestWindows(list, 5, { daylightOnly: true, departDaylight: false, enoughWater: true })).toEqual(bestWindows(list, 5))
+    expect(bestWindows(list, 1, { daylightOnly: false, departDaylight: false, enoughWater: true })).toEqual([{ from: at(1), to: at(2), best: at(1) }]) // the higher index first; after sunset and after dark in one window
     expect(suggestable(dep(0, { dark: 'sunset' }))).toBe(false)
-    expect(suggestable(dep(0, { dark: 'sunset' }), { daylightOnly: false, departDaylight: false })).toBe(true)
-    expect(suggestable(dep(0, { covered: false }), { daylightOnly: false, departDaylight: false })).toBe(false)
+    expect(suggestable(dep(0, { dark: 'sunset' }), { daylightOnly: false, departDaylight: false, enoughWater: true })).toBe(true)
+    expect(suggestable(dep(0, { covered: false }), { daylightOnly: false, departDaylight: false, enoughWater: true })).toBe(false)
     // "Depart in daylight" (off by default)
     expect(suggestable(dep(0, { departDark: true }))).toBe(true)
-    expect(suggestable(dep(0, { departDark: true }), { daylightOnly: true, departDaylight: true })).toBe(false)
-    expect(bestWindows([dep(0, { departDark: true }), dep(1)], 5, { daylightOnly: true, departDaylight: true })).toEqual([{ from: at(1), to: at(1), best: at(1) }])
+    expect(suggestable(dep(0, { departDark: true }), { daylightOnly: true, departDaylight: true, enoughWater: true })).toBe(false)
+    expect(bestWindows([dep(0, { departDark: true }), dep(1)], 5, { daylightOnly: true, departDaylight: true, enoughWater: true })).toEqual([{ from: at(1), to: at(1), best: at(1) }])
   })
 
   it('windows join only neighbouring hours alike in group, Sail index step and broken sea; best first, at most three', () => {
@@ -115,7 +117,7 @@ describe('ranking departures (pure)', () => {
       { from: at(6), to: at(6), best: at(6) },
       { from: at(7), to: at(7), best: at(7) },
     ])
-    expect(bestWindows(list, 3, { daylightOnly: false, departDaylight: false })).toEqual([
+    expect(bestWindows(list, 3, { daylightOnly: false, departDaylight: false, enoughWater: true })).toEqual([
       { from: at(0), to: at(4), best: at(0) }, // the arrival after sunset joins the run
       { from: at(6), to: at(6), best: at(6) },
       { from: at(7), to: at(7), best: at(7) },
@@ -123,6 +125,22 @@ describe('ranking departures (pure)', () => {
     expect(bestWindows([dep(0, { covered: false })])).toEqual([])
     // a missing hour splits a run too
     expect(bestWindows([dep(0), dep(2)], 5)).toHaveLength(2)
+  })
+})
+
+describe('departures by the water (0.36.0)', () => {
+  const at = (h: number) => new Date(NOW + h * HOUR).toISOString()
+  it('only enough is suggested, unless asked otherwise; unknown stays; windows alike in water', () => {
+    const list = [dep(0, { water: 'shallow' }), dep(1, { water: 'tight' }), dep(2, { water: 'enough' }), dep(3, { water: null })]
+    expect(bestWindows(list, 5)).toEqual([{ from: at(2), to: at(2), best: at(2) }, { from: at(3), to: at(3), best: at(3) }])
+    expect(bestWindows(list, 5, { daylightOnly: true, departDaylight: false, enoughWater: false })).toHaveLength(4)
+  })
+  it('the water at a departure, to the end of its last quarter; always just enough is no filter', () => {
+    const w = { status: 'ready' as const, from: at(0), to: at(10), windows: [{ from: at(2), to: at(3), kind: 'enough' as const }] }
+    expect([0, 2, 3.2, 3.25, 11].map((h) => waterAt(w, NOW + h * HOUR))).toEqual(['shallow', 'enough', 'enough', 'shallow', null])
+    expect(waterAt({ ...w, status: 'no_tide' }, NOW + 2 * HOUR)).toBeNull()
+    expect(alwaysTight({ ...w, windows: [{ from: at(0), to: at(10), kind: 'tight' }] })).toBe(true)
+    expect(alwaysTight({ ...w, windows: [{ from: at(0), to: at(9), kind: 'tight' }] })).toBe(false)
   })
 })
 
@@ -292,11 +310,12 @@ describe('GET …/routes/{routeId}/departures', () => {
     await call(url, '/api/v1/boats/{boatId}/details', { cookie, method: 'PATCH', params: { boatId }, body: { planningSpeed: 3 } })
     expect(((await ask()).body as { speed: number }).speed).toBe(3)
     expect((await ask({ reverse: 'true', speed: '4' })).body).toMatchObject({ reverse: true, speed: 4 })
+    expect((await ask()).body).toMatchObject({ enoughWater: false }) // nothing known about the water
     expect((await ask({ daylight: 'false', departDaylight: 'true' })).body).toMatchObject({ daylightOnly: false, departDaylight: true })
   })
 
   it('400 for odd choices, 404 for unknown routes and boats', async () => {
-    const odd: Array<Record<string, string>> = [{ speed: '0.1' }, { speed: 'x' }, { reverse: 'yes' }, { daylight: 'maybe' }, { departDaylight: '1' }]
+    const odd: Array<Record<string, string>> = [{ speed: '0.1' }, { speed: 'x' }, { reverse: 'yes' }, { daylight: 'maybe' }, { departDaylight: '1' }, { enoughWater: 'x' }]
     for (const q of odd) expect((await ask(q)).status, JSON.stringify(q)).toBe(400)
     expect((await ask({}, url, cookie, '999999')).status).toBe(404)
     const other = await upsertBoat(pool, `${BOAT}ff`)

@@ -8,7 +8,7 @@ import { usePageTitle } from '../app/title.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Tabs } from '../components/Tabs.tsx'
-import { formatDate } from '../format/time.ts'
+import { formatDate, formatWeekdayTime } from '../format/time.ts'
 import { formatDistance } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
@@ -22,6 +22,7 @@ import { DestinationMenu } from './Destination.tsx'
 import { badStretches, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
 import { RouteWeather, type RouteWeatherMap } from './RouteWeather.tsx'
+import { usePassageChoice, usePassageWater } from './passageChoice.ts'
 import { useCorrectRouteWay, useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
 import { AddToTrip } from '../trips/AddToTrip.tsx'
@@ -52,7 +53,15 @@ export function RoutePage() {
   const [startReverse] = useState(params.get('reverse') === '1')
   // `?plan=1&depart=…` ("Plan departure", see `planTo`): the best departures unfolded, that one chosen
   const [startPlan] = useState(() => (params.get('plan') === '1' ? { depart: params.get('depart') } : null))
-  const way = route?.onTheWay
+  const passage = usePassageChoice(startReverse, startPlan)
+  const { water, settled } = usePassageWater(boat, route, passage)
+  // the depths when the boat passes at the chosen departure (0.36.0), unless the lowest tide is asked for
+  const [lowest, setLowest] = useState(false)
+  const passing = water?.status === 'ready' && route?.onTheWay?.depths?.stretches.length ? water.passing : null
+  const way = useMemo(() => {
+    const all = route?.onTheWay
+    return all?.depths && passing && !lowest ? { ...all, depths: { ...all.depths, stretches: passing.stretches, tooShallow: passing.tooShallow } } : all
+  }, [route, passing, lowest])
   const asked = params.get('tab')
   const tab: RouteTab = asked === 'history' ? 'history' : asked === 'way' && way ? 'way' : 'weather'
   // the bridge or lock pointed at in the list, and the one whose pop-up is open
@@ -130,6 +139,8 @@ export function RoutePage() {
           <RouteCourse boatId={boat.id} routeId={route.id} />
           <WayWarning
             way={way}
+            // the Weather tab's card says when there is enough; until it is known whether it does, nothing
+            shallows={settled && water?.status !== 'no_tide' && !(water?.status === 'ready' && water.passing)}
             onShow={(id) => {
               selectTab('way')
               setOpened(id)
@@ -137,7 +148,7 @@ export function RoutePage() {
           />
           <Tabs
             tabs={[
-              { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} startReverse={startReverse} startPlan={startPlan} /> },
+              { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} passage={passage} water={water} startOpen={!!startPlan} /> },
               ...(way
                 ? [
                     {
@@ -146,6 +157,7 @@ export function RoutePage() {
                       content: () => (
                         <OnTheWay
                           way={way}
+                          passing={passing ? { label: passage.departText ? t('way.leaving', { when: formatWeekdayTime(passing.depart) }) : t('way.leavingNow'), lowest, onLowest: setLowest } : undefined}
                           airHeight={boat.details.airHeight}
                           owner={boat.role === 'owner'}
                           highlighted={highlighted}

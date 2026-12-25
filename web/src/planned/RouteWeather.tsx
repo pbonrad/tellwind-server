@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import type { PlannedRoute, RouteEnd, RouteWeather as RouteWeatherAnswer, UserBoat } from '../api/schema.gen.ts'
+import type { PlannedRoute, RouteEnd, RouteWeather as RouteWeatherAnswer, RouteWater, UserBoat } from '../api/schema.gen.ts'
 import { ApiError } from '../api/client.ts'
 import { isOwner } from '../app/boats.ts'
 import { Icon } from '../components/Icon.tsx'
@@ -17,8 +17,11 @@ import { PassageLoading } from '../weather/PassageLoading.tsx'
 import { PassageDetails, PassageOverview, usePassageView, type PassageLine } from '../weather/PassageView.tsx'
 import { BestDepartures } from './BestDepartures.tsx'
 import { DeparturePicker } from './DeparturePicker.tsx'
+import { useNowMinute } from './now.ts'
+import type { PassageChoice } from './passageChoice.ts'
 import { useRouteWeather } from './queries.ts'
 import type { RouteWeatherChoice } from './routeWeather.ts'
+import { WaterCard } from './WaterCard.tsx'
 
 /** What the route's weather gives the page's map. */
 export type RouteWeatherMap = PassageMap
@@ -58,20 +61,21 @@ export function RouteWeather({
   boat,
   route,
   onMap,
-  startReverse = false,
-  startPlan = null,
+  passage,
+  water,
+  startOpen = false,
 }: {
   boat: UserBoat
   route: PlannedRoute
   onMap: (m: RouteWeatherMap) => void
-  /** The direction shown first (the dashboard's next passage may sail the route from its end). */
-  startReverse?: boolean
-  /** Opened with "Plan departure": the best departures unfolded, and the one suggested there chosen. */
-  startPlan?: { depart: string | null } | null
+  /** Direction and departure, kept by the page (`usePassageChoice`). */
+  passage: PassageChoice
+  /** The water along the way for them (0.36.0); undefined: not known (yet). */
+  water: RouteWater | undefined
+  /** Opened with "Plan departure": the best departures unfolded. */
+  startOpen?: boolean
 }) {
-  const [reverse, setReverse] = useState(startReverse)
-  // '' = now; one suggested earlier may have passed
-  const [departText, setDepartText] = useState(() => (startPlan?.depart && Date.parse(startPlan.depart) > Date.now() ? toLocalInput(startPlan.depart) : ''))
+  const { reverse, setReverse, departText, setDepartText } = passage
   const now = useNowMinute()
   // the hours the charts are being dragged by (2026-12-19, see `onPan` below); null when they aren't. A drag back to
   // where it began (or to now) is still a drag: the scale stays held until it is let go (owner's report)
@@ -137,6 +141,8 @@ export function RouteWeather({
   const shiftSeconds = !data || !(pending || dragging) ? 0 : (Math.max(Date.now(), dragged) - Date.parse(data.depart)) / 1000
   const directionLabel = (r: boolean) => (r ? `${shortEndName(route.end)} → ${shortEndName(route.start)}` : `${shortEndName(route.start)} → ${shortEndName(route.end)}`)
 
+  const depart = (iso: string) => setDepartText(Date.parse(iso) <= Date.now() ? '' : toLocalInput(new Date(iso)))
+
   return (
     <section className="route-weather" aria-label={t('routeWeather.title')}>
       {/* the departure pinned (0.17), on one row since 0.18.1 (UX review U1); the direction is swapped in the
@@ -150,6 +156,7 @@ export function RouteWeather({
           className={query.isPlaceholderData && !dragging ? 'route-weather-body updating' : 'route-weather-body'}
           aria-busy={query.isFetching}
         >
+          <WaterCard water={water} route={route} draft={boat.details.draft} reverse={reverse} departAt={previewAt} onChoose={depart} />
           {/* every departure hour and the best windows (2026-12-19): a tap sets the departure, as the stepper would */}
           <BestDepartures
             boatId={boat.id}
@@ -157,8 +164,9 @@ export function RouteWeather({
             reverse={reverse}
             speed={choice.speed}
             departAt={previewAt}
-            startOpen={!!startPlan}
-            onChoose={(iso) => setDepartText(Date.parse(iso) <= Date.now() ? '' : toLocalInput(new Date(iso)))}
+            startOpen={startOpen}
+            water={water}
+            onChoose={depart}
           />
           <Passage
             answer={data}
@@ -333,14 +341,4 @@ function Passage({
       <PassageOverview answer={answer} view={view} />
     </div>
   )
-}
-
-/** The time now, to the minute, for the departure field while it says "now". */
-function useNowMinute(): Date {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30_000)
-    return () => clearInterval(id)
-  }, [])
-  return now
 }

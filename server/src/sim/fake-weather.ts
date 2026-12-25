@@ -12,7 +12,9 @@ import type {
   WindField,
 } from '../weather/provider.ts'
 import { windVector } from '../weather/provider.ts'
+import { lowWaterAt } from '../seascape/datum.ts'
 import { sunTimes } from '../weather/sun.ts'
+import type { Levels } from '../tides/levels.ts'
 import { HARBOURS } from './scenarios.ts'
 
 /**
@@ -183,6 +185,12 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
     waterCurrent: { drift: round((0.05 + 0.35 * Math.abs(Math.cos(phase)) + 0.01 * speed) * (1 + 1.5 * narrow)), set: set * RAD },
     seaLevel: round(0.4 * Math.sin(phase)),
   }
+}
+
+/** The simulated tide for the water along routes (0.36.0): in step with `seaLevel`, but as high as the lowest tide there is low; no wind. */
+export async function simulatedLevels(lat: number, lon: number, times: number[]): Promise<Levels> {
+  const range = 0.9 * (lowWaterAt(lat, lon)?.value ?? 0)
+  return { levels: times.map((t) => range * Math.sin((2 * Math.PI * t) / HOUR / 12.42)), windUntil: null }
 }
 
 /** A squall's period (h) and how much of it is squally (the cosine's top): about 6 hours in 53, moving east. */

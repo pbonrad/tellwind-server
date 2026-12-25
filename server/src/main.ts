@@ -7,7 +7,7 @@ import { OpenMeteo } from './openmeteo.ts'
 import { OpenWeatherMapGeocoder } from './openweathermap.ts'
 import { CallBudget } from './weather/budget.ts'
 import { WeatherNow } from './weather/now.ts'
-import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
+import { SimulatedGeocoder, simulatedLevels, SimulatedWeather } from './sim/fake-weather.ts'
 import { RouteForecasts } from './planned/weather.ts'
 import { BackgroundWorker } from './worker.ts'
 import { netherlands } from './registers/netherlands.ts'
@@ -66,7 +66,7 @@ const suggester =
     ? new Suggester({ databaseUrl: config.databaseUrl, seascapeUrl: config.seascapeTilesUrl, soundings: config.soundingsEnabled, seamapUrl: config.seamapEnabled ? config.seamapTilesUrl : null })
     : undefined
 const shared = { ...(depths ? { depths } : {}), ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
-const waterLevels: LevelsAt | undefined = levels && ((...at) => levels.at(...at))
+const waterLevels: LevelsAt | undefined = levels ? (...at) => levels.at(...at) : config.simulatedWeather && config.tidesEnabled ? simulatedLevels : undefined
 const app = buildApp({ config, pool, setup, ...(waterLevels ? { waterLevels } : {}), onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}), ...(suggester ? { suggester } : {}), ...(registers ? { registers } : {}) })
 app.live.start()
 

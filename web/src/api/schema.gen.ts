@@ -569,6 +569,8 @@ export type RouteDeparture = {
   lightWind: number
   /** The Sail index: the share of the way neither upwind nor in too little wind (each point counted once). */
   sailIndex: number
+  /** The water along the way at this departure, as RouteWater (0.36); shallow: too little somewhere; null: not known. */
+  water: "enough" | "tight" | "shallow" | null
   /** The forecast reaches to the arrival; never suggested otherwise. */
   covered: boolean
 }
@@ -581,6 +583,8 @@ export type RouteDepartures = {
   daylightOnly: boolean
   /** Only departures in daylight are suggested. */
   departDaylight: boolean
+  /** Only departures with enough water are suggested (0.36); false also where the water is not known, or just enough at every departure. */
+  enoughWater: boolean
   /** The last forecast hour. */
   forecastEnd: string
   /** Every whole hour, in order. */
@@ -1208,6 +1212,8 @@ export type RouteWater = {
     /** m at the lowest tide */
     depth: number
   } | null
+  /** m, where no departure has even just enough: the least depth on the way at the best of them; else null. */
+  atBest: number | null
   /** Up to then the wind raising or lowering the water counts; null: the tide alone, or no tide. */
   windUntil: string | null
   /** The route's marks with the water as it stands when the boat passes, at the departure asked for. */
@@ -3551,6 +3557,8 @@ export interface Operations {
       daylight?: boolean
       /** Suggest only departures in daylight where the boat sets out; the others stay listed. */
       departDaylight?: boolean
+      /** Suggest only departures with enough water on the way (0.36), not just enough; where the water is not known they stay. */
+      enoughWater?: boolean
     }
     body: never
     response: RouteDepartures

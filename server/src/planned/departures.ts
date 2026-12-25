@@ -1,6 +1,7 @@
 import { sailingOf as windOnCourse, type RatingValues } from '../weather/rating.ts'
 import type { ForecastSeries } from '../weather/provider.ts'
 import { darkAt, lightOf, type Light } from '../weather/sun.ts'
+import type { WaterKind } from './water.ts'
 import { passage, type Passage, type RoutePoint } from './weather.ts'
 
 /**
@@ -44,6 +45,8 @@ export interface DepartureDto extends SailIndexDto {
   departLight: Light
   /** Wind against tide or short chop (not following) somewhere on the passage. */
   broken: boolean
+  /** Enough water at every shallow place when the boat passes (0.36.0), just enough, or too little somewhere; null: not known. */
+  water: WaterKind | null
   /** The forecast reaches to the arrival; else the passage is rated only in part and never suggested. */
   covered: boolean
 }
@@ -82,9 +85,11 @@ export interface SuggestOptions {
   daylightOnly: boolean
   /** Suggest only departures in daylight where the boat sets out (off by default: any hour counts). */
   departDaylight: boolean
+  /** Suggest only departures with enough water, not just enough (owner's decision 2026-12-25); where it is not known they stay. */
+  enoughWater: boolean
 }
 
-export const DEFAULT_SUGGEST: SuggestOptions = { daylightOnly: true, departDaylight: false }
+export const DEFAULT_SUGGEST: SuggestOptions = { daylightOnly: true, departDaylight: false, enoughWater: true }
 
 /**
  * Better first: Easy and Light, then each harder level; within that the Sail index in 10 % steps, then a broken sea,
@@ -101,9 +106,9 @@ export function compareDepartures(a: DepartureDto, b: DepartureDto): number {
   )
 }
 
-/** Whether a departure may be suggested: the forecast reaches its arrival, and (when asked) it departs and arrives in daylight. */
+/** Whether a departure may be suggested: the forecast reaches its arrival, and (when asked) it departs and arrives in daylight and has enough water. */
 export const suggestable = (d: DepartureDto, opts: SuggestOptions = DEFAULT_SUGGEST) =>
-  d.covered && (!opts.daylightOnly || d.dark === 'day') && (!opts.departDaylight || !d.departDark)
+  d.covered && (!opts.daylightOnly || d.dark === 'day') && (!opts.departDaylight || !d.departDark) && (!opts.enoughWater || d.water === null || d.water === 'enough')
 
 /** The Sail index of a passage, with the miles upwind and with too little wind behind it. */
 export function sailIndexOf(p: Pick<Passage, 'points' | 'distance'>): SailIndexDto {
@@ -143,7 +148,7 @@ export function sailIndexOver(
 export function departures(
   points: RoutePoint[],
   series: ForecastSeries,
-  opts: { speed: number; reverse: boolean; from?: number; now: number },
+  opts: { speed: number; reverse: boolean; from?: number; now: number; water?: (depart: number) => WaterKind | null },
 ): DepartureDto[] {
   const first = series.times[0]?.getTime()
   const last = series.times.at(-1)?.getTime()
@@ -164,6 +169,7 @@ export function departures(
       departLight,
       broken: rating.broken,
       ...sailIndexOf(p),
+      water: opts.water?.(t) ?? null,
       covered: rating.level !== null && rating.coveredUntil === null,
     })
   }
@@ -171,14 +177,14 @@ export function departures(
 }
 
 /**
- * Runs of neighbouring suggestable departures alike in tier (Easy and Light together), Sail index step and broken sea, ranked by the best
+ * Runs of neighbouring suggestable departures alike in tier (Easy and Light together), Sail index step, broken sea and water, ranked by the best
  * departure in each; the best `n`.
  */
 export function bestWindows(list: DepartureDto[], n = BEST_WINDOWS, opts: SuggestOptions = DEFAULT_SUGGEST): DepartureWindowDto[] {
   const runs: DepartureDto[][] = []
   let run: DepartureDto[] = []
   const alike = (a: DepartureDto, b: DepartureDto) =>
-    Date.parse(b.depart) - Date.parse(a.depart) === HOUR && tier(a) === tier(b) && sailStep(a) === sailStep(b) && a.broken === b.broken
+    Date.parse(b.depart) - Date.parse(a.depart) === HOUR && tier(a) === tier(b) && sailStep(a) === sailStep(b) && a.broken === b.broken && a.water === b.water
   for (const d of list) {
     if (!suggestable(d, opts)) {
       // it breaks the run

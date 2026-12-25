@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OnTheWay as OnTheWayData, WayCorrection } from '../src/api/schema.gen.ts'
@@ -258,6 +259,22 @@ describe('depths and rocks along a planned route (0.33)', () => {
     const data = { ...shoals([stretch('a', 'shallow', 2000, 1000, 1), stretch('b', 'tight', 9000, 800, 2)]), rocks: [rock] }
     expect(wayMarkers(data).map((m) => [m.id, m.tone])).toEqual([['a', 'alert'], ['b', 'open'], ['1', 'plain'], ['20', 'open']])
     expect(wayMarkers(data, undefined, true).map((m) => m.id)).toEqual(['a', '1'])
+  })
+
+  it('a switch between the depths at the departure and at the lowest tide (0.36.0); no box where the water by departure is known', async () => {
+    const onLowest = vi.fn()
+    const data = shoals([stretch('a', 'shallow', 2000, 1000, 1)])
+    const props = { way: data, airHeight: null, owner: true, highlighted: null, onHighlight: () => {}, onOpen: () => {} }
+    const { rerender } = render(<MemoryRouter><OnTheWay {...props} passing={{ label: 'Leaving Thu 08:00', lowest: false, onLowest }} /></MemoryRouter>)
+    expect(screen.getByRole('button', { name: 'Leaving Thu 08:00' }).getAttribute('aria-pressed')).toBe('true')
+    expect(text()).toContain('Depths when you pass')
+    await userEvent.click(screen.getByRole('button', { name: 'Lowest tide' }))
+    expect(onLowest).toHaveBeenCalledWith(true)
+    rerender(<MemoryRouter><OnTheWay {...props} passing={{ label: 'Leaving Thu 08:00', lowest: true, onLowest }} /></MemoryRouter>)
+    expect(text()).toContain('Depths at lowest tide')
+    cleanup()
+    render(<WayWarning way={data} shallows={false} onShow={() => {}} />)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('the warning names how much is too shallow and leads to the first such stretch', () => {

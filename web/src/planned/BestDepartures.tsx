@@ -1,30 +1,35 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon.tsx'
-import type { RouteDeparture, RouteDepartures } from '../api/schema.gen.ts'
+import type { RouteDeparture, RouteDepartures, RouteWater } from '../api/schema.gen.ts'
 import { dayKey, formatTime, formatWeekdayDay, formatWeekdayTime } from '../format/time.ts'
 import { format } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { KNOT, LevelBadge, LIGHT_WIND_KN, percent, SailIndexBadge, sailReasons } from '../weather/WeatherOverview.tsx'
 import { useRouteDepartures } from './queries.ts'
+import { alwaysAlike } from './water.ts'
+import { WaterParts } from './WaterCard.tsx'
 
 const HOUR = 3_600_000
 
 /**
  * The suggestions' filters (owner's decisions 2026-12-19: they depend on the route, so the user chooses): arrive in
- * daylight (on by default) and depart in daylight (off: any hour counts). Remembered per route in this browser only.
+ * daylight (on by default) and depart in daylight (off: any hour counts); enough water on the way (0.36.0, on, owner's
+ * decision 2026-12-25), only where the water differs by departure. Remembered per route in this browser only.
  */
 export interface DepartureFilters {
   arrive: boolean
   depart: boolean
+  water: boolean
 }
 
-const DEFAULT_FILTERS: DepartureFilters = { arrive: true, depart: false }
+const DEFAULT_FILTERS: DepartureFilters = { arrive: true, depart: false, water: true }
 const filtersKey = (boatId: string, routeId: string) => `tellwind.departureFilters.${boatId}.${routeId}`
 
 export function storedFilters(boatId: string, routeId: string): DepartureFilters {
   try {
     const v = JSON.parse(localStorage.getItem(filtersKey(boatId, routeId)) ?? 'null') as Partial<DepartureFilters> | null
-    return { arrive: typeof v?.arrive === 'boolean' ? v.arrive : DEFAULT_FILTERS.arrive, depart: typeof v?.depart === 'boolean' ? v.depart : DEFAULT_FILTERS.depart }
+    const or = (key: keyof DepartureFilters) => (typeof v?.[key] === 'boolean' ? v[key] : DEFAULT_FILTERS[key])
+    return { arrive: or('arrive'), depart: or('depart'), water: or('water') }
   } catch {
     return DEFAULT_FILTERS
   }
@@ -32,7 +37,7 @@ export function storedFilters(boatId: string, routeId: string): DepartureFilters
 
 function storeFilters(boatId: string, routeId: string, f: DepartureFilters) {
   try {
-    if (f.arrive === DEFAULT_FILTERS.arrive && f.depart === DEFAULT_FILTERS.depart) localStorage.removeItem(filtersKey(boatId, routeId))
+    if (f.arrive === DEFAULT_FILTERS.arrive && f.depart === DEFAULT_FILTERS.depart && f.water === DEFAULT_FILTERS.water) localStorage.removeItem(filtersKey(boatId, routeId))
     else localStorage.setItem(filtersKey(boatId, routeId), JSON.stringify(f))
   } catch {
     // private mode: the choice lasts for this page only
@@ -40,7 +45,7 @@ function storeFilters(boatId: string, routeId: string, f: DepartureFilters) {
 }
 
 /** A departure the filters leave out of the suggestions (dimmed in the strip; the forecast's own gaps are hatched). */
-const filteredOut = (d: RouteDeparture, f: DepartureFilters) => (f.arrive && d.dark !== 'day') || (f.depart && d.departDark)
+const filteredOut = (d: RouteDeparture, f: DepartureFilters) => (f.arrive && d.dark !== 'day') || (f.depart && d.departDark) || (f.water && d.water !== null && d.water !== 'enough')
 
 /** A Sail index under this is marked in the strip, as the server's `LOW_SAIL_INDEX` (kept in step by hand). */
 export const LOW_SAIL_INDEX = 0.5
@@ -63,6 +68,7 @@ export function BestDepartures({
   speed,
   departAt,
   startOpen = false,
+  water,
   onChoose,
 }: {
   boatId: string
@@ -70,6 +76,8 @@ export function BestDepartures({
   reverse: boolean
   /** Unfolded at first: opened with "Plan departure". */
   startOpen?: boolean
+  /** The departures with enough water (0.36.0): a blue bar under each day where they differ. */
+  water?: RouteWater | undefined
   /** m/s */
   speed: number
   /** The departure shown (now, chosen or dragged to). */
@@ -81,7 +89,8 @@ export function BestDepartures({
   const [explained, setExplained] = useState(false)
   const [filters, setFilters] = useState(() => storedFilters(boatId, routeId))
   const id = useId()
-  const query = useRouteDepartures(boatId, routeId, { reverse, speed, daylight: filters.arrive, departDaylight: filters.depart }, open)
+  const query = useRouteDepartures(boatId, routeId, { reverse, speed, daylight: filters.arrive, departDaylight: filters.depart, enoughWater: filters.water }, open)
+  const windows = water?.status === 'ready' && !alwaysAlike(water) ? water.windows : null
   const toggle = (key: keyof DepartureFilters) => {
     const next = { ...filters, [key]: !filters[key] }
     setFilters(next)
@@ -114,12 +123,18 @@ export function BestDepartures({
       {open ? (
         <div id={id} className="best-departures-body">
           <p id={`${id}-hint`} className="best-departures-hint muted" hidden={!explained}>
-            {t('departures.hint', { wind: format('windSpeed', LIGHT_WIND_KN * KNOT, 0) })}
+            {t('departures.hint', { wind: format('windSpeed', LIGHT_WIND_KN * KNOT, 0) })} {windows ? t('departures.waterHint') : null}
           </p>
           {/* the filters as pills right under the title (owner's report: a checkbox on its own line looked lost) */}
           <div className="best-departures-filters" role="group" aria-label={t('departures.filters')}>
             {/* a tick while on, a plus while off, so a pill keeps its size (owner's wish) and the off one looks whole
                 (owner's report 2026-12-19: an empty gap felt like something missing) */}
+            {windows ? (
+              <button type="button" className="filter-pill" aria-pressed={filters.water} onClick={() => toggle('water')}>
+                <Icon name={filters.water ? 'check' : 'plus'} size={14} />
+                {t('water.enough')}
+              </button>
+            ) : null}
             <button type="button" className="filter-pill" aria-pressed={filters.depart} onClick={() => toggle('depart')}>
               <Icon name={filters.depart ? 'check' : 'plus'} size={14} />
               {t('departures.departDaylight')}
@@ -133,7 +148,7 @@ export function BestDepartures({
             data.departures.length ? (
               <>
                 {data.best.length ? <Suggestions data={data} departAt={departAt} onChoose={onChoose} /> : <p className="muted">{t('departures.noMatch')}</p>}
-                <DepartureStrip departures={data.departures} filters={{ arrive: data.daylightOnly, depart: data.departDaylight }} departAt={departAt} onChoose={onChoose} />
+                <DepartureStrip departures={data.departures} filters={{ arrive: data.daylightOnly, depart: data.departDaylight, water: data.enoughWater }} water={windows} departAt={departAt} onChoose={onChoose} />
               </>
             ) : (
               <p className="muted">{t('departures.none')}</p>
@@ -175,6 +190,7 @@ function notes(d: RouteDeparture): string[] {
   else if (d.dark === 'sunrise') out.push(t('departures.beforeSunrise'))
   else if (d.dark === 'sunset') out.push(t('departures.afterSunset'))
   if (d.broken) out.push(t('departures.broken'))
+  if (d.water === 'tight' || d.water === 'shallow') out.push(t(`departures.water.${d.water}`))
   return out
 }
 
@@ -223,12 +239,14 @@ function Suggestions({ data, departAt, onChoose }: { data: RouteDepartures; depa
 function DepartureStrip({
   departures,
   filters,
+  water,
   departAt,
   onChoose,
 }: {
   departures: RouteDeparture[]
   /** Those the filters leave out are dimmed: never suggested, still a tap away. */
   filters: DepartureFilters
+  water: RouteWater['windows'] | null
   departAt: string
   onChoose: (iso: string) => void
 }) {
@@ -302,11 +320,16 @@ function DepartureStrip({
                 />
               )
             })}
+            {water ? (
+              <span className="departure-water" aria-hidden="true">
+                <WaterParts day={new Date(day.first)} windows={water} />
+              </span>
+            ) : null}
           </div>
         )
       })}
       {tip ? <DepartureTip d={tip.d} x={tip.x} y={tip.y} out={filteredOut(tip.d, filters)} /> : null}
-      <StripKey departures={departures} filters={filters} />
+      <StripKey departures={departures} filters={filters} water={water} />
     </div>
   )
 }
@@ -316,7 +339,7 @@ function DepartureStrip({
  * filters leave out, those the forecast does not reach, and a low Sail index (owner's decision 2026-12-20: a mark, the
  * colour staying the level). The cells say it all to screen readers.
  */
-function StripKey({ departures, filters }: { departures: RouteDeparture[]; filters: DepartureFilters }) {
+function StripKey({ departures, filters, water }: { departures: RouteDeparture[]; filters: DepartureFilters; water: RouteWater['windows'] | null }) {
   const levels = [1, 2, 3, 4, 5].filter((level) => departures.some((d) => d.level === level))
   const cell = (props: Record<string, string>) => <span className="departure-key-cell" {...props} />
   return (
@@ -341,6 +364,13 @@ function StripKey({ departures, filters }: { departures: RouteDeparture[]; filte
           {cell({ 'data-covered': 'false' })} {t('departures.keyBeyond')}
         </span>
       ) : null}
+      {(['enough', 'tight'] as const).map((kind) =>
+        water?.some((w) => w.kind === kind) ? (
+          <span key={kind}>
+            <span className="departure-key-water" data-kind={kind} /> {t(`water.key.${kind}`)}
+          </span>
+        ) : null,
+      )}
     </p>
   )
 }
@@ -375,6 +405,7 @@ function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: numbe
   else if (d.dark === 'sunrise') lines.push({ text: t('departures.beforeSunrise') })
   else if (d.dark === 'sunset') lines.push({ text: t('departures.afterSunset') })
   if (d.broken) lines.push({ text: t('departures.broken') })
+  if (d.water === 'tight' || d.water === 'shallow') lines.push({ text: t(`departures.water.${d.water}`) })
   return (
     <div ref={ref} className="departure-tip" style={{ top: y }} aria-hidden="true">
       <strong className="departure-tip-when">

@@ -23,7 +23,7 @@ import { besideOf, depthsOf, drawnDepths, routeDepths, shallowParts } from '../s
 import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
-import { AHEAD_MS, routeWater, type LevelsAt } from './water.ts'
+import { AHEAD_MS, alwaysTight, routeWater, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type PassageOptions, type RouteForecast, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
 
@@ -283,22 +283,30 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
 
   // every whole hour of the forecast as a departure, and the best windows (2026-12-19, owner's decisions: Easy and
   // Light first, then the sail, daylight at the arrival, no broken sea, the fewest miles upwind or becalmed; any hour;
-  // `daylight`: suggest only those arriving in daylight)
+  // `daylight`: suggest only those arriving in daylight; `enoughWater` (0.36): only those with enough water on the way)
   app.get(`${base}/:routeId/departures`, auth, async (req) => {
     const boat = await boatFor(req)
     const { speed, reverse, from } = passageChoice(req, boat)
-    const { daylight, departDaylight } = req.query as { daylight?: string; departDaylight?: string }
-    for (const [name, v] of [['daylight', daylight], ['departDaylight', departDaylight]] as const) {
+    const { daylight, departDaylight, enoughWater } = req.query as { daylight?: string; departDaylight?: string; enoughWater?: string }
+    for (const [name, v] of [['daylight', daylight], ['departDaylight', departDaylight], ['enoughWater', enoughWater]] as const) {
       if (v !== undefined && v !== 'true' && v !== 'false') throw new HttpError(400, 'bad_request', `${name}: true or false`)
     }
-    const suggest = { daylightOnly: daylight !== 'false', departDaylight: departDaylight === 'true' }
     const { points, forecast, end } = await routeForecast(req, boat.id)
-    const list = departures(points, forecast.series, { speed, reverse, from, now: Date.now() })
+    const now = Date.now()
+    const water = opts.depths && opts.waterLevels ? await waterOf(req, boat, opts.waterLevels, { speed, reverse, from, depart: null, now }) : null
+    const suggest = {
+      daylightOnly: daylight !== 'false',
+      departDaylight: departDaylight === 'true',
+      // where it is just enough whenever the boat leaves the filter would leave nothing
+      enoughWater: enoughWater !== 'false' && water?.status === 'ready' && !alwaysTight(water),
+    }
+    const list = departures(points, forecast.series, { speed, reverse, from, now, ...(water ? { water: (t: number) => waterAt(water, t) } : {}) })
     return {
       reverse,
       speed,
       daylightOnly: suggest.daylightOnly,
       departDaylight: suggest.departDaylight,
+      enoughWater: suggest.enoughWater,
       forecastEnd: end.toISOString(),
       departures: list,
       best: bestWindows(list, undefined, suggest),
@@ -306,6 +314,9 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       simulated: forecast.source === 'simulated',
     }
   })
+
+  const waterOf = (req: FastifyRequest, boat: { details: { draft: number | null } }, levels: LevelsAt, choice: WaterChoice) =>
+    routeWater(pool, routeId(req), boat.details.draft, levels, choice, (err) => req.log.warn({ err: { message: err.message } }, 'water along a route failed'))
 
   // when there is enough water along a route (0.36; owner and crew, never share pages), and its marks at one departure
   const waterLimit = new RateLimiter(WATER_PER_MINUTE)
@@ -320,7 +331,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const wait = waterLimit.hit(currentUser(req).id)
     if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
     if (!opts.depths || !opts.waterLevels) throw new HttpError(503, 'unavailable', 'Depths or tides are not available', { 'Retry-After': '60' })
-    return routeWater(pool, routeId(req), boat.details.draft, opts.waterLevels, { ...choice, depart, now }, (err) => req.log.warn({ err: { message: err.message } }, 'water along a route failed'))
+    return waterOf(req, boat, opts.waterLevels, { ...choice, depart, now })
   })
 
   app.patch(`${base}/:routeId`, auth, async (req) => {

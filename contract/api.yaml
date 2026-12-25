@@ -2276,7 +2276,8 @@ paths:
         group, Sail index step and broken sea, ranked by their best hour. Easy and Light passages come
         first (they count the same), then Sustained, Demanding, Dangerous; the level itself is not changed. Within that
         the Sail index (`sailIndex`, the share of the way neither upwind nor with too little wind) in 10 % steps, then no
-        wind against tide or short chop, then the exact Sail index, then the earlier. With `daylight` only departures arriving in daylight are suggested, with `departDaylight` only those leaving in daylight. Hours whose passage
+        wind against tide or short chop, then the exact Sail index, then the earlier. With `daylight` only departures arriving in daylight are suggested, with `departDaylight` only those leaving in daylight. `water` (0.36) says whether
+        there is enough water when the boat passes the shallow places; with `enoughWater` only departures with enough are suggested. Hours whose passage
         the forecast does not reach to the end are listed, never suggested. Uses
         the same forecast as the weather along the route and counts against the same 30 requests a minute per user.
       parameters:
@@ -2285,6 +2286,7 @@ paths:
         - { name: speed, in: query, schema: { type: number, minimum: 0.5, maximum: 25 }, description: "m/s; default the boat's planning speed, else 5 kn." }
         - { name: daylight, in: query, schema: { type: boolean, default: true }, description: 'Suggest only departures arriving in daylight (not after sunset); the others stay listed.' }
         - { name: departDaylight, in: query, schema: { type: boolean, default: false }, description: 'Suggest only departures in daylight where the boat sets out; the others stay listed.' }
+        - { name: enoughWater, in: query, schema: { type: boolean, default: true }, description: 'Suggest only departures with enough water on the way (0.36), not just enough; where the water is not known they stay.' }
       responses:
         '200':
           description: Every departure hour and the best windows.
@@ -3361,7 +3363,7 @@ components:
     RouteDeparture:
       type: object
       additionalProperties: false
-      required: [depart, arrive, level, dark, departDark, departLight, broken, upwind, lightWind, sailIndex, covered]
+      required: [depart, arrive, level, dark, departDark, departLight, broken, upwind, lightWind, sailIndex, water, covered]
       properties:
         depart: { type: string, format: date-time }
         arrive: { type: string, format: date-time }
@@ -3373,17 +3375,19 @@ components:
         upwind: { type: number, minimum: 0, description: 'm upwind (a beat), by the share of the points passed.' }
         lightWind: { type: number, minimum: 0, description: 'm with too little wind to sail, by the share of the points passed.' }
         sailIndex: { type: number, minimum: 0, maximum: 1, description: 'The Sail index: the share of the way neither upwind nor in too little wind (each point counted once).' }
+        water: { type: [string, 'null'], enum: [enough, tight, shallow, null], description: 'The water along the way at this departure, as RouteWater (0.36); shallow: too little somewhere; null: not known.' }
         covered: { type: boolean, description: 'The forecast reaches to the arrival; never suggested otherwise.' }
 
     RouteDepartures:
       type: object
       additionalProperties: false
-      required: [reverse, speed, daylightOnly, departDaylight, forecastEnd, departures, best, source, simulated]
+      required: [reverse, speed, daylightOnly, departDaylight, enoughWater, forecastEnd, departures, best, source, simulated]
       properties:
         reverse: { type: boolean }
         speed: { type: number, description: m/s }
         daylightOnly: { type: boolean, description: 'Only departures arriving in daylight are suggested.' }
         departDaylight: { type: boolean, description: 'Only departures in daylight are suggested.' }
+        enoughWater: { type: boolean, description: 'Only departures with enough water are suggested (0.36); false also where the water is not known, or just enough at every departure.' }
         forecastEnd: { type: string, format: date-time, description: The last forecast hour. }
         departures: { type: array, items: { $ref: '#/components/schemas/RouteDeparture' }, description: 'Every whole hour, in order.' }
         best:
@@ -4171,7 +4175,7 @@ components:
         When there is enough water along a planned route (0.36). Approximate: not for navigation, and enough does not say that the boat fits.
         pending: its depths are not worked out yet; no_draft: the boat's draft is not known; no_tide: a shallow place has no tide gauge
         near enough; failed: the gauges are out of reach. Only ready says anything about departures.
-      required: [status, reverse, speed, from, to, windows, decides, windUntil, passing]
+      required: [status, reverse, speed, from, to, windows, decides, atBest, windUntil, passing]
       properties:
         status: { type: string, enum: [ready, pending, no_draft, no_tide, failed] }
         reverse: { type: boolean }
@@ -4198,6 +4202,7 @@ components:
             distance: { type: number, description: "m from the route's start along its line" }
             position: { $ref: '#/components/schemas/Position' }
             depth: { type: number, description: 'm at the lowest tide' }
+        atBest: { type: [number, 'null'], description: 'm, where no departure has even just enough: the least depth on the way at the best of them; else null.' }
         windUntil: { type: [string, 'null'], format: date-time, description: 'Up to then the wind raising or lowering the water counts; null: the tide alone, or no tide.' }
         passing:
           type: [object, 'null']

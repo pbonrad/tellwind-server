@@ -88,10 +88,10 @@ export function useDestinationWeather(boatId: string, d: Pick<Destination, 'rout
 export function useRouteDepartures(
   boatId: string,
   routeId: string,
-  choice: { reverse: boolean; speed: number; daylight: boolean; departDaylight: boolean; from?: number },
+  choice: { reverse: boolean; speed: number; daylight: boolean; departDaylight: boolean; enoughWater: boolean; from?: number },
   enabled = true,
 ) {
-  const query = { reverse: choice.reverse, speed: Math.round(choice.speed * 1e4) / 1e4, daylight: choice.daylight, departDaylight: choice.departDaylight, ...(choice.from ? { from: Math.round(choice.from) } : {}) }
+  const query = { reverse: choice.reverse, speed: Math.round(choice.speed * 1e4) / 1e4, daylight: choice.daylight, departDaylight: choice.departDaylight, enoughWater: choice.enoughWater, ...(choice.from ? { from: Math.round(choice.from) } : {}) }
   return useQuery({
     enabled,
     queryKey: ['routeDepartures', boatId, routeId, query],
@@ -99,6 +99,23 @@ export function useRouteDepartures(
     placeholderData: keepPreviousData,
     staleTime: 10 * 60_000,
     refetchInterval: 10 * 60_000,
+    retry: (count, err) => count < 1 && !(err instanceof ApiError),
+  })
+}
+
+/**
+ * When there is enough water along a route in the coming week, and its marks at one departure (0.36.0). An error (depths or
+ * tides switched off) is final: the route then shows the lowest tide only. The last answer stays while another departure is asked for.
+ */
+export function useRouteWater(boatId: string, routeId: string, choice: RouteWeatherChoice, enabled: boolean) {
+  const query = routeWeatherQuery(choice)
+  return useQuery({
+    enabled,
+    queryKey: ['routeWater', boatId, routeId, query],
+    queryFn: ({ signal }) => api('getRouteWater', { params: { boatId, routeId }, query, signal }),
+    placeholderData: (last, lastQuery) => (lastQuery?.queryKey[2] === routeId && last?.reverse === query.reverse ? last : undefined),
+    staleTime: 10 * 60_000,
+    refetchInterval: (q) => (q.state.data?.status === 'pending' ? 10_000 : q.state.error ? false : 10 * 60_000),
     retry: (count, err) => count < 1 && !(err instanceof ApiError),
   })
 }

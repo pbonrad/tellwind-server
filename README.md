@@ -56,6 +56,8 @@ trips, look back with statistics, and export them as a readable logbook.
 - **Depths, rocks and land along a route:** a warning where a planned route crosses land or a breakwater, where it is tight or too shallow for the boat's draft at the
   lowest tide, marked orange and red on its line and listed with the least depth, mapped rocks and wrecks close to
   it, and areas where entry is prohibited or restricted, also while you draw. Approximate, for planning, not for navigation.
+- **Enough water by the tide:** in tidal waters a planned route says whether there is enough water at the departure you chose and when there is, by
+  tide gauges and the wind forecast, and the best departures leave out hours with too little. A forecast, not for navigation.
 - **Suggested routes** (switched off by default): pick a start and an end, and Tellwind suggests a way for the boat's draft at the
   lowest tide: off land, rocks, wind farms and prohibited areas, on the right side of cardinal marks, through marked channels.
   One line, or two to choose from. It goes through locks and canals and under bridges the boat fits or that open. A first draft to change and check on a chart: no tide yet.
@@ -651,11 +653,20 @@ Good to know:
     10 %, then no wind against tide or short chop, then the earlier hour. Daylight only counts through two filters,
     remembered per route in the browser, which suggest only departures that leave or arrive between sunrise and
     sunset: *Depart in daylight* (off by default) and *Arrive in daylight* (on); the others are dimmed in the strip.
+    Where the water depends on the departure a third one, *Enough water* (on), leaves out hours with too little or just enough,
+    and a blue bar under each day shows when there is enough (light blue: just enough).
     Hours whose passage the forecast doesn't reach to the end are hatched and never suggested. A minus marks an hour
     with a Sail index under 50 %, the colour staying the level; on a computer, the pointer over an hour shows its
     arrival, level, Sail index and why. The suggestions and the passage card show the Sail index beside the level, as
     important as it, as a wind icon with the percentage; the miles behind it show on hover (the alerts list them too). A tap on a window or an hour makes
     it the departure.
+  - **Enough water:** where the tide decides whether the boat gets through, a card under the departure says so: *Enough water*
+    (half a metre more than the boat's draft, plus how far the depths may be off), *Just enough water* (at least the draft) or *Too little water*,
+    with the least depth and where it is. Its bar shows the day's departures, dark blue enough, light blue just enough, empty too little; a tap on a blue part
+    or on the next times with enough water sets the departure. It looks a week ahead, every quarter of an hour, at the boat's planning speed: the depth at the
+    lowest tide plus the tide of the gauges nearby (up to 20 km) and what the wind adds or takes. It needs the draft, and does not know waiting times at locks.
+    Nothing is shown where the departure makes no difference. Without a gauge nearby it only says what is too shallow at the lowest tide. Surveys can be old and banks
+    move: a forecast for planning, not for navigation.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,
     dangerous), the level of its worst stretch: each place along the route gets the strongest of
     its wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4, 5, 6 and 7), its gusts (bands
@@ -733,7 +744,8 @@ Good to know:
 - **Depths and rocks on the way:** the same tab lists where a planned route is *Too shallow* (less water than the
   boat's draft at the lowest tide) or *Tight* (less than half a metre more than that, plus how far the depth may be off), with the
   least depth and for how long, and marks these stretches on the route's line: red dashes and orange. *Tight* does not say that
-  the boat fits. Too shallow water also puts a red line above the tabs and a warning sign in the routes list. It needs the draft
+  the boat fits. In tidal waters the marks show the depths when the boat passes at the chosen departure, *Lowest tide* above the list
+  the least there can be. Where the water by departure is not known, too shallow water puts a red line above the tabs; the warning sign in the routes list always means the lowest tide. It needs the draft
   (Settings → Boat → details). While you draw a route the marks follow about a second after each change.
   Mapped rocks, wrecks and obstructions within 100 m of the line are listed too, unless they are mapped 2 m or more deeper than the
   draft. Many rocks are not mapped at all: no entry does not mean safe.
@@ -742,8 +754,7 @@ Good to know:
   changing level (0.3 m). *No depth known for …* adds up what the surveys don't show: most harbours and canals, and water beside
   the shore where a survey is too coarse, and too little water right beside a lock (500 m, and on from there where it ends within another kilometre: its outer harbour) or bridge (300 m) and in the harbour a route starts or ends in (its last 500 m), where nearly every survey shows some. Dredged channels and entrances can look shallower than they are.
   In the Netherlands Rijkswaterstaat's own soundings go before these surveys where there are any: channels move, and are dredged. Elsewhere, where
-  a fairway on the map lies between its red and green marks and the survey shows the deep water beside them, no depth counts as known. Real tides are
-  not used: at high water there is more. For planning, not for navigation: check the chart.
+  a fairway on the map lies between its red and green marks and the survey shows the deep water beside them, no depth counts as known. For planning, not for navigation: check the chart.
 - **Crosses land:** a red warning when 50 m or more of a planned route lie on land, with each such stretch in the list and in red
   dashes on the line, also while you draw and in the routes list. It needs no draft. Rivers, canals and harbours count as water;
   a line that cuts the corner of a narrow canal is reported too.
@@ -1308,7 +1319,7 @@ Set these in `.env`:
 | `IMPORT_MAX_BYTES` | `67108864` | Largest file accepted by the import API (64 MiB); the CLI has no limit |
 | `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): names the start and end places of tracks and the home harbour. Optional. |
 | `WEATHER_SERVICE` | `open-meteo` | `open-meteo` = weather from [Open-Meteo](https://open-meteo.com) (no key, non-commercial use); `off` = no weather |
-| `TIDES_ENABLED` | `true` | High and low water from [Open Waters](https://openwaters.io/tides/database)' tide gauges (partly for non-commercial use only). `false` = from Open-Meteo's ocean model, an hour or more off in places such as the Wadden Sea |
+| `TIDES_ENABLED` | `true` | High and low water from [Open Waters](https://openwaters.io/tides/database)' tide gauges (partly for non-commercial use only). `false` = from Open-Meteo's ocean model, an hour or more off in places such as the Wadden Sea, and planned routes don't say when there is enough water |
 | `OPEN_METEO_API_KEY` | | Key of a paid Open-Meteo plan (commercial use); unset = the free API |
 | `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |
