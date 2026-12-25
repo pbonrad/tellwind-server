@@ -11,30 +11,17 @@ import { alwaysAlike, nextEnough, QUARTER, waterAt, windowsOn, type WaterWindow 
 /** A shallow place this close to an end of the route (m) is "near" it; else its distance is given. */
 const NEAR_END_M = 3 * 1852
 
+type Says = { kind: 'enough' | 'tight' | 'shallow'; title: string; text: string; /** The next departures with enough, where this one has too little. */ next?: WaterWindow | undefined; /** The departures differ: worth a look at the day. */ differs?: boolean }
+
 /**
- * Whether there is enough water at the chosen departure, and when there is (0.36.0, owner's decisions 2026-12-25): a bar with
- * that day's departures (enough, just enough, too little) and the next ones with enough water. In place of the box saying that the
- * route is too shallow at the lowest tide. Too shallow where there is no tide: only that, no times. Nothing where the departure makes no difference. By the forecast, not for navigation.
+ * The water at a departure in words (0.36.0), for the route's page and the dashboard's "Leaving now". Null where nothing is to
+ * be said: not known yet, or enough whenever the boat leaves. `from`: the boat sets out that far along (m, in the direction sailed).
  */
-export function WaterCard({
-  water,
-  route,
-  draft,
-  reverse,
-  departAt,
-  onChoose,
-}: {
-  water: RouteWater | undefined
-  route: PlannedRoute
-  draft: number | null
-  reverse: boolean
-  departAt: string
-  onChoose: (iso: string) => void
-}) {
+export function waterSays({ water, route, draft, reverse, from = 0, departAt }: { water: RouteWater | undefined; route: PlannedRoute; draft: number | null; reverse: boolean; from?: number; departAt: string }): Says | null {
   if (!water || draft === null) return null
   if (water.status === 'no_tide') {
-    const tooShallow = route.onTheWay?.depths?.tooShallow ?? 0
-    return tooShallow > 0 ? <Card kind="shallow" title={t('water.lowest')} text={t('water.noTide', { length: formatDistance(tooShallow) })} /> : null
+    const tooShallow = from ? shallowAhead(route, reverse, from) : (route.onTheWay?.depths?.tooShallow ?? 0)
+    return tooShallow > 0 ? { kind: 'shallow', title: t('water.lowest'), text: t('water.noTide', { length: formatDistance(tooShallow) }) } : null
   }
   if (water.status !== 'ready') return null
   if (water.always) {
@@ -42,7 +29,7 @@ export function WaterCard({
     const length = route.onTheWay?.depths?.stretches.find((s) => s.kind === 'shallow' && distance >= s.distance - 1 && distance <= s.distance + s.length + 1)?.length
     const values = { depth: depthText(depth), draft: draftOf(draft) }
     const what = depth <= 0 || length === undefined ? t('water.always', values) : t('water.alwaysFor', { ...values, length: length < 200 ? formatNear(length) : formatDistance(length) })
-    return <Card kind="shallow" title={t('water.shallowAt', { where: placeOf(distance) })} text={`${what} ${t('water.noTideThere')}`} />
+    return { kind: 'shallow', title: t('water.shallowAt', { where: placeOf(distance) }), text: `${what} ${t('water.noTideThere')}` }
   }
   if (alwaysAlike(water)) return null
   const at = Date.parse(departAt)
@@ -52,9 +39,8 @@ export function WaterCard({
   if (!water.windows.length) {
     const depth = water.atBest === null ? null : depthText(water.atBest)
     const where = water.decides ? placeOf(water.decides.distance) : ''
-    return <Card kind="shallow" title={t('water.never')} text={depth === null ? t('water.draft', { draft: draftText }) : t('water.neverText', { depth, where, draft: draftText })} />
+    return { kind: 'shallow', title: t('water.never'), text: depth === null ? t('water.draft', { draft: draftText }) : t('water.neverText', { depth, where, draft: draftText }) }
   }
-  const next = kind === 'enough' ? undefined : nextEnough(water, at)
   // the marks of another departure say nothing about this one, while its own are on their way
   const asked = water.passing && Math.abs(Date.parse(water.passing.depart) - at) < QUARTER ? water.passing : null
   const spot = kind === 'enough' ? undefined : shallowest(asked?.stretches, kind)
@@ -66,26 +52,57 @@ export function WaterCard({
       : kind === 'tight'
         ? t('water.tightText', { depth: depthText(spot.depth), where: placeOf(spot.distance), spare: formatDepth(Math.max(0, Math.floor(spot.depth * 10 + 1e-6) / 10 - draft)) })
         : t(spot.depth <= 0 ? 'water.dryText' : 'water.shallowText', { depth: depthText(spot.depth), length: formatDistance(spot.length), where: placeOf(spot.distance), draft: draftText })
-  return (
-    <Card kind={kind} title={t(`water.${kind}`)} text={text}>
-      <DayBar windows={water.windows} at={at} onChoose={onChoose} />
-      {next ? (
-        <button type="button" className="button-small water-next" onClick={() => onChoose(next.from)}>
-          {t('water.next', { when: spanText(next, dayKey(next.from) !== dayKey(departAt)) })}
-        </button>
-      ) : null}
-    </Card>
-  )
+  return { kind, title: t(`water.${kind}`), text, next: kind === 'enough' ? undefined : nextEnough(water, at), differs: true }
 
   /** "near Schiermonnikoog", or how far on: from the end the boat leaves. */
   function placeOf(distance: number): string {
     const rest = route.distance - distance
     const near = distance < rest ? route.start : route.end
     if (near.place && Math.min(distance, rest) <= NEAR_END_M) return t('water.near', { place: shortEndName(near) })
-    const from = reverse ? route.end : route.start
+    const first = reverse ? route.end : route.start
     const sailed = formatDistance(reverse ? rest : distance)
-    return from.place ? t('water.after', { distance: sailed, place: shortEndName(from) }) : t('way.fromStart', { distance: sailed })
+    return first.place ? t('water.after', { distance: sailed, place: shortEndName(first) }) : t('way.fromStart', { distance: sailed })
   }
+}
+
+/** How much of the way still ahead is too shallow at the lowest tide (m). */
+const shallowAhead = (route: PlannedRoute, reverse: boolean, from: number) =>
+  (route.onTheWay?.depths?.stretches ?? [])
+    .filter((s) => s.kind === 'shallow')
+    .reduce((sum, s) => sum + Math.min(s.length, Math.max(0, (reverse ? route.distance - s.distance : s.distance + s.length) - from)), 0)
+
+/** "Enough water 11:45–17:00", with the weekday where it is another day than the departure's. */
+export const nextText = (next: WaterWindow, departAt: string) => t('water.next', { when: spanText(next, dayKey(next.from) !== dayKey(departAt)) })
+
+/**
+ * Whether there is enough water at the chosen departure, and when there is (0.36.0, owner's decisions 2026-12-25): a bar with
+ * that day's departures (enough, just enough, too little) and the next ones with enough water. In place of the box saying that the
+ * route is too shallow at the lowest tide. Too shallow where there is no tide: only that, no times. Nothing where the departure makes no difference. By the forecast, not for navigation.
+ */
+export function WaterCard({
+  onChoose,
+  ...passage
+}: {
+  water: RouteWater | undefined
+  route: PlannedRoute
+  draft: number | null
+  reverse: boolean
+  departAt: string
+  onChoose: (iso: string) => void
+}) {
+  const says = waterSays(passage)
+  if (!says) return null
+  const { kind, title, text, next, differs } = says
+  return (
+    <Card kind={kind} title={title} text={text}>
+      {differs ? <DayBar windows={passage.water!.windows} at={Date.parse(passage.departAt)} onChoose={onChoose} /> : null}
+      {next ? (
+        <button type="button" className="button-small water-next" onClick={() => onChoose(next.from)}>
+          {nextText(next, passage.departAt)}
+        </button>
+      ) : null}
+    </Card>
+  )
 }
 
 /** As the depths beside it, 1.85 m to the centimetre. */

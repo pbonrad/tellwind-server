@@ -540,7 +540,8 @@ Good to know:
     Open-Meteo when the page opens and every 15 minutes while it is open; it is not stored.
     With a next destination there is a *Passage* tab between them: how demanding leaving now would be, the best
     window, *Plan departure* to the route's page (its best departures unfolded, the suggested one chosen), and the bridges, locks and borders on the way; the map then shows the
-    whole way. The level of leaving now also stands beside the next destination on every tab.
+    whole way. The level of leaving now also stands beside the next destination on every tab,
+    and so does *Too little water* where the tide leaves too little for the boat's draft; the tab says how much there is, where, and when there is enough.
     A boat that went offline while under way keeps its track on the dashboard.
   - **Wind on the map:** the wind button on the dashboard's map (owner and crew, not on share
     pages) turns it on and off. It draws the forecast wind around the shown area as moving

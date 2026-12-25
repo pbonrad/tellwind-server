@@ -9,7 +9,10 @@ import type { BackState } from '../tracks/TrackPage.tsx'
 import { alertText, alertWhen, mergeAlerts, SHOWN_ELSEWHERE } from '../weather/AlertsList.tsx'
 import { LevelBadge, LevelButton, SailIndexBadge } from '../weather/WeatherOverview.tsx'
 import { leaves, storedFilters } from './BestDepartures.tsx'
-import { useRouteDepartures, useRouteWeather } from './queries.ts'
+import { useNowMinute } from './now.ts'
+import { quarterOf } from './passageChoice.ts'
+import { useRoute, useRouteDepartures, useRouteWater, useRouteWeather } from './queries.ts'
+import { nextText, waterSays } from './WaterCard.tsx'
 
 /** Alerts the card shows at most: the rest is on the route page. */
 const MAX_ALERTS = 2
@@ -22,6 +25,17 @@ function passageOf(boat: UserBoat, d: Destination) {
 }
 
 const useLeavingNow = (boat: UserBoat, d: Destination) => useRouteWeather(boat.id, d.routeId, { ...passageOf(boat, d), depart: null })
+
+/** Whether there is too little or just enough water to leave now (0.36.0); null: enough, or not known. */
+function useWaterNow(boat: UserBoat, d: Destination) {
+  const passage = passageOf(boat, d)
+  const departAt = quarterOf(useNowMinute())
+  const route = useRoute(boat.id, d.routeId).data
+  const ready = route?.onTheWay?.depths?.status === 'ready'
+  const { data } = useRouteWater(boat.id, d.routeId, { ...passage, depart: departAt }, ready)
+  const says = route && ready ? waterSays({ water: data, route, draft: boat.details.draft, reverse: d.reverse, from: passage.from, departAt }) : null
+  return says && says.kind !== 'enough' ? { ...says, departAt } : null
+}
 
 /** The route's page with its best departures unfolded and the suggested one chosen (owner's decision 2026-12-23). */
 function planTo(boatId: string, routeId: string, reverse: boolean, depart: string | undefined): string {
@@ -38,21 +52,35 @@ function PlanLink({ to, back }: { to: string; back: BackState }) {
   )
 }
 
-/** The level of leaving now in the Next destination box, on every tab (0.28); nothing until it is known. */
+/** The level of leaving now in the Next destination box, on every tab (0.28), and too little water (0.36.0); nothing until it is known. */
 export function LeavingNowLevel({ boat, destination, onShow }: { boat: UserBoat; destination: Destination; onShow: () => void }) {
   const { data, isPlaceholderData } = useLeavingNow(boat, destination)
-  return data && !isPlaceholderData ? <LevelButton level={data.rating.level} what={t('nextPassage.now')} onShow={onShow} /> : null
+  const water = useWaterNow(boat, destination)
+  return (
+    <>
+      {data && !isPlaceholderData ? <LevelButton level={data.rating.level} what={t('nextPassage.now')} onShow={onShow} /> : null}
+      {water?.kind === 'shallow' ? (
+        <button type="button" className="level-button next-destination-water" onClick={onShow} title={t('passage.show')}>
+          <Icon name="depth" size={16} />
+          <span className="visually-hidden">{t('nextPassage.now')}: </span>
+          {water.title}
+        </button>
+      ) : null}
+    </>
+  )
 }
 
 /**
  * The next passage while moored (0.28, owner's decision 2026-12-19: a compact card, not the route's whole weather; first
  * in the Passage tab since 2026-12-23): how demanding leaving now is with its main alerts, the best window (with the
- * route's own filters) and the way to the route page to plan it. For planning, not for navigation.
+ * route's own filters) and the way to the route page to plan it. Since 0.36.0 also too little or just enough water to
+ * leave now, and when there is enough. For planning, not for navigation.
  */
 export function NextPassage({ boat, destination: d }: { boat: UserBoat; destination: Destination }) {
   const weather = useLeavingNow(boat, d)
   const { departures, window, best } = useBestWindow(boat, d.routeId, passageOf(boat, d))
   const now = weather.data
+  const water = <WaterNow boat={boat} destination={d} back={{ back: { to: `/boats/${encodeURIComponent(boat.id)}`, label: t('nav.dashboard') } }} />
   const alerts = now ? mergeAlerts(now.rating.warnings.filter((w) => !SHOWN_ELSEWHERE.has(w.kind))).slice(0, MAX_ALERTS) : []
   const dashboard = `/boats/${encodeURIComponent(boat.id)}`
   return (
@@ -69,6 +97,7 @@ export function NextPassage({ boat, destination: d }: { boat: UserBoat; destinat
               <LevelBadge level={now.rating.level} />
               {now.sailIndex ? <SailIndexBadge value={now.sailIndex} /> : null}
             </span>
+            {water}
             {alerts.map((a) => (
               <span key={`${a.kind}-${a.counts}`} className="next-passage-note muted">
                 {[alertText(a), alertWhen(a)].filter(Boolean).join(' · ')}
@@ -85,11 +114,35 @@ export function NextPassage({ boat, destination: d }: { boat: UserBoat; destinat
           ) : null}
         </dl>
       ) : (
-        <p className="muted" role="status">
-          {t(weather.isError ? 'nextPassage.unavailable' : 'nextPassage.loading')}
-        </p>
+        <>
+          <p className="muted" role="status">
+            {t(weather.isError ? 'nextPassage.unavailable' : 'nextPassage.loading')}
+          </p>
+          {weather.isError ? water : null}
+        </>
       )}
     </section>
+  )
+}
+
+/** Too little or just enough water to leave now, and the next departures with enough: there, on the route's page. */
+function WaterNow({ boat, destination: d, back }: { boat: UserBoat; destination: Destination; back: BackState }) {
+  const water = useWaterNow(boat, d)
+  if (!water) return null
+  return (
+    <span className="next-passage-water" data-kind={water.kind}>
+      <Icon name="depth" size={18} />
+      <span>
+        <strong>{water.title}</strong>
+        {/* narrow: a number stays with its unit */}
+        <span className="next-passage-note muted">{water.text.replace(/(\d) (?=[a-z]{1,2}\b)/g, '$1\u00a0')}</span>
+        {water.next ? (
+          <Link className="next-passage-note" to={planTo(boat.id, d.routeId, d.reverse, water.next.from)} state={back}>
+            {nextText(water.next, water.departAt)}
+          </Link>
+        ) : null}
+      </span>
+    </span>
   )
 }
 

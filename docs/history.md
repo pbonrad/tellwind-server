@@ -480,6 +480,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   - The gauges' non-commercial licence is fine for a release (owner).
 - Enough water on the route page (0.36.0, 2026-12-25; owner's decisions on pictures): a card under the departure instead of the box about the lowest tide; a blue bar
   under each day of the best departures rather than dimming alone; only hours with enough water suggested, not just enough; the marks follow the departure.
+- Too little water on the dashboard's "Leaving now" (0.36.0, owner, 2026-12-25): in words beside the next destination on every tab; how much, where and the next time with enough on
+  the Passage tab, where just enough is said too. Enough is not mentioned.
 - Tide gauges on the map (0.36.0, 2026-12-25; owner's idea after Navionics, built as in the pictures approved): a symbol with a level bar and an arrow, a click opens
   the day's curve above the lowest tide. No stream arrows. On a route at the chosen departure, on the dashboard now.
 - Three suggested routes the owner questioned (0.36.0, 2026-12-25), each a general fault, now in `scripts/routes/routes.json`:

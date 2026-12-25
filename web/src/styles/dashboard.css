@@ -2262,6 +2262,31 @@ button.weather-warning:hover {
 .next-passage-note {
   font-size: 0.85rem;
 }
+/* too little or just enough water to leave now (0.36.0) */
+.next-passage-water {
+  display: flex;
+  gap: var(--space-2);
+}
+.next-passage-water > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warning);
+}
+.next-passage-water > span > * {
+  display: block;
+  width: fit-content;
+}
+.next-passage-water[data-kind='shallow'] :is(svg, strong) {
+  color: var(--danger);
+}
+.level-button.next-destination-water {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--danger);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
 /* the best window's time on a line of its own, so its level and Sail index stay side by side */
 .next-passage-rating > strong {
   flex-basis: 100%;

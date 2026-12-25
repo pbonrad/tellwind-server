@@ -5,6 +5,7 @@ import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { useDebounced } from '../tracks/TracksPage.tsx'
 import { useNowMinute } from './now.ts'
 import { useRouteWater } from './queries.ts'
+import { QUARTER } from './water.ts'
 
 /** The water is worked out for departures this far ahead (ms); a little less than the server's week, so that none is refused. */
 const WATER_AHEAD_MS = 7 * 86_400_000 - 60_000
@@ -28,12 +29,14 @@ export function usePassageChoice(startReverse = false, startPlan: { depart: stri
   return { reverse, setReverse, departText, setDepartText }
 }
 
+/** "Now" by the quarter of an hour, the server's own step. */
+export const quarterOf = (now: Date) => new Date(Math.floor(now.getTime() / QUARTER) * QUARTER).toISOString()
+
 /** The water along the route for that passage (0.36.0); `settled`: it is known, or known not to be. */
 export function usePassageWater(boat: UserBoat, route: PlannedRoute | undefined, choice: PassageChoice): { water: RouteWater | undefined; settled: boolean } {
   const now = useNowMinute()
   const chosen = choice.departText ? fromLocalInput(choice.departText) : undefined
-  // "now" by the quarter of an hour, the server's own step
-  const depart = chosen ?? new Date(Math.floor(now.getTime() / 900_000) * 900_000).toISOString()
+  const depart = chosen ?? quarterOf(now)
   const asked = useDebounced(depart, 300)
   const ready = route?.onTheWay?.depths?.status === 'ready'
   const query = useRouteWater(

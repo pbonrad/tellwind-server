@@ -3,7 +3,7 @@ import { act, cleanup, render, renderHook, screen, waitFor, within } from '@test
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Boat, Dashboard, Destination, DestinationWeather, OnTheWay, PlannedRoute, RouteDepartures, RouteWeather, Track, TrackWeather, UserBoat, WeatherNow } from '../src/api/schema.gen.ts'
+import type { Boat, Dashboard, Destination, DestinationWeather, OnTheWay, PlannedRoute, RouteDepartures, RouteWeather, Track, TrackWeather, UserBoat, WeatherNow, RouteWater } from '../src/api/schema.gen.ts'
 import { useConnection } from '../src/app/connection.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { DashboardPage, Instruments } from '../src/dashboard/DashboardPage.tsx'
@@ -304,7 +304,7 @@ let otherRequests: string[] = []
 function renderDashboard(
   data: Dashboard | (() => Response),
   boat: Boat | UserBoat = BOAT,
-  opts: { weatherNow?: WeatherNow | 'unavailable'; url?: string; route?: PlannedRoute; ahead?: DestinationWeather | 'not_underway' } = {},
+  opts: { weatherNow?: WeatherNow | 'unavailable'; url?: string; route?: PlannedRoute; water?: (from: string) => RouteWater; ahead?: DestinationWeather | 'not_underway' } = {},
 ) {
   seriesRequests = []
   otherRequests = []
@@ -336,6 +336,10 @@ function renderDashboard(
       if (/\/routes\/[^/]+\/(weather|departures)$/.test(url.pathname)) {
         otherRequests.push(`GET ${url.pathname}${url.search}`)
         return json(url.pathname.endsWith('/weather') ? routeWeather() : departures())
+      }
+      if (/\/routes\/[^/]+\/water$/.test(url.pathname) && opts.water) {
+        otherRequests.push(`GET ${url.pathname}${url.search}`)
+        return json(opts.water(url.searchParams.get('depart')!))
       }
       if (/\/routes\/[^/]+$/.test(url.pathname) && opts.route) return json(opts.route)
       if (/\/tracks\/[^/]+\/weather$/.test(url.pathname)) return json(trackWeather())
@@ -946,6 +950,38 @@ describe('mooring mode', () => {
     const link = await screen.findByRole('link', { name: 'Plan departure' })
     expect(link).toHaveAttribute('href', expect.stringMatching(/^\/boats\/7\/routes\/9\?reverse=1&plan=1/))
     await waitFor(() => expect(otherRequests.filter((r) => r.includes('from=7408') && r.includes('reverse=true'))).toHaveLength(2))
+  })
+
+  it('too little water to leave now (0.36.0): beside the level on every tab, how much and when there is enough on Passage', async () => {
+    const destination = bound({ along: 0, distance: 10 * NM, eta: null, line: null })
+    const draft = { ...BOAT, details: { ...NO_DETAILS.details, draft: 1.8 } }
+    const deep = plannedRoute({ depths: { status: 'ready', tooShallow: 324, stretches: [], unknown: [] } as unknown as OnTheWay['depths'] })
+    const later = (from: string, h: number) => new Date(Date.parse(from) + h * 3_600_000).toISOString()
+    const spot = (kind: 'shallow' | 'tight', depth: number) => ({ id: 'd', kind, distance: 9.5 * NM, length: 324, depth, usual: depth, position: north(9.5), line: [[10, 54.15], [10, 54.16]] })
+    const water = (kind: 'shallow' | 'tight' | 'enough') => (from: string): RouteWater => ({
+      status: 'ready', reverse: false, speed: 2.5, from, to: later(from, 168), always: null, decides: null, atBest: null, windUntil: null,
+      windows: [...(kind === 'shallow' ? [] : [{ from, to: later(from, 1), kind }]), { from: later(from, 48), to: later(from, 50), kind: 'enough' }],
+      passing: { depart: from, tooShallow: 324, stretches: kind === 'enough' ? [] : [spot(kind, kind === 'shallow' ? 1.37 : 2)] },
+    })
+    renderDashboard(moored({ destination }), draft, { route: deep, water: water('shallow') })
+    // on the Weather tab already; a tap opens Passage
+    await userEvent.click(await screen.findByRole('button', { name: /^Leaving now: ?Too little water$/ }))
+    const card = await screen.findByRole('region', { name: 'Next passage' })
+    await waitFor(() => expect(card).toHaveTextContent('Too little water1.3 m for 0.17 nm near Northport, the boat draws 1.8 m'))
+    const link = within(card).getByRole('link', { name: /^Enough water \w{3},? / })
+    const asked = new URL(otherRequests.find((r) => r.includes('/water'))!.slice(4), 'http://localhost').searchParams.get('depart')!
+    expect(new URL(link.getAttribute('href')!, 'http://localhost').searchParams.get('depart')).toBe(later(asked, 48))
+    cleanup()
+    // just enough: only on Passage
+    renderDashboard(moored({ destination }), draft, { route: deep, water: water('tight'), url: '/boats/7?tab=passage' })
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Next passage' })).toHaveTextContent('Just enough water2.0 m near Northport, 0.2 m under the keel'))
+    expect(screen.queryByRole('button', { name: /enough water/ })).toBeNull()
+    cleanup()
+    // enough: no word about it
+    renderDashboard(moored({ destination }), draft, { route: deep, water: water('enough'), url: '/boats/7?tab=passage' })
+    await waitFor(() => expect(otherRequests.some((r) => r.includes('/water'))).toBe(true))
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Next passage' })).toHaveTextContent('Best window'))
+    expect(screen.queryByText(/(enough|little) water/i)).toBeNull()
   })
 
   it('online: the instruments without their age; a remembered History tab under way opens Weather moored', async () => {
