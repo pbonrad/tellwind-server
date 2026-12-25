@@ -45,14 +45,14 @@ describe('drawing a line', () => {
     expect(fixedPoints(d)).toEqual([0, 5])
     // C was moved to the nearest water by the search
     const wet: Point = [10.21, 54.11]
-    d = reroute(d, fixedPoints(d, 2), [[A, wet], [wet, F, G]])
+    d = reroute(d, fixedPoints(d, 2), [[A, wet], [wet, F, G]], 2)
     expect(d).toMatchObject({ points: [A, wet, F, G], through: [wet], selected: null })
     expect(throughOf(d)).toEqual([1])
     // the next one leaves everything before the fixed point alone
     d = insertAfter(insertAfter(d, 0, B), 3, E)
     expect(fixedPoints(d, 4)).toEqual([2, 4, 5])
     const X: Point = [10.45, 54.2]
-    d = reroute(d, [2, 4, 5], [[wet, X, E], [E, G]])
+    d = reroute(d, [2, 4, 5], [[wet, X, E], [E, G]], 4)
     expect(d.points).toEqual([A, B, wet, X, E, G])
     expect(throughOf(d)).toEqual([2, 4])
     d = movePoint(d, 2, [10.25, 54.12])
@@ -69,6 +69,30 @@ describe('drawing a line', () => {
     expect(throughOf(redo(d))).toEqual([2, 4])
     // the start moved to the nearest water is no point to pass
     expect(reroute(startDrawing([A, C]), [0, 1], [[B, C]])).toMatchObject({ points: [B, C], through: [] })
+  })
+
+  it('points set or moved by hand stay in a way worked out beside them; the whole route again does without (owner, 2026-12-25)', () => {
+    const [E, F, G]: [Point, Point, Point] = [[10.4, 54.1], [10.5, 54.1], [10.6, 54.1]]
+    const M: Point = [10.01, 54.12]
+    let d = movePoint(startDrawing([A, B, C, E, F, G]), 1, M)
+    d = movePoint(d, 4, [10.5, 54.2])
+    // C and E were placed by the search, M and the fifth by hand
+    expect(fixedPoints(d, 3)).toEqual([0, 1, 3, 4, 5])
+    expect(fixedPoints(d)).toEqual([0, 5])
+    const wet: Point = [10.5, 54.21]
+    d = reroute(d, [0, 1, 3, 4, 5], [[A, M], [M, E], [E, wet], [wet, G]], 3)
+    expect(d.points).toEqual([A, M, E, wet, G])
+    expect(throughOf(d)).toEqual([2])
+    // still by hand, where the search put it, for the next one
+    expect(fixedPoints(insertAfter(d, 2, F), 3)).toEqual([2, 3, 4, 5])
+    // made one to pass: no longer only by hand
+    expect(throughOf(reroute(d, fixedPoints(d, 1), [[A, M], [M, E]], 1))).toEqual([1, 2])
+    // the whole route again
+    const again = reroute(d, fixedPoints(d), [[A, E], [E, G]])
+    expect(again.points).toEqual([A, E, G])
+    expect(again.byHand).toEqual([])
+    expect(fixedPoints(undo(again), 1)).toEqual([0, 1, 2])
+    expect(removePoint(d, 1).byHand).toEqual([wet])
   })
 
   it('length and half way', () => {

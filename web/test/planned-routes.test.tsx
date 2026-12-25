@@ -646,6 +646,27 @@ describe('suggested routes (0.33)', () => {
     await waitFor(() => expect(calls.find((c) => c.path.endsWith('/routes/1/line'))).toMatchObject({ body: { through: [W] } }))
   })
 
+  it('the ring keeps the points moved by hand beside it; "Calculate again" goes without them (owner, 2026-12-25)', async () => {
+    draft = 1.9
+    suggestRoutes = true
+    const [M, V] = [[10.25, 54.5], [10.3, 54.7]]
+    const saved: PlannedRoute = { ...route('1', de('Kiel'), de('Marstal')), geometry: { type: 'LineString', coordinates: [S, [10.2, 54.5], [10.2, 54.6], [10.2, 54.7], E] as [number, number][] } }
+    const straight = (from: number[], to: number[]) => answer({ routes: [{ ...recommended, coordinates: [from, to] }] })
+    suggestions = [straight(S, M), straight(M, V), straight(V, E)]
+    const calls = fakeServer([saved])
+    open('/boats/1/routes/1?edit=1')
+    await screen.findByRole('list', { name: 'Points' })
+    act(() => map.props!.edit!.onMove(1, M as [number, number]))
+    act(() => map.props!.edit!.onMove(3, V as [number, number]))
+    fireEvent.click(screen.getByRole('button', { name: 'Route through point 4' }))
+    await waitFor(() => expect(points()).toEqual([S, M, V, E]))
+    expect(suggestCalls(calls)).toEqual([[S, M], [M, V], [V, E]])
+    expect(map.props!.edit!.through).toEqual([2]) // only the one asked for
+    suggestions = [straight(S, V), straight(V, E)]
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate again' }))
+    await waitFor(() => expect(points()).toEqual([S, V, E]))
+  })
+
   it('no way through a point: the line stays, and it says why; without suggestions there is no ring', async () => {
     draft = 1.9
     suggestRoutes = true

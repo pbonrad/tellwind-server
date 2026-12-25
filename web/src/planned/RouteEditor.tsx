@@ -268,7 +268,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   }, [way, line])
   // on the line as it was: gone while it changes
   const shoals = useMemo(() => (drawnWay.stale ? null : badStretches(way)), [drawnWay.stale, way])
-  /** Of a route its ends and the points to pass count, whatever lies between them; with `index` ("Route through here") only the way beside that point. */
+  /** Of a route its ends and the points to pass count, whatever lies between them; with `index` ("Route through here") only the way beside that point, by way of the points set by hand. */
   const ask = (index?: number) => {
     if (!drawing || line.length < 2) return
     const at = fixedPoints(drawing, index)
@@ -289,7 +289,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
           const ways = answers.length === 1 ? answer.routes.map((r) => [r]) : answer.routes.length ? [answers.map((a) => a.routes[0]!)] : []
           setState((s) => {
             if (!s) return s
-            const drawn = ways.map((w) => reroute(s.drawing, at, w.map((r) => r.coordinates.map(rounded))))
+            const drawn = ways.map((w) => reroute(s.drawing, at, w.map((r) => r.coordinates.map(rounded)), index))
             const suggestion = { asked: line, part, movedThrough, answer, lines: drawn.map((d) => d.points) }
             // beside one point the map stays where the user has it
             return { ...s, suggestion, ...(drawn[0] ? { drawing: drawn[0], suggested: s.suggested + (part ? 0 : 1) } : {}) }

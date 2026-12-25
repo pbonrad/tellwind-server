@@ -613,8 +613,8 @@ Good to know:
   goes into the drawing, to change, save or undo; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
   *Calculate again* on a route's page, or beside Undo and Redo while changing it, suggests a new line between its start and end; the old one stays until you save.
   - **Another way:** drag the line to where you want to pass. That moves only this point, and nothing is calculated. Then tap the ring beside it,
-    *Route through here*: the way up to the next fixed point on each side (the start, the end or another such point) is worked out again, and
-    your corrections further away stay. The point is now fixed and drawn as a ring; moved again, the ring is paler until you tap *Route through here* once more. It is saved with the route, and *Calculate again* goes through it. A route can have up to 25.
+    *Route through here*: the way up to the next fixed point on each side (the start, the end or another such point) is worked out again. Points you
+    moved or added by hand stay, and the new way goes through them; delete one with the bin if it is in the way. *Calculate again* does without them, and so does the ring once the route was saved and opened again. The point is now fixed and drawn as a ring; moved again, the ring is paler until you tap *Route through here* once more. It is saved with the route, and *Calculate again* goes through it. A route can have up to 25.
     One on land or in too shallow water moves to the nearest water that fits. Places too far apart for one suggestion can be joined this way.
   - It keeps off land, breakwaters, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
     cardinal marks on their named side, and goes round a shoal with such marks around it unless that is far. Between a channel's red and green marks it may go where a coarse survey shows too little water;

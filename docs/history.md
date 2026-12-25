@@ -458,6 +458,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   corrections; only the ring beside the selected point does, and only up to the fixed points on either side. Fixed points are saved with the
   route, so that *Calculate again* keeps them. No second route to choose from with them: the way is chosen already. Not in *Manual*. A fixed point moved since is a paler ring until its way
   is worked out again; ordinary corners moved by hand are not marked (too much on the map).
+  Those moved or added by hand stay when the ring is tapped, the new way goes through them (owner, 2026-12-25); *Calculate again* does without them.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

@@ -3,7 +3,7 @@ import { distanceBetween } from '../map/geometry.ts'
 /** [longitude, latitude] */
 export type Point = [number, number]
 
-type Line = Pick<Drawing, 'points' | 'through' | 'moved'>
+type Line = Pick<Drawing, 'points' | 'through' | 'moved' | 'byHand'>
 
 /** A line being drawn or changed on the map: its points, the one selected, and the lines before and after for undo and redo. */
 export interface Drawing {
@@ -12,6 +12,8 @@ export interface Drawing {
   through: Point[]
   /** Those of them moved since the way there was worked out: the lines beside them are straight. */
   moved: Point[]
+  /** Points set or moved by hand: a way worked out beside them goes through them (owner, 2026-12-25). Not saved. */
+  byHand: Point[]
   selected: number | null
   past: Line[]
   future: Line[]
@@ -26,21 +28,21 @@ export const rounded = ([lon, lat]: readonly number[]): Point => {
 }
 const same = (a: Point | undefined, b: Point | undefined) => !!a && !!b && a[0] === b[0] && a[1] === b[1]
 
-export const startDrawing = (points: readonly number[][] = [], through: readonly number[][] = []): Drawing => ({ points: points.map(rounded), through: through.map(rounded), moved: [], selected: null, past: [], future: [], nudged: null })
+export const startDrawing = (points: readonly number[][] = [], through: readonly number[][] = []): Drawing => ({ points: points.map(rounded), through: through.map(rounded), moved: [], byHand: [], selected: null, past: [], future: [], nudged: null })
 
-const lineOf = ({ points, through, moved }: Drawing): Line => ({ points, through, moved })
+const lineOf = ({ points, through, moved, byHand }: Drawing): Line => ({ points, through, moved, byHand })
 
-const step = (d: Drawing, points: Point[], selected: number | null, { through, moved }: Pick<Drawing, 'through' | 'moved'> = d): Drawing => ({ points, through, moved, selected, past: [...d.past, lineOf(d)], future: [], nudged: null })
+const step = (d: Drawing, points: Point[], selected: number | null, marks: Partial<Omit<Line, 'points'>> = {}): Drawing => ({ ...lineOf(d), ...marks, points, selected, past: [...d.past, lineOf(d)], future: [], nudged: null })
 
 /** A point after the last one; the same place twice adds nothing. */
 export function append(d: Drawing, at: readonly number[]): Drawing {
   const p = rounded(at)
-  return same(d.points.at(-1), p) ? d : step(d, [...d.points, p], null)
+  return same(d.points.at(-1), p) ? d : step(d, [...d.points, p], null, { byHand: [...d.byHand, p] })
 }
 
 /** A point between `index` and the next one, selected. */
 export const insertAfter = (d: Drawing, index: number, at: readonly number[]): Drawing =>
-  step(d, [...d.points.slice(0, index + 1), rounded(at), ...d.points.slice(index + 1)], index + 1)
+  step(d, [...d.points.slice(0, index + 1), rounded(at), ...d.points.slice(index + 1)], index + 1, { byHand: [...d.byHand, rounded(at)] })
 
 /** Half way to the next point (on the map's straight line); after the last one nothing. */
 export function middleAfter(points: Point[], index: number): Point | null {
@@ -57,12 +59,17 @@ export function movePoint(d: Drawing, index: number, to: readonly number[], byKe
   const passed = throughOf(d).includes(index)
   const through = d.through.map((x) => (same(x, old) ? p : x))
   const moved = passed ? [...d.moved.filter((x) => !same(x, old)), p] : d.moved
-  if (byKey && d.nudged === index) return { ...d, points, through, moved, future: [] }
-  return { ...step(d, points, index, { through, moved }), nudged: byKey ? index : null }
+  const byHand = passed ? d.byHand : [...d.byHand.filter((x) => !same(x, old)), p]
+  if (byKey && d.nudged === index) return { ...d, points, through, moved, byHand, future: [] }
+  return { ...step(d, points, index, { through, moved, byHand }), nudged: byKey ? index : null }
 }
 
-export const removePoint = (d: Drawing, index: number): Drawing =>
-  d.points[index] ? step(d, d.points.filter((_, i) => i !== index), null, { through: d.through.filter((p) => !same(p, d.points[index])), moved: d.moved.filter((p) => !same(p, d.points[index])) }) : d
+export function removePoint(d: Drawing, index: number): Drawing {
+  const gone = d.points[index]
+  if (!gone) return d
+  const without = (list: Point[]) => list.filter((p) => !same(p, gone))
+  return step(d, d.points.filter((_, i) => i !== index), null, { through: without(d.through), moved: without(d.moved), byHand: without(d.byHand) })
+}
 
 export const replacePoints = (d: Drawing, points: Point[]): Drawing => step(d, points, null)
 
@@ -76,27 +83,36 @@ export const throughOf = ({ points, through }: Pick<Drawing, 'points' | 'through
 /** Those of them moved since the way there was worked out. */
 export const movedOf = (d: Drawing): number[] => throughOf(d).filter((i) => d.moved.some((p) => same(p, d.points[i])))
 
-/** The fixed points: both ends and those to pass. With `index` only that one and its neighbours among them: what is worked out again for it. */
-export function fixedPoints(d: Pick<Drawing, 'points' | 'through'>, index?: number): number[] {
+/**
+ * The fixed points: both ends and those to pass. With `index` what is worked out again for that one: from the fixed point
+ * before it to the one after it, by way of the points set by hand between them.
+ */
+export function fixedPoints(d: Pick<Drawing, 'points' | 'through' | 'byHand'>, index?: number): number[] {
   const all = [0, ...throughOf(d), d.points.length - 1]
   if (index === undefined) return all
-  return [all.findLast((i) => i < index)!, index, all.find((i) => i > index)!]
+  const [before, after] = [all.findLast((i) => i < index)!, all.find((i) => i > index)!]
+  const between = d.points.flatMap((p, i) => (i > before && i < after && (i === index || (!same(d.points[i - 1], p) && d.byHand.some((x) => same(x, p)))) ? [i] : []))
+  return [before, ...between, after]
 }
 
 /**
- * The line with new ways between fixed points: `ways[k]` from point `at[k]` to `at[k + 1]`. Those points are to be passed
- * from now on, where the ways have them (on the nearest water that fits); whatever else lay between them is gone, the rest stays.
+ * The line with new ways between fixed points: `ways[k]` from point `at[k]` to `at[k + 1]`. Those points stay what they
+ * are, where the ways have them (on the nearest water that fits), and `pass` is one to pass from now on; whatever else lay
+ * between them is gone, the rest stays.
  */
-export function reroute(d: Drawing, at: number[], ways: Point[][]): Drawing {
+export function reroute(d: Drawing, at: number[], ways: Point[][], pass?: number): Drawing {
   const points = cleaned([...d.points.slice(0, at[0]), ...ways.flat(), ...d.points.slice(at.at(-1)! + 1)])
   const met = [ways[0]![0]!, ...ways.map((w) => w.at(-1)!)]
-  const kept = d.through.filter((p) => !at.some((i) => same(d.points[i], p)))
-  // the ends are fixed as long as they are ends
-  const through = [...kept, ...met.filter((p) => !same(p, points[0]) && !same(p, points.at(-1)))]
+  const passed = new Set(throughOf(d))
+  if (pass !== undefined) passed.add(pass)
+  const replaced = d.points.slice(at[0], at.at(-1)! + 1)
+  const outside = (list: Point[]) => list.filter((p) => !replaced.some((x) => same(x, p)))
+  const through = [...outside(d.through), ...met.filter((_, k) => passed.has(at[k]!))]
+  const byHand = [...outside(d.byHand), ...met.filter((_, k) => !passed.has(at[k]!) && d.byHand.some((p) => same(p, d.points[at[k]!])))]
   // at both edges only one side was worked out: moved before, they still are
   const edges = [0, at.length - 1].filter((k) => d.moved.some((p) => same(p, d.points[at[k]!])))
-  const moved = [...d.moved.filter((p) => !at.some((i) => same(d.points[i], p))), ...edges.map((k) => met[k]!)]
-  return step(d, points, null, { through, moved })
+  const moved = [...outside(d.moved), ...edges.map((k) => met[k]!)]
+  return step(d, points, null, { through, moved, byHand })
 }
 
 /** Another line in the place of the last step's: choosing between suggested routes stays one step to undo. */
