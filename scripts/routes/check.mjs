@@ -60,7 +60,7 @@ async function suggest(name) {
   const routes = []
   for (const r of found.routes ?? []) {
     const along = stretches(await new Depths(tiles, seamap).along(r.line), draft).stretches
-    const sum = (kind) => Math.round(along.reduce((m, d) => (d.kind === kind ? m + d.length : m), 0))
+    const sum = (kind) => Math.round(along.reduce((m, d) => (d.kind === kind ? m + d.to - d.from : m), 0))
     const land = landAlong(r.line, await seamap(tilesAlong(r.line, 150, 14)))
     routes.push({
       kind: r.kind, nm: +(r.length / 1852).toFixed(2), rocks: r.clearOfRocks, prohibited: r.prohibited,
