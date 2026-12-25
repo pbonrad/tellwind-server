@@ -173,13 +173,16 @@ export class TideGauges {
   }
 }
 
+/** The service splits the Dutch IJ, one letter: "I Jmuiden". */
+const spelled = (name: string) => name.replace(/\bI J(?=[a-z])/g, 'IJ')
+
 /** The gauges of an answer that can be predicted; one that cannot be read is left out. */
 function gaugesIn(answer: unknown): Gauge[] {
   if (!Array.isArray(answer)) throw new Error('Tide gauges: unexpected answer')
   return answer.flatMap((s) => {
     const { lat, hat } = s?.astronomical_bounds ?? {}
     const ok = typeof s?.id === 'string' && s.predictions !== false && [s.latitude, s.longitude, lat, hat].every(Number.isFinite)
-    return ok ? [{ id: s.id, name: typeof s.name === 'string' ? s.name : '', lat: s.latitude, lon: s.longitude, range: hat - lat }] : []
+    return ok ? [{ id: s.id, name: typeof s.name === 'string' ? spelled(s.name) : '', lat: s.latitude, lon: s.longitude, range: hat - lat }] : []
   })
 }
 

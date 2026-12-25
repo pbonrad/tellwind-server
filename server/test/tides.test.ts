@@ -159,6 +159,11 @@ describe('tides from gauges', () => {
     expect(down.calls).toHaveLength(1)
   })
 
+  it('the Dutch IJ in names, which the service splits', async () => {
+    const [g] = await gauges(api([{ ...HERE, name: 'I Jmuiden Buitenhaven' }])).near(HARBOUR.lat, HARBOUR.lon)
+    expect(g!.name).toBe('IJmuiden Buitenhaven')
+  })
+
   it('an answer with gaps is not kept', async () => {
     const a = api([HERE])
     const cut = (async (url: string, init?: RequestInit) => {
