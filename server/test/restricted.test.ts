@@ -243,6 +243,21 @@ describe('restricted areas (0.33)', () => {
     expect(await pass([mark('north', 128, 128 + off)], 128)).toBeCloseTo(lat(128), 3)
   })
 
+  it('turns round a cardinal mark with the room it should have, also off the path the search found (Les Minquiers: 95 m; `npm run check:routes` has that one)', async () => {
+    const g = grid()
+    // a bank from the west that ends in a point, an east mark off it
+    for (let x = 0; x < 180; x++) for (let y = Math.ceil(128 - (180 - x) / 3); y <= 128 + (180 - x) / 3; y++) g.depth[y * g.width + x] = 0
+    const [lon, lat] = at(g, 182, 128)
+    const found = await suggestOn(g, at(g, 140, 10), at(g, 90, 246), { draft: 1.9, seamap: serve([box(g, 182, 128, 182, 128, { osm_id: 1, 'seamark:type': 'buoy_cardinal', 'seamark:buoy_cardinal:category': 'east' })]) })
+    const line = 'routes' in found ? found.routes[0]!.line : []
+    const off = Math.min(...line.slice(1).map((p, k) => nearestOn(line[k]!, p, [lon, lat]).off))
+    // 223 m without
+    expect(off).toBeGreaterThan(245)
+    expect(off).toBeLessThan(400)
+    expect(line.length).toBeLessThanOrEqual(4)
+    expect(Math.max(...line.map((p) => p[0]))).toBeGreaterThan(lon)
+  })
+
   describe('on a route\'s page', () => {
     let pool: Pool
     let close: () => Promise<void>

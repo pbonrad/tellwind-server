@@ -117,8 +117,8 @@ export const MOST_AREA_TILES = 200
 
 /** A corner more has to save this much: the course is changed only where that is worth it (owner, 2026-12-25; 100 before: in and out between marks west of Den Oever). */
 export const CORNER_M = 250
-/** Near its corners a line may turn anywhere: a place to do so this often, up to this far from them; elsewhere so many over its whole length. */
-export const TURNS = { every: 40, corner: 200, along: 100 }
+/** Near its corners a line may turn anywhere: a place to do so this often, up to this far from them; elsewhere so many over its whole length. Beside a cardinal mark at so many times its `ROOM_M`: the legs from there pass nearer than the corner. */
+export const TURNS = { every: 40, corner: 200, along: 100, room: 1.2 }
 /** A line is made straighter at most so often: each time it finds new places to turn on the straighter one. */
 export const MOST_ROUNDS = 5
 /** A canal's line needs no more points than keep it this near: few enough to edit, and for a plotter. */

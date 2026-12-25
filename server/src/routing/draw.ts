@@ -5,7 +5,7 @@ import type { Canals } from './canals.ts'
 import type { Grid } from './grid.ts'
 import type { Obstacles } from './obstacles.ts'
 import type { Router } from './router.ts'
-import { CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, LEAST_COST, MOST_ROUNDS, STRAIGHT_M, TURNS, type Costs } from './rules.ts'
+import { CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, LEAST_COST, MOST_ROUNDS, ROOM_M, STRAIGHT_M, TURNS, type Costs } from './rules.ts'
 
 /** One place in so many along a leg is looked at first. */
 const GLANCE = 12
@@ -246,7 +246,7 @@ export class Drawing {
    */
   #natural(line: [number, number][], costs: Costs): Straight {
     this.#clear = this.#foreignMarks()
-    const points = this.#placesToTurn(line)
+    const points = this.#placesToTurn(line, costs)
     /** In cells. */
     const corner = CORNER_M / this.#router.grid.cellM
     // water of doubtful or unknown depth (cells), up to each point: no shortcut goes through more of it
@@ -279,7 +279,7 @@ export class Drawing {
   }
 
   /** A line's points and the places between them where it may turn (`TURNS`), also right beside marks it comes too close to. */
-  #placesToTurn(line: [number, number][]): [number, number][] {
+  #placesToTurn(line: [number, number][], costs: Costs): [number, number][] {
     const points: [number, number][] = [line[0]!]
     const seldom = Math.max(1, Math.round(distances(line).at(-1)! / TURNS.along / TURNS.every))
     for (let k = 1; k < line.length; k++) {
@@ -316,6 +316,19 @@ export class Drawing {
         points.splice(near.k, 0, turn)
         break
       }
+    }
+    // and one with room beside each cardinal mark: with places on the line alone, a single corner cuts past it (Les Minquiers, 95 m)
+    for (const place of cardinals) {
+      let near = { k: 0, off: ROOM_M.cardinal * TURNS.room, t: 0 }
+      for (let k = 1; k < points.length; k++) {
+        const { t, off } = nearestOn(points[k - 1]!, points[k]!, place)
+        if (off < near.off) near = { k, off, t }
+      }
+      if (!near.k || near.off < 1) continue
+      const [a, b] = [points[near.k - 1]!, points[near.k]!]
+      const f = (ROOM_M.cardinal * TURNS.room) / near.off
+      const turn: [number, number] = [place[0] + (a[0] + (b[0] - a[0]) * near.t - place[0]) * f, place[1] + (a[1] + (b[1] - a[1]) * near.t - place[1]) * f]
+      if (this.#legCost(a, turn, costs, Infinity) && this.#legCost(turn, b, costs, Infinity)) points.splice(near.k, 0, turn)
     }
     return points
   }
