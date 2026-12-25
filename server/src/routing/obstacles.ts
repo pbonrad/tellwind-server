@@ -11,6 +11,7 @@ import type { GetSeamap } from '../seascape/along.ts'
 import type { Canals } from './canals.ts'
 import type { Router } from './router.ts'
 import { AHEAD_M, BESIDE_CHANNEL_M, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, type Costs } from './rules.ts'
+import { insideShoals } from './shoals.ts'
 
 interface Rock {
   /** In cells. */
@@ -53,12 +54,16 @@ export class Obstacles {
   /** Tiles were out of reach: rocks are not known. */
   failed = false
   #areaTiles = 0
+  /** The cells inside the marks around a shoal. */
+  readonly #shoals: Set<number>
 
-  constructor(router: Router, opts: { seamap?: GetSeamap | undefined; draft: number; signal?: AbortSignal | undefined }, asked: readonly number[], canals: Canals | null) {
+  /** `marks`: the cardinal marks of the whole area. */
+  constructor(router: Router, opts: { seamap?: GetSeamap | undefined; draft: number; signal?: AbortSignal | undefined }, asked: readonly number[], canals: Canals | null, marks: Cardinal[]) {
     this.#router = router
     this.#opts = opts
     this.#asked = asked
     this.#canals = canals
+    this.#shoals = insideShoals(router.grid, marks)
   }
 
   /** How many marks and structures are known. */
@@ -203,7 +208,7 @@ export class Obstacles {
     return found
   }
 
-  /** The quarter on a cardinal mark's dangerous side, out to `CARDINAL_SIDE_M` or land, is `slow`; where another mark is nearer, that one counts. Close to any mark a little on every side. */
+  /** Inside the marks around a shoal, and in the quarter on a cardinal mark's dangerous side, out to `CARDINAL_SIDE_M` or land, it is `slow`; where another mark is nearer, that one counts. Close to any mark a little on every side. */
   #avoidMarks(open: (cell: number) => boolean): void {
     const { grid, slow, marked } = this.#router
     const { width, height, cellM } = grid
@@ -215,6 +220,7 @@ export class Obstacles {
         }
       }
     }
+    for (const cell of this.#shoals) if (!marked[cell] && !open(cell)) slow[cell] = 1
     const far = CARDINAL_SIDE_M / cellM
     const marks = [...this.cardinals.values()].map(({ safe, place }) => ({ safe, ...grid.positionOf(place[0], place[1]) }))
     // y grows to the south

@@ -1,6 +1,7 @@
 import { distances } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import type { RegisterObject } from '../registers/register.ts'
+import { cardinalsIn, type Cardinal } from '../seamap/channels.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
 import type { GetSeamap } from '../seascape/along.ts'
 import type { SeascapeTiles } from '../seascape/tiles.ts'
@@ -96,7 +97,7 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
       return end !== null && cell === asked[end] ? ([from, to][end]!.slice(0, 2) as [number, number]) : grid.placeOf(cell)
     })
   const network = canals ? new Canals(router, canals, { airHeight: opts.airHeight ?? null, beam: opts.beam ?? null }, register) : null
-  const search = new Search(router, opts, places, asked, network)
+  const search = new Search(router, opts, places, asked, network, cardinalsIn(canals ?? [], WATERWAYS_ZOOM))
   await search.findChannels(from, to)
   // rather through shallow water than right past rocks or through an area with entry prohibited (sailor review, 2026-12-24: Stralsund to Vitte)
   for (const last of LASTS) {
@@ -131,13 +132,13 @@ class Search {
   readonly #asked: readonly [number, number]
   readonly #places: (cells: number[]) => [number, number][]
 
-  constructor(router: Router, opts: Omit<SuggestOptions, 'tiles' | 'waterways'>, places: (cells: number[]) => [number, number][], asked: readonly [number, number], canals: Canals | null) {
+  constructor(router: Router, opts: Omit<SuggestOptions, 'tiles' | 'waterways'>, places: (cells: number[]) => [number, number][], asked: readonly [number, number], canals: Canals | null, marks: Cardinal[]) {
     this.#router = router
     this.#opts = opts
     this.#places = places
     this.#asked = asked
     this.#canals = canals
-    this.#obstacles = new Obstacles(router, opts, asked, canals)
+    this.#obstacles = new Obstacles(router, opts, asked, canals, marks)
     this.#drawing = new Drawing(router, this.#obstacles, places, canals)
   }
 

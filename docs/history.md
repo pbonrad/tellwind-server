@@ -443,6 +443,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   against the water around, so that the IJsselmeer, much the same depth all over, is not gone round.
 - The search moves in sixteen directions instead of eight (2026-12-25): Cuxhaven to Helgoland had gone round the Vogelsand bank, 1.4 nm more, because in eight
   directions both ways counted as equally long. It crosses the Elbe off Cuxhaven because a small boat stays out of the fairway for ships.
+- A shoal with cardinal marks around it is gone round as a whole (2026-12-25, the owner asked about Saint-Malo to Jersey): the line had crossed the
+  Plateau des Minquiers 3 km inside its marks, where the survey (115 m) shows 3.5 m and the map no rock. Tried and dropped: single marks counting
+  5 km out, shallow water followed from a mark, water between two marks (all still crossed it and moved most other routes), marks that face each
+  other (joined it with Chausey). 35.2 instead of 31.6 nm.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

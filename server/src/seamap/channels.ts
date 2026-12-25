@@ -76,9 +76,9 @@ export interface Cardinal {
   place: [number, number]
 }
 
-/** The cardinal marks in these tiles. */
-export function cardinalsIn(tiles: Tile[]): Cardinal[] {
-  const marks = marksIn(tiles)
+/** The cardinal marks in these tiles; those at zoom 11 (seamap/waterways.ts) show them too. */
+export function cardinalsIn(tiles: Tile[], zoom = SEAMAP_ZOOM): Cardinal[] {
+  const marks = marksIn(tiles, zoom)
   return (['north', 'east', 'south', 'west'] as const).flatMap((safe) => marks[safe].map((place) => ({ safe, place })))
 }
 
@@ -100,7 +100,7 @@ export function oppositeOf(mark: Lateral, among: Lateral[]): Lateral | null {
   return others.length ? others.reduce((a, b) => (metres(b) < metres(a) ? b : a)) : null
 }
 
-function marksIn(tiles: Tile[]): Record<Side, [number, number][]> {
+function marksIn(tiles: Tile[], zoom = SEAMAP_ZOOM): Record<Side, [number, number][]> {
   const found: Record<Side, Map<string, [number, number]>> = { port: new Map(), starboard: new Map(), north: new Map(), east: new Map(), south: new Map(), west: new Map() }
   for (const t of tiles) {
     if (!t.data) continue
@@ -110,7 +110,7 @@ function marksIn(tiles: Tile[]): Record<Side, [number, number][]> {
         const f = layer.feature(i)
         const side = f.type === 1 ? (sideOf(f.properties) ?? cardinalOf(f.properties)) : null
         if (!side) continue
-        const { geometry } = f.toGeoJSON(t.x, t.y, SEAMAP_ZOOM)
+        const { geometry } = f.toGeoJSON(t.x, t.y, zoom)
         if (geometry.type !== 'Point') continue
         const [lon, lat] = geometry.coordinates as [number, number]
         // one near a tile's edge is in both

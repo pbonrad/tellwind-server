@@ -613,7 +613,7 @@ Good to know:
   goes into the drawing, to change, save or undo; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
   *Calculate again* on a route's page, or beside Undo and Redo while changing it, suggests a new line between its start and end; the old one stays until you save.
   - It keeps off land, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
-    cardinal marks on their named side. Between a channel's red and green marks it may go where a coarse survey shows too little water;
+    cardinal marks on their named side, and goes round a shoal with such marks around it unless that is far. Between a channel's red and green marks it may go where a coarse survey shows too little water;
     beside a wide fairway for ships, such as the Elbe's, it rather stays outside, and crosses it the short way.
   - Where there is no way deep enough it shows the one with the least shallow water, in red; only where there is no other way at all does it cross an area with entry prohibited, and it says so. An end in a shallow place or a small harbour basin moves to the nearest water that fits, and the page says so.
   - It goes through locks, along canals and under bridges, for the boat's air height (Settings → Boat → details; without it bridges are not checked): never

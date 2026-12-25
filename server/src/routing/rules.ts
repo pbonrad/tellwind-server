@@ -94,6 +94,12 @@ export const CARDINAL_FACTOR = 1.5
 export const CARDINAL_ROUND = { factor: 0.75, channel: 25 }
 /** Further out on the wrong side, up to this far from the mark or to land, the water is gone round unless that is far: it may mark a bank that wide. */
 export const CARDINAL_SIDE_M = 1000
+/**
+ * A shoal with marks around it is gone round as a whole (shoals.ts): water shallower than `level` (cm) with gaps up to `gap`
+ * between is one, a mark belongs to one up to `reach` away on its dangerous side (`side`: the cosine at the edge), from so many
+ * `marks` on; with more land than `coast` (m²) it is a coast. 4, 5 and 6 m gave the same routes (2026-12-25: Les Minquiers).
+ */
+export const SHOAL = { level: 400, gap: 2500, reach: 10_000, side: 0.17, marks: 3, coast: 5_000_000 }
 /** Tiles are read this far around a line, so that such a mark is known. */
 export const TILE_BUFFER_M = CARDINAL_SIDE_M
 /** Where there is room a line rather keeps this far from a mark on every side: cardinal, red or green, and one of a wide fairway: beside it, clear of its marks and of the ships (owner, 2026-12-24: the Elbe). */
