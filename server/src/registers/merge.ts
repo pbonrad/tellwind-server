@@ -11,6 +11,9 @@ const SAME_M = 40
 const SAME_NAMED_M = 300
 /** A lock of the register at one of the map's: a chamber's middle this near (m). */
 const SAME_LOCK_M = 100
+/** Spans the line may as well pass under (m); one that opens further beside than `ASIDE_M` is said to be. */
+const SPAN_M = 60
+const ASIDE_M = 30
 
 const placesOf = (c: unknown): [number, number][] => (Array.isArray(c) ? (typeof c[0] === 'number' ? [c as [number, number]] : c.flatMap(placesOf)) : [])
 const geometryPlaces = (g: object) => placesOf((g as { coordinates?: unknown }).coordinates)
@@ -125,12 +128,37 @@ export function withRegister(mapped: Candidate[], listed: Listed): Candidate[] {
   return out
 }
 
+/**
+ * A bridge on the way as a boat takes it: where the line passes a fixed span, the one that opens counts, however far beside, for
+ * all of them are one bridge (owner, 2026-12-25: the Schellingwouderbrug opens 65 m beside its wide fixed span); without one
+ * the highest fixed span near the line.
+ */
+export function bridgeFromRegister(found: Found, listed: Listed): Found {
+  const d = found.details as BridgeDetails
+  const o = d.register && listed.objects.find((b) => b.ref === d.register!.ref && b.source === d.register!.source)
+  if (!o) return found
+  const here = [found.position.longitude, found.position.latitude]
+  const spans = (o.details.openings ?? []).map((p) => ({ ...p, off: metresApart(p.at, here) }))
+  const fixed = spans.filter((p) => !p.opens && p.off <= SPAN_M).sort((a, b) => (b.clearance ?? 0) - (a.clearance ?? 0))[0]
+  const moves = spans.filter((p) => p.opens).sort((a, b) => a.off - b.off)[0]
+  const span = moves ?? fixed
+  if (!span) return found
+  const category = moves ? (d.category && d.category !== 'fixed' ? d.category : 'opening') : 'fixed'
+  return {
+    ...found,
+    details: {
+      ...d, category, opens: span.opens, clearance: span.clearance, clearanceOpen: span.clearanceOpen, width: span.width,
+      ...(moves && fixed ? { fixedClearance: fixed.clearance, ...(moves.off > ASIDE_M ? { openingAside: Math.round(moves.off) } : {}) } : {}),
+    },
+  }
+}
+
 /** The register's name, phone number and note for a lock on the way. */
 export function lockFromRegister(found: Found, listed: Listed): Found {
   if (found.kind !== 'lock') return found
   const { anchor } = found.details as LockDetails
   const o = listed.lock(anchor ?? [found.position.longitude, found.position.latitude])
   if (!o) return found
-  const { phone, note, unused } = o.details
-  return { ...found, name: o.name ?? found.name, details: { ...found.details, phone, note, register: { source: o.source, ref: o.ref, parts: partsOf(o).length }, ...(unused ? { unused } : {}) } }
+  const { phone, note, unused, open } = o.details
+  return { ...found, name: o.name ?? found.name, details: { ...found.details, phone, note, register: { source: o.source, ref: o.ref, parts: partsOf(o).length }, ...(unused ? { unused } : {}), ...(open ? { open } : {}) } }
 }

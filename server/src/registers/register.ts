@@ -24,6 +24,8 @@ export interface Chamber {
   /** Its outline, [longitude, latitude]. */
   ring: [number, number][]
   gateWidth: number | null
+  /** Meant for small vessels, by its note: the others of this lock are for ships. */
+  small?: boolean
 }
 
 export interface RegisterDetails {
@@ -36,6 +38,8 @@ export interface RegisterDetails {
   chambers?: Chamber[]
   /** A lock that is not worked for boats passing through. */
   unused?: boolean
+  /** A lock that normally stands open: sailed through, not counted (owner, 2026-12-25). */
+  open?: boolean
 }
 
 export interface RegisterObject {

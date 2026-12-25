@@ -4154,7 +4154,7 @@ components:
 
     RouteBridge:
       type: object
-      required: [id, name, mappedName, position, distance, osmId, osmType, category, opens, clearance, clearanceOpen, width, vhf, openingHours, note, phone, closure, verdict]
+      required: [id, name, mappedName, position, distance, osmId, osmType, category, opens, clearance, clearanceOpen, width, vhf, openingHours, note, phone, openingAside, closure, verdict]
       properties:
         id: { type: string }
         name: { type: [string, 'null'], description: "The boat's own name where renamed, else as mapped." }
@@ -4167,6 +4167,7 @@ components:
         opens: { type: [boolean, 'null'], description: 'true: a moving bridge; false: fixed; null: not known.' }
         clearance: { type: [number, 'null'], description: m; closed (a fixed bridge's clearance). }
         clearanceOpen: { type: [number, 'null'], description: m; when open. }
+        openingAside: { type: [number, 'null'], description: 'm: the line passes a fixed span of this bridge, the one that opens is so far beside (0.34, from an official register); null: not so.' }
         width: { type: [number, 'null'], description: m }
         vhf: { type: [string, 'null'], description: VHF channel. }
         openingHours: { type: [string, 'null'] }
@@ -4190,12 +4191,13 @@ components:
 
     RouteLock:
       type: object
-      required: [id, name, mappedName, position, distance, phone, note, unused, closure]
+      required: [id, name, mappedName, position, distance, phone, note, unused, open, closure]
       properties:
         phone: { type: [string, 'null'], description: From an official register (0.34). }
         closure: { oneOf: [{ $ref: '#/components/schemas/WayClosure' }, { type: 'null' }], description: "Out of service or closed, now or within 30 days, by an official register (0.34); always null for a track." }
         note: { type: [string, 'null'], description: "The register's note, in its own language." }
         unused: { type: boolean, description: By the register not worked for boats passing through. }
+        open: { type: boolean, description: By the register normally open; listed but not counted as a lock (a suggestion's `passes` leaves it out). }
         id: { type: string }
         name:
           type: [string, 'null']

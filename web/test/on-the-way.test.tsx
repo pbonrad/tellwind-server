@@ -13,7 +13,7 @@ const way = (): OnTheWayData => ({
   bridges: [
     {
       id: '1', name: 'Molenbrug', mappedName: 'Molenbrug', position: at(53.1), distance: 10_000, osmId: 1, osmType: 'node', category: 'fixed', opens: false,
-      clearance: 1.65, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, closure: null, verdict: 'unknown',
+      clearance: 1.65, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, openingAside: null, closure: null, verdict: 'unknown',
     },
   ],
   locks: [],
@@ -105,14 +105,21 @@ describe('from an official register (0.34)', () => {
     expect(wayMarkers({ ...way(), bridges: [{ ...bridge, verdict: 'fits' }] })[0]!.tone).toBe('plain')
   })
 
+  it('a lock that normally stands open says so, and does not mind being out of service', () => {
+    const lock = { id: '2', name: 'Westerkanaalschutsluis', mappedName: null, position: at(53.2), distance: 13_300, phone: null, note: null, unused: false, open: true, closure: closed }
+    show({ ...way(), locks: [lock] }, 'route')
+    expect(screen.getByText('Lock, normally open')).toBeTruthy()
+    expect(screen.queryByText(/^Out of service/)).toBeNull()
+  })
+
   it('a lock not worked for passing boats says so', () => {
-    show({ ...way(), locks: [{ id: '2', name: 'Oude Zeesluis', mappedName: 'Oude Zeesluis', position: at(53.2), distance: 13_300, phone: null, note: null, unused: true, closure: null }] }, 'route')
+    show({ ...way(), locks: [{ id: '2', name: 'Oude Zeesluis', mappedName: 'Oude Zeesluis', position: at(53.2), distance: 13_300, phone: null, note: null, unused: true, open: false, closure: null }] }, 'route')
     expect(screen.getByText('Not worked for boats passing through')).toBeTruthy()
   })
 })
 
 describe('renaming and removing bridges and locks (owner\'s decisions 2026-12-18)', () => {
-  const lock = { id: '2', name: null, mappedName: null, position: at(53.2), distance: 13_300, phone: null, note: null, unused: false, closure: null }
+  const lock = { id: '2', name: null, mappedName: null, position: at(53.2), distance: 13_300, phone: null, note: null, unused: false, open: false, closure: null }
   const edit = (data: OnTheWayData, onCorrect = vi.fn(async (_id: string, _change: WayCorrection) => {})) => {
     render(
       <MemoryRouter>

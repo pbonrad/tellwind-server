@@ -3,7 +3,7 @@ import type { RegisterObject } from '../registers/register.ts'
 import { decodeTile } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
-import { barriersIn, canalsThroughLakes, GATE_M, gatesIn, LEAD_M, Waterways, WATERWAYS_ZOOM, WIDEST_M } from '../seamap/waterways.ts'
+import { barriersIn, canalsThroughLakes, GATE_M, gatesIn, LEAD_M, noEntryIn, Waterways, WATERWAYS_ZOOM, WIDEST_M } from '../seamap/waterways.ts'
 import { LAND } from '../seascape/tiles.ts'
 import { closed, DOUBTFUL, type Grid } from './grid.ts'
 import { Passages, TOLL, type Bridge } from './passages.ts'
@@ -44,6 +44,15 @@ const SINGLE_M = 1000
 const DIRECTIONS = 16
 /** Water smaller than this (m²) is a puddle in the depths, no water a canal ends in. */
 const PUDDLE_M2 = 300_000
+/** Buoys that say no entry close a line this near (m), and one between two this near each other. */
+const NO_ENTRY_M = 8
+const NO_ENTRY_ROW_M = 40
+/** Gates this near a lock of a register (m) belong to it; a line passes them this near, and its chamber this near. */
+const SLUICE_M = 150
+const ON_GATE_M = 4
+const BESIDE_CHAMBER_M = 6
+/** From the middle of a lock's chamber to the land beside it at most (m). */
+const LOCK_SIDE_M = 150
 /** These close a canal's line where they cross it; the gates of the other barriers stand open but in a flood. */
 const CLOSES_LINES = new Set(['dam', 'weir'])
 
@@ -95,11 +104,12 @@ export class Canals {
   readonly #passages: Passages
   /** Closed for the whole length of the cells they cross. */
   readonly #barriers: [P, P][] = []
-  /** Ways a dam or weir crosses. One beside a canal, as at most locks, leaves its line open. */
+  /** Ways a dam, a weir or a row of buoys that say no entry crosses. One beside a canal, as at most locks, leaves its line open. */
   readonly #dammed = new Set<number>()
   /** Closed by a bridge, without the barriers. */
   #walled: Uint8Array = new Uint8Array(0)
   readonly #gates: P[] = []
+  readonly #noEntry: P[] = []
   readonly #leads: [P, P][] = []
   /** The ways whose middle lies in each tile at zoom 14. */
   readonly #byTile = new Map<string, number[]>()
@@ -129,6 +139,7 @@ export class Canals {
     this.#passages = new Passages(plane, boat.airHeight, { register, beam: boat.beam })
     for (const t of tiles) if (t.data) this.#passages.add(decodeTile(t.data, t.x, t.y, WATERWAYS_ZOOM), WATERWAYS_ZOOM)
     this.#addBarriers(tiles, WATERWAYS_ZOOM)
+    this.#closeAcrossChambers()
     this.net.ways.forEach((_, way) => {
       const key = this.#tileOf(way)
       const there = this.#byTile.get(key)
@@ -180,9 +191,12 @@ export class Canals {
       this.#lands.set(key, landIn([t]))
       this.#passages.add(decodeTile(t.data, t.x, t.y), SEAMAP_ZOOM)
       fresh.push(...(this.#byTile.get(key) ?? []))
+      for (const p of noEntryIn(t, SEAMAP_ZOOM)) this.#closeAt(this.#grid.positionOf(...p))
     }
     this.#addBarriers(tiles, SEAMAP_ZOOM)
-    for (const p of gatesIn(tiles, SEAMAP_ZOOM)) this.#gates.push(this.#grid.positionOf(...p))
+    const gates = gatesIn(tiles, SEAMAP_ZOOM).map((p) => this.#grid.positionOf(...p))
+    this.#gates.push(...gates)
+    this.#closeSluices(gates)
     for (const [a, b] of canalsThroughLakes(tiles, SEAMAP_ZOOM)) this.#leads.push([this.#grid.positionOf(...a), this.#grid.positionOf(...b)])
     // in the order they were made, those of a line follow each other
     this.#compare(fresh.sort((a, b) => a - b))
@@ -221,15 +235,67 @@ export class Canals {
   }
 
   #addBarriers(tiles: Tile[], zoom: number): void {
-    const { x, y, ways } = this.net
     for (const { kind, leg } of barriersIn(tiles, zoom)) {
       const [a, b] = leg.map((p) => this.#grid.positionOf(...p)) as [P, P]
       this.#barriers.push([a, b])
       if (!CLOSES_LINES.has(kind)) continue
-      const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
-      for (const { way } of this.net.near(middle, (apart(a, b) / 2) * this.#grid.cellM + 1)) {
+      this.#closeAcross(a, b)
+    }
+  }
+
+  /** Closes the lines that cross a leg. */
+  #closeAcross(a: P, b: P): void {
+    const { x, y, ways } = this.net
+    const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    for (const { way } of this.net.near(middle, (apart(a, b) / 2) * this.#grid.cellM + 1)) {
+      const w = ways[way]!
+      if (cross(a, b, { x: x[w.a]!, y: y[w.a]! }, { x: x[w.b]!, y: y[w.b]! })) this.#dammed.add(way)
+    }
+  }
+
+  /** A buoy that says no entry: the lines right past it, and through its row. */
+  #closeAt(p: P): void {
+    const { cellM } = this.#grid
+    for (const { way } of this.net.near(p, NO_ENTRY_M)) this.#dammed.add(way)
+    for (const other of this.#noEntry) if (apart(p, other) * cellM <= NO_ENTRY_ROW_M) this.#closeAcross(p, other)
+    this.#noEntry.push(p)
+  }
+
+  /**
+   * Beside a lock whose chambers a register lists, a line through gates in none of them is a weir's, a sluice's or a fish
+   * pass's (owner, 2026-12-25: the two passages beside the Oranjesluizen).
+   */
+  #closeSluices(gates: P[]): void {
+    const { x, y, ways } = this.net
+    const { cellM } = this.#grid
+    const { chambers } = this.#passages
+    if (!chambers.length) return
+    for (const gate of gates) {
+      // those before a lock, as against storms, are on its own way
+      const near = chambers.filter((c) => c.from(gate) * cellM <= SLUICE_M && c.abreast(gate, ON_GATE_M / cellM))
+      if (!near.length) continue
+      for (const { way } of this.net.near(gate, ON_GATE_M)) {
         const w = ways[way]!
-        if (cross(a, b, { x: x[w.a]!, y: y[w.a]! }, { x: x[w.b]!, y: y[w.b]! })) this.#dammed.add(way)
+        const [a, b] = [{ x: x[w.a]!, y: y[w.a]! }, { x: x[w.b]!, y: y[w.b]! }]
+        // a line drawn a little beside its chamber is still the chamber's
+        if (!near.some((c) => c.beside(a, b) * cellM <= BESIDE_CHAMBER_M)) this.#dammed.add(way)
+      }
+    }
+  }
+
+  /** A join across a chamber that has a line of its own, from outside to outside, leads over its walls (the Oranjesluizen again). */
+  #closeAcrossChambers(): void {
+    const { x, y, ways } = this.net
+    const { cellM } = this.#grid
+    for (const c of this.#passages.chambers) {
+      const there = this.net.near(c.middle, c.reach * cellM).filter(({ way }) => {
+        const w = ways[way]!
+        return c.beside({ x: x[w.a]!, y: y[w.a]! }, { x: x[w.b]!, y: y[w.b]! }) === 0
+      })
+      if (!there.some(({ way }) => ways[way]!.line >= 0)) continue
+      for (const { way } of there) {
+        const w = ways[way]!
+        if (w.line < 0 && c.from({ x: x[w.a]!, y: y[w.a]! }) > 0 && c.from({ x: x[w.b]!, y: y[w.b]! }) > 0) this.#dammed.add(way)
       }
     }
   }
@@ -303,6 +369,18 @@ export class Canals {
     }
     this.#walled = Uint8Array.from(barred)
     for (const [a, b] of this.#barriers) this.#wall(a, b)
+    // a wide chamber looks like open water in the depths (IJmuiden, 70 m): through it only on its line, as a lock
+    const most = LOCK_SIDE_M / cellM
+    for (const { from, to, ux, uy } of this.#passages.lockLines(this.net)) {
+      const steps = Math.ceil(apart(from, to) * 2)
+      // all of it: the line may not be joined between its gates either
+      for (let k = 0; k <= steps; k++) {
+        const at = { x: from.x + ((to.x - from.x) * k) / (steps || 1), y: from.y + ((to.y - from.y) * k) / (steps || 1) }
+        if (!this.#beside(at)) continue
+        const [a, b] = [this.#toLand(at, -uy, ux, most), this.#toLand(at, uy, -ux, most)]
+        this.#wall(a ?? at, b ?? at)
+      }
+    }
   }
 
   #beside({ x, y }: P): boolean {
@@ -445,6 +523,8 @@ export class Canals {
   price(costs: Costs, shut: (cell: number, water: boolean) => boolean, draft: number): void {
     const { depth, cellM } = this.#grid
     const { barredCost, slowCostOf } = this.#router
+    /** Counted on a line already: not again where the line goes on over its door on the grid. */
+    const onLines = new Set([...this.#bridges.values()].flat())
     this.net.ways.forEach((w, way) => {
       const cell = this.#cellOf(this.#middle(way))
       const water = this.#isWater(cell)
@@ -457,7 +537,7 @@ export class Canals {
       }
       const shoal = water && depth[cell]! < DOUBTFUL && depth[cell]! < draft * 100
       const factor = w.line < 0 ? JOINED : shoal ? SHOAL : this.#narrow.has(way) ? NARROW : costs.canal
-      this.#cost[way] = (w.length * (factor + slowCostOf(cell) + (extra ? 0 : (barredCost[bar] ?? 0))) + extra) / cellM
+      this.#cost[way] = (w.length * (factor + slowCostOf(cell) + (extra || (w.line >= 0 && onLines.has(this.#doors.get(cell)!)) ? 0 : (barredCost[bar] ?? 0))) + extra) / cellM
     })
   }
 
@@ -493,7 +573,7 @@ export class Canals {
         const shut = this.#closedLocks.get(way)
         if (shut) closedLocks.add(shut)
         const lock = this.#passages.lockAt(at.x, at.y)
-        if (!lock) continue
+        if (!lock || lock.open) continue
         const same = locks.find((l) => (l.name !== null && l.name === lock.name) || apart(l.at, at) * this.#grid.cellM < SAME_LOCK_M)
         if (same) {
           same.name ??= lock.name

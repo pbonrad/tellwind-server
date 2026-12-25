@@ -14,6 +14,13 @@ import type { Plane, Waterways } from '../seamap/waterways.ts'
  */
 /** As if it were so much further (m): a lock 2 nm, a bridge that has to open half a mile, one that may be too low 5 nm. */
 export const TOLL = { lock: 3704, opens: 926, unknown: 9260 }
+/**
+ * A chamber wider than this (m) is made for ships: a mile more, so that a smaller one beside it goes first (owner,
+ * 2026-12-25: of IJmuiden's locks yachts take the small ones, of the Oranjesluizen the northern chamber), and still used
+ * where it is the only one.
+ */
+const SHIPS_M = 20
+const SHIPS_TOLL = 1852
 /** A bridge belongs to the lines this near (m). */
 const ON_M = 30
 /** One bridge: a span that opens this near to a fixed one, or of the same name within `SAME_NAMED_M`. */
@@ -21,6 +28,9 @@ const BESIDE_M = 60
 const SAME_NAMED_M = 300
 /** A lock that is closed closes the lines this near its chambers' middles (m). */
 const CHAMBER_M = 20
+/** A line leads through a chamber with so much of it inside (m), looked at in such steps. */
+const THROUGH_M = 20
+const STEP_M = 5
 /** The register's word goes before any zoom's. */
 const REGISTER_ZOOM = 99
 
@@ -38,7 +48,21 @@ interface Known extends Bridge {
 
 interface Chamber {
   name: string | null
+  /** Normally stands open, by the register: costs nothing and is not counted. */
+  open: boolean
   area: Area
+  /** Made for ships, by the register: another chamber of the lock is for small vessels, else by the width of its gates. */
+  ships?: boolean
+}
+
+/** A chamber of a register on the plane: how far (in its units) a place is from it, and a leg, 0 in it. */
+export interface Outline {
+  middle: { x: number; y: number }
+  reach: number
+  from(p: { x: number; y: number }): number
+  beside(a: { x: number; y: number }, b: { x: number; y: number }): number
+  /** Whether a place lies beside it, not before or behind it; `more`: so much further along it. */
+  abreast(p: { x: number; y: number }, more: number): boolean
 }
 
 export interface Tolls {
@@ -61,6 +85,39 @@ const areaOf = (rings: { x: number; y: number }[][]): Area => {
   return { rings, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }
 }
 
+type Spot = { x: number; y: number }
+const toLeg = (p: Spot, a: Spot, b: Spot): number => {
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y)
+}
+const crosses = (a: Spot, b: Spot, c: Spot, d: Spot): boolean => {
+  const side = (p: Spot, q: Spot, r: Spot) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+  return side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0
+}
+function outlineOf(area: Area): Outline {
+  const ring = area.rings[0]!
+  const sides = ring.slice(1).map((p, i) => [ring[i]!, p] as const)
+  const from = (p: Spot) => (inside(area, p.x, p.y) ? 0 : Math.min(...sides.map(([a, b]) => toLeg(p, a, b))))
+  const [w, n, e, s] = area.box
+  const middle = { x: (w + e) / 2, y: (n + s) / 2 }
+  // the way it runs: between the two points of its outline furthest apart
+  let [ux, uy, longest] = [1, 0, 0]
+  for (const p of ring) {
+    for (const q of ring) {
+      const d = Math.hypot(q.x - p.x, q.y - p.y)
+      if (d > longest) [ux, uy, longest] = [(q.x - p.x) / d, (q.y - p.y) / d, d]
+    }
+  }
+  return {
+    middle,
+    abreast: (p, more) => Math.abs((p.x - middle.x) * ux + (p.y - middle.y) * uy) <= longest / 2 + more,
+    reach: Math.hypot(e - w, s - n) / 2,
+    from,
+    beside: (a, b) => (sides.some(([c, d]) => crosses(a, b, c, d)) ? 0 : Math.min(from(a), from(b), ...ring.map((p) => toLeg(p, a, b)))),
+  }
+}
+
 export class Passages {
   readonly #plane: Plane
   readonly #airHeight: number | null
@@ -68,6 +125,7 @@ export class Passages {
   readonly #locks = new Map<string, Chamber>()
   /** Of the register: where the map has none. */
   readonly #listedLocks: Chamber[] = []
+  #outlines: Outline[] | null = null
   readonly #closedLocks: { name: string | null; at: { x: number; y: number }[] }[] = []
   readonly #listed: Listed
 
@@ -88,7 +146,10 @@ export class Passages {
       const chambers = o.details.chambers ?? []
       const narrow = beam !== null && chambers.length > 0 && chambers.every((c) => c.gateWidth !== null && c.gateWidth < beam)
       if (o.details.unused || narrow) this.#closedLocks.push({ name: o.name, at: (chambers.length ? chambers.map((c) => c.at) : [o.position]).map((p) => plane.at(...p)) })
-      for (const { ring } of chambers) if (ring.length > 3) this.#listedLocks.push({ name: o.name, area: areaOf([ring.map((p) => plane.at(...p))]) })
+      const some = chambers.some((c) => c.small)
+      for (const { ring, gateWidth, small } of chambers) {
+        if (ring.length > 3) this.#listedLocks.push({ name: o.name, open: !!o.details.open, ships: some ? !small : gateWidth !== null && gateWidth > SHIPS_M, area: areaOf([ring.map((p) => plane.at(...p))]) })
+      }
     }
   }
 
@@ -112,7 +173,7 @@ export class Passages {
         for (const polygon of (type === 'Polygon' ? [coordinates] : coordinates) as [number, number][][][]) {
           const rings = polygon.map((ring) => ring.map(on))
           const area = areaOf(rings)
-          this.#locks.set(area.box.map((v) => v.toFixed(1)).join(), { name: c.name, area })
+          this.#locks.set(area.box.map((v) => v.toFixed(1)).join(), { name: c.name, open: this.#standsOpen(area), area })
         }
       }
     }
@@ -123,10 +184,39 @@ export class Passages {
     return [...this.#bridges.values()]
   }
 
+  /** The chambers a register lists. */
+  get chambers(): Outline[] {
+    return (this.#outlines ??= this.#listedLocks.map(({ area }) => outlineOf(area)))
+  }
+
   /** The lock a place on the plane lies in. */
-  lockAt(x: number, y: number): { name: string | null } | null {
+  lockAt(x: number, y: number): { name: string | null; open: boolean } | null {
     for (const lock of this.#locks.values()) if (inside(lock.area, x, y)) return lock
     return this.#listedLocks.find((lock) => inside(lock.area, x, y)) ?? null
+  }
+
+  /** The middle of each lock that has to be worked and has a line, from gate to gate. */
+  lockLines(net: Waterways): { from: Spot; to: Spot; ux: number; uy: number }[] {
+    return [...this.#locks.values(), ...this.#listedLocks].flatMap(({ open, area }) => {
+      if (open) return []
+      const [w, n, e, s] = area.box
+      const middle = { x: (w + e) / 2, y: (n + s) / 2 }
+      const way = this.#through(net, area)
+        .filter((t) => net.ways[t.way]!.line >= 0)
+        .map((t) => net.ways[t.way]!)
+        .sort((a, b) => this.#toWay(net, a, middle) - this.#toWay(net, b, middle))[0]
+      if (!way) return []
+      const [dx, dy] = [net.x[way.b]! - net.x[way.a]!, net.y[way.b]! - net.y[way.a]!]
+      const length = Math.hypot(dx, dy)
+      if (!length) return []
+      const [ux, uy] = [dx / length, dy / length]
+      const half = Math.max(...area.rings.flat().map((p) => Math.abs((p.x - middle.x) * ux + (p.y - middle.y) * uy)))
+      return [{ from: { x: middle.x - ux * half, y: middle.y - uy * half }, to: { x: middle.x + ux * half, y: middle.y + uy * half }, ux, uy }]
+    })
+  }
+
+  #toWay(net: Waterways, { a, b }: { a: number; b: number }, p: Spot): number {
+    return toLeg(p, { x: net.x[a]!, y: net.y[a]! }, { x: net.x[b]!, y: net.y[b]! })
   }
 
   inLock = (lon: number, lat: number): boolean => {
@@ -153,8 +243,16 @@ export class Passages {
           if (found.off < (nearest.get(line)?.off ?? Infinity)) nearest.set(line, found)
         }
       }
-      for (const [line, { way }] of nearest) {
-        const once = `${line}/${list.indexOf(b)}`
+      const { register } = b.details
+      for (const [line, { way, off }] of nearest) {
+        // one that opens lies on the nearest of the lines that meet there, else it counts for each of them (IJmuiden)
+        const meets = ({ way: other, off: nearer }: { way: number; off: number }) => {
+          const [p, q] = [net.ways[way]!, net.ways[other]!]
+          return p.line >= 0 && q.line >= 0 && other !== way && (nearer < off || (nearer === off && other < way)) && (p.a === q.a || p.a === q.b || p.b === q.a || p.b === q.b)
+        }
+        if (b.verdict === 'mustOpen' && [...nearest.values()].some(meets)) continue
+        // the spans of one bridge of a register open together
+        const once = `${line}/${register && b.verdict === 'mustOpen' ? `${register.source}/${register.ref}` : list.indexOf(b)}`
         if (counted.has(once)) continue
         counted.add(once)
         extra[way]! += b.verdict === 'tooLow' ? Infinity : b.verdict === 'mustOpen' ? TOLL.opens : TOLL.unknown
@@ -165,10 +263,15 @@ export class Passages {
     }
     // half on the way in, half on the way out
     if (this.#locks.size || this.#listedLocks.length) {
-      const within = net.x.map((x, i) => this.#inLock(x, net.y[i]!))
+      const within = net.x.map((x, i) => this.lockAt(x, net.y[i]!)?.open === false)
       net.ways.forEach(({ a, b }, way) => {
         if (within[a] !== within[b]) extra[way]! += TOLL.lock / 2
       })
+      // through a chamber without a point of the line in it (IJmuiden)
+      const through = new Set<number>()
+      for (const lock of [...this.#locks.values(), ...this.#listedLocks]) if (!lock.open) for (const { way, ends } of this.#through(net, lock.area)) if (!ends) through.add(way)
+      for (const way of through) if (!within[net.ways[way]!.a] && !within[net.ways[way]!.b]) extra[way]! += TOLL.lock
+      for (const lock of this.#listedLocks) if (lock.ships && !lock.open) for (const { way, ends } of this.#through(net, lock.area)) extra[way]! += ends === 2 ? 0 : ends ? SHIPS_TOLL / 2 : SHIPS_TOLL
     }
     const closedLocks: Tolls['closedLocks'] = new Map()
     for (const lock of this.#closedLocks) {
@@ -192,8 +295,28 @@ export class Passages {
     return { extra, bridges, closedLocks }
   }
 
+  /** The ways through a chamber, and how many of their ends lie in it. */
+  #through(net: Waterways, area: Area): { way: number; ends: number }[] {
+    const [w, n, e, s] = area.box
+    const metres = (Math.hypot(e - w, s - n) / 2) * this.#plane.unit
+    return net.near({ x: (w + e) / 2, y: (n + s) / 2 }, metres).flatMap(({ way }) => {
+      const { a, b, length } = net.ways[way]!
+      const [p, q] = [{ x: net.x[a]!, y: net.y[a]! }, { x: net.x[b]!, y: net.y[b]! }]
+      const ends = Number(inside(area, p.x, p.y)) + Number(inside(area, q.x, q.y))
+      if (ends) return [{ way, ends }]
+      const steps = Math.max(1, Math.ceil(length / STEP_M))
+      let within = 0
+      for (let k = 1; k < steps; k++) if (inside(area, p.x + ((q.x - p.x) * k) / steps, p.y + ((q.y - p.y) * k) / steps)) within++
+      return within * STEP_M >= THROUGH_M ? [{ way, ends }] : []
+    })
+  }
+
   #inLock(x: number, y: number): boolean {
     return this.lockAt(x, y) !== null
+  }
+
+  #standsOpen({ box: [w, n, e, s] }: Area): boolean {
+    return !!this.#listed.lock(this.#plane.place((w + e) / 2, (n + s) / 2))?.details.open
   }
 
   /** Another opening of the same bridge, of a register, that the boat fits under. */

@@ -234,7 +234,7 @@ const NM = 1852
 const north = (nm: number) => ({ latitude: 54 + nm / 60, longitude: 10 })
 const bridge = (id: string, nm: number, tooLow = false): OnTheWay['bridges'][number] => ({
   id, name: `Bridge ${id}`, mappedName: `Bridge ${id}`, position: north(nm), distance: nm * NM, osmId: Number(id), osmType: 'node', category: 'fixed', opens: false,
-  clearance: tooLow ? 5 : 30, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, closure: null, verdict: tooLow ? 'tooLow' : 'fits',
+  clearance: tooLow ? 5 : 30, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, openingAside: null, closure: null, verdict: tooLow ? 'tooLow' : 'fits',
 })
 const routeEnd = (name: string, nm: number) => ({ place: { name, country: 'DE' }, placeEdited: false, home: false, position: north(nm) })
 const plannedRoute = (way: Partial<OnTheWay> = {}): PlannedRoute =>

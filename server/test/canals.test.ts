@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { distances, simplify } from '../src/geo/line.ts'
 import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
 import { emptyGrid, type Grid } from '../src/routing/grid.ts'
+import type { RegisterObject } from '../src/registers/register.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
 import { landAlong } from '../src/seamap/land.ts'
 import { overOtherWater } from '../src/seamap/other-water.ts'
@@ -66,8 +67,8 @@ const box = (layer: 'land' | 'water', [x0, y0]: Point, [x1, y1]: Point, properti
 const close = (grid: Grid, shapes: Shape[]) => async (ids: { x: number; y: number }[]): Promise<Tile[]> => ids.map((t) => tile(grid, shapes, 14, t.x, t.y))
 
 const [WEST, EAST]: [Point, Point] = [[30, 128], [220, 128]]
-const go = async (grid: Grid, shapes: Shape[], more: Partial<Parameters<typeof suggestOn>[3]> = {}) => {
-  const found = await suggestOn(grid, grid.placeAt(...WEST), grid.placeAt(...EAST), { draft: 1.9, airHeight: 17, beam: 3.8, ...more }, [tile(grid, shapes)])
+const go = async (grid: Grid, shapes: Shape[], more: Partial<Parameters<typeof suggestOn>[3]> = {}, register?: RegisterObject[]) => {
+  const found = await suggestOn(grid, grid.placeAt(...WEST), grid.placeAt(...EAST), { draft: 1.9, airHeight: 17, beam: 3.8, ...more }, [tile(grid, shapes)], register)
   const [route] = 'routes' in found ? found.routes : []
   // where it lies on its way through the land, every cell: straight pieces have no points of their own
   const line = route?.line.map((p) => grid.positionOf(...p)) ?? []
@@ -246,6 +247,63 @@ describe('suggested routes through canals (0.34)', () => {
     expect((await go(grid, [short, lock])).route!.passed!.locks).toEqual([{ name: 'Great Lock' }])
     // 2 nm: less than the way through the other canal here
     expect(Math.round((await go(grid, [short, long, lock])).ys.at(5)!)).toBe(195)
+  })
+
+  /** A lock of a register, its chambers by their corners in cells. */
+  const listed = (grid: Grid, chambers: { from: Point; to: Point; gateWidth?: number; small?: boolean }[]): RegisterObject => ({
+    source: 'nl', ref: 'lock-1', kind: 'lock', name: 'Big Lock', position: grid.placeAt(125, 128),
+    details: {
+      phone: null, note: null,
+      chambers: chambers.map(({ from: [x0, y0], to: [x1, y1], gateWidth = 14, small }, k) => ({
+        ref: String(k), at: grid.placeAt((x0 + x1) / 2, (y0 + y1) / 2), gateWidth, ...(small ? { small } : {}),
+        ring: [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]].map(([x, y]) => grid.placeAt(x!, y!)),
+      })),
+    },
+  })
+  const gate = ([x, y]: Point): Shape => ({ layer: 'waterway', type: 2, points: [[x, y - 0.2], [x, y + 0.2]], properties: { category: 'lock_gate' } })
+  const noEntry = (at: Point, id: number): Shape => ({ layer: 'seamark', type: 1, points: [at], properties: { osm_id: id, type: 'buoy_special_purpose', topmark_color: 'red_white_red', topmark_shape: 'cylinder' } })
+
+  it('beside a listed lock a line through other gates is a sluice; the gates before the lock leave its line open', async () => {
+    const grid = seas()
+    const lines = [canal([95, 128], [155, 128]), canal([95, 130], [155, 130])]
+    const register = [listed(grid, [{ from: [122, 129.7], to: [128, 130.3] }])]
+    const at = async (gates: Point[]) => Math.round((await go(grid, lines, { seamap: close(grid, [...lines, ...gates.map(gate)]) }, register)).ys.at(5)!)
+    expect(await at([[123, 128], [122, 130], [118, 130]])).toBe(130)
+    // without a register nobody knows
+    expect((await go(grid, [lines[0]!], { seamap: close(grid, [lines[0]!, gate([123, 128])]) })).status).toBe('ok')
+  })
+
+  it('no way through a row of buoys that say no entry, nor right past one; other yellow buoys say nothing', async () => {
+    const grid = seas()
+    const buoys = [noEntry([125, 127.7], 1), noEntry([125, 128.3], 2)]
+    const south = async (more: Shape[]) => Math.round((await go(grid, [short, long], { seamap: close(grid, [short, long, ...more]) })).ys.at(5)!)
+    expect(await south(buoys)).toBe(195)
+    expect(await south([buoys[0]!])).toBe(128)
+    expect(await south([noEntry([125, 128.05], 1)])).toBe(195)
+    expect(await south(buoys.map((b) => ({ ...b, properties: { ...b.properties, topmark_color: 'yellow' } })))).toBe(128)
+  })
+
+  it('the chamber for small vessels rather than one for ships, which is taken where it is the only one', async () => {
+    const grid = seas()
+    const two = [canal([95, 128], [155, 128]), canal([95, 134], [155, 134])]
+    const ship = { from: [120, 127] as Point, to: [130, 129] as Point }
+    const other = { from: [120, 133] as Point, to: [130, 135] as Point }
+    const at = async (chambers: Parameters<typeof listed>[1], lines = two) => {
+      const { ys, route } = await go(grid, lines, {}, [listed(grid, chambers)])
+      return [Math.round(ys.at(5)!), route!.passed!.locks]
+    }
+    expect(await at([ship, other])).toEqual([128, [{ name: 'Big Lock' }]])
+    expect(await at([{ ...ship, gateWidth: 70 }, other])).toEqual([134, [{ name: 'Big Lock' }]])
+    expect(await at([ship, { ...other, small: true }])).toEqual([134, [{ name: 'Big Lock' }]])
+    expect(await at([{ ...ship, gateWidth: 70 }], [short])).toEqual([128, [{ name: 'Big Lock' }]])
+  })
+
+  it('a chamber so wide that the depths show it: through it as a lock all the same', async () => {
+    // a strait 230 m wide: open water with a lock in it
+    const grid = seas()
+    for (let y = 126; y <= 130; y++) grid.depth.fill(1000, y * grid.width + 100, y * grid.width + 151)
+    const { route } = await go(grid, [short], {}, [listed(grid, [{ from: [118, 126], to: [132, 131], gateWidth: 70 }])])
+    expect(route!.passed!.locks).toEqual([{ name: 'Big Lock' }])
   })
 
   it('a place beside a canal starts there', async () => {

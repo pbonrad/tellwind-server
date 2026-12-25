@@ -1232,6 +1232,8 @@ export type RouteBridge = {
   clearance: number | null
   /** m; when open. */
   clearanceOpen: number | null
+  /** m: the line passes a fixed span of this bridge, the one that opens is so far beside (0.34, from an official register); null: not so. */
+  openingAside: number | null
   /** m */
   width: number | null
   /** VHF channel. */
@@ -1264,6 +1266,8 @@ export type RouteLock = {
   note: string | null
   /** By the register not worked for boats passing through. */
   unused: boolean
+  /** By the register normally open; listed but not counted as a lock (a suggestion's `passes` leaves it out). */
+  open: boolean
   id: string
   /** The boat's own name where renamed, else as mapped: the chamber's, or for an unnamed chamber the lock's name from the canal through it, its gates or the bridge over it. */
   name: string | null

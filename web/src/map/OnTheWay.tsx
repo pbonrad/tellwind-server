@@ -140,7 +140,7 @@ function harbourKind(h: RouteHarbour): string {
  */
 export function verdictText(item: Item, inRow = false): string {
   if (item.kind === 'harbour') return `${harbourKind(item)} · ${t(item.end === 'start' ? 'way.atStart' : 'way.atEnd')}`
-  if (item.kind === 'lock') return t('way.lock')
+  if (item.kind === 'lock') return t(item.open ? 'way.openLock' : 'way.lock')
   if (item.kind === 'border') return t('way.border')
   if (item.kind === 'land') return t('way.land.for', { length: formatDistance(item.length) })
   if (item.kind === 'area') {
@@ -177,6 +177,8 @@ export function verdictText(item: Item, inRow = false): string {
 function stops(item: Item, now = new Date()): 'now' | 'later' | null {
   if ((item.kind !== 'bridge' && item.kind !== 'lock') || !item.closure) return null
   if (item.kind === 'bridge' && item.closure.effect === 'noService' && (item.verdict === 'fits' || item.opens === false)) return null
+  // not worked, but its gates stand open
+  if (item.kind === 'lock' && item.closure.effect === 'noService' && item.open) return null
   return new Date(item.closure.from) <= now ? 'now' : 'later'
 }
 
@@ -251,6 +253,7 @@ function RegisterFacts({ item, link }: { item: Item; link: boolean }) {
   return (
     <>
       {item.kind === 'lock' && item.unused ? <span className="way-verdict way-closure" data-tone="alert">{t('way.unusedLock')}</span> : null}
+      {item.kind === 'bridge' && item.verdict === 'mustOpen' && item.openingAside !== null ? <span className="way-facts way-closure">{t('way.openingAside', { distance: formatNear(item.openingAside) })}</span> : null}
       {stop ? <span className="way-verdict way-closure" data-tone={stop === 'now' ? 'alert' : 'open'}>{closureText(item.closure!)}</span> : null}
       {item.kind === 'lock' && item.note ? <span className="muted way-facts way-closure">{item.note}</span> : null}
       {phone ? <span className="muted way-facts way-closure">{link ? <a href={`tel:${phone.replace(/[^+\d]/g, '')}`}>{t('way.phone', { phone })}</a> : t('way.phone', { phone })}</span> : null}

@@ -277,7 +277,7 @@ describe('bridges and locks along a route (0.22)', () => {
   const at = (latitude: number) => ({ latitude, longitude: 5.33 })
   const bridge = (id: string, name: string | null, distance: number, more: Partial<RouteBridge>): RouteBridge => ({
     id, name, mappedName: name, position: at(53 + distance / 1e5), distance, osmId: 100 + Number(id), osmType: 'node', category: null, opens: null,
-    clearance: null, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, closure: null, verdict: 'unknown', ...more,
+    clearance: null, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, openingAside: null, closure: null, verdict: 'unknown', ...more,
   })
   const harbour = (id: string, name: string | null, category: string, end: RouteHarbour['end'], distance: number): RouteHarbour => ({
     id, name, category, end, position: at(53 + distance / 1e5), distance, osmId: 200 + Number(id), osmType: 'way',
@@ -290,7 +290,7 @@ describe('bridges and locks along a route (0.22)', () => {
       bridge('1', 'Kornwerderzand, brug in de A-7', 12_800, { category: 'opening', opens: true, clearance: 5.15, width: 15.74, vhf: '18', verdict: 'mustOpen' }),
       bridge('3', 'Molenbrug', 40_000, { category: 'fixed', opens: false, clearance: 1.65, verdict: 'tooLow', note: 'geen doorvaart' }),
     ],
-    locks: [{ id: '2', name: 'Grote Lorentzsluis', mappedName: 'Grote Lorentzsluis', position: at(53.2), distance: 13_300, phone: null, note: null, unused: false, closure: null }],
+    locks: [{ id: '2', name: 'Grote Lorentzsluis', mappedName: 'Grote Lorentzsluis', position: at(53.2), distance: 13_300, phone: null, note: null, unused: false, open: false, closure: null }],
     harbours: [harbour('5', null, 'fishing', 'end', 60_000), harbour('4', 'Noorderhaven', 'marina', 'start', 0)],
     removed: [],
   })
@@ -459,9 +459,9 @@ describe('changing a route on the map', () => {
   })
 
   const at = { latitude: 54.5, longitude: 10.2 }
-  const low: RouteBridge = { id: 'bridge:1', name: 'Low bridge', mappedName: 'Low bridge', position: at, distance: 1852, osmId: 1, osmType: 'way', category: 'fixed', opens: false, clearance: 3, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, closure: null, verdict: 'tooLow' }
+  const low: RouteBridge = { id: 'bridge:1', name: 'Low bridge', mappedName: 'Low bridge', position: at, distance: 1852, osmId: 1, osmType: 'way', category: 'fixed', opens: false, clearance: 3, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, openingAside: null, closure: null, verdict: 'tooLow' }
   const passes: OnTheWayData = {
-    status: 'ready', bridges: [low], locks: [{ id: 'lock:1', name: 'Big lock', mappedName: 'Big lock', position: at, distance: 3704, phone: null, note: null, unused: false, closure: null }], removed: [], tooLow: 1,
+    status: 'ready', bridges: [low], locks: [{ id: 'lock:1', name: 'Big lock', mappedName: 'Big lock', position: at, distance: 3704, phone: null, note: null, unused: false, open: false, closure: null }], removed: [], tooLow: 1,
     harbours: [{ id: 'harbour:1', name: 'Kiel', category: 'marina', end: 'start', position: at, distance: 0, osmId: 2, osmType: 'way' }],
     borders: [{ id: 'border:1', from: 'DE', to: 'DK', position: at, distance: 9260 }],
   }
@@ -528,7 +528,7 @@ describe('suggested routes (0.33)', () => {
     if (on) fireEvent.click(screen.getByRole('button', { name: 'Automatic' }))
     act(() => map.props!.edit!.onAppend([10.2, 54.35]))
     expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
-    if (on) expect(screen.getByText('Tap the map where the route ends.')).toBeInTheDocument()
+    if (on && draft !== null) expect(screen.getByText('Now tap the map where the route ends.')).toBeInTheDocument()
     act(() => map.props!.edit!.onAppend([10.2, 54.85]))
     return calls
   }
@@ -556,11 +556,45 @@ describe('suggested routes (0.33)', () => {
     expect(points()).toHaveLength(2)
   })
 
-  it('manual or automatic, chosen before the first point and remembered; manual suggests nothing', async () => {
+  it('automatic says that it needs a start and an end, and which is next; a third tap moves the end (owner, 2026-12-25)', async () => {
+    draft = 1.9
+    suggestRoutes = true
+    suggestions = [answer({ status: 'no_way', routes: [] })]
+    const calls = fakeServer([])
+    open('/boats/1/routes/new')
+    fireEvent.click(await screen.findByRole('button', { name: 'Automatic' }))
+    const steps = () => within(screen.getByRole('list', { name: 'Start and end' })).getAllByRole('listitem').map((li) => li.dataset.state)
+    expect(steps()).toEqual(['next', 'later'])
+    act(() => map.props!.edit!.onAppend([10.2, 54.35]))
+    expect(steps()).toEqual(['done', 'next'])
+    act(() => map.props!.edit!.onAppend([10.2, 54.85]))
+    expect(steps()).toEqual(['done', 'done'])
+    act(() => map.props!.edit!.onAppend([10.3, 54.8]))
+    expect(points()).toEqual([[10.2, 54.35], [10.3, 54.8]])
+    await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/suggest')).map((c) => c.body)).toEqual([{ from: { longitude: 10.2, latitude: 54.35 }, to: { longitude: 10.3, latitude: 54.8 } }]))
+  })
+
+  it('automatic also after points were set by hand: from the first to the last, Undo brings them back', async () => {
+    draft = 1.9
+    suggestRoutes = true
+    suggestions = [answer()]
+    fakeServer([])
+    open('/boats/1/routes/new')
+    await screen.findByRole('button', { name: 'Automatic' })
+    for (const p of [[10.2, 54.35], [10.3, 54.6], [10.2, 54.85]] as [number, number][]) act(() => map.props!.edit!.onAppend(p))
+    fireEvent.click(screen.getByRole('button', { name: 'Automatic' }))
+    expect(points()).toEqual([[10.2, 54.35], [10.2, 54.85]])
+    await waitFor(() => expect(points()).toEqual(recommended.coordinates))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(points()).toHaveLength(3)
+  })
+
+  it('manual or automatic, remembered; manual suggests nothing', async () => {
     draft = 1.9
     const calls = await draw([answer()])
     await waitFor(() => expect(points()).toHaveLength(3))
-    expect(screen.queryByRole('group', { name: 'How to create the route' })).toBeNull() // decided
+    expect(screen.queryByRole('list', { name: 'Start and end' })).toBeNull()
     expect(localStorage.getItem('tellwind.newRoute')).toBe('automatic')
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     const asked = calls.filter((c) => c.path.endsWith('/suggest')).length
@@ -568,7 +602,6 @@ describe('suggested routes (0.33)', () => {
     expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
     await new Promise((resolve) => setTimeout(resolve, 600))
     expect(calls.filter((c) => c.path.endsWith('/suggest'))).toHaveLength(asked)
-    expect(screen.queryByRole('group', { name: 'How to create the route' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(screen.getByRole('button', { name: 'Manual' })).toHaveAttribute('aria-pressed', 'true')

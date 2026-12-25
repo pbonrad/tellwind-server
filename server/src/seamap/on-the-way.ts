@@ -50,6 +50,8 @@ export interface BridgeDto {
   note: string | null
   /** From an official register (0.34), as what follows. */
   phone: string | null
+  /** The line passes a fixed span; the one that opens is so far beside (m). null: the line passes there. */
+  openingAside: number | null
   closure: ClosureDto | null
   verdict: Verdict
 }
@@ -65,6 +67,8 @@ export interface LockDto {
   note: string | null
   /** Not worked for boats passing through. */
   unused: boolean
+  /** Normally stands open: listed, not counted as a lock. */
+  open: boolean
   closure: ClosureDto | null
 }
 
@@ -166,7 +170,7 @@ interface Row {
   lat: number
   lon: number
   distance_m: number
-  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & Partial<RockDetails> & Partial<Pick<LockDetails, 'unused'>> & { from?: string; to?: string; length?: number; line?: [number, number][]; entry?: Entry; categories?: string[] }
+  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & Partial<RockDetails> & Partial<Pick<LockDetails, 'unused' | 'open'>> & { from?: string; to?: string; length?: number; line?: [number, number][]; entry?: Entry; categories?: string[] }
   /** The boat's correction: its name (null: as mapped) and whether removed. */
   corrected_name: string | null
   hidden: boolean
@@ -199,6 +203,10 @@ const bridge = (r: Row, airHeight: number | null, closures: Closures): BridgeDto
     note: r.details.note ?? null,
     osmType: r.details.osmType ?? null,
   }
+  // no need to wait for the span that opens
+  const { fixedClearance = null } = r.details
+  const under = airHeight !== null && fixedClearance !== null && fixedClearance >= airHeight && verdictOf(d, airHeight) !== 'fits'
+  if (under) d.clearance = fixedClearance
   return {
     id: r.id,
     name: r.corrected_name ?? r.name,
@@ -208,6 +216,7 @@ const bridge = (r: Row, airHeight: number | null, closures: Closures): BridgeDto
     osmId: r.osm_id === null ? null : Number(r.osm_id),
     ...d,
     phone: r.details.phone ?? null,
+    openingAside: under ? null : (r.details.openingAside ?? null),
     closure: closures.get(r.id) ?? null,
     verdict: verdictOf(d, airHeight),
   }
@@ -293,7 +302,7 @@ function dtoOf(all: Row[], airHeight: number | null, closures: Closures): OnTheW
   const bridges = features.filter((r) => r.kind === 'bridge').map((r) => bridge(r, airHeight, closures))
   const locks = features
     .filter((r) => r.kind === 'lock')
-    .map((r) => ({ id: r.id, name: r.corrected_name ?? r.name, mappedName: r.name, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m, phone: r.details.phone ?? null, note: r.details.note ?? null, unused: r.details.unused ?? false, closure: closures.get(r.id) ?? null }))
+    .map((r) => ({ id: r.id, name: r.corrected_name ?? r.name, mappedName: r.name, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m, phone: r.details.phone ?? null, note: r.details.note ?? null, unused: r.details.unused ?? false, open: r.details.open ?? false, closure: closures.get(r.id) ?? null }))
   const removed = all
     .filter((r) => r.hidden && (r.kind === 'bridge' || r.kind === 'lock'))
     .map((r) => ({ id: r.id, kind: r.kind as 'bridge' | 'lock', name: r.corrected_name ?? r.name, distance: r.distance_m }))

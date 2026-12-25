@@ -5,7 +5,7 @@ import { bordersAlong } from '../geo/countries.ts'
 import { tooLong } from '../geo/line.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { withTrackLock } from '../tracks/lock.ts'
-import { Listed, lockFromRegister, withRegister } from '../registers/merge.ts'
+import { bridgeFromRegister, Listed, lockFromRegister, withRegister } from '../registers/merge.ts'
 import { objectsAlong } from '../registers/register.ts'
 import { landAlong } from './land.ts'
 import { overOtherWater } from './other-water.ts'
@@ -69,6 +69,9 @@ export interface BridgeDetails {
   /** From an official register (registers/, 0.34): the bridge there, and its phone number. */
   phone?: string | null
   register?: RegisterRef
+  /** The line passes a fixed span, but another one of this bridge opens: how far beside (m), and the fixed one's clearance. */
+  openingAside?: number
+  fixedClearance?: number | null
 }
 
 export interface RegisterRef {
@@ -98,6 +101,8 @@ export interface LockDetails {
   note?: string | null
   /** Not worked for boats passing through. */
   unused?: boolean
+  /** Normally stands open: not counted. */
+  open?: boolean
   register?: RegisterRef
 }
 
@@ -346,12 +351,6 @@ function merge(group: Found[]): Found {
   const out = { ...best!, details: { ...best!.details } }
   out.name ??= rest.find((r) => r.name)?.name ?? null
   out.osmId ??= rest.find((r) => r.osmId !== null)?.osmId ?? null
-  // a bridge of a register comes with all its openings: a boat takes the highest of those here
-  if (out.kind === 'bridge' && (out.details as BridgeDetails).register && (out.details as BridgeDetails).opens === false) {
-    const height = (f: Found) => (f.details as BridgeDetails).clearance ?? 0
-    const higher = rest.filter((r) => (r.details as BridgeDetails).opens === false && apart(r.position, out.position) <= SAME_UNNAMED_M).sort((a, b) => height(b) - height(a))[0]
-    if (higher && height(higher) > height(out)) out.details = { ...higher.details }
-  }
   // a fixed span right beside one that opens: boats go through that one, "too low" would be wrong (Alphen, Dr. Albert Schweitzerbrug)
   if (out.kind === 'bridge' && (out.details as BridgeDetails).opens === false) {
     const opens = rest.find((r) => (r.details as BridgeDetails).opens === true && apart(r.position, out.position) <= SAME_UNNAMED_M)
@@ -539,7 +538,7 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   )
   const elsewhere = overOtherWater(line, fetched)
   const near = (await nearLine(pool, line, candidates)).filter((f) => (f.kind !== 'bridge' && f.kind !== 'lock') || !elsewhere(f.kind, f.position, f.off))
-  const found = groupFound(near.filter((f) => f.kind !== 'rock')).map((f) => lockFromRegister(f, listed))
+  const found = groupFound(near.filter((f) => f.kind !== 'rock')).map((f) => (f.kind === 'bridge' ? bridgeFromRegister(f, listed) : lockFromRegister(f, listed)))
   const harbours = await harboursAtEnds(pool, line, candidates)
   const borders = bordersAlong(line)
   const land = opts.planned ? landAlong(line, fetched) : []
@@ -553,7 +552,7 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   ]
   return {
     rows,
-    counts: { bridges: found.filter((f) => f.kind === 'bridge').length, locks: found.filter((f) => f.kind === 'lock').length, harbours: harbours.length, borders: borders.length },
+    counts: { bridges: found.filter((f) => f.kind === 'bridge').length, locks: found.filter((f) => f.kind === 'lock' && !(f.details as LockDetails).open).length, harbours: harbours.length, borders: borders.length },
   }
 }
 

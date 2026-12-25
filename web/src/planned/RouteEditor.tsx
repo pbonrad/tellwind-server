@@ -78,8 +78,8 @@ export interface RouteEditor {
   /** … and the map (`BoatMap way`). */
   wayMap: WayMarkersOptions | null
   suggest: Suggest | null
-  /** Manual or automatic, for a new route: before its first point, automatic up to the second; null: nothing to choose. */
-  how: { value: How; choose: (how: How) => void; noDraft: boolean; owner: boolean } | null
+  /** Manual or automatic, for a new route; null: nothing to choose. `found`: the line is a suggested one. */
+  how: { value: How; found: boolean; choose: (how: How) => void; noDraft: boolean; owner: boolean } | null
 }
 
 /** Suggested routes (0.33): offered for a line of two points, null when switched off on the server or with nothing to say. */
@@ -158,13 +158,16 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const others = useMemo(() => (suggestion && chosen >= 0 ? suggestion.lines.flatMap((l, index) => (index === chosen ? [] : [{ index, line: l }])) : []), [suggestion, chosen])
   const otherLines = useMemo(() => others.map((o) => o.line), [others])
   const choose = useCallback((index: number) => setState((s) => (s?.suggestion?.lines[index] ? { ...s, drawing: swapPoints(s.drawing, s.suggestion.lines[index]) } : s)), [])
+  const automatic = canSuggest && !route && how === 'automatic'
+  const twoOnly = automatic && boat.details.draft !== null
   const map = useMemo(
     () => ({
       points: drawing?.points ?? [],
       selected: drawing?.selected ?? null,
       snapTo,
       full,
-      onAppend: (at: Point) => change((d) => append(d, at)),
+      // automatic has a start and an end: another tap moves the end
+      onAppend: (at: Point) => change((d) => (twoOnly && d.points.length === 2 ? movePoint(d, 1, at) : append(d, at))),
       onInsert: (i: number, at: Point) => change((d) => insertAfter(d, i, at)),
       onMove: (i: number, to: Point) => change((d) => movePoint(d, i, to)),
       onNudge: (i: number, to: Point) => change((d) => movePoint(d, i, to, true)),
@@ -174,7 +177,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       suggested,
       onOther: (i: number) => others[i] && choose(others[i].index),
     }),
-    [drawing, snapTo, full, change, others, otherLines, suggested, choose],
+    [drawing, snapTo, full, change, others, otherLines, suggested, choose, twoOnly],
   )
   useEffect(() => {
     left.current = false
@@ -207,7 +210,6 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       },
     )
   }
-  const automatic = canSuggest && !route && how === 'automatic'
   const askNow = useRef(ask)
   askNow.current = ask
   useEffect(() => {
@@ -292,12 +294,16 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       choose,
     },
     how:
-      // manual: gone with the first point, as a bar that shrinks later moves the map under the finger
-      canSuggest && !state.route && chosen < 0 && drawing.points.length <= (how === 'automatic' ? 2 : 0)
+      // always there: the first point often comes before the choice (owner, 2026-12-25)
+      canSuggest && !state.route
         ? {
+            found: chosen >= 0,
             value: how,
             choose: (to) => {
+              if (to === how) return
               setHow(to)
+              // of a line drawn by hand its ends count; Undo brings it back
+              if (to === 'automatic' && boat.details.draft !== null && chosen < 0 && line.length > 2) change((d) => replacePoints(d, [line[0]!, line.at(-1)!]))
               search.current?.abort()
               suggestRoute.reset()
               tried.current = ''
@@ -346,8 +352,8 @@ export function LeaveGuard({ editor }: { editor: RouteEditor }) {
 }
 
 const hintOf = ({ drawing: { points, selected }, route, how }: RouteEditor): string =>
-  how?.value === 'automatic' && points.length === 1
-    ? t('suggest.end')
+  how?.value === 'automatic' && !how.noDraft && !how.found && points.length <= 2 && selected === null
+    ? t(points.length === 0 ? 'suggest.start' : points.length === 1 ? 'suggest.end' : 'suggest.both')
     : selected !== null
       ? t('editor.selected', { number: String(selected + 1) })
       : points.length === 0
@@ -356,7 +362,26 @@ const hintOf = ({ drawing: { points, selected }, route, how }: RouteEditor): str
           ? t('editor.change')
           : t('editor.next')
 
-/** "Manual | Automatic" above a new route, before its first point. */
+/** Automatic needs two places: which are set, and which comes next. */
+function StartAndEnd({ set }: { set: number }) {
+  return (
+    <ol className="editor-steps" aria-label={t('suggest.steps')}>
+      {(['stepStart', 'stepEnd'] as const).map((step, i) => (
+        <li key={step} data-state={i < set ? 'done' : i === set ? 'next' : 'later'} aria-current={i === set ? 'step' : undefined}>
+          <span className="editor-step-mark" aria-hidden="true">
+            {i < set ? <Icon name="check" size={14} /> : i + 1}
+          </span>
+          <span>
+            <strong>{t(`suggest.${step}`)}</strong>
+            <span className="muted">{t(i < set ? 'suggest.stepSet' : i === set ? 'suggest.stepTap' : 'suggest.stepLater')}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** "Manual | Automatic" above a new route. */
 function HowToCreate({ editor }: { editor: RouteEditor }) {
   const { how } = editor
   if (!how) return null
@@ -373,8 +398,8 @@ function HowToCreate({ editor }: { editor: RouteEditor }) {
         <p className="muted editor-hint">
           {t('suggest.noDraft')} {how.owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : t('way.depth.askOwner')}
         </p>
-      ) : how.value === 'automatic' && !editor.drawing.points.length ? (
-        <p className="muted editor-hint">{t('suggest.automaticHint')}</p>
+      ) : how.value === 'automatic' && !how.found && editor.drawing.points.length <= 2 ? (
+        <StartAndEnd set={editor.drawing.points.length} />
       ) : null}
     </div>
   )
@@ -597,6 +622,8 @@ function SaveButtons({ editor, short = false }: { editor: RouteEditor; short?: b
 
 /** "Crosses land for 0.5 nm · 3 bridges, 1 too low · 1 lock · too shallow for 1.2 nm"; borders only where there is neither (owner's decision: they are in the list). */
 function waySummary({ bridges, locks, borders, tooLow, rocks = [], land = [], areas = [], depths }: OnTheWayData): string {
+  // one that normally stands open is none to wait at
+  const counted = locks.filter((l) => !l.open).length
   const within = (entry: 'closed' | 'limited') => areas.reduce((sum, a) => (a.entry === entry ? sum + a.length : sum), 0)
   const tight = (depths?.stretches ?? []).reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
   const parts = [
@@ -604,7 +631,7 @@ function waySummary({ bridges, locks, borders, tooLow, rocks = [], land = [], ar
     within('closed') ? t('editor.way.closed', { length: formatDistance(within('closed')) }) : null,
     depths?.tooShallow ? t('editor.way.shallow', { length: formatDistance(depths.tooShallow) }) : null,
     bridges.length ? `${tn('editor.way.bridges', bridges.length)}${tooLow ? `, ${t('editor.way.tooLow', { count: String(tooLow) })}` : ''}` : null,
-    locks.length ? tn('editor.way.locks', locks.length) : null,
+    counted ? tn('editor.way.locks', counted) : null,
     tight ? t('editor.way.tight', { length: formatDistance(tight) }) : null,
     within('limited') ? t('editor.way.limited', { length: formatDistance(within('limited')) }) : null,
     rocks.length ? tn('editor.way.rocks', rocks.reduce((sum, r) => sum + r.count, 0)) : null,

@@ -113,6 +113,29 @@ function linesIn(tile: Tile, zoom: number, wanted: Set<string>): { kind: string;
 export const barriersIn = (tiles: Tile[], zoom: number): { kind: string; leg: [[number, number], [number, number]] }[] =>
   tiles.flatMap((t) => linesIn(t, zoom, BARRIERS).flatMap((l) => l.legs.map((leg) => ({ kind: l.kind, leg }))))
 
+/**
+ * Yellow buoys with a red, white and red board (CEVNI A.1): no entry, as before a weir or a sluice beside a lock (owner,
+ * 2026-12-25: at the Oranjesluizen a suggestion went through the sluice).
+ */
+export function noEntryIn(tile: Tile, zoom: number): [number, number][] {
+  if (!tile.data) return []
+  const found: [number, number][] = []
+  try {
+    const layer = new VectorTile(new PbfReader(tile.data)).layers.seamark
+    for (let i = 0; layer && i < layer.length; i++) {
+      const f = layer.feature(i)
+      const p = f.properties
+      if (f.type !== 1 || (p['seamark:type'] ?? p.type) !== 'buoy_special_purpose') continue
+      if ((p['seamark:topmark:colour'] ?? p.topmark_color) !== 'red;white;red' && p.topmark_color !== 'red_white_red') continue
+      const { geometry } = f.toGeoJSON(tile.x, tile.y, zoom)
+      if (geometry.type === 'Point') found.push(geometry.coordinates as [number, number])
+    }
+  } catch {
+    // a tile that cannot be read says nothing
+  }
+  return found
+}
+
 /** The lines boats follow, as legs. */
 export const waterLinesIn = (tiles: Tile[], zoom: number): [[number, number], [number, number]][] => tiles.flatMap((t) => linesIn(t, zoom, KINDS).flatMap((l) => l.legs))
 

@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { withRegister, Listed } from '../src/registers/merge.ts'
-import { isUnused, netherlands, noticesOf, objectsOf } from '../src/registers/netherlands.ts'
-import { closureOf, closuresOf, objectsIn, placeNotices, storeObjects, WaterwayRegisters } from '../src/registers/register.ts'
+import { bridgeFromRegister, withRegister, Listed } from '../src/registers/merge.ts'
+import { isForSmall, isOpen, isUnused, netherlands, noticesOf, objectsOf } from '../src/registers/netherlands.ts'
+import { closureOf, closuresOf, objectsIn, placeNotices, storeObjects, WaterwayRegisters, type Opening } from '../src/registers/register.ts'
 import { Passages } from '../src/routing/passages.ts'
 import { groupFound, type BridgeDetails, type Candidate, type Found } from '../src/seamap/features.ts'
 import { perDegree } from '../src/geo/line.ts'
@@ -54,11 +54,22 @@ describe('the Dutch register', () => {
     expect(objects[1]!.details.openings![0]!.clearance).toBeNull()
   })
 
+  it('a chamber for small vessels, in the register\'s words', () => {
+    expect(isForSmall('Puntdeuren. De Noordersluis is in principe bestemd voor het schutten van kleine schepen.')).toBe(true)
+    expect(isForSmall('Na elke uitvaart staat de sluis bij aanbod van pleziervaart max 30 minuten open.')).toBe(false)
+    expect(isForSmall(undefined)).toBe(false)
+  })
+
   it('a lock not worked for passing boats, in the register\'s words; not one that only stops at a low level or in wind', () => {
     expect(objects.filter((o) => o.details.unused).map((o) => o.name)).toEqual(['Oude sluis'])
     expect(isUnused('Sluis wordt niet meer bediend')).toBe(true)
     expect(isUnused('Bij een waterstand van +0.45 m NAP en lager, wordt de sluis niet meer bediend.')).toBe(false)
     expect(isUnused('Draaideuren. Sluis staat altijd open. Buiten gebruik.')).toBe(false)
+  })
+
+  it('a lock that normally stands open, in the register\'s words', () => {
+    for (const note of ['De sluis heeft geen schutfunctie meer en staat in de regel open.', 'Sluis staat (in het algemeen) open', 'Draaideuren.\nSluis staat altijd open.', 'Puntdeuren staan in de regel open']) expect(isOpen(note)).toBe(true)
+    for (const note of [undefined, 'Schutlengte bij geopende brug: 80,0m', 'Na elke uitvaart staat de sluis bij aanbod van pleziervaart max 30 minuten open', 'Niet toegestaan om te schutten met open brug']) expect(isOpen(note)).toBe(false)
   })
 
   it('notices belong to the bridge, or to one chamber of a lock; a delay is no closure', () => {
@@ -98,8 +109,19 @@ describe('together with the map', () => {
       details: { category: null, opens, clearance, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, osmType: null, register: { source: 'nl', ref, parts: 1 } },
     })
     expect(groupFound([found('a', 0, true, 2), found('a', 15, false, 3), found('b', 25, true, 2)]).map((f) => f.name)).toEqual(['a', 'b'])
-    // the highest of the fixed openings here
-    expect(groupFound([found('a', 0, false, 2), found('a', 15, false, 3)])[0]!.details).toMatchObject({ clearance: 3 })
+  })
+
+  it('the line passes a fixed span: the one that opens counts, and how far beside it is; else the highest near the line', () => {
+    const wide = (openings: object[]) => new Listed([{ ...objects[0]!, details: { ...objects[0]!.details, openings: openings as Opening[] } }])
+    const span = (lon: number, opens: boolean, clearance: number) => ({ ref: String(lon), at: [lon, 53], opens, clearance, clearanceOpen: null, width: 18 })
+    const under = (openings: object[]) =>
+      bridgeFromRegister(
+        { kind: 'bridge', osmId: null, name: 'Dorpsbrug', geometry: {}, off: 3, along: 0, position: { latitude: 53, longitude: 5.5 }, details: { category: 'fixed', opens: false, clearance: 7, clearanceOpen: null, width: 97, vhf: null, openingHours: null, note: null, osmType: null, register: { source: 'nl', ref: 'bridge-1', parts: 1 } } },
+        wide(openings),
+      ).details
+    // 0.00149° are about 100 m
+    expect(under([span(5.5, false, 8.9), span(5.50149, true, 8.1)])).toMatchObject({ opens: true, category: 'opening', clearance: 8.1, fixedClearance: 8.9, openingAside: 100 })
+    expect(under([span(5.5, false, 7), span(5.5005, false, 9), span(5.502, false, 12)])).toMatchObject({ opens: false, clearance: 9 })
   })
 
   it('without a register nothing changes', () => {
@@ -170,6 +192,18 @@ describe('the server\'s copy', () => {
 })
 
 describe('in the search for a route', () => {
+  it('a lock that normally stands open costs nothing and is not counted, also where the map draws it', () => {
+    const on = plane(5.54, 53)
+    const drawn: Candidate = { kind: 'lock', osmId: null, name: null, details: {}, geometry: { type: 'Polygon', coordinates: [objects[3]!.details.chambers![0]!.ring] } }
+    const lockAt = (open: boolean, mapped: boolean) => {
+      const passages = new Passages(on, 17, { register: [{ ...objects[3]!, details: { ...objects[3]!.details, open } }] })
+      if (mapped) passages.add([drawn], 14)
+      const { x, y } = on.at(5.54, 53)
+      return passages.lockAt(x, y)?.open
+    }
+    expect([lockAt(true, false), lockAt(true, true), lockAt(false, true)]).toEqual([true, true, false])
+  })
+
   it('knows the register\'s bridges, not the map\'s of the same place, and leaves out a lock not worked', () => {
     const passages = new Passages(plane(5.5, 53), 17, { register: objects, beam: 3.8 })
     passages.add([{ kind: 'bridge', osmId: 1, name: null, geometry: { type: 'Point', coordinates: [5.5, 53] }, details: { opens: false, clearance: 1 } as BridgeDetails }], 14)

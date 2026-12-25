@@ -15,6 +15,8 @@ const ABSENT = new Set(['RUINED', 'PLANNED_CONSTRUCTION', 'UNDER_CONSTRUCTION', 
 const UNUSED = /uitzonderingsgeval|niet meer bediend|buiten gebruik/i
 const CONDITION = /\b(bij|vanaf|indien|tijdens|waterstand|windkracht)\b/i
 const STANDS_OPEN = /staat .*open/i
+/** Gates that are open but in a flood or the like ("in de regel", "in het algemeen"); not open for a while after a locking. */
+const NORMALLY_OPEN = /\bsta(at|an)\b.*\b(normaal|permanent|altijd|regel|algemeen)\b.*\bopen\b/i
 
 interface Raw {
   Id: number
@@ -56,6 +58,11 @@ export function isUnused(...notes: (string | undefined)[]): boolean {
   return notes.some((n) => (n ?? '').split(/\.(?!\d)|\n/).some((sentence) => UNUSED.test(sentence) && !CONDITION.test(sentence)))
 }
 
+/** "De Noordersluis is in principe bestemd voor het schutten van kleine schepen" */
+export const isForSmall = (note: string | undefined): boolean => /\bbestemd voor\b[^.\n]*\b(kleine (schepen|vaartuigen)|kleine scheepvaart|(plezier|recreatie)vaart)/i.test(note ?? '')
+
+export const isOpen = (note: string | undefined): boolean => (note ?? '').split(/\.(?!\d)|\n/).some((sentence) => NORMALLY_OPEN.test(sentence))
+
 /** The register's lists as this server keeps them. Dutch ones only: the others have no VIN code and few details. */
 export function objectsOf(raw: { bridges: Raw[]; openings: Raw[]; locks: Raw[]; chambers: Raw[] }): RegisterObject[] {
   const byParent = (list: Raw[]) => {
@@ -91,12 +98,13 @@ export function objectsOf(raw: { bridges: Raw[]; openings: Raw[]; locks: Raw[]; 
     const list: Chamber[] = own.flatMap((c) => {
       const ring = placesOf(c.Geometry)
       const at = middle(ring)
-      return at ? [{ ref: String(c.Id), at, ring, gateWidth: metres(c.GateWidth) }] : []
+      return at ? [{ ref: String(c.Id), at, ring, gateWidth: metres(c.GateWidth), ...(isForSmall(c.Note) ? { small: true } : {}) }] : []
     })
+    const open = isOpen(l.Note) || (own.length > 0 && own.every((c) => isOpen(c.Note)))
     const unused = isUnused(l.Note) || (own.length > 0 && own.every((c) => isUnused(c.Note)))
     out.push({
       source: 'nl', ref: `lock-${l.Id}`, kind: 'lock', name: text(l.Name), position,
-      details: { phone: text(l.PhoneNumber), note: text([l.Note, ...(own.length === 1 ? [own[0]!.Note] : [])].filter(Boolean).join(' ')), chambers: list, ...(unused ? { unused } : {}) },
+      details: { phone: text(l.PhoneNumber), note: text([l.Note, ...(own.length === 1 ? [own[0]!.Note] : [])].filter(Boolean).join(' ')), chambers: list, ...(unused ? { unused } : {}), ...(open ? { open } : {}) },
     })
   }
   return out

@@ -410,7 +410,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       if (way?.status !== 'ready') return own
       return {
         canals,
-        locks: way.locks.map(({ name }) => ({ name })),
+        locks: way.locks.filter((l) => !l.open).map(({ name }) => ({ name })),
         bridges: airHeight === null ? [] : way.bridges.filter((b) => b.verdict !== 'fits').map(({ name, verdict, clearance }) => ({ name, verdict, clearance })),
       }
     }
