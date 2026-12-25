@@ -610,6 +610,7 @@ Good to know:
 - <a id="suggested-routes"></a>**Suggested routes** (only with `ROUTING_ENABLED=true`, and with the boat's draft in Settings → Boat → details): *Create* → *Automatic*,
   then tap the start and the end (another tap moves the end; after points set by hand, their first and last count). The first time in an area takes up to half a minute, while depths and marks are fetched; then a few seconds. The line
   goes into the drawing, to change, save or undo; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
+  *Calculate again* on a route's page suggests a new line between its start and end; the old one stays until you save.
   - It keeps off land, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
     cardinal marks on their named side. Between a channel's red and green marks it may go where a coarse survey shows too little water;
     beside a wide fairway for ships, such as the Elbe's, it rather stays outside, and crosses it the short way.

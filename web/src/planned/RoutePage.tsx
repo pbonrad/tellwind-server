@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import type { BoatWithStatus, PlaceInput, PlannedRoute } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
+import { useSession } from '../app/session.ts'
 import { usePageTitle } from '../app/title.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
@@ -16,7 +17,7 @@ import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
 import { RouteCourse } from './Course.tsx'
-import { EditorBars, EditorPanel, LeaveGuard, useRouteEditor } from './RouteEditor.tsx'
+import { apartTooLittle, EditorBars, EditorPanel, LeaveGuard, useRouteEditor } from './RouteEditor.tsx'
 import { DestinationMenu } from './Destination.tsx'
 import { badStretches, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
@@ -61,7 +62,8 @@ export function RoutePage() {
   const shoals = useMemo(() => badStretches(way), [way])
   // `?edit=1`: the line is being changed, in place (the map stays)
   const editing = params.get('edit') === '1'
-  const editor = useRouteEditor(boat, editing ? (route ?? null) : null, () => setParams({}, { replace: true }))
+  const editor = useRouteEditor(boat, editing ? (route ?? null) : null, () => setParams({}, { replace: true }), undefined, params.get('again') === '1')
+  const canSuggest = useSession().data?.suggestRoutes ?? false
   usePageTitle(route ? (editing ? t('editor.title', { route: routeTitle(route) }) : routeTitle(route)) : t('nav.routes'), boatName(boat))
   if (query.isPending) return <Loading />
   if (showError(query) || !route) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
@@ -169,6 +171,11 @@ export function RoutePage() {
             <button type="button" className="button-secondary button-icon route-export" onClick={() => setParams({ edit: '1' })} aria-label={t('route.edit')} title={t('route.edit')}>
               <Icon name="pencil" size={18} />
             </button>
+            {canSuggest && !apartTooLittle(route.geometry.coordinates) ? (
+              <button type="button" className="button-secondary button-icon route-export" onClick={() => setParams({ edit: '1', again: '1' })} aria-label={t('suggest.again')} title={t('suggest.again')}>
+                <Icon name="again" size={18} />
+              </button>
+            ) : null}
             <a className="button-secondary button-icon route-export" href={urlFor('exportRoute', { params: { boatId: boat.id, routeId: route.id } })} download aria-label={t('route.export')} title={t('route.export')}>
               <Icon name="download" size={18} />
             </a>

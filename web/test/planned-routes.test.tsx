@@ -590,6 +590,47 @@ describe('suggested routes (0.33)', () => {
     expect(points()).toHaveLength(3)
   })
 
+  it('calculates a route again from its page: the ends stay, Undo brings the old line back, saved in place (owner, 2026-12-25)', async () => {
+    draft = 1.9
+    suggestRoutes = true
+    suggestions = [answer()]
+    const old: PlannedRoute = { ...route('1', de('Kiel'), de('Marstal')), pointCount: 4, geometry: { type: 'LineString', coordinates: [[10.2, 54.35], [10.3, 54.6], [10.3, 54.7], [10.2, 54.85]] } }
+    const calls = fakeServer([old])
+    const router = open('/boats/1/routes/1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Calculate again' }))
+    await waitFor(() => expect(points()).toEqual(recommended.coordinates))
+    expect(calls.filter((c) => c.path.endsWith('/suggest')).map((c) => c.body)).toEqual([{ from: { longitude: 10.2, latitude: 54.35 }, to: { longitude: 10.2, latitude: 54.85 } }])
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(points()).toEqual(old.geometry.coordinates)
+    expect(screen.getByRole('button', { name: 'Calculate again' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(calls.find((c) => c.path.endsWith('/routes/1/line'))).toMatchObject({ method: 'PUT', body: { coordinates: recommended.coordinates } })
+  })
+
+  it('says when the new calculation gives the same line; not offered for a round trip or when switched off', async () => {
+    draft = 1.9
+    suggestRoutes = true
+    suggestions = [answer()]
+    const same: PlannedRoute = { ...route('1', de('Kiel'), de('Marstal')), pointCount: 3, geometry: { type: 'LineString', coordinates: recommended.coordinates as [number, number][] } }
+    fakeServer([same])
+    open('/boats/1/routes/1?edit=1&again=1')
+    expect(await screen.findByText(/gives the line the route has already/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    cleanup()
+    fakeServer([{ ...same, geometry: { type: 'LineString', coordinates: [[10.2, 54.35], [10.3, 54.6], [10.2, 54.35]] } }])
+    open('/boats/1/routes/1?edit=1')
+    await screen.findByRole('list', { name: 'Points' })
+    expect(screen.queryByRole('button', { name: 'Calculate again' })).toBeNull()
+    cleanup()
+    suggestRoutes = false
+    fakeServer([same])
+    open('/boats/1/routes/1')
+    await screen.findByRole('button', { name: 'Edit route' })
+    expect(screen.queryByRole('button', { name: 'Calculate again' })).toBeNull()
+  })
+
   it('manual or automatic, remembered; manual suggests nothing', async () => {
     draft = 1.9
     const calls = await draw([answer()])

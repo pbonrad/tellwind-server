@@ -87,6 +87,9 @@ interface Suggest {
   /** The button's state; `draft`: the boat's is missing. */
   state: 'offer' | 'draft' | 'working' | 'failed' | 'none' | 'found'
   answer: RouteSuggestion | null
+  /** For a route that is there already; `same`: the suggestion is its line. */
+  again: boolean
+  same: boolean
   /** The one drawn. */
   chosen: number
   owner: boolean
@@ -121,9 +124,10 @@ function storedHow(): How {
 /**
  * Drawing a route or changing one's line (2026-12-24, owner's decisions): the line, its undo steps and saving, for the map
  * (`BoatMap edit`) and the panel or bars beside it. `route` null with `fresh`: a new one; null without: not drawing.
+ * `again`: a route between its ends is suggested at once (owner's wish 2026-12-25), put into the drawing to save or undo.
  * The route is taken as it was when drawing began: the page keeps loading it, and the server refuses an outdated change.
  */
-export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDone: () => void, fresh?: { boat: Position | null }): RouteEditor | null {
+export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDone: () => void, fresh?: { boat: Position | null }, again = false): RouteEditor | null {
   const key = route?.id ?? (fresh ? START : null)
   const [state, setState] = useState<{ key: string; route: PlannedRoute | null; from: Point[]; drawing: Drawing; suggestion: Suggestion | null; suggested: number } | null>(null)
   if ((state?.key ?? null) !== key) {
@@ -195,8 +199,9 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   // on the line as it was: gone while it changes
   const shoals = useMemo(() => (drawnWay.stale ? null : badStretches(way)), [drawnWay.stale, way])
   const ask = () => {
-    const [from, to] = line
-    if (!from || !to || line.length !== 2) return
+    // of a route its ends count, whatever lies between them
+    const [from, to] = [line[0], line.at(-1)]
+    if (!from || !to || line.length < 2 || (!route && line.length !== 2)) return
     const stop = new AbortController()
     search.current = stop
     suggestRoute.mutate(
@@ -221,6 +226,21 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     }, SETTLE_MS)
     return () => clearTimeout(timer)
   }, [automatic, boat.details.draft, line])
+  const askAgain = again && canSuggest && boat.details.draft !== null && state?.key === key && !!route && !apartTooLittle(line)
+  const asked = useRef<string | null>(null)
+  useEffect(() => {
+    if (!askAgain) {
+      if (!again) asked.current = null
+      return
+    }
+    // a moment later: in development effects run twice, and the first search would be stopped
+    const timer = setTimeout(() => {
+      if (asked.current === key) return
+      asked.current = key
+      askNow.current()
+    })
+    return () => clearTimeout(timer)
+  }, [again, askAgain, key])
   if (!state || !drawing || state.key !== key) return null
 
   const coordinates = line
@@ -230,7 +250,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const suggestState = (): Suggest['state'] | null => {
     if (!canSuggest) return null
     if (chosen >= 0) return 'found'
-    if (!two || (!state.route && !automatic)) return null
+    if (state.route ? line.length < 2 || apartTooLittle(line) : !two || !automatic) return null
     // said below the choice
     if (!state.route && boat.details.draft === null) return null
     if (boat.details.draft === null) return 'draft'
@@ -284,6 +304,8 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     suggest: suggestNow && {
       state: suggestNow,
       answer: suggestion?.answer ?? null,
+      again: !!state.route,
+      same: !!state.route && !dirty,
       chosen,
       owner: boat.role === 'owner',
       ask,
@@ -349,6 +371,12 @@ export function LeaveGuard({ editor }: { editor: RouteEditor }) {
       <p>{t('editor.discardText')}</p>
     </Dialog>
   )
+}
+
+/** A round trip, or two ends in one harbour: nothing to suggest between them. */
+export const apartTooLittle = (line: readonly (readonly number[])[]): boolean => {
+  const [a, b] = [line[0], line.at(-1)]
+  return line.length < 2 || lengthOf([[a![0]!, a![1]!], [b![0]!, b![1]!]]) < 200
 }
 
 const hintOf = ({ drawing: { points, selected }, route, how }: RouteEditor): string =>
@@ -517,9 +545,10 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
         {none ? null : (
           <button type="button" className="button-secondary editor-wide" onClick={s.ask}>
             <Icon name="routes" size={18} />
-            {t('suggest.button')}
+            {t(s.again ? 'suggest.again' : 'suggest.button')}
           </button>
         )}
+        {s.again && !none && s.state === 'offer' ? <p className="muted editor-hint">{t('suggest.againHint')}</p> : null}
         {none || s.state === 'failed' ? (
           <p className="editor-note" role="status">
             {answer?.blockers.length && none === 'no_way' ? blockedText(answer.blockers, answer.airHeight) : t(`suggest.${none ?? 'failed'}`)}
@@ -533,6 +562,7 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   const asks = route ? passesText(route).join(' · ') : ''
   const unknown = route?.passes?.bridges.filter((b) => b.verdict === 'unknown') ?? []
   const notes = [
+    s.same ? t('suggest.same') : null,
     answer.status === 'shallow' ? t('suggest.shallow') : null,
     route?.prohibited ? t('suggest.prohibited') : null,
     moved.start >= MOVED_FROM_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
