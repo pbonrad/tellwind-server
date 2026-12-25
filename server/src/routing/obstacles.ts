@@ -1,0 +1,342 @@
+import { distances, nearestOn } from '../geo/line.ts'
+import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
+import { cardinalsIn, channelsIn, gatesIn, lateralsIn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
+import { decodeTile, type RockDetails } from '../seamap/features.ts'
+import { landIn } from '../seamap/land.ts'
+import { ROCK_SPARE_M } from '../seamap/on-the-way.ts'
+import { openAtTimes, restrictedAt, restrictedIn } from '../seamap/restricted.ts'
+import { structuresIn } from '../seamap/structures.ts'
+import { SEAMAP_ZOOM, tilesAlong } from '../seamap/tiles.ts'
+import type { GetSeamap } from '../seascape/along.ts'
+import type { Canals } from './canals.ts'
+import type { Router } from './router.ts'
+import { AHEAD_M, BESIDE_CHANNEL_M, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, type Costs } from './rules.ts'
+
+interface Rock {
+  /** In cells. */
+  x: number
+  y: number
+}
+
+/**
+ * What the Seamap tiles along the lines looked at so far show, on the router's grid: rocks, land, marks, structures and areas
+ * with entry prohibited close cells or make them dearer; marked channels open them where the depths show no way.
+ * `look` reads more tiles, `block` puts everything known on the grid.
+ */
+export class Obstacles {
+  readonly #router: Router
+  readonly #opts: { seamap?: GetSeamap | undefined; draft: number; signal?: AbortSignal | undefined }
+  readonly #canals: Canals | null
+  /** The places asked for, as cells. */
+  readonly #asked: readonly number[]
+  readonly #seen = new Set<string>()
+  readonly #rocks = new Map<string, Rock>()
+  readonly #land = new Set<number>()
+  /** Cells in areas with entry prohibited, and with it restricted (the router's `slow`). */
+  readonly closed = new Set<number>()
+  readonly limited = new Map<number, 1 | 2>()
+  /** The last resort: through a prohibited area rather than no way at all ("On the way" says so). */
+  through = false
+  readonly cardinals = new Map<string, Cardinal>()
+  readonly piles = new Map<string, [number, number]>()
+  readonly #structures = new Map<string, Rock>()
+  readonly laterals = new Map<string, Lateral>()
+  /** Every tile read, for the channels: their marks may lie in several. */
+  readonly read: Tile[] = []
+  /** Replaced, never changed, once the tiles show others. */
+  channels: Channel[] = []
+  /** From gate to gate, where marks stand too far apart for a channel. */
+  #gates: ReturnType<typeof gatesIn> = []
+  /** The cells between the rows of the fairways of ships, and what they were worked out from. */
+  #fairway = new Set<number>()
+  #fairways = ''
+  /** Tiles were out of reach: rocks are not known. */
+  failed = false
+  #areaTiles = 0
+
+  constructor(router: Router, opts: { seamap?: GetSeamap | undefined; draft: number; signal?: AbortSignal | undefined }, asked: readonly number[], canals: Canals | null) {
+    this.#router = router
+    this.#opts = opts
+    this.#asked = asked
+    this.#canals = canals
+  }
+
+  /** How many marks and structures are known. */
+  get marks(): number {
+    return this.cardinals.size + this.laterals.size + this.#structures.size + this.piles.size
+  }
+
+  /** What the canals cost, with what is closed now. */
+  price(costs: Costs): void {
+    if (!this.#canals) return
+    const { blocked, channel } = this.#router
+    const around = this.#around()
+    // over water the grid shows, as closed as the grid; elsewhere its cells are too large to say more than "prohibited"
+    this.#canals.price(costs, (cell, water) => (water && blocked[cell] && !channel[cell] && !this.#land.has(cell)) || (this.closed.has(cell) && !this.through && !around.has(cell)), this.#opts.draft)
+  }
+
+  /** Everything known on the grid: closed as far as `radius` (m) round rocks, dearer beside marks; and what the canals cost with it. */
+  block(radius: number, ends: [number, number], costs: Costs): void {
+    const { grid, blocked, slow } = this.#router
+    const { width, height, cellM } = grid
+    blocked.fill(0)
+    for (const i of this.#land) blocked[i] = 1
+    slow.fill(0)
+    for (const [i, how] of this.limited) slow[i] = how
+    const around = this.#around()
+    for (const i of this.closed) {
+      if (this.through || around.has(i)) slow[i] = 2
+      else blocked[i] = 1
+    }
+    const reach = radius / cellM + 0.5
+    for (const { x, y } of radius ? this.#rocks.values() : []) {
+      for (let cy = Math.max(0, Math.floor(y - reach)); cy <= Math.min(height - 1, y + reach); cy++) {
+        for (let cx = Math.max(0, Math.floor(x - reach)); cx <= Math.min(width - 1, x + reach); cx++) {
+          if (Math.hypot(cx + 0.5 - x, cy + 0.5 - y) < reach) blocked[cy * width + cx] = 1
+        }
+      }
+    }
+    // close round a cardinal mark, and further the quarter on its dangerous side
+    const wide = radius * CARDINAL_FACTOR
+    // but not where a marked channel leads past it
+    const ahead = this.channels.flatMap(({ line, half }) =>
+      [[line[1]!, line[0]!, half[0]!] as const, [line.at(-2)!, line.at(-1)!, half.at(-1)!] as const].map(([a, b, side]) => {
+        const f = AHEAD_M / (distances([a, b])[1]! || 1)
+        return { a: b, b: [b[0] + (b[0] - a[0]) * f, b[1] + (b[1] - a[1]) * f], reach: Math.max(side, 1.25 * cellM) }
+      }),
+    )
+    const open = (cell: number) => ahead.some((l) => nearestOn(l.a, l.b, grid.placeOf(cell)).off <= l.reach)
+    this.#avoidMarks(open)
+    for (const { safe, place } of radius ? this.cardinals.values() : []) {
+      const at = grid.positionOf(place[0], place[1])
+      const r = wide / cellM
+      for (let cy = Math.max(0, Math.floor(at.y - r)); cy <= Math.min(height - 1, at.y + r); cy++) {
+        for (let cx = Math.max(0, Math.floor(at.x - r)); cx <= Math.min(width - 1, at.x + r); cx++) {
+          const [dx, dy] = [cx + 0.5 - at.x, cy + 0.5 - at.y]
+          const across = safe === 'north' || safe === 'south' ? dx : dy
+          const danger = safe === 'north' ? dy : safe === 'south' ? -dy : safe === 'east' ? -dx : dx
+          const cell = cy * width + cx
+          const off = Math.hypot(dx, dy)
+          if ((off >= r * (CARDINAL_ROUND.factor / CARDINAL_FACTOR) && (danger <= 0 || danger < Math.abs(across) || off >= r)) || (off * cellM >= CARDINAL_ROUND.channel && open(cell))) continue
+          blocked[cell] = 1
+        }
+      }
+    }
+    for (const i of ends) if (i < blocked.length) blocked[i] = 0
+    this.price(costs)
+  }
+
+  /** Opens the cells between the marks, on the legs where the depths are coarse and show no way for this draft. */
+  #open(): void {
+    const { grid, channel, beside, marked } = this.#router
+    const { width, height, cellM } = grid
+    channel.fill(0)
+    beside.fill(0)
+    marked.fill(0)
+    const inside = new Uint8Array(beside.length)
+    for (const { line, half } of this.channels) {
+      half.forEach((side, k) => {
+        const [a, b] = [line[k]!, line[k + 1]!]
+        // three quarters of a cell: a way without gaps, however narrow the channel
+        const reach = Math.max(side, 0.75 * cellM)
+        const [p, q] = [grid.positionOf(a[0], a[1]), grid.positionOf(b[0], b[1])]
+        const more = Math.max(reach, BESIDE_CHANNEL_M) / cellM + 1
+        const cells: number[] = []
+        for (let y = Math.max(0, Math.floor(Math.min(p.y, q.y) - more)); y <= Math.min(height - 1, Math.max(p.y, q.y) + more); y++) {
+          for (let x = Math.max(0, Math.floor(Math.min(p.x, q.x) - more)); x <= Math.min(width - 1, Math.max(p.x, q.x) + more); x++) {
+            const i = y * width + x
+            const { off } = nearestOn(a, b, grid.placeOf(i))
+            if (off <= reach) {
+              cells.push(i)
+              inside[i] = 1
+              if (off <= Math.max(side * MIDDLE, 0.75 * cellM)) marked[i] = 1
+            } else if (off <= BESIDE_CHANNEL_M && grid.coarse[i]) beside[i] = 1
+          }
+        }
+        if (cells.some((i) => grid.coarse[i] && this.#router.needsChannel(i))) for (const i of cells) if (grid.coarse[i] || !this.#router.needsChannel(i)) channel[i] = 1
+      })
+    }
+    for (const { a, b, half } of this.#gates) {
+      const reach = Math.max(half * MIDDLE, 0.75 * cellM)
+      const [p, q] = [grid.positionOf(a[0], a[1]), grid.positionOf(b[0], b[1])]
+      const more = reach / cellM + 1
+      for (let y = Math.max(0, Math.floor(Math.min(p.y, q.y) - more)); y <= Math.min(height - 1, Math.max(p.y, q.y) + more); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(p.x, q.x) - more)); x <= Math.min(width - 1, Math.max(p.x, q.x) + more); x++) {
+          if (nearestOn(a, b, grid.placeOf(y * width + x)).off <= reach) marked[y * width + x] = 1
+        }
+      }
+    }
+    // one channel's inside may lie beside another
+    for (let i = 0; i < inside.length; i++) if (inside[i]) beside[i] = 0
+  }
+
+  #fairwaysOf(gates: ReturnType<typeof gatesIn>): void {
+    const key = JSON.stringify(gates)
+    if (key === this.#fairways) return
+    this.#fairways = key
+    this.#fairway.clear()
+    const { grid } = this.#router
+    const { width, height, cellM } = grid
+    for (const { a, b, half } of gates) {
+      const [p, q] = [grid.positionOf(...a), grid.positionOf(...b)]
+      const [dx, dy] = [q.x - p.x, q.y - p.y]
+      const reach = half / cellM
+      for (let y = Math.max(0, Math.floor(Math.min(p.y, q.y) - reach)); y <= Math.min(height - 1, Math.max(p.y, q.y) + reach); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(p.x, q.x) - reach)); x <= Math.min(width - 1, Math.max(p.x, q.x) + reach); x++) {
+          const t = Math.max(0, Math.min(1, ((x + 0.5 - p.x) * dx + (y + 0.5 - p.y) * dy) / (dx * dx + dy * dy || 1)))
+          if (Math.hypot(p.x + t * dx - x - 0.5, p.y + t * dy - y - 0.5) <= reach) this.#fairway.add(y * width + x)
+        }
+      }
+    }
+  }
+
+  /** The cells of the prohibited areas the places asked for lie in: a way out of them, or into them, is always open. */
+  #around(): Set<number> {
+    const { width } = this.#router.grid
+    const found = new Set<number>()
+    const stack = this.#asked.filter((i) => this.closed.has(i))
+    for (let i = stack.pop(); i !== undefined; i = stack.pop()) {
+      if (found.has(i) || !this.closed.has(i)) continue
+      found.add(i)
+      stack.push(i - 1, i + 1, i - width, i + width)
+    }
+    return found
+  }
+
+  /** The quarter on a cardinal mark's dangerous side, out to `CARDINAL_SIDE_M` or land, is `slow`; where another mark is nearer, that one counts. Close to any mark a little on every side. */
+  #avoidMarks(open: (cell: number) => boolean): void {
+    const { grid, slow, marked } = this.#router
+    const { width, height, cellM } = grid
+    const large = STRUCTURE_M / cellM
+    for (const s of this.#structures.values()) {
+      for (let y = Math.max(0, Math.floor(s.y - large)); y <= Math.min(height - 1, s.y + large); y++) {
+        for (let x = Math.max(0, Math.floor(s.x - large)); x <= Math.min(width - 1, s.x + large); x++) {
+          if (!marked[y * width + x] && Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < large) slow[y * width + x] = 2
+        }
+      }
+    }
+    const far = CARDINAL_SIDE_M / cellM
+    const marks = [...this.cardinals.values()].map(({ safe, place }) => ({ safe, ...grid.positionOf(place[0], place[1]) }))
+    // y grows to the south
+    const danger = { north: Math.PI / 2, east: Math.PI, south: -Math.PI / 2, west: 0 }
+    const rays = Math.ceil(far * Math.PI)
+    const laterals = [...this.laterals.values()]
+    const near = [...marks.map((m) => ({ ...m, room: ROOM_M.cardinal / cellM })), ...laterals.map((l) => ({ ...grid.positionOf(...l.place), room: (oppositeOf(l, laterals) ? ROOM_M.lateral : ROOM_M.fairway) / cellM }))]
+    for (const { room, ...m } of near) {
+      for (let y = Math.max(0, Math.floor(m.y - room)); y <= Math.min(height - 1, m.y + room); y++) {
+        for (let x = Math.max(0, Math.floor(m.x - room)); x <= Math.min(width - 1, m.x + room); x++) {
+          const cell = y * width + x
+          if (Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y) < room && !slow[cell] && !marked[cell] && !open(cell)) slow[cell] = 3
+        }
+      }
+    }
+    for (const cell of this.#fairway) if (!slow[cell] && !marked[cell]) slow[cell] = 4
+    for (const m of marks) {
+      const others = marks.filter((o) => o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 2 * far)
+      for (let k = 0; k <= rays; k++) {
+        const angle = danger[m.safe] + ((k / rays - 0.5) * Math.PI) / 2
+        for (let off = 0.5; off <= far; off += 0.5) {
+          const [x, y] = [m.x + Math.cos(angle) * off, m.y + Math.sin(angle) * off]
+          if (x < 0 || y < 0 || x >= width || y >= height) break
+          const cell = Math.floor(y) * width + Math.floor(x)
+          if (this.#land.has(cell)) break
+          if (marked[cell] || others.some((o) => Math.hypot(o.x - x, o.y - y) < off) || open(cell)) continue
+          slow[cell] = 2
+        }
+      }
+    }
+  }
+
+  /** Reads the tiles along a line that were not read yet. */
+  async look(line: [number, number][], buffer: number): Promise<void> {
+    await this.#lookAt(tilesAlong(line, buffer))
+  }
+
+  async #lookAt(ids: { x: number; y: number }[]): Promise<void> {
+    const wanted = ids.filter((t) => !this.#seen.has(`${t.x}/${t.y}`))
+    if (!this.#opts.seamap || this.failed || !wanted.length) return
+    let tiles: Tile[]
+    try {
+      tiles = await this.#opts.seamap(wanted, this.#opts.signal)
+    } catch (err) {
+      if (this.#opts.signal?.aborted) throw err
+      // out of reach: the line stands, and it is said that rocks were not checked
+      this.failed = true
+      return
+    }
+    this.#canals?.read(tiles)
+    const { grid } = this.#router
+    const areas = new Map<string, { x: number; y: number }>()
+    for (const t of tiles) {
+      this.#seen.add(`${t.x}/${t.y}`)
+      if (!t.data) continue
+      for (const c of decodeTile(t.data, t.x, t.y)) {
+        const { type, coordinates } = c.geometry as { type?: string; coordinates?: unknown }
+        if (c.kind !== 'rock' || type !== 'Point') continue
+        const { depth } = c.details as RockDetails
+        if (depth !== null && depth >= this.#opts.draft + ROCK_SPARE_M) continue
+        const [lon, lat] = coordinates as [number, number]
+        const at = grid.positionOf(lon, lat)
+        this.#rocks.set(`${lon.toFixed(5)},${lat.toFixed(5)}`, at)
+      }
+      for (const { large, place } of structuresIn(t)) {
+        const key = place.map((v) => v.toFixed(5)).join()
+        if (!large) this.piles.set(key, place)
+        else {
+          this.#rocks.set(key, grid.positionOf(...place))
+          this.#structures.set(key, grid.positionOf(...place))
+        }
+      }
+      this.#landOf(t)
+      for (const n of this.#areasOf(t)) if (!this.#seen.has(`${n.x}/${n.y}`)) areas.set(`${n.x}/${n.y}`, n)
+      this.read.push(t)
+    }
+    this.#areaTiles += areas.size
+    if (areas.size && this.#areaTiles <= MOST_AREA_TILES) await this.#lookAt([...areas.values()])
+    for (const l of lateralsIn(tiles)) this.laterals.set(l.place.map((v) => v.toFixed(5)).join(), l)
+    for (const c of cardinalsIn(tiles)) this.cardinals.set(c.place.map((v) => v.toFixed(5)).join(), c)
+    const channels = channelsIn(this.read)
+    const gates = gatesIn(this.read)
+    this.#fairwaysOf(gatesIn(this.read, true))
+    if (JSON.stringify([channels, gates]) === JSON.stringify([this.channels, this.#gates])) return
+    this.channels = channels
+    this.#gates = gates
+    this.#open()
+  }
+
+  /** The cells of a tile in areas with entry prohibited or restricted; returns the tiles beside it such an area goes on in. */
+  #areasOf(tile: Tile): { x: number; y: number }[] {
+    const found = restrictedIn(tile)
+    if (!found?.areas.length) return []
+    const { grid } = this.#router
+    const at = restrictedAt([tile])
+    for (const cell of this.#cellsOf(tile)) {
+      const area = at(...grid.placeOf(cell))
+      if (area?.entry === 'closed') this.closed.add(cell)
+      else if (area) this.limited.set(cell, openAtTimes(area) ? 1 : 2)
+    }
+    return found.areas.flatMap(({ box }) => [
+      ...(box[0] <= 0 ? [{ x: tile.x - 1, y: tile.y }] : []),
+      ...(box[1] <= 0 ? [{ x: tile.x, y: tile.y - 1 }] : []),
+      ...(box[2] >= found.extent ? [{ x: tile.x + 1, y: tile.y }] : []),
+      ...(box[3] >= found.extent ? [{ x: tile.x, y: tile.y + 1 }] : []),
+    ])
+  }
+
+  /** The cells of a tile whose middle is land on the map. */
+  #landOf(tile: Tile): void {
+    const onLand = landIn([tile])
+    for (const cell of this.#cellsOf(tile)) if (onLand(...this.#router.grid.placeOf(cell))) this.#land.add(cell)
+  }
+
+  /** The grid's cells whose middle lies in a tile. */
+  *#cellsOf(tile: Tile): Generator<number> {
+    const { grid } = this.#router
+    const n = 2 ** SEAMAP_ZOOM
+    const a = grid.positionOf(mercatorLon(tile.x, n), mercatorLat(tile.y, n))
+    const b = grid.positionOf(mercatorLon(tile.x + 1, n), mercatorLat(tile.y + 1, n))
+    for (let y = Math.max(0, Math.floor(a.y)); y < Math.min(grid.height, b.y); y++) {
+      for (let x = Math.max(0, Math.floor(a.x)); x < Math.min(grid.width, b.x); x++) yield y * grid.width + x
+    }
+  }
+}

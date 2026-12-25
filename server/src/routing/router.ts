@@ -2,6 +2,7 @@ import FlatQueue from 'flatqueue'
 import { SPARE_M } from '../seascape/along.ts'
 import { UNKNOWN } from '../seascape/tiles.ts'
 import { closed, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
+import { BESIDE_COST, CHANGE_COST, CHANNEL_COST, DOUBTFUL_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
 
 /**
  * The search for a route on a grid (release 0.33): A* in eight directions. Every cell costs its length, times:
@@ -25,50 +26,8 @@ export interface Network {
   cost: Float64Array
 }
 
-/** Between a cell and a point of the network in it: about how far apart they are. */
-const CHANGE_COST = 0.7
 /** `barred`: closed whatever else is there (a barrier, a bridge too low), a bridge to open, one of unknown height, one too low while looking for what closes the way. */
 export const BARRED = { closed: 1, opens: 2, unknown: 3, low: 4 }
-/** A network of canals this long (m) is a water one may start in, without any large water beside it. */
-const NETWORK_M = 20_000
-/** A route starts on the network only where that is so much nearer than open water (cells): out there the depths decide. */
-const NETWORK_LATER = 3
-
-export interface Costs {
-  /** The network of canals, times its length: open water rather than canals (owner, 2026-12-24). */
-  canal: number
-  /** Tight water: at its upper limit, and at the draft. */
-  tight: [number, number]
-  /** Too shallow water: at the draft, and for each metre missing on top; null: closed. */
-  red: [number, number] | null
-  /** Beside land, on top. */
-  shore: number
-  /** On top in the cell right beside land or too shallow water: the line would run along its edge. */
-  edge: number
-}
-
-export const RECOMMENDED: Costs = { canal: 1.6, tight: [2, 4], red: null, shore: 0.5, edge: 3 }
-/** When there is no way without it: too shallow as briefly, and as little, as possible. */
-export const THROUGH_RED: Costs = { canal: 1.6, tight: [2, 4], red: [10, 20], shore: 0.5, edge: 3 }
-export const SHORTEST: Costs = { canal: 1.05, tight: [1, 1.05], red: [1.6, 1.5], shore: 0.1, edge: 0.5 }
-
-const UNKNOWN_COST = 2
-const DOUBTFUL_COST = 5
-/** Between the marks of a channel that the depths don't show. */
-const CHANNEL_COST = 1.1
-/** On top, just outside of them. */
-const BESIDE_COST = 2
-/** Less between a marked channel's marks, in deep water too: rather there than alongside. Not dearer beside it: that would drive a line away from it. */
-const MARKED_LESS = 0.15
-/** The least any cell can cost. */
-export const LEAST_COST = 1 - MARKED_LESS
-/** On top by `slow`. */
-const SLOW_COST = [0, 0.3, 5, 1.5, 1]
-const SHORE_M = 300
-/** Water smaller than this (m²) is a harbour basin or a pond: no route starts there. */
-const WATER_M2 = 10_000_000
-/** A route's end is moved at most this far to such water (m). */
-export const MOVED_MAX_M = 3704
 
 /** Everything about one grid and draft; `blocked` (1: closed) and `channel` (1: between the marks) can be changed between searches. */
 export class Router {

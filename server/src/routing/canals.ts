@@ -6,8 +6,9 @@ import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
 import { barriersIn, canalsThroughLakes, GATE_M, gatesIn, LEAD_M, noEntryIn, Waterways, WATERWAYS_ZOOM, WIDEST_M } from '../seamap/waterways.ts'
 import { LAND } from '../seascape/tiles.ts'
 import { closed, DOUBTFUL, type Grid } from './grid.ts'
-import { Passages, TOLL, type Bridge } from './passages.ts'
-import { BARRED, THROUGH_RED, type Costs, type Router } from './router.ts'
+import { Passages, type Bridge } from './passages.ts'
+import { BARRED, type Router } from './router.ts'
+import { BEAM_M, BESIDE_CHAMBER_M, CLOSED_TOLL, CLOSES_LINES, DIRECTIONS, IN_LINE, JOINED, LOCK_SIDE_M, LONGEST_M, NARROW, NARROW_M, NARROW_RUN_M, NO_ENTRY_M, NO_ENTRY_ROW_M, ON_GATE_M, PUDDLE_M2, SAME_LOCK_M, SHOAL, SINGLE_M, SLUICE_M, SPAN_M, TALL_M, THROUGH_RED, TOLL, TO_LAND, WIDER_M, type Costs } from './rules.ts'
 
 /**
  * Canals, rivers and fairways beside the grid of depths (release 0.34, suggested routes): the network of their lines
@@ -17,45 +18,6 @@ import { BARRED, THROUGH_RED, type Costs, type Router } from './router.ts'
  * Owner's decisions 2026-12-24: open water rather than canals; a bridge of unknown height only without a reasonable way else;
  * boats higher than `TALL_M` keep out of narrow canals, whose bridges are often not mapped, unless there is no way else.
  */
-/** Lines over water the depths show as too shallow, and joins of loose ends: rather not (times their length). */
-const SHOAL = 5
-const JOINED = 3
-/** A canal narrower than `NARROW_M` for a boat higher than `TALL_M`, times its length. */
-const TALL_M = 4
-const NARROW_M = 20
-const NARROW = 6
-/** A canal has to be so much wider than the boat (m); a boat whose beam is not known counts as `BEAM_M` wide. */
-const SPARE_M = 6
-const BEAM_M = 4
-/** Narrow for less than this (m) is a bridge or a gate. */
-const NARROW_RUN_M = 100
-/** A bridge too low, only to find out which one closes the way (m). */
-const CLOSED_TOLL = 37_040
-/** Spans of one name up to this far apart are one bridge over open water; it goes on to land at most so far (m), or so many times its own length. */
-const SPAN_M = 1000
-/** Chambers this near are one lock (m), one after the other as in a flight; as in "On the way" (seamap/features.ts). */
-const SAME_LOCK_M = 250
-/** Rows of spans further apart are one bridge up to this long (m) where they point at each other (the sine between). */
-const LONGEST_M = 6000
-const IN_LINE = 0.17
-const TO_LAND = { least: 500, times: 2, most: 5000 }
-/** A single bridge crosses water at most so wide (m). */
-const SINGLE_M = 1000
-const DIRECTIONS = 16
-/** Water smaller than this (m²) is a puddle in the depths, no water a canal ends in. */
-const PUDDLE_M2 = 300_000
-/** Buoys that say no entry close a line this near (m), and one between two this near each other. */
-const NO_ENTRY_M = 8
-const NO_ENTRY_ROW_M = 40
-/** Gates this near a lock of a register (m) belong to it; a line passes them this near, and its chamber this near. */
-const SLUICE_M = 150
-const ON_GATE_M = 4
-const BESIDE_CHAMBER_M = 6
-/** From the middle of a lock's chamber to the land beside it at most (m). */
-const LOCK_SIDE_M = 150
-/** These close a canal's line where they cross it; the gates of the other barriers stand open but in a flood. */
-const CLOSES_LINES = new Set(['dam', 'weir'])
-
 export interface Boat {
   /** m; null: not known, bridges say nothing. */
   airHeight: number | null
@@ -209,7 +171,7 @@ export class Canals {
   #compare(ways: number[]): void {
     const { net } = this
     net.check(this.#onLand, this.#passable, ways)
-    const least = (this.#boat.beam ?? BEAM_M) + SPARE_M
+    const least = (this.#boat.beam ?? BEAM_M) + WIDER_M
     const tall = (this.#boat.airHeight ?? 0) > TALL_M
     for (const way of ways) if (net.ways[way]!.width === null) net.measure(way, this.#onLand)
     const mark = (below: number, to: Set<number>) => {

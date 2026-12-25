@@ -4,6 +4,7 @@ import type { BridgeDetails, Candidate } from '../seamap/features.ts'
 import { inside, type Area } from '../seamap/land.ts'
 import { verdictOf, type Verdict } from '../seamap/on-the-way.ts'
 import type { Plane, Waterways } from '../seamap/waterways.ts'
+import { CHAMBER_M, CHAMBER_STEP_M, ON_M, SAME_BRIDGE_M, SAME_NAMED_M, SHIPS_M, SHIPS_TOLL, THROUGH_M, TOLL } from './rules.ts'
 
 /**
  * The bridges and locks on the network of canals (release 0.34, for suggested routes): what each way costs on top of its length.
@@ -12,25 +13,6 @@ import type { Plane, Waterways } from '../seamap/waterways.ts'
  * Where an official register lists bridges and locks (registers/, owner's decision 2026-12-25), its word counts: heights,
  * locks not worked for boats passing through or too narrow.
  */
-/** As if it were so much further (m): a lock 2 nm, a bridge that has to open half a mile, one that may be too low 5 nm. */
-export const TOLL = { lock: 3704, opens: 926, unknown: 9260 }
-/**
- * A chamber wider than this (m) is made for ships: a mile more, so that a smaller one beside it goes first (owner,
- * 2026-12-25: of IJmuiden's locks yachts take the small ones, of the Oranjesluizen the northern chamber), and still used
- * where it is the only one.
- */
-const SHIPS_M = 20
-const SHIPS_TOLL = 1852
-/** A bridge belongs to the lines this near (m). */
-const ON_M = 30
-/** One bridge: a span that opens this near to a fixed one, or of the same name within `SAME_NAMED_M`. */
-const BESIDE_M = 60
-const SAME_NAMED_M = 300
-/** A lock that is closed closes the lines this near its chambers' middles (m). */
-const CHAMBER_M = 20
-/** A line leads through a chamber with so much of it inside (m), looked at in such steps. */
-const THROUGH_M = 20
-const STEP_M = 5
 /** Locks are filed under squares so wide (units of the plane). */
 const FILED = 16
 /** The register's word goes before any zoom's. */
@@ -327,10 +309,10 @@ export class Passages {
       const [p, q] = [{ x: net.x[a]!, y: net.y[a]! }, { x: net.x[b]!, y: net.y[b]! }]
       const ends = Number(inside(area, p.x, p.y)) + Number(inside(area, q.x, q.y))
       if (ends) return [{ way, ends }]
-      const steps = Math.max(1, Math.ceil(length / STEP_M))
+      const steps = Math.max(1, Math.ceil(length / CHAMBER_STEP_M))
       let within = 0
       for (let k = 1; k < steps; k++) if (inside(area, p.x + ((q.x - p.x) * k) / steps, p.y + ((q.y - p.y) * k) / steps)) within++
-      return within * STEP_M >= THROUGH_M ? [{ way, ends }] : []
+      return within * CHAMBER_STEP_M >= THROUGH_M ? [{ way, ends }] : []
     })
   }
 
@@ -346,7 +328,7 @@ export class Passages {
   #fitsBeside(b: Known): boolean {
     const { register } = b.details
     if (!register) return false
-    return [...this.#bridges.values()].some((o) => o.verdict === 'fits' && o.details.register?.ref === register.ref && o.details.register.source === register.source && this.#apart(o, b) <= BESIDE_M)
+    return [...this.#bridges.values()].some((o) => o.verdict === 'fits' && o.details.register?.ref === register.ref && o.details.register.source === register.source && this.#apart(o, b) <= SAME_BRIDGE_M)
   }
 
   #apart(a: Bridge, b: Bridge): number {
@@ -358,6 +340,6 @@ export class Passages {
 
   #opensBeside<B extends Bridge>(b: Bridge, all: B[]): B | null {
     const near = (o: Bridge, metres: number) => b.points.some((p) => o.points.some((q) => Math.hypot(p.x - q.x, p.y - q.y) * this.#plane.unit <= metres))
-    return all.find((o) => o !== b && o.verdict === 'mustOpen' && (near(o, BESIDE_M) || (o.name !== null && o.name === b.name && near(o, SAME_NAMED_M)))) ?? null
+    return all.find((o) => o !== b && o.verdict === 'mustOpen' && (near(o, SAME_BRIDGE_M) || (o.name !== null && o.name === b.name && near(o, SAME_NAMED_M)))) ?? null
   }
 }

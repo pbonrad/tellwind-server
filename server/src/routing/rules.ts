@@ -1,0 +1,180 @@
+/**
+ * The numbers behind suggested routes, all in one place: what a way costs, what is closed, and how a line is drawn. m unless it
+ * says otherwise. After a change of any of them: `npm run check:routes`, and a look at each line that changed.
+ * Not here: how the map is read (seamap/channels.ts, seamap/waterways.ts), which "On the way" shares.
+ */
+
+// ---- What water costs (router.ts): times the length of the way through it ----
+
+export interface Costs {
+  /** The network of canals: open water rather than canals (owner, 2026-12-24). */
+  canal: number
+  /** Tight water: at its upper limit, and at the draft. */
+  tight: [number, number]
+  /** Too shallow water: at the draft, and for each metre missing on top; null: closed. */
+  red: [number, number] | null
+  /** Beside land, on top. */
+  shore: number
+  /** On top in the cell right beside land or too shallow water: the line would run along its edge. */
+  edge: number
+}
+
+export const RECOMMENDED: Costs = { canal: 1.6, tight: [2, 4], red: null, shore: 0.5, edge: 3 }
+/** When there is no way without it: too shallow as briefly, and as little, as possible. */
+export const THROUGH_RED: Costs = { canal: 1.6, tight: [2, 4], red: [10, 20], shore: 0.5, edge: 3 }
+export const SHORTEST: Costs = { canal: 1.05, tight: [1, 1.05], red: [1.6, 1.5], shore: 0.1, edge: 0.5 }
+
+/** Water of unknown depth, and water shallow only because a coarse survey lies beside land (`DOUBTFUL`, grid.ts). */
+export const UNKNOWN_COST = 2
+export const DOUBTFUL_COST = 5
+/** Between the marks of a channel that the depths don't show. */
+export const CHANNEL_COST = 1.1
+/** On top, just outside of them: up to so far from the channel's middle, where a coarse survey is worth least. */
+export const BESIDE_COST = 2
+export const BESIDE_CHANNEL_M = 150
+/** Less between a marked channel's marks, in deep water too: rather there than alongside. Not dearer beside it: that would drive a line away from it. */
+export const MARKED_LESS = 0.15
+/** The least any cell can cost. */
+export const LEAST_COST = 1 - MARKED_LESS
+/** On top by the router's `slow`: nothing; an area open at times; any other restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; in a fairway for ships. */
+export const SLOW_COST = [0, 0.3, 5, 1.5, 1]
+/** Beside land means nearer than this. */
+export const SHORE_M = 300
+
+// ---- Where a route starts and ends (router.ts) ----
+
+/** Water smaller than this (m²) is a harbour basin or a pond: no route starts there. */
+export const WATER_M2 = 10_000_000
+/** A network of canals this long is a water one may start in, without any large water beside it. */
+export const NETWORK_M = 20_000
+/** An end is moved at most this far to such water. */
+export const MOVED_MAX_M = 3704
+/** A route starts on the network only where that is so much nearer than open water (cells): out there the depths decide. */
+export const NETWORK_LATER = 3
+/** Between a cell and a point of the network in it: about how far apart they are (cells). */
+export const CHANGE_COST = 0.7
+
+// ---- Which routes are offered, and what is given up for one (suggest.ts) ----
+
+/** The shortest is offered when it saves at least this much. */
+export const SAVES = { metres: 5556, share: 0.2 }
+/** Kept from mapped rocks; less only where there is no way else. */
+export const ROCK_RADII = [100, 50]
+/** What is given up, one after the other, when there is no way without: the distance from rocks, at the very last staying out of areas with entry prohibited. */
+export interface Last {
+  through: boolean
+  radii: readonly number[]
+}
+export const LASTS: Last[] = [
+  { through: false, radii: ROCK_RADII },
+  { through: false, radii: [0] },
+  { through: true, radii: [...ROCK_RADII, 0] },
+]
+
+/** Searched again at most so often; with canals, whose culverts and widths are only known once looked at, more often. */
+export const MOST_SEARCHES = 12
+export const MOST_WITH_CANALS = 25
+/** Marked channels are looked for this far around both ends and the shortest way, at most so often. */
+export const CHANNELS_M = { ends: 2000, way: 700 }
+export const MOST_LOOKS = 4
+
+// ---- Marks, structures and areas (obstacles.ts) ----
+
+/** The wrong side of a cardinal mark is closed this many times as far as rocks are. */
+export const CARDINAL_FACTOR = 1.5
+/** All round it, so many times as far as rocks; beside a marked channel that leads past it, this many metres. */
+export const CARDINAL_ROUND = { factor: 0.75, channel: 25 }
+/** Further out on the wrong side, up to this far from the mark or to land, the water is gone round unless that is far: it may mark a bank that wide. */
+export const CARDINAL_SIDE_M = 1000
+/** Tiles are read this far around a line, so that such a mark is known. */
+export const TILE_BUFFER_M = CARDINAL_SIDE_M
+/** Where there is room a line rather keeps this far from a mark on every side: cardinal, red or green, and one of a wide fairway: beside it, clear of its marks and of the ships (owner, 2026-12-24: the Elbe). */
+export const ROOM_M = { cardinal: 250, lateral: 50, fairway: 150 }
+/** Straight on from a channel's end the water stays open beside cardinal marks, this far. */
+export const AHEAD_M = 500
+/** A line rather goes in this much of a channel's width, not along the row of its marks. */
+export const MIDDLE = 0.7
+/** Round wind turbines and platforms, not between those of a farm; unless that is far, or a marked channel leads past. */
+export const STRUCTURE_M = 500
+/** Areas with entry restricted are read whole, so that the search goes round them at once: at most so many tiles. */
+export const MOST_AREA_TILES = 200
+
+// ---- How the line is drawn (draw.ts) ----
+
+/** A corner more has to save this much: the course is changed only where that is worth it (owner, 2026-12-25; 100 before: in and out between marks west of Den Oever). */
+export const CORNER_M = 250
+/** Near a channel and near its corners a line may turn anywhere: a place to do so this often, up to this far from them; elsewhere so many over its whole length. */
+export const TURNS = { every: 40, near: 600, corner: 200, along: 100 }
+/** A line is made straighter at most so often: each time it finds new places to turn on the straighter one. */
+export const MOST_ROUNDS = 5
+/** A canal's line needs no more points than keep it this near: few enough to edit, and for a plotter. */
+export const CANAL_LINE_M = 3
+/** Along canals a leg may be this far from their mapped lines where there is as much water on both sides of it, but not at a lock or bridge: no point more than needed (owner, 2026-12-25). */
+export const STRAIGHT_M = 10
+
+// ---- Canals (canals.ts) ----
+
+/** Lines over water the depths show as too shallow, and joins of loose ends: rather not (times their length). */
+export const SHOAL = 5
+export const JOINED = 3
+/** A canal has to be so much wider than the boat; a boat whose beam is not known counts as `BEAM_M` wide. */
+export const WIDER_M = 6
+export const BEAM_M = 4
+/** A canal narrower than `NARROW_M` for a boat higher than `TALL_M`, times its length: bridges may be missing on the map. */
+export const TALL_M = 4
+export const NARROW_M = 20
+export const NARROW = 6
+/** Narrow for less than this is a bridge or a gate. */
+export const NARROW_RUN_M = 100
+/** Water smaller than this (m²) is a puddle in the depths, no water a canal ends in. */
+export const PUDDLE_M2 = 300_000
+/** Buoys that say no entry close a line this near, and one between two this near each other. */
+export const NO_ENTRY_M = 8
+export const NO_ENTRY_ROW_M = 40
+/** These close a canal's line where they cross it; the gates of the other barriers stand open but in a flood. */
+export const CLOSES_LINES = new Set(['dam', 'weir'])
+
+// ---- Locks (passages.ts, canals.ts) and what they and bridges cost, as if the way were so much longer ----
+
+/** A lock 2 nm, a bridge that has to open half a mile, one that may be too low 5 nm. */
+export const TOLL = { lock: 3704, opens: 926, unknown: 9260 }
+/** A bridge too low, only to find out which one closes the way. */
+export const CLOSED_TOLL = 37_040
+/**
+ * A chamber wider than this is made for ships: a mile more, so that a smaller one beside it goes first (owner,
+ * 2026-12-25: of IJmuiden's locks yachts take the small ones, of the Oranjesluizen the northern chamber), and still used
+ * where it is the only one.
+ */
+export const SHIPS_M = 20
+export const SHIPS_TOLL = 1852
+/** A line leads through a chamber with so much of it inside, looked at in such steps. */
+export const THROUGH_M = 20
+export const CHAMBER_STEP_M = 5
+/** A lock that is closed closes the lines this near its chambers' middles. */
+export const CHAMBER_M = 20
+/** Chambers this near are one lock, one after the other as in a flight; as in "On the way" (seamap/features.ts). */
+export const SAME_LOCK_M = 250
+/** Gates this near a lock of a register belong to it; a line passes them this near, and its chamber this near. */
+export const SLUICE_M = 150
+export const ON_GATE_M = 4
+export const BESIDE_CHAMBER_M = 6
+/** From the middle of a lock's chamber to the land beside it at most. */
+export const LOCK_SIDE_M = 150
+
+// ---- Bridges (passages.ts on canals, canals.ts over open water) ----
+
+/** A bridge belongs to the lines this near. */
+export const ON_M = 30
+/** One bridge: a span that opens this near to a fixed one, or of the same name within `SAME_NAMED_M`. */
+export const SAME_BRIDGE_M = 60
+export const SAME_NAMED_M = 300
+/** Over open water, spans of one name up to this far apart are one bridge. */
+export const SPAN_M = 1000
+/** Rows of spans further apart are one bridge up to this long where they point at each other (the sine between). */
+export const LONGEST_M = 6000
+export const IN_LINE = 0.17
+/** Such a bridge goes on to land so many times its own length, but at least and at most so far. */
+export const TO_LAND = { least: 500, times: 2, most: 5000 }
+/** A single bridge crosses water at most so wide; one mapped as a point where the water is narrowest, in so many directions. */
+export const SINGLE_M = 1000
+export const DIRECTIONS = 16
