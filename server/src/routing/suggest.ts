@@ -9,7 +9,7 @@ import { Drawing, enters, legOver } from './draw.ts'
 import { areaAround, depthGrid, type Area, type Grid } from './grid.ts'
 import { Obstacles } from './obstacles.ts'
 import { Router } from './router.ts'
-import { CHANNELS_M, LASTS, MOST_LOOKS, MOST_SEARCHES, MOST_WITH_CANALS, RECOMMENDED, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
+import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, RECOMMENDED, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
 
 /**
  * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
@@ -204,18 +204,15 @@ class Search {
     return [...bridges.filter((b) => b.verdict === 'tooLow').map(({ name, clearance }) => ({ kind: 'bridge' as const, name, clearance })), ...closedLocks.map(({ name }) => ({ kind: 'lock' as const, name, clearance: null }))]
   }
 
-  /** Before any route: reads the tiles around both ends and along the shortest way, again while channels found there change it. */
+  /** Before any route: reads the tiles around both ends and along the shortest way. */
   async findChannels(from: number[], to: number[]): Promise<void> {
     if (!this.#opts.seamap) return
     for (const p of [from, to]) await this.#obstacles.look([p as [number, number], p as [number, number]], CHANNELS_M.ends)
-    for (let k = 0; k < MOST_LOOKS && !this.#obstacles.failed; k++) {
-      const ends = this.ends(SHORTEST, LASTS[0]!)
-      if (typeof ends === 'string') return
-      const found = this.#router.search(ends[0], ends[1], SHORTEST)
-      const read = this.#obstacles.read.length
-      if (found) await this.#obstacles.look(this.#drawing.joined(this.#drawing.pieces(found), (p) => this.#places(this.#router.straighten(p, SHORTEST))), CHANNELS_M.way)
-      if (this.#obstacles.read.length === read) return
-    }
+    if (this.#obstacles.failed) return
+    const ends = this.ends(SHORTEST, LASTS[0]!)
+    if (typeof ends === 'string') return
+    const found = this.#router.search(ends[0], ends[1], SHORTEST)
+    if (found) await this.#obstacles.look(this.#drawing.joined(this.#drawing.pieces(found), (p) => this.#places(this.#router.straighten(p, SHORTEST))), CHANNELS_M.way)
   }
 
   /** What the ways on the network cost now, with the bridges over open water (in cells). */

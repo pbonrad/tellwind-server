@@ -32,9 +32,9 @@ export class Obstacles {
   readonly #seen = new Set<string>()
   readonly #rocks = new Map<string, Rock>()
   readonly #land = new Set<number>()
-  /** Cells in areas with entry prohibited, and with it restricted (the router's `slow`). */
+  /** Cells in areas with entry prohibited, and with it restricted (the router's `slow`), but for those open at times (firing ranges). */
   readonly closed = new Set<number>()
-  readonly limited = new Map<number, 1 | 2>()
+  readonly limited = new Set<number>()
   /** The last resort: through a prohibited area rather than no way at all ("On the way" says so). */
   through = false
   readonly cardinals = new Map<string, Cardinal>()
@@ -72,7 +72,7 @@ export class Obstacles {
     const { blocked, channel } = this.#router
     const around = this.#around()
     // over water the grid shows, as closed as the grid; elsewhere its cells are too large to say more than "prohibited"
-    this.#canals.price(costs, (cell, water) => (water && blocked[cell] && !channel[cell] && !this.#land.has(cell)) || (this.closed.has(cell) && !this.through && !around.has(cell)), this.#opts.draft)
+    this.#canals.price(costs, (cell, water) => (water && blocked[cell] && !channel[cell] && !this.#land.has(cell)) || (this.closed.has(cell) && !this.through && !around.has(cell)))
   }
 
   /** Everything known on the grid: closed as far as `radius` (m) round rocks, dearer beside marks; and what the canals cost with it. */
@@ -82,10 +82,10 @@ export class Obstacles {
     blocked.fill(0)
     for (const i of this.#land) blocked[i] = 1
     slow.fill(0)
-    for (const [i, how] of this.limited) slow[i] = how
+    for (const i of this.limited) slow[i] = 1
     const around = this.#around()
     for (const i of this.closed) {
-      if (this.through || around.has(i)) slow[i] = 2
+      if (this.through || around.has(i)) slow[i] = 1
       else blocked[i] = 1
     }
     const reach = radius / cellM + 0.5
@@ -211,7 +211,7 @@ export class Obstacles {
     for (const s of this.#structures.values()) {
       for (let y = Math.max(0, Math.floor(s.y - large)); y <= Math.min(height - 1, s.y + large); y++) {
         for (let x = Math.max(0, Math.floor(s.x - large)); x <= Math.min(width - 1, s.x + large); x++) {
-          if (!marked[y * width + x] && Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < large) slow[y * width + x] = 2
+          if (!marked[y * width + x] && Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < large) slow[y * width + x] = 1
         }
       }
     }
@@ -226,11 +226,11 @@ export class Obstacles {
       for (let y = Math.max(0, Math.floor(m.y - room)); y <= Math.min(height - 1, m.y + room); y++) {
         for (let x = Math.max(0, Math.floor(m.x - room)); x <= Math.min(width - 1, m.x + room); x++) {
           const cell = y * width + x
-          if (Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y) < room && !slow[cell] && !marked[cell] && !open(cell)) slow[cell] = 3
+          if (Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y) < room && !slow[cell] && !marked[cell] && !open(cell)) slow[cell] = 2
         }
       }
     }
-    for (const cell of this.#fairway) if (!slow[cell] && !marked[cell]) slow[cell] = 4
+    for (const cell of this.#fairway) if (!slow[cell] && !marked[cell]) slow[cell] = 3
     for (const m of marks) {
       const others = marks.filter((o) => o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 2 * far)
       for (let k = 0; k <= rays; k++) {
@@ -241,7 +241,7 @@ export class Obstacles {
           const cell = Math.floor(y) * width + Math.floor(x)
           if (this.#land.has(cell)) break
           if (marked[cell] || others.some((o) => Math.hypot(o.x - x, o.y - y) < off) || open(cell)) continue
-          slow[cell] = 2
+          slow[cell] = 1
         }
       }
     }
@@ -313,7 +313,7 @@ export class Obstacles {
     for (const cell of this.#cellsOf(tile)) {
       const area = at(...grid.placeOf(cell))
       if (area?.entry === 'closed') this.closed.add(cell)
-      else if (area) this.limited.set(cell, openAtTimes(area) ? 1 : 2)
+      else if (area && !openAtTimes(area)) this.limited.add(cell)
     }
     return found.areas.flatMap(({ box }) => [
       ...(box[0] <= 0 ? [{ x: tile.x - 1, y: tile.y }] : []),

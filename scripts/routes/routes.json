@@ -16,5 +16,6 @@
   "gedser": { "from": [11.92, 54.57], "to": [12.1, 54.18], "why": "a harbour channel through shallow water" },
   "stralsund-vitte": { "from": [13.1, 54.32], "to": [13.115, 54.565], "why": "shallow water rather than right past rocks" },
   "cuxhaven-helgoland": { "from": [8.71, 53.872], "to": [7.893, 54.174], "why": "beside a fairway for ships, a prohibited area at the end" },
-  "split-vis": { "from": [16.42, 43.5], "to": [16.18, 43.07], "why": "deep open water: no corners" }
+  "split-vis": { "from": [16.42, 43.5], "to": [16.18, 43.07], "why": "deep open water: no corners" },
+  "saint-malo-jersey": { "from": [-2.057, 48.655], "to": [-2.12, 49.165], "why": "a large tide: the deep channel out between the rocks, clear of Les Minquiers" }
 }

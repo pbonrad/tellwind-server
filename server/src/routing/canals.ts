@@ -5,10 +5,10 @@ import { landIn } from '../seamap/land.ts'
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
 import { barriersIn, canalsThroughLakes, GATE_M, gatesIn, LEAD_M, noEntryIn, Waterways, WATERWAYS_ZOOM, WIDEST_M } from '../seamap/waterways.ts'
 import { LAND } from '../seascape/tiles.ts'
-import { closed, DOUBTFUL, type Grid } from './grid.ts'
+import { closed, type Grid } from './grid.ts'
 import { Passages, type Bridge } from './passages.ts'
 import { BARRED, type Router } from './router.ts'
-import { BEAM_M, BESIDE_CHAMBER_M, CLOSED_TOLL, CLOSES_LINES, DIRECTIONS, IN_LINE, JOINED, LOCK_SIDE_M, LONGEST_M, NARROW, NARROW_M, NARROW_RUN_M, NO_ENTRY_M, NO_ENTRY_ROW_M, ON_GATE_M, PUDDLE_M2, SAME_LOCK_M, SHOAL, SINGLE_M, SLUICE_M, SPAN_M, TALL_M, THROUGH_RED, TOLL, TO_LAND, WIDER_M, type Costs } from './rules.ts'
+import { BEAM_M, BESIDE_CHAMBER_M, CLOSED_TOLL, CLOSES_LINES, DIRECTIONS, IN_LINE, JOINED, LOCK_SIDE_M, LONGEST_M, NARROW, NARROW_M, NARROW_RUN_M, NO_ENTRY_M, NO_ENTRY_ROW_M, ON_GATE_M, PUDDLE_M2, SAME_LOCK_M, SINGLE_M, SLUICE_M, SPAN_M, TALL_M, THROUGH_RED, TOLL, TO_LAND, WIDER_M, type Costs } from './rules.ts'
 
 /**
  * Canals, rivers and fairways beside the grid of depths (release 0.34, suggested routes): the network of their lines
@@ -485,9 +485,9 @@ export class Canals {
   }
 
   /** What each way costs now. `shut`: cells no line may go through, whatever the map draws there. */
-  price(costs: Costs, shut: (cell: number, water: boolean) => boolean, draft: number): void {
+  price(costs: Costs, shut: (cell: number, water: boolean) => boolean): void {
     if (this.#stale) this.#judge()
-    const { depth, cellM } = this.#grid
+    const { cellM } = this.#grid
     const { barredCost, slowCostOf } = this.#router
     /** Counted on a line already: not again where the line goes on over its door on the grid. */
     const onLines = new Set([...this.#bridges.values()].flat())
@@ -501,8 +501,7 @@ export class Canals {
         this.#cost[way] = Infinity
         return
       }
-      const shoal = water && depth[cell]! < DOUBTFUL && depth[cell]! < draft * 100
-      const factor = w.line < 0 ? JOINED : shoal ? SHOAL : this.#narrow.has(way) ? NARROW : costs.canal
+      const factor = w.line < 0 ? JOINED : this.#narrow.has(way) ? NARROW : costs.canal
       this.#cost[way] = (w.length * (factor + slowCostOf(cell) + (extra || (w.line >= 0 && onLines.has(this.#doors.get(cell)!)) ? 0 : (barredCost[bar] ?? 0))) + extra) / cellM
     })
   }

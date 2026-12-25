@@ -29,7 +29,6 @@ class Leg {
   readonly #a: number[]
   readonly #b: number[]
   readonly #half: number
-  readonly #perDegree: [number, number]
   /** West, south, east, north of all that may lie `within` it. */
   readonly box: [number, number, number, number]
 
@@ -37,31 +36,28 @@ class Leg {
     this.#a = a
     this.#b = b
     this.#half = half
-    this.#perDegree = perDegree(a[1]!)
-    const reach = half * 1.1
-    const [dy, dx] = [reach / this.#perDegree[0], reach / this.#perDegree[1]]
+    const [latM, lonM] = perDegree(a[1]!)
+    const [dy, dx] = [(half * 1.1) / latM, (half * 1.1) / lonM]
     this.box = [Math.min(a[0]!, b[0]!) - dx, Math.min(a[1]!, b[1]!) - dy, Math.max(a[0]!, b[0]!) + dx, Math.max(a[1]!, b[1]!) + dy]
   }
 
-  /** Between its marks, or at most `more` (m) beside them. */
-  within(p: number[], more = 0): boolean {
-    const reach = (this.#half + more) * 1.1
-    const [a, b] = [this.#a, this.#b]
-    const [dy, dx] = [reach / this.#perDegree[0], reach / this.#perDegree[1]]
-    if (p[0]! < Math.min(a[0]!, b[0]!) - dx || p[0]! > Math.max(a[0]!, b[0]!) + dx || p[1]! < Math.min(a[1]!, b[1]!) - dy || p[1]! > Math.max(a[1]!, b[1]!) + dy) return false
-    return nearestOn(a, b, p).off <= this.#half + more
+  /** Between its marks. */
+  within(p: number[]): boolean {
+    const [west, south, east, north] = this.box
+    if (p[0]! < west || p[0]! > east || p[1]! < south || p[1]! > north) return false
+    return nearestOn(this.#a, this.#b, p).off <= this.#half
   }
 }
 
 /** The legs of all channels and their marks, as #legCost asks for them. */
 class Between {
-  readonly legs: Leg[]
+  readonly #legs: Leg[]
   readonly #boxes: Float64Array
   readonly marks: { place: number[]; clear: number }[]
 
   constructor(channels: Channel[]) {
-    this.legs = channels.flatMap((c) => c.half.map((half, k) => new Leg(c.line[k]!, c.line[k + 1]!, half)))
-    this.#boxes = Float64Array.from(this.legs.flatMap((l) => l.box))
+    this.#legs = channels.flatMap((c) => c.half.map((half, k) => new Leg(c.line[k]!, c.line[k + 1]!, half)))
+    this.#boxes = Float64Array.from(this.#legs.flatMap((l) => l.box))
     this.marks = channels.flatMap((c) => c.marks.map((m) => ({ place: m.place, clear: m.clear * 0.75 })))
   }
 
@@ -69,7 +65,7 @@ class Between {
   meeting(west: number, south: number, east: number, north: number): Leg[] {
     const boxes = this.#boxes
     const out: Leg[] = []
-    for (let k = 0; k < boxes.length; k += 4) if (east >= boxes[k]! && north >= boxes[k + 1]! && west <= boxes[k + 2]! && south <= boxes[k + 3]!) out.push(this.legs[k / 4]!)
+    for (let k = 0; k < boxes.length; k += 4) if (east >= boxes[k]! && north >= boxes[k + 1]! && west <= boxes[k + 2]! && south <= boxes[k + 3]!) out.push(this.#legs[k / 4]!)
     return out
   }
 }
@@ -181,18 +177,14 @@ export class Drawing {
 
   /** A piece on the grid as a line. */
   overWater(piece: Piece, costs: Costs): [number, number][] {
-    const [first, second] = [this.#lineOf(piece, costs, true), this.#lineOf(piece, costs, false)]
-    const a = this.#straighter(first, costs)
-    // most often both are the same
-    const b = first.join() === second.join() ? a : this.#straighter(second, costs)
-    return a.cost <= b.cost ? a.line : b.line
+    return this.#straighter(this.#lineOf(piece, costs), costs)
   }
 
   /**
-   * A path as a line: midway between the marks in a channel, straightened elsewhere. `apart`: piece by piece, so that where it
-   * goes in and out between marks stays a place to turn; the cheaper of both is taken.
+   * A path as a line: midway between the marks in a channel, straightened elsewhere; piece by piece, so that where it goes
+   * in and out between marks stays a place to turn.
    */
-  #lineOf(found: { path: number[]; costs: number[] }, costs: Costs, apart: boolean): [number, number][] {
+  #lineOf(found: { path: number[]; costs: number[] }, costs: Costs): [number, number][] {
     const { channel, marked, grid } = this.#router
     const { path } = found
     const line: [number, number][] = []
@@ -223,7 +215,7 @@ export class Drawing {
         const cells: number[] = []
         for (let i = a; i <= b; ) {
           let j = i
-          while (j < b && (!apart || marked[path[j + 1]!] === marked[path[i]!])) j++
+          while (j < b && marked[path[j + 1]!] === marked[path[i]!]) j++
           cells.push(...this.#router.straighten({ path: path.slice(i, j + 1), costs: found.costs.slice(i, j + 1) }, costs))
           i = j + 1
         }
@@ -238,14 +230,14 @@ export class Drawing {
   }
 
   /** The search goes in eight directions, which leaves corners in open water; `#natural` until it finds no shorter way (owner, 2026-12-24: Split to Vis). */
-  #straighter(line: [number, number][], costs: Costs): Straight {
+  #straighter(line: [number, number][], costs: Costs): [number, number][] {
     let best = this.#natural(line, costs)
     for (let k = 1; k < MOST_ROUNDS; k++) {
       const next = this.#natural(best.line, costs)
       if (best.cost - next.cost < CORNER_M / 2 / this.#router.grid.cellM) break
       best = next
     }
-    return best
+    return best.line
   }
 
   /**
@@ -288,8 +280,6 @@ export class Drawing {
 
   /** A line's points and the places between them where it may turn (`TURNS`), also right beside marks it comes too close to. */
   #placesToTurn(line: [number, number][]): [number, number][] {
-    const { legs } = this.#between()
-    const near = (p: number[]) => legs.some((leg) => leg.within(p, TURNS.near))
     const points: [number, number][] = [line[0]!]
     const seldom = Math.max(1, Math.round(distances(line).at(-1)! / TURNS.along / TURNS.every))
     for (let k = 1; k < line.length; k++) {
@@ -297,7 +287,7 @@ export class Drawing {
       const parts = Math.ceil(distances([a, b])[1]! / TURNS.every)
       for (let i = 1; i < parts; i++) {
         const p: [number, number] = [a[0] + ((b[0] - a[0]) * i) / parts, a[1] + ((b[1] - a[1]) * i) / parts]
-        if (i % seldom === 0 || Math.min(i, parts - i) * TURNS.every <= TURNS.corner || near(p)) points.push(p)
+        if (i % seldom === 0 || Math.min(i, parts - i) * TURNS.every <= TURNS.corner) points.push(p)
       }
       points.push(b)
     }

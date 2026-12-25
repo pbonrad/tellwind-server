@@ -36,8 +36,8 @@ export const BESIDE_CHANNEL_M = 150
 export const MARKED_LESS = 0.15
 /** The least any cell can cost. */
 export const LEAST_COST = 1 - MARKED_LESS
-/** On top by the router's `slow`: nothing; an area open at times; any other restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; in a fairway for ships. */
-export const SLOW_COST = [0, 0.3, 5, 1.5, 1]
+/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; in a fairway for ships. */
+export const SLOW_COST = [0, 5, 1.5, 1]
 /** Beside land means nearer than this. */
 export const SHORE_M = 300
 
@@ -74,9 +74,8 @@ export const LASTS: Last[] = [
 /** Searched again at most so often; with canals, whose culverts and widths are only known once looked at, more often. */
 export const MOST_SEARCHES = 12
 export const MOST_WITH_CANALS = 25
-/** Marked channels are looked for this far around both ends and the shortest way, at most so often. */
+/** Marked channels are looked for this far around both ends and the shortest way. */
 export const CHANNELS_M = { ends: 2000, way: 700 }
-export const MOST_LOOKS = 4
 
 // ---- Marks, structures and areas (obstacles.ts) ----
 
@@ -103,8 +102,8 @@ export const MOST_AREA_TILES = 200
 
 /** A corner more has to save this much: the course is changed only where that is worth it (owner, 2026-12-25; 100 before: in and out between marks west of Den Oever). */
 export const CORNER_M = 250
-/** Near a channel and near its corners a line may turn anywhere: a place to do so this often, up to this far from them; elsewhere so many over its whole length. */
-export const TURNS = { every: 40, near: 600, corner: 200, along: 100 }
+/** Near its corners a line may turn anywhere: a place to do so this often, up to this far from them; elsewhere so many over its whole length. */
+export const TURNS = { every: 40, corner: 200, along: 100 }
 /** A line is made straighter at most so often: each time it finds new places to turn on the straighter one. */
 export const MOST_ROUNDS = 5
 /** A canal's line needs no more points than keep it this near: few enough to edit, and for a plotter. */
@@ -114,8 +113,7 @@ export const STRAIGHT_M = 10
 
 // ---- Canals (canals.ts) ----
 
-/** Lines over water the depths show as too shallow, and joins of loose ends: rather not (times their length). */
-export const SHOAL = 5
+/** Joins of loose ends: rather not (times their length). */
 export const JOINED = 3
 /** A canal has to be so much wider than the boat; a boat whose beam is not known counts as `BEAM_M` wide. */
 export const WIDER_M = 6
