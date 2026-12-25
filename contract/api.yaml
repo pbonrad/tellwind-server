@@ -3375,7 +3375,7 @@ components:
         upwind: { type: number, minimum: 0, description: 'm upwind (a beat), by the share of the points passed.' }
         lightWind: { type: number, minimum: 0, description: 'm with too little wind to sail, by the share of the points passed.' }
         sailIndex: { type: number, minimum: 0, maximum: 1, description: 'The Sail index: the share of the way neither upwind nor in too little wind (each point counted once).' }
-        water: { type: [string, 'null'], enum: [enough, tight, shallow, null], description: 'The water along the way at this departure, as RouteWater (0.36); shallow: too little somewhere; null: not known.' }
+        water: { type: [string, 'null'], enum: [enough, tight, shallow, null], description: 'The water along the way at this departure, as RouteWater (0.36); shallow: too little somewhere; null: not known, or a place without a tide is too shallow at any departure.' }
         covered: { type: boolean, description: 'The forecast reaches to the arrival; never suggested otherwise.' }
 
     RouteDepartures:
@@ -3387,7 +3387,7 @@ components:
         speed: { type: number, description: m/s }
         daylightOnly: { type: boolean, description: 'Only departures arriving in daylight are suggested.' }
         departDaylight: { type: boolean, description: 'Only departures in daylight are suggested.' }
-        enoughWater: { type: boolean, description: 'Only departures with enough water are suggested (0.36); false also where the water is not known, or just enough at every departure.' }
+        enoughWater: { type: boolean, description: 'Only departures with enough water are suggested (0.36); false also where the water is not known, or at every departure just enough or too little in a place without a tide.' }
         forecastEnd: { type: string, format: date-time, description: The last forecast hour. }
         departures: { type: array, items: { $ref: '#/components/schemas/RouteDeparture' }, description: 'Every whole hour, in order.' }
         best:
@@ -4175,7 +4175,7 @@ components:
         When there is enough water along a planned route (0.36). Approximate: not for navigation, and enough does not say that the boat fits.
         pending: its depths are not worked out yet; no_draft: the boat's draft is not known; no_tide: a shallow place has no tide gauge
         near enough; failed: the gauges are out of reach. Only ready says anything about departures.
-      required: [status, reverse, speed, from, to, windows, decides, atBest, windUntil, passing]
+      required: [status, reverse, speed, from, to, windows, always, decides, atBest, windUntil, passing]
       properties:
         status: { type: string, enum: [ready, pending, no_draft, no_tide, failed] }
         reverse: { type: boolean }
@@ -4184,7 +4184,7 @@ components:
         to: { type: string, format: date-time, description: The last departure looked at. }
         windows:
           type: array
-          description: Runs of departures with enough water, or just enough, in order; at every other departure the route is too shallow somewhere.
+          description: Runs of departures with enough water, or just enough, in order, at the places with a tide; at every other departure one of them is too shallow.
           items:
             type: object
             additionalProperties: false
@@ -4193,6 +4193,15 @@ components:
               from: { type: string, format: date-time, description: The first departure of the run. }
               to: { type: string, format: date-time, description: The last departure of the run. }
               kind: { type: string, enum: [enough, tight], description: 'tight: somewhere less than the draft + 0.5 m + how far the depth may be off (as RouteDepth)' }
+        always:
+          type: [object, 'null']
+          additionalProperties: false
+          description: The shallowest place without a tide (a lake, the Baltic) that has less than the draft, too shallow whenever the boat leaves; else null.
+          required: [distance, position, depth]
+          properties:
+            distance: { type: number, description: "m from the route's start along its line" }
+            position: { $ref: '#/components/schemas/Position' }
+            depth: { type: number, description: 'm at its lowest level' }
         decides:
           type: [object, 'null']
           additionalProperties: false

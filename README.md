@@ -653,7 +653,7 @@ Good to know:
     10 %, then no wind against tide or short chop, then the earlier hour. Daylight only counts through two filters,
     remembered per route in the browser, which suggest only departures that leave or arrive between sunrise and
     sunset: *Depart in daylight* (off by default) and *Arrive in daylight* (on); the others are dimmed in the strip.
-    Where the water depends on the departure a third one, *Enough water* (on), leaves out hours with too little or just enough,
+    Where the water depends on the departure a third one, *With enough water* (on), leaves out hours with too little or just enough,
     and a blue bar under each day shows when there is enough (light blue: just enough).
     Hours whose passage the forecast doesn't reach to the end are hatched and never suggested. A minus marks an hour
     with a Sail index under 50 %, the colour staying the level; on a computer, the pointer over an hour shows its
@@ -665,6 +665,7 @@ Good to know:
     with the least depth and where it is. Its bar shows the day's departures, dark blue enough, light blue just enough, empty too little; a tap on a blue part
     or on the next times with enough water sets the departure. It looks a week ahead, every quarter of an hour, at the boat's planning speed: the depth at the
     lowest tide plus the tide of the gauges nearby (up to 20 km) and what the wind adds or takes. It needs the draft, and does not know waiting times at locks.
+    Lakes and seas without a tide have no part in the times: a place too shallow there is named, whenever the boat leaves.
     Nothing is shown where the departure makes no difference. Without a gauge nearby it only says what is too shallow at the lowest tide. Surveys can be old and banks
     move: a forecast for planning, not for navigation.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,

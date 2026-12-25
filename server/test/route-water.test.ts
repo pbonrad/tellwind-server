@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { waterAlong, type LevelsAt, type WaterChoice } from '../src/planned/water.ts'
+import { waterAlong, waterAt as waterAtDeparture, type LevelsAt, type WaterChoice } from '../src/planned/water.ts'
 import { stretches, type Depths, type DepthSamples } from '../src/seascape/along.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { lowWaterAt } from '../src/seascape/datum.ts'
@@ -72,7 +72,11 @@ describe('when a route has enough water (pure)', () => {
     const lake = await along(samples(bar(6, 6.3, 200), 10), {}, async () => {
       throw new Error('no gauge is asked for a lake')
     })
-    expect(lake.windows).toEqual([{ from: lake.from, to: lake.to, kind: 'tight' }])
+    // no departure changes a lake: no part of the windows, told apart where it is too shallow
+    expect(lake).toMatchObject({ windows: [{ from: lake.from, to: lake.to, kind: 'enough' }], always: null })
+    const low = await along(samples(bar(6, 6.3, 80), 10))
+    expect(low).toMatchObject({ windows: [{ kind: 'enough' }], always: { depth: 0.8 } })
+    expect(waterAtDeparture(low, NOW)).toBeNull()
   })
 
   it('a tight place shorter than 100 m, the berth itself and too little water beside a lock do not count', async () => {
@@ -81,9 +85,9 @@ describe('when a route has enough water (pure)', () => {
     expect((await lake(one(6, 200))).windows).toMatchObject([{ kind: 'enough' }])
     expect((await lake(one(0, -50))).windows).toMatchObject([{ kind: 'enough' }])
     // too shallow is never too short
-    expect((await lake(one(6, 170))).windows).toEqual([])
+    expect((await lake(one(6, 170))).always).toMatchObject({ depth: 1.7 })
     const lock = [{ at: 5500, reach: 500, outer: 1000 }]
-    expect((await along(samples(one(6, 170), 10), {}, levelsAt, lock)).windows).toMatchObject([{ kind: 'enough' }])
+    expect((await along(samples(one(6, 170), 10), {}, levelsAt, lock)).always).toBeNull()
   })
 
   it('wind off the land can take the water below the lowest tide', async () => {

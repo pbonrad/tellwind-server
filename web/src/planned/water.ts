@@ -9,13 +9,13 @@ export type WaterWindow = RouteWater['windows'][number]
 
 /** The water at a departure; null: past the week looked at, or not known. As the server's `waterAt`, but "now" counts as its first quarter. */
 export function waterAt(w: RouteWater | undefined, depart: number): WaterKind | null {
-  if (w?.status !== 'ready' || depart > Date.parse(w.to)) return null
+  if (w?.status !== 'ready' || w.always || depart > Date.parse(w.to)) return null
   const at = Math.max(depart, Date.parse(w.from))
   return w.windows.find((x) => at >= Date.parse(x.from) && at < Date.parse(x.to) + QUARTER)?.kind ?? 'shallow'
 }
 
-/** The same whenever the boat leaves, and not too little (deep water, a lake): the departure makes no difference, so nothing is said. */
-export const alwaysAlike = (w: RouteWater): boolean => w.windows.length === 1 && w.windows[0]!.from === w.from && w.windows[0]!.to === w.to
+/** The same whenever the boat leaves (deep water, a lake, also one too shallow): the departure makes no difference. */
+export const alwaysAlike = (w: RouteWater): boolean => !!w.always || (w.windows.length === 1 && w.windows[0]!.from === w.from && w.windows[0]!.to === w.to)
 
 /** The windows on one local day, as shares of it (0..1). `day`: any time on it. */
 export function windowsOn(day: Date, windows: WaterWindow[]): Array<{ kind: WaterWindow['kind']; from: number; to: number }> {

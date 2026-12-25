@@ -136,7 +136,7 @@ describe('departures by the water (0.36.0)', () => {
     expect(bestWindows(list, 5, { daylightOnly: true, departDaylight: false, enoughWater: false })).toHaveLength(4)
   })
   it('the water at a departure, to the end of its last quarter; always just enough is no filter', () => {
-    const w = { status: 'ready' as const, from: at(0), to: at(10), windows: [{ from: at(2), to: at(3), kind: 'enough' as const }] }
+    const w = { status: 'ready' as const, always: null, from: at(0), to: at(10), windows: [{ from: at(2), to: at(3), kind: 'enough' as const }] }
     expect([0, 2, 3.2, 3.25, 11].map((h) => waterAt(w, NOW + h * HOUR))).toEqual(['shallow', 'enough', 'enough', 'shallow', null])
     expect(waterAt({ ...w, status: 'no_tide' }, NOW + 2 * HOUR)).toBeNull()
     expect(alwaysTight({ ...w, windows: [{ from: at(0), to: at(10), kind: 'tight' }] })).toBe(true)

@@ -569,7 +569,7 @@ export type RouteDeparture = {
   lightWind: number
   /** The Sail index: the share of the way neither upwind nor in too little wind (each point counted once). */
   sailIndex: number
-  /** The water along the way at this departure, as RouteWater (0.36); shallow: too little somewhere; null: not known. */
+  /** The water along the way at this departure, as RouteWater (0.36); shallow: too little somewhere; null: not known, or a place without a tide is too shallow at any departure. */
   water: "enough" | "tight" | "shallow" | null
   /** The forecast reaches to the arrival; never suggested otherwise. */
   covered: boolean
@@ -583,7 +583,7 @@ export type RouteDepartures = {
   daylightOnly: boolean
   /** Only departures in daylight are suggested. */
   departDaylight: boolean
-  /** Only departures with enough water are suggested (0.36); false also where the water is not known, or just enough at every departure. */
+  /** Only departures with enough water are suggested (0.36); false also where the water is not known, or at every departure just enough or too little in a place without a tide. */
   enoughWater: boolean
   /** The last forecast hour. */
   forecastEnd: string
@@ -1195,7 +1195,7 @@ export type RouteWater = {
   from: string
   /** The last departure looked at. */
   to: string
-  /** Runs of departures with enough water, or just enough, in order; at every other departure the route is too shallow somewhere. */
+  /** Runs of departures with enough water, or just enough, in order, at the places with a tide; at every other departure one of them is too shallow. */
   windows: {
     /** The first departure of the run. */
     from: string
@@ -1204,6 +1204,14 @@ export type RouteWater = {
     /** tight: somewhere less than the draft + 0.5 m + how far the depth may be off (as RouteDepth) */
     kind: "enough" | "tight"
   }[]
+  /** The shallowest place without a tide (a lake, the Baltic) that has less than the draft, too shallow whenever the boat leaves; else null. */
+  always: {
+    /** m from the route's start along its line */
+    distance: number
+    position: Position
+    /** m at its lowest level */
+    depth: number
+  } | null
   /** The place with the least water at the most departures; null where every departure has enough. */
   decides: {
     /** m from the route's start along its line */

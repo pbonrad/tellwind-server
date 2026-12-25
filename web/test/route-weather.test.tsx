@@ -1024,7 +1024,7 @@ describe('the route page section', () => {
       depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, water,
     }))
     const water: RouteWater = {
-      status: 'ready', reverse: false, speed: 3, from: at(0), to: at(167), decides: null, atBest: null, windUntil: null, passing: null,
+      status: 'ready', reverse: false, speed: 3, from: at(0), to: at(167), always: null, decides: null, atBest: null, windUntil: null, passing: null,
       windows: [{ from: at(1), to: at(1.75), kind: 'tight' }, { from: at(2), to: at(2.75), kind: 'enough' }],
     }
     serve(answer(points(3)), 200, { ...noDepartures, enoughWater: true, departures, best: [{ from: at(2), to: at(2), best: at(2) }] })
@@ -1038,7 +1038,7 @@ describe('the route page section', () => {
     expect(document.querySelectorAll('.departure-water')).toHaveLength(document.querySelectorAll('.departure-strip-day').length)
     expect(document.querySelectorAll('.departure-water i[data-kind="enough"]').length).toBeGreaterThan(0)
     expect(document.querySelector('.departure-strip-key')!.textContent).toMatch(/enough water.*just enough/)
-    const pill = within(screen.getByRole('group', { name: 'Suggest only' })).getByRole('button', { name: 'Enough water' })
+    const pill = within(screen.getByRole('group', { name: 'Suggest only' })).getByRole('button', { name: 'With enough water' })
     expect(pill.getAttribute('aria-pressed')).toBe('true')
     await userEvent.click(pill)
     await waitFor(() => expect(askedDepartures.at(-1)!.get('enoughWater')).toBe('false'))

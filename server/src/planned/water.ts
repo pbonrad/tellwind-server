@@ -10,7 +10,8 @@ import { TIDAL_M } from '../tides/gauges.ts'
  * When there is enough water along a planned route (0.36.0): every quarter of an hour of the coming week as a departure, and at each
  * shallow place the depth at the lowest tide plus how high the water stands above that when the boat passes at its planning speed.
  * Only places that are tight or too shallow at the lowest tide, or could be with an offshore wind, are looked at, by the rules of
- * seascape/along.ts (nothing beside locks, bridges and harbours, nor where it is tight for less than 100 m). Lakes and seas without a tide keep their lowest level.
+ * seascape/along.ts (nothing beside locks, bridges and harbours, nor where it is tight for less than 100 m). Lakes and seas without a tide keep
+ * their lowest level: no departure changes them, so they are no part of the windows, and one that is too shallow is told apart (`always`; owner 2026-12-25).
  * Waiting at a lock or for the tide is not known. A forecast from old surveys, never for navigation: it does not say that the boat fits.
  */
 const MINUTE = 60_000
@@ -43,6 +44,8 @@ export interface RouteWaterDto {
   from: string
   to: string
   windows: WaterWindowDto[]
+  /** The shallowest place without a tide that has less than the draft: too shallow whenever the boat leaves. */
+  always: { distance: number; position: { latitude: number; longitude: number }; depth: number } | null
   /** The place that decides for the most departures; null where every one has enough. */
   decides: { distance: number; position: { latitude: number; longitude: number }; depth: number } | null
   /** Where no departure has even just enough: the least depth on the way at the best one (m); else null. */
@@ -159,11 +162,13 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
     const i = Math.floor(k)
     return place.curve[i]! + (place.curve[i + 1]! - place.curve[i]!) * (k - i)
   }
-  const answer = { reverse, speed, from: iso(first), to: iso(last), windows: [], decides: null, atBest: null, windUntil: null, passing: null }
+  const answer = { reverse, speed, from: iso(first), to: iso(last), windows: [], always: null, decides: null, atBest: null, windUntil: null, passing: null }
   // where the lowest tide is enough an unknown one does no harm
   if ([...spots.values()].some((s) => s.place && unknown.has(s.place) && s.lack > 0)) return { status: 'no_tide', ...answer }
 
-  const list = [...spots.values()].map((s) => ({ ...s, after: after(s.at) * 1000 }))
+  const still = [...spots.values()].filter((s) => !s.place?.curve && !(s.place && unknown.has(s.place)) && s.depth < need)
+  const always = still.reduce<Spot | null>((least, s) => (!least || s.depth < least.depth ? s : least), null)
+  const list = [...spots.values()].filter((s) => s.place?.curve).map((s) => ({ ...s, after: after(s.at) * 1000 }))
   const windows: WaterWindowDto[] = []
   const deciding = new Map<(typeof list)[number], number>()
   let before: WaterKind = 'shallow'
@@ -196,10 +201,15 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
     status: 'ready',
     ...answer,
     windows,
-    decides: decides ? { distance: Math.round(decides.at), position: positionOf(line, along, decides.at), depth: decides.depth / 100 } : null,
+    always: always && placeOfSpot(always),
+    decides: decides ? placeOfSpot(decides) : null,
     atBest: windows.length ? null : Math.round(atBest) / 100,
     windUntil: windUntil === null || windUntil === Infinity ? null : iso(windUntil),
     passing: choice.depart ? passingAt(choice.depart.getTime()) : null,
+  }
+
+  function placeOfSpot(s: Spot) {
+    return { distance: Math.round(s.at), position: positionOf(line, along, s.at), depth: s.depth / 100 }
   }
 
   /** The marks as the lowest tide's, with the water as it stands when the boat is there. */
@@ -215,20 +225,20 @@ function positionOf(line: number[][], along: number[], at: number) {
   return { latitude: Number(lat.toFixed(6)), longitude: Number(lon.toFixed(6)) }
 }
 
-/** The water at a departure; null: outside the week looked at, or nothing is known. */
-export function waterAt(w: Pick<RouteWaterDto, 'status' | 'from' | 'to' | 'windows'>, depart: number): WaterKind | null {
-  if (w.status !== 'ready' || depart < Date.parse(w.from) || depart > Date.parse(w.to)) return null
+/** The water at a departure; null: outside the week looked at, nothing is known, or no departure helps (`always`). */
+export function waterAt(w: Pick<RouteWaterDto, 'status' | 'from' | 'to' | 'windows' | 'always'>, depart: number): WaterKind | null {
+  if (w.status !== 'ready' || w.always || depart < Date.parse(w.from) || depart > Date.parse(w.to)) return null
   return w.windows.find((x) => depart >= Date.parse(x.from) && depart < Date.parse(x.to) + STEP_MS)?.kind ?? 'shallow'
 }
 
-/** Always just enough (a lake, a sea without a tide): there is no better departure to wait for. */
+/** Always just enough: there is no better departure to wait for. */
 export const alwaysTight = (w: Pick<RouteWaterDto, 'status' | 'from' | 'to' | 'windows'>): boolean =>
   w.status === 'ready' && w.windows.length === 1 && w.windows[0]!.kind === 'tight' && w.windows[0]!.from === w.from && w.windows[0]!.to === w.to
 
 /** The same of a planned route. */
 export async function routeWater(pool: Pool, routeId: string, draft: number | null, levelsAt: LevelsAt, choice: WaterChoice, onError: (err: Error) => void): Promise<RouteWaterDto> {
   const first = Math.ceil(choice.now / STEP_MS) * STEP_MS
-  const none = (status: RouteWaterDto['status']): RouteWaterDto => ({ status, reverse: choice.reverse, speed: choice.speed, from: iso(first), to: iso(first + AHEAD_MS), windows: [], decides: null, atBest: null, windUntil: null, passing: null })
+  const none = (status: RouteWaterDto['status']): RouteWaterDto => ({ status, reverse: choice.reverse, speed: choice.speed, from: iso(first), to: iso(first + AHEAD_MS), windows: [], always: null, decides: null, atBest: null, windUntil: null, passing: null })
   const stored = await storedDepths(pool, routeId)
   if (!stored) return none('pending')
   if (draft === null) return none('no_draft')

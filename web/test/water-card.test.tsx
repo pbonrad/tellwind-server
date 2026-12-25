@@ -12,7 +12,7 @@ const D0 = new Date(2026, 11, 31).getTime()
 const at = (h: number) => new Date(D0 + h * HOUR).toISOString()
 
 const water = (more: Partial<RouteWater> = {}): RouteWater => ({
-  status: 'ready', reverse: false, speed: 2.5, from: at(0), to: at(168), decides: { distance: 10_900, position: { latitude: 53.46, longitude: 6.2 }, depth: 0.4 }, atBest: null, windUntil: null, passing: null,
+  status: 'ready', reverse: false, speed: 2.5, from: at(0), to: at(168), always: null, decides: { distance: 10_900, position: { latitude: 53.46, longitude: 6.2 }, depth: 0.4 }, atBest: null, windUntil: null, passing: null,
   windows: [
     { from: at(0), to: at(5.75), kind: 'enough' },
     { from: at(10.25), to: at(11.5), kind: 'tight' },
@@ -79,6 +79,13 @@ describe('the water card (0.36.0)', () => {
     expect(onChoose).not.toHaveBeenCalled()
     fireEvent.click(bar, { clientX: 140 })
     expect(onChoose).toHaveBeenCalledWith(at(14))
+  })
+  it('too shallow where there is no tide: said so, without times (owner 2026-12-25)', () => {
+    const shallow = { ...route, onTheWay: { depths: { tooShallow: 50, stretches: [{ ...spot('shallow', 0.8, 1237), length: 50 }] } } } as unknown as PlannedRoute
+    show(water({ always: { distance: 1250, position: { latitude: 52.51, longitude: 5.43 }, depth: 0.8 } }), 12, { route: shallow, draft: 1.83 })
+    expect(card()!.textContent).toBe('Too shallow near Lauwersoog0.8 m for 50 m, the boat draws 1.83 m. There is no tide there: another departure does not change it.')
+    expect(document.querySelector('.water-bar')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
   })
   it('all week too little; no gauge near; nothing where it makes no difference or is not known', () => {
     show(water({ windows: [], atBest: 1.62 }), 8)

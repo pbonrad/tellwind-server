@@ -297,8 +297,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const suggest = {
       daylightOnly: daylight !== 'false',
       departDaylight: departDaylight === 'true',
-      // where it is just enough whenever the boat leaves the filter would leave nothing
-      enoughWater: enoughWater !== 'false' && water?.status === 'ready' && !alwaysTight(water),
+      // where it is too shallow in a lake, or just enough, whenever the boat leaves the filter would leave nothing
+      enoughWater: enoughWater !== 'false' && water?.status === 'ready' && !water.always && !alwaysTight(water),
     }
     const list = departures(points, forecast.series, { speed, reverse, from, now, ...(water ? { water: (t: number) => waterAt(water, t) } : {}) })
     return {

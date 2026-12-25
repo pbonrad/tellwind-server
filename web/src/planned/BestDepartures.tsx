@@ -132,7 +132,7 @@ export function BestDepartures({
             {windows ? (
               <button type="button" className="filter-pill" aria-pressed={filters.water} onClick={() => toggle('water')}>
                 <Icon name={filters.water ? 'check' : 'plus'} size={14} />
-                {t('water.enough')}
+                {t('departures.enoughWater')}
               </button>
             ) : null}
             <button type="button" className="filter-pill" aria-pressed={filters.depart} onClick={() => toggle('depart')}>
