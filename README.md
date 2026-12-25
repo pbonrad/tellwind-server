@@ -1197,7 +1197,7 @@ says itself that it is not suitable for coastal navigation: in harbours, narrow 
 estuaries the real current can differ a lot. The web app says so when you hover over *Current*. Tide and current are stored with
 the weather, so the history has them too.
 
-**After updating to 0.35.1** the server works out the stored sea levels again in the background, 100 at a time.
+**After updating to 0.36.0** the server works out the stored sea levels again in the background, 100 at a time.
 
 **Terms and limits:** Open-Meteo's free API needs no key and is free for **non-commercial use**
 only ([terms](https://open-meteo.com/en/terms)): up to 10,000 calls a day. The server counts its

@@ -537,7 +537,7 @@ Decided and built 2026-12-25.
 - *On the way* lists the harbours at both ends while a route is drawn or changed, too.
 - The widget shows a symbol for the weather now when the boat is moored.
 
-## Right tide times - Release 0.35.1 (tellwind-server)
+## Right tide times - next release (tellwind-server)
 
 Decided and built 2026-12-25.
 

@@ -365,7 +365,7 @@ export type RouteWeatherValues = {
   currentDrift: number | null
   /** rad, where the current flows to */
   currentSet: number | null
-  /** m above mean sea level, tides included (0.18; since 0.35.1 from tide gauges where there are any, else a model; not for navigation) */
+  /** m above mean sea level, tides included (0.18; since 0.36.0 from tide gauges where there are any, else a model; not for navigation) */
   seaLevel: number | null
 }
 
@@ -822,7 +822,7 @@ export type WeatherObservation = {
   /** Sea surface temperature (K); null on land and before 0.13. */
   seaTemperature: number | null
   waterCurrent: WaterCurrent
-  /** Sea level above mean sea level (m), tides included, from tide gauges nearby where there are any (0.35.1, without the wind); null on land, in lakes beside tidal water and before 0.13.1. */
+  /** Sea level above mean sea level (m), tides included, from tide gauges nearby where there are any (0.36.0, without the wind); null on land, in lakes beside tidal water and before 0.13.1. */
   seaLevel: number | null
   source: WeatherSource
   kind: "live" | "history"

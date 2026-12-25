@@ -73,7 +73,7 @@ export interface Config {
    * depth tiles of the whole area between two places, so it needs `depthsEnabled`.
    */
   routingEnabled: boolean
-  /** The tide from Open Waters' tide gauges (0.35.1) instead of Open-Meteo's ocean model. On unless `TIDES_ENABLED=false`. */
+  /** The tide from Open Waters' tide gauges (0.36.0) instead of Open-Meteo's ocean model. On unless `TIDES_ENABLED=false`. */
   tidesEnabled: boolean
   tidesUrl: string
 }

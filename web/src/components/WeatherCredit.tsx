@@ -15,7 +15,7 @@ export function WeatherCredit({ source }: { source: WeatherObservation['source']
   )
 }
 
-/** The tide gauges' credit (0.35.1; Slackwater, mostly TICON-4: CC BY, some of it non-commercial), where the tide is shown. */
+/** The tide gauges' credit (0.36.0; Slackwater, mostly TICON-4: CC BY, some of it non-commercial), where the tide is shown. */
 export function TideCredit() {
   return (
     <a href="https://openwaters.io/tides/database" target="_blank" rel="noopener noreferrer">

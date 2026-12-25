@@ -1,4 +1,4 @@
--- Tides from Open Waters' tide gauges (tides/, 0.35.1): the gauges in and around each degree square, and their predictions.
+-- Tides from Open Waters' tide gauges (tides/, 0.36.0): the gauges in and around each degree square, and their predictions.
 CREATE TABLE tide_squares (
   x integer NOT NULL,
   y integer NOT NULL,

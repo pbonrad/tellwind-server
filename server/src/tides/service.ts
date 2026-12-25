@@ -3,7 +3,7 @@ import type { Forecast, ForecastSeries, HistoryPoint, MarineValues, WeatherReadi
 import { REACH_M, TIDAL_M, type TideGauges } from './gauges.ts'
 
 /**
- * The weather service with the sea level of tide gauges (0.35.1). Open-Meteo's ocean model has high water 1 to 1½ hours
+ * The weather service with the sea level of tide gauges (0.36.0). Open-Meteo's ocean model has high water 1 to 1½ hours
  * early in the Wadden Sea, and a tide in the IJsselmeer. Compared on 2026-12-25 with measurements of 26 days: of 123 Dutch and German
  * gauges 118 predict the curve to within 10 minutes, the model at none of 93 (high water itself up to half an hour off at IJmuiden
  * and Lauwersoog, whose tops are flat). So:
