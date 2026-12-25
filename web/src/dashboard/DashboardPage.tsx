@@ -642,6 +642,7 @@ function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMa
         // the way ahead: the overlay shows the moment pointed at, as on a route
         wind={{ boatId: d.boat.id, ...(aheadShown ? { hours: AHEAD_WIND_HOURS, at: passageMap.at ?? null } : {}) }}
         pick={{ boatId: d.boat.id, from: position, ...homeFor(boat) }}
+        gauges={{ boatId: d.boat.id }}
         {...(d.mooring ? {} : passageMapProps(passageMap))}
         seamarks
         way={way}

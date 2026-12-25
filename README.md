@@ -58,6 +58,8 @@ trips, look back with statistics, and export them as a readable logbook.
   it, and areas where entry is prohibited or restricted, also while you draw. Approximate, for planning, not for navigation.
 - **Enough water by the tide:** in tidal waters a planned route says whether there is enough water at the departure you chose and when there is, by
   tide gauges and the wind forecast, and the best departures leave out hours with too little. A forecast, not for navigation.
+- **Tide gauges on the map:** on the dashboard and planned routes, a symbol where there is a tide shows how high the water is and whether it rises
+  or falls; a click opens the day's curve with high and low water.
 - **Suggested routes** (switched off by default): pick a start and an end, and Tellwind suggests a way for the boat's draft at the
   lowest tide: off land, rocks, wind farms and prohibited areas, on the right side of cardinal marks, through marked channels.
   One line, or two to choose from. It goes through locks and canals and under bridges the boat fits or that open. A first draft to change and check on a chart: no tide yet.
@@ -220,8 +222,8 @@ All boat data is stored only on your server. Two kinds of outside services are u
 - **Open-Meteo** (weather): the server sends it the boat's positions, for the weather there now,
   the forecast, the weather of past positions and the wind around the map shown. Set
   `WEATHER_SERVICE=off` to switch this off.
-- **Open Waters** (tides): the server asks for the tide gauges in and around the whole degree square the boat or a route is in
-  (about 110 by 65 km in the Netherlands) and for their predictions, never for a position. With `DEPTHS_ENABLED` it also
+- **Open Waters** (tides): the server asks for the tide gauges in and around the whole degree squares the boat, a route or the
+  map shown is in (about 110 by 65 km in the Netherlands) and for their predictions, never for a position. With `DEPTHS_ENABLED` it also
   fetches the depth tiles there, to tell a lake from the sea. Set `TIDES_ENABLED=false` to switch this off.
 - **OpenWeatherMap** (place names): only if you set a key. The server then sends it the start and
   end positions of tracks.
@@ -668,6 +670,10 @@ Good to know:
     Lakes and seas without a tide have no part in the times: a place too shallow there is named, whenever the boat leaves.
     Nothing is shown where the departure makes no difference. Without a gauge nearby it only says what is too shallow at the lowest tide. Surveys can be old and banks
     move: a forecast for planning, not for navigation.
+  - **Tide gauges** on the map (also on the dashboard, there for now): the bar is as full as the water stands between the lowest and the highest tide at the
+    chosen departure, the arrow says whether it rises or falls. Zoom in where they are missing. A click shows the height, the next high or low water and
+    the day's curve; point at the curve to read it, the arrows go to another day. Heights are above the lowest tide, so add them to the
+    depths *On the way* gives for the lowest tide; a tide table may differ by a few tenths of a metre. With the wind's part as far as its forecast reaches (about a week), then the tide alone.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,
     dangerous), the level of its worst stretch: each place along the route gets the strongest of
     its wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4, 5, 6 and 7), its gusts (bands
@@ -1320,7 +1326,7 @@ Set these in `.env`:
 | `IMPORT_MAX_BYTES` | `67108864` | Largest file accepted by the import API (64 MiB); the CLI has no limit |
 | `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): names the start and end places of tracks and the home harbour. Optional. |
 | `WEATHER_SERVICE` | `open-meteo` | `open-meteo` = weather from [Open-Meteo](https://open-meteo.com) (no key, non-commercial use); `off` = no weather |
-| `TIDES_ENABLED` | `true` | High and low water from [Open Waters](https://openwaters.io/tides/database)' tide gauges (partly for non-commercial use only). `false` = from Open-Meteo's ocean model, an hour or more off in places such as the Wadden Sea, and planned routes don't say when there is enough water |
+| `TIDES_ENABLED` | `true` | High and low water from [Open Waters](https://openwaters.io/tides/database)' tide gauges (partly for non-commercial use only). `false` = from Open-Meteo's ocean model, an hour or more off in places such as the Wadden Sea, there are no tide gauges on the map, and planned routes don't say when there is enough water |
 | `OPEN_METEO_API_KEY` | | Key of a paid Open-Meteo plan (commercial use); unset = the free API |
 | `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |

@@ -1463,6 +1463,57 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /api/v1/boats/{boatId}/tides:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getTideGauges
+      description: |
+        The tide gauges in an area of at most 6° × 4° (0.36.0; owner and crew, not on share pages), at most 60, the ones nearest to its
+        middle: only where the tide is 0.5 m or more. How full and which way by the tide alone, without the wind. Empty when the
+        server has no tide gauges (`TIDES_ENABLED`). At most 120 requests a minute per user.
+      parameters:
+        - { name: west, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: south, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: east, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: north, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: at, in: query, required: false, schema: { type: string, format: date-time }, description: 'The moment to show, from 3 days ago to 62 days ahead; default now.' }
+      responses:
+        '200':
+          description: The gauges.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TideGauges' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/boats/{boatId}/tides/gauge:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getTideCurve
+      description: |
+        A tide gauge's water level over a day (at most 26 hours) every 10 minutes, by the tide and, as far as its forecast reaches,
+        the wind (0.36.0; owner and crew). A forecast, not for navigation. At most 60 requests a minute per user.
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string, minLength: 1 } }
+        - { name: lat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 }, description: "The gauge's position as `getTideGauges` gave it." }
+        - { name: lon, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: The curve.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TideCurve' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/shared/{token}/push:
     parameters: [{ $ref: '#/components/parameters/token' }]
     get:
@@ -3838,6 +3889,44 @@ components:
         times: { type: array, items: { type: string, format: date-time } }
         u: { type: array, items: { type: array, items: { type: [number, 'null'] } } }
         v: { type: array, items: { type: array, items: { type: [number, 'null'] } } }
+
+    TideGauges:
+      type: object
+      required: [gauges]
+      properties:
+        gauges: { type: array, items: { $ref: '#/components/schemas/TideGauge' } }
+
+    TideGauge:
+      type: object
+      required: [id, name, position, level, trend]
+      properties:
+        id: { type: string }
+        name: { type: string, description: Empty when it has none. }
+        position: { $ref: '#/components/schemas/Position' }
+        level: { type: number, minimum: 0, maximum: 1, description: How full between the lowest (0) and the highest tide (1). }
+        trend: { type: string, enum: [rising, falling] }
+
+    TideCurve:
+      type: object
+      required: [id, name, position, start, stepSeconds, heights, turns, wind]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        position: { $ref: '#/components/schemas/Position' }
+        start: { type: string, format: date-time, description: 'The time of the first height, up to 10 minutes before `from`.' }
+        stepSeconds: { type: integer }
+        heights: { type: array, items: { type: number }, description: 'm above the lowest tide, as the depths along routes; below it negative.' }
+        turns:
+          type: array
+          description: High and low waters from `from` on, also the next ones after `to`.
+          items:
+            type: object
+            required: [kind, ts, height]
+            properties:
+              kind: { type: string, enum: [high, low] }
+              ts: { type: string, format: date-time }
+              height: { type: number }
+        wind: { type: boolean, description: "The wind's part is in at least some of the heights." }
 
     ForecastStep:
       type: object

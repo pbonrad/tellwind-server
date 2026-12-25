@@ -15,10 +15,18 @@ export const TIDAL_M = 0.5
 
 export interface Gauge {
   id: string
+  name: string
   lat: number
   lon: number
   /** Highest minus lowest astronomical tide (m). */
   range: number
+}
+
+export interface Box {
+  west: number
+  south: number
+  east: number
+  north: number
 }
 
 const DAY = 86_400_000
@@ -74,15 +82,22 @@ export class TideGauges {
 
   /** The gauges within REACH_M of a place, nearest first, with their distance (m). Throws when they cannot be fetched. */
   async near(lat: number, lon: number): Promise<(Gauge & { distance: number })[]> {
-    const [x, y] = [Math.floor(lon), Math.floor(lat)]
-    const key = `${x}/${y}`
-    let square = await this.#squares.get(key, () => this.#square(x, y))
-    if (square.until <= this.#now()) square = await this.#squares.get(`${key}/${square.until}`, () => this.#square(x, y))
     const [latM, lonM] = perDegree(lat)
-    return square.gauges
+    return (await this.#squareAt(Math.floor(lon), Math.floor(lat)))
       .map((g) => ({ ...g, distance: Math.hypot((g.lat - lat) * latM, (g.lon - lon) * lonM) }))
       .filter((g) => g.distance <= REACH_M)
       .sort((a, b) => a.distance - b.distance)
+  }
+
+  /** The gauges in an area, its edges included. Throws when they cannot be fetched. */
+  async within(box: Box): Promise<Gauge[]> {
+    const squares: Promise<Gauge[]>[] = []
+    for (let x = Math.floor(box.west); x <= Math.floor(box.east); x++) {
+      for (let y = Math.floor(box.south); y <= Math.floor(box.north); y++) squares.push(this.#squareAt(x, y))
+    }
+    // a square lists the gauges around it too
+    const found = new Map((await Promise.all(squares)).flat().map((g) => [g.id, g]))
+    return [...found.values()].filter((g) => g.lon >= box.west && g.lon <= box.east && g.lat >= box.south && g.lat <= box.north)
   }
 
   /** A gauge's predicted level (m above mean sea level) at each time (ms), between its 10 minute values. */
@@ -95,6 +110,13 @@ export class TideGauges {
       const f = t / STEP - slot
       return at(slot) * (1 - f) + at(slot + 1) * f
     })
+  }
+
+  async #squareAt(x: number, y: number): Promise<Gauge[]> {
+    const key = `${x}/${y}`
+    let square = await this.#squares.get(key, () => this.#square(x, y))
+    if (square.until <= this.#now()) square = await this.#squares.get(`${key}/${square.until}`, () => this.#square(x, y))
+    return square.gauges
   }
 
   async #square(x: number, y: number): Promise<{ gauges: Gauge[]; until: number }> {
@@ -157,7 +179,7 @@ function gaugesIn(answer: unknown): Gauge[] {
   return answer.flatMap((s) => {
     const { lat, hat } = s?.astronomical_bounds ?? {}
     const ok = typeof s?.id === 'string' && s.predictions !== false && [s.latitude, s.longitude, lat, hat].every(Number.isFinite)
-    return ok ? [{ id: s.id, lat: s.latitude, lon: s.longitude, range: hat - lat }] : []
+    return ok ? [{ id: s.id, name: typeof s.name === 'string' ? s.name : '', lat: s.latitude, lon: s.longitude, range: hat - lat }] : []
   })
 }
 

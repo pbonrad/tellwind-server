@@ -15,6 +15,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { setWindOverlay, useWindOverlay } from './windField.ts'
 import { WindOverlay } from './WindOverlay.tsx'
 import { PointPick, type PickOptions } from './PointWeather.tsx'
+import { TideGauges, type TideGaugesOptions } from './TideGauges.tsx'
 import { WayMarkers, type WayMarkersOptions } from './WayMarkers.tsx'
 import { LineEditor, type LineEditorOptions } from './LineEditor.tsx'
 import { SeamarkPick, seamarkReach } from './SeamarkPick.tsx'
@@ -123,6 +124,8 @@ export interface BoatMapProps {
    * never on share pages). `from` = the boat's position, for "… from the boat".
    */
   pick?: PickOptions
+  /** Tide gauges (0.36.0; dashboard and route page, never share pages): how high the water is now, or at a route's departure. */
+  gauges?: TideGaugesOptions
   /** A planned route's bridges and locks (0.22): markers on the line, a pop-up with the details. */
   way?: WayMarkersOptions | null
   /**
@@ -659,7 +662,7 @@ const PIN_HEIGHT = 40
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, shoals, marked, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, way, seamarks = false, edit = null, view = null }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, shoals, marked, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, gauges, way, seamarks = false, edit = null, view = null }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<MapMarkers>({})
@@ -713,6 +716,18 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   const seamarksShown = seamarks && !edit && controls && MAP_STYLES[mapStyle].seamarkPopups
   // the route's own bridges and locks have markers: no badges beside them
   const wayPositions = useMemo(() => (way?.items ?? []).map((i) => i.position), [way?.items])
+
+  // the tide gauges' symbols keep clear of the pins, the boat and the route's own markers
+  const gaugePins = useMemo(
+    () => [start, end, home, boat?.position, ahead?.position].filter((p) => !!p).concat(wayPositions),
+    [start, end, home, boat?.position, ahead?.position, wayPositions],
+  )
+  const [gaugeOpen, setGaugeOpen] = useState(false)
+  const closeWay = way?.onOpen
+  const openGauge = (open: boolean) => {
+    setGaugeOpen(open)
+    if (open) closeWay?.(null)
+  }
 
   // create once
   useEffect(() => {
@@ -1178,6 +1193,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       ) : null}
       {wind && !edit && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
       {edit && ready && mapRef.current ? <LineEditor map={mapRef.current} {...edit} /> : null}
+      {gauges && !edit && controls && ready && mapRef.current ? <TideGauges map={mapRef.current} {...gauges} pins={gaugePins} aside={way?.opened ?? null} onOpen={openGauge} /> : null}
       {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} aside={!!edit} {...way} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkBadges map={mapRef.current} exclude={wayPositions} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkStatus map={mapRef.current} /> : null}
@@ -1189,6 +1205,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
           skip={(x, y) => (!!onLineAtRef.current && onHoverLine(mapRef.current!, x, y, !!levelsRef.current.features[0]?.properties.ahead)) || (seamarksShown && seamarksAt(mapRef.current!, x, y, seamarkReach()).length > 0)}
           boatId={pick.boatId}
           from={pick.from ?? null}
+          aside={gaugeOpen}
           {...(pick.setHome ? { setHome: true } : {})}
         />
       ) : null}

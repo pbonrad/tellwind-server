@@ -76,6 +76,18 @@ export class WaterLevels {
     return { levels, windUntil }
   }
 
+  /**
+   * What the wind adds to the tide at a place at each time (m), for a curve: after its forecast's end it fades out over a day
+   * rather than leave a step there; null before and after.
+   */
+  async wind(lat: number, lon: number, times: number[]): Promise<(number | null)[]> {
+    const wind = await this.#wind(lat, lon)
+    const last = wind ? wind.hours.findLastIndex((v) => v !== null) : -1
+    if (!wind || last < 0) return times.map(() => null)
+    const end = wind.from + last * HOUR
+    return times.map((t) => (t > end && t < end + DAY ? wind.hours[last]! * (1 - (t - end) / DAY) : windAt(wind, t)))
+  }
+
   async #wind(lat: number, lon: number): Promise<Wind> {
     const { model } = this.#opts
     if (!model) return null

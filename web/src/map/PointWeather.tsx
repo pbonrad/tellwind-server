@@ -24,7 +24,7 @@ type Point = { latitude: number; longitude: number }
 /** How long a click waits for a second one (a double-click zooms and picks nothing). */
 export const PICK_DELAY_MS = 300
 /** Maps narrower than this show the summary as a sheet at their bottom instead of a popup at the point. */
-const DOCK_BELOW_PX = 480
+export const DOCK_BELOW_PX = 480
 const DOCK_MARGIN_PX = 8
 /** The sheet's height with the weather in it (while loading it is lower): the ring is kept above that. */
 const SHEET_HEIGHT_PX = 200
@@ -46,7 +46,7 @@ export const homeFor = (boat: Boat | UserBoat): { setHome?: boolean } => (isOwne
  * now; "More" opens the whole weather card with the forecast. Another click moves it, × or Escape closes it.
  * The popup is the place for more actions on a picked point later (e.g. setting the home harbour).
  */
-export function PointPick({ map, boatId, from, setHome = false, skip }: { map: MapLibreMap; skip?: (x: number, y: number) => boolean } & PickOptions) {
+export function PointPick({ map, boatId, from, setHome = false, skip, aside = false }: { map: MapLibreMap; skip?: (x: number, y: number) => boolean; /** A tide gauge was opened: this closes. */ aside?: boolean } & PickOptions) {
   const skipRef = useRef(skip)
   skipRef.current = skip
   // `docked`: on a narrow map (phones) no popup fits beside the point, so the summary is a sheet at the map's bottom
@@ -82,6 +82,10 @@ export function PointPick({ map, boatId, from, setHome = false, skip }: { map: M
       map.off('dblclick', onDouble)
     }
   }, [map])
+
+  useEffect(() => {
+    if (aside) setPick(null)
+  }, [aside])
 
   // the ring (and the popup) follow the point
   useEffect(() => {

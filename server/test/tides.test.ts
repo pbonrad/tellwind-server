@@ -20,7 +20,7 @@ const tide = (t: number, lag = 0) => Math.cos((2 * Math.PI * (t - T0 - lag * HOU
 /** The ocean model's: two hours early and too low. */
 const model = (t: number) => 0.6 * tide(t, -2)
 
-interface Station { id: string; lat: number; lon: number; range?: number; lag?: number }
+interface Station { id: string; name?: string; lat: number; lon: number; range?: number; lag?: number }
 const HARBOUR = { lat: 53.175, lon: 5.41 }
 
 /** Open Waters' API with these gauges. */
@@ -31,7 +31,7 @@ function api(stations: Station[], state = { down: false }) {
     if (state.down) return new Response('', { status: 503 })
     const u = new URL(String(url))
     if (u.pathname.endsWith('/stations')) {
-      return Response.json(stations.map((s) => ({ id: s.id, latitude: s.lat, longitude: s.lon, predictions: true, astronomical_bounds: { lat: 0, hat: s.range ?? 2.8 } })))
+      return Response.json(stations.map((s) => ({ id: s.id, name: s.name ?? 'Here', latitude: s.lat, longitude: s.lon, predictions: true, astronomical_bounds: { lat: 0, hat: s.range ?? 2.8 } })))
     }
     const s = stations.find((x) => u.pathname.includes(`/stations/${x.id}/timeline`))!
     const [from, to] = [Date.parse(u.searchParams.get('start')!), Date.parse(u.searchParams.get('end')!)]

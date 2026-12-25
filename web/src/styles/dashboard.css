@@ -616,6 +616,115 @@ html.map-full body {
   text-decoration: underline;
 }
 
+/* tide gauges on the map (0.36.0): the symbol in the map's own colours, its panel in the app's */
+.map-gauge {
+  width: 26px;
+  height: 33px;
+  padding: 0;
+  border: 0;
+  background: none;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
+  cursor: pointer;
+}
+.map-gauge[hidden] {
+  display: none;
+}
+.map-gauge svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.map-gauge:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+.pick-popup .gauge {
+  width: 318px;
+}
+/* on phones the map is lower than the panel: along the bottom of the screen, so that the symbol stays in sight */
+@media (max-width: 720px) {
+  .boat-map:not(.boat-map-full) .gauge-sheet {
+    position: fixed;
+    bottom: calc(var(--tabbar-height) + var(--tabbar-bottom) + 8px);
+    z-index: 15;
+  }
+}
+.gauge-name {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.gauge-kind,
+.gauge-note {
+  font-size: 0.8rem;
+}
+.gauge-now strong {
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
+}
+.gauge-days {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.gauge-chart {
+  border-radius: 4px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.gauge-chart:focus-visible {
+  outline: 2px solid var(--primary);
+}
+.gauge-chart svg {
+  display: block;
+  width: 100%;
+}
+.gauge-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  aspect-ratio: 318 / 140;
+  cursor: auto;
+}
+.gauge-chart text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.gauge-chart text.gauge-turn {
+  fill: var(--text);
+  font-weight: 600;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+.gauge-grid {
+  stroke: var(--border);
+}
+.gauge-area {
+  fill: var(--series-1);
+  opacity: 0.18;
+}
+.gauge-line {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 2.2;
+}
+.gauge-moment {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.gauge-dot {
+  fill: var(--series-1);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+.gauge .gauge-note {
+  margin-top: var(--space-1);
+}
+
 /* MapLibre controls in the app's colours */
 .maplibregl-ctrl-group {
   background: var(--surface) !important;

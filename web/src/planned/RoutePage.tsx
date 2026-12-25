@@ -8,7 +8,7 @@ import { usePageTitle } from '../app/title.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Tabs } from '../components/Tabs.tsx'
-import { formatDate, formatWeekdayTime } from '../format/time.ts'
+import { formatDate, formatWeekdayTime, fromLocalInput } from '../format/time.ts'
 import { formatDistance } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
@@ -105,6 +105,7 @@ export function RoutePage() {
           endHome={route.end.home}
           fitKey={`${route.id}-${route.updatedAt}`}
           pick={{ boatId: boat.id, ...homeFor(boat) }}
+          gauges={{ boatId: boat.id, at: passage.departText ? (fromLocalInput(passage.departText) ?? null) : null }}
           seamarks
           expected={shown ? weatherMap.expected : null}
           levels={shown ? weatherMap.levels : null}

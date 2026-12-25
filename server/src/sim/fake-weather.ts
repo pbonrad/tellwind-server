@@ -15,6 +15,7 @@ import { windVector } from '../weather/provider.ts'
 import { lowWaterAt } from '../seascape/datum.ts'
 import { sunTimes } from '../weather/sun.ts'
 import type { Levels } from '../tides/levels.ts'
+import type { Box, Gauge } from '../tides/gauges.ts'
 import { HARBOURS } from './scenarios.ts'
 
 /**
@@ -191,6 +192,25 @@ export function simulatedWeather(lat: number, lon: number, at: Date): WeatherVal
 export async function simulatedLevels(lat: number, lon: number, times: number[]): Promise<Levels> {
   const range = 0.9 * (lowWaterAt(lat, lon)?.value ?? 0)
   return { levels: times.map((t) => range * Math.sin((2 * Math.PI * t) / HOUR / 12.42)), windUntil: null }
+}
+
+/** Gauges to try the map with, about where harbours with a tide are, their tide as in `simulatedLevels`. */
+const SIMULATED_GAUGES: Gauge[] = (
+  [
+    ['Den Helder', 52.965, 4.78],
+    ['Kornwerderzand', 53.08, 5.335],
+    ['Harlingen', 53.175, 5.405],
+    ['Lauwersoog', 53.41, 6.2],
+  ] as const
+).map(([name, lat, lon]) => ({ id: `simulated/${name.toLowerCase().replace(' ', '-')}`, name, lat, lon, range: 2 * (lowWaterAt(lat, lon)?.value ?? 1) }))
+
+export const simulatedGauges = {
+  within: async (box: Box) => SIMULATED_GAUGES.filter((g) => g.lon >= box.west && g.lon <= box.east && g.lat >= box.south && g.lat <= box.north),
+  levels: async (id: string, times: number[]) => {
+    const g = SIMULATED_GAUGES.find((x) => x.id === id)!
+    const at = await simulatedLevels(g.lat, g.lon, times)
+    return typeof at === 'string' ? [] : at.levels
+  },
 }
 
 /** A squall's period (h) and how much of it is squally (the cosine's top): about 6 hours in 53, moving east. */

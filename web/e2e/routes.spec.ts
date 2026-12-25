@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { E2E } from './data.ts'
 import { stubMapHosts } from './map-stub.ts'
@@ -355,6 +356,51 @@ test('bridges and locks along a route (0.22): the On the way tab, markers on the
   await expect(rows.nth(1)).toHaveText(/^Grote LorentzsluisLock/)
 
   await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`, { headers: { origin: new URL(page.url()).origin } })
+})
+
+// the simulator's tide gauges (server/src/sim/fake-weather.ts), never the internet
+test('tide gauges on the map (0.36): a symbol, its day, at the departure', async ({ page }) => {
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const { boats } = (await (await page.request.get('/api/v1/boats')).json()) as { boats: Array<{ id: string }> }
+  const boatId = boats[0]!.id
+  const origin = new URL(page.url()).origin
+  const imported = await page.request.post(`/api/v1/boats/${boatId}/routes`, { data: KORNWERDERZAND, headers: { 'content-type': 'application/octet-stream', origin } })
+  const routeId = ((await imported.json()) as { routes: Array<{ route: { id: string } }> }).routes[0]!.route.id
+  try {
+    await page.goto(`/boats/${boatId}/routes/${routeId}`)
+    const symbol = page.getByRole('button', { name: /^Kornwerderzand, tide gauge: (rising|falling)$/ })
+    await symbol.click()
+    const panel = page.getByRole('region', { name: 'Tide at Kornwerderzand' })
+    await expect(panel).toContainText('Tide gauge · now')
+    await expect(panel).toContainText(/\d m (rising, high|falling, low) water/)
+    const { violations } = await new AxeBuilder({ page }).include('.gauge').analyze()
+    expect(violations.map((v) => v.id)).toEqual([])
+    // pointing at the curve reads it; the next day
+    await panel.getByRole('slider').focus()
+    await page.keyboard.press('Home')
+    await expect(panel.getByRole('slider')).toHaveAttribute('aria-valuenow', '0')
+    const asked = page.waitForRequest((r) => r.url().includes('/tides/gauge?'))
+    await panel.getByRole('button', { name: 'The next day' }).click()
+    await asked
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+
+    // at the route's departure
+    const depart = new Date(Date.now() + 2 * 86_400_000)
+    depart.setHours(12, 0, 0, 0)
+    await page.goto(`/boats/${boatId}/routes/${routeId}?plan=1&depart=${encodeURIComponent(depart.toISOString())}`)
+    await symbol.click()
+    await expect(panel).toContainText(/Tide gauge · \w+ 12:00/)
+    await panel.getByRole('button', { name: 'Close' }).click()
+    await expect(panel).toHaveCount(0)
+  } finally {
+    await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`, { headers: { origin } })
+  }
 })
 
 // Harlingen's Noorderhaven → just north of Enkhuizen's Buyshaven (test tiles); the route's pins open the harbours

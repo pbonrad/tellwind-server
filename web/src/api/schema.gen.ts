@@ -951,6 +951,39 @@ export type WindField = {
   v: ((number | null)[])[]
 }
 
+export type TideGauges = {
+  gauges: TideGauge[]
+}
+
+export type TideGauge = {
+  id: string
+  /** Empty when it has none. */
+  name: string
+  position: Position
+  /** How full between the lowest (0) and the highest tide (1). */
+  level: number
+  trend: "rising" | "falling"
+}
+
+export type TideCurve = {
+  id: string
+  name: string
+  position: Position
+  /** The time of the first height, up to 10 minutes before `from`. */
+  start: string
+  stepSeconds: number
+  /** m above the lowest tide, as the depths along routes; below it negative. */
+  heights: number[]
+  /** High and low waters from `from` on, also the next ones after `to`. */
+  turns: {
+    kind: "high" | "low"
+    ts: string
+    height: number
+  }[]
+  /** The wind's part is in at least some of the heights. */
+  wind: boolean
+}
+
 export type ForecastStep = {
   /** Forecast time. */
   ts: string
@@ -3096,6 +3129,42 @@ export interface Operations {
     response: WindField
     responseKind: 'json'
   }
+  getTideGauges: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/tides'
+    params: {
+      boatId: string
+    }
+    query: {
+      west: number
+      south: number
+      east: number
+      north: number
+      /** The moment to show, from 3 days ago to 62 days ahead; default now. */
+      at?: string
+    }
+    body: never
+    response: TideGauges
+    responseKind: 'json'
+  }
+  getTideCurve: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/tides/gauge'
+    params: {
+      boatId: string
+    }
+    query: {
+      id: string
+      /** The gauge's position as `getTideGauges` gave it. */
+      lat: number
+      lon: number
+      from: string
+      to: string
+    }
+    body: never
+    response: TideCurve
+    responseKind: 'json'
+  }
   getSharedPush: {
     method: 'GET'
     path: '/api/v1/shared/{token}/push'
@@ -3849,6 +3918,8 @@ export const operations = {
   updateShare: { method: 'PATCH', path: '/api/v1/boats/{boatId}/shares/{shareId}', responseKind: 'json' },
   getShared: { method: 'GET', path: '/api/v1/shared/{token}', responseKind: 'json' },
   getWindField: { method: 'GET', path: '/api/v1/boats/{boatId}/weather/wind', responseKind: 'json' },
+  getTideGauges: { method: 'GET', path: '/api/v1/boats/{boatId}/tides', responseKind: 'json' },
+  getTideCurve: { method: 'GET', path: '/api/v1/boats/{boatId}/tides/gauge', responseKind: 'json' },
   getSharedPush: { method: 'GET', path: '/api/v1/shared/{token}/push', responseKind: 'json' },
   setSharedPush: { method: 'PUT', path: '/api/v1/shared/{token}/push', responseKind: 'json' },
   deleteSharedPush: { method: 'DELETE', path: '/api/v1/shared/{token}/push', responseKind: 'none' },
