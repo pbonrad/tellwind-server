@@ -1,0 +1,20 @@
+{
+  "markermeer-texel": { "from": [5.36, 52.52], "to": [4.854, 53.036], "why": "Krabbersgat straight up the channel, the Stevin lock, the marked channel west of Den Oever" },
+  "markermeer-sea": { "from": [5.36, 52.52], "to": [4.56, 52.463], "why": "Oranjesluizen by the northern chamber, Schellingwouderbrug once, IJmuiden not by the big lock" },
+  "haarlem-amsterdam": { "from": [4.7, 52.4205], "to": [4.52, 52.465], "why": "a high boat from a side canal: many bridges that open" },
+  "gouda-amsterdam": { "from": [4.7, 52.01], "to": [4.9, 52.385], "why": "the standing mast route" },
+  "harlingen-enkhuizen": { "from": [5.4, 53.175], "to": [5.3, 52.7], "why": "the Lorentz locks, not 19 km round them" },
+  "denhelder-lemmer": { "from": [4.785, 52.965], "to": [5.69, 52.835], "why": "Wadden Sea, a lock, open water" },
+  "stavoren-sneek": { "from": [5.355, 52.885], "to": [5.655, 53.03], "why": "the way with fewer bridges, none too low" },
+  "stavoren-lemmer-low": { "from": [5.355, 52.885], "to": [5.7, 52.84], "airHeight": 2.4, "draft": 1, "why": "a low boat: open water rather than canals" },
+  "zeeland": { "from": [3.88, 51.625], "to": [3.98, 51.565], "airHeight": 11, "why": "the Zeeland bridge" },
+  "roompot": { "from": [3.6, 51.63], "to": [3.8, 51.6], "why": "the storm surge barrier is closed, the lock is not" },
+  "kiel-canal": { "from": [10.18, 54.4], "to": [9.13, 53.88], "why": "a long canal with few points, Brunsbüttel without a jog" },
+  "caledonian": { "from": [-4.25, 57.5], "to": [-5.12, 56.83], "why": "a canal without an official register" },
+  "schlei": { "from": [9.935, 54.63], "to": [9.575, 54.512], "why": "a narrow marked channel" },
+  "marstal": { "from": [10.17, 54.42], "to": [10.52, 54.85], "why": "a harbour behind banks, by its marks" },
+  "gedser": { "from": [11.92, 54.57], "to": [12.1, 54.18], "why": "a harbour channel through shallow water" },
+  "stralsund-vitte": { "from": [13.1, 54.32], "to": [13.115, 54.565], "why": "shallow water rather than right past rocks" },
+  "cuxhaven-helgoland": { "from": [8.71, 53.872], "to": [7.893, 54.174], "why": "beside a fairway for ships, a prohibited area at the end" },
+  "split-vis": { "from": [16.42, 43.5], "to": [16.18, 43.07], "why": "deep open water: no corners" }
+}

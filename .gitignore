@@ -15,3 +15,6 @@ review-screenshots/
 
 # role reviews (/role-review): reports stay local
 reviews/
+
+# map and depth tiles of `npm run check:routes`
+.route-check/

@@ -1,0 +1,159 @@
+/**
+ * Suggested routes against known good ones (2026-12-25): `npm run check:routes [-- <name> …] [-- --accept]`. Every change of
+ * the search (server/src/routing/, server/src/seamap/) has to leave them as they are, or to change them for the better on
+ * purpose: look at the line, then `--accept` it. Not in CI: it needs 60 MB of map and depth tiles, fetched once and kept in
+ * `.route-check/` (gitignored), so that a change of the map changes nothing here. Public passages only, never the owner's.
+ */
+import { availableParallelism } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
+
+const ROOT = new URL('../../', import.meta.url)
+const CACHE = new URL('.route-check/', ROOT)
+const EXPECTED = new URL('expected.json', import.meta.url)
+const TILES = 'https://tiles.openwaters.io'
+const read = (url) => JSON.parse(readFileSync(url, 'utf8'))
+const source = (path) => import(new URL(`server/src/${path}`, ROOT).href)
+const METRES = 111_320
+
+/** From the file kept, else fetched once; empty: there is no such tile. */
+async function tile(path) {
+  const file = new URL(path.replaceAll('/', '-'), CACHE)
+  let data
+  try {
+    data = readFileSync(file)
+  } catch {
+    const res = await fetch(`${TILES}/${path}`, { signal: AbortSignal.timeout(20_000) })
+    if (!res.ok && res.status !== 404 && res.status !== 204) throw new Error(`${path}: HTTP ${res.status}`)
+    data = res.status === 200 ? Buffer.from(await res.arrayBuffer()) : Buffer.alloc(0)
+    writeFileSync(file, data)
+  }
+  return data.length ? new Uint8Array(data) : null
+}
+async function all(ids, path) {
+  const out = []
+  for (let i = 0; i < ids.length; i += 8) out.push(...(await Promise.all(ids.slice(i, i + 8).map(async (t) => ({ ...t, data: await tile(path(t)) })))))
+  return out
+}
+
+async function suggest(name) {
+  const { suggestRoutes } = await source('routing/suggest.ts')
+  const { Depths, stretches } = await source('seascape/along.ts')
+  const { landAlong } = await source('seamap/land.ts')
+  const { tilesAlong } = await source('geo/tiles.ts')
+  const { from, to, draft = 1.8, airHeight = 17, beam = 3.8 } = read(new URL('routes.json', import.meta.url))[name]
+  const objects = read(new URL('register.json', CACHE))
+  const seamap = (ids) => all(ids, (t) => `seamap/14/${t.x}/${t.y}.pbf`)
+  const tiles = {
+    depths: (z, ids) => all(ids, (t) => `seascape/${z}/${t.x}/${t.y}.webp`),
+    coverage: (ids) => all(ids, (t) => `seascape/coverage/8/${t.x}/${t.y}.pbf`),
+  }
+  const run = () =>
+    suggestRoutes(from, to, {
+      tiles, seamap, draft, airHeight, beam,
+      waterways: (ids) => all(ids, (t) => `seamap/11/${t.x}/${t.y}.pbf`),
+      register: async ([w, s, e, n]) => objects.filter(({ position: [x, y] }) => x >= w && x <= e && y >= s && y <= n),
+    })
+  const started = performance.now()
+  const found = await run()
+  const seconds = (performance.now() - started) / 1000
+  const routes = []
+  for (const r of found.routes ?? []) {
+    const along = stretches(await new Depths(tiles, seamap).along(r.line), draft).stretches
+    const sum = (kind) => Math.round(along.reduce((m, d) => (d.kind === kind ? m + d.length : m), 0))
+    const land = landAlong(r.line, await seamap(tilesAlong(r.line, 150, 14)))
+    routes.push({
+      kind: r.kind, nm: +(r.length / 1852).toFixed(2), rocks: r.clearOfRocks, prohibited: r.prohibited,
+      shallow: sum('shallow'), tight: sum('tight'), land: Math.round(land.reduce((m, l) => m + l.to - l.from, 0)),
+      locks: r.passed?.locks.map((l) => l.name) ?? null,
+      bridges: r.passed?.bridges.map((b) => `${b.name} (${b.verdict})`) ?? null,
+      line: r.line.map((p) => p.map((v) => +v.toFixed(6))),
+    })
+  }
+  return { seconds, result: { status: found.status, routes } }
+}
+
+/** How far two lines lie apart at most (m), and where. */
+function apart(a, b) {
+  let most = { off: 0, at: a[0] }
+  for (const [points, line] of [[a, b], [b, a]]) {
+    for (const p of points) {
+      const k = Math.cos((p[1] * Math.PI) / 180)
+      let near = Infinity
+      for (let i = 1; i < line.length; i++) {
+        const [ax, ay] = [(line[i - 1][0] - p[0]) * k, line[i - 1][1] - p[1]]
+        const [dx, dy] = [(line[i][0] - p[0]) * k - ax, line[i][1] - p[1] - ay]
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)))
+        near = Math.min(near, Math.hypot(ax + t * dx, ay + t * dy) * METRES)
+      }
+      if (near > most.off) most = { off: near, at: p }
+    }
+  }
+  return most
+}
+
+/** What is different, in words; none: the same to the last point. */
+function differences(was, is) {
+  if (!was) return ['new']
+  if (JSON.stringify(was) === JSON.stringify(is)) return []
+  if (was.status !== is.status || was.routes.length !== is.routes.length) return [`${was.status}, ${was.routes.length} routes → ${is.status}, ${is.routes.length}`]
+  return is.routes.flatMap((r, i) => {
+    const old = was.routes[i]
+    const { off, at } = apart(old.line, r.line)
+    return [
+      `${r.kind}: ${Math.round(off)} m apart${off >= 1 ? ` at ${at[1]}, ${at[0]}` : ''}, points ${old.line.length} → ${r.line.length}`,
+      ...['nm', 'rocks', 'prohibited', 'shallow', 'tight', 'land', 'locks', 'bridges'].flatMap((k) => (JSON.stringify(old[k]) === JSON.stringify(r[k]) ? [] : [`${k} ${JSON.stringify(old[k])} → ${JSON.stringify(r[k])}`])),
+    ]
+  })
+}
+
+if (!isMainThread) {
+  parentPort.postMessage(await suggest(workerData))
+} else {
+  const args = process.argv.slice(2).filter((a) => a !== '--')
+  const accept = args.includes('--accept')
+  const known = Object.keys(read(new URL('routes.json', import.meta.url)))
+  const asked = args.filter((a) => !a.startsWith('--'))
+  const names = asked.length ? asked : known
+  const odd = names.find((n) => !known.includes(n))
+  if (odd) throw new Error(`Unknown route ${odd}; known: ${known.join(', ')}`)
+  mkdirSync(CACHE, { recursive: true })
+  try {
+    read(new URL('register.json', CACHE))
+  } catch {
+    const { netherlands } = await source('registers/netherlands.ts')
+    writeFileSync(new URL('register.json', CACHE), JSON.stringify(await netherlands().objects()))
+  }
+  let expected = {}
+  try {
+    expected = read(EXPECTED)
+  } catch {
+    // the first run
+  }
+  const queue = [...names]
+  const done = {}
+  let changed = 0
+  let total = 0
+  const next = async () => {
+    for (let name = queue.shift(); name; name = queue.shift()) {
+      const { seconds, result } = await new Promise((resolve, reject) => {
+        const worker = new Worker(new URL(import.meta.url), { workerData: name })
+        worker.once('message', resolve)
+        worker.once('error', reject)
+      })
+      done[name] = result
+      total += seconds
+      const diff = differences(expected[name], result)
+      if (diff.length) changed++
+      console.log(`${diff.length ? '✗' : '✓'} ${name.padEnd(22)} ${seconds.toFixed(1).padStart(5)} s  ${result.status}, ${result.routes.map((r) => `${r.nm} nm, ${r.line.length} points`).join(' | ')}${diff.map((d) => `\n    ${d}`).join('')}`)
+    }
+  }
+  // each takes up to 350 MB: not on every core
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(4, availableParallelism() >> 1)) }, next))
+  console.log(`${names.length - changed} of ${names.length} as expected, ${total.toFixed(0)} s of searching`)
+  if (accept) {
+    const all = { ...expected, ...done }
+    writeFileSync(EXPECTED, `{\n${known.filter((n) => all[n]).map((n) => `${JSON.stringify(n)}: ${JSON.stringify(all[n])}`).join(',\n')}\n}\n`)
+    console.log('Accepted.')
+  } else if (changed) process.exitCode = 1
+}
