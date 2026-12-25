@@ -480,6 +480,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   - The gauges' non-commercial licence is fine for a release (owner).
 - Enough water on the route page (0.36.0, 2026-12-25; owner's decisions on pictures): a card under the departure instead of the box about the lowest tide; a blue bar
   under each day of the best departures rather than dimming alone; only hours with enough water suggested, not just enough; the marks follow the departure.
+- Three suggested routes the owner questioned (0.36.0, 2026-12-25), each a general fault, now in `scripts/routes/routes.json`:
+  - Over the breakwater of Cherbourg: the map has it as land only, 15 m wide, and the search's cells are 50 m. The edges of land that narrow, with water the depths show
+    on both sides, are walls like breakwaters. Not along canals and in basins: quays and piers there closed the ways to Haarlem and Gouda.
+  - Outside red 6 off Helgoland, through the reserve: a prohibited area an end lies in is open, and with it was every one touching it. Now only its own.
+  - Along the outside of the green marks of Højestene Løb: red and green stand there by turns, 400 m apart, so they made no pair and the line kept its distance from
+    each. By turns on both sides of a fairway, recommended track or leading line on the map they lead between them, where the survey is coarse. With a fine one they
+    drew a line across the Markermeer 600 m aside for nothing.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

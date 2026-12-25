@@ -163,6 +163,55 @@ export function gatesIn(tiles: Tile[], wide = false, zoom = SEAMAP_ZOOM): { a: [
   })
 }
 
+/** From a mark to the next one of the other colour along a mapped line (m), how far they stand from it, and how near to it the way between them stays. */
+const ALTERNATE = { next: 1000, least: 5, most: WIDEST_M / 2, off: 25, step: 50 }
+
+/**
+ * Ways between red and green marks that stand by turns, not in pairs (Højestene Løb, 2026-12-25: 400 m and more from a red
+ * one to the next green): where a fairway, recommended track or leading line on the map has the red ones on its one side and the green ones on
+ * the other. Neither alone would do; like `gatesIn` it says nothing about depth, only that it is rather sailed there than alongside.
+ */
+export function alternatesIn(tiles: Tile[]): { a: [number, number]; b: [number, number]; half: number }[] {
+  const marks = lateralsIn(tiles)
+  if (!marks.some((m) => m.side === 'port') || !marks.some((m) => m.side === 'starboard')) return []
+  const lines = [...fairwaysIn(tiles, SEAMAP_ZOOM), ...['recommended_track', 'navigation_line'].flatMap((kind) => fairwaysIn(tiles, SEAMAP_ZOOM, 'seamark', kind))]
+  const [latM, lonM] = perDegree(marks[0]!.place[1])
+  /** The nearest leg within `reach` of a place. */
+  const nearestLine = (p: [number, number], reach: number) => {
+    const [dx, dy] = [reach / lonM, reach / latM]
+    let best: { a: [number, number]; b: [number, number]; t: number; off: number } | null = null
+    for (const [a, b] of lines) {
+      if (Math.min(a[0], b[0]) > p[0] + dx || Math.max(a[0], b[0]) < p[0] - dx || Math.min(a[1], b[1]) > p[1] + dy || Math.max(a[1], b[1]) < p[1] - dy) continue
+      const { t, off } = nearestOn(a, b, p)
+      if (off <= (best?.off ?? reach)) best = { a, b, t, off }
+    }
+    return best
+  }
+  /** Beside each mark: the place on the line, and the direction of buoyage there, which has red to port. */
+  const beside = marks.flatMap(({ side, place }) => {
+    const line = nearestLine(place, ALTERNATE.most)
+    if (!line || line.off < ALTERNATE.least) return []
+    const { a, b, t, off } = line
+    const at: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+    const way = { x: (b[0] - a[0]) * lonM, y: (b[1] - a[1]) * latM }
+    const left = cross(way, { x: (place[0] - at[0]) * lonM, y: (place[1] - at[1]) * latM }) > 0
+    return [{ side, at, off, heading: left === (side === 'port') ? way : { x: -way.x, y: -way.y } }]
+  })
+  return beside.flatMap((from) => {
+    const next = beside
+      .map((to) => ({ to, way: { x: (to.at[0] - from.at[0]) * lonM, y: (to.at[1] - from.at[1]) * latM } }))
+      .filter(({ to, way }) => to.side !== from.side && size(way) > 0 && size(way) <= ALTERNATE.next && cosBetween(way, from.heading) >= GATES.cos && cosBetween(way, to.heading) >= GATES.cos)
+      .sort((a, b) => size(a.way) - size(b.way))[0]
+    if (!next) return []
+    const { to, way } = next
+    const parts = Math.ceil(size(way) / ALTERNATE.step)
+    for (let k = 1; k < parts; k++) {
+      if (!nearestLine([from.at[0] + ((to.at[0] - from.at[0]) * k) / parts, from.at[1] + ((to.at[1] - from.at[1]) * k) / parts], ALTERNATE.off)) return []
+    }
+    return [{ a: from.at, b: to.at, half: Math.min(from.off, to.off) }]
+  })
+}
+
 /** The marked channels in these tiles; land on the map cuts them. */
 export function channelsIn(tiles: Tile[]): Channel[] {
   const { port, starboard } = marksIn(tiles)
@@ -354,16 +403,17 @@ export function markedFairways(tiles: Tile[], zoom = SEAMAP_ZOOM): MarkedLeg[] {
   })
 }
 
-/** The legs of the fairways' lines on the map. */
-function fairwaysIn(tiles: Tile[], zoom: number): [[number, number], [number, number]][] {
+/** The legs of the fairways' lines on the map, or of other lines there. */
+function fairwaysIn(tiles: Tile[], zoom: number, from: 'waterway' | 'seamark' = 'waterway', kind = 'fairway'): [[number, number], [number, number]][] {
   const out: [[number, number], [number, number]][] = []
   for (const t of tiles) {
     if (!t.data) continue
     try {
-      const layer = new VectorTile(new PbfReader(t.data)).layers.waterway
+      const layer = new VectorTile(new PbfReader(t.data)).layers[from]
       for (let i = 0; layer && i < layer.length; i++) {
         const f = layer.feature(i)
-        if (f.type !== 2 || f.properties.category !== 'fairway') continue
+        const { category, type } = f.properties
+        if (f.type !== 2 || (from === 'seamark' ? (f.properties['seamark:type'] ?? type) : category) !== kind) continue
         const { geometry } = f.toGeoJSON(t.x, t.y, zoom)
         const lines = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : []
         for (const line of lines) for (let k = 1; k < line.length; k++) out.push([line[k - 1] as [number, number], line[k] as [number, number]])

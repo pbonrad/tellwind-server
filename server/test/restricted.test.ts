@@ -7,13 +7,14 @@ import { upsertBoat } from '../src/keys.ts'
 import { emptyGrid, type Grid } from '../src/routing/grid.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
 import { nearestOn } from '../src/geo/line.ts'
-import { gatesIn } from '../src/seamap/channels.ts'
+import { alternatesIn, gatesIn } from '../src/seamap/channels.ts'
 import { restrictedAlong, restrictedAt, restrictionOf } from '../src/seamap/restricted.ts'
 import { SeamapTiles } from '../src/seamap/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
+import { vectorTile, type Shape } from './helpers/shapes.ts'
 
 /** Areas a boat may not, or not always, enter (0.33), on made-up tiles. */
 interface Box {
@@ -175,6 +176,49 @@ describe('restricted areas (0.33)', () => {
     const all = await go([box(g, 100, -5, 110, 260, area('no_entry', 'military', 1))])
     expect(all.status).toBe('ok')
     expect(all.inside).toBeGreaterThan(300)
+  })
+
+  it('an end in one prohibited area does not open another one beside it (Helgoland)', async () => {
+    const g = grid()
+    // the harbour's area touches a reserve that lies across the straight way
+    const harbour = box(g, 215, 110, 250, 150, area('no_entry', 'safety', 1))
+    // its edge between two rows of cells, not on their middles
+    const reserve = { ...box(g, 180, 60, 215, 150, area('no_entry', 'nature_reserve', 2)), south: g.placeAt(180, 150.8)[1] }
+    const found = await suggestOn(g, at(g, 20, 128), at(g, 235, 128), { draft: 1.9, seamap: serve([harbour, reserve]) })
+    const line = 'routes' in found ? found.routes[0]!.line : []
+    const inside = restrictedAlong(line, await tilesOf([harbour, reserve]))
+    expect(inside.map((a) => a.osmId)).toEqual([1])
+  })
+
+  it('marks by turns along a mapped line lead between them where the survey is coarse, not where it is fine (Højestene Løb, the Markermeer)', async () => {
+    const g = grid()
+    // from west to east, port to the north: 60 m beside the line, 450 m from one to the next
+    const step = Math.round(450 / g.cellM)
+    const y = 130
+    const places = Array.from({ length: 12 }, (_, k) => ({ x: 60 + k * step, side: k % 2 ? 'starboard' : 'port' }))
+    const off = 60 / g.cellM
+    const mark = ({ x, side }: { x: number; side: string }, k: number): Shape => ({ layer: 'seamark', type: 1, points: [g.placeAt(x, y + (side === 'port' ? -off : off))], properties: { osm_id: k, type: 'buoy_lateral', category: side } })
+    const track: Shape = { layer: 'seamark', type: 2, points: [g.placeAt(50, y), g.placeAt(70 + 11 * step, y)], properties: { osm_id: 99, type: 'recommended_track' } }
+    const tiles = (shapes: Shape[]) => async (ids: { x: number; y: number }[]) => ids.map((t) => vectorTile(shapes, 14, t.x, t.y))
+    const all = [track, ...places.map(mark)]
+    const ids = Array.from({ length: 100 }, (_, i) => ({ x: 8439 + (i % 10), y: 5343 + Math.floor(i / 10) }))
+    expect(alternatesIn(await tiles(all)(ids))).toHaveLength(11)
+    // neither the marks alone, nor with one colour on both sides of the line
+    expect(alternatesIn(await tiles(all.slice(1))(ids))).toEqual([])
+    expect(alternatesIn(await tiles([track, ...places.map((p, k) => mark({ ...p, side: 'port' }, k))])(ids))).toEqual([])
+    const wrong = async (coarse: number) => {
+      g.coarse.fill(coarse)
+      const found = await suggestOn(g, at(g, 20, 128), at(g, 235, 128), { draft: 1.9, seamap: tiles(all) })
+      const line = 'routes' in found ? found.routes[0]!.line.map((p) => g.positionOf(...p)) : []
+      return places.slice(2, -2).filter(({ x, side }) => {
+        const k = line.findIndex((p, i) => i > 0 && line[i - 1]!.x <= x && p.x > x)
+        const [a, b] = [line[k - 1]!, line[k]!]
+        const there = a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x)
+        return side === 'port' ? there < y - off : there > y + off
+      }).length
+    }
+    expect(await wrong(1)).toBe(0)
+    expect(await wrong(0)).toBeGreaterThan(0)
   })
 
   it('rather through a little shallow water than through a prohibited area (sailor review: Stralsund to Vitte)', async () => {

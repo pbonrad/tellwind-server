@@ -77,6 +77,12 @@ export function restrictedIn(tile: Tile): TileAreas | null {
 
 /** The restricted area a place lies in, a closed one before a limited one; null: none known. */
 export function restrictedAt(tiles: Tile[]): (lon: number, lat: number) => RestrictedArea | null {
+  const at = areasAt(tiles)
+  return (lon, lat) => at(lon, lat)[0] ?? null
+}
+
+/** All restricted areas a place lies in, the strictest first. */
+export function areasAt(tiles: Tile[]): (lon: number, lat: number) => RestrictedArea[] {
   const byId = new Map(tiles.map((t) => [`${t.x}/${t.y}`, t]))
   const read = new Map<string, TileAreas | null>()
   const world = 2 ** SEAMAP_ZOOM
@@ -88,9 +94,9 @@ export function restrictedAt(tiles: Tile[]): (lon: number, lat: number) => Restr
       const t = byId.get(key)
       read.set(key, (tile = t ? restrictedIn(t) : null))
     }
-    if (!tile) return null
+    if (!tile) return []
     const [px, py] = [(x - Math.floor(x)) * tile.extent, (y - Math.floor(y)) * tile.extent]
-    return tile.areas.find((a) => inside(a, px, py)) ?? null
+    return tile.areas.filter((a) => inside(a, px, py))
   }
 }
 

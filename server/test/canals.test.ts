@@ -329,6 +329,17 @@ describe('suggested routes through canals (0.34)', () => {
     expect((await go(grid, [], { seamap: close(grid, [stones('breakwater', [125.5, -5], [125.5, 261])]) })).status).toBe('no_way')
   })
 
+  it('round a breakwater the map has only as a strip of land, thinner than a cell; along a canal such land is none (Cherbourg)', async () => {
+    const grid = seas(0, 0)
+    // 15 m wide, between the middles of the cells
+    const strip = box('land', [100.1, 100], [100.4, 160])
+    const line = (await go(grid, [], { seamap: close(grid, [strip]) })).route!.line
+    expect(over(grid, line, 100.25, 100, 160)).toBe(false)
+    // the same across a canal through land: a pontoon or a gate
+    const inland = seas()
+    expect((await go(inland, [short], { seamap: close(inland, [box('land', [120.1, 120], [120.4, 136])]) })).status).toBe('ok')
+  })
+
   it('a berth right behind a breakwater starts on its own side', async () => {
     const grid = seas(0, 0)
     // west of the wall, in a cell whose middle lies east of it

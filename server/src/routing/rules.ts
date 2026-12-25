@@ -112,6 +112,8 @@ export const AHEAD_M = 500
 export const MIDDLE = 0.7
 /** Round wind turbines and platforms, not between those of a farm; unless that is far, or a marked channel leads past. */
 export const STRUCTURE_M = 500
+/** Land narrower than so many cells may lie between two of them unseen: its edges are walls. */
+export const THIN_LAND = 1.5
 /** Areas with entry restricted are read whole, so that the search goes round them at once: at most so many tiles. */
 export const MOST_AREA_TILES = 200
 

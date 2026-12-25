@@ -1,17 +1,18 @@
 import { distances, nearestOn } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import { breakwatersIn } from '../seamap/breakwaters.ts'
-import { cardinalsIn, channelsIn, gatesIn, lateralsIn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
+import { alternatesIn, cardinalsIn, channelsIn, gatesIn, lateralsIn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
-import { landIn } from '../seamap/land.ts'
+import { landEdgesIn, landIn } from '../seamap/land.ts'
 import { ROCK_SPARE_M } from '../seamap/on-the-way.ts'
-import { openAtTimes, restrictedAt, restrictedIn } from '../seamap/restricted.ts'
+import { areasAt, openAtTimes, restrictedIn } from '../seamap/restricted.ts'
 import { structuresIn } from '../seamap/structures.ts'
 import { SEAMAP_ZOOM, tilesAlong } from '../seamap/tiles.ts'
 import type { GetSeamap } from '../seascape/along.ts'
 import type { Canals } from './canals.ts'
+import { DOUBTFUL, closed as shut } from './grid.ts'
 import type { Router } from './router.ts'
-import { AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, type Costs } from './rules.ts'
+import { AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
 import { insideShoals } from './shoals.ts'
 
 interface Rock {
@@ -34,8 +35,12 @@ export class Obstacles {
   readonly #seen = new Set<string>()
   readonly #rocks = new Map<string, Rock>()
   readonly #land = new Set<number>()
+  /** Edges of land whose other side lies in a tile not read yet. */
+  #edges: [[number, number], [number, number]][] = []
   /** Cells in areas with entry prohibited, and with it restricted (the router's `slow`), but for those open at times (firing ranges). */
   readonly closed = new Set<number>()
+  /** Which prohibited areas each of those cells lies in. */
+  readonly #closedBy = new Map<number, (number | null)[]>()
   readonly limited = new Set<number>()
   /** The last resort: through a prohibited area rather than no way at all ("On the way" says so). */
   through = false
@@ -47,8 +52,8 @@ export class Obstacles {
   readonly read: Tile[] = []
   /** Replaced, never changed, once the tiles show others. */
   channels: Channel[] = []
-  /** From gate to gate, where marks stand too far apart for a channel. */
-  #gates: ReturnType<typeof gatesIn> = []
+  /** From gate to gate, where marks stand too far apart for a channel, and between those that stand by turns. */
+  #gates: (ReturnType<typeof gatesIn>[number] & { byTurns?: boolean })[] = []
   /** The cells between the rows of the fairways of ships, and what they were worked out from. */
   #fairway = new Set<number>()
   #fairways = ''
@@ -162,13 +167,16 @@ export class Obstacles {
         if (cells.some((i) => grid.coarse[i] && this.#router.needsChannel(i))) for (const i of cells) if (grid.coarse[i] || !this.#router.needsChannel(i)) channel[i] = 1
       })
     }
-    for (const { a, b, half } of this.#gates) {
+    for (const { a, b, half, byTurns } of this.#gates) {
       const reach = Math.max(half * MIDDLE, 0.75 * cellM)
       const [p, q] = [grid.positionOf(a[0], a[1]), grid.positionOf(b[0], b[1])]
       const more = reach / cellM + 1
       for (let y = Math.max(0, Math.floor(Math.min(p.y, q.y) - more)); y <= Math.min(height - 1, Math.max(p.y, q.y) + more); y++) {
         for (let x = Math.max(0, Math.floor(Math.min(p.x, q.x) - more)); x <= Math.min(width - 1, Math.max(p.x, q.x) + more); x++) {
-          if (nearestOn(a, b, grid.placeOf(y * width + x)).off <= reach) marked[y * width + x] = 1
+          const cell = y * width + x
+          // where a fine survey shows enough water, marks that stand by turns are no reason to leave the straight line (Markermeer)
+          if (byTurns && !grid.coarse[cell]) continue
+          if (nearestOn(a, b, grid.placeOf(cell)).off <= reach) marked[cell] = 1
         }
       }
     }
@@ -196,13 +204,14 @@ export class Obstacles {
     }
   }
 
-  /** The cells of the prohibited areas the places asked for lie in: a way out of them, or into them, is always open. */
+  /** The cells of the prohibited areas the places asked for lie in: a way out of them, or into them, is always open. Not of others beside them (Helgoland, 2026-12-25: the harbour's touches the reserve round the island). */
   #around(): Set<number> {
     const { width } = this.#router.grid
     const found = new Set<number>()
     const stack = this.#asked.filter((i) => this.closed.has(i))
+    const theirs = new Set(stack.flatMap((i) => this.#closedBy.get(i)!))
     for (let i = stack.pop(); i !== undefined; i = stack.pop()) {
-      if (found.has(i) || !this.closed.has(i)) continue
+      if (found.has(i) || !this.#closedBy.get(i)?.every((id) => theirs.has(id))) continue
       found.add(i)
       stack.push(i - 1, i + 1, i - width, i + width)
     }
@@ -300,12 +309,13 @@ export class Obstacles {
       for (const n of this.#areasOf(t)) if (!this.#seen.has(`${n.x}/${n.y}`)) areas.set(`${n.x}/${n.y}`, n)
       this.read.push(t)
     }
+    this.#thinLand(tiles)
     this.#areaTiles += areas.size
     if (areas.size && this.#areaTiles <= MOST_AREA_TILES) await this.#lookAt([...areas.values()])
     for (const l of lateralsIn(tiles)) this.laterals.set(l.place.map((v) => v.toFixed(5)).join(), l)
     for (const c of cardinalsIn(tiles)) this.cardinals.set(c.place.map((v) => v.toFixed(5)).join(), c)
     const channels = channelsIn(this.read)
-    const gates = gatesIn(this.read)
+    const gates = [...gatesIn(this.read), ...alternatesIn(this.read).map((g) => ({ ...g, byTurns: true }))]
     this.#fairwaysOf(gatesIn(this.read, true))
     if (JSON.stringify([channels, gates]) === JSON.stringify([this.channels, this.#gates])) return
     this.channels = channels
@@ -318,11 +328,14 @@ export class Obstacles {
     const found = restrictedIn(tile)
     if (!found?.areas.length) return []
     const { grid } = this.#router
-    const at = restrictedAt([tile])
+    const at = areasAt([tile])
     for (const cell of this.#cellsOf(tile)) {
-      const area = at(...grid.placeOf(cell))
-      if (area?.entry === 'closed') this.closed.add(cell)
-      else if (area && !openAtTimes(area)) this.limited.add(cell)
+      const all = at(...grid.placeOf(cell))
+      const area = all[0]
+      if (area?.entry === 'closed') {
+        this.closed.add(cell)
+        this.#closedBy.set(cell, all.filter((a) => a.entry === 'closed').map((a) => a.osmId))
+      } else if (area && !openAtTimes(area)) this.limited.add(cell)
     }
     return found.areas.flatMap(({ box }) => [
       ...(box[0] <= 0 ? [{ x: tile.x - 1, y: tile.y }] : []),
@@ -336,6 +349,45 @@ export class Obstacles {
   #landOf(tile: Tile): void {
     const onLand = landIn([tile])
     for (const cell of this.#cellsOf(tile)) if (onLand(...this.#router.grid.placeOf(cell))) this.#land.add(cell)
+  }
+
+  /**
+   * Land too narrow to close cells: its edges are walls, as a breakwater's (Cherbourg, 2026-12-25: 3.6 km of stones 15 m wide,
+   * on the map as land only). Only between waters the depths show: along canals and in basins quays and piers are as narrow.
+   */
+  #thinLand(tiles: Tile[]): void {
+    const { grid, walls } = this.#router
+    const onLand = landIn(this.read)
+    const at = (x: number, y: number) => onLand(...grid.placeAt(x, y))
+    const beside = 1 / grid.cellM
+    const water = (x: number, y: number) => {
+      const cell = grid.cellAt(...grid.placeAt(x, y))
+      return cell >= 0 && grid.depth[cell]! < DOUBTFUL && !shut(grid.depth[cell]!)
+    }
+    const waiting: [[number, number], [number, number]][] = []
+    for (const [from, to] of [...this.#edges, ...tiles.flatMap(landEdgesIn)]) {
+      const [a, b] = [grid.positionOf(...from), grid.positionOf(...to)]
+      const [dx, dy] = [b.x - a.x, b.y - a.y]
+      const length = Math.hypot(dx, dy)
+      if (!length) continue
+      const parts = Math.ceil(length)
+      let unknown = false
+      for (let k = 0; k < parts; k++) {
+        const [x, y] = [a.x + (dx * (k + 0.5)) / parts, a.y + (dy * (k + 0.5)) / parts]
+        const sides = [1, -1].map((s) => ({ nx: (-dy / length) * s, ny: (dx / length) * s })).map((n) => ({ ...n, land: at(x + n.nx * beside, y + n.ny * beside) }))
+        const land = sides.find((s) => s.land)
+        // land on both sides: where a tile cuts it
+        if (!land || sides.every((s) => s.land)) continue
+        if (!water(x - land.nx, y - land.ny)) continue
+        const across = [THIN_LAND / 2, THIN_LAND].map((off) => ({ off, land: at(x + land.nx * off, y + land.ny * off) }))
+        const open = across.find((s) => s.land === false)
+        if (open) {
+          if (water(x + land.nx * (open.off + 1), y + land.ny * (open.off + 1))) walls.add({ x: a.x + (dx * k) / parts, y: a.y + (dy * k) / parts }, { x: a.x + (dx * (k + 1)) / parts, y: a.y + (dy * (k + 1)) / parts })
+        } else if (across.some((s) => s.land === null)) unknown = true
+      }
+      if (unknown) waiting.push([from, to])
+    }
+    this.#edges = waiting
   }
 
   /** The grid's cells whose middle lies in a tile. */

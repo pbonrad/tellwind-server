@@ -22,5 +22,8 @@
   "split-vis": { "from": [16.42, 43.5], "to": [16.18, 43.07], "why": "deep open water: no corners" },
   "saint-malo-jersey": { "from": [-2.057, 48.655], "to": [-2.12, 49.165], "why": "a large tide: the deep channel out between the rocks, round Les Minquiers, outside its cardinal marks" },
   "saint-malo-guernsey": { "from": [-2.057, 48.655], "to": [-2.51, 49.45], "why": "past the western end of Les Minquiers, outside its marks" },
-  "granville-jersey": { "from": [-1.62, 48.825], "to": [-2.12, 49.165], "why": "between Chausey and Les Minquiers: two shoals, not one" }
+  "granville-jersey": { "from": [-1.62, 48.825], "to": [-2.12, 49.165], "why": "between Chausey and Les Minquiers: two shoals, not one" },
+  "lymington-cherbourg": { "from": [-1.503, 50.735], "to": [-1.62, 49.66], "draft": 1.83, "beam": 4.03, "why": "in by the entrance, not over the breakwater, which the map has as a strip of land" },
+  "cuxhaven-helgoland-south": { "from": [8.71, 53.88], "to": [7.897, 54.172], "draft": 1.83, "beam": 4.03, "why": "between red 6 and green 1 and 3, not through the prohibited area beside them" },
+  "marstal-hojestene": { "from": [10.52456, 54.85507], "to": [10.47265, 55.01145], "draft": 1.83, "beam": 4.03, "why": "Højestene Løb between its marks, not along their outside" }
 }

@@ -1,6 +1,6 @@
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
-import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
+import { mercatorLat, mercatorLon, mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
 import { distances, nearestOn, part } from '../geo/line.ts'
 import { SEAMAP_ZOOM } from './tiles.ts'
 import { canalsThroughLakes, GATE_M, gatesIn, LEAD_M } from './waterways.ts'
@@ -82,6 +82,15 @@ function landAreas(data: Uint8Array): { extent: number; areas: Area[] } | null {
     // a tile that cannot be read says nothing
     return null
   }
+}
+
+/** The edges of the land in a tile, [lon, lat]; also those where the tile cuts it. */
+export function landEdgesIn(tile: Tile): [[number, number], [number, number]][] {
+  const land = tile.data ? landAreas(tile.data) : null
+  if (!land) return []
+  const world = 2 ** SEAMAP_ZOOM
+  const place = (p: { x: number; y: number }): [number, number] => [mercatorLon(tile.x + p.x / land.extent, world), mercatorLat(tile.y + p.y / land.extent, world)]
+  return land.areas.flatMap(({ rings }) => rings.flatMap((ring) => ring.slice(1).map((p, k): [[number, number], [number, number]] => [place(ring[k]!), place(p)])))
 }
 
 /** Even-odd over all rings: holes are water. */
