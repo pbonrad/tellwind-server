@@ -108,6 +108,17 @@ describe('suggested routes through canals (0.34)', () => {
     expect((await go(gap(250), [short])).route!.passed!.canals).toBeGreaterThan(0)
   })
 
+  it('over water the depths show a mapped line is not followed bend by bend: straight up the channel (Krabbersgat)', async () => {
+    const grid = seas()
+    // nine cells wide, just deep enough: tight; the line on the map runs beside its northern shore, in bends
+    for (let y = 124; y <= 132; y++) grid.depth.fill(220, y * grid.width + 100, y * grid.width + 151)
+    const wandering = canal([95, 126], [105, 125.4], [112, 126.6], [120, 125.3], [128, 126.6], [136, 125.4], [144, 126.5], [155, 126])
+    const { status, route, ys } = await go(grid, [wandering])
+    expect(status).toBe('ok')
+    expect(route!.line.length).toBeLessThanOrEqual(4)
+    expect(Math.min(...ys)).toBeGreaterThan(126.7)
+  })
+
   it('round a bridge too low or of unknown height; one that opens is taken, and said', async () => {
     const grid = seas()
     const at: Point = [125, 128]

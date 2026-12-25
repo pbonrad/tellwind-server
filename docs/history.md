@@ -430,6 +430,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   start and end are set, manual never; remembered in the browser; no choice where `ROUTING_ENABLED` is off.
 - A track under way names the harbour it started in at once, on its On the way tab and its start pin (owner, 2026-12-25); bridges, locks,
   borders and the end harbour still when it has ended. Not in the dashboard's Ahead, which lists what is still to come.
+- Mapped waterways where the depths show enough water (owner, 2026-12-25: "way too complicated", Krabbersgat): a suggestion that follows a
+  mapped line there is drawn over the open water as one, straight where it can be. It had gone from line to water and back in short bits along the
+  shore. Tried and left out: a line as dear as the water around it (it dodged sideways in narrow water, Brunsbüttel).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

@@ -348,9 +348,33 @@ class Obstacles {
     return sum
   }
 
+  /**
+   * A path with the cells of the grid for the points of the network, where that leads over water the grid is open in, with
+   * no lock or bridge on it: the line is then drawn over the open water as one, not from one bit of a mapped line to the next.
+   */
+  #offLines(path: number[]): number[] {
+    const router = this.#router
+    const { cells, grid, barred } = router
+    const out = [...path]
+    for (let a = 0; a < path.length; a++) {
+      if (path[a]! < cells) continue
+      let b = a
+      while (b + 1 < path.length && path[b + 1]! >= cells) b++
+      const points = path.slice(a, b + 1).map((i) => router.placeOf(i))
+      const shut = (i: number) => !!barred[i] || !!router.blocked[i] || router.needsChannel(i)
+      if (a > 0 && b < path.length - 1 && !this.#enters([router.placeOf(path[a - 1]!), ...points, router.placeOf(path[b + 1]!)], shut)) {
+        points.forEach((p, k) => (out[a + k] = grid.cellAt(p[0], p[1])))
+      }
+      a = b
+    }
+    return out
+  }
+
   /** A path cut where it changes between the grid and the network; a single cell between two parts of the network is none. */
-  #pieces({ path, costs }: { path: number[]; costs: number[] }): Piece[] {
+  #pieces(found: { path: number[]; costs: number[] }): Piece[] {
     const { cells } = this.#router
+    const { costs } = found
+    const path = this.#offLines(found.path)
     const pieces: Piece[] = []
     for (let a = 0; a < path.length; ) {
       const onNet = path[a]! >= cells
