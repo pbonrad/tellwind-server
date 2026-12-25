@@ -135,10 +135,11 @@ describe('down to the lowest tide', () => {
 
   it('which surveys refer to the lowest tide already: EMODnet does, the Dutch one over it does not', async () => {
     const source = anyTileSource(`${SEASCAPE}/coverage`, { name: 'x', extension: 'pbf' })
-    const tiles = await Promise.all([[131, 82], [131, 83], [133, 82]].map(async ([x, y]) => ({ x: x!, y: y!, data: await source(8, x!, y!) })))
+    const tiles = await Promise.all([[126, 88], [131, 82], [131, 83], [133, 82]].map(async ([x, y]) => ({ x: x!, y: y!, data: await source(8, x!, y!) })))
     const surveys = new Surveys(tiles)
     expect(surveys.at(53.09, 5.33)).toEqual({ lowWater: false, cell: 0 }) // Wadden Sea: Vaklodingen over EMODnet
     expect(surveys.at(53.98, 8.4).lowWater).toBe(true) // off Cuxhaven: EMODnet and the German waterways
+    expect(surveys.at(48.658, -2.06)).toEqual({ lowWater: true, cell: 0 }) // the channel off Saint-Malo: Litto3D over EMODnet
     expect(surveys.at(0, 0)).toEqual({ lowWater: false, cell: 450 }) // no survey: the world's ocean map, on mean sea level
     expect(new Surveys([{ x: 131, y: 82, data: new Uint8Array([7, 7]) }]).at(53.09, 5.33)).toEqual({ lowWater: false, cell: 450 })
   })

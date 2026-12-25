@@ -17,8 +17,13 @@ import { areaOf, inside, type Area } from '../seamap/land.ts'
  * model reads up to 0.6 m too little in Britain. Hence the additions and uncertainties below.
  */
 
-/** Surveys that already refer to the lowest tide. Every other one, also one not known here, is corrected. */
-const LOW_WATER_SURVEYS = new Set(['emodnet', 'dgm_w', 'infomar_10m', 'infomar_25m'])
+/**
+ * Surveys that already refer to the lowest tide. Every other one, also one not known here, is corrected.
+ * Compared on 2026-12-25 with EMODnet's own answers (rest.emodnet-bathymetry.eu, lowest astronomical tide): of 160 places
+ * Litto3D covers in Brittany 150 agree with them and none is off by the tide (owner: false "tight" off Saint-Malo, where
+ * 6.6 m were taken off twice), while the English surveys and the Vaklodingen are off by it, so they are corrected.
+ */
+const LOW_WATER_SURVEYS = new Set(['emodnet', 'dgm_w', 'infomar_10m', 'infomar_25m', 'litto3d_bretagne'])
 
 /** Below this the sea has almost no tide (m). */
 export const TIDELESS_M = 0.2
