@@ -134,8 +134,8 @@ export const STRAIGHT_M = 10
 export const JOINED = 3
 /**
  * A fairway's line over water a fine survey shows as too shallow: so many times its length more for each metre missing. Not
- * closed: a bar may be the only way in, at high water (Harlingen). At 4 the way to Nes still went over the dry ground beside the
- * Slenk, whose drawn line is out of date (2026-12-25); at 16 no line got better than at 8.
+ * closed: a bar may be the only way in, at high water. Not between marks: they agree with the line, and the survey may be the
+ * older one (the Slenk, 2026-12-25). At 16 no line got better than at 8.
  */
 export const FAIRWAY_SHALLOW = 8
 /** A canal has to be so much wider than the boat; a boat whose beam is not known counts as `BEAM_M` wide. */

@@ -95,7 +95,7 @@ export interface TileCacheOptions {
   pool: Pool
   source: TileSource
   /** (z, x, y, data, fetched_at) */
-  table: 'seamap_tiles' | 'seascape_tiles' | 'seascape_coverage'
+  table: 'seamap_tiles' | 'seascape_tiles' | 'seascape_coverage' | 'sounding_tiles'
   maxAgeMs: number
   /** An old tile is used when it cannot be fetched again (default: it counts as missing). */
   staleOnError?: boolean

@@ -133,7 +133,7 @@ export async function checkPendingDepths(pool: Pool, depths: Depths, limit = 5):
   const { rows } = await pool.query<{ id: string; boat_id: string; hash: string; line: { coordinates: number[][] } }>(
     `SELECT r.id::text, r.boat_id::text, r.geom_hash AS hash, ST_AsGeoJSON(r.geom::geometry, 7)::json AS line
        FROM planned_routes r LEFT JOIN route_depths d ON d.route_id = r.id
-      WHERE d.geom_hash IS DISTINCT FROM r.geom_hash ORDER BY r.updated_at, r.id LIMIT $1`,
+      WHERE d.geom_hash IS DISTINCT FROM r.geom_hash OR d.retry_at < now() ORDER BY r.updated_at, r.id LIMIT $1`,
     [limit],
   )
   const boats = new Set<string>()
@@ -141,11 +141,11 @@ export async function checkPendingDepths(pool: Pool, depths: Depths, limit = 5):
     const s = await depths.along(r.line.coordinates)
     // only for the line it was worked out for; the route may be gone or changed meanwhile (then it is still due)
     await pool.query(
-      `INSERT INTO route_depths (route_id, geom_hash, length_m, depths, uncertainty, marked)
-       SELECT id, geom_hash, $3, $4::smallint[], $5::smallint[], $6::boolean[] FROM planned_routes WHERE id = $1 AND geom_hash = $2 FOR SHARE
+      `INSERT INTO route_depths (route_id, geom_hash, length_m, depths, uncertainty, marked, retry_at)
+       SELECT id, geom_hash, $3, $4::smallint[], $5::smallint[], $6::boolean[], CASE WHEN $7 THEN now() + interval '1 hour' END FROM planned_routes WHERE id = $1 AND geom_hash = $2 FOR SHARE
        ON CONFLICT (route_id) DO UPDATE SET geom_hash = EXCLUDED.geom_hash, length_m = EXCLUDED.length_m,
-              depths = EXCLUDED.depths, uncertainty = EXCLUDED.uncertainty, marked = EXCLUDED.marked, checked_at = now()`,
-      [r.id, r.hash, s.length, s.depths, s.uncertainty, s.marked ?? []],
+              depths = EXCLUDED.depths, uncertainty = EXCLUDED.uncertainty, marked = EXCLUDED.marked, retry_at = EXCLUDED.retry_at, checked_at = now()`,
+      [r.id, r.hash, s.length, s.depths, s.uncertainty, s.marked ?? [], s.incomplete ?? false],
     )
     boats.add(r.boat_id)
   }

@@ -36,6 +36,27 @@ async function all(ids, path) {
   return out
 }
 
+/** Official soundings (server/src/soundings/), kept the same way. */
+let official
+async function soundings(ids) {
+  official ??= (await source('soundings/netherlands.ts')).netherlandsSoundings()
+  const found = new Map()
+  for (const { x, y } of ids) {
+    if (!official.covers(11, x, y)) continue
+    const file = new URL(`soundings-11-${x}-${y}.bin`, CACHE)
+    let data
+    try {
+      data = readFileSync(file)
+    } catch {
+      const pixels = await official.tile(11, x, y)
+      data = pixels ? Buffer.from(pixels.buffer) : Buffer.alloc(0)
+      writeFileSync(file, data)
+    }
+    if (data.length) found.set(`${x}/${y}`, new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.length)))
+  }
+  return found
+}
+
 async function suggest(name) {
   const { suggestRoutes } = await source('routing/suggest.ts')
   const { Depths, stretches } = await source('seascape/along.ts')
@@ -47,6 +68,7 @@ async function suggest(name) {
   const tiles = {
     depths: (z, ids) => all(ids, (t) => `seascape/${z}/${t.x}/${t.y}.webp`),
     coverage: (ids) => all(ids, (t) => `seascape/coverage/8/${t.x}/${t.y}.pbf`),
+    soundings: async (ids) => ({ tiles: await soundings(ids), complete: true }),
   }
   const run = () =>
     suggestRoutes(from, to, {

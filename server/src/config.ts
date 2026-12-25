@@ -59,6 +59,8 @@ export interface Config {
   seamapEnabled: boolean
   /** Official registers of bridges and locks (0.34, registers/): fetched for the countries with a route or track. On unless `REGISTERS_ENABLED=false`, or without the Seamap. */
   registersEnabled: boolean
+  /** Official soundings on top of the depths (0.36.0, soundings/): fetched along routes in a country that has them. On unless `SOUNDINGS_ENABLED=false`; needs `depthsEnabled`. */
+  soundingsEnabled: boolean
   /** Where the Seamap vector tiles come from (`…/{z}/{x}/{y}.pbf`); a `file://` folder for tests and the e2e server. */
   seamapTilesUrl: string
   /**
@@ -140,6 +142,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicUrl: publicUrl(env.PUBLIC_URL),
     seamapEnabled: bool(env.SEAMAP_ENABLED, true),
     seamapTilesUrl: tilesUrl('SEAMAP_TILES_URL', env.SEAMAP_TILES_URL, DEFAULT_SEAMAP_URL),
+    soundingsEnabled: bool(env.SOUNDINGS_ENABLED, true),
     registersEnabled: bool(env.REGISTERS_ENABLED, true) && bool(env.SEAMAP_ENABLED, true),
     depthsEnabled: bool(env.DEPTHS_ENABLED, true),
     seascapeTilesUrl: tilesUrl('SEASCAPE_TILES_URL', env.SEASCAPE_TILES_URL, DEFAULT_SEASCAPE_URL),

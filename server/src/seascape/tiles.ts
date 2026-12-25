@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import type { Pool } from '../db.ts'
+import type { Soundings, SoundingTiles } from '../soundings/soundings.ts'
 import { TileCache, tileSource, type Tile, type TileId, type TileSource } from '../geo/tiles.ts'
 
 /**
@@ -72,19 +73,22 @@ export async function decodeDepths(tile: Uint8Array): Promise<Int16Array | null>
 export class SeascapeTiles {
   readonly #depths: TileCache
   readonly #coverage: TileCache
+  readonly #soundings: Soundings | undefined
 
-  constructor(opts: { pool: Pool; depths: TileSource; coverage: TileSource; concurrency?: number }) {
+  constructor(opts: { pool: Pool; depths: TileSource; coverage: TileSource; concurrency?: number; soundings?: Soundings | undefined }) {
     const { pool, depths, coverage, concurrency = 4 } = opts
+    this.#soundings = opts.soundings
     const shared = { pool, concurrency, maxAgeMs: MAX_AGE_MS, staleOnError: true }
     this.#depths = new TileCache({ ...shared, source: depths, table: 'seascape_tiles' })
     this.#coverage = new TileCache({ ...shared, source: coverage, table: 'seascape_coverage' })
   }
 
   /** Tiles from `baseUrl` (`…/{z}/{x}/{y}.webp` and `…/coverage/{z}/{x}/{y}.pbf`). */
-  static from(pool: Pool, baseUrl: string): SeascapeTiles {
+  static from(pool: Pool, baseUrl: string, soundings?: Soundings): SeascapeTiles {
     const base = baseUrl.replace(/\/+$/, '')
     return new SeascapeTiles({
       pool,
+      soundings,
       depths: tileSource(base, { name: 'Seascape', extension: 'webp' }),
       coverage: tileSource(`${base}/coverage`, { name: 'Seascape coverage', extension: 'pbf' }),
     })
@@ -93,6 +97,11 @@ export class SeascapeTiles {
   /** Depth tiles as stored (`decodeDepths`); see `TileCache.get`. */
   depths(zoom: number, tiles: TileId[], signal?: AbortSignal): Promise<Tile[]> {
     return this.#depths.get(zoom, tiles, new Date(), signal)
+  }
+
+  /** Official soundings in some depth tiles, where a country has them: they count before the tile's own depths. */
+  async soundings(tiles: TileId[], signal?: AbortSignal): Promise<SoundingTiles> {
+    return (await this.#soundings?.get(DEPTH_ZOOM, tiles, signal)) ?? { tiles: new Map(), complete: true }
   }
 
   coverage(tiles: TileId[], signal?: AbortSignal): Promise<Tile[]> {

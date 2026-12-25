@@ -157,6 +157,8 @@ export interface Survey {
   cell: number
 }
 
+/** Official soundings (soundings/): close together, at the national level. */
+export const SOUNDED: Survey = { lowWater: false, cell: 0 }
 /** The world's ocean map (GEBCO), where there is no survey. */
 const OCEAN: Survey = { lowWater: false, cell: 450 }
 /** A survey's cell from the finest zoom Seascape makes of it: 10 for EMODnet (115 m) and the Danish and Norwegian 50 m models. */

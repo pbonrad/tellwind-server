@@ -1175,7 +1175,7 @@ export type RouteRock = {
 export type RouteDepths = {
   status: "ready" | "pending" | "no_draft" | "failed"
   stretches: RouteDepth[]
-  /** m of the line without a known depth (harbours, canals, gaps in the surveys, between the marks of a channel that a coarse survey shows as too shallow or tight) */
+  /** m of the line without a known depth (harbours, canals, gaps in the surveys, between the marks of a channel that a survey is too coarse to show, or shows beside them) */
   noDepth: number
   /** m of the line that are too shallow */
   tooShallow: number

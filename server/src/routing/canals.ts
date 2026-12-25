@@ -1,5 +1,6 @@
 import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
 import type { RegisterObject } from '../registers/register.ts'
+import { markedFairways } from '../seamap/channels.ts'
 import { decodeTile } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
@@ -70,6 +71,8 @@ export class Canals {
   readonly #dammed = new Set<number>()
   /** Closed by a bridge, without the barriers. */
   #walled: Uint8Array = new Uint8Array(0)
+  /** Fairways between red and green marks. */
+  readonly #marked = new Set<number>()
   readonly #gates: P[] = []
   readonly #noEntry: P[] = []
   readonly #leads: [P, P][] = []
@@ -104,6 +107,7 @@ export class Canals {
     for (const t of tiles) if (t.data) this.#passages.add(decodeTile(t.data, t.x, t.y, WATERWAYS_ZOOM), WATERWAYS_ZOOM)
     this.#addBarriers(tiles, WATERWAYS_ZOOM)
     this.#closeAcrossChambers()
+    this.#findMarked(tiles)
     this.net.ways.forEach((_, way) => {
       const key = this.#tileOf(way)
       const there = this.#byTile.get(key)
@@ -113,6 +117,16 @@ export class Canals {
     this.#cost = new Float64Array(this.net.ways.length)
     this.#extra = new Float64Array(this.net.ways.length)
     router.connect({ x: this.net.x, y: this.net.y, ways: this.net.ways, at: this.net.at, cost: this.#cost })
+  }
+
+  #findMarked(tiles: Tile[]): void {
+    for (const { a, b, half } of markedFairways(tiles, WATERWAYS_ZOOM)) {
+      const [p, q] = [this.#grid.positionOf(...a), this.#grid.positionOf(...b)]
+      const parts = Math.max(1, Math.ceil(apart(p, q)))
+      for (let k = 0; k <= parts; k++) {
+        for (const { way } of this.net.near({ x: p.x + ((q.x - p.x) * k) / parts, y: p.y + ((q.y - p.y) * k) / parts }, half)) if (this.net.ways[way]!.fairway) this.#marked.add(way)
+      }
+    }
   }
 
   #middle(way: number): P {
@@ -509,8 +523,10 @@ export class Canals {
         return
       }
       const factor = w.line < 0 ? JOINED : this.#narrow.has(way) ? NARROW : costs.canal
-      // through open water the depths decide, not the line on the map: channels move
-      const shallow = water && w.fairway ? FAIRWAY_SHALLOW * this.#router.missing(cell) : 0
+      // through open water the depths decide, not a line on the map alone: channels move. Where marks agree with it, they do
+      const missing = water && w.fairway && !this.#marked.has(way) ? this.#router.missing(cell) : 0
+      // never cheaper than water just deep enough beside it (before Den Oever, 2026-12-25)
+      const shallow = missing ? Math.max(costs.tight[1] + costs.edge, FAIRWAY_SHALLOW * missing) : 0
       this.#cost[way] = (w.length * (factor + shallow + slowCostOf(cell) + (extra || (w.line >= 0 && onLines.has(this.#doors.get(cell)!)) ? 0 : (barredCost[bar] ?? 0))) + extra) / cellM
     })
   }

@@ -1,4 +1,3 @@
-import { PbfWriter } from 'pbf'
 import { describe, expect, it } from 'vitest'
 import { distances, simplify } from '../src/geo/line.ts'
 import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
@@ -10,6 +9,7 @@ import { landAlong } from '../src/seamap/land.ts'
 import { tilesAlong } from '../src/seamap/tiles.ts'
 import { overOtherWater } from '../src/seamap/other-water.ts'
 import { LAND } from '../src/seascape/tiles.ts'
+import { vectorTile, type Shape } from './helpers/shapes.ts'
 
 /** One search over open water and canals (0.34), on 256 × 256 cells of 46 m: two seas with land between, and what the tiles draw on it. */
 const [X, Y] = [1055, 668]
@@ -22,43 +22,8 @@ const seas = (from = 100, to = 150): Grid => {
 
 /** In cells of the grid. */
 type Point = [number, number]
-interface Shape {
-  layer: 'waterway' | 'seamark' | 'water' | 'land'
-  type: 1 | 2 | 3
-  points: Point[]
-  properties: Record<string, string | number>
-}
 /** One tile with these shapes, at zoom 11 or (`x`, `y`) at 14. */
-const tile = (grid: Grid, shapes: Shape[], zoom = 11, x = X, y = Y): Tile => {
-  const zig = (v: number) => (v << 1) ^ (v >> 31)
-  const pbf = new PbfWriter()
-  for (const name of new Set(shapes.map((s) => s.layer))) {
-    pbf.writeMessage(3, (_: null, layer: PbfWriter) => {
-      const own = shapes.filter((s) => s.layer === name)
-      const keys: string[] = []
-      const values: (string | number)[] = []
-      layer.writeVarintField(15, 2)
-      layer.writeStringField(1, name)
-      for (const s of own) {
-        const at = s.points.map(([cx, cy]) => {
-          const [lon, lat] = grid.placeAt(cx, cy)
-          return [Math.round((mercatorX(lon, 2 ** zoom) - x) * 4096), Math.round((mercatorY(lat, 2 ** zoom) - y) * 4096)] as const
-        })
-        const tags = Object.entries(s.properties).flatMap(([k, v]) => [keys.includes(k) ? keys.indexOf(k) : keys.push(k) - 1, values.push(v) - 1])
-        layer.writeMessage(2, (_f: null, f: PbfWriter) => {
-          f.writePackedVarint(2, tags)
-          f.writeVarintField(3, s.type)
-          const lines = at.slice(1).flatMap((p, k) => [zig(p[0] - at[k]![0]), zig(p[1] - at[k]![1])])
-          f.writePackedVarint(4, [9, zig(at[0]![0]), zig(at[0]![1]), ...(s.type === 1 ? [] : [((at.length - 1) << 3) | 2, ...lines]), ...(s.type === 3 ? [15] : [])])
-        }, null)
-      }
-      for (const k of keys) layer.writeStringField(3, k)
-      for (const v of values) layer.writeMessage(4, (_v: null, w: PbfWriter) => (typeof v === 'string' ? w.writeStringField(1, v) : w.writeDoubleField(3, v)), null)
-      layer.writeVarintField(5, 4096)
-    }, null)
-  }
-  return { x, y, data: pbf.finish() }
-}
+const tile = (grid: Grid, shapes: Shape[], zoom = 11, x = X, y = Y): Tile => vectorTile(shapes.map((s) => ({ ...s, points: s.points.map((p) => grid.placeAt(...p)) })), zoom, x, y)
 const canal = (...points: Point[]): Shape => ({ layer: 'waterway', type: 2, points, properties: { category: 'canal' } })
 const bridge = (at: Point, id: number, category: string, clearance?: number, name = `Bridge ${id}`): Shape => ({
   layer: 'seamark', type: 1, points: [at],
@@ -121,7 +86,7 @@ describe('suggested routes through canals (0.34)', () => {
     expect(Math.min(...ys)).toBeGreaterThan(126.7)
   })
 
-  it('a fairway drawn over ground that falls dry is left for deep water, and followed where there is none or the survey is coarse (the Slenk, the bar off Harlingen)', async () => {
+  it('a fairway drawn over ground that falls dry is left for deep water, and followed where there is none, the survey is coarse, or marks agree with it (the Slenk)', async () => {
     const fairway: Shape = { ...short, properties: { category: 'fairway' } }
     const flats = (deep: boolean, coarse = 0) => {
       const grid = seas()
@@ -135,8 +100,10 @@ describe('suggested routes through canals (0.34)', () => {
     const round = await go(flats(true), [fairway])
     expect(round.status).toBe('ok')
     expect(Math.min(...round.ys)).toBeGreaterThan(200)
-    for (const grid of [flats(false), flats(true, 1)]) {
-      const over = await go(grid, [fairway])
+    // red and green marks that agree with it: the survey may be the older one
+    const marks = [90, 105, 120, 135, 150, 160].flatMap((x) => (['port', 'starboard'] as const).map((side): Shape => ({ layer: 'seamark', type: 1, points: [[x, side === 'port' ? 126.5 : 129.5]], properties: { type: 'buoy_lateral', category: side } })))
+    for (const [grid, shapes] of [[flats(false), [fairway]], [flats(true, 1), [fairway]], [flats(true), [fairway, ...marks]]] as const) {
+      const over = await go(grid, [...shapes])
       expect(over.status).toBe('ok')
       expect(over.ys.length).toBeGreaterThan(20)
       expect(Math.max(...over.ys)).toBeLessThan(130)

@@ -24,6 +24,8 @@ export interface SuggestedRoutes {
 export interface SuggesterOptions {
   databaseUrl: string
   seascapeUrl: string
+  /** Official soundings too (`SOUNDINGS_ENABLED`; default: none). */
+  soundings?: boolean
   /** null: SEAMAP_ENABLED=false, rocks and the map's land are not checked. */
   seamapUrl: string | null
   /** A search is ended after this long (default 60 s); the tiles fetched so far are kept, so the next one gets further. */
@@ -32,7 +34,7 @@ export interface SuggesterOptions {
   forgottenMs?: number
 }
 
-export type ThreadData = Pick<SuggesterOptions, 'databaseUrl' | 'seascapeUrl' | 'seamapUrl'> & { job: SuggestJob }
+export type ThreadData = Pick<SuggesterOptions, 'databaseUrl' | 'seascapeUrl' | 'soundings' | 'seamapUrl'> & { job: SuggestJob }
 
 interface Entry {
   job: SuggestJob
@@ -110,10 +112,10 @@ export class Suggester {
     const key = this.#queue.shift()
     const entry = key === undefined ? undefined : this.#entries.get(key)
     if (key === undefined || !entry) return
-    const { databaseUrl, seascapeUrl, seamapUrl } = this.#opts
+    const { databaseUrl, seascapeUrl, soundings = false, seamapUrl } = this.#opts
     // `.ts` in development, `.js` in dist: tsc does not rewrite this one
     const file = new URL(import.meta.url.endsWith('.ts') ? './thread.ts' : './thread.js', import.meta.url)
-    const thread = new Worker(file, { workerData: { job: entry.job, databaseUrl, seascapeUrl, seamapUrl } satisfies ThreadData })
+    const thread = new Worker(file, { workerData: { job: entry.job, databaseUrl, seascapeUrl, soundings, seamapUrl } satisfies ThreadData })
     let over = false
     const end = (result: SuggestedRoutes | Error) => {
       if (over) return

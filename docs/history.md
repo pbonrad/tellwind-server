@@ -465,10 +465,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - The tide from tide gauges (0.36.0, owner, 2026-12-25: "start with the right tide times as a small release"): the prototype for the tide on routes showed
   Open-Meteo's high water 1 to 1½ hours early in the Wadden Sea, and a tide in the IJsselmeer. Open Waters' gauges predict without the wind; the correction for it
   (Open-Meteo's daily average follows it well) is left for the tide on routes, as its forecasts are not checked yet.
-- Suggested routes and fairways that fall dry (0.36.0, 2026-12-25, step 2 of the tide on routes): Harlingen to Terschelling never had enough water, as it
-  followed the Slenk where the map draws it, over ground the survey shows dry. A fairway's line now costs more for each metre missing
-  (`FAIRWAY_SHALLOW`), so the route goes round by deep water (20.1 nm instead of 17.5); the Slenk itself has 1.5 m at the lowest tide. Not closed: the bar off
-  Harlingen has no other way in. Buoys and line agree on the map there, so either they or the survey are out of date.
+- Depths older than the channels (0.36.0, 2026-12-25): the tide on routes never found enough water from Den Helder to Lemmer and Harlingen. The owner knew better,
+  and Rijkswaterstaat's figures agree: the Boontjes are kept at 3.3 m below NAP (3.8 until 2024), Seascape's Dutch survey ("Vaklodingen") has 1.8 there and the
+  Slenk, 10 m deep, falling dry. Two answers (owner: "fine to use additional information for the Netherlands, but in general everything should always work everywhere"):
+  - Everywhere: a fairway on the map between its red and green marks is followed whatever the survey says, and where that shows the deep water beside the marks no
+    depth is known. A bar shallow all around stays "too shallow": marks lead over tidal flats too (Neuwerk to the Weser). A fairway without marks costs
+    more for each metre missing.
+  - The Netherlands: Rijkswaterstaat's soundings go before the survey. Too shallow from Harlingen to Enkhuizen: 0.7 km instead of 6.0, nearly all beside the lock.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

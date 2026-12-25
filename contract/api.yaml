@@ -4133,7 +4133,7 @@ components:
       properties:
         status: { type: string, enum: [ready, pending, no_draft, failed] }
         stretches: { type: array, items: { $ref: '#/components/schemas/RouteDepth' } }
-        noDepth: { type: number, description: 'm of the line without a known depth (harbours, canals, gaps in the surveys, between the marks of a channel that a coarse survey shows as too shallow or tight)' }
+        noDepth: { type: number, description: 'm of the line without a known depth (harbours, canals, gaps in the surveys, between the marks of a channel that a survey is too coarse to show, or shows beside them)' }
         tooShallow: { type: number, description: 'm of the line that are too shallow' }
 
     RouteDepth:

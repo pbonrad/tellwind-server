@@ -5,7 +5,7 @@
   "lelystad-urk": { "from": [5.408, 52.5015], "to": [5.592, 52.6545], "why": "the Houtrib locks, whose chambers are set off, not 26 nm by Enkhuizen" },
   "haarlem-amsterdam": { "from": [4.7, 52.4205], "to": [4.52, 52.465], "why": "a high boat from a side canal: many bridges that open" },
   "gouda-amsterdam": { "from": [4.7, 52.01], "to": [4.9, 52.385], "why": "the standing mast route" },
-  "harlingen-terschelling": { "from": [5.4, 53.175], "to": [5.223, 53.358], "why": "deep water, not the Slenk where the map draws it over dry ground" },
+  "harlingen-terschelling": { "from": [5.4, 53.175], "to": [5.223, 53.358], "why": "through the Slenk: 10 m deep, dry in the older survey" },
   "harlingen-enkhuizen": { "from": [5.4, 53.175], "to": [5.3, 52.7], "why": "the Lorentz locks, not 19 km round them" },
   "denhelder-lemmer": { "from": [4.785, 52.965], "to": [5.69, 52.835], "why": "Wadden Sea, a lock, open water" },
   "stavoren-sneek": { "from": [5.355, 52.885], "to": [5.655, 53.03], "why": "the way with fewer bridges, none too low" },

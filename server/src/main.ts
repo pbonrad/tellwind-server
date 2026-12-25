@@ -16,6 +16,8 @@ import { SeamapTiles, tileSource } from './seamap/tiles.ts'
 import { Depths } from './seascape/along.ts'
 import { SeascapeTiles } from './seascape/tiles.ts'
 import { Lakes } from './seascape/waters.ts'
+import { netherlandsSoundings } from './soundings/netherlands.ts'
+import { Soundings } from './soundings/soundings.ts'
 import { TideGauges } from './tides/gauges.ts'
 import { TidalWeather } from './tides/service.ts'
 import { Suggester } from './routing/suggester.ts'
@@ -36,7 +38,7 @@ const owmKey = config.openWeatherMapApiKey
 // place names: OpenWeatherMap, test data in development, else none
 const geocoder = owmKey ? new OpenWeatherMapGeocoder(owmKey) : config.simulatedWeather ? new SimulatedGeocoder() : undefined
 // weather: test data in development, else Open-Meteo unless switched off
-const seascape = config.depthsEnabled ? SeascapeTiles.from(pool, config.seascapeTilesUrl) : undefined
+const seascape = config.depthsEnabled ? SeascapeTiles.from(pool, config.seascapeTilesUrl, config.soundingsEnabled ? new Soundings(pool, [netherlandsSoundings()]) : undefined) : undefined
 const openMeteo = config.weatherService === 'open-meteo' ? new OpenMeteo({ apiKey: config.openMeteoApiKey, budget: new CallBudget(config.openMeteoCallsPerDay) }) : undefined
 // its tide is replaced by that of tide gauges (tides/)
 const lakes = seascape && new Lakes(seascape)
@@ -57,7 +59,7 @@ const depths = seascape ? new Depths(seascape, seamapTiles && ((wanted, signal) 
 const registers = config.registersEnabled ? new WaterwayRegisters(pool, [netherlands()]) : undefined
 const suggester =
   config.routingEnabled && config.depthsEnabled
-    ? new Suggester({ databaseUrl: config.databaseUrl, seascapeUrl: config.seascapeTilesUrl, seamapUrl: config.seamapEnabled ? config.seamapTilesUrl : null })
+    ? new Suggester({ databaseUrl: config.databaseUrl, seascapeUrl: config.seascapeTilesUrl, soundings: config.soundingsEnabled, seamapUrl: config.seamapEnabled ? config.seamapTilesUrl : null })
     : undefined
 const shared = { ...(depths ? { depths } : {}), ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
 const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}), ...(suggester ? { suggester } : {}), ...(registers ? { registers } : {}) })
@@ -89,6 +91,7 @@ if (!config.seamapEnabled) app.log.info('SEAMAP_ENABLED=false: no bridges and lo
 if (config.seamapEnabled && !config.registersEnabled) app.log.info('REGISTERS_ENABLED=false: no official registers of bridges and locks')
 if (weather && !config.simulatedWeather && !config.tidesEnabled) app.log.info('TIDES_ENABLED=false: tides from Open-Meteo, an hour or more off in places')
 if (!config.depthsEnabled) app.log.info('DEPTHS_ENABLED=false: no depths along routes')
+if (config.depthsEnabled && !config.soundingsEnabled) app.log.info('SOUNDINGS_ENABLED=false: no official soundings')
 if (config.routingEnabled && !config.depthsEnabled) app.log.warn('ROUTING_ENABLED needs the depths (DEPTHS_ENABLED=false): no suggested routes')
 if (config.trustProxy === true) {
   app.log.warn('TRUST_PROXY=true believes every X-Forwarded-For entry, also ones a client writes itself: set the number of proxies in front instead (1 behind Traefik, Caddy or nginx)')

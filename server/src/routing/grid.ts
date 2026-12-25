@@ -2,9 +2,10 @@ import { setImmediate } from 'node:timers/promises'
 import { perDegree } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, mercatorX, mercatorY, type TileId } from '../geo/tiles.ts'
 import { BELIEVED_CM } from '../seascape/along.ts'
-import { correctionFor, lowWaterAt, NO_CORRECTION, Surveys } from '../seascape/datum.ts'
+import { correctionFor, lowWaterAt, NO_CORRECTION, Surveys, type LowWater } from '../seascape/datum.ts'
 import { decodeDepths, DEPTH_ZOOM, DRYING, LAND, OVERVIEW_ZOOM, TILE_PIXELS, UNKNOWN, type SeascapeTiles } from '../seascape/tiles.ts'
 import { Lakes } from '../seascape/waters.ts'
+import { NONE } from '../soundings/soundings.ts'
 
 /**
  * The water between two places as a grid of cells (release 0.33, suggested routes): each 2 × 2 pixels of the depth tiles
@@ -102,7 +103,7 @@ export async function depthGrid(tiles: SeascapeTiles, area: Area, signal?: Abort
   for (let y = 0; y < area.rows; y++) for (let x = 0; x < area.columns; x++) wanted.push({ x: area.x + x, y: area.y + y })
   const f = 2 ** (DEPTH_ZOOM - OVERVIEW_ZOOM)
   const overview = new Map(wanted.map((t) => [`${Math.floor(t.x / f)}/${Math.floor(t.y / f)}`, { x: Math.floor(t.x / f), y: Math.floor(t.y / f) }]))
-  const [depthTiles, coverage] = await Promise.all([tiles.depths(DEPTH_ZOOM, wanted, signal), tiles.coverage([...overview.values()], signal)])
+  const [depthTiles, coverage, sounded] = await Promise.all([tiles.depths(DEPTH_ZOOM, wanted, signal), tiles.coverage([...overview.values()], signal), tiles.soundings(wanted, signal)])
   const surveys = new Surveys(coverage)
   const lakes = new Lakes(tiles)
   const grid = emptyGrid(area)
@@ -112,19 +113,20 @@ export async function depthGrid(tiles: SeascapeTiles, area: Area, signal?: Abort
     signal?.throwIfAborted()
     // a tile without data stays closed: nothing is suggested through water nobody knows
     const pixels = t.data ? await decodeDepths(t.data) : null
-    if (pixels) fill(grid, coarse, { x: (t.x - area.x) * CELLS, y: (t.y - area.y) * CELLS }, pixels, surveys, await lakes.inTile(t, pixels))
+    if (pixels) fill(grid, coarse, { x: (t.x - area.x) * CELLS, y: (t.y - area.y) * CELLS }, pixels, surveys, await lakes.inTile(t, pixels), sounded.tiles.get(`${t.x}/${t.y}`))
     await setImmediate()
   }
   doubt(grid, coarse)
   return grid
 }
 
-function fill(grid: Grid, coarse: Uint16Array, at: { x: number; y: number }, pixels: Int16Array, surveys: Surveys, lake: ((x: number, y: number) => boolean) | null): void {
+function fill(grid: Grid, coarse: Uint16Array, at: { x: number; y: number }, pixels: Int16Array, surveys: Surveys, lake: ((x: number, y: number) => boolean) | null, sounded: Int16Array | undefined): void {
   for (let by = 0; by < CELLS; by += BLOCK) {
     for (let bx = 0; bx < CELLS; bx += BLOCK) {
       const [lon, lat] = grid.placeOf((at.y + by + BLOCK / 2) * grid.width + at.x + bx + BLOCK / 2)
       const survey = surveys.at(lat, lon)
-      const low = survey.lowWater ? null : lowWaterAt(lat, lon)
+      let low: LowWater | null | undefined
+      const lowest = () => (low === undefined ? (low = lowWaterAt(lat, lon)) : low)
       coarse[Math.floor((at.y + by) / BLOCK) * Math.ceil(grid.width / BLOCK) + Math.floor((at.x + bx) / BLOCK)] = survey.cell
       for (let y = by; y < by + BLOCK; y++) {
         for (let x = bx; x < bx + BLOCK; x++) {
@@ -133,11 +135,22 @@ function fill(grid: Grid, coarse: Uint16Array, at: { x: number; y: number }, pix
           const cell = (at.y + y) * grid.width + at.x + x
           grid.coarse[cell] = survey.cell ? 1 : 0
           const code = Math.max(...four)
+          // soundings decide where at least half of the cell has some, by what three quarters of it have: a bank's edge
+          // does not close a dredged channel two cells wide. Land on the tile stays land,
+          // and unknown unknown: on canals the soundings' level is not the water's
+          const known = sounded ? [p, p + 1, p + TILE_PIXELS, p + TILE_PIXELS + 1].filter((i) => sounded[i] !== NONE).map((i) => sounded[i]!).sort((a, b) => a - b) : []
+          if (known.length >= 2 && code !== LAND && code !== UNKNOWN) {
+            const correction = correctionFor(lowest(), lake?.(2 * x, 2 * y) ?? false)
+            grid.coarse[cell] = 0
+            grid.depth[cell] = correction ? known[known.length >> 2]! - correction.cm : UNKNOWN
+            grid.uncertainty[cell] = correction ? Math.min(255, correction.uncertainty) : 0
+            continue
+          }
           if (code >= UNKNOWN) {
             grid.depth[cell] = code
             continue
           }
-          const correction = survey.lowWater ? NO_CORRECTION : correctionFor(low, lake?.(2 * x, 2 * y) ?? false)
+          const correction = survey.lowWater ? NO_CORRECTION : correctionFor(lowest(), lake?.(2 * x, 2 * y) ?? false)
           grid.depth[cell] = correction ? Math.min(...four) - correction.cm : UNKNOWN
           grid.uncertainty[cell] = correction ? Math.min(255, correction.uncertainty) : 0
         }
@@ -152,7 +165,7 @@ function doubt(grid: Grid, coarse: Uint16Array): void {
   const away = distanceFrom(width, height, (i) => depth[i] === LAND, 250)
   const columns = Math.ceil(width / BLOCK)
   for (let i = 0; i < depth.length; i++) {
-    if (depth[i]! >= BELIEVED_CM) continue
+    if (depth[i]! >= BELIEVED_CM || !grid.coarse[i]) continue
     const cell = coarse[Math.floor(Math.floor(i / width) / BLOCK) * columns + Math.floor((i % width) / BLOCK)]!
     if (cell && (away[i]! / 10) * cellM <= cell) depth[i] = DOUBTFUL
   }

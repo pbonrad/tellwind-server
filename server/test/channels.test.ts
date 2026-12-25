@@ -6,6 +6,7 @@ import { cardinalsIn, channelsBetween, channelsIn, inChannels, type Channel } fr
 import { SeamapTiles, tileSource, tilesAlong } from '../src/seamap/tiles.ts'
 import { Depths, stretches, type GetSeamap } from '../src/seascape/along.ts'
 import { SeascapeTiles } from '../src/seascape/tiles.ts'
+import { vectorTile, type Shape } from './helpers/shapes.ts'
 import { TEST_DATABASE_URL, testPool } from './helpers/db.ts'
 
 /** Places as metres east and north of one off Marstal. */
@@ -128,5 +129,30 @@ describe('off Marstal, on the real tiles', () => {
     expect(await kinds(channel)).toEqual([])
     expect(await noDepth(channel)).toBeGreaterThan(300)
     expect(stretches(await new Depths(tiles).along(channel), 1.83).stretches.map((s) => s.kind)).toContain('shallow')
+  })
+
+  it('marks and a fairway on the map that agree, the deep water beside them in the survey: that has moved, no depth known; a bar shallow all around stays one', async () => {
+    const between = (lon: number, from: number, to: number, fairway = true): GetSeamap => async (ids) => {
+      const shapes: Shape[] = fairway ? [{ layer: 'waterway', type: 2, points: [[lon, from], [lon, to]], properties: { category: 'fairway' } }] : []
+      for (let k = 0; k <= 4; k++) {
+        const lat = from + ((to - from) * k) / 4
+        for (const [side, off] of [['port', 0.0005], ['starboard', -0.0005]] as const) shapes.push({ layer: 'seamark', type: 1, points: [[lon + off, lat]], properties: { type: 'buoy_lateral', category: side } })
+      }
+      return ids.map((t) => vectorTile(shapes, 14, t.x, t.y))
+    }
+    const shallow = async (lon: number, from: number, to: number, fairway?: boolean) => {
+      const line = [[lon, from], [lon, to]]
+      const found = async (map?: GetSeamap) => stretches(await new Depths(tiles, map).along(line), 1.8).stretches.filter((s) => s.kind === 'shallow').reduce((sum, s) => sum + s.to - s.from, 0)
+      return [await found(), await found(between(lon, from, to, fairway))] as const
+    }
+    const moved = await shallow(4.71039, 52.92795, 52.92443)
+    expect(moved[0]).toBeGreaterThan(300)
+    expect(moved[1]).toBeLessThan(50)
+    // marks alone say no more than before
+    const alone = await shallow(4.71039, 52.92795, 52.92443, false)
+    expect(alone[1]).toBe(alone[0])
+    const bar = await shallow(5.14503, 53.11422, 53.11072)
+    expect(bar[0]).toBeGreaterThan(300)
+    expect(bar[1]).toBe(bar[0])
   })
 })

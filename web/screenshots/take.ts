@@ -156,7 +156,7 @@ async function main() {
   const server = spawn(process.execPath, ['server/src/main.ts'], {
     cwd: ROOT,
     // bridges and locks (0.22) and depths (0.33) from the test tiles: the screenshots never depend on the internet
-    env: { ...env, SIMULATED_WEATHER: 'true', REGISTERS_ENABLED: 'false', SEAMAP_TILES_URL: pathToFileURL(join(ROOT, 'server/test/fixtures/seamap')).href, SEASCAPE_TILES_URL: pathToFileURL(join(ROOT, 'server/test/fixtures/seascape')).href },
+    env: { ...env, SIMULATED_WEATHER: 'true', REGISTERS_ENABLED: 'false', SOUNDINGS_ENABLED: 'false', SEAMAP_TILES_URL: pathToFileURL(join(ROOT, 'server/test/fixtures/seamap')).href, SEASCAPE_TILES_URL: pathToFileURL(join(ROOT, 'server/test/fixtures/seascape')).href },
     stdio: 'inherit',
   })
   procs.push(server)

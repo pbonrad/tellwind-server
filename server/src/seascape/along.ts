@@ -1,11 +1,12 @@
 import { setImmediate } from 'node:timers/promises'
 import { mercatorX, mercatorY, tilesAlong, type Tile, type TileId } from '../geo/tiles.ts'
-import { channelsIn, inChannels } from '../seamap/channels.ts'
+import { channelsIn, inChannels, inLegs, markedFairways } from '../seamap/channels.ts'
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
-import { correctionFor, lowWaterAt, NO_CORRECTION, Surveys, TIDELESS_M, type LowWater, type Survey } from './datum.ts'
+import { correctionFor, lowWaterAt, NO_CORRECTION, SOUNDED, Surveys, TIDELESS_M, type LowWater, type Survey } from './datum.ts'
 import { distances, LONGEST_LINE_M, perDegree } from '../geo/line.ts'
 import { decodeDepths, DEPTH_ZOOM, DRYING, LAND, OVERVIEW_ZOOM, TILE_PIXELS as N, UNKNOWN, type SeascapeTiles } from './tiles.ts'
 import { Lakes } from './waters.ts'
+import { NONE } from '../soundings/soundings.ts'
 
 /**
  * Depths along a planned route (release 0.33): every 25 m the shallowest depth within 25 m of the line, taken down to
@@ -18,6 +19,8 @@ import { Lakes } from './waters.ts'
  * is not there.
  * Between the red and green marks of a channel a coarse survey is not believed either (0.33, owner's decision 2026-12-24): it
  * shows the banks beside a narrow channel, not the channel. Too shallow or tight there counts as no depth known.
+ * Nor a fine survey where a fairway on the map and its marks agree and the survey shows the deep water beside them (0.36.0): an old
+ * one of a channel that has moved. A bar that is shallow all around stays one, also between marks: they lead over tidal flats too.
  * Nor beside a lock or a bridge, nor at an end that lies in a harbour (owner, 2026-12-25): walls and gates make nearly every one look
  * too shallow. An end anywhere else keeps its marks: there a shoal is worth knowing. Where they are is only
  * known on reading (`Beside`).
@@ -25,6 +28,8 @@ import { Lakes } from './waters.ts'
  */
 export const SAMPLE_M = 25
 const NEAR_M = 25
+/** The same of official soundings, which show a channel's banks where they are: 25 m reach them everywhere in one 100 m wide (the Boontjes). */
+const SOUNDED_NEAR_M = 10
 /** Tiles are fetched this far around the line: the widest cell of a survey (datum.ts). */
 const OCEAN_CELL_M = 460
 /** Deeper than this (cm) a coarse survey is believed beside land too: its slope makes the water shallower, not deeper. */
@@ -45,8 +50,10 @@ export interface DepthSamples {
   depths: (number | null)[]
   /** How far the correction may be wrong (cm). */
   uncertainty: number[]
-  /** Between the marks of a channel, where the survey is too coarse to show one. */
+  /** Between the marks of a channel, where the survey is too coarse to show one, or shows it elsewhere. */
   marked?: boolean[]
+  /** Official soundings could not be had: worth another look later. */
+  incomplete?: boolean
 }
 
 /** A lock, a bridge or the harbour at an end of the line, by its distance from the start (m), and how far around it too little water is not believed (m). */
@@ -58,6 +65,8 @@ export interface Beside {
 }
 export const BESIDE_M = { lock: 500, bridge: 300, harbour: 500 }
 export const OUTER_M = 1000
+/** The survey shows a channel elsewhere than its marks where the water within so far (m) of them is so much deeper (cm). */
+const MOVED = { near: 200, deeper: 200 }
 
 export interface Stretch {
   kind: 'tight' | 'shallow'
@@ -152,13 +161,16 @@ export class Depths {
     // stored before routes had a longest length, or made from a track: no depth known anywhere
     if (length > LONGEST_LINE_M) return { length, depths: [null, null], uncertainty: [0, 0], marked: [false, false] }
     const wanted = tilesAlong(line, OCEAN_CELL_M, DEPTH_ZOOM)
-    const [depthTiles, coverage, seamap] = await Promise.all([
+    const [depthTiles, coverage, seamap, sounded] = await Promise.all([
       this.#tiles.depths(DEPTH_ZOOM, wanted, signal),
       this.#tiles.coverage(tilesAlong(line, 2 * NEAR_M, OVERVIEW_ZOOM), signal),
       this.#seamap?.(tilesAlong(line, MARKS_M, SEAMAP_ZOOM), signal) ?? [],
+      this.#tiles.soundings(wanted, signal),
     ])
     const channels = channelsIn(seamap)
     const between = channels.length ? inChannels(channels) : null
+    const fairways = markedFairways(seamap)
+    const marks = fairways.length ? inLegs(fairways) : null
     const bytes = new Map(depthTiles.map((t) => [`${t.x}/${t.y}`, t.data]))
     const surveys = new Surveys(coverage)
 
@@ -185,7 +197,7 @@ export class Depths {
     const parts = Math.max(1, Math.ceil(length / SAMPLE_M))
     const size = 2 ** DEPTH_ZOOM * N
     const marked: boolean[] = []
-    const out: DepthSamples = { length, depths: [], uncertainty: [], marked }
+    const out: DepthSamples = { length, depths: [], uncertainty: [], marked, ...(sounded.complete ? {} : { incomplete: true }) }
     const cells: number[] = []
     let leg = 1
     let paused = performance.now()
@@ -208,8 +220,17 @@ export class Depths {
       const own = { x: Math.floor(px / N), y: Math.floor(py / N) }
       const [ox, oy] = [Math.floor(px) - own.x * N, Math.floor(py) - own.y * N]
       const tile = await tileAt(own)
+      /** Soundings count alone where there is one: what an old survey says beside it does not. */
+      const sounding = sounded.tiles.get(`${own.x}/${own.y}`)?.[oy * N + ox] ?? NONE
+      const surveyed = tile.depths?.[oy * N + ox] ?? UNKNOWN
+      // not where the tile knows no depth: on canals the soundings' level is not the water's
+      const isSounded = sounding !== NONE && surveyed !== LAND && surveyed !== UNKNOWN
       const pixel = async (x: number, y: number): Promise<number> => {
         const [tx, ty] = [Math.floor(x / N), Math.floor(y / N)]
+        if (isSounded) {
+          const v = sounded.tiles.get(`${tx}/${ty}`)?.[(y - ty * N) * N + x - tx * N] ?? NONE
+          return v === NONE ? UNKNOWN : v
+        }
         const t = tx === own.x && ty === own.y ? tile : await tileAt({ x: tx, y: ty })
         return t.depths?.[(y - ty * N) * N + x - tx * N] ?? UNKNOWN
       }
@@ -219,7 +240,7 @@ export class Depths {
         out.depths.push(null)
         out.uncertainty.push(0)
       }
-      const here = tile.depths?.[oy * N + ox] ?? UNKNOWN
+      const here = isSounded ? sounding : surveyed
       if (here === LAND || here === UNKNOWN) {
         none()
         continue
@@ -227,7 +248,8 @@ export class Depths {
       const block = `${Math.floor(px / 16)}/${Math.floor(py / 16)}`
       let place = places.get(block)
       if (!place) places.set(block, (place = { survey: surveys.at(lat, lon), low: lowWaterAt(lat, lon) }))
-      const { survey, low } = place
+      const { low } = place
+      const survey = isSounded ? SOUNDED : place.survey
       cells[k] = survey.cell
       marked[k] = survey.cell > 0 && !!between?.(lon, lat)
       if (tile.lake === undefined) tile.lake = await this.#lakes.inTile(own, tile.depths!)
@@ -240,7 +262,7 @@ export class Depths {
       }
       let least = here === DRYING ? 0 : here
       const metres = perDegree(lat)[1] * (360 / size)
-      const r = NEAR_M / metres
+      const r = (isSounded ? SOUNDED_NEAR_M : NEAR_M) / metres
       for (let y = Math.floor(py - r); y <= Math.floor(py + r); y++) {
         for (let x = Math.floor(px - r); x <= Math.floor(px + r); x++) {
           const v = await pixel(x, y)
@@ -249,6 +271,18 @@ export class Depths {
         }
       }
       const depth = least - correction.cm
+      // a fine survey may be older than the marks: the channel it shows close beside them has moved (0.36.0, the Slenk)
+      if (!survey.cell && !isSounded && depth < BELIEVED_CM && marks?.(lon, lat)) {
+        const reach = MOVED.near / metres
+        for (let y = Math.floor(py - reach); y <= py + reach && !marked[k]; y += 2) {
+          for (let x = Math.floor(px - reach); x <= px + reach; x += 2) {
+            const v = await pixel(x, y)
+            if (v >= DRYING || v === UNKNOWN || v < least + MOVED.deeper) continue
+            marked[k] = true
+            break
+          }
+        }
+      }
       if (survey.cell && depth < BELIEVED_CM && (await landWithin(pixel, px, py, survey.cell / metres))) {
         none()
         continue

@@ -231,6 +231,9 @@ All boat data is stored only on your server. Two kinds of outside services are u
 - **Rijkswaterstaat** (vaarweginformatie.nl, the official Dutch register of bridges and locks): when a route or track lies in the
   Netherlands, the server fetches the whole list once a week (about 7 MB) and what is out of service once an hour (about 0.3 MB). It asks
   for the whole country, never for where the boat is. Set `REGISTERS_ENABLED=false` to switch this off.
+- **Rijkswaterstaat's soundings** (rijkswaterstaatdata.nl, open data): for planned and suggested routes in Dutch waters the server reads the
+  parts of the public depth files around them (some 100 KB a tile of 6 nm, again after 30 days), which shows roughly where a route
+  lies. Set `SOUNDINGS_ENABLED=false` to switch this off.
 - **Open Waters Seascape** (depths along planned routes): the server fetches the depth tiles along each planned route,
   also while it is drawn (about 13 KB a tile of 6 nm, fetched again after 180 days). Set `DEPTHS_ENABLED=false` to switch this off.
   With `ROUTING_ENABLED=true` it also fetches the depth and sea chart tiles of the whole area between two places when you ask
@@ -737,7 +740,9 @@ Good to know:
   The depths come from public surveys through [Open Waters Seascape](https://openwaters.io/charts/seascape/). Surveys that
   measure from mean sea level are taken down to the lowest tide; lakes such as the IJsselmeer have none, only their
   changing level (0.3 m). *No depth known for …* adds up what the surveys don't show: most harbours and canals, and water beside
-  the shore where a survey is too coarse, and too little water right beside a lock (500 m, and on from there where it ends within another kilometre: its outer harbour) or bridge (300 m) and in the harbour a route starts or ends in (its last 500 m), where nearly every survey shows some. Dredged channels and entrances can look shallower than they are. Real tides are
+  the shore where a survey is too coarse, and too little water right beside a lock (500 m, and on from there where it ends within another kilometre: its outer harbour) or bridge (300 m) and in the harbour a route starts or ends in (its last 500 m), where nearly every survey shows some. Dredged channels and entrances can look shallower than they are.
+  In the Netherlands Rijkswaterstaat's own soundings go before these surveys where there are any: channels move, and are dredged. Elsewhere, where
+  a fairway on the map lies between its red and green marks and the survey shows the deep water beside them, no depth counts as known. Real tides are
   not used: at high water there is more. For planning, not for navigation: check the chart.
 - **Crosses land:** a red warning when 50 m or more of a planned route lie on land, with each such stretch in the list and in red
   dashes on the line, also while you draw and in the routes list. It needs no draft. Rivers, canals and harbours count as water;
@@ -1311,6 +1316,7 @@ Set these in `.env`:
 | `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks, and where routes cross land: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
 | `REGISTERS_ENABLED` | `true` | Official registers of bridges and locks, so far the Netherlands (Rijkswaterstaat): bridges missing on the map, heights, phone numbers and what is out of service. Fetched only when a route or track lies there; needs `SEAMAP_ENABLED` |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
+| `SOUNDINGS_ENABLED` | `true` | Official soundings on top of those depths, so far the Netherlands (Rijkswaterstaat): newer, above all in channels. Fetched only for routes there; needs `DEPTHS_ENABLED` |
 | `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no traffic separation, tides or bridges missing on the map, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
 
 ### Images and updates

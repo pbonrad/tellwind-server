@@ -133,11 +133,12 @@ const GATES = { next: 2500, cos: Math.cos((40 * Math.PI) / 180) }
  * a mile and more; owner, 2026-12-24). Too far apart to say that shallow water between them is a channel: only that it is
  * rather sailed there than alongside. `wide`: a fairway for ships instead, `FAIRWAY_M` wide, where a small boat rather stays outside.
  */
-export function gatesIn(tiles: Tile[], wide = false): { a: [number, number]; b: [number, number]; half: number }[] {
-  const { port, starboard } = marksIn(tiles)
+export function gatesIn(tiles: Tile[], wide = false, zoom = SEAMAP_ZOOM): { a: [number, number]; b: [number, number]; half: number }[] {
+  const { port, starboard } = marksIn(tiles, zoom)
   const first = port[0]
   if (!first || !starboard.length) return []
-  const onLand = landIn(tiles)
+  // only known at the finest zoom
+  const onLand = landIn(zoom === SEAMAP_ZOOM ? tiles : [])
   const [latM, lonM] = perDegree(first[1])
   const flat = (p: [number, number]): P => ({ x: (p[0] - first[0]) * lonM, y: (p[1] - first[1]) * latM })
   const place = (p: P): [number, number] => [first[0] + p.x / lonM, first[1] + p.y / latM]
@@ -327,8 +328,58 @@ export function channelsBetween(port: [number, number][], starboard: [number, nu
   }
 }
 
+export interface MarkedLeg {
+  a: [number, number]
+  b: [number, number]
+  /** From the line between to the marks (m). */
+  half: number
+}
+
+/**
+ * Where a fairway on the map runs between red and green marks (0.36.0): two that agree on where the channel is, though a
+ * survey may show it elsewhere, as channels move (the Slenk off Terschelling, 2026-12-25). Says nothing about its depth: marked
+ * ways over tidal flats fall dry as well.
+ */
+export function markedFairways(tiles: Tile[], zoom = SEAMAP_ZOOM): MarkedLeg[] {
+  const { port, starboard } = marksIn(tiles, zoom)
+  const channels = channelsBetween(port, starboard, landIn(zoom === SEAMAP_ZOOM ? tiles : []))
+  const legs: MarkedLeg[] = [...channels.flatMap((c) => c.half.map((half, k) => ({ a: c.line[k]!, b: c.line[k + 1]!, half }))), ...gatesIn(tiles, false, zoom)]
+  if (!legs.length) return []
+  const fairways = fairwaysIn(tiles, zoom)
+  return legs.filter(({ a, b, half }) => {
+    const at = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+    const [latM, lonM] = perDegree(at[1]!)
+    const [dx, dy] = [half / lonM, half / latM]
+    return fairways.some(([p, q]) => Math.min(p[0], q[0]) <= at[0]! + dx && Math.max(p[0], q[0]) >= at[0]! - dx && Math.min(p[1], q[1]) <= at[1]! + dy && Math.max(p[1], q[1]) >= at[1]! - dy && nearestOn(p, q, at).off <= half)
+  })
+}
+
+/** The legs of the fairways' lines on the map. */
+function fairwaysIn(tiles: Tile[], zoom: number): [[number, number], [number, number]][] {
+  const out: [[number, number], [number, number]][] = []
+  for (const t of tiles) {
+    if (!t.data) continue
+    try {
+      const layer = new VectorTile(new PbfReader(t.data)).layers.waterway
+      for (let i = 0; layer && i < layer.length; i++) {
+        const f = layer.feature(i)
+        if (f.type !== 2 || f.properties.category !== 'fairway') continue
+        const { geometry } = f.toGeoJSON(t.x, t.y, zoom)
+        const lines = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : []
+        for (const line of lines) for (let k = 1; k < line.length; k++) out.push([line[k - 1] as [number, number], line[k] as [number, number]])
+      }
+    } catch {
+      // a tile that cannot be read says nothing
+    }
+  }
+  return out
+}
+
 /** Whether places lie between the marks of a channel; `spare` (m) for a line drawn by hand. */
 export function inChannels(channels: Channel[], spare = 10): (lon: number, lat: number) => boolean {
-  const legs = channels.flatMap((c) => c.half.map((half, k) => ({ a: c.line[k]!, b: c.line[k + 1]!, reach: half + spare })))
-  return (lon, lat) => legs.some(({ a, b, reach }) => nearestOn(a, b, [lon, lat]).off <= reach)
+  return inLegs(channels.flatMap((c) => c.half.map((half, k) => ({ a: c.line[k]!, b: c.line[k + 1]!, half }))), spare)
+}
+
+export function inLegs(legs: MarkedLeg[], spare = 10): (lon: number, lat: number) => boolean {
+  return (lon, lat) => legs.some(({ a, b, half }) => nearestOn(a, b, [lon, lat]).off <= half + spare)
 }

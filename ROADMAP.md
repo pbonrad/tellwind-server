@@ -543,7 +543,8 @@ Decided and built 2026-12-25.
 
 - High and low water come from tide gauges nearby (Open Waters) instead of Open-Meteo's ocean model, which was 1 to 1½ hours early in the Wadden Sea.
 - No tide any more in lakes beside tidal water, such as the IJsselmeer.
-- Suggested routes no longer follow a fairway on the map over ground that falls dry where there is a deeper way round.
+- Newer depths in Dutch waters: Rijkswaterstaat's own soundings of the channels go before the older survey (the Boontjes, the Slenk).
+- Everywhere: a buoyed fairway is trusted over a survey that shows the channel beside it.
 
 ## Computed routes
 

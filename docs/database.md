@@ -94,7 +94,8 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
 - `route_depths` (migration 0052, release 0.33): a planned route's depths evenly along its line (`depths` cm at the lowest tide, NULL = not
   known; `uncertainty` cm; `length_m`), for the line with `geom_hash`: no row or another hash = still to be worked out by the worker. No
   verdict stored (it depends on the draft). No `boat_id` (cascades with its route), so not in `BOAT_DATA`.
-  `marked` (0054, release 0.33): per sample, between the marks of a channel the survey is too coarse to show; empty = nowhere.
+  `marked` (0054, release 0.33): per sample, between the marks of a channel the survey is too coarse to show, or shows beside them (0.36.0); empty = nowhere.
+  `retry_at` (0063, 0.36.0): worth another look then, as official soundings could not be had; NULL = never.
 - Signal K (migration 0043, release 0.26): `planned_routes.signalk_id` (the route's id in Signal K, unique per boat) and
   `signalk_provider` (NULL = served by Tellwind's plugin, else the Signal K provider that holds it); source `signalk`. Migration 0051: source `drawn` (drawn on the map).
   `planned_routes.through` (0060): the points a suggested route has to pass, `[[lon, lat], …]` in order, each a point of the line; NULL = none. Goes when
@@ -128,6 +129,8 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   what of them is out of service (`part`: one opening or chamber, '' = all; `until_ts` NULL = until further notice) and when each was fetched. The same for all boats, no boat data.
 - `seascape_tiles`, `seascape_coverage` (migration 0052): Seascape's depth tiles (zoom 11 and 8) and which survey they come from (zoom 8), the same
   way, fetched again after 180 days; an old one is used when that fails.
+- `sounding_tiles` (migration 0063, 0.36.0): official soundings in a depth tile (soundings/): 512 × 512 deflated int16, cm below the national level, 32767 = none; `data` NULL = none in
+  the tile; fetched again after 30 days, an old one is used when that fails.
 - Track rebuild rules: grow the window until it contains every unlocked track it touches and no
   moving snapshot within 30 min of either edge; match detected tracks to existing ones by overlap
   (ids stay stable for URLs); delete leftovers. Worker = one transaction per boat with an advisory lock.
