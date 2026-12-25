@@ -47,6 +47,10 @@ const underWay = S?.state === "sailing" || S?.state === "motoring"
 const forecast = (S?.forecast ?? []).filter((f) => new Date(f.ts) > now)
 const peak = S?.peak && new Date(S.peak.ts) > now ? S.peak : null
 const warning = S?.warnings.find((w) => !w.at || new Date(w.at) > now) ?? null
+const offline = S?.state === "offline"
+// Offline but last seen moored: it most likely still lies there, so its weather is worth showing. Not for a boat that
+// went silent under way: it may be miles from its last position.
+const stillMoored = offline && (S.last?.startsWith("Moored") ?? false) && (S.wind !== null || forecast.length > 1)
 
 function clock(ts) {
   const d = new Date(ts)
@@ -188,17 +192,20 @@ function text(parent, value, font, color = white()) {
 function header(w) {
   const row = w.addStack()
   row.centerAlignContent()
-  const icon = S.state === "offline" ? "wifi.slash" : S.home ? "house.fill" : "sailboat.fill"
+  const icon = offline ? "wifi.slash" : S.home ? "house.fill" : "sailboat.fill"
   picture(row, SFSymbol.named(icon).image, 13, 13).tintColor = white(0.8)
   row.addSpacer(5)
   text(row, S.boat, Font.mediumSystemFont(12), white(0.8))
   row.addSpacer()
-  // offline the age is the main thing below
-  if (small && S.state !== "offline") text(row, age(), Font.systemFont(10), white(0.65))
-  if (!small) text(row, join(BATTERY === "always" && S.battery?.text, S.state !== "offline" && ago()), Font.systemFont(11), white(0.65))
+  // offline without the weather, the age is the main thing below
+  if (small && (!offline || stillMoored)) text(row, age(), Font.systemFont(10), white(0.65))
+  if (!small) text(row, join(BATTERY === "always" && S.battery?.text, !offline && ago()), Font.systemFont(11), white(0.65))
   w.addSpacer(2)
-  if (small && warning && S.state !== "offline") text(w, warning.short, Font.boldSystemFont(13), warn)
+  if (small && warning && !offline) text(w, warning.short, Font.boldSystemFont(13), warn)
   else text(w, S.title, Font.boldRoundedSystemFont(small ? 16 : 20))
+  if (!stillMoored) return
+  if (small && warning) text(w, warning.short, Font.boldSystemFont(11), warn)
+  else text(w, small ? S.last : join(S.last, `last seen ${ago()}`), Font.systemFont(small ? 11 : 12), white(0.85))
 }
 
 function moored(w) {
@@ -216,9 +223,10 @@ function moored(w) {
       text(row, S.wind.direction ?? "", Font.mediumSystemFont(14), white(0.8))
     }
     if (peak) text(w, `Gusts ${peak.gust} at ${clock(peak.ts)}`, Font.mediumSystemFont(11), accent)
-    if (chart) {
+    // with the line under "Offline" a narrow iPhone has no room for it
+    if (chart && !(stillMoored && narrow)) {
       w.addSpacer(2)
-      const h = narrow ? 38 : 47
+      const h = narrow ? 38 : stillMoored ? 34 : 47
       picture(w, windChart(inner, h), inner, h)
     }
     if (!S.wind && !chart) text(w, "No weather data", Font.systemFont(12), white(0.8))
@@ -227,7 +235,8 @@ function moored(w) {
   const row = w.addStack()
   row.centerAlignContent()
   if (S.wind) {
-    picture(row, dial(74), 74, 74)
+    const size = stillMoored ? 68 : 74
+    picture(row, dial(size), size, size)
     row.addSpacer(14)
   }
   const side = row.addStack()
@@ -236,7 +245,8 @@ function moored(w) {
   else text(side, join(peak ? `Gusts to ${peak.gust} at ${clock(peak.ts)}` : windText(), S.temperature) || "No weather data", Font.mediumSystemFont(12))
   if (chart) {
     side.addSpacer(3)
-    picture(side, windChart(205, 58), 205, 58)
+    const h = stillMoored ? 50 : 58
+    picture(side, windChart(205, h), 205, h)
   }
 }
 
@@ -272,7 +282,7 @@ function sailing(w) {
   else text(w, join(speed, windText(), main[0] !== sailed() && sailed()), Font.systemFont(12), white(0.85))
 }
 
-function offline(w) {
+function lastSeen(w) {
   if (small) {
     text(w, S.asOf ? "Last seen" : "Nothing received yet", Font.mediumSystemFont(12), white(0.75))
     text(w, ago(), Font.boldRoundedSystemFont(28))
@@ -303,20 +313,26 @@ if (problem) {
   t.minimumScaleFactor = 0.6
 } else if (family === "accessoryCircular") {
   w.addAccessoryWidgetBackground = true
-  if (S.state !== "offline" && S.wind) picture(w, dial(64), 56, 56).centerAlignImage()
-  else picture(w, SFSymbol.named(S.state === "offline" ? "wifi.slash" : "sailboat.fill").image, 28, 28).centerAlignImage()
+  if (!offline && S.wind) picture(w, dial(64), 56, 56).centerAlignImage()
+  else if (stillMoored && S.wind) {
+    picture(w, SFSymbol.named("wifi.slash").image, 20, 20).centerAlignImage()
+    text(w, `${S.wind.speed} kn`, Font.boldRoundedSystemFont(14)).centerAlignText()
+  } else picture(w, SFSymbol.named(offline ? "wifi.slash" : "sailboat.fill").image, 28, 28).centerAlignImage()
 } else if (family === "accessoryInline") {
-  text(w, join(S.title, S.state === "offline" ? ago() : eta() || windText()), Font.systemFont(12))
+  if (stillMoored) text(w, join(`${S.title} ${age()}`, windText()), Font.systemFont(12))
+  else text(w, join(S.title, offline ? ago() : eta() || windText()), Font.systemFont(12))
 } else if (family.startsWith("accessory")) {
   const calm = join(windText(), peak && `gusts ${peak.gust}`)
-  const detail = S.state === "offline" ? join(S.last, ago()) : underWay ? join(eta(), toGo()) || join(S.passage.speed, sailed()) : calm
-  text(w, S.title, Font.boldSystemFont(14))
-  text(w, warning && S.state !== "offline" ? warningText() : detail, Font.systemFont(12))
+  const detail = stillMoored ? calm : offline ? join(S.last, ago()) : underWay ? join(eta(), toGo()) || join(S.passage.speed, sailed()) : calm
+  text(w, stillMoored ? join(S.title, ago()) : S.title, Font.boldSystemFont(14))
+  if (stillMoored) text(w, S.last, Font.systemFont(12))
+  text(w, warning && (!offline || stillMoored) ? warningText() : detail, Font.systemFont(12))
 } else {
-  background(w, S.state === "offline" ? ["#66707a", "#2b3036"] : underWay ? ["#0f9b8e", "#07384f"] : ["#1267b8", "#08264a"])
+  background(w, offline ? ["#66707a", "#2b3036"] : underWay ? ["#0f9b8e", "#07384f"] : ["#1267b8", "#08264a"])
   header(w)
   w.addSpacer()
-  if (S.state === "offline") offline(w)
+  if (stillMoored) moored(w)
+  else if (offline) lastSeen(w)
   else if (underWay) sailing(w)
   else moored(w)
   if (small && BATTERY === "always" && S.battery) text(w, `${S.battery.name} ${S.battery.text}`, Font.systemFont(10), white(0.65))
