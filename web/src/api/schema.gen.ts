@@ -1055,7 +1055,7 @@ export type OnTheWay = {
   tooLow: number
   /** Mapped rocks, wrecks and obstructions near the line, in order along it; not for tracks (0.33). */
   rocks?: RouteRock[]
-  /** Where the line crosses land for 50 m or more, in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known. */
+  /** Where the line crosses land for 50 m or more, or less with open water on both sides (0.36), in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known. */
   land?: RouteLand[]
   /** Where the line crosses a mapped breakwater, mole, groyne or training wall, in order along it; not for tracks (0.35). From OpenStreetMap: none does not mean clear. */
   breakwaters?: RouteBreakwater[]

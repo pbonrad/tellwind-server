@@ -9,8 +9,9 @@ import { areasAt, openAtTimes, restrictedIn } from '../seamap/restricted.ts'
 import { structuresIn } from '../seamap/structures.ts'
 import { SEAMAP_ZOOM, tilesAlong } from '../seamap/tiles.ts'
 import type { GetSeamap } from '../seascape/along.ts'
+import { UNKNOWN } from '../seascape/tiles.ts'
 import type { Canals } from './canals.ts'
-import { DOUBTFUL, closed as shut } from './grid.ts'
+import { closed as shut } from './grid.ts'
 import type { Router } from './router.ts'
 import { AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
 import { insideShoals } from './shoals.ts'
@@ -353,7 +354,7 @@ export class Obstacles {
 
   /**
    * Land too narrow to close cells: its edges are walls, as a breakwater's (Cherbourg, 2026-12-25: 3.6 km of stones 15 m wide,
-   * on the map as land only). Only between waters the depths show: along canals and in basins quays and piers are as narrow.
+   * on the map as land only). Only between waters the depths show, doubtful ones too (the mole of Hohe Düne, Warnemünde): along canals and in basins quays and piers are as narrow.
    */
   #thinLand(tiles: Tile[]): void {
     const { grid, walls } = this.#router
@@ -362,7 +363,7 @@ export class Obstacles {
     const beside = 1 / grid.cellM
     const water = (x: number, y: number) => {
       const cell = grid.cellAt(...grid.placeAt(x, y))
-      return cell >= 0 && grid.depth[cell]! < DOUBTFUL && !shut(grid.depth[cell]!)
+      return cell >= 0 && grid.depth[cell] !== UNKNOWN && !shut(grid.depth[cell]!)
     }
     const waiting: [[number, number], [number, number]][] = []
     for (const [from, to] of [...this.#edges, ...tiles.flatMap(landEdgesIn)]) {

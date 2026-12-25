@@ -487,6 +487,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   - Along the outside of the green marks of Højestene Løb: red and green stand there by turns, 400 m apart, so they made no pair and the line kept its distance from
     each. By turns on both sides of a fairway, recommended track or leading line on the map they lead between them, where the survey is coarse. With a fine one they
     drew a line across the Markermeer 600 m aside for nothing.
+  - A route drawn by hand over such a breakwater is told so (owner): land under 50 m counts where the water is open 100 m before and after it. It also showed
+    the suggested route from Gedser crossing the mole of Hohe Düne, where the depths beside are doubtful: water enough for a wall now.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

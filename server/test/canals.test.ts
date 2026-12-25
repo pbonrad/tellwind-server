@@ -230,6 +230,21 @@ describe('suggested routes through canals (0.34)', () => {
     expect(land(named('flowline'), named('canal'))).toEqual([])
   })
 
+  it('a strip of land in open water is a crossing however narrow; a pier in a harbour, or where the route ends, is none (Cherbourg)', async () => {
+    const grid = seas(0, 0)
+    const line = [grid.placeAt(100, 128), grid.placeAt(120, 128)]
+    // 16 m
+    const strip = box('land', [110, 120], [110.35, 136])
+    const found = async (shapes: Shape[], along = line) => landAlong(along, await close(grid, shapes)(tilesAlong(along, 150)))
+    const [land, ...more] = await found([strip])
+    expect(more).toEqual([])
+    expect(land!.to - land!.from).toBeLessThan(50)
+    expect(grid.positionOf(...land!.middle).x).toBeCloseTo(110.2, 0)
+    // a quay 60 m beside the line
+    expect(await found([strip, box('land', [100, 129.3], [120, 136])])).toEqual([])
+    expect(await found([strip], [line[0]!, grid.placeAt(111.5, 128)])).toEqual([])
+  })
+
   it('a bridge over a side canal or behind land is not on the way; on a roughly drawn line it stays', () => {
     const grid = seas()
     const at = (x: number, y: number) => {

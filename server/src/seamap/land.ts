@@ -1,7 +1,7 @@
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { mercatorLat, mercatorLon, mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
-import { distances, nearestOn, part } from '../geo/line.ts'
+import { distances, nearestOn, part, perDegree } from '../geo/line.ts'
 import { SEAMAP_ZOOM } from './tiles.ts'
 import { canalsThroughLakes, GATE_M, gatesIn, LEAD_M } from './waterways.ts'
 
@@ -14,8 +14,13 @@ import { canalsThroughLakes, GATE_M, gatesIn, LEAD_M } from './waterways.ts'
  * Not known where there is no tile (nothing mapped there): nothing said.
  */
 const SAMPLE_M = 10
-/** Less is a lock's gate, a pier or a pontoon drawn as land. */
+/** Less is a lock's gate, a pier or a pontoon drawn as land, unless there is open water on both sides (`OPEN_WATER`). */
 export const SHORTEST_LAND_M = 50
+/**
+ * Narrower land counts where the water is open before and after it (Cherbourg, 2026-12-25: 3.6 km of breakwater, 15 m wide,
+ * on the map as land only): no land within `clear` of a place on the line `off` from it (m). In harbours and canals there is some.
+ */
+const OPEN_WATER = { off: 100, clear: 75 }
 /** Land on both sides of less water than this is one crossing (a ditch, a pond). */
 const JOIN_LAND_M = 100
 
@@ -165,7 +170,20 @@ export function landAlong(line: number[][], tiles: Tile[]): LandStretch[] {
       last.land += step
     } else runs.push({ from: k * step, to: (k + 1) * step, land: step })
   }
+  /** Whether there is water all around a place so far along the line; not beyond its ends, nor where nothing is mapped. */
+  const open = (d: number) => {
+    if (d < 0 || d > length) return false
+    const [lon, lat] = part(line, along, d, d)[0]!
+    const [latM, lonM] = perDegree(lat)
+    if (onLand(lon, lat) !== false) return false
+    for (let k = 0; k < 16; k++) {
+      const angle = (k / 8) * Math.PI
+      const r = k % 2 ? OPEN_WATER.clear : OPEN_WATER.clear / 2
+      if (onLand(lon + (Math.cos(angle) * r) / lonM, lat + (Math.sin(angle) * r) / latM) !== false) return false
+    }
+    return true
+  }
   return runs
-    .filter((r) => r.land >= SHORTEST_LAND_M)
+    .filter((r) => r.land >= SHORTEST_LAND_M || (open(r.from - OPEN_WATER.off) && open(r.to + OPEN_WATER.off)))
     .map((r) => ({ from: r.from, to: r.to, middle: part(line, along, (r.from + r.to) / 2, (r.from + r.to) / 2)[0]!, line: part(line, along, r.from, r.to) }))
 }

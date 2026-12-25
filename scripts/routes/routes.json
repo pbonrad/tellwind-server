@@ -16,7 +16,7 @@
   "caledonian": { "from": [-4.25, 57.5], "to": [-5.12, 56.83], "why": "a canal without an official register" },
   "schlei": { "from": [9.935, 54.63], "to": [9.575, 54.512], "why": "a narrow marked channel" },
   "marstal": { "from": [10.17, 54.42], "to": [10.52, 54.85], "why": "a harbour behind banks, by its marks" },
-  "gedser": { "from": [11.92, 54.57], "to": [12.1, 54.18], "why": "a harbour channel through shallow water" },
+  "gedser": { "from": [11.92, 54.57], "to": [12.1, 54.18], "why": "a harbour channel through shallow water, a marina behind a narrow entrance, not over its mole" },
   "stralsund-vitte": { "from": [13.1, 54.32], "to": [13.115, 54.565], "why": "shallow water rather than right past rocks" },
   "cuxhaven-helgoland": { "from": [8.71, 53.872], "to": [7.893, 54.174], "why": "beside a fairway for ships, a prohibited area at the end" },
   "split-vis": { "from": [16.42, 43.5], "to": [16.18, 43.07], "why": "deep open water: no corners" },

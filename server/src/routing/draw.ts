@@ -9,6 +9,8 @@ import { CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, LEAST_COST, MOST_ROUNDS, ROOM_M
 
 /** One place in so many along a leg is looked at first. */
 const GLANCE = 12
+/** What a leg costs that no rule allows, as the search found it (cells): more than any way of allowed ones. */
+const AS_FOUND = 1e6
 
 /** A path on the grid or on the network, as one search found it. */
 export interface Piece {
@@ -245,8 +247,13 @@ export class Drawing {
   /** The search goes in sixteen directions, which leaves corners in open water; `#natural` until it finds no shorter way (owner, 2026-12-24: Split to Vis). */
   #straighter(line: [number, number][], costs: Costs): [number, number][] {
     let best = this.#natural(line, costs)
+    if (best.cost >= AS_FOUND) {
+      // an entrance hardly wider than a cell (Hohe Düne, 2026-12-25): places to turn beside its marks only lead back and forth
+      const plain = this.#natural(line, costs, false)
+      if (plain.cost < best.cost) best = plain
+    }
     for (let k = 1; k < MOST_ROUNDS; k++) {
-      const next = this.#natural(best.line, costs)
+      const next = this.#natural(best.line, costs, best.cost < AS_FOUND)
       if (best.cost - next.cost < CORNER_M / 2 / this.#router.grid.cellM) break
       best = next
     }
@@ -257,9 +264,9 @@ export class Drawing {
    * The same way with as few corners as it needs. The marks say where the boat may go, not that it must keep to the middle
    * (owner, 2026-12-24): the line enters and leaves a channel wherever the water beside it allows, and cuts its bends.
    */
-  #natural(line: [number, number][], costs: Costs): Straight {
+  #natural(line: [number, number][], costs: Costs, besideMarks = true): Straight {
     this.#clear = this.#foreignMarks()
-    const points = this.#placesToTurn(line, costs)
+    const points = this.#placesToTurn(line, costs, besideMarks)
     /** In cells. */
     const corner = CORNER_M / this.#router.grid.cellM
     // water of doubtful or unknown depth (cells), up to each point: no shortcut goes through more of it
@@ -274,7 +281,7 @@ export class Drawing {
         const leg = next ? legsCost[b]! : this.#legCost(points[a]!, points[b]!, costs, best[b]! - best[a]! - corner)
         const cost = leg && (next || leg.doubtful <= (doubtful[b]! - doubtful[a]!) * 1.01) ? leg.cost : null
         // from one point to the next always goes, as the search found it
-        const total = best[a]! + (cost ?? (next ? 1e6 : Infinity)) + corner
+        const total = best[a]! + (cost ?? (next ? AS_FOUND : Infinity)) + corner
         if (total < best[b]!) [best[b], from[b]] = [total, a]
       }
     }
@@ -291,8 +298,8 @@ export class Drawing {
     return [...piles.values(), ...[...cardinals.values()].map((c) => c.place), ...foreign]
   }
 
-  /** A line's points and the places between them where it may turn (`TURNS`), also right beside marks it comes too close to. */
-  #placesToTurn(line: [number, number][], costs: Costs): [number, number][] {
+  /** A line's points and the places between them where it may turn (`TURNS`), also right `besideMarks` it comes too close to. */
+  #placesToTurn(line: [number, number][], costs: Costs, besideMarks: boolean): [number, number][] {
     const points: [number, number][] = [line[0]!]
     const seldom = Math.max(1, Math.round(distances(line).at(-1)! / TURNS.along / TURNS.every))
     for (let k = 1; k < line.length; k++) {
@@ -304,6 +311,7 @@ export class Drawing {
       }
       points.push(b)
     }
+    if (!besideMarks) return points
     // where it comes too close to a mark, a place to turn a little further out: on the same side of a cardinal mark,
     // on the channel's side of a red or green one
     const [latM, lonM] = perDegree(line[0]![1])
