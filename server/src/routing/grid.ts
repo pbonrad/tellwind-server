@@ -190,3 +190,29 @@ export function distanceFrom(width: number, height: number, is: (i: number) => b
 
 /** Cells no route may enter: land, and ground that falls dry. */
 export const closed = (depth: number) => depth >= DRYING
+
+/** The deepest water within so many cells of each (a square), at most `most` (cm); what is closed, unknown or doubtful doesn't count. */
+export function deepestAround(grid: Grid, reach: number, most: number): Int16Array<ArrayBuffer> {
+  const { width, height, depth } = grid
+  const out = new Int16Array(width * height)
+  for (let i = 0; i < out.length; i++) out[i] = depth[i]! >= DOUBTFUL || closed(depth[i]!) ? 0 : Math.min(most, depth[i]!)
+  const longest = Math.max(width, height)
+  const line = new Int16Array(longest)
+  const queue = new Int32Array(longest)
+  // the largest of a moving window, first along the rows, then along the columns
+  const along = (start: number, step: number, n: number) => {
+    for (let k = 0; k < n; k++) line[k] = out[start + k * step]!
+    let [first, last] = [0, 0]
+    for (let k = 0; k < n + reach; k++) {
+      if (k < n) {
+        while (last > first && line[queue[last - 1]!]! <= line[k]!) last--
+        queue[last++] = k
+      }
+      if (queue[first]! < k - 2 * reach) first++
+      if (k >= reach) out[start + (k - reach) * step] = line[queue[first]!]!
+    }
+  }
+  for (let y = 0; y < height; y++) along(y * width, 1, width)
+  for (let x = 0; x < width; x++) along(x, width, height)
+  return out
+}

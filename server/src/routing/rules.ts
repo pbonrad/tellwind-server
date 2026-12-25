@@ -17,12 +17,21 @@ export interface Costs {
   shore: number
   /** On top in the cell right beside land or too shallow water: the line would run along its edge. */
   edge: number
+  /** On top where the water within `DEEPER.near` is deeper, by how much: at most this. */
+  deeper: number
 }
 
-export const RECOMMENDED: Costs = { canal: 1.6, tight: [2, 4], red: null, shore: 0.5, edge: 3 }
+export const RECOMMENDED: Costs = { canal: 1.6, tight: [2, 4], red: null, shore: 0.5, edge: 3, deeper: 2 }
 /** When there is no way without it: too shallow as briefly, and as little, as possible. */
-export const THROUGH_RED: Costs = { canal: 1.6, tight: [2, 4], red: [10, 20], shore: 0.5, edge: 3 }
-export const SHORTEST: Costs = { canal: 1.05, tight: [1, 1.05], red: [1.6, 1.5], shore: 0.1, edge: 0.5 }
+export const THROUGH_RED: Costs = { canal: 1.6, tight: [2, 4], red: [10, 20], shore: 0.5, edge: 3, deeper: 2 }
+export const SHORTEST: Costs = { canal: 1.05, tight: [1, 1.05], red: [1.6, 1.5], shore: 0.1, edge: 0.5, deeper: 0 }
+/**
+ * Rather in deep water when that is close by (`near`), than over a shoal or between rocks where the depth is just enough: off
+ * Saint-Malo. Measured against the water around, so that a lake of much the same depth all over (IJsselmeer) is not
+ * gone round: it grows with the square, a metre more hardly counts.
+ * `enough`: more than this below the draft and what is kept from it is no better.
+ */
+export const DEEPER = { near: 500, enough: 3 }
 
 /** Water of unknown depth, and water shallow only because a coarse survey lies beside land (`DOUBTFUL`, grid.ts). */
 export const UNKNOWN_COST = 2

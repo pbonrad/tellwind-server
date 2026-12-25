@@ -438,6 +438,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   water 10 m on both sides, never at a lock or bridge. A change of course has to be worth 250 m (100 before).
 - The editor's buttons (owner, 2026-12-25: they took too much room): Undo, Redo and "Calculate again" are icons in the line with the distance;
   "Fewer points" is gone. "Export all" on the Routes page: every route in one GPX file, for another Tellwind.
+- Fewer rules and deeper water (owner, 2026-12-25): five rules of the route search that changed next to nothing were dropped after trying each of 47 without it. A
+  suggestion rather stays in deep water when that is within 500 m (off Saint-Malo it cut between the rocks beside the marked channel); measured
+  against the water around, so that the IJsselmeer, much the same depth all over, is not gone round.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

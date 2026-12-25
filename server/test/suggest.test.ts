@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areaAround, DOUBTFUL, emptyGrid, type Grid } from '../src/routing/grid.ts'
+import { areaAround, deepestAround, DOUBTFUL, emptyGrid, type Grid } from '../src/routing/grid.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
 import { tileSource } from '../src/seamap/tiles.ts'
 import { DRYING, LAND, UNKNOWN } from '../src/seascape/tiles.ts'
@@ -44,6 +44,34 @@ const through = (grid: Grid, line: number[][], depth: number) => {
 }
 
 describe('suggested routes (0.33)', () => {
+  it('stays in deep water that is close by, where the straight way is just deep enough', async () => {
+    const sea = (shoal: number, deep: number) =>
+      water((set) => {
+        set(0, 0, 255, 255, deep)
+        set(60, 122, 200, 255, shoal)
+      })
+    const over = async (shoal: number, deep: number) => {
+      const grid = sea(shoal, deep)
+      return through(grid, (await go(grid)).routes[0]!.line, shoal)
+    }
+    // at most the shoal's corners
+    expect(await over(260, 1000)).toBeLessThan(3)
+    // a lake a little deeper beside: straight on
+    expect(await over(340, 400)).toBeGreaterThan(135)
+  })
+
+  it('finds the deepest water around each cell', () => {
+    const grid = water((set) => {
+      set(0, 0, 255, 255, 300)
+      set(100, 100, 100, 100, 900)
+      set(104, 100, 104, 100, UNKNOWN)
+      set(200, 200, 200, 200, LAND)
+    })
+    const around = deepestAround(grid, 5, 700)
+    const of = (x: number, y: number) => around[y * grid.width + x]
+    expect([of(100, 100), of(95, 105), of(94, 100), of(105, 95), of(106, 100), of(200, 200), of(0, 0), of(255, 255)]).toEqual([700, 700, 300, 700, 300, 300, 300, 300])
+  })
+
   it('open water: one straight line between the places asked for', async () => {
     const found = await go(water(() => {}))
     expect(found).toMatchObject({ status: 'ok', routes: [{ kind: 'recommended', clearOfRocks: null }] })

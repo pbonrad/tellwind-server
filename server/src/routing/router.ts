@@ -1,14 +1,15 @@
 import FlatQueue from 'flatqueue'
 import { SPARE_M } from '../seascape/along.ts'
 import { UNKNOWN } from '../seascape/tiles.ts'
-import { closed, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
-import { BESIDE_COST, CHANGE_COST, CHANNEL_COST, DOUBTFUL_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
+import { closed, deepestAround, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
+import { BESIDE_COST, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
 
 /**
  * The search for a route on a grid (release 0.33): A* in eight directions. Every cell costs its length, times:
  * - tight water more the shallower it is, so that a route goes round it for a small detour but not for a long one
  * - too shallow water (`red`) only where asked for, by what is missing
  * - water of unknown depth and doubtful water (grid.ts) more: for harbours and entrances, no shortcut
+ * - water with deeper water close by more, by how much deeper that is
  * - near land and too shallow water up to half more: a preference, so narrow entrances stay possible
  * - a marked channel (`channel`, seamap/channels.ts) hardly more than deep water, whatever the depth there says
  * Never over land, ground that falls dry or `blocked` cells (rocks), nor diagonally between two of them.
@@ -49,6 +50,8 @@ export class Router {
   #knownFor: Costs | null = null
   readonly #away: Uint8Array
   readonly #far: number
+  /** How much deeper the water close by is (cm), as far as it matters. */
+  readonly #deeper: Int16Array
   /** Cells, then the network's points. */
   #cost: Float32Array
   /** The step into a cell; −1: from a point of the network. */
@@ -64,6 +67,9 @@ export class Router {
     this.#far = Math.min(255, Math.round((SHORE_M / grid.cellM) * 10))
     this.#away = distanceFrom(grid.width, grid.height, (i) => closed(grid.depth[i]!) || grid.depth[i]! < this.#draft, this.#far)
     const cells = grid.width * grid.height
+    const enough = this.#draft + (SPARE_M + DEEPER.enough) * 100
+    this.#deeper = deepestAround(grid, Math.round(DEEPER.near / grid.cellM), enough)
+    for (let i = 0; i < cells; i++) this.#deeper[i]! -= Math.min(enough, Math.max(0, grid.depth[i]!))
     this.blocked = new Uint8Array(cells)
     this.channel = new Uint8Array(cells)
     this.beside = new Uint8Array(cells)
@@ -155,10 +161,12 @@ export class Router {
     const shore = (this.marked[i] ? 0 : costs.shore * (1 - away / this.#far)) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0) - (this.marked[i] ? MARKED_LESS : 0) + SLOW_COST[this.slow[i]!]!
     if (d === UNKNOWN) return UNKNOWN_COST + shore
     if (d === DOUBTFUL) return DOUBTFUL_COST + shore
-    if (d < this.#draft) return costs.red ? costs.red[0] + (costs.red[1] * (this.#draft - d)) / 100 + shore : 0
+    // between marks the way is known
+    const deeper = this.marked[i] ? 0 : costs.deeper * (this.#deeper[i]! / (DEEPER.enough * 100)) ** 2
+    if (d < this.#draft) return costs.red ? costs.red[0] + (costs.red[1] * (this.#draft - d)) / 100 + shore + deeper : 0
     const spare = SPARE_M * 100 + this.grid.uncertainty[i]!
-    if (d >= this.#draft + spare) return 1 + shore
-    return costs.tight[0] + ((costs.tight[1] - costs.tight[0]) * (this.#draft + spare - d)) / spare + shore
+    if (d >= this.#draft + spare) return 1 + shore + deeper
+    return costs.tight[0] + ((costs.tight[1] - costs.tight[0]) * (this.#draft + spare - d)) / spare + shore + deeper
   }
 
   /** Whether the water here is too shallow for the draft. */
