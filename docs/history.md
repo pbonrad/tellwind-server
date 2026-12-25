@@ -472,6 +472,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
     depth is known. A bar shallow all around stays "too shallow": marks lead over tidal flats too (Neuwerk to the Weser). A fairway without marks costs
     more for each metre missing.
   - The Netherlands: Rijkswaterstaat's soundings go before the survey. Too shallow from Harlingen to Enkhuizen: 0.7 km instead of 6.0, nearly all beside the lock.
+- Water by departure (0.36.0, 2026-12-25, step 3 of the tide on routes, server only; pictures before any UI). At 5.5 kn and 1.8 m draft, first week of July 2026, tide without
+  wind, departures with half a metre to spare (in brackets: with at least the draft): Harlingen to Vlieland all; Den Helder to Lemmer 87 % (all); Den Helder to Harlingen 68 % (all);
+  Harlingen to Enkhuizen 67 % (all); Harlingen to Terschelling 47 % (75 %); Lauwersoog to Schiermonnikoog 30 % (54 %); Cuxhaven to the Weser 19 % (28 %); West-Terschelling to Nes 0 % (23 %).
+  - The wind counts for the whole forecast: Open-Meteo's own older forecasts, compared with the gauges, halve the tide's error up to 3 days ahead.
+  - Too little water beside a lock also where a deeper gap of less than 200 m lies between (the lake side of Kornwerderzand).
+  - The gauges' non-commercial licence is fine for a release (owner).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

@@ -19,7 +19,9 @@ import { Lakes } from './seascape/waters.ts'
 import { netherlandsSoundings } from './soundings/netherlands.ts'
 import { Soundings } from './soundings/soundings.ts'
 import { TideGauges } from './tides/gauges.ts'
+import { WaterLevels } from './tides/levels.ts'
 import { TidalWeather } from './tides/service.ts'
+import type { LevelsAt } from './planned/water.ts'
 import { Suggester } from './routing/suggester.ts'
 import { parseChannel } from './notify/channels/index.ts'
 import { ServerChannels } from './notify/server-channels.ts'
@@ -42,12 +44,14 @@ const seascape = config.depthsEnabled ? SeascapeTiles.from(pool, config.seascape
 const openMeteo = config.weatherService === 'open-meteo' ? new OpenMeteo({ apiKey: config.openMeteoApiKey, budget: new CallBudget(config.openMeteoCallsPerDay) }) : undefined
 // its tide is replaced by that of tide gauges (tides/)
 const lakes = seascape && new Lakes(seascape)
-const tidal = (service: OpenMeteo) =>
-  new TidalWeather(service, new TideGauges({ pool, url: config.tidesUrl }), {
-    water: lakes && ((lat, lon) => lakes.at(lat, lon)),
-    log: { warn: (obj, msg) => app.log.warn(obj, msg) },
-  })
-const weather = config.simulatedWeather ? new SimulatedWeather() : openMeteo && config.tidesEnabled ? tidal(openMeteo) : openMeteo
+const gauges = config.tidesEnabled && !config.simulatedWeather ? new TideGauges({ pool, url: config.tidesUrl }) : undefined
+const tides = {
+  water: lakes && ((lat: number, lon: number) => lakes.at(lat, lon)),
+  log: { warn: (obj: object, msg: string) => app.log.warn(obj, msg) },
+}
+const weather = config.simulatedWeather ? new SimulatedWeather() : openMeteo && gauges ? new TidalWeather(openMeteo, gauges, tides) : openMeteo
+// and with the wind's part, when a route has enough water
+const levels = gauges && new WaterLevels({ pool, gauges, model: openMeteo, ...tides })
 const external = { ...(geocoder ? { geocoder } : {}), ...(weather ? { weather } : {}) }
 // one cache for the dashboards' weather and the worker's weather warnings
 const weatherNow = weather ? new WeatherNow(weather) : undefined
@@ -62,7 +66,8 @@ const suggester =
     ? new Suggester({ databaseUrl: config.databaseUrl, seascapeUrl: config.seascapeTilesUrl, soundings: config.soundingsEnabled, seamapUrl: config.seamapEnabled ? config.seamapTilesUrl : null })
     : undefined
 const shared = { ...(depths ? { depths } : {}), ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
-const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}), ...(suggester ? { suggester } : {}), ...(registers ? { registers } : {}) })
+const waterLevels: LevelsAt | undefined = levels && ((...at) => levels.at(...at))
+const app = buildApp({ config, pool, setup, ...(waterLevels ? { waterLevels } : {}), onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}), ...(suggester ? { suggester } : {}), ...(registers ? { registers } : {}) })
 app.live.start()
 
 const channels = config.notifyUrls.map((u) => parseChannel(u))

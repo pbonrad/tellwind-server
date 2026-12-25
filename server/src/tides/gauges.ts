@@ -36,7 +36,7 @@ const KEPT = 300
 const blockOf = (t: number) => Math.floor(t / BLOCK)
 
 /** Keeps the last few answers, also those under way; failures are not kept. */
-class Kept<T> {
+export class Kept<T> {
   readonly #map = new Map<string, Promise<T>>()
 
   get(key: string, make: () => Promise<T>): Promise<T> {

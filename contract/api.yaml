@@ -2297,6 +2297,34 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /api/v1/boats/{boatId}/routes/{routeId}/water:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: routeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRouteWater
+      description: |
+        When there is enough water along a planned route (0.36; owner and crew, never on share pages; a forecast from public surveys,
+        not for navigation): every quarter of an hour of the coming week as a departure at `speed`, with the depths at the lowest
+        tide plus how high the water stands when the boat passes, from tide gauges and, as far as the forecast goes, the wind.
+        Waiting at locks or for the tide is not known. At most 60 requests a minute per user. 503 with DEPTHS_ENABLED or TIDES_ENABLED=false.
+      parameters:
+        - { name: reverse, in: query, schema: { type: boolean, default: false }, description: 'Sailed from the end to the start.' }
+        - { name: from, in: query, schema: { type: number, minimum: 0, default: 0 }, description: 'Set out this far along the route (m, in the direction sailed).' }
+        - { name: speed, in: query, schema: { type: number, minimum: 0.5, maximum: 25 }, description: "m/s; default the boat's planning speed, else 5 kn." }
+        - { name: depart, in: query, schema: { type: string, format: date-time }, description: 'Also the marks at this departure (`passing`), from an hour ago to a week ahead.' }
+      responses:
+        '200':
+          description: The departures with enough water.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteWater' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/boats/{boatId}/routes/{routeId}:
     parameters:
       - { $ref: '#/components/parameters/boatId' }
@@ -4135,6 +4163,51 @@ components:
         stretches: { type: array, items: { $ref: '#/components/schemas/RouteDepth' } }
         noDepth: { type: number, description: 'm of the line without a known depth (harbours, canals, gaps in the surveys, between the marks of a channel that a survey is too coarse to show, or shows beside them)' }
         tooShallow: { type: number, description: 'm of the line that are too shallow' }
+
+    RouteWater:
+      type: object
+      additionalProperties: false
+      description: >-
+        When there is enough water along a planned route (0.36). Approximate: not for navigation, and enough does not say that the boat fits.
+        pending: its depths are not worked out yet; no_draft: the boat's draft is not known; no_tide: a shallow place has no tide gauge
+        near enough; failed: the gauges are out of reach. Only ready says anything about departures.
+      required: [status, reverse, speed, from, to, windows, decides, windUntil, passing]
+      properties:
+        status: { type: string, enum: [ready, pending, no_draft, no_tide, failed] }
+        reverse: { type: boolean }
+        speed: { type: number, description: m/s }
+        from: { type: string, format: date-time, description: The first departure looked at. }
+        to: { type: string, format: date-time, description: The last departure looked at. }
+        windows:
+          type: array
+          description: Runs of departures with enough water, or just enough, in order; at every other departure the route is too shallow somewhere.
+          items:
+            type: object
+            additionalProperties: false
+            required: [from, to, kind]
+            properties:
+              from: { type: string, format: date-time, description: The first departure of the run. }
+              to: { type: string, format: date-time, description: The last departure of the run. }
+              kind: { type: string, enum: [enough, tight], description: 'tight: somewhere less than the draft + 0.5 m + how far the depth may be off (as RouteDepth)' }
+        decides:
+          type: [object, 'null']
+          additionalProperties: false
+          description: The place with the least water at the most departures; null where every departure has enough.
+          required: [distance, position, depth]
+          properties:
+            distance: { type: number, description: "m from the route's start along its line" }
+            position: { $ref: '#/components/schemas/Position' }
+            depth: { type: number, description: 'm at the lowest tide' }
+        windUntil: { type: [string, 'null'], format: date-time, description: 'Up to then the wind raising or lowering the water counts; null: the tide alone, or no tide.' }
+        passing:
+          type: [object, 'null']
+          additionalProperties: false
+          description: The route's marks with the water as it stands when the boat passes, at the departure asked for.
+          required: [depart, stretches, tooShallow]
+          properties:
+            depart: { type: string, format: date-time }
+            stretches: { type: array, items: { $ref: '#/components/schemas/RouteDepth' }, description: 'As RouteDepths, with `depth` and `usual` then instead of at the lowest tide.' }
+            tooShallow: { type: number, description: 'm of the line that are too shallow then' }
 
     RouteDepth:
       type: object

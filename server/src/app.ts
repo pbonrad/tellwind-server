@@ -30,6 +30,7 @@ import { LiveHub } from './live/hub.ts'
 import type { WaterwayRegisters } from './registers/register.ts'
 import type { SeamapTiles } from './seamap/tiles.ts'
 import type { Depths } from './seascape/along.ts'
+import type { LevelsAt } from './planned/water.ts'
 import type { Suggester } from './routing/suggester.ts'
 import { outlierParams } from './tracks/outliers.ts'
 import { DEFAULT_WEB_DIR, webRoutes } from './web/routes.ts'
@@ -79,6 +80,8 @@ export interface AppDeps {
   weather?: WeatherService
   /** Bridges and locks along a line being drawn; without them that check is not available. */
   seamapTiles?: SeamapTiles
+  /** How high the water stands at a place (0.36); none: not known when a route has enough. */
+  waterLevels?: LevelsAt
   /** Reads the depths along routes (0.33); none: no depths. */
   depths?: Depths
   /** Suggests routes (0.33); none: switched off. */
@@ -115,6 +118,7 @@ export function buildApp({
   routeForecasts: sharedRouteForecasts,
   seamapTiles,
   depths,
+  waterLevels,
   suggester,
   registers,
   wayCheckMs,
@@ -253,6 +257,7 @@ export function buildApp({
     seamap: config.seamapEnabled ?? true,
     ...(seamapTiles ? { seamapTiles } : {}),
     ...(depths ? { depths } : {}),
+    ...(waterLevels ? { waterLevels } : {}),
     ...(suggester ? { suggester } : {}),
     ...(registers ? { registers } : {}),
     ...(wayCheckMs ? { wayCheckMs } : {}),

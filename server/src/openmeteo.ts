@@ -358,7 +358,8 @@ export class OpenMeteo implements WeatherService {
         hourly: 'sea_level_height_msl',
       },
       'history',
-      callCost(1, 1),
+      // more than two weeks count as more than one call
+      Math.max(1, (to.getTime() - from.getTime()) / (14 * DAY)),
     )
     const h = answer?.hourly
     if (!h || !Array.isArray(h.time)) return { times: [], levels: [] }

@@ -89,15 +89,21 @@ interface Row {
 }
 const samplesOf = (r: Row): DepthSamples => ({ length: r.length_m, depths: r.depths, uncertainty: r.uncertainty, marked: r.marked })
 
-/** A route's tight and too shallow stretches; pending until the worker has looked at its line as it is. */
-export async function routeDepths(pool: Pool, routeId: string, draft: number | null): Promise<RouteDepths> {
+/** A route's depths as they were worked out; null until the worker has looked at its line as it is. */
+export async function storedDepths(pool: Pool, routeId: string): Promise<{ samples: DepthSamples; line: number[][]; beside: Beside[] } | null> {
   const { rows } = await pool.query<Row & { line: { coordinates: number[][] } }>(
     `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked, ${BESIDE}, ST_AsGeoJSON(r.geom::geometry, 7)::json AS line
        FROM planned_routes r JOIN route_depths d ON d.route_id = r.id AND d.geom_hash = r.geom_hash WHERE r.id = $1`,
     [routeId],
   )
   const row = rows[0]
-  return row ? depthsOf(samplesOf(row), row.line.coordinates, draft, row.beside) : empty('pending')
+  return row ? { samples: samplesOf(row), line: row.line.coordinates, beside: row.beside } : null
+}
+
+/** A route's tight and too shallow stretches; pending until they are worked out. */
+export async function routeDepths(pool: Pool, routeId: string, draft: number | null): Promise<RouteDepths> {
+  const stored = await storedDepths(pool, routeId)
+  return stored ? depthsOf(stored.samples, stored.line, draft, stored.beside) : empty('pending')
 }
 
 /** How much of each route is too shallow (m), for the routes list; none without a draft. */

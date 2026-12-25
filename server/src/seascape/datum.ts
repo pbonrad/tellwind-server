@@ -41,6 +41,8 @@ export const NO_CORRECTION: Correction = { cm: 0, uncertainty: 0 }
  * and at about −0.25 m on average in winter (Rijkswaterstaat's level decision of 2018).
  */
 export const TIDELESS: Correction = { cm: 30, uncertainty: 10 }
+/** Whether a stored depth was corrected as a lake's or a tideless sea's: its uncertainty tells. */
+export const isTideless = (uncertainty: number): boolean => uncertainty === TIDELESS.uncertainty
 
 interface Grid {
   name: string

@@ -63,6 +63,8 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
 - `tide_squares`, `tide_levels` (migration 0062, 0.36.0): the tide gauges in and around a degree square, and a gauge's predicted levels (m above mean sea
   level, every 10 minutes) in blocks of 8 days since 1970. No `boat_id`. The migration also emptied `harbour_sea_levels` and set
   `marine_checked_at` to NULL where there was a sea level, so that both are asked for again.
+- `tide_means` (migration 0064, 0.36.0): Open-Meteo's mean sea level over a year in a square of 0.2° (NULL = none there), renewed after 180 days: what its daily average is
+  compared with for the wind's part of the water level. No `boat_id`.
 - `harbour_sea_levels` (migration 0035, release 0.20, owner's decision: asked once, then stored): the hourly sea
   level Open-Meteo gave around a track's departure or arrival (± `TIDE_WINDOW_HOURS`), raw (`times`, `levels`), so
   `harbourTide` works the turns out again on every look and a change to it reaches old tracks. Key (boat, place to

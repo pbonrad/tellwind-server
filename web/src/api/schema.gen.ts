@@ -1181,6 +1181,45 @@ export type RouteDepths = {
   tooShallow: number
 }
 
+/** When there is enough water along a planned route (0.36). Approximate: not for navigation, and enough does not say that the boat fits. pending: its depths are not worked out yet; no_draft: the boat's draft is not known; no_tide: a shallow place has no tide gauge near enough; failed: the gauges are out of reach. Only ready says anything about departures. */
+export type RouteWater = {
+  status: "ready" | "pending" | "no_draft" | "no_tide" | "failed"
+  reverse: boolean
+  /** m/s */
+  speed: number
+  /** The first departure looked at. */
+  from: string
+  /** The last departure looked at. */
+  to: string
+  /** Runs of departures with enough water, or just enough, in order; at every other departure the route is too shallow somewhere. */
+  windows: {
+    /** The first departure of the run. */
+    from: string
+    /** The last departure of the run. */
+    to: string
+    /** tight: somewhere less than the draft + 0.5 m + how far the depth may be off (as RouteDepth) */
+    kind: "enough" | "tight"
+  }[]
+  /** The place with the least water at the most departures; null where every departure has enough. */
+  decides: {
+    /** m from the route's start along its line */
+    distance: number
+    position: Position
+    /** m at the lowest tide */
+    depth: number
+  } | null
+  /** Up to then the wind raising or lowering the water counts; null: the tide alone, or no tide. */
+  windUntil: string | null
+  /** The route's marks with the water as it stands when the boat passes, at the departure asked for. */
+  passing: {
+    depart: string
+    /** As RouteDepths, with `depth` and `usual` then instead of at the lowest tide. */
+    stretches: RouteDepth[]
+    /** m of the line that are too shallow then */
+    tooShallow: number
+  } | null
+}
+
 export type RouteDepth = {
   id: string
   /** At the lowest tide: shallow (less than the draft); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. */
@@ -3517,6 +3556,27 @@ export interface Operations {
     response: RouteDepartures
     responseKind: 'json'
   }
+  getRouteWater: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}/water'
+    params: {
+      boatId: string
+      routeId: string
+    }
+    query: {
+      /** Sailed from the end to the start. */
+      reverse?: boolean
+      /** Set out this far along the route (m, in the direction sailed). */
+      from?: number
+      /** m/s; default the boat's planning speed, else 5 kn. */
+      speed?: number
+      /** Also the marks at this departure (`passing`), from an hour ago to a week ahead. */
+      depart?: string
+    }
+    body: never
+    response: RouteWater
+    responseKind: 'json'
+  }
   getRoute: {
     method: 'GET'
     path: '/api/v1/boats/{boatId}/routes/{routeId}'
@@ -3809,6 +3869,7 @@ export const operations = {
   exportRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/export', responseKind: 'text' },
   getRouteWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/weather', responseKind: 'json' },
   getRouteDepartures: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/departures', responseKind: 'json' },
+  getRouteWater: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/water', responseKind: 'json' },
   getRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },
   deleteRoute: { method: 'DELETE', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'none' },
   updateRoute: { method: 'PATCH', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },

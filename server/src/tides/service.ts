@@ -13,8 +13,8 @@ import { REACH_M, TIDAL_M, type TideGauges } from './gauges.ts'
  * - inland (no sea or lake close by) only a gauge within INLAND_M counts, else the model stays
  * The gauges' tide knows no wind. Predictions, never for navigation.
  */
-const FULL_M = 20_000
-const INLAND_M = 10_000
+export const FULL_M = 20_000
+export const INLAND_M = 10_000
 const NEAREST = 3
 const DAY = 86_400_000
 const PLACES = 2000
@@ -23,6 +23,13 @@ export interface TideOptions {
   /** What water lies at a place; none: DEPTHS_ENABLED=false, lakes are not known. */
   water?: ((lat: number, lon: number) => Promise<Water>) | undefined
   log?: { warn(obj: object, msg: string): void } | undefined
+}
+
+/** The three nearest gauges with a tide, nearer ones count more; the weights add up to 1. */
+export function weighed(near: { id: string; range: number; distance: number }[]): { id: string; weight: number }[] {
+  const gauges = near.filter((g) => g.range >= TIDAL_M).slice(0, NEAREST).map((g) => ({ id: g.id, weight: 1 / Math.max(500, g.distance) ** 2 }))
+  const sum = gauges.reduce((s, g) => s + g.weight, 0)
+  return gauges.map((g) => ({ ...g, weight: g.weight / sum }))
 }
 
 /** `share`: how much the gauges count (1: only they do), the rest is the model's. */
@@ -154,8 +161,6 @@ export class TidalWeather implements WeatherService {
     if (water === 'lake') return 'lake'
     const first = near[0]!.distance
     if (water === 'inland' && first > INLAND_M) return 'model'
-    const gauges = near.filter((g) => g.range >= TIDAL_M).slice(0, NEAREST).map((g) => ({ id: g.id, weight: 1 / Math.max(500, g.distance) ** 2 }))
-    const sum = gauges.reduce((s, g) => s + g.weight, 0)
-    return { share: Math.min(1, (REACH_M - first) / (REACH_M - FULL_M)), gauges: gauges.map((g) => ({ ...g, weight: g.weight / sum })) }
+    return { share: Math.min(1, (REACH_M - first) / (REACH_M - FULL_M)), gauges: weighed(near) }
   }
 }

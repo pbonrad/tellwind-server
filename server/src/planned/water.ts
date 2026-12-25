@@ -1,0 +1,224 @@
+import type { Pool } from '../db.ts'
+import { distances, part } from '../geo/line.ts'
+import { believed, JOIN_M, SHORTEST_TIGHT_M, SPARE_M, type Beside, type DepthSamples } from '../seascape/along.ts'
+import { isTideless, lowWaterAt, TIDELESS_M } from '../seascape/datum.ts'
+import { depthsOf, storedDepths, type DepthDto } from '../seascape/routes.ts'
+import type { Levels } from '../tides/levels.ts'
+import { TIDAL_M } from '../tides/gauges.ts'
+
+/**
+ * When there is enough water along a planned route (0.36.0): every quarter of an hour of the coming week as a departure, and at each
+ * shallow place the depth at the lowest tide plus how high the water stands above that when the boat passes at its planning speed.
+ * Only places that are tight or too shallow at the lowest tide, or could be with an offshore wind, are looked at, by the rules of
+ * seascape/along.ts (nothing beside locks, bridges and harbours, nor where it is tight for less than 100 m). Lakes and seas without a tide keep their lowest level.
+ * Waiting at a lock or for the tide is not known. A forecast from old surveys, never for navigation: it does not say that the boat fits.
+ */
+const MINUTE = 60_000
+export const STEP_MS = 15 * MINUTE
+export const AHEAD_MS = 7 * 86_400_000
+/** The level's curve at a place, close enough to read between. */
+const CURVE_MS = 10 * MINUTE
+/** Samples so close together (m) are passed at the same time and count as one, the shallowest. */
+const BLOCK_M = 250
+/** The berth itself (m): on the depth tiles a route's ends often lie on the quay. */
+const BERTH_M = 100
+/** A wind off the land may take the water this far below the lowest tide (cm). */
+const BELOW_CM = 100
+
+export type WaterKind = 'enough' | 'tight' | 'shallow'
+
+export interface WaterWindowDto {
+  /** The first and last departure (quarters of an hour) of a run alike. */
+  from: string
+  to: string
+  kind: 'enough' | 'tight'
+}
+
+export interface RouteWaterDto {
+  /** no_tide: no tide gauge near enough to a shallow place; failed: the gauges are out of reach. */
+  status: 'ready' | 'pending' | 'no_draft' | 'no_tide' | 'failed'
+  reverse: boolean
+  speed: number
+  /** The departures looked at. */
+  from: string
+  to: string
+  windows: WaterWindowDto[]
+  /** The place that decides for the most departures; null where every one has enough. */
+  decides: { distance: number; position: { latitude: number; longitude: number }; depth: number } | null
+  /** The wind counts up to then; null: the tide alone. */
+  windUntil: string | null
+  /** The marks at the departure asked for. */
+  passing: { depart: string; stretches: DepthDto[]; tooShallow: number } | null
+}
+
+export interface WaterChoice {
+  speed: number
+  reverse: boolean
+  /** Sets out this far along the route, in the direction sailed (m). */
+  from: number
+  depart: Date | null
+  now: number
+}
+
+export type LevelsAt = (lat: number, lon: number, times: number[], sea: boolean) => Promise<Levels>
+
+/** A shallow place: where along the route, its least depth at the lowest tide, and how much more there has to be for enough (cm; below 0: that much to spare). */
+interface Spot {
+  at: number
+  depth: number
+  lack: number
+  place: Place | null
+}
+/** How high the water stands above the lowest tide (cm), every CURVE_MS from the first time on. */
+interface Place {
+  lat: number
+  lon: number
+  sea: boolean
+  curve: Float64Array | null
+}
+
+const iso = (t: number) => new Date(t).toISOString()
+
+/** When a line has enough water for a draft (m), from its depths. Throws when the gauges cannot be asked. */
+export async function waterAlong(samples: DepthSamples, line: number[][], beside: Beside[], draft: number, levelsAt: LevelsAt, choice: WaterChoice): Promise<RouteWaterDto> {
+  const { speed, reverse, from, now } = choice
+  const { length, depths, uncertainty } = samples
+  const need = Math.round(draft * 100)
+  const step = depths.length > 1 ? length / (depths.length - 1) : 0
+  const along = distances(line)
+  const first = Math.ceil(now / STEP_MS) * STEP_MS
+  const last = first + AHEAD_MS
+  /** Seconds after the departure; before 0 the boat is past it. */
+  const after = (at: number) => ((reverse ? length - at : at) - from) / speed
+
+  const counts = believed(samples, draft, beside)
+  const believes = (i: number) => counts(i) && i * step >= BERTH_M && length - i * step >= BERTH_M
+  const spare = (i: number) => need + SPARE_M * 100 + uncertainty[i]!
+  const brief = new Uint8Array(depths.length)
+  for (let i = 0, a = -1, b = -1; i <= depths.length; i++) {
+    const little = i < depths.length && believes(i) && depths[i]! < spare(i)
+    if (a >= 0 && (i === depths.length || (little && (i - b) * step >= JOIN_M))) {
+      if ((b - a + 1) * step < SHORTEST_TIGHT_M) brief.fill(1, a, b + 1)
+      a = -1
+    }
+    if (little) [a, b] = [a < 0 ? i : a, i]
+  }
+  const enoughAt = (i: number) => (brief[i] ? need : spare(i))
+  const matters = (i: number) => believes(i) && depths[i]! < spare(i) + BELOW_CM && after(i * step) >= 0
+
+  const places = new Map<string, Place>()
+  const placeOf = (i: number): Place | null => {
+    if (isTideless(uncertainty[i]!)) return null
+    const [lon, lat] = part(line, along, i * step, i * step)[0]!
+    // a survey from the lowest tide does not say whether it is a lake
+    const sea = uncertainty[i]! > 0
+    const key = `${lat.toFixed(2)},${lon.toFixed(2)},${sea}`
+    let place = places.get(key)
+    if (!place) places.set(key, (place = { lat, lon, sea, curve: null }))
+    return place
+  }
+  const spots = new Map<string, Spot>()
+  const placed: (Place | null)[] = []
+  for (let i = 0; i < depths.length; i++) {
+    if (!matters(i)) continue
+    const place = (placed[i] = placeOf(i))
+    const key = `${Math.floor((i * step) / BLOCK_M)}:${place === null}`
+    const spot = spots.get(key)
+    const lack = enoughAt(i) - depths[i]!
+    if (!spot) spots.set(key, { at: i * step, depth: depths[i]!, lack, place })
+    else {
+      if (depths[i]! < spot.depth) Object.assign(spot, { at: i * step, depth: depths[i]!, place })
+      spot.lack = Math.max(spot.lack, lack)
+    }
+  }
+
+  const start = Math.min(first, choice.depart?.getTime() ?? first)
+  const end = Math.max(last, choice.depart?.getTime() ?? last) + ((length - from) / speed) * 1000
+  const times = Array.from({ length: Math.ceil((end - start) / CURVE_MS) + 2 }, (_, k) => start + k * CURVE_MS)
+  let windUntil: number | null = Infinity
+  const unknown = new Set<Place>()
+  await Promise.all(
+    [...places.values()].map(async (place) => {
+      const low = lowWaterAt(place.lat, place.lon)
+      if (low && (low.value < TIDELESS_M || 2 * low.value < TIDAL_M)) return
+      const levels = low ? await levelsAt(place.lat, place.lon, times, place.sea) : 'unknown'
+      if (levels === 'tideless') return
+      if (levels === 'unknown') {
+        unknown.add(place)
+        return
+      }
+      windUntil = levels.windUntil === null || windUntil === null ? null : Math.min(windUntil, levels.windUntil)
+      place.curve = Float64Array.from(levels.levels, (v) => (v + low!.value) * 100)
+    }),
+  )
+  const riseAt = (place: Place | null, t: number): number => {
+    if (!place?.curve) return 0
+    const k = (t - start) / CURVE_MS
+    const i = Math.floor(k)
+    return place.curve[i]! + (place.curve[i + 1]! - place.curve[i]!) * (k - i)
+  }
+  const answer = { reverse, speed, from: iso(first), to: iso(last), windows: [], decides: null, windUntil: null, passing: null }
+  // where the lowest tide is enough an unknown one does no harm
+  if ([...spots.values()].some((s) => s.place && unknown.has(s.place) && s.lack > 0)) return { status: 'no_tide', ...answer }
+
+  const list = [...spots.values()].map((s) => ({ ...s, after: after(s.at) * 1000 }))
+  const windows: WaterWindowDto[] = []
+  const deciding = new Map<(typeof list)[number], number>()
+  let before: WaterKind = 'shallow'
+  for (let depart = first; depart <= last; depart += STEP_MS) {
+    let worst: (typeof list)[number] | null = null
+    let most = 0
+    let kind: WaterKind = 'enough'
+    for (const s of list) {
+      const rise = riseAt(s.place, depart + s.after)
+      if (s.depth + rise < need) kind = 'shallow'
+      else if (rise < s.lack && kind === 'enough') kind = 'tight'
+      if (s.lack - rise > most) {
+        most = s.lack - rise
+        worst = s
+      }
+    }
+    if (worst) deciding.set(worst, (deciding.get(worst) ?? 0) + 1)
+    if (kind !== 'shallow') {
+      if (kind === before) windows.at(-1)!.to = iso(depart)
+      else windows.push({ from: iso(depart), to: iso(depart), kind })
+    }
+    before = kind
+  }
+  const decides = [...deciding].sort((a, b) => b[1] - a[1])[0]?.[0]
+  return {
+    status: 'ready',
+    ...answer,
+    windows,
+    decides: decides ? { distance: Math.round(decides.at), position: positionOf(line, along, decides.at), depth: decides.depth / 100 } : null,
+    windUntil: windUntil === null || windUntil === Infinity ? null : iso(windUntil),
+    passing: choice.depart ? passingAt(choice.depart.getTime()) : null,
+  }
+
+  /** The marks as the lowest tide's, with the water as it stands when the boat is there. */
+  function passingAt(depart: number): RouteWaterDto['passing'] {
+    const then = depths.map((d, i) => (!believes(i) || after(i * step) < 0 ? null : matters(i) ? Math.round(d! + riseAt(placed[i]!, depart + after(i * step) * 1000)) : d!))
+    const { stretches, tooShallow } = depthsOf({ length, depths: then, uncertainty }, line, draft)
+    return { depart: iso(depart), stretches, tooShallow }
+  }
+}
+
+function positionOf(line: number[][], along: number[], at: number) {
+  const [lon, lat] = part(line, along, at, at)[0]!
+  return { latitude: Number(lat.toFixed(6)), longitude: Number(lon.toFixed(6)) }
+}
+
+/** The same of a planned route. */
+export async function routeWater(pool: Pool, routeId: string, draft: number | null, levelsAt: LevelsAt, choice: WaterChoice, onError: (err: Error) => void): Promise<RouteWaterDto> {
+  const first = Math.ceil(choice.now / STEP_MS) * STEP_MS
+  const none = (status: RouteWaterDto['status']): RouteWaterDto => ({ status, reverse: choice.reverse, speed: choice.speed, from: iso(first), to: iso(first + AHEAD_MS), windows: [], decides: null, windUntil: null, passing: null })
+  const stored = await storedDepths(pool, routeId)
+  if (!stored) return none('pending')
+  if (draft === null) return none('no_draft')
+  try {
+    return await waterAlong(stored.samples, stored.line, stored.beside, draft, levelsAt, { ...choice, from: Math.min(choice.from, stored.samples.length) })
+  } catch (err) {
+    onError(err as Error)
+    return none('failed')
+  }
+}

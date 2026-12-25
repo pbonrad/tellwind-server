@@ -296,8 +296,8 @@ export class Depths {
   }
 }
 
-/** Where the water is tight or too shallow for a draft (m), in route order, and how much of the line has no depth (m). */
-export function stretches(samples: DepthSamples, draft: number, beside: Beside[] = []): { stretches: Stretch[]; noDepth: number } {
+/** Whether the depth of a sample counts: not a coarse survey's banks between the marks of a channel, or the walls of a lock or bridge. */
+export function believed(samples: DepthSamples, draft: number, beside: Beside[] = []): (i: number) => boolean {
   const { length, depths, uncertainty } = samples
   const n = depths.length
   const step = n > 1 ? length / (n - 1) : 0
@@ -309,16 +309,33 @@ export function stretches(samples: DepthSamples, draft: number, beside: Beside[]
     if (!step || !outer) continue
     for (const way of [-1, 1]) {
       const edge = way < 0 ? Math.max(0, Math.ceil((at - reach) / step)) : Math.min(n - 1, Math.floor((at + reach) / step))
-      let i = edge
-      while (i >= 0 && i < n && (depths[i] == null || little(i))) i += way
-      if (Math.abs(i - edge) * step <= outer) for (let k = edge; k !== i; k += way) near[k] = 1
+      const less = (i: number) => i >= 0 && i < n && (depths[i] == null || little(i))
+      // one stretch after the other, those less than JOIN_M apart (0.36.0: the lake side of Kornwerderzand)
+      for (let end = edge; ; ) {
+        let from = end
+        while (from >= 0 && from < n && !less(from) && Math.abs(from - end) * step < JOIN_M) from += way
+        if (!less(from)) break
+        let to = from
+        while (less(to + way)) to += way
+        if (Math.abs(to + way - edge) * step > outer) break
+        for (let k = edge; k !== to + way; k += way) near[k] = 1
+        end = to + way
+      }
     }
   }
-  /** A coarse survey's banks between the marks of a channel, or the walls of a lock or bridge. */
-  const notShown = (i: number) => (!!samples.marked?.[i] || near[i] === 1) && little(i)
+  return (i) => depths[i] != null && !((!!samples.marked?.[i] || near[i] === 1) && little(i))
+}
+
+/** Where the water is tight or too shallow for a draft (m), in route order, and how much of the line has no depth (m). */
+export function stretches(samples: DepthSamples, draft: number, beside: Beside[] = []): { stretches: Stretch[]; noDepth: number } {
+  const { length, depths, uncertainty } = samples
+  const n = depths.length
+  const step = n > 1 ? length / (n - 1) : 0
+  const need = Math.round(draft * 100)
+  const counts = believed(samples, draft, beside)
   const kindOf = (i: number): Stretch['kind'] | null => {
     const d = depths[i]
-    if (d === null || d === undefined || notShown(i)) return null
+    if (d == null || !counts(i)) return null
     return d < need ? 'shallow' : d < need + SPARE_M * 100 + uncertainty[i]! ? 'tight' : null
   }
   const kinds = depths.map((_, i) => kindOf(i))
@@ -350,7 +367,7 @@ export function stretches(samples: DepthSamples, draft: number, beside: Beside[]
     const known = depths.slice(a, b + 1).filter((d): d is number => d != null).sort((x, y) => x - y)
     return { kind, from: from(a), to: to(b), depth: depths[at]! / 100, depthAt: at * step, usual: known[Math.floor(known.length / 2)]! / 100 }
   }
-  const missing = depths.reduce((sum: number, d, i) => (d === null || notShown(i) ? sum + to(i) - from(i) : sum), 0)
+  const missing = depths.reduce((sum: number, _, i) => (!counts(i) ? sum + to(i) - from(i) : sum), 0)
   return {
     stretches: [...shallow.map((r) => stretch('shallow', r)), ...tight.map((r) => stretch('tight', r))].sort((a, b) => a.from - b.from),
     noDepth: missing,

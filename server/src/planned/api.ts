@@ -23,6 +23,7 @@ import { besideOf, depthsOf, drawnDepths, routeDepths, shallowParts } from '../s
 import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
+import { AHEAD_MS, routeWater, type LevelsAt } from './water.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type PassageOptions, type RouteForecast, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
 
@@ -46,6 +47,8 @@ export interface PlannedRouteOptions {
   seamapTiles?: SeamapTiles
   /** Reads the depths along routes and lines being drawn (0.33, `DEPTHS_ENABLED`, default on); none: no depths. */
   depths?: Depths
+  /** How high the water stands (0.36, `TIDES_ENABLED`, needs the depths); none: not known when there is enough. */
+  waterLevels?: LevelsAt
   /** Suggests routes (0.33, `ROUTING_ENABLED`, default off). */
   suggester?: Suggester
   /** Official registers of bridges and locks (0.34): there before the first route is suggested. */
@@ -62,6 +65,7 @@ const REGISTER_MS = 20_000
 const WAY_CHECK_MAX_M = 2_000_000
 const WAY_CHECKS_PER_MINUTE = 60
 const SUGGESTIONS_PER_MINUTE = 60
+const WATER_PER_MINUTE = 60
 
 interface Position {
   latitude: number
@@ -301,6 +305,22 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       source: forecast.source,
       simulated: forecast.source === 'simulated',
     }
+  })
+
+  // when there is enough water along a route (0.36; owner and crew, never share pages), and its marks at one departure
+  const waterLimit = new RateLimiter(WATER_PER_MINUTE)
+  app.get(`${base}/:routeId/water`, auth, async (req) => {
+    const boat = await boatFor(req)
+    const choice = passageChoice(req, boat)
+    const { depart: asked } = req.query as { depart?: string }
+    const now = Date.now()
+    const depart = asked === undefined ? null : new Date(asked)
+    if (depart && !(depart.getTime() >= now - DEPART_PAST_MS && depart.getTime() <= now + AHEAD_MS)) throw new HttpError(400, 'bad_request', 'depart: a time from an hour ago to a week ahead')
+    if (!(await getRoute(pool, boat.id, routeId(req)))) throw unknown()
+    const wait = waterLimit.hit(currentUser(req).id)
+    if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
+    if (!opts.depths || !opts.waterLevels) throw new HttpError(503, 'unavailable', 'Depths or tides are not available', { 'Retry-After': '60' })
+    return routeWater(pool, routeId(req), boat.details.draft, opts.waterLevels, { ...choice, depart, now }, (err) => req.log.warn({ err: { message: err.message } }, 'water along a route failed'))
   })
 
   app.patch(`${base}/:routeId`, auth, async (req) => {
