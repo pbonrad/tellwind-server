@@ -142,6 +142,7 @@ describe('planned routes', () => {
     const user = userEvent.setup()
     open('/boats/1/routes')
     expect(await screen.findByRole('link', { name: /Kiel ↔ Marstal/ })).toHaveAttribute('href', '/boats/1/routes/1')
+    expect(screen.getByRole('link', { name: 'Export all' })).toHaveAttribute('href', '/api/v1/boats/1/routes/export')
     await user.type(screen.getByRole('searchbox'), 'ecker')
     expect(screen.queryByRole('link', { name: /Kiel ↔ Marstal/ })).toBeNull()
     expect(screen.getByText('1 route found')).toBeInTheDocument()
@@ -177,6 +178,7 @@ describe('planned routes', () => {
     const user = userEvent.setup()
     open('/boats/1/routes')
     expect(await screen.findByRole('heading', { name: 'No routes yet' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Export all' })).toBeNull() // nothing to export
     await user.click(screen.getByRole('button', { name: 'Import' }))
     const dialog = screen.getByRole('dialog', { name: 'Import routes' })
     await user.upload(within(dialog).getByLabelText('Choose a file'), new File(['<gpx/>'], 'plan.gpx'))

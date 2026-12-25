@@ -1287,6 +1287,8 @@ export const en = {
   'course.problem.unknown_route': 'Not sent: the boat does not have this route yet. Try again in a moment.',
   'course.problem.failed': 'Not changed: Signal K refused it.',
   'routes.import': 'Import',
+  'routes.exportAll': 'Export all',
+  'routes.exportHint': 'All routes in one GPX file, for another Tellwind or a plotter',
   'routes.importTitle': 'Import routes',
   'routes.none': 'No routes yet',
   'routes.noneText': 'A route is a planned way from one harbour to another. Plan it in an app like Navionics, export it as GPX and import it here, create it on the map, or open a finished track and choose "Save as route".',

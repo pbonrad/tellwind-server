@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
 import type { Boat, PlannedRoute, SaveOutcome } from '../api/schema.gen.ts'
+import { urlFor } from '../api/client.ts'
 import { boatName } from '../app/boats.ts'
 import { usePageTitle } from '../app/title.ts'
 import { Icon } from '../components/Icon.tsx'
@@ -71,6 +72,10 @@ export function RoutesPage() {
         {routes.data.length ? (
           <div className="page-head-actions">
             {drawLink}
+            <a className="button-secondary" href={urlFor('exportRoutes', { params: { boatId: boat.id } })} download title={t('routes.exportHint')}>
+              <Icon name="download" size={18} />
+              {t('routes.exportAll')}
+            </a>
             {importButton}
           </div>
         ) : null}

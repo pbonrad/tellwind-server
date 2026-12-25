@@ -2002,6 +2002,22 @@ paths:
         '413': { $ref: '#/components/responses/TooLarge' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /api/v1/boats/{boatId}/routes/export:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: exportRoutes
+      description: |
+        Downloads every planned route of the boat (owner and crew) in one GPX 1.1 file, one `<rte>` each as `exportRoute`
+        writes it, the one added first first. `importRoutes` reads it, at most 100 routes at a time. 404 without routes.
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/gpx+xml:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boats/{boatId}/routes/preview:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     post:

@@ -591,7 +591,8 @@ Good to know:
   you added the route, and under their count how long the route takes (from two sailings on the
   median, with the shortest and longest; sailings much shorter than the route or more than twice
   as long are listed but don't count). The download button at the bottom saves the route as GPX for a
-  plotter or another app. On the dashboard the destination's name opens its route. See
+  plotter or another app; *Export all* on the Routes page puts every route in one GPX file, which another Tellwind imports
+  (at most 100 routes at a time; place names you corrected are not taken along). On the dashboard the destination's name opens its route. See
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
 - **Creating a route:** *Create* on the Routes page, or the pencil among the buttons on a route's page to change
   its line. With suggested routes switched on (`ROUTING_ENABLED`) you first choose *Manual* or *Automatic*: automatic

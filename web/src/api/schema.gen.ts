@@ -3342,6 +3342,17 @@ export interface Operations {
     }
     responseKind: 'json'
   }
+  exportRoutes: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/routes/export'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: string
+    responseKind: 'text'
+  }
   previewRoutes: {
     method: 'POST'
     path: '/api/v1/boats/{boatId}/routes/preview'
@@ -3762,6 +3773,7 @@ export const operations = {
   stopCourse: { method: 'DELETE', path: '/api/v1/boats/{boatId}/course', responseKind: 'none' },
   listRoutes: { method: 'GET', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },
   importRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes', responseKind: 'json' },
+  exportRoutes: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/export', responseKind: 'text' },
   previewRoutes: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/preview', responseKind: 'json' },
   routeFromTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/from-track', responseKind: 'json' },
   drawRoute: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/drawn', responseKind: 'json' },

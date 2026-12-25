@@ -3,7 +3,7 @@ import { getUserBoat } from '../api/queries.ts'
 import { currentUser, requireUser } from '../auth/routes.ts'
 import { apiSpec, describeErrors } from '../contract.ts'
 import type { Pool } from '../db.ts'
-import { FORMATS, routeFileName, routeGpx } from '../export/formats.ts'
+import { FORMATS, routeFileName, routeGpx, routesGpx } from '../export/formats.ts'
 import { HttpError } from '../errors.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
@@ -157,6 +157,17 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const history = await routeHistory(pool, (await boatFor(req)).id, routeId(req))
     if (!history) throw unknown()
     return history
+  })
+
+  // all of them, for another Tellwind or a plotter (2026-12-25): the oldest first, so that an import keeps their order
+  app.get(`${base}/export`, auth, async (req, reply) => {
+    const routes = await listRoutes(pool, (await boatFor(req)).id, 'full')
+    if (!routes.length) throw new HttpError(404, 'not_found', 'No routes to export')
+    return reply
+      .header('Content-Type', FORMATS.gpx.contentType)
+      .header('Content-Disposition', `attachment; filename="tellwind-routes-${new Date().toISOString().slice(0, 10)}.gpx"`)
+      .header('Cache-Control', 'no-store')
+      .send(routesGpx(routes.reverse(), new Date()))
   })
 
   // the route for a plotter (2026-12-24)

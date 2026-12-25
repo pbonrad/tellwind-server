@@ -324,20 +324,28 @@ const routeName = (r: RouteExport) => `${r.start.place?.name ?? 'Start'} - ${r.e
  * A planned route as GPX 1.1 `<rte>` (2026-12-24), as stored: from its start to its end. Every waypoint has a name, as
  * some plotters ask for one: the ends their places', those between a number.
  */
-export function routeGpx(r: RouteExport, exportedAt: Date): string {
-  const points = r.geometry.coordinates
-  const name = (i: number) =>
-    i === 0 ? (r.start.place?.name ?? 'Start') : i === points.length - 1 ? (r.end.place?.name ?? 'End') : String(i + 1).padStart(3, '0')
+export const routeGpx = (r: RouteExport, exportedAt: Date) => routesGpx([r], exportedAt)
+
+/** Several routes in one file, one `<rte>` each (2026-12-25), which the import of routes reads again. */
+export function routesGpx(routes: RouteExport[], exportedAt: Date): string {
+  const rte = (r: RouteExport) => {
+    const points = r.geometry.coordinates
+    const name = (i: number) =>
+      i === 0 ? (r.start.place?.name ?? 'Start') : i === points.length - 1 ? (r.end.place?.name ?? 'End') : String(i + 1).padStart(3, '0')
+    return [
+      '  <rte>',
+      `    <name>${xml(routeName(r))}</name>`,
+      ...points.map(([lon, lat], i) => `    <rtept lat="${lat}" lon="${lon}"><name>${xml(name(i))}</name></rtept>`),
+      '  </rte>',
+    ]
+  }
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<gpx version="1.1" creator="Tellwind" xmlns="http://www.topografix.com/GPX/1/1"' +
       ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"' +
       ' xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">',
     `  <metadata><time>${exportedAt.toISOString()}</time></metadata>`,
-    '  <rte>',
-    `    <name>${xml(routeName(r))}</name>`,
-    ...points.map(([lon, lat], i) => `    <rtept lat="${lat}" lon="${lon}"><name>${xml(name(i))}</name></rtept>`),
-    '  </rte>',
+    ...routes.flatMap(rte),
     '</gpx>',
     '',
   ].join('\n')

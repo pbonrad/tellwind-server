@@ -105,8 +105,8 @@ const dto = (r: RouteRow): PlannedRouteDto => ({
 })
 
 /** Every route of the boat, the one added last first; simplified lines. */
-export async function listRoutes(pool: Pool, boatId: string): Promise<PlannedRouteDto[]> {
-  const { rows } = await pool.query<RouteRow>(`${select('simplified')} WHERE r.boat_id = $1 ORDER BY r.created_at DESC, r.id DESC`, [boatId])
+export async function listRoutes(pool: Pool, boatId: string, line: 'simplified' | 'full' = 'simplified'): Promise<PlannedRouteDto[]> {
+  const { rows } = await pool.query<RouteRow>(`${select(line)} WHERE r.boat_id = $1 ORDER BY r.created_at DESC, r.id DESC`, [boatId])
   return rows.map(dto)
 }
 

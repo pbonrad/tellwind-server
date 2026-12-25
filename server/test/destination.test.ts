@@ -4,6 +4,7 @@ import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { expectedDuration } from '../src/planned/history.ts'
+import { previewRoutes } from '../src/planned/routes.ts'
 import { parseRoutes } from '../src/planned/parse.ts'
 import { arrivalRadius, etaAt, locate } from '../src/planned/progress.ts'
 import { createShare } from '../src/shares/shares.ts'
@@ -211,6 +212,18 @@ describe('destination (API)', () => {
     expect(file.body).toContain('<name>002</name>')
     expect((await call(url, '/api/v1/boats/{boatId}/routes/{routeId}/export', { cookie, params: { boatId, routeId: '999' } })).status).toBe(404)
     expect((await call(url, '/api/v1/boats/{boatId}/routes/{routeId}/export', { params: { boatId, routeId: id } })).status).toBe(401)
+
+    // all of them in one file, the oldest first, with their full lines: here again nothing is new
+    const all = await call(url, '/api/v1/boats/{boatId}/routes/export', { cookie, params: { boatId } })
+    expect(all.status).toBe(200)
+    expect(all.headers.get('content-disposition')).toMatch(/^attachment; filename="tellwind-routes-\d{4}-\d\d-\d\d\.gpx"$/)
+    const list = ((await call(url, '/api/v1/boats/{boatId}/routes', { cookie, params: { boatId } })).body as any).routes
+    const parsed = parseRoutes(Buffer.from(all.body as string))
+    expect(parsed).toHaveLength(list.length)
+    expect(parsed.map((r) => r.coordinates.length)).toEqual(list.map((r: any) => r.pointCount).reverse())
+    expect((await previewRoutes(pool, boatId, parsed)).map((r) => r.outcome)).toEqual(list.map(() => 'unchanged'))
+    expect((await call(url, '/api/v1/boats/{boatId}/routes/export', { params: { boatId } })).status).toBe(401)
+    expect((await call(url, '/api/v1/boats/{boatId}/routes/export', { cookie, params: { boatId: '999999' } })).status).toBe(404)
 
     const elsewhere = await addRoute(at(20), at(40))
     expect((await req(`/routes/{routeId}/sailings`, { params: { routeId: elsewhere } } as never)).body).toEqual({ sailings: [], expected: null })
