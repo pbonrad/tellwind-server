@@ -102,7 +102,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   `boat_course.tracks_seen_at`: when a plugin that answers such searches was last heard (`seen_at`: one that shares routes).
 - `track_features` (migration 0039, release 0.23, owner's decisions 2026-12-18): what a finished track passed, as
   `route_features` (bridges, locks, the harbours at its ends, borders), worked out by the worker for the line it has
-  now: `tracks.features_key` = `md5(ST_AsBinary(geom))` when looked at (NULL: never), so a rebuild, trim, split or
+  now: `tracks.features_key` = `md5(ST_AsBinary(geom))` when looked at (NULL: never; `start:` and the md5 of the start while under way: only the harbour there), so a rebuild, trim, split or
   merge makes it due again; readers (the track's `onTheWay`, `TrackEnd.harbour`) use the rows only while the key
   matches. No `boat_id` (cascades with its track), so not in `BOAT_DATA`.
 - `way_corrections` (migration 0041, owner's decisions 2026-12-18): bridges and locks renamed (`name`, NULL = as

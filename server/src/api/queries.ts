@@ -3,6 +3,7 @@ import { getDestination, type DestinationDto } from '../planned/destination.ts'
 import type { SailIndexDto } from '../planned/departures.ts'
 import type { WaterCurrent, Waves } from '../weather/provider.ts'
 import type { Pool } from '../db.ts'
+import { TRACK_FEATURES_KEY, TRACK_START_KEY } from '../seamap/features.ts'
 import { harbourOf, type HarbourDto, type HarbourRow } from '../seamap/on-the-way.ts'
 import { HOME_RADIUS } from '../tracks/params.ts'
 import { mergeDetails, planningSpeedOf, type BoatDetails, type DetailField } from '../boats/details.ts'
@@ -459,12 +460,13 @@ function trackSelect(geometry: 'full' | 'simplified'): string {
        WHERE r.boat_id = t.boat_id AND r.ts BETWEEN t.start_ts AND t.end_ts
          AND jsonb_typeof(r.data->'${TWS}'->'avg') = 'number' AND NOT is_hidden(r.boat_id, r.ts)
     ) w ON true
-    -- the harbours at its ends (0.23), only while they belong to the line as it is (seamap/features.ts)
+    -- the harbours at its ends (0.23), only while they belong to the line as it is; under way the one it started in
+    -- (seamap/features.ts; geom is the track's: track_features has none)
     LEFT JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('id', f.id::text, 'osm_id', f.osm_id::text, 'name', f.name, 'lat', ST_Y(f.position::geometry),
                                           'lon', ST_X(f.position::geometry), 'distance_m', f.distance_m, 'details', f.details)) AS harbours
         FROM track_features f
-       WHERE f.track_id = t.id AND f.kind = 'harbour' AND t.features_key = md5(ST_AsBinary(t.geom))
+       WHERE f.track_id = t.id AND f.kind = 'harbour' AND t.features_key IN (${TRACK_FEATURES_KEY}, ${TRACK_START_KEY})
     ) hf ON true
     ${engineJoin('t')}`
 }

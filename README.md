@@ -64,7 +64,7 @@ trips, look back with statistics, and export them as a readable logbook.
   clearance checked against the boat's air height (fits, must open with its VHF channel, or too low).
   A fixed bridge that is too low is flagged on the route and in the routes list. The harbours at
   the route's start and end are named too, and the borders it crosses. Every track gets the same list
-  of what it passed, and its start and end pins open the harbour there.
+  of what it passed (once it has ended; under way the harbour it started in), and its start and end pins open the harbour there.
 - **Seamarks on every map:** a click on a buoy, beacon, light, notice or other
   navigation mark shows what it is: its kind, shape and colours, topmark, the light as charts write it
   (*Fl(2) G 6s*), clearances, restrictions and notes from OpenStreetMap. Bridges and locks get a

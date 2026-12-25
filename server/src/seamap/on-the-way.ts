@@ -3,7 +3,7 @@ import { closureOf, closuresOf, keyOf, type Effect } from '../registers/register
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { correctionJoin, FEATURE_OWNER, type FeatureTable } from './corrections.ts'
 import type { SeamapTiles } from './tiles.ts'
-import { featuresAlong, TRACK_FEATURES_KEY, type FeatureRow, type BridgeDetails, type HarbourDetails, type LockDetails, type RegisterRef, type RockDetails, type RockType } from './features.ts'
+import { featuresAlong, TRACK_FEATURES_KEY, TRACK_START_KEY, type FeatureRow, type BridgeDetails, type HarbourDetails, type LockDetails, type RegisterRef, type RockDetails, type RockType } from './features.ts'
 import type { Entry } from './restricted.ts'
 import type { RouteDepths } from '../seascape/routes.ts'
 
@@ -331,18 +331,19 @@ export async function onTheWay(pool: Pool, routeId: string, boat: BoatSize): Pro
 }
 
 /**
- * What a track passed (0.23): underway while it has not ended, pending until the worker has looked at its line as it
+ * What a track passed (0.23): underway while it has not ended (then only the harbour it started in), pending until the worker has looked at its line as it
  * is now (after a trim, split or merge again). Bridges unchecked. Undefined: no such track of this boat.
  */
 export async function trackOnTheWay(pool: Pool, boatId: string, trackId: string, now: Date = new Date()): Promise<OnTheWayDto | undefined> {
-  const { rows } = await pool.query<{ finished: boolean; checked: boolean }>(
-    `SELECT (ended OR end_ts < $3) AS finished, features_key IS NOT DISTINCT FROM ${TRACK_FEATURES_KEY} AS checked
+  const { rows } = await pool.query<{ finished: boolean; checked: boolean; started: boolean }>(
+    `SELECT (ended OR end_ts < $3) AS finished, features_key IS NOT DISTINCT FROM ${TRACK_FEATURES_KEY} AS checked,
+            features_key IS NOT DISTINCT FROM ${TRACK_START_KEY} AS started
        FROM tracks WHERE boat_id = $1 AND id = $2`,
     [boatId, trackId, new Date(now.getTime() - DEFAULT_TRACK_PARAMS.maxGap)],
   )
   const track = rows[0]
   if (!track) return undefined
-  if (!track.finished) return { status: 'underway', ...EMPTY }
+  if (!track.finished) return { status: 'underway', ...EMPTY, harbours: track.started ? dtoOf(await rowsOf(pool, 'track_features', [trackId]), null, new Map()).harbours : [] }
   if (!track.checked) return { status: 'pending', ...EMPTY }
   // what is closed today says nothing about a track sailed
   return dtoOf(await rowsOf(pool, 'track_features', [trackId]), null, new Map())

@@ -400,7 +400,8 @@ describe('bridges and locks along a route', () => {
       await pool.query(`UPDATE boats SET details = '{"airHeight": 14}' WHERE id = $1`, [boatId])
       const id = await insertTrack(KORNWERDERZAND, 0)
       expect((await track(id)).onTheWay.status).toBe('underway')
-      expect(await checkPendingTracks(pool, tiles)).toEqual([])
+      await checkPendingTracks(pool, tiles)
+      expect((await track(id)).onTheWay).toMatchObject({ status: 'underway', bridges: [], locks: [] })
 
       await pool.query('UPDATE tracks SET ended = true WHERE id = $1', [id])
       expect((await track(id)).onTheWay).toEqual({ status: 'pending', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0 })
@@ -413,6 +414,28 @@ describe('bridges and locks along a route', () => {
       expect(way.locks.map((l: any) => l.name)).toEqual(['Grote Lorentzsluis'])
       // done: not looked at again
       expect(await checkPendingTracks(pool, tiles)).toEqual([])
+    })
+
+    it('under way: the harbour it started in, once, while the line grows; both when it has ended', async () => {
+      const id = await insertTrack(HARLINGEN_ENKHUIZEN, 0)
+      expect((await track(id)).onTheWay.harbours).toEqual([])
+      expect(await checkPendingTracks(pool, tiles)).toEqual([boatId])
+      const start = expect.objectContaining({ name: 'Jachthaven De Leeuwenbrug — Noorderhaven', end: 'start' })
+      let t = await track(id)
+      expect(t.onTheWay).toMatchObject({ status: 'underway', harbours: [start], bridges: [], locks: [], borders: [] })
+      expect(t.start.harbour).toEqual(start)
+      expect(t.end.harbour).toBeNull()
+
+      // sailed on: the same start, not looked up again
+      await pool.query('UPDATE tracks SET geom = ST_AddPoint(geom::geometry, ST_SetSRID(ST_MakePoint(5.3, 52.7), 4326), 1)::geography WHERE id = $1', [id])
+      expect(await checkPendingTracks(pool, tiles)).toEqual([])
+      expect((await track(id)).onTheWay.harbours).toEqual([start])
+
+      await pool.query('UPDATE tracks SET ended = true WHERE id = $1', [id])
+      expect((await track(id)).onTheWay.status).toBe('pending')
+      expect(await checkPendingTracks(pool, tiles)).toEqual([boatId])
+      t = await track(id)
+      expect(t.onTheWay.harbours.map((h: any) => h.end)).toEqual(['start', 'end'])
     })
 
     it('the harbours at its ends on its pins; a changed line is looked at again; switched off: no onTheWay', async () => {

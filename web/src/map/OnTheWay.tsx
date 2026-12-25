@@ -389,15 +389,19 @@ export function OnTheWay({
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const track = subject === 'track'
-  if (way.status === 'underway') return <p className="muted way-pending">{t('way.underway')}</p>
   const pending = way.status === 'pending' ? <p className="muted way-pending">{t(track ? 'way.pendingTrack' : 'way.pending')}</p> : null
   // the depths have their own source: shown as soon as they are there
   if (pending && (!way.depths || way.depths.status === 'pending')) return pending
   const items = wayItems(way)
+  // a track under way: the harbour it started in, the rest once it has ended
+  const underway = way.status === 'underway' ? <p className="muted way-pending">{t('way.underway')}</p> : null
+  if (underway && !items.length) return underway
   return (
     <section className="way" aria-label={t('tabs.way')}>
       {subject === 'ahead' ? (
         <p className="muted way-hint">{t(timeAt ? 'way.aheadHintTimes' : 'way.aheadHint')}</p>
+      ) : underway ? (
+        underway
       ) : track ? (
         items.length ? null : <p className="muted">{t('way.noneTrack')}</p>
       ) : pending ? (

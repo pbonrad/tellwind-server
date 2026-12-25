@@ -508,6 +508,8 @@ export interface FeatureCounts {
   borders: number
 }
 
+const harbourRow = (h: HarbourAtEnd): FeatureRow => ({ kind: 'harbour', osmId: h.osmId, name: h.name, lon: h.position.longitude, lat: h.position.latitude, along: h.along, details: h.details })
+
 /** Each rock near a line once: tiles repeat those at their edges. */
 function rocksOf(found: Found[]): Found[] {
   const once = new Map<string, Found>()
@@ -545,7 +547,7 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   const areas = opts.planned ? restrictedAlong(line, fetched) : []
   const rows: FeatureRow[] = [
     ...[...found, ...rocksOf(near)].map((f) => ({ kind: f.kind, osmId: f.osmId, name: f.name, lon: f.position.longitude, lat: f.position.latitude, along: f.along, details: f.details })),
-    ...harbours.map((h) => ({ kind: 'harbour' as const, osmId: h.osmId, name: h.name, lon: h.position.longitude, lat: h.position.latitude, along: h.along, details: h.details })),
+    ...harbours.map(harbourRow),
     ...borders.map((b) => ({ kind: 'border' as const, osmId: null, name: null, lon: b.position.longitude, lat: b.position.latitude, along: b.distance, details: { from: b.from, to: b.to } })),
     ...land.map((l) => ({ kind: 'land' as const, osmId: null, name: null, lon: l.middle[0], lat: l.middle[1], along: l.from, details: { length: l.to - l.from, line: l.line } })),
     ...areas.map((a) => ({ kind: 'area' as const, osmId: a.osmId, name: a.name, lon: a.middle[0], lat: a.middle[1], along: a.from, details: { entry: a.entry, categories: a.categories, length: a.to - a.from, line: a.line } })),
@@ -611,6 +613,33 @@ export async function checkPendingRoutes(pool: Pool, tiles: SeamapTiles, limit =
 const TRACK_SIMPLIFY_DEG = 0.0002
 /** The key of the line a track's features belong to (`tracks.features_key`). */
 export const TRACK_FEATURES_KEY = 'md5(ST_AsBinary(geom))'
+/** The same while the track is still under way: only the harbour it started in is known, and it stays while the line grows. */
+export const TRACK_START_KEY = "('start:' || md5(ST_AsBinary(ST_StartPoint(geom::geometry))))"
+
+/** The harbour a track still under way started in (2026-12-25), as `harboursAtEnds` finds it; none: no harbour mapped there. */
+async function harbourAtStart(pool: Pool, tiles: SeamapTiles, start: number[]): Promise<FeatureRow[]> {
+  const fetched = await tiles.get(tilesAlong([start], HARBOUR_NEAR_M), new Date())
+  const harbours = await harboursAtEnds(pool, [start, start], fetched.flatMap((t) => (t.data ? decodeTile(t.data, t.x, t.y) : [])))
+  return harbours.filter((h) => h.details.end === 'start').map(harbourRow)
+}
+
+/** Finds and stores it. Returns the boat; undefined: the track is gone or its start changed meanwhile (it stays due). */
+async function findTrackStart(pool: Pool, tiles: SeamapTiles, trackId: string): Promise<string | undefined> {
+  const { rows } = await pool.query<{ boat_id: string; key: string; start: { coordinates: number[] } }>(
+    `SELECT boat_id::text, ${TRACK_START_KEY} AS key, ST_AsGeoJSON(ST_StartPoint(geom::geometry), 7)::json AS start
+       FROM tracks WHERE id = $1 AND geom IS NOT NULL`,
+    [trackId],
+  )
+  const track = rows[0]
+  if (!track) return undefined
+  const found = await harbourAtStart(pool, tiles, track.start.coordinates)
+  return withTrackLock(pool, track.boat_id, async (client) => {
+    const { rowCount } = await client.query(`UPDATE tracks SET features_key = $2 WHERE id = $1 AND ${TRACK_START_KEY} = $2`, [trackId, track.key])
+    if (!rowCount) return undefined
+    await storeFeatures(client, 'track_features', 'track_id', trackId, found)
+    return track.boat_id
+  })
+}
 
 /**
  * Works out what a finished track passed (0.23: its bridges and locks, the harbours at its ends, the borders it
@@ -640,20 +669,22 @@ export async function findOnTrack(pool: Pool, tiles: SeamapTiles, trackId: strin
 
 /**
  * Finished tracks whose features are missing or belong to another line, newest first, at most `limit` (years of
- * tracks catch up over a few runs without flooding Seamap). Returns the boats changed.
+ * tracks catch up over a few runs without flooding Seamap); of one still under way the harbour it started in.
+ * Returns the boats changed.
  */
 export async function checkPendingTracks(pool: Pool, tiles: SeamapTiles, now: Date = new Date(), limit = 5): Promise<string[]> {
   const finishedBefore = new Date(now.getTime() - DEFAULT_TRACK_PARAMS.maxGap)
-  const { rows } = await pool.query<{ id: string }>(
-    `SELECT id::text FROM tracks
-      WHERE (ended OR end_ts < $1) AND geom IS NOT NULL AND features_key IS DISTINCT FROM ${TRACK_FEATURES_KEY}
+  const { rows } = await pool.query<{ id: string; finished: boolean }>(
+    `SELECT id::text, (ended OR end_ts < $1) AS finished FROM tracks
+      WHERE geom IS NOT NULL
+        AND features_key IS DISTINCT FROM CASE WHEN ended OR end_ts < $1 THEN ${TRACK_FEATURES_KEY} ELSE ${TRACK_START_KEY} END
       ORDER BY end_ts DESC LIMIT $2`,
     [finishedBefore, limit],
   )
   const boats = new Set<string>()
   for (const r of rows) {
-    const done = await findOnTrack(pool, tiles, r.id)
-    if (done) boats.add(done.boatId)
+    const boat = r.finished ? (await findOnTrack(pool, tiles, r.id))?.boatId : await findTrackStart(pool, tiles, r.id)
+    if (boat) boats.add(boat)
   }
   return [...boats]
 }
