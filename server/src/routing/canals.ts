@@ -556,6 +556,14 @@ export class Canals {
     this.#compare(this.#waysOf(points))
   }
 
+  /** Where a part of a path goes through a lock or under a bridge. */
+  passagesOn(points: number[]): [number, number][] {
+    return this.#waysOf(points).flatMap((way) => {
+      const { x, y } = this.#middle(way)
+      return this.#bridges.has(way) || this.#passages.lockAt(x, y) ? [this.#grid.placeAt(x, y)] : []
+    })
+  }
+
   /** What a route passes: its parts on the network, and its lines over open water. */
   passed(onNet: number[][], lines: [number, number][][]): Passed {
     const bridges = new Set<Bridge>()

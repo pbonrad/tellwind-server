@@ -54,6 +54,8 @@ const MOST_SEARCHES = 12
 const MOST_WITH_CANALS = 25
 /** A canal's line needs no more points than keep it this near (m): few enough to edit, and for a plotter. */
 const CANAL_LINE_M = 3
+/** Along canals a leg may be this far from their mapped lines (m) where there is as much water on both sides of it, but not at a lock or bridge: no point more than needed (owner, 2026-12-25). */
+const STRAIGHT_M = 10
 /** What is given up, one after the other, when there is no way without: the distance from rocks, at the very last staying out of areas with entry prohibited. */
 interface Last {
   through: boolean
@@ -89,8 +91,8 @@ const BESIDE_M = 150
 const MIDDLE = 0.7
 /** Round wind turbines and platforms, so far (m), not between those of a farm; unless that is far, or a marked channel leads past. */
 const STRUCTURE_M = 500
-/** A corner more has to save this much (m). */
-const CORNER_M = 100
+/** A corner more has to save this much (m): the course is changed only where that is worth it (owner, 2026-12-25; 100 before: in and out between marks west of Den Oever). */
+const CORNER_M = 250
 
 /** What closes the way: a bridge too low, or a lock not worked for boats passing through or too narrow. */
 export interface Blocker {
@@ -296,7 +298,8 @@ class Obstacles {
         this.#block(radius, ends, costs)
         if (this.#tollOf(onNet, lines) > toll + 1) continue
         if (channels !== this.#channels || limited !== this.#limited.size || (marks !== this.#marks && lines.some((l) => this.#enters(l, (i) => this.#router.slow[i]! > 0))) || lines.some((l) => this.#crossesBlocked(l))) continue
-        return { kind, line, length: distances(line).at(-1)!, clearOfRocks: this.#failed || !this.#opts.seamap ? null : radius, prohibited: this.#closed.size > 0 && this.#enters(line, (i) => this.#closed.has(i)), passed: this.#canals?.passed(onNet, lines) ?? null }
+        const drawn = this.#needed(line, onNet)
+        return { kind, line: drawn, length: distances(drawn).at(-1)!, clearOfRocks: this.#failed || !this.#opts.seamap ? null : radius, prohibited: this.#closed.size > 0 && this.#enters(line, (i) => this.#closed.has(i)), passed: this.#canals?.passed(onNet, lines) ?? null }
       }
     }
     return null
@@ -587,6 +590,46 @@ class Obstacles {
     for (const { marks } of this.#channels) for (const m of marks) if (within(m.place, m.clear * 0.75)) return null
     for (const place of this.#clear) if (within(place, CARDINAL_ROUND.channel)) return null
     return { cost: sum, doubtful }
+  }
+
+  /** A line without the points it does not need: along canals see `STRAIGHT_M`, elsewhere those in a row. */
+  #needed(line: [number, number][], onNet: number[][]): [number, number][] {
+    const key = (p: number[]) => p.join()
+    const canal = new Set(onNet.flatMap((points) => points.map((i) => key(this.#router.placeOf(i)))))
+    const along = line.map((p) => canal.has(key(p)))
+    // each lock and bridge with the leg it is on
+    const passages = onNet.flatMap((points) => this.#canals!.passagesOn(points)).map((place) => {
+      let near = { k: 0, off: Infinity }
+      for (let k = 1; k < line.length; k++) {
+        const { off } = nearestOn(line[k - 1]!, line[k]!, place)
+        if (off < near.off) near = { k, off }
+      }
+      return { place, ...near }
+    })
+    const onLand = landIn(this.#read)
+    const straight = (from: number, to: number, off: number) => {
+      if (off > STRAIGHT_M) return false
+      const [a, b] = [line[from]!, line[to]!]
+      if (passages.some((p) => p.k > from && p.k <= to && nearestOn(a, b, p.place).off > p.off + CANAL_LINE_M)) return false
+      const [latM, lonM] = perDegree(a[1])
+      const [dx, dy] = [(b[0] - a[0]) * lonM, (b[1] - a[1]) * latM]
+      const length = Math.hypot(dx, dy)
+      const parts = Math.max(1, Math.ceil(length / STRAIGHT_M))
+      for (let k = 0; k <= parts; k++) {
+        const p = [a[0] + ((b[0] - a[0]) * k) / parts, a[1] + ((b[1] - a[1]) * k) / parts]
+        for (const side of [0, STRAIGHT_M, -STRAIGHT_M]) if (onLand(p[0]! - (side * dy) / length / lonM, p[1]! + (side * dx) / length / latM) !== false) return false
+      }
+      return true
+    }
+    // each stretch along canals by itself, then all of it
+    const out: [number, number][] = []
+    for (let a = 0; a < line.length; a++) {
+      let b = a
+      while (along[a] && along[b + 1]) b++
+      out.push(...(b > a ? simplify(line.slice(a, b + 1), CANAL_LINE_M, (from, to, off) => straight(a + from, a + to, off)) : [line[a]!]))
+      a = b
+    }
+    return simplify(out, CANAL_LINE_M)
   }
 
   /** Whether a line enters a blocked cell outside a channel. */

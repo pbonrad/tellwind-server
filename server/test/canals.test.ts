@@ -119,6 +119,22 @@ describe('suggested routes through canals (0.34)', () => {
     expect(Math.min(...ys)).toBeGreaterThan(126.7)
   })
 
+  it('a canal\'s bends of a few metres are no points of the route where there is water on both sides; where there is not, or at a bridge, they stay', async () => {
+    // bends of 7 m, in cells of 46 m
+    const bends = canal([95, 128], ...Array.from({ length: 9 }, (_, i): Point => [105 + i * 5, 128 + (i % 2 ? 0.15 : 0)]), [155, 128])
+    const inland = async (more: Shape[]) => {
+      const grid = seas()
+      const { status, route } = await go(grid, [bends], { seamap: close(grid, [bends, ...more]) })
+      expect(status).toBe('ok')
+      return route!.line.filter((p) => grid.positionOf(...p).x > 103 && grid.positionOf(...p).x < 147).length
+    }
+    // the banks: 90 m away, or 5 m beside the line
+    const banks = (off: number) => [box('land', [99, 120], [152, 128 - off]), box('land', [99, 128.15 + off], [152, 136])]
+    const wide = await inland(banks(2))
+    expect(wide).toBeLessThanOrEqual(2)
+    expect(await inland(banks(0.1))).toBeGreaterThanOrEqual(8)
+  })
+
   it('round a bridge too low or of unknown height; one that opens is taken, and said', async () => {
     const grid = seas()
     const at: Point = [125, 128]

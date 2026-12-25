@@ -433,6 +433,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Mapped waterways where the depths show enough water (owner, 2026-12-25: "way too complicated", Krabbersgat): a suggestion that follows a
   mapped line there is drawn over the open water as one, straight where it can be. It had gone from line to water and back in short bits along the
   shore. Tried and left out: a line as dear as the water around it (it dodged sideways in narrow water, Brunsbüttel).
+- A suggestion has as many points as it needs, no more (owner, 2026-12-25): thinned as a whole; along canals up to 10 m from the mapped line where there is
+  water 10 m on both sides, never at a lock or bridge. A change of course has to be worth 250 m (100 before).
 - The editor's buttons (owner, 2026-12-25: they took too much room): Undo, Redo and "Calculate again" are icons in the line with the distance;
   "Fewer points" is gone. "Export all" on the Routes page: every route in one GPX file, for another Tellwind.
 

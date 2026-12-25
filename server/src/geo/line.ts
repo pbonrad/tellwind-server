@@ -25,8 +25,11 @@ export const LONGEST_LINE_M = 50_000_000
 
 export const tooLong = (line: number[][]): boolean => distances(line).at(-1)! > LONGEST_LINE_M
 
-/** A line with as few of its points as keep it within `metres` of all others (Douglas-Peucker). */
-export function simplify(line: [number, number][], metres: number): [number, number][] {
+/**
+ * A line with as few of its points as keep it within `metres` of all others (Douglas-Peucker). `also`: whether a straight leg
+ * from one point to another will do that is `off` metres from those between, further than that.
+ */
+export function simplify(line: [number, number][], metres: number, also?: (from: number, to: number, off: number) => boolean): [number, number][] {
   if (line.length < 3) return line
   const [latM, lonM] = perDegree(line[0]![1])
   const keep = new Set([0, line.length - 1])
@@ -43,7 +46,7 @@ export function simplify(line: [number, number][], metres: number): [number, num
       const off = Math.hypot(x - t * dx, y - t * dy)
       if (off > worst.off) worst = { k, off }
     }
-    if (worst.k < 0) continue
+    if (worst.k < 0 || also?.(from, to, worst.off)) continue
     keep.add(worst.k)
     stack.push([from, worst.k], [worst.k, to])
   }
