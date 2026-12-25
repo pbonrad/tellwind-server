@@ -520,10 +520,10 @@ select {
     bottom: 0;
     z-index: 10;
     justify-content: space-around;
-    /* border-box: the height must include the room below, or the tabs get squeezed against the top line */
     min-height: calc(var(--tabbar-height) + var(--tabbar-bottom));
-    padding-bottom: var(--tabbar-bottom);
     background: var(--surface);
+    /* iOS leaves the bar a few px above the screen's edge at times: no page text below it */
+    box-shadow: 0 var(--space-5) 0 var(--surface);
     border-top: 1px solid var(--border);
   }
   /* the whole cell is the tap target; larger icons and labels (owner's wish in 0.17), still one line each at 360 px */
