@@ -251,19 +251,28 @@ export interface DrawnWay {
   retry: () => void
 }
 
-/** Bridges, locks, borders and the end harbours along the line being drawn (owner's decisions 2026-12-24); `changed` false: a route as it is saved. */
-export function useDrawnWay(boatId: string, points: Array<[number, number]>, changed: boolean): DrawnWay {
+/**
+ * Bridges, locks, borders and the end harbours along the line being drawn (owner's decisions 2026-12-24); `changed` false: a
+ * route as it is saved. `searching`: a suggested route is about to replace the line, so nothing is checked meanwhile, and of
+ * the straight line between two points nothing is said at all (owner, 2026-12-25).
+ */
+export function useDrawnWay(boatId: string, points: Array<[number, number]>, changed: boolean, searching: boolean): DrawnWay {
   const line = useMemo(() => (points.length >= 2 ? JSON.stringify(points) : null), [points])
+  const straight = points.length === 2
   const [asked, setAsked] = useState<string | null>(null)
   useEffect(() => {
+    if (searching) {
+      if (straight) setAsked(null)
+      return
+    }
     const timer = setTimeout(() => setAsked(line), changed && line ? CHECK_AFTER_MS : 0)
     return () => clearTimeout(timer)
-  }, [line, changed])
+  }, [line, changed, searching, straight])
   const query = useQuery({
     // under `all`: a renamed or removed bridge loads it again
     queryKey: [...keys.all(boatId), 'drawnWay', asked],
     queryFn: ({ signal }) => api('checkDrawnWay', { params: { boatId }, body: { coordinates: JSON.parse(asked!) as number[][] }, signal }),
-    enabled: asked !== null,
+    enabled: asked !== null && !searching,
     placeholderData: keepPreviousData,
     retry: 1,
     // not done yet: the server goes on from there
@@ -275,7 +284,7 @@ export function useDrawnWay(boatId: string, points: Array<[number, number]>, cha
   // switched off on the server: nothing to say
   const off = query.error instanceof ApiError && query.error.status === 404
   const failed = line !== null && asked === line && !query.data && query.isError && !off
-  const waiting = line !== null && asked === line && !failed && !off && (!way || stale)
+  const waiting = !searching && line !== null && asked === line && !failed && !off && (!way || stale)
   const [checking, setChecking] = useState(false)
   useEffect(() => {
     if (!waiting) return setChecking(false)

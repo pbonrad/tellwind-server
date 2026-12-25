@@ -551,6 +551,36 @@ describe('suggested routes (0.33)', () => {
     expect(points()).toHaveLength(2)
   })
 
+  it('what is on the way is looked up for the suggested route only, not for the straight line while it is worked out (owner, 2026-12-25)', async () => {
+    draft = 1.9
+    const pending = answer({ status: 'pending', routes: [] })
+    // longer than a changed line waits for its check
+    const calls = await draw([pending, pending, pending, pending, answer()])
+    const checks = () => calls.filter((c) => c.path.endsWith('/drawn/way')).map((c) => c.body)
+    await waitFor(() => expect(points()).toEqual(recommended.coordinates), { timeout: 4000 })
+    expect(checks()).toEqual([])
+    await waitFor(() => expect(checks()).toEqual([{ coordinates: recommended.coordinates }]), { timeout: 3000 })
+  })
+
+  it('a straight line already checked says nothing more once a route is looked for; stopped, it is checked again', async () => {
+    draft = 1.9
+    const land = { status: 'ready', bridges: [], locks: [], harbours: [], borders: [{ id: 'border:1', from: 'DE', to: 'DK', position: { latitude: 54.5, longitude: 10.2 }, distance: 9260 }], removed: [], tooLow: 0 }
+    checkAnswer = { status: 200, body: land }
+    try {
+      await draw([answer({ status: 'no_way', routes: [] })])
+      expect(await screen.findByRole('region', { name: 'On the way' }, { timeout: 4000 })).toBeInTheDocument()
+      suggestions = [answer({ status: 'pending', routes: [] })]
+      fireEvent.click(screen.getByRole('button', { name: 'Automatic' }))
+      act(() => map.props!.edit!.onMove(1, [10.3, 54.8]))
+      await screen.findByText(/Looking for a way/, { selector: '.editor-working' })
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'On the way' })).toBeNull())
+      fireEvent.click(within(screen.getByText(/Looking for a way/, { selector: '.editor-working' }).parentElement!).getByRole('button', { name: 'Cancel' }))
+      expect(await screen.findByRole('region', { name: 'On the way' }, { timeout: 4000 })).toBeInTheDocument()
+    } finally {
+      checkAnswer = { status: 200, body: null }
+    }
+  })
+
   it('automatic says that it needs a start and an end, and which is next; a third tap moves the end (owner, 2026-12-25)', async () => {
     draft = 1.9
     suggestRoutes = true

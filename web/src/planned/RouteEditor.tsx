@@ -256,7 +256,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const passed = useMemo(() => through.map((i) => drawing!.points[i]!), [through, drawing])
   const passedBefore = useMemo(() => (state ? throughOf(state.from).map((i) => state.from.points[i]!) : []), [state?.from])
   const dirty = changed || !sameLine(passed, passedBefore)
-  const drawnWay = useDrawnWay(boat.id, line, changed)
+  const drawnWay = useDrawnWay(boat.id, line, changed, working)
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
   const { way } = drawnWay
