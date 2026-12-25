@@ -1,6 +1,6 @@
 import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
-import { distances } from '../geo/line.ts'
+import { distances, nearestOn, perDegree } from '../geo/line.ts'
 import type { Tile } from '../geo/tiles.ts'
 import { SEAMAP_ZOOM } from './tiles.ts'
 
@@ -46,6 +46,17 @@ export function breakwatersIn(tile: Tile): Breakwater[] {
     // a tile that cannot be read says nothing
   }
   return found
+}
+
+/** Whether a place lies within so many metres of a breakwater in these tiles. */
+export function besideBreakwaters(tiles: Tile[], metres: number): (lon: number, lat: number) => boolean {
+  const legs = tiles.flatMap(breakwatersIn).flatMap((b) => b.legs).map(([a, b]) => {
+    const [latM, lonM] = perDegree(a[1])
+    // a little wider than asked for: most legs are far away, which their box tells
+    const [dx, dy] = [(metres * 1.1) / lonM, (metres * 1.1) / latM]
+    return { a, b, west: Math.min(a[0], b[0]) - dx, east: Math.max(a[0], b[0]) + dx, south: Math.min(a[1], b[1]) - dy, north: Math.max(a[1], b[1]) + dy }
+  })
+  return (lon, lat) => legs.some((l) => lon >= l.west && lon <= l.east && lat >= l.south && lat <= l.north && nearestOn(l.a, l.b, [lon, lat]).off <= metres)
 }
 
 /** How far along a–b (0..1) it crosses c–d; null: it does not. On any flat map. */

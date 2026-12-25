@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
-import { mercatorX, mercatorY } from '../src/geo/tiles.ts'
+import { mercatorLat, mercatorLon, mercatorX, mercatorY } from '../src/geo/tiles.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { depthGrid } from '../src/routing/grid.ts'
 import { Depths, stretches } from '../src/seascape/along.ts'
@@ -11,6 +11,7 @@ import { Cog, type Fetch } from '../src/soundings/cog.ts'
 import { netherlandsSoundings, rdOf } from '../src/soundings/netherlands.ts'
 import { NONE, Soundings, type SoundingSource } from '../src/soundings/soundings.ts'
 import { resetData, testPool } from './helpers/db.ts'
+import { vectorTile } from './helpers/shapes.ts'
 
 /** Official soundings on top of the depths (0.36.0), from files made here: never the internet. */
 const SEASCAPE = new URL('./fixtures/seascape', import.meta.url).href
@@ -159,6 +160,37 @@ describe('depths with official soundings', () => {
     expect(await along(fixed(null))).toEqual(without)
     await resetData(pool)
     expect(await along(failing)).toEqual({ ...without, incomplete: true })
+  })
+
+  it("a breakwater's stones beside the line don't count, those under it do", async () => {
+    // one pixel of 1.1 m in 5 m of water; the line runs north past it, or over it
+    const S = 2048 * 512
+    const [x, y] = [Math.floor(mercatorX(5.36, S)), Math.floor(mercatorY(53.11, S))]
+    const shoal: SoundingSource = {
+      covers: (_z, tx) => tx < 1060,
+      tile: async (_z, tx, ty) => {
+        const pixels = new Int16Array(512 * 512).fill(500)
+        if (tx === Math.floor(x / 512) && ty === Math.floor(y / 512)) pixels[(y % 512) * 512 + (x % 512)] = 110
+        return pixels
+      },
+    }
+    const pixelM = (40_075_017 * Math.cos((53.11 * Math.PI) / 180)) / S
+    /** Marks of a line so far east of the pixel's edge (m), with a breakwater so far west of its middle. */
+    const marks = async (east: number, breakwater: number | null, shift = 0) => {
+      const lon = mercatorLon(x + 1 + east / pixelM, S)
+      const wall = breakwater === null ? null : mercatorLon(x + 0.5 - breakwater / pixelM, S)
+      const properties = { osm_id: 1, 'seamark:type': 'shoreline_construction', 'seamark:shoreline_construction:category': 'breakwater' }
+      const points: [number, number][] = wall === null ? [] : [[wall, mercatorLat(y - 8, S)], [wall, mercatorLat(y + 8, S)]]
+      const seamap = async (ids: { x: number; y: number }[]) => ids.map((t) => vectorTile(wall === null ? [] : [{ layer: 'seamark', type: 2, points, properties }], 14, t.x, t.y))
+      const samples = await new Depths(tiles(shoal), seamap).along([[lon, mercatorLat(y + 20.5 + shift, S)], [lon, mercatorLat(y - 19.5 + shift, S)]])
+      return stretches(samples, 1.8).stretches.map((s) => s.kind)
+    }
+    expect(await marks(5, null)).toEqual(['shallow'])
+    expect(await marks(5, 30)).toEqual([])
+    // too far from it to be its stones
+    expect(await marks(5, 45)).toEqual(['shallow'])
+    // wherever the samples lie, every 25 m: the pixel is 23 m wide
+    for (const shift of [0, 0.3, 0.6, 0.9]) expect(await marks(-5, 30, shift)).toEqual(['shallow'])
   })
 
   it('fetched once; in the search\'s grid too, where land stays land', async () => {

@@ -1,9 +1,10 @@
 import { setImmediate } from 'node:timers/promises'
-import { mercatorX, mercatorY, tilesAlong, type Tile, type TileId } from '../geo/tiles.ts'
+import { mercatorLat, mercatorLon, mercatorX, mercatorY, tilesAlong, type Tile, type TileId } from '../geo/tiles.ts'
+import { besideBreakwaters } from '../seamap/breakwaters.ts'
 import { channelsIn, inChannels, inLegs, markedFairways } from '../seamap/channels.ts'
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
 import { correctionFor, lowWaterAt, NO_CORRECTION, SOUNDED, Surveys, TIDELESS_M, type LowWater, type Survey } from './datum.ts'
-import { distances, LONGEST_LINE_M, perDegree } from '../geo/line.ts'
+import { distances, LONGEST_LINE_M, part, perDegree } from '../geo/line.ts'
 import { decodeDepths, DEPTH_ZOOM, DRYING, LAND, OVERVIEW_ZOOM, TILE_PIXELS as N, UNKNOWN, type SeascapeTiles } from './tiles.ts'
 import { Lakes } from './waters.ts'
 import { NONE } from '../soundings/soundings.ts'
@@ -30,6 +31,12 @@ export const SAMPLE_M = 25
 const NEAR_M = 25
 /** The same of official soundings, which show a channel's banks where they are: 25 m reach them everywhere in one 100 m wide (the Boontjes). */
 const SOUNDED_NEAR_M = 10
+/**
+ * Beside the line a sounding this near to a mapped breakwater does not count: its stones under water, not the way past it (owner, 2026-12-25: the
+ * exit of Lelystad Haven, 3.5 m under the line and marked as 0.8). Under the line it counts as ever. The pixel's middle: at 25 m that
+ * exit stays marked, at 50 m real shallow water off Harlingen is lost.
+ */
+const STONES_M = 35
 /** Tiles are fetched this far around the line: the widest cell of a survey (datum.ts). */
 const OCEAN_CELL_M = 460
 /** Deeper than this (cm) a coarse survey is believed beside land too: its slope makes the water shallower, not deeper. */
@@ -173,6 +180,7 @@ export class Depths {
     const marks = fairways.length ? inLegs(fairways) : null
     const bytes = new Map(depthTiles.map((t) => [`${t.x}/${t.y}`, t.data]))
     const surveys = new Surveys(coverage)
+    const stones = sounded.tiles.size ? besideBreakwaters(seamap, STONES_M) : null
 
     interface Open {
       depths: Int16Array | null
@@ -261,13 +269,23 @@ export class Depths {
         continue
       }
       let least = here === DRYING ? 0 : here
+      /** Whether the line runs over a pixel, up to halfway to the samples before and after: one may lie between two of them. */
+      const under = (x: number, y: number) => {
+        const piece = part(line, along, Math.max(0, d - length / parts / 2), Math.min(length, d + length / parts / 2))
+        return piece.some((q, i) => {
+          const p = piece[Math.max(0, i - 1)]!
+          return Array.from({ length: SAMPLE_M + 1 }, (_, n) => n / SAMPLE_M).some((f) => Math.floor(mercatorX(p[0]! + (q[0]! - p[0]!) * f, size)) === x && Math.floor(mercatorY(p[1]! + (q[1]! - p[1]!) * f, size)) === y)
+        })
+      }
       const metres = perDegree(lat)[1] * (360 / size)
       const r = (isSounded ? SOUNDED_NEAR_M : NEAR_M) / metres
       for (let y = Math.floor(py - r); y <= Math.floor(py + r); y++) {
         for (let x = Math.floor(px - r); x <= Math.floor(px + r); x++) {
           const v = await pixel(x, y)
           if (v === DRYING) least = tide ? 0 : least
-          else if (v !== LAND && v !== UNKNOWN && v < least) least = v
+          else if (v !== LAND && v !== UNKNOWN && v < least) {
+            if (!(isSounded && stones?.(mercatorLon(x + 0.5, size), mercatorLat(y + 0.5, size)) && !under(x, y))) least = v
+          }
         }
       }
       const depth = least - correction.cm

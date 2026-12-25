@@ -754,7 +754,7 @@ Good to know:
   measure from mean sea level are taken down to the lowest tide; lakes such as the IJsselmeer have none, only their
   changing level (0.3 m). *No depth known for …* adds up what the surveys don't show: most harbours and canals, and water beside
   the shore where a survey is too coarse, and too little water right beside a lock (500 m, and on from there where it ends within another kilometre: its outer harbour) or bridge (300 m) and in the harbour a route starts or ends in (its last 500 m), where nearly every survey shows some. Dredged channels and entrances can look shallower than they are.
-  In the Netherlands Rijkswaterstaat's own soundings go before these surveys where there are any: channels move, and are dredged. Elsewhere, where
+  In the Netherlands Rijkswaterstaat's own soundings go before these surveys where there are any: channels move, and are dredged. Shallow soundings right beside a mapped breakwater, its stones under water, count only where the line itself runs over them: keep clear of its ends. Elsewhere, where
   a fairway on the map lies between its red and green marks and the survey shows the deep water beside them, no depth counts as known. For planning, not for navigation: check the chart.
 - **Crosses land:** a red warning when 50 m or more of a planned route lie on land, with each such stretch in the list and in red
   dashes on the line, also while you draw and in the routes list. It needs no draft. Rivers, canals and harbours count as water;
