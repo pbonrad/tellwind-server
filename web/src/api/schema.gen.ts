@@ -1032,7 +1032,7 @@ export type PlannedRoute = {
   tooShallow?: number
   /** In the list of routes: m of it that cross land (0.33); 0 also while not looked up yet. Absent with SEAMAP_ENABLED=false. */
   crossesLand?: number
-  /** In the list of routes: how many breakwaters it crosses (0.34.1); 0 also while not looked up yet. Absent with SEAMAP_ENABLED=false. */
+  /** In the list of routes: how many breakwaters it crosses (0.35); 0 also while not looked up yet. Absent with SEAMAP_ENABLED=false. */
   crossesBreakwaters?: number
 }
 
@@ -1053,7 +1053,7 @@ export type OnTheWay = {
   rocks?: RouteRock[]
   /** Where the line crosses land for 50 m or more, in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known. */
   land?: RouteLand[]
-  /** Where the line crosses a mapped breakwater, mole, groyne or training wall, in order along it; not for tracks (0.34.1). From OpenStreetMap: none does not mean clear. */
+  /** Where the line crosses a mapped breakwater, mole, groyne or training wall, in order along it; not for tracks (0.35). From OpenStreetMap: none does not mean clear. */
   breakwaters?: RouteBreakwater[]
   /** Where the line lies for 50 m or more in an area with entry prohibited or restricted, in order along it; not for tracks (0.33). From OpenStreetMap; other restrictions (anchoring, fishing, nature reserves open to boats) are left out. */
   areas?: RouteArea[]

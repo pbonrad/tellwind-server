@@ -3930,7 +3930,7 @@ components:
         crossesBreakwaters:
           type: integer
           minimum: 0
-          description: 'In the list of routes: how many breakwaters it crosses (0.34.1); 0 also while not looked up yet. Absent with SEAMAP_ENABLED=false.'
+          description: 'In the list of routes: how many breakwaters it crosses (0.35); 0 also while not looked up yet. Absent with SEAMAP_ENABLED=false.'
 
     OnTheWay:
       type: object
@@ -3976,7 +3976,7 @@ components:
         breakwaters:
           type: array
           description: >-
-            Where the line crosses a mapped breakwater, mole, groyne or training wall, in order along it; not for tracks (0.34.1).
+            Where the line crosses a mapped breakwater, mole, groyne or training wall, in order along it; not for tracks (0.35).
             From OpenStreetMap: none does not mean clear.
           items: { $ref: '#/components/schemas/RouteBreakwater' }
         areas:
