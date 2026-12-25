@@ -162,8 +162,11 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
       const best = await obstacles.route('recommended', ends, costs, last)
       if (!best) continue
       const routes = [best]
-      const short = await obstacles.route('shortest', ends, SHORTEST, last)
-      if (short && best.length - short.length >= Math.max(SAVES.metres, best.length * SAVES.share)) routes.push(short)
+      const enough = Math.max(SAVES.metres, best.length * SAVES.share)
+      // straight across land it would not save enough: not looked for
+      const least = distances([best.line[0]!, best.line.at(-1)!])[1]! * 0.99
+      const short = best.length - least < enough ? null : await obstacles.route('shortest', ends, SHORTEST, last)
+      if (short && best.length - short.length >= enough) routes.push(short)
       const moved = (end: 0 | 1, place: number[]) => (ends[end] === asked[end] ? 0 : distances([place, router.placeOf(ends[end])])[1]!)
       return { status: costs === RECOMMENDED ? 'ok' : 'shallow', routes, moved: [moved(0, from), moved(1, to)] }
     }
@@ -192,20 +195,17 @@ class Leg {
   readonly #b: number[]
   readonly #half: number
   readonly #perDegree: [number, number]
+  /** West, south, east, north of all that may lie `within` it. */
+  readonly box: [number, number, number, number]
 
   constructor(a: number[], b: number[], half: number) {
     this.#a = a
     this.#b = b
     this.#half = half
     this.#perDegree = perDegree(a[1]!)
-  }
-
-  /** Whether any place in a box may lie `within` it. */
-  meets(west: number, south: number, east: number, north: number): boolean {
-    const reach = this.#half * 1.1
-    const [a, b] = [this.#a, this.#b]
+    const reach = half * 1.1
     const [dy, dx] = [reach / this.#perDegree[0], reach / this.#perDegree[1]]
-    return east >= Math.min(a[0]!, b[0]!) - dx && west <= Math.max(a[0]!, b[0]!) + dx && north >= Math.min(a[1]!, b[1]!) - dy && south <= Math.max(a[1]!, b[1]!) + dy
+    this.box = [Math.min(a[0]!, b[0]!) - dx, Math.min(a[1]!, b[1]!) - dy, Math.max(a[0]!, b[0]!) + dx, Math.max(a[1]!, b[1]!) + dy]
   }
 
   /** Between its marks, or at most `more` (m) beside them. */
@@ -215,6 +215,27 @@ class Leg {
     const [dy, dx] = [reach / this.#perDegree[0], reach / this.#perDegree[1]]
     if (p[0]! < Math.min(a[0]!, b[0]!) - dx || p[0]! > Math.max(a[0]!, b[0]!) + dx || p[1]! < Math.min(a[1]!, b[1]!) - dy || p[1]! > Math.max(a[1]!, b[1]!) + dy) return false
     return nearestOn(a, b, p).off <= this.#half + more
+  }
+}
+
+/** The legs of all channels and their marks, as #legCost asks for them. */
+class Between {
+  readonly legs: Leg[]
+  readonly #boxes: Float64Array
+  readonly marks: { place: number[]; clear: number }[]
+
+  constructor(channels: Channel[]) {
+    this.legs = channels.flatMap((c) => c.half.map((half, k) => new Leg(c.line[k]!, c.line[k + 1]!, half)))
+    this.#boxes = Float64Array.from(this.legs.flatMap((l) => l.box))
+    this.marks = channels.flatMap((c) => c.marks.map((m) => ({ place: m.place, clear: m.clear * 0.75 })))
+  }
+
+  /** Those any place in a box may lie `within`. */
+  meeting(west: number, south: number, east: number, north: number): Leg[] {
+    const boxes = this.#boxes
+    const out: Leg[] = []
+    for (let k = 0; k < boxes.length; k += 4) if (east >= boxes[k]! && north >= boxes[k + 1]! && west <= boxes[k + 2]! && south <= boxes[k + 3]!) out.push(this.legs[k / 4]!)
+    return out
   }
 }
 
@@ -246,13 +267,12 @@ class Obstacles {
   /** Every tile read, for the channels: their marks may lie in several. */
   readonly #read: Tile[] = []
   #channels: Channel[] = []
+  #between = new Between([])
   /** From gate to gate, where marks stand too far apart for a channel. */
   #gates: ReturnType<typeof gatesIn> = []
   /** The cells between the rows of the fairways of ships, and what they were worked out from. */
   #fairway = new Set<number>()
   #fairways = ''
-  /** What each cell costs while one path is made straighter (−1: not looked at yet). */
-  readonly #costs: Float32Array
   /** The places asked for, as cells. */
   #asked: readonly number[] = []
   readonly #places: (cells: number[]) => [number, number][]
@@ -264,7 +284,6 @@ class Obstacles {
     this.#places = places
     this.#opts = opts
     this.#canals = canals
-    this.#costs = new Float32Array(router.blocked.length)
   }
 
   /** The way between two cells, searched again until it is clear of what the tiles along it show. */
@@ -278,12 +297,14 @@ class Obstacles {
         const found = this.#router.search(ends[0], ends[1], costs)
         // closed by rocks: keep less away from them
         if (!found) break
-        this.#costs.fill(-1)
         const pieces = this.#pieces(found)
         /** Over the grid, one for each piece there. */
         const lines: [number, number][][] = []
         const line = this.#joined(pieces, (piece) => {
-          const [a, b] = [true, false].map((apart) => this.#straighter(this.#lineOf(piece, costs, apart), costs)) as [Straight, Straight]
+          const [first, second] = [this.#lineOf(piece, costs, true), this.#lineOf(piece, costs, false)]
+          const a = this.#straighter(first, costs)
+          // most often both are the same
+          const b = first.join() === second.join() ? a : this.#straighter(second, costs)
           const best = a.cost <= b.cost ? a.line : b.line
           lines.push(best)
           return best
@@ -484,7 +505,7 @@ class Obstacles {
    * (owner, 2026-12-24): the line enters and leaves a channel wherever the water beside it allows, and cuts its bends.
    */
   #natural(line: [number, number][], costs: Costs): Straight {
-    const legs = this.#channels.flatMap((c) => c.half.map((half, k) => new Leg(c.line[k]!, c.line[k + 1]!, half)))
+    const { legs } = this.#between
     const { cellM } = this.#router.grid
     const near = (p: number[]) => legs.some((leg) => leg.within(p, TURNS.near))
     const points: [number, number][] = [line[0]!]
@@ -528,14 +549,14 @@ class Obstacles {
       }
     }
     // water of doubtful or unknown depth (cells), up to each point: no shortcut goes through more of it
-    const legsCost = points.map((b, k) => (k ? this.#legCost(points[k - 1]!, b, costs, legs, Infinity) : null))
+    const legsCost = points.map((b, k) => (k ? this.#legCost(points[k - 1]!, b, costs, Infinity) : null))
     const doubtful = [0]
     for (const c of legsCost.slice(1)) doubtful.push(doubtful.at(-1)! + (c?.doubtful ?? 0))
     const best = [0, ...points.slice(1).map(() => Infinity)]
     const from = points.map((_, k) => k - 1)
     for (let b = 1; b < points.length; b++) {
       for (let a = b - 1; a >= 0; a--) {
-        const leg = a === b - 1 ? legsCost[b]! : this.#legCost(points[a]!, points[b]!, costs, legs, best[b]! - best[a]! - CORNER_M / cellM)
+        const leg = a === b - 1 ? legsCost[b]! : this.#legCost(points[a]!, points[b]!, costs, best[b]! - best[a]! - CORNER_M / cellM)
         const cost = leg && (a === b - 1 || leg.doubtful <= (doubtful[b]! - doubtful[a]!) * 1.01) ? leg.cost : null
         // from one point to the next always goes, as the search found it
         const total = best[a]! + (cost ?? (a === b - 1 ? 1e6 : Infinity)) + CORNER_M / cellM
@@ -548,14 +569,13 @@ class Obstacles {
   }
 
   /** What a straight line costs, and how much of it is doubtful (in cells); null: more than `most`, closed, or too near a channel's marks. */
-  #legCost(a: [number, number], b: [number, number], costs: Costs, legs: Leg[], most: number): { cost: number; doubtful: number } | null {
+  #legCost(a: [number, number], b: [number, number], costs: Costs, most: number): { cost: number; doubtful: number } | null {
     const router = this.#router
     const { grid } = router
     const [p, q] = [grid.positionOf(...a), grid.positionOf(...b)]
     const length = Math.hypot(q.x - p.x, q.y - p.y)
     if (length * LEAST_COST > most) return null
     const parts = Math.max(1, Math.ceil(length * 3))
-    const known = this.#costs
     const [west, east] = a[0] < b[0] ? [a[0], b[0]] : [b[0], a[0]]
     const [south, north] = a[1] < b[1] ? [a[1], b[1]] : [b[1], a[1]]
     /** The channels this line may lie in, looked for once needed. */
@@ -564,8 +584,7 @@ class Obstacles {
     let doubtful = 0
     for (let k = 0; k <= parts; k++) {
       const i = Math.floor(p.y + ((q.y - p.y) * k) / parts) * grid.width + Math.floor(p.x + ((q.x - p.x) * k) / parts)
-      let c = known[i]!
-      if (c < 0) c = known[i] = router.costOf(i, costs)
+      const c = router.costThen(i, costs)
       if (!c) return null
       sum += (c * length) / (parts + 1)
       // even if the rest cost as little as any water
@@ -577,7 +596,7 @@ class Obstacles {
       }
       // open only between the marks
       const at = [a[0] + ((b[0] - a[0]) * k) / parts, a[1] + ((b[1] - a[1]) * k) / parts]
-      here ??= legs.filter((leg) => leg.meets(west, south, east, north))
+      here ??= this.#between.meeting(west, south, east, north)
       if (!here.some((leg) => leg.within(at))) return null
     }
     // a quarter less than asked for: as the line midway is allowed
@@ -587,7 +606,7 @@ class Obstacles {
       const [dx, dy] = [(metres * 1.1) / lonM, (metres * 1.1) / latM]
       return p[0]! > west - dx && p[0]! < east + dx && p[1]! > south - dy && p[1]! < north + dy && nearestOn(a, b, p).off < metres
     }
-    for (const { marks } of this.#channels) for (const m of marks) if (within(m.place, m.clear * 0.75)) return null
+    for (const m of this.#between.marks) if (within(m.place, m.clear)) return null
     for (const place of this.#clear) if (within(place, CARDINAL_ROUND.channel)) return null
     return { cost: sum, doubtful }
   }
@@ -899,6 +918,7 @@ class Obstacles {
     this.#fairwaysOf(gatesIn(this.#read, true))
     if (JSON.stringify([channels, gates]) === JSON.stringify([this.#channels, this.#gates])) return
     this.#channels = channels
+    this.#between = new Between(channels)
     this.#gates = gates
     this.#open()
   }

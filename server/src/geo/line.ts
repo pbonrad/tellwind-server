@@ -67,9 +67,13 @@ export function part(line: number[][], along: number[], from: number, to: number
   return [at(from), ...between, at(to)]
 }
 
+/** The last one asked for: one place is compared with many legs. */
+let last: { lat: number; per: [number, number] } = { lat: 0, per: perDegree(0) }
+
 /** The place on a short leg nearest to another: how far along (0..1) and how far off (m). */
 export function nearestOn(a: number[], b: number[], p: number[]): { t: number; off: number } {
-  const [latM, lonM] = perDegree(p[1]!)
+  if (last.lat !== p[1]!) last = { lat: p[1]!, per: perDegree(p[1]!) }
+  const [latM, lonM] = last.per
   const [bx, by] = [(b[0]! - a[0]!) * lonM, (b[1]! - a[1]!) * latM]
   const [px, py] = [(p[0]! - a[0]!) * lonM, (p[1]! - a[1]!) * latM]
   const length = bx * bx + by * by

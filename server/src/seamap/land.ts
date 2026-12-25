@@ -31,6 +31,27 @@ export interface LandStretch {
 export interface Area {
   rings: { x: number; y: number }[][]
   box: [number, number, number, number]
+  /** The edges of a large one by the band of its height they cross, once it was asked about: a coast has thousands of them. */
+  bands?: Float64Array[]
+}
+
+/** With fewer edges than this all of them are looked at. */
+const MANY_EDGES = 32
+const EDGES_IN_BAND = 8
+
+/** ax, ay, bx, by of each edge, in every band it touches. */
+function bandsOf({ rings, box }: Area, edges: number): Float64Array[] {
+  const count = Math.min(1024, Math.ceil(edges / EDGES_IN_BAND))
+  const bands: number[][] = Array.from({ length: count }, () => [])
+  const band = (y: number) => Math.min(count - 1, Math.floor(((y - box[1]) / (box[3] - box[1])) * count))
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [a, b] = [ring[i]!, ring[j]!]
+      if (a.y === b.y) continue
+      for (let k = band(Math.min(a.y, b.y)); k <= band(Math.max(a.y, b.y)); k++) bands[k]!.push(a.x, a.y, b.x, b.y)
+    }
+  }
+  return bands.map((b) => Float64Array.from(b))
 }
 
 /** A polygon with its box, in the tile's units. */
@@ -64,9 +85,23 @@ function landAreas(data: Uint8Array): { extent: number; areas: Area[] } | null {
 }
 
 /** Even-odd over all rings: holes are water. */
-export function inside({ rings, box }: Area, x: number, y: number): boolean {
+export function inside(area: Area, x: number, y: number): boolean {
+  const { rings, box } = area
   if (x < box[0] || y < box[1] || x > box[2] || y > box[3]) return false
   let within = false
+  if (!area.bands) {
+    const edges = rings.reduce((sum, r) => sum + r.length, 0)
+    area.bands = edges < MANY_EDGES || box[3] === box[1] ? [] : bandsOf(area, edges)
+  }
+  const { bands } = area
+  if (bands.length) {
+    const near = bands[Math.min(bands.length - 1, Math.floor(((y - box[1]) / (box[3] - box[1])) * bands.length))]!
+    for (let k = 0; k < near.length; k += 4) {
+      const [ax, ay, bx, by] = [near[k]!, near[k + 1]!, near[k + 2]!, near[k + 3]!]
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) within = !within
+    }
+    return within
+  }
   for (const ring of rings) {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
       const [a, b] = [ring[i]!, ring[j]!]

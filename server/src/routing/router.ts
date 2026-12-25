@@ -85,6 +85,9 @@ export class Router {
   readonly barred: Uint8Array
   barredCost = [0, 0, 0, 0, 0]
   readonly #draft: number
+  /** What each cell costs in the last `search` (−1: not asked for yet), for what is worked out from its way. */
+  readonly #known: Float64Array
+  #knownFor: Costs | null = null
   readonly #away: Uint8Array
   readonly #far: number
   /** Cells, then the network's points. */
@@ -108,6 +111,7 @@ export class Router {
     this.slow = new Uint8Array(cells)
     this.marked = new Uint8Array(cells)
     this.barred = new Uint8Array(cells)
+    this.#known = new Float64Array(cells)
     this.#cost = new Float32Array(cells)
     this.#from = new Int8Array(cells)
     this.#done = new Uint8Array(cells)
@@ -176,6 +180,13 @@ export class Router {
     return c && bar ? c + this.barredCost[bar]! : c
   }
 
+  /** The same as when the last search began; nothing may have been closed, opened or priced since. */
+  costThen(i: number, costs: Costs): number {
+    if (costs !== this.#knownFor) return this.costOf(i, costs)
+    const c = this.#known[i]!
+    return c < 0 ? (this.#known[i] = this.costOf(i, costs)) : c
+  }
+
   #waterCost(i: number, costs: Costs): number {
     if (this.channel[i]) return CHANNEL_COST + SLOW_COST[this.slow[i]!]!
     const d = this.grid.depth[i]!
@@ -200,6 +211,8 @@ export class Router {
   /** The cheapest way between two cells or points of the network, as those passed one after the other; null: there is none. */
   search(start: number, end: number, costs: Costs): { path: number[]; costs: number[] } | null {
     const { width, height } = this.grid
+    this.#known.fill(-1)
+    this.#knownFor = costs
     const cost = this.#cost.fill(Infinity)
     const from = this.#from.fill(-1)
     const done = this.#done.fill(0)
@@ -238,7 +251,7 @@ export class Router {
         }
         const cell = this.#cellAt(net!.x[point]!, net!.y[point]!)
         const g = cost[i]! + CHANGE_COST
-        if (cell >= 0 && !done[cell] && g < cost[cell]! && this.costOf(cell, costs)) {
+        if (cell >= 0 && !done[cell] && g < cost[cell]! && this.costThen(cell, costs)) {
           cost[cell] = g
           from[cell] = -1
           entered.set(cell, i)
@@ -261,8 +274,8 @@ export class Router {
         if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue
         const j = i + steps[k]!
         if (done[j]) continue
-        const c = this.costOf(j, costs)
-        if (!c || (dx && dy && (!this.costOf(i + dx, costs) || !this.costOf(i + dy * width, costs)))) continue
+        const c = this.costThen(j, costs)
+        if (!c || (dx && dy && (!this.costThen(i + dx, costs) || !this.costThen(i + dy * width, costs)))) continue
         const g = cost[i]! + (dx && dy ? Math.SQRT2 : 1) * c
         if (g < cost[j]!) {
           cost[j] = g
@@ -344,8 +357,11 @@ export class Router {
     const water = new Int32Array(cells).fill(-1)
     const stack = new Int32Array(cells)
     const sizes: number[] = []
+    /** 1: open, 2: closed. */
+    const seen = new Uint8Array(cells)
+    const open = (i: number) => (seen[i] ||= this.costOf(i, costs) ? 1 : 2) === 1
     for (let start = 0; start < cells; start++) {
-      if (water[start]! >= 0 || !this.costOf(start, costs)) continue
+      if (water[start]! >= 0 || !open(start)) continue
       let top = 0
       let size = 0
       stack[top++] = start
@@ -355,7 +371,7 @@ export class Router {
         size++
         const x = i % width
         for (const j of [x ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
-          if (j < 0 || j >= cells || water[j]! >= 0 || !this.costOf(j, costs)) continue
+          if (j < 0 || j >= cells || water[j]! >= 0 || !open(j)) continue
           water[j] = sizes.length
           stack[top++] = j
         }

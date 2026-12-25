@@ -123,6 +123,8 @@ export class Canals {
   #closedLocks: Map<number, { name: string | null }> = new Map()
   readonly #doors = new Map<number, Bridge>()
   #anyBridge = false
+  /** Whether tiles were read since the bridges and locks were judged: done once their prices are asked for. */
+  #stale = true
 
   constructor(router: Router, tiles: Tile[], boat: Boat, register?: RegisterObject[]) {
     const { grid } = router
@@ -149,7 +151,6 @@ export class Canals {
     this.#cost = new Float64Array(this.net.ways.length)
     this.#extra = new Float64Array(this.net.ways.length)
     router.connect({ x: this.net.x, y: this.net.y, ways: this.net.ways, at: this.net.at, cost: this.#cost })
-    this.#judge()
   }
 
   #middle(way: number): P {
@@ -200,7 +201,7 @@ export class Canals {
     for (const [a, b] of canalsThroughLakes(tiles, SEAMAP_ZOOM)) this.#leads.push([this.#grid.positionOf(...a), this.#grid.positionOf(...b)])
     // in the order they were made, those of a line follow each other
     this.#compare(fresh.sort((a, b) => a - b))
-    this.#judge()
+    this.#stale = true
   }
 
   /** Ways one after the other against the map's land: over it, or too narrow. */
@@ -302,6 +303,7 @@ export class Canals {
 
   /** Bridges and locks again, on the lines and over open water. */
   #judge(): void {
+    this.#stale = false
     const { extra, bridges, closedLocks } = this.#passages.tolls(this.net)
     this.#extra = extra
     this.#bridges = bridges
@@ -504,7 +506,7 @@ export class Canals {
    */
   openAll(): void {
     this.#anyBridge = true
-    this.#bar()
+    this.#judge()
   }
 
   /** A join may be longer than a cell: whether it leads through a bridge's wall anywhere. */
@@ -521,6 +523,7 @@ export class Canals {
 
   /** What each way costs now. `shut`: cells no line may go through, whatever the map draws there. */
   price(costs: Costs, shut: (cell: number, water: boolean) => boolean, draft: number): void {
+    if (this.#stale) this.#judge()
     const { depth, cellM } = this.#grid
     const { barredCost, slowCostOf } = this.#router
     /** Counted on a line already: not again where the line goes on over its door on the grid. */
