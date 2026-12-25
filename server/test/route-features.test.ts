@@ -3,7 +3,7 @@ import { clearBoatData } from '../src/boat-data.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { verdictOf } from '../src/seamap/on-the-way.ts'
-import { bridgeDetails, checkPendingRoutes, checkPendingTracks, decodeTile, groupFound, lockNameFrom, metres, type BridgeDetails, type Found } from '../src/seamap/features.ts'
+import { bridgeDetails, checkPendingRoutes, checkPendingTracks, decodeTile, groupFound, lockNameFrom, metres, pastTheEnd, type BridgeDetails, type Found } from '../src/seamap/features.ts'
 import { SeamapTiles, tileSource, tilesAlong, type TileSource } from '../src/seamap/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
@@ -233,6 +233,33 @@ describe('bridges and locks along a route', () => {
     await pool.query(`UPDATE route_features SET details = details || '{"opens": false, "category": "fixed"}' WHERE kind = 'bridge'`)
     expect((await route(routeId)).onTheWay).toMatchObject({ tooLow: 1, bridges: [{ verdict: 'tooLow' }] })
     expect(((await req(LIST)).body as any).routes[0].tooLow).toBe(1)
+  })
+
+  it('a line that stops before a bridge or lock does not pass it, one that ends in the lock does (2026-12-25, Workum)', async () => {
+    const line = async (points: number[][]) => {
+      const id = await importRoute(points)
+      await checkPendingRoutes(pool, tiles)
+      const { bridges, locks } = (await route(id)).onTheWay
+      return { bridges, locks }
+    }
+    const { bridges, locks } = await line(KORNWERDERZAND)
+    const [a, b] = [KORNWERDERZAND[1]!, KORNWERDERZAND[2]!]
+    /** The point of the leg through bridge and lock at a latitude. */
+    const at = (lat: number) => [a[0]! + ((b[0]! - a[0]!) * (lat - a[1]!)) / (b[1]! - a[1]!), lat]
+    const M = 1 / 111_320
+    const before = [KORNWERDERZAND[0]!, at(bridges[0].position.latitude + 45 * M)]
+    expect(await line(before)).toEqual({ bridges: [], locks: [] })
+    expect(await line([...before].reverse())).toEqual({ bridges: [], locks: [] })
+    const inside = await line([KORNWERDERZAND[0]!, a, at(locks[0].position.latitude - 20 * M)])
+    expect([inside.bridges.length, inside.locks.length]).toEqual([1, 1])
+  })
+
+  it('past the end: only what the line does not reach', () => {
+    expect(pastTheEnd({ off: 50, along: 1000 }, 1000)).toBe(true)
+    expect(pastTheEnd({ off: 50, along: 0 }, 1000)).toBe(true)
+    expect(pastTheEnd({ off: 50, along: 985 }, 1000)).toBe(true) // a last bend into a berth
+    expect(pastTheEnd({ off: 50, along: 960 }, 1000)).toBe(false) // passed, then on
+    expect(pastTheEnd({ off: 10, along: 1000 }, 1000)).toBe(false) // ends under it
   })
 
   it('the harbour at each end: the one the start lies in, the nearest within 300 m of the end, at its point', async () => {

@@ -403,11 +403,22 @@ export function groupFound(found: Found[]): Found[] {
 const LINE = 'ST_SetSRID(ST_GeomFromGeoJSON($1), 4326)'
 const lineJson = (line: number[][]) => JSON.stringify({ type: 'LineString', coordinates: line })
 
+/** A line that comes this close to a bridge or lock reaches it, wherever it ends (m). */
+const REACHED_M = 15
+
+/**
+ * Whether a bridge or lock lies past an end of the line, which stops before it (2026-12-25, Workum: a route ending in front of the
+ * sea lock listed the lock and its bridge). The line's nearest point is then its end, or so close to it that less of the
+ * line is left than half the distance to the bridge (a last bend into a berth).
+ */
+export const pastTheEnd = (f: { off: number; along: number }, length: number): boolean =>
+  f.off > REACHED_M && Math.min(f.along, length - f.along) < f.off / 2
+
 /** The bridges within `NEAR_M`, locks within `LOCK_NEAR_M` and rocks within `ROCK_NEAR_M` of a line, with their distance along it from the start. */
 async function nearLine(pool: Pool, line: number[][], all: Candidate[]): Promise<Found[]> {
   const candidates = all.filter((c) => c.kind !== 'harbour')
   if (!candidates.length) return []
-  const { rows } = await pool.query<{ i: number; off: number; along: number; lat: number; lon: number; clat: number; clon: number }>(
+  const { rows } = await pool.query<{ i: number; off: number; along: number; lat: number; lon: number; clat: number; clon: number; length: number }>(
     `WITH r AS (SELECT ${LINE} AS g),
           c AS (SELECT n::int - 1 AS i, ST_SetSRID(ST_GeomFromGeoJSON(e), 4326) AS f
                   FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS a(e, n)),
@@ -415,11 +426,12 @@ async function nearLine(pool: Pool, line: number[][], all: Candidate[]): Promise
                     WHERE ST_DWithin(c.f::geography, r.g::geography, $3))
      SELECT i, off, ST_Length(ST_LineSubstring(g, 0, ST_LineLocatePoint(g, ST_ClosestPoint(g, f)))::geography) AS along,
             ST_Y(ST_ClosestPoint(f, g)) AS lat, ST_X(ST_ClosestPoint(f, g)) AS lon,
-            ST_Y(ST_PointOnSurface(f)) AS clat, ST_X(ST_PointOnSurface(f)) AS clon
+            ST_Y(ST_PointOnSurface(f)) AS clat, ST_X(ST_PointOnSurface(f)) AS clon, ST_Length(g::geography) AS length
        FROM near`,
     [lineJson(line), JSON.stringify(candidates.map((c) => c.geometry)), Math.max(...Object.values(NEAR))],
   )
   return rows
+    .filter((r) => candidates[r.i]!.kind === 'rock' || !pastTheEnd(r, r.length))
     .map((r) => {
       const c = candidates[r.i]!
       // a lock's point nearest the line is where the line enters its chamber, at either end depending on the direction:

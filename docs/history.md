@@ -460,6 +460,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   route, so that *Calculate again* keeps them. No second route to choose from with them: the way is chosen already. Not in *Manual*. A fixed point moved since is a paler ring until its way
   is worked out again; ordinary corners moved by hand are not marked (too much on the map).
   Those moved or added by hand stay when the ring is tapped, the new way goes through them (owner, 2026-12-25); *Calculate again* does without them.
+- Bridges and locks past the end of a route or track are not on its way (owner, 2026-12-25: Lelystad to Workum listed the sea lock behind
+  the harbour where it ends). One the line reaches still counts.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
