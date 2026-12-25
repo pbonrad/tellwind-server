@@ -53,7 +53,7 @@ trips, look back with statistics, and export them as a readable logbook.
   waves, current, tide) as charts with direction arrows and markers along the route, whose
   line is coloured by level. Tellwind also rates every hour of the week as a departure and suggests the
   best windows, with a strip of every hour coloured by level. For planning, not for navigation.
-- **Depths, rocks and land along a route:** a warning where a planned route crosses land, where it is tight or too shallow for the boat's draft at the
+- **Depths, rocks and land along a route:** a warning where a planned route crosses land or a breakwater, where it is tight or too shallow for the boat's draft at the
   lowest tide, marked orange and red on its line and listed with the least depth, mapped rocks and wrecks close to
   it, and areas where entry is prohibited or restricted, also while you draw. Approximate, for planning, not for navigation.
 - **Suggested routes** (switched off by default): pick a start and an end, and Tellwind suggests a way for the boat's draft at the
@@ -606,13 +606,13 @@ Good to know:
   trip join. On phones and tablets the map fills the
   screen. *Save* changes the route wherever it is used: in trips, as the destination, in Signal K. *Save as new route*
   keeps the old one too. A changed route is no longer updated by a newer file from Navionics: importing it adds
-  another route. What is too shallow or tight, on land, close to a rock or in a prohibited area is
+  another route. What is too shallow or tight, on land, over a breakwater, close to a rock or in a prohibited area is
   marked while you draw (see *Depths and rocks on the way* below). For planning, not for navigation: check the route on a chart.
 - <a id="suggested-routes"></a>**Suggested routes** (only with `ROUTING_ENABLED=true`, and with the boat's draft in Settings → Boat → details): *Create* → *Automatic*,
   then tap the start and the end (another tap moves the end; after points set by hand, their first and last count). The first time in an area takes up to half a minute, while depths and marks are fetched; then a few seconds. The line
   goes into the drawing, to change, save or undo; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
   *Calculate again* on a route's page, or beside Undo and Redo while changing it, suggests a new line between its start and end; the old one stays until you save.
-  - It keeps off land, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
+  - It keeps off land, breakwaters, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
     cardinal marks on their named side, and goes round a shoal with such marks around it unless that is far. Between a channel's red and green marks it may go where a coarse survey shows too little water;
     beside a wide fairway for ships, such as the Elbe's, it rather stays outside, and crosses it the short way.
   - Where there is no way deep enough it shows the one with the least shallow water, in red; only where there is no other way at all does it cross an area with entry prohibited, and it says so. An end in a shallow place or a small harbour basin moves to the nearest water that fits, and the page says so.
@@ -735,6 +735,9 @@ Good to know:
 - **Crosses land:** a red warning when 50 m or more of a planned route lie on land, with each such stretch in the list and in red
   dashes on the line, also while you draw and in the routes list. It needs no draft. Rivers, canals and harbours count as water;
   a line that cuts the corner of a narrow canal is reported too.
+- **Crosses a breakwater:** a red warning, with each place in the list, where a planned route crosses a breakwater, mole, groyne or
+  training wall mapped in OpenStreetMap, also while you draw and in the routes list. Depth surveys often don't show them, and some
+  lie just under water. Piers are not checked. No entry does not mean clear.
 - **Restricted areas:** the list shows where a planned route lies in an area with *Entry prohibited* (red, with a warning) or
   *Restricted entry* (orange: closed at certain times or only with permission, such as firing ranges and seal sanctuaries), with
   its name and what it is for. When such an area is closed is not mapped: check it before you go. Areas that only restrict

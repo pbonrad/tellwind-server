@@ -64,6 +64,8 @@ const PATHS = {
   restricted: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M7 12h10',
   // an island: the line crosses land
   land: 'M2 19h20M4 19c1-4 3-6 5-6s3 1 4 3M11 13l4-7 5 13',
+  // blocks of stone on the water
+  breakwater: 'M2 20h20M4 16h5v-4H4zM10 16h5v-4h-5zM16 16h5v-4h-5zM7 12V8h5v4M13 12V8h5v4',
   // a rock breaking the water (a mapped rock, wreck or obstruction)
   rock: 'M5 16l4-8 4 2 3-4 4 10M2 20c3-1.5 5 1 7.5 0s5-1 7.5 0 3.5.5 5 0',
   lock: 'M3 5v14h18V5M9 5v14M15 5v14M3 10h6M9 13h6M15 16h6',

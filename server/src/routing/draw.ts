@@ -135,8 +135,9 @@ export class Drawing {
       let b = a
       while (b + 1 < path.length && path[b + 1]! >= cells) b++
       const points = path.slice(a, b + 1).map((i) => router.placeOf(i))
+      const over = path.slice(a - 1, b + 2).map((i) => (i < cells ? i : grid.cellAt(...router.placeOf(i))))
       const shut = (i: number) => !!barred[i] || !!router.blocked[i] || router.needsChannel(i)
-      if (a > 0 && b < path.length - 1 && !enters(grid, [router.placeOf(path[a - 1]!), ...points, router.placeOf(path[b + 1]!)], shut)) {
+      if (a > 0 && b < path.length - 1 && !enters(grid, [router.placeOf(path[a - 1]!), ...points, router.placeOf(path[b + 1]!)], shut) && !over.some((i, k) => k > 0 && router.walled(over[k - 1]!, i))) {
         points.forEach((p, k) => (out[a + k] = grid.cellAt(p[0], p[1])))
       }
       a = b
@@ -168,11 +169,23 @@ export class Drawing {
       if (piece.onNet) points = simplify(piece.path.map((i) => this.#router.placeOf(i)), CANAL_LINE_M)
       else {
         points = drawn(piece)
-        points = points.slice(k ? 1 : 0, k < pieces.length - 1 ? -1 : undefined)
+        const [before, after] = [pieces[k - 1]?.path.at(-1), pieces[k + 1]?.path[0]]
+        // the search went by the cell's middle: past the end of a breakwater the line may have to as well
+        const from = before !== undefined && !(points.length > 1 && this.#walled(this.#router.placeOf(before), points[1]!)) ? 1 : 0
+        const to = after !== undefined && !(points.length > 1 && this.#walled(points.at(-2)!, this.#router.placeOf(after))) ? -1 : undefined
+        points = points.slice(from, to)
       }
       for (const p of points) if (p[0] !== line.at(-1)?.[0] || p[1] !== line.at(-1)?.[1]) line.push(p)
     })
     return line
+  }
+
+  /** Whether a leg crosses a breakwater. */
+  #walled(a: [number, number], b: [number, number]): boolean {
+    const { grid, walls } = this.#router
+    if (!walls.count) return false
+    const [p, q] = [grid.positionOf(...a), grid.positionOf(...b)]
+    return walls.crossed(p.x, p.y, q.x, q.y)
   }
 
   /** A piece on the grid as a line. */
@@ -312,6 +325,7 @@ export class Drawing {
       // not at all where a rock is as near: the search would never get clear of it
       for (const side of cardinals.has(place) ? [f] : [f, -f]) {
         const turn: [number, number] = [place[0] + (to[0]! - place[0]) * side, place[1] + (to[1]! - place[1]) * side]
+        if (this.#walled(a, turn) || this.#walled(turn, b)) continue
         if (enters(this.#router.grid, [a, turn, b], (i) => !!this.#router.blocked[i] && !this.#router.channel[i])) continue
         points.splice(near.k, 0, turn)
         break
@@ -381,6 +395,7 @@ export class Drawing {
     }
     for (const m of between.marks) if (within(m.place, m.clear)) return null
     for (const place of this.#clear) if (within(place, CARDINAL_ROUND.channel)) return null
+    if (this.#walled(a, b)) return null
     return { cost: sum, doubtful }
   }
 

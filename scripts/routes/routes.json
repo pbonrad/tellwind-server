@@ -1,6 +1,8 @@
 {
   "markermeer-texel": { "from": [5.36, 52.52], "to": [4.854, 53.036], "why": "Krabbersgat straight up the channel, the Stevin lock, the marked channel west of Den Oever" },
   "markermeer-sea": { "from": [5.36, 52.52], "to": [4.56, 52.463], "why": "Oranjesluizen by the northern chamber, Schellingwouderbrug once, IJmuiden not by the big lock" },
+  "lelystad-hoorn": { "from": [5.408, 52.5015], "to": [5.066, 52.632], "why": "behind the breakwater off Lelystad to its end, never through it" },
+  "lelystad-urk": { "from": [5.408, 52.5015], "to": [5.592, 52.6545], "why": "the Houtrib locks, whose chambers are set off, not 26 nm by Enkhuizen" },
   "haarlem-amsterdam": { "from": [4.7, 52.4205], "to": [4.52, 52.465], "why": "a high boat from a side canal: many bridges that open" },
   "gouda-amsterdam": { "from": [4.7, 52.01], "to": [4.9, 52.385], "why": "the standing mast route" },
   "harlingen-enkhuizen": { "from": [5.4, 53.175], "to": [5.3, 52.7], "why": "the Lorentz locks, not 19 km round them" },

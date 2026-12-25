@@ -241,8 +241,9 @@ export class Canals {
       for (const { way } of this.net.near(gate, ON_GATE_M)) {
         const w = ways[way]!
         const [a, b] = [{ x: x[w.a]!, y: y[w.a]! }, { x: x[w.b]!, y: y[w.b]! }]
-        // a line drawn a little beside its chamber is still the chamber's
-        if (!near.some((c) => c.beside(a, b) * cellM <= BESIDE_CHAMBER_M)) this.#dammed.add(way)
+        // a line drawn a little beside its chamber is still the chamber's; of any: two side by side may be set off, so that the gate
+        // at one's end is abreast of the other only (the Houtribsluizen, 2026-12-25)
+        if (!chambers.some((c) => c.beside(a, b) * cellM <= BESIDE_CHAMBER_M)) this.#dammed.add(way)
       }
     }
   }
@@ -484,6 +485,12 @@ export class Canals {
     return false
   }
 
+  /** Whether a join leads over a breakwater. Not asked of a mapped line: that is where boats go. */
+  #overBreakwater({ line, a, b }: { line: number; a: number; b: number }): boolean {
+    const { x, y } = this.net
+    return line < 0 && this.#router.walls.crossed(x[a]!, y[a]!, x[b]!, y[b]!)
+  }
+
   /** What each way costs now. `shut`: cells no line may go through, whatever the map draws there. */
   price(costs: Costs, shut: (cell: number, water: boolean) => boolean): void {
     if (this.#stale) this.#judge()
@@ -497,7 +504,7 @@ export class Canals {
       let extra = this.#extra[way]!
       if (this.#anyBridge && extra === Infinity && !w.land) extra = CLOSED_TOLL
       const bar = w.line < 0 && this.#overWall(w.a, w.b) ? BARRED.closed : cell >= 0 && water ? this.#walled[cell]! : 0
-      if (cell < 0 || w.land || this.#dammed.has(way) || this.#shut.has(way) || extra === Infinity || bar === BARRED.closed || shut(cell, water)) {
+      if (cell < 0 || w.land || this.#dammed.has(way) || this.#shut.has(way) || extra === Infinity || bar === BARRED.closed || shut(cell, water) || this.#overBreakwater(w)) {
         this.#cost[way] = Infinity
         return
       }

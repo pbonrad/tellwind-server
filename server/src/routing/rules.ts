@@ -45,8 +45,10 @@ export const BESIDE_CHANNEL_M = 150
 export const MARKED_LESS = 0.15
 /** The least any cell can cost. */
 export const LEAST_COST = 1 - MARKED_LESS
-/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; in a fairway for ships. */
-export const SLOW_COST = [0, 5, 1.5, 1]
+/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; in a fairway for ships; right beside a breakwater. */
+export const SLOW_COST = [0, 5, 1.5, 1, 1.5]
+/** The last of these: a canal's line does not pay it, as dams along its banks are mapped as groynes (the Ringvaart at the Kagerplassen). */
+export const BESIDE_WALL = 4
 /** Beside land means nearer than this. */
 export const SHORE_M = 300
 

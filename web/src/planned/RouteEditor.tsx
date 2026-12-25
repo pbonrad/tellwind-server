@@ -664,13 +664,14 @@ function SaveButtons({ editor, short = false }: { editor: RouteEditor; short?: b
 }
 
 /** "Crosses land for 0.5 nm · 3 bridges, 1 too low · 1 lock · too shallow for 1.2 nm"; borders only where there is neither (owner's decision: they are in the list). */
-function waySummary({ bridges, locks, borders, tooLow, rocks = [], land = [], areas = [], depths }: OnTheWayData): string {
+function waySummary({ bridges, locks, borders, tooLow, rocks = [], land = [], breakwaters = [], areas = [], depths }: OnTheWayData): string {
   // one that normally stands open is none to wait at
   const counted = locks.filter((l) => !l.open).length
   const within = (entry: 'closed' | 'limited') => areas.reduce((sum, a) => (a.entry === entry ? sum + a.length : sum), 0)
   const tight = (depths?.stretches ?? []).reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
   const parts = [
     land.length ? t('editor.way.land', { length: formatDistance(land.reduce((sum, l) => sum + l.length, 0)) }) : null,
+    breakwaters.length ? tn('editor.way.breakwaters', breakwaters.length) : null,
     within('closed') ? t('editor.way.closed', { length: formatDistance(within('closed')) }) : null,
     depths?.tooShallow ? t('editor.way.shallow', { length: formatDistance(depths.tooShallow) }) : null,
     bridges.length ? `${tn('editor.way.bridges', bridges.length)}${tooLow ? `, ${t('editor.way.tooLow', { count: String(tooLow) })}` : ''}` : null,
@@ -702,8 +703,8 @@ function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }
       </p>
     )
   }
-  const found = way && (way.bridges.length + way.locks.length + way.borders.length + (way.rocks?.length ?? 0) + (way.land?.length ?? 0) + (way.areas?.length ?? 0) + (way.depths?.stretches.length ?? 0) || way.depths?.status === 'no_draft') ? way : null
-  const alert = !!found && (found.tooLow > 0 || !!found.land?.length || !!found.areas?.some((a) => a.entry === 'closed') || !!found.depths?.tooShallow)
+  const found = way && (way.bridges.length + way.locks.length + way.borders.length + (way.rocks?.length ?? 0) + (way.land?.length ?? 0) + (way.breakwaters?.length ?? 0) + (way.areas?.length ?? 0) + (way.depths?.stretches.length ?? 0) || way.depths?.status === 'no_draft') ? way : null
+  const alert = !!found && (found.tooLow > 0 || !!found.land?.length || !!found.breakwaters?.length || !!found.areas?.some((a) => a.entry === 'closed') || !!found.depths?.tooShallow)
   const noDepths = !stale && way?.depths?.status === 'failed'
   const list = found ? <OnTheWay way={found} airHeight={airHeight} owner={owner} highlighted={highlighted} onHighlight={onHighlight} onOpen={onOpen} subject="drawing" /> : null
   return (

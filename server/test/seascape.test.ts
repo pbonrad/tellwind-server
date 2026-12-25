@@ -427,6 +427,17 @@ describe('depths and rocks on a route\'s page', () => {
     expect(drawn.land).toMatchObject([{ distance: land[0].distance, length: land[0].length }])
   })
 
+  it('a route over a breakwater: on its page, in the list and while drawn', async () => {
+    // the one south of the Houtribsluizen, way 230945690
+    const OVER = [[5.4313, 52.5232], [5.4324, 52.5232]]
+    const over = await importRoute(OVER)
+    await checkPendingRoutes(pool, seamapTiles)
+    const { breakwaters } = await way(over)
+    expect(breakwaters).toEqual([{ id: expect.any(String), name: null, distance: expect.any(Number), position: { latitude: expect.closeTo(52.5232, 4), longitude: expect.closeTo(5.43183, 4) } }])
+    expect(((await req(LIST)).body as any).routes[0].crossesBreakwaters).toBe(1)
+    expect(((await req(CHECK, { method: 'POST', body: { coordinates: OVER } })).body as any).breakwaters).toHaveLength(1)
+  })
+
   it('each switch for itself: depths without bridges and rocks, bridges without depths', async () => {
     await setDraft(1.9)
     const routeId = await importRoute(WADDEN)

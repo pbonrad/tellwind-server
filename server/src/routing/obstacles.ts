@@ -1,5 +1,6 @@
 import { distances, nearestOn } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
+import { breakwatersIn } from '../seamap/breakwaters.ts'
 import { cardinalsIn, channelsIn, gatesIn, lateralsIn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
@@ -10,7 +11,7 @@ import { SEAMAP_ZOOM, tilesAlong } from '../seamap/tiles.ts'
 import type { GetSeamap } from '../seascape/along.ts'
 import type { Canals } from './canals.ts'
 import type { Router } from './router.ts'
-import { AHEAD_M, BESIDE_CHANNEL_M, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, type Costs } from './rules.ts'
+import { AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, type Costs } from './rules.ts'
 import { insideShoals } from './shoals.ts'
 
 interface Rock {
@@ -21,7 +22,7 @@ interface Rock {
 
 /**
  * What the Seamap tiles along the lines looked at so far show, on the router's grid: rocks, land, marks, structures and areas
- * with entry prohibited close cells or make them dearer; marked channels open them where the depths show no way.
+ * with entry prohibited close cells or make them dearer; breakwaters are the router's `walls`; marked channels open them where the depths show no way.
  * `look` reads more tiles, `block` puts everything known on the grid.
  */
 export class Obstacles {
@@ -251,6 +252,7 @@ export class Obstacles {
         }
       }
     }
+    for (const cell of this.#router.walls.cells) if (!slow[cell] && !marked[cell]) slow[cell] = BESIDE_WALL
   }
 
   /** Reads the tiles along a line that were not read yet. */
@@ -293,6 +295,7 @@ export class Obstacles {
           this.#structures.set(key, grid.positionOf(...place))
         }
       }
+      for (const { legs } of breakwatersIn(t)) for (const [a, b] of legs) this.#router.walls.add(grid.positionOf(...a), grid.positionOf(...b))
       this.#landOf(t)
       for (const n of this.#areasOf(t)) if (!this.#seen.has(`${n.x}/${n.y}`)) areas.set(`${n.x}/${n.y}`, n)
       this.read.push(t)

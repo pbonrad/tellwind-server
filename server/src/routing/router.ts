@@ -2,7 +2,8 @@ import FlatQueue from 'flatqueue'
 import { SPARE_M } from '../seascape/along.ts'
 import { UNKNOWN } from '../seascape/tiles.ts'
 import { closed, deepestAround, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
-import { BESIDE_COST, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
+import { Walls } from './walls.ts'
+import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
 
 /**
  * The search for a route on a grid (release 0.33): A* in sixteen directions (in eight, a way round
@@ -13,7 +14,7 @@ import { BESIDE_COST, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, LEAST_CO
  * - water with deeper water close by more, by how much deeper that is
  * - near land and too shallow water up to half more: a preference, so narrow entrances stay possible
  * - a marked channel (`channel`, seamap/channels.ts) hardly more than deep water, whatever the depth there says
- * Never over land, ground that falls dry or `blocked` cells (rocks), nor diagonally between two of them.
+ * Never over land, ground that falls dry or `blocked` cells (rocks), nor diagonally between two of them, nor across `walls`.
  * Where the grid shows no water, a network of lines (canals.ts, release 0.34) goes on: its points are numbered on from the
  * grid's cells, and it is entered and left wherever one of them lies in an open cell. One search uses both.
  */
@@ -59,11 +60,13 @@ export class Router {
   readonly beside: Uint8Array
   /** 1: between a channel's marks and clear of them, whatever the depth. */
   readonly marked: Uint8Array
-  /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark and near wind turbines: round it unless that is far; 3: close to a mark; 4: in a fairway for ships: outside of it, or square across. */
+  /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark and near wind turbines: round it unless that is far; 3: close to a mark; 4: in a fairway for ships: outside of it, or square across; `BESIDE_WALL`: right beside a breakwater. */
   readonly slow: Uint8Array
   /** By `BARRED`; 0: nothing. And what a bridge costs in each of its cells. */
   readonly barred: Uint8Array
   barredCost = [0, 0, 0, 0, 0]
+  /** Breakwaters: no step and no line crosses one. */
+  readonly walls: Walls
   readonly #draft: number
   /** What each cell costs in the last `search` (−1: not asked for yet), for what is worked out from its way. */
   readonly #known: Float64Array
@@ -83,6 +86,7 @@ export class Router {
 
   constructor(grid: Grid, draftM: number) {
     this.grid = grid
+    this.walls = new Walls(grid.width, grid.height)
     this.#draft = Math.round(draftM * 100)
     this.#far = Math.min(255, Math.round((SHORE_M / grid.cellM) * 10))
     this.#away = distanceFrom(grid.width, grid.height, (i) => closed(grid.depth[i]!) || grid.depth[i]! < this.#draft, this.#far)
@@ -154,8 +158,22 @@ export class Router {
     return best
   }
 
-  /** On top by `slow`; a line of the network pays it too. */
-  slowCostOf = (i: number) => SLOW_COST[this.slow[i]!]!
+  /** Whether the straight line between two cells or points of the network crosses a breakwater. */
+  walled(a: number, b: number): boolean {
+    if (!this.walls.count) return false
+    const [p, q] = [this.positionOf(a), this.positionOf(b)]
+    return this.walls.crossed(p.x, p.y, q.x, q.y)
+  }
+
+  /** Whether a step from a cell near a breakwater crosses it, by the cells its path goes through. */
+  #stepWalled(i: number, j: number, { by, length }: Step): boolean {
+    if (length <= Math.SQRT2) return this.walled(i, j)
+    const half = i + by![1].dy * this.grid.width + by![1].dx
+    return this.walled(i, half) || this.walled(half, j)
+  }
+
+  /** On top by `slow` for a line of the network. */
+  slowCostOf = (i: number) => (this.slow[i] === BESIDE_WALL ? 0 : SLOW_COST[this.slow[i]!]!)
 
   /** What a cell costs per cell of length; 0: closed. */
   costOf(i: number, costs: Costs): number {
@@ -238,7 +256,7 @@ export class Router {
         }
         const cell = this.#cellAt(net!.x[point]!, net!.y[point]!)
         const g = cost[i]! + CHANGE_COST
-        if (cell >= 0 && !done[cell] && g < cost[cell]! && this.costThen(cell, costs)) {
+        if (cell >= 0 && !done[cell] && g < cost[cell]! && this.costThen(cell, costs) && !this.walled(i, cell)) {
           cost[cell] = g
           from[cell] = -1
           entered.set(cell, i)
@@ -248,13 +266,14 @@ export class Router {
       }
       for (const point of (net && this.#within.get(i)) ?? []) {
         const g = cost[i]! + CHANGE_COST
-        if (done[cells + point] || g >= cost[cells + point]!) continue
+        if (done[cells + point] || g >= cost[cells + point]! || this.walled(i, cells + point)) continue
         cost[cells + point] = g
         before[point] = i
         queue.push(cells + point, g + left(cells + point))
       }
       const x = i % width
       const y = Math.floor(i / width)
+      const near = this.walls.isNear(i)
       for (let k = 0; k < STEPS.length; k++) {
         const { dx, dy, length, by } = STEPS[k]!
         if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue
@@ -270,7 +289,7 @@ export class Router {
           if (k >= 8) c = c / 2 + (first + second) / 4
         }
         const g = cost[i]! + length * c
-        if (g < cost[j]!) {
+        if (g < cost[j]! && !(near && this.#stepWalled(i, j, STEPS[k]!))) {
           cost[j] = g
           from[j] = k
           queue.push(j, g + left(j))
@@ -313,6 +332,7 @@ export class Router {
       const straight = spent[b]! - spent[a]!
       // on a long leg a hundredth would be more than what a channel or a mark is worth
       const most = straight + Math.min(straight * 0.01, 2) + 0.5
+      if (this.walled(path[a]!, path[b]!)) return false
       const clean = before[b + 1]! === before[a]!
       let sum = 0
       return this.#walk(path[a]!, path[b]!, (i, length) => {
@@ -354,7 +374,7 @@ export class Router {
     return true
   }
 
-  /** Each separate water (4 neighbours) that `costs` can sail, numbered from 0, and its size in cells; −1: closed. */
+  /** Each separate water (4 neighbours; beside breakwaters by the search's own steps, as an entrance may be open slantwise only) that `costs` can sail, numbered from 0, and its size in cells; −1: closed. */
   waters(costs: Costs): { water: Int32Array; sizes: number[] } {
     const { width } = this.grid
     const cells = this.blocked.length
@@ -374,6 +394,17 @@ export class Router {
         const i = stack[--top]!
         size++
         const x = i % width
+        if (this.walls.isNear(i)) {
+          for (const step of STEPS) {
+            const { dx, dy, by } = step
+            const j = i + dy * width + dx
+            if (x + dx < 0 || x + dx >= width || j < 0 || j >= cells || water[j]! >= 0 || !open(j)) continue
+            if ((by && !by.every((c) => open(i + c.dy * width + c.dx))) || this.#stepWalled(i, j, step)) continue
+            water[j] = sizes.length
+            stack[top++] = j
+          }
+          continue
+        }
         for (const j of [x ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
           if (j < 0 || j >= cells || water[j]! >= 0 || !open(j)) continue
           water[j] = sizes.length
@@ -402,7 +433,7 @@ export class Router {
     net?.ways.forEach((w, k) => {
       if (net.cost[k]! < Infinity) joined[whole(sizes.length + w.a)] = whole(sizes.length + w.b)
     })
-    for (const [cell, points] of net ? this.#within : []) if (water[cell]! >= 0) for (const p of points) joined[whole(sizes.length + p)] = whole(water[cell]!)
+    for (const [cell, points] of net ? this.#within : []) if (water[cell]! >= 0) for (const p of points) if (!this.walled(cell, this.cells + p)) joined[whole(sizes.length + p)] = whole(water[cell]!)
     const large = new Float64Array(joined.length)
     sizes.forEach((size, w) => (large[whole(w)]! += size / least))
     net?.ways.forEach((w, k) => {

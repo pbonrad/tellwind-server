@@ -1031,6 +1031,8 @@ export type PlannedRoute = {
   tooShallow?: number
   /** In the list of routes: m of it that cross land (0.33); 0 also while not looked up yet. Absent with SEAMAP_ENABLED=false. */
   crossesLand?: number
+  /** In the list of routes: how many breakwaters it crosses (0.34.1); 0 also while not looked up yet. Absent with SEAMAP_ENABLED=false. */
+  crossesBreakwaters?: number
 }
 
 /** A route's or (0.23) a track's bridges and locks in order along the line, the harbours at its start and end and (0.23) the borders it crosses (the route and track pages only; absent when SEAMAP_ENABLED=false, for a route only when DEPTHS_ENABLED=false too), from OpenStreetMap through Open Waters Seamap tiles: bridges within about 60 m of the line, locks within 100 m; borders from Natural Earth and, at sea, Marine Regions' waters (with international waters in between: one where the line leaves a country, one where it enters the next). May be incomplete or out of date: not for navigation. Pending until the server has looked them up after the route or track was saved or changed; underway: a track not ended yet (only the harbour it started in; the rest once it has ended). A track's bridges are not checked against the air height (the boat has passed them): their verdict is always unknown, and tooLow 0. Bridges and locks come with the boat's corrections (renamed, or removed: then only in removed, and not counted in tooLow). A route has rocks and depths as well (0.33). off: bridges, locks and rocks are switched off (SEAMAP_ENABLED=false) and only the depths are there. */
@@ -1050,6 +1052,8 @@ export type OnTheWay = {
   rocks?: RouteRock[]
   /** Where the line crosses land for 50 m or more, in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known. */
   land?: RouteLand[]
+  /** Where the line crosses a mapped breakwater, mole, groyne or training wall, in order along it; not for tracks (0.34.1). From OpenStreetMap: none does not mean clear. */
+  breakwaters?: RouteBreakwater[]
   /** Where the line lies for 50 m or more in an area with entry prohibited or restricted, in order along it; not for tracks (0.33). From OpenStreetMap; other restrictions (anchoring, fishing, nature reserves open to boats) are left out. */
   areas?: RouteArea[]
   depths?: RouteDepths
@@ -1123,6 +1127,14 @@ export type RouteLand = {
   position: Position
   /** The stretch's line, [longitude, latitude]. */
   line: number[][]
+}
+
+export type RouteBreakwater = {
+  id: string
+  name: string | null
+  /** m from the start along the line */
+  distance: number
+  position: Position
 }
 
 export type RouteArea = {

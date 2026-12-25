@@ -87,6 +87,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   and set every route pending again.
   0053 (release 0.33) adds `kind` land (where a planned route crosses land: `details {length, line}`, the position is its middle), pending again.
   `area` (0055, release 0.33): details {entry closed | limited, categories, length, line}, as `land`.
+  `breakwater` (0059): one row where a planned route crosses one, `osm_id`, `name`, no details, pending again.
 - `route_depths` (migration 0052, release 0.33): a planned route's depths evenly along its line (`depths` cm at the lowest tide, NULL = not
   known; `uncertainty` cm; `length_m`), for the line with `geom_hash`: no row or another hash = still to be worked out by the worker. No
   verdict stored (it depends on the draft). No `boat_id` (cascades with its route), so not in `BOAT_DATA`.

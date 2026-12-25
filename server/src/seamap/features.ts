@@ -7,6 +7,7 @@ import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { withTrackLock } from '../tracks/lock.ts'
 import { bridgeFromRegister, Listed, lockFromRegister, withRegister } from '../registers/merge.ts'
 import { objectsAlong } from '../registers/register.ts'
+import { breakwatersAlong } from './breakwaters.ts'
 import { landAlong } from './land.ts'
 import { overOtherWater } from './other-water.ts'
 import { restrictedAlong } from './restricted.ts'
@@ -24,6 +25,7 @@ import { SEAMAP_ZOOM, tilesAlong, type SeamapTiles, type TileId } from './tiles.
  * - rocks, wrecks and obstructions (0.33, routes only): `seamark` features of those types within `ROCK_NEAR_M`, each with
  *   its mapped depth where there is one; on-the-way.ts gathers those close together and leaves out the deep ones
  * - land (0.33, routes only): where the line crosses it, from the tiles' `land` areas (land.ts)
+ * - breakwaters (2026-12-25, routes only): where the line crosses one (breakwaters.ts)
  * - areas (0.33, routes only): where it lies in one with entry prohibited or restricted (restricted.ts)
  * - borders (0.23): where the line enters another country, from the bundled country map (geo/countries.ts)
  *
@@ -492,7 +494,7 @@ export async function harboursAtEnds(pool: Pool, line: number[][], all: Candidat
 
 /** One row of `route_features` / `track_features`. */
 export interface FeatureRow {
-  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land' | 'area'
+  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land' | 'area' | 'breakwater'
   osmId: number | null
   name: string | null
   lon: number
@@ -524,7 +526,7 @@ function rocksOf(found: Found[]): Found[] {
 
 /**
  * What a line passes: its bridges and locks, the harbours at its ends, the borders it crosses and, for a planned
- * route (`planned`), the rocks near it, where it crosses land and restricted areas. Throws when tiles could not be fetched.
+ * route (`planned`), the rocks near it, where it crosses land, breakwaters and restricted areas. Throws when tiles could not be fetched.
  */
 export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number[][], opts: { planned: boolean; signal?: AbortSignal | undefined }): Promise<{ rows: FeatureRow[]; counts: FeatureCounts }> {
   if (tooLong(line)) return { rows: [], counts: { bridges: 0, locks: 0, harbours: 0, borders: 0 } }
@@ -544,12 +546,14 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   const harbours = await harboursAtEnds(pool, line, candidates)
   const borders = bordersAlong(line)
   const land = opts.planned ? landAlong(line, fetched) : []
+  const breakwaters = opts.planned ? breakwatersAlong(line, fetched) : []
   const areas = opts.planned ? restrictedAlong(line, fetched) : []
   const rows: FeatureRow[] = [
     ...[...found, ...rocksOf(near)].map((f) => ({ kind: f.kind, osmId: f.osmId, name: f.name, lon: f.position.longitude, lat: f.position.latitude, along: f.along, details: f.details })),
     ...harbours.map(harbourRow),
     ...borders.map((b) => ({ kind: 'border' as const, osmId: null, name: null, lon: b.position.longitude, lat: b.position.latitude, along: b.distance, details: { from: b.from, to: b.to } })),
     ...land.map((l) => ({ kind: 'land' as const, osmId: null, name: null, lon: l.middle[0], lat: l.middle[1], along: l.from, details: { length: l.to - l.from, line: l.line } })),
+    ...breakwaters.map((b) => ({ kind: 'breakwater' as const, osmId: b.osmId, name: b.name, lon: b.position[0], lat: b.position[1], along: b.along, details: {} })),
     ...areas.map((a) => ({ kind: 'area' as const, osmId: a.osmId, name: a.name, lon: a.middle[0], lat: a.middle[1], along: a.from, details: { entry: a.entry, categories: a.categories, length: a.to - a.from, line: a.line } })),
   ]
   return {

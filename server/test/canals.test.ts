@@ -5,7 +5,9 @@ import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
 import { emptyGrid, type Grid } from '../src/routing/grid.ts'
 import type { RegisterObject } from '../src/registers/register.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
+import { breakwatersAlong } from '../src/seamap/breakwaters.ts'
 import { landAlong } from '../src/seamap/land.ts'
+import { tilesAlong } from '../src/seamap/tiles.ts'
 import { overOtherWater } from '../src/seamap/other-water.ts'
 import { LAND } from '../src/seascape/tiles.ts'
 
@@ -298,6 +300,63 @@ describe('suggested routes through canals (0.34)', () => {
     expect(await at([[123, 128], [122, 130], [118, 130]])).toBe(130)
     // without a register nobody knows
     expect((await go(grid, [lines[0]!], { seamap: close(grid, [lines[0]!, gate([123, 128])]) })).status).toBe('ok')
+  })
+
+  it("two chambers side by side but set off: each one's gates are its own, though abreast of the other only (the Houtribsluizen)", async () => {
+    const grid = seas()
+    const lines = [canal([95, 128], [155, 128]), canal([95, 130], [155, 130])]
+    const register = [listed(grid, [{ from: [120, 127.7], to: [130, 128.3] }, { from: [122, 129.7], to: [132, 130.3] }])]
+    // 11 m outside of each one's end that lies beside the other, its middle on the line
+    const gates = ([[130.25, 128], [121.75, 130]] as Point[]).map(([x, y]): Shape => ({ ...gate([x, y]), points: [[x, y - 0.2], [x, y], [x, y + 0.2]] }))
+    const { status, route } = await go(grid, lines, { seamap: close(grid, [...lines, ...gates]) }, register)
+    expect(status).toBe('ok')
+    expect(route!.passed!.locks).toEqual([{ name: 'Big Lock' }])
+  })
+
+  /** Whether a line crosses a north-south wall at `x` between two rows. */
+  const over = (grid: Grid, line: number[][], x: number, from: number, to: number) => {
+    const at = line.map((p) => grid.positionOf(p[0]!, p[1]!))
+    return at.some((q, k) => {
+      const p = at[k - 1]
+      if (!p || p.x > x === q.x > x) return false
+      const y = p.y + ((q.y - p.y) * (x - p.x)) / (q.x - p.x)
+      return y > from && y < to
+    })
+  }
+  const stones = (category: string, ...points: Point[]): Shape => ({ layer: 'seamark', type: 2, points, properties: { osm_id: 7, type: 'shoreline_construction', category } })
+
+  it('round a breakwater the depths do not show, and through a gap in it narrower than a cell; a pier says nothing', async () => {
+    const grid = seas(0, 0)
+    const to = async (...shapes: Shape[]) => (await go(grid, [], { seamap: close(grid, shapes) })).route!.line
+    expect(over(grid, await to(stones('pier', [100.5, 100], [100.5, 160])), 100.5, 100, 160)).toBe(true)
+    const line = await to(stones('breakwater', [100.5, 100], [100.5, 160]))
+    expect(over(grid, line, 100.5, 100, 160)).toBe(false)
+    expect(breakwatersAlong(line, await close(grid, [stones('breakwater', [100.5, 100], [100.5, 160])])(tilesAlong(line, 100)))).toEqual([])
+    // 37 m
+    const gap = await to(stones('breakwater', [100.5, -5], [100.5, 140.1]), stones('mole', [100.5, 140.9], [100.5, 261]))
+    expect(over(grid, gap, 100.5, 140.1, 140.9)).toBe(true)
+    expect(over(grid, gap, 100.5, -5, 140.1) || over(grid, gap, 100.5, 140.9, 261)).toBe(false)
+    // all of it, too far from both ends to move them past it: rather none than one over it
+    expect((await go(grid, [], { seamap: close(grid, [stones('breakwater', [125.5, -5], [125.5, 261])]) })).status).toBe('no_way')
+  })
+
+  it('a berth right behind a breakwater starts on its own side', async () => {
+    const grid = seas(0, 0)
+    // west of the wall, in a cell whose middle lies east of it
+    const wall = stones('breakwater', [30.3, 110], [30.3, 146])
+    const found = await suggestOn(grid, grid.placeAt(30.1, 128.5), grid.placeAt(...EAST), { draft: 1.9, seamap: close(grid, [wall]) }, [tile(grid, [])])
+    const line = 'routes' in found ? found.routes[0]!.line : []
+    expect(line.length).toBeGreaterThan(2)
+    expect(over(grid, line, 30.3, 110, 146)).toBe(false)
+  })
+
+  it('says where a planned line crosses a breakwater: once for an area, not at its tile edges again', async () => {
+    const grid = seas(0, 0)
+    const line = [grid.placeAt(30, 128.4), grid.placeAt(220, 128.4)]
+    const mole: Shape = { ...box('land', [100, 100], [100.4, 160]), layer: 'seamark', properties: { osm_id: 8, type: 'shoreline_construction', category: 'breakwater', 'seamark:name': 'North Mole' } }
+    const found = breakwatersAlong(line, await close(grid, [mole, stones('groyne', [150, 120], [150, 140]), stones('pier', [160, 120], [160, 140])])(tilesAlong(line, 100)))
+    expect(found.map((b) => [b.osmId, b.name, Math.round(grid.positionOf(...b.position).x)])).toEqual([[8, 'North Mole', 100], [7, null, 150]])
+    expect(found[0]!.along / grid.cellM).toBeCloseTo(70, 0)
   })
 
   it('no way through a row of buoys that say no entry, nor right past one; other yellow buoys say nothing', async () => {

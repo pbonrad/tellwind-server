@@ -448,6 +448,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   5 km out, shallow water followed from a mark, water between two marks (all still crossed it and moved most other routes), marks that face each
   other (joined it with Chausey). 35.2 instead of 31.6 nm. A line may also turn
   beside a cardinal mark with room, off the path the search found: with one corner it had passed the buoy at 95 m, now 224.
+- Breakwaters (2026-12-25, found by comparing the owner's 14 routes with ours): all nine routes at Lelystad went through 1.8 km of stones
+  that the depths show as a few shallow spots, and so did three of the known routes (Gedser with Warnemünde, Kiel, Helgoland). They now close the
+  way as the lines they are, not as closed cells (46 m), which would shut harbour entrances; a planned route over one is warned about.
+  Breakwaters, moles, groynes and training walls, not piers: berths lie right beside those.
+- The Houtribsluizen (2026-12-25): their two chambers are set off, so the rule for sluices beside a lock (Oranjesluizen) closed both. A line
+  through any chamber of the register is that chamber's. Lelystad to Urk is 12 nm instead of 26.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

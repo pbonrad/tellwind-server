@@ -16,7 +16,7 @@ import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, RECOMMENDED, SAVES,
  * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
  * exists. Where nothing is deep enough a way is shown nevertheless, as briefly through too shallow water as possible. Each line
  * is then compared with the Seamap tiles along it, and searched again until it keeps away from mapped rocks and stays off
- * the map's land, the wrong side of cardinal marks and areas with entry prohibited; round those with entry restricted where that is not far (a firing range, open at times, is crossed). Where the depths show no way, it follows channels marked in red and
+ * the map's land and breakwaters, the wrong side of cardinal marks and areas with entry prohibited; round those with entry restricted where that is not far (a firing range, open at times, is crossed). Where the depths show no way, it follows channels marked in red and
  * green (seamap/channels.ts, owner's decision 2026-12-24). What is tight or too shallow is not said here: "On the way" does, for the line as it is.
  * Through locks, canals and under bridges it goes on over the network of canals.ts (release 0.34).
  * A suggestion to check on a chart, never for navigation: no tide, no traffic schemes.
@@ -87,7 +87,7 @@ async function canalTiles(area: Area, { waterways, signal }: SuggestOptions): Pr
 /** The same on a grid that is there (tests). `canals`: the Seamap tiles of its area at zoom 11. */
 export async function suggestOn(grid: Grid, from: number[], to: number[], opts: Omit<SuggestOptions, 'tiles' | 'waterways' | 'register'>, canals: Tile[] | null = null, register?: RegisterObject[]): Promise<Suggestion> {
   const router = new Router(grid, opts.draft)
-  const asked = [grid.cellAt(from[0]!, from[1]!), grid.cellAt(to[0]!, to[1]!)] as const
+  const asked: [number, number] = [grid.cellAt(from[0]!, from[1]!), grid.cellAt(to[0]!, to[1]!)]
   if (asked[0] < 0 || asked[1] < 0) return { status: 'too_far' }
   let nothing: 'no_way' | 'no_water' = 'no_way'
   /** A line from cell to cell, its ends exactly where they were asked for unless they had to be moved. */
@@ -129,10 +129,10 @@ class Search {
   readonly #obstacles: Obstacles
   readonly #drawing: Drawing
   /** The places asked for, as cells. */
-  readonly #asked: readonly [number, number]
+  readonly #asked: [number, number]
   readonly #places: (cells: number[]) => [number, number][]
 
-  constructor(router: Router, opts: Omit<SuggestOptions, 'tiles' | 'waterways'>, places: (cells: number[]) => [number, number][], asked: readonly [number, number], canals: Canals | null, marks: Cardinal[]) {
+  constructor(router: Router, opts: Omit<SuggestOptions, 'tiles' | 'waterways'>, places: (cells: number[]) => [number, number][], asked: [number, number], canals: Canals | null, marks: Cardinal[]) {
     this.#router = router
     this.#opts = opts
     this.#places = places
@@ -163,7 +163,7 @@ class Search {
           return drawn
         })
         const onNet = pieces.filter((p) => p.onNet).map((p) => p.path)
-        const before = { toll: this.#tollOf(onNet, lines), channels: obstacles.channels, limited: obstacles.limited.size, marks: obstacles.marks }
+        const before = { toll: this.#tollOf(onNet, lines), channels: obstacles.channels, limited: obstacles.limited.size, marks: obstacles.marks, walls: this.#router.walls.count }
         await obstacles.look(line, TILE_BUFFER_M)
         for (const points of onNet) this.#canals!.checkAlong(points)
         obstacles.block(radius, ends, costs)
@@ -172,6 +172,7 @@ class Search {
         if (obstacles.channels !== before.channels || obstacles.limited.size !== before.limited) continue
         if (obstacles.marks !== before.marks && lines.some((l) => enters(grid, l, (i) => slow[i]! > 0))) continue
         if (lines.some((l) => this.#crossesBlocked(l))) continue
+        if (this.#router.walls.count !== before.walls && lines.some((l) => this.#crossesWall(l))) continue
         const needed = drawing.needed(line, onNet)
         return {
           kind,
@@ -210,10 +211,37 @@ class Search {
     if (!this.#opts.seamap) return
     for (const p of [from, to]) await this.#obstacles.look([p as [number, number], p as [number, number]], CHANNELS_M.ends)
     if (this.#obstacles.failed) return
+    for (const end of [0, 1] as const) this.#ownSide(end, [from, to][end]!)
     const ends = this.ends(SHORTEST, LASTS[0]!)
     if (typeof ends === 'string') return
     const found = this.#router.search(ends[0], ends[1], SHORTEST)
     if (found) await this.#obstacles.look(this.#drawing.joined(this.#drawing.pieces(found), (p) => this.#places(this.#router.straighten(p, SHORTEST))), CHANNELS_M.way)
+  }
+
+  /** A berth right behind a breakwater: its cell's middle may lie on the other side, so the nearest one on its own counts. */
+  #ownSide(end: 0 | 1, place: number[]): void {
+    const { grid, walls } = this.#router
+    const { x, y } = grid.positionOf(place[0]!, place[1]!)
+    const apart = (cell: number) => {
+      const p = this.#router.positionOf(cell)
+      return walls.crossed(x, y, p.x, p.y) ? Infinity : Math.hypot(p.x - x, p.y - y)
+    }
+    if (apart(this.#asked[end]) < Infinity) return
+    let best = { cell: this.#asked[end], off: Infinity }
+    for (let cy = Math.max(0, Math.floor(y) - 2); cy <= Math.min(grid.height - 1, y + 2); cy++) {
+      for (let cx = Math.max(0, Math.floor(x) - 2); cx <= Math.min(grid.width - 1, x + 2); cx++) {
+        const cell = cy * grid.width + cx
+        const off = apart(cell)
+        if (off < best.off) best = { cell, off }
+      }
+    }
+    this.#asked[end] = best.cell
+  }
+
+  #crossesWall(line: [number, number][]): boolean {
+    const { grid, walls } = this.#router
+    const at = line.map((p) => grid.positionOf(...p))
+    return at.some((q, k) => k > 0 && walls.crossed(at[k - 1]!.x, at[k - 1]!.y, q.x, q.y))
   }
 
   /** What the ways on the network cost now, with the bridges over open water (in cells). */

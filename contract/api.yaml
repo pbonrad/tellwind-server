@@ -3925,6 +3925,10 @@ components:
           type: number
           minimum: 0
           description: 'In the list of routes: m of it that cross land (0.33); 0 also while not looked up yet. Absent with SEAMAP_ENABLED=false.'
+        crossesBreakwaters:
+          type: integer
+          minimum: 0
+          description: 'In the list of routes: how many breakwaters it crosses (0.34.1); 0 also while not looked up yet. Absent with SEAMAP_ENABLED=false.'
 
     OnTheWay:
       type: object
@@ -3967,6 +3971,12 @@ components:
             Where the line crosses land for 50 m or more, in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals
             and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known.
           items: { $ref: '#/components/schemas/RouteLand' }
+        breakwaters:
+          type: array
+          description: >-
+            Where the line crosses a mapped breakwater, mole, groyne or training wall, in order along it; not for tracks (0.34.1).
+            From OpenStreetMap: none does not mean clear.
+          items: { $ref: '#/components/schemas/RouteBreakwater' }
         areas:
           type: array
           description: >-
@@ -4064,6 +4074,15 @@ components:
           minItems: 2
           description: The stretch's line, [longitude, latitude].
           items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
+
+    RouteBreakwater:
+      type: object
+      required: [id, name, distance, position]
+      properties:
+        id: { type: string }
+        name: { type: [string, 'null'] }
+        distance: { type: number, description: "m from the start along the line" }
+        position: { $ref: '#/components/schemas/Position' }
 
     RouteArea:
       type: object

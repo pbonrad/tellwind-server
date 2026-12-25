@@ -304,6 +304,21 @@ describe('depths and rocks along a planned route (0.33)', () => {
     expect(wayStillAhead(data, { length: 50_000, along: 0, reverse: false })).not.toHaveProperty('land')
   })
 
+  it('breakwaters: a warning, a row and a marker, not under way', () => {
+    const wall = { id: 'w', name: null, distance: 5000, position: at(53.07) }
+    const data = { ...shoals([]), breakwaters: [wall] }
+    const onShow = vi.fn()
+    render(<WayWarning way={data} onShow={onShow} />)
+    expect(screen.getByRole('alert').textContent).toContain('This route crosses a breakwater.')
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(onShow).toHaveBeenCalledWith('w')
+    cleanup()
+    show(data, 'route')
+    expect(text()).toContain('Crosses a breakwater')
+    expect(wayMarkers(data, undefined, true).find((m) => m.id === 'w')).toMatchObject({ tone: 'alert', icon: 'breakwater' })
+    expect(wayStillAhead(data, { length: 50_000, along: 0, reverse: false })).not.toHaveProperty('breakwaters')
+  })
+
   it('not under way: the dashboard shows neither', () => {
     const ahead = wayStillAhead({ ...shoals([stretch('a', 'shallow', 2000, 1000, 1)]), rocks: [rock] }, { length: 50_000, along: 0, reverse: false })
     expect(ahead).not.toHaveProperty('depths')

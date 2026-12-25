@@ -127,6 +127,14 @@ export interface LandDto {
   line: [number, number][]
 }
 
+/** Where a planned route crosses a breakwater, mole, groyne or training wall (2026-12-25). */
+export interface BreakwaterDto {
+  id: string
+  name: string | null
+  distance: number
+  position: { latitude: number; longitude: number }
+}
+
 /** Where a planned route lies in an area with entry prohibited (`closed`) or restricted (`limited`), 0.33. */
 export interface AreaDto extends LandDto {
   name: string | null
@@ -148,6 +156,8 @@ export interface OnTheWayDto {
   /** Routes only (0.33). */
   rocks?: RockDto[]
   land?: LandDto[]
+  /** Routes only (2026-12-25). */
+  breakwaters?: BreakwaterDto[]
   /** Routes only (0.33). */
   areas?: AreaDto[]
   /** Routes only (0.33); absent: DEPTHS_ENABLED=false. */
@@ -164,7 +174,7 @@ export function verdictOf(d: Pick<BridgeDetails, 'clearance' | 'opens'>, airHeig
 interface Row {
   id: string
   owner_id: string
-  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land' | 'area'
+  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land' | 'area' | 'breakwater'
   osm_id: string | null
   name: string | null
   lat: number
@@ -291,6 +301,9 @@ const landOf = (rows: Row[], kind: 'land' | 'area' = 'land'): LandDto[] =>
     .filter((r) => r.kind === kind)
     .map((r) => ({ id: r.id, distance: r.distance_m, length: r.details.length ?? 0, position: { latitude: r.lat, longitude: r.lon }, line: r.details.line ?? [] }))
 
+const breakwatersOf = (rows: Row[]): BreakwaterDto[] =>
+  rows.filter((r) => r.kind === 'breakwater').map((r) => ({ id: r.id, name: r.name, distance: r.distance_m, position: { latitude: r.lat, longitude: r.lon } }))
+
 const areasOf = (rows: Row[]): AreaDto[] => {
   const areas = rows.filter((r) => r.kind === 'area')
   return landOf(rows, 'area').map((a, i) => ({ ...a, name: areas[i]!.name, entry: areas[i]!.details.entry ?? 'limited', categories: areas[i]!.details.categories ?? [] }))
@@ -327,7 +340,7 @@ export async function onTheWay(pool: Pool, routeId: string, boat: BoatSize): Pro
   const { rows } = await pool.query<{ checked: boolean }>('SELECT features_checked_at IS NOT NULL AS checked FROM planned_routes WHERE id = $1', [routeId])
   if (!rows[0]?.checked) return { status: 'pending', ...EMPTY }
   const all = await rowsOf(pool, 'route_features', [routeId])
-  return { ...dtoOf(all, boat.airHeight, await closuresFor(pool, all)), rocks: rocksOf(all, boat.draft), land: landOf(all), areas: areasOf(all) }
+  return { ...dtoOf(all, boat.airHeight, await closuresFor(pool, all)), rocks: rocksOf(all, boat.draft), land: landOf(all), breakwaters: breakwatersOf(all), areas: areasOf(all) }
 }
 
 /**
@@ -380,7 +393,7 @@ export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: stri
       ORDER BY f.distance_m, f.id`,
     [boatId, JSON.stringify(found.rows.map((r, i) => ({ ...r, id: ids[i] })))],
   )
-  return { ...dtoOf(rows, boat.airHeight, await closuresFor(pool, rows)), rocks: rocksOf(rows, boat.draft), land: landOf(rows), areas: areasOf(rows) }
+  return { ...dtoOf(rows, boat.airHeight, await closuresFor(pool, rows)), rocks: rocksOf(rows, boat.draft), land: landOf(rows), breakwaters: breakwatersOf(rows), areas: areasOf(rows) }
 }
 
 /** The answer when bridges and locks are switched off: only the depths. */
@@ -403,4 +416,13 @@ export async function landLengths(pool: Pool, routeIds: string[]): Promise<Map<s
     [routeIds],
   )
   return new Map(rows.map((r) => [r.id, Math.round(r.metres)]))
+}
+
+/** How many breakwaters each route crosses (the routes list's warning, 2026-12-25); none when it does not. */
+export async function breakwaterCounts(pool: Pool, routeIds: string[]): Promise<Map<string, number>> {
+  const { rows } = await pool.query<{ id: string; n: number }>(
+    `SELECT route_id::text AS id, count(*)::int AS n FROM route_features WHERE route_id = ANY($1::bigint[]) AND kind = 'breakwater' GROUP BY route_id`,
+    [routeIds],
+  )
+  return new Map(rows.map((r) => [r.id, r.n]))
 }
