@@ -729,7 +729,7 @@ Good to know:
   The depths come from public surveys through [Open Waters Seascape](https://openwaters.io/charts/seascape/). Surveys that
   measure from mean sea level are taken down to the lowest tide; lakes such as the IJsselmeer have none, only their
   changing level (0.3 m). *No depth known for …* adds up what the surveys don't show: most harbours and canals, and water beside
-  the shore where a survey is too coarse. Dredged channels and entrances can look shallower than they are. Real tides are
+  the shore where a survey is too coarse, and too little water right beside a lock (500 m) or bridge (300 m), where nearly every survey shows some. Dredged channels and entrances can look shallower than they are. Real tides are
   not used: at high water there is more. For planning, not for navigation: check the chart.
 - **Crosses land:** a red warning when 50 m or more of a planned route lie on land, with each such stretch in the list and in red
   dashes on the line, also while you draw and in the routes list. It needs no draft. Rivers, canals and harbours count as water;

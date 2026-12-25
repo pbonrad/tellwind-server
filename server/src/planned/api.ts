@@ -19,7 +19,7 @@ import { LONGEST_LINE_M, tooLong } from '../geo/line.ts'
 import type { WaterwayRegisters } from '../registers/register.ts'
 import type { Suggester } from '../routing/suggester.ts'
 import type { Depths } from '../seascape/along.ts'
-import { drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
+import { besideOf, depthsOf, drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
 import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
@@ -364,9 +364,10 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     try {
       // depths that cannot be had never hold up the bridges
       const failed = (err: Error) => req.log.warn({ err: { message: err.message } }, 'depths of a drawn line failed')
+      const passed = seamap ? drawnOnTheWay(pool, opts.seamapTiles!, boat.id, line, boat.details, stop.signal) : Promise.resolve(WAY_OFF)
       const [way, depths] = await Promise.all([
-        seamap ? drawnOnTheWay(pool, opts.seamapTiles!, boat.id, line, boat.details, stop.signal) : WAY_OFF,
-        opts.depths ? drawnDepths(opts.depths, line, boat.details.draft, stop.signal, failed) : undefined,
+        passed,
+        opts.depths ? drawnDepths(opts.depths, line, boat.details.draft, passed, stop.signal, failed) : undefined,
       ])
       return { ...way, ...(depths ? { depths } : {}) }
     } catch (err) {
@@ -401,26 +402,29 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     if (found === 'pending') return { status: 'pending', draft, airHeight, routes: [], blockers: [], moved: { start: 0, end: 0 } }
     const places = (line: [number, number][]) => line.map((p) => p.map((v) => Number(v.toFixed(6))))
     /** Its bridges and locks as "On the way" counts them (with the boat's corrections), so that both say the same; the search's own when that takes too long. */
-    const passes = async ({ line, passed }: (typeof found.routes)[number]) => {
-      if (!passed) return null
+    const passes = async ({ line, passed, samples }: (typeof found.routes)[number]) => {
+      const depths = (beside = [] as Parameters<typeof depthsOf>[3]) => depthsOf(samples, line, draft, beside)
+      if (!passed) return { passes: null, depths: depths() }
       const canals = Math.round(passed.canals)
       const own = { canals, locks: passed.locks, bridges: passed.bridges }
-      if (!opts.seamapTiles) return own
+      if (!opts.seamapTiles) return { passes: own, depths: depths() }
       const way = await drawnOnTheWay(pool, opts.seamapTiles, boat.id, line, boat.details, AbortSignal.any([stop.signal, AbortSignal.timeout(PASSES_MS)])).catch(() => null)
-      if (way?.status !== 'ready') return own
-      return {
+      if (way?.status !== 'ready') return { passes: own, depths: depths() }
+      const counted = {
         canals,
         locks: way.locks.filter((l) => !l.open).map(({ name }) => ({ name })),
         bridges: airHeight === null ? [] : way.bridges.filter((b) => b.verdict !== 'fits').map(({ name, verdict, clearance }) => ({ name, verdict, clearance })),
       }
+      return { passes: counted, depths: depths(besideOf(way)) }
     }
     const asked = await Promise.all(found.routes.map(passes))
     return {
-      status: found.status,
+      // looked for through shallow water, but the lines found stay clear of it
+      status: found.status === 'shallow' && asked.every((a) => !a.depths.tooShallow) ? 'ok' : found.status,
       draft,
       airHeight,
       blockers: found.blockers,
-      routes: found.routes.map((r, i) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, prohibited: r.prohibited, passes: asked[i], depths: r.depths })),
+      routes: found.routes.map((r, i) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, prohibited: r.prohibited, ...asked[i]! })),
       moved: { start: Math.round(found.moved[0]), end: Math.round(found.moved[1]) },
     }
   })

@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads'
-import type { RouteDepths } from '../seascape/routes.ts'
+import type { DepthSamples } from '../seascape/along.ts'
 import type { Blocker, SuggestedRoute, Suggestion } from './suggest.ts'
 
 /** What to look for: from, to ([lon, lat]), and the boat's draft, height above water and beam (m; null: not known). */
@@ -12,8 +12,9 @@ export interface SuggestJob {
 }
 
 export interface SuggestedRoutes {
+  /** `shallow`: looked for through shallow water; the line may still stay clear of it. */
   status: Suggestion['status']
-  routes: (SuggestedRoute & { depths: RouteDepths })[]
+  routes: (SuggestedRoute & { samples: DepthSamples })[]
   /** How far each end was moved (m). */
   moved: [number, number]
   /** No way: the bridges and locks that close it, where that is why. */

@@ -17,7 +17,7 @@ import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
 import { RouteCourse } from './Course.tsx'
-import { apartTooLittle, EditorBars, EditorPanel, LeaveGuard, useRouteEditor } from './RouteEditor.tsx'
+import { apartTooLittle, EditorBars, EditorPanel, LeaveGuard, MapWorking, useRouteEditor } from './RouteEditor.tsx'
 import { DestinationMenu } from './Destination.tsx'
 import { badStretches, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
@@ -111,6 +111,7 @@ export function RoutePage() {
               : null
           }
         />
+        <MapWorking editor={editor} />
       </div>
       {editor ? (
         <>

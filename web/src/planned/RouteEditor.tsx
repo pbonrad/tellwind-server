@@ -530,7 +530,10 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   if (s.state === 'working') {
     return (
       <p className="editor-suggesting" role="status">
-        <span>{t('suggest.working')}</span>
+        <span className="editor-working">
+          <span className="spinner" aria-hidden="true" />
+          {t('suggest.working')}
+        </span>
         <button type="button" className="link-button" onClick={s.stop}>
           {t('common.cancel')}
         </button>
@@ -758,6 +761,17 @@ function PointList({ editor }: { editor: RouteEditor }) {
         )
       })}
     </ol>
+  )
+}
+
+/** Over the map while a way is looked for (owner's wish 2026-12-25); in words for a screen reader below, with Cancel. */
+export function MapWorking({ editor }: { editor: RouteEditor | null }) {
+  if (editor?.suggest?.state !== 'working') return null
+  return (
+    <div className={`map-working${editor.map.full ? ' map-working-full' : ''}`} aria-hidden="true">
+      <span className="spinner" />
+      {t('suggest.working')}
+    </div>
   )
 }
 

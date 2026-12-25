@@ -46,6 +46,15 @@ describe('what is tight or too shallow along a line', () => {
     expect(brief(samples(many(20, 1.9), 100))).toEqual([['tight', 0, 475, 1.9]])
   })
 
+  it('beside a lock or a bridge too little water is no depth known, further on it counts (owner, 2026-12-25)', () => {
+    const s = samples([...many(40, 5), ...many(10, 1), ...many(40, 5), ...many(10, 1.5), ...many(40, 5)])
+    const found = (beside: { at: number; reach: number }[]) => stretches(s, 1.9, beside)
+    expect(found([]).stretches).toHaveLength(2)
+    expect(found([{ at: 1400, reach: 500 }])).toMatchObject({ stretches: [{ kind: 'shallow', depth: 1.5 }], noDepth: 250 })
+    // deep water there stays known, and only part of a shoal may lie near
+    expect(found([{ at: 800, reach: 200 }])).toMatchObject({ stretches: [{ depth: 1 }, { depth: 1.5 }], noDepth: 25 })
+  })
+
   it('the same samples with another draft', () => {
     const s = samples([...many(20, 5), ...many(10, 1.8), ...many(20, 5)])
     expect(brief(s, 1.9)[0]![0]).toBe('shallow')

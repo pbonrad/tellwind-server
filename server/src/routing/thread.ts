@@ -4,7 +4,6 @@ import { objectsIn } from '../registers/register.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
 import { SeamapTiles, tileSource } from '../seamap/tiles.ts'
 import { Depths, type GetSeamap } from '../seascape/along.ts'
-import { depthsOf } from '../seascape/routes.ts'
 import { SeascapeTiles } from '../seascape/tiles.ts'
 import { suggestRoutes } from './suggest.ts'
 import type { SuggestedRoutes, ThreadData } from './suggester.ts'
@@ -32,10 +31,8 @@ try {
   if ('routes' in found) {
     const depths = new Depths(tiles, seamap)
     const routes = []
-    for (const r of found.routes) routes.push({ ...r, depths: depthsOf(await depths.along(r.line), r.line, job.draft) })
-    // looked for through shallow water, but the line found stays clear of it
-    const deep = routes.every((r) => !r.depths.tooShallow)
-    answer = { ...answer, status: found.status === 'shallow' && deep ? 'ok' : found.status, routes, moved: found.moved }
+    for (const r of found.routes) routes.push({ ...r, samples: await depths.along(r.line) })
+    answer = { ...answer, routes, moved: found.moved }
   }
   parentPort!.postMessage({ found: answer })
 } finally {

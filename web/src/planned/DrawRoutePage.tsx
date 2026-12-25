@@ -8,7 +8,7 @@ import { t } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { Loading } from '../pages/misc.tsx'
 import { useBoatPosition, useRoutes } from './queries.ts'
-import { EditorBars, EditorPanel, LeaveGuard, useRouteEditor } from './RouteEditor.tsx'
+import { EditorBars, EditorPanel, LeaveGuard, MapWorking, useRouteEditor } from './RouteEditor.tsx'
 
 /** Drawing a new route (2026-12-24): the route page's layout, the map around the boat, else the home harbour, else the last route. */
 export function DrawRoutePage() {
@@ -41,6 +41,7 @@ function Draw({ boat, position }: { boat: BoatWithStatus; position: Position | n
       <div className="dash-map">
         {/* the boat until there is a start, which often lies under it */}
         <BoatMap boat={editor?.map.points.length ? null : boatOnMap} home={boatOnMap ? null : boat.home} view={boatOnMap || boat.home ? null : (last?.geometry ?? null)} fitKey="draw" maxZoom={12} edit={editor?.map ?? null} shoals={editor?.shoals ?? null} way={editor?.wayMap ?? null} />
+        <MapWorking editor={editor} />
       </div>
       {editor ? (
         <>

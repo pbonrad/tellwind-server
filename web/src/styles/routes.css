@@ -1886,6 +1886,38 @@
   gap: var(--space-3);
   min-height: 40px;
 }
+.editor-working {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dash-map:has(> .map-working) {
+  position: relative;
+}
+.map-working {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+/* the map lies between the bars */
+.map-working-full {
+  position: fixed;
+  z-index: 201;
+  top: calc((100% + var(--editor-top, 0px) - var(--editor-bottom, 0px)) / 2);
+}
 .editor-suggested {
   display: grid;
   gap: var(--space-2);

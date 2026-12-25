@@ -1,6 +1,6 @@
 import type { Pool } from '../db.ts'
 import { distances, part } from '../geo/line.ts'
-import { stretches, type Depths, type DepthSamples, type Stretch } from './along.ts'
+import { BESIDE_M, stretches, type Beside, type Depths, type DepthSamples, type Stretch } from './along.ts'
 
 /**
  * Depths along planned routes (release 0.33), beside their bridges and locks: worked out by the worker once per line
@@ -36,10 +36,19 @@ const empty = (status: RouteDepths['status']): RouteDepths => ({ status, stretch
 const round = (v: number, digits: number) => Number(v.toFixed(digits))
 const lengthOf = (list: Stretch[]) => list.reduce((sum, s) => (s.kind === 'shallow' ? sum + s.to - s.from : sum), 0)
 
+/** The locks and bridges beside which too little water is not believed, from what a line passes. */
+export const besideOf = (way: { locks: { distance: number }[]; bridges: { distance: number }[] }): Beside[] => [
+  ...way.locks.map((l) => ({ at: l.distance, reach: BESIDE_M.lock })),
+  ...way.bridges.map((b) => ({ at: b.distance, reach: BESIDE_M.bridge })),
+]
+/** The same of routes, in SQL: `r` is the route. */
+const BESIDE = `(SELECT coalesce(json_agg(json_build_object('at', f.distance_m, 'reach', CASE f.kind WHEN 'lock' THEN ${BESIDE_M.lock} ELSE ${BESIDE_M.bridge} END)), '[]')
+                   FROM route_features f WHERE f.route_id = r.id AND f.kind IN ('lock', 'bridge')) AS beside`
+
 /** What is tight or too shallow along a line, from its samples. */
-export function depthsOf(samples: DepthSamples, line: number[][], draft: number | null): RouteDepths {
+export function depthsOf(samples: DepthSamples, line: number[][], draft: number | null, beside: Beside[] = []): RouteDepths {
   // without a draft everything counts as deep: only what is not known is left
-  const { stretches: list, noDepth } = stretches(samples, draft ?? -1000)
+  const { stretches: list, noDepth } = stretches(samples, draft ?? -1000, beside)
   const along = distances(line)
   const seen = new Map<string, number>()
   /** Stays while the line behind it is moved; the same place passed twice gets a number. */
@@ -75,18 +84,19 @@ interface Row {
   depths: (number | null)[]
   uncertainty: number[]
   marked: boolean[]
+  beside: Beside[]
 }
 const samplesOf = (r: Row): DepthSamples => ({ length: r.length_m, depths: r.depths, uncertainty: r.uncertainty, marked: r.marked })
 
 /** A route's tight and too shallow stretches; pending until the worker has looked at its line as it is. */
 export async function routeDepths(pool: Pool, routeId: string, draft: number | null): Promise<RouteDepths> {
   const { rows } = await pool.query<Row & { line: { coordinates: number[][] } }>(
-    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked, ST_AsGeoJSON(r.geom::geometry, 7)::json AS line
+    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked, ${BESIDE}, ST_AsGeoJSON(r.geom::geometry, 7)::json AS line
        FROM planned_routes r JOIN route_depths d ON d.route_id = r.id AND d.geom_hash = r.geom_hash WHERE r.id = $1`,
     [routeId],
   )
   const row = rows[0]
-  return row ? depthsOf(samplesOf(row), row.line.coordinates, draft) : empty('pending')
+  return row ? depthsOf(samplesOf(row), row.line.coordinates, draft, row.beside) : empty('pending')
 }
 
 /** How much of each route is too shallow (m), for the routes list; none without a draft. */
@@ -94,20 +104,22 @@ export async function shallowParts(pool: Pool, routeIds: string[], draft: number
   if (draft === null || !routeIds.length) return new Map()
   // most routes have none: their samples stay in the database
   const { rows } = await pool.query<Row>(
-    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked
+    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked, ${BESIDE}
        FROM planned_routes r JOIN route_depths d ON d.route_id = r.id AND d.geom_hash = r.geom_hash
       WHERE r.id = ANY($1::bigint[]) AND (SELECT min(v) FROM unnest(d.depths) AS v) < $2`,
     [routeIds, Math.round(draft * 100)],
   )
-  return new Map(rows.map((r) => [r.id, Math.round(lengthOf(stretches(samplesOf(r), draft).stretches))]))
+  return new Map(rows.map((r) => [r.id, Math.round(lengthOf(stretches(samplesOf(r), draft, r.beside).stretches))]))
 }
 
-/** The depths of a line being drawn: pending once `signal` is aborted, failed (and `onError`) when tiles are out of reach. */
-export async function drawnDepths(depths: Depths, line: number[][], draft: number | null, signal: AbortSignal, onError: (err: Error) => void): Promise<RouteDepths> {
+/** The depths of a line being drawn, `beside` once its locks and bridges are known (none when they cannot be had): pending once `signal` is aborted, failed (and `onError`) when tiles are out of reach. */
+export async function drawnDepths(depths: Depths, line: number[][], draft: number | null, way: Promise<Parameters<typeof besideOf>[0]>, signal: AbortSignal, onError: (err: Error) => void): Promise<RouteDepths> {
   const late = new Promise<null>((resolve) => signal.addEventListener('abort', () => resolve(null), { once: true }))
   try {
     const samples = await Promise.race([depths.along(line, signal), late])
-    return samples ? depthsOf(samples, line, draft) : empty('pending')
+    if (!samples) return empty('pending')
+    const beside = await way.then(besideOf, () => [])
+    return depthsOf(samples, line, draft, beside)
   } catch (err) {
     if (signal.aborted) return empty('pending')
     onError(err as Error)

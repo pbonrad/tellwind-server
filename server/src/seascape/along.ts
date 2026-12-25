@@ -18,6 +18,8 @@ import { Lakes } from './waters.ts'
  * is not there.
  * Between the red and green marks of a channel a coarse survey is not believed either (0.33, owner's decision 2026-12-24): it
  * shows the banks beside a narrow channel, not the channel. Too shallow or tight there counts as no depth known.
+ * Nor beside a lock or a bridge (owner, 2026-12-25): walls and gates make nearly every one look too shallow. Where they are is only
+ * known on reading (`Beside`).
  * Not for navigation: the surveys are coarse and some are old, and a rock may be missing.
  */
 export const SAMPLE_M = 25
@@ -45,6 +47,13 @@ export interface DepthSamples {
   /** Between the marks of a channel, where the survey is too coarse to show one. */
   marked?: boolean[]
 }
+
+/** A lock or a bridge on the line, by its distance from the start (m), and how far around it too little water is not believed (m). */
+export interface Beside {
+  at: number
+  reach: number
+}
+export const BESIDE_M = { lock: 500, bridge: 300 }
 
 export interface Stretch {
   kind: 'tight' | 'shallow'
@@ -250,13 +259,15 @@ export class Depths {
 }
 
 /** Where the water is tight or too shallow for a draft (m), in route order, and how much of the line has no depth (m). */
-export function stretches(samples: DepthSamples, draft: number): { stretches: Stretch[]; noDepth: number } {
+export function stretches(samples: DepthSamples, draft: number, beside: Beside[] = []): { stretches: Stretch[]; noDepth: number } {
   const { length, depths, uncertainty } = samples
   const n = depths.length
   const step = n > 1 ? length / (n - 1) : 0
   const need = Math.round(draft * 100)
-  /** A coarse survey's banks between the marks of a channel. */
-  const notShown = (i: number) => !!samples.marked?.[i] && depths[i] != null && depths[i]! < need + SPARE_M * 100 + uncertainty[i]!
+  const near = new Uint8Array(n)
+  for (const { at, reach } of beside) if (step) near.fill(1, Math.max(0, Math.ceil((at - reach) / step)), Math.max(0, Math.floor((at + reach) / step) + 1))
+  /** A coarse survey's banks between the marks of a channel, or the walls of a lock or bridge. */
+  const notShown = (i: number) => (!!samples.marked?.[i] || near[i] === 1) && depths[i] != null && depths[i]! < need + SPARE_M * 100 + uncertainty[i]!
   const kindOf = (i: number): Stretch['kind'] | null => {
     const d = depths[i]
     if (d === null || d === undefined || notShown(i)) return null
