@@ -324,6 +324,23 @@ async function main() {
       await page.waitForTimeout(3500)
       await airHeight(null) // the other pictures are without
     })
+    // enough water by departure and a tide gauge (0.36): the simulator's tide over the flats of the Wadden Sea off Harlingen
+    await shot('route-tide-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+      const call = await ownerApi()
+      const { boats } = await call<{ boats: Array<{ id: string }> }>('GET', '/boats')
+      const boat = `/boats/${boats[0]!.id}`
+      const { route } = await call<{ route: { id: string } }>('POST', `${boat}/routes/drawn`, { coordinates: [[5.4, 53.175], [5.3994, 53.175], [5.3931, 53.1691], [5.389, 53.1654], [5.3841, 53.1501], [5.3803, 53.1397], [5.3754, 53.1309], [5.3754, 53.1136], [5.374, 53.1062], [5.3582, 53.0918], [5.3549, 53.0898], [5.3335, 53.0835]] })
+      await call('PATCH', `${boat}/routes/${route.id}`, { startPlace: { name: 'Harlingen', country: 'NL' }, endPlace: { name: 'Kornwerderzand', country: 'NL' } })
+      const tomorrow = new Date()
+      tomorrow.setDate(tomorrow.getDate() + 1)
+      tomorrow.setHours(12, 0, 0, 0)
+      await page.goto(`${BASE}${boat}/routes/${route.id}?plan=1&depart=${encodeURIComponent(tomorrow.toISOString())}`)
+      await page.locator('.water-card').waitFor({ timeout: 60_000 })
+      await page.getByRole('button', { name: /^Harlingen, tide gauge/ }).click()
+      await page.locator('.gauge-line').waitFor()
+      await page.waitForTimeout(3500)
+      await call('DELETE', `${boat}/routes/${route.id}`)
+    })
     // a track's Weather tab (0.20): like a route's, the line by level with the topic's markers; the panel scrolled to
     // the tabs, pointing at the wind chart puts the outlined boat on the map
     await shot('track-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {

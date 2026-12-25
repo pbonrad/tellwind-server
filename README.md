@@ -126,6 +126,8 @@ trips, look back with statistics, and export them as a readable logbook.
 
 ![Drawing a route on the sea chart: its points on the map, the bridge and the lock on the way in the panel](docs/screenshots/route-draw-desktop-light.png)
 
+![Enough water by the tide: the times to leave under the departure, the best departures, and a tide gauge's curve on the map](docs/screenshots/route-tide-desktop-light.png)
+
 ![A track's Weather tab: the level, the topic tiles and the wind chart, the line on the map coloured by level with the wind at markers](docs/screenshots/track-desktop-light.png)
 
 ![Statistics of a year: totals, the places on a map, records, countries and the distance per month](docs/screenshots/stats-desktop-light.png)
