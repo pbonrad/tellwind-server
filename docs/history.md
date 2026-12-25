@@ -393,7 +393,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   out: adding points before the start. After trying it (same day): a point is deleted with a bin beside it on the map, the panel has no
   list of points (it appears for the keyboard only) and no courses, which matter under way and not while planning; the editor opens
   on the Sea chart (depths, seamarks) without changing the other maps' choice. Bridges, locks and borders of the line are listed while drawing (a low
-  bridge changes where one draws), not the end harbours; nothing is said where there are none, a failed check is. On phones one line opens
+  bridge changes where one draws), and since 2026-12-25 the harbours at both ends too (owner: missed the start harbour); nothing is said where there are none, a failed check is. On phones one line opens
   the list. The route page's *Sail to …* is an icon that opens the ends by name, so its buttons take one row. A changed route is no longer updated by a newer file, so importing the old file can't undo the change.
 - Depths and rocks on the way (owner's decisions 2026-12-24, release 0.33.0): planned as a release before suggested routes, then both in one. Depths
   mark, they never block: orange = tight, red = shallower than the draft at the lowest tide ("simply mark the sections where depth might be

@@ -260,7 +260,12 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
   const { way } = drawnWay
-  const items = useMemo(() => (way ? wayMarkers(way) : []), [way])
+  const items = useMemo(() => {
+    const [a, b] = [line[0], line.at(-1)]
+    if (!way || !a || !b) return []
+    const at = ([longitude, latitude]: Point): Position => ({ latitude, longitude })
+    return wayMarkers(way, { start: at(a), end: at(b) })
+  }, [way, line])
   // on the line as it was: gone while it changes
   const shoals = useMemo(() => (drawnWay.stale ? null : badStretches(way)), [drawnWay.stale, way])
   /** Of a route its ends and the points to pass count, whatever lies between them; with `index` ("Route through here") only the way beside that point. */
@@ -748,8 +753,8 @@ function SaveButtons({ editor, short = false }: { editor: RouteEditor; short?: b
   )
 }
 
-/** "Crosses land for 0.5 nm · 3 bridges, 1 too low · 1 lock · too shallow for 1.2 nm"; borders only where there is neither (owner's decision: they are in the list). */
-function waySummary({ bridges, locks, borders, tooLow, rocks = [], land = [], breakwaters = [], areas = [], depths }: OnTheWayData): string {
+/** "Crosses land for 0.5 nm · 3 bridges, 1 too low · 1 lock · too shallow for 1.2 nm"; the harbours or borders only where there is nothing else (owner's decision: they are in the list). */
+function waySummary({ bridges, locks, borders, harbours, tooLow, rocks = [], land = [], breakwaters = [], areas = [], depths }: OnTheWayData): string {
   // one that normally stands open is none to wait at
   const counted = locks.filter((l) => !l.open).length
   const within = (entry: 'closed' | 'limited') => areas.reduce((sum, a) => (a.entry === entry ? sum + a.length : sum), 0)
@@ -766,11 +771,12 @@ function waySummary({ bridges, locks, borders, tooLow, rocks = [], land = [], br
     rocks.length ? tn('editor.way.rocks', rocks.reduce((sum, r) => sum + r.count, 0)) : null,
   ].filter((p) => p !== null)
   const text = parts.join(' · ')
-  return text ? text[0]!.toUpperCase() + text.slice(1) : borders.length ? tn('editor.way.borders', borders.length) : t('way.depth.noDraft')
+  const ends = harbours.map((h) => `${h.name ?? t('way.unnamedHarbour')} (${t(h.end === 'start' ? 'way.atStart' : 'way.atEnd')})`)
+  return text ? text[0]!.toUpperCase() + text.slice(1) : ends.length ? ends.join(' · ') : borders.length ? tn('editor.way.borders', borders.length) : t('way.depth.noDraft')
 }
 
 /**
- * Bridges, locks and borders along the line as it is drawn (owner's decisions 2026-12-24): a low bridge changes where one
+ * Bridges, locks, borders and the harbours at both ends along the line as it is drawn (owner's decisions 2026-12-24): a low bridge changes where one
  * draws. Nothing where there are none, but a check that failed is said. `short` (phones): one line that opens the list.
  */
 function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }) {
@@ -788,7 +794,7 @@ function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }
       </p>
     )
   }
-  const found = way && (way.bridges.length + way.locks.length + way.borders.length + (way.rocks?.length ?? 0) + (way.land?.length ?? 0) + (way.breakwaters?.length ?? 0) + (way.areas?.length ?? 0) + (way.depths?.stretches.length ?? 0) || way.depths?.status === 'no_draft') ? way : null
+  const found = way && (way.bridges.length + way.locks.length + way.harbours.length + way.borders.length + (way.rocks?.length ?? 0) + (way.land?.length ?? 0) + (way.breakwaters?.length ?? 0) + (way.areas?.length ?? 0) + (way.depths?.stretches.length ?? 0) || way.depths?.status === 'no_draft') ? way : null
   const alert = !!found && (found.tooLow > 0 || !!found.land?.length || !!found.breakwaters?.length || !!found.areas?.some((a) => a.entry === 'closed') || !!found.depths?.tooShallow)
   const noDepths = !stale && way?.depths?.status === 'failed'
   const list = found ? <OnTheWay way={found} airHeight={airHeight} owner={owner} highlighted={highlighted} onHighlight={onHighlight} onOpen={onOpen} subject="drawing" /> : null

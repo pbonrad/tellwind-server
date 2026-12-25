@@ -223,7 +223,7 @@ function wayPending(way: OnTheWay | undefined): boolean {
 }
 
 export interface DrawnWay {
-  /** What the line passes, without the harbours at its ends (owner's decision: one draws to them). Null: not known. */
+  /** What the line passes, with the harbours at its ends (owner, 2026-12-25). Null: not known. */
   way: OnTheWay | null
   /** `way` is of the line before the last change. */
   stale: boolean
@@ -234,7 +234,7 @@ export interface DrawnWay {
   retry: () => void
 }
 
-/** Bridges, locks and borders along the line being drawn (owner's decisions 2026-12-24); `changed` false: a route as it is saved. */
+/** Bridges, locks, borders and the end harbours along the line being drawn (owner's decisions 2026-12-24); `changed` false: a route as it is saved. */
 export function useDrawnWay(boatId: string, points: Array<[number, number]>, changed: boolean): DrawnWay {
   const line = useMemo(() => (points.length >= 2 ? JSON.stringify(points) : null), [points])
   const [asked, setAsked] = useState<string | null>(null)
@@ -245,10 +245,7 @@ export function useDrawnWay(boatId: string, points: Array<[number, number]>, cha
   const query = useQuery({
     // under `all`: a renamed or removed bridge loads it again
     queryKey: [...keys.all(boatId), 'drawnWay', asked],
-    queryFn: async ({ signal }) => {
-      const way = await api('checkDrawnWay', { params: { boatId }, body: { coordinates: JSON.parse(asked!) as number[][] }, signal })
-      return { ...way, harbours: [] }
-    },
+    queryFn: ({ signal }) => api('checkDrawnWay', { params: { boatId }, body: { coordinates: JSON.parse(asked!) as number[][] }, signal }),
     enabled: asked !== null,
     placeholderData: keepPreviousData,
     retry: 1,

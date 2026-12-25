@@ -464,19 +464,22 @@ describe('changing a route on the map', () => {
   const low: RouteBridge = { id: 'bridge:1', name: 'Low bridge', mappedName: 'Low bridge', position: at, distance: 1852, osmId: 1, osmType: 'way', category: 'fixed', opens: false, clearance: 3, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, openingAside: null, closure: null, verdict: 'tooLow' }
   const passes: OnTheWayData = {
     status: 'ready', bridges: [low], locks: [{ id: 'lock:1', name: 'Big lock', mappedName: 'Big lock', position: at, distance: 3704, phone: null, note: null, unused: false, open: false, closure: null }], removed: [], tooLow: 1,
-    harbours: [{ id: 'harbour:1', name: 'Kiel', category: 'marina', end: 'start', position: at, distance: 0, osmId: 2, osmType: 'way' }],
+    harbours: [
+      { id: 'harbour:1', name: 'Kiel', category: 'marina', end: 'start', position: at, distance: 0, osmId: 2, osmType: 'way' },
+      { id: 'harbour:2', name: 'Marstal', category: 'marina', end: 'end', position: at, distance: 55_000, osmId: 3, osmType: 'way' },
+    ],
     borders: [{ id: 'border:1', from: 'DE', to: 'DK', position: at, distance: 9260 }],
   }
 
-  it('shows the bridges, locks and borders of the line as drawn, not the harbours; a row opens it on the map', async () => {
+  it('shows the bridges, locks, borders and end harbours of the line as drawn (owner, 2026-12-25); a row opens it on the map', async () => {
     checkAnswer = { status: 200, body: passes }
     const { calls } = await edit(three())
     const list = await screen.findByRole('region', { name: 'On the way' })
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('Low bridge'), expect.stringContaining('Big lock'), expect.stringContaining('Denmark')])
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Kiel', 'Low bridge', 'Big lock', 'Denmark', 'Marstal'].map((name) => expect.stringContaining(name)))
     expect(screen.getByRole('alert')).toHaveTextContent('1 fixed bridge on this route is lower')
     fireEvent.click(within(list).getByRole('button', { name: /Low bridge/ }))
     expect(map.props!.way).toMatchObject({ opened: 'bridge:1' })
-    expect(map.props!.way!.items.map((i) => i.tone)).toEqual(['alert', 'plain', 'plain'])
+    expect(map.props!.way!.items.filter((i) => !i.id.startsWith('harbour')).map((i) => i.tone)).toEqual(['alert', 'plain', 'plain'])
     // a changed line is checked again, after a moment
     removeSecond()
     const checks = () => calls.filter((c) => c.path.endsWith('/drawn/way'))

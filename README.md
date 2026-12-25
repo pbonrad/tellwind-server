@@ -600,7 +600,7 @@ Good to know:
   to add one there, tap a point to select it and delete it with the bin beside it. With a keyboard, Tab
   leads to a list of the points: Enter selects one, the arrow keys move it, Delete removes it. The map opens as the Sea chart, for its
   depths and seamarks; another map chosen here is remembered for drawing only.
-  Bridges, locks and borders along the line are listed and marked on the map while you draw, a second after each change; a fixed
+  Bridges, locks and borders along the line and the harbours at its ends (within 300 m) are listed while you draw, the first three also marked on the map, a second after each change; a fixed
   bridge lower than the boat's air height stands out in red. If they could not be checked, the page says so.
   The first and last point catch on your home harbour and the ends of your other routes (the rings), so that the legs of a
   trip join. On phones and tablets the map fills the
