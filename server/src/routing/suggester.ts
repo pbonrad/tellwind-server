@@ -1,7 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import type { RouteDepths } from '../seascape/routes.ts'
-import type { Passed } from './canals.ts'
-import type { SuggestedRoute, Suggestion } from './suggest.ts'
+import type { Blocker, SuggestedRoute, Suggestion } from './suggest.ts'
 
 /** What to look for: from, to ([lon, lat]), and the boat's draft, height above water and beam (m; null: not known). */
 export interface SuggestJob {
@@ -17,8 +16,8 @@ export interface SuggestedRoutes {
   routes: (SuggestedRoute & { depths: RouteDepths })[]
   /** How far each end was moved (m). */
   moved: [number, number]
-  /** No way: the bridges too low that close it, where that is why. */
-  blockers: Passed['bridges']
+  /** No way: the bridges and locks that close it, where that is why. */
+  blockers: Blocker[]
 }
 
 export interface SuggesterOptions {

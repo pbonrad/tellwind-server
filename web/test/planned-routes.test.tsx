@@ -277,7 +277,7 @@ describe('bridges and locks along a route (0.22)', () => {
   const at = (latitude: number) => ({ latitude, longitude: 5.33 })
   const bridge = (id: string, name: string | null, distance: number, more: Partial<RouteBridge>): RouteBridge => ({
     id, name, mappedName: name, position: at(53 + distance / 1e5), distance, osmId: 100 + Number(id), osmType: 'node', category: null, opens: null,
-    clearance: null, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, verdict: 'unknown', ...more,
+    clearance: null, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, closure: null, verdict: 'unknown', ...more,
   })
   const harbour = (id: string, name: string | null, category: string, end: RouteHarbour['end'], distance: number): RouteHarbour => ({
     id, name, category, end, position: at(53 + distance / 1e5), distance, osmId: 200 + Number(id), osmType: 'way',
@@ -290,7 +290,7 @@ describe('bridges and locks along a route (0.22)', () => {
       bridge('1', 'Kornwerderzand, brug in de A-7', 12_800, { category: 'opening', opens: true, clearance: 5.15, width: 15.74, vhf: '18', verdict: 'mustOpen' }),
       bridge('3', 'Molenbrug', 40_000, { category: 'fixed', opens: false, clearance: 1.65, verdict: 'tooLow', note: 'geen doorvaart' }),
     ],
-    locks: [{ id: '2', name: 'Grote Lorentzsluis', mappedName: 'Grote Lorentzsluis', position: at(53.2), distance: 13_300 }],
+    locks: [{ id: '2', name: 'Grote Lorentzsluis', mappedName: 'Grote Lorentzsluis', position: at(53.2), distance: 13_300, phone: null, note: null, unused: false, closure: null }],
     harbours: [harbour('5', null, 'fishing', 'end', 60_000), harbour('4', 'Noorderhaven', 'marina', 'start', 0)],
     removed: [],
   })
@@ -459,9 +459,9 @@ describe('changing a route on the map', () => {
   })
 
   const at = { latitude: 54.5, longitude: 10.2 }
-  const low: RouteBridge = { id: 'bridge:1', name: 'Low bridge', mappedName: 'Low bridge', position: at, distance: 1852, osmId: 1, osmType: 'way', category: 'fixed', opens: false, clearance: 3, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, verdict: 'tooLow' }
+  const low: RouteBridge = { id: 'bridge:1', name: 'Low bridge', mappedName: 'Low bridge', position: at, distance: 1852, osmId: 1, osmType: 'way', category: 'fixed', opens: false, clearance: 3, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, closure: null, verdict: 'tooLow' }
   const passes: OnTheWayData = {
-    status: 'ready', bridges: [low], locks: [{ id: 'lock:1', name: 'Big lock', mappedName: 'Big lock', position: at, distance: 3704 }], removed: [], tooLow: 1,
+    status: 'ready', bridges: [low], locks: [{ id: 'lock:1', name: 'Big lock', mappedName: 'Big lock', position: at, distance: 3704, phone: null, note: null, unused: false, closure: null }], removed: [], tooLow: 1,
     harbours: [{ id: 'harbour:1', name: 'Kiel', category: 'marina', end: 'start', position: at, distance: 0, osmId: 2, osmType: 'way' }],
     borders: [{ id: 'border:1', from: 'DE', to: 'DK', position: at, distance: 9260 }],
   }
@@ -612,6 +612,7 @@ describe('suggested routes (0.33)', () => {
   })
 
   const bridge = (name: string | null, verdict: string, clearance: number | null) => ({ name, verdict, clearance })
+  const blocker = (kind: 'bridge' | 'lock', name: string, clearance: number | null) => ({ kind, name, clearance })
   const passes = { canals: 48_000, locks: [{ name: 'Nieuwe Meersluis' }], bridges: [bridge('Hefbrug Boskoop', 'mustOpen', 2.5), bridge('Alphensebrug', 'mustOpen', 1.9), bridge('Old Bridge', 'unknown', null)] }
 
   it('counts the locks and the bridges to open, names those of unknown height and says that canals may have more (0.34)', async () => {
@@ -642,7 +643,7 @@ describe('suggested routes (0.33)', () => {
 
   it('no way because of a bridge too low: which one (0.34)', async () => {
     draft = 1.9
-    await draw([answer({ status: 'no_way', routes: [], blockers: [bridge('Leliesluis, brug', 'tooLow', 2.44)] })])
+    await draw([answer({ status: 'no_way', routes: [], blockers: [blocker('bridge', 'Leliesluis, brug', 2.44)] })])
     expect(await screen.findByText(/No way found: Leliesluis, brug \(2.4\d? m\) is too low for the boat \(17.0?0? m high\)/)).toBeInTheDocument()
     expect(screen.queryByText(/No way by water/)).toBeNull()
   })

@@ -1,5 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { createPool } from '../db.ts'
+import { objectsIn } from '../registers/register.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
 import { SeamapTiles, tileSource } from '../seamap/tiles.ts'
 import { Depths, type GetSeamap } from '../seascape/along.ts'
@@ -25,6 +26,7 @@ try {
     beam: job.beam,
     seamap,
     waterways: marks ? (wanted, signal) => marks.get(wanted, new Date(), signal, WATERWAYS_ZOOM) : undefined,
+    register: marks ? (box) => objectsIn(pool, box) : undefined,
   })
   let answer: SuggestedRoutes = { status: found.status, routes: [], moved: [0, 0], blockers: ('blockers' in found && found.blockers) || [] }
   if ('routes' in found) {

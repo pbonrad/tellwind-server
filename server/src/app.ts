@@ -27,6 +27,7 @@ import { userKeyRoutes } from './user-key-routes.ts'
 import { widgetRoutes } from './widget/routes.ts'
 import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
+import type { WaterwayRegisters } from './registers/register.ts'
 import type { SeamapTiles } from './seamap/tiles.ts'
 import type { Depths } from './seascape/along.ts'
 import type { Suggester } from './routing/suggester.ts'
@@ -82,6 +83,8 @@ export interface AppDeps {
   depths?: Depths
   /** Suggests routes (0.33); none: switched off. */
   suggester?: Suggester
+  /** Official registers of bridges and locks (0.34). */
+  registers?: WaterwayRegisters
   /** Tuning for tests: how long that check may take. */
   wayCheckMs?: number
   /** The current weather's cache, shared with the worker's weather warnings (made from `weather` when not given). */
@@ -113,6 +116,7 @@ export function buildApp({
   seamapTiles,
   depths,
   suggester,
+  registers,
   wayCheckMs,
   resolveHost,
 }: AppDeps): FastifyInstance {
@@ -250,6 +254,7 @@ export function buildApp({
     ...(seamapTiles ? { seamapTiles } : {}),
     ...(depths ? { depths } : {}),
     ...(suggester ? { suggester } : {}),
+    ...(registers ? { registers } : {}),
     ...(wayCheckMs ? { wayCheckMs } : {}),
   })
   void app.register(boatSyncRoutes, {

@@ -1320,6 +1320,9 @@
   color: var(--danger);
   font-weight: 600;
 }
+.way-closure {
+  display: block;
+}
 .way-facts {
   margin: 0;
   font-size: 0.85rem;

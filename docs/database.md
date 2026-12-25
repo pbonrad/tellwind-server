@@ -118,6 +118,8 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   also holds `withheld`: warnings not sent to those who get `passageWorse`, sent to them once the passage is no longer watched.
 - `seamap_tiles` (migration 0037): the Seamap z14 tiles fetched for routes and (0.23) tracks, shared by all boats
   (overlapping lines reuse them), fetched again after 30 days; `data` NULL = no such tile. Holds no boat data.
+- `waterway_objects`, `waterway_closures`, `waterway_sources` (migration 0057, 0.34): official registers of bridges and locks (registers/),
+  what of them is out of service (`part`: one opening or chamber, '' = all; `until_ts` NULL = until further notice) and when each was fetched. The same for all boats, no boat data.
 - `seascape_tiles`, `seascape_coverage` (migration 0052): Seascape's depth tiles (zoom 11 and 8) and which survey they come from (zoom 8), the same
   way, fetched again after 180 days; an old one is used when that fails.
 - Track rebuild rules: grow the window until it contains every unlocked track it touches and no

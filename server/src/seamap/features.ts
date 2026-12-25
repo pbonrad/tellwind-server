@@ -5,6 +5,8 @@ import { bordersAlong } from '../geo/countries.ts'
 import { tooLong } from '../geo/line.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { withTrackLock } from '../tracks/lock.ts'
+import { Listed, lockFromRegister, withRegister } from '../registers/merge.ts'
+import { objectsAlong } from '../registers/register.ts'
 import { landAlong } from './land.ts'
 import { overOtherWater } from './other-water.ts'
 import { restrictedAlong } from './restricted.ts'
@@ -35,6 +37,8 @@ export const LOCK_NEAR_M = 100
 export const ROCK_NEAR_M = 100
 /** Tiles are fetched this far around the line (a feature's nearest point may lie in the next tile). */
 const TILE_BUFFER_M = 150
+/** An official register's bridges and locks are read this far around the line: a long bridge is one place there. */
+const REGISTER_NEAR_M = 1500
 /** Spans of one named bridge lie within this distance of each other; unnamed ones within `SAME_UNNAMED_M`. */
 const SAME_NAMED_M = 300
 const SAME_UNNAMED_M = 60
@@ -62,6 +66,16 @@ export interface BridgeDetails {
   note: string | null
   /** The OpenStreetMap object's type (a point in the tile is a node, a line a way), for a link to it. */
   osmType: 'node' | 'way' | null
+  /** From an official register (registers/, 0.34): the bridge there, and its phone number. */
+  phone?: string | null
+  register?: RegisterRef
+}
+
+export interface RegisterRef {
+  source: string
+  ref: string
+  /** Openings that move, chambers: each can be out of service by itself (registers/register.ts). */
+  parts: number
 }
 
 export type RockType = 'rock' | 'wreck' | 'obstruction'
@@ -79,6 +93,12 @@ export interface RockDetails {
 /** A lock's chamber (the one nearest the line): a point inside it, [longitude, latitude]. */
 export interface LockDetails {
   anchor?: [number, number]
+  /** From an official register (registers/, 0.34). */
+  phone?: string | null
+  note?: string | null
+  /** Not worked for boats passing through. */
+  unused?: boolean
+  register?: RegisterRef
 }
 
 export interface HarbourDetails {
@@ -325,6 +345,13 @@ function merge(group: Found[]): Found {
   const [best, ...rest] = [...group].sort((a, b) => a.off - b.off)
   const out = { ...best!, details: { ...best!.details } }
   out.name ??= rest.find((r) => r.name)?.name ?? null
+  out.osmId ??= rest.find((r) => r.osmId !== null)?.osmId ?? null
+  // a bridge of a register comes with all its openings: a boat takes the highest of those here
+  if (out.kind === 'bridge' && (out.details as BridgeDetails).register && (out.details as BridgeDetails).opens === false) {
+    const height = (f: Found) => (f.details as BridgeDetails).clearance ?? 0
+    const higher = rest.filter((r) => (r.details as BridgeDetails).opens === false && apart(r.position, out.position) <= SAME_UNNAMED_M).sort((a, b) => height(b) - height(a))[0]
+    if (higher && height(higher) > height(out)) out.details = { ...higher.details }
+  }
   // a fixed span right beside one that opens: boats go through that one, "too low" would be wrong (Alphen, Dr. Albert Schweitzerbrug)
   if (out.kind === 'bridge' && (out.details as BridgeDetails).opens === false) {
     const opens = rest.find((r) => (r.details as BridgeDetails).opens === true && apart(r.position, out.position) <= SAME_UNNAMED_M)
@@ -355,6 +382,9 @@ export function groupFound(found: Found[]): Found[] {
     const group = groups.find((g) =>
       g.some((m) => {
         if (m.kind !== f.kind) return false
+        // two bridges of a register are two, however near (Amsterdam, the A10 and the metro over the Schinkel)
+        const [a, b] = [(m.details as BridgeDetails).register, (f.details as BridgeDetails).register]
+        if (a && b && f.kind === 'bridge') return a.source === b.source && a.ref === b.ref
         if (f.kind === 'lock') return apart(m.position, f.position) <= SAME_LOCK_M
         if (apart(m.position, f.position) <= SAME_SPOT_M) return true
         if (m.name !== f.name) return false
@@ -502,10 +532,14 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
     wanted.set(`${t.x}/${t.y}`, t)
   }
   const fetched = await tiles.get([...wanted.values()], new Date(), opts.signal)
-  const candidates = fetched.flatMap((t) => (t.data ? decodeTile(t.data, t.x, t.y) : [])).filter((c) => opts.planned || c.kind !== 'rock')
+  const listed = new Listed(await objectsAlong(pool, line, REGISTER_NEAR_M))
+  const candidates = withRegister(
+    fetched.flatMap((t) => (t.data ? decodeTile(t.data, t.x, t.y) : [])).filter((c) => opts.planned || c.kind !== 'rock'),
+    listed,
+  )
   const elsewhere = overOtherWater(line, fetched)
   const near = (await nearLine(pool, line, candidates)).filter((f) => (f.kind !== 'bridge' && f.kind !== 'lock') || !elsewhere(f.kind, f.position, f.off))
-  const found = groupFound(near.filter((f) => f.kind !== 'rock'))
+  const found = groupFound(near.filter((f) => f.kind !== 'rock')).map((f) => lockFromRegister(f, listed))
   const harbours = await harboursAtEnds(pool, line, candidates)
   const borders = bordersAlong(line)
   const land = opts.planned ? landAlong(line, fetched) : []

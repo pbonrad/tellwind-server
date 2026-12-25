@@ -16,6 +16,7 @@ import { correctFeature, wayChange, type WayChange } from '../seamap/corrections
 import { drawnOnTheWay, onTheWay, landLengths, tooLowCounts, WAY_OFF, type OnTheWayDto } from '../seamap/on-the-way.ts'
 import type { SeamapTiles } from '../seamap/tiles.ts'
 import { LONGEST_LINE_M, tooLong } from '../geo/line.ts'
+import type { WaterwayRegisters } from '../registers/register.ts'
 import type { Suggester } from '../routing/suggester.ts'
 import type { Depths } from '../seascape/along.ts'
 import { drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
@@ -47,12 +48,16 @@ export interface PlannedRouteOptions {
   depths?: Depths
   /** Suggests routes (0.33, `ROUTING_ENABLED`, default off). */
   suggester?: Suggester
+  /** Official registers of bridges and locks (0.34): there before the first route is suggested. */
+  registers?: WaterwayRegisters
   /** How long that check, or a suggestion, may take before it answers `pending` (default 10 s). */
   wayCheckMs?: number
 }
 
 /** How long looking up a suggestion's bridges and locks may take (ms); its tiles have mostly been read for it. */
 const PASSES_MS = 5000
+/** The first time a register takes some seconds; later it is there. */
+const REGISTER_MS = 20_000
 /** A line being drawn is checked for bridges and locks up to this length (m); once saved, any is. */
 const WAY_CHECK_MAX_M = 2_000_000
 const WAY_CHECKS_PER_MINUTE = 60
@@ -385,6 +390,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
     const stop = new AbortController()
     reply.raw.once('close', () => stop.abort())
+    await opts.registers?.ready([[from.longitude, from.latitude], [to.longitude, to.latitude]], REGISTER_MS)
     const found = await opts.suggester
       .ask({ from: [from.longitude, from.latitude], to: [to.longitude, to.latitude], draft, airHeight, beam }, opts.wayCheckMs ?? 10_000, stop.signal)
       .catch((err: Error) => {

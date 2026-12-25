@@ -1,4 +1,5 @@
 import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
+import type { RegisterObject } from '../registers/register.ts'
 import { decodeTile } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
@@ -61,6 +62,8 @@ export interface Passed {
   locks: { name: string | null }[]
   /** Those to open, of unknown height, or (`blockers`) too low. */
   bridges: { name: string | null; verdict: Bridge['verdict']; clearance: number | null }[]
+  /** Only when looking for what closes the way: locks not worked, or too narrow. */
+  closedLocks: { name: string | null }[]
 }
 
 interface P {
@@ -107,10 +110,11 @@ export class Canals {
   readonly #narrow = new Set<number>()
   #extra: Float64Array
   #bridges: Map<number, Bridge[]> = new Map()
+  #closedLocks: Map<number, { name: string | null }> = new Map()
   readonly #doors = new Map<number, Bridge>()
   #anyBridge = false
 
-  constructor(router: Router, tiles: Tile[], boat: Boat) {
+  constructor(router: Router, tiles: Tile[], boat: Boat, register?: RegisterObject[]) {
     const { grid } = router
     this.#router = router
     this.#grid = grid
@@ -122,7 +126,7 @@ export class Canals {
       const cell = this.#cellOf(p)
       return cell >= 0 && water[cell]! >= 0 && sizes[water[cell]!]! >= least
     })
-    this.#passages = new Passages(plane, boat.airHeight)
+    this.#passages = new Passages(plane, boat.airHeight, { register, beam: boat.beam })
     for (const t of tiles) if (t.data) this.#passages.add(decodeTile(t.data, t.x, t.y, WATERWAYS_ZOOM), WATERWAYS_ZOOM)
     this.#addBarriers(tiles, WATERWAYS_ZOOM)
     this.net.ways.forEach((_, way) => {
@@ -232,9 +236,10 @@ export class Canals {
 
   /** Bridges and locks again, on the lines and over open water. */
   #judge(): void {
-    const { extra, bridges } = this.#passages.tolls(this.net)
+    const { extra, bridges, closedLocks } = this.#passages.tolls(this.net)
     this.#extra = extra
     this.#bridges = bridges
+    this.#closedLocks = closedLocks
     this.#bar()
   }
 
@@ -475,6 +480,7 @@ export class Canals {
   passed(onNet: number[][], lines: [number, number][][]): Passed {
     const bridges = new Set<Bridge>()
     const locks: { name: string | null; at: P }[] = []
+    const closedLocks = new Set<{ name: string | null }>()
     let [canals, narrow] = [0, 0]
     for (const points of onNet) {
       for (const way of this.#waysOf(points)) {
@@ -484,6 +490,8 @@ export class Canals {
         if (!w.fairway || !this.#isWater(this.#cellOf(at))) canals += w.length
         if (this.#narrow.has(way)) narrow += w.length
         for (const b of this.#bridges.get(way) ?? []) bridges.add(b)
+        const shut = this.#closedLocks.get(way)
+        if (shut) closedLocks.add(shut)
         const lock = this.#passages.lockAt(at.x, at.y)
         if (!lock) continue
         const same = locks.find((l) => (l.name !== null && l.name === lock.name) || apart(l.at, at) * this.#grid.cellM < SAME_LOCK_M)
@@ -506,6 +514,6 @@ export class Canals {
     // several spans of one name are one bridge
     const named = new Map<string, Bridge>()
     for (const b of bridges) named.set(b.name ?? `${middleOf(b.points).x}`, b)
-    return { canals, narrow, locks: locks.map(({ name }) => ({ name })), bridges: [...named.values()].map((b) => ({ name: b.name, verdict: b.verdict, clearance: b.details.clearance })) }
+    return { canals, narrow, locks: locks.map(({ name }) => ({ name })), bridges: [...named.values()].map((b) => ({ name: b.name, verdict: b.verdict, clearance: b.details.clearance })), closedLocks: [...closedLocks].map(({ name }) => ({ name })) }
   }
 }

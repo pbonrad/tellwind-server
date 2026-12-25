@@ -124,7 +124,7 @@ describe('suggested routes through canals (0.34)', () => {
     const unknown = await go(grid, [short, bridge([125, 128], 1, 'fixed')])
     expect(unknown.route!.passed!.bridges).toEqual([{ name: 'Bridge 1', verdict: 'unknown', clearance: null }])
     const low = await go(grid, [short, bridge([125, 128], 1, 'fixed', 5)])
-    expect(low).toMatchObject({ status: 'no_way', blockers: [{ name: 'Bridge 1', verdict: 'tooLow', clearance: 5 }] })
+    expect(low).toMatchObject({ status: 'no_way', blockers: [{ name: 'Bridge 1', kind: 'bridge', clearance: 5 }] })
     // nothing to say where no canal leads there at all
     expect(await go(grid, [])).not.toHaveProperty('blockers')
   })
@@ -145,7 +145,7 @@ describe('suggested routes through canals (0.34)', () => {
     const opens = await crossing([...spans, bridge([125, 108], 9, 'opening', 11, 'The Opening Span')])
     expect(Math.abs(opens.y! - 108)).toBeLessThan(2)
     expect(opens.route!.passed!.bridges).toMatchObject([{ name: 'The Opening Span', verdict: 'mustOpen' }])
-    expect(await crossing(spans)).toMatchObject({ status: 'no_way', blockers: [{ name: 'Long Bridge', verdict: 'tooLow' }] })
+    expect(await crossing(spans)).toMatchObject({ status: 'no_way', blockers: [{ name: 'Long Bridge', kind: 'bridge' }] })
   })
 
   it('a barrier over open water is closed', async () => {

@@ -424,8 +424,15 @@ function passesText({ passes }: SuggestedRoute): string[] {
   ].filter((p) => p !== null)
 }
 
+/** What closes the way: the bridges too low, else the locks. */
+function blockedText(blockers: RouteSuggestion['blockers'], airHeight: number | null): string {
+  const bridges = blockers.filter((b) => b.kind === 'bridge')
+  if (!bridges.length) return t('suggest.lockCloses', { names: blockers.map((b) => b.name ?? t('way.unnamedLock')).join(', ') })
+  return tn('suggest.blocked', bridges.length, { names: bridgeNames(bridges), height: formatBoatLength(airHeight) })
+}
+
 /** Bridges by name, the first few. */
-function bridgeNames(bridges: PassedBridge[]): string {
+function bridgeNames(bridges: Pick<PassedBridge, 'name' | 'clearance'>[]): string {
   const names = bridges.slice(0, MOST_NAMED).map((b) => {
     const name = b.name ?? t('suggest.aBridge')
     return b.clearance === null ? name : t('suggest.bridgeNamed', { name, clearance: formatBoatLength(b.clearance) })
@@ -490,9 +497,7 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
         )}
         {none || s.state === 'failed' ? (
           <p className="editor-note" role="status">
-            {answer?.blockers.length && none === 'no_way'
-              ? tn('suggest.blocked', answer.blockers.length, { names: bridgeNames(answer.blockers), height: formatBoatLength(answer.airHeight) })
-              : t(`suggest.${none ?? 'failed'}`)}
+            {answer?.blockers.length && none === 'no_way' ? blockedText(answer.blockers, answer.airHeight) : t(`suggest.${none ?? 'failed'}`)}
           </p>
         ) : null}
       </>

@@ -1,0 +1,182 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Pool } from '../src/db.ts'
+import { upsertBoat } from '../src/keys.ts'
+import { withRegister, Listed } from '../src/registers/merge.ts'
+import { isUnused, netherlands, noticesOf, objectsOf } from '../src/registers/netherlands.ts'
+import { closureOf, closuresOf, objectsIn, placeNotices, storeObjects, WaterwayRegisters } from '../src/registers/register.ts'
+import { Passages } from '../src/routing/passages.ts'
+import { groupFound, type BridgeDetails, type Candidate, type Found } from '../src/seamap/features.ts'
+import { perDegree } from '../src/geo/line.ts'
+import type { Plane } from '../src/seamap/waterways.ts'
+import { resetData, testPool } from './helpers/db.ts'
+
+const plane = (lon0: number, lat0: number, unit = 46): Plane => {
+  const [latM, lonM] = perDegree(lat0)
+  return { unit, at: (lon, lat) => ({ x: ((lon - lon0) * lonM) / unit, y: ((lat0 - lat) * latM) / unit }), place: (x, y) => [lon0 + (x * unit) / lonM, lat0 - (y * unit) / latM] }
+}
+
+/** Shaped as vaarweginformatie.nl answers; made-up bridges and locks. */
+const point = (lon: number, lat: number) => `POINT (${lon} ${lat})`
+const square = (lon: number, lat: number) => `POLYGON ((${lon - 0.0002} ${lat - 0.0001}, ${lon + 0.0002} ${lat - 0.0001}, ${lon + 0.0002} ${lat + 0.0001}, ${lon - 0.0002} ${lat + 0.0001}, ${lon - 0.0002} ${lat - 0.0001}))`
+const bridges = [
+  { Id: 1, VinCode: 'x', Name: 'Dorpsbrug (Brug 12)', Geometry: point(5.5, 53), CanOpen: true, PhoneNumber: '0900 1', Condition: 'CONSTRUCTED' },
+  { Id: 2, VinCode: 'x', Name: 'Hoge brug', Geometry: point(5.51, 53), CanOpen: false },
+  { Id: 3, VinCode: 'x', Name: 'Oude brug', Geometry: point(5.52, 53), CanOpen: true, Condition: 'RUINED' },
+  { Id: 4, Name: 'Brücke im Ausland', Geometry: point(7, 53), CanOpen: false },
+]
+const openings = [
+  { Id: 11, ParentId: 1, ParentGeoType: 'bridge', Type: 'OPH', Geometry: point(5.5, 53), ClearanceHeightClosed: 1.25, Width: 8 },
+  { Id: 12, ParentId: 1, ParentGeoType: 'bridge', Type: 'VST', Geometry: point(5.5002, 53), ClearanceHeightClosed: 2.5 },
+  { Id: 13, ParentId: 2, ParentGeoType: 'bridge', Type: 'VST', Geometry: point(5.51, 53), ClearanceHeightClosed: 0 },
+]
+const locks = [
+  { Id: 5, VinCode: 'x', Name: 'Oude sluis', Geometry: square(5.53, 53) },
+  { Id: 6, VinCode: 'x', Name: 'Nieuwe sluis', Geometry: square(5.54, 53) },
+]
+const chambers = [
+  { Id: 51, ParentId: 5, Geometry: square(5.53, 53), GateWidth: 6, Note: 'Puntdeuren.\nDe sluis wordt slechts in uitzonderingsgevallen bediend.' },
+  { Id: 61, ParentId: 6, Geometry: square(5.54, 53), GateWidth: 9 },
+  { Id: 62, ParentId: 6, Geometry: square(5.54, 53.0005), GateWidth: 9 },
+]
+const objects = objectsOf({ bridges, openings, locks, chambers })
+const NOW = new Date('2026-12-25T12:00:00Z')
+const at = (iso: string) => new Date(iso).getTime()
+const notices = [
+  { limitationCode: 'NOSERV', startDate: at('2026-08-11'), locationName: 'Dorpsbrug (in de N1) (Brug 12)', location: [{ lon: 5.5, lat: 53 }] },
+  { limitationCode: 'OBSTRU', startDate: at('2026-12-01'), endDate: at('2027-03-01'), locationName: 'Noordkolk Nieuwe sluis', location: [{ lon: 5.54, lat: 53.0005 }] },
+  { limitationCode: 'DELAY', startDate: at('2026-12-01'), locationName: 'Hoge brug', location: [{ lon: 5.51, lat: 53 }] },
+]
+
+describe('the Dutch register', () => {
+  it('bridges with their openings: heights above the water, a height of 0 is none, no ruins and none from abroad', () => {
+    expect(objects.map((o) => o.name)).toEqual(['Dorpsbrug (Brug 12)', 'Hoge brug', 'Oude sluis', 'Nieuwe sluis'])
+    expect(objects[0]!.details).toMatchObject({ phone: '0900 1', opens: true, openings: [{ clearance: 1.25, opens: true, width: 8 }, { clearance: 2.5, opens: false }] })
+    expect(objects[1]!.details.openings![0]!.clearance).toBeNull()
+  })
+
+  it('a lock not worked for passing boats, in the register\'s words; not one that only stops at a low level or in wind', () => {
+    expect(objects.filter((o) => o.details.unused).map((o) => o.name)).toEqual(['Oude sluis'])
+    expect(isUnused('Sluis wordt niet meer bediend')).toBe(true)
+    expect(isUnused('Bij een waterstand van +0.45 m NAP en lager, wordt de sluis niet meer bediend.')).toBe(false)
+    expect(isUnused('Draaideuren. Sluis staat altijd open. Buiten gebruik.')).toBe(false)
+  })
+
+  it('notices belong to the bridge, or to one chamber of a lock; a delay is no closure', () => {
+    const rows = placeNotices(noticesOf(notices), objects)
+    expect(rows.map(({ ref, part, effect }) => ({ ref, part, effect }))).toEqual([
+      { ref: 'bridge-1', part: '', effect: 'noService' },
+      { ref: 'lock-6', part: '62', effect: 'closed' },
+    ])
+    expect(closureOf([rows[0]!], 1, NOW)).toMatchObject({ effect: 'noService', until: null })
+    // the other chamber is open; with both closed the lock is, until the first opens again
+    expect(closureOf([rows[1]!], 2, NOW)).toBeNull()
+    const other = { ...rows[1]!, part: '61', until: new Date('2027-01-10') }
+    expect(closureOf([rows[1]!, other], 2, NOW)).toMatchObject({ until: new Date('2027-01-10') })
+  })
+})
+
+describe('together with the map', () => {
+  const mapped = (lon: number, lat: number, name: string | null, details: Partial<BridgeDetails> = {}): Candidate => ({
+    kind: 'bridge', osmId: 77, name, geometry: { type: 'Point', coordinates: [lon, lat] },
+    details: { category: 'bascule', opens: true, clearance: 9, clearanceOpen: null, width: null, vhf: '18', openingHours: null, note: null, osmType: 'node', ...details },
+  })
+
+  it('a bridge in both is one: the register\'s height, the map\'s VHF channel and object', () => {
+    const all = withRegister([mapped(5.5001, 53, 'Dorpsbrug'), mapped(5.6, 53, 'Elders')], new Listed(objects))
+    const own = all.filter((c) => c.name?.startsWith('Dorpsbrug'))
+    expect(own).toHaveLength(2)
+    expect(own[0]).toMatchObject({ osmId: 77, details: { clearance: 1.25, opens: true, vhf: '18', category: 'bascule', osmType: 'node', phone: '0900 1' } })
+    expect(own[1]!.osmId).toBeNull()
+    expect(all.some((c) => c.name === 'Elders')).toBe(true)
+    // locks the map does not have
+    expect(all.filter((c) => c.kind === 'lock').map((c) => c.name)).toEqual(['Oude sluis', 'Nieuwe sluis', 'Nieuwe sluis'])
+  })
+
+  it('two bridges of the register side by side stay two, openings of one are one', () => {
+    const found = (ref: string, along: number, opens: boolean, clearance: number): Found => ({
+      kind: 'bridge', osmId: null, name: ref, geometry: {}, off: 5, along, position: { latitude: 53 + along / 111_320, longitude: 5.5 },
+      details: { category: null, opens, clearance, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, osmType: null, register: { source: 'nl', ref, parts: 1 } },
+    })
+    expect(groupFound([found('a', 0, true, 2), found('a', 15, false, 3), found('b', 25, true, 2)]).map((f) => f.name)).toEqual(['a', 'b'])
+    // the highest of the fixed openings here
+    expect(groupFound([found('a', 0, false, 2), found('a', 15, false, 3)])[0]!.details).toMatchObject({ clearance: 3 })
+  })
+
+  it('without a register nothing changes', () => {
+    const own = [mapped(5.5, 53, 'Dorpsbrug')]
+    expect(withRegister(own, new Listed([]))).toBe(own)
+  })
+})
+
+describe('the server\'s copy', () => {
+  let pool: Pool
+  beforeAll(async () => {
+    pool = await testPool()
+  })
+  beforeEach(async () => {
+    await resetData(pool)
+  })
+  afterAll(async () => {
+    await pool.end()
+  })
+
+  const asked: string[] = []
+  const get = (async (url: string) => {
+    asked.push(url)
+    const list = { bridge: bridges, opening: openings, lock: locks, chamber: chambers }[/\/(\w+)\?/.exec(url)?.[1] ?? '']
+    const body = url.endsWith('geogeneration') ? { GeoGeneration: 7 } : url.includes('/nts/') ? notices : { TotalCount: list!.length, Result: list }
+    return new Response(JSON.stringify(body))
+  }) as unknown as typeof fetch
+  const route = async (lon: number) => {
+    const boat = await upsertBoat(pool, 'urn:mrn:signalk:uuid:c0d79334-4e25-4245-8892-54e8ccc8021d')
+    await pool.query(
+      `INSERT INTO planned_routes (boat_id, geom, point_count, distance_m, start_position, end_position, source, geom_hash, features_checked_at)
+       SELECT $1, g, 2, 1000, ST_StartPoint(g::geometry), ST_EndPoint(g::geometry), 'file', md5($2), now() FROM (SELECT ST_GeogFromText($2) AS g) x`,
+      [boat.id, `LINESTRING(${lon} 53, ${lon + 0.05} 53)`],
+    )
+  }
+  const checked = async () => (await pool.query('SELECT 1 FROM planned_routes WHERE features_checked_at IS NOT NULL')).rowCount
+
+  it('is fetched only for a country with a route, the closures every hour, the bridges once a week', async () => {
+    const registers = new WaterwayRegisters(pool, [netherlands('http://register', get)])
+    const hours = (n: number) => new Date(NOW.getTime() + n * 3_600_000)
+    await route(12)
+    await registers.refresh(NOW)
+    expect(asked).toEqual([])
+    await route(5.48)
+    await registers.refresh(NOW)
+    expect(await objectsIn(pool, [5, 52, 6, 54])).toHaveLength(4)
+    // the route past the new bridges is looked at again, the other is not
+    expect(await checked()).toBe(1)
+    const first = asked.length
+    await registers.refresh(hours(0.5))
+    expect(asked).toHaveLength(first)
+    await registers.refresh(hours(1))
+    expect(asked.slice(first).every((u) => u.includes('/nts/'))).toBe(true)
+    await registers.refresh(hours(24 * 7))
+    expect(asked.some((u, i) => i > first && u.endsWith('geogeneration'))).toBe(true)
+
+    const closures = await closuresOf(pool, [{ source: 'nl', ref: 'bridge-1' }], hours(24 * 7))
+    expect(closures.get('nl:bridge-1')).toMatchObject([{ effect: 'noService', until: null }])
+    // not renewed for days: says nothing any more
+    expect((await closuresOf(pool, [{ source: 'nl', ref: 'bridge-1' }], hours(24 * 12))).size).toBe(0)
+  })
+
+  it('a register that suddenly has hardly any bridges is not believed', async () => {
+    await storeObjects(pool, 'nl', objects, NOW)
+    await expect(storeObjects(pool, 'nl', objects.slice(0, 1), NOW)).rejects.toThrow('only 1 objects')
+    expect(await objectsIn(pool, [5, 52, 6, 54])).toHaveLength(4)
+  })
+})
+
+describe('in the search for a route', () => {
+  it('knows the register\'s bridges, not the map\'s of the same place, and leaves out a lock not worked', () => {
+    const passages = new Passages(plane(5.5, 53), 17, { register: objects, beam: 3.8 })
+    passages.add([{ kind: 'bridge', osmId: 1, name: null, geometry: { type: 'Point', coordinates: [5.5, 53] }, details: { opens: false, clearance: 1 } as BridgeDetails }], 14)
+    expect(passages.bridges.map((b) => [b.name, b.verdict])).toEqual([
+      ['Dorpsbrug (Brug 12)', 'mustOpen'],
+      ['Dorpsbrug (Brug 12)', 'tooLow'],
+      ['Hoge brug', 'unknown'],
+    ])
+  })
+})

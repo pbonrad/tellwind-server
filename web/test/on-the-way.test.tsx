@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OnTheWay as OnTheWayData, WayCorrection } from '../src/api/schema.gen.ts'
-import { badStretches, OnTheWay, WayDetails, wayItems, wayMarkers, wayStillAhead, WayWarning } from '../src/map/OnTheWay.tsx'
+import { closureText, badStretches, OnTheWay, WayDetails, wayItems, wayMarkers, wayStillAhead, WayWarning } from '../src/map/OnTheWay.tsx'
 
 afterEach(cleanup)
 
@@ -13,7 +13,7 @@ const way = (): OnTheWayData => ({
   bridges: [
     {
       id: '1', name: 'Molenbrug', mappedName: 'Molenbrug', position: at(53.1), distance: 10_000, osmId: 1, osmType: 'node', category: 'fixed', opens: false,
-      clearance: 1.65, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, verdict: 'unknown',
+      clearance: 1.65, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, closure: null, verdict: 'unknown',
     },
   ],
   locks: [],
@@ -86,8 +86,33 @@ describe('On the way (0.23: tracks and borders)', () => {
   })
 })
 
+describe('from an official register (0.34)', () => {
+  const NOW = new Date('2026-12-25T12:00:00Z')
+  const closed = { effect: 'noService' as const, from: '2026-08-11T06:00:00Z', until: null }
+
+  it('out of service: until when, or until further notice', () => {
+    expect(closureText(closed, NOW)).toMatch(/^Out of service until further notice, since .*11/)
+    expect(closureText({ effect: 'closed', from: '2026-12-18T06:00:00Z', until: '2027-03-12T12:00:00Z' }, NOW)).toMatch(/^Closed to boats until .*12.* 2027$/)
+    expect(closureText({ effect: 'closed', from: '2027-01-04T06:00:00Z', until: '2027-01-08T12:00:00Z' }, NOW)).toMatch(/^Closed to boats .*4.* 2027 to .*8.* 2027$/)
+  })
+
+  it('a bridge that has to open and does not is marked, with its phone number; one the boat fits under is not', () => {
+    const bridge = { ...way().bridges[0]!, opens: true, category: 'opening', phone: '0900 9394', closure: closed }
+    show({ ...way(), bridges: [{ ...bridge, verdict: 'mustOpen' }] }, 'route')
+    expect(screen.getByText(/^Out of service until further notice/)).toBeTruthy()
+    expect(screen.getByText('Phone 0900 9394')).toBeTruthy()
+    expect(wayMarkers({ ...way(), bridges: [{ ...bridge, verdict: 'mustOpen' }] })[0]!.tone).toBe('alert')
+    expect(wayMarkers({ ...way(), bridges: [{ ...bridge, verdict: 'fits' }] })[0]!.tone).toBe('plain')
+  })
+
+  it('a lock not worked for passing boats says so', () => {
+    show({ ...way(), locks: [{ id: '2', name: 'Oude Zeesluis', mappedName: 'Oude Zeesluis', position: at(53.2), distance: 13_300, phone: null, note: null, unused: true, closure: null }] }, 'route')
+    expect(screen.getByText('Not worked for boats passing through')).toBeTruthy()
+  })
+})
+
 describe('renaming and removing bridges and locks (owner\'s decisions 2026-12-18)', () => {
-  const lock = { id: '2', name: null, mappedName: null, position: at(53.2), distance: 13_300 }
+  const lock = { id: '2', name: null, mappedName: null, position: at(53.2), distance: 13_300, phone: null, note: null, unused: false, closure: null }
   const edit = (data: OnTheWayData, onCorrect = vi.fn(async (_id: string, _change: WayCorrection) => {})) => {
     render(
       <MemoryRouter>

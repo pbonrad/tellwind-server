@@ -1068,8 +1068,13 @@ export type RouteSuggestion = {
   /** m, the boat's height above water its bridges were checked for; null: not known, bridges were not checked. */
   airHeight: number | null
   routes: SuggestedRoute[]
-  /** With no_way, the bridges too low for the boat on the way there is else (0.34); none where they are not the reason. */
-  blockers: PassedBridge[]
+  /** With no_way, the bridges too low for the boat and the locks not worked (or too narrow) on the way there is else (0.34); none where they are not the reason. */
+  blockers: {
+    kind: "bridge" | "lock"
+    name: string | null
+    /** m, closed; null: not mapped, or a lock */
+    clearance: number | null
+  }[]
   /** How far (m) each end lies from where it was asked for; the way between is not part of the route. */
   moved: {
     start: number
@@ -1234,11 +1239,31 @@ export type RouteBridge = {
   openingHours: string | null
   /** seamark:information as mapped, e.g. no operation from 7 Beaufort. */
   note: string | null
+  /** From an official register (0.34). */
+  phone: string | null
+  /** Out of service or closed, now or within 30 days, by an official register (0.34); always null for a track. */
+  closure: WayClosure | null
   /** Against the boat's air height: fits under it closed; mustOpen (it opens, and is lower or of unknown clearance); tooLow (lower and fixed); unknown (no air height, or not known whether it opens or how high it is). */
   verdict: "fits" | "mustOpen" | "tooLow" | "unknown"
 }
 
+export type WayClosure = {
+  /** noService: the bridge does not open, the lock is not worked; closed: no boat gets past. */
+  effect: "noService" | "closed"
+  from: string
+  /** null: until further notice */
+  until: string | null
+}
+
 export type RouteLock = {
+  /** From an official register (0.34). */
+  phone: string | null
+  /** Out of service or closed, now or within 30 days, by an official register (0.34); always null for a track. */
+  closure: WayClosure | null
+  /** The register's note, in its own language. */
+  note: string | null
+  /** By the register not worked for boats passing through. */
+  unused: boolean
   id: string
   /** The boat's own name where renamed, else as mapped: the chamber's, or for an unnamed chamber the lock's name from the canal through it, its gates or the bridge over it. */
   name: string | null

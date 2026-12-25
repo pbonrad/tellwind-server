@@ -225,6 +225,9 @@ All boat data is stored only on your server. Two kinds of outside services are u
   which shows Open Waters roughly where the boat sails or plans to, not who you are. Set
   `SEAMAP_ENABLED=false` to switch this off. (Borders come from a country map in the image: nothing is
   asked for them.)
+- **Rijkswaterstaat** (vaarweginformatie.nl, the official Dutch register of bridges and locks): when a route or track lies in the
+  Netherlands, the server fetches the whole list once a week (about 7 MB) and what is out of service once an hour (about 0.3 MB). It asks
+  for the whole country, never for where the boat is. Set `REGISTERS_ENABLED=false` to switch this off.
 - **Open Waters Seascape** (depths along planned routes): the server fetches the depth tiles along each planned route,
   also while it is drawn (about 13 KB a tile of 6 nm, fetched again after 180 days). Set `DEPTHS_ENABLED=false` to switch this off.
   With `ROUTING_ENABLED=true` it also fetches the depth and sea chart tiles of the whole area between two places when you ask
@@ -1282,6 +1285,7 @@ Set these in `.env`:
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
 | `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks, and where routes cross land: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
+| `REGISTERS_ENABLED` | `true` | Official registers of bridges and locks, so far the Netherlands (Rijkswaterstaat): bridges missing on the map, heights, phone numbers and what is out of service. Fetched only when a route or track lies there; needs `SEAMAP_ENABLED` |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
 | `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no traffic separation, tides or bridges missing on the map, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
 

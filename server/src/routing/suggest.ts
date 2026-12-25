@@ -1,6 +1,7 @@
 import { distances, nearestOn, part, perDegree, simplify } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import { cardinalsIn, channelsIn, gatesIn, lateralsIn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
+import type { RegisterObject } from '../registers/register.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
 import { openAtTimes, restrictedAt, restrictedIn } from '../seamap/restricted.ts'
@@ -9,6 +10,7 @@ import { SEAMAP_ZOOM, tilesAlong } from '../seamap/tiles.ts'
 import { ROCK_SPARE_M } from '../seamap/on-the-way.ts'
 import type { GetSeamap } from '../seascape/along.ts'
 import type { SeascapeTiles } from '../seascape/tiles.ts'
+import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
 import { Canals, type Passed } from './canals.ts'
 import { areaAround, depthGrid, type Area, type Grid } from './grid.ts'
 import { LEAST_COST, RECOMMENDED, Router, SHORTEST, THROUGH_RED, type Costs } from './router.ts'
@@ -38,8 +40,8 @@ export interface SuggestedRoute {
 export type Suggestion =
   /** shallow: no way without too shallow water. `moved`: how far each end lies from where it was asked for (m). */
   | { status: 'ok' | 'shallow'; routes: SuggestedRoute[]; moved: [number, number] }
-  /** no_way: separate waters (a dam, a bridge too low: `blockers`); no_water: none near an end; too_far: beyond the largest area. */
-  | { status: 'no_way' | 'no_water' | 'too_far'; blockers?: Passed['bridges'] }
+  /** no_way: separate waters (a dam, a bridge too low, a lock not worked: `blockers`); no_water: none near an end; too_far: beyond the largest area. */
+  | { status: 'no_way' | 'no_water' | 'too_far'; blockers?: Blocker[] }
 
 /** The shortest is offered when it saves at least this much. */
 const SAVES = { metres: 5556, share: 0.2 }
@@ -90,12 +92,21 @@ const STRUCTURE_M = 500
 /** A corner more has to save this much (m). */
 const CORNER_M = 100
 
+/** What closes the way: a bridge too low, or a lock not worked for boats passing through or too narrow. */
+export interface Blocker {
+  kind: 'bridge' | 'lock'
+  name: string | null
+  clearance: number | null
+}
+
 export interface SuggestOptions {
   tiles: SeascapeTiles
   /** The Seamap tiles by id; none: rocks and the map's land are not checked. */
   seamap?: GetSeamap | undefined
   /** Those of a whole area at zoom 11, for the canals; none: open water only. */
   waterways?: GetSeamap | undefined
+  /** The bridges and locks of official registers in a box (west, south, east, north), with the canals. */
+  register?: ((box: [number, number, number, number]) => Promise<RegisterObject[]>) | undefined
   /** The boat's draft (m). */
   draft: number
   /** m; null or left out: not known. */
@@ -107,8 +118,10 @@ export interface SuggestOptions {
 export async function suggestRoutes(from: number[], to: number[], opts: SuggestOptions): Promise<Suggestion> {
   const area = areaAround(from, to)
   if (!area) return { status: 'too_far' }
-  const [grid, canals] = await Promise.all([depthGrid(opts.tiles, area, opts.signal), canalTiles(area, opts)])
-  return suggestOn(grid, from, to, opts, canals)
+  const n = 2 ** WATERWAYS_ZOOM
+  const box: [number, number, number, number] = [mercatorLon(area.x, n), mercatorLat(area.y + area.rows, n), mercatorLon(area.x + area.columns, n), mercatorLat(area.y, n)]
+  const [grid, canals, register] = await Promise.all([depthGrid(opts.tiles, area, opts.signal), canalTiles(area, opts), opts.register?.(box)])
+  return suggestOn(grid, from, to, opts, canals, register)
 }
 
 async function canalTiles(area: Area, { waterways, signal }: SuggestOptions): Promise<Tile[] | null> {
@@ -124,7 +137,7 @@ async function canalTiles(area: Area, { waterways, signal }: SuggestOptions): Pr
 }
 
 /** The same on a grid that is there (tests). `canals`: the Seamap tiles of its area at zoom 11. */
-export async function suggestOn(grid: Grid, from: number[], to: number[], opts: Omit<SuggestOptions, 'tiles' | 'waterways'>, canals: Tile[] | null = null): Promise<Suggestion> {
+export async function suggestOn(grid: Grid, from: number[], to: number[], opts: Omit<SuggestOptions, 'tiles' | 'waterways' | 'register'>, canals: Tile[] | null = null, register?: RegisterObject[]): Promise<Suggestion> {
   const router = new Router(grid, opts.draft)
   const asked = [grid.cellAt(from[0]!, from[1]!), grid.cellAt(to[0]!, to[1]!)] as const
   if (asked[0] < 0 || asked[1] < 0) return { status: 'too_far' }
@@ -135,7 +148,7 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
       const end = i === 0 ? 0 : i === cells.length - 1 ? 1 : null
       return end !== null && cell === asked[end] ? ([from, to][end]!.slice(0, 2) as [number, number]) : grid.placeOf(cell)
     })
-  const network = canals ? new Canals(router, canals, { airHeight: opts.airHeight ?? null, beam: opts.beam ?? null }) : null
+  const network = canals ? new Canals(router, canals, { airHeight: opts.airHeight ?? null, beam: opts.beam ?? null }, register) : null
   const obstacles = new Obstacles(router, opts, places, network)
   await obstacles.findChannels(from, to, asked)
   // rather through shallow water than right past rocks or through an area with entry prohibited (sailor review, 2026-12-24: Stralsund to Vitte)
@@ -183,6 +196,14 @@ class Leg {
     this.#b = b
     this.#half = half
     this.#perDegree = perDegree(a[1]!)
+  }
+
+  /** Whether any place in a box may lie `within` it. */
+  meets(west: number, south: number, east: number, north: number): boolean {
+    const reach = this.#half * 1.1
+    const [a, b] = [this.#a, this.#b]
+    const [dy, dx] = [reach / this.#perDegree[0], reach / this.#perDegree[1]]
+    return east >= Math.min(a[0]!, b[0]!) - dx && west <= Math.max(a[0]!, b[0]!) + dx && north >= Math.min(a[1]!, b[1]!) - dy && south <= Math.max(a[1]!, b[1]!) + dy
   }
 
   /** Between its marks, or at most `more` (m) beside them. */
@@ -288,14 +309,16 @@ class Obstacles {
     return this.#router.ends(this.#asked[0]!, this.#asked[1]!, costs)
   }
 
-  /** The bridges too low that close the way: those on it if they were none. */
-  async blockers(): Promise<Passed['bridges']> {
+  /** The bridges too low and locks not worked that close the way: those on it if they were none. */
+  async blockers(): Promise<Blocker[]> {
     if (!this.#canals) return []
     this.#canals.openAll()
     const last = { through: false, radii: [0] }
     const ends = this.ends(THROUGH_RED, last)
     const way = typeof ends === 'string' ? null : await this.route('recommended', ends, THROUGH_RED, last)
-    return way?.passed?.bridges.filter((b) => b.verdict === 'tooLow') ?? []
+    if (!way?.passed) return []
+    const { bridges, closedLocks } = way.passed
+    return [...bridges.filter((b) => b.verdict === 'tooLow').map(({ name, clearance }) => ({ kind: 'bridge' as const, name, clearance })), ...closedLocks.map(({ name }) => ({ kind: 'lock' as const, name, clearance: null }))]
   }
 
   #price(costs: Costs): void {
@@ -506,6 +529,10 @@ class Obstacles {
     if (length * LEAST_COST > most) return null
     const parts = Math.max(1, Math.ceil(length * 3))
     const known = this.#costs
+    const [west, east] = a[0] < b[0] ? [a[0], b[0]] : [b[0], a[0]]
+    const [south, north] = a[1] < b[1] ? [a[1], b[1]] : [b[1], a[1]]
+    /** The channels this line may lie in, looked for once needed. */
+    let here: Leg[] | null = null
     let sum = 0
     let doubtful = 0
     for (let k = 0; k <= parts; k++) {
@@ -523,12 +550,11 @@ class Obstacles {
       }
       // open only between the marks
       const at = [a[0] + ((b[0] - a[0]) * k) / parts, a[1] + ((b[1] - a[1]) * k) / parts]
-      if (!legs.some((leg) => leg.within(at))) return null
+      here ??= legs.filter((leg) => leg.meets(west, south, east, north))
+      if (!here.some((leg) => leg.within(at))) return null
     }
     // a quarter less than asked for: as the line midway is allowed
     const [latM, lonM] = perDegree(a[1])
-    const [west, east] = a[0] < b[0] ? [a[0], b[0]] : [b[0], a[0]]
-    const [south, north] = a[1] < b[1] ? [a[1], b[1]] : [b[1], a[1]]
     /** Closer to the leg than so many metres; most marks are far from it, which a look at its box tells. */
     const within = (p: number[], metres: number) => {
       const [dx, dy] = [(metres * 1.1) / lonM, (metres * 1.1) / latM]

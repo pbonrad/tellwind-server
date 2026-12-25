@@ -1,8 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteArea, RouteBorder, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLand, RouteLock, RouteRock, WayCorrection } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteArea, RouteBorder, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLand, RouteLock, RouteRock, WayClosure, WayCorrection } from '../api/schema.gen.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { formatBoatLength, formatDepth, formatDistance, formatNear } from '../format/units.ts'
+import { formatDay } from '../format/time.ts'
 import { t, tn } from '../i18n/index.ts'
 import { countryName, Flag } from '../stats/flags.tsx'
 import type { WayMarker, WayMarkersOptions } from './WayMarkers.tsx'
@@ -19,6 +20,7 @@ import type { WayMarker, WayMarkersOptions } from './WayMarkers.tsx'
  * (owner's decisions 2026-12-18; `onCorrect`, server seamap/corrections.ts).
  * 0.33: a planned route also where the water is tight or too shallow for the draft at the lowest tide, and mapped rocks near the
  * line (owner's decisions 2026-12-24). They mark, they never say that the boat fits.
+ * 0.34: from an official register (so far the Dutch one) the phone number and what is out of service, now or soon: shown, the route stays (owner, 2026-12-25).
  */
 type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'land' } & RouteLand) | ({ kind: 'area' } & RouteArea) | ({ kind: 'depth'; tight: boolean } & Omit<RouteDepth, 'kind'>)
 
@@ -168,7 +170,27 @@ export function verdictText(item: Item, inRow = false): string {
   }
 }
 
+/**
+ * Whether a bridge or lock being out of service matters to the boat: a bridge it fits under closed may stay closed. Only
+ * once it has begun: `started`.
+ */
+function stops(item: Item, now = new Date()): 'now' | 'later' | null {
+  if ((item.kind !== 'bridge' && item.kind !== 'lock') || !item.closure) return null
+  if (item.kind === 'bridge' && item.closure.effect === 'noService' && (item.verdict === 'fits' || item.opens === false)) return null
+  return new Date(item.closure.from) <= now ? 'now' : 'later'
+}
+
+/** "Out of service until further notice, since 11 Aug", "Closed to boats 3 Jan – 12 Mar". */
+export function closureText({ effect, from, until }: WayClosure, now = new Date()): string {
+  const day = (v: string) => (new Date(v).getFullYear() === now.getFullYear() ? formatDay(v) : `${formatDay(v)} ${new Date(v).getFullYear()}`)
+  const started = new Date(from) <= now
+  const key = until ? (started ? 'until' : 'between') : started ? 'since' : 'from'
+  return t(`way.closure.${effect}.${key}`, { from: day(from), until: until ? day(until) : '' })
+}
+
 const toneOf = (item: Item): WayMarker['tone'] => {
+  if (stops(item) === 'now' || (item.kind === 'lock' && item.unused)) return 'alert'
+  if (stops(item) === 'later') return 'open'
   if (item.kind === 'bridge') return item.verdict === 'tooLow' ? 'alert' : item.verdict === 'mustOpen' ? 'open' : 'plain'
   if (item.kind === 'land') return 'alert'
   if (item.kind === 'area') return item.entry === 'closed' ? 'alert' : 'open'
@@ -221,6 +243,21 @@ function BridgeFacts({ bridge }: { bridge: RouteBridge }) {
   )
 }
 
+/** Out of service, a lock not worked for passing boats, and the phone number: `link` where it can be one (not in a row, itself a button). */
+function RegisterFacts({ item, link }: { item: Item; link: boolean }) {
+  if (item.kind !== 'bridge' && item.kind !== 'lock') return null
+  const stop = stops(item)
+  const phone = item.kind === 'lock' || item.opens ? item.phone : null
+  return (
+    <>
+      {item.kind === 'lock' && item.unused ? <span className="way-verdict way-closure" data-tone="alert">{t('way.unusedLock')}</span> : null}
+      {stop ? <span className="way-verdict way-closure" data-tone={stop === 'now' ? 'alert' : 'open'}>{closureText(item.closure!)}</span> : null}
+      {item.kind === 'lock' && item.note ? <span className="muted way-facts way-closure">{item.note}</span> : null}
+      {phone ? <span className="muted way-facts way-closure">{link ? <a href={`tel:${phone.replace(/[^+\d]/g, '')}`}>{t('way.phone', { phone })}</a> : t('way.phone', { phone })}</span> : null}
+    </>
+  )
+}
+
 /** The map's pop-up for one bridge or lock. */
 export function WayDetails({ way, id, subject = 'route' }: { way: OnTheWayData; id: string; subject?: 'route' | 'ahead' }) {
   const item = wayItems(way).find((i) => i.id === id)
@@ -235,6 +272,7 @@ export function WayDetails({ way, id, subject = 'route' }: { way: OnTheWayData; 
       <p className="way-verdict" data-tone={toneOf(item)}>
         {verdictText(item)}
       </p>
+      <RegisterFacts item={item} link />
       {item.kind === 'bridge' ? <BridgeFacts bridge={item} /> : null}
       {item.kind === 'area' && item.entry === 'limited' ? <p className="muted way-facts">{t('way.area.limitedHint')}</p> : null}
       {(item.kind === 'bridge' || item.kind === 'lock') && item.name !== item.mappedName ? (
@@ -266,6 +304,7 @@ export function WayWarning({ way, onShow }: { way: OnTheWayData | null | undefin
   const shallow = way?.depths?.stretches.find((d) => d.kind === 'shallow')
   const land = way?.land?.[0]
   const closed = (way?.areas ?? []).filter((a) => a.entry === 'closed')
+  const shut = way ? wayItems(way).filter((i) => stops(i) === 'now') : []
   return (
     <>
       {land ? <WarningBox role="alert" text={landWarning(way!.land!.reduce((sum, l) => sum + l.length, 0))} onShow={() => onShow(land.id)} /> : null}
@@ -273,6 +312,7 @@ export function WayWarning({ way, onShow }: { way: OnTheWayData | null | undefin
       {way?.tooLow ? (
         <WarningBox role="alert" text={tn('way.tooLowWarning', way.tooLow)} onShow={() => onShow(way.bridges.find((b) => b.verdict === 'tooLow')?.id ?? null)} />
       ) : null}
+      {shut[0] ? <WarningBox role="alert" text={tn('way.closure.warning', shut.length)} onShow={() => onShow(shut[0]!.id)} /> : null}
       {shallow ? <WarningBox role="alert" text={shallowWarning(way!.depths!.tooShallow)} onShow={() => onShow(shallow.id)} /> : null}
     </>
   )
@@ -396,6 +436,7 @@ export function OnTheWay({
                       <span className="way-verdict" data-tone={toneOf(item)}>
                         {verdictText(item, true)}
                       </span>
+                      <RegisterFacts item={item} link={false} />
                       {item.kind === 'bridge' && subject !== 'drawing' ? <BridgeFacts bridge={item} /> : null}
                     </span>
                     <span className="way-distance muted">

@@ -1,0 +1,136 @@
+import type { BridgeDetails, Candidate, Found, LockDetails } from '../seamap/features.ts'
+import { keyOf, metresApart, Nearby, partsOf, plainName, type RegisterObject } from './register.ts'
+
+/**
+ * A register's bridges and locks together with OpenStreetMap's (seamap/features.ts), for "On the way" and for suggested
+ * routes: where both have a bridge the register's counts, for it knows the height and whether it opens; OpenStreetMap fills in
+ * what the register lacks (VHF channel, opening hours, the object to link to). A lock keeps the map's outline.
+ */
+/** One bridge in both: this near each other (m), or this near and of the same name. */
+const SAME_M = 40
+const SAME_NAMED_M = 300
+/** A lock of the register at one of the map's: a chamber's middle this near (m). */
+const SAME_LOCK_M = 100
+
+const placesOf = (c: unknown): [number, number][] => (Array.isArray(c) ? (typeof c[0] === 'number' ? [c as [number, number]] : c.flatMap(placesOf)) : [])
+const geometryPlaces = (g: object) => placesOf((g as { coordinates?: unknown }).coordinates)
+
+/** Places along a line at most `SAME_M` / 2 apart, so that a long one is found by any part of it. */
+function along(places: [number, number][]): [number, number][] {
+  const out = places.slice(0, 1)
+  for (let k = 1; k < places.length; k++) {
+    const [a, b] = [places[k - 1]!, places[k]!]
+    const parts = Math.min(200, Math.ceil(metresApart(a, b) / (SAME_M / 2)))
+    for (let i = 1; i <= parts; i++) out.push([a[0] + ((b[0] - a[0]) * i) / parts, a[1] + ((b[1] - a[1]) * i) / parts])
+  }
+  return out
+}
+
+export class Listed {
+  readonly #bridges = new Nearby<RegisterObject>()
+  readonly #locks = new Nearby<RegisterObject>()
+  readonly objects: RegisterObject[]
+
+  constructor(objects: RegisterObject[]) {
+    this.objects = objects
+    for (const o of objects) {
+      if (o.kind === 'lock') for (const at of [...(o.details.chambers ?? []).map((c) => c.at), o.position]) this.#locks.add(at, o)
+      else for (const at of [...(o.details.openings ?? []).map((p) => p.at), o.position]) this.#bridges.add(at, o)
+    }
+  }
+
+  /** The register's bridge that one of the map's is. */
+  bridge(c: Pick<Candidate, 'name' | 'geometry'>): RegisterObject | undefined {
+    if (!this.objects.length) return undefined
+    const name = c.name ? plainName(c.name) : ''
+    let best: { item: RegisterObject; off: number } | undefined
+    for (const at of along(geometryPlaces(c.geometry))) {
+      for (const f of this.#bridges.near(at, name ? SAME_NAMED_M : SAME_M)) {
+        if (f.off > SAME_M && plainName(f.item.name ?? '') !== name) continue
+        if (!best || f.off < best.off) best = f
+      }
+    }
+    return best?.item
+  }
+
+  lock(at: number[]): RegisterObject | undefined {
+    return this.#locks.near(at, SAME_LOCK_M)[0]?.item
+  }
+}
+
+/** A register's bridge as the map would have it: one for each opening. */
+export function bridgeCandidates(o: RegisterObject): (Candidate & { details: BridgeDetails })[] {
+  const { openings = [], opens = null, note, phone } = o.details
+  const list = openings.length ? openings : [{ ref: '', at: o.position, clearance: null, clearanceOpen: null, width: null, opens }]
+  return list.map((p) => ({
+    kind: 'bridge',
+    osmId: null,
+    name: o.name,
+    geometry: { type: 'Point', coordinates: p.at },
+    details: {
+      category: p.opens === false ? 'fixed' : p.opens ? 'opening' : null,
+      opens: p.opens,
+      clearance: p.clearance,
+      clearanceOpen: p.clearanceOpen,
+      width: p.width,
+      vhf: null,
+      openingHours: null,
+      note,
+      osmType: null,
+      phone,
+      register: { source: o.source, ref: o.ref, parts: partsOf(o).length },
+    },
+  }))
+}
+
+/** The map's bridges and locks with the register's in place of those both have. */
+export function withRegister(mapped: Candidate[], listed: Listed): Candidate[] {
+  if (!listed.objects.length) return mapped
+  const twins = new Map<string, Candidate[]>()
+  const locks: [number, number][] = []
+  const out: Candidate[] = []
+  for (const c of mapped) {
+    if (c.kind === 'lock') locks.push(...geometryPlaces(c.geometry))
+    const o = c.kind === 'bridge' ? listed.bridge(c) : undefined
+    if (o) twins.set(keyOf(o), [...(twins.get(keyOf(o)) ?? []), c])
+    else out.push(c)
+  }
+  const mappedLocks = new Nearby<true>()
+  for (const at of locks) mappedLocks.add(at, true)
+  for (const o of listed.objects) {
+    if (o.kind === 'lock') {
+      const chambers = o.details.chambers ?? []
+      if (chambers.some((c) => mappedLocks.near(c.at, SAME_LOCK_M).length)) continue
+      for (const c of chambers) if (c.ring.length > 3) out.push({ kind: 'lock', osmId: null, name: o.name, details: {}, geometry: { type: 'Polygon', coordinates: [c.ring] } })
+      continue
+    }
+    const own = bridgeCandidates(o)
+    const known = twins.get(keyOf(o)) ?? []
+    const first = <K extends 'vhf' | 'openingHours'>(k: K) => known.map((c) => (c.details as BridgeDetails)[k]).find((v) => v) ?? null
+    // a category that fits: "bascule" says more than "opening"
+    const kind = known.map((c) => c.details as BridgeDetails).find((d) => d.opens === true && d.category)?.category
+    const linked = known.find((c) => c.osmId !== null)
+    own.forEach((c, k) => {
+      c.details.vhf = first('vhf')
+      c.details.openingHours = first('openingHours')
+      if (c.details.opens && kind) c.details.category = kind
+      // once: features of one OpenStreetMap object count as the same
+      if (k === 0 && linked) {
+        c.osmId = linked.osmId
+        c.details.osmType = (linked.details as BridgeDetails).osmType
+      }
+    })
+    out.push(...own)
+  }
+  return out
+}
+
+/** The register's name, phone number and note for a lock on the way. */
+export function lockFromRegister(found: Found, listed: Listed): Found {
+  if (found.kind !== 'lock') return found
+  const { anchor } = found.details as LockDetails
+  const o = listed.lock(anchor ?? [found.position.longitude, found.position.latitude])
+  if (!o) return found
+  const { phone, note, unused } = o.details
+  return { ...found, name: o.name ?? found.name, details: { ...found.details, phone, note, register: { source: o.source, ref: o.ref, parts: partsOf(o).length }, ...(unused ? { unused } : {}) } }
+}

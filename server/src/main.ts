@@ -10,6 +10,8 @@ import { WeatherNow } from './weather/now.ts'
 import { SimulatedGeocoder, SimulatedWeather } from './sim/fake-weather.ts'
 import { RouteForecasts } from './planned/weather.ts'
 import { BackgroundWorker } from './worker.ts'
+import { netherlands } from './registers/netherlands.ts'
+import { WaterwayRegisters } from './registers/register.ts'
 import { SeamapTiles, tileSource } from './seamap/tiles.ts'
 import { Depths } from './seascape/along.ts'
 import { SeascapeTiles } from './seascape/tiles.ts'
@@ -44,12 +46,13 @@ const routeForecasts = weather ? new RouteForecasts(weather) : undefined
 // one for the worker and the lines being drawn
 const seamapTiles = config.seamapEnabled ? new SeamapTiles({ pool, source: tileSource(config.seamapTilesUrl) }) : undefined
 const depths = config.depthsEnabled ? new Depths(SeascapeTiles.from(pool, config.seascapeTilesUrl), seamapTiles && ((wanted, signal) => seamapTiles.get(wanted, new Date(), signal))) : undefined
+const registers = config.registersEnabled ? new WaterwayRegisters(pool, [netherlands()]) : undefined
 const suggester =
   config.routingEnabled && config.depthsEnabled
     ? new Suggester({ databaseUrl: config.databaseUrl, seascapeUrl: config.seascapeTilesUrl, seamapUrl: config.seamapEnabled ? config.seamapTilesUrl : null })
     : undefined
 const shared = { ...(depths ? { depths } : {}), ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
-const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}), ...(suggester ? { suggester } : {}) })
+const app = buildApp({ config, pool, setup, onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}), ...(suggester ? { suggester } : {}), ...(registers ? { registers } : {}) })
 app.live.start()
 
 const channels = config.notifyUrls.map((u) => parseChannel(u))
@@ -64,6 +67,7 @@ worker = new BackgroundWorker({
   onRun: () => app.live.notifyAll(),
   // bridges and locks along routes (0.22): only when switched on
   ...(seamapTiles ? { seamap: seamapTiles } : {}),
+  ...(registers ? { registers } : {}),
   onRoutesChecked: (boats) => boats.forEach((b) => app.live.notify(b)),
   ...external,
   ...shared,
@@ -74,6 +78,7 @@ if (config.simulatedWeather) {
 if (!owmKey && !config.simulatedWeather) app.log.warn('OPENWEATHERMAP_API_KEY not set: no track place names')
 if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
 if (!config.seamapEnabled) app.log.info('SEAMAP_ENABLED=false: no bridges and locks along routes')
+if (config.seamapEnabled && !config.registersEnabled) app.log.info('REGISTERS_ENABLED=false: no official registers of bridges and locks')
 if (!config.depthsEnabled) app.log.info('DEPTHS_ENABLED=false: no depths along routes')
 if (config.routingEnabled && !config.depthsEnabled) app.log.warn('ROUTING_ENABLED needs the depths (DEPTHS_ENABLED=false): no suggested routes')
 if (config.trustProxy === true) {

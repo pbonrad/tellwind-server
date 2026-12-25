@@ -40,6 +40,7 @@ export default defineConfig({
       SIMULATED_WEATHER: 'true',
       // bridges and locks along routes (0.22) from the test tiles around Kornwerderzand: never the internet
       SEAMAP_TILES_URL: new URL('../server/test/fixtures/seamap', import.meta.url).href,
+      REGISTERS_ENABLED: 'false',
       // and the depths (0.33) around the Afsluitdijk, Harlingen, Enkhuizen and Lemmer
       SEASCAPE_TILES_URL: new URL('../server/test/fixtures/seascape', import.meta.url).href,
       // suggested routes (0.34) by those depths

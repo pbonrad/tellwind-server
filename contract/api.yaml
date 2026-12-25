@@ -3983,8 +3983,14 @@ components:
         routes: { type: array, maxItems: 2, items: { $ref: '#/components/schemas/SuggestedRoute' } }
         blockers:
           type: array
-          description: With no_way, the bridges too low for the boat on the way there is else (0.34); none where they are not the reason.
-          items: { $ref: '#/components/schemas/PassedBridge' }
+          description: With no_way, the bridges too low for the boat and the locks not worked (or too narrow) on the way there is else (0.34); none where they are not the reason.
+          items:
+            type: object
+            required: [kind, name, clearance]
+            properties:
+              kind: { type: string, enum: [bridge, lock] }
+              name: { type: [string, 'null'] }
+              clearance: { type: [number, 'null'], description: 'm, closed; null: not mapped, or a lock' }
         moved:
           type: object
           description: How far (m) each end lies from where it was asked for; the way between is not part of the route.
@@ -4148,7 +4154,7 @@ components:
 
     RouteBridge:
       type: object
-      required: [id, name, mappedName, position, distance, osmId, osmType, category, opens, clearance, clearanceOpen, width, vhf, openingHours, note, verdict]
+      required: [id, name, mappedName, position, distance, osmId, osmType, category, opens, clearance, clearanceOpen, width, vhf, openingHours, note, phone, closure, verdict]
       properties:
         id: { type: string }
         name: { type: [string, 'null'], description: "The boat's own name where renamed, else as mapped." }
@@ -4165,6 +4171,8 @@ components:
         vhf: { type: [string, 'null'], description: VHF channel. }
         openingHours: { type: [string, 'null'] }
         note: { type: [string, 'null'], description: 'seamark:information as mapped, e.g. no operation from 7 Beaufort.' }
+        phone: { type: [string, 'null'], description: From an official register (0.34). }
+        closure: { oneOf: [{ $ref: '#/components/schemas/WayClosure' }, { type: 'null' }], description: "Out of service or closed, now or within 30 days, by an official register (0.34); always null for a track." }
         verdict:
           type: string
           enum: [fits, mustOpen, tooLow, unknown]
@@ -4172,10 +4180,22 @@ components:
             Against the boat's air height: fits under it closed; mustOpen (it opens, and is lower or of unknown clearance); tooLow (lower and fixed);
             unknown (no air height, or not known whether it opens or how high it is).
 
+    WayClosure:
+      type: object
+      required: [effect, from, until]
+      properties:
+        effect: { type: string, enum: [noService, closed], description: 'noService: the bridge does not open, the lock is not worked; closed: no boat gets past.' }
+        from: { type: string, format: date-time }
+        until: { type: [string, 'null'], format: date-time, description: 'null: until further notice' }
+
     RouteLock:
       type: object
-      required: [id, name, mappedName, position, distance]
+      required: [id, name, mappedName, position, distance, phone, note, unused, closure]
       properties:
+        phone: { type: [string, 'null'], description: From an official register (0.34). }
+        closure: { oneOf: [{ $ref: '#/components/schemas/WayClosure' }, { type: 'null' }], description: "Out of service or closed, now or within 30 days, by an official register (0.34); always null for a track." }
+        note: { type: [string, 'null'], description: "The register's note, in its own language." }
+        unused: { type: boolean, description: By the register not worked for boats passing through. }
         id: { type: string }
         name:
           type: [string, 'null']

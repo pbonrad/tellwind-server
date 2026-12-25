@@ -1,8 +1,9 @@
 import type { Pool } from '../db.ts'
+import { closureOf, closuresOf, keyOf, type Effect } from '../registers/register.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { correctionJoin, FEATURE_OWNER, type FeatureTable } from './corrections.ts'
 import type { SeamapTiles } from './tiles.ts'
-import { featuresAlong, TRACK_FEATURES_KEY, type FeatureRow, type BridgeDetails, type HarbourDetails, type RockDetails, type RockType } from './features.ts'
+import { featuresAlong, TRACK_FEATURES_KEY, type FeatureRow, type BridgeDetails, type HarbourDetails, type LockDetails, type RegisterRef, type RockDetails, type RockType } from './features.ts'
 import type { Entry } from './restricted.ts'
 import type { RouteDepths } from '../seascape/routes.ts'
 
@@ -20,6 +21,14 @@ import type { RouteDepths } from '../seascape/routes.ts'
  * Bridges and locks come with the boat's corrections (owner's decisions 2026-12-18, seamap/corrections.ts): a new
  * name (`mappedName` keeps OpenStreetMap's), or removed: then only in `removed`, and never counted as too low.
  */
+/** A bridge or lock out of service (`noService`) or closed to boats, now or within 30 days, by an official register (0.34). */
+export interface ClosureDto {
+  effect: Effect
+  from: string
+  /** null: until further notice. */
+  until: string | null
+}
+
 export type Verdict = 'fits' | 'mustOpen' | 'tooLow' | 'unknown'
 
 export interface BridgeDto {
@@ -39,6 +48,9 @@ export interface BridgeDto {
   vhf: string | null
   openingHours: string | null
   note: string | null
+  /** From an official register (0.34), as what follows. */
+  phone: string | null
+  closure: ClosureDto | null
   verdict: Verdict
 }
 
@@ -48,6 +60,12 @@ export interface LockDto {
   mappedName: string | null
   position: { latitude: number; longitude: number }
   distance: number
+  /** From an official register (0.34). */
+  phone: string | null
+  note: string | null
+  /** Not worked for boats passing through. */
+  unused: boolean
+  closure: ClosureDto | null
 }
 
 /** The harbour at the route's start or end: name and kind only (owner's decision 2026-12-18). */
@@ -148,13 +166,28 @@ interface Row {
   lat: number
   lon: number
   distance_m: number
-  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & Partial<RockDetails> & { from?: string; to?: string; length?: number; line?: [number, number][]; entry?: Entry; categories?: string[] }
+  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & Partial<RockDetails> & Partial<Pick<LockDetails, 'unused'>> & { from?: string; to?: string; length?: number; line?: [number, number][]; entry?: Entry; categories?: string[] }
   /** The boat's correction: its name (null: as mapped) and whether removed. */
   corrected_name: string | null
   hidden: boolean
 }
 
-const bridge = (r: Row, airHeight: number | null): BridgeDto => {
+/** By a row's id. */
+type Closures = Map<string, ClosureDto>
+
+/** What is out of service of these rows' bridges and locks, as it is now: it changes while the rows stay. */
+async function closuresFor(pool: Pool, rows: Row[], now = new Date()): Promise<Closures> {
+  const listed = rows.flatMap((r) => (r.details.register ? [{ id: r.id, ...(r.details.register as RegisterRef) }] : []))
+  const known = await closuresOf(pool, listed, now)
+  const found: Closures = new Map()
+  for (const l of listed) {
+    const c = closureOf(known.get(keyOf(l)), l.parts, now)
+    if (c) found.set(l.id, { effect: c.effect, from: c.from.toISOString(), until: c.until?.toISOString() ?? null })
+  }
+  return found
+}
+
+const bridge = (r: Row, airHeight: number | null, closures: Closures): BridgeDto => {
   const d: BridgeDetails = {
     category: r.details.category ?? null,
     opens: r.details.opens ?? null,
@@ -174,6 +207,8 @@ const bridge = (r: Row, airHeight: number | null): BridgeDto => {
     distance: r.distance_m,
     osmId: r.osm_id === null ? null : Number(r.osm_id),
     ...d,
+    phone: r.details.phone ?? null,
+    closure: closures.get(r.id) ?? null,
     verdict: verdictOf(d, airHeight),
   }
 }
@@ -253,12 +288,12 @@ const areasOf = (rows: Row[]): AreaDto[] => {
 }
 
 /** The DTO from stored rows; bridges checked against `airHeight` (null: not checked). */
-function dtoOf(all: Row[], airHeight: number | null): OnTheWayDto {
+function dtoOf(all: Row[], airHeight: number | null, closures: Closures): OnTheWayDto {
   const features = all.filter((r) => !r.hidden)
-  const bridges = features.filter((r) => r.kind === 'bridge').map((r) => bridge(r, airHeight))
+  const bridges = features.filter((r) => r.kind === 'bridge').map((r) => bridge(r, airHeight, closures))
   const locks = features
     .filter((r) => r.kind === 'lock')
-    .map((r) => ({ id: r.id, name: r.corrected_name ?? r.name, mappedName: r.name, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m }))
+    .map((r) => ({ id: r.id, name: r.corrected_name ?? r.name, mappedName: r.name, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m, phone: r.details.phone ?? null, note: r.details.note ?? null, unused: r.details.unused ?? false, closure: closures.get(r.id) ?? null }))
   const removed = all
     .filter((r) => r.hidden && (r.kind === 'bridge' || r.kind === 'lock'))
     .map((r) => ({ id: r.id, kind: r.kind as 'bridge' | 'lock', name: r.corrected_name ?? r.name, distance: r.distance_m }))
@@ -283,7 +318,7 @@ export async function onTheWay(pool: Pool, routeId: string, boat: BoatSize): Pro
   const { rows } = await pool.query<{ checked: boolean }>('SELECT features_checked_at IS NOT NULL AS checked FROM planned_routes WHERE id = $1', [routeId])
   if (!rows[0]?.checked) return { status: 'pending', ...EMPTY }
   const all = await rowsOf(pool, 'route_features', [routeId])
-  return { ...dtoOf(all, boat.airHeight), rocks: rocksOf(all, boat.draft), land: landOf(all), areas: areasOf(all) }
+  return { ...dtoOf(all, boat.airHeight, await closuresFor(pool, all)), rocks: rocksOf(all, boat.draft), land: landOf(all), areas: areasOf(all) }
 }
 
 /**
@@ -300,7 +335,8 @@ export async function trackOnTheWay(pool: Pool, boatId: string, trackId: string,
   if (!track) return undefined
   if (!track.finished) return { status: 'underway', ...EMPTY }
   if (!track.checked) return { status: 'pending', ...EMPTY }
-  return dtoOf(await rowsOf(pool, 'track_features', [trackId]), null)
+  // what is closed today says nothing about a track sailed
+  return dtoOf(await rowsOf(pool, 'track_features', [trackId]), null, new Map())
 }
 
 /** An id that stays while the line around the feature is moved; the same one passed twice gets a number. */
@@ -334,7 +370,7 @@ export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: stri
       ORDER BY f.distance_m, f.id`,
     [boatId, JSON.stringify(found.rows.map((r, i) => ({ ...r, id: ids[i] })))],
   )
-  return { ...dtoOf(rows, boat.airHeight), rocks: rocksOf(rows, boat.draft), land: landOf(rows), areas: areasOf(rows) }
+  return { ...dtoOf(rows, boat.airHeight, await closuresFor(pool, rows)), rocks: rocksOf(rows, boat.draft), land: landOf(rows), areas: areasOf(rows) }
 }
 
 /** The answer when bridges and locks are switched off: only the depths. */
@@ -345,7 +381,7 @@ export async function tooLowCounts(pool: Pool, routeIds: string[], airHeight: nu
   const counts = new Map<string, number>(routeIds.map((id) => [id, 0]))
   if (airHeight === null || !routeIds.length) return counts
   for (const r of await rowsOf(pool, 'route_features', routeIds, 'bridge')) {
-    if (!r.hidden && bridge(r, airHeight).verdict === 'tooLow') counts.set(r.owner_id, (counts.get(r.owner_id) ?? 0) + 1)
+    if (!r.hidden && bridge(r, airHeight, new Map()).verdict === 'tooLow') counts.set(r.owner_id, (counts.get(r.owner_id) ?? 0) + 1)
   }
   return counts
 }
