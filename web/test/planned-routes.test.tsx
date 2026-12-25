@@ -12,7 +12,7 @@ import type { TrackDetail } from '../src/api/schema.gen.ts'
 import { NO_DETAILS } from './boat.ts'
 
 // the map's last props: the route's bridges and locks as markers (0.22)
-const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null } | null; edit?: { suggested?: number; points: number[][]; others?: number[][][]; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; onOther?: (index: number) => void } | null } }))
+const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null } | null; edit?: { suggested?: number; points: number[][]; others?: number[][][]; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; through?: number[]; onThrough?: (index: number) => void; onMove: (index: number, to: [number, number]) => void; onOther?: (index: number) => void } | null } }))
 vi.mock('../src/map/BoatMap.tsx', () => ({
   BoatMap: (props: typeof map.props) => {
     map.props = props
@@ -600,6 +600,68 @@ describe('suggested routes (0.33)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(router.state.location.search).toBe(''))
     expect(calls.find((c) => c.path.endsWith('/routes/1/line'))).toMatchObject({ method: 'PUT', body: { coordinates: recommended.coordinates } })
+  })
+
+  /** The server's answer for one part: straight from `from` to `to` by way of `by`. */
+  const part = (from: number[], by: number[], to: number[], over: object = {}) => answer({ routes: [{ ...recommended, coordinates: [from, by, to] }], ...over })
+  const [S, E] = [[10.2, 54.35], [10.2, 54.85]]
+  const suggestCalls = (calls: Array<{ path: string; body?: unknown }>) =>
+    calls.filter((c) => c.path.endsWith('/suggest')).map((c) => Object.values(c.body as Record<string, { longitude: number; latitude: number }>).map((p) => [p.longitude, p.latitude]))
+
+  it('"Route through here": dragging calculates nothing, the ring only the parts beside the point; saved and calculated again through it (owner, 2026-12-25)', async () => {
+    draft = 1.9
+    suggestRoutes = true
+    const [a, b, V] = [[10.1, 54.5], [10.1, 54.7], [10.3, 54.6]]
+    const saved: PlannedRoute = { ...route('1', de('Kiel'), de('Marstal')), pointCount: 4, geometry: { type: 'LineString', coordinates: [S, [10.2, 54.6], [10.2, 54.7], E] as [number, number][] } }
+    // the second part starts where the first one ended: on the nearest water
+    const W = [10.31, 54.61]
+    suggestions = [part(S, a, W, { moved: { start: 0, end: 1300 } }), part(W, b, E)]
+    const calls = fakeServer([saved])
+    open('/boats/1/routes/1?edit=1')
+    await screen.findByRole('list', { name: 'Points' })
+    act(() => map.props!.edit!.onMove(1, V as [number, number]))
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(suggestCalls(calls)).toEqual([])
+    expect(points()).toEqual([S, V, [10.2, 54.7], E])
+    fireEvent.click(screen.getByRole('button', { name: 'Route through point 2' }))
+    await waitFor(() => expect(points()).toEqual([S, a, W, b, E]))
+    expect(suggestCalls(calls)).toEqual([[S, V], [W, E]])
+    expect(map.props!.edit!.through).toEqual([2])
+    expect(map.props!.edit!.suggested).toBe(0) // the map stays
+    expect(screen.getByText(/A point to pass was moved 0.70? nm/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Point 3, the route has to pass it' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(points()).toEqual([S, V, [10.2, 54.7], E])
+    expect(map.props!.edit!.through).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+    // the whole route again: both parts
+    suggestions = [part(S, V, W), part(W, V, E)]
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate again' }))
+    await waitFor(() => expect(points()).toEqual([S, V, W, V, E]))
+    expect(suggestCalls(calls).slice(2)).toEqual([[S, W], [W, E]])
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/routes/1/line'))).toMatchObject({ body: { through: [W] } }))
+  })
+
+  it('no way through a point: the line stays, and it says why; without suggestions there is no ring', async () => {
+    draft = 1.9
+    suggestRoutes = true
+    suggestions = [answer({ status: 'no_way', routes: [] })]
+    const saved: PlannedRoute = { ...route('1', de('Kiel'), de('Marstal')), geometry: { type: 'LineString', coordinates: [S, [10.3, 54.6], E] as [number, number][] } }
+    fakeServer([saved])
+    open('/boats/1/routes/1?edit=1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Route through point 2' }))
+    expect(await screen.findByText(/No way by water found/)).toBeInTheDocument()
+    expect(points()).toEqual(saved.geometry.coordinates)
+    expect(map.props!.edit!.through).toEqual([])
+    expect(screen.getByRole('button', { name: 'Calculate again' })).toBeEnabled()
+    cleanup()
+    suggestRoutes = false
+    fakeServer([saved])
+    open('/boats/1/routes/1?edit=1')
+    await screen.findByRole('list', { name: 'Points' })
+    expect(map.props!.edit!.onThrough).toBeUndefined()
+    expect(screen.queryByRole('button', { name: /^Route through/ })).toBeNull()
   })
 
   it('says when the new calculation gives the same line; not offered for a round trip or when switched off', async () => {

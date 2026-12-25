@@ -19,6 +19,12 @@ export interface LineEditorOptions {
   /** Moved with the arrow keys. */
   onNudge: (index: number, to: Point) => void
   onRemove: (index: number) => void
+  /** The points a suggested route has to pass. */
+  through?: number[]
+  /** Those of them moved since the way there was worked out: paler. */
+  moved?: number[]
+  /** Finds the way through the selected point; left out where that cannot be asked for. */
+  onThrough?: ((index: number) => void) | undefined
   /** Other suggested routes (0.33): grey under the line, a click takes one. */
   others?: Point[][]
   /** Counts the suggestions: with each the map shows all of the lines. */
@@ -38,6 +44,8 @@ const DOT_ROOM = 56
 const APART = 14
 /** The bin's centre beside the selected point (px), clear of a finger's reach around it, and the room it needs to the map's edge. */
 const BIN = { x: 34, y: -34, edge: 58 }
+/** "Route through here" is so much further out (px), beside the bin. */
+const BESIDE_BIN = 46
 /** The browser's click after a finger has dragged a point is none. */
 const GHOST_CLICK_MS = 500
 
@@ -54,6 +62,9 @@ const LAYERS = ['edit-others-casing', 'edit-others', 'edit-snaps', 'edit-casing'
 type Feature = { type: 'Feature'; properties: Record<string, unknown>; geometry: { type: 'Point'; coordinates: Point } | { type: 'LineString'; coordinates: Point[] } }
 const collection = (features: Feature[]) => ({ type: 'FeatureCollection' as const, features })
 const dot = (coordinates: Point, properties: Record<string, unknown> = {}): Feature => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates } })
+
+/** The ring of a point to pass whose way is not worked out where it lies now (owner's decision 2026-12-25). */
+const PALE = '#8db3da'
 
 /** A route not chosen: grey on every map style. */
 const OTHER = '#6b7780'
@@ -97,11 +108,12 @@ function addLayers(map: MapLibreMap): void {
     source: 'edit-points',
     filter: ['==', ['get', 'kind'], 'point'],
     paint: {
-      'circle-radius': ['case', ['get', 'selected'], 10, ['==', ['get', 'end'], ''], 6.5, 8],
+      'circle-radius': ['case', ['get', 'selected'], 10, ['get', 'through'], 7, ['==', ['get', 'end'], ''], 6.5, 8],
       // the ends in the colours of the pins they become
-      'circle-color': ['match', ['get', 'end'], 'start', start, 'end', end, track],
-      'circle-stroke-width': ['case', ['get', 'selected'], 4, 2],
-      'circle-stroke-color': casing,
+      // one to pass is a ring
+      'circle-color': ['case', ['get', 'through'], casing, ['match', ['get', 'end'], 'start', start, 'end', end, track]],
+      'circle-stroke-width': ['case', ['any', ['get', 'selected'], ['get', 'through']], 4, 2],
+      'circle-stroke-color': ['case', ['get', 'moved'], PALE, ['get', 'through'], track, casing],
     },
   })
   for (const id of SHOALS) if (map.getLayer(id)) map.moveLayer(id, 'edit-between')
@@ -122,27 +134,45 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
     let drag: { hit: Hit; by: By; from: { x: number; y: number }; at: Point | null } | null = null
     let draggedAt = -Infinity
 
-    // the selected point's bin (owner's wish 2026-12-24: delete on the map, not in the panel)
-    const bin = document.createElement('button')
-    bin.type = 'button'
-    bin.className = 'map-point-bin'
-    bin.append(iconElement('trash', 18))
-    bin.addEventListener('click', () => {
-      const { selected, onRemove } = latest.current
-      if (selected !== null) onRemove(selected)
-    })
-    // its presses are not the map's: no new point under it, no panning
-    for (const type of ['click', 'dblclick', 'mousedown', 'touchstart']) bin.addEventListener(type, (e) => e.stopPropagation())
+    /** A button beside the selected point. */
+    const button = (className: string, icon: 'trash' | 'through', act: (selected: number) => void) => {
+      const element = document.createElement('button')
+      element.type = 'button'
+      element.className = `map-point-button ${className}`
+      element.append(iconElement(icon, 18))
+      element.addEventListener('click', () => {
+        const { selected } = latest.current
+        if (selected !== null) act(selected)
+      })
+      // its presses are not the map's: no new point under it, no panning
+      for (const type of ['click', 'dblclick', 'mousedown', 'touchstart']) element.addEventListener(type, (e) => e.stopPropagation())
+      return element
+    }
+    // the bin (owner's wish 2026-12-24: delete on the map, not in the panel), and "Route through here" (2026-12-25)
+    const bin = button('map-point-bin', 'trash', (i) => latest.current.onRemove(i))
     const binMarker = new Marker({ element: bin })
-    const placeBin = (points: Point[], selected: number | null) => {
+    const ring = button('map-point-through', 'through', (i) => latest.current.onThrough?.(i))
+    const ringMarker = new Marker({ element: ring })
+    const placeButtons = (points: Point[], selected: number | null) => {
       const p = selected === null ? undefined : points[selected]
-      if (!p || drag) return void binMarker.remove()
+      if (!p || drag) {
+        binMarker.remove()
+        ringMarker.remove()
+        return
+      }
       const s = map.project(p)
       const { clientWidth } = map.getContainer()
+      const between = selected! > 0 && selected! < points.length - 1 && !!latest.current.onThrough
+      const side = s.x > clientWidth - BIN.edge - (between ? BESIDE_BIN : 0) ? -1 : 1
+      const y = s.y < BIN.edge ? -BIN.y : BIN.y
       // MapLibre keeps an aria-label that is set, and would name an unnamed marker itself
       bin.setAttribute('aria-label', t('editor.removeNumber', { number: String(selected! + 1) }))
       bin.title = t('editor.remove')
-      binMarker.setOffset([s.x > clientWidth - BIN.edge ? -BIN.x : BIN.x, s.y < BIN.edge ? -BIN.y : BIN.y]).setLngLat(p).addTo(map)
+      binMarker.setOffset([side * BIN.x, y]).setLngLat(p).addTo(map)
+      if (!between) return void ringMarker.remove()
+      ring.setAttribute('aria-label', t('editor.throughNumber', { number: String(selected! + 1) }))
+      ring.title = t('editor.through')
+      ringMarker.setOffset([side * (BIN.x + BESIDE_BIN), y]).setLngLat(p).addTo(map)
     }
 
     /** The line as it looks now, with the point under the finger. */
@@ -163,13 +193,21 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
       })
     }
 
-    /** The points drawn and within reach at this zoom: the ends and the selected one always. */
+    /** The points to pass, as the line looks now. */
+    const passed = (through = latest.current.through ?? []) => {
+      // one being added moves those behind it on
+      const added = drag?.at && drag.hit.kind === 'between' ? drag.hit.index : Infinity
+      return new Set(through.map((i) => (i > added ? i + 1 : i)))
+    }
+
+    /** The points drawn and within reach at this zoom: the ends, those to pass and the selected one always. */
     const visible = (points: Point[], selected: number | null): number[] => {
       const out: number[] = []
+      const fixed = passed()
       let before: { x: number; y: number } | null = null
       points.forEach((p, i) => {
         const s = map.project(p)
-        const always = i === 0 || i === points.length - 1 || i === selected
+        const always = i === 0 || i === points.length - 1 || i === selected || fixed.has(i)
         if (!always && before && Math.hypot(s.x - before.x, s.y - before.y) < APART) return
         out.push(i)
         before = s
@@ -180,13 +218,16 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
     draw.current = () => {
       if (!map.getSource('edit-line')) return
       const { points, selected } = current()
-      placeBin(points, selected)
+      placeButtons(points, selected)
+      const fixed = passed()
+      const pale = passed(latest.current.moved ?? [])
+      if (drag?.at && drag.hit.kind === 'point' && fixed.has(drag.hit.index)) pale.add(drag.hit.index)
       const last = points.length - 1
       ;(map.getSource('edit-line') as GeoJSONSource).setData(collection(points.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points } }] : []))
       ;(map.getSource('edit-points') as GeoJSONSource).setData(
         collection([
           ...(drag?.at ? [] : between(points).map((m) => dot(m.at, { kind: 'between' }))),
-          ...visible(points, selected).map((i) => dot(points[i]!, { kind: 'point', selected: i === selected, end: i === 0 ? 'start' : i === last ? 'end' : '' })),
+          ...visible(points, selected).map((i) => dot(points[i]!, { kind: 'point', selected: i === selected, through: fixed.has(i), moved: pale.has(i), end: i === 0 ? 'start' : i === last ? 'end' : '' })),
         ]),
       )
       ;(map.getSource('edit-others') as GeoJSONSource).setData(collection((latest.current.others ?? []).map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }))))
@@ -353,6 +394,7 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
       window.removeEventListener('touchcancel', stop)
       window.removeEventListener('keydown', onKey, true)
       binMarker.remove()
+      ringMarker.remove()
       if (!map.style) return // the whole map is gone
       if (zoomsOnDoubleClick) map.doubleClickZoom.enable()
       map.getCanvas().style.cursor = ''
@@ -361,8 +403,9 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
     }
   }, [map])
 
-  const { points, selected, snapTo, others } = options
-  useEffect(() => draw.current(), [points, selected, snapTo, others])
+  const { points, selected, snapTo, others, through, moved } = options
+  const asks = !!options.onThrough
+  useEffect(() => draw.current(), [points, selected, snapTo, others, through, moved, asks])
   // one selected in the list may lie outside the map
   useEffect(() => {
     const p = selected === null ? undefined : latest.current.points[selected]

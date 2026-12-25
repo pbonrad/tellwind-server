@@ -3905,6 +3905,8 @@ components:
         end: { $ref: '#/components/schemas/RouteEnd' }
         pointCount: { type: integer }
         geometry: { $ref: '#/components/schemas/LineString' }
+        through:
+          $ref: '#/components/schemas/RouteThrough'
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         onTheWay:
@@ -4415,12 +4417,25 @@ components:
         maxItems: 2
         items: { type: number }
 
+    RouteThrough:
+      type: array
+      description: >-
+        [longitude, latitude] of the points a suggested route has to pass, in route order, between its ends (0.35); absent: none.
+        Each is a point of the line; one that is not is left out when saved.
+      maxItems: 25
+      items:
+        type: array
+        minItems: 2
+        maxItems: 2
+        items: { type: number }
+
     DrawnRoute:
       type: object
       required: [coordinates]
       additionalProperties: false
       properties:
         coordinates: { $ref: '#/components/schemas/RouteCoordinates' }
+        through: { $ref: '#/components/schemas/RouteThrough' }
         copyOf: { type: string, description: The route it was drawn from. }
 
     DrawnLine:
@@ -4436,6 +4451,7 @@ components:
       additionalProperties: false
       properties:
         coordinates: { $ref: '#/components/schemas/RouteCoordinates' }
+        through: { $ref: '#/components/schemas/RouteThrough' }
         updatedAt: { type: string, format: date-time, description: The route's `updatedAt` the change was drawn from. }
 
     PlannedRouteUpdate:

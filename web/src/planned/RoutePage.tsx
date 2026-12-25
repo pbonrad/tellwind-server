@@ -172,7 +172,7 @@ export function RoutePage() {
             <button type="button" className="button-secondary button-icon route-export" onClick={() => setParams({ edit: '1' })} aria-label={t('route.edit')} title={t('route.edit')}>
               <Icon name="pencil" size={18} />
             </button>
-            {canSuggest && !apartTooLittle(route.geometry.coordinates) ? (
+            {canSuggest && !apartTooLittle(route.geometry.coordinates, route.through) ? (
               <button type="button" className="button-secondary button-icon route-export" onClick={() => setParams({ edit: '1', again: '1' })} aria-label={t('suggest.again')} title={t('suggest.again')}>
                 <Icon name="again" size={18} />
               </button>

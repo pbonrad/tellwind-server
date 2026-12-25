@@ -94,6 +94,8 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   `marked` (0054, release 0.33): per sample, between the marks of a channel the survey is too coarse to show; empty = nowhere.
 - Signal K (migration 0043, release 0.26): `planned_routes.signalk_id` (the route's id in Signal K, unique per boat) and
   `signalk_provider` (NULL = served by Tellwind's plugin, else the Signal K provider that holds it); source `signalk`. Migration 0051: source `drawn` (drawn on the map).
+  `planned_routes.through` (0060): the points a suggested route has to pass, `[[lon, lat], …]` in order, each a point of the line; NULL = none. Goes when
+  a file or the boat brings another line.
   `route_deletions` (in `BOAT_DATA`): routes deleted in Tellwind; `confirmed_at` NULL = still to be deleted on board, and
   until then the boat can't send the route again. `boat_course` (in `BOAT_DATA`), one row per boat: when the plugin was
   last seen, its last course report, the open or last command and its result.

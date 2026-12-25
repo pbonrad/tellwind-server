@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { append, cleaned, insertAfter, lengthOf, middleAfter, movePoint, redo, removePoint, sameLine, select, startDrawing, undo, type Point } from '../src/planned/editLine.ts'
+import { append, cleaned, fixedPoints, insertAfter, lengthOf, middleAfter, movedOf, movePoint, redo, removePoint, reroute, sameLine, select, startDrawing, throughOf, undo, type Point } from '../src/planned/editLine.ts'
 
 const A: Point = [10, 54]
 const B: Point = [10, 54.1]
@@ -37,6 +37,38 @@ describe('drawing a line', () => {
     expect(cleaned([A, A, B])).toEqual([A, B])
     expect(sameLine([A, B], [A, B])).toBe(true)
     expect(sameLine([A, B], [A, C])).toBe(false)
+  })
+
+  it('a way through one point: only up to the fixed points beside it; it moves, goes and comes back with its point', () => {
+    const [E, F, G]: [Point, Point, Point] = [[10.4, 54.1], [10.5, 54.1], [10.6, 54.1]]
+    let d = startDrawing([A, B, C, E, F, G])
+    expect(fixedPoints(d)).toEqual([0, 5])
+    // C was moved to the nearest water by the search
+    const wet: Point = [10.21, 54.11]
+    d = reroute(d, fixedPoints(d, 2), [[A, wet], [wet, F, G]])
+    expect(d).toMatchObject({ points: [A, wet, F, G], through: [wet], selected: null })
+    expect(throughOf(d)).toEqual([1])
+    // the next one leaves everything before the fixed point alone
+    d = insertAfter(insertAfter(d, 0, B), 3, E)
+    expect(fixedPoints(d, 4)).toEqual([2, 4, 5])
+    const X: Point = [10.45, 54.2]
+    d = reroute(d, [2, 4, 5], [[wet, X, E], [E, G]])
+    expect(d.points).toEqual([A, B, wet, X, E, G])
+    expect(throughOf(d)).toEqual([2, 4])
+    d = movePoint(d, 2, [10.25, 54.12])
+    expect(throughOf(d)).toEqual([2, 4])
+    // moved: not worked out there until asked for; as the edge of another part only one side is
+    expect(movedOf(d)).toEqual([2])
+    expect(movedOf(reroute(d, [2, 4, 5], [[d.points[2]!, E], [E, G]]))).toEqual([2])
+    expect(movedOf(reroute(d, [0, 2, 4], [[A, d.points[2]!], [d.points[2]!, E]]))).toEqual([])
+    expect(movedOf(undo(d))).toEqual([])
+    expect(movedOf(movePoint(d, 1, [10.01, 54.1]))).toEqual([2])
+    expect(throughOf(removePoint(d, 2))).toEqual([3])
+    d = undo(undo(d))
+    expect(throughOf(d)).toEqual([2])
+    expect(throughOf(redo(d))).toEqual([2, 4])
+    // the start moved to the nearest water is no point to pass
+    expect(reroute(startDrawing([A, C]), [0, 1], [[B, C]])).toMatchObject({ points: [B, C], through: [] })
   })
 
   it('length and half way', () => {

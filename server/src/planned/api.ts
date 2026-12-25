@@ -61,7 +61,7 @@ const REGISTER_MS = 20_000
 /** A line being drawn is checked for bridges and locks up to this length (m); once saved, any is. */
 const WAY_CHECK_MAX_M = 2_000_000
 const WAY_CHECKS_PER_MINUTE = 60
-const SUGGESTIONS_PER_MINUTE = 30
+const SUGGESTIONS_PER_MINUTE = 60
 
 interface Position {
   latitude: number
@@ -345,8 +345,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   // drawn on the map, or saved as a new route from an existing one (`copyOf`)
   app.post(`${base}/drawn`, { ...auth, bodyLimit: LINE_BYTES }, async (req, reply) => {
     const boat = await boatFor(req)
-    const { coordinates, copyOf } = validBody<{ coordinates: number[][]; copyOf?: string }>(validateDrawn, req.body)
-    const saved = await drawRoute(pool, boat.id, lineOf(coordinates), { geocoder, copyOf })
+    const { coordinates, copyOf, through } = validBody<{ coordinates: number[][]; copyOf?: string; through?: number[][] }>(validateDrawn, req.body)
+    const saved = await drawRoute(pool, boat.id, lineOf(coordinates), { geocoder, copyOf, through })
     if (saved.outcome === 'added') {
       req.log.info({ boatId: boat.id, route: saved.route.id }, 'route drawn')
       opts.onWorkDue(boat.id)
@@ -443,8 +443,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
 
   app.put(`${base}/:routeId/line`, { ...auth, bodyLimit: LINE_BYTES }, async (req) => {
     const boat = await boatFor(req)
-    const { coordinates, updatedAt } = validBody<{ coordinates: number[][]; updatedAt: string }>(validateLine, req.body)
-    if (!(await changeLine(pool, boat.id, routeId(req), lineOf(coordinates), updatedAt, geocoder))) throw unknown()
+    const { coordinates, updatedAt, through } = validBody<{ coordinates: number[][]; updatedAt: string; through?: number[][] }>(validateLine, req.body)
+    if (!(await changeLine(pool, boat.id, routeId(req), lineOf(coordinates), updatedAt, { geocoder, through }))) throw unknown()
     req.log.info({ boatId: boat.id, route: routeId(req) }, 'route line changed')
     opts.onWorkDue(boat.id)
     opts.onChanged(boat.id)

@@ -1022,6 +1022,7 @@ export type PlannedRoute = {
   end: RouteEnd
   pointCount: number
   geometry: LineString
+  through?: RouteThrough
   createdAt: string
   updatedAt: string
   onTheWay?: OnTheWay
@@ -1431,8 +1432,12 @@ export type RouteFromTrack = {
 /** [longitude, latitude] of each point, at least two different ones. */
 export type RouteCoordinates = number[][]
 
+/** [longitude, latitude] of the points a suggested route has to pass, in route order, between its ends (0.35); absent: none. Each is a point of the line; one that is not is left out when saved. */
+export type RouteThrough = number[][]
+
 export type DrawnRoute = {
   coordinates: RouteCoordinates
+  through?: RouteThrough
   /** The route it was drawn from. */
   copyOf?: string
 }
@@ -1443,6 +1448,7 @@ export type DrawnLine = {
 
 export type RouteLineUpdate = {
   coordinates: RouteCoordinates
+  through?: RouteThrough
   /** The route's `updatedAt` the change was drawn from. */
   updatedAt: string
 }

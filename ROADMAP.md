@@ -518,6 +518,14 @@ Decided and built 2026-12-24 and 2026-12-25.
 - *Calculate again* suggests a new line for a route that is there; *Export all* puts every route in one GPX file.
 - Fewer points and changes of course, deep water rather than shoals and rocks beside it, and the straight way past a bank.
 
+## Route through here - next release (tellwind-server)
+
+Decided and built 2026-12-25.
+
+- A point on a suggested route that it has to pass: drag the line there, then tap the ring beside the point. Only the part beside it is worked out again.
+- These points are saved with the route, and *Calculate again* goes through them.
+- Places too far apart for one suggestion can be joined through a point between them.
+
 Next: the tide. Open: opening hours, a register for Germany, traffic separation schemes.
 
 ## Computed routes

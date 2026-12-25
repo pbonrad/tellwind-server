@@ -365,18 +365,34 @@ export function useDestinationSentence(boatId: string, short = false): (place: s
   return (place) => t(underway ? 'destination.is' : 'destination.isNext', { place })
 }
 
-/** Suggested routes between two places (0.33): asks again until the server is done, `signal` ends it. */
+/**
+ * Suggested routes from each place to the next (0.33; more than two: points to pass): one after the other, each from where
+ * the one before ended, which may be the nearest water that fits. Ends with the first one without a way. Asks again until
+ * the server is done, `signal` ends it.
+ */
 export function useSuggestRoute(boatId: string) {
   return useMutation({
-    mutationFn: async ({ from, to, signal }: { from: [number, number]; to: [number, number]; signal: AbortSignal }): Promise<RouteSuggestion> => {
+    mutationFn: async ({ places, signal }: { places: [number, number][]; signal: AbortSignal }): Promise<RouteSuggestion[]> => {
       const place = ([longitude, latitude]: [number, number]) => ({ latitude, longitude })
-      for (;;) {
-        // the server answers "pending" after 10 s by itself: no pause needed
-        const found = await api('suggestRoute', { params: { boatId }, body: { from: place(from), to: place(to) }, signal })
-        if (found.status !== 'pending') return found
-        await new Promise((resolve) => setTimeout(resolve, 500))
-        signal.throwIfAborted()
+      const between = async (from: [number, number], to: [number, number]): Promise<RouteSuggestion> => {
+        for (;;) {
+          // the server answers "pending" after 10 s by itself: no pause needed
+          const found = await api('suggestRoute', { params: { boatId }, body: { from: place(from), to: place(to) }, signal })
+          if (found.status !== 'pending') return found
+          await new Promise((resolve) => setTimeout(resolve, 500))
+          signal.throwIfAborted()
+        }
       }
+      const answers: RouteSuggestion[] = []
+      let from = places[0]!
+      for (const to of places.slice(1)) {
+        const found = await between(from, to)
+        answers.push(found)
+        const end = found.routes[0]?.coordinates.at(-1)
+        if (!end) break
+        from = [end[0]!, end[1]!]
+      }
+      return answers
     },
   })
 }

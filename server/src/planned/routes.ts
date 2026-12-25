@@ -34,6 +34,8 @@ export interface PlannedRouteDto {
   end: RouteEnd
   pointCount: number
   geometry: { type: 'LineString'; coordinates: number[][] }
+  /** The points a suggested route has to pass, in order ([lon, lat]); left out: none. */
+  through?: number[][]
   createdAt: string
   updatedAt: string
 }
@@ -54,7 +56,7 @@ export interface RoutePreviewDto {
 type Queryable = Pick<PoolClient, 'query'>
 
 const select = (geometry: 'full' | 'simplified') => `
-  SELECT r.id::text, r.creator, r.source, r.signalk_provider IS NOT NULL AS on_board, r.distance_m, r.point_count, r.created_at, r.updated_at,
+  SELECT r.id::text, r.creator, r.source, r.signalk_provider IS NOT NULL AS on_board, r.distance_m, r.point_count, r.created_at, r.updated_at, r.through,
          r.start_place, r.start_place_edited, r.end_place, r.end_place_edited,
          ST_Y(r.start_position::geometry) AS slat, ST_X(r.start_position::geometry) AS slon,
          ST_Y(r.end_position::geometry) AS elat, ST_X(r.end_position::geometry) AS elon,
@@ -87,6 +89,7 @@ interface RouteRow {
   shome: boolean
   ehome: boolean
   geometry: PlannedRouteDto['geometry']
+  through: number[][] | null
 }
 
 const dto = (r: RouteRow): PlannedRouteDto => ({
@@ -100,6 +103,7 @@ const dto = (r: RouteRow): PlannedRouteDto => ({
   end: { position: { latitude: r.elat, longitude: r.elon }, place: r.end_place, placeEdited: r.end_place_edited, home: r.ehome },
   pointCount: r.point_count,
   geometry: r.geometry,
+  ...(r.through ? { through: r.through } : {}),
   createdAt: r.created_at.toISOString(),
   updatedAt: r.updated_at.toISOString(),
 })
@@ -116,9 +120,18 @@ export async function getRoute(pool: Pool, boatId: string, routeId: string): Pro
   return rows[0] && dto(rows[0])
 }
 
+/** To about 0.1 m. */
+const exactly = ([x, y]: number[]) => `${x!.toFixed(6)},${y!.toFixed(6)}`
+
 /** The same line (to about 0.1 m) has the same hash. */
-const hashOf = (coordinates: number[][]) =>
-  createHash('sha256').update(coordinates.map(([x, y]) => `${x!.toFixed(6)},${y!.toFixed(6)}`).join(' ')).digest('hex')
+const hashOf = (coordinates: number[][]) => createHash('sha256').update(coordinates.map(exactly).join(' ')).digest('hex')
+
+/** The points to pass that lie on the line between its ends, in its order, as stored; null: none. */
+function throughJson(coordinates: number[][], through: number[][] = []): string | null {
+  const wanted = new Set(through.map(exactly))
+  const kept = coordinates.slice(1, -1).filter((p) => wanted.delete(exactly(p)))
+  return kept.length ? JSON.stringify(kept) : null
+}
 
 const keyOf = ([lon, lat]: number[]) => `${lat!.toFixed(2)},${lon!.toFixed(2)}`
 
@@ -204,20 +217,20 @@ function placeParams(coordinates: number[][], { start, end }: Ends): Array<strin
   return [json(start), start ? keyOf(coordinates[0]!) : null, json(end), end ? keyOf(coordinates[coordinates.length - 1]!) : null]
 }
 
-/** A route's new line and all that follows from it. Place names typed by a user stay. */
-async function replaceLine(db: Queryable, routeId: string, coordinates: number[][], hash: string, ends: Ends): Promise<void> {
+/** A route's new line and all that follows from it. Place names typed by a user stay; the points to pass go with the old line. */
+async function replaceLine(db: Queryable, routeId: string, coordinates: number[][], hash: string, ends: Ends, through?: number[][]): Promise<void> {
   await db.query(
     `${LINE}
      UPDATE planned_routes SET geom = l.g::geography, point_count = ST_NPoints(l.g), distance_m = ST_Length(l.g::geography),
             start_position = ST_StartPoint(l.g)::geography, end_position = ST_EndPoint(l.g)::geography,
-            geom_hash = $3, features_checked_at = NULL,
+            geom_hash = $3, features_checked_at = NULL, through = $8::jsonb,
             start_place = CASE WHEN start_place_edited THEN start_place ELSE $4::jsonb END,
             start_place_key = CASE WHEN start_place_edited THEN start_place_key ELSE $5 END,
             end_place = CASE WHEN end_place_edited THEN end_place ELSE $6::jsonb END,
             end_place_key = CASE WHEN end_place_edited THEN end_place_key ELSE $7 END,
             updated_at = now()
        FROM l WHERE planned_routes.id = $1`,
-    [routeId, lineJson(coordinates), hash, ...placeParams(coordinates, ends)],
+    [routeId, lineJson(coordinates), hash, ...placeParams(coordinates, ends), throughJson(coordinates, through)],
   )
 }
 
@@ -320,7 +333,7 @@ export async function drawRoute(
   pool: Pool,
   boatId: string,
   coordinates: ParsedRoute['coordinates'],
-  opts: { geocoder?: Geocoder | undefined; copyOf?: string | undefined } = {},
+  opts: { geocoder?: Geocoder | undefined; copyOf?: string | undefined; through?: number[][] | undefined } = {},
 ): Promise<{ outcome: SaveOutcome; route: PlannedRouteDto }> {
   const { copyOf } = opts
   if (copyOf !== undefined && !(await getRoute(pool, boatId, copyOf))) throw new HttpError(404, 'not_found', 'Unknown route')
@@ -334,11 +347,11 @@ export async function drawRoute(
     const { rows } = await client.query<{ id: string }>(
       `${LINE}
        INSERT INTO planned_routes (boat_id, geom, point_count, distance_m, start_position, end_position, geom_hash,
-                                   start_place, start_place_key, end_place, end_place_key, start_place_edited, end_place_edited, creator, source)
+                                   start_place, start_place_key, end_place, end_place_key, start_place_edited, end_place_edited, creator, source, through)
        SELECT $1, g::geography, ST_NPoints(g), ST_Length(g::geography), ST_StartPoint(g)::geography, ST_EndPoint(g)::geography, $3,
-              $4::jsonb, $5, $6::jsonb, $7, $8, $9, 'Tellwind', 'drawn' FROM l
+              $4::jsonb, $5, $6::jsonb, $7, $8, $9, 'Tellwind', 'drawn', $10::jsonb FROM l
        RETURNING id::text`,
-      [boatId, lineJson(coordinates), hash, ...placeParams(coordinates, places), old?.start_kept ?? false, old?.end_kept ?? false],
+      [boatId, lineJson(coordinates), hash, ...placeParams(coordinates, places), old?.start_kept ?? false, old?.end_kept ?? false, throughJson(coordinates, opts.through)],
     )
     return { id: rows[0]!.id, outcome: 'added' as const }
   })
@@ -365,11 +378,11 @@ export async function changeLine(
   routeId: string,
   coordinates: ParsedRoute['coordinates'],
   updatedAt: string,
-  geocoder?: Geocoder,
+  opts: { geocoder?: Geocoder | undefined; through?: number[][] | undefined } = {},
 ): Promise<boolean> {
   const before = await getRoute(pool, boatId, routeId)
   if (!before) return false
-  const [ends] = await lookUpEnds(pool, geocoder, boatId, [drawn(coordinates)])
+  const [ends] = await lookUpEnds(pool, opts.geocoder, boatId, [drawn(coordinates)])
   const hash = hashOf(coordinates)
   return withTrackLock(pool, boatId, async (client) => {
     const { rows } = await client.query<{ on_board: boolean; updated_at: Date; geom_hash: string }>(
@@ -380,12 +393,16 @@ export async function changeLine(
     if (!route) return false
     if (route.on_board) throw new HttpError(409, 'on_board', 'The route is stored on board; save the change as a new route')
     if (route.updated_at.getTime() !== Date.parse(updatedAt)) throw new HttpError(409, 'changed', 'The route has changed meanwhile')
-    if (route.geom_hash === hash) return true
+    if (route.geom_hash === hash) {
+      // the same line, but perhaps other points to pass
+      await client.query('UPDATE planned_routes SET through = $2::jsonb, updated_at = now() WHERE id = $1 AND through IS DISTINCT FROM $2::jsonb', [routeId, throughJson(coordinates, opts.through)])
+      return true
+    }
     const same = await client.query('SELECT 1 FROM planned_routes WHERE boat_id = $1 AND geom_hash = $2', [boatId, hash])
     if (same.rowCount) throw new HttpError(409, 'same_line', 'Another route has this line already')
     const kept = (await client.query<EndsKept>(ENDS_KEPT, [routeId, ...endParams(coordinates)])).rows[0]!
     await client.query('UPDATE planned_routes SET start_place_edited = $2, end_place_edited = $3, external_key = NULL WHERE id = $1', [routeId, kept.start_kept, kept.end_kept])
-    await replaceLine(client, routeId, coordinates, hash, ends!)
+    await replaceLine(client, routeId, coordinates, hash, ends!, opts.through)
     return true
   })
 }

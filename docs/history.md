@@ -454,6 +454,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Breakwaters, moles, groynes and training walls, not piers: berths lie right beside those.
 - The Houtribsluizen (2026-12-25): their two chambers are set off, so the rule for sluices beside a lock (Oranjesluizen) closed both. A line
   through any chamber of the register is that chamber's. Lelystad to Urk is 12 nm instead of 26.
+- "Route through here" (owner, 2026-12-25: "like in Google Maps"): dragging never calculates, as a search takes seconds and most drags are small
+  corrections; only the ring beside the selected point does, and only up to the fixed points on either side. Fixed points are saved with the
+  route, so that *Calculate again* keeps them. No second route to choose from with them: the way is chosen already. Not in *Manual*. A fixed point moved since is a paler ring until its way
+  is worked out again; ordinary corners moved by hand are not marked (too much on the map).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

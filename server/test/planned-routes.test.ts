@@ -243,6 +243,26 @@ describe('planned routes', () => {
       expect((await change(other.id, [LABOE, KIEL], other.updatedAt)).body).toMatchObject({ error: 'on_board' })
     })
 
+    it('keeps the points a suggested route has to pass, those on its line only; another line takes them along or away', async () => {
+      const MID: Coord = [10.2, 54.36]
+      const { route } = (await draw([KIEL, MID, LABOE], { through: [MID, [10.5, 54.5], LABOE] })).body as any
+      expect(route.through).toEqual([MID])
+      const save = async (coordinates: Coord[], through: Coord[] | undefined, updatedAt: string) => {
+        const res = await req(LINE, { method: 'PUT', params: { routeId: route.id }, body: { coordinates, updatedAt, ...(through ? { through } : {}) } })
+        expect(res.status).toBe(200)
+        return res.body as any
+      }
+      // the same line without its point, and with it again
+      const without = await save([KIEL, MID, LABOE], [], route.updatedAt)
+      expect(without).not.toHaveProperty('through')
+      const again = await save([KIEL, MID, LABOE], [MID], without.updatedAt)
+      expect(again.through).toEqual([MID])
+      const moved = await save([KIEL, [10.21, 54.37], LABOE], [[10.21, 54.37]], again.updatedAt)
+      expect(moved.through).toEqual([[10.21, 54.37]])
+      expect(await save([KIEL, MARSTAL], undefined, moved.updatedAt)).not.toHaveProperty('through')
+      expect((await draw([KIEL, LABOE], { through: Array(26).fill(MID) })).status).toBe(400)
+    })
+
     it('importing the old file again adds a route and leaves the change alone', async () => {
       const { route } = ((await send(v1)).body as any).routes[0]
       const changed = [KIEL, [10.2, 54.36], LABOE]

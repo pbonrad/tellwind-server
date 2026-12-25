@@ -313,9 +313,39 @@ test('a route is suggested between two points, taken back with one undo, and sav
     await expect(suggest).toBeVisible()
     await page.getByRole('button', { name: 'Redo' }).click()
     await expect(total).not.toContainText('2 points')
+    // another way (2026-12-25): a point beside the line, moved there by hand, then the way through it
+    const shot = async (name: string) => {
+      if (process.env.DRAW_SHOT) await page.screenshot({ path: `${process.env.DRAW_SHOT}-${info.project.name}-${name}.png` })
+    }
+    await page.getByRole('button', { name: 'Add a point after point 1' }).focus()
+    await page.keyboard.press('Enter')
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowUp')
+    await expect(page.getByText(/Point 2 is selected.*the ring/)).toBeVisible()
+    const ring = page.locator('.map-point-through')
+    await expect(ring).toBeVisible()
+    await shot('through-1-moved')
+    const before = await total.innerText()
+    await ring.click()
+    await expect(page.getByRole('button', { name: /the route has to pass it$/ })).toHaveCount(1, { timeout: 30_000 })
+    await expect(ring).toHaveCount(0)
+    await shot('through-2-found')
+    // by keyboard: a click takes the focus off the list of points, which closes and moves the bar on phones
+    await page.getByRole('button', { name: 'Undo' }).press('Enter')
+    await expect(total).toHaveText(before)
+    await page.getByRole('button', { name: 'Redo' }).press('Enter')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.waitForURL(/\/routes\/\d+$/)
     saved = new URL(page.url()).pathname.split('/').at(-1)!
+    const kept = (await (await page.request.get(`${api}/routes/${saved}`)).json()) as { through?: number[][]; geometry: { coordinates: number[][] } }
+    expect(kept.through).toHaveLength(1)
+    expect(kept.geometry.coordinates).toContainEqual(kept.through![0])
+    // moved again: paler until its way is worked out there
+    await page.goto(`/boats/${boat}/routes/${saved}?edit=1`)
+    await page.getByRole('button', { name: /the route has to pass it$/ }).press('Enter')
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Shift+ArrowLeft')
+    await expect(page.getByRole('button', { name: /not worked out since it was moved$/ })).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await shot('through-3-moved-again')
   } finally {
     if (saved) await page.request.delete(`${api}/routes/${saved}`, { headers })
     await page.request.delete(`${api}/home`, { headers })
