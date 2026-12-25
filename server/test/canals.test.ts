@@ -5,6 +5,7 @@ import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
 import { emptyGrid, type Grid } from '../src/routing/grid.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
 import { landAlong } from '../src/seamap/land.ts'
+import { overOtherWater } from '../src/seamap/other-water.ts'
 import { LAND } from '../src/seascape/tiles.ts'
 
 /** One search over open water and canals (0.34), on 256 × 256 cells of 46 m: two seas with land between, and what the tiles draw on it. */
@@ -208,6 +209,28 @@ describe('suggested routes through canals (0.34)', () => {
     const named = (category: string): Shape => ({ layer: 'waterway', type: 2, points: [[99, 128], [105, 128]], properties: { category, name: 'Great Canal' } })
     expect(land(named('flowline'))).toHaveLength(1)
     expect(land(named('flowline'), named('canal'))).toEqual([])
+  })
+
+  it('a bridge over a side canal or behind land is not on the way; on a roughly drawn line it stays', () => {
+    const grid = seas()
+    const at = (x: number, y: number) => {
+      const [longitude, latitude] = grid.placeAt(x, y)
+      return { longitude, latitude }
+    }
+    const { x, y } = { x: Math.floor(mercatorX(at(120, 128).longitude, 2 ** 14)), y: Math.floor(mercatorY(at(120, 128).latitude, 2 ** 14)) }
+    // 128 is the edge between two tiles; a canal, one that branches off, and one beside it behind land (46 m a cell)
+    const shapes = [canal([110, 128], [130, 128]), canal([120, 128], [120, 126]), canal([110, 129.2], [130, 129.2]), box('land', [110, 128.4], [130, 128.8])]
+    const elsewhere = (line: Point[]) => overOtherWater(line.map((p) => grid.placeAt(...p)), [y - 1, y].map((row) => tile(grid, shapes, 14, x, row)))
+    const along = elsewhere([[112, 128], [128, 128]])
+    expect(along('bridge', at(120, 128.1), 5)).toBe(false)
+    expect(along('bridge', at(120, 127.2), 37)).toBe(true)
+    expect(along('bridge', at(117, 129.2), 55)).toBe(true)
+    // the same water: a span further out; and nothing known about its water
+    expect(along('bridge', at(117, 128.35), 16)).toBe(false)
+    expect(along('bridge', at(117, 127), 46)).toBe(false)
+    expect(along('lock', at(117, 127), 46)).toBe(true)
+    const rough = elsewhere([[112, 127.5], [128, 127.5]])
+    expect(rough('bridge', at(120, 126.8), 32)).toBe(false)
   })
 
   it('a weir closes the canal it crosses, not the one beside it', async () => {

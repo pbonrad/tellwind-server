@@ -6,6 +6,7 @@ import { tooLong } from '../geo/line.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { withTrackLock } from '../tracks/lock.ts'
 import { landAlong } from './land.ts'
+import { overOtherWater } from './other-water.ts'
 import { restrictedAlong } from './restricted.ts'
 import { SEAMAP_ZOOM, tilesAlong, type SeamapTiles, type TileId } from './tiles.ts'
 
@@ -502,7 +503,8 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   }
   const fetched = await tiles.get([...wanted.values()], new Date(), opts.signal)
   const candidates = fetched.flatMap((t) => (t.data ? decodeTile(t.data, t.x, t.y) : [])).filter((c) => opts.planned || c.kind !== 'rock')
-  const near = await nearLine(pool, line, candidates)
+  const elsewhere = overOtherWater(line, fetched)
+  const near = (await nearLine(pool, line, candidates)).filter((f) => (f.kind !== 'bridge' && f.kind !== 'lock') || !elsewhere(f.kind, f.position, f.off))
   const found = groupFound(near.filter((f) => f.kind !== 'rock'))
   const harbours = await harboursAtEnds(pool, line, candidates)
   const borders = bordersAlong(line)

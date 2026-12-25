@@ -613,7 +613,7 @@ Good to know:
   - Where there is no way deep enough it shows the one with the least shallow water, in red; only where there is no other way at all does it cross an area with entry prohibited, and it says so. An end in a shallow place or a small harbour basin moves to the nearest water that fits, and the page says so.
   - It goes through locks, along canals and under bridges, for the boat's air height (Settings → Boat → details; without it bridges are not checked): never
     under a fixed bridge that is too low, round one of unknown height where that is not far, and through the span that opens. The page counts the locks and the
-    bridges to open. Open water comes first: a lock counts like 2 nm more, a bridge that opens like half a mile. Canals narrower than the boat's beam and 2 m are
+    bridges to open. Open water comes first: a lock counts like 2 nm more, a bridge that opens like half a mile. Canals narrower than the boat's beam and 6 m are
     left out, and boats over 4 m high keep out of canals under 20 m wide where they can, because **many town bridges are missing on the map**.
     If a low bridge is why there is no way, the page names it.
   - It does **not** know tides and streams, the weather, opening hours, bridges and canals missing on the map or traffic separation schemes, and goes at most about 100 nm.

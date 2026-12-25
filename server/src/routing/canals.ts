@@ -24,7 +24,7 @@ const TALL_M = 4
 const NARROW_M = 20
 const NARROW = 6
 /** A canal has to be so much wider than the boat (m); a boat whose beam is not known counts as `BEAM_M` wide. */
-const SPARE_M = 2
+const SPARE_M = 6
 const BEAM_M = 4
 /** Narrow for less than this (m) is a bridge or a gate. */
 const NARROW_RUN_M = 100
@@ -32,8 +32,8 @@ const NARROW_RUN_M = 100
 const CLOSED_TOLL = 37_040
 /** Spans of one name up to this far apart are one bridge over open water; it goes on to land at most so far (m), or so many times its own length. */
 const SPAN_M = 1000
-/** Chambers this near are one lock (m). */
-const SAME_LOCK_M = 400
+/** Chambers this near are one lock (m), one after the other as in a flight; as in "On the way" (seamap/features.ts). */
+const SAME_LOCK_M = 250
 /** Rows of spans further apart are one bridge up to this long (m) where they point at each other (the sine between). */
 const LONGEST_M = 6000
 const IN_LINE = 0.17
@@ -487,8 +487,10 @@ export class Canals {
         const lock = this.#passages.lockAt(at.x, at.y)
         if (!lock) continue
         const same = locks.find((l) => (l.name !== null && l.name === lock.name) || apart(l.at, at) * this.#grid.cellM < SAME_LOCK_M)
-        if (same) same.name ??= lock.name
-        else locks.push({ name: lock.name, at })
+        if (same) {
+          same.name ??= lock.name
+          same.at = at
+        } else locks.push({ name: lock.name, at })
       }
     }
     for (const line of lines) {

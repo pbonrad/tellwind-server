@@ -51,6 +51,8 @@ export interface PlannedRouteOptions {
   wayCheckMs?: number
 }
 
+/** How long looking up a suggestion's bridges and locks may take (ms); its tiles have mostly been read for it. */
+const PASSES_MS = 5000
 /** A line being drawn is checked for bridges and locks up to this length (m); once saved, any is. */
 const WAY_CHECK_MAX_M = 2_000_000
 const WAY_CHECKS_PER_MINUTE = 60
@@ -392,12 +394,27 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     if (found === 'busy') throw new HttpError(503, 'unavailable', 'No route could be worked out now', { 'Retry-After': '30' })
     if (found === 'pending') return { status: 'pending', draft, airHeight, routes: [], blockers: [], moved: { start: 0, end: 0 } }
     const places = (line: [number, number][]) => line.map((p) => p.map((v) => Number(v.toFixed(6))))
+    /** Its bridges and locks as "On the way" counts them (with the boat's corrections), so that both say the same; the search's own when that takes too long. */
+    const passes = async ({ line, passed }: (typeof found.routes)[number]) => {
+      if (!passed) return null
+      const canals = Math.round(passed.canals)
+      const own = { canals, locks: passed.locks, bridges: passed.bridges }
+      if (!opts.seamapTiles) return own
+      const way = await drawnOnTheWay(pool, opts.seamapTiles, boat.id, line, boat.details, AbortSignal.any([stop.signal, AbortSignal.timeout(PASSES_MS)])).catch(() => null)
+      if (way?.status !== 'ready') return own
+      return {
+        canals,
+        locks: way.locks.map(({ name }) => ({ name })),
+        bridges: airHeight === null ? [] : way.bridges.filter((b) => b.verdict !== 'fits').map(({ name, verdict, clearance }) => ({ name, verdict, clearance })),
+      }
+    }
+    const asked = await Promise.all(found.routes.map(passes))
     return {
       status: found.status,
       draft,
       airHeight,
       blockers: found.blockers,
-      routes: found.routes.map((r) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, prohibited: r.prohibited, passes: r.passed && { canals: Math.round(r.passed.canals), locks: r.passed.locks, bridges: r.passed.bridges }, depths: r.depths })),
+      routes: found.routes.map((r, i) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, prohibited: r.prohibited, passes: asked[i], depths: r.depths })),
       moved: { start: Math.round(found.moved[0]), end: Math.round(found.moved[1]) },
     }
   })

@@ -113,6 +113,9 @@ function linesIn(tile: Tile, zoom: number, wanted: Set<string>): { kind: string;
 export const barriersIn = (tiles: Tile[], zoom: number): { kind: string; leg: [[number, number], [number, number]] }[] =>
   tiles.flatMap((t) => linesIn(t, zoom, BARRIERS).flatMap((l) => l.legs.map((leg) => ({ kind: l.kind, leg }))))
 
+/** The lines boats follow, as legs. */
+export const waterLinesIn = (tiles: Tile[], zoom: number): [[number, number], [number, number]][] => tiles.flatMap((t) => linesIn(t, zoom, KINDS).flatMap((l) => l.legs))
+
 /** Land this near a lock's gate (m) is the lock: many have no chamber drawn (Crinan). */
 export const GATE_M = 20
 /** The gates of locks, as places. */
