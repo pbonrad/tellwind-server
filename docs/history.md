@@ -368,6 +368,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   costs €99 a year, a free account means reinstalling every week and no push). The widget is a script in the free app Scriptable,
   the watch uses a Shortcut. Visual, by state: moored = the wind and what is coming, under way = the arrival, offline = since when.
   Offline but last seen moored, the weather too (2026-12-25); not when it went silent under way: it may be miles away.
+  Moored, a symbol for the weather now (owner, 2026-12-25), beside the title with the temperature, in the small one beside the wind.
   Batteries only when low, always as an option in the script. No map. The small widget has the wind chart instead of the dial.
 - Settings, tab Connections (release 0.31.0, owner's decision 2026-12-24): what talks to Tellwind in one place (source, API key or phones, routes from
   other apps, widget); Boat keeps what the boat is. A new boat lands there, for its API key. Notification channels stay in Notifications.

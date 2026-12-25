@@ -12,7 +12,7 @@ script makes them for a made-up boat, and fonts and spacing on your device diffe
 
 | The boat is | Colour | The widget shows |
 |---|---|---|
-| [Moored](#moored) | Blue | The place, the wind now, wind and gusts for the next 24 hours |
+| [Moored](#moored) | Blue | The place, the weather and wind now, wind and gusts for the next 24 hours |
 | [Under way](#under-way) | Green | The arrival, the distance to go and the progress |
 | [Offline](#offline) | Grey | When it was last seen and what it was doing; if it was moored, also the weather there |
 
@@ -25,10 +25,14 @@ script makes them for a made-up boat, and fonts and spacing on your device diffe
 
 ## Moored
 
-<img src="screenshots/widget-moored.png" alt="Moored in Kiel. Wind 9 kn from the south-west, gusts to 21 kn at 20:00, 17 degrees, with a chart of the next 24 hours" width="548">
+<img src="screenshots/widget-moored.png" alt="Moored in Kiel. Sun and clouds, 17 degrees, wind 9 kn from the south-west, gusts to 21 kn at 20:00, with a chart of the next 24 hours" width="548">
 
 **The wind now** is the forecast's for where the boat lies. In the medium widget the arrow sits on the side the wind
 comes from. In the small one it points where the wind blows to, with the direction it comes from beside it.
+
+**The weather now** is the symbol: sun or moon, clouds, rain, snow, fog or thunderstorm. In the medium widget it is at
+the top right with the temperature, in the small one beside the wind. A script copied before the symbol was added does
+not show it: create a new key in **Settings → Connections** and paste the new script.
 
 **The chart** covers the next 24 hours: the filled area is the wind, the yellow line the gusts, and the dot the
 strongest gust.
@@ -53,7 +57,7 @@ With engine detection, the title says *Motoring* while the engine runs.
 
 The widget shows when Tellwind last heard from the boat, and what it was doing then. Often it is just a lost connection.
 
-**Last seen moored**, it also shows the wind now and the next 24 hours, as for a [moored](#moored) boat. The forecast
+**Last seen moored**, it also shows the weather and wind now and the next 24 hours, as for a [moored](#moored) boat. The forecast
 is for the boat's last known position. On iPhones with a narrow screen the small widget leaves out the chart.
 
 **Last seen under way**, it shows no forecast, because the boat may be far from its last position by now. Warnings

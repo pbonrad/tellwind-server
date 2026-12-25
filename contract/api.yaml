@@ -5215,7 +5215,7 @@ components:
 
     WidgetStatus:
       type: object
-      required: [boat, state, home, title, last, asOf, warnings, wind, temperature, forecast, peak, passage, battery]
+      required: [boat, state, home, title, last, asOf, warnings, wind, temperature, sky, forecast, peak, passage, battery]
       additionalProperties: false
       properties:
         boat: { type: string }
@@ -5248,6 +5248,16 @@ components:
                 from: { type: [integer, 'null'], description: Degrees. }
                 direction: { type: [string, 'null'], description: 'E.g. "SW".' }
         temperature: { type: [string, 'null'], description: 'E.g. "9°" (Celsius).' }
+        sky:
+          description: The weather at the boat now; null without a weather service.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [icon, text]
+              additionalProperties: false
+              properties:
+                icon: { type: string, description: 'OpenWeatherMap icon code, "01d" to "50n" (d: day, n: night).' }
+                text: { type: string, description: 'E.g. "light rain".' }
         forecast:
           type: array
           description: Wind and gusts (kn) at the boat for the next 24 hours; empty without a weather service.

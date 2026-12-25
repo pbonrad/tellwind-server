@@ -138,6 +138,9 @@ async function drawWidget(source, { family, width, height, answer, icons }) {
     for (let f = 0.98; tooWide() && f >= Number(el.dataset.min ?? 1); f -= 0.02) el.style.fontSize = px(size * f)
     if (tooWide()) problems.push(`"${el.textContent}" is too wide for ${family}`)
   }
+  for (const el of root.querySelectorAll('.image')) {
+    if (!family.startsWith('accessory') && el.getBoundingClientRect().right > right + 0.5) problems.push(`A picture is too wide for ${family}`)
+  }
   if (root.scrollHeight > height + 1) problems.push(`${family}: higher than the widget`)
   root.remove()
   return { html: root.outerHTML, canvases: [...root.querySelectorAll('canvas')].map((c) => c.toDataURL()), problems }

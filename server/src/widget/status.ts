@@ -36,6 +36,8 @@ export interface WidgetStatusDto {
   /** Wind now: kn, the direction it comes from (°). */
   wind: { speed: number; from: number | null; direction: string | null } | null
   temperature: string | null
+  /** The sky now: the weather's icon code (`01d` … `50n`, weather/wmo.ts) and what it means. */
+  sky: { icon: string; text: string } | null
   /** The next 24 h at the boat, kn. */
   forecast: Array<{ ts: string; wind: number; gust: number | null }>
   /** The strongest gust in `forecast`. */
@@ -143,6 +145,7 @@ export async function widgetStatus(pool: Pool, boatId: string, opts: WidgetStatu
     warnings,
     wind: speed === null ? null : { speed: knots(speed), from: from === null ? null : degrees(from), direction: from === null ? null : compass(from) },
     temperature: weather?.current.temperature == null ? null : `${Math.round(weather.current.temperature - 273.15) || 0}°`,
+    sky: weather?.current.icon ? { icon: weather.current.icon, text: weather.current.description ?? '' } : null,
     forecast,
     peak: peak && { ts: peak.ts, gust: `${peak.gust} kn` },
     passage:

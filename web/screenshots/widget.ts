@@ -21,13 +21,13 @@ const inHours = (h: number) => new Date(NOW.getTime() + h * 3600_000).toISOStrin
 const steps = (wind: number[], gust: number[]) => wind.map((w, i) => ({ ts: inHours(3 * (i + 1)), wind: w, gust: gust[i]! }))
 const moored: WidgetStatusDto = {
   boat: 'Blue Haven', state: 'moored', home: false, title: 'Moored in Kiel', last: null, asOf: inHours(-4 / 60), warnings: [],
-  wind: { speed: 9, from: 225, direction: 'SW' }, temperature: '17°',
+  wind: { speed: 9, from: 225, direction: 'SW' }, temperature: '17°', sky: { icon: '02d', text: 'mainly clear' },
   forecast: steps([10, 12, 13, 11, 9, 8, 7, 9], [15, 19, 21, 18, 14, 12, 11, 14]), peak: { ts: inHours(9), gust: '21 kn' },
   passage: null, battery: { name: 'House battery', text: '82 % · 12.7 V', low: false },
 }
 const gusts: WidgetStatusDto = {
   ...moored,
-  wind: { speed: 12, from: 225, direction: 'SW' },
+  wind: { speed: 12, from: 225, direction: 'SW' }, sky: { icon: '10d', text: 'light rain' },
   forecast: steps([14, 17, 20, 18, 14, 11, 9, 8], [21, 26, 31, 28, 21, 17, 14, 12]), peak: { ts: inHours(9), gust: '31 kn' },
   warnings: [{ kind: 'gusts', text: 'Strong gusts: 31 kn', short: 'Strong gusts', at: inHours(9) }],
 }
@@ -48,9 +48,12 @@ const offlineUnderWay: WidgetStatusDto = { ...offline, last: 'Under way to Marst
 const offlineGusts: WidgetStatusDto = { ...gusts, state: 'offline', title: 'Offline', last: 'Moored in Kiel', asOf: inHours(-3) }
 
 // ---- Drawing ----
-/** The three SF Symbols the script uses, drawn here: Apple's own may not be used in pictures like these. */
+/** The SF Symbols the script uses, drawn here: Apple's own may not be used in pictures like these. */
 const svg = (body: string) => `<svg viewBox="0 0 24 24" fill="currentColor">${body}</svg>`
+const cloud = '<path d="M6.5 17h11a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.6 10.1 3.5 3.5 0 0 0 6.5 17z"/>'
 const icons = {
+  'cloud.sun.fill': svg(`<circle cx="8" cy="7.5" r="3"/><path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M8 1.5v1M2 7.5h1M3.8 3.3l.7.7M12.2 3.3l-.7.7"/><g transform="translate(3.5 5.5) scale(.85)">${cloud}</g>`),
+  'cloud.rain.fill': svg(`<g transform="translate(0 -2)">${cloud}</g><path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M8.5 17.5 7 21M12.5 17.5 11 21M16.5 17.5 15 21"/>`),
   'sailboat.fill': svg('<path d="M11 2v14H3zM13 6l7 10h-7zM2 18h20l-3 4H5z"/>'),
   'house.fill': svg('<path d="M12 2 1 12h3v10h6v-7h4v7h6V12h3z"/>'),
   'wifi.slash': svg('<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M6 13.5a9 9 0 0 1 12 0M4 3l16 18"/></g><circle cx="12" cy="18.5" r="2"/>'),

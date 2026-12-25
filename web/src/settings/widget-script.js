@@ -188,6 +188,17 @@ function text(parent, value, font, color = white()) {
   return t
 }
 
+// The weather now, by the code of its icon: 01d is a clear sky by day, 01n by night
+const SKY = {
+  "01d": "sun.max.fill", "01n": "moon.stars.fill", "02d": "cloud.sun.fill", "02n": "cloud.moon.fill",
+  "03": "cloud.fill", "04": "cloud.fill", "09": "cloud.rain.fill", "10": "cloud.rain.fill",
+  "11": "cloud.bolt.rain.fill", "13": "cloud.snow.fill", "50": "cloud.fog.fill",
+}
+const skySymbol = () => (S.sky ? (SKY[S.sky.icon] ?? SKY[S.sky.icon.slice(0, 2)]) : undefined)
+function skyIcon(parent, size) {
+  picture(parent, SFSymbol.named(skySymbol()).image, size, size).tintColor = white()
+}
+
 // ---- Layouts ----
 function header(w) {
   const row = w.addStack()
@@ -202,7 +213,22 @@ function header(w) {
   if (!small) text(row, join(BATTERY === "always" && S.battery?.text, !offline && ago()), Font.systemFont(11), white(0.65))
   w.addSpacer(2)
   if (small && warning && !offline) text(w, warning.short, Font.boldSystemFont(13), warn)
-  else text(w, S.title, Font.boldRoundedSystemFont(small ? 16 : 20))
+  else if (small || underWay || (offline && !stillMoored)) text(w, S.title, Font.boldRoundedSystemFont(small ? 16 : 20))
+  else {
+    // moored: the weather beside the title, where a warning leaves it alone
+    const line = w.addStack()
+    line.centerAlignContent()
+    text(line, S.title, Font.boldRoundedSystemFont(20))
+    line.addSpacer()
+    if (skySymbol()) {
+      line.addSpacer(8)
+      skyIcon(line, 22)
+    }
+    if (S.temperature) {
+      line.addSpacer(5)
+      text(line, S.temperature, Font.mediumSystemFont(16))
+    }
+  }
   if (!stillMoored) return
   if (small && warning) text(w, warning.short, Font.boldSystemFont(11), warn)
   else text(w, small ? S.last : join(S.last, `last seen ${ago()}`), Font.systemFont(small ? 11 : 12), white(0.85))
@@ -215,12 +241,16 @@ function moored(w) {
       const row = w.addStack()
       row.centerAlignContent()
       if (S.wind.from !== null) {
-        picture(row, windArrow(22), 22, 22)
-        row.addSpacer(5)
+        picture(row, windArrow(20), 20, 20)
+        row.addSpacer(4)
       }
-      text(row, `${S.wind.speed} kn`, Font.boldRoundedSystemFont(narrow ? 22 : 25))
-      row.addSpacer(5)
-      text(row, S.wind.direction ?? "", Font.mediumSystemFont(14), white(0.8))
+      text(row, `${S.wind.speed} kn`, Font.boldRoundedSystemFont(narrow ? 20 : 23))
+      row.addSpacer(4)
+      text(row, S.wind.direction ?? "", Font.mediumSystemFont(13), white(0.8))
+      if (skySymbol()) {
+        row.addSpacer()
+        skyIcon(row, narrow ? 18 : 20)
+      }
     }
     if (peak) text(w, `Gusts ${peak.gust} at ${clock(peak.ts)}`, Font.mediumSystemFont(11), accent)
     // with the line under "Offline" a narrow iPhone has no room for it
@@ -242,7 +272,7 @@ function moored(w) {
   const side = row.addStack()
   side.layoutVertically()
   if (warning) text(side, warningText(), Font.boldSystemFont(12), warn)
-  else text(side, join(peak ? `Gusts to ${peak.gust} at ${clock(peak.ts)}` : windText(), S.temperature) || "No weather data", Font.mediumSystemFont(12))
+  else text(side, (peak ? `Gusts to ${peak.gust} at ${clock(peak.ts)}` : windText()) || "No weather data", Font.mediumSystemFont(12))
   if (chart) {
     side.addSpacer(3)
     const h = stillMoored ? 50 : 58

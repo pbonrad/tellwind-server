@@ -2046,6 +2046,13 @@ export type WidgetStatus = {
   }
   /** E.g. "9°" (Celsius). */
   temperature: string | null
+  /** The weather at the boat now; null without a weather service. */
+  sky: null | {
+    /** OpenWeatherMap icon code, "01d" to "50n" (d: day, n: night). */
+    icon: string
+    /** E.g. "light rain". */
+    text: string
+  }
   /** Wind and gusts (kn) at the boat for the next 24 hours; empty without a weather service. */
   forecast: {
     ts: string

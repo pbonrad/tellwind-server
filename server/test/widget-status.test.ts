@@ -79,6 +79,7 @@ describe('boat status for the widget', () => {
     const s = await build()
     expect(s).toMatchObject({ boat: 'Blue Haven', state: 'moored', home: false, title: 'Moored in Kiel', last: null, passage: null })
     expect(s.wind).toMatchObject({ speed: expect.any(Number), direction: expect.stringMatching(/^[NESW]{1,2}$/) })
+    expect(s.sky).toEqual({ icon: expect.stringMatching(/^\d\d[dn]$/), text: expect.stringMatching(/./) })
     expect(s.forecast).toHaveLength(8)
     expect(s.peak!.gust).toBe(`${Math.max(...s.forecast.map((f) => f.gust!))} kn`)
     expect(s.battery).toEqual({ name: 'House battery', text: '82 % · 12.7 V', low: false })
@@ -127,7 +128,7 @@ describe('boat status for the widget', () => {
   it('the weather service failing costs only the weather; hidden records are not used', async () => {
     weatherFails = true
     await send(0, { 'electrical.batteries.house.voltage': 11 })
-    expect(await build()).toMatchObject({ state: 'moored', wind: null, forecast: [], peak: null, temperature: null, warnings: [{ kind: 'battery' }] })
+    expect(await build()).toMatchObject({ state: 'moored', wind: null, forecast: [], peak: null, temperature: null, sky: null, warnings: [{ kind: 'battery' }] })
     await pool.query("INSERT INTO hidden_ranges (boat_id, start_ts, end_ts, reason) VALUES ($1, now() - interval '1 day', now(), 'test')", [boatId])
     expect(await build()).toMatchObject({ battery: null, warnings: [] })
   })
