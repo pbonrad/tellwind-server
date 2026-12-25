@@ -465,6 +465,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - The tide from tide gauges (0.36.0, owner, 2026-12-25: "start with the right tide times as a small release"): the prototype for the tide on routes showed
   Open-Meteo's high water 1 to 1½ hours early in the Wadden Sea, and a tide in the IJsselmeer. Open Waters' gauges predict without the wind; the correction for it
   (Open-Meteo's daily average follows it well) is left for the tide on routes, as its forecasts are not checked yet.
+- Suggested routes and fairways that fall dry (0.36.0, 2026-12-25, step 2 of the tide on routes): Harlingen to Terschelling never had enough water, as it
+  followed the Slenk where the map draws it, over ground the survey shows dry. A fairway's line now costs more for each metre missing
+  (`FAIRWAY_SHALLOW`), so the route goes round by deep water (20.1 nm instead of 17.5); the Slenk itself has 1.5 m at the lowest tide. Not closed: the bar off
+  Harlingen has no other way in. Buoys and line agree on the map there, so either they or the survey are out of date.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

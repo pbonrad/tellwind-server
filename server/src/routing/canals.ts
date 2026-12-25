@@ -8,7 +8,7 @@ import { LAND } from '../seascape/tiles.ts'
 import { closed, type Grid } from './grid.ts'
 import { Passages, type Bridge } from './passages.ts'
 import { BARRED, type Router } from './router.ts'
-import { BEAM_M, BESIDE_CHAMBER_M, CLOSED_TOLL, CLOSES_LINES, DIRECTIONS, IN_LINE, JOINED, LOCK_SIDE_M, LONGEST_M, NARROW, NARROW_M, NARROW_RUN_M, NO_ENTRY_M, NO_ENTRY_ROW_M, ON_GATE_M, PUDDLE_M2, SAME_LOCK_M, SINGLE_M, SLUICE_M, SPAN_M, TALL_M, THROUGH_RED, TOLL, TO_LAND, WIDER_M, type Costs } from './rules.ts'
+import { BEAM_M, BESIDE_CHAMBER_M, CLOSED_TOLL, CLOSES_LINES, DIRECTIONS, FAIRWAY_SHALLOW, IN_LINE, JOINED, LOCK_SIDE_M, LONGEST_M, NARROW, NARROW_M, NARROW_RUN_M, NO_ENTRY_M, NO_ENTRY_ROW_M, ON_GATE_M, PUDDLE_M2, SAME_LOCK_M, SINGLE_M, SLUICE_M, SPAN_M, TALL_M, THROUGH_RED, TOLL, TO_LAND, WIDER_M, type Costs } from './rules.ts'
 
 /**
  * Canals, rivers and fairways beside the grid of depths (release 0.34, suggested routes): the network of their lines
@@ -509,7 +509,9 @@ export class Canals {
         return
       }
       const factor = w.line < 0 ? JOINED : this.#narrow.has(way) ? NARROW : costs.canal
-      this.#cost[way] = (w.length * (factor + slowCostOf(cell) + (extra || (w.line >= 0 && onLines.has(this.#doors.get(cell)!)) ? 0 : (barredCost[bar] ?? 0))) + extra) / cellM
+      // through open water the depths decide, not the line on the map: channels move
+      const shallow = water && w.fairway ? FAIRWAY_SHALLOW * this.#router.missing(cell) : 0
+      this.#cost[way] = (w.length * (factor + shallow + slowCostOf(cell) + (extra || (w.line >= 0 && onLines.has(this.#doors.get(cell)!)) ? 0 : (barredCost[bar] ?? 0))) + extra) / cellM
     })
   }
 

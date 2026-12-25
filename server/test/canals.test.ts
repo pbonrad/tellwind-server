@@ -121,6 +121,28 @@ describe('suggested routes through canals (0.34)', () => {
     expect(Math.min(...ys)).toBeGreaterThan(126.7)
   })
 
+  it('a fairway drawn over ground that falls dry is left for deep water, and followed where there is none or the survey is coarse (the Slenk, the bar off Harlingen)', async () => {
+    const fairway: Shape = { ...short, properties: { category: 'fairway' } }
+    const flats = (deep: boolean, coarse = 0) => {
+      const grid = seas()
+      for (let y = 0; y < grid.height; y++) {
+        const gap = deep && y >= 225 && y <= 235
+        grid.depth.fill(gap ? 1000 : -50, y * grid.width + 100, y * grid.width + 151)
+        if (!gap) grid.coarse.fill(coarse, y * grid.width + 100, y * grid.width + 151)
+      }
+      return grid
+    }
+    const round = await go(flats(true), [fairway])
+    expect(round.status).toBe('ok')
+    expect(Math.min(...round.ys)).toBeGreaterThan(200)
+    for (const grid of [flats(false), flats(true, 1)]) {
+      const over = await go(grid, [fairway])
+      expect(over.status).toBe('ok')
+      expect(over.ys.length).toBeGreaterThan(20)
+      expect(Math.max(...over.ys)).toBeLessThan(130)
+    }
+  })
+
   it('a canal\'s bends of a few metres are no points of the route where there is water on both sides; where there is not, or at a bridge, they stay', async () => {
     // bends of 7 m, in cells of 46 m
     const bends = canal([95, 128], ...Array.from({ length: 9 }, (_, i): Point => [105 + i * 5, 128 + (i % 2 ? 0.15 : 0)]), [155, 128])

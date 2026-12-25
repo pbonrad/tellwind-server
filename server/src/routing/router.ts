@@ -210,6 +210,9 @@ export class Router {
   /** Whether the water here is too shallow for the draft. */
   isRed = (i: number) => this.grid.depth[i]! < this.#draft
 
+  /** How much water is missing for the draft (m), where the survey is fine enough to tell. */
+  missing = (i: number) => (this.grid.coarse[i] ? 0 : Math.max(0, this.#draft - this.grid.depth[i]!) / 100)
+
   /** Whether a channel is needed here: too shallow, closed or not known without it. */
   needsChannel = (i: number) => this.isRed(i) || this.grid.depth[i]! >= DOUBTFUL
 
