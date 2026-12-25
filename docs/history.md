@@ -433,6 +433,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Mapped waterways where the depths show enough water (owner, 2026-12-25: "way too complicated", Krabbersgat): a suggestion that follows a
   mapped line there is drawn over the open water as one, straight where it can be. It had gone from line to water and back in short bits along the
   shore. Tried and left out: a line as dear as the water around it (it dodged sideways in narrow water, Brunsbüttel).
+- The editor's buttons (owner, 2026-12-25: they took too much room): Undo, Redo and "Calculate again" are icons in the line with the distance;
+  "Fewer points" is gone. "Export all" on the Routes page: every route in one GPX file, for another Tellwind.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

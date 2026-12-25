@@ -5,7 +5,7 @@ import type { OnTheWay as OnTheWayData, PlannedRoute, Position, PassedBridge, Ro
 import { useSession } from '../app/session.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { formatBoatLength, formatDistance, formatLocale } from '../format/units.ts'
+import { formatBoatLength, formatDistance } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { LineEditorOptions } from '../map/LineEditor.tsx'
 import { badStretches, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
@@ -14,7 +14,6 @@ import { errorText } from '../pages/misc.tsx'
 import {
   append,
   cleaned,
-  fewerPoints,
   insertAfter,
   lengthOf,
   middleAfter,
@@ -433,36 +432,36 @@ function HowToCreate({ editor }: { editor: RouteEditor }) {
   )
 }
 
-function Tools({ editor }: { editor: RouteEditor }) {
-  const { drawing: d, change, boat } = editor
-  const fewer = useMemo(() => fewerPoints(d.points), [d.points])
+/** One line (owner, 2026-12-25: the buttons took too much room): how long the route is, and Undo, Redo and "Calculate again" as icons. */
+function Head({ editor, credit = false }: { editor: RouteEditor; credit?: boolean }) {
+  const { drawing: d, change } = editor
   return (
-    <>
-      <div className="editor-tools" role="group" aria-label={t('editor.tools')}>
-        <button type="button" className="button-secondary" disabled={!d.past.length} onClick={() => change(undo)}>
-          <Icon name="undo" size={18} />
-          {t('editor.undo')}
-        </button>
-        <button type="button" className="button-secondary" disabled={!d.future.length} onClick={() => change(redo)}>
-          <Icon name="redo" size={18} />
-          {t('editor.redo')}
-        </button>
+    <div className="editor-head">
+      <div className="editor-line">
+        <Totals editor={editor} />
+        {credit ? <span className="muted editor-credit">{t('legs.notForNavigation')}</span> : null}
       </div>
-      {boat && !d.points.length ? (
-        <button type="button" className="button-secondary editor-wide" onClick={() => change((x) => append(x, [boat.longitude, boat.latitude]))}>
-          <Icon name="boat" size={18} />
-          {t('editor.fromBoat')}
+      <div className="editor-tools" role="group" aria-label={t('editor.tools')}>
+        <button type="button" className="icon-button" disabled={!d.past.length} onClick={() => change(undo)} aria-label={t('editor.undo')} title={t('editor.undo')}>
+          <Icon name="undo" size={20} />
         </button>
-      ) : null}
-      {fewer ? (
-        <div className="editor-fewer">
-          <button type="button" className="button-secondary" onClick={() => change((x) => replacePoints(x, fewer.points))}>
-            {t('editor.fewer')}
-          </button>
-          <span className="muted">{t('editor.fewerHint', { before: d.points.length.toLocaleString(formatLocale()), after: String(fewer.points.length), metres: String(Math.max(1, Math.ceil(fewer.deviation))) })}</span>
-        </div>
-      ) : null}
-    </>
+        <button type="button" className="icon-button" disabled={!d.future.length} onClick={() => change(redo)} aria-label={t('editor.redo')} title={t('editor.redo')}>
+          <Icon name="redo" size={20} />
+        </button>
+        <Again editor={editor} />
+      </div>
+    </div>
+  )
+}
+
+function StartFromBoat({ editor }: { editor: RouteEditor }) {
+  const { drawing: d, change, boat } = editor
+  if (!boat || d.points.length) return null
+  return (
+    <button type="button" className="button-secondary editor-wide" onClick={() => change((x) => append(x, [boat.longitude, boat.latitude]))}>
+      <Icon name="boat" size={18} />
+      {t('editor.fromBoat')}
+    </button>
   )
 }
 
@@ -545,13 +544,13 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
     const none = s.state === 'none' && answer && (answer.status === 'no_water' || answer.status === 'too_far' || answer.status === 'no_way') ? answer.status : null
     return (
       <>
-        {none ? null : (
+        {/* for a route that is there already it is beside Undo and Redo (`Again`) */}
+        {none || s.again ? null : (
           <button type="button" className="button-secondary editor-wide" onClick={s.ask}>
             <Icon name="routes" size={18} />
-            {t(s.again ? 'suggest.again' : 'suggest.button')}
+            {t('suggest.button')}
           </button>
         )}
-        {s.again && !none && s.state === 'offer' ? <p className="muted editor-hint">{t('suggest.againHint')}</p> : null}
         {none || s.state === 'failed' ? (
           <p className="editor-note" role="status">
             {answer?.blockers.length && none === 'no_way' ? blockedText(answer.blockers, answer.airHeight) : t(`suggest.${none ?? 'failed'}`)}
@@ -630,6 +629,17 @@ function Notes({ editor }: { editor: RouteEditor }) {
         </p>
       ) : null}
     </>
+  )
+}
+
+/** "Calculate again" for a route that is there already, beside Undo and Redo (owner's wish 2026-12-25); there but off while it would say nothing new. */
+function Again({ editor }: { editor: RouteEditor }) {
+  const s = editor.suggest
+  if (!s?.again || s.state === 'draft') return null
+  return (
+    <button type="button" className="icon-button" disabled={s.state !== 'offer' && s.state !== 'failed'} onClick={s.ask} aria-label={t('suggest.again')} title={`${t('suggest.again')}: ${t('suggest.againHint')}`}>
+      <Icon name="again" size={20} />
+    </button>
   )
 }
 
@@ -781,9 +791,9 @@ export function EditorPanel({ editor }: { editor: RouteEditor }) {
     <div className="dash-panel">
       <div className="tab-panel track-panel editor-panel">
         <HowToCreate editor={editor} />
-        <Totals editor={editor} />
+        <Head editor={editor} />
         <p className="muted editor-hint">{hintOf(editor)}</p>
-        <Tools editor={editor} />
+        <StartFromBoat editor={editor} />
         <SuggestRoute editor={editor} />
         <Notes editor={editor} />
         <PointList editor={editor} />
@@ -833,16 +843,13 @@ export function EditorBars({ editor }: { editor: RouteEditor }) {
       </div>
       <div ref={bottom} className="editor-bar editor-bar-bottom">
         <HowToCreate editor={editor} />
-        <div className="editor-line">
-          <Totals editor={editor} />
-          <span className="muted editor-credit">{t('legs.notForNavigation')}</span>
-        </div>
+        <Head editor={editor} credit />
         {/* the suggestion's own notes need the room */}
         {editor.suggest?.state === 'found' && editor.drawing.selected === null ? null : <p className="muted editor-hint">{hintOf(editor)}</p>}
         <SuggestRoute editor={editor} />
         <Way editor={editor} short />
         <Notes editor={editor} />
-        <Tools editor={editor} />
+        <StartFromBoat editor={editor} />
         <PointList editor={editor} />
       </div>
     </>

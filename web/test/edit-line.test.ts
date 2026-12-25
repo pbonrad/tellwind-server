@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { append, cleaned, fewerPoints, insertAfter, lengthOf, MANY_POINTS, MAX_DEVIATION, middleAfter, movePoint, redo, removePoint, sameLine, select, startDrawing, undo, type Point } from '../src/planned/editLine.ts'
+import { append, cleaned, insertAfter, lengthOf, middleAfter, movePoint, redo, removePoint, sameLine, select, startDrawing, undo, type Point } from '../src/planned/editLine.ts'
 
 const A: Point = [10, 54]
 const B: Point = [10, 54.1]
@@ -45,34 +45,5 @@ describe('drawing a line', () => {
     expect(lengthOf([A])).toBe(0)
     expect(middleAfter([A, B], 0)).toEqual([10, 54.05])
     expect(middleAfter([A, B], 1)).toBeNull()
-  })
-})
-
-describe('fewer points', () => {
-  it('nothing for a short line, or one that needs all its points', () => {
-    expect(fewerPoints([A, B, C])).toBeNull()
-    expect(fewerPoints(Array.from({ length: 80 }, (_, i): Point => [10 + i / 100, 54 + (i % 2) / 10]))).toBeNull()
-  })
-
-  it('keeps the ends and the shape, and says how far the line moves', () => {
-    const wavy = Array.from({ length: 2000 }, (_, i): Point => [10 + i / 5000, 54 + Math.sin(i / 60) / 200])
-    const less = fewerPoints(wavy)!
-    expect(less.points.length).toBeLessThan(MANY_POINTS)
-    expect(less.points.length).toBeGreaterThan(20)
-    expect([less.points[0], less.points.at(-1)]).toEqual([wavy[0], wavy.at(-1)])
-    expect(less.deviation).toBeGreaterThan(0)
-    expect(less.deviation).toBeLessThanOrEqual(MAX_DEVIATION)
-    expect(Math.abs(lengthOf(less.points) / lengthOf(wavy) - 1)).toBeLessThan(0.02)
-  })
-
-  it('a straight line of many points becomes its ends', () => {
-    expect(fewerPoints(Array.from({ length: 100 }, (_, i): Point => [10, 54 + i / 1000]))!.points).toHaveLength(2)
-  })
-
-  it('20,000 points take no noticeable time', () => {
-    const long = Array.from({ length: 20_000 }, (_, i): Point => [10 + i / 5000, 54 + Math.sin(i / 60) / 200 + Math.sin(i / 7) / 9000])
-    const t = performance.now()
-    fewerPoints(long)
-    expect(performance.now() - t).toBeLessThan(1000)
   })
 })

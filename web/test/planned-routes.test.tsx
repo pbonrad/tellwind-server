@@ -497,17 +497,6 @@ describe('changing a route on the map', () => {
     fireEvent.click(button('Try again'))
     expect(await screen.findByRole('region', { name: 'On the way' })).toBeInTheDocument()
   })
-
-  it('offers fewer points for a long line, one step to undo', async () => {
-    const coordinates = Array.from({ length: 500 }, (_, i) => [10 + i / 2000, 54.4 + Math.sin(i / 40) / 100])
-    await edit({ ...three(), geometry: { type: 'LineString', coordinates } })
-    expect(map.props!.edit!.points).toHaveLength(500)
-    expect(screen.getByText(/^500 → \d+ points, the line moves at most \d+ m$/)).toBeInTheDocument()
-    fireEvent.click(button('Fewer points'))
-    expect(map.props!.edit!.points.length).toBeLessThan(100)
-    fireEvent.click(button('Undo'))
-    expect(map.props!.edit!.points).toHaveLength(500)
-  })
 })
 
 describe('suggested routes (0.33)', () => {
@@ -605,7 +594,8 @@ describe('suggested routes (0.33)', () => {
     expect(calls.filter((c) => c.path.endsWith('/suggest')).map((c) => c.body)).toEqual([{ from: { longitude: 10.2, latitude: 54.35 }, to: { longitude: 10.2, latitude: 54.85 } }])
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(points()).toEqual(old.geometry.coordinates)
-    expect(screen.getByRole('button', { name: 'Calculate again' })).toBeEnabled()
+    // beside Undo and Redo (owner, 2026-12-25)
+    expect(within(screen.getByRole('button', { name: 'Undo' }).parentElement!).getByRole('button', { name: 'Calculate again' })).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(router.state.location.search).toBe(''))

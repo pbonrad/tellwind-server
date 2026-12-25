@@ -72,9 +72,9 @@ export function RoutesPage() {
         {routes.data.length ? (
           <div className="page-head-actions">
             {drawLink}
-            <a className="button-secondary" href={urlFor('exportRoutes', { params: { boatId: boat.id } })} download title={t('routes.exportHint')}>
+            <a className="button-secondary routes-export" href={urlFor('exportRoutes', { params: { boatId: boat.id } })} download title={t('routes.exportHint')}>
               <Icon name="download" size={18} />
-              {t('routes.exportAll')}
+              <span>{t('routes.exportAll')}</span>
             </a>
             {importButton}
           </div>

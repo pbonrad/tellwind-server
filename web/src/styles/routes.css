@@ -1782,6 +1782,19 @@
 .routes-page a.button-secondary {
   text-decoration: none;
 }
+/* a phone's header has room for two names beside its title: the export as an icon */
+@media (max-width: 560px) {
+  .routes-page .page-head-actions > * {
+    padding-inline: var(--space-3);
+  }
+  .routes-export span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 .editor-panel {
   display: grid;
   align-content: start;
@@ -1798,8 +1811,7 @@
   font-size: 1.15rem;
 }
 .editor-hint,
-.editor-credit,
-.editor-fewer span {
+.editor-credit {
   font-size: 0.8125rem;
 }
 .editor-note {
@@ -1808,21 +1820,22 @@
   background: var(--surface-2);
   font-size: 0.875rem;
 }
-.editor-tools {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-.editor-tools button {
-  padding-inline: var(--space-2);
-  justify-content: center;
-  white-space: nowrap;
-}
-.editor-fewer {
+.editor-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.editor-tools {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.editor-tools .icon-button {
+  width: 40px;
+  height: 40px;
+  color: inherit;
 }
 .editor-actions .button-quiet {
   margin-right: auto;
