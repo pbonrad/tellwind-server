@@ -9,7 +9,7 @@ import { distances, part } from '../src/geo/line.ts'
 import { landAlong } from '../src/seamap/land.ts'
 import { dropFeet, Depths, stretches, type DepthSamples } from '../src/seascape/along.ts'
 import { correctionFor, lowWaterAt, Surveys } from '../src/seascape/datum.ts'
-import { checkPendingDepths } from '../src/seascape/routes.ts'
+import { besideOf, checkPendingDepths } from '../src/seascape/routes.ts'
 import { decodeDepths, DRYING, LAND, SeascapeTiles, UNKNOWN } from '../src/seascape/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
@@ -53,6 +53,14 @@ describe('what is tight or too shallow along a line', () => {
     expect(found([{ at: 1400, reach: 500 }])).toMatchObject({ stretches: [{ kind: 'shallow', depth: 1.5 }], noDepth: 250 })
     // deep water there stays known, and only part of a shoal may lie near
     expect(found([{ at: 800, reach: 200 }])).toMatchObject({ stretches: [{ depth: 1 }, { depth: 1.5 }], noDepth: 25 })
+  })
+
+  it('in the harbour at an end as well: from what a line passes', () => {
+    const s = samples([...many(10, 1), ...many(40, 5), ...many(10, 1)])
+    const way = { locks: [], bridges: [], harbours: [{ distance: s.length }] }
+    // the start is no harbour: its shoal stays
+    expect(stretches(s, 1.9, besideOf(way)).stretches.map((x) => Math.round(x.from))).toEqual([0])
+    expect(stretches(s, 1.9, besideOf({ ...way, harbours: [{ distance: 0 }, ...way.harbours] }))).toMatchObject({ stretches: [], noDepth: 475 })
   })
 
   it('the same samples with another draft', () => {

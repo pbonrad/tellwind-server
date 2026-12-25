@@ -18,7 +18,8 @@ import { Lakes } from './waters.ts'
  * is not there.
  * Between the red and green marks of a channel a coarse survey is not believed either (0.33, owner's decision 2026-12-24): it
  * shows the banks beside a narrow channel, not the channel. Too shallow or tight there counts as no depth known.
- * Nor beside a lock or a bridge (owner, 2026-12-25): walls and gates make nearly every one look too shallow. Where they are is only
+ * Nor beside a lock or a bridge, nor at an end that lies in a harbour (owner, 2026-12-25): walls and gates make nearly every one look
+ * too shallow. An end anywhere else keeps its marks: there a shoal is worth knowing. Where they are is only
  * known on reading (`Beside`).
  * Not for navigation: the surveys are coarse and some are old, and a rock may be missing.
  */
@@ -48,12 +49,12 @@ export interface DepthSamples {
   marked?: boolean[]
 }
 
-/** A lock or a bridge on the line, by its distance from the start (m), and how far around it too little water is not believed (m). */
+/** A lock, a bridge or the harbour at an end of the line, by its distance from the start (m), and how far around it too little water is not believed (m). */
 export interface Beside {
   at: number
   reach: number
 }
-export const BESIDE_M = { lock: 500, bridge: 300 }
+export const BESIDE_M = { lock: 500, bridge: 300, harbour: 500 }
 
 export interface Stretch {
   kind: 'tight' | 'shallow'
