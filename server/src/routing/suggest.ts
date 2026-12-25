@@ -175,6 +175,9 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
   return { status: nothing, ...(blockers.length ? { blockers } : {}) }
 }
 
+/** One place in so many along a leg is looked at first. */
+const GLANCE = 12
+
 /** A path on the grid or on the network, as one search found it. */
 interface Piece {
   onNet: boolean
@@ -578,6 +581,16 @@ class Obstacles {
     const parts = Math.max(1, Math.ceil(length * 3))
     const [west, east] = a[0] < b[0] ? [a[0], b[0]] : [b[0], a[0]]
     const [south, north] = a[1] < b[1] ? [a[1], b[1]] : [b[1], a[1]]
+    // most are closed or too dear, which a few places along them tell, were the rest as cheap as can be
+    if (parts > 2 * GLANCE) {
+      let least = length * LEAST_COST
+      for (let k = GLANCE >> 1; k <= parts; k += GLANCE) {
+        const c = router.costThen(Math.floor(p.y + ((q.y - p.y) * k) / parts) * grid.width + Math.floor(p.x + ((q.x - p.x) * k) / parts), costs)
+        if (!c) return null
+        least += ((c - LEAST_COST) * length) / (parts + 1)
+      }
+      if (least * (1 - 1e-9) > most) return null
+    }
     /** The channels this line may lie in, looked for once needed. */
     let here: Leg[] | null = null
     let sum = 0

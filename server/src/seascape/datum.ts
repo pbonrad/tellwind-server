@@ -4,6 +4,7 @@ import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
 import { OVERVIEW_ZOOM } from './tiles.ts'
+import { areaOf, inside, type Area } from '../seamap/land.ts'
 
 /**
  * From a survey's reference level to the lowest tide. Seascape's depths keep each survey's own level: mean sea level
@@ -136,11 +137,11 @@ export function correctionFor(low: LowWater | null, inLake: boolean): Correction
   return { cm: Math.round(low.value * 100) + 30, uncertainty: Math.round(low.value * 20) }
 }
 
-interface Area {
+interface Surveyed {
   lowWater: boolean
   cell: number
   extent: number
-  rings: { x: number; y: number }[][]
+  area: Area
 }
 
 /** What is known about the depths at a position. */
@@ -162,7 +163,7 @@ const cellOf = (maxZoom: number) => (maxZoom >= 11 ? 0 : maxZoom === 10 ? 115 : 
  * finest one for the cell. Outside all surveys and in a tile that cannot be read: the ocean map.
  */
 export class Surveys {
-  readonly #tiles = new Map<string, Area[]>()
+  readonly #tiles = new Map<string, Surveyed[]>()
 
   constructor(tiles: Tile[]) {
     for (const t of tiles) if (t.data) this.#tiles.set(`${t.x}/${t.y}`, areasOf(t.data))
@@ -173,32 +174,20 @@ export class Surveys {
     const x = mercatorX(lon, n)
     const y = mercatorY(lat, n)
     const areas = this.#tiles.get(`${Math.floor(x)}/${Math.floor(y)}`) ?? []
-    const here = areas.filter((a) => inside(a.rings, (x - Math.floor(x)) * a.extent, (y - Math.floor(y)) * a.extent))
+    const here = areas.filter((a) => inside(a.area, (x - Math.floor(x)) * a.extent, (y - Math.floor(y)) * a.extent))
     if (!here.length) return OCEAN
     return { lowWater: here.every((a) => a.lowWater), cell: Math.min(...here.map((a) => a.cell)) }
   }
 }
 
-function areasOf(data: Uint8Array): Area[] {
+function areasOf(data: Uint8Array): Surveyed[] {
   try {
     const layer = new VectorTile(new PbfReader(data)).layers.coverage
     return Array.from({ length: layer?.length ?? 0 }, (_, i) => {
       const f = layer!.feature(i)
-      return { lowWater: LOW_WATER_SURVEYS.has(String(f.properties.source_id)), cell: cellOf(Number(f.properties.source_maxzoom)), extent: f.extent, rings: f.loadGeometry() }
+      return { lowWater: LOW_WATER_SURVEYS.has(String(f.properties.source_id)), cell: cellOf(Number(f.properties.source_maxzoom)), extent: f.extent, area: areaOf(f) }
     })
   } catch {
     return []
   }
-}
-
-function inside(rings: { x: number; y: number }[][], x: number, y: number): boolean {
-  let odd = false
-  for (const ring of rings) {
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const a = ring[i]!
-      const b = ring[j]!
-      if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) odd = !odd
-    }
-  }
-  return odd
 }

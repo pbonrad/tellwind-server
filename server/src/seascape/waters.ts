@@ -31,15 +31,12 @@ function separate(wet: (i: number) => boolean, width: number, visit: (water: num
       const i = stack[--top]!
       visit(count, i)
       const x = i % width
-      const add = (j: number) => {
-        if (water[j]! >= 0 || !wet(j)) return
+      for (let k = 0; k < 4; k++) {
+        const j = k === 0 ? (x > 0 ? i - 1 : -1) : k === 1 ? (x < width - 1 ? i + 1 : -1) : k === 2 ? i - width : i + width
+        if (j < 0 || j >= size || water[j]! >= 0 || !wet(j)) continue
         water[j] = count
         stack[top++] = j
       }
-      if (x > 0) add(i - 1)
-      if (x < width - 1) add(i + 1)
-      if (i >= width) add(i - width)
-      if (i < size - width) add(i + width)
     }
     count++
   }

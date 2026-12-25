@@ -31,6 +31,8 @@ const CHAMBER_M = 20
 /** A line leads through a chamber with so much of it inside (m), looked at in such steps. */
 const THROUGH_M = 20
 const STEP_M = 5
+/** Locks are filed under squares so wide (units of the plane). */
+const FILED = 16
 /** The register's word goes before any zoom's. */
 const REGISTER_ZOOM = 99
 
@@ -126,6 +128,10 @@ export class Passages {
   /** Of the register: where the map has none. */
   readonly #listedLocks: Chamber[] = []
   #outlines: Outline[] | null = null
+  /** All locks by square, in the order they count; null: to be made again. */
+  #filed: Map<string, Chamber[]> | null = null
+  /** Goes up with every bridge and lock added. */
+  changes = 0
   readonly #closedLocks: { name: string | null; at: { x: number; y: number }[] }[] = []
   readonly #listed: Listed
 
@@ -166,6 +172,7 @@ export class Passages {
         const details = c.details as BridgeDetails
         // cut by a tile's edge it is in two of them
         const more = known?.zoom === zoom ? known.points : []
+        this.changes++
         this.#bridges.set(key, { name: c.name, details, verdict: verdictOf(details, this.#airHeight), points: [...more, ...points.map(on)], zoom })
       }
       if (c.kind === 'lock') {
@@ -173,6 +180,8 @@ export class Passages {
         for (const polygon of (type === 'Polygon' ? [coordinates] : coordinates) as [number, number][][][]) {
           const rings = polygon.map((ring) => ring.map(on))
           const area = areaOf(rings)
+          this.changes++
+          this.#filed = null
           this.#locks.set(area.box.map((v) => v.toFixed(1)).join(), { name: c.name, open: this.#standsOpen(area), area })
         }
       }
@@ -191,8 +200,21 @@ export class Passages {
 
   /** The lock a place on the plane lies in. */
   lockAt(x: number, y: number): { name: string | null; open: boolean } | null {
-    for (const lock of this.#locks.values()) if (inside(lock.area, x, y)) return lock
-    return this.#listedLocks.find((lock) => inside(lock.area, x, y)) ?? null
+    if (!this.#filed) {
+      this.#filed = new Map()
+      for (const lock of [...this.#locks.values(), ...this.#listedLocks]) {
+        const [w, n, e, s] = lock.area.box.map((v) => Math.floor(v / FILED)) as Area['box']
+        for (let i = w; i <= e; i++) {
+          for (let j = n; j <= s; j++) {
+            const there = this.#filed.get(`${i}/${j}`)
+            if (there) there.push(lock)
+            else this.#filed.set(`${i}/${j}`, [lock])
+          }
+        }
+      }
+    }
+    if (!this.#filed.size) return null
+    return this.#filed.get(`${Math.floor(x / FILED)}/${Math.floor(y / FILED)}`)?.find((lock) => inside(lock.area, x, y)) ?? null
   }
 
   /** The middle of each lock that has to be worked and has a line, from gate to gate. */
@@ -228,12 +250,13 @@ export class Passages {
     const extra = new Float64Array(net.ways.length)
     const bridges: Tolls['bridges'] = new Map()
     const list = [...this.#bridges.values()]
+    const opening = list.filter((b) => b.verdict === 'mustOpen')
     /** Each bridge that opens once on a line, however many of its spans lie there. */
     const counted = new Set<string>()
     for (const span of list) {
       if (span.verdict === 'fits' || this.#fitsBeside(span)) continue
       // a low fixed span beside one that opens is that one, also where only the fixed one lies on the line (Alphen)
-      const b = span.verdict === 'mustOpen' ? span : (this.#opensBeside(span, list) ?? span)
+      const b = span.verdict === 'mustOpen' ? span : (this.#opensBeside(span, opening) ?? span)
       /** The nearest way of each line; each join by itself, or it would lead round the bridge (Amsterdam, Leliesluis). */
       const nearest = new Map<number, { way: number; off: number }>()
       for (const p of span.points) {

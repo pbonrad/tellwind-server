@@ -185,6 +185,7 @@ export class Canals {
 
   /** What tiles at zoom 14 say about the lines and bridges in them. */
   read(tiles: Tile[]): void {
+    const [changes, barriers] = [this.#passages.changes, this.#barriers.length]
     const fresh: number[] = []
     for (const t of tiles) {
       const key = `${t.x}/${t.y}`
@@ -201,7 +202,7 @@ export class Canals {
     for (const [a, b] of canalsThroughLakes(tiles, SEAMAP_ZOOM)) this.#leads.push([this.#grid.positionOf(...a), this.#grid.positionOf(...b)])
     // in the order they were made, those of a line follow each other
     this.#compare(fresh.sort((a, b) => a - b))
-    this.#stale = true
+    if (this.#passages.changes > changes || this.#barriers.length > barriers) this.#stale = true
   }
 
   /** Ways one after the other against the map's land: over it, or too narrow. */

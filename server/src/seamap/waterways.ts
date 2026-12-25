@@ -153,6 +153,9 @@ export const canalsThroughLakes = (tiles: Tile[], zoom: number): [[number, numbe
   return found.flatMap((l) => (l.kind === FLOW && canals.has(l.name) ? l.legs : []))
 }
 
+/** Two whole numbers as one key: up to 33 million either way. */
+const pairOf = (x: number, y: number) => (x + 2 ** 25) * 2 ** 26 + y + 2 ** 25
+
 export class Waterways {
   readonly #plane: Plane
   /** The points, on the plane. */
@@ -163,8 +166,8 @@ export class Waterways {
   readonly at: number[][] = []
   /** Where a line of a tile begins or ends, also where another one meets it. */
   readonly #lineEnds = new Set<number>()
-  readonly #points = new Map<string, number>()
-  readonly #squares = new Map<string, number[]>()
+  readonly #points = new Map<number, number>()
+  readonly #squares = new Map<number, number[]>()
 
   /** `isWater`: whether the search goes to a place on the plane by itself; lines are joined to such water. */
   constructor(tiles: Tile[], zoom: number, plane: Plane, isWater?: (p: { x: number; y: number }) => boolean) {
@@ -195,7 +198,7 @@ export class Waterways {
     const found = new Map<number, { way: number; off: number }>()
     for (let i = -reach; i <= reach; i++) {
       for (let j = -reach; j <= reach; j++) {
-        for (const way of this.#squares.get(`${Math.floor(p.x / side) + i}/${Math.floor(p.y / side) + j}`) ?? []) {
+        for (const way of this.#squares.get(pairOf(Math.floor(p.x / side) + i, Math.floor(p.y / side) + j)) ?? []) {
           const off = this.#off(this.ways[way]!, p)
           if (off <= metres) found.set(way, { way, off })
         }
@@ -274,14 +277,14 @@ export class Waterways {
     const [cx, cy] = [Math.round(x / step), Math.round(y / step)]
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
-        const known = this.#points.get(`${cx + i}/${cy + j}`)
+        const known = this.#points.get(pairOf(cx + i, cy + j))
         if (known !== undefined && Math.hypot(this.x[known]! - x, this.y[known]! - y) <= step) return known
       }
     }
     const point = this.x.push(x) - 1
     this.y.push(y)
     this.at.push([])
-    this.#points.set(`${cx}/${cy}`, point)
+    this.#points.set(pairOf(cx, cy), point)
     return point
   }
 
@@ -307,7 +310,7 @@ export class Waterways {
     const parts = Math.ceil(length / this.#plane.unit)
     for (let k = 0; k < parts; k++) {
       const t = (k + 0.5) / parts
-      const square = `${Math.floor((this.x[a]! + (this.x[b]! - this.x[a]!) * t) / side)}/${Math.floor((this.y[a]! + (this.y[b]! - this.y[a]!) * t) / side)}`
+      const square = pairOf(Math.floor((this.x[a]! + (this.x[b]! - this.x[a]!) * t) / side), Math.floor((this.y[a]! + (this.y[b]! - this.y[a]!) * t) / side))
       const there = this.#squares.get(square)
       if (!there) this.#squares.set(square, [way])
       else if (there.at(-1) !== way) there.push(way)
