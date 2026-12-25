@@ -14,7 +14,7 @@ script makes them for a made-up boat, and fonts and spacing on your device diffe
 |---|---|---|
 | [Moored](#moored) | Blue | The place, the wind now, wind and gusts for the next 24 hours |
 | [Under way](#under-way) | Green | The arrival, the distance to go and the progress |
-| [Offline](#offline) | Grey | When it was last seen, and what it was doing |
+| [Offline](#offline) | Grey | When it was last seen and what it was doing; if it was moored, also the weather there |
 
 - **[Warnings](#when-something-needs-a-look)** for thunderstorms, a low battery and strong gusts are in orange.
 - **Sizes:** small and medium on the Home Screen, and three on the [Lock Screen](#on-the-lock-screen).
@@ -49,10 +49,15 @@ With engine detection, the title says *Motoring* while the engine runs.
 
 ## Offline
 
-<img src="screenshots/widget-offline.png" alt="Offline. Last seen 3 h ago, moored in Kiel" width="548">
+<img src="screenshots/widget-offline.png" alt="Offline, last seen moored in Kiel 3 h ago: wind south-west 9 kn, gusts to 21 kn at 20:00, with the chart; the same with strong gusts of 31 kn; and offline, last seen under way to Marstal 3 h ago, without the weather" width="548">
 
-**Shows** when Tellwind last heard from the boat, and what it was doing then. Often it is just a lost connection.
-Weather warnings still appear, for the boat's last known position.
+The widget shows when Tellwind last heard from the boat, and what it was doing then. Often it is just a lost connection.
+
+**Last seen moored**, it also shows the wind now and the next 24 hours, as for a [moored](#moored) boat. The forecast
+is for the boat's last known position. On iPhones with a narrow screen the small widget leaves out the chart.
+
+**Last seen under way**, it shows no forecast, because the boat may be far from its last position by now. Warnings
+still appear, for that last position.
 
 ## When something needs a look
 
@@ -78,9 +83,11 @@ A battery shows only when it is low. To see it always on the Home Screen, change
 
 | Widget | Shows |
 |---|---|
-| Circular | The wind now, or a symbol when the boat is offline |
+| Circular | The wind now; offline a symbol, with the wind if the boat was last seen moored |
 | Rectangular | What the boat does, and below it the warning, the arrival or the wind |
 | One line, above the clock | What the boat does, with the arrival or the wind; no warnings |
+
+Offline, they show the weather and its warnings only if the boat was last seen moored.
 
 Anyone who can see your Lock Screen can read them.
 

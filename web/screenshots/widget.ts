@@ -44,6 +44,8 @@ const noDestination: WidgetStatusDto = {
   ...sailing, title: 'Sailing from Kiel', passage: { speed: '6.2 kn', sailed: '23 nm', destination: null, toGo: null, eta: null, progress: null },
 }
 const offline: WidgetStatusDto = { ...moored, state: 'offline', title: 'Offline', last: 'Moored in Kiel', asOf: inHours(-3) }
+const offlineUnderWay: WidgetStatusDto = { ...offline, last: 'Under way to Marstal' }
+const offlineGusts: WidgetStatusDto = { ...gusts, state: 'offline', title: 'Offline', last: 'Moored in Kiel', asOf: inHours(-3) }
 
 // ---- Drawing ----
 /** The three SF Symbols the script uses, drawn here: Apple's own may not be used in pictures like these. */
@@ -111,8 +113,8 @@ pictures.phone = `<div id="pic" class="row" style="background:none;padding:0;gap
 pictures.moored = await both(moored)
 pictures.warning = `<p>Strong gusts in the forecast</p>${await both(gusts)}<p>A low battery</p>${await both(lowBattery)}`
 pictures['under-way'] = `<p>With a destination set</p>${await both(sailing)}<p>Without a destination</p>${await both(noDestination)}`
-pictures.offline = await both(offline)
-pictures['lock-screen'] = `<p>Moored</p>${await lock(moored)}<p>Under way</p>${await lock(sailing)}<p>Offline</p>${await lock(offline)}`
+pictures.offline = `<p>Last seen moored</p>${await both(offline)}<p>The same with strong gusts coming</p>${await both(offlineGusts)}<p>Last seen under way</p>${await both(offlineUnderWay)}`
+pictures['lock-screen'] = `<p>Moored</p>${await lock(moored)}<p>Under way</p>${await lock(sailing)}<p>Offline, last seen moored</p>${await lock(offline)}<p>Offline, last seen under way</p>${await lock(offlineUnderWay)}`
 pictures.watch = row(watch(gusts), watch(sailing), watch(offline))
 pictures.problem = `<p>The key was replaced or removed</p>${await both(401)}<p>No connection, and no status kept yet</p>${await both(null)}`
 

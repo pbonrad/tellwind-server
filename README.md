@@ -1114,7 +1114,7 @@ or speaks the same. [Tellwind's widget](docs/widget.md) shows every size in ever
 
 - **Moored:** the place, the wind now, and wind and gusts for the next 24 hours.
 - **Under way:** the time of arrival, the distance to go and the progress to the destination, else the distance sailed.
-- **Offline:** when the boat was last seen, and where it lay.
+- **Offline:** when the boat was last seen and what it was doing; if it was moored, also the wind and the next 24 hours there.
 - **When something needs a look:** strong gusts (from your threshold for weather warnings) or thunderstorms, and a low battery.
 
 The top right corner shows how old the data is. iOS decides when a widget refreshes, often every 15 minutes or

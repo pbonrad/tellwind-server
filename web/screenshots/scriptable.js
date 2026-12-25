@@ -90,6 +90,7 @@ async function drawWidget(source, { family, width, height, answer, icons }) {
         set textColor(color) { el.style.color = color.css },
         set lineLimit(n) { if (n === 1) el.style.whiteSpace = 'nowrap' },
         set minimumScaleFactor(n) { el.dataset.min = n },
+        centerAlignText() { el.style.alignSelf = 'center' },
       }
     }
     addImage(image) {
