@@ -15,6 +15,9 @@ import { WaterwayRegisters } from './registers/register.ts'
 import { SeamapTiles, tileSource } from './seamap/tiles.ts'
 import { Depths } from './seascape/along.ts'
 import { SeascapeTiles } from './seascape/tiles.ts'
+import { Lakes } from './seascape/waters.ts'
+import { TideGauges } from './tides/gauges.ts'
+import { TidalWeather } from './tides/service.ts'
 import { Suggester } from './routing/suggester.ts'
 import { parseChannel } from './notify/channels/index.ts'
 import { ServerChannels } from './notify/server-channels.ts'
@@ -33,11 +36,16 @@ const owmKey = config.openWeatherMapApiKey
 // place names: OpenWeatherMap, test data in development, else none
 const geocoder = owmKey ? new OpenWeatherMapGeocoder(owmKey) : config.simulatedWeather ? new SimulatedGeocoder() : undefined
 // weather: test data in development, else Open-Meteo unless switched off
-const weather = config.simulatedWeather
-  ? new SimulatedWeather()
-  : config.weatherService === 'open-meteo'
-    ? new OpenMeteo({ apiKey: config.openMeteoApiKey, budget: new CallBudget(config.openMeteoCallsPerDay) })
-    : undefined
+const seascape = config.depthsEnabled ? SeascapeTiles.from(pool, config.seascapeTilesUrl) : undefined
+const openMeteo = config.weatherService === 'open-meteo' ? new OpenMeteo({ apiKey: config.openMeteoApiKey, budget: new CallBudget(config.openMeteoCallsPerDay) }) : undefined
+// its tide is replaced by that of tide gauges (tides/)
+const lakes = seascape && new Lakes(seascape)
+const tidal = (service: OpenMeteo) =>
+  new TidalWeather(service, new TideGauges({ pool, url: config.tidesUrl }), {
+    water: lakes && ((lat, lon) => lakes.at(lat, lon)),
+    log: { warn: (obj, msg) => app.log.warn(obj, msg) },
+  })
+const weather = config.simulatedWeather ? new SimulatedWeather() : openMeteo && config.tidesEnabled ? tidal(openMeteo) : openMeteo
 const external = { ...(geocoder ? { geocoder } : {}), ...(weather ? { weather } : {}) }
 // one cache for the dashboards' weather and the worker's weather warnings
 const weatherNow = weather ? new WeatherNow(weather) : undefined
@@ -45,7 +53,7 @@ const weatherNow = weather ? new WeatherNow(weather) : undefined
 const routeForecasts = weather ? new RouteForecasts(weather) : undefined
 // one for the worker and the lines being drawn
 const seamapTiles = config.seamapEnabled ? new SeamapTiles({ pool, source: tileSource(config.seamapTilesUrl) }) : undefined
-const depths = config.depthsEnabled ? new Depths(SeascapeTiles.from(pool, config.seascapeTilesUrl), seamapTiles && ((wanted, signal) => seamapTiles.get(wanted, new Date(), signal))) : undefined
+const depths = seascape ? new Depths(seascape, seamapTiles && ((wanted, signal) => seamapTiles.get(wanted, new Date(), signal))) : undefined
 const registers = config.registersEnabled ? new WaterwayRegisters(pool, [netherlands()]) : undefined
 const suggester =
   config.routingEnabled && config.depthsEnabled
@@ -79,6 +87,7 @@ if (!owmKey && !config.simulatedWeather) app.log.warn('OPENWEATHERMAP_API_KEY no
 if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
 if (!config.seamapEnabled) app.log.info('SEAMAP_ENABLED=false: no bridges and locks along routes')
 if (config.seamapEnabled && !config.registersEnabled) app.log.info('REGISTERS_ENABLED=false: no official registers of bridges and locks')
+if (weather && !config.simulatedWeather && !config.tidesEnabled) app.log.info('TIDES_ENABLED=false: tides from Open-Meteo, an hour or more off in places')
 if (!config.depthsEnabled) app.log.info('DEPTHS_ENABLED=false: no depths along routes')
 if (config.routingEnabled && !config.depthsEnabled) app.log.warn('ROUTING_ENABLED needs the depths (DEPTHS_ENABLED=false): no suggested routes')
 if (config.trustProxy === true) {

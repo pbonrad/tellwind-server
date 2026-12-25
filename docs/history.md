@@ -462,6 +462,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Those moved or added by hand stay when the ring is tapped, the new way goes through them (owner, 2026-12-25); *Calculate again* does without them.
 - Bridges and locks past the end of a route or track are not on its way (owner, 2026-12-25: Lelystad to Workum listed the sea lock behind
   the harbour where it ends). One the line reaches still counts.
+- The tide from tide gauges (0.35.1, owner, 2026-12-25: "start with the right tide times as a small release"): the prototype for the tide on routes showed
+  Open-Meteo's high water 1 to 1½ hours early in the Wadden Sea, and a tide in the IJsselmeer. Open Waters' gauges predict without the wind; the correction for it
+  (Open-Meteo's daily average follows it well) is left for the tide on routes, as its forecasts are not checked yet.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

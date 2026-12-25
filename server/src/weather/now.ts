@@ -207,7 +207,7 @@ export function forecastSteps(hours: ForecastHour[], now: Date): ForecastStepDto
 }
 
 export function weatherNowDto(lat: number, lon: number, current: WeatherReading, forecast: Forecast): WeatherNowDto {
-  const { observedAt, ...rest } = current.values
+  const { observedAt, seaLevelLater: _, ...rest } = current.values
   // steps after the current weather (the service's clock, not ours)
   const steps = forecastSteps(forecast.hours, observedAt)
   return {

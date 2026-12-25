@@ -1,3 +1,4 @@
+import { TideCredit } from '../components/WeatherCredit.tsx'
 import type { HarbourTide } from '../api/schema.gen.ts'
 import { formatWeekdayTime } from '../format/time.ts'
 import { format } from '../format/units.ts'
@@ -28,7 +29,9 @@ export function HarbourTides({ tides, from, to }: { tides: { departure: HarbourT
         {harbour(from, tides.departure, 'departure')}
         {harbour(to, tides.arrival, 'arrival')}
       </dl>
-      <p className="muted">{t('weather.currentHint')}</p>
+      <p className="muted">
+        {t('weather.tideHint')} <TideCredit />
+      </p>
     </div>
   )
 }

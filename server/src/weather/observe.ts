@@ -90,7 +90,7 @@ export async function storeObservation(
      VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint($5, $4), 4326)::geography, $6, $7, $8, $9, $10,
              $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
              $22, $23, $24, $25, $26, $27, $28, $29, $30,
-             $31, $32, $33, $34, now())
+             $31, $32, $33, $34, CASE WHEN $35 THEN NULL ELSE now() END)
      ON CONFLICT (boat_id, record_ts) DO NOTHING`,
     [
       boatId, recordTs, w.observedAt, lat, lon, w.temperature, w.feelsLike, w.pressure, w.humidity, w.windSpeed,
@@ -99,6 +99,7 @@ export async function storeObservation(
       reading.source, kind, s?.height ?? null, s?.direction ?? null, s?.period ?? null, s?.swellHeight ?? null,
       s?.swellDirection ?? null, s?.swellPeriod ?? null, w.seaTemperature,
       w.waterCurrent?.drift ?? null, w.waterCurrent?.set ?? null, w.seaLevel, s?.peakPeriod ?? null,
+      w.seaLevelLater ?? false,
     ],
   )
   return (res.rowCount ?? 0) > 0

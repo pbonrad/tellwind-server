@@ -537,6 +537,13 @@ Decided and built 2026-12-25.
 - *On the way* lists the harbours at both ends while a route is drawn or changed, too.
 - The widget shows a symbol for the weather now when the boat is moored.
 
+## Right tide times - Release 0.35.1 (tellwind-server)
+
+Decided and built 2026-12-25.
+
+- High and low water come from tide gauges nearby (Open Waters) instead of Open-Meteo's ocean model, which was 1 to 1½ hours early in the Wadden Sea.
+- No tide any more in lakes beside tidal water, such as the IJsselmeer.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, the tide is to follow. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".

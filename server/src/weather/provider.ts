@@ -58,6 +58,8 @@ export interface WeatherValues {
   waterCurrent: WaterCurrent | null
   /** Sea level above mean sea level (m), tides included; null on land. */
   seaLevel: number | null
+  /** The tide gauges could not be asked: stored without a sea level, which `marine` fills in later. */
+  seaLevelLater?: boolean
 }
 
 /** Values plus where they came from; `raw` is kept with a stored observation. */

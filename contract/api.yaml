@@ -3137,7 +3137,7 @@ components:
         wavePeakPeriod: { type: [number, 'null'], description: 'Peak period (s; 0.18).' }
         currentDrift: { type: [number, 'null'], description: 'm/s (model estimate)' }
         currentSet: { type: [number, 'null'], description: 'rad, where the current flows to' }
-        seaLevel: { type: [number, 'null'], description: 'm above mean sea level, tides included (0.18; model estimate, not for navigation)' }
+        seaLevel: { type: [number, 'null'], description: 'm above mean sea level, tides included (0.18; since 0.35.1 from tide gauges where there are any, else a model; not for navigation)' }
 
     HarbourTideTurn:
       type: object
@@ -3660,7 +3660,7 @@ components:
         waves: { $ref: '#/components/schemas/Waves' }
         seaTemperature: { type: [number, 'null'], description: Sea surface temperature (K); null on land and before 0.13. }
         waterCurrent: { $ref: '#/components/schemas/WaterCurrent' }
-        seaLevel: { type: [number, 'null'], description: 'Sea level above mean sea level (m), tides included; null on land and before 0.13.1.' }
+        seaLevel: { type: [number, 'null'], description: 'Sea level above mean sea level (m), tides included, from tide gauges nearby where there are any (0.35.1, without the wind); null on land, in lakes beside tidal water and before 0.13.1.' }
         source: { $ref: '#/components/schemas/WeatherSource' }
         kind: { type: string, enum: [live, history] }
         simulated:

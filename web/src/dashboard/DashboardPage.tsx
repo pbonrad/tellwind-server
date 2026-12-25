@@ -31,7 +31,7 @@ import { ErrorMessage, Loading, showError } from '../pages/misc.tsx'
 import { EngineSplit } from '../tracks/EngineSplit.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
 import { FlaggedName } from '../stats/flags.tsx'
-import { WeatherCredit } from '../components/WeatherCredit.tsx'
+import { TideCredit, WeatherCredit } from '../components/WeatherCredit.tsx'
 import { batteries, batteryName, depthOf, firstValue, PATHS, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 import { MarkMoored, MooringPanel, WeatherNowCard } from './MooringPanel.tsx'
@@ -1039,6 +1039,11 @@ export function WeatherMore({
           </div>
         ))}
       </dl>
+      {(tide?.high || tide?.low) && weather.source !== 'simulated' ? (
+        <p className="weather-source muted">
+          {t('weather.tideHint')} <TideCredit />
+        </p>
+      ) : null}
     </details>
   )
 }

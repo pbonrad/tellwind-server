@@ -218,6 +218,9 @@ All boat data is stored only on your server. Two kinds of outside services are u
 - **Open-Meteo** (weather): the server sends it the boat's positions, for the weather there now,
   the forecast, the weather of past positions and the wind around the map shown. Set
   `WEATHER_SERVICE=off` to switch this off.
+- **Open Waters** (tides): the server asks for the tide gauges in and around the whole degree square the boat or a route is in
+  (about 110 by 65 km in the Netherlands) and for their predictions, never for a position. With `DEPTHS_ENABLED` it also
+  fetches the depth tiles there, to tell a lake from the sea. Set `TIDES_ENABLED=false` to switch this off.
 - **OpenWeatherMap** (place names): only if you set a key. The server then sends it the start and
   end positions of tracks.
 - **Open Waters Seamap** (bridges and locks along routes and tracks): the server fetches the map tiles
@@ -1181,10 +1184,20 @@ older tracks whose live weather was missed get the history's weather, and older 
 water current and sea level from Open-Meteo's marine archive (currents from 2022, sea level from late
 2022). Within the call budget this can take a day or two with several seasons of data.
 
-**Current and tide are estimates.** They come from Open-Meteo's ocean model (about 8 km apart), which
+**The tide comes from tide gauges** nearby: predictions of [Open Waters](https://openwaters.io/tides/database), mostly from the
+TICON-4 dataset ([Hart-Davis et al. 2025](https://doi.org/10.17882/109129)). Up to 20 km from a gauge its tide counts, from there to
+40 km more and more that of Open-Meteo's ocean model, and beyond only the model's. Lakes beside tidal water, such as the IJsselmeer, have none; where
+there is hardly a tide (the Baltic) the level is the model's, which knows the wind. On the Dutch and German coast 118 of 123 gauges
+compared were within 10 minutes of the measured tide in December 2026; high water itself can be half an hour off where it stands for
+long. **The gauges' tide knows no wind**, which can move the water by a metre, and it is no replacement for a tide table.
+Some gauges are free for **non-commercial use** only, as Open-Meteo is.
+
+**The current is an estimate.** It comes from Open-Meteo's ocean model (about 8 km apart), which
 says itself that it is not suitable for coastal navigation: in harbours, narrow channels and
-estuaries the real current and tide can differ a lot. They are stored with the weather, so the
-history has them too. The web app says so when you hover over *Current*.
+estuaries the real current can differ a lot. The web app says so when you hover over *Current*. Tide and current are stored with
+the weather, so the history has them too.
+
+**After updating to 0.35.1** the server works out the stored sea levels again in the background, 100 at a time.
 
 **Terms and limits:** Open-Meteo's free API needs no key and is free for **non-commercial use**
 only ([terms](https://open-meteo.com/en/terms)): up to 10,000 calls a day. The server counts its
@@ -1290,6 +1303,7 @@ Set these in `.env`:
 | `IMPORT_MAX_BYTES` | `67108864` | Largest file accepted by the import API (64 MiB); the CLI has no limit |
 | `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): names the start and end places of tracks and the home harbour. Optional. |
 | `WEATHER_SERVICE` | `open-meteo` | `open-meteo` = weather from [Open-Meteo](https://open-meteo.com) (no key, non-commercial use); `off` = no weather |
+| `TIDES_ENABLED` | `true` | High and low water from [Open Waters](https://openwaters.io/tides/database)' tide gauges (partly for non-commercial use only). `false` = from Open-Meteo's ocean model, an hour or more off in places such as the Wadden Sea |
 | `OPEN_METEO_API_KEY` | | Key of a paid Open-Meteo plan (commercial use); unset = the free API |
 | `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |

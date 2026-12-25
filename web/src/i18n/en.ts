@@ -579,6 +579,8 @@ export const en = {
   'weather.sourceHistory': 'At the boat, from history',
   'weather.sourceSimulated': 'Simulated weather (test data from a development server), {when}',
   'weather.credit': 'Weather data by Open-Meteo.com',
+  'weather.creditTide': 'Tide data by Open Waters',
+  'weather.tideHint': 'Tide from gauges nearby where there are any, without the wind: not for navigation.',
   'weather.current': 'Current',
   'weather.currentTo': 'flowing to',
   'weather.currentHint': 'Estimate from a model of about 8 km: not for navigation',

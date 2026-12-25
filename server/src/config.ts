@@ -3,6 +3,7 @@ import { MIN_SETUP_CODE_LENGTH } from './auth/setup.ts'
 import { parseChannel, splitUrls } from './notify/channels/index.ts'
 import { DEFAULT_SEAMAP_URL } from './seamap/tiles.ts'
 import { DEFAULT_SEASCAPE_URL } from './seascape/tiles.ts'
+import { DEFAULT_TIDES_URL } from './tides/gauges.ts'
 
 /** Runtime configuration, read from environment variables only. */
 export interface Config {
@@ -72,6 +73,9 @@ export interface Config {
    * depth tiles of the whole area between two places, so it needs `depthsEnabled`.
    */
   routingEnabled: boolean
+  /** The tide from Open Waters' tide gauges (0.35.1) instead of Open-Meteo's ocean model. On unless `TIDES_ENABLED=false`. */
+  tidesEnabled: boolean
+  tidesUrl: string
 }
 
 export type TrustProxy = boolean | number | string[]
@@ -140,6 +144,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     depthsEnabled: bool(env.DEPTHS_ENABLED, true),
     seascapeTilesUrl: tilesUrl('SEASCAPE_TILES_URL', env.SEASCAPE_TILES_URL, DEFAULT_SEASCAPE_URL),
     routingEnabled: bool(env.ROUTING_ENABLED, false),
+    tidesEnabled: bool(env.TIDES_ENABLED, true),
+    tidesUrl: tilesUrl('TIDES_URL', env.TIDES_URL, DEFAULT_TIDES_URL),
   }
 }
 

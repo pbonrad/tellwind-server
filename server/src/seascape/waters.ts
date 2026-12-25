@@ -1,4 +1,5 @@
-import { mercatorLat, mercatorLon, type TileId } from '../geo/tiles.ts'
+import { perDegree } from '../geo/line.ts'
+import { mercatorLat, mercatorLon, mercatorX, mercatorY, tilesAlong, type TileId } from '../geo/tiles.ts'
 import { lowWaterAt, TIDELESS_M } from './datum.ts'
 import { decodeDepths, DEPTH_ZOOM, DRYING, OVERVIEW_ZOOM, TILE_PIXELS as N, type SeascapeTiles } from './tiles.ts'
 
@@ -43,43 +44,95 @@ function separate(wet: (i: number) => boolean, width: number, visit: (water: num
   return water
 }
 
+/** What water lies at a place: a lake, the sea (or a river open to it), neither close by, or not known (no depth tile there). */
+export type Water = 'lake' | 'sea' | 'inland' | 'unknown'
+/** Water this far from a place counts as its own (m): harbours are often land on the tiles. */
+const CLOSE_M = 2000
+
+interface Overview {
+  /** 1 lake, 2 other water, 0 dry. */
+  pixels: Uint8Array
+  /** There is a lake. */
+  any: boolean
+}
+const overviewOf = (tile: TileId): TileId => {
+  const f = 2 ** (DEPTH_ZOOM - OVERVIEW_ZOOM)
+  return { x: Math.floor(tile.x / f), y: Math.floor(tile.y / f) }
+}
+
+interface Votes {
+  lake: number
+  sea: number
+}
+
 export class Lakes {
   readonly #tiles: SeascapeTiles
-  /** Per overview tile its lake pixels (1), null where there is none; the last few are kept. */
-  readonly #found = new Map<string, Promise<Uint8Array | null>>()
+  /** The last few overview tiles. */
+  readonly #found = new Map<string, Promise<Overview>>()
 
   constructor(tiles: SeascapeTiles) {
     this.#tiles = tiles
   }
 
+  /** The water nearest to a place, within CLOSE_M. Throws when the tiles cannot be fetched. */
+  async at(lat: number, lon: number): Promise<Water> {
+    const size = 2 ** DEPTH_ZOOM * N
+    const [px, py] = [mercatorX(lon, size), mercatorY(lat, size)]
+    const reach = CLOSE_M / (perDegree(lat)[1] * (360 / size))
+    let best: { water: Water; off: number } = { water: 'inland', off: Infinity }
+    let read = false
+    for (const tile of await this.#tiles.depths(DEPTH_ZOOM, tilesAlong([[lon, lat]], CLOSE_M, DEPTH_ZOOM))) {
+      const depths = tile.data ? await decodeDepths(tile.data) : null
+      if (!depths) continue
+      read = true
+      const waters = await this.#waters(tile, depths)
+      const [left, top] = [tile.x * N, tile.y * N]
+      for (let y = Math.max(0, Math.floor(py - top - reach)); y < Math.min(N, py - top + reach); y += 2) {
+        for (let x = Math.max(0, Math.floor(px - left - reach)); x < Math.min(N, px - left + reach); x += 2) {
+          const off = Math.hypot(left + x + 1 - px, top + y + 1 - py)
+          if (off > reach || off >= best.off) continue
+          const v = waters(x, y)
+          if (v && v.lake + v.sea > 0) best = { water: v.lake > v.sea ? 'lake' : 'sea', off }
+        }
+      }
+    }
+    return read ? best.water : 'unknown'
+  }
+
   /** The lake pixels of a depth tile (zoom 11, in blocks of 2 × 2 pixels), or null when it has none. */
   async inTile(tile: TileId, depths: Int16Array): Promise<((x: number, y: number) => boolean) | null> {
+    if (!(await this.#overview(overviewOf(tile))).any) return null
+    const waters = await this.#waters(tile, depths)
+    if (!waters.lakes) return null
+    return (x, y) => {
+      const v = waters(x, y)
+      return v !== undefined && v.lake > v.sea
+    }
+  }
+
+  /** The separate waters of a depth tile: what the overview shows of the one at a pixel; none on dry ground. */
+  async #waters(tile: TileId, depths: Int16Array): Promise<((x: number, y: number) => Votes | undefined) & { lakes: boolean }> {
     const f = 2 ** (DEPTH_ZOOM - OVERVIEW_ZOOM)
-    const lakes = await this.#overview({ x: Math.floor(tile.x / f), y: Math.floor(tile.y / f) })
-    if (!lakes) return null
+    const { pixels } = await this.#overview(overviewOf(tile))
     // the water here belongs to a lake when most of what the overview shows of it does: narrow harbours are not on it
     const half = N / 2
     const dry = (i: number) => {
       const p = Math.floor(i / half) * 2 * N + (i % half) * 2
       return depths[p]! >= DRYING || depths[p + 1]! >= DRYING || depths[p + N]! >= DRYING || depths[p + N + 1]! >= DRYING
     }
-    const votes: { lake: number; sea: number }[] = []
+    const votes: Votes[] = []
     const left = ((tile.x % f) * N) / f
     const above = ((tile.y % f) * N) / f
     const water = separate((i) => !dry(i), half, (w, i) => {
       const v = (votes[w] ??= { lake: 0, sea: 0 })
-      const mark = lakes[(above + Math.floor((Math.floor(i / half) * 2) / f)) * N + left + Math.floor(((i % half) * 2) / f)]
+      const mark = pixels[(above + Math.floor((Math.floor(i / half) * 2) / f)) * N + left + Math.floor(((i % half) * 2) / f)]
       if (mark === 1) v.lake++
       else if (mark === 2) v.sea++
     })
-    if (!votes.some((v) => v.lake > v.sea)) return null
-    return (x, y) => {
-      const v = votes[water[(y >> 1) * half + (x >> 1)]!]
-      return v !== undefined && v.lake > v.sea
-    }
+    return Object.assign((x: number, y: number) => votes[water[(y >> 1) * half + (x >> 1)]!], { lakes: votes.some((v) => v.lake > v.sea) })
   }
 
-  #overview(tile: TileId): Promise<Uint8Array | null> {
+  #overview(tile: TileId): Promise<Overview> {
     const key = `${tile.x}/${tile.y}`
     const known = this.#found.get(key)
     if (known) {
@@ -96,7 +149,7 @@ export class Lakes {
   }
 
   /** The middle tile's pixels: 1 lake, 2 other water, 0 dry. */
-  async #find(tile: TileId): Promise<Uint8Array | null> {
+  async #find(tile: TileId): Promise<Overview> {
     const n = 2 ** OVERVIEW_ZOOM
     const wanted = []
     for (let dy = -1; dy <= 1; dy++) {
@@ -147,7 +200,7 @@ export class Lakes {
         any ||= lake[w]!
       }
     }
-    return any ? out : null
+    return { pixels: out, any }
   }
 }
 
