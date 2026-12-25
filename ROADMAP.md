@@ -507,11 +507,22 @@ Decided and built 2026-12-24.
 - Depths from Open Waters Seascape, corrected to the lowest tide; on by default, `DEPTHS_ENABLED=false` switches it off.
 - Suggested routes on open water (*Create*, *Automatic*): off by default, `ROUTING_ENABLED=true` switches them on. By depths, channels, cardinal marks, rocks, restricted areas and wind farms; one line, or two to choose from.
 
-Next, in this order: bridges and locks for suggested routes, then the tide. Not in it: depths under way, removing a wrong rock or depth, traffic separation schemes, passages over about 100 nm.
+Next, in this order: bridges and locks for suggested routes (0.34.0, below), then the tide. Not in it: depths under way, removing a wrong rock or depth, traffic separation schemes, passages over about 100 nm.
+
+## Bridges and locks in suggested routes - Release 0.34.0 (tellwind-server)
+
+Decided and built 2026-12-24 and 2026-12-25.
+
+- Suggested routes go through locks, along canals and under bridges the boat fits or that open; the page counts them, and names the bridge or lock that closes the way.
+- The official Dutch register of bridges and locks (Rijkswaterstaat) adds missing bridges, heights, phone numbers and what is out of service; on by default, `REGISTERS_ENABLED=false` switches it off. An exception to "no source for one country": it only adds to the map, and other countries can follow.
+- *Calculate again* suggests a new line for a route that is there; *Export all* puts every route in one GPX file.
+- Fewer points and changes of course, deep water rather than shoals and rocks beside it, and the straight way past a bank.
+
+Next: the tide. Open: opening hours, a register for Germany, traffic separation schemes.
 
 ## Computed routes
 
-Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks, canals and the tide are to follow. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
+Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, the tide is to follow. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
 
 Decided with the assessment:
 
@@ -584,7 +595,7 @@ Possible steps, each about one release unless noted:
   - a list on the route page with each bridge's clearance against the air height ("fits under closed" or "must open, VHF 18") and each lock's name
   - markers on the route's map
   - worked out when a route is saved, then stored
-- Locks as links for computed routes, and canals as water of unknown depth.
+- Released in 0.34.0: locks and canals in computed routes, with bridges checked against the air height.
 - Seamarks from the same tiles: rocks, wrecks, restricted areas and channels are in 0.33.0; traffic separation schemes are open.
 
 ## Using AIS
