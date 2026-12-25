@@ -229,7 +229,7 @@ export class Drawing {
     return line
   }
 
-  /** The search goes in eight directions, which leaves corners in open water; `#natural` until it finds no shorter way (owner, 2026-12-24: Split to Vis). */
+  /** The search goes in sixteen directions, which leaves corners in open water; `#natural` until it finds no shorter way (owner, 2026-12-24: Split to Vis). */
   #straighter(line: [number, number][], costs: Costs): [number, number][] {
     let best = this.#natural(line, costs)
     for (let k = 1; k < MOST_ROUNDS; k++) {

@@ -5,7 +5,8 @@ import { closed, deepestAround, distanceFrom, DOUBTFUL, type Grid } from './grid
 import { BESIDE_COST, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
 
 /**
- * The search for a route on a grid (release 0.33): A* in eight directions. Every cell costs its length, times:
+ * The search for a route on a grid (release 0.33): A* in sixteen directions (in eight, a way round
+ * a bank counted as long as the straight one: Cuxhaven to Helgoland north of the Vogelsand). Every cell costs its length, times:
  * - tight water more the shallower it is, so that a route goes round it for a small detour but not for a long one
  * - too shallow water (`red`) only where asked for, by what is missing
  * - water of unknown depth and doubtful water (grid.ts) more: for harbours and entrances, no shortcut
@@ -29,6 +30,25 @@ export interface Network {
 
 /** `barred`: closed whatever else is there (a barrier, a bridge too low), a bridge to open, one of unknown height, one too low while looking for what closes the way. */
 export const BARRED = { closed: 1, opens: 2, unknown: 3, low: 4 }
+
+interface Step {
+  dx: number
+  dy: number
+  /** In cells. */
+  length: number
+  /** The cells it passes; null: straight to the next. */
+  by: [{ dx: number; dy: number }, { dx: number; dy: number }] | null
+}
+
+/** Straight and diagonally, then (from 8 on) the eight between those: two cells ahead and one aside. */
+const STEPS: Step[] = [
+  ...[-1, 0, 1].flatMap((dy) => [-1, 0, 1].filter((dx) => dx || dy).map((dx): Step => ({ dx, dy, length: Math.hypot(dx, dy), by: dx && dy ? [{ dx, dy: 0 }, { dx: 0, dy }] : null }))),
+  ...[-2, -1, 1, 2].flatMap((dy) =>
+    [-2, -1, 1, 2]
+      .filter((dx) => Math.abs(dx) !== Math.abs(dy))
+      .map((dx): Step => ({ dx, dy, length: Math.sqrt(5), by: [Math.abs(dx) > 1 ? { dx: dx / 2, dy: 0 } : { dx: 0, dy: dy / 2 }, { dx: Math.sign(dx), dy: Math.sign(dy) }] })),
+  ),
+]
 
 /** Everything about one grid and draft; `blocked` (1: closed) and `channel` (1: between the marks) can be changed between searches. */
 export class Router {
@@ -183,7 +203,6 @@ export class Router {
     const cost = this.#cost.fill(Infinity)
     const from = this.#from.fill(-1)
     const done = this.#done.fill(0)
-    const steps = [-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1]
     const queue = new FlatQueue<number>()
     const net = this.#network
     const cells = this.cells
@@ -194,7 +213,8 @@ export class Router {
     const left = (i: number) => {
       const x = Math.abs((i < cells ? (i % width) + 0.5 : net!.x[i - cells]!) - endX)
       const y = Math.abs((i < cells ? Math.floor(i / width) + 0.5 : net!.y[i - cells]!) - endY)
-      return (Math.max(x, y) + (Math.SQRT2 - 1) * Math.min(x, y)) * LEAST_COST
+      const [long, short] = x > y ? [x, y] : [y, x]
+      return (long > 2 * short ? long + (Math.sqrt(5) - 2) * short : (Math.sqrt(5) - Math.SQRT2) * long + (2 * Math.SQRT2 - Math.sqrt(5)) * short) * LEAST_COST
     }
     cost[start] = 0
     queue.push(start, left(start))
@@ -235,15 +255,21 @@ export class Router {
       }
       const x = i % width
       const y = Math.floor(i / width)
-      for (let k = 0; k < 8; k++) {
-        const dy = k < 3 ? -1 : k < 5 ? 0 : 1
-        const dx = steps[k]! - dy * width
+      for (let k = 0; k < STEPS.length; k++) {
+        const { dx, dy, length, by } = STEPS[k]!
         if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue
-        const j = i + steps[k]!
+        const j = i + dy * width + dx
         if (done[j]) continue
-        const c = this.costThen(j, costs)
-        if (!c || (dx && dy && (!this.costThen(i + dx, costs) || !this.costThen(i + dy * width, costs)))) continue
-        const g = cost[i]! + (dx && dy ? Math.SQRT2 : 1) * c
+        let c = this.costThen(j, costs)
+        if (!c) continue
+        if (by) {
+          // the two cells beside the step must be open too; a long one leads through them
+          const first = this.costThen(i + by[0].dy * width + by[0].dx, costs)
+          const second = first && this.costThen(i + by[1].dy * width + by[1].dx, costs)
+          if (!second) continue
+          if (k >= 8) c = c / 2 + (first + second) / 4
+        }
+        const g = cost[i]! + length * c
         if (g < cost[j]!) {
           cost[j] = g
           from[j] = k
@@ -253,13 +279,24 @@ export class Router {
     }
     if (!done[end]) return null
     const path = [end]
+    const spent = [cost[end]!]
     for (let i = end; i !== start; ) {
       if (i >= cells) i = before[i - cells]!
-      else i = from[i]! < 0 ? entered.get(i)! : i - steps[from[i]!]!
+      else if (from[i]! < 0) i = entered.get(i)!
+      else {
+        const { dx, dy, by } = STEPS[from[i]!]!
+        const back = i - dy * width - dx
+        // a long step's cell halfway: the path goes from cell to cell
+        if (from[i]! >= 8) {
+          path.push(back + by![1].dy * width + by![1].dx)
+          spent.push((cost[i]! + cost[back]!) / 2)
+        }
+        i = back
+      }
       path.push(i)
+      spent.push(cost[i]!)
     }
-    path.reverse()
-    return { path, costs: path.map((i) => cost[i]!) }
+    return { path: path.reverse(), costs: spent.reverse() }
   }
 
   /**

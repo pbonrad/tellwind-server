@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { areaAround, deepestAround, DOUBTFUL, emptyGrid, type Grid } from '../src/routing/grid.ts'
+import { Router } from '../src/routing/router.ts'
+import { RECOMMENDED } from '../src/routing/rules.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
 import { tileSource } from '../src/seamap/tiles.ts'
 import { DRYING, LAND, UNKNOWN } from '../src/seascape/tiles.ts'
@@ -58,6 +60,20 @@ describe('suggested routes (0.33)', () => {
     expect(await over(260, 1000)).toBeLessThan(3)
     // a lake a little deeper beside: straight on
     expect(await over(340, 400)).toBeGreaterThan(135)
+  })
+
+  it('counts a slanting way hardly longer than it is, so that one round a bank is not taken for as long (Cuxhaven to Helgoland)', () => {
+    const grid = water(() => {})
+    const router = new Router(grid, 1.9)
+    for (const [x, y] of [[235, 128], [235, 180], [235, 218], [180, 250], [60, 250]] as const) {
+      const { path, costs } = router.search(128 * grid.width + 20, y * grid.width + x, RECOMMENDED)!
+      const straight = Math.hypot(x - 20, y - 128)
+      expect(costs.at(-1)! / straight).toBeGreaterThan(0.999)
+      expect(costs.at(-1)! / straight).toBeLessThan(1.03)
+      // from cell to cell, without gaps
+      const steps = path.slice(1).map((i, k) => Math.max(Math.abs((i % grid.width) - (path[k]! % grid.width)), Math.abs(Math.floor(i / grid.width) - Math.floor(path[k]! / grid.width))))
+      expect(Math.max(...steps)).toBe(1)
+    }
   })
 
   it('finds the deepest water around each cell', () => {
