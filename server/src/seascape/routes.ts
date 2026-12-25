@@ -1,6 +1,6 @@
 import type { Pool } from '../db.ts'
 import { distances, part } from '../geo/line.ts'
-import { BESIDE_M, stretches, type Beside, type Depths, type DepthSamples, type Stretch } from './along.ts'
+import { BESIDE_M, OUTER_M, stretches, type Beside, type Depths, type DepthSamples, type Stretch } from './along.ts'
 
 /**
  * Depths along planned routes (release 0.33), beside their bridges and locks: worked out by the worker once per line
@@ -38,12 +38,12 @@ const lengthOf = (list: Stretch[]) => list.reduce((sum, s) => (s.kind === 'shall
 
 /** The locks, bridges and end harbours beside which too little water is not believed, from what a line passes. */
 export const besideOf = (way: { locks: { distance: number }[]; bridges: { distance: number }[]; harbours: { distance: number }[] }): Beside[] => [
-  ...way.locks.map((l) => ({ at: l.distance, reach: BESIDE_M.lock })),
+  ...way.locks.map((l) => ({ at: l.distance, reach: BESIDE_M.lock, outer: OUTER_M })),
   ...way.bridges.map((b) => ({ at: b.distance, reach: BESIDE_M.bridge })),
   ...way.harbours.map((h) => ({ at: h.distance, reach: BESIDE_M.harbour })),
 ]
 /** The same of routes, in SQL: `r` is the route. */
-const BESIDE = `(SELECT coalesce(json_agg(json_build_object('at', f.distance_m, 'reach', CASE f.kind WHEN 'lock' THEN ${BESIDE_M.lock} WHEN 'harbour' THEN ${BESIDE_M.harbour} ELSE ${BESIDE_M.bridge} END)), '[]')
+const BESIDE = `(SELECT coalesce(json_agg(json_build_object('at', f.distance_m, 'reach', CASE f.kind WHEN 'lock' THEN ${BESIDE_M.lock} WHEN 'harbour' THEN ${BESIDE_M.harbour} ELSE ${BESIDE_M.bridge} END, 'outer', CASE f.kind WHEN 'lock' THEN ${OUTER_M} END)), '[]')
                    FROM route_features f WHERE f.route_id = r.id AND f.kind IN ('lock', 'bridge', 'harbour')) AS beside`
 
 /** What is tight or too shallow along a line, from its samples. */

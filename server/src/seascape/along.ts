@@ -53,8 +53,11 @@ export interface DepthSamples {
 export interface Beside {
   at: number
   reach: number
+  /** Too little water that goes on from there is not believed either where it ends within so much more: a coarse survey fades out towards a lock's outer harbour (owner, 2026-12-25: 1.1 km before the Stevinsluis). Longer it is a shoal. */
+  outer?: number | null
 }
 export const BESIDE_M = { lock: 500, bridge: 300, harbour: 500 }
+export const OUTER_M = 1000
 
 export interface Stretch {
   kind: 'tight' | 'shallow'
@@ -267,8 +270,18 @@ export function stretches(samples: DepthSamples, draft: number, beside: Beside[]
   const need = Math.round(draft * 100)
   const near = new Uint8Array(n)
   for (const { at, reach } of beside) if (step) near.fill(1, Math.max(0, Math.ceil((at - reach) / step)), Math.max(0, Math.floor((at + reach) / step) + 1))
+  const little = (i: number) => depths[i] != null && depths[i]! < need + SPARE_M * 100 + uncertainty[i]!
+  for (const { at, reach, outer } of beside) {
+    if (!step || !outer) continue
+    for (const way of [-1, 1]) {
+      const edge = way < 0 ? Math.max(0, Math.ceil((at - reach) / step)) : Math.min(n - 1, Math.floor((at + reach) / step))
+      let i = edge
+      while (i >= 0 && i < n && (depths[i] == null || little(i))) i += way
+      if (Math.abs(i - edge) * step <= outer) for (let k = edge; k !== i; k += way) near[k] = 1
+    }
+  }
   /** A coarse survey's banks between the marks of a channel, or the walls of a lock or bridge. */
-  const notShown = (i: number) => (!!samples.marked?.[i] || near[i] === 1) && depths[i] != null && depths[i]! < need + SPARE_M * 100 + uncertainty[i]!
+  const notShown = (i: number) => (!!samples.marked?.[i] || near[i] === 1) && little(i)
   const kindOf = (i: number): Stretch['kind'] | null => {
     const d = depths[i]
     if (d === null || d === undefined || notShown(i)) return null

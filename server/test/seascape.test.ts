@@ -76,6 +76,20 @@ describe('what is tight or too shallow along a line', () => {
     expect(stretches(s, 1.9).stretches[0]!.depthAt).toBeCloseTo(17 * 25)
   })
 
+  it('the low water a coarse survey fades to before a lock is no depth known, however far beyond 500 m it starts; a shoal that goes on is (owner, 2026-12-25)', () => {
+    // 25 m a sample, the lock at 2000 m: 3 m deep, fading from `from` on to nothing at its walls
+    const fading = (from: number) => ({
+      length: 4000,
+      depths: Array.from({ length: 161 }, (_, k) => (k * 25 < from || k > 88 ? 300 : k > 72 ? null : 150)),
+      uncertainty: Array(161).fill(10),
+    })
+    const lock = besideOf({ locks: [{ distance: 2000 }], bridges: [], harbours: [] })
+    expect(stretches(fading(900), 1.9, lock).stretches).toEqual([])
+    expect(stretches(fading(300), 1.9, lock).stretches).toMatchObject([{ kind: 'shallow', from: 287.5 }])
+    // a bridge has no outer harbour
+    expect(stretches(fading(900), 1.9, besideOf({ locks: [], bridges: [{ distance: 2000 }], harbours: [] })).stretches).toMatchObject([{ from: 887.5 }])
+  })
+
   it('a short tight stretch is left out, a short too shallow one never; the tight water beside red is listed apart', () => {
     expect(brief(samples([...many(20, 5), 2, 2, ...many(20, 5)]))).toEqual([])
     expect(brief(samples([...many(20, 5), 1, ...many(20, 5)]))).toEqual([['shallow', 488, 513, 1]])
