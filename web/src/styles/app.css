@@ -521,6 +521,9 @@ select {
     z-index: 10;
     justify-content: space-around;
     min-height: calc(var(--tabbar-height) + var(--tabbar-bottom));
+    /* phones without a home button have round corners, which cut into the outer labels: in from the sides and up a
+       little (0 where there is no safe area; no screenshot shows the corners) */
+    padding: 0 min(var(--space-4), calc(env(safe-area-inset-bottom) / 2)) min(6px, calc(env(safe-area-inset-bottom) / 5));
     background: var(--surface);
     /* iOS leaves the bar a few px above the screen's edge at times: no page text below it */
     box-shadow: 0 var(--space-5) 0 var(--surface);

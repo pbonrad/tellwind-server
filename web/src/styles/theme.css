@@ -77,8 +77,8 @@
   --topbar-height: 56px;
   --tabbar-height: 64px;
   /* the tab bar is this much higher on phones without a home button. The tabs are centred in the whole bar (owner,
-     2026-12-25: with the safe area below them they looked stranded high up); that leaves 17 px above and below them,
-     and the home indicator needs the lowest 13 */
+     2026-12-25: with the safe area below them they looked stranded high up), but for 3 px and some room at the sides that keep
+     the outer labels clear of the screen's round corners (.nav-bottom); the home indicator needs the lowest 13 */
   --tabbar-bottom: max(0px, calc(env(safe-area-inset-bottom) - var(--space-5)));
 }
 
