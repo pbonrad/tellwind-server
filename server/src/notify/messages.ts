@@ -246,7 +246,7 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
       const who = event.place ? `${boatName}, ${event.place.name}` : boatName
       const gust = w.gust === null ? null : `${Math.round(w.gust / (1852 / 3600))} kn${w.direction === null ? '' : ` ${compass(w.direction)}`}`
       return w.kind === 'gusts'
-        ? m(`Gusts up to ${gust}`, `${who}: strongest ${when}.`, 'high', ['warning', 'dash'])
+        ? m(event.stronger ? `Stronger gusts: up to ${gust}` : `Gusts up to ${gust}`, `${who}: strongest ${when}.`, 'high', ['warning', 'dash'])
         : m(`Thunderstorms expected`, `${who}: first ${when}${gust ? `, gusts ${gust}` : ''}.`, 'high', ['warning', 'zap'])
     }
   }

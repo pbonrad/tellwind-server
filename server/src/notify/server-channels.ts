@@ -3,6 +3,8 @@ import type { Pool } from '../db.ts'
 import type { Channel } from './channels/index.ts'
 import { type Audience, linkQuery, NOTIFY_KINDS, OFF_UNTIL_CHOSEN, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
 import { messageFor } from './messages.ts'
+import { tagOf } from './push.ts'
+import { RetryQueue } from './retry.ts'
 
 /** The owner's choice for the server channels (`boats.notify_events`); unset kinds are on, except `OFF_UNTIL_CHOSEN`. */
 export type NotifyEvents = Record<NotifyKind, boolean>
@@ -20,13 +22,14 @@ export function dashboardUrl(publicUrl: string | undefined, boatId: string, kind
 
 /**
  * NOTIFY_URLS (release 0.14): every boat's events to every channel, filtered by the owner's choice per boat
- * (one server usually has one boat). A failed channel is logged (scheme and host only) and the others still get it.
+ * (one server usually has one boat). A failed channel is logged (scheme and host only) and tried again; the others still get it.
  */
 export class ServerChannels implements Dispatcher {
   readonly #pool: Pool
   readonly #channels: Channel[]
   readonly #publicUrl: string | undefined
   readonly #log: Pick<FastifyBaseLogger, 'warn'>
+  readonly #retries = new RetryQueue((key) => this.#log.warn({ notification: key }, 'notification given up'))
 
   constructor(opts: { pool: Pool; channels: Channel[]; publicUrl: string | undefined; log: Pick<FastifyBaseLogger, 'warn'> }) {
     this.#pool = opts.pool
@@ -40,14 +43,33 @@ export class ServerChannels implements Dispatcher {
   }
 
   async send(boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience): Promise<void> {
-    if (!this.#channels.length) return
-    const chosen = await getNotifyEvents(this.#pool, boat.id)
-    if (!chosen[event.kind] || (audience && chosen[audience.kind] !== audience.on)) return
-    const message = messageFor(boat.name, event, dashboardUrl(this.#publicUrl, boat.id, event.kind))
+    const tag = tagOf(boat.id, event)
+    // an event for some only (`audience`) says nothing about what waits for the others
+    if (!audience) this.#retries.dropAll(tag)
     await Promise.all(
-      this.#channels.map((c) =>
-        c.send(message).catch((err: Error) => this.#log.warn({ err: { message: err.message }, event: event.kind }, 'notification not sent')),
-      ),
+      this.#channels.map(async (c, i) => {
+        const result = await this.#sendTo(c, boat, event, audience)
+        if (result === 'sent') this.#retries.drop(`channel-${i}`, tag)
+        if (result === 'failed') this.#retries.add(`channel-${i}`, tag, event, async () => (await this.#sendTo(c, boat, event, audience)) !== 'failed')
+      }),
     )
+  }
+
+  retry(now: Date): Promise<void> {
+    return this.#retries.run(now)
+  }
+
+  /** `skipped`: not wanted. The owner's choice is read each time: it may have changed before a retry. */
+  async #sendTo(channel: Channel, boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience): Promise<'sent' | 'failed' | 'skipped'> {
+    const chosen = await getNotifyEvents(this.#pool, boat.id)
+    if (!chosen[event.kind] || (audience && chosen[audience.kind] !== audience.on)) return 'skipped'
+    const message = messageFor(boat.name, event, dashboardUrl(this.#publicUrl, boat.id, event.kind))
+    try {
+      await channel.send(message)
+      return 'sent'
+    } catch (err) {
+      this.#log.warn({ err: { message: (err as Error).message }, event: event.kind }, 'notification not sent')
+      return 'failed'
+    }
   }
 }

@@ -3,9 +3,11 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadConfig, ConfigError } from '../src/config.ts'
 import { parseChannel, splitUrls } from '../src/notify/channels/index.ts'
+import type { Pool } from '../src/db.ts'
 import type { NotifyEvent } from '../src/notify/events.ts'
 import { duration, messageFor } from '../src/notify/messages.ts'
-import { dashboardUrl } from '../src/notify/server-channels.ts'
+import { RetryQueue } from '../src/notify/retry.ts'
+import { dashboardUrl, ServerChannels } from '../src/notify/server-channels.ts'
 
 const message = { title: 'Blue Haven left Kiel-Holtenau', body: 'Under way from Kiel-Holtenau.', priority: 'default' as const, tags: ['sailboat'], url: 'https://boat.example/boats/1' }
 
@@ -66,6 +68,47 @@ describe('server channels against a stub', () => {
     const down = await parseChannel('ntfy://127.0.0.1:1/t?token=tk_secret').send(message).catch((e: Error) => e)
     expect((down as Error).message).toMatch(/^ntfy 127\.0\.0\.1:1: request failed/)
     expect((down as Error).message).not.toContain('tk_secret')
+  })
+})
+
+describe('retry', () => {
+  it('a waiting warning is dropped once the worst is over; else sent again', async () => {
+    const gaveUp: string[] = []
+    const queue = new RetryQueue((key) => gaveUp.push(key))
+    const now = new Date('2026-06-01T12:00:00Z')
+    const at = (min: number) => new Date(now.getTime() + min * 60_000)
+    let sent = 0
+    const send = async () => ++sent > 0
+    const warning = (peak: Date) => ({ kind: 'weather', warning: { kind: 'gusts', from: peak.toISOString(), peakAt: peak.toISOString(), gust: 15, direction: null } }) as const
+    queue.add('late', 'gusts', warning(at(1)), send, now)
+    queue.add('soon', 'gusts', warning(at(60)), send, now)
+    await queue.run(at(2))
+    expect(sent).toBe(1)
+    expect(gaveUp).toEqual(['late gusts'])
+    await queue.run(at(10))
+    expect(sent).toBe(1)
+  })
+
+  it('server channels: only the one that failed; a message for others only leaves it waiting', async () => {
+    const pool = { query: async () => ({ rows: [{ e: { passageWorse: true } }] }) } as unknown as Pool
+    const got: string[] = []
+    let down = true
+    const channel = (label: string) => ({
+      label,
+      async send(m: { title: string }) {
+        if (down && label === 'b') throw new Error('b: HTTP 503')
+        got.push(`${label} ${m.title}`)
+      },
+    })
+    const channels = new ServerChannels({ pool, channels: [channel('a'), channel('b')], publicUrl: undefined, log: { warn() {} } })
+    const boat = { id: '1', name: 'Blue Haven' }
+    const peakAt = new Date(Date.now() + 5 * 3600_000).toISOString()
+    const event = { kind: 'weather', warning: { kind: 'gusts', from: peakAt, peakAt, gust: 15, direction: null } } as const
+    await channels.send(boat, event)
+    await channels.send(boat, { ...event, stronger: true }, { kind: 'passageWorse', on: false })
+    down = false
+    await channels.retry(new Date(Date.now() + 2 * 60_000))
+    expect(got).toEqual(['a Gusts up to 29 kn', 'b Gusts up to 29 kn'])
   })
 })
 

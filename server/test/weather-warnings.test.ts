@@ -62,6 +62,8 @@ describe('weatherWarnings (pure)', () => {
   it('messages say how strong, from where and when', () => {
     const gusts = messageFor('Blue Haven', { kind: 'weather', warning: { kind: 'gusts', from: step(6).ts, peakAt: step(5).ts, gust: 31 * KNOT, direction: (225 * Math.PI) / 180 }, place: { name: 'Kiel', country: 'DE' } }, 'https://b/boats/1?tab=weather', NOW)
     expect(gusts).toMatchObject({ title: 'Gusts up to 31 kn SW', body: 'Blue Haven, Kiel: strongest in about 5 hours.', priority: 'high' })
+    const stronger = messageFor('Blue Haven', { kind: 'weather', stronger: true, warning: { kind: 'gusts', from: step(6).ts, peakAt: step(5).ts, gust: 40 * KNOT, direction: null } }, undefined, NOW)
+    expect(stronger.title).toBe('Stronger gusts: up to 40 kn')
     const thunder = messageFor('Blue Haven', { kind: 'weather', warning: { kind: 'thunder', from: step(1).ts, peakAt: step(1).ts, gust: null, direction: null } }, undefined, NOW)
     expect(thunder.title).toBe('Thunderstorms expected')
     expect(thunder.body).toBe('Blue Haven: first in about 1 hour.')
@@ -126,5 +128,42 @@ describe('weather warnings (worker step)', () => {
     wants = false
     forecast = [step(3, { conditionId: 211 })]
     expect(await run(later(4))).toBe(0)
+  })
+
+  it('again in the same spell when the gusts are forecast 8 kn stronger than told, also in small steps; easing is no news', async () => {
+    let covered = false
+    const alerts = new WeatherAlerts(pool, fakeNow, undefined, () => covered)
+    const audiences: unknown[] = []
+    const dispatcher: Dispatcher = {
+      ...capture,
+      async send(boat, event, audience) {
+        audiences.push(audience)
+        await capture.send(boat, event)
+      },
+    }
+    let n = 0
+    const run = async (kn: number) => {
+      sent = []
+      audiences.length = 0
+      forecast = [step(20, { windGust: kn * KNOT })].map((s) => ({ ...s, ts: new Date(NOW.getTime() + n * WEATHER_CHECK_MS + 5 * 3600_000).toISOString() }))
+      await alerts.run({ dispatchers: [dispatcher], log: quiet, now: new Date(NOW.getTime() + n++ * WEATHER_CHECK_MS) })
+      return sent.map((e) => (e.kind === 'weather' ? [Math.round(e.warning.gust! / KNOT), e.stronger ?? false] : null))
+    }
+    expect(await run(26)).toEqual([[26, false]])
+    expect(await run(30)).toEqual([])
+    expect(await run(34)).toEqual([[34, true]])
+    expect(await run(26)).toEqual([])
+    expect(await run(41)).toEqual([])
+    // during a watched passage only those without "gets worse"; the others when it is over
+    covered = true
+    expect(await run(42)).toEqual([[42, true]])
+    expect(audiences).toEqual([{ kind: 'passageWorse', on: false }])
+    covered = false
+    expect(await run(42)).toEqual([[42, false]])
+    expect(audiences).toEqual([{ kind: 'passageWorse', on: true }])
+    // told before the strongest gust was kept: not again because of the update
+    await pool.query(`UPDATE boat_alerts SET weather = '{"kinds": ["gusts"]}' WHERE boat_id = $1`, [boatId])
+    expect(await run(50)).toEqual([])
+    expect(await run(58)).toEqual([[58, true]])
   })
 })

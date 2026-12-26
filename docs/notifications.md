@@ -32,6 +32,8 @@ device shows them in its own style.
   The same goes for devices set up before these three existed.
 - **New ones replace old ones** only where they belong together: "arrived" replaces "left", "online again" replaces
   "offline", and a newer message about the same thing replaces the older one. Through ntfy and Apprise all of them stay.
+- **If a message can't be sent**, for example because the internet connection is down, Tellwind tries again for about two
+  hours, only where it failed. A weather warning is dropped once its worst time has passed.
 - **Places** are given by name. Without a known name the text does without it.
 
 ## The boat leaves
@@ -135,7 +137,8 @@ phone. It means that Tellwind hears nothing, which is often just a lost connecti
 
 **Comes** when the forecast for the next 12 hours where the boat is has gusts from your limit (25 kn unless the owner
 changes it) or thunderstorms, also while the boat is offline. Tellwind looks every 30 minutes and tells you once per
-spell of bad weather.
+spell of bad weather. It tells you again when the gusts are forecast at least 8 kn stronger than last told: "Stronger
+gusts: up to 40 kn SW".
 
 If you have "gets worse" turned on, this warning waits while Tellwind watches your passage. If it still stands when you
 arrive or the boat goes offline, it comes then.

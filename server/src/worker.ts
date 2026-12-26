@@ -214,6 +214,8 @@ export class BackgroundWorker {
     const warned = this.#weatherAlerts
       ? await this.#external('warnings', now, () => this.#weatherAlerts!.run({ dispatchers: this.#dispatchers, log: this.#log, now }))
       : undefined
+    // after the new messages: one of them may take the place of one still waiting
+    for (const d of this.#dispatchers) await d.retry?.(now).catch((err: Error) => this.#log.warn({ err: { message: err.message } }, 'notifications not sent again'))
     this.#checkRoutes(now)
     const result = { rebuilt, arrived, notified, passages, warned, weather, history, marine, geocoded, levels }
     this.#onRun?.(result)

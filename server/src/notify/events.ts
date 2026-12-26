@@ -17,7 +17,8 @@ export type NotifyEvent =
   | { kind: 'arrived'; place: Place | null; sailed?: { distance: number; ms: number } }
   /** `stateOfCharge` (ratio) when the battery reports one, else its `voltage` (sailor review S14). */
   | ({ kind: 'batteryLow'; battery: string; stateOfCharge: number | null; voltage?: number | null } & Whereabouts)
-  | { kind: 'weather'; warning: WeatherWarningDto; place?: Place | null }
+  /** `stronger`: told before in this spell, the gusts are now forecast much stronger. */
+  | { kind: 'weather'; warning: WeatherWarningDto; place?: Place | null; stronger?: boolean }
   /** Release 0.15: left without a destination while visitors follow a share link (notify/watch.ts). */
   | { kind: 'noDestination' }
   /** Release 0.23: under way into another country (ISO 3166-1 alpha-2; notify/watch.ts). */
@@ -168,9 +169,11 @@ export interface Audience {
   on: boolean
 }
 
-/** Sends events somewhere (server channels, Web Push). Must not throw: a failed send is logged and dropped. */
+/** Sends events somewhere (server channels, Web Push). Must not throw: a failed send is logged and tried again by `retry`. */
 export interface Dispatcher {
   send(boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience): Promise<void>
   /** Whether anyone would get this kind for the boat (weather warnings are only fetched then). */
   wants(boatId: string, kind: NotifyKind): Promise<boolean>
+  /** Tries again what could not be sent and is due (retry.ts); called by every run of the worker. */
+  retry?(now: Date): Promise<void>
 }

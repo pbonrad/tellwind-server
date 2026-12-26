@@ -187,6 +187,57 @@ describe('Web Push (dispatcher)', () => {
     expect(await to({ kind: 'passageWorse', on: true })).toEqual(['both'])
   })
 
+  it('tries again only where it failed, while still wanted; a newer message replaces a waiting one', async () => {
+    let down = true
+    const calls: string[] = []
+    const fake = (async (u: string) => {
+      calls.push(String(u).split('/').at(-1)!)
+      return new Response(null, { status: down && String(u).endsWith('/b') ? 503 : 201 })
+    }) as unknown as typeof fetch
+    await subscribe(['offline', 'online'], 'https://push.example/a')
+    await subscribe(['offline', 'online'], 'https://push.example/b')
+    const push = new WebPush({ pool, log: quiet, fetch: fake, resolve: publicHost })
+    const boat = { id: boatId, name: 'Blue Haven' }
+    const start = Date.now()
+    const retry = async (minutes: number) => {
+      calls.length = 0
+      await push.retry(new Date(start + minutes * 60_000 + 5_000))
+      return [...calls]
+    }
+    await push.send(boat, { kind: 'offline', lastSeenAt: null })
+    expect(calls.sort()).toEqual(['a', 'b'])
+    expect(await retry(0)).toEqual([])
+    expect(await retry(1)).toEqual(['b'])
+    expect(await retry(2)).toEqual([]) // now 5 minutes later
+    down = false
+    await push.send(boat, { kind: 'online' }) // reached: "offline" must not follow
+    expect(await retry(10)).toEqual([])
+
+    down = true
+    await push.send(boat, { kind: 'offline', lastSeenAt: null })
+    down = false
+    expect(await retry(2)).toEqual(['b'])
+    expect(await retry(200)).toEqual([])
+
+    down = true
+    await push.send(boat, { kind: 'offline', lastSeenAt: null })
+    await pool.query(`UPDATE push_subscriptions SET events = '{}'`)
+    expect(await retry(2)).toEqual([])
+
+    // who wants only "offline" does not get it once the boat is back
+    await pool.query(`UPDATE push_subscriptions SET events = '{offline}'`)
+    await push.send(boat, { kind: 'offline', lastSeenAt: null })
+    await push.send(boat, { kind: 'online' })
+    expect(await retry(2)).toEqual([])
+
+    // gives up after about two hours
+    await pool.query(`UPDATE push_subscriptions SET events = '{offline}'`)
+    await push.send(boat, { kind: 'offline', lastSeenAt: null })
+    let tries = 0
+    for (let m = 1; m < 300; m++) tries += (await retry(m)).length
+    expect(tries).toBe(5)
+  })
+
   it('a user who left the crew or was deactivated gets nothing', async () => {
     const calls: string[] = []
     const fake = (async (u: string) => {

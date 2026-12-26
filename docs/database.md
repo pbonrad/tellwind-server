@@ -125,7 +125,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
 - `boat_alerts.offline_since` (migration 0050): the last upload before the "offline" that was sent, for "was offline for 3 hours"; NULL while online.
 - `boat_alerts.passage` (migration 0047): what was told about the passage under way, `{routeId, reverse, level, kinds, peaks}`
   (the highest level, every alert and the strongest wind and gusts told, m/s; `peaks` missing in older states); NULL once the boat has arrived or has no destination. `boat_alerts.weather`
-  also holds `withheld`: warnings not sent to those who get `passageWorse`, sent to them once the passage is no longer watched.
+  also holds `withheld`: warnings not sent to those who get `passageWorse`, sent to them once the passage is no longer watched; and `gust`: the strongest gust told in this spell (m/s).
 - `seamap_tiles` (migration 0037): the Seamap z14 tiles fetched for routes and (0.23) tracks, shared by all boats
   (overlapping lines reuse them), fetched again after 30 days; `data` NULL = no such tile. Holds no boat data.
 - `waterway_objects`, `waterway_closures`, `waterway_sources` (migration 0057, 0.34): official registers of bridges and locks (registers/),

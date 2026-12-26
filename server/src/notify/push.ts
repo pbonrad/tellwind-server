@@ -4,6 +4,7 @@ import { generateRequestDetails, generateVAPIDKeys } from 'web-push'
 import type { Pool } from '../db.ts'
 import { type Audience, linkQuery, VISITOR_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
 import { messageFor } from './messages.ts'
+import { RetryQueue } from './retry.ts'
 
 /** The server's VAPID key pair (base64url), made once and kept in server_settings. */
 export interface VapidKeys {
@@ -100,13 +101,14 @@ const VISITOR_SHARES = `
  * Web Push to the boat's owner and crew (each device with its chosen kinds; only while the user may still
  * see the boat and is not deactivated) and to visitors of its share links (departed / arrived only, while
  * the trip is on; a shared track's visitors get its arrival). Subscriptions the push service reports gone
- * are deleted.
+ * are deleted; those it could not reach are tried again (retry.ts).
  */
 export class WebPush implements Dispatcher {
   readonly #pool: Pool
   readonly #log: Pick<FastifyBaseLogger, 'info' | 'warn'>
   readonly #fetch: typeof fetch
   readonly #resolve: ResolveHost
+  readonly #retries = new RetryQueue((key) => this.#log.warn({ notification: key }, 'notification given up'))
 
   constructor(opts: { pool: Pool; log: Pick<FastifyBaseLogger, 'info' | 'warn'>; fetch?: typeof fetch; resolve?: ResolveHost }) {
     this.#pool = opts.pool
@@ -129,27 +131,48 @@ export class WebPush implements Dispatcher {
   }
 
   async send(boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience): Promise<void> {
+    const tag = tagOf(boat.id, event)
+    // an event for some only (`audience`) says nothing about what waits for the others
+    if (!audience) this.#retries.dropAll(tag)
+    const { reached, failed } = await this.#sendTo(boat, event, audience)
+    for (const id of reached) this.#retries.drop(`push-${id}`, tag)
+    for (const id of failed) this.#retries.add(`push-${id}`, tag, event, async () => (await this.#sendTo(boat, event, audience, id)).failed.length === 0)
+  }
+
+  retry(now: Date): Promise<void> {
+    return this.#retries.run(now)
+  }
+
+  /** `only`: one subscription, for a retry; whether it may still get the event is looked up again. */
+  async #sendTo(boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience, only: string | null = null): Promise<{ reached: string[]; failed: string[] }> {
+    const reached: string[] = []
+    const failed: string[] = []
+    const deliver = async (subs: SubRow[], payload: PushPayload) => {
+      const results = await this.deliver(subs, payload, urgency)
+      results.forEach((r, i) => (r === 'failed' ? failed : reached).push(subs[i]!.id))
+    }
     const { rows } = await this.#pool.query<SubRow>(
       `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin
          FROM push_subscriptions s JOIN users u ON u.id = s.user_id AND u.disabled_at IS NULL
-        WHERE s.boat_id = $1 AND $2 = ANY (s.events) AND ($3::text IS NULL OR ($3 = ANY (s.events)) = $4::boolean)
+        WHERE s.boat_id = $1 AND $2 = ANY (s.events) AND ($3::text IS NULL OR ($3 = ANY (s.events)) = $4::boolean) AND ($5::bigint IS NULL OR s.id = $5)
           AND (EXISTS (SELECT 1 FROM boats b WHERE b.id = s.boat_id AND b.user_id = s.user_id)
                OR EXISTS (SELECT 1 FROM boat_crew c WHERE c.boat_id = s.boat_id AND c.user_id = s.user_id))`,
-      [boat.id, event.kind, audience?.kind ?? null, audience?.on ?? null],
+      [boat.id, event.kind, audience?.kind ?? null, audience?.on ?? null, only],
     )
     const m = messageFor(boat.name, event, undefined)
     const urgency = m.priority === 'high' ? 'high' : 'normal'
-    const tag = tagFor(boat.id, event.kind, event.kind === 'weather' ? event.warning.kind : event.kind === 'batteryLow' ? event.battery : undefined)
-    if (rows.length) await this.deliver(rows, { title: m.title, body: m.body, url: `/boats/${boat.id}${linkQuery(event.kind)}`, tag }, urgency)
-    if (!VISITOR_KINDS.includes(event.kind)) return
+    const tag = tagOf(boat.id, event)
+    if (rows.length) await deliver(rows, { title: m.title, body: m.body, url: `/boats/${boat.id}${linkQuery(event.kind)}`, tag })
+    if (!VISITOR_KINDS.includes(event.kind)) return { reached, failed }
     const visitors = await this.#pool.query<SubRow & { token: string }>(
-      `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin, l.token ${VISITOR_SHARES}`,
-      [boat.id, event.kind, new Date()],
+      `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin, l.token ${VISITOR_SHARES} AND ($4::bigint IS NULL OR s.id = $4)`,
+      [boat.id, event.kind, new Date(), only],
     )
     const byToken = new Map<string, SubRow[]>()
     for (const v of visitors.rows) byToken.set(v.token, [...(byToken.get(v.token) ?? []), v])
     const forVisitors = messageFor(boat.name, event, undefined, undefined, true)
-    for (const [token, subs] of byToken) await this.deliver(subs, { title: forVisitors.title, body: forVisitors.body, url: `/share/${token}`, tag }, urgency)
+    for (const [token, subs] of byToken) await deliver(subs, { title: forVisitors.title, body: forVisitors.body, url: `/share/${token}`, tag })
+    return { reached, failed }
   }
 
   /** Sends to the given subscriptions; also used for visitors and test messages. */
@@ -180,6 +203,10 @@ export function tagFor(boatId: string, kind: NotifyKind, about?: string): string
   const group = kind === 'offline' || kind === 'online' ? 'link' : kind === 'departed' || kind === 'arrived' ? 'moving' : kind
   return `tellwind-${boatId}-${group}${about ? `-${about}` : ''}`
 }
+
+/** The tag of an event's message; also what a newer message replaces while it waits to be sent again. */
+export const tagOf = (boatId: string, event: NotifyEvent) =>
+  tagFor(boatId, event.kind, event.kind === 'weather' ? event.warning.kind : event.kind === 'batteryLow' ? event.battery : undefined)
 
 /** A device's subscription to a boat (owner or crew). */
 export async function saveUserSubscription(
