@@ -548,7 +548,7 @@ Decided and built 2026-12-25.
 - Newer depths in Dutch waters: Rijkswaterstaat's own soundings of the channels go before the older survey (the Boontjes, the Slenk).
 - Everywhere: a buoyed fairway is trusted over a survey that shows the channel beside it.
 
-Open: suggested routes that take the tide into account (they still count on the lowest one); tidal streams, which still come from the ocean model.
+Open: suggested routes that take the tide into account all the way (since 0.36.2 only near a harbour too shallow at the lowest tide); tidal streams, which still come from the ocean model.
 
 ## Clearer forecast and warnings - Release 0.36.1 (tellwind-server)
 
@@ -560,11 +560,15 @@ Decided and built 2026-12-26.
 - Failed notifications are tried again; a gust warning comes again when the forecast gets much worse.
 - *On the way*: a click on a row zooms in on it; obstructions are no longer listed.
 
-## Next release (tellwind-server)
+## Harbours reached at high water - Release 0.36.2 (tellwind-server)
+
+Decided and built 2026-12-26.
 
 - Too little water all week: a planned route shows the times with the most water, with the depth at each tide, and the best departures suggest them.
 - Suggested routes to a harbour too shallow at the lowest tide: worked out for high water, with how much tide they need, instead of ending in deep water elsewhere.
 - Suggested routes lead past safe water buoys near the start and the end, which often mark a channel's entrance, and stay on one side of a row of buoys.
+- *On the way*: depths read "For 1.5 nm, mostly 1.1 m, dry in places"; a road's two carriageways are one bridge.
+- Weather warnings give the hours when gusts or thunderstorms really start and end, no longer up to 3 hours late; the forecast marks every tile they touch.
 
 ## Computed routes
 
