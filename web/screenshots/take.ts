@@ -249,6 +249,15 @@ async function main() {
       await page.locator('.map-wind-toggle').click() // the forecast has a Wind button too
       await page.getByRole('slider').waitFor()
       await page.waitForTimeout(2500)
+      // the map moves with every fix, about once a second at 60 times the speed, and clears the wind each time:
+      // wait for a moment when it is drawn
+      await page.waitForFunction(() => {
+        const c = document.querySelector<HTMLCanvasElement>('.wind-canvas')
+        const pixels = c?.getContext('2d')?.getImageData(0, 0, c.width, c.height).data
+        let drawn = 0
+        for (let i = 3; pixels && i < pixels.length; i += 4) if (pixels[i]! > 40) drawn++
+        return drawn > 20_000
+      })
     })
     await shot('standard-map-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.getByRole('button', { name: /^Map style/ }).click()

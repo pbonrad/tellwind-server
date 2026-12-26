@@ -518,7 +518,7 @@ Decided and built 2026-12-24 and 2026-12-25.
 - *Calculate again* suggests a new line for a route that is there; *Export all* puts every route in one GPX file.
 - Fewer points and changes of course, deep water rather than shoals and rocks beside it, and the straight way past a bank.
 
-## Route through here - next release (tellwind-server)
+## Route through here - Release 0.35.0 (tellwind-server)
 
 Decided and built 2026-12-25.
 
@@ -549,6 +549,16 @@ Decided and built 2026-12-25.
 - Everywhere: a buoyed fairway is trusted over a survey that shows the channel beside it.
 
 Open: suggested routes that take the tide into account (they still count on the lowest one); tidal streams, which still come from the ocean model.
+
+## Clearer forecast and warnings - Release 0.36.1 (tellwind-server)
+
+Decided and built 2026-12-26.
+
+- Forecast charts as curves through every value; a route's weather between two forecast hours follows the same curve.
+- Today's row in the forecast is the whole day, its past dimmed.
+- The forecast marks every step above the warning limit, and the warning says from when to when.
+- Failed notifications are tried again; a gust warning comes again when the forecast gets much worse.
+- *On the way*: a click on a row zooms in on it; obstructions are no longer listed.
 
 ## Computed routes
 

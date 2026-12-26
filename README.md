@@ -536,7 +536,7 @@ Good to know:
     over 3 hours (from the boat's recorded weather while it is online, else from the forecast; steady, slowly,
     plain or quickly rising or falling, as in shipping forecasts). The forecast's symbols switch between
     *Temperature*, *Rain*, *Wind* and, at sea, *Waves* (your choice is remembered): the next 24 hours in 3-hour
-    steps, then today and a row per day, drawn small on one scale for the whole week: temperatures as a bar, rain in
+    steps, then today (the whole day, its past dimmed) and a row per day, drawn small on one scale for the whole week: temperatures as a bar, rain in
     3-hour columns, wind with its gusts and waves as curves, with the direction of the strongest. Tap an hour
     or a day for the charts of all of them in the same place. This weather is fetched from
     Open-Meteo when the page opens and every 15 minutes while it is open; it is not stored.
@@ -736,7 +736,7 @@ Good to know:
   lower than the air height) or just the clearance when Tellwind can't tell; then its kind, width,
   the clearance when open, opening hours and notes where mapped. The same bridges and locks are
   markers on the route's map on every tab (red: too low, amber: must open); pointing at a row
-  outlines its marker, and a click on a row or marker opens the details on the map. A fixed bridge
+  outlines its marker, and a click on a row or marker opens the details on the map, a row also zooms in on its place. A fixed bridge
   lower than the air height puts a red line above the tabs and a warning sign on the route in the
   routes list. Tellwind looks them up once after a route is saved or its line changes (*Looking
   for bridges and locks…* meanwhile). Bridges count within about 60 m of the line and locks within
@@ -1248,7 +1248,7 @@ shows each one with its text:
 | **Arrives** | The boat lies still again, also when it went offline right on arrival. It names where. |
 | **Offline / back online** | Offline when the next upload is overdue (see [How tracks are made](#how-tracks-are-made)): it says where the boat lies and how its batteries were (at most two); "back online" only after an "offline" was sent. |
 | **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). A battery that reports only its voltage (e.g. the starter, or a boat without a battery monitor): below 11.9 V, again after it was above 12.4 V (24 V systems: 23.8 / 24.8 V). |
-| **Weather warning** | The forecast for the next 12 hours at the boat's position has gusts from a threshold (default 25 kn) or thunderstorms. Once per episode; the dashboard shows the warning too. Whoever has *Forecast on the way gets worse* turned on doesn't get it while that passage is watched; one that still stands on arrival, or when the boat goes offline, comes then. |
+| **Weather warning** | The forecast for the next 12 hours at the boat's position has gusts from a threshold (default 25 kn) or thunderstorms. Once per episode, and again when the gusts are forecast at least 8 kn stronger than last told; the dashboard shows the warning too, with its hours. Whoever has *Forecast on the way gets worse* turned on doesn't get it while that passage is watched; one that still stands on arrival, or when the boat goes offline, comes then. |
 
 **In the browser (Web Push).** Press the bell in the top bar (or go to Settings → *Notifications*),
 *Turn on notifications* on each phone or computer that should get them, and pick the events (the list shows before you turn them on). They arrive also while Tellwind is closed.
