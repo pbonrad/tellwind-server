@@ -1445,6 +1445,7 @@ export const en = {
   'suggest.shortest': 'Shortest',
   'suggest.note': 'Suggested for a draft of {draft} at lowest tide. Where it can, it keeps off land, breakwaters, shallows, mapped rocks, prohibited areas and the wrong side of cardinal marks. It does not know opening hours, traffic separation, tides or weather: check it on a chart.',
   'suggest.shallow': 'No way is deep enough for the boat all along. This one crosses as little shallow water as possible.',
+  'suggest.highWater': 'Only at high water: it needs about {tide} more water than at the lowest tide. Once saved, its Weather tab shows when there is enough.',
   'suggest.rocksUnknown': 'Rocks could not be checked.',
   'suggest.rocksNear': 'It passes close to mapped rocks or on the wrong side of a cardinal mark: no better way was found.',
   'suggest.prohibited': 'It goes through an area where entry is prohibited: no way round it was found.',

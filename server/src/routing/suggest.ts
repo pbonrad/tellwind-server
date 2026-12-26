@@ -10,6 +10,7 @@ import { Drawing, enters, legOver } from './draw.ts'
 import { areaAround, depthGrid, type Area, type Grid } from './grid.ts'
 import { Obstacles } from './obstacles.ts'
 import { Router } from './router.ts'
+import { atHighWater } from './highwater.ts'
 import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, RECOMMENDED, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
 
 /**
@@ -37,7 +38,7 @@ export interface SuggestedRoute {
 
 export type Suggestion =
   /** shallow: no way without too shallow water. `moved`: how far each end lies from where it was asked for (m). */
-  | { status: 'ok' | 'shallow'; routes: SuggestedRoute[]; moved: [number, number] }
+  | { status: 'ok' | 'shallow'; routes: SuggestedRoute[]; moved: [number, number]; /** Worked out for high water: a harbour too shallow at the lowest tide (highwater.ts). */ highWater?: true }
   /** no_way: separate waters (a dam, a bridge too low, a lock not worked: `blockers`); no_water: none near an end; too_far: beyond the largest area. */
   | { status: 'no_way' | 'no_water' | 'too_far'; blockers?: Blocker[] }
 
@@ -86,7 +87,7 @@ async function canalTiles(area: Area, { waterways, signal }: SuggestOptions): Pr
 }
 
 /** The same on a grid that is there (tests). `canals`: the Seamap tiles of its area at zoom 11. */
-export async function suggestOn(grid: Grid, from: number[], to: number[], opts: Omit<SuggestOptions, 'tiles' | 'waterways' | 'register'>, canals: Tile[] | null = null, register?: RegisterObject[]): Promise<Suggestion> {
+export async function suggestOn(grid: Grid, from: number[], to: number[], opts: Omit<SuggestOptions, 'tiles' | 'waterways' | 'register'>, canals: Tile[] | null = null, register?: RegisterObject[], raised = false): Promise<Suggestion> {
   const router = new Router(grid, opts.draft)
   const asked: [number, number] = [grid.cellAt(from[0]!, from[1]!), grid.cellAt(to[0]!, to[1]!)]
   if (asked[0] < 0 || asked[1] < 0) return { status: 'too_far' }
@@ -102,12 +103,19 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
   await search.findChannels(from, to)
   // rather through shallow water than right past rocks or through an area with entry prohibited (sailor review, 2026-12-24: Stralsund to Vitte)
   for (const last of LASTS) {
-    for (const costs of search.movedForDepth(last) ? [THROUGH_RED, RECOMMENDED] : [RECOMMENDED, THROUGH_RED]) {
+    const tidal = search.movedForDepth(last)
+    for (const costs of tidal.length ? [THROUGH_RED, RECOMMENDED] : [RECOMMENDED, THROUGH_RED]) {
       const ends = search.ends(costs, last)
       nothing = ends === 'none' ? 'no_water' : 'no_way'
       if (typeof ends === 'string') continue
       const best = await search.route('recommended', ends, costs, last)
       if (!best) continue
+      if (tidal.length && costs === THROUGH_RED && !raised) {
+        const high = atHighWater(grid, best.line, tidal.map((end) => best.line.at(-end)!), opts.draft)
+        const found = high && (await suggestOn(high, from, to, opts, canals, register, true))
+        // at the lowest tide it stays too shallow
+        if (found && 'routes' in found) return { ...found, status: 'shallow', highWater: true }
+      }
       const routes = [best]
       const enough = Math.max(SAVES.metres, best.length * SAVES.share)
       // straight across land it would not save enough: not looked for
@@ -195,12 +203,12 @@ class Search {
     return this.#router.ends(this.#asked[0]!, this.#asked[1]!, costs)
   }
 
-  /** Whether an end would lie much further off in deep enough water than with a way through too shallow water. */
-  movedForDepth(last: Last): boolean {
+  /** The ends (0: start, 1: end) that would lie much further off in deep enough water than with a way through too shallow water. */
+  movedForDepth(last: Last): (0 | 1)[] {
     const [deep, any] = [this.ends(RECOMMENDED, last), this.ends(THROUGH_RED, last)]
-    if (typeof deep === 'string' || typeof any === 'string') return false
+    if (typeof deep === 'string' || typeof any === 'string') return []
     const off = (cell: number, end: 0 | 1) => distances([this.#router.placeOf(this.#asked[end]), this.#router.placeOf(cell)])[1]!
-    return ([0, 1] as const).some((end) => off(deep[end], end) - off(any[end], end) > MOVED_FOR_DEPTH_M)
+    return ([0, 1] as const).filter((end) => off(deep[end], end) - off(any[end], end) > MOVED_FOR_DEPTH_M)
   }
 
   /** The bridges too low and locks not worked that close the way: those on it if they were none. */

@@ -65,6 +65,13 @@ export const MOVED_MAX_M = 3704
  * water (Titchmarsh Marina, 2026-12-26), while the nearest deep water lay across the land, off the beach of the Naze.
  */
 export const MOVED_FOR_DEPTH_M = 500
+/**
+ * So near to such a harbour (about an hour's sail) the water counts as high as its shallowest place needs: whoever gets in there
+ * has as much more everywhere around, and need not go round what is deeper than that (owner, 2026-12-26: straight to Pye End). Further off it may be low water again.
+ */
+export const HIGH_WATER_M = 9260
+/** Water there as shallow as the shallowest place of the way in, on top; it grows with the square: what is a little too shallow at the lowest tide hardly counts, flats falling dry do. */
+export const HIGH_WATER_COST = 3
 /** A route starts on the network only where that is so much nearer than open water (cells): out there the depths decide. */
 export const NETWORK_LATER = 3
 /** Between a cell and a point of the network in it: about how far apart they are (cells). */

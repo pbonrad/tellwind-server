@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { areaAround, deepestAround, DOUBTFUL, emptyGrid, type Grid } from '../src/routing/grid.ts'
+import { atHighWater } from '../src/routing/highwater.ts'
 import { Router } from '../src/routing/router.ts'
 import { RECOMMENDED } from '../src/routing/rules.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
@@ -195,6 +196,48 @@ describe('suggested routes (0.33)', () => {
     const near = await go(flats(230))
     expect(near.status).toBe('ok')
     expect('moved' in near && near.moved[1] / grid.cellM).toBeCloseTo(6, 0)
+  })
+
+  it('to a harbour reached at high water: straight over what is deeper than its entrance, not round it; low water further off', async () => {
+    // off Harwich: 4 km of 1.2 m with deep water round it, then a channel falling dry by 1.5 m between flats falling dry by 1.7 m
+    const [from, to] = [[1.3, 51.9], [1.42, 51.9]]
+    const area = areaAround(from!, to!)!
+    const grid = emptyGrid(area)
+    grid.depth.fill(1000)
+    const [a, b] = [grid.positionOf(from![0]!, from![1]!), grid.positionOf(to![0]!, to![1]!)]
+    const [ax, ay, bx] = [Math.floor(a.x), Math.floor(a.y), Math.floor(b.x)]
+    const set = (x0: number, y0: number, x1: number, y1: number, d: number) => {
+      for (let y = y0; y <= y1; y++) grid.depth.fill(d, y * grid.width + x0, y * grid.width + x1 + 1)
+    }
+    const [flat, bar] = [bx - 40, ay - 25]
+    set(flat - 90, bar, flat - 5, ay + 60, 120)
+    set(flat, 0, grid.width - 1, grid.height - 1, -170)
+    set(flat, ay - 1, bx + 2, ay + 1, -150)
+    const found = await suggestOn(grid, from!, to!, { draft: 1.8 })
+    expect(found).toMatchObject({ status: 'shallow', highWater: true })
+    const { line, length } = 'routes' in found ? found.routes[0]! : { line: [], length: Infinity }
+    expect(length / distances([from!, to!])[1]!).toBeLessThan(1.02)
+    expect(depthsOf(grid, line)).toContain(120)
+    // the depths themselves stay those of the lowest tide
+    expect(grid.depth[ay * grid.width + bx]).toBe(-150)
+
+    const high = atHighWater(grid, [from!, to!], [to!], 1.8)!
+    const cell = (km: number) => ay * grid.width + bx - Math.round((km * 1000) / grid.cellM)
+    expect([high.raised![cell(1)], high.depth[cell(1)]]).toEqual([330, 180])
+    expect(high.raised![(ay + 5) * grid.width + ax]).toBe(330)
+    expect(atHighWater(grid, [from!, to!], [to!], -1.6)).toBeNull()
+    // at most as the highest tide
+    expect(atHighWater(grid, [from!, to!], [to!], 9)!.raised![cell(1)]).toBeLessThan(500)
+    // further than an hour's sail from the harbour
+    const beyond = ay * grid.width + bx - Math.round(9400 / grid.cellM)
+    expect(high.raised![beyond]).toBe(0)
+  })
+
+  it('no tide, no high water to wait for', () => {
+    const [from, to] = [[10.2, 54.45], [10.3, 54.45]]
+    const grid = emptyGrid(areaAround(from!, to!)!)
+    grid.depth.fill(50)
+    expect(atHighWater(grid, [from!, to!], [to!], 1.8)).toBeNull()
   })
 
   it('stays off the map\'s land where the depths know of none, and says when rocks could not be looked up', async () => {

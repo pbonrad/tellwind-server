@@ -47,7 +47,7 @@ describe('suggested routes: API and thread (0.33)', () => {
     const res = await ask()
     const found = res.body as Answer
     expect(res.status).toBe(200)
-    expect(found).toMatchObject({ status: 'ok', draft: 1.9, moved: { start: 0, end: 0 } })
+    expect(found).toMatchObject({ status: 'ok', draft: 1.9, tide: null, moved: { start: 0, end: 0 } })
     expect(found.routes).toHaveLength(1)
     const [route] = found.routes
     expect(route).toMatchObject({ kind: 'recommended', depths: { status: 'ready', tooShallow: 0 } })

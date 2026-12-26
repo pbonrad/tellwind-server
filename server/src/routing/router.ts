@@ -3,7 +3,7 @@ import { SPARE_M } from '../seascape/along.ts'
 import { UNKNOWN } from '../seascape/tiles.ts'
 import { closed, deepestAround, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
 import { Walls } from './walls.ts'
-import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
+import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, HIGH_WATER_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
 
 /**
  * The search for a route on a grid (release 0.33): A* in sixteen directions (in eight, a way round
@@ -202,6 +202,9 @@ export class Router {
     // between marks the way is known
     const deeper = this.marked[i] ? 0 : costs.deeper * (this.#deeper[i]! / (DEEPER.enough * 100)) ** 2
     if (d < this.#draft) return costs.red ? costs.red[0] + (costs.red[1] * (this.#draft - d)) / 100 + shore + deeper : 0
+    const raised = this.grid.raised?.[i]
+    // there at high water: the shallower for the way in, the dearer
+    if (raised) return 1 + HIGH_WATER_COST * (Math.max(0, this.#draft + raised - d) / raised) ** 2 + shore + deeper
     const spare = SPARE_M * 100 + this.grid.uncertainty[i]!
     if (d >= this.#draft + spare) return 1 + shore + deeper
     return costs.tight[0] + ((costs.tight[1] - costs.tight[0]) * (this.#draft + spare - d)) / spare + shore + deeper

@@ -1130,6 +1130,8 @@ export type RouteSuggestion = {
     /** m, closed; null: not mapped, or a lock */
     clearance: number | null
   }[]
+  /** m, how much higher than at the lowest tide the water has to stand for the first route, which leads to or from a harbour too shallow at the lowest tide and was worked out for high water (status shallow); else null. With several parts asked for one by one, of this part. */
+  tide: number | null
   /** How far (m) each end lies from where it was asked for; the way between is not part of the route. */
   moved: {
     start: number

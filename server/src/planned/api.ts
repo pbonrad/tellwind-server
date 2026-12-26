@@ -446,7 +446,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
         return 'busy' as const
       })
     if (found === 'busy') throw new HttpError(503, 'unavailable', 'No route could be worked out now', { 'Retry-After': '30' })
-    if (found === 'pending') return { status: 'pending', draft, airHeight, routes: [], blockers: [], moved: { start: 0, end: 0 } }
+    if (found === 'pending') return { status: 'pending', draft, airHeight, routes: [], blockers: [], tide: null, moved: { start: 0, end: 0 } }
     const places = (line: [number, number][]) => line.map((p) => p.map((v) => Number(v.toFixed(6))))
     /** Its bridges and locks as "On the way" counts them (with the boat's corrections), so that both say the same; the search's own when that takes too long. */
     const passes = async ({ line, passed, samples }: (typeof found.routes)[number]) => {
@@ -465,12 +465,15 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       return { passes: counted, depths: depths(besideOf(way)) }
     }
     const asked = await Promise.all(found.routes.map(passes))
+    const shallows = asked[0]?.depths.stretches.filter((s) => s.kind === 'shallow').map((s) => s.depth) ?? []
     return {
       // looked for through shallow water, but the lines found stay clear of it
       status: found.status === 'shallow' && asked.every((a) => !a.depths.tooShallow) ? 'ok' : found.status,
       draft,
       airHeight,
       blockers: found.blockers,
+      // rather a little more than too little
+      tide: found.highWater && shallows.length ? Math.ceil((draft - Math.min(...shallows)) * 10 - 1e-6) / 10 : null,
       routes: found.routes.map((r, i) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, prohibited: r.prohibited, ...asked[i]! })),
       moved: { start: Math.round(found.moved[0]), end: Math.round(found.moved[1]) },
     }

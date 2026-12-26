@@ -5,7 +5,7 @@ import type { OnTheWay as OnTheWayData, PlannedRoute, Position, PassedBridge, Ro
 import { useSession } from '../app/session.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { formatBoatLength, formatDistance } from '../format/units.ts'
+import { formatBoatLength, formatDepth, formatDistance } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { LineEditorOptions } from '../map/LineEditor.tsx'
 import { badStretches, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
@@ -130,6 +130,7 @@ function together(answers: RouteSuggestion[], whole: [start: boolean, end: boole
   return {
     ...last,
     status: all.length && answers.some((a) => a.status === 'shallow') ? 'shallow' : last.status,
+    tide: answers.reduce<number | null>((most, a) => (a.tide === null ? most : Math.max(most ?? 0, a.tide)), null),
     moved: { start: whole[0] ? answers[0]!.moved.start : 0, end: whole[1] ? last.moved.end : 0 },
     routes: all.length
       ? [
@@ -653,7 +654,7 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   const unknown = route?.passes?.bridges.filter((b) => b.verdict === 'unknown') ?? []
   const notes = [
     s.same ? t('suggest.same') : null,
-    answer.status === 'shallow' ? t('suggest.shallow') : null,
+    answer.status !== 'shallow' ? null : answer.tide === null ? t('suggest.shallow') : t('suggest.highWater', { tide: formatDepth(answer.tide) }),
     route?.prohibited ? t('suggest.prohibited') : null,
     moved.start >= MOVED_FROM_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
     moved.end >= MOVED_FROM_M ? t('suggest.movedEnd', { distance: formatDistance(moved.end) }) : null,

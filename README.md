@@ -62,7 +62,7 @@ trips, look back with statistics, and export them as a readable logbook.
   or falls; a click opens the day's curve with high and low water.
 - **Suggested routes** (switched off by default): pick a start and an end, and Tellwind suggests a way for the boat's draft at the
   lowest tide: off land, rocks, wind farms and prohibited areas, on the right side of cardinal marks, through marked channels.
-  One line, or two to choose from. It goes through locks and canals and under bridges the boat fits or that open. A first draft to change and check on a chart: no tide yet.
+  One line, or two to choose from. It goes through locks and canals and under bridges the boat fits or that open. A harbour too shallow at the lowest tide is reached at high water, and it says how much tide that needs. A first draft to change and check on a chart.
 - **Bridges and locks along a route:** every bridge and lock near a planned route from
   OpenStreetMap, as markers on the route's map and a list in route order, with each bridge's
   clearance checked against the boat's air height (fits, must open with its VHF channel, or too low).
@@ -629,6 +629,9 @@ Good to know:
     *Route through here*: the way up to the next fixed point on each side (the start, the end or another such point) is worked out again. Points you
     moved or added by hand stay, and the new way goes through them; delete one with the bin if it is in the way. *Calculate again* does without them, and so does the ring once the route was saved and opened again. The point is now fixed and drawn as a ring; moved again, the ring is paler until you tap *Route through here* once more. It is saved with the route, and *Calculate again* goes through it. A route can have up to 25.
     One on land or in too shallow water moves to the nearest water that fits. Places too far apart for one suggestion can be joined this way.
+  - A start or end in a harbour too shallow for the boat at the lowest tide: the way there is worked out for high water. Within 5 nm of it the line
+    no longer goes round water that is only a little too shallow, but still avoids flats that fall dry where it can. It says how much more water than at the lowest tide
+    the way needs; it stays marked as too shallow, and once saved the Weather tab shows when there is enough, which may be on few days or never.
   - It keeps off land, breakwaters, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
     cardinal marks on their named side, and goes round a shoal with such marks around it unless that is far. Between a channel's red and green marks it may go where a coarse survey shows too little water;
     beside a wide fairway for ships, such as the Elbe's, it rather stays outside, and crosses it the short way.

@@ -47,6 +47,8 @@ export interface Grid {
   uncertainty: Uint8Array
   /** 1 where the survey is too coarse to show a narrow channel. */
   coarse: Uint8Array
+  /** How much higher than at the lowest tide the water stands in `depth` (cm), around a harbour reached at high water (highwater.ts). */
+  raised?: Int16Array
   /** The cell at a place, −1 outside; and a cell's middle, [lon, lat]. */
   cellAt(lon: number, lat: number): number
   placeOf(cell: number): [number, number]
