@@ -6,6 +6,7 @@ import { compass } from '../format/compass.ts'
 import { boatLengthUnit, convert, currentUnitsKey, formatLocale, toDisplay, unitOf } from '../format/units.ts'
 import { dayKey, formatWeekdayTime } from '../format/time.ts'
 import { t, type MessageKey } from '../i18n/index.ts'
+import type { Period } from './forecastDays.ts'
 
 /** Wave heights as everywhere else: feet when depth is in feet, else metres. */
 const waveDisplay = (m: number) => (boatLengthUnit() === 'ft' ? convert.feet(m) : m)
@@ -40,8 +41,8 @@ export function forecastChartData(steps: ForecastStep[]): ChartData {
   }
 }
 
-/** Dashed lines at each local midnight inside the forecast, and the warned steps (± half a step) marked. */
-export function forecastDecoration(steps: ForecastStep[], marked: string[], timeZone?: string): ChartDecoration {
+/** Dashed lines at each local midnight inside the forecast, and the `marked` periods, as far as the charts reach. */
+export function forecastDecoration(steps: ForecastStep[], marked: Period[], timeZone?: string): ChartDecoration {
   const lines: number[] = []
   for (let i = 1; i < steps.length; i++) {
     if (dayKey(steps[i]!.ts, timeZone) === dayKey(steps[i - 1]!.ts, timeZone)) continue
@@ -50,9 +51,11 @@ export function forecastDecoration(steps: ForecastStep[], marked: string[], time
     const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', ...(timeZone ? { timeZone } : {}) }).format(at))
     lines.push(Date.parse(steps[i]!.ts) / 1000 - hour * 3600)
   }
+  const seconds = (ts: string) => Date.parse(ts) / 1000
+  const [start, end] = [steps[0], steps.at(-1)].map((s) => (s ? seconds(s.ts) : 0)) as [number, number]
   return {
     lines,
-    marked: steps.filter((s) => marked.includes(s.ts)).map((s) => [Date.parse(s.ts) / 1000 - 5400, Date.parse(s.ts) / 1000 + 5400]),
+    marked: marked.map((p): [number, number] => [Math.max(start, seconds(p.from)), Math.min(end, seconds(p.to))]).filter(([from, to]) => to > from),
   }
 }
 
@@ -82,7 +85,7 @@ export function ForecastCharts({
   first,
 }: {
   steps: ForecastStep[]
-  marked?: string[]
+  marked?: Period[]
   timeZone?: string
   focus?: number
   first?: MessageKey

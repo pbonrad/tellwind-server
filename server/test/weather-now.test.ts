@@ -196,6 +196,8 @@ describe('weather now (API)', () => {
     expect(res.body).toMatchObject({ position: { latitude: KIEL.lat, longitude: KIEL.lon }, simulated: true })
     // owner and crew: the warnings by the boat's thresholds (an array, often empty)
     expect(Array.isArray((res.body as { warnings: unknown }).warnings)).toBe(true)
+    expect(Array.isArray((res.body as { warnedPeriods: unknown }).warnedPeriods)).toBe(true)
+    expect(res.body).not.toHaveProperty('hours') // only read by the warnings
   })
 
   it('pressure trend: observed from the stored weather 3 hours ago nearby, else the forecast', async () => {
@@ -234,6 +236,7 @@ describe('weather now (API)', () => {
     expect(res.body).toMatchObject({ position: { latitude: 54.5, longitude: 10.9 }, simulated: true, pressureTrend: { basis: 'forecast' } })
     expect((res.body as { forecast: unknown[] }).forecast.length).toBeGreaterThan(0)
     expect(res.body).not.toHaveProperty('warnings')
+    expect(res.body).not.toHaveProperty('hours')
     // another user's boat; not logged in
     const other = await upsertBoat(pool, `${BOAT}ff`)
     expect((await at({ lat: '54.5', lon: '10.9' }, url, other.id)).status).toBe(404)
@@ -302,6 +305,7 @@ describe('weather now (API)', () => {
     expect((res.body as { position: { latitude: number } }).position.latitude).toBeCloseTo(KIEL.lat + 0.03, 6)
     // never on share pages
     expect(res.body).not.toHaveProperty('warnings')
+    expect(res.body).not.toHaveProperty('hours')
   })
 
   it('share pages: only in mooring mode of a current trip', async () => {

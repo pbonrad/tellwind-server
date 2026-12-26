@@ -78,7 +78,7 @@ describe('Forecast', () => {
     expect(days()[0]).toHaveTextContent('from 090° 10–19 kngusts 29 kn') // the strongest wind's direction
   })
 
-  it('Rain: each column named by the start of its 3 hours; the evening counts for its own day', () => {
+  it('Rain: each tile named by the start of its 3 hours; the evening counts for its own day', () => {
     // 3 mm with the step at midnight = rain between 21:00 and 24:00 on the 10th
     render(<Forecast steps={steps('2026-06-10T12:00:00Z', 16, (i) => ({ rain3h: i === 4 ? 3 : 0, precipitation: i === 4 ? 0.8 : 0 }))} current={current} now={now} timeZone="UTC" />)
     choose('Rain')
@@ -98,16 +98,31 @@ describe('Forecast', () => {
     expect(screen.getByRole('button', { name: 'Temperature' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('the topic is remembered; a warned step is marked in each topic', () => {
+  it('the topic is remembered; the same whole tiles are marked in each topic', () => {
     const s = steps('2026-06-10T12:00:00Z', 16)
-    const { unmount } = render(<Forecast steps={s} now={now} timeZone="UTC" marked={[s[2]!.ts]} />)
+    const { unmount } = render(<Forecast steps={s} current={current} now={now} timeZone="UTC" marked={[{ from: '2026-06-10T15:00:00Z', to: '2026-06-11T00:00:00Z' }, { from: '2026-06-11T04:00:00Z', to: '2026-06-11T05:00:00Z' }]} />)
     for (const topic of ['Temperature', 'Rain', 'Wind']) {
       choose(topic)
-      expect(hours().map((h) => h.classList.contains('forecast-warned')).indexOf(true)).toBe(2)
+      const warned = hours().filter((h) => h.classList.contains('forecast-warned')).map((h) => h.querySelector('.forecast-time')!.textContent!.slice(0, 5))
+      // to midnight: its tile starts after the warning. 04:00 to 05:00 lies in the tile from 03:00
+      expect(warned).toEqual(['15:00', '18:00', '21:00', '03:00'])
     }
     unmount()
     render(<Forecast steps={s} now={now} timeZone="UTC" />)
     expect(screen.getByRole('button', { name: 'Wind' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('a tile shows the gusts, the rain and the thunderstorm of its own 3 hours', () => {
+    // the step at 18:00 sums up 15:00 to 18:00
+    const s = steps('2026-06-10T12:00:00Z', 16, (i) => (i === 2 ? { windGust: 15, temperature: 290.15, conditionId: 211, description: 'thunderstorm', precipitation: 0.9 } : {}))
+    render(<Forecast steps={s} current={current} now={now} timeZone="UTC" />)
+    expect(hours()[2]).toHaveTextContent('15:00 Chance of rain: 90 %15°')
+    expect(within(hours()[2]!).getByLabelText('thunderstorm')).toBeInTheDocument()
+    expect(within(hours()[3]!).queryByLabelText('thunderstorm')).toBeNull()
+    expect(hours()[3]).toHaveTextContent('18:00 17°')
+    choose('Wind')
+    expect(hours()[2]).toHaveTextContent('gusts 29 kn')
+    expect(hours()[3]).toHaveTextContent('gusts 16 kn')
   })
 
   it('nothing ahead: nothing shown', () => {
@@ -117,7 +132,7 @@ describe('Forecast', () => {
 
   it('an hour or a day shows the charts in the list\'s place, at its time and with the topic on top', () => {
     const view = steps('2026-06-10T12:00:00Z', 16, (i) => ({ temperature: 288.15 + i, waveHeight: 0.5, precipitation: 0.1 }))
-    render(<Forecast steps={view} now={now} timeZone="UTC" marked={[view[2]!.ts]} />)
+    render(<Forecast steps={view} now={now} timeZone="UTC" marked={[{ from: '2026-06-10T16:00:00Z', to: '2026-06-10T18:00:00Z' }]} />)
     const titles = () => screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])
     const back = () => screen.getByRole('button', { name: 'Forecast' })
     const hour = hours()[2]!
@@ -127,7 +142,7 @@ describe('Forecast', () => {
     expect(back()).toHaveFocus()
     expect(titles()).toEqual(['Temperature', 'Wind', 'Waves', 'Chance of rain'])
     expect(screen.getAllByRole('figure')[0]).toHaveTextContent('Temperature17 °C') // the third step
-    expect(screen.getAllByTestId('chart')[0]).toHaveAttribute('data-marked', '1') // the warning's peak
+    expect(screen.getAllByTestId('chart')[0]).toHaveAttribute('data-marked', '1') // the warning
     expect(screen.getAllByTestId('chart')[0]).toHaveAttribute('data-lines', '2') // midnights UTC: the 11th and the 12th
     expect(screen.queryByRole('group', { name: 'Show in the forecast' })).toBeNull() // all topics are there
     fireEvent.click(back())
@@ -195,5 +210,11 @@ describe('forecast charts', () => {
   it('midnight lines in the given time zone', () => {
     const s = steps('2026-06-10T18:00:00Z', 4) // 20:00, 23:00, 02:00, 05:00 in Berlin (UTC+2)
     expect(forecastDecoration(s, [], 'Europe/Berlin').lines).toEqual([Date.parse('2026-06-10T22:00:00Z') / 1000])
+  })
+  it('warnings marked at their hours, as far as the charts reach', () => {
+    const s = steps('2026-06-10T12:00:00Z', 4) // to 21:00
+    const at = (h: number) => Date.UTC(2026, 5, 10, h) / 1000
+    const period = (from: number, to: number) => ({ from: new Date(at(from) * 1000).toISOString(), to: new Date(at(to) * 1000).toISOString() })
+    expect(forecastDecoration(s, [period(9, 11), period(11, 13), period(16, 18), period(20, 23)]).marked).toEqual([[at(12), at(13)], [at(16), at(18)], [at(20), at(21)]])
   })
 })

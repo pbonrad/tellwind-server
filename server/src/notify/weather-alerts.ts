@@ -2,8 +2,8 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from '../db.ts'
 import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
 import { HOME_RADIUS } from '../tracks/params.ts'
-import type { ForecastStepDto, WeatherNow } from '../weather/now.ts'
-import { alertSettings, warnedSteps, weatherWarnings, type WarningKind, type WeatherAlertSettings, type WeatherWarningDto } from '../weather/warnings.ts'
+import type { WarningHour, WeatherNow } from '../weather/now.ts'
+import { alertSettings, warnedPeriods, weatherWarnings, type WarnedPeriodDto, type WarningKind, type WeatherAlertSettings, type WeatherWarningDto } from '../weather/warnings.ts'
 import type { Audience, Dispatcher } from './events.ts'
 import { STRONGER_BY } from './passage.ts'
 
@@ -16,25 +16,31 @@ export async function getWeatherAlert(pool: Pool, boatId: string): Promise<Weath
   return alertSettings(rows[0]?.w)
 }
 
-/** What a forecast at the boat's position warns about, as the notifications do (the owner's thresholds). Never on share pages. */
-export async function boatWarnings(pool: Pool, boatId: string, forecast: ForecastStepDto[], now = new Date()): Promise<WeatherWarningDto[]> {
-  return (await boatWarningsAndSteps(pool, boatId, forecast, now)).warnings
-}
-
-/** The same with every forecast step to mark (`warnedSteps`), for the dashboard. */
-export async function boatWarningsAndSteps(
-  pool: Pool,
-  boatId: string,
-  forecast: ForecastStepDto[],
-  now = new Date(),
-): Promise<{ warnings: WeatherWarningDto[]; warnedSteps: string[] }> {
+/** The owner's thresholds and the kinds warned about now. */
+async function rulesFor(pool: Pool, boatId: string): Promise<{ settings: WeatherAlertSettings; active: WarningKind[] }> {
   const { rows } = await pool.query<{ kinds: WarningKind[] | null }>(
     `SELECT (SELECT array_agg(k) FROM jsonb_array_elements_text(weather->'kinds') k) AS kinds FROM boat_alerts WHERE boat_id = $1`,
     [boatId],
   )
-  const settings = await getWeatherAlert(pool, boatId)
-  const active = rows[0]?.kinds ?? []
-  return { warnings: weatherWarnings(forecast, settings, now, active), warnedSteps: warnedSteps(forecast, settings, now, active) }
+  return { settings: await getWeatherAlert(pool, boatId), active: rows[0]?.kinds ?? [] }
+}
+
+/** What a forecast at the boat's position warns about, as the notifications do (the owner's thresholds). Never on share pages. */
+export async function boatWarnings(pool: Pool, boatId: string, hours: WarningHour[], now = new Date()): Promise<WeatherWarningDto[]> {
+  const { settings, active } = await rulesFor(pool, boatId)
+  return weatherWarnings(hours, settings, now, active)
+}
+
+/** The same for the dashboard, each spell to its end, with every period to mark in the forecast (`warnedPeriods`). */
+export async function boatWarningsAndPeriods(
+  pool: Pool,
+  boatId: string,
+  hours: WarningHour[],
+  now = new Date(),
+): Promise<{ warnings: WeatherWarningDto[]; warnedPeriods: WarnedPeriodDto[] }> {
+  const { settings, active } = await rulesFor(pool, boatId)
+  const warnings = weatherWarnings(hours, settings, now, active, { wholeSpell: true })
+  return { warnings, warnedPeriods: warnedPeriods(hours, settings, now, active, warnings) }
 }
 
 /**
@@ -84,7 +90,7 @@ export class WeatherAlerts {
       let warnings
       try {
         const forecast = await this.#weatherNow.at(boat.lat, boat.lon)
-        warnings = weatherWarnings(forecast.forecast, await getWeatherAlert(this.#pool, boat.id), opts.now, before)
+        warnings = weatherWarnings(forecast.hours, await getWeatherAlert(this.#pool, boat.id), opts.now, before)
       } catch (err) {
         // no forecast this time (budget, outage): try at the next check, keep the episode as it was
         opts.log.warn({ err: { message: (err as Error).message }, boatId: boat.id }, 'weather warnings not checked')

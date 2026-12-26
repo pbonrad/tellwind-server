@@ -5,8 +5,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HOME_RADIUS } from '../tracks/params.ts'
 import { placeAt, type Geocoder } from '../tracks/geocode.ts'
 import { clearMoored, markMoored } from '../tracks/moored.ts'
-import { weatherAt, withObservedTrend, type WeatherNow } from '../weather/now.ts'
-import { boatWarningsAndSteps } from '../notify/weather-alerts.ts'
+import { weatherAt, weatherWithHours, withObservedTrend, type WeatherNow } from '../weather/now.ts'
+import { boatWarningsAndPeriods } from '../notify/weather-alerts.ts'
 import { WIND_HOURS, WIND_MAX_HOURS, type WindFields } from '../weather/wind.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import { cleanChange, mergeDetails, updateDetails } from '../boats/details.ts'
@@ -289,8 +289,8 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const boat = await boatFor(req)
     const position = (await getLatest(pool, boat.id))?.position
     if (!position) throw new HttpError(404, 'not_found', 'The boat has reported no position')
-    const w = await withObservedTrend(pool, boat.id, await weatherAt(opts.weatherNow, position, req.log))
-    return { ...w, ...(await boatWarningsAndSteps(pool, boat.id, w.forecast)) }
+    const { hours, ...weather } = await weatherWithHours(opts.weatherNow, position, req.log)
+    return { ...(await withObservedTrend(pool, boat.id, weather)), ...(await boatWarningsAndPeriods(pool, boat.id, hours)) }
   })
 
   // the weather at a point picked on the map (owner and crew; dashboard and route page, never share pages): as

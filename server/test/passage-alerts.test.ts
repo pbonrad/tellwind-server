@@ -11,7 +11,7 @@ import { saveRoutes, updateRoute } from '../src/planned/routes.ts'
 import { RouteForecasts } from '../src/planned/weather.ts'
 import { KIEL } from '../src/sim/voyage.ts'
 import { KNOT } from '../src/tracks/params.ts'
-import type { ForecastStepDto, WeatherNow, WeatherNowDto } from '../src/weather/now.ts'
+import type { ForecastStepDto, WeatherNow, WeatherWithHours } from '../src/weather/now.ts'
 import type { ForecastHour } from '../src/weather/provider.ts'
 import type { RatingDto, RatingWarningDto } from '../src/weather/rating.ts'
 import { BackgroundWorker } from '../src/worker.ts'
@@ -192,7 +192,7 @@ describe('passage notifications (worker)', () => {
     },
   }
   const weatherNow = {
-    at: async () => ({ forecast: [{ ts: new Date(clock + 3 * HOUR).toISOString(), windGust: 5, windDirection: 0, conditionId: 800, ...here }] }) as unknown as WeatherNowDto,
+    at: async () => ({ hours: [{ ts: new Date(clock + 3 * HOUR).toISOString(), windGust: 5, windDirection: 0, conditionId: 800, ...here }] }) as unknown as WeatherWithHours,
   } as unknown as WeatherNow
 
   beforeAll(async () => {

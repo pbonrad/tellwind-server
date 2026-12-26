@@ -8,9 +8,11 @@ import { WeatherAlerts, WEATHER_CHECK_MS } from '../src/notify/weather-alerts.ts
 import { KIEL } from '../src/sim/voyage.ts'
 import { KNOT } from '../src/tracks/params.ts'
 import { BackgroundWorker } from '../src/worker.ts'
-import type { ForecastStepDto, WeatherNow, WeatherNowDto } from '../src/weather/now.ts'
-import { DEFAULT_WEATHER_ALERT, warnedSteps, weatherWarnings } from '../src/weather/warnings.ts'
+import { forecastSteps, type ForecastStepDto, type WeatherNow, type WeatherWithHours } from '../src/weather/now.ts'
+import type { ForecastHour } from '../src/weather/provider.ts'
+import { DEFAULT_WEATHER_ALERT, warnedPeriods, weatherWarnings } from '../src/weather/warnings.ts'
 import { resetData, testPool } from './helpers/db.ts'
+import { weatherValues } from './helpers/weather.ts'
 import { rec } from './helpers/voyage.ts'
 
 const NOW = new Date('2026-06-01T12:00:00Z')
@@ -40,7 +42,7 @@ describe('weatherWarnings (pure)', () => {
   it('gusts from the threshold within 12 h, the strongest as the peak', () => {
     const forecast = [step(3), step(6, { windGust: 26 * KNOT }), step(9, { windGust: 31 * KNOT, windDirection: (225 * Math.PI) / 180 }), step(15, { windGust: 40 * KNOT })]
     expect(weatherWarnings(forecast, DEFAULT_WEATHER_ALERT, NOW)).toEqual([
-      { kind: 'gusts', from: step(6).ts, to: step(9).ts, peakAt: step(9).ts, gust: 31 * KNOT, direction: (225 * Math.PI) / 180 },
+      { kind: 'gusts', from: step(5).ts, to: step(9).ts, peakAt: step(9).ts, gust: 31 * KNOT, direction: (225 * Math.PI) / 180 },
     ])
     expect(weatherWarnings(forecast, { gustKn: 35, thunder: true }, NOW)).toEqual([])
   })
@@ -54,15 +56,42 @@ describe('weatherWarnings (pure)', () => {
   it('thunderstorms unless switched off', () => {
     const forecast = [step(3), step(6, { conditionId: 211 }), step(9, { conditionId: 202 })]
     expect(weatherWarnings(forecast, DEFAULT_WEATHER_ALERT, NOW)).toEqual([
-      { kind: 'thunder', from: step(6).ts, to: step(9).ts, peakAt: step(6).ts, gust: 8, direction: Math.PI },
+      { kind: 'thunder', from: step(5).ts, to: step(9).ts, peakAt: step(6).ts, gust: 8, direction: Math.PI },
     ])
     expect(weatherWarnings(forecast, { gustKn: 25, thunder: false }, NOW)).toEqual([])
   })
 
-  it('marks every step ahead with such gusts or a thunderstorm, also beyond 12 h', () => {
-    const forecast = [step(-3, { windGust: 30 * KNOT }), step(3, { windGust: 26 * KNOT }), step(6, { windGust: 23 * KNOT }), step(9, { conditionId: 211 }), step(15, { windGust: 25 * KNOT })]
-    expect(warnedSteps(forecast, DEFAULT_WEATHER_ALERT, NOW)).toEqual([step(3).ts, step(9).ts, step(15).ts])
-    expect(warnedSteps(forecast, { gustKn: 25, thunder: false }, NOW, ['gusts'])).toEqual([step(3).ts, step(6).ts, step(15).ts])
+  it('by the hour: a thunderstorm from 16 to 18 is told so, not at 19 where its 3-hour step ends', () => {
+    const at = (h: number, over: Partial<ForecastHour> = {}): ForecastHour => ({ ...weatherValues(new Date(Date.UTC(2026, 5, 1, h)), { windGust: 8, conditionId: 800, ...over }), precipitation: null })
+    const hours = [13, 14, 15, 16, 17, 18, 19].map((h) => at(h, h === 17 || h === 18 ? { conditionId: 211 } : {}))
+    expect(forecastSteps(hours, NOW).ahead.map((s) => s.conditionId)).toEqual([800, 211])
+    const read = hours.map((h) => ({ ts: h.observedAt.toISOString(), windGust: h.windGust, windDirection: h.windDirection, conditionId: h.conditionId }))
+    const period = { from: '2026-06-01T16:00:00.000Z', to: '2026-06-01T18:00:00.000Z' }
+    expect(weatherWarnings(read, DEFAULT_WEATHER_ALERT, NOW)).toMatchObject([{ kind: 'thunder', ...period, peakAt: '2026-06-01T17:00:00.000Z' }])
+    expect(warnedPeriods(read, DEFAULT_WEATHER_ALERT, NOW)).toEqual([period])
+  })
+
+  it('the running hour counts, one that is over does not', () => {
+    const now = new Date(NOW.getTime() + 20 * 60_000)
+    expect(weatherWarnings([step(0, { windGust: 30 * KNOT })], DEFAULT_WEATHER_ALERT, now)).toEqual([])
+    expect(weatherWarnings([step(1, { windGust: 30 * KNOT })], DEFAULT_WEATHER_ALERT, now)).toMatchObject([{ from: step(0).ts, to: step(1).ts }])
+  })
+
+  it('periods of such gusts or thunderstorms, hours in a row as one, also beyond 12 h', () => {
+    const forecast = [step(-1, { windGust: 30 * KNOT }), step(3, { windGust: 26 * KNOT }), step(4, { conditionId: 211 }), step(5, { windGust: 23 * KNOT }), step(15, { windGust: 25 * KNOT })]
+    const period = (from: number, to: number) => ({ from: step(from).ts, to: step(to).ts })
+    expect(warnedPeriods(forecast, DEFAULT_WEATHER_ALERT, NOW)).toEqual([period(2, 4), period(14, 15)])
+    expect(warnedPeriods(forecast, { gustKn: 25, thunder: false }, NOW, ['gusts'])).toEqual([period(2, 3), period(4, 5), period(14, 15)])
+  })
+
+  it('the dashboard marks what its warning says: a lull inside, and a spell going on after 12 h to its end', () => {
+    const hours = Array.from({ length: 24 }, (_, i) => step(i + 1, { windGust: [3, 4, 7, 10, 11, 12, 13, 14, 20].includes(i + 1) ? (i + 1 === 14 ? 33 : 27) * KNOT : 8 }))
+    const span = { from: step(2).ts, to: step(14).ts }
+    const warnings = weatherWarnings(hours, DEFAULT_WEATHER_ALERT, NOW, [], { wholeSpell: true })
+    expect(warnings).toMatchObject([{ kind: 'gusts', ...span, peakAt: step(14).ts, gust: 33 * KNOT }])
+    expect(warnedPeriods(hours, DEFAULT_WEATHER_ALERT, NOW, [], warnings)).toEqual([span, { from: step(19).ts, to: step(20).ts }])
+    // notifications and the widget: the next 12 hours only
+    expect(weatherWarnings(hours, DEFAULT_WEATHER_ALERT, NOW)).toMatchObject([{ to: step(12).ts, gust: 27 * KNOT }])
   })
 
   it('messages say how strong, from where and when', () => {
@@ -70,7 +99,7 @@ describe('weatherWarnings (pure)', () => {
     expect(gusts).toMatchObject({ title: 'Gusts up to 31 kn SW', body: 'Blue Haven, Kiel: strongest in about 5 hours.', priority: 'high' })
     const stronger = messageFor('Blue Haven', { kind: 'weather', stronger: true, warning: { kind: 'gusts', from: step(6).ts, to: step(6).ts, peakAt: step(5).ts, gust: 40 * KNOT, direction: null } }, undefined, NOW)
     expect(stronger.title).toBe('Stronger gusts: up to 40 kn')
-    const thunder = messageFor('Blue Haven', { kind: 'weather', warning: { kind: 'thunder', from: step(1).ts, to: step(1).ts, peakAt: step(1).ts, gust: null, direction: null } }, undefined, NOW)
+    const thunder = messageFor('Blue Haven', { kind: 'weather', warning: { kind: 'thunder', from: step(1).ts, to: step(2).ts, peakAt: step(2).ts, gust: null, direction: null } }, undefined, NOW)
     expect(thunder.title).toBe('Thunderstorms expected')
     expect(thunder.body).toBe('Blue Haven: first in about 1 hour.')
   })
@@ -84,7 +113,7 @@ describe('weather warnings (worker step)', () => {
   let sent: NotifyEvent[]
   let forecast: ForecastStepDto[]
   let wants = true
-  const fakeNow = { at: async () => ({ forecast }) as unknown as WeatherNowDto } as unknown as WeatherNow
+  const fakeNow = { at: async () => ({ hours: forecast }) as unknown as WeatherWithHours } as unknown as WeatherNow
   const capture: Dispatcher = {
     async send(_boat, event) {
       sent.push(event)

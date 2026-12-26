@@ -118,7 +118,7 @@ export function WeatherNowCard({
         sun={weather.data.sun}
         rainChance={weather.data.forecast[0]?.precipitation ?? null}
       />
-      <Forecast steps={weather.data.forecast} earlier={weather.data.earlier} current={weather.data.current} now={now} marked={weather.data.warnedSteps} />
+      <Forecast steps={weather.data.forecast} earlier={weather.data.earlier} current={weather.data.current} now={now} marked={weather.data.warnedPeriods} />
       <WeatherMore
         weather={asObservation(weather.data)}
         now={now}

@@ -31,6 +31,17 @@ export interface ForecastStepDto {
   wavePeriod: number | null
 }
 
+/** What the weather warnings read of a forecast hour: the values for the hour up to `ts`. */
+export interface WarningHour {
+  ts: string
+  windGust: number | null
+  windDirection: number | null
+  conditionId: number | null
+}
+
+/** With the hours for the warnings (weather/warnings.ts), which are never sent to a browser: `weatherAt` leaves them out. */
+export type WeatherWithHours = WeatherNowDto & { hours: WarningHour[] }
+
 /**
  * The weather at the boat's position now (mooring mode, release 0.12; under way too since 0.13): fetched
  * when a page asks, never stored. Water current and tide since 0.13.1.
@@ -214,7 +225,7 @@ export function forecastSteps(hours: ForecastHour[], now: Date): { earlier: Fore
   return { earlier, ahead }
 }
 
-export function weatherNowDto(lat: number, lon: number, current: WeatherReading, forecast: Forecast): WeatherNowDto {
+export function weatherNowDto(lat: number, lon: number, current: WeatherReading, forecast: Forecast): WeatherWithHours {
   const { observedAt, seaLevelLater: _, ...rest } = current.values
   // steps after the current weather (the service's clock, not ours)
   const { earlier, ahead } = forecastSteps(forecast.hours, observedAt)
@@ -224,6 +235,7 @@ export function weatherNowDto(lat: number, lon: number, current: WeatherReading,
     sun: { rise: forecast.sun.rise?.toISOString() ?? null, set: forecast.sun.set?.toISOString() ?? null },
     forecast: ahead,
     earlier,
+    hours: forecast.hours.map((h) => ({ ts: h.observedAt.toISOString(), windGust: h.windGust, windDirection: h.windDirection, conditionId: h.conditionId })),
     pressureTrend: forecastTrend(ahead),
     tide: tideFrom({ at: observedAt, seaLevel: current.values.seaLevel }, forecast.hours),
     source: current.source,
@@ -238,14 +250,14 @@ export function weatherNowDto(lat: number, lon: number, current: WeatherReading,
 export class WeatherNow {
   readonly #provider: Pick<WeatherService, 'current' | 'forecast'>
   readonly #now: () => number
-  readonly #cache = new Map<string, { at: number; value: Promise<WeatherNowDto> }>()
+  readonly #cache = new Map<string, { at: number; value: Promise<WeatherWithHours> }>()
 
   constructor(provider: Pick<WeatherService, 'current' | 'forecast'>, now: () => number = Date.now) {
     this.#provider = provider
     this.#now = now
   }
 
-  at(lat: number, lon: number): Promise<WeatherNowDto> {
+  at(lat: number, lon: number): Promise<WeatherWithHours> {
     const k = key(lat, lon)
     const now = this.#now()
     const hit = this.#cache.get(k)
@@ -265,11 +277,17 @@ export class WeatherNow {
 }
 
 /** For the routes: the weather at a position, or 503 without a weather service or when it fails. */
-export async function weatherAt(
+export async function weatherAt(...args: Parameters<typeof weatherWithHours>): Promise<WeatherNowDto> {
+  const { hours: _, ...weather } = await weatherWithHours(...args)
+  return weather
+}
+
+/** `weatherAt` with the hours the boat's warnings are worked out from. */
+export async function weatherWithHours(
   weather: WeatherNow | undefined,
   p: { latitude: number; longitude: number },
   log?: { warn(obj: object, msg: string): void },
-): Promise<WeatherNowDto> {
+): Promise<WeatherWithHours> {
   const unavailable = () => new HttpError(503, 'unavailable', 'Weather is not available', { 'Retry-After': '60' })
   if (!weather) throw unavailable()
   try {

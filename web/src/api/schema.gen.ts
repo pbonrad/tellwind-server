@@ -685,11 +685,11 @@ export type NotifySettingsInput = {
 /** A warning in the next 12 hours of the forecast, by the owner's thresholds (release 0.14). */
 export type WeatherWarning = {
   kind: "gusts" | "thunder"
-  /** The first forecast step with it. */
+  /** When the first forecast hour with it starts; up to an hour ago when it is the running one. */
   from: string
-  /** The last one within the 12 hours; steps in between may be without it. */
+  /** When the last one within the 12 hours ends, or the spell still going on after them; hours in between may be without it. */
   to: string
-  /** The strongest gust (gusts) or the first thunderstorm. */
+  /** The end of the hour with the strongest gust (gusts) or of the first with a thunderstorm. */
   peakAt: string
   /** m/s */
   gust: number | null
@@ -888,10 +888,13 @@ export type WeatherNow = {
   /** Weather warnings for the boat (owner and crew, `getWeatherNow` only; never on share pages). */
   warnings?: WeatherWarning[]
   /**
-   * Every forecast step ahead (its `ts`) with gusts or a thunderstorm by the owner's thresholds, also beyond
-   * the warnings' 12 hours (with `warnings` only; never on share pages).
+   * When there are gusts or thunderstorms by the owner's thresholds, by the hour and also beyond the
+   * warnings' 12 hours; each of `warnings` from its start to its end, lulls too (with `warnings` only; never on share pages).
    */
-  warnedSteps?: string[]
+  warnedPeriods?: {
+    from: string
+    to: string
+  }[]
   /**
    * The sea level's way (the next hour against now; steady within 2 cm) and the next high and low
    * water within 25 hours, from the hourly forecast; `high` / `low` only where the sea level moves

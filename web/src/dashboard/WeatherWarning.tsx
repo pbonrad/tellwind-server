@@ -6,15 +6,16 @@ import { formatWindSpeed } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { useWeatherNow } from './mooring.ts'
 
-/** "Thu 11:00–20:00", over midnight "Thu 23:00–Fri 05:00"; a single step just its time. The word joiner keeps a line from ending at the dash. */
-const period = (w: Warning) => (w.to === w.from ? formatWeekdayTime(w.from) : `${formatWeekdayTime(w.from)}–\u2060${formatClock(w.to, new Date(w.from))}`)
+/** "Thu 11:00–20:00", over midnight "Thu 23:00–Fri 05:00". The word joiner keeps a line from ending at the dash. */
+const period = (w: Warning) => `${formatWeekdayTime(w.from)}–\u2060${formatClock(w.to, new Date(w.from))}`
 
 /** "Gusts at the boat to 32 kn SW, Thu 11:00–20:00, strongest 14:00" / "Thunderstorms at the boat, Thu 17:00–20:00", in the user's units and time zone. */
 export function warningText(w: Warning): string {
   if (w.kind === 'thunder') return t('warning.thunder', { time: period(w) })
   // the direction in letters: an arrow at the end read like "open" (2026-12-24)
   const gust = [formatWindSpeed(w.gust, 0), compass(w.direction)].filter(Boolean).join(' ')
-  return w.to === w.from
+  // a single hour: nothing more to say about when it is strongest
+  return Date.parse(w.to) - Date.parse(w.from) <= 3_600_000
     ? t('warning.gusts', { gust, time: period(w) })
     : t('warning.gustsPeriod', { gust, time: period(w), peak: formatClock(w.peakAt, new Date(w.from)) })
 }

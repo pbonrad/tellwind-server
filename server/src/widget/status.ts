@@ -10,7 +10,7 @@ import type { Geocoder } from '../tracks/geocode.ts'
 import { getMooring } from '../tracks/moored.ts'
 import { DEFAULT_TRACK_PARAMS, KNOT } from '../tracks/params.ts'
 import { getBoatStatus, type BoatState } from '../tracks/status.ts'
-import { weatherAt, type WeatherNow, type WeatherNowDto } from '../weather/now.ts'
+import { weatherWithHours, type WeatherNow, type WeatherWithHours } from '../weather/now.ts'
 
 /** How far ahead the widget's wind chart looks. */
 export const CHART_HOURS = 24
@@ -104,8 +104,8 @@ export async function widgetStatus(pool: Pool, boatId: string, opts: WidgetStatu
   }
 
   // the weather service failing never costs the rest of the status
-  let weather: WeatherNowDto | null = null
-  if (latest?.position && opts.weatherNow) weather = await weatherAt(opts.weatherNow, latest.position, opts.log).catch(() => null)
+  let weather: WeatherWithHours | null = null
+  if (latest?.position && opts.weatherNow) weather = await weatherWithHours(opts.weatherNow, latest.position, opts.log).catch(() => null)
 
   // under way the boat's own wind (at sea its instruments know best), in a harbour the forecast's, like the dashboard
   const measured = status.online ? central(values['environment.wind.speedTrue']) : null
@@ -126,9 +126,9 @@ export async function widgetStatus(pool: Pool, boatId: string, opts: WidgetStatu
   // the warning looks 12 h ahead, the chart 24 h: with the chart it names the chart's strongest gust, where the dot is
   const charted = underWay ? null : peak
   const battery = batteryOf(values)
-  const warnings: WidgetStatusDto['warnings'] = (weather ? await boatWarnings(pool, boatId, weather.forecast, now) : []).map((w) =>
+  const warnings: WidgetStatusDto['warnings'] = (weather ? await boatWarnings(pool, boatId, weather.hours, now) : []).map((w) =>
     w.kind === 'thunder'
-      ? { kind: w.kind, text: 'Thunderstorms', short: 'Thunderstorms', at: w.peakAt }
+      ? { kind: w.kind, text: 'Thunderstorms', short: 'Thunderstorms', at: w.from }
       : { kind: w.kind, text: `Strong gusts: ${charted ? `${charted.gust} kn` : kn(w.gust)}`, short: 'Strong gusts', at: charted?.ts ?? w.peakAt },
   )
   if (battery?.low) warnings.push({ kind: 'battery', text: `${battery.name} low: ${battery.text}`, short: `${battery.name} low`, at: null })

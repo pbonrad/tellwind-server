@@ -242,7 +242,7 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
     case 'weather': {
       // short: a phone's or Mac's banner shows about 30 characters of the title and two lines of the body
       const w = event.warning
-      const when = inAbout(Date.parse(w.peakAt) - now.getTime())
+      const when = inAbout(Date.parse(w.kind === 'thunder' ? w.from : w.peakAt) - now.getTime())
       const who = event.place ? `${boatName}, ${event.place.name}` : boatName
       const gust = w.gust === null ? null : `${Math.round(w.gust / (1852 / 3600))} kn${w.direction === null ? '' : ` ${compass(w.direction)}`}`
       return w.kind === 'gusts'

@@ -136,7 +136,7 @@ describe('weather warnings on the dashboard', () => {
           JSON.stringify({
             warnings: [
               { kind: 'gusts', from: '2026-06-01T15:00:00Z', to: '2026-06-01T21:00:00Z', peakAt: '2026-06-01T18:00:00Z', gust: 16, direction: 3.9 },
-              { kind: 'thunder', from: '2026-06-01T21:00:00Z', to: '2026-06-01T21:00:00Z', peakAt: '2026-06-01T21:00:00Z', gust: null, direction: null },
+              { kind: 'thunder', from: '2026-06-01T20:00:00Z', to: '2026-06-01T21:00:00Z', peakAt: '2026-06-01T21:00:00Z', gust: null, direction: null },
             ],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -146,7 +146,7 @@ describe('weather warnings on the dashboard', () => {
     const open = vi.fn()
     renderIt(<WeatherWarnings boatId="1" position={{ latitude: 54.3, longitude: 10.1 }} onOpen={open} />)
     const gusts = await screen.findByRole('button', { name: /Gusts at the boat to 31 kn SW, .+–.+, strongest / })
-    expect(screen.getByRole('button', { name: /Thunderstorms at the boat, [^–]+$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Thunderstorms at the boat, .+–.+/ })).toBeTruthy()
     await userEvent.click(gusts)
     expect(open).toHaveBeenCalled()
   })

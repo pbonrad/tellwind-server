@@ -141,3 +141,52 @@ export function temperatureColor(kelvin: number): string {
   const [to, b] = COLORS[i]!
   return `rgb(${a.map((v, k) => Math.round(v + ((b[k]! - v) * (c - from)) / (to - from))).join(' ')})`
 }
+
+/** A time range of the forecast. */
+export interface Period {
+  from: string
+  to: string
+}
+
+/** Whether the time from `from` to `to` touches one of the `marked` periods. */
+export const isMarked = (from: string, to: string, marked: Period[]) =>
+  marked.some((p) => Date.parse(p.from) < Date.parse(to) && Date.parse(p.to) > Date.parse(from))
+
+/** One tile of the next 24 hours: what it shows (`step.ts` = when it starts) and when it ends. */
+export interface Tile {
+  step: ForecastStep
+  end: string
+}
+
+/** OpenWeatherMap-style ids 200-299, as on the server. */
+const isThunder = (id: number | null) => id !== null && id >= 200 && id < 300
+
+/**
+ * The tiles of the next 24 hours, the same in every topic: each is the 3 hours from its time on ("Now": those left until
+ * the next). Temperature, wind and waves as they are at that time; what a step sums up over the 3 hours before it (rain and
+ * its chance, the highest gust, the sky with any thunderstorm) from the step at the tile's end. So a warned tile shows
+ * the gusts or the thunderstorm it is marked for. "Now" keeps the sky of this moment unless a thunderstorm comes.
+ */
+export function hourTiles(present: ForecastStep | null, ahead: ForecastStep[], hours: ForecastStep[]): Tile[] {
+  return [...(present ? [present] : []), ...hours].flatMap((s) => {
+    const next = ahead.find((x) => x.ts > s.ts)
+    if (!next) return []
+    const sky = s === present && !isThunder(next.conditionId) ? s : next
+    return [
+      {
+        step: {
+          ...s,
+          windGust: s === present ? maxOf([s.windGust, next.windGust]) : next.windGust,
+          precipitation: next.precipitation,
+          rain3h: next.rain3h,
+          snow3h: next.snow3h,
+          conditionId: sky.conditionId,
+          condition: sky.condition,
+          description: sky.description,
+          icon: sky.icon,
+        },
+        end: next.ts,
+      },
+    ]
+  })
+}

@@ -7,7 +7,7 @@ import { formatDayParts, formatTime } from '../format/time.ts'
 import { format, measure, unitOf, type Quantity } from '../format/units.ts'
 import { t, type MessageKey } from '../i18n/index.ts'
 import { ForecastCharts } from './ForecastCharts.tsx'
-import { bandPath, dayStart, forecastDays, HOUR, linePath, maxOf, middayOf, minOf, nowStep, rainOf, temperatureColor, type CurvePoint, type Day } from './forecastDays.ts'
+import { bandPath, dayStart, hourTiles, isMarked, forecastDays, HOUR, linePath, maxOf, middayOf, minOf, nowStep, rainOf, temperatureColor, type CurvePoint, type Day, type Period } from './forecastDays.ts'
 
 const TOPICS = ['temperature', 'rain', 'wind', 'waves'] as const
 type Topic = (typeof TOPICS)[number]
@@ -104,7 +104,7 @@ function Curve({ points, top }: { points: CurvePoint[]; top: number }) {
  * changes both the next 24 hours in 3-hour steps and the row per day, each topic with its own drawing; all days share
  * one scale. An hour or a day shows the charts of all topics, the chosen one's first, in the list's place (owner's decision: not over the map in a
  * pop-up, no List / Chart switch), "‹ Forecast" or Escape brings the list back. Times in the browser's time zone, like everywhere.
- * `current`: the weather now, the first column. `earlier`: the steps before it, which make today's row a whole day (its past dimmed). `marked`: every step (its `ts`) with gusts or a thunderstorm the owner wants to be warned about.
+ * `current`: the weather now, the first column. `earlier`: the steps before it, which make today's row a whole day (its past dimmed). `marked`: when there are gusts or thunderstorms the owner wants to be warned about.
  */
 export function Forecast({
   steps,
@@ -119,7 +119,7 @@ export function Forecast({
   current?: WeatherNow['current']
   now: Date
   timeZone?: string
-  marked?: string[]
+  marked?: Period[]
 }) {
   const [chosen, setChosen] = useState<Topic>(storedTopic)
   /** The time whose charts are open; null = the list. */
@@ -189,8 +189,7 @@ export function Forecast({
   const curvePoint = (s: ForecastStep, x: number): CurvePoint =>
     topic === 'waves' ? { x, value: s.waveHeight, gust: null } : { x, value: s.windSpeed, gust: s.windGust }
 
-  // Rain falls in the 3 hours up to a step, so its first column is already "now"; the others start with the weather now.
-  const columns = present && topic !== 'rain' ? [present, ...hours] : hours
+  const tiles = hourTiles(present, ahead, hours)
 
   const hourContent = (s: ForecastStep) => {
     switch (topic) {
@@ -344,16 +343,16 @@ export function Forecast({
       {/* hidden, not gone: the list comes back as it was left */}
       <div hidden={chartsOpen}>
         <div className="forecast-hours" ref={strip}>
-          <div className="forecast-strip" style={{ '--columns': columns.length } as CSSProperties}>
+          <div className="forecast-strip" style={{ '--columns': tiles.length } as CSSProperties}>
             <ol aria-label={t('forecast.hours')}>
-              {columns.map((s, i) => {
-                const warned = marked.includes(s.ts)
-                const isNow = s === present || (topic === 'rain' && i === 0)
+              {tiles.map(({ step: s, end }) => {
+                const warned = isMarked(s.ts, end, marked)
                 return (
                   <li key={s.ts}>
-                    <button type="button" className={warned ? 'forecast-warned' : undefined} onClick={(e) => open(s.ts, e.currentTarget)}>
+                    {/* the charts have a step's rain at its end */}
+                    <button type="button" className={warned ? 'forecast-warned' : undefined} onClick={(e) => open(topic === 'rain' ? end : s.ts, e.currentTarget)}>
                       <span className="forecast-time">
-                        {isNow ? t('forecast.now') : formatTime(topic === 'rain' ? new Date(Date.parse(s.ts) - 3 * HOUR) : s.ts, timeZone)}
+                        {s.ts === present?.ts ? t('forecast.now') : formatTime(s.ts, timeZone)}
                         {/* gusts above the limit or a thunderstorm (owner and crew dashboard) */}
                         {warned ? <Hidden>, {t('warning.title')}</Hidden> : null}{' '}
                       </span>
@@ -365,7 +364,7 @@ export function Forecast({
             </ol>
             {topic === 'wind' || topic === 'waves' ? (
               <div className="forecast-strip-curve" aria-hidden="true">
-                <Curve points={columns.map((s, i) => curvePoint(s, ((i + 0.5) / columns.length) * 100))} top={curveHeight} />
+                <Curve points={tiles.map(({ step: s }, i) => curvePoint(s, ((i + 0.5) / tiles.length) * 100))} top={curveHeight} />
               </div>
             ) : null}
           </div>

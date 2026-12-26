@@ -501,6 +501,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   obstructions stay on the map, and suggested routes still keep clear of them.
 - Weather warnings (owner, 2026-12-26): the forecast marks every step with gusts above the limit or a thunderstorm in the 24 hours shown, not only the strongest;
   the dashboard's warning says from when to when and when it is strongest. Still one warning per kind for the next 12 hours; the notifications stay as they are.
+- Weather warnings by the hour (owner, 2026-12-26): their times are when the gusts or thunderstorms start and end, no longer the end of a 3-hour step, also in notifications and on the
+  widget; the forecast marks every tile a warning touches, the same in every topic: a tile is the 3 hours from its time on. The dashboard's
+  warning and its mark name the same hours: a lull inside is marked too, and a spell going on after the 12 hours is told to its end. The widget's gusts still name the strongest in its chart, where the dot is.
 - Forecast charts as curves (owner, 2026-12-26): a route's Weather tab, the way ahead and the dashboard's forecast; a monotone curve through every value, so no peak is
   lost or invented. No averaging, and measured values (tracks, history) keep straight lines. The full hours of a route's timeline take the weather between the two points around the boat.
   Between two forecast hours the route's weather follows the same kind of curve, on the server, so the level, alerts and charts agree; it never leaves the two hours' values.
