@@ -191,12 +191,15 @@ type Closures = Map<string, ClosureDto>
 
 /** What is out of service of these rows' bridges and locks, as it is now: it changes while the rows stay. */
 async function closuresFor(pool: Pool, rows: Row[], now = new Date()): Promise<Closures> {
-  const listed = rows.flatMap((r) => (r.details.register ? [{ id: r.id, ...(r.details.register as RegisterRef) }] : []))
+  const listed = rows.flatMap((r) => [r.details.register, ...(r.details.register?.others ?? [])].flatMap((l) => (l ? [{ ...(l as RegisterRef), id: r.id }] : [])))
   const known = await closuresOf(pool, listed, now)
   const found: Closures = new Map()
   for (const l of listed) {
     const c = closureOf(known.get(keyOf(l)), l.parts, now)
-    if (c) found.set(l.id, { effect: c.effect, from: c.from.toISOString(), until: c.until?.toISOString() ?? null })
+    if (!c) continue
+    // of a road's two bridges the one out of service first
+    const other = found.get(l.id)
+    if (!other || c.from.toISOString() < other.from) found.set(l.id, { effect: c.effect, from: c.from.toISOString(), until: c.until?.toISOString() ?? null })
   }
   return found
 }

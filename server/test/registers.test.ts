@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { bridgeFromRegister, withRegister, Listed } from '../src/registers/merge.ts'
+import { bridgeFromRegister, joinCarriageways, withRegister, Listed } from '../src/registers/merge.ts'
 import { isForSmall, isOpen, isUnused, netherlands, noticesOf, objectsOf } from '../src/registers/netherlands.ts'
 import { closureOf, closuresOf, objectsIn, placeNotices, storeObjects, WaterwayRegisters, type Opening } from '../src/registers/register.ts'
 import { Passages } from '../src/routing/passages.ts'
@@ -109,6 +109,25 @@ describe('together with the map', () => {
       details: { category: null, opens, clearance, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, osmType: null, register: { source: 'nl', ref, parts: 1 } },
     })
     expect(groupFound([found('a', 0, true, 2), found('a', 15, false, 3), found('b', 25, true, 2)]).map((f) => f.name)).toEqual(['a', 'b'])
+  })
+
+  it('a road\'s two carriageways are one bridge, the lower one counts, whichever way the line goes (2026-12-26, Den Oever)', () => {
+    const found = (ref: string, name: string, along: number, opens: boolean, clearance: number, osmId: number | null = null): Found => ({
+      kind: 'bridge', osmId, name, geometry: {}, off: 5, along, position: { latitude: 53 + along / 111_320, longitude: 5.5 },
+      details: { category: null, opens, clearance, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, osmType: osmId ? 'way' : null, register: { source: 'nl', ref, parts: 2 } },
+    })
+    const a = found('a', 'Brug in de A7 Den Oever', 54, true, 1.4)
+    const b = found('b', 'Brug in de A7 Den Oever (b)', 0, true, 1.3, 77)
+    for (const list of [[a, b], [b, a]]) {
+      const [one, ...none] = joinCarriageways(list)
+      expect(none).toEqual([])
+      expect(one).toMatchObject({ name: 'Brug in de A7 Den Oever', osmId: 77, along: 54, details: { clearance: 1.3, osmType: 'way', register: { ref: 'a', parts: 2, others: [{ ref: 'b', parts: 2 }] } } })
+    }
+    expect(joinCarriageways([found('n', 'A6 (noord)', 0, false, 5), found('z', 'A6 (zuid)', 30, false, 5)]).map((f) => f.name)).toEqual(['A6'])
+    // another name, one that opens beside a fixed one, too far apart
+    expect(joinCarriageways([a, found('c', 'Metrobrug', 60, true, 1)])).toHaveLength(2)
+    expect(joinCarriageways([a, found('c', 'Brug in de A7 Den Oever (c)', 60, false, 1)])).toHaveLength(2)
+    expect(joinCarriageways([a, found('c', 'Brug in de A7 Den Oever (c)', 254, true, 1)])).toHaveLength(2)
   })
 
   it('the line passes a fixed span: the one that opens counts, and how far beside it is; else the highest near the line', () => {

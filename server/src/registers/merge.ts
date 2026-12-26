@@ -14,6 +14,8 @@ const SAME_LOCK_M = 100
 /** Spans the line may as well pass under (m); one that opens further beside than `ASIDE_M` is said to be. */
 const SPAN_M = 60
 const ASIDE_M = 30
+/** Bridges of one name but for its brackets, this near each other (m): one for each carriageway of a road. */
+const CARRIAGEWAYS_M = 100
 
 const placesOf = (c: unknown): [number, number][] => (Array.isArray(c) ? (typeof c[0] === 'number' ? [c as [number, number]] : c.flatMap(placesOf)) : [])
 const geometryPlaces = (g: object) => placesOf((g as { coordinates?: unknown }).coordinates)
@@ -151,6 +153,61 @@ export function bridgeFromRegister(found: Found, listed: Listed): Found {
       ...(moves && fixed ? { fixedClearance: fixed.clearance, ...(moves.off > ASIDE_M ? { openingAside: Math.round(moves.off) } : {}) } : {}),
     },
   }
+}
+
+/** Each carriageway's bridge may be one of its own in a register: one name but for its brackets, near, and both open or neither does. */
+function sameCrossing(a: Found, b: Found): boolean {
+  const [d, e] = [a.details as BridgeDetails, b.details as BridgeDetails]
+  if (!d.register || d.register.source !== e.register?.source || d.opens !== e.opens) return false
+  const name = plainName(a.name ?? '')
+  return name !== '' && name === plainName(b.name ?? '') && metresApart([a.position.longitude, a.position.latitude], [b.position.longitude, b.position.latitude]) <= CARRIAGEWAYS_M
+}
+
+const withoutBrackets = (name: string) => name.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** The smallest known. */
+const least = (values: (number | null | undefined)[]): number | null => values.reduce<number | null>((a, b) => (b == null ? a : a === null ? b : Math.min(a, b)), null)
+
+/**
+ * The bridges of a road's carriageways as the one a skipper sees (2026-12-26, "Brug in de A7 Den Oever" and "… (b)" came as two).
+ * A boat passes them all, so the lowest and narrowest count, and each can be out of service (`register.others`). The entry
+ * is the same one whichever way the line goes (corrections match by its place): the name without brackets, else the first in the register.
+ */
+export function joinCarriageways(found: Found[]): Found[] {
+  const groups: Found[][] = []
+  for (const f of found) {
+    const group = f.kind === 'bridge' ? groups.find((g) => g.some((m) => m.kind === 'bridge' && sameCrossing(m, f))) : undefined
+    if (group) group.push(f)
+    else groups.push([f])
+  }
+  return groups.map((g) => {
+    if (g.length === 1) return g[0]!
+    const bracketed = (f: Found) => Number(f.name!.includes('('))
+    const ref = (f: Found) => (f.details as BridgeDetails).register!
+    const [first, ...rest] = [...g].sort((a, b) => bracketed(a) - bracketed(b) || (ref(a).ref < ref(b).ref ? -1 : 1)) as [Found, ...Found[]]
+    const all = [first, ...rest].map((f) => f.details as BridgeDetails)
+    const known = <K extends keyof BridgeDetails>(k: K) => all.map((d) => d[k]).find((v) => v != null) ?? null
+    const { fixedClearance: _, openingAside: __, ...own } = all[0]!
+    const linked = [first, ...rest].find((f) => f.osmId !== null)
+    const aside = all.flatMap((d) => d.openingAside ?? [])
+    return {
+      ...first,
+      name: withoutBrackets(first.name!) || first.name,
+      osmId: linked?.osmId ?? null,
+      details: {
+        ...own,
+        clearance: least(all.map((d) => d.clearance)),
+        clearanceOpen: least(all.map((d) => d.clearanceOpen)),
+        width: least(all.map((d) => d.width)),
+        vhf: known('vhf'), openingHours: known('openingHours'), note: known('note'), phone: known('phone'),
+        osmType: linked ? (linked.details as BridgeDetails).osmType : null,
+        // no need to wait only where each has a fixed span
+        ...(all.every((d) => d.fixedClearance != null) ? { fixedClearance: least(all.map((d) => d.fixedClearance)) } : {}),
+        ...(aside.length ? { openingAside: Math.max(...aside) } : {}),
+        register: { ...ref(first), others: rest.map(ref) },
+      },
+    }
+  })
 }
 
 /** The register's name, phone number and note for a lock on the way. */

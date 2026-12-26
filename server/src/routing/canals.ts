@@ -1,5 +1,5 @@
 import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
-import type { RegisterObject } from '../registers/register.ts'
+import { plainName, type RegisterObject } from '../registers/register.ts'
 import { markedFairways } from '../seamap/channels.ts'
 import { decodeTile } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
@@ -589,9 +589,19 @@ export class Canals {
         }
       }
     }
-    // several spans of one name are one bridge
+    // several spans of one name are one bridge, and those of a road's carriageways ("(b)"), as on the way (registers/merge.ts)
     const named = new Map<string, Bridge>()
-    for (const b of bridges) named.set(b.name ?? `${middleOf(b.points).x}`, b)
+    for (const b of bridges) {
+      if (!b.name || !b.details.register) {
+        named.set(b.name ?? `${middleOf(b.points).x}`, b)
+        continue
+      }
+      const key = `${plainName(b.name)}/${b.details.opens}`
+      const other = named.get(key)
+      // the lower one counts, under the name without brackets
+      const lower = other && (other.details.clearance ?? Infinity) < (b.details.clearance ?? Infinity) ? other : b
+      named.set(key, { ...lower, name: other?.name && other.name.length < b.name.length ? other.name : b.name })
+    }
     return { canals, narrow, locks: locks.map(({ name }) => ({ name })), bridges: [...named.values()].map((b) => ({ name: b.name, verdict: b.verdict, clearance: b.details.clearance })), closedLocks: [...closedLocks].map(({ name }) => ({ name })) }
   }
 }

@@ -5,7 +5,7 @@ import { bordersAlong } from '../geo/countries.ts'
 import { tooLong } from '../geo/line.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { withTrackLock } from '../tracks/lock.ts'
-import { bridgeFromRegister, Listed, lockFromRegister, withRegister } from '../registers/merge.ts'
+import { bridgeFromRegister, joinCarriageways, Listed, lockFromRegister, withRegister } from '../registers/merge.ts'
 import { objectsAlong } from '../registers/register.ts'
 import { breakwatersAlong } from './breakwaters.ts'
 import { landAlong } from './land.ts'
@@ -81,6 +81,8 @@ export interface RegisterRef {
   ref: string
   /** Openings that move, chambers: each can be out of service by itself (registers/register.ts). */
   parts: number
+  /** The bridges of the road's other carriageways, shown as one with this (registers/merge.ts, `joinCarriageways`). */
+  others?: RegisterRef[]
 }
 
 export type RockType = 'rock' | 'wreck' | 'obstruction'
@@ -383,7 +385,8 @@ export function groupFound(found: Found[]): Found[] {
     const group = groups.find((g) =>
       g.some((m) => {
         if (m.kind !== f.kind) return false
-        // two bridges of a register are two, however near (Amsterdam, the A10 and the metro over the Schinkel)
+        // two bridges of a register are two, however near (Amsterdam, the A10 and the metro over the Schinkel), but a road's
+        // carriageways: `joinCarriageways`
         const [a, b] = [(m.details as BridgeDetails).register, (f.details as BridgeDetails).register]
         if (a && b && f.kind === 'bridge') return a.source === b.source && a.ref === b.ref
         if (f.kind === 'lock') return apart(m.position, f.position) <= SAME_LOCK_M
@@ -554,7 +557,7 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   )
   const elsewhere = overOtherWater(line, fetched)
   const near = (await nearLine(pool, line, candidates)).filter((f) => (f.kind !== 'bridge' && f.kind !== 'lock') || !elsewhere(f.kind, f.position, f.off))
-  const found = groupFound(near.filter((f) => f.kind !== 'rock')).map((f) => (f.kind === 'bridge' ? bridgeFromRegister(f, listed) : lockFromRegister(f, listed)))
+  const found = joinCarriageways(groupFound(near.filter((f) => f.kind !== 'rock')).map((f) => (f.kind === 'bridge' ? bridgeFromRegister(f, listed) : lockFromRegister(f, listed))))
   const harbours = await harboursAtEnds(pool, line, candidates)
   const borders = bordersAlong(line)
   const land = opts.planned ? landAlong(line, fetched) : []
