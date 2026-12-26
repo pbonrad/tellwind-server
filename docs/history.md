@@ -499,6 +499,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   obstructions stay on the map, and suggested routes still keep clear of them.
 - Weather warnings (owner, 2026-12-26): the forecast marks every step with gusts above the limit or a thunderstorm in the 24 hours shown, not only the strongest;
   the dashboard's warning says from when to when and when it is strongest. Still one warning per kind for the next 12 hours; the notifications stay as they are.
+- Forecast charts as curves (owner, 2026-12-26): a route's Weather tab, the way ahead and the dashboard's forecast; a monotone curve through every value, so no peak is
+  lost or invented. No averaging, and measured values (tracks, history) keep straight lines. The full hours of a route's timeline take the weather between the two points around the boat.
+  Between two forecast hours the route's weather follows the same kind of curve, on the server, so the level, alerts and charts agree; it never leaves the two hours' values.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

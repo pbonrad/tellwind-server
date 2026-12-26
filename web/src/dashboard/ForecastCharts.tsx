@@ -192,6 +192,7 @@ export function ForecastCharts({
             label={chartLabel(t(c.title), data.y[c.series[0]!.key]!, c.unit, c.digits)}
             formatX={formatX}
             decorate={decorate}
+            smooth
             {...(c.step ? { step: c.step } : {})}
             {...(c.arrows ? { arrows: c.arrows } : {})}
             {...(c.yRange ? { yRange: c.yRange } : {})}

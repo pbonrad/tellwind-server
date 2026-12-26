@@ -130,6 +130,23 @@ describe('the passage (pure)', () => {
     expect(between(a, b, 0.5).windDirection).toBeCloseTo(0, 9)
   })
 
+  it('between two hours on a curve: through the hours, never past them, no corner (2026-12-26)', () => {
+    const winds = [10, 6, 4, 9, 15, 15, 7, 8]
+    const one = routePoints(north(0.3))
+    const at = (h: number) =>
+      passage(one, series(one, winds.length, (_, i) => ({ windSpeed: winds[i]! })), { depart: new Date(NOW + h * HOUR), speed, reverse: false }).points[0]!.weather!.windSpeed!
+    winds.forEach((w, h) => expect(at(h)).toBeCloseTo(w, 9))
+    for (let h = 0; h < winds.length - 1; h++)
+      for (const f of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+        expect(at(h + f)).toBeGreaterThanOrEqual(Math.min(winds[h]!, winds[h + 1]!) - 1e-9)
+        expect(at(h + f)).toBeLessThanOrEqual(Math.max(winds[h]!, winds[h + 1]!) + 1e-9)
+      }
+    // the same slope either side of an hour, flat at the low
+    const e = 0.01
+    for (const h of [1, 3]) expect((at(h) - at(h - e)) / e).toBeCloseTo((at(h + e) - at(h)) / e, 0)
+    expect(Math.abs(at(2 + e) - at(2)) / e).toBeLessThan(0.3)
+  })
+
   it('the other way: from the end, the points in the order sailed', () => {
     const s = series(pts, 24, (p) => ({ windSpeed: p }))
     const p = passage(pts, s, { depart: new Date(NOW), speed, reverse: true })
@@ -272,6 +289,20 @@ describe('the passage (pure)', () => {
     expect(t.at(-1)!.ts).toBe(new Date(NOW + (13 + AFTER_HOURS) * HOUR).toISOString())
     // departing now: no hours before the forecast's first
     expect(passage(pts, s, { depart: new Date(NOW), speed, reverse: false }).timeline[0]!.ts).toBe(new Date(NOW).toISOString())
+  })
+
+  it('a full hour between two points: the weather between theirs, no jump to the nearer (2026-12-26)', () => {
+    const depart = new Date(NOW + 10 * HOUR + 20 * 60_000) // 10:20: at 11:00 3.33 nm along, between points 3 and 4
+    const at11 = (s: ForecastSeries) => passage(pts, s, { depart, speed, reverse: false }).timeline.find((x) => x.ts === new Date(NOW + 11 * HOUR).toISOString())!
+    const x = at11(series(pts, SERIES_HOURS, (p) => ({ windSpeed: p, conditionId: 800 + p })))
+    const share = (x.along / length) * 10
+    expect(share).toBeCloseTo(3.33, 1)
+    expect(x.weather!.windSpeed).toBeCloseTo(share, 6)
+    expect(x.weather!.conditionId).toBe(803) // the sky the nearer point's
+    // one of the two without a forecast: the nearer point's as it is, never an invented value
+    const s = series(pts, SERIES_HOURS, (p) => ({ windSpeed: p }))
+    s.points[4] = s.points[4]!.map(() => null)
+    expect(at11(s).weather!.windSpeed).toBe(3)
   })
 
   it('the departure and arrival themselves between two full hours (0.17)', () => {

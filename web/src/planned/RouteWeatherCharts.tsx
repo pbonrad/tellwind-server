@@ -88,6 +88,7 @@ export function RouteWeatherCharts({
       syncKey="route-weather"
       {...(onPan ? { onPan } : {})}
       holdScale={holdScale}
+      smooth
     />
   )
 }

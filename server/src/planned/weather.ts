@@ -221,12 +221,19 @@ const LINEAR: Array<keyof RouteWeatherValuesDto> = [
 ]
 
 /**
- * The weather a fraction `f` of the way from one forecast hour to the next (0.18.1, owner's decision: the charts
+ * The weather a fraction `f` of the way from one forecast hour (or, at one time, route point) to the next (0.18.1, owner's decision: the charts
  * moved in steps where the nearest hour changed between two points). Amounts linearly, directions the short way
  * round; the sky (condition, description, icon) and `ts` are the nearer hour's. Where one hour lacks a value, the
- * nearer hour's. Pure.
+ * nearer hour's. With `around`, the hours before `a` and after `b` (null: none), the amounts follow a curve through the
+ * hours instead of a straight line (2026-12-26, owner's decision: the charts had a corner at every full hour); it stays
+ * between the two hours' values, so no peak is invented. Pure.
  */
-export function between(a: RouteWeatherValuesDto, b: RouteWeatherValuesDto, f: number): RouteWeatherValuesDto {
+export function between(
+  a: RouteWeatherValuesDto,
+  b: RouteWeatherValuesDto,
+  f: number,
+  around?: [RouteWeatherValuesDto | null, RouteWeatherValuesDto | null],
+): RouteWeatherValuesDto {
   const near = f < 0.5 ? a : b
   const out: RouteWeatherValuesDto = { ...near }
   for (const k of [...LINEAR, ...ANGLES]) {
@@ -236,12 +243,27 @@ export function between(a: RouteWeatherValuesDto, b: RouteWeatherValuesDto, f: n
     if (ANGLES.has(k)) {
       const d = ((((y - x) % TAU) + 3 * Math.PI) % TAU) - Math.PI
       v = (((x + f * d) % TAU) + TAU) % TAU
-    } else v = x + f * (y - x)
+    } else if (around) v = curve((around[0]?.[k] ?? null) as number | null, x, y, (around[1]?.[k] ?? null) as number | null, f)
+    else v = x + f * (y - x)
     ;(out as unknown as Record<string, number>)[k] = v
   }
   return out
 }
 const TAU = 2 * Math.PI
+
+/**
+ * Between `x` and `y`, a fraction `f` of the way, on a monotone cubic through evenly spaced values (Fritsch–Carlson, as
+ * the web app's charts draw); `before` and `after` are the values next to them, null: none.
+ */
+function curve(before: number | null, x: number, y: number, after: number | null, f: number): number {
+  const d = y - x
+  // the slope at a value: flat at a high or a low, else the harmonic mean of the slopes either side
+  const slope = (other: number | null) => (other === null ? d : other * d <= 0 ? 0 : (2 * other * d) / (other + d))
+  const [m0, m1] = [slope(before === null ? null : x - before), slope(after === null ? null : after - y)]
+  const [f2, f3] = [f * f, f * f * f]
+  const v = x + d * (3 * f2 - 2 * f3) + m0 * (f3 - 2 * f2 + f) + m1 * (f3 - f2)
+  return Math.min(Math.max(x, y), Math.max(Math.min(x, y), v)) // rounding never past the hours' values
+}
 
 /** High and low water around `at` (ms) in a point's hours; see HarbourTideDto. Pure. */
 export function harbourTide(times: Date[], hours: Array<Pick<ForecastHour, 'seaLevel'> | null> | undefined, at: number): HarbourTideDto | null {
@@ -306,7 +328,8 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
     const lo = Math.floor((at - series.times[0]!.getTime()) / HOUR)
     const [a, b] = [hours[lo], hours[lo + 1]]
     if (lo < 0 || !a || !b) return valuesDto(near)
-    return between(valuesDto(a), valuesDto(b), (at - series.times[lo]!.getTime()) / HOUR)
+    const [before, after] = [hours[lo - 1], hours[lo + 2]]
+    return between(valuesDto(a), valuesDto(b), (at - series.times[lo]!.getTime()) / HOUR, [before ? valuesDto(before) : null, after ? valuesDto(after) : null])
   }
 
   const passing = sailed.map(({ p, i, along, direction }) => {
@@ -327,7 +350,8 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
   )
   const rows: RouteWeatherPointDto[] = passing.map((x, k) => ({ ...x, level: levels[k] ?? null }))
 
-  // hourly samples (and the departure and arrival): the position by distance sailed, the weather of the nearest point
+  // hourly samples (and the departure and arrival): the position by distance sailed, the weather between the
+  // two points around it (2026-12-26, owner's decision: the nearest point's made the charts jump at the full hours)
   const timeline: RouteWeatherSampleDto[] = []
   if (opts.rateOnly) return { arrive: new Date(arrive), distance, points: rows, timeline, harbourTides: { departure: null, arrival: null }, rating }
   const first = series.times[0]?.getTime()
@@ -357,8 +381,10 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
       const b = sailed[j]!
       const a = sailed[Math.max(0, j - 1)]!
       const f = b.along > a.along ? Math.min(1, Math.max(0, (along - a.along) / (b.along - a.along))) : 0
-      const nearest = f < 0.5 ? a : b
-      const weather = weatherAt(nearest.i, t)
+      // a passing time's own point exactly (the ISO time drops a fraction of a ms)
+      const share = b.along - along < 0.05 ? 1 : f
+      const [wa, wb] = [weatherAt(a.i, t), weatherAt(b.i, t)]
+      const weather = share === 1 ? wb : share === 0 ? wa : wa && wb ? between(wa, wb, share) : share < 0.5 ? wa : wb
       timeline.push({
         ts: new Date(t).toISOString(),
         phase,

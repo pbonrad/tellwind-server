@@ -227,8 +227,8 @@ describe('every departure (pure)', () => {
   })
 
   it('too little wind lowers the Sail index, short stretches too', () => {
-    // 3 kn for the first 2 hours, then 12 kn: leaving at once is calm all the way, an hour later half of it
-    const s = series(pts, 12, (h) => ({ windSpeed: (h < 2 ? 3 : 12) * KNOT, windDirection: Math.PI / 2 }))
+    // 3 kn for the first 2 hours, then 16 kn: leaving at once is calm all the way, an hour later half of it
+    const s = series(pts, 12, (h) => ({ windSpeed: (h < 2 ? 3 : 16) * KNOT, windDirection: Math.PI / 2 }))
     const list = departures(pts, s, { speed, reverse: false, now: NOW })
     expect(list[0]!.sailIndex).toBeLessThan(0.5)
     expect(list[0]!.lightWind).toBeGreaterThan(5 * NM) // the wind rises between the hours

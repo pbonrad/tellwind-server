@@ -137,6 +137,7 @@ export function WeatherCharts({
   arrows,
   onPan,
   holdScale = false,
+  smooth = false,
 }: {
   data: ChartData
   range: [number, number]
@@ -153,6 +154,8 @@ export function WeatherCharts({
   onPan?: (hours: number, done: boolean) => void
   /** Hold the y axes (`TimeChart.holdScale`): while dragging and until the dragged departure's answer is in. */
   holdScale?: boolean
+  /** Curves instead of straight lines (`TimeChart.smooth`): a forecast's, never a recording's. */
+  smooth?: boolean
 }) {
   if (data.x.length < 2) return null
   const charts = chartsOf(data, topic)
@@ -217,6 +220,7 @@ export function WeatherCharts({
             {...(c.right ? { right: c.right } : {})}
             {...(onPan ? { onPan } : {})}
             holdScale={holdScale}
+            smooth={smooth}
           />
         </figure>
       ))}

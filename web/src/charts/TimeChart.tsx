@@ -85,6 +85,11 @@ export interface TimeChartProps {
    * higher value never gets cut off but nothing rescales under a drag; when false again it settles to the data once.
    */
   holdScale?: boolean
+  /**
+   * Lines as a curve through every point (2026-12-26, owner's decision: a forecast's corners only marked the hours).
+   * Monotone, so it never goes above or below the values. For forecasts only: measured values keep their straight lines.
+   */
+  smooth?: boolean
 }
 
 export interface ChartArrows {
@@ -167,7 +172,7 @@ export function niceMax(max: number | null, stepOf: (top: number) => number = yS
  * in knots, crosshair shared with charts of the same `syncKey`. Rebuilt when the theme or the
  * series change; data updates go in place.
  */
-export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange, cursorAt, arrows, right, barSeconds = 3600, onPan, holdScale = false }: TimeChartProps) {
+export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange, cursorAt, arrows, right, barSeconds = 3600, onPan, holdScale = false, smooth = false }: TimeChartProps) {
   const box = useRef<HTMLDivElement>(null)
   const plot = useRef<uPlot | undefined>(undefined)
   const scheme = useColorScheme()
@@ -325,6 +330,8 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
             points: { show: false },
             spanGaps: false,
             ...(s.right ? { scale: 'y2' } : {}),
+            // not on whole pixels: between points minutes apart the rounding would make the curve wobble
+            ...(smooth && !s.bars ? { paths: uPlot.paths.spline!(), pxAlign: 0 } : {}),
             ...(s.faint ? { stroke: withAlpha(color, 0.6), width: 1.5, dash: [4, 4] } : {}),
           }
           if (s.bars) {
@@ -435,7 +442,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     }
     // data updates are handled below; rebuild only for theme, series, size or sync changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scheme, seriesKey, height, syncKey, withArrows, withRight])
+  }, [scheme, seriesKey, height, syncKey, withArrows, withRight, smooth])
 
   // data
   useEffect(() => {
