@@ -97,6 +97,36 @@ describe('boat status for the widget', () => {
     expect(statusText(s)).toContain('Starter battery low: 11.5 V.')
   })
 
+  it('strong gusts still rising after 12 h: moored the warning names the strongest in the chart, under way the one within 12 h', async () => {
+    const now = new Date()
+    const rising = {
+      ...weather,
+      forecast: async (lat: number, lon: number) => {
+        const f = await sim.forecast(lat, lon)
+        return { ...f, hours: f.hours.map((h, i) => ({ ...h, windGust: (30 + Math.min(i, 16) / 2) * KNOT })) }
+      },
+    }
+    const gusts = async () => {
+      const s = await widgetStatus(pool, boatId, { weatherNow: new WeatherNow(rising), geocoder, now })
+      return { peak: s.peak!, warning: s.warnings.find((w) => w.kind === 'gusts')! }
+    }
+    const hoursAhead = (ts: string | null) => (Date.parse(ts!) - now.getTime()) / 3600_000
+
+    await send(0)
+    const moored = await gusts()
+    expect(moored.peak.gust).toBe('38 kn')
+    expect(hoursAhead(moored.peak.ts)).toBeGreaterThan(12)
+    expect(moored.warning).toMatchObject({ text: 'Strong gusts: 38 kn', at: moored.peak.ts })
+
+    await resetData(pool)
+    boatId = (await upsertBoat(pool, BOAT)).id
+    apiKeyId = (await createKey(pool, BOAT)).key.id
+    await send(6)
+    const sailing = await gusts()
+    expect(hoursAhead(sailing.warning.at)).toBeLessThanOrEqual(12)
+    expect(sailing.warning.text).not.toBe('Strong gusts: 38 kn')
+  })
+
   it('under way: the wind measured on board; with a destination the way to go and the ETA', async () => {
     await send(6, { 'environment.wind.speedTrue': 10 * KNOT, 'environment.wind.directionTrue': (225 * Math.PI) / 180 })
     let s = await build()

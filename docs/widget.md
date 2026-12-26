@@ -75,6 +75,9 @@ The widget has room for one warning, the first of these that applies:
 | Battery low | charge below 30 %; if only the voltage is known, below 11.9 V (24 V systems: 23.8 V) |
 | Strong gusts | in the next 12 hours, from the boat's limit for weather warnings: 25 kn unless the owner changes it |
 
+Where the widget shows the chart, a warning of strong gusts names the strongest gust in it, the one with the dot, even
+when that is more than 12 hours ahead.
+
 The owner can turn thunderstorms off in the settings for weather warnings. In the small widget the warning takes the
 place of the title.
 
