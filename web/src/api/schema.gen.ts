@@ -1088,7 +1088,7 @@ export type OnTheWay = {
   removed: RemovedWayItem[]
   /** Fixed bridges lower than the boat's air height. */
   tooLow: number
-  /** Mapped rocks, wrecks and obstructions near the line, in order along it; not for tracks (0.33). */
+  /** Mapped rocks and wrecks near the line, in order along it; not for tracks (0.33). */
   rocks?: RouteRock[]
   /** Where the line crosses land for 50 m or more, or less with open water on both sides (0.36), in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known. */
   land?: RouteLand[]
@@ -1194,10 +1194,10 @@ export type RouteArea = {
   line: number[][]
 }
 
-/** Rocks, wrecks and obstructions within 100 m of the line (OpenStreetMap; many are not mapped); those within 200 m of each other along it are one entry, placed at the nearest. Left out when mapped 2 m or more deeper than the boat's draft. */
+/** Rocks and wrecks within 100 m of the line (OpenStreetMap; many are not mapped, and obstructions are only on the map); those within 200 m of each other along it are one entry, placed at the nearest. Left out when mapped 2 m or more deeper than the boat's draft. */
 export type RouteRock = {
   id: string
-  types: ("rock" | "wreck" | "obstruction")[]
+  types: ("rock" | "wreck")[]
   count: number
   /** Only of a single one. */
   name: string | null

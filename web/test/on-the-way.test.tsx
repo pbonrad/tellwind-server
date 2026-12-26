@@ -244,7 +244,7 @@ describe('depths and rocks along a planned route (0.33)', () => {
   it('several rocks are one row with the nearest; one without a mapped depth says none', () => {
     show({ ...shoals([]), rocks: [{ ...rock, count: 4, depth: null }, { ...rock, id: '21', count: 2, types: ['rock', 'wreck'], depth: 0 }] }, 'route')
     expect(text()).toContain('4 rocksThe nearest 40 m from the line6.5 nm')
-    expect(text()).toContain('2 rocks, wrecks or obstructionsThe nearest 40 m from the line · mapped as falling dry')
+    expect(text()).toContain('2 rocks and wrecksThe nearest 40 m from the line · mapped as falling dry')
   })
 
   it('the short tight edge of a shoal is no row of its own, a long one is', () => {

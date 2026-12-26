@@ -89,7 +89,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   every route from before 0.22).
   0039 (release 0.23) adds `kind` border (`details {from, to}`, ISO 3166-1 alpha-2, where the line enters `to`) and set
   every route pending again.
-  0052 (release 0.33) adds `kind` rock (rocks, wrecks and obstructions near the line, one row each: `details {type, depth, waterLevel, off}`)
+  0052 (release 0.33) adds `kind` rock (rocks, wrecks and obstructions near the line, obstructions stored but not shown, one row each: `details {type, depth, waterLevel, off}`)
   and set every route pending again.
   0053 (release 0.33) adds `kind` land (where a planned route crosses land: `details {length, line}`, the position is its middle), pending again.
   `area` (0055, release 0.33): details {entry closed | limited, categories, length, line}, as `land`.

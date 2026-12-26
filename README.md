@@ -757,8 +757,8 @@ Good to know:
   the boat fits. In tidal waters the marks show the depths when the boat passes at the chosen departure, *Lowest tide* above the list
   the least there can be. Where the water by departure is not known, too shallow water puts a red line above the tabs; the warning sign in the routes list always means the lowest tide. It needs the draft
   (Settings → Boat → details). While you draw a route the marks follow about a second after each change.
-  Mapped rocks, wrecks and obstructions within 100 m of the line are listed too, unless they are mapped 2 m or more deeper than the
-  draft. Many rocks are not mapped at all: no entry does not mean safe.
+  Mapped rocks and wrecks within 100 m of the line are listed too, unless they are mapped 2 m or more deeper than the
+  draft. Mapped *obstructions* are only on the map, as it hardly ever says what they are. Many rocks are not mapped at all: no entry does not mean safe.
   The depths come from public surveys through [Open Waters Seascape](https://openwaters.io/charts/seascape/). Surveys that
   measure from mean sea level are taken down to the lowest tide; lakes such as the IJsselmeer have none, only their
   changing level (0.3 m). *No depth known for …* adds up what the surveys don't show: most harbours and canals, and water beside

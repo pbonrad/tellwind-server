@@ -102,10 +102,10 @@ export interface RemovedDto {
   distance: number
 }
 
-/** Mapped rocks, wrecks and obstructions within 100 m of a planned route (0.33); those close together are one. */
+/** Mapped rocks and wrecks within 100 m of a planned route (0.33); those close together are one. */
 export interface RockDto {
   id: string
-  types: RockType[]
+  types: Exclude<RockType, 'obstruction'>[]
   count: number
   /** Only of a single one. */
   name: string | null
@@ -271,10 +271,14 @@ const ROCKS_TOGETHER_M = 200
  */
 export const ROCK_SPARE_M = 2
 
+/**
+ * Without obstructions (owner's decision 2026-12-26): the map hardly ever says what one is or how deep, so the word tells a
+ * skipper nothing. They stay on the map, and suggested routes keep clear of them (routing/obstacles.ts).
+ */
 function rocksOf(rows: Row[], draft: number | null): RockDto[] {
   const groups: Row[][] = []
   for (const r of rows) {
-    if (r.kind !== 'rock') continue
+    if (r.kind !== 'rock' || r.details.type === 'obstruction') continue
     if (draft !== null && r.details.depth != null && r.details.depth >= draft + ROCK_SPARE_M) continue
     const last = groups[groups.length - 1]
     if (last && r.distance_m - last[last.length - 1]!.distance_m <= ROCKS_TOGETHER_M) last.push(r)
@@ -285,7 +289,7 @@ function rocksOf(rows: Row[], draft: number | null): RockDto[] {
     const depths = g.map((r) => r.details.depth ?? null)
     return {
       id: nearest.id,
-      types: [...new Set(g.map((r) => r.details.type ?? 'rock'))].sort(),
+      types: [...new Set(g.map((r) => (r.details.type === 'wreck' ? 'wreck' as const : 'rock' as const)))].sort(),
       count: g.length,
       name: g.length === 1 ? nearest.name : null,
       off: nearest.details.off ?? 0,

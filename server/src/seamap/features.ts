@@ -23,7 +23,7 @@ import { SEAMAP_ZOOM, tilesAlong, type SeamapTiles, type TileId } from './tiles.
  *   and end (owner's decision 2026-12-18: name and kind, not the harbours passed): see `harboursAtEnds`
  *
  * - rocks, wrecks and obstructions (0.33, routes only): `seamark` features of those types within `ROCK_NEAR_M`, each with
- *   its mapped depth where there is one; on-the-way.ts gathers those close together and leaves out the deep ones
+ *   its mapped depth where there is one; on-the-way.ts gathers those close together and leaves out the deep ones and the obstructions
  * - land (0.33, routes only): where the line crosses it, from the tiles' `land` areas (land.ts)
  * - breakwaters (2026-12-25, routes only): where the line crosses one (breakwaters.ts)
  * - areas (0.33, routes only): where it lies in one with entry prohibited or restricted (restricted.ts)

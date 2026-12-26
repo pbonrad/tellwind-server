@@ -4090,7 +4090,7 @@ components:
         tooLow: { type: integer, minimum: 0, description: Fixed bridges lower than the boat's air height. }
         rocks:
           type: array
-          description: Mapped rocks, wrecks and obstructions near the line, in order along it; not for tracks (0.33).
+          description: Mapped rocks and wrecks near the line, in order along it; not for tracks (0.33).
           items: { $ref: '#/components/schemas/RouteRock' }
         land:
           type: array
@@ -4234,12 +4234,12 @@ components:
     RouteRock:
       type: object
       description: >-
-        Rocks, wrecks and obstructions within 100 m of the line (OpenStreetMap; many are not mapped); those within 200 m of
+        Rocks and wrecks within 100 m of the line (OpenStreetMap; many are not mapped, and obstructions are only on the map); those within 200 m of
         each other along it are one entry, placed at the nearest. Left out when mapped 2 m or more deeper than the boat's draft.
       required: [id, types, count, name, 'off', position, distance, depth]
       properties:
         id: { type: string }
-        types: { type: array, minItems: 1, items: { type: string, enum: [rock, wreck, obstruction] } }
+        types: { type: array, minItems: 1, items: { type: string, enum: [rock, wreck] } }
         count: { type: integer, minimum: 1 }
         name: { type: [string, 'null'], description: Only of a single one. }
         'off': { type: number, description: "m, the nearest one's distance from the line" }

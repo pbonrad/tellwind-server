@@ -387,6 +387,12 @@ describe('depths and rocks on a route\'s page', () => {
     expect(all).toBe((await pool.query("SELECT count(*)::int AS n FROM route_features WHERE kind = 'rock'")).rows[0].n)
     await setDraft(0.2)
     expect(count((await way(routeId)).rocks)).toBeLessThan(all)
+    // an obstruction says nothing to a skipper: only on the map (owner, 2026-12-26)
+    await setDraft(null)
+    await pool.query(`UPDATE route_features SET details = details || '{"type": "obstruction"}' WHERE id = $1`, [rocks[0].id])
+    const without = (await way(routeId)).rocks
+    expect(count(without)).toBe(all - 1)
+    expect(without.flatMap((r: any) => r.types)).not.toContain('obstruction')
     // a rock is no bridge: it cannot be renamed or removed
     const res = await req('/api/v1/boats/{boatId}/routes/{routeId}/way/{featureId}', { method: 'PATCH', params: { routeId, featureId: rocks[0].id }, body: { hidden: true } })
     expect(res.status).toBe(422)
