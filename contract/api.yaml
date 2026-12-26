@@ -3799,7 +3799,7 @@ components:
       description: |
         Weather at the boat's position (or a point picked on the map) now and the forecast, in Signal K units like
         `WeatherObservation`; not stored.
-      required: [position, current, sun, forecast, pressureTrend, tide, source, simulated]
+      required: [position, current, sun, forecast, earlier, pressureTrend, tide, source, simulated]
       properties:
         position: { $ref: '#/components/schemas/Position' }
         warnings:
@@ -3867,6 +3867,10 @@ components:
         forecast:
           type: array
           description: 3-hour steps for about a week, oldest first (from Open-Meteo's hourly forecast).
+          items: { $ref: '#/components/schemas/ForecastStep' }
+        earlier:
+          type: array
+          description: The 3-hour steps up to the current weather, about a day back, oldest first (the past part of today).
           items: { $ref: '#/components/schemas/ForecastStep' }
         source: { $ref: '#/components/schemas/WeatherSource' }
         simulated:

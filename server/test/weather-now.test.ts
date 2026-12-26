@@ -92,10 +92,22 @@ describe('forecast steps', () => {
       hour(14, { rain1h: null }),
       hour(15, { rain1h: null, windGust: 7 }),
     ]
-    const steps = forecastSteps(hours, new Date('2026-06-21T10:30:00Z'))
+    const { ahead: steps, earlier } = forecastSteps(hours, new Date('2026-06-21T10:30:00Z'))
     expect(steps.map((s) => s.ts)).toEqual(['2026-06-21T12:00:00.000Z', '2026-06-21T15:00:00.000Z'])
     expect(steps[0]).toMatchObject({ rain3h: 3, windGust: 12, windSpeed: 5, precipitation: 0.9, temperature: 290 })
     expect(steps[1]).toMatchObject({ rain3h: null, windGust: 7, precipitation: null })
+    expect(earlier).toEqual([]) // 09:00 lacks two of its hours
+  })
+
+  it('the step under way: all its rain, but no gust, chance or thunderstorm that is over; passed steps apart', () => {
+    const hours = Array.from({ length: 12 }, (_, i) => ({
+      // 04:00 … 15:00; at 10:00 a thunderstorm
+      ...weatherValues(new Date(Date.UTC(2026, 5, 21, 4 + i)), i === 6 ? { rain1h: 4, windGust: 25, conditionId: 211 } : { rain1h: 1, windGust: 8, conditionId: 500 }),
+      precipitation: i === 6 ? 1 : 0.3,
+    }))
+    const { earlier, ahead } = forecastSteps(hours, new Date('2026-06-21T11:20:00Z'))
+    expect(earlier.map((s) => s.ts)).toEqual(['2026-06-21T06:00:00.000Z', '2026-06-21T09:00:00.000Z'])
+    expect(ahead[0]).toMatchObject({ ts: '2026-06-21T12:00:00.000Z', rain3h: 6, windGust: 8, precipitation: 0.3, conditionId: 500 })
   })
 })
 

@@ -59,47 +59,52 @@ export interface RainCell {
 }
 export interface Day {
   key: string
-  /** Its first step. */
+  /** Its first step; today: now. */
   ts: string
   today: boolean
   steps: ForecastStep[]
-  /** Its eight 3-hour parts from midnight; null where nothing is forecast (today's past). */
+  /** Its eight 3-hour parts from midnight; null where nothing is forecast. */
   rain: RainCell[]
 }
 
 /**
- * The days ahead: today from now on (with the weather now), then whole days; the last one is often a few hours only
+ * Today with its past (`earlier`, all steps up to now) and the weather now, then the days ahead; the last one is often a few hours only
  * and is left out. Rain counts for the day it falls on, not for the step it is reported at (the evening's rain comes
  * with the step at midnight).
  */
-export function forecastDays(ahead: ForecastStep[], present: ForecastStep | null, now: Date, timeZone?: string): Day[] {
+export function forecastDays(ahead: ForecastStep[], present: ForecastStep | null, now: Date, timeZone?: string, earlier: ForecastStep[] = []): Day[] {
   const today = dayKey(now, timeZone)
   const days = new Map<string, Day>()
+  const begun = [...earlier.filter((s) => dayKey(s.ts, timeZone) === today), ...(present ? [present] : [])]
+  const add = (key: string, ts: string, steps: ForecastStep[]) =>
+    days.set(key, { key, ts, today: key === today, steps, rain: Array.from({ length: 8 }, () => ({ amount: null, chance: null, now: false })) })
+  if (begun.length) add(today, now.toISOString(), begun)
   for (const s of ahead) {
     const key = dayKey(s.ts, timeZone)
     const day = days.get(key)
     if (day) day.steps.push(s)
-    else {
-      const first = key === today && present ? [present, s] : [s]
-      days.set(key, { key, ts: s.ts, today: key === today, steps: first, rain: Array.from({ length: 8 }, () => ({ amount: null, chance: null, now: false })) })
-    }
+    else add(key, key === today ? now.toISOString() : s.ts, [s])
   }
   const cell = (at: number) => days.get(dayKey(new Date(at), timeZone))?.rain[Math.floor(localHour(at, timeZone) / 3)]
-  for (const s of ahead) {
-    const c = cell(Math.max(Date.parse(s.ts) - STEP / 2, now.getTime()))
-    if (!c) continue
+  const pour = (s: ForecastStep, at: number, chance: number | null) => {
+    const c = cell(at)
+    if (!c) return
     c.amount = maxOf([c.amount, rainOf(s)]) === null ? null : (c.amount ?? 0) + (rainOf(s) ?? 0)
-    c.chance = maxOf([c.chance, s.precipitation])
+    c.chance = maxOf([c.chance, chance])
   }
+  // what has fallen counts for the amount; a chance is only one while it is still ahead
+  for (const s of earlier) pour(s, Date.parse(s.ts) - STEP / 2, null)
+  for (const s of ahead) pour(s, Math.max(Date.parse(s.ts) - STEP / 2, now.getTime()), s.precipitation)
   const current = cell(now.getTime())
   if (current) current.now = true
   return [...days.values()].filter((d) => d.today || d.steps.length >= 4)
 }
 
-/** One step around midday stands for the day's weather (icon, words). */
+/** One step around midday stands for the day's weather (icon, words); today one still ahead, like the chance of rain beside it. */
 export const middayOf = (day: Day, timeZone?: string): ForecastStep => {
   const off = (s: ForecastStep) => Math.abs(localHour(s.ts, timeZone) - 13)
-  return day.steps.reduce((best, s) => (off(s) < off(best) ? s : best))
+  const left = day.steps.filter((s) => s.ts >= day.ts)
+  return (left.length ? left : day.steps).reduce((best, s) => (off(s) < off(best) ? s : best))
 }
 
 /** A point of a small curve: x in % of its box, the value (and gust) in SI. */

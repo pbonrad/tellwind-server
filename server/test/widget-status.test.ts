@@ -103,7 +103,8 @@ describe('boat status for the widget', () => {
       ...weather,
       forecast: async (lat: number, lon: number) => {
         const f = await sim.forecast(lat, lon)
-        return { ...f, hours: f.hours.map((h, i) => ({ ...h, windGust: (30 + Math.min(i, 16) / 2) * KNOT })) }
+        const ahead = (at: Date) => Math.max(0, Math.ceil((at.getTime() - now.getTime()) / 3600_000)) // the current hour: 0
+        return { ...f, hours: f.hours.map((h) => ({ ...h, windGust: (30 + Math.min(ahead(h.observedAt), 16) / 2) * KNOT })) }
       },
     }
     const gusts = async () => {

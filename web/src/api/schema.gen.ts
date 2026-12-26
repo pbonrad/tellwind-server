@@ -929,6 +929,8 @@ export type WeatherNow = {
   }
   /** 3-hour steps for about a week, oldest first (from Open-Meteo's hourly forecast). */
   forecast: ForecastStep[]
+  /** The 3-hour steps up to the current weather, about a day back, oldest first (the past part of today). */
+  earlier: ForecastStep[]
   source: WeatherSource
   /** Test data from a development server (SIMULATED_WEATHER), not a weather service. */
   simulated: boolean

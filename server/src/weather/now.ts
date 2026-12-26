@@ -64,6 +64,8 @@ export interface WeatherNowDto {
   /** Today's sunrise and sunset at the position; null during polar day or night. */
   sun: { rise: string | null; set: string | null }
   forecast: ForecastStepDto[]
+  /** The steps up to the current weather, about a day back: the past part of today's row. Not in `forecast`, whose readers (warnings, widget) look ahead. */
+  earlier: ForecastStepDto[]
   /** How the air pressure changes, as the barometric tendency over TREND_HOURS; null when unknown. */
   pressureTrend: PressureTrendDto | null
   source: WeatherSource
@@ -168,30 +170,36 @@ const MAX_ENTRIES = 1000
 const STEP = 3 * 3_600_000
 
 /**
- * Hourly forecast → 3-hour steps (the web app's forecast list): a step at each full 3 hours (UTC) after
- * `now`; values of that hour, rain and snow summed over the 3 hours up to it, the highest gust and chance
- * of precipitation among them, and the sky of a thunderstorm hour among them (else of that hour).
+ * Hourly forecast → 3-hour steps (the web app's forecast list): a step at each full 3 hours (UTC), those up
+ * to `now` in `earlier`, the later ones in `ahead`; values of that hour, rain and snow summed over the 3 hours up to it, the
+ * highest gust and chance of precipitation among them, and the sky of a thunderstorm hour among them (else of that
+ * hour). In the step under way only the hours from the current one on count for those three: a gust that is over warns nobody.
  */
-export function forecastSteps(hours: ForecastHour[], now: Date): ForecastStepDto[] {
-  const steps: ForecastStepDto[] = []
+export function forecastSteps(hours: ForecastHour[], now: Date): { earlier: ForecastStepDto[]; ahead: ForecastStepDto[] } {
+  const earlier: ForecastStepDto[] = []
+  const ahead: ForecastStepDto[] = []
   const max = (vs: Array<number | null>) => (vs.some((v) => v !== null) ? Math.max(...vs.filter((v) => v !== null)) : null)
   const sum = (vs: Array<number | null>) => (vs.some((v) => v !== null) ? vs.reduce<number>((a, v) => a + (v ?? 0), 0) : null)
   for (const [i, h] of hours.entries()) {
     const t = h.observedAt.getTime()
-    if (t <= now.getTime() || t % STEP !== 0) continue
+    if (t % STEP !== 0) continue
+    const past = t <= now.getTime()
+    // the first hours' step would lack a part of its rain
+    if (past && t - 2 * HOUR < hours[0]!.observedAt.getTime()) continue
     const span = hours.slice(Math.max(0, i - 2), i + 1).filter((x) => x.observedAt.getTime() > t - STEP)
+    const rest = past ? span : span.filter((x) => x.observedAt.getTime() > now.getTime() - HOUR)
     // a thunderstorm in any of the 3 hours shows (and warns, weather/warnings.ts), not only one on the full hour
-    const sky = span.find((x) => x.conditionId !== null && x.conditionId >= 200 && x.conditionId < 300) ?? h
-    steps.push({
+    const sky = rest.find((x) => x.conditionId !== null && x.conditionId >= 200 && x.conditionId < 300) ?? h
+    ;(past ? earlier : ahead).push({
       ts: h.observedAt.toISOString(),
       temperature: h.temperature,
       windSpeed: h.windSpeed,
       windDirection: h.windDirection,
-      windGust: max(span.map((x) => x.windGust)),
+      windGust: max(rest.map((x) => x.windGust)),
       pressure: h.pressure,
       humidity: h.humidity,
       clouds: h.clouds,
-      precipitation: max(span.map((x) => x.precipitation)),
+      precipitation: max(rest.map((x) => x.precipitation)),
       rain3h: sum(span.map((x) => x.rain1h)),
       snow3h: sum(span.map((x) => x.snow1h)),
       conditionId: sky.conditionId,
@@ -203,19 +211,20 @@ export function forecastSteps(hours: ForecastHour[], now: Date): ForecastStepDto
       wavePeriod: h.waves?.period ?? null,
     })
   }
-  return steps
+  return { earlier, ahead }
 }
 
 export function weatherNowDto(lat: number, lon: number, current: WeatherReading, forecast: Forecast): WeatherNowDto {
   const { observedAt, seaLevelLater: _, ...rest } = current.values
   // steps after the current weather (the service's clock, not ours)
-  const steps = forecastSteps(forecast.hours, observedAt)
+  const { earlier, ahead } = forecastSteps(forecast.hours, observedAt)
   return {
     position: { latitude: lat, longitude: lon },
     current: { observedAt: observedAt.toISOString(), ...rest },
     sun: { rise: forecast.sun.rise?.toISOString() ?? null, set: forecast.sun.set?.toISOString() ?? null },
-    forecast: steps,
-    pressureTrend: forecastTrend(steps),
+    forecast: ahead,
+    earlier,
+    pressureTrend: forecastTrend(ahead),
     tide: tideFrom({ at: observedAt, seaLevel: current.values.seaLevel }, forecast.hours),
     source: current.source,
     simulated: current.source === 'simulated',

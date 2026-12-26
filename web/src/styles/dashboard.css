@@ -2046,6 +2046,16 @@ html.map-full body {
   /* 10 to 16 o'clock a shade apart, so morning, midday and evening can be told */
   background: linear-gradient(90deg, transparent 41.67%, var(--forecast-midday) 41.67% 66.67%, transparent 66.67%) var(--forecast-track);
 }
+/* today up to now */
+.forecast-past {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--surface);
+  opacity: 0.55;
+}
+.forecast-cells > .forecast-cell-past {
+  opacity: 0.45;
+}
 .forecast-day-range {
   display: grid;
   justify-items: end;

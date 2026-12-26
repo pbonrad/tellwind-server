@@ -88,6 +88,7 @@ const weather = (): WeatherNow => ({
       waveHeight: 0.8, waveDirection: null, wavePeriod: null,
     },
   ],
+  earlier: [],
   simulated: false,
 })
 

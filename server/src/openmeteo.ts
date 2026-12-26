@@ -1,4 +1,5 @@
 import { callCost, type CallBudget, type WeatherUse } from './weather/budget.ts'
+import { PAST_HOURS } from './weather/provider.ts'
 import type {
   Forecast,
   ForecastHour,
@@ -273,7 +274,7 @@ export class OpenMeteo implements WeatherService {
   }
 
   async forecast(lat: number, lon: number): Promise<Forecast> {
-    const at = { latitude: String(lat), longitude: String(lon), forecast_hours: String(FORECAST_HOURS) }
+    const at = { latitude: String(lat), longitude: String(lon), past_hours: String(PAST_HOURS), forecast_hours: String(FORECAST_HOURS) }
     const vars = [...WEATHER_VARS, 'precipitation_probability']
     const [[w], m] = await Promise.all([
       this.#get(

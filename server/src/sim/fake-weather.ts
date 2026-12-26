@@ -11,7 +11,7 @@ import type {
   WeatherValues,
   WindField,
 } from '../weather/provider.ts'
-import { windVector } from '../weather/provider.ts'
+import { PAST_HOURS, windVector } from '../weather/provider.ts'
 import { lowWaterAt } from '../seascape/datum.ts'
 import { sunTimes } from '../weather/sun.ts'
 import type { Levels } from '../tides/levels.ts'
@@ -40,11 +40,11 @@ export class SimulatedWeather implements WeatherService {
     return reading(lat, lon, this.#now())
   }
 
-  /** Hourly for a week from the current hour, the same smooth weather, with a chance of rain. */
+  /** Hourly from PAST_HOURS back to a week after the current hour, the same smooth weather, with a chance of rain. */
   async forecast(lat: number, lon: number): Promise<Forecast> {
     const now = this.#now().getTime()
-    const first = Math.floor(now / HOUR) * HOUR
-    const hours = Array.from({ length: 7 * 24 }, (_, i) => forecastHour(lat, lon, new Date(first + i * HOUR)))
+    const first = (Math.floor(now / HOUR) - PAST_HOURS) * HOUR
+    const hours = Array.from({ length: PAST_HOURS + 7 * 24 }, (_, i) => forecastHour(lat, lon, new Date(first + i * HOUR)))
     const sun = sunTimes(lat, lon, new Date(now))
     const date = (s: number | undefined) => (s === undefined ? null : new Date(s * 1000))
     return { hours, sun: { rise: date(sun.rise), set: date(sun.set) }, source: 'simulated' }

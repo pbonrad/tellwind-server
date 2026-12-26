@@ -107,11 +107,14 @@ export interface ForecastSeries {
   points: Array<Array<ForecastHour | null>>
 }
 
+/** Hours a forecast reaches back: the longest day (25 h) from its midnight, the step before that, and that step's 3 hours. */
+export const PAST_HOURS = 30
+
 export interface WeatherService {
   readonly source: WeatherSource
   /** The weather now, with waves where the sea has them. */
   current(lat: number, lon: number): Promise<WeatherReading>
-  /** The hourly forecast (about a week) and today's sun times. */
+  /** The hourly forecast (PAST_HOURS back, about a week ahead) and today's sun times. */
   forecast(lat: number, lon: number): Promise<Forecast>
   /**
    * The weather at past moments (late uploads, imports): one answer per point, in order; null where no

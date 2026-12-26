@@ -225,6 +225,7 @@ const weatherNow = (): WeatherNow => {
       icon: '03d',
       waveHeight: i < 4 ? 0.6 : null, waveDirection: null, wavePeriod: null,
     })),
+    earlier: [],
     simulated: false,
   }
 }

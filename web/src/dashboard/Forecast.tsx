@@ -104,16 +104,18 @@ function Curve({ points, top }: { points: CurvePoint[]; top: number }) {
  * changes both the next 24 hours in 3-hour steps and the row per day, each topic with its own drawing; all days share
  * one scale. An hour or a day shows the charts of all topics, the chosen one's first, in the list's place (owner's decision: not over the map in a
  * pop-up, no List / Chart switch), "‹ Forecast" or Escape brings the list back. Times in the browser's time zone, like everywhere.
- * `current`: the weather now, the first column. `marked`: steps (their `ts`) a weather warning peaks at.
+ * `current`: the weather now, the first column. `earlier`: the steps before it, which make today's row a whole day (its past dimmed). `marked`: steps (their `ts`) a weather warning peaks at.
  */
 export function Forecast({
   steps,
+  earlier = [],
   current,
   now,
   timeZone,
   marked = [],
 }: {
   steps: ForecastStep[]
+  earlier?: ForecastStep[]
   current?: WeatherNow['current']
   now: Date
   timeZone?: string
@@ -155,8 +157,12 @@ export function Forecast({
   const hours = ahead.filter((s) => Date.parse(s.ts) <= now.getTime() + HOURS * HOUR)
   if (!hours.length) return null
   const present = current ? nowStep(current, now) : null
-  const days = forecastDays(ahead, present, now, timeZone)
-  const all = present ? [present, ...ahead] : ahead
+  // a step of `steps` may have passed since the weather was fetched
+  const past = [...earlier, ...steps].filter((s) => Date.parse(s.ts) <= now.getTime())
+  const days = forecastDays(ahead, present, now, timeZone, past)
+  const all = [...past, ...(present ? [present] : []), ...ahead]
+  // the scales: what the rows show, not yesterday
+  const shown = days.flatMap((d) => d.steps).concat(ahead)
   const atSea = ahead.some((s) => s.waveHeight !== null)
   // a stored "waves" inland: Temperature, the choice itself stays
   const topic = chosen === 'waves' && !atSea ? 'temperature' : chosen
@@ -174,10 +180,10 @@ export function Forecast({
     left.current = { opener, scrolled }
     setChartsAt(ts)
   }
-  const curveTop = topic === 'waves' ? Math.max(WAVE_SCALE, maxOf(all.map((s) => s.waveHeight)) ?? 0) : Math.max(WIND_SCALE, maxOf(all.flatMap((s) => [s.windSpeed, s.windGust])) ?? 0)
+  const curveTop = topic === 'waves' ? Math.max(WAVE_SCALE, maxOf(shown.map((s) => s.waveHeight)) ?? 0) : Math.max(WIND_SCALE, maxOf(shown.flatMap((s) => [s.windSpeed, s.windGust])) ?? 0)
   // a little room above the strongest gust
   const curveHeight = curveTop * 1.08
-  const rainTop = Math.max(RAIN_SCALE, maxOf(ahead.map(rainOf)) ?? 0)
+  const rainTop = Math.max(RAIN_SCALE, maxOf([...ahead.map(rainOf), ...days.flatMap((d) => d.rain.map((r) => r.amount))]) ?? 0)
   const low = minOf(days.flatMap((d) => d.steps.map((s) => s.temperature))) ?? 0
   const high = maxOf(days.flatMap((d) => d.steps.map((s) => s.temperature))) ?? 0
   const curvePoint = (s: ForecastStep, x: number): CurvePoint =>
@@ -268,7 +274,7 @@ export function Forecast({
         <>
           <span className="forecast-cells" aria-hidden="true">
             {d.rain.map((r, i) => (
-              <span key={i} className={r.now ? 'forecast-cell-now' : undefined}>
+              <span key={i} className={r.now ? 'forecast-cell-now' : d.today && i < d.rain.findIndex((x) => x.now) ? 'forecast-cell-past' : undefined}>
                 <span style={{ height: rainHeight(r.amount, rainTop) }} />
               </span>
             ))}
@@ -294,6 +300,7 @@ export function Forecast({
         <From from={topic === 'waves' ? strongest.waveDirection : strongest.windDirection} />
         <span className="forecast-day-curve" aria-hidden="true">
           <Curve points={points} top={curveHeight} />
+          {d.today ? <span className="forecast-past" style={{ width: `${((now.getTime() - start) / (24 * HOUR)) * 100}%` }} /> : null}
           {d.today && at !== null ? <i className="forecast-dot" style={{ left: `${((now.getTime() - start) / (24 * HOUR)) * 100}%`, top: `${100 - (at / curveHeight) * 100}%` }} /> : null}
         </span>
         <span className="forecast-day-range">

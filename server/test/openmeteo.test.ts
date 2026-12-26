@@ -147,6 +147,7 @@ describe('Open-Meteo client', () => {
     expect(fc.hours[1]).toMatchObject({ precipitation: 1, waves: { height: 0.24 }, seaLevel: -0.31 })
     expect(fc.sun).toEqual({ rise: new Date((T - 20000) * 1000), set: new Date((T + 7000) * 1000) })
     expect(f.urls[0]!.searchParams.get('forecast_hours')).toBe('168')
+    expect(f.urls[0]!.searchParams.get('past_hours')).toBe('30')
   })
 
   it('marine: only the sea at past moments, per day, none before 2022; failures throw', async () => {

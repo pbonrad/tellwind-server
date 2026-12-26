@@ -50,7 +50,7 @@ describe('Forecast', () => {
   const choose = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
   beforeEach(() => localStorage.clear())
 
-  it('Temperature first: now, the next 24 hours, today and whole days; past steps and a short last day left out', () => {
+  it('Temperature first: now, the next 24 hours, today and whole days; past hours and a short last day left out', () => {
     // 09:00 (past) … 5 days on, ending at 06:00 on the last day (3 steps only)
     render(<Forecast steps={steps('2026-06-10T09:00:00Z', 39)} current={current} now={now} timeZone="UTC" />)
     expect(screen.getByRole('button', { name: 'Temperature' })).toHaveAttribute('aria-pressed', 'true')
@@ -148,6 +148,22 @@ describe('Forecast', () => {
     render(<Forecast steps={steps('2026-06-10T12:00:00Z', 16)} now={now} timeZone="UTC" />)
     fireEvent.click(hours()[0]!)
     expect(screen.getAllByTestId('chart').map((c) => c.getAttribute('aria-label')!.split(':')[0])).toEqual(['Temperature', 'Wind', 'Chance of rain'])
+  })
+
+  it("today's row is the whole day, its past too; yesterday counts nowhere", () => {
+    // from 18:00 the evening before to 09:00, strongest at 03:00, now 10:20
+    const earlier = steps('2026-06-09T18:00:00Z', 6, (i) =>
+      i < 2 ? { temperature: 263.15, windSpeed: 30, rain3h: 9 } : i === 3 ? { temperature: 280.15, windSpeed: 12, windGust: 18, rain3h: 2, precipitation: 0.9 } : { rain3h: 0 })
+    const { container } = render(<Forecast steps={steps('2026-06-10T12:00:00Z', 16, () => ({ rain3h: 0, precipitation: 0.3 }))} earlier={earlier} current={current} now={now} timeZone="UTC" />)
+    expect(hours()).toHaveLength(9) // the hours still start now
+    expect(days()[0]).toHaveTextContent('Chance of rain: 30 %') // not the night's
+    expect(days()[0]).toHaveTextContent('lowest 7°highest 15°')
+    choose('Rain')
+    expect(days()[0]).toHaveTextContent('Rain 2.0 mmChance of rain: 30 %')
+    expect(container.querySelectorAll('.forecast-cell-past')).toHaveLength(3)
+    choose('Wind')
+    expect(days()[0]).toHaveTextContent('8–23 kngusts 35 kn')
+    expect(container.querySelectorAll('.forecast-past')).toHaveLength(1)
   })
 
   it('the parts of a day follow the local clock', () => {
