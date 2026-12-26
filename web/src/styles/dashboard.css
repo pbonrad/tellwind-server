@@ -1407,7 +1407,7 @@ html.map-full body {
 .weather-tile dd {
   margin: 0;
 }
-.weather-instrument-reading {
+.weather-tile-value {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1415,6 +1415,10 @@ html.map-full body {
   font-size: 1.05rem;
   font-weight: 650;
   white-space: nowrap;
+}
+/* the drop fills its icon, the arrows don't: as far from the value as they are */
+.weather-tile-value .rain-drop {
+  margin-right: 3px;
 }
 .weather-tile-sub {
   color: var(--muted);
@@ -1428,7 +1432,7 @@ html.map-full body {
 .weather .weather-tile {
   padding: var(--space-2) 4px;
 }
-.weather .weather-instrument-reading {
+.weather .weather-tile-value {
   font-size: 1.2rem;
 }
 /* the rest in columns side by side (Air, Sea, Tide): a small heading, then each value under its label, so all lines up */

@@ -746,6 +746,12 @@
 .topic-tile.selected .weather-tile-value {
   color: var(--primary);
 }
+/* phones: a tide's "LW Fr., 17:24" stays on one line inside its tile */
+@media (max-width: 430px) {
+  .topic-tile .weather-tile-value {
+    font-size: 0.9rem;
+  }
+}
 .topic-tile:disabled {
   cursor: default;
   opacity: 0.55;
