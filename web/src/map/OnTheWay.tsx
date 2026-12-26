@@ -125,6 +125,8 @@ function areaKinds({ categories }: RouteArea): string[] {
 
 /** The usual depth is worth a word where the least one is this much less (m). */
 const MOSTLY_FROM_M = 0.5
+/** Less (m) would read "0.0 m": called dry. */
+const DRY_M = 0.1
 
 /** A harbour's kind as people say it: "Marina", "Fishing harbour"; "Harbour" for the rest. */
 function harbourKind(h: RouteHarbour): string {
@@ -152,7 +154,7 @@ export function verdictText(item: Item, inRow = false): string {
   }
   if (item.kind === 'depth') {
     const mostly = item.usual - Math.max(0, item.depth) >= MOSTLY_FROM_M ? 'Mostly' : ''
-    return t(`way.depth.${item.depth <= 0 ? 'dry' : 'least'}${mostly}`, { depth: depthText(item.depth), usual: depthText(item.usual), length: formatDistance(item.length) })
+    return t(`way.depth.${item.depth < DRY_M ? 'dry' : 'least'}${mostly}`, { depth: depthText(item.depth), usual: depthText(item.usual), length: formatDistance(item.length) })
   }
   if (item.kind === 'rock') {
     const off = t(item.count > 1 ? 'way.rock.nearest' : 'way.rock.off', { off: formatNear(item.off) })

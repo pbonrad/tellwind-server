@@ -232,7 +232,7 @@ test('too shallow water is marked on the route\'s page and while it is drawn', a
     await tide.getByRole('button', { name: 'Lowest tide' }).click()
     await expect(list.getByRole('button', { name: /^Too shallow/ })).toBeVisible()
     await list.getByRole('button', { name: /^Too shallow/ }).click()
-    await expect(page.locator('.way-popup')).toContainText('Falls dry')
+    await expect(page.locator('.way-popup')).toContainText('falls dry', { ignoreCase: true })
     await page.keyboard.press('Escape')
 
     await page.goto(`/boats/${boat}/routes/${id}?edit=1`)

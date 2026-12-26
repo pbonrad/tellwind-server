@@ -207,11 +207,11 @@ describe('depths and rocks along a planned route (0.33)', () => {
   it('rows in the order of the line with the least depth, rounded down, and for how long', () => {
     show({ ...shoals([stretch('a', 'shallow', 2000, 1852, 1.86), stretch('b', 'tight', 20_000, 926, 2.1), stretch('c', 'shallow', 30_000, 1852, -0.4)]), rocks: [rock] }, 'route')
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Too shallowLeast depth 1.8 m, for 1.0 nm1.1 nm',
+      'Too shallowFor 1.0 nm, down to 1.8 m1.1 nm',
       expect.stringContaining('Molenbrug'),
       'Rock40 m from the line · mapped at 1.5 m6.5 nm',
-      'TightLeast depth 2.1 m, for 0.50 nm10.8 nm',
-      'Too shallowFalls dry, for 1.0 nm16.2 nm',
+      'TightFor 0.50 nm, down to 2.1 m10.8 nm',
+      'Too shallowFor 1.0 nm, falls dry16.2 nm',
     ])
     expect(text()).toContain('No entry does not mean safe')
     expect(text()).toContain('Open Waters: Seascape')
@@ -219,9 +219,11 @@ describe('depths and rocks along a planned route (0.33)', () => {
 
   it('one shallow spot does not speak for miles: the usual depth beside the least', () => {
     show(shoals([stretch('a', 'shallow', 2000, 3704, 0.14, 1.41), stretch('b', 'shallow', 9000, 1852, -0.4, 1.1), stretch('c', 'tight', 20_000, 1852, 1.9, 2.2)]), 'route')
-    expect(text()).toContain('Least depth 0.1 m, mostly 1.4 m, for 2.0 nm')
-    expect(text()).toContain('Falls dry in places, mostly 1.1 m, for 1.0 nm')
-    expect(text()).toContain('Least depth 1.9 m, for 1.0 nm')
+    expect(text()).toContain('For 2.0 nm, mostly 1.4 m, down to 0.1 m')
+    expect(text()).toContain('For 1.0 nm, mostly 1.1 m, dry in places')
+    expect(text()).toContain('For 1.0 nm, down to 1.9 m')
+    show(shoals([stretch('d', 'shallow', 2000, 2778, 0.04, 1.1)]), 'route')
+    expect(text()).toContain('For 1.5 nm, mostly 1.1 m, dry in places') // not "0.0 m"
   })
 
   it('restricted areas: prohibited red with a warning, restricted amber with a hint; on the line too', () => {
