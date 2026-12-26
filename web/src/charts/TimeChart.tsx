@@ -168,6 +168,25 @@ export function niceMax(max: number | null, stepOf: (top: number) => number = yS
 }
 
 /**
+ * Bars `seconds` wide, centred on their times (2026-12-26). Not uPlot's own: they are never wider than the smallest gap
+ * between any two points, and a route's timeline has points minutes apart, which left bars of 2 px.
+ */
+export const barPaths =
+  (seconds: number): uPlot.Series.PathBuilder =>
+  (u, seriesIdx, from, to) => {
+    const path = new Path2D()
+    const bottom = u.valToPos(0, 'y', true)
+    for (let i = from; i <= to; i++) {
+      const [x, v] = [u.data[0][i]!, u.data[seriesIdx]![i]]
+      if (v === null || v === undefined || v <= 0) continue
+      const [left, right] = [u.valToPos(x - seconds / 2, 'x', true), u.valToPos(x + seconds / 2, 'x', true)]
+      const top = u.valToPos(v, 'y', true)
+      path.rect(left, top, right - left, bottom - top)
+    }
+    return { stroke: path, fill: path }
+  }
+
+/**
  * Time series chart (uPlot on a canvas): thin lines, optional area wash, hairline grid, y from 0
  * in knots, crosshair shared with charts of the same `syncKey`. Rebuilt when the theme or the
  * series change; data updates go in place.
@@ -335,18 +354,11 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
             ...(s.faint ? { stroke: withAlpha(color, 0.6), width: 1.5, dash: [4, 4] } : {}),
           }
           if (s.bars) {
-            // a fixed width, centred on each time: uPlot's own width follows the smallest gap between points, and a
-            // route's timeline has the departure and arrival minutes from the whole hours
             Object.assign(line, {
               stroke: withAlpha(color, 0.9),
               width: 1,
               fill: withAlpha(color, 0.45),
-              paths: uPlot.paths.bars!({
-                disp: {
-                  x0: { unit: 1, values: (u: uPlot) => u.data[0] as number[] }, // uPlot centres a bar on its x0 (measured)
-                  size: { unit: 1, values: () => [barSeconds * 0.8] },
-                },
-              }),
+              paths: barPaths(barSeconds * 0.8),
             })
           }
           // band edges: drawn invisibly, so the band between them can be filled

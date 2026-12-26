@@ -502,6 +502,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Forecast charts as curves (owner, 2026-12-26): a route's Weather tab, the way ahead and the dashboard's forecast; a monotone curve through every value, so no peak is
   lost or invented. No averaging, and measured values (tracks, history) keep straight lines. The full hours of a route's timeline take the weather between the two points around the boat.
   Between two forecast hours the route's weather follows the same kind of curve, on the server, so the level, alerts and charts agree; it never leaves the two hours' values.
+- Rain bars as wide as meant, 80 % of their hour (owner, 2026-12-26): uPlot made them as narrow as the smallest gap between the timeline's points.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
