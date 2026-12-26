@@ -20,6 +20,7 @@ import { RouteCourse } from './Course.tsx'
 import { apartTooLittle, EditorBars, EditorPanel, LeaveGuard, MapWorking, useRouteEditor } from './RouteEditor.tsx'
 import { DestinationMenu } from './Destination.tsx'
 import { badStretches, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
+import { useWayOpened } from '../map/WayMarkers.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
 import { RouteWeather, type RouteWeatherMap } from './RouteWeather.tsx'
 import { usePassageChoice, usePassageWater } from './passageChoice.ts'
@@ -66,7 +67,7 @@ export function RoutePage() {
   const tab: RouteTab = asked === 'history' ? 'history' : asked === 'way' && way ? 'way' : 'weather'
   // the bridge or lock pointed at in the list, and the one whose pop-up is open
   const [highlighted, setHighlighted] = useState<string | null>(null)
-  const [opened, setOpened] = useState<string | null>(null)
+  const { opened, look, setOpened, show } = useWayOpened()
   const markers = useMemo(() => (way && route ? wayMarkers(way, { start: route.start.position, end: route.end.position }, tab !== 'way') : null), [way, route, tab])
   const shoals = useMemo(() => badStretches(way), [way])
   // `?edit=1`: the line is being changed, in place (the map stays)
@@ -117,7 +118,7 @@ export function RoutePage() {
           wind={{ boatId: boat.id, hours: ROUTE_WIND_HOURS, at: shown ? (weatherMap.at ?? null) : null }}
           way={
             editor ? editor.wayMap : way && markers?.length
-              ? { items: markers, quiet: tab === 'weather', highlighted, opened, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> }
+              ? { items: markers, quiet: tab === 'weather', highlighted, opened, look, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> }
               : null
           }
         />
@@ -163,7 +164,7 @@ export function RoutePage() {
                           owner={boat.role === 'owner'}
                           highlighted={highlighted}
                           onHighlight={setHighlighted}
-                          onOpen={setOpened}
+                          onOpen={show}
                           onCorrect={(featureId, change) => correctWay.mutateAsync({ featureId, change })}
                         />
                       ),

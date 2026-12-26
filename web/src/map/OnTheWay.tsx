@@ -6,7 +6,7 @@ import { formatBoatLength, formatDepth, formatDistance, formatNear } from '../fo
 import { formatDay } from '../format/time.ts'
 import { t, tn } from '../i18n/index.ts'
 import { countryName, Flag } from '../stats/flags.tsx'
-import type { WayMarker, WayMarkersOptions } from './WayMarkers.tsx'
+import { BORDER_ZOOM, type WayMarker, type WayMarkersOptions } from './WayMarkers.tsx'
 
 /**
  * What a planned route passes (release 0.22, owner's decisions 2026-12-18): its bridges and locks in route order, each
@@ -218,6 +218,8 @@ export function wayMarkers(way: OnTheWayData, ends?: { start: Position; end: Pos
     label: `${nameOf(item)}: ${verdictText(item)}`,
     marker: item.kind !== 'harbour',
     ...(item.kind === 'harbour' ? { pin: item.end } : {}),
+    ...(item.kind === 'depth' || item.kind === 'land' || item.kind === 'area' ? { line: item.line } : {}),
+    ...(item.kind === 'border' ? { zoom: BORDER_ZOOM } : {}),
   }))
 }
 
@@ -469,7 +471,7 @@ export function OnTheWay({
                     <span className="way-distance muted">
                       {item.kind === 'harbour' && item.end === 'start' ? '' : formatDistance(item.distance)}
                       {/* the destination's own time is the ETA above the tabs */}
-                      {timeAt && item.kind !== 'harbour' ? <span className="way-time">{t('way.about', { time: timeAt(item.distance) })}</span> : null}
+                      {timeAt && item.kind !== 'harbour' ? <span className="way-time">{timeAt(item.distance)}</span> : null}
                     </span>
                   </button>
                   {onCorrect && (item.kind === 'bridge' || item.kind === 'lock') ? (

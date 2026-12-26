@@ -638,12 +638,13 @@ function boatElement(expected = false): HTMLElement {
  * - `free`: stays where the user dragged or zoomed it (zooming in `fit` turns "Show all" off, owner's decision)
  */
 export type FollowMode = 'fit' | 'follow' | 'free'
-export type FollowEvent = 'drag' | 'zoom' | 'followButton' | 'showAll'
+export type FollowEvent = 'drag' | 'zoom' | 'followButton' | 'showAll' | 'look'
 
 /** The next mode after something the user did. Zooming keeps following; dragging stops it; zooming ends "Show all". */
 export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: boolean): FollowMode {
   switch (event) {
     case 'drag':
+    case 'look': // a row of "On the way" clicked: the map went there
       return 'free'
     case 'zoom':
       return mode === 'follow' && hasBoat ? 'follow' : 'free'
@@ -1201,7 +1202,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {wind && !edit && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
       {edit && ready && mapRef.current ? <LineEditor map={mapRef.current} {...edit} /> : null}
       {gauges && !edit && controls && ready && mapRef.current ? <TideGauges map={mapRef.current} {...gauges} pins={gaugePins} relayout={relayoutGauges} aside={way?.opened ?? null} onOpen={openGauge} /> : null}
-      {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} aside={!!edit} {...way} /> : null}
+      {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} aside={!!edit} onLook={() => changeMode('look')} {...way} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkBadges map={mapRef.current} exclude={wayPositions} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkStatus map={mapRef.current} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y, !!levelsRef.current.features[0]?.properties.ahead)} /> : null}

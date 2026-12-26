@@ -12,7 +12,7 @@ import type { TrackDetail } from '../src/api/schema.gen.ts'
 import { NO_DETAILS } from './boat.ts'
 
 // the map's last props: the route's bridges and locks as markers (0.22)
-const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null } | null; edit?: { suggested?: number; points: number[][]; others?: number[][][]; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; through?: number[]; onThrough?: (index: number) => void; onMove: (index: number, to: [number, number]) => void; onOther?: (index: number) => void } | null } }))
+const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null; look?: number; onOpen: (id: string | null) => void } | null; edit?: { suggested?: number; points: number[][]; others?: number[][][]; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; through?: number[]; onThrough?: (index: number) => void; onMove: (index: number, to: [number, number]) => void; onOther?: (index: number) => void } | null } }))
 vi.mock('../src/map/BoatMap.tsx', () => ({
   BoatMap: (props: typeof map.props) => {
     map.props = props
@@ -330,7 +330,12 @@ describe('bridges and locks along a route (0.22)', () => {
     await user.hover(within(rows[3]!).getAllByRole('button')[0]!)
     expect(map.props?.way?.highlighted).toBe('3')
     await user.click(within(rows[3]!).getAllByRole('button')[0]!)
-    expect(map.props?.way?.opened).toBe('3')
+    expect(map.props?.way).toMatchObject({ opened: '3', look: 1 })
+    // the same row again zooms in again; its marker doesn't
+    await user.click(within(rows[3]!).getAllByRole('button')[0]!)
+    expect(map.props?.way).toMatchObject({ opened: '3', look: 2 })
+    act(() => map.props!.way!.onOpen('1'))
+    expect(map.props?.way).toMatchObject({ opened: '1', look: 2 })
     // said once under the list, not in every pop-up
     expect(screen.getAllByText(/Not for navigation: check the chart and the almanac\./)).toHaveLength(1)
   })

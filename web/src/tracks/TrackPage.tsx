@@ -1,4 +1,5 @@
 import { OnTheWay, WayDetails, wayMarkers } from '../map/OnTheWay.tsx'
+import { useWayOpened } from '../map/WayMarkers.tsx'
 import { useMemo, useState, type ReactNode } from 'react'
 import { TrackEnds, TrackOverview } from './TrackOverview.tsx'
 import { usePageTitle } from '../app/title.ts'
@@ -48,7 +49,7 @@ export function TrackPage() {
   const [passageMap, setPassageMap] = useState<PassageMap>(NO_PASSAGE_MAP)
   // what it passed (0.23): the row pointed at, and the item whose pop-up is open
   const [highlighted, setHighlighted] = useState<string | null>(null)
-  const [opened, setOpened] = useState<string | null>(null)
+  const { opened, look, setOpened, show } = useWayOpened()
   const way = track?.onTheWay
   const markers = useMemo(
     () => (way && track ? wayMarkers(way, { start: track.start.position, end: track.end.position }) : null),
@@ -105,7 +106,7 @@ export function TrackPage() {
           seamarks
           way={
             way && markers?.length
-              ? { items: markers, quiet: !!passageMap.levels?.length, highlighted, opened, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> }
+              ? { items: markers, quiet: !!passageMap.levels?.length, highlighted, opened, look, onOpen: setOpened, details: (id) => <WayDetails way={way} id={id} /> }
               : null
           }
         />
@@ -128,7 +129,7 @@ export function TrackPage() {
                   owner={false}
                   highlighted={highlighted}
                   onHighlight={setHighlighted}
-                  onOpen={setOpened}
+                  onOpen={show}
                   onCorrect={(featureId, change) => correctWay.mutateAsync({ featureId, change })}
                   subject="track"
                 />

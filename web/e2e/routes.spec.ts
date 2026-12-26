@@ -329,8 +329,16 @@ test('bridges and locks along a route (0.22): the On the way tab, markers on the
   await expect(tab.getByText('Without the air height, clearances are not checked.')).toBeVisible()
   await expect(page.locator('.map-way-marker')).toHaveCount(2)
 
-  // a row opens its pop-up on the map; Escape closes it
+  // a row opens its pop-up on the map and zooms in on it (2026-12-26), a marker only opens its own; Escape closes it
+  const showAll = page.getByRole('button', { name: 'Show all' })
+  await page.locator('.map-way-marker').first().click()
+  await expect(page.locator('.way-popup')).toBeVisible()
+  await expect(showAll).toHaveAttribute('aria-pressed', 'true')
+  // on a phone the list may have scrolled the map away: the page goes back up to it
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await rows.first().locator('.way-row').click()
+  await expect(showAll).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.boat-map')).toBeInViewport({ ratio: 0.99 })
   const popup = page.locator('.way-popup')
   await expect(popup).toContainText('Kornwerderzand, brug in de A-7')
   await expect(popup.getByRole('link')).toHaveCount(0) // no link to OpenStreetMap (owner's wish 2026-12-18)

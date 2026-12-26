@@ -16,6 +16,13 @@ function useStacked(): boolean {
   return stacked
 }
 
+/** On phones the map may be scrolled away above the list whose row was tapped: the page goes back up to it; not where it is in view. */
+export function scrollToMap(map: MapLibreMap): void {
+  if (!window.matchMedia(STACKED).matches) return
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  map.getContainer().closest('.boat-map')?.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
+}
+
 /**
  * Scrolling a page doesn't get stuck on its map (0.29, owner's wish): the wheel and one finger scroll the page, ⌘ / Ctrl
  * and the wheel or two fingers move the map, which says so when it is tried without. On phones for every map; on wider

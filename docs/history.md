@@ -493,6 +493,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
     drew a line across the Markermeer 600 m aside for nothing.
   - A route drawn by hand over such a breakwater is told so (owner): land under 50 m counts where the water is open 100 m before and after it. It also showed
     the suggested route from Gedser crossing the mole of Hohe Düne, where the depths beside are doubtful: water enough for a wall now.
+- A click on a row of "On the way" zooms in on it (owner, 2026-12-26): routes, tracks and the dashboard. Only ever closer; a marker clicked on the map doesn't zoom,
+  closing the pop-up doesn't zoom back out ("Show all" does). On phones the page scrolls up to the map when it is out of view. It ends "Show all" and "Follow boat", or the next data would pull the map away again.
 - No obstructions in "On the way" (owner, 2026-12-26): the word says nothing, and the map hardly ever knows what one is or how deep. Rocks and wrecks stay;
   obstructions stay on the map, and suggested routes still keep clear of them.
 

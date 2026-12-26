@@ -9,7 +9,7 @@ import type { Dashboard, OnTheWay as OnTheWayData, PlannedRoute, Status, Track, 
 import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { WeatherIcon } from '../components/WeatherIcon.tsx'
-import { formatEta } from '../format/eta.ts'
+import { formatEtaAbout } from '../format/eta.ts'
 import { dayKey, formatDateTime, formatLastSeen, formatRelative, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { format, formatDistance, formatDuration, measure, type Quantity } from '../format/units.ts'
 import { passageMapProps, type BackState } from '../tracks/TrackPage.tsx'
@@ -17,7 +17,7 @@ import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
 import { homeFor } from '../map/PointWeather.tsx'
 import { BoatMap } from '../map/BoatMap.tsx'
-import type { WayMarkersOptions } from '../map/WayMarkers.tsx'
+import { useWayOpened, type WayMarkersOptions } from '../map/WayMarkers.tsx'
 import { CourseOnBoard } from '../planned/Course.tsx'
 import { DestinationPicker, DestinationSection, NextDestination, UnderwayDestination } from '../planned/Destination.tsx'
 import { AheadLevel, DestinationWeather, lineAhead } from '../planned/DestinationWeather.tsx'
@@ -283,12 +283,15 @@ interface WayAhead {
   setHighlighted: (id: string | null) => void
   opened: string | null
   setOpened: (id: string | null) => void
+  /** Rows of the list clicked: the map zooms in on the opened one. */
+  look: number
+  show: (id: string) => void
 }
 
 function useWayAhead(boatId: string, d: Dashboard['destination']): WayAhead {
   const route = useRoute(boatId, d?.routeId ?? null).data ?? null
   const [highlighted, setHighlighted] = useState<string | null>(null)
-  const [opened, setOpened] = useState<string | null>(null)
+  const { opened, look, setOpened, show } = useWayOpened()
   const along = d?.along ?? null
   const reverse = d?.reverse ?? false
   const way = useMemo(
@@ -296,7 +299,7 @@ function useWayAhead(boatId: string, d: Dashboard['destination']): WayAhead {
     [route, along, reverse],
   )
   const listed = !!way && way.bridges.length + way.locks.length + way.borders.length + way.removed.length > 0
-  return { route, way, listed, highlighted, setHighlighted, opened, setOpened }
+  return { route, way, listed, highlighted, setHighlighted, opened, setOpened, look, show }
 }
 
 /**
@@ -351,7 +354,7 @@ function PanelTabs({
       owner={boat.role === 'owner'}
       highlighted={ahead.highlighted}
       onHighlight={ahead.setHighlighted}
-      onOpen={ahead.setOpened}
+      onOpen={ahead.show}
       onCorrect={(featureId, change) => correctWay.mutateAsync({ featureId, change })}
       subject="ahead"
       timeAt={timeAhead(d.destination, now)}
@@ -572,7 +575,7 @@ const AHEAD_ID = 'ahead-'
  */
 function useDashWay(d: Dashboard, track: Track | null, ahead: WayAhead, quiet: boolean, planning: boolean): WayMarkersOptions | null {
   const pins = useHarbourPins(track?.start ?? null, track?.ended ? track.end : null)
-  const { way, highlighted, opened, setOpened } = ahead
+  const { way, highlighted, opened, setOpened, look } = ahead
   const goal = d.destination?.position
   // while moored the map shows the boat alone, close up, but for the Passage tab
   const shown = d.mooring && !planning ? null : way
@@ -596,6 +599,7 @@ function useDashWay(d: Dashboard, track: Track | null, ahead: WayAhead, quiet: b
     quiet,
     highlighted: highlighted && AHEAD_ID + highlighted,
     opened: opened ? AHEAD_ID + opened : (pins?.opened ?? null),
+    look,
     onOpen,
     details: (id) => (id.startsWith(AHEAD_ID) ? shown && <WayDetails way={shown} id={id.slice(AHEAD_ID.length)} subject="ahead" /> : pins?.details(id)),
   }
@@ -656,7 +660,7 @@ function timeAhead(d: Dashboard['destination'], now: Date): ((distance: number) 
   if (!d?.eta || !d.asOf || !d.distance) return undefined
   const from = Date.parse(d.asOf)
   const perMetre = (Date.parse(d.eta) - from) / d.distance
-  return (distance) => formatEta(new Date(from + distance * perMetre), now)
+  return (distance) => formatEtaAbout(new Date(from + distance * perMetre), now)
 }
 
 const isUnderway = (track: Track, state: Status['state']) => !track.ended && (state === 'sailing' || state === 'motoring')
