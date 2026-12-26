@@ -60,6 +60,11 @@ export const WATER_M2 = 10_000_000
 export const NETWORK_M = 20_000
 /** An end is moved at most this far to such water. */
 export const MOVED_MAX_M = 3704
+/**
+ * Moved so much further only for want of depth, the way on through too shallow water goes first: a harbour that is reached at high
+ * water (Titchmarsh Marina, 2026-12-26), while the nearest deep water lay across the land, off the beach of the Naze.
+ */
+export const MOVED_FOR_DEPTH_M = 500
 /** A route starts on the network only where that is so much nearer than open water (cells): out there the depths decide. */
 export const NETWORK_LATER = 3
 /** Between a cell and a point of the network in it: about how far apart they are (cells). */

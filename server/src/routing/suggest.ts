@@ -10,11 +10,12 @@ import { Drawing, enters, legOver } from './draw.ts'
 import { areaAround, depthGrid, type Area, type Grid } from './grid.ts'
 import { Obstacles } from './obstacles.ts'
 import { Router } from './router.ts'
-import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, RECOMMENDED, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
+import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, RECOMMENDED, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
 
 /**
  * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
- * exists. Where nothing is deep enough a way is shown nevertheless, as briefly through too shallow water as possible. Each line
+ * exists. Where nothing is deep enough a way is shown nevertheless, as briefly through too shallow water as possible, also to a harbour
+ * only reached at high water, rather than to deep water elsewhere (`MOVED_FOR_DEPTH_M`). Each line
  * is then compared with the Seamap tiles along it, and searched again until it keeps away from mapped rocks and stays off
  * the map's land and breakwaters, the wrong side of cardinal marks and areas with entry prohibited; round those with entry restricted where that is not far (a firing range, open at times, is crossed). Where the depths show no way, it follows channels marked in red and
  * green (seamap/channels.ts, owner's decision 2026-12-24). What is tight or too shallow is not said here: "On the way" does, for the line as it is.
@@ -101,7 +102,7 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
   await search.findChannels(from, to)
   // rather through shallow water than right past rocks or through an area with entry prohibited (sailor review, 2026-12-24: Stralsund to Vitte)
   for (const last of LASTS) {
-    for (const costs of [RECOMMENDED, THROUGH_RED]) {
+    for (const costs of search.movedForDepth(last) ? [THROUGH_RED, RECOMMENDED] : [RECOMMENDED, THROUGH_RED]) {
       const ends = search.ends(costs, last)
       nothing = ends === 'none' ? 'no_water' : 'no_way'
       if (typeof ends === 'string') continue
@@ -192,6 +193,14 @@ class Search {
     this.#obstacles.through = through
     this.#obstacles.price(costs)
     return this.#router.ends(this.#asked[0]!, this.#asked[1]!, costs)
+  }
+
+  /** Whether an end would lie much further off in deep enough water than with a way through too shallow water. */
+  movedForDepth(last: Last): boolean {
+    const [deep, any] = [this.ends(RECOMMENDED, last), this.ends(THROUGH_RED, last)]
+    if (typeof deep === 'string' || typeof any === 'string') return false
+    const off = (cell: number, end: 0 | 1) => distances([this.#router.placeOf(this.#asked[end]), this.#router.placeOf(cell)])[1]!
+    return ([0, 1] as const).some((end) => off(deep[end], end) - off(any[end], end) > MOVED_FOR_DEPTH_M)
   }
 
   /** The bridges too low and locks not worked that close the way: those on it if they were none. */

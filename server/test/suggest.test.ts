@@ -179,6 +179,24 @@ describe('suggested routes (0.33)', () => {
     expect((await go(water((set) => set(0, 0, 200, 255, LAND)), [20, 128])).status).toBe('no_water')
   })
 
+  it('an end far within too shallow water is reached through it, not moved to deep water elsewhere; close by it is moved', async () => {
+    const flats = (from: number) => water((set) => {
+      set(from, 0, 235, 255, 50)
+      // the nearest deep water: another one, behind land
+      set(236, 0, 238, 255, LAND)
+    })
+    const grid = flats(185)
+    const far = await go(grid)
+    expect(far.status).toBe('shallow')
+    expect('moved' in far && Math.max(...far.moved)).toBeLessThan(1)
+    const [lon, lat] = at(grid, 235, 128)
+    expect(far.routes[0]!.line.at(-1)![0]).toBeCloseTo(lon!, 6)
+    expect(far.routes[0]!.line.at(-1)![1]).toBeCloseTo(lat!, 6)
+    const near = await go(flats(230))
+    expect(near.status).toBe('ok')
+    expect('moved' in near && near.moved[1] / grid.cellM).toBeCloseTo(6, 0)
+  })
+
   it('stays off the map\'s land where the depths know of none, and says when rocks could not be looked up', async () => {
     // open water by the depths over the Afsluitdijk at Kornwerderzand; the map's tiles know the dike
     const source = tileSource(new URL('./fixtures/seamap', import.meta.url).href)
