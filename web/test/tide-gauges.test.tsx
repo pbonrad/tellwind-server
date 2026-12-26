@@ -63,6 +63,21 @@ describe('a tide gauge’s curve', () => {
     // the one whose panel is open is never left out
     expect(placeSymbols([{ id: 'a', x: 100, y: 100 }, { id: 'b', x: 110, y: 105 }], [], 'b').get('b')).toEqual([0, 0])
   })
+
+  it('symbols keep off the wind badges', () => {
+    const g = [{ id: 'g', x: 362, y: 867 }]
+    // Kornwerderzand: the badge under the route's end pin lies on the gauge: beside the pin instead
+    const badge = { x0: 284, y0: 850, x1: 428, y1: 885 }
+    expect(placeSymbols(g, [{ x: 356, y: 840 }], null, [badge]).get('g')).toEqual([-36, -41])
+    // no pin near: a little aside, clear of the badge
+    expect(placeSymbols(g, [], null, [badge]).get('g')).toEqual([0, -36])
+    // at a pin with the badge on its left: on its right
+    expect(placeSymbols([{ id: 'g', x: 356, y: 840 }], [{ x: 356, y: 840 }], null, [{ x0: 200, y0: 805, x1: 340, y1: 845 }]).get('g')).toEqual([30, -14])
+    // no room: left out, but never the one whose panel is open
+    const all = { x0: 200, y0: 700, x1: 500, y1: 1000 }
+    expect(placeSymbols(g, [], null, [all]).get('g')).toBeNull()
+    expect(placeSymbols(g, [], 'g', [all]).get('g')).toEqual([0, 0])
+  })
 })
 
 describe('the gauge panel', () => {

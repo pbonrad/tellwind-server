@@ -722,6 +722,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     () => [start, end, home, boat?.position, ahead?.position].filter((p) => !!p).concat(wayPositions),
     [start, end, home, boat?.position, ahead?.position, wayPositions],
   )
+  // and of the wind badges, wherever those have just been put
+  const relayoutGauges = useRef(() => {})
   const [gaugeOpen, setGaugeOpen] = useState(false)
   const closeWay = way?.onOpen
   const openGauge = (open: boolean) => {
@@ -911,6 +913,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     badgeMarkers.current = badges.map((b) => new Marker({ element: markerElement(b, badges[0]!.ts), anchor: 'center' }).setLngLat([b.position.longitude, b.position.latitude]).addTo(map))
     badgeSides.current = new Map()
     layoutBadges(map, badgeMarkers.current, badges, badgeSides.current, true, markers.current, boatDirectionRef.current, boatTsRef.current)
+    relayoutGauges.current()
   }, [badges, ready, mapStyle])
 
   // the markers' badges again once the map has drawn (2026-12-18): after it moved or changed size, and once the line
@@ -918,7 +921,10 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
-    const again = () => layoutBadges(map, badgeMarkers.current, badgesRef.current, badgeSides.current, true, markers.current, boatDirectionRef.current, boatTsRef.current)
+    const again = () => {
+      layoutBadges(map, badgeMarkers.current, badgesRef.current, badgeSides.current, true, markers.current, boatDirectionRef.current, boatTsRef.current)
+      relayoutGauges.current()
+    }
     map.on('idle', again)
     return () => {
       map.off('idle', again)
@@ -995,6 +1001,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     }
     // the outlined boat's badge beside it, then the markers' badges around it (their sides off the line kept)
     layoutBadges(map, badgeMarkers.current, badges, badgeSides.current, false, markers.current, boatDirectionRef.current, boatTsRef.current)
+    relayoutGauges.current()
   }, [start, end, startHome, endHome, home, boat, ahead, waypoint, expected, badges, ready, mapStyle])
 
   // a planned route's pins open the pop-up of the harbour at their end (0.22, owner's wish); the harbour's row in the
@@ -1193,7 +1200,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       ) : null}
       {wind && !edit && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
       {edit && ready && mapRef.current ? <LineEditor map={mapRef.current} {...edit} /> : null}
-      {gauges && !edit && controls && ready && mapRef.current ? <TideGauges map={mapRef.current} {...gauges} pins={gaugePins} aside={way?.opened ?? null} onOpen={openGauge} /> : null}
+      {gauges && !edit && controls && ready && mapRef.current ? <TideGauges map={mapRef.current} {...gauges} pins={gaugePins} relayout={relayoutGauges} aside={way?.opened ?? null} onOpen={openGauge} /> : null}
       {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} aside={!!edit} {...way} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkBadges map={mapRef.current} exclude={wayPositions} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkStatus map={mapRef.current} /> : null}

@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Marker, Popup, type Map as MapLibreMap, type MapMouseEvent, type Point } from 'maplibre-gl'
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { api, isApiError } from '../api/client.ts'
 import type { Position, TideCurve, TideGauge } from '../api/schema.gen.ts'
@@ -10,6 +10,7 @@ import { formatClock, formatDay, formatTime, formatWeekdayTime } from '../format
 import { formatDepth, toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { useNowMinute } from '../planned/now.ts'
+import type { Rect } from './badgePlacement.ts'
 import { DOCK_BELOW_PX } from './PointWeather.tsx'
 import { axisTicks, daysLater, heightAt, midnight, nextTurn, placeSymbols } from './tideCurve.ts'
 
@@ -59,10 +60,12 @@ const nameOf = (g: { name: string }) => g.name || t('gauge.kind')
  * The tide gauges on the map (0.36.0, owner's decisions 2026-12-25, after Navionics): a small symbol where there is a tide, a click
  * opens the day's curve. At a route's departure, else now. Owner and crew only.
  */
-export function TideGauges({ map, boatId, at = null, pins, aside, onOpen }: TideGaugesOptions & {
+export function TideGauges({ map, boatId, at = null, pins, relayout, aside, onOpen }: TideGaugesOptions & {
   map: MapLibreMap
   /** Pins and buttons the symbols keep clear of. */
   pins: Position[]
+  /** Set to what places the symbols anew: called when the route's wind badges have moved. */
+  relayout: RefObject<() => void>
   /** Something else on the map was opened: the panel closes. */
   aside: string | null
   onOpen: (open: boolean) => void
@@ -105,14 +108,17 @@ export function TideGauges({ map, boatId, at = null, pins, aside, onOpen }: Tide
 
   const openId = open?.gauge.id ?? null
   const layout = useRef(() => {})
+  /** The pop-up goes with its symbol. */
+  const popupMoved = useRef(() => {})
   layout.current = () => {
     const px = (p: Position) => map.project([p.longitude, p.latitude])
-    const places = placeSymbols([...markers.current.values()].map(({ gauge }) => ({ id: gauge.id, ...pixel(px(gauge.position)) })), pins.map(px), openId)
+    const places = placeSymbols([...markers.current.values()].map(({ gauge }) => ({ id: gauge.id, ...pixel(px(gauge.position)) })), pins.map(px), openId, badgeRects(map))
     for (const [id, { marker }] of markers.current) {
       const offset = places.get(id)
       marker.getElement().hidden = !offset
       if (offset) marker.setOffset(offset)
     }
+    popupMoved.current()
   }
   /** Where a symbol stands now, beside a pin or at its place. */
   const spotOf = (gauge: TideGauge) => {
@@ -141,6 +147,8 @@ export function TideGauges({ map, boatId, at = null, pins, aside, onOpen }: Tide
           setOpen({ gauge: known.get(gauge.id)!.gauge, docked: map.getContainer().clientWidth < DOCK_BELOW_PX })
         })
         entry = { gauge, marker: new Marker({ element: el, anchor: 'center' }).setLngLat([gauge.position.longitude, gauge.position.latitude]).addTo(map) }
+        // under the other markers: the badge of the moment pointed at comes and goes over them
+        map.getCanvas().after(el)
         known.set(gauge.id, entry)
       }
       entry.gauge = gauge
@@ -152,6 +160,12 @@ export function TideGauges({ map, boatId, at = null, pins, aside, onOpen }: Tide
     layout.current()
   }, [map, gauges])
   useEffect(() => layout.current(), [pins, openId])
+  useEffect(() => {
+    relayout.current = () => layout.current()
+    return () => {
+      relayout.current = () => {}
+    }
+  }, [relayout])
   useEffect(() => {
     let frame = 0
     const zoomed = () => {
@@ -189,16 +203,25 @@ export function TideGauges({ map, boatId, at = null, pins, aside, onOpen }: Tide
   if (!open) return null
   const panel = <GaugePanel key={`${open.gauge.id} ${at}`} boatId={boatId} gauge={open.gauge} at={at ? Date.parse(at) : now.getTime()} isNow={!at} onClose={() => setOpen(null)} />
   return (
-    <GaugeFrame map={map} spot={() => spotOf(open.gauge)} docked={open.docked} onClose={() => setOpen(null)}>
+    <GaugeFrame map={map} spot={() => spotOf(open.gauge)} moved={popupMoved} docked={open.docked} onClose={() => setOpen(null)}>
       {panel}
     </GaugeFrame>
   )
 }
 
+/** The route's wind badges as they stand (the map's pixels); none for those hidden. */
+function badgeRects(map: MapLibreMap): Rect[] {
+  const origin = map.getContainer().getBoundingClientRect()
+  return [...map.getContainer().querySelectorAll('.map-topic-marker:not(.covered) .map-topic-badge')].flatMap((el) => {
+    const r = el.getBoundingClientRect()
+    return r.width ? [{ x0: r.left - origin.left, y0: r.top - origin.top, x1: r.right - origin.left, y1: r.bottom - origin.top }] : []
+  })
+}
+
 const pixel = (p: { x: number; y: number }) => ({ x: p.x, y: p.y })
 
 /** A pop-up at the gauge; on narrow maps a sheet along the bottom, as for the weather at a point. */
-function GaugeFrame({ map, spot, docked, onClose, children }: { map: MapLibreMap; spot: () => Point; docked: boolean; onClose: () => void; children: ReactNode }) {
+function GaugeFrame({ map, spot, moved, docked, onClose, children }: { map: MapLibreMap; spot: () => Point; moved: RefObject<() => void>; docked: boolean; onClose: () => void; children: ReactNode }) {
   const [node] = useState(() => document.createElement('div'))
   const sheet = useRef<HTMLDivElement>(null)
   const spotRef = useRef(spot)
@@ -216,14 +239,13 @@ function GaugeFrame({ map, spot, docked, onClose, children }: { map: MapLibreMap
       .setDOMContent(node)
       .setLngLat(at())
       .addTo(map)
-    // the symbols are placed anew after zooming
-    const zoomed = () => requestAnimationFrame(() => popup.isOpen() && popup.setLngLat(at()))
-    map.on('zoomend', zoomed)
+    // whenever the symbols are placed anew
+    moved.current = () => void popup.setLngLat(at())
     return () => {
-      map.off('zoomend', zoomed)
+      moved.current = () => {}
       popup.remove()
     }
-  }, [map, node, docked])
+  }, [map, node, moved, docked])
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   // before the full-screen map hears it
