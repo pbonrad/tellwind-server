@@ -275,7 +275,8 @@ test('route wind: the overlay opens at the departure hour and follows the moment
     await expect(row(0)).toBeAttached()
     const hour = async (n: number) => /(\d{1,2}):\d\d/.exec((await row(n).textContent())!)![1]!
     // the departure's hour, a day ahead (more than the dashboard's 48 h would not matter here, the day must)
-    await expect(time).toContainText(`${await hour(0)}:00`)
+    // (compared again until the last click's answer is in: on a slow machine one in between shows for a moment)
+    await expect(async () => expect(await time.textContent()).toContain(`${await hour(0)}:00`)).toPass({ timeout: 10_000 })
     // pointing at a later moment on the chart: the hour its caption names
     const plot = weather.locator('.topic-panel .u-over').first()
     await plot.scrollIntoViewIfNeeded()
@@ -284,9 +285,11 @@ test('route wind: the overlay opens at the departure hour and follows the moment
     await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, { steps: 5 })
     const caption = weather.locator('.topic-panel .history-when')
     await expect(caption).toContainText(/\d{1,2}:\d\d/)
-    const pointed = /(\d{1,2}):\d\d/.exec((await caption.textContent())!)![1]!
-    expect(pointed).not.toBe(await hour(0))
-    await expect(time).toContainText(`${pointed}:00`)
+    await expect(async () => {
+      const pointed = /(\d{1,2}):\d\d/.exec((await caption.textContent())!)![1]!
+      expect(pointed).not.toBe(await hour(0))
+      expect(await time.textContent()).toContain(` ${pointed}:00`)
+    }).toPass({ timeout: 10_000 })
     // a shorter tab picked at the end of the page doesn't move the tabs (UX review U8)
     const history = page.getByRole('tab', { name: 'History' })
     await history.evaluate((el) => {
