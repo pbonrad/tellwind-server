@@ -63,7 +63,7 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   await expect(page.locator('.map-boat-expected')).toHaveCount(1)
   // dragged sideways (2026-12-19, owner's decision): left is a later departure, read along while dragging and asked
   // for on release; right again past now stops at now. A finger swipes the same way on phones.
-  const y = box.y + box.height / 2
+  let y = box.y + box.height / 2
   const later = page.waitForRequest((r) => /\/routes\/[^/]+\/weather\?.*depart=/.test(r.url()))
   const isPhone = test.info().project.name === 'phone'
   const drag = async (fromX: number, toX: number) => {
@@ -87,6 +87,10 @@ test('routes: preview a file, import it, find it, delete it', async ({ page }) =
   await release()
   await later
   await expect(when).not.toHaveAccessibleName(/^Departure: Now/)
+  // another departure may have more to say above the chart (an arrival after dark), which moves it down
+  await weather.locator('.route-weather-body:not(.updating)').waitFor()
+  await chart.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  y = (await chart.boundingBox())!.y + box.height / 2
   await (await drag(box.x + box.width * 0.1, box.x + box.width * 0.95))()
   await expect(when).toHaveAccessibleName(/^Departure: Now/)
   // the y axis holds through a drag, back to where it began too, resting while answers come in: it only grows
