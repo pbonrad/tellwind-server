@@ -659,7 +659,8 @@ Good to know:
     remembered per route in the browser, which suggest only departures that leave or arrive between sunrise and
     sunset: *Depart in daylight* (off by default) and *Arrive in daylight* (on); the others are dimmed in the strip.
     Where the water depends on the departure a third one, *With enough water* (on), leaves out hours with too little or just enough,
-    and a blue bar under each day shows when there is enough (light blue: just enough).
+    and a blue bar under each day shows when there is enough (light blue: just enough). Where no departure of the week has enough, it suggests those with just enough,
+    or else those with the most water (hatched), and says how much there is.
     Hours whose passage the forecast doesn't reach to the end are hatched and never suggested. A minus marks an hour
     with a Sail index under 50 %, the colour staying the level; on a computer, the pointer over an hour shows its
     arrival, level, Sail index and why. The suggestions and the passage card show the Sail index beside the level, as
@@ -670,6 +671,7 @@ Good to know:
     with the least depth and where it is. Its bar shows the day's departures, dark blue enough, light blue just enough, empty too little; a tap on a blue part
     or on the next times with enough water sets the departure. It looks a week ahead, every quarter of an hour, at the boat's planning speed: the depth at the
     lowest tide plus the tide of the gauges nearby (up to 20 km) and what the wind adds or takes. It needs the draft, and does not know waiting times at locks.
+    With too little water all week it shows when there is the most, hatched, and how much: surveys can be wrong, and you may know the place better.
     Lakes and seas without a tide have no part in the times: a place too shallow there is named, whenever the boat leaves.
     Nothing is shown where the departure makes no difference. Without a gauge nearby it only says what is too shallow at the lowest tide. Surveys can be old and banks
     move: a forecast for planning, not for navigation.

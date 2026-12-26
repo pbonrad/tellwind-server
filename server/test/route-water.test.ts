@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { waterAlong, waterAt as waterAtDeparture, type LevelsAt, type WaterChoice } from '../src/planned/water.ts'
+import { mostWater, mostWaterAt, settlesFor, waterAlong, waterAt as waterAtDeparture, type LevelsAt, type WaterChoice } from '../src/planned/water.ts'
 import { stretches, type Depths, type DepthSamples } from '../src/seascape/along.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
-import { lowWaterAt } from '../src/seascape/datum.ts'
+import { correctionFor, lowWaterAt } from '../src/seascape/datum.ts'
 import { TideGauges } from '../src/tides/gauges.ts'
 import { WaterLevels } from '../src/tides/levels.ts'
 import { call, login } from './helpers/api.ts'
@@ -67,6 +67,7 @@ describe('when a route has enough water (pure)', () => {
     expect(never.windows).toEqual([])
     expect(never.atBest).toBeCloseTo((LOW + 1 - 1), 1)
     const always = await along(samples(() => 500))
+    expect(always.most).toEqual([])
     expect(always.atBest).toBeNull()
     expect(always.windows).toEqual([{ from: always.from, to: always.to, kind: 'enough' }])
     const lake = await along(samples(bar(6, 6.3, 200), 10), {}, async () => {
@@ -77,6 +78,42 @@ describe('when a route has enough water (pure)', () => {
     const low = await along(samples(bar(6, 6.3, 80), 10))
     expect(low).toMatchObject({ windows: [{ kind: 'enough' }], always: { depth: 0.8 } })
     expect(waterAtDeparture(low, NOW)).toBeNull()
+  })
+
+  it('never enough: the times with the most water, tide by tide (owner 2026-12-26)', async () => {
+    const w = await along(samples(bar(6, 6.3, -100 - Math.round(LOW * 100) + 150))) // at best 1.5 m, the boat draws 1.8
+    expect(w.windows).toEqual([])
+    expect(w.atBest).toBeCloseTo(1.5, 1)
+    expect(settlesFor(w)).toBe('most')
+    expect(w.most.length).toBeGreaterThanOrEqual(13)
+    for (const x of w.most.slice(1, -1)) {
+      expect(x.depth).toBeCloseTo(1.5, 1)
+      const quarters = (Date.parse(x.to) - Date.parse(x.from)) / 900_000
+      expect(x.depths).toHaveLength(quarters + 1)
+      expect(quarters).toBeGreaterThanOrEqual(4) // a whole hour lies within
+      expect(Math.min(...x.depths)).toBeGreaterThanOrEqual(1.38)
+      expect(mostWaterAt(w, Date.parse(x.best))).toBe(x.depth)
+      expect(waterAtDeparture(w, Date.parse(x.best))).toBe('shallow')
+      expect(mostWaterAt(w, Date.parse(x.from) - 1)).toBeNull()
+    }
+    // dry at high water too: no times
+    expect((await along(samples(bar(6, 6.3, -400)))).most).toEqual([])
+    const some = await along(samples(bar(6, 6.3, 80 - Math.round(LOW * 100) + 10)))
+    expect(some.most).toEqual([])
+    expect(some.windows.every((x) => x.kind === 'tight')).toBe(true)
+    expect(settlesFor(some)).toBe('tight')
+  })
+
+  it('the most water: a steep tide half an hour either side, a double high water once, none where the week cuts a tide', () => {
+    const HOURLY = 4
+    const curve = (f: (h: number) => number) => Array.from({ length: 24 * HOURLY + 1 }, (_, i) => f(i / HOURLY))
+    const steep = mostWater(curve((h) => 100 + 400 * Math.cos((2 * Math.PI * (h - 6)) / 12.42)), NOW)
+    expect(steep.map((x) => x.best)).toEqual([6, 18.5].map((h) => new Date(NOW + h * HOUR).toISOString()))
+    expect(steep[0]).toMatchObject({ from: new Date(NOW + 5.5 * HOUR).toISOString(), to: new Date(NOW + 6.5 * HOUR).toISOString(), depth: 5 })
+    const double = mostWater(curve((h) => 200 - 30 * Math.min(Math.abs(h - 10), Math.abs(h - 12)) - (h > 11 ? 5 : 0)), NOW)
+    expect(double.map((x) => x.depth)).toEqual([2])
+    expect(mostWater(curve((h) => 300 - 10 * h), NOW)).toEqual([expect.objectContaining({ from: new Date(NOW).toISOString() })])
+    expect(mostWater(curve((h) => 2000 - 50 * h), NOW)).toEqual([])
   })
 
   it('a tight place shorter than 100 m, the berth itself and too little water beside a lock do not count', async () => {
@@ -96,6 +133,18 @@ describe('when a route has enough water (pure)', () => {
     const windy = await along(s, {}, async (_lat, _lon, times) => ({ levels: times.map((t) => tide(t) - 1.2), windUntil: NOW + 3 * DAY }))
     expect(windy.windows.length).toBeGreaterThan(1)
     expect(windy.windUntil).toBe(new Date(NOW + 3 * DAY).toISOString())
+  })
+
+  it("the tide model's margin does not count at a known level, only where the depth was taken down to the lowest tide", async () => {
+    // off Harwich, 0.5 m below mean sea level: at high water 1 m more
+    const line = [[1.35, 51.9], [1.5, 51.9]]
+    const correction = correctionFor(lowWaterAt(51.9, 1.44), false)!
+    expect(correction.uncertainty).not.toBe(20) // the model's, not an official grid's
+    const surveyed = await waterAlong(samples(bar(6, 6.3, 50 - correction.cm), correction.uncertainty), line, [], 1.8, levelsAt, choice)
+    expect(surveyed.atBest).toBeCloseTo(1.5, 1)
+    // a survey from the lowest tide never had it taken off
+    const low = await waterAlong(samples(bar(6, 6.3, -150), 0), line, [], 1.8, levelsAt, choice)
+    expect(low.atBest).toBeCloseTo(-1.5 + lowWaterAt(51.9, 1.44)!.value + 1, 1)
   })
 
   it('no gauge near a shallow place: nothing is said; near enough water it does no harm', async () => {

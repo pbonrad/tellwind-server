@@ -284,9 +284,9 @@ const routeWeather = (): RouteWeather => {
 }
 const aheadWeather = (over: Partial<DestinationWeather> = {}): DestinationWeather => ({ ...routeWeather(), routeId: '9', asOf: '2026-06-01T09:35:00Z', ownSpeed: true, from: 4 * NM, ...over })
 const departures = (): RouteDepartures => {
-  const one = (depart: string, arrive: string) => ({ depart, arrive, level: 1, dark: 'day' as const, departDark: false, departLight: 'day' as const, broken: false, water: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true })
+  const one = (depart: string, arrive: string) => ({ depart, arrive, level: 1, dark: 'day' as const, departDark: false, departLight: 'day' as const, broken: false, water: null, mostWater: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true })
   return {
-    reverse: false, speed: 3, daylightOnly: true, departDaylight: false, enoughWater: false, forecastEnd: '2026-06-08T09:00:00Z', source: 'open-meteo', simulated: false,
+    reverse: false, speed: 3, daylightOnly: true, departDaylight: false, enoughWater: false, settledFor: null, forecastEnd: '2026-06-08T09:00:00Z', source: 'open-meteo', simulated: false,
     departures: [one('2026-06-02T06:00:00Z', '2026-06-02T08:00:00Z'), one('2026-06-02T07:00:00Z', '2026-06-02T09:00:00Z')],
     best: [{ from: '2026-06-02T06:00:00Z', to: '2026-06-02T07:00:00Z', best: '2026-06-02T06:00:00Z' }],
   }
@@ -960,7 +960,7 @@ describe('mooring mode', () => {
     const later = (from: string, h: number) => new Date(Date.parse(from) + h * 3_600_000).toISOString()
     const spot = (kind: 'shallow' | 'tight', depth: number) => ({ id: 'd', kind, distance: 9.5 * NM, length: 324, depth, usual: depth, position: north(9.5), line: [[10, 54.15], [10, 54.16]] })
     const water = (kind: 'shallow' | 'tight' | 'enough') => (from: string): RouteWater => ({
-      status: 'ready', reverse: false, speed: 2.5, from, to: later(from, 168), always: null, decides: null, atBest: null, windUntil: null,
+      status: 'ready', reverse: false, speed: 2.5, from, to: later(from, 168), always: null, decides: null, atBest: null, most: [], windUntil: null,
       windows: [...(kind === 'shallow' ? [] : [{ from, to: later(from, 1), kind }]), { from: later(from, 48), to: later(from, 50), kind: 'enough' }],
       passing: { depart: from, tooShallow: 324, stretches: kind === 'enough' ? [] : [spot(kind, kind === 'shallow' ? 1.37 : 2)] },
     })
@@ -977,6 +977,13 @@ describe('mooring mode', () => {
     renderDashboard(moored({ destination }), draft, { route: deep, water: water('tight'), url: '/boats/7?tab=passage' })
     await waitFor(() => expect(screen.getByRole('region', { name: 'Next passage' })).toHaveTextContent('Just enough water2.0 m near Northport, 0.2 m under the keel'))
     expect(screen.queryByRole('button', { name: /enough water/ })).toBeNull()
+    cleanup()
+    // never enough all week: the next time with the most (owner 2026-12-26)
+    const never = (from: string): RouteWater => ({ ...water('shallow')(from), windows: [], atBest: 1.62, most: [{ from: later(from, 48), to: later(from, 48.5), best: later(from, 48.25), depth: 1.62, depths: [1.6, 1.62, 1.6] }] })
+    renderDashboard(moored({ destination }), draft, { route: deep, water: never, url: '/boats/7?tab=passage' })
+    const most = await screen.findByRole('link', { name: /^Most water .*, 1\.6 m$/ })
+    const now = new URL(otherRequests.findLast((r) => r.includes('/water'))!.slice(4), 'http://localhost').searchParams.get('depart')!
+    expect(new URL(most.getAttribute('href')!, 'http://localhost').searchParams.get('depart')).toBe(later(now, 48.25))
     cleanup()
     // enough: no word about it
     renderDashboard(moored({ destination }), draft, { route: deep, water: water('enough'), url: '/boats/7?tab=passage' })

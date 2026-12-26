@@ -6,12 +6,12 @@ import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { formatBoatLength, formatDepth, formatDistance, formatNear } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { depthText } from '../map/OnTheWay.tsx'
-import { alwaysAlike, nextEnough, QUARTER, waterAt, windowsOn, type WaterWindow } from './water.ts'
+import { alwaysAlike, nextEnough, nextMost, partsOf, QUARTER, waterAt, windowsOn, type WaterPart, type WaterWindow } from './water.ts'
 
 /** A shallow place this close to an end of the route (m) is "near" it; else its distance is given. */
 const NEAR_END_M = 3 * 1852
 
-type Says = { kind: 'enough' | 'tight' | 'shallow'; title: string; text: string; /** The next departures with enough, where this one has too little. */ next?: WaterWindow | undefined; /** The departures differ: worth a look at the day. */ differs?: boolean }
+type Says = { kind: 'enough' | 'tight' | 'shallow'; title: string; text: string; /** The next departures with enough, or with the most there is, where this one has too little: when to leave, and that in words. */ next?: { depart: string; text: string } | undefined; /** The departures differ: worth a look at the day. */ differs?: boolean }
 
 /**
  * The water at a departure in words (0.36.0), for the route's page and the dashboard's "Leaving now". Null where nothing is to
@@ -36,13 +36,23 @@ export function waterSays({ water, route, draft, reverse, from = 0, departAt }: 
   const kind = waterAt(water, at)
   if (!kind) return null
   const draftText = draftOf(draft)
+  // the marks of another departure say nothing about this one, while its own are on their way
+  const asked = water.passing && Math.abs(Date.parse(water.passing.depart) - at) < QUARTER ? water.passing : null
   if (!water.windows.length) {
     const depth = water.atBest === null ? null : depthText(water.atBest)
     const where = water.decides ? placeOf(water.decides.distance) : ''
-    return { kind: 'shallow', title: t('water.never'), text: depth === null ? t('water.draft', { draft: draftText }) : t('water.neverText', { depth, where, draft: draftText }) }
+    // the tides differ: how much there is at this one, too
+    const then = shallowest(asked?.stretches, 'shallow')
+    const now = then && depthText(then.depth) !== depth ? `${then.depth <= 0 ? t('water.neverDry') : t('water.neverNow', { depth: depthText(then.depth) })} ` : ''
+    const most = nextMost(water, at)
+    return {
+      kind: 'shallow',
+      title: t('water.never'),
+      text: depth === null ? t('water.draft', { draft: draftText }) : now + t('water.neverText', { depth, where, draft: draftText }),
+      next: most && { depart: most.best, text: t('water.nextMost', { when: spanText(most, dayKey(most.from) !== dayKey(departAt)), depth: depthText(most.depth) }) },
+      differs: water.most.length > 0,
+    }
   }
-  // the marks of another departure say nothing about this one, while its own are on their way
-  const asked = water.passing && Math.abs(Date.parse(water.passing.depart) - at) < QUARTER ? water.passing : null
   const spot = kind === 'enough' ? undefined : shallowest(asked?.stretches, kind)
   const window = kind === 'enough' ? water.windows.find((w) => w.kind === 'enough' && Math.max(at, Date.parse(water.from)) < Date.parse(w.to) + QUARTER) : undefined
   const text = window
@@ -52,7 +62,10 @@ export function waterSays({ water, route, draft, reverse, from = 0, departAt }: 
       : kind === 'tight'
         ? t('water.tightText', { depth: depthText(spot.depth), where: placeOf(spot.distance), spare: formatDepth(Math.max(0, Math.floor(spot.depth * 10 + 1e-6) / 10 - draft)) })
         : t(spot.depth <= 0 ? 'water.dryText' : 'water.shallowText', { depth: depthText(spot.depth), length: formatDistance(spot.length), where: placeOf(spot.distance), draft: draftText })
-  return { kind, title: t(`water.${kind}`), text, next: kind === 'enough' ? undefined : nextEnough(water, at), differs: true }
+  const enough = kind === 'enough' ? undefined : nextEnough(water, at)
+  // just enough now, and never better: nothing to wait for
+  const next = enough && enough.kind !== kind ? { depart: enough.from, text: t(enough.kind === 'tight' ? 'water.nextTight' : 'water.next', { when: spanText(enough, dayKey(enough.from) !== dayKey(departAt)) }) } : undefined
+  return { kind, title: t(`water.${kind}`), text, next, differs: true }
 
   /** "near Schiermonnikoog", or how far on: from the end the boat leaves. */
   function placeOf(distance: number): string {
@@ -71,12 +84,10 @@ const shallowAhead = (route: PlannedRoute, reverse: boolean, from: number) =>
     .filter((s) => s.kind === 'shallow')
     .reduce((sum, s) => sum + Math.min(s.length, Math.max(0, (reverse ? route.distance - s.distance : s.distance + s.length) - from)), 0)
 
-/** "Enough water 11:45–17:00", with the weekday where it is another day than the departure's. */
-export const nextText = (next: WaterWindow, departAt: string) => t('water.next', { when: spanText(next, dayKey(next.from) !== dayKey(departAt)) })
-
 /**
  * Whether there is enough water at the chosen departure, and when there is (0.36.0, owner's decisions 2026-12-25): a bar with
- * that day's departures (enough, just enough, too little) and the next ones with enough water. In place of the box saying that the
+ * that day's departures (enough, just enough, too little) and the next ones with enough water. Too little all week: those with
+ * the most water, hatched, as the skipper may know better that it fits (owner, 2026-12-26). In place of the box saying that the
  * route is too shallow at the lowest tide. Too shallow where there is no tide: only that, no times. Nothing where the departure makes no difference. By the forecast, not for navigation.
  */
 export function WaterCard({
@@ -95,10 +106,10 @@ export function WaterCard({
   const { kind, title, text, next, differs } = says
   return (
     <Card kind={kind} title={title} text={text}>
-      {differs ? <DayBar windows={passage.water!.windows} at={Date.parse(passage.departAt)} onChoose={onChoose} /> : null}
+      {differs ? <DayBar parts={partsOf(passage.water!)} at={Date.parse(passage.departAt)} onChoose={onChoose} /> : null}
       {next ? (
-        <button type="button" className="button-small water-next" onClick={() => onChoose(next.from)}>
-          {nextText(next, passage.departAt)}
+        <button type="button" className="button-small water-next" onClick={() => onChoose(next.depart)}>
+          {next.text}
         </button>
       ) : null}
     </Card>
@@ -127,7 +138,7 @@ const shallowest = (list: RouteDepth[] | undefined, kind: RouteDepth['kind']) =>
   list?.filter((s) => s.kind === kind).reduce<RouteDepth | undefined>((least, s) => (!least || s.depth < least.depth ? s : least), undefined)
 
 /** "11:45–17:00", with the weekdays where it is another day. */
-function spanText(w: WaterWindow, weekday: boolean): string {
+function spanText(w: Pick<WaterWindow, 'from' | 'to'>, weekday: boolean): string {
   const across = dayKey(w.from) !== dayKey(w.to)
   return t('departures.window', { from: weekday || across ? formatWeekdayTime(w.from) : formatTime(w.from), to: across ? formatWeekdayTime(w.to) : formatTime(w.to) })
 }
@@ -141,23 +152,23 @@ function leaving(water: RouteWater, w: WaterWindow): string {
 }
 
 /**
- * The departures of the day: blue enough, light blue just enough, empty too little, a mark at the chosen one. A tap on a blue
+ * The departures of the day: blue enough, light blue just enough, hatched the most there is, empty too little, a mark at the chosen one. A tap on such a
  * part leaves then; for the mouse and touch only, the stepper and the button above and below do the same for everyone.
  */
-function DayBar({ windows, at, onChoose }: { windows: WaterWindow[]; at: number; onChoose: (iso: string) => void }) {
+function DayBar({ parts, at, onChoose }: { parts: WaterPart[]; at: number; onChoose: (iso: string) => void }) {
   const day = new Date(at)
   const midnight = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()
   const pick = (e: MouseEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     if (!box.width) return
     const t = midnight + Math.floor((((e.clientX - box.left) / box.width) * 86_400_000) / QUARTER) * QUARTER
-    const w = windows.find((x) => t >= Date.parse(x.from) && t <= Date.parse(x.to))
+    const w = parts.find((x) => t >= Date.parse(x.from) && t <= Date.parse(x.to))
     if (w) onChoose(new Date(t).toISOString())
   }
   return (
     <div className="water-day" aria-hidden="true">
       <div className="water-bar" onClick={pick}>
-        <WaterParts day={day} windows={windows} />
+        <WaterParts day={day} parts={parts} />
         <b style={{ left: `${((at - midnight) / 86_400_000) * 100}%` }} />
       </div>
       <div className="water-hours muted">
@@ -171,7 +182,7 @@ function DayBar({ windows, at, onChoose }: { windows: WaterWindow[]; at: number;
   )
 }
 
-/** The blue parts of one day, over its whole width. */
-export function WaterParts({ day, windows }: { day: Date; windows: WaterWindow[] }) {
-  return windowsOn(day, windows).map((w) => <i key={w.from} data-kind={w.kind} style={{ left: `${w.from * 100}%`, width: `${(w.to - w.from) * 100}%` }} />)
+/** The parts of one day with water, over its whole width. */
+export function WaterParts({ day, parts }: { day: Date; parts: WaterPart[] }) {
+  return windowsOn(day, parts).map((w) => <i key={w.from} data-kind={w.kind} style={{ left: `${w.from * 100}%`, width: `${(w.to - w.from) * 100}%` }} />)
 }

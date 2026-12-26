@@ -6,7 +6,8 @@ import { format } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { KNOT, LevelBadge, LIGHT_WIND_KN, percent, SailIndexBadge, sailReasons } from '../weather/WeatherOverview.tsx'
 import { useRouteDepartures } from './queries.ts'
-import { alwaysAlike } from './water.ts'
+import { depthText } from '../map/OnTheWay.tsx'
+import { alwaysAlike, partsOf, settlesFor, type WaterPart } from './water.ts'
 import { WaterParts } from './WaterCard.tsx'
 
 const HOUR = 3_600_000
@@ -44,8 +45,20 @@ function storeFilters(boatId: string, routeId: string, f: DepartureFilters) {
   }
 }
 
+/** The filters as the server applied them: `settledFor` where the week has no departure with enough water. */
+type AppliedFilters = DepartureFilters & { settledFor: RouteDepartures['settledFor'] }
+
 /** A departure the filters leave out of the suggestions (dimmed in the strip; the forecast's own gaps are hatched). */
-const filteredOut = (d: RouteDeparture, f: DepartureFilters) => (f.arrive && d.dark !== 'day') || (f.depart && d.departDark) || (f.water && d.water !== null && d.water !== 'enough')
+const filteredOut = (d: RouteDeparture, f: AppliedFilters) =>
+  (f.arrive && d.dark !== 'day') ||
+  (f.depart && d.departDark) ||
+  (f.water && d.water !== null && d.water !== 'enough' && !(f.settledFor === 'tight' && d.water === 'tight') && !(f.settledFor === 'most' && d.mostWater !== null))
+
+/** Just enough or too little water, with the depth where there is never more; null: enough, or not known. */
+export function waterNote(d: Pick<RouteDeparture, 'water' | 'mostWater'>): string | null {
+  if (d.mostWater !== null) return t('departures.water.most', { depth: depthText(d.mostWater) })
+  return d.water === 'tight' || d.water === 'shallow' ? t(`departures.water.${d.water}`) : null
+}
 
 /** A Sail index under this is marked in the strip, as the server's `LOW_SAIL_INDEX` (kept in step by hand). */
 export const LOW_SAIL_INDEX = 0.5
@@ -76,7 +89,7 @@ export function BestDepartures({
   reverse: boolean
   /** Unfolded at first: opened with "Plan departure". */
   startOpen?: boolean
-  /** The departures with enough water (0.36.0): a blue bar under each day where they differ. */
+  /** The departures with enough water (0.36.0), or with the most where there is never enough: a bar under each day where they differ. */
   water?: RouteWater | undefined
   /** m/s */
   speed: number
@@ -90,7 +103,8 @@ export function BestDepartures({
   const [filters, setFilters] = useState(() => storedFilters(boatId, routeId))
   const id = useId()
   const query = useRouteDepartures(boatId, routeId, { reverse, speed, daylight: filters.arrive, departDaylight: filters.depart, enoughWater: filters.water }, open)
-  const windows = water?.status === 'ready' && !alwaysAlike(water) ? water.windows : null
+  const parts = water?.status === 'ready' && !alwaysAlike(water) ? partsOf(water) : null
+  const settled = water && parts ? settlesFor(water) : null
   const toggle = (key: keyof DepartureFilters) => {
     const next = { ...filters, [key]: !filters[key] }
     setFilters(next)
@@ -123,16 +137,16 @@ export function BestDepartures({
       {open ? (
         <div id={id} className="best-departures-body">
           <p id={`${id}-hint`} className="best-departures-hint muted" hidden={!explained}>
-            {t('departures.hint', { wind: format('windSpeed', LIGHT_WIND_KN * KNOT, 0) })} {windows ? t('departures.waterHint') : null}
+            {t('departures.hint', { wind: format('windSpeed', LIGHT_WIND_KN * KNOT, 0) })} {parts ? t(settled === 'most' ? 'departures.mostWaterHint' : 'departures.waterHint') : null}
           </p>
           {/* the filters as pills right under the title (owner's report: a checkbox on its own line looked lost) */}
           <div className="best-departures-filters" role="group" aria-label={t('departures.filters')}>
             {/* a tick while on, a plus while off, so a pill keeps its size (owner's wish) and the off one looks whole
                 (owner's report 2026-12-19: an empty gap felt like something missing) */}
-            {windows ? (
+            {parts ? (
               <button type="button" className="filter-pill" aria-pressed={filters.water} onClick={() => toggle('water')}>
                 <Icon name={filters.water ? 'check' : 'plus'} size={14} />
-                {t('departures.enoughWater')}
+                {t(settled === 'most' ? 'departures.mostWater' : settled === 'tight' ? 'departures.tightWater' : 'departures.enoughWater')}
               </button>
             ) : null}
             <button type="button" className="filter-pill" aria-pressed={filters.depart} onClick={() => toggle('depart')}>
@@ -148,7 +162,7 @@ export function BestDepartures({
             data.departures.length ? (
               <>
                 {data.best.length ? <Suggestions data={data} departAt={departAt} onChoose={onChoose} /> : <p className="muted">{t('departures.noMatch')}</p>}
-                <DepartureStrip departures={data.departures} filters={{ arrive: data.daylightOnly, depart: data.departDaylight, water: data.enoughWater }} water={windows} departAt={departAt} onChoose={onChoose} />
+                <DepartureStrip departures={data.departures} filters={{ arrive: data.daylightOnly, depart: data.departDaylight, water: data.enoughWater, settledFor: data.settledFor }} water={parts} departAt={departAt} onChoose={onChoose} />
               </>
             ) : (
               <p className="muted">{t('departures.none')}</p>
@@ -190,7 +204,8 @@ function notes(d: RouteDeparture): string[] {
   else if (d.dark === 'sunrise') out.push(t('departures.beforeSunrise'))
   else if (d.dark === 'sunset') out.push(t('departures.afterSunset'))
   if (d.broken) out.push(t('departures.broken'))
-  if (d.water === 'tight' || d.water === 'shallow') out.push(t(`departures.water.${d.water}`))
+  const water = waterNote(d)
+  if (water) out.push(water)
   return out
 }
 
@@ -245,8 +260,8 @@ function DepartureStrip({
 }: {
   departures: RouteDeparture[]
   /** Those the filters leave out are dimmed: never suggested, still a tap away. */
-  filters: DepartureFilters
-  water: RouteWater['windows'] | null
+  filters: AppliedFilters
+  water: WaterPart[] | null
   departAt: string
   onChoose: (iso: string) => void
 }) {
@@ -322,7 +337,7 @@ function DepartureStrip({
             })}
             {water ? (
               <span className="departure-water" aria-hidden="true">
-                <WaterParts day={new Date(day.first)} windows={water} />
+                <WaterParts day={new Date(day.first)} parts={water} />
               </span>
             ) : null}
           </div>
@@ -339,7 +354,7 @@ function DepartureStrip({
  * filters leave out, those the forecast does not reach, and a low Sail index (owner's decision 2026-12-20: a mark, the
  * colour staying the level). The cells say it all to screen readers.
  */
-function StripKey({ departures, filters, water }: { departures: RouteDeparture[]; filters: DepartureFilters; water: RouteWater['windows'] | null }) {
+function StripKey({ departures, filters, water }: { departures: RouteDeparture[]; filters: AppliedFilters; water: WaterPart[] | null }) {
   const levels = [1, 2, 3, 4, 5].filter((level) => departures.some((d) => d.level === level))
   const cell = (props: Record<string, string>) => <span className="departure-key-cell" {...props} />
   return (
@@ -364,7 +379,7 @@ function StripKey({ departures, filters, water }: { departures: RouteDeparture[]
           {cell({ 'data-covered': 'false' })} {t('departures.keyBeyond')}
         </span>
       ) : null}
-      {(['enough', 'tight'] as const).map((kind) =>
+      {(['enough', 'tight', 'most'] as const).map((kind) =>
         water?.some((w) => w.kind === kind) ? (
           <span key={kind}>
             <span className="departure-key-water" data-kind={kind} /> {t(`water.key.${kind}`)}
@@ -405,7 +420,8 @@ function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: numbe
   else if (d.dark === 'sunrise') lines.push({ text: t('departures.beforeSunrise') })
   else if (d.dark === 'sunset') lines.push({ text: t('departures.afterSunset') })
   if (d.broken) lines.push({ text: t('departures.broken') })
-  if (d.water === 'tight' || d.water === 'shallow') lines.push({ text: t(`departures.water.${d.water}`) })
+  const water = waterNote(d)
+  if (water) lines.push({ text: water })
   return (
     <div ref={ref} className="departure-tip" style={{ top: y }} aria-hidden="true">
       <strong className="departure-tip-when">

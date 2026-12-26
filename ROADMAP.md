@@ -560,6 +560,10 @@ Decided and built 2026-12-26.
 - Failed notifications are tried again; a gust warning comes again when the forecast gets much worse.
 - *On the way*: a click on a row zooms in on it; obstructions are no longer listed.
 
+## Next release (tellwind-server)
+
+- Too little water all week: a planned route shows the times with the most water, with the depth at each tide, and the best departures suggest them.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, enough water by departure in 0.36.0. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".

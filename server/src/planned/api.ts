@@ -23,7 +23,7 @@ import { besideOf, depthsOf, drawnDepths, routeDepths, shallowParts } from '../s
 import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
-import { AHEAD_MS, alwaysTight, routeWater, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
+import { AHEAD_MS, alwaysTight, mostWaterAt, routeWater, settlesFor, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type PassageOptions, type RouteForecast, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
 
@@ -283,7 +283,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
 
   // every whole hour of the forecast as a departure, and the best windows (2026-12-19, owner's decisions: Easy and
   // Light first, then the sail, daylight at the arrival, no broken sea, the fewest miles upwind or becalmed; any hour;
-  // `daylight`: suggest only those arriving in daylight; `enoughWater` (0.36): only those with enough water on the way)
+  // `daylight`: suggest only those arriving in daylight; `enoughWater` (0.36): only those with enough water on the way,
+  // or the next best where none has: `settledFor`)
   app.get(`${base}/:routeId/departures`, auth, async (req) => {
     const boat = await boatFor(req)
     const { speed, reverse, from } = passageChoice(req, boat)
@@ -294,19 +295,22 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const { points, forecast, end } = await routeForecast(req, boat.id)
     const now = Date.now()
     const water = opts.depths && opts.waterLevels ? await waterOf(req, boat, opts.waterLevels, { speed, reverse, from, depart: null, now }) : null
+    const byWater = enoughWater !== 'false' && water?.status === 'ready' && !water.always && !alwaysTight(water)
     const suggest = {
       daylightOnly: daylight !== 'false',
       departDaylight: departDaylight === 'true',
       // where it is too shallow in a lake, or just enough, whenever the boat leaves the filter would leave nothing
-      enoughWater: enoughWater !== 'false' && water?.status === 'ready' && !water.always && !alwaysTight(water),
+      enoughWater: byWater,
+      settledFor: byWater ? settlesFor(water) : null,
     }
-    const list = departures(points, forecast.series, { speed, reverse, from, now, ...(water ? { water: (t: number) => waterAt(water, t) } : {}) })
+    const list = departures(points, forecast.series, { speed, reverse, from, now, ...(water ? { water: (t: number) => waterAt(water, t), mostWater: (t: number) => (water.always ? null : mostWaterAt(water, t)) } : {}) })
     return {
       reverse,
       speed,
       daylightOnly: suggest.daylightOnly,
       departDaylight: suggest.departDaylight,
       enoughWater: suggest.enoughWater,
+      settledFor: suggest.settledFor,
       forecastEnd: end.toISOString(),
       departures: list,
       best: bestWindows(list, undefined, suggest),

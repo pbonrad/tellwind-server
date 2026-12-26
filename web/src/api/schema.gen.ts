@@ -571,6 +571,8 @@ export type RouteDeparture = {
   sailIndex: number
   /** The water along the way at this departure, as RouteWater (0.36); shallow: too little somewhere; null: not known, or a place without a tide is too shallow at any departure. */
   water: "enough" | "tight" | "shallow" | null
+  /** m, where no departure has even just enough water: the least depth on the way at the departures round a high water with the most (as RouteWater `most`); else null. */
+  mostWater: number | null
   /** The forecast reaches to the arrival; never suggested otherwise. */
   covered: boolean
 }
@@ -585,6 +587,8 @@ export type RouteDepartures = {
   departDaylight: boolean
   /** Only departures with enough water are suggested (0.36); false also where the water is not known, or at every departure just enough or too little in a place without a tide. */
   enoughWater: boolean
+  /** With `enoughWater`, where no departure of the week has enough: those with just enough are suggested (tight), or where there are none either those with the most water (most); else null. */
+  settledFor: "tight" | "most" | null
   /** The last forecast hour. */
   forecastEnd: string
   /** Every whole hour, in order. */
@@ -1264,6 +1268,19 @@ export type RouteWater = {
   } | null
   /** m, where no departure has even just enough: the least depth on the way at the best of them; else null. */
   atBest: number | null
+  /** Where no departure has even just enough: the ones with the most water, a run round each high water (within 0.1 m of its best, at least half an hour either side), in order. Still too little by the forecast. Empty otherwise; a tide at which the way falls dry has none. */
+  most: {
+    /** The first departure of the run. */
+    from: string
+    /** The last departure of the run. */
+    to: string
+    /** The departure with the most water. */
+    best: string
+    /** m, the least depth on the way then */
+    depth: number
+    /** m, the same for every departure of the run, a quarter of an hour apart */
+    depths: number[]
+  }[]
   /** Up to then the wind raising or lowering the water counts; null: the tide alone, or no tide. */
   windUntil: string | null
   /** The route's marks with the water as it stands when the boat passes, at the departure asked for. */

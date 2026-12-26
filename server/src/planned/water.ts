@@ -1,7 +1,7 @@
 import type { Pool } from '../db.ts'
 import { distances, part } from '../geo/line.ts'
 import { believed, JOIN_M, SHORTEST_TIGHT_M, SPARE_M, type Beside, type DepthSamples } from '../seascape/along.ts'
-import { isTideless, lowWaterAt, TIDELESS_M } from '../seascape/datum.ts'
+import { correctionFor, isTideless, lowWaterAt, TIDELESS_M } from '../seascape/datum.ts'
 import { depthsOf, storedDepths, type DepthDto } from '../seascape/routes.ts'
 import type { Levels } from '../tides/levels.ts'
 import { TIDAL_M } from '../tides/gauges.ts'
@@ -25,6 +25,11 @@ const BLOCK_M = 250
 const BERTH_M = 100
 /** A wind off the land may take the water this far below the lowest tide (cm). */
 const BELOW_CM = 100
+/** Departures with this much less water (cm) than a tide's best still count as its most, and those half an hour either side of it. */
+const NEAR_BEST_CM = 10
+const NEAR_BEST_STEPS = 2
+/** Two high waters are further apart than this (steps, 5 hours); the two of a double one are not. */
+const TIDE_STEPS = 20
 
 export type WaterKind = 'enough' | 'tight' | 'shallow'
 
@@ -33,6 +38,17 @@ export interface WaterWindowDto {
   from: string
   to: string
   kind: 'enough' | 'tight'
+}
+
+/** Round one high water where there is never even just enough: the departures with the most water. */
+export interface MostWaterDto {
+  from: string
+  to: string
+  /** The departure with the most, and the least depth on the way then (m). */
+  best: string
+  depth: number
+  /** The same for every departure (quarters of an hour) from `from` to `to`. */
+  depths: number[]
 }
 
 export interface RouteWaterDto {
@@ -50,6 +66,8 @@ export interface RouteWaterDto {
   decides: { distance: number; position: { latitude: number; longitude: number }; depth: number } | null
   /** Where no departure has even just enough: the least depth on the way at the best one (m); else null. */
   atBest: number | null
+  /** Then the times with the most water, tide by tide (owner, 2026-12-26: the skipper may know better that it fits); none where it falls dry even so. */
+  most: MostWaterDto[]
   /** The wind counts up to then; null: the tide alone. */
   windUntil: string | null
   /** The marks at the departure asked for. */
@@ -74,7 +92,7 @@ interface Spot {
   lack: number
   place: Place | null
 }
-/** How high the water stands above the lowest tide (cm), every CURVE_MS from the first time on. */
+/** How high the water stands above the lowest tide the depths were taken down to (cm), every CURVE_MS from the first time on. */
 interface Place {
   lat: number
   lon: number
@@ -153,7 +171,9 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
         return
       }
       windUntil = levels.windUntil === null || windUntil === null ? null : Math.min(windUntil, levels.windUntil)
-      place.curve = Float64Array.from(levels.levels, (v) => (v + low!.value) * 100)
+      // what the depth lost for a lowest tide read too high does not count at a known level: that error is in both and cancels out
+      const margin = place.sea ? correctionFor(low, false)!.cm - low!.value * 100 : 0
+      place.curve = Float64Array.from(levels.levels, (v) => (v + low!.value) * 100 + margin)
     }),
   )
   const riseAt = (place: Place | null, t: number): number => {
@@ -162,7 +182,7 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
     const i = Math.floor(k)
     return place.curve[i]! + (place.curve[i + 1]! - place.curve[i]!) * (k - i)
   }
-  const answer = { reverse, speed, from: iso(first), to: iso(last), windows: [], always: null, decides: null, atBest: null, windUntil: null, passing: null }
+  const answer = { reverse, speed, from: iso(first), to: iso(last), windows: [], always: null, decides: null, atBest: null, most: [], windUntil: null, passing: null }
   // where the lowest tide is enough an unknown one does no harm
   if ([...spots.values()].some((s) => s.place && unknown.has(s.place) && s.lack > 0)) return { status: 'no_tide', ...answer }
 
@@ -172,7 +192,7 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
   const windows: WaterWindowDto[] = []
   const deciding = new Map<(typeof list)[number], number>()
   let before: WaterKind = 'shallow'
-  let atBest = -Infinity
+  const leasts: number[] = []
   for (let depart = first; depart <= last; depart += STEP_MS) {
     let worst: (typeof list)[number] | null = null
     let most = 0
@@ -188,7 +208,7 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
         worst = s
       }
     }
-    atBest = Math.max(atBest, least)
+    leasts.push(least)
     if (worst) deciding.set(worst, (deciding.get(worst) ?? 0) + 1)
     if (kind !== 'shallow') {
       if (kind === before) windows.at(-1)!.to = iso(depart)
@@ -203,7 +223,8 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
     windows,
     always: always && placeOfSpot(always),
     decides: decides ? placeOfSpot(decides) : null,
-    atBest: windows.length ? null : Math.round(atBest) / 100,
+    atBest: windows.length ? null : Math.round(Math.max(...leasts)) / 100,
+    most: windows.length ? [] : mostWater(leasts, first),
     windUntil: windUntil === null || windUntil === Infinity ? null : iso(windUntil),
     passing: choice.depart ? passingAt(choice.depart.getTime()) : null,
   }
@@ -220,6 +241,29 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
   }
 }
 
+/** The departures round each tide's most water, from the least depth on the way (cm) at every one. */
+export function mostWater(leasts: number[], first: number): MostWaterDto[] {
+  const out: MostWaterDto[] = []
+  let free = 0
+  for (let i = 0; i < leasts.length; i++) {
+    const most = leasts[i]!
+    if (most <= 0) continue
+    // the highest for hours either side, the first of equals
+    if (leasts.slice(Math.max(0, i - TIDE_STEPS), i).some((d) => d >= most) || leasts.slice(i + 1, i + 1 + TIDE_STEPS).some((d) => d > most)) continue
+    // the week begins or ends while the water falls or rises: its high water lies outside
+    const inward = i < 4 ? leasts[i + 4] : i > leasts.length - 5 ? leasts[i - 4] : undefined
+    if ((i === 0 || i === leasts.length - 1) && inward !== undefined && most - inward > NEAR_BEST_CM) continue
+    const near = (k: number) => k >= free && k < leasts.length && leasts[k]! > 0 && (Math.abs(k - i) <= NEAR_BEST_STEPS || most - leasts[k]! <= NEAR_BEST_CM)
+    let [a, b] = [i, i]
+    while (near(a - 1)) a--
+    while (near(b + 1)) b++
+    free = b + 1
+    const at = (k: number) => iso(first + k * STEP_MS)
+    out.push({ from: at(a), to: at(b), best: at(i), depth: Math.round(most) / 100, depths: leasts.slice(a, b + 1).map((d) => Math.round(d) / 100) })
+  }
+  return out
+}
+
 function positionOf(line: number[][], along: number[], at: number) {
   const [lon, lat] = part(line, along, at, at)[0]!
   return { latitude: Number(lat.toFixed(6)), longitude: Number(lon.toFixed(6)) }
@@ -231,14 +275,24 @@ export function waterAt(w: Pick<RouteWaterDto, 'status' | 'from' | 'to' | 'windo
   return w.windows.find((x) => depart >= Date.parse(x.from) && depart < Date.parse(x.to) + STEP_MS)?.kind ?? 'shallow'
 }
 
+/** The least depth on the way (m) at a departure among those with the most water; null at any other. */
+export function mostWaterAt(w: Pick<RouteWaterDto, 'most'>, depart: number): number | null {
+  const run = w.most.find((x) => depart >= Date.parse(x.from) && depart < Date.parse(x.to) + STEP_MS)
+  return run?.depths[Math.floor((depart - Date.parse(run.from)) / STEP_MS)] ?? null
+}
+
 /** Always just enough: there is no better departure to wait for. */
 export const alwaysTight = (w: Pick<RouteWaterDto, 'status' | 'from' | 'to' | 'windows'>): boolean =>
   w.status === 'ready' && w.windows.length === 1 && w.windows[0]!.kind === 'tight' && w.windows[0]!.from === w.from && w.windows[0]!.to === w.to
 
+/** What the best departures make do with where none has enough: just enough, else the most there is (owner, 2026-12-26); null: enough. */
+export const settlesFor = (w: Pick<RouteWaterDto, 'windows' | 'most'>): 'tight' | 'most' | null =>
+  w.windows.length ? (w.windows.some((x) => x.kind === 'enough') ? null : 'tight') : w.most.length ? 'most' : null
+
 /** The same of a planned route. */
 export async function routeWater(pool: Pool, routeId: string, draft: number | null, levelsAt: LevelsAt, choice: WaterChoice, onError: (err: Error) => void): Promise<RouteWaterDto> {
   const first = Math.ceil(choice.now / STEP_MS) * STEP_MS
-  const none = (status: RouteWaterDto['status']): RouteWaterDto => ({ status, reverse: choice.reverse, speed: choice.speed, from: iso(first), to: iso(first + AHEAD_MS), windows: [], always: null, decides: null, atBest: null, windUntil: null, passing: null })
+  const none = (status: RouteWaterDto['status']): RouteWaterDto => ({ status, reverse: choice.reverse, speed: choice.speed, from: iso(first), to: iso(first + AHEAD_MS), windows: [], always: null, decides: null, atBest: null, most: [], windUntil: null, passing: null })
   const stored = await storedDepths(pool, routeId)
   if (!stored) return none('pending')
   if (draft === null) return none('no_draft')

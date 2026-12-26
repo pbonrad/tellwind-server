@@ -481,7 +481,7 @@ describe('the route page section', () => {
   let askedDepartures: URLSearchParams[] = []
   let reply: () => Response
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-  const noDepartures: Departures = { reverse: false, speed: 6 * KNOT, daylightOnly: true, departDaylight: false, enoughWater: false, forecastEnd: iso(7 * 24 * 60), departures: [], best: [], source: 'open-meteo', simulated: false }
+  const noDepartures: Departures = { reverse: false, speed: 6 * KNOT, daylightOnly: true, departDaylight: false, enoughWater: false, settledFor: null, forecastEnd: iso(7 * 24 * 60), departures: [], best: [], source: 'open-meteo', simulated: false }
 
   function serve(a: Answer, status = 200, departures: Departures = noDepartures) {
     asked = []
@@ -917,7 +917,7 @@ describe('the route page section', () => {
     const depart = new Date(Math.ceil(Date.now() / HOUR) * HOUR + 3 * HOUR).toISOString()
     const best = { from: depart, to: depart, best: depart }
     const departure: RouteDeparture = {
-      depart, arrive: new Date(Date.parse(depart) + 2 * HOUR).toISOString(), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, water: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true,
+      depart, arrive: new Date(Date.parse(depart) + 2 * HOUR).toISOString(), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, water: null, mostWater: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true,
     }
     serve(answer(points(3)), 200, { ...noDepartures, departures: [departure], best: [best] })
     const { unmount } = show(undefined, undefined, { depart })
@@ -935,7 +935,7 @@ describe('the route page section', () => {
     const first = Math.ceil(Date.now() / HOUR) * HOUR + 2 * HOUR
     const at = (h: number) => new Date(first + h * HOUR).toISOString()
     const dep = (h: number, v: Partial<RouteDeparture> = {}): RouteDeparture => ({
-      depart: at(h), arrive: new Date(first + (h + 2) * HOUR).toISOString(), level: h < 3 ? 4 : h < 6 ? 1 : 3, dark: 'day', departDark: false, departLight: 'day', broken: false, water: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, ...v,
+      depart: at(h), arrive: new Date(first + (h + 2) * HOUR).toISOString(), level: h < 3 ? 4 : h < 6 ? 1 : 3, dark: 'day', departDark: false, departLight: 'day', broken: false, water: null, mostWater: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, ...v,
     })
     const departures = Array.from({ length: 30 }, (_, h) => dep(h, h === 29 ? { covered: false } : h === 6 ? { departDark: true, departLight: 'dark', dark: 'sunset', upwind: 4 * NM, lightWind: 3 * NM, sailIndex: 0.3 } : {}))
     serve(answer(points(3)), 200, { ...noDepartures, departures, best: [{ from: at(3), to: at(5), best: at(3) }, { from: at(6), to: at(28), best: at(6) }] })
@@ -1021,10 +1021,10 @@ describe('the route page section', () => {
     const at = (h: number) => new Date(first + h * HOUR).toISOString()
     const kinds = ['shallow', 'tight', 'enough', null] as const
     const departures = kinds.map((water, h): RouteDeparture => ({
-      depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, water,
+      depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, water, mostWater: null,
     }))
     const water: RouteWater = {
-      status: 'ready', reverse: false, speed: 3, from: at(0), to: at(167), always: null, decides: null, atBest: null, windUntil: null, passing: null,
+      status: 'ready', reverse: false, speed: 3, from: at(0), to: at(167), always: null, decides: null, atBest: null, most: [], windUntil: null, passing: null,
       windows: [{ from: at(1), to: at(1.75), kind: 'tight' }, { from: at(2), to: at(2.75), kind: 'enough' }],
     }
     serve(answer(points(3)), 200, { ...noDepartures, enoughWater: true, departures, best: [{ from: at(2), to: at(2), best: at(2) }] })
@@ -1043,6 +1043,27 @@ describe('the route page section', () => {
     await userEvent.click(pill)
     await waitFor(() => expect(askedDepartures.at(-1)!.get('enoughWater')).toBe('false'))
     await userEvent.click(pill)
+  })
+
+  it('never enough water: the hours with the most are suggested, with the depth, the others dimmed (owner 2026-12-26)', async () => {
+    const HOUR = 3_600_000
+    const first = Math.ceil(Date.now() / HOUR) * HOUR
+    const at = (h: number) => new Date(first + h * HOUR).toISOString()
+    const departures = [null, 1.62, null].map((mostWater, h): RouteDeparture => ({
+      depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, water: 'shallow', mostWater,
+    }))
+    const water: RouteWater = {
+      status: 'ready', reverse: false, speed: 3, from: at(0), to: at(167), always: null, decides: null, atBest: 1.62, windUntil: null, passing: null, windows: [],
+      most: [{ from: at(0.75), to: at(1.25), best: at(1), depth: 1.62, depths: [1.6, 1.62, 1.6] }],
+    }
+    serve(answer(points(3)), 200, { ...noDepartures, enoughWater: true, settledFor: 'most', departures, best: [{ from: at(1), to: at(1), best: at(1) }] })
+    show(boat, undefined, { depart: null }, water)
+    await waitFor(() => expect(document.querySelectorAll('.departure-cell')).toHaveLength(3))
+    expect([...document.querySelectorAll('.departure-cell')].map((c) => c.getAttribute('data-out'))).toEqual(['true', null, 'true'])
+    expect(document.querySelector('.best-departure')!.textContent).toContain('too little water, 1.6 m')
+    expect(screen.getByRole('button', { name: 'With the most water' }).getAttribute('aria-pressed')).toBe('true')
+    expect(document.querySelectorAll('.departure-water i[data-kind="most"]').length).toBeGreaterThan(0)
+    expect(document.querySelector('.departure-strip-key')!.textContent).toContain('most water, still too little')
   })
 
   it('beyond the forecast, and when the weather is not available', async () => {

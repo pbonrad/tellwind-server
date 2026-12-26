@@ -47,6 +47,8 @@ export interface DepartureDto extends SailIndexDto {
   broken: boolean
   /** Enough water at every shallow place when the boat passes (0.36.0), just enough, or too little somewhere; null: not known. */
   water: WaterKind | null
+  /** Where no departure has even just enough: the least depth on the way (m) at those with the most water; else null. */
+  mostWater: number | null
   /** The forecast reaches to the arrival; else the passage is rated only in part and never suggested. */
   covered: boolean
 }
@@ -87,6 +89,8 @@ export interface SuggestOptions {
   departDaylight: boolean
   /** Suggest only departures with enough water, not just enough (owner's decision 2026-12-25); where it is not known they stay. */
   enoughWater: boolean
+  /** Where none in the week has enough: those with just enough, else round each tide's most water (owner's decision 2026-12-26). */
+  settledFor?: 'tight' | 'most' | null
 }
 
 export const DEFAULT_SUGGEST: SuggestOptions = { daylightOnly: true, departDaylight: false, enoughWater: true }
@@ -108,7 +112,10 @@ export function compareDepartures(a: DepartureDto, b: DepartureDto): number {
 
 /** Whether a departure may be suggested: the forecast reaches its arrival, and (when asked) it departs and arrives in daylight and has enough water. */
 export const suggestable = (d: DepartureDto, opts: SuggestOptions = DEFAULT_SUGGEST) =>
-  d.covered && (!opts.daylightOnly || d.dark === 'day') && (!opts.departDaylight || !d.departDark) && (!opts.enoughWater || d.water === null || d.water === 'enough')
+  d.covered && (!opts.daylightOnly || d.dark === 'day') && (!opts.departDaylight || !d.departDark) && (!opts.enoughWater || waterDoes(d, opts.settledFor ?? null))
+
+const waterDoes = (d: DepartureDto, settledFor: 'tight' | 'most' | null) =>
+  d.water === null || d.water === 'enough' || (settledFor === 'tight' && d.water === 'tight') || (settledFor === 'most' && d.mostWater !== null)
 
 /** The Sail index of a passage, with the miles upwind and with too little wind behind it. */
 export function sailIndexOf(p: Pick<Passage, 'points' | 'distance'>): SailIndexDto {
@@ -148,7 +155,7 @@ export function sailIndexOver(
 export function departures(
   points: RoutePoint[],
   series: ForecastSeries,
-  opts: { speed: number; reverse: boolean; from?: number; now: number; water?: (depart: number) => WaterKind | null },
+  opts: { speed: number; reverse: boolean; from?: number; now: number; water?: (depart: number) => WaterKind | null; mostWater?: (depart: number) => number | null },
 ): DepartureDto[] {
   const first = series.times[0]?.getTime()
   const last = series.times.at(-1)?.getTime()
@@ -170,6 +177,7 @@ export function departures(
       broken: rating.broken,
       ...sailIndexOf(p),
       water: opts.water?.(t) ?? null,
+      mostWater: opts.mostWater?.(t) ?? null,
       covered: rating.level !== null && rating.coveredUntil === null,
     })
   }
@@ -184,7 +192,7 @@ export function bestWindows(list: DepartureDto[], n = BEST_WINDOWS, opts: Sugges
   const runs: DepartureDto[][] = []
   let run: DepartureDto[] = []
   const alike = (a: DepartureDto, b: DepartureDto) =>
-    Date.parse(b.depart) - Date.parse(a.depart) === HOUR && tier(a) === tier(b) && sailStep(a) === sailStep(b) && a.broken === b.broken && a.water === b.water
+    Date.parse(b.depart) - Date.parse(a.depart) === HOUR && tier(a) === tier(b) && sailStep(a) === sailStep(b) && a.broken === b.broken && a.water === b.water && (a.mostWater === null) === (b.mostWater === null)
   for (const d of list) {
     if (!suggestable(d, opts)) {
       // it breaks the run

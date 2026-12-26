@@ -36,6 +36,7 @@ const dep = (h: number, v: Partial<DepartureDto> = {}): DepartureDto => ({
   departDark: false,
   departLight: 'day',
   water: null,
+  mostWater: null,
   broken: false,
   upwind: 0,
   lightWind: 0,
@@ -134,6 +135,16 @@ describe('departures by the water (0.36.0)', () => {
     const list = [dep(0, { water: 'shallow' }), dep(1, { water: 'tight' }), dep(2, { water: 'enough' }), dep(3, { water: null })]
     expect(bestWindows(list, 5)).toEqual([{ from: at(2), to: at(2), best: at(2) }, { from: at(3), to: at(3), best: at(3) }])
     expect(bestWindows(list, 5, { daylightOnly: true, departDaylight: false, enoughWater: false })).toHaveLength(4)
+  })
+  it('never enough in the week: just enough is suggested, else the times with the most water (owner 2026-12-26)', () => {
+    const only = (settledFor: 'tight' | 'most' | null) => ({ daylightOnly: true, departDaylight: false, enoughWater: true, settledFor })
+    const tight = [dep(0, { water: 'shallow' }), dep(1, { water: 'tight' })]
+    expect(bestWindows(tight, 5, only(null))).toEqual([])
+    expect(bestWindows(tight, 5, only('tight'))).toEqual([{ from: at(1), to: at(1), best: at(1) }])
+    const most = [dep(0, { water: 'shallow' }), dep(1, { water: 'shallow', mostWater: 1.6 }), dep(2, { water: 'shallow', mostWater: 1.5, level: 3 }), dep(3, { water: 'shallow' })]
+    expect(bestWindows(most, 5, only('most'))).toEqual([{ from: at(1), to: at(1), best: at(1) }, { from: at(2), to: at(2), best: at(2) }])
+    // without the filter all count, those with the most water still a window of their own
+    expect(bestWindows(most, 5, { ...only('most'), enoughWater: false })).toHaveLength(4)
   })
   it('the water at a departure, to the end of its last quarter; always just enough is no filter', () => {
     const w = { status: 'ready' as const, always: null, from: at(0), to: at(10), windows: [{ from: at(2), to: at(3), kind: 'enough' as const }] }

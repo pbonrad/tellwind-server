@@ -18,14 +18,33 @@ export function waterAt(w: RouteWater | undefined, depart: number): WaterKind | 
 export const alwaysAlike = (w: RouteWater): boolean => !!w.always || (w.windows.length === 1 && w.windows[0]!.from === w.from && w.windows[0]!.to === w.to)
 
 /** The windows on one local day, as shares of it (0..1). `day`: any time on it. */
-export function windowsOn(day: Date, windows: WaterWindow[]): Array<{ kind: WaterWindow['kind']; from: number; to: number }> {
+export function windowsOn(day: Date, windows: WaterPart[]): Array<{ kind: WaterPart['kind']; from: number; to: number }> {
   const start = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()
   const share = (t: number) => Math.min(1, Math.max(0, (t - start) / DAY))
   return windows.map((w) => ({ kind: w.kind, from: share(Date.parse(w.from)), to: share(Date.parse(w.to) + QUARTER) })).filter((w) => w.to > w.from)
 }
 
-/** The next departures with enough water, from a time on; else the first ones. */
+/** What the best departures make do with where none has enough, as the server's `settlesFor`. */
+export const settlesFor = (w: Pick<RouteWater, 'windows' | 'most'>): 'tight' | 'most' | null =>
+  w.windows.length ? (w.windows.some((x) => x.kind === 'enough') ? null : 'tight') : w.most.length ? 'most' : null
+
+/** A part of the day's bar: departures with enough, just enough, or (where there is neither all week) the most water. */
+export interface WaterPart {
+  kind: WaterWindow['kind'] | 'most'
+  from: string
+  to: string
+}
+export const partsOf = (w: RouteWater): WaterPart[] => [...w.windows, ...w.most.map(({ from, to }) => ({ kind: 'most' as const, from, to }))]
+
+/** The next departures with enough water, from a time on; else the first ones. Just enough where there is no better all week. */
 export function nextEnough(w: RouteWater, after: number): WaterWindow | undefined {
-  const enough = w.windows.filter((x) => x.kind === 'enough')
+  const kind = settlesFor(w) ?? 'enough'
+  const enough = w.windows.filter((x) => x.kind === kind)
   return enough.find((x) => Date.parse(x.to) >= after) ?? enough[0]
+}
+
+/** The next departures with the most water where there is never enough; undefined while the chosen one is among them. */
+export function nextMost(w: RouteWater, at: number): RouteWater['most'][number] | undefined {
+  const next = w.most.find((x) => at < Date.parse(x.to) + QUARTER) ?? w.most[0]
+  return next && at >= Date.parse(next.from) && at < Date.parse(next.to) + QUARTER ? undefined : next
 }

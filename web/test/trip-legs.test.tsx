@@ -104,8 +104,8 @@ function fakeServer(current: TripDetail, destinations: unknown[] = [], destinati
       if (p.endsWith('/departures')) {
         const at = (h: number) => new Date(Date.UTC(2027, 5, 5, h)).toISOString()
         return json({
-          reverse: true, speed: 2.5, daylightOnly: true, departDaylight: false, enoughWater: false, forecastEnd: at(23), source: 'open-meteo', simulated: false,
-          departures: [{ depart: at(9), arrive: at(12), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, water: null, sailIndex: 0.8, upwind: 0, lightWind: 0, covered: true }],
+          reverse: true, speed: 2.5, daylightOnly: true, departDaylight: false, enoughWater: false, settledFor: null, forecastEnd: at(23), source: 'open-meteo', simulated: false,
+          departures: [{ depart: at(9), arrive: at(12), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, water: null, mostWater: null, sailIndex: 0.8, upwind: 0, lightWind: 0, covered: true }],
           best: [{ from: at(8), to: at(10), best: at(9) }],
         })
       }

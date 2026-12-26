@@ -12,7 +12,7 @@ const D0 = new Date(2026, 11, 31).getTime()
 const at = (h: number) => new Date(D0 + h * HOUR).toISOString()
 
 const water = (more: Partial<RouteWater> = {}): RouteWater => ({
-  status: 'ready', reverse: false, speed: 2.5, from: at(0), to: at(168), always: null, decides: { distance: 10_900, position: { latitude: 53.46, longitude: 6.2 }, depth: 0.4 }, atBest: null, windUntil: null, passing: null,
+  status: 'ready', reverse: false, speed: 2.5, from: at(0), to: at(168), always: null, decides: { distance: 10_900, position: { latitude: 53.46, longitude: 6.2 }, depth: 0.4 }, atBest: null, most: [], windUntil: null, passing: null,
   windows: [
     { from: at(0), to: at(5.75), kind: 'enough' },
     { from: at(10.25), to: at(11.5), kind: 'tight' },
@@ -85,6 +85,32 @@ describe('the water card (0.36.0)', () => {
     show(water({ always: { distance: 1250, position: { latitude: 52.51, longitude: 5.43 }, depth: 0.8 } }), 12, { route: shallow, draft: 1.83 })
     expect(card()!.textContent).toBe('Too shallow near Lauwersoog0.8 m for 50 m, the boat draws 1.83 m. There is no tide there: another departure does not change it.')
     expect(document.querySelector('.water-bar')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+  it('all week too little: the times with the most water, hatched, with the depth of each tide (owner 2026-12-26)', async () => {
+    const most = [
+      { from: at(11.5), to: at(12.5), best: at(12), depth: 1.62, depths: [1.55, 1.6, 1.62, 1.6, 1.55] },
+      { from: at(24), to: at(25), best: at(24.5), depth: 1.5, depths: [1.45, 1.49, 1.5, 1.49, 1.45] },
+    ]
+    const never = water({ windows: [], atBest: 1.62, most, passing: passing(8, [spot('shallow', 0.9)]) })
+    show(never, 8)
+    expect(card()!.textContent).toContain('Too little water all week0.9 m at this departure. At best 1.6 m near Schiermonnikoog, the boat draws 1.8 m')
+    expect(document.querySelectorAll('.water-bar i[data-kind="most"]')).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: `Most water ${formatTime(at(11.5))}–${formatTime(at(12.5))}, 1.6 m` }))
+    expect(onChoose).toHaveBeenCalledWith(at(12))
+    cleanup()
+    show(never, 12)
+    expect(screen.queryByRole('button')).toBeNull()
+    cleanup()
+    show(never, 14)
+    expect(screen.getByRole('button').textContent).toBe(`Most water ${formatWeekdayTime(at(24))}–${formatTime(at(25))}, 1.5 m`)
+  })
+  it('never more than just enough: the next times with that', () => {
+    const tight = water({ windows: [{ from: at(10), to: at(12), kind: 'tight' }] })
+    show(tight, 8)
+    expect(screen.getByRole('button').textContent).toBe(`Just enough water ${formatTime(at(10))}–${formatTime(at(12))}`)
+    cleanup()
+    show(tight, 11)
     expect(screen.queryByRole('button')).toBeNull()
   })
   it('all week too little; no gauge near; nothing where it makes no difference or is not known', () => {

@@ -8,11 +8,11 @@ import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { alertText, alertWhen, mergeAlerts, SHOWN_ELSEWHERE } from '../weather/AlertsList.tsx'
 import { LevelBadge, LevelButton, SailIndexBadge } from '../weather/WeatherOverview.tsx'
-import { leaves, storedFilters } from './BestDepartures.tsx'
+import { leaves, storedFilters, waterNote } from './BestDepartures.tsx'
 import { useNowMinute } from './now.ts'
 import { quarterOf } from './passageChoice.ts'
 import { useRoute, useRouteDepartures, useRouteWater, useRouteWeather } from './queries.ts'
-import { nextText, waterSays } from './WaterCard.tsx'
+import { waterSays } from './WaterCard.tsx'
 
 /** Alerts the card shows at most: the rest is on the route page. */
 const MAX_ALERTS = 2
@@ -34,7 +34,7 @@ function useWaterNow(boat: UserBoat, d: Destination) {
   const ready = route?.onTheWay?.depths?.status === 'ready'
   const { data } = useRouteWater(boat.id, d.routeId, { ...passage, depart: departAt }, ready)
   const says = route && ready ? waterSays({ water: data, route, draft: boat.details.draft, reverse: d.reverse, from: passage.from, departAt }) : null
-  return says && says.kind !== 'enough' ? { ...says, departAt } : null
+  return says && says.kind !== 'enough' ? says : null
 }
 
 /** The route's page with its best departures unfolded and the suggested one chosen (owner's decision 2026-12-23). */
@@ -137,8 +137,8 @@ function WaterNow({ boat, destination: d, back }: { boat: UserBoat; destination:
         {/* narrow: a number stays with its unit */}
         <span className="next-passage-note muted">{water.text.replace(/(\d) (?=[a-z]{1,2}\b)/g, '$1\u00a0')}</span>
         {water.next ? (
-          <Link className="next-passage-note" to={planTo(boat.id, d.routeId, d.reverse, water.next.from)} state={back}>
-            {nextText(water.next, water.departAt)}
+          <Link className="next-passage-note" to={planTo(boat.id, d.routeId, d.reverse, water.next.depart)} state={back}>
+            {water.next.text}
           </Link>
         ) : null}
       </span>
@@ -163,7 +163,7 @@ function Window({ window, best }: { window: RouteDepartures['best'][number] | un
         <LevelBadge level={best.level} />
         <SailIndexBadge value={best} />
       </span>
-      <span className="next-passage-note muted">{[leaves(best), t('departures.arrives', { when: formatWeekdayTime(best.arrive) })].filter(Boolean).join(' · ')}</span>
+      <span className="next-passage-note muted">{[leaves(best), t('departures.arrives', { when: formatWeekdayTime(best.arrive) }), waterNote(best)].filter(Boolean).join(' · ')}</span>
     </>
   )
 }
@@ -199,6 +199,7 @@ export function BestWindow({ boat, routeId, reverse, back, children }: { boat: U
           <span className="muted leg-window-arrives">
             {leaves(best) ? `${leaves(best)} · ` : ''}
             {t('departures.arrives', { when: dayKey(best.arrive) === dayKey(window.to) ? formatTime(best.arrive) : formatWeekdayTime(best.arrive) })}
+            {waterNote(best) ? ` · ${waterNote(best)}` : ''}
           </span>
           <span className="trip-track-badges">
             <LevelBadge level={best.level} />
