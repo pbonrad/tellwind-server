@@ -3,7 +3,7 @@ import { clearBoatData } from '../src/boat-data.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { verdictOf } from '../src/seamap/on-the-way.ts'
-import { bridgeDetails, checkPendingRoutes, checkPendingTracks, decodeTile, groupFound, lockNameFrom, metres, pastTheEnd, type BridgeDetails, type Found } from '../src/seamap/features.ts'
+import { bridgeDetails, checkPendingRoutes, checkPendingTracks, decodeTile, groupFound, lockNameFrom, metres, pastTheEnd, withinHarbour, type BridgeDetails, type Found } from '../src/seamap/features.ts'
 import { SeamapTiles, tileSource, tilesAlong, type TileSource } from '../src/seamap/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
@@ -83,6 +83,18 @@ describe('reading Seamap tiles', () => {
     expect(lockNameFrom('Écluse de Bougival, porte aval', 'part')).toBe('Écluse de Bougival')
     expect(lockNameFrom('Śluza Kościuszko', 'water')).toBe('Śluza Kościuszko')
     expect(lockNameFrom(null, 'water')).toBeNull()
+  })
+
+  it('how much of a line from its end on lies in a harbour: over a short gap, at most 2 km, none of a mere point', () => {
+    // 0.001° of longitude is 67 m here
+    const box = (west: number, east: number) => ({ geometry: { type: 'Polygon', coordinates: [[[west, 52.999], [east, 52.999], [east, 53.001], [west, 53.001], [west, 52.999]]] } })
+    const line = [[5, 53], [5.1, 53]]
+    expect(withinHarbour(line, [box(4.99, 5.006)])).toBe(400)
+    expect(withinHarbour(line, [box(4.99, 5.003), box(5.004, 5.006)])).toBe(400)
+    expect(withinHarbour(line, [box(4.99, 5.003), box(5.006, 5.009)])).toBe(200)
+    expect(withinHarbour(line, [box(4.99, 5.09)])).toBe(2000)
+    expect(withinHarbour(line, [box(5.05, 5.06)])).toBe(0)
+    expect(withinHarbour(line, [{ geometry: { type: 'Point', coordinates: [5, 53] } }])).toBe(0)
   })
 
   it('harbours: polygon and point, with name and kind', async () => {

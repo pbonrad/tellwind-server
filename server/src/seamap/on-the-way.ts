@@ -81,6 +81,8 @@ export interface HarbourDto {
   end: 'start' | 'end'
   position: { latitude: number; longitude: number }
   distance: number
+  /** How much of a planned route from that end lies in it (m). */
+  within?: number
   osmId: number | null
   osmType: 'node' | 'way' | null
 }
@@ -180,7 +182,7 @@ interface Row {
   lat: number
   lon: number
   distance_m: number
-  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end'>> & Partial<RockDetails> & Partial<Pick<LockDetails, 'unused' | 'open'>> & { from?: string; to?: string; length?: number; line?: [number, number][]; entry?: Entry; categories?: string[] }
+  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end' | 'within'>> & Partial<RockDetails> & Partial<Pick<LockDetails, 'unused' | 'open'>> & { from?: string; to?: string; length?: number; line?: [number, number][]; entry?: Entry; categories?: string[] }
   /** The boat's correction: its name (null: as mapped) and whether removed. */
   corrected_name: string | null
   hidden: boolean
@@ -262,6 +264,7 @@ export const harbourOf = (r: HarbourRow): HarbourDto => ({
   end: r.details.end === 'end' ? 'end' : 'start',
   position: { latitude: r.lat, longitude: r.lon },
   distance: r.distance_m,
+  ...(r.details.within ? { within: r.details.within } : {}),
   osmId: r.osm_id === null ? null : Number(r.osm_id),
   osmType: r.details.osmType ?? null,
 })

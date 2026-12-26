@@ -101,7 +101,7 @@ export class SeascapeTiles {
 
   /** Official soundings in some depth tiles, where a country has them: they count before the tile's own depths. */
   async soundings(tiles: TileId[], signal?: AbortSignal): Promise<SoundingTiles> {
-    return (await this.#soundings?.get(DEPTH_ZOOM, tiles, signal)) ?? { tiles: new Map(), complete: true }
+    return (await this.#soundings?.get(DEPTH_ZOOM, tiles, signal)) ?? { tiles: new Map(), looks: async () => null, complete: true }
   }
 
   coverage(tiles: TileId[], signal?: AbortSignal): Promise<Tile[]> {

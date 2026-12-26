@@ -9,7 +9,7 @@ import { checkPendingDepths } from '../src/seascape/routes.ts'
 import { SeascapeTiles } from '../src/seascape/tiles.ts'
 import { Cog, type Fetch } from '../src/soundings/cog.ts'
 import { netherlandsSoundings, rdOf } from '../src/soundings/netherlands.ts'
-import { NONE, Soundings, type SoundingSource } from '../src/soundings/soundings.ts'
+import { LOOKS, NONE, shallowest, Soundings, type SoundingSource } from '../src/soundings/soundings.ts'
 import { resetData, testPool } from './helpers/db.ts'
 import { vectorTile } from './helpers/shapes.ts'
 
@@ -115,7 +115,9 @@ describe('files of soundings, read in parts', () => {
     const source = netherlandsSoundings('http://x', get)
     expect(source.covers(...tileOf(place))).toBe(true)
     expect(source.covers(...tileOf([10.2, 54.45]))).toBe(false)
-    const tile = (await source.tile(...tileOf(place)))!
+    const looks = (await source.tile(...tileOf(place)))!
+    expect(looks).toHaveLength(512 * 512 * LOOKS * LOOKS)
+    const tile = shallowest(looks)
     expect(at(place, tile)).toBeGreaterThanOrEqual(399)
     expect(at(place, tile)).toBeLessThanOrEqual(400)
     expect(at([5.29, 53.11], tile)).toBe(NONE)
@@ -124,7 +126,7 @@ describe('files of soundings, read in parts', () => {
     await other.tile(...tileOf([4.3, 51.5]))
     tag = '"2"'
     await expect(other.tile(...tileOf(place))).rejects.toThrow('412')
-    expect(at(place, (await other.tile(...tileOf(place)))!)).toBeGreaterThan(390)
+    expect(at(place, shallowest((await other.tile(...tileOf(place)))!))).toBeGreaterThan(390)
   })
 })
 
@@ -140,7 +142,7 @@ describe('depths with official soundings', () => {
     covers: (_z, x) => x < 1060,
     tile: async (_z, x, y) => {
       asked.push(`${x}/${y}`)
-      return cm === null ? null : new Int16Array(512 * 512).fill(cm)
+      return cm === null ? null : new Int16Array(512 * 512 * LOOKS * LOOKS).fill(cm)
     },
   })
   const failing: SoundingSource = { covers: () => true, tile: () => Promise.reject(new Error('offline')) }
@@ -163,15 +165,17 @@ describe('depths with official soundings', () => {
   })
 
   it("a breakwater's stones beside the line don't count, those under it do", async () => {
-    // one pixel of 1.1 m in 5 m of water; the line runs north past it, or over it
+    // one pixel of 1.1 m in 5 m of water; the line runs north past it, or over it. Its look nearest to the line lies 8 m east of its middle
     const S = 2048 * 512
     const [x, y] = [Math.floor(mercatorX(5.36, S)), Math.floor(mercatorY(53.11, S))]
     const shoal: SoundingSource = {
       covers: (_z, tx) => tx < 1060,
       tile: async (_z, tx, ty) => {
-        const pixels = new Int16Array(512 * 512).fill(500)
-        if (tx === Math.floor(x / 512) && ty === Math.floor(y / 512)) pixels[(y % 512) * 512 + (x % 512)] = 110
-        return pixels
+        const looks = new Int16Array(512 * 512 * LOOKS * LOOKS).fill(500)
+        if (tx === Math.floor(x / 512) && ty === Math.floor(y / 512)) {
+          for (const k of [0, 1, 2]) looks.fill(110, ((y % 512) * LOOKS + k) * 512 * LOOKS + (x % 512) * LOOKS, ((y % 512) * LOOKS + k) * 512 * LOOKS + (x % 512) * LOOKS + LOOKS)
+        }
+        return looks
       },
     }
     const pixelM = (40_075_017 * Math.cos((53.11 * Math.PI) / 180)) / S
@@ -186,11 +190,30 @@ describe('depths with official soundings', () => {
       return stretches(samples, 1.8).stretches.map((s) => s.kind)
     }
     expect(await marks(5, null)).toEqual(['shallow'])
-    expect(await marks(5, 30)).toEqual([])
+    expect(await marks(5, 20)).toEqual([])
     // too far from it to be its stones
     expect(await marks(5, 45)).toEqual(['shallow'])
     // wherever the samples lie, every 25 m: the pixel is 23 m wide
     for (const shift of [0, 0.3, 0.6, 0.9]) expect(await marks(-5, 30, shift)).toEqual(['shallow'])
+  })
+
+  it('shallow on the edge of a pixel is not shallow under a line through its middle (2026-12-26, IJmuiden)', async () => {
+    const S = 2048 * 512
+    const [x, y] = [Math.floor(mercatorX(5.36, S)), Math.floor(mercatorY(53.11, S))]
+    // the western third of a column of pixels is a wall's foot
+    const foot: SoundingSource = {
+      covers: (_z, tx) => tx < 1060,
+      tile: async (_z, tx) => new Int16Array(512 * 512 * LOOKS * LOOKS).map((_v, i) => (tx === Math.floor(x / 512) && i % (512 * LOOKS) === (x % 512) * LOOKS ? 0 : 600)),
+    }
+    const marks = async (across: number) => {
+      const lon = mercatorLon(x + across, S)
+      const samples = await new Depths(tiles(foot)).along([[lon, mercatorLat(y + 10, S)], [lon, mercatorLat(y - 10, S)]])
+      return stretches(samples, 1.8).stretches.map((s) => s.kind)
+    }
+    expect(await marks(0.8)).toEqual([])
+    // within 10 m of it, and over it
+    expect(await marks(0.5)).toEqual(['shallow'])
+    expect(await marks(0.1)).toEqual(['shallow'])
   })
 
   it('fetched once; in the search\'s grid too, where land stays land', async () => {

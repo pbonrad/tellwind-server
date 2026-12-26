@@ -61,6 +61,8 @@ describe('what is tight or too shallow along a line', () => {
     // the start is no harbour: its shoal stays
     expect(stretches(s, 1.9, besideOf(way)).stretches.map((x) => Math.round(x.from))).toEqual([0])
     expect(stretches(s, 1.9, besideOf({ ...way, harbours: [{ distance: 0 }, ...way.harbours] }))).toMatchObject({ stretches: [], noDepth: 475 })
+    // from where the line leaves it, not from the berth
+    expect(besideOf({ ...way, harbours: [{ distance: 0, end: 'start', within: 300 }, { distance: 1475, end: 'end', within: 200 }] })).toEqual([{ at: 150, reach: 650 }, { at: 1375, reach: 600 }])
   })
 
   it('the same samples with another draft', () => {

@@ -1418,6 +1418,8 @@ export type RouteHarbour = {
   position: Position
   /** m from the route's start along its line: 0 at the start, the route's length at the end */
   distance: number
+  /** Planned routes: how much of the line from that end lies in the harbour's mapped area (m, at most 2000); missing: none of it. */
+  within?: number
   /** The OpenStreetMap object. */
   osmId: number | null
   /** The OpenStreetMap object's type (for a link to it). */

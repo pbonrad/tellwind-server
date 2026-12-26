@@ -83,7 +83,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   (OpenStreetMap data): `kind` bridge | lock | harbour, `osm_id` (bridges, harbours), `name`, `position` (the point
   nearest the line; a harbour's own point, else a point inside it), `distance_m` along the line from the start (a
   harbour: 0 or the line's length), `details` jsonb (a bridge's category, `opens`, clearances, width, VHF, opening
-  hours, note, `osmType`; a harbour's `category`, `end` start | end, `osmType`). Worked out by the worker (seamap/features.ts) and replaced as a whole; no verdict
+  hours, note, `osmType`; a harbour's `category`, `end` start | end, `osmType`, and with 0069 on planned routes `within`: how much of the line from that end lies in it, m). Worked out by the worker (seamap/features.ts) and replaced as a whole; no verdict
   stored (it depends on the air height, read on every look). No `boat_id` (cascades with its route), so not in
   `BOAT_DATA`. `planned_routes.features_checked_at`: NULL = still to be looked at (new routes, a changed line,
   every route from before 0.22).
@@ -132,7 +132,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   what of them is out of service (`part`: one opening or chamber, '' = all; `until_ts` NULL = until further notice) and when each was fetched. The same for all boats, no boat data.
 - `seascape_tiles`, `seascape_coverage` (migration 0052): Seascape's depth tiles (zoom 11 and 8) and which survey they come from (zoom 8), the same
   way, fetched again after 180 days; an old one is used when that fails.
-- `sounding_tiles` (migration 0063, 0.36.0): official soundings in a depth tile (soundings/): 512 × 512 deflated int16, cm below the national level, 32767 = none; `data` NULL = none in
+- `sounding_tiles` (migration 0063, 0.36.0): official soundings in a depth tile (soundings/): the length of the first part (uint32), 512 × 512 deflated int16, the shallowest of each pixel, then 1536 × 1536 with its 3 × 3 looks (0069), cm below the national level, 32767 = none; `data` NULL = none in
   the tile; fetched again after 30 days, an old one is used when that fails.
 - Track rebuild rules: grow the window until it contains every unlocked track it touches and no
   moving snapshot within 30 min of either edge; match detected tracks to existing ones by overlap

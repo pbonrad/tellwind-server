@@ -6,6 +6,7 @@
  */
 import { availableParallelism } from 'node:os'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { deflateSync, inflateSync } from 'node:zlib'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 
 const ROOT = new URL('../../', import.meta.url)
@@ -40,21 +41,27 @@ async function all(ids, path) {
 let official
 async function soundings(ids) {
   official ??= (await source('soundings/netherlands.ts')).netherlandsSoundings()
+  const { shallowest } = await source('soundings/soundings.ts')
+  const unpack = (data) => new Int16Array(new Uint8Array(inflateSync(data)).buffer)
   const found = new Map()
+  const files = new Map()
   for (const { x, y } of ids) {
     if (!official.covers(11, x, y)) continue
-    const file = new URL(`soundings-11-${x}-${y}.bin`, CACHE)
+    const file = new URL(`soundings-looks-11-${x}-${y}.bin`, CACHE)
     let data
     try {
       data = readFileSync(file)
     } catch {
       const pixels = await official.tile(11, x, y)
-      data = pixels ? Buffer.from(pixels.buffer) : Buffer.alloc(0)
+      data = pixels ? deflateSync(Buffer.from(pixels.buffer), { level: 1 }) : Buffer.alloc(0)
       writeFileSync(file, data)
     }
-    if (data.length) found.set(`${x}/${y}`, new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.length)))
+    if (!data.length) continue
+    found.set(`${x}/${y}`, shallowest(unpack(data)))
+    files.set(`${x}/${y}`, file)
   }
-  return found
+  const looks = async (key) => (files.has(key) ? unpack(readFileSync(files.get(key))) : null)
+  return { tiles: found, looks, complete: true }
 }
 
 async function suggest(name) {
@@ -68,7 +75,7 @@ async function suggest(name) {
   const tiles = {
     depths: (z, ids) => all(ids, (t) => `seascape/${z}/${t.x}/${t.y}.webp`),
     coverage: (ids) => all(ids, (t) => `seascape/coverage/8/${t.x}/${t.y}.pbf`),
-    soundings: async (ids) => ({ tiles: await soundings(ids), complete: true }),
+    soundings,
   }
   const run = () =>
     suggestRoutes(from, to, {

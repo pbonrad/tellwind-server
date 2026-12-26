@@ -2,7 +2,7 @@ import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import type { Pool } from '../db.ts'
 import { bordersAlong } from '../geo/countries.ts'
-import { tooLong } from '../geo/line.ts'
+import { distances, part, tooLong } from '../geo/line.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
 import { withTrackLock } from '../tracks/lock.ts'
 import { bridgeFromRegister, joinCarriageways, Listed, lockFromRegister, withRegister } from '../registers/merge.ts'
@@ -116,6 +116,8 @@ export interface HarbourDetails {
   /** Which end of the route it is at. */
   end: 'start' | 'end'
   osmType: 'node' | 'way' | null
+  /** How much of a planned route from that end lies in it (m); none: only a point is mapped, or the end lies outside. */
+  within?: number
 }
 
 export interface Candidate {
@@ -525,6 +527,37 @@ export interface FeatureCounts {
   borders: number
 }
 
+/** Out of a harbour's area for less than this it is still in it (m): a quay, or the edge of a tile. */
+const HARBOUR_GAP_M = 100
+/** No further than this (m): whole ports are mapped as one harbour, with fairways in them worth their marks. */
+const HARBOUR_MOST_M = 2000
+
+/** How far a line lies in the areas of a harbour from its start on (m, to 10 m). */
+export function withinHarbour(line: number[][], harbour: Pick<Candidate, 'geometry'>[]): number {
+  const areas = harbour.flatMap(({ geometry }) => {
+    const g = geometry as { type: string; coordinates: unknown }
+    return g.type === 'Polygon' ? [g.coordinates as number[][][]] : g.type === 'MultiPolygon' ? (g.coordinates as number[][][][]) : []
+  })
+  if (!areas.length) return 0
+  const along = distances(line)
+  let within = 0
+  for (let d = 0; d <= Math.min(along.at(-1)!, HARBOUR_MOST_M) && d - within <= HARBOUR_GAP_M; d += 10) {
+    const [x, y] = part(line, along, d, d)[0]!
+    const inside = areas.some((rings) => {
+      let odd = false
+      for (const ring of rings) {
+        for (let i = 1; i < ring.length; i++) {
+          const [[ax, ay], [bx, by]] = [ring[i - 1] as [number, number], ring[i] as [number, number]]
+          if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) odd = !odd
+        }
+      }
+      return odd
+    })
+    if (inside) within = d
+  }
+  return within
+}
+
 const harbourRow = (h: HarbourAtEnd): FeatureRow => ({ kind: 'harbour', osmId: h.osmId, name: h.name, lon: h.position.longitude, lat: h.position.latitude, along: h.along, details: h.details })
 
 /** Each rock near a line once: tiles repeat those at their edges. */
@@ -559,6 +592,12 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   const near = (await nearLine(pool, line, candidates)).filter((f) => (f.kind !== 'bridge' && f.kind !== 'lock') || !elsewhere(f.kind, f.position, f.off))
   const found = joinCarriageways(groupFound(near.filter((f) => f.kind !== 'rock')).map((f) => (f.kind === 'bridge' ? bridgeFromRegister(f, listed) : lockFromRegister(f, listed))))
   const harbours = await harboursAtEnds(pool, line, candidates)
+  if (opts.planned) {
+    for (const h of harbours) {
+      const within = withinHarbour(h.details.end === 'start' ? line : line.toReversed(), candidates.filter((c) => c.kind === 'harbour' && c.osmId !== null && c.osmId === h.osmId))
+      if (within) h.details.within = within
+    }
+  }
   const borders = bordersAlong(line)
   const land = opts.planned ? landAlong(line, fetched) : []
   const breakwaters = opts.planned ? breakwatersAlong(line, fetched) : []

@@ -37,13 +37,18 @@ const round = (v: number, digits: number) => Number(v.toFixed(digits))
 const lengthOf = (list: Stretch[]) => list.reduce((sum, s) => (s.kind === 'shallow' ? sum + s.to - s.from : sum), 0)
 
 /** The locks, bridges and end harbours beside which too little water is not believed, from what a line passes. */
-export const besideOf = (way: { locks: { distance: number }[]; bridges: { distance: number }[]; harbours: { distance: number }[] }): Beside[] => [
+export const besideOf = (way: { locks: { distance: number }[]; bridges: { distance: number }[]; harbours: { distance: number; end?: 'start' | 'end'; within?: number }[] }): Beside[] => [
   ...way.locks.map((l) => ({ at: l.distance, reach: BESIDE_M.lock, outer: OUTER_M })),
   ...way.bridges.map((b) => ({ at: b.distance, reach: BESIDE_M.bridge })),
-  ...way.harbours.map((h) => ({ at: h.distance, reach: BESIDE_M.harbour })),
+  // 500 m from where the line leaves the harbour, not from the berth (2026-12-26, Seaport Marina, IJmuiden: its entrance is 510 m from one)
+  ...way.harbours.map(({ distance, end, within = 0 }) => ({ at: distance + ((end === 'end' ? -1 : 1) * within) / 2, reach: BESIDE_M.harbour + within / 2 })),
 ]
 /** The same of routes, in SQL: `r` is the route. */
-const BESIDE = `(SELECT coalesce(json_agg(json_build_object('at', f.distance_m, 'reach', CASE f.kind WHEN 'lock' THEN ${BESIDE_M.lock} WHEN 'harbour' THEN ${BESIDE_M.harbour} ELSE ${BESIDE_M.bridge} END, 'outer', CASE f.kind WHEN 'lock' THEN ${OUTER_M} END)), '[]')
+const WITHIN = "coalesce((f.details->>'within')::float8, 0)"
+const BESIDE = `(SELECT coalesce(json_agg(CASE f.kind
+                     WHEN 'lock' THEN json_build_object('at', f.distance_m, 'reach', ${BESIDE_M.lock}, 'outer', ${OUTER_M})
+                     WHEN 'harbour' THEN json_build_object('at', f.distance_m + CASE f.details->>'end' WHEN 'end' THEN -0.5 ELSE 0.5 END * ${WITHIN}, 'reach', ${BESIDE_M.harbour} + ${WITHIN} / 2)
+                     ELSE json_build_object('at', f.distance_m, 'reach', ${BESIDE_M.bridge}) END), '[]')
                    FROM route_features f WHERE f.route_id = r.id AND f.kind IN ('lock', 'bridge', 'harbour')) AS beside`
 
 /** What is tight or too shallow along a line, from its samples. */

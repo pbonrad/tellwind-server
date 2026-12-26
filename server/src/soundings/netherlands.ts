@@ -1,7 +1,7 @@
 import { mercatorLat, mercatorLon } from '../geo/tiles.ts'
 import { TILE_PIXELS as N } from '../seascape/tiles.ts'
 import { Cog, type Fetch } from './cog.ts'
-import { NONE, type SoundingSource } from './soundings.ts'
+import { LOOKS, NONE, type SoundingSource } from './soundings.ts'
 
 /**
  * Rijkswaterstaat's soundings of the Dutch channels, rivers and lakes ("bodemhoogte 1 m", CC0): the last ones of each square
@@ -14,8 +14,6 @@ const REGIONS = ['MN_noord', 'MN_zuid', 'NN_lemmer_delfzijl', 'NN_waddenzee', 'O
 /** West, south, east, north. */
 const BOX = [2.5, 50.6, 7.3, 55.8] as const
 const CELL_M = 8
-/** Looks across a pixel of 23 m: the shallowest of 3 × 3 counts. */
-const LOOKS = 3
 /** The files are looked for again after so long. */
 const KNOWN_MS = 86_400_000
 
@@ -63,21 +61,21 @@ export function netherlandsSoundings(url = SOUNDINGS_URL, get?: Fetch): Sounding
         throw err
       }
       if (!looks.length) return null
-      const out = new Int16Array(N * N).fill(NONE)
+      const out = new Int16Array(N * N * LOOKS * LOOKS).fill(NONE)
       let any = false
       for (let py = 0; py < N; py++) {
         for (let px = 0; px < N; px++) {
           const node = nodes[Math.floor(py / STEP) * side + Math.floor(px / STEP)]!
           const [right, down] = [nodes[Math.floor(py / STEP) * side + Math.floor(px / STEP) + 1]!, nodes[(Math.floor(py / STEP) + 1) * side + Math.floor(px / STEP)]!]
-          let highest = -Infinity
           for (let k = 0; k < LOOKS * LOOKS; k++) {
             const [u, v] = [((px % STEP) + ((k % LOOKS) + 0.5) / LOOKS) / STEP, ((py % STEP) + (Math.floor(k / LOOKS) + 0.5) / LOOKS) / STEP]
             const [rx, ry] = [node.x + (right.x - node.x) * u + (down.x - node.x) * v, node.y + (right.y - node.y) * u + (down.y - node.y) * v]
+            let highest = -Infinity
             for (const look of looks) highest = Math.max(highest, look(rx, ry) ?? -Infinity)
+            if (highest === -Infinity) continue
+            out[(py * LOOKS + Math.floor(k / LOOKS)) * N * LOOKS + px * LOOKS + (k % LOOKS)] = Math.max(-3000, Math.min(30_000, Math.floor(-highest * 100)))
+            any = true
           }
-          if (highest === -Infinity) continue
-          out[py * N + px] = Math.max(-3000, Math.min(30_000, Math.floor(-highest * 100)))
-          any = true
         }
       }
       return any ? out : null
