@@ -426,7 +426,8 @@ export const en = {
     'Under way to a destination: a higher level or a new alert on the rest of the way. Replaces the weather warning where the boat is meanwhile.',
   'notify.kindHint.weather': 'Gusts or thunderstorms in the next 12 hours where the boat is (see Weather warnings).',
   'warning.gusts': 'Gusts at the boat to {gust}, {time}',
-  'warning.thunder': 'Thunderstorms at the boat from {time}',
+  'warning.gustsPeriod': 'Gusts at the boat to {gust}, {time}, strongest {peak}',
+  'warning.thunder': 'Thunderstorms at the boat, {time}',
   /** The eight directions from north, clockwise. */
   'compass.points': 'N NE E SE S SW W NW',
   'warning.open': 'Show the forecast',

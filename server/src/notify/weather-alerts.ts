@@ -3,7 +3,7 @@ import type { Pool } from '../db.ts'
 import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
 import { HOME_RADIUS } from '../tracks/params.ts'
 import type { ForecastStepDto, WeatherNow } from '../weather/now.ts'
-import { alertSettings, weatherWarnings, type WarningKind, type WeatherAlertSettings, type WeatherWarningDto } from '../weather/warnings.ts'
+import { alertSettings, warnedSteps, weatherWarnings, type WarningKind, type WeatherAlertSettings, type WeatherWarningDto } from '../weather/warnings.ts'
 import type { Audience, Dispatcher } from './events.ts'
 import { STRONGER_BY } from './passage.ts'
 
@@ -18,11 +18,23 @@ export async function getWeatherAlert(pool: Pool, boatId: string): Promise<Weath
 
 /** What a forecast at the boat's position warns about, as the notifications do (the owner's thresholds). Never on share pages. */
 export async function boatWarnings(pool: Pool, boatId: string, forecast: ForecastStepDto[], now = new Date()): Promise<WeatherWarningDto[]> {
+  return (await boatWarningsAndSteps(pool, boatId, forecast, now)).warnings
+}
+
+/** The same with every forecast step to mark (`warnedSteps`), for the dashboard. */
+export async function boatWarningsAndSteps(
+  pool: Pool,
+  boatId: string,
+  forecast: ForecastStepDto[],
+  now = new Date(),
+): Promise<{ warnings: WeatherWarningDto[]; warnedSteps: string[] }> {
   const { rows } = await pool.query<{ kinds: WarningKind[] | null }>(
     `SELECT (SELECT array_agg(k) FROM jsonb_array_elements_text(weather->'kinds') k) AS kinds FROM boat_alerts WHERE boat_id = $1`,
     [boatId],
   )
-  return weatherWarnings(forecast, await getWeatherAlert(pool, boatId), now, rows[0]?.kinds ?? [])
+  const settings = await getWeatherAlert(pool, boatId)
+  const active = rows[0]?.kinds ?? []
+  return { warnings: weatherWarnings(forecast, settings, now, active), warnedSteps: warnedSteps(forecast, settings, now, active) }
 }
 
 /**

@@ -79,7 +79,7 @@ describe('retry', () => {
     const at = (min: number) => new Date(now.getTime() + min * 60_000)
     let sent = 0
     const send = async () => ++sent > 0
-    const warning = (peak: Date) => ({ kind: 'weather', warning: { kind: 'gusts', from: peak.toISOString(), peakAt: peak.toISOString(), gust: 15, direction: null } }) as const
+    const warning = (peak: Date) => ({ kind: 'weather', warning: { kind: 'gusts', from: peak.toISOString(), to: peak.toISOString(), peakAt: peak.toISOString(), gust: 15, direction: null } }) as const
     queue.add('late', 'gusts', warning(at(1)), send, now)
     queue.add('soon', 'gusts', warning(at(60)), send, now)
     await queue.run(at(2))
@@ -103,7 +103,7 @@ describe('retry', () => {
     const channels = new ServerChannels({ pool, channels: [channel('a'), channel('b')], publicUrl: undefined, log: { warn() {} } })
     const boat = { id: '1', name: 'Blue Haven' }
     const peakAt = new Date(Date.now() + 5 * 3600_000).toISOString()
-    const event = { kind: 'weather', warning: { kind: 'gusts', from: peakAt, peakAt, gust: 15, direction: null } } as const
+    const event = { kind: 'weather', warning: { kind: 'gusts', from: peakAt, to: peakAt, peakAt, gust: 15, direction: null } } as const
     await channels.send(boat, event)
     await channels.send(boat, { ...event, stronger: true }, { kind: 'passageWorse', on: false })
     down = false

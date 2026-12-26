@@ -3555,11 +3555,12 @@ components:
     WeatherWarning:
       type: object
       additionalProperties: false
-      required: [kind, from, peakAt, gust, direction]
+      required: [kind, from, to, peakAt, gust, direction]
       description: A warning in the next 12 hours of the forecast, by the owner's thresholds (release 0.14).
       properties:
         kind: { type: string, enum: [gusts, thunder] }
         from: { type: string, format: date-time, description: 'The first forecast step with it.' }
+        to: { type: string, format: date-time, description: 'The last one within the 12 hours; steps in between may be without it.' }
         peakAt: { type: string, format: date-time, description: 'The strongest gust (gusts) or the first thunderstorm.' }
         gust: { type: [number, 'null'], description: 'm/s' }
         direction: { type: [number, 'null'], description: 'rad, where the wind comes from' }
@@ -3806,6 +3807,12 @@ components:
           type: array
           description: Weather warnings for the boat (owner and crew, `getWeatherNow` only; never on share pages).
           items: { $ref: '#/components/schemas/WeatherWarning' }
+        warnedSteps:
+          type: array
+          description: |
+            Every forecast step ahead (its `ts`) with gusts or a thunderstorm by the owner's thresholds, also beyond
+            the warnings' 12 hours (with `warnings` only; never on share pages).
+          items: { type: string, format: date-time }
         tide:
           description: |
             The sea level's way (the next hour against now; steady within 2 cm) and the next high and low

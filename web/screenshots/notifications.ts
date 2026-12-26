@@ -29,7 +29,7 @@ const alert = (kind: RatingWarningDto['kind'], hours: number, over: Partial<Rati
 })
 const weather = (kind: WeatherWarningDto['kind'], hours: number, gust: number): NotifyEvent => {
   const at = inHours(hours).toISOString()
-  return { kind: 'weather', place, warning: { kind, from: at, peakAt: at, gust: gust * KNOT, direction: (225 * Math.PI) / 180 } }
+  return { kind: 'weather', place, warning: { kind, from: at, to: at, peakAt: at, gust: gust * KNOT, direction: (225 * Math.PI) / 180 } }
 }
 
 const outlook: NotifyEvent = { kind: 'passageOutlook', place, level: 3, warnings: [alert('gusts', 5, { peak: 27 * KNOT }), alert('upwind', 2, { distance: 6.5 * NM })], arrive: inHours(9) }

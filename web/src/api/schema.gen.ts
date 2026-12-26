@@ -683,6 +683,8 @@ export type WeatherWarning = {
   kind: "gusts" | "thunder"
   /** The first forecast step with it. */
   from: string
+  /** The last one within the 12 hours; steps in between may be without it. */
+  to: string
   /** The strongest gust (gusts) or the first thunderstorm. */
   peakAt: string
   /** m/s */
@@ -881,6 +883,11 @@ export type WeatherNow = {
   position: Position
   /** Weather warnings for the boat (owner and crew, `getWeatherNow` only; never on share pages). */
   warnings?: WeatherWarning[]
+  /**
+   * Every forecast step ahead (its `ts`) with gusts or a thunderstorm by the owner's thresholds, also beyond
+   * the warnings' 12 hours (with `warnings` only; never on share pages).
+   */
+  warnedSteps?: string[]
   /**
    * The sea level's way (the next hour against now; steady within 2 cm) and the next high and low
    * water within 25 hours, from the hourly forecast; `high` / `low` only where the sea level moves

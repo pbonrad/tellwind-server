@@ -177,7 +177,7 @@ describe('Web Push (dispatcher)', () => {
     await subscribe(['weather'], 'https://push.example/weather')
     await subscribe(['weather', 'passageWorse'], 'https://push.example/both')
     const push = new WebPush({ pool, log: quiet, fetch: fake, resolve: publicHost })
-    const event = { kind: 'weather', warning: { kind: 'thunder', from: new Date().toISOString(), peakAt: new Date().toISOString(), gust: null, direction: null } } as const
+    const event = { kind: 'weather', warning: { kind: 'thunder', from: new Date().toISOString(), to: new Date().toISOString(), peakAt: new Date().toISOString(), gust: null, direction: null } } as const
     const to = async (audience?: Parameters<typeof push.send>[2]) => {
       await push.send({ id: boatId, name: 'Blue Haven' }, event, audience)
       return calls.splice(0).map((u) => u.split('/').at(-1)).sort()

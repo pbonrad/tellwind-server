@@ -21,6 +21,8 @@ export interface WeatherWarningDto {
   kind: WarningKind
   /** The first forecast step with it. */
   from: string
+  /** The last one within WARNING_HOURS; steps in between may be without it. */
+  to: string
   /** The step with the strongest gust (gusts) or the first with a thunderstorm. */
   peakAt: string
   /** Strongest gust (m/s); null for thunder without a gust value. */
@@ -31,6 +33,20 @@ export interface WeatherWarningDto {
 
 /** OpenWeatherMap-style ids 200–299 = thunderstorm (weather/wmo.ts maps WMO 95–99 there). */
 export const isThunder = (conditionId: number | null) => conditionId !== null && conditionId >= 200 && conditionId < 300
+
+/** From which gust on (m/s) a step counts: the threshold, a little lower while a gust warning is active. */
+const gustLimit = (settings: WeatherAlertSettings, active: readonly WarningKind[]) =>
+  (active.includes('gusts') ? settings.gustKn - GUST_HYSTERESIS_KN : settings.gustKn) * KNOT
+const isGusty = (s: ForecastStepDto, limit: number) => s.windGust !== null && s.windGust >= limit
+
+/**
+ * Every step ahead (its `ts`) with such gusts or a thunderstorm, for the marks in the forecast: by the same rules as
+ * the warnings, but over the whole forecast, not only WARNING_HOURS. Pure.
+ */
+export function warnedSteps(forecast: ForecastStepDto[], settings: WeatherAlertSettings, now: Date, active: readonly WarningKind[] = []): string[] {
+  const limit = gustLimit(settings, active)
+  return forecast.filter((s) => Date.parse(s.ts) > now.getTime() && (isGusty(s, limit) || (settings.thunder && isThunder(s.conditionId)))).map((s) => s.ts)
+}
 
 /**
  * Warnings in the forecast steps within WARNING_HOURS after `now`. Pure. `active`: kinds warned about before;
@@ -48,16 +64,16 @@ export function weatherWarnings(
     return t > now.getTime() && t <= until
   })
   const warnings: WeatherWarningDto[] = []
-  const limit = (active.includes('gusts') ? settings.gustKn - GUST_HYSTERESIS_KN : settings.gustKn) * KNOT
-  const gusty = steps.filter((s) => s.windGust !== null && s.windGust >= limit)
+  const limit = gustLimit(settings, active)
+  const gusty = steps.filter((s) => isGusty(s, limit))
   if (gusty.length) {
     const peak = gusty.reduce((a, b) => (b.windGust! > a.windGust! ? b : a))
-    warnings.push({ kind: 'gusts', from: gusty[0]!.ts, peakAt: peak.ts, gust: peak.windGust, direction: peak.windDirection })
+    warnings.push({ kind: 'gusts', from: gusty[0]!.ts, to: gusty.at(-1)!.ts, peakAt: peak.ts, gust: peak.windGust, direction: peak.windDirection })
   }
   const stormy = settings.thunder ? steps.filter((s) => isThunder(s.conditionId)) : []
   if (stormy.length) {
     const first = stormy[0]!
-    warnings.push({ kind: 'thunder', from: first.ts, peakAt: first.ts, gust: first.windGust, direction: first.windDirection })
+    warnings.push({ kind: 'thunder', from: first.ts, to: stormy.at(-1)!.ts, peakAt: first.ts, gust: first.windGust, direction: first.windDirection })
   }
   return warnings
 }

@@ -2111,7 +2111,7 @@ button.weather-warning:hover {
   flex: none;
   color: var(--text);
 }
-/* the step a warning peaks at: tinted like the warning strip above, with its colour as a bar on top
+/* every step with gusts above the limit or a thunderstorm: tinted like the warning strip above, with its colour as a bar on top
    (no frame: it cut through the wind value where that is wider than the column) */
 .forecast-strip button.forecast-warned {
   border-top: 3px solid var(--warning);

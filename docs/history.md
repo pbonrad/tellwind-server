@@ -497,6 +497,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   closing the pop-up doesn't zoom back out ("Show all" does). On phones the page scrolls up to the map when it is out of view. It ends "Show all" and "Follow boat", or the next data would pull the map away again.
 - No obstructions in "On the way" (owner, 2026-12-26): the word says nothing, and the map hardly ever knows what one is or how deep. Rocks and wrecks stay;
   obstructions stay on the map, and suggested routes still keep clear of them.
+- Weather warnings (owner, 2026-12-26): the forecast marks every step with gusts above the limit or a thunderstorm in the 24 hours shown, not only the strongest;
+  the dashboard's warning says from when to when and when it is strongest. Still one warning per kind for the next 12 hours; the notifications stay as they are.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

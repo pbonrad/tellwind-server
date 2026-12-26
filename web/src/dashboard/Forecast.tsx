@@ -104,7 +104,7 @@ function Curve({ points, top }: { points: CurvePoint[]; top: number }) {
  * changes both the next 24 hours in 3-hour steps and the row per day, each topic with its own drawing; all days share
  * one scale. An hour or a day shows the charts of all topics, the chosen one's first, in the list's place (owner's decision: not over the map in a
  * pop-up, no List / Chart switch), "‹ Forecast" or Escape brings the list back. Times in the browser's time zone, like everywhere.
- * `current`: the weather now, the first column. `earlier`: the steps before it, which make today's row a whole day (its past dimmed). `marked`: steps (their `ts`) a weather warning peaks at.
+ * `current`: the weather now, the first column. `earlier`: the steps before it, which make today's row a whole day (its past dimmed). `marked`: every step (its `ts`) with gusts or a thunderstorm the owner wants to be warned about.
  */
 export function Forecast({
   steps,
@@ -354,7 +354,7 @@ export function Forecast({
                     <button type="button" className={warned ? 'forecast-warned' : undefined} onClick={(e) => open(s.ts, e.currentTarget)}>
                       <span className="forecast-time">
                         {isNow ? t('forecast.now') : formatTime(topic === 'rain' ? new Date(Date.parse(s.ts) - 3 * HOUR) : s.ts, timeZone)}
-                        {/* a weather warning's peak (owner and crew dashboard) */}
+                        {/* gusts above the limit or a thunderstorm (owner and crew dashboard) */}
                         {warned ? <Hidden>, {t('warning.title')}</Hidden> : null}{' '}
                       </span>
                       {hourContent(s)}
