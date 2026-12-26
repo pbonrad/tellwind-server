@@ -100,6 +100,28 @@ export function oppositeOf(mark: Lateral, among: Lateral[]): Lateral | null {
   return others.length ? others.reduce((a, b) => (metres(b) < metres(a) ? b : a)) : null
 }
 
+/** The safe water marks in these tiles (red and white): the entrance or the middle of a channel. */
+export function safeWaterIn(tiles: Tile[]): [number, number][] {
+  const found = new Map<string, [number, number]>()
+  for (const t of tiles) {
+    if (!t.data) continue
+    try {
+      const layer = new VectorTile(new PbfReader(t.data)).layers.seamark
+      for (let i = 0; layer && i < layer.length; i++) {
+        const f = layer.feature(i)
+        if (f.type !== 1 || !/^(buoy|beacon)_safe_water$/.test(String(f.properties.type ?? f.properties['seamark:type']))) continue
+        const { geometry } = f.toGeoJSON(t.x, t.y, SEAMAP_ZOOM)
+        if (geometry.type !== 'Point') continue
+        const [lon, lat] = geometry.coordinates as [number, number]
+        found.set(`${lon.toFixed(5)},${lat.toFixed(5)}`, [lon, lat])
+      }
+    } catch {
+      // a tile that cannot be read says nothing
+    }
+  }
+  return [...found.values()]
+}
+
 function marksIn(tiles: Tile[], zoom = SEAMAP_ZOOM): Record<Side, [number, number][]> {
   const found: Record<Side, Map<string, [number, number]>> = { port: new Map(), starboard: new Map(), north: new Map(), east: new Map(), south: new Map(), west: new Map() }
   for (const t of tiles) {

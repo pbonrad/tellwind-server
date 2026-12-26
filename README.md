@@ -632,6 +632,8 @@ Good to know:
   - A start or end in a harbour too shallow for the boat at the lowest tide: the way there is worked out for high water. Within 5 nm of it the line
     no longer goes round water that is only a little too shallow, but still avoids flats that fall dry where it can. It says how much more water than at the lowest tide
     the way needs; it stays marked as too shallow, and once saved the Weather tab shows when there is enough, which may be on few days or never.
+  - Near the start and the end it leads past red and white safe water buoys, which often mark the entrance of a channel, where that is hardly longer. It does
+    not weave out through a row of buoys of one colour and back, into the ships' channel, where it can stay on one side.
   - It keeps off land, breakwaters, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
     cardinal marks on their named side, and goes round a shoal with such marks around it unless that is far. Between a channel's red and green marks it may go where a coarse survey shows too little water;
     beside a wide fairway for ships, such as the Elbe's, it rather stays outside, and crosses it the short way.

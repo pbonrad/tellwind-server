@@ -60,7 +60,7 @@ export class Router {
   readonly beside: Uint8Array
   /** 1: between a channel's marks and clear of them, whatever the depth. */
   readonly marked: Uint8Array
-  /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark and near wind turbines: round it unless that is far; 3: close to a mark; 4: in a fairway for ships: outside of it, or square across; `BESIDE_WALL`: right beside a breakwater. */
+  /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark and near wind turbines: round it unless that is far; 3: close to a mark; 4: in a fairway for ships: outside of it, or square across; `BESIDE_WALL`: right beside a breakwater; `IN_ROW`: between two marks of a row not to weave through. */
   readonly slow: Uint8Array
   /** By `BARRED`; 0: nothing. And what a bridge costs in each of its cells. */
   readonly barred: Uint8Array

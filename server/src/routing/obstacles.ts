@@ -13,7 +13,7 @@ import { UNKNOWN } from '../seascape/tiles.ts'
 import type { Canals } from './canals.ts'
 import { closed as shut } from './grid.ts'
 import type { Router } from './router.ts'
-import { AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
+import { AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, IN_ROW, MARK_ROW, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
 import { insideShoals } from './shoals.ts'
 
 interface Rock {
@@ -51,6 +51,8 @@ export class Obstacles {
   readonly laterals = new Map<string, Lateral>()
   /** Every tile read, for the channels: their marks may lie in several. */
   readonly read: Tile[] = []
+  /** Neighbours in rows of marks that are dear to cross: the line found without would weave through them. */
+  woven: [Lateral, Lateral][] = []
   /** Replaced, never changed, once the tiles show others. */
   channels: Channel[] = []
   /** From gate to gate, where marks stand too far apart for a channel, and between those that stand by turns. */
@@ -248,6 +250,20 @@ export class Obstacles {
       }
     }
     for (const cell of this.#fairway) if (!slow[cell] && !marked[cell]) slow[cell] = 3
+    for (const [a, b] of this.woven) {
+      const [p, q] = [grid.positionOf(...a.place), grid.positionOf(...b.place)]
+      const parts = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) * 3)
+      let last: { x: number; y: number } | null = null
+      for (let k = 0; k <= parts; k++) {
+        const [x, y] = [Math.floor(p.x + ((q.x - p.x) * k) / parts), Math.floor(p.y + ((q.y - p.y) * k) / parts)]
+        if (x < 0 || y < 0 || x >= width || y >= height) continue
+        // without gaps: no step leads through between two of its cells that meet at a corner
+        for (const cell of last && last.x !== x && last.y !== y ? [y * width + x, last.y * width + x] : [y * width + x]) {
+          if (slow[cell] !== 1 && !marked[cell] && !open(cell)) slow[cell] = IN_ROW
+        }
+        last = { x, y }
+      }
+    }
     for (const m of marks) {
       const others = marks.filter((o) => o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 2 * far)
       for (let k = 0; k <= rays; k++) {
@@ -263,6 +279,45 @@ export class Obstacles {
       }
     }
     for (const cell of this.#router.walls.cells) if (!slow[cell] && !marked[cell]) slow[cell] = BESIDE_WALL
+  }
+
+  /** Neighbours in a row of marks of one colour (`MARK_ROW`): each is one of the two nearest to the other. */
+  #rows(): [Lateral, Lateral][] {
+    const all = [...this.laterals.values()]
+    const wide = all.filter((l) => !oppositeOf(l, all))
+    const apart = (a: Lateral, b: Lateral) => distances([a.place, b.place])[1]!
+    const next = wide.map((l) => wide.flatMap((o, k) => (o !== l && o.side === l.side && apart(o, l) <= MARK_ROW.apart ? [{ k, off: apart(o, l) }] : [])).sort((a, b) => a.off - b.off).slice(0, 2).map(({ k }) => k))
+    return wide.flatMap((l, i) => next[i]!.filter((k) => k > i && next[k]!.includes(i)).map((k): [Lateral, Lateral] => [l, wide[k]!]))
+  }
+
+  /** The rows of marks a line crosses out and back within `MARK_ROW.hop`, but for those known (`woven`). */
+  wovenBy(line: [number, number][]): [Lateral, Lateral][] {
+    const { grid } = this.#router
+    const pairs = this.#rows()
+    const row = new Map<Lateral, Lateral>()
+    const whole = (l: Lateral): Lateral => (row.has(l) ? whole(row.get(l)!) : l)
+    for (const [a, b] of pairs) if (whole(a) !== whole(b)) row.set(whole(a), whole(b))
+    const at = line.map((p) => grid.positionOf(...p))
+    type At = { x: number; y: number }
+    const side = (p: At, q: At, r: At) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+    const along = distances(line)
+    /** Where the line crosses each row (m from its start). */
+    const crossings = new Map<Lateral, number[]>()
+    for (const [a, b] of pairs) {
+      const [p, q] = [grid.positionOf(...a.place), grid.positionOf(...b.place)]
+      at.slice(1).forEach((d, i) => {
+        const c = at[i]!
+        const [before, after] = [side(p, q, c), side(p, q, d)]
+        if (before * after >= 0 || side(c, d, p) * side(c, d, q) >= 0) return
+        const here = along[i]! + (along[i + 1]! - along[i]!) * (before / (before - after))
+        crossings.set(whole(a), [...(crossings.get(whole(a)) ?? []), here])
+      })
+    }
+    const hops = (row: Lateral) => {
+      const there = (crossings.get(row) ?? []).sort((x, y) => x - y)
+      return there.some((x, k) => k > 0 && x - there[k - 1]! <= MARK_ROW.hop)
+    }
+    return pairs.filter(([a, b]) => hops(whole(a)) && !this.woven.some(([c, d]) => c === a && d === b))
   }
 
   /** Reads the tiles along a line that were not read yet. */

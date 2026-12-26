@@ -422,3 +422,82 @@ describe('a line with fewer points', () => {
     expect(simplify(line.slice(0, 2), 3)).toHaveLength(2)
   })
 })
+
+describe('past the safe water marks near the ends (owner, 2026-12-26: Pye End)', () => {
+  const buoy = (...at: Point): Shape => ({ layer: 'seamark', type: 1, points: [at], properties: { type: 'buoy_safe_water', 'seamark:type': 'buoy_safe_water', color: 'red_white' } })
+  const sea = (columns = 1) => {
+    const grid = emptyGrid({ x: X, y: Y, columns, rows: 1 })
+    grid.depth.fill(1000)
+    return grid
+  }
+  const past = async (grid: Grid, marks: Shape[], to: Point = EAST) => {
+    const found = await suggestOn(grid, grid.placeAt(...WEST), grid.placeAt(...to), { draft: 1.9, seamap: close(grid, marks) })
+    const route = 'routes' in found ? found.routes[0]! : null
+    /** How far the line passes from a place (cells). */
+    const off = (...[x, y]: Point) => {
+      const line = route!.line.map((p) => grid.positionOf(...p))
+      return Math.min(...line.slice(1).map((b, i) => {
+        const a = line[i]!
+        const t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2)))
+        return Math.hypot(a.x + t * (b.x - a.x) - x, a.y + t * (b.y - a.y) - y)
+      }))
+    }
+    return { route: route!, off }
+  }
+
+  it('close past one, and past several in any order; the ends stay', async () => {
+    const grid = sea()
+    // 460 m beside the straight line, 1.4 km from the end
+    const one = await past(grid, [buoy(190, 138)])
+    expect(one.off(190, 138)).toBeLessThan(3)
+    expect(one.route.line[0]).toEqual(grid.placeAt(...WEST))
+    expect(one.route.line.at(-1)).toEqual(grid.placeAt(...EAST))
+    expect(one.route.length).toBeCloseTo(distances(one.route.line).at(-1)!, 3)
+    for (const marks of [[buoy(190, 138), buoy(60, 118)], [buoy(60, 118), buoy(190, 138)]]) {
+      const both = await past(grid, marks)
+      expect(both.off(190, 138)).toBeLessThan(3)
+      expect(both.off(60, 118)).toBeLessThan(3)
+    }
+  })
+
+  it('not where that is long, far from both ends, or through too shallow water', async () => {
+    const straight = 128
+    const grid = sea()
+    expect((await past(grid, [buoy(190, straight + 20)])).route.line).toHaveLength(2)
+    const wide = sea(3)
+    expect((await past(wide, [buoy(380, straight + 10)], [730, straight])).route.line).toHaveLength(2)
+    const shoal = sea()
+    for (let y = straight + 5; y <= straight + 20; y++) shoal.depth.fill(50, y * shoal.width + 180, y * shoal.width + 200)
+    expect((await past(shoal, [buoy(190, straight + 10)])).off(190, straight + 10)).toBeGreaterThan(5)
+  })
+})
+
+describe('not through a row of buoys and back (owner, 2026-12-26: the red ones off Harwich)', () => {
+  const red = (x: number, y: number): Shape => ({ layer: 'seamark', type: 1, points: [[x, y]], properties: { type: 'buoy_lateral', category: 'port' } })
+  /** Deep, with a shallower shelf, its edge just north of a row of red buoys (y 124); deep again at both ends. 46 m a cell. */
+  const shelf = (from: number, to: number) => {
+    const grid = emptyGrid({ x: X, y: Y, columns: 1, rows: 1 })
+    grid.depth.fill(1000)
+    for (let y = 122; y <= 145; y++) grid.depth.fill(260, y * grid.width + from, y * grid.width + to + 1)
+    return grid
+  }
+  const lineOver = async (grid: Grid, marks: Shape[], ends = [30, 220]) => {
+    const [from, to] = [grid.placeAt(ends[0]!, 130), grid.placeAt(ends[1]!, 130)]
+    const found = await suggestOn(grid, from, to, { draft: 1.9, seamap: close(grid, marks) })
+    const line = 'routes' in found ? found.routes[0]!.line : []
+    expect(line[0]).toEqual(from)
+    expect(line.at(-1)).toEqual(to)
+    return Math.min(...line.map((p) => grid.positionOf(...p).y))
+  }
+  const row = (from: number, to: number) => Array.from({ length: Math.floor((to - from) / 25) + 1 }, (_, k) => red(from + 25 * k, 124))
+
+  it('a short hop round the outside of a buoy is left out; miles along the outside are not', async () => {
+    // out into the deep water beside the shelf without buoys, and back
+    const short = shelf(119, 131)
+    expect(await lineOver(short, [], [105, 145])).toBeLessThan(124)
+    expect(await lineOver(short, row(75, 175), [105, 145])).toBeGreaterThan(124)
+    const long = shelf(60, 190)
+    expect(await lineOver(long, [])).toBeLessThan(124)
+    expect(await lineOver(long, row(35, 215))).toBeLessThan(124)
+  })
+})

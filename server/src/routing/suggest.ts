@@ -1,7 +1,7 @@
-import { distances } from '../geo/line.ts'
+import { distances, part } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import type { RegisterObject } from '../registers/register.ts'
-import { cardinalsIn, type Cardinal } from '../seamap/channels.ts'
+import { cardinalsIn, safeWaterIn, type Cardinal } from '../seamap/channels.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
 import type { GetSeamap } from '../seascape/along.ts'
 import type { SeascapeTiles } from '../seascape/tiles.ts'
@@ -11,7 +11,7 @@ import { areaAround, depthGrid, type Area, type Grid } from './grid.ts'
 import { Obstacles } from './obstacles.ts'
 import { Router } from './router.ts'
 import { atHighWater } from './highwater.ts'
-import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, RECOMMENDED, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
+import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, RECOMMENDED, SAFE_WATER, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
 
 /**
  * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
@@ -108,14 +108,15 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
       const ends = search.ends(costs, last)
       nothing = ends === 'none' ? 'no_water' : 'no_way'
       if (typeof ends === 'string') continue
-      const best = await search.route('recommended', ends, costs, last)
-      if (!best) continue
+      const found = await search.route('recommended', ends, costs, last)
+      if (!found) continue
       if (tidal.length && costs === THROUGH_RED && !raised) {
-        const high = atHighWater(grid, best.line, tidal.map((end) => best.line.at(-end)!), opts.draft)
-        const found = high && (await suggestOn(high, from, to, opts, canals, register, true))
+        const high = atHighWater(grid, found.line, tidal.map((end) => found.line.at(-end)!), opts.draft)
+        const there = high && (await suggestOn(high, from, to, opts, canals, register, true))
         // at the lowest tide it stays too shallow
-        if (found && 'routes' in found) return { ...found, status: 'shallow', highWater: true }
+        if (there && 'routes' in there) return { ...there, status: 'shallow', highWater: true }
       }
+      const best = await search.pastSafeWater(await search.unwoven(found, ends, costs, last), ends, costs, last)
       const routes = [best]
       const enough = Math.max(SAVES.metres, best.length * SAVES.share)
       // straight across land it would not save enough: not looked for
@@ -128,6 +129,29 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
   }
   const blockers = nothing === 'no_way' ? await search.blockers() : []
   return { status: nothing, ...(blockers.length ? { blockers } : {}) }
+}
+
+/** Routes one after the other as one. */
+function together(routes: SuggestedRoute[]): SuggestedRoute {
+  const passed = routes.map((r) => r.passed).filter((p) => p !== null)
+  const clear = routes.map((r) => r.clearOfRocks).filter((c) => c !== null)
+  return {
+    kind: 'recommended',
+    line: routes.flatMap((r, k) => (k ? r.line.slice(1) : r.line)),
+    length: routes.reduce((sum, r) => sum + r.length, 0),
+    clearOfRocks: clear.length < routes.length ? null : Math.min(...clear),
+    prohibited: routes.some((r) => r.prohibited),
+    passed:
+      passed.length < routes.length
+        ? null
+        : {
+            canals: passed.reduce((sum, p) => sum + p.canals, 0),
+            narrow: passed.reduce((sum, p) => sum + p.narrow, 0),
+            locks: passed.flatMap((p) => p.locks),
+            bridges: passed.flatMap((p) => p.bridges),
+            closedLocks: passed.flatMap((p) => p.closedLocks),
+          },
+  }
 }
 
 /** The searches between two places, each again until its line is clear of what the tiles along it show. */
@@ -194,6 +218,87 @@ class Search {
       }
     }
     return null
+  }
+
+  /** The same route on one side of a row of marks it weaves through (`MARK_ROW`), where there is such a way. */
+  async unwoven(found: SuggestedRoute, ends: [number, number], costs: Costs, last: Last): Promise<SuggestedRoute> {
+    const obstacles = this.#obstacles
+    const before = obstacles.woven
+    let best = found
+    // another row may lie beside the new line
+    for (let k = 0; k < 3; k++) {
+      const rows = obstacles.wovenBy(best.line)
+      if (!rows.length) break
+      const known = obstacles.woven
+      obstacles.woven = [...known, ...rows]
+      const other = await this.route('recommended', ends, costs, last)
+      if (!other || !this.#noWorse(other, best) || other.length > found.length + MARK_ROW.longer || this.#weaves(other.line) >= this.#weaves(best.line)) {
+        obstacles.woven = known
+        break
+      }
+      best = other
+    }
+    if (best === found) obstacles.woven = before
+    return best
+  }
+
+  /** How many legs between marks of a row a line crosses that it would better not. */
+  #weaves(line: [number, number][]): number {
+    const obstacles = this.#obstacles
+    const known = obstacles.woven
+    obstacles.woven = []
+    const n = obstacles.wovenBy(line).length
+    obstacles.woven = known
+    return n
+  }
+
+  /** Nothing given up for it: too shallow water, the distance from rocks, a prohibited area. */
+  #noWorse(route: SuggestedRoute, than: SuggestedRoute): boolean {
+    return !(route.prohibited && !than.prohibited) && (route.clearOfRocks ?? 0) >= (than.clearOfRocks ?? 0) && this.#shallow(route.line) <= this.#shallow(than.line) + 1
+  }
+
+  /** The same route by way of the safe water marks near its ends (`SAFE_WATER`). */
+  async pastSafeWater(found: SuggestedRoute, ends: [number, number], costs: Costs, last: Last): Promise<SuggestedRoute> {
+    const { grid } = this.#router
+    const { off, within, least, longer, beside } = SAFE_WATER
+    // each between two cells: the ends and the marks passed so far
+    let legs = [{ from: ends[0], to: ends[1], route: found }]
+    for (const mark of safeWaterIn(this.#obstacles.read)) {
+      const whole = legs.reduce((sum, l) => sum + l.route.length, 0)
+      let near = { off: Infinity, leg: 0, along: 0, place: mark as number[] }
+      let before = 0
+      legs.forEach(({ route }, leg) => {
+        const along = distances(route.line)
+        for (let at = 0; at <= route.length; at += grid.cellM / 2) {
+          const place = part(route.line, along, at, at)[0]!
+          const d = distances([place, mark])[1]!
+          if (d < near.off) near = { off: d, leg, along: before + at, place }
+        }
+        before += route.length
+      })
+      const rest = Math.min(near.along, whole - near.along)
+      if (near.off < off[0] || near.off > off[1] || rest < least || rest > within) continue
+      const share = beside / near.off
+      const cell = grid.cellAt(mark[0] + (near.place[0]! - mark[0]) * share, mark[1] + (near.place[1]! - mark[1]) * share)
+      const old = legs[near.leg]!
+      if (cell < 0 || cell === old.from || cell === old.to || !this.#router.costOf(cell, costs)) continue
+      const there = await this.route('recommended', [old.from, cell], costs, last)
+      const on = there && (await this.route('recommended', [cell, old.to], costs, last))
+      if (!on || there.length + on.length - old.route.length > longer * rest) continue
+      if (!this.#noWorse(together([there, on]), old.route)) continue
+      legs = legs.toSpliced(near.leg, 1, { from: old.from, to: cell, route: there }, { from: cell, to: old.to, route: on })
+    }
+    return legs.length > 1 ? together(legs.map((l) => l.route)) : found
+  }
+
+  /** How much of a line lies in too shallow water (cells). */
+  #shallow(line: [number, number][]): number {
+    let sum = 0
+    for (let k = 1; k < line.length; k++) {
+      const { length, parts, cellAt } = legOver(this.#router.grid, line[k - 1]!, line[k]!)
+      for (let i = 0; i <= parts; i++) if (this.#router.isRed(cellAt(i))) sum += length / (parts + 1)
+    }
+    return sum
   }
 
   /** Where a route starts and ends, with what is closed now. */

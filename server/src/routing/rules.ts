@@ -45,10 +45,11 @@ export const BESIDE_CHANNEL_M = 150
 export const MARKED_LESS = 0.15
 /** The least any cell can cost. */
 export const LEAST_COST = 1 - MARKED_LESS
-/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; in a fairway for ships; right beside a breakwater. */
-export const SLOW_COST = [0, 5, 1.5, 1, 1.5]
+/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; in a fairway for ships; right beside a breakwater; between two marks of a row the line wove through. */
+export const SLOW_COST = [0, 5, 1.5, 1, 1.5, 3]
 /** The last of these: a canal's line does not pay it, as dams along its banks are mapped as groynes (the Ringvaart at the Kagerplassen). */
 export const BESIDE_WALL = 4
+export const IN_ROW = 5
 /** Beside land means nearer than this. */
 export const SHORE_M = 300
 
@@ -71,7 +72,7 @@ export const MOVED_FOR_DEPTH_M = 500
  */
 export const HIGH_WATER_M = 9260
 /** Water there as shallow as the shallowest place of the way in, on top; it grows with the square: what is a little too shallow at the lowest tide hardly counts, flats falling dry do. */
-export const HIGH_WATER_COST = 3
+export const HIGH_WATER_COST = 10
 /** A route starts on the network only where that is so much nearer than open water (cells): out there the depths decide. */
 export const NETWORK_LATER = 3
 /** Between a cell and a point of the network in it: about how far apart they are (cells). */
@@ -99,6 +100,20 @@ export const MOST_SEARCHES = 12
 export const MOST_WITH_CANALS = 25
 /** Marked channels are looked for this far around both ends and the shortest way. */
 export const CHANNELS_M = { ends: 2000, way: 700 }
+
+/**
+ * A safe water mark near a start or end often is the entrance of the channel there (owner, 2026-12-26: Pye End): the recommended line leads past it where
+ * it lies `off` it (m; nearer it does already), `within` so far of an end and not right at it (`least`), and the way
+ * between is at most `longer` by this share of it. `beside`: so far from the mark itself. Never through more too shallow water, nearer to rocks or into a prohibited area.
+ */
+export const SAFE_WATER = { off: [100, 1000], within: 9260, least: 300, longer: 0.1, beside: 60 } as const
+
+/**
+ * Red or green marks up to `apart` (m) from the next one of their colour, those of a fairway too wide for pairs, are a row. A line that crosses one row
+ * out and back within `hop` (m; for longer it follows the row's other side: Stavoren to Lemmer) is searched again with it dear to cross (owner, 2026-12-26: off Harwich, round the outside of a red buoy into the ships' channel);
+ * taken where it is at most so much `longer` (m) and has no more too shallow water. Dear for every line, 15 of the 27 known routes changed, some for the worse.
+ */
+export const MARK_ROW = { apart: 1300, hop: 1852, longer: 250 } as const
 
 // ---- Marks, structures and areas (obstacles.ts) ----
 

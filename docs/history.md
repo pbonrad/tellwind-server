@@ -508,6 +508,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Suggested routes and the tide (owner, 2026-12-26: Harwich to Titchmarsh Marina): the lowest tide counts as long as there is a way. Only a harbour that cannot be reached so is
   worked out for high water, within 5 nm of it, with as much tide as its shallowest place needs, at most about the highest; it says how much. Shallow bars in the middle
   of a route still count at the lowest tide.
+- Suggested routes pass close by a safe water buoy (red and white) near the start or end (owner, 2026-12-26: they often mark the entrance into a river or channel): within
+  5 nm of it, up to 1 km off the line, at most 10 % longer. Farther out they are left: there they stand in fairways for ships.
+- Suggested routes stay on one side of a row of red or green buoys instead of a short hop out and back (owner, 2026-12-26: off Harwich the yachts' way lies outside the ships' channel). Mapped fairways
+  are not avoided as such: the map does not say which are for ships, in the Netherlands most are the yachts' way.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

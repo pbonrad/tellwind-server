@@ -564,6 +564,7 @@ Decided and built 2026-12-26.
 
 - Too little water all week: a planned route shows the times with the most water, with the depth at each tide, and the best departures suggest them.
 - Suggested routes to a harbour too shallow at the lowest tide: worked out for high water, with how much tide they need, instead of ending in deep water elsewhere.
+- Suggested routes lead past safe water buoys near the start and the end, which often mark a channel's entrance, and stay on one side of a row of buoys.
 
 ## Computed routes
 
