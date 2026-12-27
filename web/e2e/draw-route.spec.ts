@@ -317,7 +317,7 @@ test('a route is suggested between two points, taken back with one undo, and sav
     await expect(suggest).toHaveCount(0)
     await press(150, -120)
     // by itself
-    await expect(page.getByText(/^Suggested for a draft of 1.90? m/)).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(/^Suggested for 1.90? m draft/)).toBeVisible({ timeout: 30_000 })
     await expect(suggest).toHaveCount(0)
     const total = page.locator('.editor-totals')
     await expect(total).not.toContainText('2 points')

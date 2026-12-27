@@ -654,6 +654,9 @@ html.map-full body {
 .gauge-tide {
   font-size: 0.875rem;
 }
+.gauge-tide::first-letter {
+  text-transform: uppercase;
+}
 .gauge-line.gauge-tide-only {
   stroke-dasharray: 5 4;
 }

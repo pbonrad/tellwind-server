@@ -101,7 +101,7 @@ describe('an arrow’s panel', () => {
     show(() => Response.json(dayOf(600_000)))
     const panel = screen.getByRole('region', { name: 'Current' })
     await waitFor(() => expect(panel.textContent).toContain('1.0 kn to E'))
-    expect(panel.textContent).toMatch(/Strongest of this tide 2\.0 kn at 0?3:00.*, turns/)
+    expect(panel.textContent).toMatch(/Strongest of this tide 2\.0 kn at 0?3:00.*turns/)
     expect(panel.textContent).toContain('Forecast ·')
     const chart = screen.getByRole('slider', { name: 'Time of day' })
     for (let i = 0; i < 5; i++) fireEvent.keyDown(chart, { key: 'PageUp' })

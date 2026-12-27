@@ -558,7 +558,7 @@ function StartFromBoat({ editor }: { editor: RouteEditor }) {
   )
 }
 
-/** "2 locks", "6 bridges to open": what a suggested route asks for on the way (0.34). */
+/** "2 locks", "6 bridges": what a suggested route asks for on the way (0.34). */
 function passesText({ passes }: SuggestedRoute): string[] {
   if (!passes) return []
   const count = (verdict: PassedBridge['verdict']) => passes.bridges.filter((b) => b.verdict === verdict).length
@@ -576,28 +576,25 @@ function blockedText(blockers: RouteSuggestion['blockers'], airHeight: number | 
   return tn('suggest.blocked', bridges.length, { names: bridgeNames(bridges), height: formatBoatLength(airHeight) })
 }
 
-/** "Dorpsbrug: out of service until 5 Mar" */
-function closedText({ name, kind, closure }: SuggestionBlocker): string {
-  const text = closureText(closure!)
-  return t('suggest.closed', { name: name ?? t(kind === 'lock' ? 'way.unnamedLock' : 'suggest.aBridge'), closure: text[0]!.toLowerCase() + text.slice(1) })
-}
+/** "Dorpsbrug out of service": since when and until when is in "On the way". */
+const closedText = ({ name, kind, closure }: SuggestionBlocker) => t(`suggest.out.${closure!.effect}`, { name: name ?? t(kind === 'lock' ? 'way.unnamedLock' : 'suggest.aBridge') })
 
-/** "12 nm longer because of Dorpsbrug (10.20 m): too low for the boat (17.00 m high)." */
-function detourText({ longer, blockers }: NonNullable<RouteSuggestion['detour']>, airHeight: number | null): string {
+/** "15.6 nm longer: Dorpsbrug (9.16 m) is too low" */
+function detourText({ longer, blockers }: NonNullable<RouteSuggestion['detour']>): string {
   const [bridges, locks] = [blockers.filter((b) => b.kind === 'bridge'), blockers.filter((b) => b.kind === 'lock')]
   const names = [bridges.length ? bridgeNames(bridges) : null, ...locks.map((b) => b.name ?? t('way.unnamedLock'))].filter((n) => n !== null).join(', ')
   const why = blockers.every((b) => b.closure)
-    ? `${blockers.map(closedText).join(', ')}.`
+    ? blockers.map(closedText).join(', ')
     : blockers.some((b) => b.closure) || (bridges.length && locks.length)
       ? t('suggest.closedForBoat', { names })
       : bridges.length
-        ? t('suggest.tooLow', { names, height: formatBoatLength(airHeight) })
+        ? tn('suggest.tooLow', bridges.length, { names })
         : t('suggest.lockClosed', { names })
   return t('suggest.longer', { distance: formatDistance(longer), why })
 }
 
-/** "about 2 h 30 min": to ten minutes, for it is no better than that. */
-const timeText = (seconds: number) => t('suggest.time', { duration: formatDuration(seconds < 3600 ? Math.max(300, Math.round(seconds / 300) * 300) : Math.round(seconds / 600) * 600) })
+/** "2 h 30 min": to ten minutes, for it is no better than that. */
+const timeText = (seconds: number) => formatDuration(seconds < 3600 ? Math.max(300, Math.round(seconds / 300) * 300) : Math.round(seconds / 600) * 600)
 
 /** Bridges by name, the first few. */
 function bridgeNames(bridges: Pick<PassedBridge, 'name' | 'clearance'>[]): string {
@@ -616,7 +613,6 @@ function suggestedText(route: SuggestedRoute): string {
   const tight = depths.stretches.reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
   return [
     formatDistance(lengthOf(coordinates as Point[])), // as the total above, not the server's by a hair
-    timeText(route.seconds),
     prohibited ? t('suggest.withProhibited') : null,
     clearOfRocks === 0 ? t('suggest.withRocks') : null,
     ...passesText(route),
@@ -635,10 +631,32 @@ const Closures = ({ route }: { route: SuggestedRoute }) =>
     </span>
   ))
 
-/** An end moved less than this (m) is the grid's rounding, not worth a word. */
+/** An end moved less than this (m) is the grid's rounding, not worth a word; from the second on it is said at once, not only under "Details". */
 const MOVED_FROM_M = 100
+const MOVED_FAR_M = 926
 /** Less than this in canals (m) is a lock and its approach. */
 const CANALS_FROM_M = 1000
+
+/** What to know about any suggestion, in one line; the rest on request (owner, 2026-12-27: too much text to take in). */
+function SuggestionDetails({ draft, details }: { /** null: beside one point, the general notes came with the whole route. */ draft: number | null; details: string[] }) {
+  const [open, setOpen] = useState(false)
+  if (draft === null && !details.length) return null
+  return (
+    <div className="muted editor-hint">
+      {draft === null ? null : t('suggest.note', { draft: formatBoatLength(draft) })}{' '}
+      <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t(open ? 'suggest.less' : 'suggest.details')}
+      </button>
+      {open ? (
+        <ul className="editor-details">
+          {[...details, ...(draft === null ? [] : [t('suggest.keepsOff'), t('suggest.notKnown')])].map((d) => (
+            <li key={d}>{d}</li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
 
 /** "Suggest a route" between two points, and what to know about the one suggested; one of two is chosen here or on the map. */
 function SuggestRoute({ editor }: { editor: RouteEditor }) {
@@ -686,21 +704,25 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   }
   const { routes, moved, draft, airHeight } = answer
   const route = routes[s.chosen]
-  // counts of a part would look like the whole route's: On the way has those
-  const asks = route && !s.part ? [timeText(route.seconds), ...passesText(route)].join(' · ') : ''
+  const ends = [
+    { off: moved.start, text: t('suggest.movedStart', { distance: formatDistance(moved.start) }) },
+    { off: moved.end, text: t('suggest.movedEnd', { distance: formatDistance(moved.end) }) },
+  ]
   const unknown = route?.passes?.bridges.filter((b) => b.verdict === 'unknown') ?? []
   const notes = [
     s.same ? t('suggest.same') : null,
     answer.status !== 'shallow' ? null : answer.tide === null ? t('suggest.shallow') : t('suggest.highWater', { tide: formatDepth(answer.tide) }),
-    routes.length === 1 && answer.detour ? detourText(answer.detour, airHeight) : null,
+    routes.length === 1 && answer.detour ? detourText(answer.detour) : null,
     route?.prohibited ? t('suggest.prohibited') : null,
-    moved.start >= MOVED_FROM_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
-    moved.end >= MOVED_FROM_M ? t('suggest.movedEnd', { distance: formatDistance(moved.end) }) : null,
+    ...ends.map((e) => (e.off >= MOVED_FAR_M ? e.text : null)),
     s.movedThrough >= MOVED_FROM_M ? t('suggest.movedThrough', { distance: formatDistance(s.movedThrough) }) : null,
     route?.clearOfRocks === 0 ? t('suggest.rocksNear') : route?.clearOfRocks === null ? t('suggest.rocksUnknown') : null,
     unknown.length ? t('suggest.checkHeight', { names: bridgeNames(unknown) }) : null,
-    (route?.passes?.canals ?? 0) >= CANALS_FROM_M ? t('suggest.canals', { distance: formatDistance(route!.passes!.canals) }) : null,
     route?.passes === null ? t('suggest.noPasses') : null,
+  ].filter((n) => n !== null)
+  const details = [
+    ...ends.map((e) => (e.off >= MOVED_FROM_M && e.off < MOVED_FAR_M ? e.text : null)),
+    (route?.passes?.canals ?? 0) >= CANALS_FROM_M ? t('suggest.canals', { distance: formatDistance(route!.passes!.canals) }) : null,
   ].filter((n) => n !== null)
   return (
     <div className="editor-suggested">
@@ -709,27 +731,22 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
           {routes.map((r, i) => (
             <button key={r.kind} type="button" aria-pressed={i === s.chosen} onClick={() => s.choose(i)}>
               <strong>{t(`suggest.${r.kind}`)}</strong>
+              <strong className="editor-time">{timeText(r.seconds)}</strong>
               <span>{suggestedText(r)}</span>
               <Closures route={r} />
             </button>
           ))}
         </div>
       ) : null}
-      {routes.length === 1 && asks ? (
-        <p className="editor-asks">
-          <strong>{asks}</strong>
-        </p>
-      ) : null}
       {routes.length === 1 && route?.closures.length ? (
-        <p className="editor-closed">
-          <Closures route={route} />
-          {route.kind === 'short' ? t('suggest.noWayRound') : null}
-        </p>
+        <p className="editor-closed">{route.kind === 'short' ? <span className="route-closed">{t('suggest.noWayRound', { closed: route.closures.map(closedText).join(', ') })}</span> : <Closures route={route} />}</p>
       ) : null}
       {notes.length ? (
-        <p className="editor-note" role="status">
-          {notes.join(' ')}
-        </p>
+        <div className="editor-note" role="status">
+          {notes.map((n) => (
+            <p key={n}>{n}</p>
+          ))}
+        </div>
       ) : null}
       {/* the general notes came with the whole route; beside one point the map needs the room (phones) */}
       {airHeight === null && route?.passes && !s.part ? (
@@ -737,18 +754,22 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
           {t('suggest.noAirHeight')} {s.owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : null}
         </p>
       ) : null}
-      {s.part ? null : <p className="muted editor-hint">{t('suggest.note', { draft: formatBoatLength(draft) })}</p>}
+      <SuggestionDetails draft={s.part ? null : draft} details={details} />
     </div>
   )
 }
 
-/** Distance and number of points; said aloud as they change. */
+/** Distance and number of points, or how long a suggested route takes (of two, each button says it); said aloud as they change. */
 function Totals({ editor }: { editor: RouteEditor }) {
   const { points } = editor.drawing
   if (!points.length) return null
+  const s = editor.suggest
+  const suggested = s?.state === 'found' && !s.part ? s.answer?.routes : undefined
+  const more = !suggested ? tn('editor.points', points.length) : suggested.length === 1 ? <strong>{timeText(suggested[0]!.seconds)}</strong> : null
   return (
     <p className="editor-totals" role="status">
-      <strong>{formatDistance(lengthOf(points))}</strong> · {tn('editor.points', points.length)}
+      <strong>{formatDistance(lengthOf(points))}</strong>
+      {more ? <> · {more}</> : null}
     </p>
   )
 }

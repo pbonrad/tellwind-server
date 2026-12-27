@@ -277,11 +277,9 @@ export function CurrentPanel({ boatId, position, at, isNow, onClose }: { boatId:
       <p className="gauge-now">
         <strong>{speed}</strong> <span>{to8}</span>
       </p>
-      <p className="gauge-tide">
-        {tide && !slack
-          ? [t('current.strongest', { speed: format('speed', tide.strongest), time: formatClock(new Date(tide.at), new Date(moment)) }), tide.turns === null ? null : t('current.turns', { time: formatClock(new Date(tide.turns), new Date(moment)) })].filter(Boolean).join(', ')
-          : '\u00a0'}
-      </p>
+      {/* always two lines, empty or not: the chart under them stays where it is while pointing along the day */}
+      <p className="gauge-tide">{tide && !slack ? t('current.strongest', { speed: format('speed', tide.strongest), time: formatClock(new Date(tide.at), new Date(moment)) }) : '\u00a0'}</p>
+      <p className="gauge-tide">{tide && !slack && tide.turns !== null ? t('current.turns', { time: formatClock(new Date(tide.turns), new Date(moment)) }) : '\u00a0'}</p>
       <PanelDays
         from={from}
         onGo={(by) => {
