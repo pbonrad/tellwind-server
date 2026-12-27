@@ -1,7 +1,7 @@
 import { distances, nearestOn } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import { breakwatersIn } from '../seamap/breakwaters.ts'
-import { alternatesIn, cardinalsIn, channelsIn, gatesIn, lateralsIn, oppositeOf, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
+import { alternatesIn, cardinalsIn, channelsIn, gatesIn, lateralsIn, oppositeOf, wideFairwaysIn, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landEdgesIn, landIn } from '../seamap/land.ts'
 import { ROCK_SPARE_M } from '../seamap/on-the-way.ts'
@@ -11,6 +11,7 @@ import { SEAMAP_ZOOM, tilesAlong } from '../seamap/tiles.ts'
 import type { GetSeamap } from '../seascape/along.ts'
 import { UNKNOWN } from '../seascape/tiles.ts'
 import type { Canals } from './canals.ts'
+import { Fairways, type WideLeg } from './fairways.ts'
 import { closed as shut } from './grid.ts'
 import type { Router } from './router.ts'
 import { AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, IN_ROW, MARK_ROW, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
@@ -57,22 +58,26 @@ export class Obstacles {
   channels: Channel[] = []
   /** From gate to gate, where marks stand too far apart for a channel, and between those that stand by turns. */
   #gates: (ReturnType<typeof gatesIn>[number] & { byTurns?: boolean })[] = []
-  /** The cells between the rows of the fairways of ships, and what they were worked out from. */
-  #fairway = new Set<number>()
-  #fairways = ''
+  /** The wide ones, too wide for a channel. */
+  readonly fairways: Fairways
+  /** Those of the whole area are known from the start. */
+  readonly #allFairways: boolean
   /** Tiles were out of reach: rocks are not known. */
   failed = false
   #areaTiles = 0
   /** The cells inside the marks around a shoal. */
   readonly #shoals: Set<number>
 
-  /** `marks`: the cardinal marks of the whole area. */
-  constructor(router: Router, opts: { seamap?: GetSeamap | undefined; draft: number; signal?: AbortSignal | undefined }, asked: readonly number[], canals: Canals | null, marks: Cardinal[]) {
+  /** `marks`: the cardinal marks of the whole area; `fairways`: its wide fairways, null: only those in the tiles read. */
+  constructor(router: Router, opts: { seamap?: GetSeamap | undefined; draft: number; signal?: AbortSignal | undefined }, asked: readonly number[], canals: Canals | null, marks: Cardinal[], fairways: WideLeg[] | null) {
     this.#router = router
     this.#opts = opts
     this.#asked = asked
     this.#canals = canals
     this.#shoals = insideShoals(router.grid, marks)
+    this.fairways = new Fairways(router, opts.draft)
+    this.#allFairways = fairways !== null
+    if (fairways) this.fairways.set(fairways)
   }
 
   /** How many marks and structures are known. */
@@ -187,26 +192,6 @@ export class Obstacles {
     for (let i = 0; i < inside.length; i++) if (inside[i]) beside[i] = 0
   }
 
-  #fairwaysOf(gates: ReturnType<typeof gatesIn>): void {
-    const key = JSON.stringify(gates)
-    if (key === this.#fairways) return
-    this.#fairways = key
-    this.#fairway.clear()
-    const { grid } = this.#router
-    const { width, height, cellM } = grid
-    for (const { a, b, half } of gates) {
-      const [p, q] = [grid.positionOf(...a), grid.positionOf(...b)]
-      const [dx, dy] = [q.x - p.x, q.y - p.y]
-      const reach = half / cellM
-      for (let y = Math.max(0, Math.floor(Math.min(p.y, q.y) - reach)); y <= Math.min(height - 1, Math.max(p.y, q.y) + reach); y++) {
-        for (let x = Math.max(0, Math.floor(Math.min(p.x, q.x) - reach)); x <= Math.min(width - 1, Math.max(p.x, q.x) + reach); x++) {
-          const t = Math.max(0, Math.min(1, ((x + 0.5 - p.x) * dx + (y + 0.5 - p.y) * dy) / (dx * dx + dy * dy || 1)))
-          if (Math.hypot(p.x + t * dx - x - 0.5, p.y + t * dy - y - 0.5) <= reach) this.#fairway.add(y * width + x)
-        }
-      }
-    }
-  }
-
   /** The cells of the prohibited areas the places asked for lie in: a way out of them, or into them, is always open. Not of others beside them (Helgoland, 2026-12-25: the harbour's touches the reserve round the island). */
   #around(): Set<number> {
     const { width } = this.#router.grid
@@ -249,7 +234,6 @@ export class Obstacles {
         }
       }
     }
-    for (const cell of this.#fairway) if (!slow[cell] && !marked[cell]) slow[cell] = 3
     for (const [a, b] of this.woven) {
       const [p, q] = [grid.positionOf(...a.place), grid.positionOf(...b.place)]
       const parts = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) * 3)
@@ -279,15 +263,16 @@ export class Obstacles {
       }
     }
     for (const cell of this.#router.walls.cells) if (!slow[cell] && !marked[cell]) slow[cell] = BESIDE_WALL
+    this.fairways.price()
   }
 
-  /** Neighbours in a row of marks of one colour (`MARK_ROW`): each is one of the two nearest to the other. */
+  /** Neighbours in a row of marks of one colour (`MARK_ROW`): each is one of the two nearest to the other. Two that both have one of the other colour across are a channel's; a row goes on up to its first one (off Kornwerderzand, 2026-12-27: behind BO 1). */
   #rows(): [Lateral, Lateral][] {
     const all = [...this.laterals.values()]
-    const wide = all.filter((l) => !oppositeOf(l, all))
+    const paired = all.map((l) => oppositeOf(l, all) !== null)
     const apart = (a: Lateral, b: Lateral) => distances([a.place, b.place])[1]!
-    const next = wide.map((l) => wide.flatMap((o, k) => (o !== l && o.side === l.side && apart(o, l) <= MARK_ROW.apart ? [{ k, off: apart(o, l) }] : [])).sort((a, b) => a.off - b.off).slice(0, 2).map(({ k }) => k))
-    return wide.flatMap((l, i) => next[i]!.filter((k) => k > i && next[k]!.includes(i)).map((k): [Lateral, Lateral] => [l, wide[k]!]))
+    const next = all.map((l) => all.flatMap((o, k) => (o !== l && o.side === l.side && apart(o, l) <= MARK_ROW.apart ? [{ k, off: apart(o, l) }] : [])).sort((a, b) => a.off - b.off).slice(0, 2).map(({ k }) => k))
+    return all.flatMap((l, i) => next[i]!.filter((k) => k > i && next[k]!.includes(i) && !(paired[i] && paired[k])).map((k): [Lateral, Lateral] => [l, all[k]!]))
   }
 
   /** The rows of marks a line crosses out and back within `MARK_ROW.hop`, but for those known (`woven`). */
@@ -372,7 +357,7 @@ export class Obstacles {
     for (const c of cardinalsIn(tiles)) this.cardinals.set(c.place.map((v) => v.toFixed(5)).join(), c)
     const channels = channelsIn(this.read)
     const gates = [...gatesIn(this.read), ...alternatesIn(this.read).map((g) => ({ ...g, byTurns: true }))]
-    this.#fairwaysOf(gatesIn(this.read, true))
+    if (!this.#allFairways) this.fairways.set(wideFairwaysIn(this.read))
     if (JSON.stringify([channels, gates]) === JSON.stringify([this.channels, this.#gates])) return
     this.channels = channels
     this.#gates = gates

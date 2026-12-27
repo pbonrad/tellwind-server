@@ -1,11 +1,12 @@
 import { distances, part } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import type { Closure, Listing } from '../registers/register.ts'
-import { cardinalsIn, safeWaterIn, type Cardinal } from '../seamap/channels.ts'
+import { cardinalsIn, safeWaterIn, wideFairwaysIn, type Cardinal } from '../seamap/channels.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
 import type { GetSeamap } from '../seascape/along.ts'
 import type { SeascapeTiles } from '../seascape/tiles.ts'
 import { Canals, type Passed } from './canals.ts'
+import type { WideLeg } from './fairways.ts'
 import { Drawing, enters, legOver } from './draw.ts'
 import { areaAround, depthGrid, type Area, type Grid } from './grid.ts'
 import { Obstacles } from './obstacles.ts'
@@ -152,7 +153,7 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OnGrid, 
       return end !== null && cell === asked[end] ? ([from, to][end]!.slice(0, 2) as [number, number]) : grid.placeOf(cell)
     })
   const network = canals ? new Canals(router, canals, { airHeight: opts.airHeight ?? null, beam: opts.beam ?? null }, register, closing) : null
-  const search = new Search(router, opts, places, asked, network, cardinalsIn(canals ?? [], WATERWAYS_ZOOM))
+  const search = new Search(router, opts, places, asked, network, cardinalsIn(canals ?? [], WATERWAYS_ZOOM), canals && wideFairwaysIn(canals, WATERWAYS_ZOOM))
   await search.findChannels(from, to)
   // rather through shallow water than right past rocks or through an area with entry prohibited (sailor review, 2026-12-24: Stralsund to Vitte)
   for (const last of LASTS) {
@@ -221,13 +222,13 @@ class Search {
   readonly #asked: [number, number]
   readonly #places: (cells: number[]) => [number, number][]
 
-  constructor(router: Router, opts: Omit<SuggestOptions, 'tiles' | 'waterways'>, places: (cells: number[]) => [number, number][], asked: [number, number], canals: Canals | null, marks: Cardinal[]) {
+  constructor(router: Router, opts: Omit<SuggestOptions, 'tiles' | 'waterways'>, places: (cells: number[]) => [number, number][], asked: [number, number], canals: Canals | null, marks: Cardinal[], fairways: WideLeg[] | null) {
     this.#router = router
     this.#opts = opts
     this.#places = places
     this.#asked = asked
     this.#canals = canals
-    this.#obstacles = new Obstacles(router, opts, asked, canals, marks)
+    this.#obstacles = new Obstacles(router, opts, asked, canals, marks, fairways)
     this.#drawing = new Drawing(router, this.#obstacles, places, canals)
   }
 
@@ -262,6 +263,8 @@ class Search {
         if (obstacles.marks !== before.marks && lines.some((l) => enters(grid, l, (i) => slow[i]! > 0))) continue
         if (lines.some((l) => this.#crossesBlocked(l))) continue
         if (this.#router.walls.count !== before.walls && lines.some((l) => this.#crossesWall(l))) continue
+        // now it is known which side of a wide fairway is starboard
+        if (obstacles.fairways.follow(line)) continue
         const needed = drawing.needed(line, onNet)
         return {
           kind,

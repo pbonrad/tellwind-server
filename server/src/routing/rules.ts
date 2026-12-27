@@ -45,11 +45,23 @@ export const BESIDE_CHANNEL_M = 150
 export const MARKED_LESS = 0.15
 /** The least any cell can cost. */
 export const LEAST_COST = 1 - MARKED_LESS
-/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; in a fairway for ships; right beside a breakwater; between two marks of a row the line wove through. */
-export const SLOW_COST = [0, 5, 1.5, 1, 1.5, 3]
-/** The last of these: a canal's line does not pay it, as dams along its banks are mapped as groynes (the Ringvaart at the Kagerplassen). */
+/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; on the port side of a wide fairway; right beside a breakwater; between two marks of a row the line wove through; on the starboard side of a wide fairway; behind a bank beside one. */
+export const SLOW_COST = [0, 5, 1.5, 0.1, 1.5, 3, -MARKED_LESS, 1.5]
+/** A canal's line does not pay it, as dams along its banks are mapped as groynes (the Ringvaart at the Kagerplassen). */
 export const BESIDE_WALL = 4
 export const IN_ROW = 5
+/**
+ * A wide fairway is sailed on its starboard side (owner, 2026-12-27: rather there than outside of it; before, a small boat stayed
+ * outside, as beside the Elbe). Lines of canals and fairways on the map pay none of the three.
+ */
+export const PORT_SIDE = 3
+export const STARBOARD_SIDE = 6
+export const BEHIND_BANK = 7
+/**
+ * Such a fairway counts up to so far `beside` its marks (m): there a gully behind a bank too shallow for the boat is dear, one with another bank at most so far (`gully`) on its other side,
+ * and a line that goes on for this share of a leg `along` it tells which side is starboard.
+ */
+export const FAIRWAY_M = { beside: 2500, gully: 1500, along: 0.3 } as const
 /** Beside land means nearer than this. */
 export const SHORE_M = 300
 
@@ -135,7 +147,7 @@ export const CARDINAL_SIDE_M = 1000
 export const SHOAL = { level: 400, gap: 2500, reach: 10_000, side: 0.17, marks: 3, coast: 5_000_000 }
 /** Tiles are read this far around a line, so that such a mark is known. */
 export const TILE_BUFFER_M = CARDINAL_SIDE_M
-/** Where there is room a line rather keeps this far from a mark on every side: cardinal, red or green, and one of a wide fairway: beside it, clear of its marks and of the ships (owner, 2026-12-24: the Elbe). */
+/** Where there is room a line rather keeps this far from a mark on every side: cardinal, red or green; one of a wide fairway more, so that no line between two others touches it. */
 export const ROOM_M = { cardinal: 250, lateral: 50, fairway: 150 }
 /** Straight on from a channel's end the water stays open beside cardinal marks, this far. */
 export const AHEAD_M = 500

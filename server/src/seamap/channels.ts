@@ -153,7 +153,7 @@ const GATES = { next: 2500, cos: Math.cos((40 * Math.PI) / 180) }
 /**
  * The ways from gate to gate: a red and a green mark across from each other, however far it is to the next pair (off Gedser half
  * a mile and more; owner, 2026-12-24). Too far apart to say that shallow water between them is a channel: only that it is
- * rather sailed there than alongside. `wide`: a fairway for ships instead, `FAIRWAY_M` wide, where a small boat rather stays outside.
+ * rather sailed there than alongside. `wide`: a fairway for ships instead, `FAIRWAY_M` wide, on whose starboard side a route goes (routing/fairways.ts).
  */
 export function gatesIn(tiles: Tile[], wide = false, zoom = SEAMAP_ZOOM): { a: [number, number]; b: [number, number]; half: number }[] {
   const { port, starboard } = marksIn(tiles, zoom)
@@ -183,6 +183,59 @@ export function gatesIn(tiles: Tile[], wide = false, zoom = SEAMAP_ZOOM): { a: [
     for (let k = 1; k < parts; k++) if (onLand(...place({ x: gate.at.x + (next.way.x * k) / parts, y: gate.at.y + (next.way.y * k) / parts }))) return []
     return [{ a: place(gate.at), b: place(next.to.at), half: Math.min(gate.width, next.to.width) / 2 }]
   })
+}
+
+/** Marks beside a mapped fairway count for a part of it this long at most, and up to this far before and after its middle (m); not those nearer to one that turns off by more than `cos` (Stavoren). */
+const MAPPED = { part: 1000, along: 1500, cos: Math.cos((25 * Math.PI) / 180) }
+
+/**
+ * Fairways too wide for a channel: from gate to gate, and where the marks don't stand in pairs (the Texelstroom, 2026-12-27) along a
+ * fairway on the map with red marks on its one side and green ones on the other. `half` is the way to the nearer row.
+ */
+export function wideFairwaysIn(tiles: Tile[], zoom = SEAMAP_ZOOM): { a: [number, number]; b: [number, number]; half: number }[] {
+  const { port, starboard } = marksIn(tiles, zoom)
+  const legs = gatesIn(tiles, true, zoom)
+  if (!port.length || !starboard.length) return legs
+  const [least, most] = [FAIRWAY_M[0] / 2, FAIRWAY_M[1] / 2]
+  const mapped = fairwaysIn(tiles, zoom)
+  /** The fairways' legs nearest to each mark, each with how far off. */
+  const near = new Map<[number, number], { x: number; y: number; off: number }[]>()
+  for (const mark of [...port, ...starboard]) {
+    const [latM, lonM] = perDegree(mark[1])
+    const [dx, dy] = [most / lonM, most / latM]
+    near.set(
+      mark,
+      mapped.flatMap(([a, b]) => {
+        if (Math.min(a[0], b[0]) > mark[0] + dx || Math.max(a[0], b[0]) < mark[0] - dx || Math.min(a[1], b[1]) > mark[1] + dy || Math.max(a[1], b[1]) < mark[1] - dy) return []
+        return [{ x: (b[0] - a[0]) * lonM, y: (b[1] - a[1]) * latM, off: nearestOn(a, b, mark).off }]
+      }),
+    )
+  }
+  for (const [from, to] of mapped) {
+    const [latM, lonM] = perDegree(from[1])
+    const way = { x: (to[0] - from[0]) * lonM, y: (to[1] - from[1]) * latM }
+    const length = size(way)
+    const parts = Math.ceil(length / MAPPED.part)
+    for (let k = 0; k < parts; k++) {
+      const at = (t: number): [number, number] => [from[0] + ((to[0] - from[0]) * t) / parts, from[1] + ((to[1] - from[1]) * t) / parts]
+      const middle = at(k + 0.5)
+      /** The nearest mark of a row: how far off the line, more than 0 to the left. */
+      const beside = (row: [number, number][]) => {
+        let best: { off: number; far: number } | null = null
+        for (const mark of row) {
+          const [lon, lat] = mark
+          const p = { x: (lon - middle[0]) * lonM, y: (lat - middle[1]) * latM }
+          const [off, along] = [cross(way, p) / length, dot(way, p) / length]
+          if (Math.abs(off) <= most && Math.abs(along) <= MAPPED.along && size(p) < (best?.far ?? Infinity) && !near.get(mark)!.some((l) => l.off < Math.abs(off) && Math.abs(cosBetween(l, way)) < MAPPED.cos)) best = { off, far: size(p) }
+        }
+        return best?.off ?? 0
+      }
+      const [red, green] = [beside(port), beside(starboard)]
+      const half = Math.min(Math.abs(red), Math.abs(green))
+      if (red * green < 0 && half > least) legs.push({ a: at(k), b: at(k + 1), half })
+    }
+  }
+  return legs
 }
 
 /** From a mark to the next one of the other colour along a mapped line (m), how far they stand from it, and how near to it the way between them stays. */

@@ -642,7 +642,7 @@ Good to know:
     not weave out through a row of buoys of one colour and back, into the ships' channel, where it can stay on one side.
   - It keeps off land, breakwaters, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
     cardinal marks on their named side, and goes round a shoal with such marks around it unless that is far. Between a channel's red and green marks it may go where a coarse survey shows too little water;
-    beside a wide fairway for ships, such as the Elbe's, it rather stays outside, and crosses it the short way.
+    in a wide buoyed fairway, such as the Texelstroom or the Elbe, it keeps to the starboard side, inside the buoys. It takes no short cut through an unmarked gully behind a bank beside one, unless the way round is far.
   - Where there is no way deep enough it shows the one with the least shallow water, in red; only where there is no other way at all does it cross an area with entry prohibited, and it says so. An end in a shallow place or a small harbour basin moves to the nearest water that fits, and the page says so.
   - It goes through locks, along canals and under bridges, for the boat's air height (Settings → Boat → details; without it bridges are not checked): never
     under a fixed bridge that is too low, round one of unknown height where that is not far, and through the span that opens. The page counts the locks and the

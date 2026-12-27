@@ -231,25 +231,47 @@ describe('restricted areas (0.33)', () => {
     expect(closed).toMatchObject({ routes: [{ prohibited: true }] })
   })
 
-  it('a fairway for ships: beside it, and square across (sailor review: the Elbe)', async () => {
+  it('a wide fairway: on its starboard side, whichever way (owner, 2026-12-27)', async () => {
     const g = grid()
     const mark = (x: number, y: number, category: string, id: number) => box(g, x, y, x, y, { osm_id: id, 'seamark:type': 'buoy_lateral', 'seamark:buoy_lateral:category': category })
     // 900 m wide, from west to east, port to the north
     const rows = [20, 60, 100, 140, 180, 220].flatMap((x, i) => [mark(x, 118, 'port', 2 * i + 1), mark(x, 138, 'starboard', 2 * i + 2)])
-    const ends = [at(g, 25, 145), at(g, 215, 111)] as const
-    const found = await suggestOn(g, ...ends, { draft: 1.9, seamap: serve(rows) })
-    const line = 'routes' in found ? found.routes[0]!.line : []
-    let inside = 0
-    for (let k = 1; k < line.length; k++) {
-      const leg = distances([line[k - 1]!, line[k]!])[1]!
-      for (let t = 0; t < 500; t++) {
-        const y = Math.floor(g.cellAt(line[k - 1]![0] + ((line[k]![0] - line[k - 1]![0]) * t) / 500, line[k - 1]![1] + ((line[k]![1] - line[k - 1]![1]) * t) / 500) / g.width)
-        if (y > 118 && y < 138) inside += leg / 500
+    /** How much of a line lies in the rows from `y0` to `y1` (m). */
+    const inside = (line: [number, number][], y0: number, y1: number) => {
+      let sum = 0
+      for (let k = 1; k < line.length; k++) {
+        const leg = distances([line[k - 1]!, line[k]!])[1]!
+        for (let t = 0; t < 500; t++) {
+          const y = Math.floor(g.cellAt(line[k - 1]![0] + ((line[k]![0] - line[k - 1]![0]) * t) / 500, line[k - 1]![1] + ((line[k]![1] - line[k - 1]![1]) * t) / 500) / g.width)
+          if (y > y0 && y < y1) sum += leg / 500
+        }
       }
+      return sum
     }
-    // straight on it would be 5 km between the rows
-    expect(inside).toBeGreaterThan(800)
-    expect(inside).toBeLessThan(2000)
+    const go = async (from: [number, number], to: [number, number]) => {
+      const found = await suggestOn(g, at(g, ...from), at(g, ...to), { draft: 1.9, seamap: serve(rows) })
+      return 'routes' in found ? found.routes[0]!.line : []
+    }
+    // 8.7 km, the ends in the middle: eastwards to the south of it, back to the north, never outside
+    const [east, west] = [await go([25, 128], [215, 128]), await go([215, 128], [25, 128])]
+    expect(inside(east, 127, 138)).toBeGreaterThan(6000)
+    expect(inside(west, 118, 129)).toBeGreaterThan(6000)
+    for (const line of [east, west]) expect(inside(line, 0, 118) + inside(line, 138, 256)).toBeLessThan(50)
+  })
+
+  it('a deep gully behind a bank beside a wide fairway: not for a short cut (Den Helder to Harlingen, 2026-12-27)', async () => {
+    const g = grid()
+    // a bank along the fairway's southern side, a gully south of that, and another bank
+    for (const y of [139, 140, 141, 158, 159, 160]) for (let x = 40; x < 200; x++) g.depth[y * g.width + x] = 50
+    const mark = (x: number, y: number, category: string, id: number) => box(g, x, y, x, y, { osm_id: id, 'seamark:type': 'buoy_lateral', 'seamark:buoy_lateral:category': category })
+    const rows = [30, 70, 110, 150, 190, 220].flatMap((x, i) => [mark(x, 126, 'port', 2 * i + 1), mark(x, 136, 'starboard', 2 * i + 2)])
+    const north = async (boxes: Box[]) => {
+      const found = await suggestOn(g, at(g, 20, 146), at(g, 235, 146), { draft: 1.9, seamap: serve(boxes) })
+      const line = 'routes' in found ? found.routes[0]!.line : []
+      return line.some((p) => Math.floor(g.cellAt(...p) / g.width) < 139)
+    }
+    expect(await north([])).toBe(false)
+    expect(await north(rows)).toBe(true)
   })
 
   it('no corner in open water: straight to the island in the way, and on (owner, 2026-12-24: Split to Vis)', async () => {

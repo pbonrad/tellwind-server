@@ -520,6 +520,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   the terms: its server is called open, but names no licence for the currents.
   From the pictures (owner, same day): the speed beside every arrow; dashed when only the tide is known; stored currents of older tracks asked for again (migration 0071, only where the
   tidal constants reach). The Current chart dashes rough hours: kept.
+- Suggested routes in wide buoyed fairways (owner, 2026-12-27, Den Helder to Harlingen): on the starboard side, inside the buoys, rather than outside. This replaces the rule of 0.33 that a small boat
+  stays out of the fairway for ships (the Elbe). No short cut through a gully behind a bank, and not behind the first buoy of a channel (BO 1 off Kornwerderzand).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

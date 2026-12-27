@@ -3,7 +3,7 @@ import { SPARE_M } from '../seascape/along.ts'
 import { UNKNOWN } from '../seascape/tiles.ts'
 import { closed, deepestAround, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
 import { Walls } from './walls.ts'
-import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, HIGH_WATER_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
+import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, HIGH_WATER_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, PORT_SIDE, SHORE_M, SLOW_COST, STARBOARD_SIDE, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
 
 /**
  * The search for a route on a grid (release 0.33): A* in sixteen directions (in eight, a way round
@@ -60,7 +60,7 @@ export class Router {
   readonly beside: Uint8Array
   /** 1: between a channel's marks and clear of them, whatever the depth. */
   readonly marked: Uint8Array
-  /** Restricted entry: 1: an area open at times (a firing range), 2: any other; also the dangerous side of a cardinal mark and near wind turbines: round it unless that is far; 3: close to a mark; 4: in a fairway for ships: outside of it, or square across; `BESIDE_WALL`: right beside a breakwater; `IN_ROW`: between two marks of a row not to weave through. */
+  /** What else makes a cell dearer or cheaper: an index into `SLOW_COST`, 0: nothing. */
   readonly slow: Uint8Array
   /** By `BARRED`; 0: nothing. And what a bridge costs in each of its cells. */
   readonly barred: Uint8Array
@@ -173,7 +173,7 @@ export class Router {
   }
 
   /** On top by `slow` for a line of the network. */
-  slowCostOf = (i: number) => (this.slow[i] === BESIDE_WALL ? 0 : SLOW_COST[this.slow[i]!]!)
+  slowCostOf = (i: number) => (this.slow[i] === BESIDE_WALL || this.slow[i] === PORT_SIDE || this.slow[i]! >= STARBOARD_SIDE ? 0 : SLOW_COST[this.slow[i]!]!)
 
   /** What a cell costs per cell of length; 0: closed. */
   costOf(i: number, costs: Costs): number {
