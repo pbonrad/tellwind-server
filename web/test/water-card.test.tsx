@@ -1,9 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlannedRoute, RouteDepth, RouteWater } from '../src/api/schema.gen.ts'
 import { formatTime, formatWeekdayTime } from '../src/format/time.ts'
-import { WaterCard } from '../src/planned/WaterCard.tsx'
+import { WaterCard, waterSays } from '../src/planned/WaterCard.tsx'
 import { nextEnough, waterAt, windowsOn } from '../src/planned/water.ts'
 
 const HOUR = 3_600_000
@@ -29,6 +28,9 @@ const passing = (h: number, stretches: RouteDepth[]) => ({ depart: at(h), stretc
 const onChoose = vi.fn()
 const show = (w: RouteWater | undefined, h: number, more: Partial<Parameters<typeof WaterCard>[0]> = {}) =>
   render(<WaterCard water={w} route={route} draft={1.8} reverse={false} departAt={at(h)} onChoose={onChoose} {...more} />)
+/** In words, as the dashboard shows it. */
+const says = (w: RouteWater, h: number, r = route) => waterSays({ water: w, route: r, draft: 1.8, reverse: false, departAt: at(h) })!
+const next = (w: RouteWater, h: number) => says(w, h).next
 const card = () => screen.queryByRole('region', { name: 'Water on the way' })
 afterEach(() => {
   cleanup()
@@ -52,26 +54,26 @@ describe('the water by departure (pure)', () => {
 })
 
 describe('the water card (0.36.0)', () => {
-  it('too little: how much, for how long, where, and the next departures with enough', async () => {
-    show(water({ passing: passing(8, [spot('tight', 1.9), spot('shallow', 1.37)]) }), 8)
-    expect(card()!.textContent).toContain('Too little water1.3 m for 0.17 nm near Schiermonnikoog, the boat draws 1.8 m')
-    await userEvent.click(screen.getByRole('button', { name: `Enough water ${formatTime(at(11.75))}–${formatTime(at(17))}` }))
-    expect(onChoose).toHaveBeenCalledWith(at(11.75))
+  it('too little: only that and the bar (owner 2026-12-27); how much, for how long and where for the dashboard', () => {
+    const w = water({ passing: passing(8, [spot('tight', 1.9), spot('shallow', 1.37)]) })
+    show(w, 8)
+    expect(card()!.textContent).toMatch(/^Too little water00/)
+    expect(says(w, 8).text).toBe('1.3 m for 0.17 nm near Schiermonnikoog, the boat draws 1.8 m')
+    expect(screen.queryByRole('button')).toBeNull()
   })
-  it('the marks of another departure are not told as this one’s; on another day the next ones have their weekday', () => {
-    show(water({ passing: passing(8, [spot('shallow', 1.3)]) }), 18)
-    expect(card()!.textContent).toContain('The boat draws 1.8 m')
-    expect(card()!.textContent).not.toContain('1.3 m')
-    expect(screen.getByRole('button').textContent).toBe(`Enough water ${formatWeekdayTime(at(24))}–${formatTime(at(30))}`)
+  it('the marks of another departure are not told as this one’s', () => {
+    expect(says(water({ passing: passing(8, [spot('shallow', 1.3)]) }), 18).text).toBe('The boat draws 1.8 m')
   })
   it('just enough, and far from both ends', () => {
     const far = { ...route, distance: 40_000 }
-    show(water({ passing: passing(10.5, [spot('tight', 2.04, 18_520)]) }), 10.5, { route: far })
-    expect(card()!.textContent).toContain('Just enough water2.0 m 10.0 nm from Lauwersoog, 0.2 m under the keel')
+    const w = water({ passing: passing(10.5, [spot('tight', 2.04, 18_520)]) })
+    show(w, 10.5, { route: far })
+    expect(card()!.textContent).toMatch(/^Just enough water00/)
+    expect(says(w, 10.5, far).text).toBe('2.0 m 10.0 nm from Lauwersoog, 0.2 m under the keel')
   })
-  it('enough: until when; no button; a tap on a blue part of the bar leaves then', () => {
+  it('enough: only that, the bar says until when; a tap on a blue part of the bar leaves then', () => {
     show(water(), 12)
-    expect(card()!.textContent).toContain(`Enough waterif you leave between ${formatTime(at(11.75))} and ${formatTime(at(17))}`)
+    expect(card()!.textContent).toMatch(/^Enough water00/)
     expect(screen.queryByRole('button')).toBeNull()
     const bar = document.querySelector<HTMLElement>('.water-bar')!
     bar.getBoundingClientRect = () => ({ left: 0, width: 240 }) as DOMRect
@@ -87,7 +89,7 @@ describe('the water card (0.36.0)', () => {
     expect(document.querySelector('.water-bar')).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
   })
-  it('all week too little: the times with the most water, hatched, with the depth of each tide (owner 2026-12-26)', async () => {
+  it('all week too little: the times with the most water, hatched, with the depth of each tide for the dashboard (owner 2026-12-26)', () => {
     const most = [
       { from: at(11.5), to: at(12.5), best: at(12), depth: 1.62, depths: [1.55, 1.6, 1.62, 1.6, 1.55] },
       { from: at(24), to: at(25), best: at(24.5), depth: 1.5, depths: [1.45, 1.49, 1.5, 1.49, 1.45] },
@@ -96,22 +98,16 @@ describe('the water card (0.36.0)', () => {
     show(never, 8)
     expect(card()!.textContent).toContain('Too little water all week0.9 m at this departure. At best 1.6 m near Schiermonnikoog, the boat draws 1.8 m')
     expect(document.querySelectorAll('.water-bar i[data-kind="most"]')).toHaveLength(1)
-    await userEvent.click(screen.getByRole('button', { name: `Most water ${formatTime(at(11.5))}–${formatTime(at(12.5))}, 1.6 m` }))
-    expect(onChoose).toHaveBeenCalledWith(at(12))
-    cleanup()
-    show(never, 12)
     expect(screen.queryByRole('button')).toBeNull()
-    cleanup()
-    show(never, 14)
-    expect(screen.getByRole('button').textContent).toBe(`Most water ${formatWeekdayTime(at(24))}–${formatTime(at(25))}, 1.5 m`)
+    expect(next(never, 8)).toEqual({ depart: at(12), text: `Most water ${formatTime(at(11.5))}–${formatTime(at(12.5))}, 1.6 m` })
+    expect(next(never, 12)).toBeUndefined()
+    expect(next(never, 14)!.text).toBe(`Most water ${formatWeekdayTime(at(24))}–${formatTime(at(25))}, 1.5 m`)
   })
   it('never more than just enough: the next times with that', () => {
     const tight = water({ windows: [{ from: at(10), to: at(12), kind: 'tight' }] })
-    show(tight, 8)
-    expect(screen.getByRole('button').textContent).toBe(`Just enough water ${formatTime(at(10))}–${formatTime(at(12))}`)
-    cleanup()
-    show(tight, 11)
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(next(tight, 8)!.text).toBe(`Just enough water ${formatTime(at(10))}–${formatTime(at(12))}`)
+    expect(next(tight, 11)).toBeUndefined()
+    expect(next(water(), 18)!.text).toBe(`Enough water ${formatWeekdayTime(at(24))}–${formatTime(at(30))}`)
   })
   it('all week too little; no gauge near; nothing where it makes no difference or is not known', () => {
     show(water({ windows: [], atBest: 1.62 }), 8)

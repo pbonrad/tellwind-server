@@ -1530,15 +1530,6 @@
 .water-hours span:last-child {
   transform: translateX(-100%);
 }
-.water-next {
-  justify-self: start;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--primary);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--primary);
-  font-weight: 600;
-}
 .departure-water {
   grid-column: 2 / -1;
   position: relative;

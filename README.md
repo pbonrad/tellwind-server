@@ -685,9 +685,9 @@ Good to know:
     important as it, as a wind icon with the percentage; the miles behind it show on hover (the alerts list them too). A tap on a window or an hour makes
     it the departure.
   - **Enough water:** where the tide decides whether the boat gets through, a card under the departure says so: *Enough water*
-    (half a metre more than the boat's draft, plus how far the depths may be off), *Just enough water* (at least the draft) or *Too little water*,
-    with the least depth and where it is. Its bar shows the day's departures, dark blue enough, light blue just enough, empty too little; a tap on a blue part
-    or on the next times with enough water sets the departure. It looks a week ahead, every quarter of an hour, at the boat's planning speed: the depth at the
+    (half a metre more than the boat's draft, plus how far the depths may be off), *Just enough water* (at least the draft) or *Too little water*;
+    how deep it is and where is on the map and under *On the way*. Its bar shows the day's departures, dark blue enough, light blue just enough, empty too little; a tap on a blue part
+    sets the departure. It looks a week ahead, every quarter of an hour, at the boat's planning speed: the depth at the
     lowest tide plus the tide of the gauges nearby (up to 20 km) and what the wind adds or takes. It needs the draft, and does not know waiting times at locks.
     With too little water all week it shows when there is the most, hatched, and how much: surveys can be wrong, and you may know the place better.
     Lakes and seas without a tide have no part in the times: a place too shallow there is named, whenever the boat leaves.

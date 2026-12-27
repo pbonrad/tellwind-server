@@ -480,6 +480,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   - The gauges' non-commercial licence is fine for a release (owner).
 - Enough water on the route page (0.36.0, 2026-12-25; owner's decisions on pictures): a card under the departure instead of the box about the lowest tide; a blue bar
   under each day of the best departures rather than dimming alone; only hours with enough water suggested, not just enough; the marks follow the departure.
+  No button with the next times, no "if you leave by …" and no depth and place on the card (owner, 2026-12-27): the bar, the map and "On the way" show it.
 - Too little water on the dashboard's "Leaving now" (0.36.0, owner, 2026-12-25): in words beside the next destination on every tab; how much, where and the next time with enough on
   the Passage tab, where just enough is said too. Enough is not mentioned.
 - Never enough water (owner, 2026-12-26: "I might know better that it fits"): the times with the most water are shown and suggested, tide by tide with their depth, still called
