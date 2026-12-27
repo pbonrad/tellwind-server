@@ -4,7 +4,7 @@ import type { CurrentSource } from './forecast.ts'
 
 /**
  * Rijkswaterstaat's forecast of the currents, from its open server (noos.matroos.rws.nl): the DCSM-FM model with tide and wind,
- * 48 hours ahead, worked out anew every 3 hours, here on a grid of about 270 m. Asked for by blocks of 1° by 0.5°, 12 hours at a time
+ * 48 hours ahead, worked out anew every 3 hours, with the 12 hours before, here on a grid of about 270 m. Asked for by blocks of 1° by 0.5°, 12 hours at a time
  * (24 were refused). It answers slowly, 5 to 25 seconds a request.
  */
 const URL_ = 'https://noos.matroos.rws.nl/direct'
@@ -16,6 +16,8 @@ const POINTS = { x: 251, y: 201 }
 const HOUR = 3_600_000
 const PIECE = 12
 const REACH = 48
+/** Hours before the newest forecast, from those before it: a tide that began then has its strongest current there. */
+const BEFORE = 12
 
 const minute = (t: number) => new Date(t).toISOString().replace(/\D/g, '').slice(0, 12)
 const blockOf = (s: SquareId) => [Math.floor(s.x / Math.round(BLOCK.lon / SQUARE.lon)), Math.floor(s.y / Math.round(BLOCK.lat / SQUARE.lat))] as const
@@ -41,13 +43,18 @@ export function rijkswaterstaat(ask: typeof fetch = fetch): CurrentSource {
       const whole = { x: x * 5, y: y * 5, nx: 5, ny: 5 }
       const pieces: CurrentGrid[] = []
       // one after the other: it is a small service
-      for (let h = 0; h < REACH; h += PIECE) {
+      for (let h = -BEFORE; h < REACH; h += PIECE) {
         const query = new URLSearchParams({
-          source: MODEL, anal: latest, field: 'velu,velv', coords: 'WGS84', format: 'nc', dtmin: '60',
+          source: MODEL, ...(h < 0 ? {} : { anal: latest }), field: 'velu,velv', coords: 'WGS84', format: 'nc', dtmin: '60',
           xmin: String(west), xmax: String(west + BLOCK.lon), ymin: String(south), ymax: String(south + BLOCK.lat),
           xn: String(POINTS.x), yn: String(POINTS.y), from: minute(run + h * HOUR), to: minute(run + (h + PIECE) * HOUR),
         })
-        const file = await download(ask, `${URL_}/get_matroos.php?${query}`, { most: 40_000_000, timeoutMs: 90_000 })
+        const file = await download(ask, `${URL_}/get_matroos.php?${query}`, { most: 40_000_000, timeoutMs: 90_000 }).catch((err: unknown) => {
+          // the hours before can be done without
+          if (h < 0) return null
+          throw err
+        })
+        if (!file) continue
         // its answer for a block outside the model
         if (file.length < 1000 && file.includes('interpolate.pl')) return { grid: null, whole }
         pieces.push(readNetcdf(file))

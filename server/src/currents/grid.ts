@@ -112,6 +112,43 @@ export function flowsAt(g: CurrentGrid, lat: number, lon: number, times: number[
   })
 }
 
+/** A current that gets an arrow is at least this strong at some hour (mm/s, 0.5 kn). */
+const STRONG = 257
+
+/**
+ * The place with the strongest current in each of a square's `parts` × `parts` parts, for the arrows on the map. The same for the whole
+ * forecast, so that arrows stay where they are when the time changes. Only where the water around it flows at every hour: not
+ * on flats that fall dry, not at a shore the grid is too coarse for.
+ */
+export function strongest(g: CurrentGrid, { x, y }: SquareId, parts: number): { lat: number; lon: number }[] {
+  const size = g.nx * g.ny
+  const always = new Uint8Array(size).fill(1)
+  const most = new Float64Array(size)
+  for (let i = 0; i < g.u.length; i++) {
+    const [u, v, k] = [g.u[i]!, g.v[i]!, i % size]
+    if (u === NONE || v === NONE || (!u && !v)) always[k] = 0
+    else most[k] = Math.max(most[k]!, u * u + v * v)
+  }
+  const best = new Map<number, number>()
+  const part = (at: number, from: number, whole: number) => {
+    const n = Math.floor(((at - from) / whole) * parts + 1e-6)
+    return n >= 0 && n < parts ? n : -1
+  }
+  for (let j = 1; j < g.ny - 1; j++) {
+    const row = part(g.lat0 + j * g.dy, y * SQUARE.lat, SQUARE.lat)
+    for (let i = 1; i < g.nx - 1 && row >= 0; i++) {
+      const column = part(g.lon0 + i * g.dx, x * SQUARE.lon, SQUARE.lon)
+      const k = j * g.nx + i
+      if (column < 0 || most[k]! < STRONG ** 2) continue
+      const known = best.get(row * parts + column)
+      if (known !== undefined && most[known]! >= most[k]!) continue
+      if ([-1, 0, 1].every((b) => [-1, 0, 1].every((a) => always[k + b * g.nx + a]))) best.set(row * parts + column, k)
+    }
+  }
+  const digits = (v: number) => Math.round(v * 1e5) / 1e5
+  return [...best.values()].map((k) => ({ lat: digits(g.lat0 + Math.floor(k / g.nx) * g.dy), lon: digits(g.lon0 + (k % g.nx) * g.dx) }))
+}
+
 const [deflated, inflated] = [promisify(deflate), promisify(inflate)]
 export async function pack(g: CurrentGrid): Promise<{ shape: GridShape; data: Buffer }> {
   const { u, v, ...shape } = g

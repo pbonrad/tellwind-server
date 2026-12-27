@@ -515,9 +515,11 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   5 nm of it, up to 1 km off the line, at most 10 % longer. Farther out they are left: there they stand in fairways for ships.
 - Suggested routes stay on one side of a row of red or green buoys instead of a short hop out and back (owner, 2026-12-26: off Harwich the yachts' way lies outside the ships' channel). Mapped fairways
   are not avoided as such: the map does not say which are for ships, in the Netherlands most are the yachts' way.
-- Currents (owner, 2026-12-27, after Navionics): Rijkswaterstaat's data first, Open-Meteo's only where that doesn't reach; proven against measurements before anything was built. For the arrows
-  on the map still to come: filled by how strong the current is compared with that tide's strongest, always on, none near coasts the Dutch model doesn't cover. No mail to Rijkswaterstaat about
+- Currents (owner, 2026-12-27, after Navionics): Rijkswaterstaat's data first, Open-Meteo's only where that doesn't reach; proven against measurements before anything was built. The arrows
+  on the map: filled by how strong the current is compared with that tide's strongest, always on, none near coasts the Dutch model doesn't cover. No mail to Rijkswaterstaat about
   the terms: its server is called open, but names no licence for the currents.
+  From the pictures (owner, same day): the speed beside every arrow; dashed when only the tide is known; stored currents of older tracks asked for again (migration 0071, only where the
+  tidal constants reach). The Current chart dashes rough hours: kept.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

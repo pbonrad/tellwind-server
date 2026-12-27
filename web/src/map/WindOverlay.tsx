@@ -52,7 +52,7 @@ const reducedMotion = () => typeof window.matchMedia === 'function' && window.ma
  * or the moment pointed at, 0.21). Data from `getWindField` (Open-Meteo through
  * our server: no outside requests from the browser).
  */
-export function WindOverlay({ map, boatId, hours = 48, at = null }: { map: MapLibreMap; boatId: string; hours?: number | undefined; at?: string | null | undefined }) {
+export function WindOverlay({ map, boatId, hours = 48, at = null, onHour }: { map: MapLibreMap; boatId: string; hours?: number | undefined; at?: string | null | undefined; onHour?: (at: string | null) => void }) {
   const [box, setBox] = useState(() => boxOf(map))
   const canvas = useRef<HTMLCanvasElement>(null)
   // the slider's hour; on a route it holds until the moment shown (`at`) changes (0.21)
@@ -86,6 +86,11 @@ export function WindOverlay({ map, boatId, hours = 48, at = null }: { map: MapLi
   })
   const field = query.data
   const shownHour = field ? Math.min(hour ?? currentHour(field.times, at ? Date.parse(at) : Date.now()), field.times.length - 1) : 0
+
+  // the current arrows go along; null once the wind is off
+  const hourShown = field?.times[shownHour] ?? null
+  useEffect(() => onHour?.(hourShown), [onHour, hourShown])
+  useEffect(() => () => onHour?.(null), [onHour])
 
   useEffect(() => {
     const el = canvas.current

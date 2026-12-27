@@ -548,7 +548,7 @@ Decided and built 2026-12-25.
 - Newer depths in Dutch waters: Rijkswaterstaat's own soundings of the channels go before the older survey (the Boontjes, the Slenk).
 - Everywhere: a buoyed fairway is trusted over a survey that shows the channel beside it.
 
-Open: suggested routes that take the tide into account all the way (since 0.36.2 only near a harbour too shallow at the lowest tide); arrows for the currents on the map (their data since 2026-12-27: Rijkswaterstaat's model on the Dutch coast, in the German Bight and the Channel, elsewhere still the ocean model).
+Open: suggested routes that take the tide into account all the way (since 0.36.2 only near a harbour too shallow at the lowest tide).
 
 ## Clearer forecast and warnings - Release 0.36.1 (tellwind-server)
 
@@ -569,6 +569,15 @@ Decided and built 2026-12-26.
 - Suggested routes lead past safe water buoys near the start and the end, which often mark a channel's entrance, and stay on one side of a row of buoys.
 - *On the way*: depths read "For 1.5 nm, mostly 1.1 m, dry in places"; a road's two carriageways are one bridge.
 - Weather warnings give the hours when gusts or thunderstorms really start and end, no longer up to 3 hours late; the forecast marks every tile they touch.
+
+## Currents on the map - not released yet (tellwind-server)
+
+Decided and built 2026-12-27.
+
+- Currents from Rijkswaterstaat's model on the Dutch coast, in the German Bight and the Channel, elsewhere still the ocean model.
+- Arrows on the map of the dashboard and planned routes, after Navionics: filled by how strong the current is compared with that tide's strongest, dashed by the tide alone, a click opens the day.
+- The Current chart dashes the hours for which only the rough ocean model is left.
+- Older tracks in the Wadden Sea and the Zeeland delta get the tidal current instead of the ocean model's.
 
 ## Computed routes
 

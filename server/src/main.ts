@@ -7,7 +7,7 @@ import { OpenMeteo } from './openmeteo.ts'
 import { OpenWeatherMapGeocoder } from './openweathermap.ts'
 import { CallBudget } from './weather/budget.ts'
 import { WeatherNow } from './weather/now.ts'
-import { SimulatedGeocoder, simulatedGauges, simulatedLevels, SimulatedWeather } from './sim/fake-weather.ts'
+import { SimulatedGeocoder, simulatedCurrents, simulatedGauges, simulatedLevels, SimulatedWeather } from './sim/fake-weather.ts'
 import { RouteForecasts } from './planned/weather.ts'
 import { BackgroundWorker } from './worker.ts'
 import { netherlands } from './registers/netherlands.ts'
@@ -20,6 +20,7 @@ import { netherlandsSoundings } from './soundings/netherlands.ts'
 import { Soundings } from './soundings/soundings.ts'
 import { TidalConstants } from './currents/constants.ts'
 import { CurrentForecast } from './currents/forecast.ts'
+import { currentMap } from './currents/map.ts'
 import { rijkswaterstaat } from './currents/matroos.ts'
 import { loadConstants, readyMade } from './currents/ready-made.ts'
 import { CurrentWeather } from './currents/service.ts'
@@ -59,14 +60,14 @@ const currentsArrived = () => {
   routeForecasts?.forget()
   app.live.notifyAll()
 }
-const withCurrents =
-  openMeteo && config.currentsEnabled
-    ? new CurrentWeather(openMeteo, {
+const currents =
+  openMeteo && config.currentsEnabled && !config.simulatedWeather
+    ? {
         forecast: new CurrentForecast({ pool, sources: [readyMade(), rijkswaterstaat()], onStored: currentsArrived, log: tides.log }),
         constants: new TidalConstants({ pool, load: loadConstants, onStored: currentsArrived, log: tides.log }),
-        ...tides,
-      })
-    : openMeteo
+      }
+    : undefined
+const withCurrents = openMeteo && currents ? new CurrentWeather(openMeteo, { ...currents, ...tides }) : openMeteo
 const weather = config.simulatedWeather ? new SimulatedWeather() : withCurrents && gauges ? new TidalWeather(withCurrents, gauges, tides) : withCurrents
 // and with the wind's part, when a route has enough water
 const levels = gauges && new WaterLevels({ pool, gauges, model: openMeteo, ...tides })
@@ -86,7 +87,8 @@ const suggester =
 const shared = { ...(depths ? { depths } : {}), ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
 const waterLevels: LevelsAt | undefined = levels ? (...at) => levels.at(...at) : config.simulatedWeather && config.tidesEnabled ? simulatedLevels : undefined
 const tideMap = gauges && levels ? { gauges, wind: levels.wind.bind(levels) } : config.simulatedWeather && config.tidesEnabled ? { gauges: simulatedGauges } : undefined
-const app = buildApp({ config, pool, setup, ...(tideMap ? { tideMap } : {}), ...(waterLevels ? { waterLevels } : {}), onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}), ...(suggester ? { suggester } : {}), ...(registers ? { registers } : {}) })
+const arrows = currents ? currentMap(currents.forecast, currents.constants) : config.simulatedWeather && config.currentsEnabled ? simulatedCurrents : undefined
+const app = buildApp({ config, pool, setup, ...(tideMap ? { tideMap } : {}), ...(arrows ? { currentMap: arrows } : {}), ...(waterLevels ? { waterLevels } : {}), onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}), ...(suggester ? { suggester } : {}), ...(registers ? { registers } : {}) })
 app.live.start()
 
 const channels = config.notifyUrls.map((u) => parseChannel(u))

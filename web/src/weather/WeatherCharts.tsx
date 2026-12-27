@@ -14,6 +14,11 @@ const MODEL_WIND: ChartSeries = { key: 'modelWind', label: t('trackWeather.model
 const WAVES: ChartSeries[] = [{ key: 'waves', label: t('weather.waves'), colorVar: '--series-1', area: true }]
 // the other topics (0.18)
 const CURRENT: ChartSeries[] = [{ key: 'current', label: t('topic.current'), colorVar: '--series-1', area: true }]
+/** With hours by Open-Meteo where the better forecast has ended (`currentRough`): those dashed; the legend reads them all. */
+const CURRENT_ROUGH: LegendSeries[] = [
+  { ...CURRENT[0]!, key: 'current:good', valueKey: 'current' },
+  { ...CURRENT[0]!, key: 'current:rough', label: t('current.rough'), dashed: true },
+]
 /**
  * Rain as one chart (0.18.1, owner's wish; two before): the amount in the hour as bars (left axis, mm; drawn from
  * `rain:bars`, whole hours only, the legend reads `rain`), the chance as a line on a 0–100 % axis on the right.
@@ -72,6 +77,7 @@ export function weatherChartData(
     course?: number | null
     /** The other topics' values (0.18, routes): SI, chance 0..1, mm. */
     currentDrift?: number | null
+    currentRough?: boolean | undefined
     rainChance?: number | null
     rain?: number | null
     temperature?: number | null
@@ -92,6 +98,7 @@ export function weatherChartData(
       gusts: col((r) => r.windGust, (x) => toDisplay('windSpeed', x)),
       waves: col((r) => r.waveHeight, waveDisplay),
       current: col((r) => r.currentDrift ?? null, (x) => toDisplay('speed', x)),
+      ...roughColumns(rows, col((r) => r.currentDrift ?? null, (x) => toDisplay('speed', x))),
       rainChance: col((r) => r.rainChance ?? null, convert.percent),
       rain: col((r) => r.rain ?? null, (x) => x),
       // the bars: an amount per whole hour (the hour that ends there); the departure's and arrival's own samples
@@ -105,6 +112,15 @@ export function weatherChartData(
         sail.map((p) => (p ? (p.side === 'port' ? -p.angle : p.angle) : null)),
       ),
     },
+  }
+}
+
+/** The current's line in two, the rough one from the last good value on; nothing where none is rough. */
+function roughColumns(rows: { currentRough?: boolean | undefined }[], all: (number | null)[]): ChartData['y'] {
+  if (!rows.some((r) => r.currentRough)) return {}
+  return {
+    'current:good': all.map((v, i) => (rows[i]!.currentRough ? null : v)),
+    'current:rough': all.map((v, i) => (rows[i]!.currentRough || rows[i - 1]?.currentRough || rows[i + 1]?.currentRough ? v : null)),
   }
 }
 
@@ -175,10 +191,10 @@ export function WeatherCharts({
                 const value = hovered === null ? null : (data.y[s.valueKey ?? s.key]?.[hovered] ?? null)
                 // a faint line is there to compare with: its name only, so three series stay on one line beside the
                 // title, also on a phone (2026-12-18, owner's report)
-                if (s.faint)
+                if (s.faint || s.dashed)
                   return (
                     <li key={s.key}>
-                      <span className="legend-key legend-faint" data-color={s.colorVar} />
+                      <span className={s.dashed ? 'legend-key legend-faint legend-dashed' : 'legend-key legend-faint'} data-color={s.colorVar} />
                       <span className="legend-name">{s.label}</span>
                     </li>
                   )
@@ -210,7 +226,7 @@ export function WeatherCharts({
                 : c.series.length > 1 && c.series.some((s) => s.unit)
                   ? // one range per series where they have their own units (rain: the amount and the chance)
                     `${c.title}: ${c.series.map((s) => chartLabel(s.label, data.y[s.valueKey ?? s.key] ?? [], s.unit ?? c.unit)).join('; ')}`
-                  : chartLabel(c.title, data.y[c.series[0]!.key]!, c.unit)
+                  : chartLabel(c.title, data.y[c.series[0]!.valueKey ?? c.series[0]!.key]!, c.unit)
             }
             formatX={formatX}
             {...(decorate ? { decorate } : {})}
@@ -267,7 +283,7 @@ function chartsOf(data: ChartData, topic: Topic | undefined): ChartSpec[] {
       case 'waves':
         return [waves]
       case 'current':
-        return [{ title: t('topic.current'), series: CURRENT, unit: unitOf('speed'), step: smallStep }]
+        return [{ title: t('topic.current'), series: has('current:rough') ? CURRENT_ROUGH : CURRENT, unit: unitOf('speed'), step: smallStep }]
       case 'rain':
         // a dry passage still shows the chance: the amount's axis from 0 to at least 1 mm
         return [{ title: t('topic.rain'), series: RAIN, unit: 'mm', step: smallStep, yRange: (_min, max) => [0, Math.max(1, niceMax(max, smallStep))], right: PERCENT_AXIS }]

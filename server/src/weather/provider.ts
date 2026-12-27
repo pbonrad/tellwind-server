@@ -29,6 +29,8 @@ export interface Waves {
 export interface WaterCurrent {
   drift: number | null
   set: number | null
+  /** Open-Meteo's, for hours that the better forecast at this place doesn't reach (currents/). */
+  rough?: boolean
 }
 
 /** One moment's weather at a place, as stored in `weather_observations`. */

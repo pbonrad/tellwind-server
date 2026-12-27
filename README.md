@@ -60,6 +60,8 @@ trips, look back with statistics, and export them as a readable logbook.
   tide gauges and the wind forecast, and the best departures leave out hours with too little. A forecast, not for navigation.
 - **Tide gauges on the map:** on the dashboard and planned routes, a symbol where there is a tide shows how high the water is and whether it rises
   or falls; a click opens the day's curve with high and low water.
+- **Current arrows on the map:** on the dashboard and planned routes, along the Dutch coast, in the German Bight and the Channel, arrows point where the water
+  flows, each as full as the current is of that tide's strongest, with its speed; a click opens the day. A forecast, not for navigation.
 - **Suggested routes** (switched off by default): pick a start and an end, and Tellwind suggests a way for the boat's draft at the
   lowest tide: off land, rocks, wind farms and prohibited areas, on the right side of cardinal marks, through marked channels.
   One line, or two to choose from. It goes through locks and canals and under bridges the boat fits or that open. A harbour too shallow at the lowest tide is reached at high water, and it says how much tide that needs. A first draft to change and check on a chart.
@@ -228,9 +230,9 @@ All boat data is stored only on your server. Two kinds of outside services are u
   map shown is in (about 110 by 65 km in the Netherlands) and for their predictions, never for a position. With `DEPTHS_ENABLED` it also
   fetches the depth tiles there, to tell a lake from the sea. Set `TIDES_ENABLED=false` to switch this off.
 - **Rijkswaterstaat's currents**: when a boat, a route or a place you look at lies on the Dutch coast, in the German Bight or the Channel, the server fetches the forecast
-  of the currents there, at most every 6 hours: for the Wadden Sea and the Zeeland delta one file for the whole area from GitHub (15 to 25 MB, prepared by
+  of the currents there and around the part of the map shown, at most every 6 hours: for the Wadden Sea and the Zeeland delta one file for the whole area from GitHub (15 to 25 MB, prepared by
   [signalk-router-data](https://github.com/marcelrv/signalk-router-data)), elsewhere blocks of 1° by 0.5° from noos.matroos.rws.nl (about 20 MB each). Never for a position. Set
-  `CURRENTS_ENABLED=false` to switch this off.
+  `CURRENTS_ENABLED=false` to switch this off, the arrows on the map with it.
 - **OpenWeatherMap** (place names): only if you set a key. The server then sends it the start and
   end positions of tracks.
 - **Open Waters Seamap** (bridges and locks along routes and tracks): the server fetches the map tiles
@@ -688,6 +690,10 @@ Good to know:
     chosen departure, the arrow says whether it rises or falls. Zoom in where they are missing. A click shows the height, the next high or low water and
     the day's curve; point at the curve to read it, the arrows go to another day. Heights are above the lowest tide, so add them to the
     depths *On the way* gives for the lowest tide; a tide table may differ by a few tenths of a metre. With the wind's part as far as its forecast reaches (about a week), then the tide alone.
+  - **Current arrows** on the map (also on the dashboard, there for now): each points where the water flows at the chosen departure, or at the moment you point at in the
+    charts; with the wind on, at the hour on its slider. It is as full as the current is of the strongest of the same tide, the speed stands beside it, and a dash means slack
+    water. A click shows when it is strongest and when it turns, and the day's curve. Only where the Dutch models reach and the current gets to half a knot that day; zoom in for more of
+    them. After about 2 days the forecast ends: in the Wadden Sea and the Zeeland delta the arrows are then dashed, by the tide alone, without the wind; elsewhere there are none.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,
     dangerous), the level of its worst stretch: each place along the route gets the strongest of
     its wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4, 5, 6 and 7), its gusts (bands
@@ -722,7 +728,7 @@ Good to know:
     the departure, then the one nearest the arrival, with the day where it isn't today). A topic without any value on the route is greyed out.
   - **Charts:** from an hour before departure (or the forecast's first hour) to 6 hours after
     arrival, so leaving earlier or later can be judged, with an arrow every hour for where the wind,
-    waves or current go and the tide rising or falling. Rain shows the amount in the hour as bars
+    waves or current go and the tide rising or falling. The current's curve is dashed where the better forecast has ended and only a rough one is left. Rain shows the amount in the hour as bars
     and the chance as a line; the tide its sea level, with the harbours' high and low water under
     it. Dragging a chart sideways moves the departure (to the left is later); the forecast for it loads whenever the drag rests, so the curves fill in as you go, and the scale holds until you let go.
     Pointing at a chart moves an outlined boat
@@ -1235,7 +1241,8 @@ at five Dutch stations over two weeks in December 2026 the model was within abou
 Everywhere else, and there after 48 hours, it comes from Open-Meteo's ocean model (about 8 km apart), which
 says itself that it is not suitable for coastal navigation: at Den Helder and in the Ems it flowed the wrong way half of the time. In harbours, narrow channels and
 estuaries the real current can differ a lot from any of them. The web app says so when you hover over *Current*. Tide and current are stored with
-the weather, so the history has them too. The first time a place is looked at Open-Meteo's or the tidal current is shown for a moment, until the forecast has been fetched.
+the weather, so the history has them too. The first time a place is looked at Open-Meteo's or the tidal current is shown for a moment, until the forecast has been fetched; the arrows on the map appear once it has.
+Older tracks in the Wadden Sea and the delta get their currents again by the tide; elsewhere they keep Open-Meteo's, since Rijkswaterstaat keeps its forecasts for about two weeks only.
 Sources: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos); for the Wadden Sea and the delta processed by signalk-router-data, CC BY 4.0.
 
 **After updating to 0.36.0** the server works out the stored sea levels again in the background, 100 at a time.
@@ -1345,7 +1352,7 @@ Set these in `.env`:
 | `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): names the start and end places of tracks and the home harbour. Optional. |
 | `WEATHER_SERVICE` | `open-meteo` | `open-meteo` = weather from [Open-Meteo](https://open-meteo.com) (no key, non-commercial use); `off` = no weather |
 | `TIDES_ENABLED` | `true` | High and low water from [Open Waters](https://openwaters.io/tides/database)' tide gauges (partly for non-commercial use only). `false` = from Open-Meteo's ocean model, an hour or more off in places such as the Wadden Sea, there are no tide gauges on the map, and planned routes don't say when there is enough water |
-| `CURRENTS_ENABLED` | `true` | Currents from Rijkswaterstaat's model on the Dutch coast, in the German Bight and the Channel, fetched only where a boat or route needs them. `false` = from Open-Meteo's ocean model, far off near the coast |
+| `CURRENTS_ENABLED` | `true` | Currents from Rijkswaterstaat's model on the Dutch coast, in the German Bight and the Channel, fetched only where a boat, a route or the map shown needs them. `false` = from Open-Meteo's ocean model, far off near the coast, and no current arrows on the map |
 | `OPEN_METEO_API_KEY` | | Key of a paid Open-Meteo plan (commercial use); unset = the free API |
 | `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |

@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import type { WeatherService } from './weather/provider.ts'
 import { WeatherNow } from './weather/now.ts'
 import { WindFields } from './weather/wind.ts'
+import { currentMapRoutes, type CurrentMapSource } from './currents/map.ts'
 import { tideMapRoutes, type TideMapSource } from './tides/map.ts'
 import type { Geocoder } from './tracks/geocode.ts'
 import type { Writable } from 'node:stream'
@@ -85,6 +86,8 @@ export interface AppDeps {
   waterLevels?: LevelsAt
   /** The tide gauges on the map (0.36.0); none: no gauges. */
   tideMap?: TideMapSource
+  /** The current arrows on the map; none: no arrows. */
+  currentMap?: CurrentMapSource
   /** Reads the depths along routes (0.33); none: no depths. */
   depths?: Depths
   /** Suggests routes (0.33); none: switched off. */
@@ -123,6 +126,7 @@ export function buildApp({
   depths,
   waterLevels,
   tideMap,
+  currentMap,
   suggester,
   registers,
   wayCheckMs,
@@ -267,6 +271,7 @@ export function buildApp({
     ...(wayCheckMs ? { wayCheckMs } : {}),
   })
   void app.register(tideMapRoutes, { pool, ...(tideMap ? { source: tideMap } : {}) })
+  void app.register(currentMapRoutes, { pool, ...(currentMap ? { source: currentMap } : {}) })
   void app.register(boatSyncRoutes, {
     pool,
     hub,

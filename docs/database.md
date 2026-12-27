@@ -69,6 +69,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
 - `current_squares` (migration 0070): the forecast of the currents in a square of 0.2° by 0.1° (`currents/forecast.ts`): `grid` its shape and first hour, `data` deflated int16
   (mm/s, 32767 = none), towards the east for every hour, then towards the north; NULL = no water there. Replaced when older than 6 hours and asked for, deleted after 14 days. No `boat_id`.
 - `current_constants` (migration 0070): a region's tidal constants (`names`; `data` deflated float32, a row per point as in `currents/ready-made.ts`), renewed after 30 days. No `boat_id`.
+  Migration 0071 set `marine_checked_at` to NULL for stored currents within those regions, so that they are asked for again.
 - `harbour_sea_levels` (migration 0035, release 0.20, owner's decision: asked once, then stored): the hourly sea
   level Open-Meteo gave around a track's departure or arrival (± `TIDE_WINDOW_HOURS`), raw (`times`, `levels`), so
   `harbourTide` works the turns out again on every look and a change to it reaches old tracks. Key (boat, place to

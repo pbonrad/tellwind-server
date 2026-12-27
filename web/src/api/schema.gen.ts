@@ -365,6 +365,8 @@ export type RouteWeatherValues = {
   currentDrift: number | null
   /** rad, where the current flows to */
   currentSet: number | null
+  /** The current is Open-Meteo's, where the better forecast at this place has ended (true or missing). */
+  currentRough?: boolean
   /** m above mean sea level, tides included (0.18; since 0.36.0 from tide gauges where there are any, else a model; not for navigation) */
   seaLevel: number | null
 }
@@ -871,6 +873,8 @@ export type WaterCurrent = null | {
   drift: number | null
   /** Direction it flows to (rad, true; unlike wind and waves). */
   set: number | null
+  /** Open-Meteo's, for hours that the better forecast at this place doesn't reach. */
+  rough?: boolean
 }
 
 export type TideTurn = {
@@ -965,6 +969,34 @@ export type WindField = {
   times: string[]
   u: ((number | null)[])[]
   v: ((number | null)[])[]
+}
+
+export type Currents = {
+  /** The time of the first value, 7 hours before the day: a tide's strongest current may lie there. */
+  start: string
+  stepSeconds: number
+  /** More places are being fetched. */
+  pending: boolean
+  places: CurrentPlace[]
+}
+
+export type CurrentPlace = {
+  position: Position
+  /** m/s towards the east at each time, until 7 hours after the day; null where not known. */
+  east: (number | null)[]
+  /** m/s towards the north. */
+  north: (number | null)[]
+  /** The hours by the forecast of tide and wind; the others are the tide alone. Null for none. */
+  forecast: null | {
+    from: string
+    to: string
+  }
+}
+
+export type CurrentDay = {
+  start: string
+  stepSeconds: number
+  place: CurrentPlace
 }
 
 export type TideGauges = {
@@ -3198,6 +3230,43 @@ export interface Operations {
     response: TideCurve
     responseKind: 'json'
   }
+  getCurrents: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/currents'
+    params: {
+      boatId: string
+    }
+    query: {
+      west: number
+      south: number
+      east: number
+      north: number
+      /** The map's zoom: how close together the places are. */
+      zoom: number
+      /** The day, at most 26 hours, from 3 days ago to 62 days ahead. */
+      from: string
+      to: string
+    }
+    body: never
+    response: Currents
+    responseKind: 'json'
+  }
+  getCurrentAt: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/currents/place'
+    params: {
+      boatId: string
+    }
+    query: {
+      lat: number
+      lon: number
+      from: string
+      to: string
+    }
+    body: never
+    response: CurrentDay
+    responseKind: 'json'
+  }
   getSharedPush: {
     method: 'GET'
     path: '/api/v1/shared/{token}/push'
@@ -3953,6 +4022,8 @@ export const operations = {
   getWindField: { method: 'GET', path: '/api/v1/boats/{boatId}/weather/wind', responseKind: 'json' },
   getTideGauges: { method: 'GET', path: '/api/v1/boats/{boatId}/tides', responseKind: 'json' },
   getTideCurve: { method: 'GET', path: '/api/v1/boats/{boatId}/tides/gauge', responseKind: 'json' },
+  getCurrents: { method: 'GET', path: '/api/v1/boats/{boatId}/currents', responseKind: 'json' },
+  getCurrentAt: { method: 'GET', path: '/api/v1/boats/{boatId}/currents/place', responseKind: 'json' },
   getSharedPush: { method: 'GET', path: '/api/v1/shared/{token}/push', responseKind: 'json' },
   setSharedPush: { method: 'PUT', path: '/api/v1/shared/{token}/push', responseKind: 'json' },
   deleteSharedPush: { method: 'DELETE', path: '/api/v1/shared/{token}/push', responseKind: 'none' },

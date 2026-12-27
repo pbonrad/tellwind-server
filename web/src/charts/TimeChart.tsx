@@ -25,6 +25,8 @@ export interface ChartSeries {
   right?: boolean
   /** A faint dashed line (0.20: the model's wind beside the boat's measured one). */
   faint?: boolean
+  /** Dashed: rough values that go on where better ones end. */
+  dashed?: boolean
 }
 
 /** A second y axis on the right (0.18.1): a fixed range, labels at `splits` with `suffix`, no grid of its own. */
@@ -351,6 +353,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
             ...(s.right ? { scale: 'y2' } : {}),
             // not on whole pixels: between points minutes apart the rounding would make the curve wobble
             ...(smooth && !s.bars ? { paths: uPlot.paths.spline!(), pxAlign: 0 } : {}),
+            ...(s.dashed ? { dash: [6, 5] } : {}),
             ...(s.faint ? { stroke: withAlpha(color, 0.6), width: 1.5, dash: [4, 4] } : {}),
           }
           if (s.bars) {

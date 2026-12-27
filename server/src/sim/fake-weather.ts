@@ -1,3 +1,4 @@
+import type { CurrentMapSource } from '../currents/map.ts'
 import type { Geocoder, Place } from '../tracks/geocode.ts'
 import { haversine } from '../tracks/geo.ts'
 import type {
@@ -210,6 +211,30 @@ export const simulatedGauges = {
     const g = SIMULATED_GAUGES.find((x) => x.id === id)!
     const at = await simulatedLevels(g.lat, g.lon, times)
     return typeof at === 'string' ? [] : at.levels
+  },
+}
+
+/** Currents to try the map with: where they run strongest (m/s) and which way with the rising tide (degrees), in step with `simulatedLevels`. */
+const SIMULATED_CURRENTS = (
+  [
+    [52.985, 4.72, 1.5, 75], [52.985, 4.8, 1.3, 60], [53.03, 4.9, 1, 35], [53.0, 4.62, 0.9, 90], [53.1, 4.98, 0.7, 40], [53.31, 5.13, 1.4, 160],
+    [53.27, 5.16, 1.2, 170], [53.34, 5.2, 1, 70], [53.22, 5.18, 1, 150], [53.2, 5.28, 0.8, 100], [53.18, 5.36, 0.6, 110], [53.36, 5.05, 0.9, 120],
+    [53.29, 5.24, 0.9, 95], [53.35, 5.34, 0.6, 75], [53.13, 5.2, 0.5, 190], [53.44, 6.12, 1.1, 150], [53.47, 6.05, 1, 140], [53.45, 6.2, 0.6, 80],
+  ] as const
+).map(([lat, lon, most, to]) => ({ lat, lon, most, to: to * RAD }))
+/** The forecast ends after 48 hours, as the real one. */
+export const simulatedCurrents: CurrentMapSource = {
+  places: async (area) => ({ places: SIMULATED_CURRENTS.filter((p) => p.lon >= area.west && p.lon <= area.east && p.lat >= area.south && p.lat <= area.north), pending: false }),
+  flows: async (lat, lon, times) => {
+    const p = SIMULATED_CURRENTS.find((c) => c.lat === lat && c.lon === lon)
+    const now = Math.floor(Date.now() / HOUR) * HOUR
+    return {
+      flows: times.map((t) => {
+        const speed = p ? p.most * Math.cos((2 * Math.PI * t) / HOUR / 12.42) : 0
+        return p ? [speed * Math.sin(p.to), speed * Math.cos(p.to)] : null
+      }),
+      forecast: p ? { from: now - 12 * HOUR, to: now + 48 * HOUR } : null,
+    }
   },
 }
 

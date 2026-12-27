@@ -1,16 +1,17 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Marker, Popup, type Map as MapLibreMap, type MapMouseEvent, type Point } from 'maplibre-gl'
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { createPortal } from 'react-dom'
-import { api, isApiError } from '../api/client.ts'
+import { Marker, type Map as MapLibreMap } from 'maplibre-gl'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { api } from '../api/client.ts'
 import type { Position, TideCurve, TideGauge } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { TideCredit } from '../components/WeatherCredit.tsx'
-import { formatClock, formatDay, formatTime, formatWeekdayTime } from '../format/time.ts'
+import { formatClock, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { formatDepth, toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { useNowMinute } from '../planned/now.ts'
 import type { Rect } from './badgePlacement.ts'
+import { BOTTOM, DayChart, LEFT, PanelDays, PanelFrame, RIGHT, TOP, useClosing, xOf } from './MapPanel.tsx'
+import { keepAsking } from './keepAsking.ts'
 import { DOCK_BELOW_PX } from './PointWeather.tsx'
 import { axisTicks, daysLater, heightAt, midnight, nextTurn, placeSymbols } from './tideCurve.ts'
 
@@ -21,9 +22,6 @@ const GRID = 0.5
 /** What the server answers at most (°). */
 const MOST = { lon: 6, lat: 4 }
 const STEP = 600_000
-/** Days that can be looked at, from today (the server's 3 back and 62 ahead). */
-const FIRST_DAY = -2
-const LAST_DAY = 60
 
 export interface TideGaugesOptions {
   boatId: string
@@ -60,7 +58,7 @@ const nameOf = (g: { name: string }) => g.name || t('gauge.kind')
  * The tide gauges on the map (0.36.0, owner's decisions 2026-12-25, after Navionics): a small symbol where there is a tide, a click
  * opens the day's curve. At a route's departure, else now. Owner and crew only.
  */
-export function TideGauges({ map, boatId, at = null, pins, relayout, aside, onOpen }: TideGaugesOptions & {
+export function TideGauges({ map, boatId, at = null, pins, relayout, aside, onOpen, onPlaced }: TideGaugesOptions & {
   map: MapLibreMap
   /** Pins and buttons the symbols keep clear of. */
   pins: Position[]
@@ -69,6 +67,8 @@ export function TideGauges({ map, boatId, at = null, pins, relayout, aside, onOp
   /** Something else on the map was opened: the panel closes. */
   aside: string | null
   onOpen: (open: boolean) => void
+  /** The symbols stand where they stay: what gives way to them can look again. */
+  onPlaced?: () => void
 }) {
   // none until the map has moved to what it shows: else its first view, somewhere else, would be asked for
   const [box, setBox] = useState<Box | null>(null)
@@ -101,8 +101,7 @@ export function TideGauges({ map, boatId, at = null, pins, relayout, aside, onOp
     staleTime: Infinity,
     placeholderData: keepPreviousData,
     // the map does without them meanwhile
-    retry: (failures, err) => isApiError(err) && (err.status === 429 || err.status === 503) && failures < 3,
-    retryDelay: 60_000,
+    ...keepAsking,
   })
   const gauges = box ? data?.gauges : undefined
 
@@ -119,6 +118,7 @@ export function TideGauges({ map, boatId, at = null, pins, relayout, aside, onOp
       if (offset) marker.setOffset(offset)
     }
     popupMoved.current()
+    onPlaced?.()
   }
   /** Where a symbol stands now, beside a pin or at its place. */
   const spotOf = (gauge: TideGauge) => {
@@ -182,30 +182,14 @@ export function TideGauges({ map, boatId, at = null, pins, relayout, aside, onOp
     }
   }, [map])
 
-  // a click elsewhere on the map picks a point there, another pop-up opens: this one closes
-  const isOpen = !!open
-  const onOpenRef = useRef(onOpen)
-  onOpenRef.current = onOpen
-  useEffect(() => {
-    onOpenRef.current(isOpen)
-    if (!isOpen) return
-    const close = (e: MapMouseEvent) => {
-      const target = e.originalEvent.target
-      if (!(target instanceof Element && target.closest('.maplibregl-marker, .maplibregl-popup'))) setOpen(null)
-    }
-    map.on('click', close)
-    return () => void map.off('click', close)
-  }, [map, isOpen])
-  useEffect(() => {
-    if (aside) setOpen(null)
-  }, [aside])
+  useClosing(map, !!open, () => setOpen(null), aside, onOpen)
 
   if (!open) return null
   const panel = <GaugePanel key={`${open.gauge.id} ${at}`} boatId={boatId} gauge={open.gauge} at={at ? Date.parse(at) : now.getTime()} isNow={!at} onClose={() => setOpen(null)} />
   return (
-    <GaugeFrame map={map} spot={() => spotOf(open.gauge)} moved={popupMoved} docked={open.docked} onClose={() => setOpen(null)}>
+    <PanelFrame map={map} spot={() => spotOf(open.gauge)} moved={popupMoved} docked={open.docked} onClose={() => setOpen(null)}>
       {panel}
-    </GaugeFrame>
+    </PanelFrame>
   )
 }
 
@@ -219,53 +203,6 @@ function badgeRects(map: MapLibreMap): Rect[] {
 }
 
 const pixel = (p: { x: number; y: number }) => ({ x: p.x, y: p.y })
-
-/** A pop-up at the gauge; on narrow maps a sheet along the bottom, as for the weather at a point. */
-function GaugeFrame({ map, spot, moved, docked, onClose, children }: { map: MapLibreMap; spot: () => Point; moved: RefObject<() => void>; docked: boolean; onClose: () => void; children: ReactNode }) {
-  const [node] = useState(() => document.createElement('div'))
-  const sheet = useRef<HTMLDivElement>(null)
-  const spotRef = useRef(spot)
-  spotRef.current = spot
-  useEffect(() => {
-    if (docked) {
-      // the symbol stays in sight above the sheet, where the map reaches that far
-      const free = (sheet.current?.getBoundingClientRect().top ?? 0) - map.getContainer().getBoundingClientRect().top - 24
-      const { y } = spotRef.current()
-      if (y > free && free > 24) map.panBy([0, y - free], { duration: 300 })
-      return
-    }
-    const at = () => map.unproject(spotRef.current())
-    const popup = new Popup({ closeButton: false, closeOnClick: false, closeOnMove: false, focusAfterOpen: false, offset: 24, maxWidth: '350px', className: 'pick-popup gauge-popup' })
-      .setDOMContent(node)
-      .setLngLat(at())
-      .addTo(map)
-    // whenever the symbols are placed anew
-    moved.current = () => void popup.setLngLat(at())
-    return () => {
-      moved.current = () => {}
-      popup.remove()
-    }
-  }, [map, node, moved, docked])
-  const closeRef = useRef(onClose)
-  closeRef.current = onClose
-  // before the full-screen map hears it
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || (e.target instanceof Element && e.target.closest('dialog'))) return
-      e.stopPropagation()
-      closeRef.current()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
-  return docked ? (
-    <div ref={sheet} className="pick-sheet gauge-sheet">
-      {children}
-    </div>
-  ) : (
-    createPortal(children, node)
-  )
-}
 
 /** One gauge: the height at the moment shown or pointed at, and its day's curve. */
 export function GaugePanel({ boatId, gauge, at, isNow, onClose }: { boatId: string; gauge: TideGauge; at: number; isNow: boolean; onClose: () => void }) {
@@ -288,7 +225,6 @@ export function GaugePanel({ boatId, gauge, at, isNow, onClose }: { boatId: stri
   const moment = pointed ?? daysLater(at, day)
   const height = curve ? heightAt(curve, moment) : null
   const next = curve && nextTurn(curve, moment)
-  const today = midnight(Date.now())
   const go = (by: number) => {
     setPointed(null)
     setDay(day + by)
@@ -308,15 +244,7 @@ export function GaugePanel({ boatId, gauge, at, isNow, onClose }: { boatId: stri
       <p className="gauge-now">
         <strong>{height === null ? '–' : formatDepth(height)}</strong> <span>{says}</span>
       </p>
-      <div className="gauge-days">
-        <button type="button" className="icon-button" aria-label={t('gauge.dayBefore')} disabled={from <= midnight(today, FIRST_DAY)} onClick={() => go(-1)}>
-          <Icon name="back" size={16} />
-        </button>
-        <span aria-live="polite">{formatDay(new Date(from))}</span>
-        <button type="button" className="icon-button" aria-label={t('gauge.dayAfter')} disabled={from >= midnight(today, LAST_DAY)} onClick={() => go(1)}>
-          <Icon name="chevron" size={16} />
-        </button>
-      </div>
+      <PanelDays from={from} onGo={go} />
       {curve ? (
         <TideChart curve={curve} from={from} to={to} moment={moment} onPoint={setPointed} says={says} />
       ) : (
@@ -336,93 +264,50 @@ export function GaugePanel({ boatId, gauge, at, isNow, onClose }: { boatId: stri
   )
 }
 
-const W = 318
-const H = 140
-const LEFT = 34
-const RIGHT = 314
-const TOP = 16
-const BOTTOM = 118
-
 function TideChart({ curve, from, to, moment, says, onPoint }: { curve: TideCurve; from: number; to: number; moment: number; says: string; onPoint: (t: number | null) => void }) {
   const clip = useId()
-  const svg = useRef<SVGSVGElement>(null)
   const shown = curve.heights.map((v, i) => ({ t: Date.parse(curve.start) + i * curve.stepSeconds * 1000, v: toDisplay('depth', v) }))
   const values = shown.map((p) => p.v)
   const ticks = axisTicks(Math.min(...values), Math.max(...values))
   const [low, high] = [ticks[0]!, ticks.at(-1)!]
-  const x = (at: number) => LEFT + ((at - from) / (to - from)) * (RIGHT - LEFT)
+  const x = xOf(from, to)
   const y = (v: number) => BOTTOM - ((v - low) / (high - low)) * (BOTTOM - TOP)
   const line = shown.map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')
   const here = heightAt(curve, moment)
-  const clamp = (at: number) => Math.min(to - 60_000, Math.max(from, at))
-  const point = (e: PointerEvent) => {
-    const box = svg.current!.getBoundingClientRect()
-    const px = ((e.clientX - box.left) / box.width) * W
-    onPoint(clamp(from + ((px - LEFT) / (RIGHT - LEFT)) * (to - from)))
-  }
-  const onKey = (e: KeyboardEvent) => {
-    const by = { ArrowLeft: -STEP, ArrowDown: -STEP, ArrowRight: STEP, ArrowUp: STEP, PageDown: -6 * STEP, PageUp: 6 * STEP }[e.key]
-    const to2 = e.key === 'Home' ? from : e.key === 'End' ? to : by === undefined ? null : moment + by
-    if (to2 === null) return
-    e.preventDefault()
-    e.stopPropagation()
-    onPoint(clamp(to2))
-  }
-  const hour = (h: number) => new Date(from).setHours(h)
   return (
-    <div
-      className="gauge-chart"
-      role="slider"
-      tabIndex={0}
-      aria-label={t('gauge.time')}
-      aria-valuemin={0}
-      aria-valuemax={Math.round((to - from) / 60_000)}
-      aria-valuenow={Math.round((moment - from) / 60_000)}
-      aria-valuetext={`${formatTime(new Date(moment))}: ${formatDepth(here)}${says ? `, ${says}` : ''}`}
-      onKeyDown={onKey}
-      onPointerDown={point}
-      onPointerMove={point}
-      onPointerLeave={(e) => e.pointerType === 'mouse' && onPoint(null)}
-    >
-      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-        <clipPath id={clip}>
-          <rect x={LEFT} y={0} width={RIGHT - LEFT} height={H} />
-        </clipPath>
-        {ticks.map((v) => (
-          <g key={v}>
-            <line className="gauge-grid" x1={LEFT} x2={RIGHT} y1={y(v)} y2={y(v)} />
-            <text x={LEFT - 6} y={y(v) + 4} textAnchor="end">{`${v} ${unitOf('depth')}`}</text>
-          </g>
-        ))}
-        {[0, 6, 12, 18, 24].map((h) => (
-          <text key={h} x={x(h === 24 ? to : hour(h))} y={H - 5} textAnchor={h === 24 ? 'end' : 'middle'}>
-            {String(h).padStart(2, '0')}
+    <DayChart from={from} to={to} moment={moment} says={`${formatDepth(here)}${says ? `, ${says}` : ''}`} onPoint={onPoint}>
+      <clipPath id={clip}>
+        <rect x={LEFT} y={0} width={RIGHT - LEFT} height={BOTTOM + 22} />
+      </clipPath>
+      {ticks.map((v) => (
+        <g key={v}>
+          <line className="gauge-grid" x1={LEFT} x2={RIGHT} y1={y(v)} y2={y(v)} />
+          <text x={LEFT - 6} y={y(v) + 4} textAnchor="end">{`${v} ${unitOf('depth')}`}</text>
+        </g>
+      ))}
+      <g clipPath={`url(#${clip})`}>
+        <polygon className="gauge-area" points={`${x(shown[0]!.t)},${BOTTOM} ${line} ${x(shown.at(-1)!.t)},${BOTTOM}`} />
+        <polyline className="gauge-line" points={line} />
+      </g>
+      {here === null ? null : (
+        <>
+          <line className="gauge-moment" x1={x(moment)} x2={x(moment)} y1={TOP - 8} y2={BOTTOM} />
+          <circle className="gauge-dot" cx={x(moment)} cy={y(toDisplay('depth', here))} r={4} />
+        </>
+      )}
+      {curve.turns
+        .filter((turn) => Date.parse(turn.ts) < to)
+        .map((turn) => (
+          <text
+            key={turn.ts}
+            className="gauge-turn"
+            x={Math.min(RIGHT - 15, Math.max(LEFT + 15, x(Date.parse(turn.ts))))}
+            y={y(toDisplay('depth', turn.height)) + (turn.kind === 'high' ? -6 : 15)}
+            textAnchor="middle"
+          >
+            {formatTime(turn.ts)}
           </text>
         ))}
-        <g clipPath={`url(#${clip})`}>
-          <polygon className="gauge-area" points={`${x(shown[0]!.t)},${BOTTOM} ${line} ${x(shown.at(-1)!.t)},${BOTTOM}`} />
-          <polyline className="gauge-line" points={line} />
-        </g>
-        {here === null ? null : (
-          <>
-            <line className="gauge-moment" x1={x(moment)} x2={x(moment)} y1={TOP - 8} y2={BOTTOM} />
-            <circle className="gauge-dot" cx={x(moment)} cy={y(toDisplay('depth', here))} r={4} />
-          </>
-        )}
-        {curve.turns
-          .filter((turn) => Date.parse(turn.ts) < to)
-          .map((turn) => (
-            <text
-              key={turn.ts}
-              className="gauge-turn"
-              x={Math.min(RIGHT - 15, Math.max(LEFT + 15, x(Date.parse(turn.ts))))}
-              y={y(toDisplay('depth', turn.height)) + (turn.kind === 'high' ? -6 : 15)}
-              textAnchor="middle"
-            >
-              {formatTime(turn.ts)}
-            </text>
-          ))}
-      </svg>
-    </div>
+    </DayChart>
   )
 }

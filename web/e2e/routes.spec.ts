@@ -418,6 +418,56 @@ test('tide gauges on the map (0.36): a symbol, its day, at the departure', async
   }
 })
 
+// the simulator's currents (server/src/sim/fake-weather.ts), never the internet
+test('current arrows on the map: turned and filled for the moment, their day, one panel at a time', async ({ page }) => {
+  await stubMapHosts(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill(E2E.username)
+  await page.getByLabel('Password').fill(E2E.password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.waitForURL(/\/boats\//)
+  const { boats } = (await (await page.request.get('/api/v1/boats')).json()) as { boats: Array<{ id: string }> }
+  const boatId = boats[0]!.id
+  const origin = new URL(page.url()).origin
+  const headers = { origin }
+  // the Vlie, beside its arrows
+  const drawn = await page.request.post(`/api/v1/boats/${boatId}/routes/drawn`, { data: { coordinates: [[5.07, 53.38], [5.09, 53.25]] }, headers })
+  const body = (await drawn.json()) as { id?: string; route?: { id: string } }
+  const routeId = body.id ?? body.route!.id
+  const blocked: string[] = []
+  page.on('console', (m) => m.text().includes('Content Security Policy') && blocked.push(m.text()))
+  try {
+    await page.goto(`/boats/${boatId}/routes/${routeId}`)
+    const arrows = page.locator('.map-current:not([hidden]):not(.empty)')
+    await expect(arrows.first()).toBeVisible()
+    await expect(arrows.first()).toHaveAccessibleName(/^Current( \d+\.\d kn to [NESW]{1,2}|: slack water)$/)
+    // one stop for the keyboard
+    expect(await page.locator('.map-current[tabindex="0"]:not([hidden])').count()).toBe(1)
+    await arrows.first().click()
+    const panel = page.getByRole('region', { name: 'Current', exact: true })
+    await expect(panel).toContainText('Forecast · now')
+    const { violations } = await new AxeBuilder({ page }).include('.gauge').analyze()
+    expect(violations.map((v) => v.id)).toEqual([])
+    await panel.getByRole('slider').focus()
+    await page.keyboard.press('Home')
+    await expect(panel.getByRole('slider')).toHaveAttribute('aria-valuenow', '0')
+    for (let i = 0; i < 3; i++) await panel.getByRole('button', { name: 'The next day' }).click()
+    await expect(panel).toContainText('Tide only, without wind')
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    expect(blocked).toEqual([])
+
+    // past the forecast's two days: dashed, by the tide alone
+    const depart = new Date(Date.now() + 4 * 86_400_000)
+    depart.setHours(12, 0, 0, 0)
+    await page.goto(`/boats/${boatId}/routes/${routeId}?plan=1&depart=${encodeURIComponent(depart.toISOString())}`)
+    await arrows.first().click()
+    await expect(panel).toContainText(/Tide only, without wind · \w+ 12:00/)
+  } finally {
+    await page.request.delete(`/api/v1/boats/${boatId}/routes/${routeId}`, { headers })
+  }
+})
+
 // Harlingen's Noorderhaven → just north of Enkhuizen's Buyshaven (test tiles); the route's pins open the harbours
 const HARLINGEN_ENKHUIZEN = `<gpx version="1.1" creator="Navionics Boating App"><rte><time>1760000400</time>
   <rtept lat="53.1758" lon="5.417"/><rtept lat="53.17" lon="5.4"/><rtept lat="52.701" lon="5.2866"/></rte></gpx>`

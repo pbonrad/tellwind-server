@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { flows, TidalConstants } from '../src/currents/constants.ts'
 import { CurrentForecast, FRESH_MS, type CurrentSource } from '../src/currents/forecast.ts'
 import { readGrib } from '../src/currents/grib.ts'
-import { cut, flowsAt, NONE, pack, squareAt, unpack, type CurrentGrid } from '../src/currents/grid.ts'
+import { cut, flowsAt, NONE, pack, squareAt, strongest, unpack, type CurrentGrid } from '../src/currents/grid.ts'
 import { waves } from '../src/currents/harmonics.ts'
 import { joined, readNetcdf, rijkswaterstaat } from '../src/currents/matroos.ts'
 import { loadConstants, readConstants, readyMade, type Constants } from '../src/currents/ready-made.ts'
@@ -138,6 +138,23 @@ describe('currents on a grid', () => {
     expect(cut(g, { x: 27, y: 531 })).toBeNull()
     expect(cut(g, { x: 60, y: 531 })).toBeNull()
   })
+  it('places for arrows: the strongest of each part, off the shore and off flats that fall dry', () => {
+    const g = grid(5, 53, 21, 11, 4, (h) => (h - 1) * 0.4 + 0.01, (i) => i < 17)
+    const set = (i: number, j: number, u: number, h = 1) => (g.u[h * 21 * 11 + j * 21 + i] = u)
+    set(4, 4, -1500)
+    set(12, 5, 1400)
+    // beside land; on a flat that is dry for an hour; next to it
+    set(16, 5, 1900)
+    set(3, 8, 1800)
+    set(3, 8, 0, 2)
+    set(4, 8, 1700)
+    const id = squareAt(53.05, 5.05)
+    expect(strongest(cut(g, id)!, id, 1)).toEqual([{ lat: 53.04, lon: 5.04 }])
+    const halves = strongest(cut(g, id)!, id, 2)
+    expect(halves).toHaveLength(4)
+    expect(halves).toContainEqual({ lat: 53.05, lon: 5.12 })
+    expect(strongest(cut(grid(5, 53, 21, 11, 4, () => 0.2), id)!, id, 1)).toEqual([])
+  })
   it('kept in the database as it was', async () => {
     const g = cut(grid(5, 53, 4, 4, 2, () => -0.7, (i, j) => i !== j), squareAt(53, 5))!
     const { shape, data } = await pack(g)
@@ -209,6 +226,8 @@ describe('the forecast', () => {
     expect(await f.at(53.15, 5.3, [T0, T0 + 60 * HOUR])).toEqual([[0.5, 0], null])
     expect(await f.at(53.05, 5.58, [T0])).toBe('dry')
     expect(await f.at(53.05, 9, [T0])).toBeNull()
+    expect(await f.span(53.15, 5.3)).toEqual({ from: T0, to: T0 + 48 * HOUR })
+    expect(await f.span(53.05, 9)).toBeNull()
     // from the database after a start, and older than 6 hours still, while a new one comes
     now += FRESH_MS + 1
     const again = new CurrentForecast(options)
@@ -218,6 +237,21 @@ describe('the forecast', () => {
     await again.at(53.05, 5.1, [T0])
     await again.idle()
     expect(s.calls).toBe(2)
+  })
+  it('the places in an area: those that are there, the others are on their way', async () => {
+    const s = source()
+    let arrived = 0
+    const f = new CurrentForecast({ pool, sources: [s], now: () => T0, onStored: () => arrived++ })
+    const area = { west: 5.05, south: 53.02, east: 5.35, north: 53.08 }
+    expect(await f.places(area, 1)).toEqual({ places: [], pending: true })
+    await f.idle()
+    const { places, pending } = await f.places(area, 1)
+    expect([places.length, pending]).toEqual([2, false])
+    expect((await f.places(area, 2)).places.length).toBeGreaterThan(4)
+    // the weather along routes has not waited for them
+    expect(arrived).toBe(0)
+    expect(await f.places({ west: 8, south: 53, east: 8.5, north: 53.2 }, 1)).toEqual({ places: [], pending: false })
+    expect(s.calls).toBe(1)
   })
   it('the next source when one fails, which is then left alone for a while', async () => {
     const [first, second] = [source(0.5), source(1)]
@@ -236,20 +270,20 @@ describe('the forecast', () => {
     expect([first.calls, second.calls]).toEqual([2, 2])
     expect(await f.at(53.05, 5.1, [T0])).toEqual([[1, 0]])
   })
-  it('Rijkswaterstaat’s server: the newest forecast in pieces of 12 hours for a block', async () => {
+  it('Rijkswaterstaat’s server: the newest forecast in pieces of 12 hours for a block, and the hours before it', async () => {
     const asked: URL[] = []
     const s = rijkswaterstaat((async (u: string) => {
       const url = new URL(u)
       asked.push(url)
       if (url.pathname.endsWith('get_anal_times.php')) return new Response('202605312100\n202606010000\n')
       const from = url.searchParams.get('from')!
-      return new Response(new Uint8Array(netcdf({ ...grid(6, 53.5, 11, 6, 13, () => 0.4, undefined, 0.1), from: Date.UTC(2026, 5, +from.slice(6, 8), +from.slice(8, 10)) })))
+      return new Response(new Uint8Array(netcdf({ ...grid(6, 53.5, 11, 6, 13, () => 0.4, undefined, 0.1), from: Date.UTC(+from.slice(0, 4), +from.slice(4, 6) - 1, +from.slice(6, 8), +from.slice(8, 10)) })))
     }) as typeof fetch)
     expect([squareAt(53.55, 6.1), squareAt(48.33, -4.6), squareAt(54.42, 10.2), squareAt(36, 25)].map((q) => s.block(q))).toEqual(['6/107', null, null, null])
     const { grid: g, whole } = await s.load('6/107', T0 + 2 * HOUR)
-    expect([g!.from, g!.hours, whole]).toEqual([T0, 49, { x: 30, y: 535, nx: 5, ny: 5 }])
-    expect(asked.map((u) => u.searchParams.get('from'))).toEqual([null, '202606010000', '202606011200', '202606020000', '202606021200'])
-    expect(asked[1]!.searchParams.get('anal')).toBe('202606010000')
+    expect([g!.from, g!.hours, whole]).toEqual([T0 - 12 * HOUR, 61, { x: 30, y: 535, nx: 5, ny: 5 }])
+    expect(asked.map((u) => u.searchParams.get('from'))).toEqual([null, '202605311200', '202606010000', '202606011200', '202606020000', '202606021200'])
+    expect(asked.slice(1, 3).map((u) => u.searchParams.get('anal'))).toEqual([null, '202606010000'])
   })
   it('a block outside Rijkswaterstaat’s model is kept as empty, not taken for a failure', async () => {
     let asked = 0
@@ -311,6 +345,11 @@ describe('the weather with these currents', () => {
     expect(await drifts(weather([[1, 0], null, null], [[4, 0], [5, 0], [6, 0]]))).toEqual([1, 5, 6])
     expect(await drifts(weather([[1, 0], null, null], null))).toEqual([1, 9, 9])
     expect(await drifts(weather(null, null))).toEqual([9, 9, 9])
+    // Open-Meteo's is rough only where a better one has ended
+    const rough = async (w: CurrentWeather) => (await w.forecast(53, 5)).hours.map((h) => h.waterCurrent?.rough ?? false)
+    expect(await rough(weather([[1, 0], null, null], null))).toEqual([false, true, true])
+    expect(await rough(weather([[1, 0], null, null], [[4, 0], [5, 0], [6, 0]]))).toEqual([false, false, false])
+    expect(await rough(weather(null, null))).toEqual([false, false, false])
     const { waterCurrent, windSpeed } = (await weather([[0, -1]], null).current(53, 5)).values
     expect([waterCurrent!.drift, waterCurrent!.set, windSpeed]).toEqual([1, Math.PI, reading(new Date(T0), {}).values.windSpeed])
   })

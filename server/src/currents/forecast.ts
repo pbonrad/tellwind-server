@@ -1,5 +1,5 @@
 import type { Pool } from '../db.ts'
-import { cut, flowsAt, pack, squareAt, unpack, type CurrentGrid, type Flow, type GridShape, type SquareId } from './grid.ts'
+import { cut, flowsAt, pack, SQUARE, squareAt, strongest, unpack, type CurrentGrid, type Flow, type GridShape, type SquareId } from './grid.ts'
 
 /**
  * The forecast currents, in squares kept in the database. Asking never waits for the services they come from: it answers with what is
@@ -22,14 +22,19 @@ const KEPT_MS = 14 * 24 * HOUR
 const PAUSE_MS = 15 * 60_000
 /** Squares kept unpacked, about 0.4 MB each. */
 const IN_MEMORY = 60
+/** Squares whose places for arrows are kept. */
+const PLACES_KEPT = 2000
+/** Squares read at once for a map. */
+const AT_ONCE = 8
 
+type Place = { lat: number; lon: number }
 type Square = { grid: CurrentGrid | null; until: number }
 
 export interface ForecastOptions {
   pool: Pool
   /** The first that covers a square and answers counts. */
   sources: CurrentSource[]
-  /** A block has arrived: what was worked out without it is outdated. */
+  /** A block the weather asked for has arrived: what was worked out without it is outdated. Not for one only the map needs. */
   onStored?: (() => void) | undefined
   log?: { warn(obj: object, msg: string): void } | undefined
   now?: () => number
@@ -39,7 +44,8 @@ export class CurrentForecast {
   readonly #opts: ForecastOptions
   readonly #now: () => number
   readonly #memory = new Map<string, Promise<Square | null>>()
-  readonly #waiting = new Map<string, SquareId>()
+  readonly #places = new Map<string, { until: number; places: Place[] }>()
+  readonly #waiting = new Map<string, { id: SquareId; weather: boolean }>()
   readonly #paused = new Map<string, number>()
   #working: Promise<void> | undefined
 
@@ -48,13 +54,54 @@ export class CurrentForecast {
     this.#now = opts.now ?? Date.now
   }
 
-  /** m/s at each time (ms), null outside the forecast; 'dry': no water at the place; null: not known (yet), or not covered. */
-  async at(lat: number, lon: number, times: number[]): Promise<(Flow | null)[] | 'dry' | null> {
+  /** `forMap`: only for the arrows. m/s at each time (ms), null outside the forecast; 'dry': no water at the place; null: not known (yet), or not covered. */
+  async at(lat: number, lon: number, times: number[], forMap = false): Promise<(Flow | null)[] | 'dry' | null> {
     const id = squareAt(lat, lon)
     if (!this.#opts.sources.some((s) => s.block(id) !== null)) return null
     const square = await this.#square(id)
-    if (!square || square.until <= this.#now()) this.#want(id)
+    if (!square || square.until <= this.#now()) this.#want(id, !forMap)
     return square?.grid ? flowsAt(square.grid, lat, lon, times) : null
+  }
+
+  /** The hours the forecast has at a place (ms); null: none. */
+  async span(lat: number, lon: number): Promise<{ from: number; to: number } | null> {
+    const id = squareAt(lat, lon)
+    const grid = this.#opts.sources.some((s) => s.block(id) !== null) ? (await this.#square(id))?.grid : null
+    return grid ? { from: grid.from, to: grid.from + (grid.hours - 1) * HOUR } : null
+  }
+
+  /** The places with the strongest currents in an area (`strongest`), from the squares that are there; the others are fetched (`pending`). */
+  async places(area: { west: number; south: number; east: number; north: number }, parts: number): Promise<{ places: Place[]; pending: boolean }> {
+    const [low, high] = [squareAt(area.south, area.west), squareAt(area.north, area.east)]
+    const ids: SquareId[] = []
+    for (let y = low.y; y <= high.y; y++) for (let x = low.x; x <= high.x; x++) if (this.#opts.sources.some((s) => s.block({ x, y }) !== null)) ids.push({ x, y })
+    let pending = false
+    const found: Place[] = []
+    for (let i = 0; i < ids.length; i += AT_ONCE) {
+      const answers = await Promise.all(ids.slice(i, i + AT_ONCE).map((id) => this.#placesIn(id, parts)))
+      for (const a of answers) {
+        if (a) found.push(...a)
+        else pending = true
+      }
+    }
+    // a part's strongest place may lie a little outside the area
+    const [dx, dy] = [SQUARE.lon / parts, SQUARE.lat / parts]
+    const near = (p: Place) => p.lon > area.west - dx && p.lon < area.east + dx && p.lat > area.south - dy && p.lat < area.north + dy
+    return { places: found.filter(near), pending }
+  }
+
+  async #placesIn(id: SquareId, parts: number): Promise<Place[] | null> {
+    const key = `${id.x}/${id.y}/${parts}`
+    const known = this.#places.get(key)
+    if (known && known.until > this.#now()) return known.places
+    const square = await this.#square(id)
+    if (!square || square.until <= this.#now()) this.#want(id, false)
+    if (!square) return null
+    const places = square.grid ? strongest(square.grid, id, parts) : []
+    this.#places.delete(key)
+    this.#places.set(key, { until: square.until, places })
+    if (this.#places.size > PLACES_KEPT) this.#places.delete(this.#places.keys().next().value!)
+    return places
   }
 
   /** Until nothing is being fetched any more (tests, shutting down). */
@@ -87,8 +134,9 @@ export class CurrentForecast {
     return { grid: row.grid && row.data ? await unpack(row.grid, row.data) : null, until: row.fetched_at.getTime() + FRESH_MS }
   }
 
-  #want(id: SquareId): void {
-    this.#waiting.set(`${id.x}/${id.y}`, id)
+  #want(id: SquareId, weather: boolean): void {
+    const key = `${id.x}/${id.y}`
+    this.#waiting.set(key, { id, weather: weather || (this.#waiting.get(key)?.weather ?? false) })
     this.#working ??= this.#work().finally(() => (this.#working = undefined))
   }
 
@@ -97,8 +145,8 @@ export class CurrentForecast {
     // those asked for together come together
     await new Promise<void>((go) => setImmediate(go))
     for (let next = this.#waiting.values().next().value; next; next = this.#waiting.values().next().value) {
-      await this.#fetch(next)
-      this.#waiting.delete(`${next.x}/${next.y}`)
+      await this.#fetch(next.id)
+      this.#waiting.delete(`${next.id.x}/${next.id.y}`)
     }
   }
 
@@ -108,8 +156,7 @@ export class CurrentForecast {
       if (block === null || (this.#paused.get(source.name) ?? 0) > this.#now()) continue
       try {
         const { grid, whole } = await source.load(block, this.#now())
-        await this.#store(grid, whole)
-        this.#opts.onStored?.()
+        if (await this.#store(grid, whole)) this.#opts.onStored?.()
         return
       } catch (err) {
         this.#paused.set(source.name, this.#now() + PAUSE_MS)
@@ -118,7 +165,9 @@ export class CurrentForecast {
     }
   }
 
-  async #store(grid: CurrentGrid | null, whole: { x: number; y: number; nx: number; ny: number }): Promise<void> {
+  /** Whether the weather waited for any of it. */
+  async #store(grid: CurrentGrid | null, whole: { x: number; y: number; nx: number; ny: number }): Promise<boolean> {
+    let weather = false
     const at = new Date(this.#now())
     for (let y = whole.y; y < whole.y + whole.ny; y++) {
       for (let x = whole.x; x < whole.x + whole.nx; x++) {
@@ -130,9 +179,11 @@ export class CurrentForecast {
           [x, y, packed && JSON.stringify(packed.shape), packed && packed.data, at],
         )
         this.#memory.delete(`${x}/${y}`)
+        weather ||= this.#waiting.get(`${x}/${y}`)?.weather ?? false
         this.#waiting.delete(`${x}/${y}`)
       }
     }
     await this.#opts.pool.query('DELETE FROM current_squares WHERE fetched_at < $1', [new Date(this.#now() - KEPT_MS)])
+    return weather
   }
 }

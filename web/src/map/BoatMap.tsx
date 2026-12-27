@@ -15,6 +15,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { setWindOverlay, useWindOverlay } from './windField.ts'
 import { WindOverlay } from './WindOverlay.tsx'
 import { PointPick, type PickOptions } from './PointWeather.tsx'
+import { CurrentArrows } from './CurrentArrows.tsx'
 import { TideGauges, type TideGaugesOptions } from './TideGauges.tsx'
 import { WayMarkers, type WayMarkersOptions } from './WayMarkers.tsx'
 import { LineEditor, type LineEditorOptions } from './LineEditor.tsx'
@@ -124,7 +125,7 @@ export interface BoatMapProps {
    * never on share pages). `from` = the boat's position, for "… from the boat".
    */
   pick?: PickOptions
-  /** Tide gauges (0.36.0; dashboard and route page, never share pages): how high the water is now, or at a route's departure. */
+  /** Tide gauges (0.36.0) and current arrows (dashboard and route page, never share pages): how high the water is now, or at a route's departure. */
   gauges?: TideGaugesOptions
   /** A planned route's bridges and locks (0.22): markers on the line, a pop-up with the details. */
   way?: WayMarkersOptions | null
@@ -725,10 +726,19 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   )
   // and of the wind badges, wherever those have just been put
   const relayoutGauges = useRef(() => {})
-  const [gaugeOpen, setGaugeOpen] = useState(false)
+  const relayoutCurrents = useRef(() => {})
+  const relayout = () => {
+    relayoutGauges.current()
+    relayoutCurrents.current()
+  }
+  // one panel at a time
+  const [panel, setPanel] = useState<'gauge' | 'current' | null>(null)
+  const gaugeOpen = panel !== null
+  /** The hour the wind overlay shows. */
+  const [windHour, setWindHour] = useState<string | null>(null)
   const closeWay = way?.onOpen
-  const openGauge = (open: boolean) => {
-    setGaugeOpen(open)
+  const openPanel = (which: 'gauge' | 'current') => (open: boolean) => {
+    setPanel((was) => (open ? which : was === which ? null : was))
     if (open) closeWay?.(null)
   }
 
@@ -914,7 +924,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     badgeMarkers.current = badges.map((b) => new Marker({ element: markerElement(b, badges[0]!.ts), anchor: 'center' }).setLngLat([b.position.longitude, b.position.latitude]).addTo(map))
     badgeSides.current = new Map()
     layoutBadges(map, badgeMarkers.current, badges, badgeSides.current, true, markers.current, boatDirectionRef.current, boatTsRef.current)
-    relayoutGauges.current()
+    relayout()
   }, [badges, ready, mapStyle])
 
   // the markers' badges again once the map has drawn (2026-12-18): after it moved or changed size, and once the line
@@ -924,7 +934,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (!map || !ready) return
     const again = () => {
       layoutBadges(map, badgeMarkers.current, badgesRef.current, badgeSides.current, true, markers.current, boatDirectionRef.current, boatTsRef.current)
-      relayoutGauges.current()
+      relayout()
     }
     map.on('idle', again)
     return () => {
@@ -1002,7 +1012,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     }
     // the outlined boat's badge beside it, then the markers' badges around it (their sides off the line kept)
     layoutBadges(map, badgeMarkers.current, badges, badgeSides.current, false, markers.current, boatDirectionRef.current, boatTsRef.current)
-    relayoutGauges.current()
+    relayout()
   }, [start, end, startHome, endHome, home, boat, ahead, waypoint, expected, badges, ready, mapStyle])
 
   // a planned route's pins open the pop-up of the harbour at their end (0.22, owner's wish); the harbour's row in the
@@ -1199,9 +1209,12 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
             : {})}
         />
       ) : null}
-      {wind && !edit && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} /> : null}
+      {wind && !edit && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} onHour={setWindHour} /> : null}
       {edit && ready && mapRef.current ? <LineEditor map={mapRef.current} {...edit} /> : null}
-      {gauges && !edit && controls && ready && mapRef.current ? <TideGauges map={mapRef.current} {...gauges} pins={gaugePins} relayout={relayoutGauges} aside={way?.opened ?? null} onOpen={openGauge} /> : null}
+      {gauges && !edit && controls && ready && mapRef.current ? <TideGauges map={mapRef.current} {...gauges} pins={gaugePins} relayout={relayoutGauges} aside={way?.opened ?? (panel === 'current' ? panel : null)} onOpen={openPanel('gauge')} onPlaced={() => relayoutCurrents.current()} /> : null}
+      {gauges && !edit && controls && ready && mapRef.current ? (
+        <CurrentArrows map={mapRef.current} {...gauges} at={windHour ?? wind?.at ?? gauges.at ?? null} onLine={(r) => onLines(mapRef.current!, r)} relayout={relayoutCurrents} aside={way?.opened ?? (panel === 'gauge' ? panel : null)} onOpen={openPanel('current')} />
+      ) : null}
       {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} aside={!!edit} onLook={() => changeMode('look')} {...way} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkBadges map={mapRef.current} exclude={wayPositions} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkStatus map={mapRef.current} /> : null}

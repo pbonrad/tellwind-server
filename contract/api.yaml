@@ -1514,6 +1514,58 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /api/v1/boats/{boatId}/currents:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getCurrents
+      description: |
+        Where to draw current arrows in an area and how the water flows there each hour of a day (owner and crew, not on share pages), the
+        strongest first, at most 300: only where the Dutch models reach and the current gets to 0.5 kn that day. The places
+        are the same for every moment. The largest area is 6° × 4° up to zoom 9.5, half of it a zoom further in and so on. Never waits for data:
+        `pending` says that more is on its way, ask again. Empty when the server has none (`CURRENTS_ENABLED`). A forecast, not for
+        navigation. At most 120 requests a minute per user.
+      parameters:
+        - { name: west, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: south, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: east, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: north, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: zoom, in: query, required: true, schema: { type: number, minimum: 8, maximum: 24 }, description: "The map's zoom: how close together the places are." }
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time }, description: 'The day, at most 26 hours, from 3 days ago to 62 days ahead.' }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: The places.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Currents' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/v1/boats/{boatId}/currents/place:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getCurrentAt
+      description: |
+        The current at a place `getCurrents` gave, every 10 minutes of a day (owner and crew). A forecast, not for navigation. At most 60
+        requests a minute per user.
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: lon, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: The day.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CurrentDay' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /api/v1/shared/{token}/push:
     parameters: [{ $ref: '#/components/parameters/token' }]
     get:
@@ -3218,6 +3270,7 @@ components:
         wavePeakPeriod: { type: [number, 'null'], description: 'Peak period (s; 0.18).' }
         currentDrift: { type: [number, 'null'], description: 'm/s (model estimate)' }
         currentSet: { type: [number, 'null'], description: 'rad, where the current flows to' }
+        currentRough: { type: boolean, description: "The current is Open-Meteo's, where the better forecast at this place has ended (true or missing)." }
         seaLevel: { type: [number, 'null'], description: 'm above mean sea level, tides included (0.18; since 0.36.0 from tide gauges where there are any, else a model; not for navigation)' }
 
     HarbourTideTurn:
@@ -3789,6 +3842,7 @@ components:
           properties:
             drift: { type: [number, 'null'], description: Speed (m/s). }
             set: { type: [number, 'null'], description: 'Direction it flows to (rad, true; unlike wind and waves).' }
+            rough: { type: boolean, description: "Open-Meteo's, for hours that the better forecast at this place doesn't reach." }
 
     TideTurn:
       type: object
@@ -3908,6 +3962,40 @@ components:
         times: { type: array, items: { type: string, format: date-time } }
         u: { type: array, items: { type: array, items: { type: [number, 'null'] } } }
         v: { type: array, items: { type: array, items: { type: [number, 'null'] } } }
+
+    Currents:
+      type: object
+      required: [start, stepSeconds, pending, places]
+      properties:
+        start: { type: string, format: date-time, description: 'The time of the first value, 7 hours before the day: a tide''s strongest current may lie there.' }
+        stepSeconds: { type: integer }
+        pending: { type: boolean, description: More places are being fetched. }
+        places: { type: array, items: { $ref: '#/components/schemas/CurrentPlace' } }
+
+    CurrentPlace:
+      type: object
+      required: [position, east, north, forecast]
+      properties:
+        position: { $ref: '#/components/schemas/Position' }
+        east: { type: array, items: { type: [number, 'null'] }, description: 'm/s towards the east at each time, until 7 hours after the day; null where not known.' }
+        north: { type: array, items: { type: [number, 'null'] }, description: m/s towards the north. }
+        forecast:
+          description: The hours by the forecast of tide and wind; the others are the tide alone. Null for none.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [from, to]
+              properties:
+                from: { type: string, format: date-time }
+                to: { type: string, format: date-time }
+
+    CurrentDay:
+      type: object
+      required: [start, stepSeconds, place]
+      properties:
+        start: { type: string, format: date-time }
+        stepSeconds: { type: integer }
+        place: { $ref: '#/components/schemas/CurrentPlace' }
 
     TideGauges:
       type: object

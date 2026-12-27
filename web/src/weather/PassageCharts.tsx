@@ -34,6 +34,7 @@ export function passageChartData(timeline: PassageSample[]): ChartData {
       waveHeight: s.weather?.waveHeight ?? null,
       windDirection: s.weather?.windDirection ?? null,
       currentDrift: s.weather?.currentDrift ?? null,
+      currentRough: s.weather?.currentRough,
       rainChance: s.weather?.precipitation ?? null,
       rain: s.weather?.rain1h ?? null,
       temperature: s.weather?.temperature ?? null,
@@ -72,7 +73,7 @@ export function topicDetail(topic: Topic, s: PassageSample | undefined, course: 
           .join(', ') || null
       )
     case 'current':
-      return w.currentSet === null ? null : [t('topic.flowsTo', { bearing: format('bearing', w.currentSet) }), angleText(currentFrom(w.currentSet), course)].filter(Boolean).join(', ')
+      return w.currentSet === null ? null : [t('topic.flowsTo', { bearing: format('bearing', w.currentSet) }), angleText(currentFrom(w.currentSet), course), w.currentRough ? t('current.rough') : null].filter(Boolean).join(', ')
     default:
       return null
   }
