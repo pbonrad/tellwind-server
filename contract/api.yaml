@@ -4265,7 +4265,7 @@ components:
 
     RouteSuggestion:
       type: object
-      required: [status, draft, airHeight, routes, blockers, tide, moved]
+      required: [status, draft, airHeight, routes, blockers, detour, tide, moved]
       properties:
         status:
           type: string
@@ -4280,13 +4280,18 @@ components:
         blockers:
           type: array
           description: With no_way, the bridges too low for the boat and the locks not worked (or too narrow) on the way there is else (0.34); none where they are not the reason.
-          items:
-            type: object
-            required: [kind, name, clearance]
-            properties:
-              kind: { type: string, enum: [bridge, lock] }
-              name: { type: [string, 'null'] }
-              clearance: { type: [number, 'null'], description: 'm, closed; null: not mapped, or a lock' }
+          items: { $ref: '#/components/schemas/SuggestionBlocker' }
+        detour:
+          description: >-
+            Why the way is at least 3 nm and 20 % longer than it could be: at most three bridges or locks close the shorter one (0.37). Out of
+            service now (`closure`): that way is offered as well (`kind` short); too low, not worked or too narrow for good: only this is said. null: nothing to say.
+          oneOf:
+            - type: object
+              required: [longer, blockers]
+              properties:
+                longer: { type: number, description: m }
+                blockers: { type: array, minItems: 1, maxItems: 3, items: { $ref: '#/components/schemas/SuggestionBlocker' } }
+            - type: 'null'
         tide:
           type: [number, 'null']
           description: >-
@@ -4300,17 +4305,37 @@ components:
             start: { type: number }
             end: { type: number }
 
+    SuggestionBlocker:
+      type: object
+      required: [kind, name, clearance, closure]
+      properties:
+        kind: { type: string, enum: [bridge, lock] }
+        name: { type: [string, 'null'] }
+        clearance: { type: [number, 'null'], description: 'm, closed; null: not mapped, or a lock' }
+        closure: { oneOf: [{ $ref: '#/components/schemas/WayClosure' }, { type: 'null' }], description: 'Out of service now, by an official register (0.37); null: closed for this boat for good.' }
+
     SuggestedRoute:
       type: object
-      required: [kind, coordinates, distance, clearOfRocks, prohibited, passes, depths]
+      required: [kind, coordinates, distance, seconds, closures, clearOfRocks, prohibited, passes, depths]
       properties:
-        kind: { type: string, enum: [recommended, shortest], description: 'shortest: at least 3 nm and 20 % shorter, through tight or too shallow water' }
+        kind:
+          type: string
+          enum: [recommended, shortest, round, short]
+          description: >-
+            shortest: at least 3 nm and 20 % shorter, through tight or too shallow water. round and short (0.37): the way round a bridge or lock out of
+            service now, and the way through it; the way round comes first unless all of them are back before a boat setting out now gets there.
+            short alone: there is no way round.
         coordinates:
           type: array
           minItems: 2
           description: '[longitude, latitude]'
           items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
         distance: { type: number, description: m }
+        seconds: { type: number, description: "About how long it takes (0.37): at the boat's planning speed, with 20 min for each lock and 10 min for each bridge to open by itself; without current, weather and opening times." }
+        closures:
+          type: array
+          description: The bridges and locks on it that are out of service now (0.37).
+          items: { $ref: '#/components/schemas/SuggestionBlocker' }
         clearOfRocks: { type: [number, 'null'], description: 'm it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them); null: they could not be checked.' }
         prohibited: { type: boolean, description: 'It goes through an area with entry prohibited: no other way was found.' }
         passes:

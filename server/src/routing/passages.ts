@@ -1,5 +1,5 @@
 import { bridgeCandidates, Listed } from '../registers/merge.ts'
-import { keyOf, type RegisterObject } from '../registers/register.ts'
+import { keyOf, type Closure, type Listing } from '../registers/register.ts'
 import type { BridgeDetails, Candidate } from '../seamap/features.ts'
 import { inside, type Area } from '../seamap/land.ts'
 import { verdictOf, type Verdict } from '../seamap/on-the-way.ts'
@@ -24,6 +24,15 @@ export interface Bridge {
   details: BridgeDetails
   /** On the plane. */
   points: { x: number; y: number }[]
+  /** Out of service now, by the register. */
+  closure?: Closure | null
+}
+
+/** A lock not worked for boats passing through or too narrow, or (`closure`) out of service now. */
+export interface ClosedLock {
+  name: string | null
+  closure: Closure | null
+  at: { x: number; y: number }[]
 }
 
 interface Known extends Bridge {
@@ -54,8 +63,8 @@ export interface Tolls {
   extra: Float64Array
   /** The bridges to open, of unknown height or too low, by way. */
   bridges: Map<number, Bridge[]>
-  /** The locks that close a way: not worked, or too narrow. */
-  closedLocks: Map<number, { name: string | null }>
+  /** The locks that close a way, or would (`Passages` without `closing`). */
+  closedLocks: Map<number, ClosedLock>
 }
 
 const pointsOf = (geometry: object): [number, number][] => {
@@ -114,11 +123,18 @@ export class Passages {
   #filed: Map<string, Chamber[]> | null = null
   /** Goes up with every bridge and lock added. */
   changes = 0
-  readonly #closedLocks: { name: string | null; at: { x: number; y: number }[] }[] = []
+  readonly #closedLocks: ClosedLock[] = []
+  readonly #closing: boolean
+  /** The register's bridges closed for now (`keyOf`). */
+  readonly #out = new Set<string>()
   readonly #listed: Listed
 
-  /** Without the boat's air height bridges say nothing. */
-  constructor(plane: Plane, airHeight: number | null, { register, beam = null }: { register?: RegisterObject[] | undefined; beam?: number | null } = {}) {
+  /**
+   * Without the boat's air height bridges say nothing. `closing`: what is out of service now closes its way; else it is passed as
+   * if it were worked, and `closure` says so.
+   */
+  constructor(plane: Plane, airHeight: number | null, { register, beam = null, closing = false }: { register?: Listing[] | undefined; beam?: number | null; closing?: boolean } = {}) {
+    this.#closing = closing
     this.#plane = plane
     this.#airHeight = airHeight
     this.#listed = new Listed(register ?? [])
@@ -127,13 +143,23 @@ export class Passages {
         if (airHeight === null) continue
         bridgeCandidates(o).forEach((c, k) => {
           const at = [plane.at(...((c.geometry as { coordinates: [number, number] }).coordinates))]
-          this.#bridges.set(`${keyOf(o)}/${k}`, { name: c.name, details: c.details, verdict: verdictOf(c.details, airHeight), points: at, zoom: REGISTER_ZOOM })
+          let verdict = verdictOf(c.details, airHeight)
+          // no need for one that is not worked where the boat fits under; closed altogether, nobody gets past
+          const closure = o.closure && verdict !== 'tooLow' && (o.closure.effect === 'closed' || verdict === 'mustOpen') ? o.closure : null
+          if (closure && closing) {
+            verdict = 'tooLow'
+            this.#out.add(keyOf(o))
+          } else if (closure && verdict === 'fits') verdict = 'mustOpen'
+          this.#bridges.set(`${keyOf(o)}/${k}`, { name: c.name, details: c.details, verdict, points: at, zoom: REGISTER_ZOOM, closure })
         })
         continue
       }
       const chambers = o.details.chambers ?? []
       const narrow = beam !== null && chambers.length > 0 && chambers.every((c) => c.gateWidth !== null && c.gateWidth < beam)
-      if (o.details.unused || narrow) this.#closedLocks.push({ name: o.name, at: (chambers.length ? chambers.map((c) => c.at) : [o.position]).map((p) => plane.at(...p)) })
+      const never = o.details.unused || narrow
+      // one that stands open needs nobody to work it
+      const closure = !never && o.closure && (o.closure.effect === 'closed' || !o.details.open) ? o.closure : null
+      if (never || closure) this.#closedLocks.push({ name: o.name, closure, at: (chambers.length ? chambers.map((c) => c.at) : [o.position]).map((p) => plane.at(...p)) })
       const some = chambers.some((c) => c.small)
       for (const { ring, gateWidth, small } of chambers) {
         if (ring.length > 3) this.#listedLocks.push({ name: o.name, open: !!o.details.open, ships: some ? !small : gateWidth !== null && gateWidth > SHIPS_M, area: areaOf([ring.map((p) => plane.at(...p))]) })
@@ -289,7 +315,7 @@ export class Passages {
           if (found.off < (nearest.get(line)?.off ?? Infinity)) nearest.set(line, found)
         }
         for (const { way } of nearest.values()) {
-          extra[way] = Infinity
+          if (!lock.closure || this.#closing) extra[way] = Infinity
           closedLocks.set(way, lock)
         }
       }
@@ -339,6 +365,8 @@ export class Passages {
   opensBeside = (b: Bridge): boolean => this.#opensBeside(b, this.bridges) !== null
 
   #opensBeside<B extends Bridge>(b: Bridge, all: B[]): B | null {
+    // out of service, another one beside it does not help
+    if (b.details.register && this.#out.has(keyOf(b.details.register))) return null
     const near = (o: Bridge, metres: number) => b.points.some((p) => o.points.some((q) => Math.hypot(p.x - q.x, p.y - q.y) * this.#plane.unit <= metres))
     return all.find((o) => o !== b && o.verdict === 'mustOpen' && (near(o, SAME_BRIDGE_M) || (o.name !== null && o.name === b.name && near(o, SAME_NAMED_M)))) ?? null
   }

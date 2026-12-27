@@ -515,9 +515,9 @@ describe('suggested routes (0.33)', () => {
     localStorage.clear()
   })
   const depths = (tooShallow: number) => ({ status: 'ready', stretches: [], noDepth: 0, tooShallow })
-  const recommended = { kind: 'recommended', coordinates: [[10.2, 54.35], [10.4, 54.5], [10.2, 54.85]], distance: 85_192, clearOfRocks: 100, prohibited: false, passes: { canals: 0, locks: [], bridges: [] }, depths: depths(0) }
-  const shortest = { kind: 'shortest', coordinates: [[10.2, 54.35], [10.1, 54.6], [10.2, 54.85]], distance: 53_152, clearOfRocks: 100, prohibited: false, passes: { canals: 0, locks: [], bridges: [] }, depths: depths(5371) }
-  const answer = (over: object = {}) => ({ status: 200, body: { status: 'ok', draft: 1.9, airHeight: 17, blockers: [], tide: null, routes: [recommended], moved: { start: 0, end: 0 }, ...over } })
+  const recommended = { kind: 'recommended', coordinates: [[10.2, 54.35], [10.4, 54.5], [10.2, 54.85]], distance: 85_192, seconds: 34_000, closures: [], clearOfRocks: 100, prohibited: false, passes: { canals: 0, locks: [], bridges: [] }, depths: depths(0) }
+  const shortest = { kind: 'shortest', coordinates: [[10.2, 54.35], [10.1, 54.6], [10.2, 54.85]], distance: 53_152, seconds: 21_000, closures: [], clearOfRocks: 100, prohibited: false, passes: { canals: 0, locks: [], bridges: [] }, depths: depths(5371) }
+  const answer = (over: object = {}) => ({ status: 200, body: { status: 'ok', draft: 1.9, airHeight: 17, blockers: [], detour: null, tide: null, routes: [recommended], moved: { start: 0, end: 0 }, ...over } })
   const draw = async (answers: typeof suggestions, on = true) => {
     suggestRoutes = on
     suggestions = answers
@@ -561,6 +561,35 @@ describe('suggested routes (0.33)', () => {
     await draw([answer({ status: 'shallow', tide: 3.9 })])
     expect(await screen.findByText(/Only at high water: it needs about 3.9 m more water/)).toHaveTextContent(/Weather tab shows when/)
     expect(screen.queryByText(/No way is deep enough/)).toBeNull()
+  })
+
+  const broken = { kind: 'bridge', name: 'Dorpsbrug', clearance: 1.2, closure: { effect: 'noService', from: '2026-02-05T08:00:00Z', until: null } }
+  it('a bridge out of service: the way round and the short way with their times, why said once (owner, 2026-12-27)', async () => {
+    draft = 1.9
+    const passes = (locks: number, bridges: number) => ({ canals: 0, locks: Array(locks).fill({ name: null }), bridges: Array(bridges).fill({ name: null, verdict: 'mustOpen', clearance: 1 }) })
+    const round = { ...recommended, kind: 'round', seconds: 56_900, passes: passes(3, 41) }
+    const short = { ...shortest, kind: 'short', seconds: 8_900, passes: passes(1, 2), closures: [broken], depths: depths(0) }
+    await draw([answer({ routes: [round, short], detour: { longer: 32_040, blockers: [broken] } })])
+    const group = await screen.findByRole('group', { name: 'Suggested routes' })
+    const [first, second] = within(group).getAllByRole('button')
+    expect(first).toHaveTextContent(/^Way round.*about 15 h 50 min · 3 locks · 41 bridges to open$/)
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(second).toHaveTextContent(/^Short way.*about 2 h 30 min · 1 lock · 2 bridges to open.*Dorpsbrug: out of service until further notice, since /)
+    expect(screen.getAllByText(/Dorpsbrug/)).toHaveLength(1)
+    expect(screen.queryByText(/longer because/)).toBeNull()
+    fireEvent.click(second!)
+    expect(points()).toEqual(shortest.coordinates)
+  })
+
+  it('a bridge too low for good: one route, its time, and why it is so long; without a way round, what is closed on it', async () => {
+    draft = 1.9
+    await draw([answer({ detour: { longer: 22_224, blockers: [{ ...broken, clearance: 10.2, closure: null }] } })])
+    expect(await screen.findByText(/^12(\.0)? nm longer because of Dorpsbrug \(10\.20 m\): too low for the boat \(17\.00 m high\)\.$/)).toBeInTheDocument()
+    expect(screen.getByText('about 9 h 30 min')).toBeInTheDocument()
+    cleanup()
+    await draw([answer({ routes: [{ ...recommended, kind: 'short', closures: [broken] }] })])
+    expect(await screen.findByText(/^Dorpsbrug: out of service/)).toBeInTheDocument()
+    expect(screen.getByText(/No way round was found/)).toBeInTheDocument()
   })
 
   it('what is on the way is looked up for the suggested route only, not for the straight line while it is worked out (owner, 2026-12-25)', async () => {
@@ -773,7 +802,7 @@ describe('suggested routes (0.33)', () => {
     draft = 1.9
     await draw([answer({ routes: [recommended, shortest] })])
     const choice = within(await screen.findByRole('group', { name: 'Suggested routes' }))
-    expect(choice.getAllByRole('button').map((b) => b.textContent)).toEqual([expect.stringMatching(/^Recommended[\d.]+ nm$/), expect.stringMatching(/^Shortest[\d.]+ nm · too shallow for 2.9 nm$/)])
+    expect(choice.getAllByRole('button').map((b) => b.textContent)).toEqual([expect.stringMatching(/^Recommended[\d.]+ nm · about 9 h 30 min$/), expect.stringMatching(/^Shortest[\d.]+ nm · about 5 h 50 min · too shallow for 2.9 nm$/)])
     expect(choice.getByRole('button', { name: /Recommended/ })).toHaveAttribute('aria-pressed', 'true')
     expect(map.props!.edit!.others).toEqual([shortest.coordinates])
     fireEvent.click(choice.getByRole('button', { name: /Shortest/ }))
@@ -813,7 +842,7 @@ describe('suggested routes (0.33)', () => {
   it('counts the locks and the bridges to open, names those of unknown height and says that canals may have more (0.34)', async () => {
     draft = 1.9
     await draw([answer({ routes: [{ ...recommended, passes }] })])
-    expect(await screen.findByText('1 lock · 2 bridges to open · 1 bridge of unknown height')).toBeInTheDocument()
+    expect(await screen.findByText('about 9 h 30 min · 1 lock · 2 bridges to open · 1 bridge of unknown height')).toBeInTheDocument()
     expect(screen.getByText(/Check the height of Old Bridge: it is not on the map.*25.9 nm in canals: bridges and depths may be missing/)).toBeInTheDocument()
     expect(screen.queryByText(/bridges are not checked/)).toBeNull()
   })
@@ -822,7 +851,7 @@ describe('suggested routes (0.33)', () => {
     draft = 1.9
     await draw([answer({ routes: [recommended, { ...shortest, passes: { ...passes, canals: 300 } }] })])
     const cards = within(await screen.findByRole('group', { name: 'Suggested routes' }))
-    expect(cards.getByRole('button', { name: /Shortest/ })).toHaveTextContent(/nm · 1 lock · 2 bridges to open · 1 bridge of unknown height · too shallow/)
+    expect(cards.getByRole('button', { name: /Shortest/ })).toHaveTextContent(/nm · about 5 h 50 min · 1 lock · 2 bridges to open · 1 bridge of unknown height · too shallow/)
     expect(cards.getByRole('button', { name: /Recommended/ })).not.toHaveTextContent(/lock|bridge/)
     expect(screen.queryByText(/in canals/)).toBeNull()
   })

@@ -45,7 +45,7 @@ npm run demo:down | demo:reset
 npm run dev:web          # Vite dev server :5173, proxies /api to :3000 (no changeOrigin: same-origin check passes)
 npm run gen:api          # contract/api.yaml → web/src/api/schema.gen.ts (typecheck/CI fail when stale)
 npm run check:sim-routes # simulator harbours/routes on the water (Chrome + OpenFreeMap tiles); new routes: scripts/sim-routes/build.mjs
-npm run check:routes     # 24 known suggested routes against scripts/routes/expected.json, about a minute (`-- <name>`; `-- --accept` after looking at a wanted change); after every change of server/src/routing/ or seamap/
+npm run check:routes     # 28 known suggested routes against scripts/routes/expected.json, about a minute (`-- <name>`; `-- --accept` after looking at a wanted change); after every change of server/src/routing/ or seamap/
 npm run screenshots      # docs/screenshots/*.png for README and docs/autopilot.md; `-- course` = only those whose name starts so (simulator data only; own server :3400 + DB tellwind_screenshots)
 npm run e2e              # Playwright (needs db:up + build; DB tellwind_e2e; PLAYWRIGHT_CHANNEL=chrome locally)
 npm run review:env       # review server for /role-review (simulator data only; :3500, DB tellwind_review, sails live until Ctrl-C; -- --state home: moored at the home berth; --state offline: there, silent since yesterday; --port 3501: a second one beside it)
@@ -97,7 +97,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
   `server/data/msl-lat.gz`. They mark a route and never say that the boat fits; not under way (dashboard) and not on share pages.
   Official soundings go before Seascape's depths where a country has them (`soundings/`, `SOUNDINGS_ENABLED`; the Netherlands so far): an addition only, everything works without them.
   Official registers of bridges and locks (`registers/`, `REGISTERS_ENABLED`; the Netherlands so far) go before the map's: never a single bridge or lock in the code;
-  a closure is shown and never changes a suggested route. Both off in tests, e2e and screenshots (`REGISTERS_ENABLED=false`, `SOUNDINGS_ENABLED=false`).
+  a closure is shown; a suggested route goes round it where there is a way, and the much shorter one through it is offered beside it (owner, 2026-12-27). Both off in tests, e2e and screenshots (`REGISTERS_ENABLED=false`, `SOUNDINGS_ENABLED=false`).
   Suggested routes (`routing/`, `ROUTING_ENABLED`, off by default) use the same tiles: "suggested, check it on a chart", never "safe", never the destination by themselves.
 - A new setting also goes into `docker-compose.yml`'s `environment`, or `.env` never reaches the container.
 - Tellwind is for planning, reviewing and the logbook, never for navigation. Say "not for navigation" where a sailor might take a number as a fix.

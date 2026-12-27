@@ -1,14 +1,15 @@
 import { Worker } from 'node:worker_threads'
 import type { DepthSamples } from '../seascape/along.ts'
-import type { Blocker, SuggestedRoute, Suggestion } from './suggest.ts'
+import type { Blocker, Detour, SuggestedRoute, Suggestion } from './suggest.ts'
 
-/** What to look for: from, to ([lon, lat]), and the boat's draft, height above water and beam (m; null: not known). */
+/** What to look for: from, to ([lon, lat]), and the boat's draft, height above water and beam (m; null: not known) and planning speed (m/s). */
 export interface SuggestJob {
   from: [number, number]
   to: [number, number]
   draft: number
   airHeight: number | null
   beam: number | null
+  speed: number
 }
 
 export interface SuggestedRoutes {
@@ -19,6 +20,8 @@ export interface SuggestedRoutes {
   moved: [number, number]
   /** One of the harbours is too shallow at the lowest tide, the way there worked out for high water. */
   highWater: boolean
+  /** What the first route goes round, where that is much longer. */
+  detour: Detour | null
   /** No way: the bridges and locks that close it, where that is why. */
   blockers: Blocker[]
 }
@@ -73,7 +76,7 @@ export class Suggester {
 
   /** The routes; pending when they take longer than `waitMs` (ask again), busy when too many others wait. Throws when the search failed. */
   async ask(job: SuggestJob, waitMs: number, signal?: AbortSignal): Promise<SuggestedRoutes | 'pending' | 'busy'> {
-    const key = JSON.stringify([job.from, job.to, job.draft, job.airHeight, job.beam])
+    const key = JSON.stringify([job.from, job.to, job.draft, job.airHeight, job.beam, job.speed])
     let entry = this.#entries.get(key)
     if (!entry) {
       if (this.#queue.length >= MOST_WAITING) return 'busy'

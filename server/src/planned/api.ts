@@ -18,6 +18,7 @@ import { breakwaterCounts, drawnOnTheWay, onTheWay, landLengths, tooLowCounts, W
 import type { SeamapTiles } from '../seamap/tiles.ts'
 import { LONGEST_LINE_M, tooLong } from '../geo/line.ts'
 import type { WaterwayRegisters } from '../registers/register.ts'
+import { closedOn, type Blocker } from '../routing/suggest.ts'
 import type { Suggester } from '../routing/suggester.ts'
 import type { Depths } from '../seascape/along.ts'
 import { besideOf, depthsOf, drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
@@ -26,6 +27,7 @@ import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes
 import { stopsOf } from './stops.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
 import { AHEAD_MS, alwaysTight, mostWaterAt, routeWater, settlesFor, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
+import { backInTime, secondsTo, suggestedStops } from './suggested.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type PassageOptions, type RouteForecast, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
 
@@ -470,6 +472,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     if (!opts.suggester) throw new HttpError(404, 'not_found', 'Suggested routes are switched off')
     const { from, to } = validBody<{ from: Position; to: Position }>(validateSuggest, req.body)
     const { draft, airHeight, beam } = boat.details
+    const speed = boat.planningSpeed ?? DEFAULT_PLANNING_SPEED
     if (draft === null) throw new HttpError(422, 'no_draft', "The boat's draft is not known")
     if (from.latitude === to.latitude && from.longitude === to.longitude) throw new HttpError(422, 'invalid', 'from and to are the same place')
     const wait = suggestLimit.hit(currentUser(req).id)
@@ -478,41 +481,54 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     reply.raw.once('close', () => stop.abort())
     await opts.registers?.ready([[from.longitude, from.latitude], [to.longitude, to.latitude]], REGISTER_MS)
     const found = await opts.suggester
-      .ask({ from: [from.longitude, from.latitude], to: [to.longitude, to.latitude], draft, airHeight, beam }, opts.wayCheckMs ?? 10_000, stop.signal)
+      .ask({ from: [from.longitude, from.latitude], to: [to.longitude, to.latitude], draft, airHeight, beam, speed }, opts.wayCheckMs ?? 10_000, stop.signal)
       .catch((err: Error) => {
         req.log.warn({ err: { message: err.message } }, 'suggesting a route failed')
         return 'busy' as const
       })
     if (found === 'busy') throw new HttpError(503, 'unavailable', 'No route could be worked out now', { 'Retry-After': '30' })
-    if (found === 'pending') return { status: 'pending', draft, airHeight, routes: [], blockers: [], tide: null, moved: { start: 0, end: 0 } }
+    if (found === 'pending') return { status: 'pending', draft, airHeight, routes: [], blockers: [], detour: null, tide: null, moved: { start: 0, end: 0 } }
     const places = (line: [number, number][]) => line.map((p) => p.map((v) => Number(v.toFixed(6))))
     /** Its bridges and locks as "On the way" counts them (with the boat's corrections), so that both say the same; the search's own when that takes too long. */
-    const passes = async ({ line, passed, samples }: (typeof found.routes)[number]) => {
+    const said = ({ kind, name, clearance, closure }: Blocker) => ({ kind, name, clearance, closure })
+    const passes = async (route: (typeof found.routes)[number]) => {
+      const { line, passed, samples, length } = route
+      const timed = (way: Parameters<typeof suggestedStops>[0]) => {
+        const stops = suggestedStops(way, passed, length)
+        return { seconds: Math.round(secondsTo(length, speed, stops)), closures: closedOn(route).map(said), inTime: backInTime(route, speed, stops, new Date()) }
+      }
       const depths = (beside = [] as Parameters<typeof depthsOf>[3]) => depthsOf(samples, line, draft, beside)
-      if (!passed) return { passes: null, depths: depths() }
+      if (!passed) return { passes: null, depths: depths(), ...timed(null) }
       const canals = Math.round(passed.canals)
-      const own = { canals, locks: passed.locks, bridges: passed.bridges }
-      if (!opts.seamapTiles) return { passes: own, depths: depths() }
+      const own = { canals, locks: passed.locks, bridges: passed.bridges.map(({ name, verdict, clearance }) => ({ name, verdict, clearance })) }
+      if (!opts.seamapTiles) return { passes: own, depths: depths(), ...timed(null) }
       const way = await drawnOnTheWay(pool, opts.seamapTiles, boat.id, line, boat.details, AbortSignal.any([stop.signal, AbortSignal.timeout(PASSES_MS)])).catch(() => null)
-      if (way?.status !== 'ready') return { passes: own, depths: depths() }
+      if (way?.status !== 'ready') return { passes: own, depths: depths(), ...timed(null) }
       const counted = {
         canals,
         locks: way.locks.filter((l) => !l.open).map(({ name }) => ({ name })),
         bridges: airHeight === null ? [] : way.bridges.filter((b) => b.verdict !== 'fits').map(({ name, verdict, clearance }) => ({ name, verdict, clearance })),
       }
-      return { passes: counted, depths: depths(besideOf(way)) }
+      return { passes: counted, depths: depths(besideOf(way)), ...timed(way) }
     }
     const asked = await Promise.all(found.routes.map(passes))
-    const shallows = asked[0]?.depths.stretches.filter((s) => s.kind === 'shallow').map((s) => s.depth) ?? []
+    const routes = found.routes.map((r, i) => {
+      const { inTime, ...more } = asked[i]!
+      return { inTime, route: { kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, prohibited: r.prohibited, ...more } }
+    })
+    // back in service by the time the boat gets there: no reason to go round
+    if (routes[1]?.route.kind === 'short' && routes[1].inTime) routes.reverse()
+    const shallows = routes[0]?.route.depths.stretches.filter((s) => s.kind === 'shallow').map((s) => s.depth) ?? []
     return {
       // looked for through shallow water, but the lines found stay clear of it
       status: found.status === 'shallow' && asked.every((a) => !a.depths.tooShallow) ? 'ok' : found.status,
       draft,
       airHeight,
-      blockers: found.blockers,
+      blockers: found.blockers.map(said),
+      detour: found.detour && { longer: Math.round(found.detour.longer), blockers: found.detour.blockers.map(said) },
       // rather a little more than too little
       tide: found.highWater && shallows.length ? Math.ceil((draft - Math.min(...shallows)) * 10 - 1e-6) / 10 : null,
-      routes: found.routes.map((r, i) => ({ kind: r.kind, coordinates: places(r.line), distance: r.length, clearOfRocks: r.clearOfRocks, prohibited: r.prohibited, ...asked[i]! })),
+      routes: routes.map((r) => r.route),
       moved: { start: Math.round(found.moved[0]), end: Math.round(found.moved[1]) },
     }
   })

@@ -82,6 +82,10 @@ export const CHANGE_COST = 0.7
 
 /** The shortest is offered when it saves at least this much. */
 export const SAVES = { metres: 5556, share: 0.2 }
+/** How much shorter than one of `length` another way has to be. */
+export const savesEnough = (length: number) => Math.max(SAVES.metres, length * SAVES.share)
+/** A way round is explained by at most so many bridges and locks; behind more of them there is no way for this boat, and nothing is said. */
+export const MOST_BLOCKERS = 3
 /** Kept from mapped rocks; less only where there is no way else. */
 export const ROCK_RADII = [100, 50]
 /** What is given up, one after the other, when there is no way without: the distance from rocks, at the very last staying out of areas with entry prohibited. */

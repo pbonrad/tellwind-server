@@ -1193,12 +1193,13 @@ export type RouteSuggestion = {
   airHeight: number | null
   routes: SuggestedRoute[]
   /** With no_way, the bridges too low for the boat and the locks not worked (or too narrow) on the way there is else (0.34); none where they are not the reason. */
-  blockers: {
-    kind: "bridge" | "lock"
-    name: string | null
-    /** m, closed; null: not mapped, or a lock */
-    clearance: number | null
-  }[]
+  blockers: SuggestionBlocker[]
+  /** Why the way is at least 3 nm and 20 % longer than it could be: at most three bridges or locks close the shorter one (0.37). Out of service now (`closure`): that way is offered as well (`kind` short); too low, not worked or too narrow for good: only this is said. null: nothing to say. */
+  detour: {
+    /** m */
+    longer: number
+    blockers: SuggestionBlocker[]
+  } | null
   /** m, how much higher than at the lowest tide the water has to stand for the first route, which leads to or from a harbour too shallow at the lowest tide and was worked out for high water (status shallow); else null. With several parts asked for one by one, of this part. */
   tide: number | null
   /** How far (m) each end lies from where it was asked for; the way between is not part of the route. */
@@ -1208,13 +1209,26 @@ export type RouteSuggestion = {
   }
 }
 
+export type SuggestionBlocker = {
+  kind: "bridge" | "lock"
+  name: string | null
+  /** m, closed; null: not mapped, or a lock */
+  clearance: number | null
+  /** Out of service now, by an official register (0.37); null: closed for this boat for good. */
+  closure: WayClosure | null
+}
+
 export type SuggestedRoute = {
-  /** shortest: at least 3 nm and 20 % shorter, through tight or too shallow water */
-  kind: "recommended" | "shortest"
+  /** shortest: at least 3 nm and 20 % shorter, through tight or too shallow water. round and short (0.37): the way round a bridge or lock out of service now, and the way through it; the way round comes first unless all of them are back before a boat setting out now gets there. short alone: there is no way round. */
+  kind: "recommended" | "shortest" | "round" | "short"
   /** [longitude, latitude] */
   coordinates: number[][]
   /** m */
   distance: number
+  /** About how long it takes (0.37): at the boat's planning speed, with 20 min for each lock and 10 min for each bridge to open by itself; without current, weather and opening times. */
+  seconds: number
+  /** The bridges and locks on it that are out of service now (0.37). */
+  closures: SuggestionBlocker[]
   /** m it keeps from mapped rocks and wrecks (100, 50; 0: there was no way clear of them); null: they could not be checked. */
   clearOfRocks: number | null
   /** It goes through an area with entry prohibited: no other way was found. */

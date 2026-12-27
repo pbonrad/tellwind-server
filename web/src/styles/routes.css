@@ -2115,6 +2115,15 @@
 .editor-choice span {
   font-size: 0.875rem;
 }
+.editor-closed {
+  margin: 0;
+  font-size: 0.875rem;
+}
+.route-closed {
+  display: block;
+  flex-basis: 100%;
+  color: var(--danger);
+}
 /* bridges, locks and borders of the line as drawn; faint while a changed line is checked */
 .editor-way[data-stale] {
   opacity: 0.55;

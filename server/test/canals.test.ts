@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { distances, simplify } from '../src/geo/line.ts'
 import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
 import { emptyGrid, type Grid } from '../src/routing/grid.ts'
-import type { RegisterObject } from '../src/registers/register.ts'
+import type { Listing, RegisterObject } from '../src/registers/register.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
 import { breakwatersAlong } from '../src/seamap/breakwaters.ts'
 import { landAlong } from '../src/seamap/land.ts'
@@ -34,7 +34,7 @@ const box = (layer: 'land' | 'water', [x0, y0]: Point, [x1, y1]: Point, properti
 const close = (grid: Grid, shapes: Shape[]) => async (ids: { x: number; y: number }[]): Promise<Tile[]> => ids.map((t) => tile(grid, shapes, 14, t.x, t.y))
 
 const [WEST, EAST]: [Point, Point] = [[30, 128], [220, 128]]
-const go = async (grid: Grid, shapes: Shape[], more: Partial<Parameters<typeof suggestOn>[3]> = {}, register?: RegisterObject[]) => {
+const go = async (grid: Grid, shapes: Shape[], more: Partial<Parameters<typeof suggestOn>[3]> = {}, register?: Listing[]) => {
   const found = await suggestOn(grid, grid.placeAt(...WEST), grid.placeAt(...EAST), { draft: 1.9, airHeight: 17, beam: 3.8, ...more }, [tile(grid, shapes)], register)
   const [route] = 'routes' in found ? found.routes : []
   // where it lies on its way through the land, every cell: straight pieces have no points of their own
@@ -135,13 +135,13 @@ describe('suggested routes through canals (0.34)', () => {
     expect(await south(bridge(at, 1, 'fixed', 20))).toBe(128)
     const opens = await go(grid, [short, long, bridge(at, 1, 'opening', 5)])
     expect(Math.round(opens.ys.at(5)!)).toBe(128)
-    expect(opens.route!.passed!.bridges).toEqual([{ name: 'Bridge 1', verdict: 'mustOpen', clearance: 5 }])
+    expect(opens.route!.passed!.bridges).toMatchObject([{ name: 'Bridge 1', verdict: 'mustOpen', clearance: 5 }])
   })
 
   it('without another way: under one of unknown height, never under one too low, which is named', async () => {
     const grid = seas()
     const unknown = await go(grid, [short, bridge([125, 128], 1, 'fixed')])
-    expect(unknown.route!.passed!.bridges).toEqual([{ name: 'Bridge 1', verdict: 'unknown', clearance: null }])
+    expect(unknown.route!.passed!.bridges).toMatchObject([{ name: 'Bridge 1', verdict: 'unknown', clearance: null }])
     const low = await go(grid, [short, bridge([125, 128], 1, 'fixed', 5)])
     expect(low).toMatchObject({ status: 'no_way', blockers: [{ name: 'Bridge 1', kind: 'bridge', clearance: 5 }] })
     // nothing to say where no canal leads there at all
@@ -315,6 +315,72 @@ describe('suggested routes through canals (0.34)', () => {
     const { status, route } = await go(grid, lines, { seamap: close(grid, [...lines, ...gates]) }, register)
     expect(status).toBe('ok')
     expect(route!.passed!.locks).toEqual([{ name: 'Big Lock' }])
+  })
+
+  describe('out of service, or too low for good, with a way round (owner, 2026-12-27)', () => {
+    /** A way round far to the south, more than 3 nm longer. */
+    const round = canal([95, 128], [95, 247], [155, 247], [155, 128])
+    const span = (grid: Grid, closure: Listing['closure'], { x = 125, opens = true, clearance = 5 } = {}): Listing => ({
+      source: 'nl', ref: `bridge-${x}`, kind: 'bridge', name: `Brug ${x}`, position: grid.placeAt(x, 128), closure,
+      details: { phone: null, note: null, opens, openings: [{ ref: '1', at: grid.placeAt(x, 128), clearance, clearanceOpen: null, width: 10, opens }] },
+    })
+    const out = (effect: 'noService' | 'closed' = 'noService') => ({ effect, from: new Date('2026-02-05'), until: null })
+    const ask = async (register: (grid: Grid) => Listing[], lines = [short, round], more = {}) => {
+      const grid = seas()
+      return go(grid, lines, more, register(grid))
+    }
+    const kinds = (found: Awaited<ReturnType<typeof ask>>) => ('routes' in found ? found.routes.map((r) => r.kind) : [])
+
+    it('both ways, the way round first, and what is out of service named', async () => {
+      const found = await ask((g) => [span(g, out())])
+      expect(kinds(found)).toEqual(['round', 'short'])
+      const [first, second] = 'routes' in found ? found.routes : []
+      expect(first!.length - second!.length).toBeGreaterThan(5556)
+      expect(first!.passed!.bridges).toEqual([])
+      expect(second!.passed!.bridges).toMatchObject([{ name: 'Brug 125', verdict: 'mustOpen', closure: { effect: 'noService' } }])
+      expect(found).toMatchObject({ status: 'ok', detour: { blockers: [{ kind: 'bridge', name: 'Brug 125', closure: { until: null } }] } })
+    })
+
+    it('in service, or high enough where nobody has to work it: straight through, one route; closed altogether it counts there too', async () => {
+      const works = await ask((g) => [span(g, null)])
+      expect(kinds(works)).toEqual(['recommended'])
+      expect(works).not.toHaveProperty('detour')
+      expect(kinds(await ask((g) => [span(g, out(), { clearance: 20 })]))).toEqual(['recommended'])
+      expect(kinds(await ask((g) => [span(g, out('closed'), { clearance: 20 })]))).toEqual(['round', 'short'])
+    })
+
+    it('a lock out of service as well', async () => {
+      const found = await ask((g) => [{ ...listed(g, [{ from: [120, 127.7], to: [130, 128.3] }]), closure: out() }])
+      expect(kinds(found)).toEqual(['round', 'short'])
+      expect(found).toMatchObject({ detour: { blockers: [{ kind: 'lock', name: 'Big Lock' }] } })
+    })
+
+    it('without a way round: the short way alone; with a way hardly longer: only that one', async () => {
+      const alone = await ask((g) => [span(g, out())], [short])
+      expect(kinds(alone)).toEqual(['short'])
+      const near = await ask((g) => [span(g, out())], [short, canal([95, 145], [155, 145])])
+      expect(kinds(near)).toEqual(['recommended'])
+      expect(near.route!.passed!.bridges).toEqual([])
+      expect(near).not.toHaveProperty('detour')
+    })
+
+    it('water on the near side of the bridge only behind it: the start is never moved across it and called a way round', async () => {
+      // the start's canal ends at the bridge, open sea right behind it
+      const grid = seas()
+      const found = await suggestOn(grid, grid.placeAt(122, 128), grid.placeAt(...EAST), { draft: 1.9, airHeight: 17, beam: 3.8 }, [tile(grid, [canal([104, 128], [155, 128])])], [span(grid, out(), { x: 140 })])
+      expect(found).toMatchObject({ status: 'ok', routes: [{ kind: 'short', passed: { bridges: [{ name: 'Brug 140' }] } }] })
+      expect('moved' in found && found.moved[0]).toBeLessThan(grid.cellM)
+    })
+
+    it('too low for good: one route and what it goes round; behind more than three of them nothing is said', async () => {
+      const low = await ask((g) => [span(g, null, { opens: false })])
+      expect(kinds(low)).toEqual(['recommended'])
+      expect(low).toMatchObject({ detour: { blockers: [{ name: 'Brug 125', clearance: 5, closure: null }] } })
+      expect('detour' in low && low.detour!.longer).toBeGreaterThan(5556)
+      const many = await ask((g) => [105, 115, 125, 135].map((x) => span(g, null, { x, opens: false })))
+      expect(kinds(many)).toEqual(['recommended'])
+      expect(many).not.toHaveProperty('detour')
+    })
   })
 
   /** Whether a line crosses a north-south wall at `x` between two rows. */

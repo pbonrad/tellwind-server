@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate } from 'react-router'
 import { isApiError } from '../api/client.ts'
-import type { OnTheWay as OnTheWayData, PlannedRoute, Position, PassedBridge, RouteDepth, RouteSuggestion, SuggestedRoute, UserBoat } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, PlannedRoute, Position, PassedBridge, RouteDepth, RouteSuggestion, SuggestedRoute, SuggestionBlocker, UserBoat } from '../api/schema.gen.ts'
 import { useSession } from '../app/session.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { formatBoatLength, formatDepth, formatDistance } from '../format/units.ts'
+import { formatBoatLength, formatDepth, formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { LineEditorOptions } from '../map/LineEditor.tsx'
-import { badStretches, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
+import { badStretches, closureText, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import type { WayMarkersOptions } from '../map/WayMarkers.tsx'
 import { errorText } from '../pages/misc.tsx'
 import {
@@ -127,10 +127,13 @@ function together(answers: RouteSuggestion[], whole: [start: boolean, end: boole
   const clear = all.map((r) => r.clearOfRocks)
   const passes = all.map((r) => r.passes)
   const known = passes.filter((p) => p !== null)
+  // not of a part that goes the short way: that one is no longer
+  const detours = answers.filter((a) => a.routes[0]?.kind !== 'short').flatMap((a) => (a.detour ? [a.detour] : []))
   return {
     ...last,
     status: all.length && answers.some((a) => a.status === 'shallow') ? 'shallow' : last.status,
     tide: answers.reduce<number | null>((most, a) => (a.tide === null ? most : Math.max(most ?? 0, a.tide)), null),
+    detour: detours.length ? { longer: detours.reduce((sum, d) => sum + d.longer, 0), blockers: detours.flatMap((d) => d.blockers) } : null,
     moved: { start: whole[0] ? answers[0]!.moved.start : 0, end: whole[1] ? last.moved.end : 0 },
     routes: all.length
       ? [
@@ -140,6 +143,8 @@ function together(answers: RouteSuggestion[], whole: [start: boolean, end: boole
             distance: all.reduce((sum, r) => sum + r.distance, 0),
             clearOfRocks: clear.includes(null) ? null : Math.min(...clear.map((c) => c!)),
             prohibited: all.some((r) => r.prohibited),
+            seconds: all.reduce((sum, r) => sum + r.seconds, 0),
+            closures: all.flatMap((r) => r.closures),
             passes:
               known.length < passes.length
                 ? null
@@ -571,6 +576,29 @@ function blockedText(blockers: RouteSuggestion['blockers'], airHeight: number | 
   return tn('suggest.blocked', bridges.length, { names: bridgeNames(bridges), height: formatBoatLength(airHeight) })
 }
 
+/** "Dorpsbrug: out of service until 5 Mar" */
+function closedText({ name, kind, closure }: SuggestionBlocker): string {
+  const text = closureText(closure!)
+  return t('suggest.closed', { name: name ?? t(kind === 'lock' ? 'way.unnamedLock' : 'suggest.aBridge'), closure: text[0]!.toLowerCase() + text.slice(1) })
+}
+
+/** "12 nm longer because of Dorpsbrug (10.20 m): too low for the boat (17.00 m high)." */
+function detourText({ longer, blockers }: NonNullable<RouteSuggestion['detour']>, airHeight: number | null): string {
+  const [bridges, locks] = [blockers.filter((b) => b.kind === 'bridge'), blockers.filter((b) => b.kind === 'lock')]
+  const names = [bridges.length ? bridgeNames(bridges) : null, ...locks.map((b) => b.name ?? t('way.unnamedLock'))].filter((n) => n !== null).join(', ')
+  const why = blockers.every((b) => b.closure)
+    ? `${blockers.map(closedText).join(', ')}.`
+    : blockers.some((b) => b.closure) || (bridges.length && locks.length)
+      ? t('suggest.closedForBoat', { names })
+      : bridges.length
+        ? t('suggest.tooLow', { names, height: formatBoatLength(airHeight) })
+        : t('suggest.lockClosed', { names })
+  return t('suggest.longer', { distance: formatDistance(longer), why })
+}
+
+/** "about 2 h 30 min": to ten minutes, for it is no better than that. */
+const timeText = (seconds: number) => t('suggest.time', { duration: formatDuration(seconds < 3600 ? Math.max(300, Math.round(seconds / 300) * 300) : Math.round(seconds / 600) * 600) })
+
 /** Bridges by name, the first few. */
 function bridgeNames(bridges: Pick<PassedBridge, 'name' | 'clearance'>[]): string {
   const names = bridges.slice(0, MOST_NAMED).map((b) => {
@@ -588,6 +616,7 @@ function suggestedText(route: SuggestedRoute): string {
   const tight = depths.stretches.reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
   return [
     formatDistance(lengthOf(coordinates as Point[])), // as the total above, not the server's by a hair
+    timeText(route.seconds),
     prohibited ? t('suggest.withProhibited') : null,
     clearOfRocks === 0 ? t('suggest.withRocks') : null,
     ...passesText(route),
@@ -597,6 +626,14 @@ function suggestedText(route: SuggestedRoute): string {
     .filter((p) => p !== null)
     .join(' · ')
 }
+
+/** What on a route is out of service now, a line each. */
+const Closures = ({ route }: { route: SuggestedRoute }) =>
+  route.closures.map((c, i) => (
+    <span key={i} className="route-closed">
+      {closedText(c)}
+    </span>
+  ))
 
 /** An end moved less than this (m) is the grid's rounding, not worth a word. */
 const MOVED_FROM_M = 100
@@ -650,11 +687,12 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   const { routes, moved, draft, airHeight } = answer
   const route = routes[s.chosen]
   // counts of a part would look like the whole route's: On the way has those
-  const asks = route && !s.part ? passesText(route).join(' · ') : ''
+  const asks = route && !s.part ? [timeText(route.seconds), ...passesText(route)].join(' · ') : ''
   const unknown = route?.passes?.bridges.filter((b) => b.verdict === 'unknown') ?? []
   const notes = [
     s.same ? t('suggest.same') : null,
     answer.status !== 'shallow' ? null : answer.tide === null ? t('suggest.shallow') : t('suggest.highWater', { tide: formatDepth(answer.tide) }),
+    routes.length === 1 && answer.detour ? detourText(answer.detour, airHeight) : null,
     route?.prohibited ? t('suggest.prohibited') : null,
     moved.start >= MOVED_FROM_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
     moved.end >= MOVED_FROM_M ? t('suggest.movedEnd', { distance: formatDistance(moved.end) }) : null,
@@ -672,6 +710,7 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
             <button key={r.kind} type="button" aria-pressed={i === s.chosen} onClick={() => s.choose(i)}>
               <strong>{t(`suggest.${r.kind}`)}</strong>
               <span>{suggestedText(r)}</span>
+              <Closures route={r} />
             </button>
           ))}
         </div>
@@ -679,6 +718,12 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
       {routes.length === 1 && asks ? (
         <p className="editor-asks">
           <strong>{asks}</strong>
+        </p>
+      ) : null}
+      {routes.length === 1 && route?.closures.length ? (
+        <p className="editor-closed">
+          <Closures route={route} />
+          {route.kind === 'short' ? t('suggest.noWayRound') : null}
         </p>
       ) : null}
       {notes.length ? (

@@ -5,8 +5,8 @@ import { distances } from '../geo/line.ts'
  * Official registers of bridges and locks (release 0.34, owner's decision 2026-12-25, for the Netherlands; more countries as
  * further `RegisterSource`s): complete where OpenStreetMap marks few bridges for boats, with heights, phone numbers and what is
  * out of service. The server fetches them itself: the objects once a week, the closures every hour, and only when a
- * route or track lies in the country or a route is suggested there. A closure is shown on the way and never changes a
- * suggested route (owner, 2026-12-25: "I would still plan the route showing the closed bridge"). Nothing about a single bridge or lock is in the code.
+ * route or track lies in the country or a route is suggested there. A closure is shown on the way; a suggested
+ * route goes round it, and the way through it is offered beside that (owner, 2026-12-27, before: planned through it and shown). Nothing about a single bridge or lock is in the code.
  */
 export interface Opening {
   ref: string
@@ -60,6 +60,9 @@ export interface Closure {
   /** null: until further notice. */
   until: Date | null
 }
+
+/** A bridge or lock with what puts it out of service now, for the suggested routes. */
+export type Listing = RegisterObject & { closure?: Closure | null }
 
 export interface Notice extends Closure {
   name: string | null
@@ -284,6 +287,20 @@ export async function objectsIn(pool: Pool, [w, s, e, n]: [number, number, numbe
     [w, s, e, n, source ?? null],
   )
   return rows.map(({ lon, lat, ...o }) => ({ ...o, position: [lon, lat] }))
+}
+
+/**
+ * The same with the closures under way, for the suggested routes: one still to come says nothing there, and neither does one
+ * over before a boat can be there, setting out now (`speed` in m/s, straight across).
+ */
+export async function listingsIn(pool: Pool, box: [number, number, number, number], from: number[], speed: number, now = new Date()): Promise<Listing[]> {
+  const objects = await objectsIn(pool, box)
+  const closures = await closuresOf(pool, objects, now)
+  return objects.map((o) => {
+    const closure = closureOf(closures.get(keyOf(o)), partsOf(o).length, now)
+    const soonest = now.getTime() + (metresApart(from, o.position) / speed) * 1000
+    return closure && closure.from <= now && (closure.until?.getTime() ?? Infinity) > soonest ? { ...o, closure } : o
+  })
 }
 
 /** Those within `metres` of a line. */

@@ -3,7 +3,7 @@ import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { bridgeFromRegister, joinCarriageways, withRegister, Listed } from '../src/registers/merge.ts'
 import { isForSmall, isOpen, isUnused, netherlands, noticesOf, objectsOf } from '../src/registers/netherlands.ts'
-import { closureOf, closuresOf, objectsIn, placeNotices, storeObjects, WaterwayRegisters, type Opening } from '../src/registers/register.ts'
+import { closureOf, closuresOf, listingsIn, objectsIn, placeNotices, storeClosures, storeObjects, WaterwayRegisters, type Opening } from '../src/registers/register.ts'
 import { Passages } from '../src/routing/passages.ts'
 import { groupFound, type BridgeDetails, type Candidate, type Found } from '../src/seamap/features.ts'
 import { perDegree } from '../src/geo/line.ts'
@@ -230,6 +230,16 @@ describe('the server\'s copy', () => {
     await storeObjects(pool, 'nl', objects, NOW)
     await expect(storeObjects(pool, 'nl', objects.slice(0, 1), NOW)).rejects.toThrow('only 1 objects')
     expect(await objectsIn(pool, [5, 52, 6, 54])).toHaveLength(4)
+  })
+
+  it('for a suggested route: what is out of service now, unless it is back before the boat can be there (0.37)', async () => {
+    await storeObjects(pool, 'nl', objects, NOW)
+    const closed = (ref: string, from: string, until: string | null) => ({ source: 'nl', ref, part: '', effect: 'noService' as const, from: new Date(from), until: until ? new Date(until) : null })
+    await storeClosures(pool, 'nl', [closed('bridge-1', '2026-08-11', null), closed('bridge-2', '2026-12-26', null), closed('lock-6', '2026-12-25', '2026-12-25T15:00:00Z')], NOW)
+    const out = async (lon: number) => (await listingsIn(pool, [5, 52, 6, 54], [lon, 53], 2.5, NOW)).filter((o) => o.closure).map((o) => o.name)
+    expect(await out(5.5)).toEqual(['Dorpsbrug (Brug 12)', 'Nieuwe sluis'])
+    // 36 km from the lock: four hours, and it is worked again in three
+    expect(await out(5)).toEqual(['Dorpsbrug (Brug 12)'])
   })
 })
 

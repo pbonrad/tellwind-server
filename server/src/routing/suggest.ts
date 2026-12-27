@@ -1,6 +1,6 @@
 import { distances, part } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
-import type { RegisterObject } from '../registers/register.ts'
+import type { Closure, Listing } from '../registers/register.ts'
 import { cardinalsIn, safeWaterIn, type Cardinal } from '../seamap/channels.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
 import type { GetSeamap } from '../seascape/along.ts'
@@ -11,7 +11,7 @@ import { areaAround, depthGrid, type Area, type Grid } from './grid.ts'
 import { Obstacles } from './obstacles.ts'
 import { Router } from './router.ts'
 import { atHighWater } from './highwater.ts'
-import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, RECOMMENDED, SAFE_WATER, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
+import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, RECOMMENDED, SAFE_WATER, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
 
 /**
  * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
@@ -21,10 +21,13 @@ import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, 
  * the map's land and breakwaters, the wrong side of cardinal marks and areas with entry prohibited; round those with entry restricted where that is not far (a firing range, open at times, is crossed). Where the depths show no way, it follows channels marked in red and
  * green (seamap/channels.ts, owner's decision 2026-12-24). What is tight or too shallow is not said here: "On the way" does, for the line as it is.
  * Through locks, canals and under bridges it goes on over the network of canals.ts (release 0.34).
+ * What is out of service now by an official register closes its way for the first route; the way through is offered beside it where it is
+ * much shorter (owner's decision 2026-12-27). A long way round because of a bridge too low or a closed lock is explained (`Detour`).
  * A suggestion to check on a chart, never for navigation: no tide, no traffic schemes.
  */
 export interface SuggestedRoute {
-  kind: 'recommended' | 'shortest'
+  /** round and short: the way round something out of service, and the one through it. */
+  kind: 'recommended' | 'shortest' | 'round' | 'short'
   line: [number, number][]
   /** m */
   length: number
@@ -38,7 +41,7 @@ export interface SuggestedRoute {
 
 export type Suggestion =
   /** shallow: no way without too shallow water. `moved`: how far each end lies from where it was asked for (m). */
-  | { status: 'ok' | 'shallow'; routes: SuggestedRoute[]; moved: [number, number]; /** Worked out for high water: a harbour too shallow at the lowest tide (highwater.ts). */ highWater?: true }
+  | { status: 'ok' | 'shallow'; routes: SuggestedRoute[]; moved: [number, number]; /** Worked out for high water: a harbour too shallow at the lowest tide (highwater.ts). */ highWater?: true; detour?: Detour }
   /** no_way: separate waters (a dam, a bridge too low, a lock not worked: `blockers`); no_water: none near an end; too_far: beyond the largest area. */
   | { status: 'no_way' | 'no_water' | 'too_far'; blockers?: Blocker[] }
 
@@ -47,6 +50,25 @@ export interface Blocker {
   kind: 'bridge' | 'lock'
   name: string | null
   clearance: number | null
+  /** Out of service now; null: for good. */
+  closure: Closure | null
+  /** [lon, lat] */
+  at: [number, number]
+}
+
+/** Why the first route is so long: what closes the shorter way, and how much further round it is (m). */
+export interface Detour {
+  longer: number
+  blockers: Blocker[]
+}
+
+/** What on a route is closed: out of service now, or (when looked for) closed for good. */
+export function closedOn({ passed }: Pick<SuggestedRoute, 'passed'>): Blocker[] {
+  if (!passed) return []
+  return [
+    ...passed.bridges.filter((b) => b.verdict === 'tooLow' || b.closure).map(({ name, clearance, closure, at }) => ({ kind: 'bridge' as const, name, clearance, closure, at })),
+    ...passed.closedLocks.map(({ name, closure, at }) => ({ kind: 'lock' as const, name, clearance: null, closure, at })),
+  ]
 }
 
 export interface SuggestOptions {
@@ -56,7 +78,7 @@ export interface SuggestOptions {
   /** Those of a whole area at zoom 11, for the canals; none: open water only. */
   waterways?: GetSeamap | undefined
   /** The bridges and locks of official registers in a box (west, south, east, north), with the canals. */
-  register?: ((box: [number, number, number, number]) => Promise<RegisterObject[]>) | undefined
+  register?: ((box: [number, number, number, number]) => Promise<Listing[]>) | undefined
   /** The boat's draft (m). */
   draft: number
   /** m; null or left out: not known. */
@@ -86,11 +108,42 @@ async function canalTiles(area: Area, { waterways, signal }: SuggestOptions): Pr
   }
 }
 
+type OnGrid = Omit<SuggestOptions, 'tiles' | 'waterways' | 'register'>
+
 /** The same on a grid that is there (tests). `canals`: the Seamap tiles of its area at zoom 11. */
-export async function suggestOn(grid: Grid, from: number[], to: number[], opts: Omit<SuggestOptions, 'tiles' | 'waterways' | 'register'>, canals: Tile[] | null = null, register?: RegisterObject[], raised = false): Promise<Suggestion> {
+export async function suggestOn(grid: Grid, from: number[], to: number[], opts: OnGrid, canals: Tile[] | null = null, register?: Listing[]): Promise<Suggestion> {
+  const through = await searchOn(grid, from, to, opts, canals, register, false)
+  const short = 'routes' in through.found ? through.found.routes[0]! : null
+  const blockers = short ? closedOn(short) : []
+  // nothing out of service on it: the usual case, without a second search
+  if (!short || !blockers.length) return explained(through)
+  const round = await searchOn(grid, from, to, opts, canals, register, true)
+  /** From somewhere else, as on the far side of the closed bridge, it is no way round. */
+  const elsewhere = ({ line }: SuggestedRoute) => [0, -1].some((end) => distances([line.at(end)!, short.line.at(end)!])[1]! > grid.cellM)
+  // no way round, or only through too shallow water
+  if (!('routes' in round.found) || (round.found.status === 'shallow' && through.found.status === 'ok') || elsewhere(round.found.routes[0]!)) return { ...through.found, routes: [{ ...short, kind: 'short' }] } as Suggestion
+  const best = round.found.routes[0]!
+  const longer = best.length - short.length
+  if (longer < savesEnough(best.length) || blockers.length > MOST_BLOCKERS) return explained(round)
+  return { ...round.found, routes: [{ ...best, kind: 'round' }, { ...short, kind: 'short' }], detour: { longer, blockers } }
+}
+
+interface Searched {
+  found: Suggestion
+  /** What a single route goes round for good; looked for only when it is the answer. */
+  detour?: () => Promise<Detour | null>
+}
+
+async function explained({ found, detour }: Searched): Promise<Suggestion> {
+  const why = 'routes' in found && found.routes.length === 1 ? await detour?.() : null
+  return why ? ({ ...found, detour: why } as Suggestion) : found
+}
+
+/** `closing`: nothing out of service is passed. */
+async function searchOn(grid: Grid, from: number[], to: number[], opts: OnGrid, canals: Tile[] | null, register: Listing[] | undefined, closing: boolean, raised = false): Promise<Searched> {
   const router = new Router(grid, opts.draft)
   const asked: [number, number] = [grid.cellAt(from[0]!, from[1]!), grid.cellAt(to[0]!, to[1]!)]
-  if (asked[0] < 0 || asked[1] < 0) return { status: 'too_far' }
+  if (asked[0] < 0 || asked[1] < 0) return { found: { status: 'too_far' } }
   let nothing: 'no_way' | 'no_water' = 'no_way'
   /** A line from cell to cell, its ends exactly where they were asked for unless they had to be moved. */
   const places = (cells: number[]): [number, number][] =>
@@ -98,7 +151,7 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
       const end = i === 0 ? 0 : i === cells.length - 1 ? 1 : null
       return end !== null && cell === asked[end] ? ([from, to][end]!.slice(0, 2) as [number, number]) : grid.placeOf(cell)
     })
-  const network = canals ? new Canals(router, canals, { airHeight: opts.airHeight ?? null, beam: opts.beam ?? null }, register) : null
+  const network = canals ? new Canals(router, canals, { airHeight: opts.airHeight ?? null, beam: opts.beam ?? null }, register, closing) : null
   const search = new Search(router, opts, places, asked, network, cardinalsIn(canals ?? [], WATERWAYS_ZOOM))
   await search.findChannels(from, to)
   // rather through shallow water than right past rocks or through an area with entry prohibited (sailor review, 2026-12-24: Stralsund to Vitte)
@@ -112,23 +165,26 @@ export async function suggestOn(grid: Grid, from: number[], to: number[], opts: 
       if (!found) continue
       if (tidal.length && costs === THROUGH_RED && !raised) {
         const high = atHighWater(grid, found.line, tidal.map((end) => found.line.at(-end)!), opts.draft)
-        const there = high && (await suggestOn(high, from, to, opts, canals, register, true))
+        const there = high && (await searchOn(high, from, to, opts, canals, register, closing, true))
         // at the lowest tide it stays too shallow
-        if (there && 'routes' in there) return { ...there, status: 'shallow', highWater: true }
+        if (there && 'routes' in there.found) return { ...there, found: { ...there.found, status: 'shallow', highWater: true } }
       }
       const best = await search.pastSafeWater(await search.unwoven(found, ends, costs, last), ends, costs, last)
       const routes = [best]
-      const enough = Math.max(SAVES.metres, best.length * SAVES.share)
+      const enough = savesEnough(best.length)
       // straight across land it would not save enough: not looked for
       const least = distances([best.line[0]!, best.line.at(-1)!])[1]! * 0.99
       const short = best.length - least < enough ? null : await search.route('shortest', ends, SHORTEST, last)
       if (short && best.length - short.length >= enough) routes.push(short)
       const moved = (end: 0 | 1, place: number[]) => (ends[end] === asked[end] ? 0 : distances([place, router.placeOf(ends[end])])[1]!)
-      return { status: costs === RECOMMENDED ? 'ok' : 'shallow', routes, moved: [moved(0, from), moved(1, to)] }
+      return {
+        found: { status: costs === RECOMMENDED ? 'ok' : 'shallow', routes, moved: [moved(0, from), moved(1, to)] },
+        detour: () => search.detour(best, ends, costs, last),
+      }
     }
   }
-  const blockers = nothing === 'no_way' ? await search.blockers() : []
-  return { status: nothing, ...(blockers.length ? { blockers } : {}) }
+  const blockers = nothing === 'no_way' && !closing ? await search.blockers() : []
+  return { found: { status: nothing, ...(blockers.length ? { blockers } : {}) } }
 }
 
 /** Routes one after the other as one. */
@@ -324,8 +380,32 @@ class Search {
     const ends = this.ends(THROUGH_RED, last)
     const way = typeof ends === 'string' ? null : await this.route('recommended', ends, THROUGH_RED, last)
     if (!way?.passed) return []
-    const { bridges, closedLocks } = way.passed
-    return [...bridges.filter((b) => b.verdict === 'tooLow').map(({ name, clearance }) => ({ kind: 'bridge' as const, name, clearance })), ...closedLocks.map(({ name }) => ({ kind: 'lock' as const, name, clearance: null }))]
+    return closedOn(way).filter((b) => !b.closure)
+  }
+
+  /** The bridges too low and locks closed for good that a route goes round, where the way through them is much shorter. The last search: they stay open. */
+  async detour(best: SuggestedRoute, ends: [number, number], costs: Costs, last: Last): Promise<Detour | null> {
+    const enough = savesEnough(best.length)
+    if (!this.#canals || best.length - distances([best.line[0]!, best.line.at(-1)!])[1]! < enough) return null
+    // each has to be worth it by itself
+    this.#canals.openAll(SAVES.metres)
+    this.#obstacles.through = last.through
+    this.#obstacles.price(costs)
+    const rough = this.#router.search(ends[0], ends[1], costs)
+    // most often there is none: one search instead of several
+    if (!rough || best.length - this.#roughly(rough, costs).length < enough * 0.9) return null
+    const way = await this.route('recommended', ends, costs, last)
+    if (!way || best.length - way.length < enough || !this.#noWorse(way, best)) return null
+    const blockers = closedOn(way)
+    // one out of service as well: the way is not this bridge's alone to open
+    if (!blockers.length || blockers.length > MOST_BLOCKERS || blockers.some((b) => b.closure)) return null
+    return { longer: best.length - way.length, blockers }
+  }
+
+  /** A path found, without a look at the tiles along it. */
+  #roughly(path: NonNullable<ReturnType<Router['search']>>, costs: Costs): { line: [number, number][]; length: number } {
+    const line = this.#drawing.joined(this.#drawing.pieces(path), (p) => this.#places(this.#router.straighten(p, costs)))
+    return { line, length: distances(line).at(-1)! }
   }
 
   /** Before any route: reads the tiles around both ends and along the shortest way. */
@@ -337,7 +417,7 @@ class Search {
     const ends = this.ends(SHORTEST, LASTS[0]!)
     if (typeof ends === 'string') return
     const found = this.#router.search(ends[0], ends[1], SHORTEST)
-    if (found) await this.#obstacles.look(this.#drawing.joined(this.#drawing.pieces(found), (p) => this.#places(this.#router.straighten(p, SHORTEST))), CHANNELS_M.way)
+    if (found) await this.#obstacles.look(this.#roughly(found, SHORTEST).line, CHANNELS_M.way)
   }
 
   /** A berth right behind a breakwater: its cell's middle may lie on the other side, so the nearest one on its own counts. */

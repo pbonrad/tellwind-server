@@ -69,8 +69,10 @@ async function suggest(name) {
   const { Depths, stretches } = await source('seascape/along.ts')
   const { landAlong } = await source('seamap/land.ts')
   const { tilesAlong } = await source('geo/tiles.ts')
-  const { from, to, draft = 1.8, airHeight = 17, beam = 3.8 } = read(new URL('routes.json', import.meta.url))[name]
-  const objects = read(new URL('register.json', CACHE))
+  const { from, to, draft = 1.8, airHeight = 17, beam = 3.8, closed = [] } = read(new URL('routes.json', import.meta.url))[name]
+  // `closed`: out of service, whatever the register says today
+  const out = { effect: 'noService', from: new Date(0), until: null }
+  const objects = read(new URL('register.json', CACHE)).map((o) => (closed.includes(`${o.source}:${o.ref}`) ? { ...o, closure: out } : o))
   const seamap = (ids) => all(ids, (t) => `seamap/14/${t.x}/${t.y}.pbf`)
   const tiles = {
     depths: (z, ids) => all(ids, (t) => `seascape/${z}/${t.x}/${t.y}.webp`),
@@ -99,7 +101,9 @@ async function suggest(name) {
       line: r.line.map((p) => p.map((v) => +v.toFixed(6))),
     })
   }
-  return { seconds, result: { status: found.status, routes } }
+  // what the way goes round, and how much longer it is
+  const { detour } = found
+  return { seconds, result: { status: found.status, ...(detour ? { detour: { nm: +(detour.longer / 1852).toFixed(2), by: detour.blockers.map((b) => b.name) } } : {}), routes } }
 }
 
 /** How far two lines lie apart at most (m), and where. */
@@ -126,14 +130,15 @@ function differences(was, is) {
   if (!was) return ['new']
   if (JSON.stringify(was) === JSON.stringify(is)) return []
   if (was.status !== is.status || was.routes.length !== is.routes.length) return [`${was.status}, ${was.routes.length} routes → ${is.status}, ${is.routes.length}`]
-  return is.routes.flatMap((r, i) => {
+  const why = JSON.stringify(was.detour) === JSON.stringify(is.detour) ? [] : [`detour ${JSON.stringify(was.detour)} → ${JSON.stringify(is.detour)}`]
+  return why.concat(is.routes.flatMap((r, i) => {
     const old = was.routes[i]
     const { off, at } = apart(old.line, r.line)
     return [
       `${r.kind}: ${Math.round(off)} m apart${off >= 1 ? ` at ${at[1]}, ${at[0]}` : ''}, points ${old.line.length} → ${r.line.length}`,
       ...['nm', 'rocks', 'prohibited', 'shallow', 'tight', 'land', 'locks', 'bridges'].flatMap((k) => (JSON.stringify(old[k]) === JSON.stringify(r[k]) ? [] : [`${k} ${JSON.stringify(old[k])} → ${JSON.stringify(r[k])}`])),
     ]
-  })
+  }))
 }
 
 if (!isMainThread) {

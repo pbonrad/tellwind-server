@@ -1,5 +1,5 @@
 import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
-import { plainName, type RegisterObject } from '../registers/register.ts'
+import { keyOf, plainName, type Closure, type Listing } from '../registers/register.ts'
 import { markedFairways } from '../seamap/channels.ts'
 import { decodeTile } from '../seamap/features.ts'
 import { landIn } from '../seamap/land.ts'
@@ -7,7 +7,7 @@ import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
 import { barriersIn, canalsThroughLakes, GATE_M, gatesIn, LEAD_M, noEntryIn, Waterways, WATERWAYS_ZOOM, WIDEST_M } from '../seamap/waterways.ts'
 import { LAND } from '../seascape/tiles.ts'
 import { closed, type Grid } from './grid.ts'
-import { Passages, type Bridge } from './passages.ts'
+import { Passages, type Bridge, type ClosedLock } from './passages.ts'
 import { BARRED, type Router } from './router.ts'
 import { BEAM_M, BESIDE_CHAMBER_M, CLOSED_TOLL, CLOSES_LINES, DIRECTIONS, FAIRWAY_SHALLOW, IN_LINE, JOINED, LOCK_SIDE_M, LONGEST_M, NARROW, NARROW_M, NARROW_RUN_M, NO_ENTRY_M, NO_ENTRY_ROW_M, ON_GATE_M, PUDDLE_M2, SAME_LOCK_M, SINGLE_M, SLUICE_M, SPAN_M, TALL_M, THROUGH_RED, TOLL, TO_LAND, WIDER_M, type Costs } from './rules.ts'
 
@@ -33,9 +33,9 @@ export interface Passed {
   narrow: number
   locks: { name: string | null }[]
   /** Those to open, of unknown height, or (`blockers`) too low. */
-  bridges: { name: string | null; verdict: Bridge['verdict']; clearance: number | null }[]
-  /** Only when looking for what closes the way: locks not worked, or too narrow. */
-  closedLocks: { name: string | null }[]
+  bridges: { name: string | null; verdict: Bridge['verdict']; clearance: number | null; /** Out of service now. */ closure: Closure | null; /** [lon, lat] */ at: [number, number] }[]
+  /** Locks out of service now; when looking for what closes the way also those not worked, or too narrow. */
+  closedLocks: { name: string | null; closure: Closure | null; at: [number, number] }[]
 }
 
 interface P {
@@ -85,13 +85,15 @@ export class Canals {
   readonly #narrow = new Set<number>()
   #extra: Float64Array
   #bridges: Map<number, Bridge[]> = new Map()
-  #closedLocks: Map<number, { name: string | null }> = new Map()
+  #closedLocks: Map<number, ClosedLock> = new Map()
   readonly #doors = new Map<number, Bridge>()
-  #anyBridge = false
+  /** What a bridge too low or a closed lock costs (m); null: no way through. */
+  #closedToll: number | null = null
   /** Whether tiles were read since the bridges and locks were judged: done once their prices are asked for. */
   #stale = true
 
-  constructor(router: Router, tiles: Tile[], boat: Boat, register?: RegisterObject[]) {
+  /** `closing`: what is out of service now closes its way (passages.ts). */
+  constructor(router: Router, tiles: Tile[], boat: Boat, register?: Listing[], closing = false) {
     const { grid } = router
     this.#router = router
     this.#grid = grid
@@ -103,7 +105,7 @@ export class Canals {
       const cell = this.#cellOf(p)
       return cell >= 0 && water[cell]! >= 0 && sizes[water[cell]!]! >= least
     })
-    this.#passages = new Passages(plane, boat.airHeight, { register, beam: boat.beam })
+    this.#passages = new Passages(plane, boat.airHeight, { register, beam: boat.beam, closing })
     for (const t of tiles) if (t.data) this.#passages.add(decodeTile(t.data, t.x, t.y, WATERWAYS_ZOOM), WATERWAYS_ZOOM)
     this.#addBarriers(tiles, WATERWAYS_ZOOM)
     this.#closeAcrossChambers()
@@ -303,8 +305,8 @@ export class Canals {
     // a door is about three cells deep
     barredCost[BARRED.opens] = TOLL.opens / 3 / cellM
     barredCost[BARRED.unknown] = TOLL.unknown / 3 / cellM
-    barredCost[BARRED.low] = CLOSED_TOLL / 3 / cellM
-    const passable = (b: Bridge) => b.verdict !== 'tooLow' || this.#anyBridge
+    barredCost[BARRED.low] = (this.#closedToll ?? 0) / 3 / cellM
+    const passable = (b: Bridge) => b.verdict !== 'tooLow' || this.#closedToll !== null
     const doors: { at: P; bridge: Bridge }[] = []
     const all = this.#passages.bridges.filter((b) => b.points.some((p) => this.#beside(p)))
     const alone = new Set(all)
@@ -482,8 +484,8 @@ export class Canals {
   /**
    * From now on under bridges too low as well, at a price: to find out which one closes the way.
    */
-  openAll(): void {
-    this.#anyBridge = true
+  openAll(toll = CLOSED_TOLL): void {
+    this.#closedToll = toll
     this.#judge()
   }
 
@@ -516,7 +518,7 @@ export class Canals {
       const cell = this.#cellOf(this.#middle(way))
       const water = this.#isWater(cell)
       let extra = this.#extra[way]!
-      if (this.#anyBridge && extra === Infinity && !w.land) extra = CLOSED_TOLL
+      if (this.#closedToll !== null && extra === Infinity && !w.land) extra = this.#closedToll
       const bar = w.line < 0 && this.#overWall(w.a, w.b) ? BARRED.closed : cell >= 0 && water ? this.#walled[cell]! : 0
       if (cell < 0 || w.land || this.#dammed.has(way) || this.#shut.has(way) || extra === Infinity || bar === BARRED.closed || shut(cell, water) || this.#overBreakwater(w)) {
         this.#cost[way] = Infinity
@@ -558,7 +560,7 @@ export class Canals {
   passed(onNet: number[][], lines: [number, number][][]): Passed {
     const bridges = new Set<Bridge>()
     const locks: { name: string | null; at: P }[] = []
-    const closedLocks = new Set<{ name: string | null }>()
+    const closedLocks = new Set<ClosedLock>()
     let [canals, narrow] = [0, 0]
     for (const points of onNet) {
       for (const way of this.#waysOf(points)) {
@@ -600,8 +602,19 @@ export class Canals {
       const other = named.get(key)
       // the lower one counts, under the name without brackets
       const lower = other && (other.details.clearance ?? Infinity) < (b.details.clearance ?? Infinity) ? other : b
-      named.set(key, { ...lower, name: other?.name && other.name.length < b.name.length ? other.name : b.name })
+      named.set(key, { ...lower, closure: b.closure ?? other?.closure ?? null, name: other?.name && other.name.length < b.name.length ? other.name : b.name })
     }
-    return { canals, narrow, locks: locks.map(({ name }) => ({ name })), bridges: [...named.values()].map((b) => ({ name: b.name, verdict: b.verdict, clearance: b.details.clearance })), closedLocks: [...closedLocks].map(({ name }) => ({ name })) }
+    // its low spans right beside the one that opens do not close it (Schellingwouderbrug)
+    const opening = [...named.values()].filter((b) => b.verdict === 'mustOpen')
+    const same = (a: Bridge, b: Bridge) => (a.name !== null && a.name === b.name) || (!!a.details.register && !!b.details.register && keyOf(a.details.register) === keyOf(b.details.register))
+    const met = [...named.values()].filter((b) => b.verdict !== 'tooLow' || !opening.some((o) => same(o, b)))
+    const place = ({ x, y }: P) => this.#grid.placeAt(x, y)
+    return {
+      canals,
+      narrow,
+      locks: locks.map(({ name }) => ({ name })),
+      bridges: met.map((b) => ({ name: b.name, verdict: b.verdict, clearance: b.details.clearance, closure: b.closure ?? null, at: place(middleOf(b.points)) })),
+      closedLocks: [...closedLocks].map(({ name, closure, at }) => ({ name, closure, at: place(middleOf(at)) })),
+    }
   }
 }
