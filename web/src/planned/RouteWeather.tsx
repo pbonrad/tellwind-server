@@ -65,6 +65,7 @@ export function RouteWeather({
   onMap,
   passage,
   water,
+  onShowWay,
   startOpen = false,
 }: {
   boat: UserBoat
@@ -74,6 +75,8 @@ export function RouteWeather({
   passage: PassageChoice
   /** The water along the way for them (0.36.0); undefined: not known (yet). */
   water: RouteWater | undefined
+  /** Opens a place in "On the way" and on the map. */
+  onShowWay: (id: string) => void
   /** Opened with "Plan departure": the best departures unfolded. */
   startOpen?: boolean
 }) {
@@ -155,7 +158,7 @@ export function RouteWeather({
           className={query.isPlaceholderData && !dragging ? 'route-weather-body updating' : 'route-weather-body'}
           aria-busy={query.isFetching}
         >
-          <WaterCard water={water} route={route} draft={boat.details.draft} reverse={reverse} departAt={previewAt} onChoose={depart} />
+          <WaterCard water={water} route={route} draft={boat.details.draft} reverse={reverse} departAt={previewAt} onChoose={depart} onShow={onShowWay} />
           {/* every departure hour and the best windows (2026-12-19): a tap sets the departure, as the stepper would */}
           <BestDepartures
             boatId={boat.id}

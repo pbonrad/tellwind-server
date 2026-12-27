@@ -503,7 +503,7 @@ describe('the route page section', () => {
   }
   /** The page keeps the departure (0.36.0); here a stand-in for it. */
   function Page({ startPlan, water, ...props }: { boat: BoatWithStatus; onMap: (m: RouteWeatherMap) => void; startPlan: { depart: string | null } | null; water?: RouteWater | undefined }) {
-    return <RouteWeather {...props} route={route} passage={usePassageChoice(false, startPlan)} water={water} startOpen={!!startPlan} />
+    return <RouteWeather {...props} route={route} passage={usePassageChoice(false, startPlan)} water={water} onShowWay={() => {}} startOpen={!!startPlan} />
   }
   const show = (b: BoatWithStatus = boat, onMap: (m: RouteWeatherMap) => void = () => {}, startPlan: { depart: string | null } | null = null, water?: RouteWater) =>
     render(

@@ -82,6 +82,12 @@ export function RoutePage() {
   const base = `/boats/${encodeURIComponent(boat.id)}/routes`
   const shown = tab === 'weather' && !editor
   const saveEnd = (which: 'startPlace' | 'endPlace') => (place: PlaceInput | null) => update.mutateAsync({ [which]: place })
+  // the depths at the departure, as the water card has them
+  const showWater = (id: string) => {
+    setLowest(false)
+    selectTab('way')
+    show(id)
+  }
   const selectTab = (next: RouteTab) => setParams(next === 'weather' ? {} : { tab: next }, { replace: true })
 
   return (
@@ -152,7 +158,7 @@ export function RoutePage() {
           />
           <Tabs
             tabs={[
-              { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} passage={passage} water={water} startOpen={!!startPlan} /> },
+              { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} passage={passage} water={water} onShowWay={showWater} startOpen={!!startPlan} /> },
               ...(way
                 ? [
                     {

@@ -1463,6 +1463,7 @@
 }
 /* enough water by departure (0.36.0): blue enough, light blue just enough, hatched the most there is where it is never enough, empty too little */
 .water-card {
+  position: relative;
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
@@ -1479,7 +1480,38 @@
   color: var(--series-1);
 }
 .water-card-head > div {
+  flex: 1;
   min-width: 0;
+}
+.water-card-open {
+  flex: none;
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+/* the whole box is the button; the bar lies above it */
+.water-card-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.water-card-open:focus-visible {
+  outline: none;
+}
+.water-card-open:focus-visible::after {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .water-card:has(.water-card-open:hover) {
+    border-color: var(--muted);
+  }
 }
 .water-card strong {
   display: block;
@@ -1497,6 +1529,7 @@
 }
 .water-bar {
   position: relative;
+  z-index: 1;
   height: 12px;
   border-radius: 3px;
   background: var(--surface-2);
