@@ -119,6 +119,7 @@ export function RoutePage() {
           levels={shown ? weatherMap.levels : null}
           shoals={editor ? editor.shoals : tab === 'way' ? shoals : null}
           marked={shown ? weatherMap.marked : null}
+          look={shown ? (weatherMap.look ?? null) : null}
           badges={shown ? weatherMap.badges : null}
           onLineAt={shown ? (weatherMap.onHover ?? undefined) : undefined}
           // the dashboard's wind overlay, as far as the route's forecast, at the moment shown (0.21)

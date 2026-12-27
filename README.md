@@ -722,11 +722,13 @@ Good to know:
     short chop from astern, poor visibility (under 1 nm) and arriving after sunset or before sunrise (in the
     twilight, while the sun is less than 6° down) or after dark (with the sunrise). Each alert gives one time, its worst moment, to
     10 minutes. With more than three, the ones that neither raise the level nor are thunderstorms or a beat
-    fold into one line that names them ("Also: visibility 0.5 nm, arrival after dark"); a tap opens it. A tap on an alert shows its topic and
-    puts its worst moment on the charts and the map. Hovering over an alert (or the tap) marks its
-    stretches on the route: each upwind section of "Upwind for 14 nm", not the parts between them.
-    A beat and little wind are sailing notes, not warnings: a blue-grey ring instead of a mark, and their
-    hours hatched on the chart. Colour on the route page means the level alone: alerts carry no colour,
+    fold into one line that names them ("Also: visibility 0.5 nm, arrival after dark"); a tap opens it. A tap on an alert shows its topic,
+    puts its worst moment on the charts and the map, and moves the map to all of its stretches: each upwind section
+    of "Upwind for 14 nm" is marked, not the parts between them. They stay marked until you tap the alert again.
+    Hovering over an alert marks them without moving the map.
+    A beat and little wind are sailing notes, not warnings: a blue-grey ring instead of a mark. On the
+    wind chart a dashed line shows the least wind to sail with (7 kn), filled where the wind is under it, and a bar
+    along the bottom the hours upwind. Colour on the route page means the level alone: alerts carry no colour,
     and the tiles, charts and table have no alert marks. The map's markers and the outlined boat carry the
     alert's mark where they lie in one, and while the moment shown lies in an alert, its row is lit and its
     stretch marked.

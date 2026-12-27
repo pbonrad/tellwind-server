@@ -533,6 +533,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - A line being drawn or suggested is judged at an ordinary high water (owner, 2026-12-27, on pictures: "I want to see if I can sail it"): red only where it is too shallow even then or
   where there is no tide; what the tide solves says "Needs 2.0 m of tide", without alarm or mark on the map; tight in tidal water is not said. Ordinary: half as far above mean sea level as
   the lowest tide lies below it, checked against 64 gauges from Portugal to Denmark (their average high water: 0.65 in the middle, 5 of them under 0.47). Suggested routes likewise.
+- Too little wind and beats on the wind chart (owner, 2026-12-27: the hatching said neither what nor why): a thin dashed line at 7 kn in the blue of the wind (grey looked like the departure's line), always there, "7 kn to sail", with a light fill down to the
+  wind (not the gusts) where it is under it; a beat's hours are a bar along the bottom, "Upwind", as it depends on the angle. No hatching any more. A tap on an alert moves the map to all of
+  its stretches and marks them until it is tapped again or another departure or direction is chosen (on phones the map comes into view, not the charts); hovering only marks.
 - The departure's row above the route page's tabs (owner, 2026-12-27), since it also decides the depths and times in "On the way"; also over History, so that the tabs don't jump.
 
 ## Phases

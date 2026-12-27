@@ -15,16 +15,15 @@ export const ROUTE_AFTER_HOURS = 6
 
 /**
  * Departure and arrival lines, the hours before and after shaded (`outside`, a route's), and the chosen topic's
- * sailing notes hatched inside the passage. Alerts mark no hours (2026-12-17, owner's decision: the curve, the level
+ * noted hours (a beat) as a bar inside the passage. Alerts mark no hours (2026-12-17, owner's decision: the curve, the level
  * and the alert list say it). A track (0.20) has no hours around it: no lines, nothing shaded.
  */
 export function routeDecoration(answer: { depart: string; arrive: string }, notes: NoteWindow[] = [], outside = true): ChartDecoration {
   const [depart, arrive] = [Date.parse(answer.depart) / 1000, Date.parse(answer.arrive) / 1000]
   return {
     ...(outside ? { lines: [depart, arrive], outside: [depart, arrive] as [number, number] } : {}),
-    // a beat or too little wind: calm, not the warning colour (2026-12-17, owner's decision)
     noted: notes
-      .map((n) => ({ from: Math.max(depart, n.from / 1000), to: Math.min(arrive, n.to / 1000), hatch: n.kind === 'upwind' ? ('rising' as const) : ('falling' as const) }))
+      .map((n) => ({ from: Math.max(depart, n.from / 1000), to: Math.min(arrive, n.to / 1000), label: t('chart.upwind') }))
       .filter((n) => n.to > n.from),
   }
 }
@@ -48,7 +47,7 @@ export function RouteWeatherCharts({
 }: {
   answer: PassageAnswer
   topic: Topic
-  /** The sailing notes' hours (2026-12-17), hatched calm. */
+  /** The hours of a beat. */
   notes?: NoteWindow[]
   hovered: number | null
   onHover: (i: number | null) => void

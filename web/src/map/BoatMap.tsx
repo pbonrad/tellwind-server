@@ -32,7 +32,7 @@ import { badgeTurn, markerWhen, type TopicBadge } from '../weather/badges.ts'
 import { BADGE_GAP, BOAT_BADGE_GAP, badgeOffset, badgePlaces, badgeRect, boatBadgeSides, placeBadges, placeBoatBadge, preferredSides, type BadgePlace, type Rect } from './badgePlacement.ts'
 import { formatWeekdayTime } from '../format/time.ts'
 import { addBorders } from './borders.ts'
-import { usePageScroll } from './pageScroll.ts'
+import { scrollToMap, usePageScroll } from './pageScroll.ts'
 import { drawMapStyle, setDrawMapStyle, setMapStyle, useMapStyle } from './mapPreference.ts'
 import { DEPTH_COLORS, LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
 
@@ -85,6 +85,8 @@ export interface BoatMapProps {
    * soft band under the level colours, so they stay readable. Empty or null: none.
    */
   marked?: Array<{ type: 'Feature'; properties: Record<string, never>; geometry: { type: 'LineString'; coordinates: number[][] } }> | null
+  /** Moves the map to show all of this line, once per object: an alert tapped (2026-12-27). The one it begins with moves nothing. */
+  look?: { line: number[][] } | null
   /** Tracks selected in a list (0.29): at full strength, the others faded. Empty or null: all alike. */
   picked?: BoatMapProps['marked']
   /**
@@ -174,6 +176,8 @@ interface MarkedCollection {
   features: NonNullable<BoatMapProps['marked']>
 }
 const markedCollection = (marked: BoatMapProps['marked']): MarkedCollection => ({ type: 'FeatureCollection', features: marked ?? [] })
+/** No closer for an alert's stretch: where it lies along the way stays plain. */
+const LOOK_ZOOM = 12
 /** How close (px) the mouse (a finger: twice that) must come to the line to show the moment there. */
 const LINE_REACH = 8
 /** The lines a moment can be pointed at on: the level line (a route's or a track's weather), else a track's own (0.20). */
@@ -664,7 +668,7 @@ const PIN_HEIGHT = 40
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, shoals, marked, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, gauges, way, seamarks = false, edit = null, view = null }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, shoals, marked, look = null, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, gauges, way, seamarks = false, edit = null, view = null }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<MapMarkers>({})
@@ -1076,8 +1080,13 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (boat && drawn.length < 2) points.push([boat.position.longitude, boat.position.latitude])
     if (home && drawn.length < 2) points.push([home.longitude, home.latitude])
     if (ahead) points.push(...pointsOf(ahead.line), ...(ahead.position ? [[ahead.position.longitude, ahead.position.latitude]] : []))
+    fitTo(points, maxZoom ?? 14, animate)
+  }
+  // clear of the buttons and the wind's panel
+  const fitTo = (points: number[][], closest: number, animate: boolean) => {
+    const map = mapRef.current
     const bounds = boundsOf(points)
-    if (!bounds) return
+    if (!map || !bounds) return
     const el = map.getContainer()
     const padding = Math.min(60, Math.round(Math.min(el.clientWidth, el.clientHeight) / 6))
     // the wind overlay's panel at the bottom left (0.21): the line's end shouldn't lie under it
@@ -1088,7 +1097,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const top = buttons?.offsetHeight
       ? Math.min(Math.round(el.clientHeight / 3), Math.max(padding, Math.round(buttons.getBoundingClientRect().bottom - el.getBoundingClientRect().top) + PIN_HEIGHT))
       : padding
-    map.fitBounds(bounds, { padding: { top, right: padding, left: padding, bottom }, maxZoom: maxZoom ?? 14, animate, duration: animate ? 600 : 0 })
+    map.fitBounds(bounds, { padding: { top, right: padding, left: padding, bottom }, maxZoom: closest, animate, duration: animate ? 600 : 0 })
   }
   // the wind overlay on or off, its panel loaded: "Show all" again, with or without room for the panel
   const showsWind = !!wind && !edit && windOn
@@ -1118,6 +1127,17 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showsWind, ready])
+  // an alert tapped: all of its stretches; as after a row of "On the way", the map stays there until "Show all"
+  const looked = useRef(look)
+  useEffect(() => {
+    if (look === looked.current || !ready || !mapRef.current) return
+    looked.current = look
+    if (!look?.line.length) return
+    scrollToMap(mapRef.current)
+    changeMode('look')
+    fitTo(look.line, LOOK_ZOOM, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [look, ready])
   // a route was suggested: all of it, wherever the map was (other changes of the line leave the map alone)
   const suggested = edit?.suggested ?? 0
   useEffect(() => {

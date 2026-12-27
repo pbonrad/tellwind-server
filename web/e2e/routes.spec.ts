@@ -149,6 +149,9 @@ test('route weather: a tapped alert puts its worst moment on the charts and the 
     const when = (await alert.locator('.alert-when').textContent())!
     await alert.click()
     await expect(alert).toHaveAttribute('aria-current', 'true')
+    // the map moves to the alert's stretch and is in view, on phones too (2026-12-27)
+    await expect(page.getByRole('button', { name: 'Show all' })).toBeVisible()
+    await expect(page.locator('.boat-map')).toBeInViewport({ ratio: 0.5 })
     // the charts' crosshair at that moment (their caption names it) and the outlined boat there on the map
     const hhmm = when.split(' ').at(-1)!
     await expect(weather.locator('.topic-panel .history-when')).toContainText(hhmm)

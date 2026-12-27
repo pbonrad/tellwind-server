@@ -154,17 +154,15 @@ describe('weather along a route (pure)', () => {
     })
     const ws = [warn('gusts', 60, 120), warn('sea', 0, 0), warn('darkArrival', 300, 300)]
     expect(sliceLine([[10, 54], [10, 54.1], [10.1, 54.1]], 2, 0.5, 1.5)).toHaveLength(3) // keeps the bend
-    // a beat and too little wind are sailing notes (2026-12-17): their hours hatched calm; the alerts' none
+    // a beat and too little wind are sailing notes (2026-12-17): only a beat's hours are marked (2026-12-27), the chart's line shows the other; the alerts' none
     const notes = [...ws, warn('upwind', 200, 260), warn('lightWind', 0, 0)]
     expect(noteWindows(notes, 'wind')).toEqual([
-      { from: T0 - 30 * 60_000, to: T0 + 30 * 60_000, kind: 'lightWind' },
-      { from: T0 + 170 * 60_000, to: T0 + 290 * 60_000, kind: 'upwind' },
+      { from: T0 + 170 * 60_000, to: T0 + 290 * 60_000 },
     ])
     expect(noteWindows(notes, 'waves')).toEqual([])
     // one after the other: the margins meet half way, never drawn twice (owner's report: it looked like both)
     expect(noteWindows([warn('lightWind', 0, 20), warn('upwind', 40, 200)], 'wind')).toEqual([
-      { from: T0 - 30 * 60_000, to: T0 + 30 * 60_000, kind: 'lightWind' },
-      { from: T0 + 30 * 60_000, to: T0 + 230 * 60_000, kind: 'upwind' },
+      { from: T0 + 30 * 60_000, to: T0 + 230 * 60_000 },
     ])
   })
 
@@ -242,13 +240,13 @@ describe('weather along a route (pure)', () => {
     expect(deco.marked).toBeUndefined() // alerts mark no hours (2026-12-17, owner's decision)
     expect(deco.noted).toEqual([])
     const noted = routeDecoration({ depart: iso(0), arrive: iso(100) }, [
-      { from: T0 - 30 * 60_000, to: T0 + 30 * 60_000, kind: 'lightWind' },
-      { from: T0 + 30 * 60_000, to: T0 + 200 * 60_000, kind: 'upwind' },
+      { from: T0 - 30 * 60_000, to: T0 + 30 * 60_000 },
+      { from: T0 + 60 * 60_000, to: T0 + 200 * 60_000 },
     ]).noted
-    // inside the passage only; a beat "/", too little wind "\\"
+    // inside the passage only
     expect(noted).toEqual([
-      { from: T0 / 1000, to: T0 / 1000 + 1800, hatch: 'falling' },
-      { from: T0 / 1000 + 1800, to: T0 / 1000 + 6000, hatch: 'rising' },
+      { from: T0 / 1000, to: T0 / 1000 + 1800, label: 'Upwind' },
+      { from: T0 / 1000 + 3600, to: T0 / 1000 + 6000, label: 'Upwind' },
     ])
   })
 })
@@ -618,8 +616,10 @@ describe('the route page section', () => {
     expect(alert.getAttribute('aria-current')).toBe('true') // marked while its moment shows
     // the peak's hour, and where the waves come from and their period (wind from 4 rad = 229°, peak period 4 s)
     expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(60))} · 0 nm · from 229°, 131° PT, 4 s`)
-    // another hour: no longer marked
+    // another hour: still marked (2026-12-27, owner's wish), until it is tapped again
     await userEvent.click(document.querySelectorAll('.topic-table tbody tr:not(.topic-table-day)')[0]!)
+    expect(alert.getAttribute('aria-current')).toBe('true')
+    await userEvent.click(alert)
     expect(alert.getAttribute('aria-current')).toBeNull()
   })
 
@@ -711,7 +711,7 @@ describe('the route page section', () => {
     expect(document.querySelector('.history-when')!.textContent).toBe(`${formatWeekdayTime(iso(120))} · 2 nm`)
   })
 
-  it('an alert hovered marks its stretches on the map, each run of a merged one; a tap keeps them while its moment shows (2026-12-17)', async () => {
+  it('an alert hovered marks its stretches on the map, each run of a merged one; a tap keeps them and has the map show them, until the next (2026-12-27)', async () => {
     applyUnits(undefined)
     const pts = points(5)
     const timeline = [0, 60, 120, 180, 240].map((min): RouteWeatherSample => ({
@@ -728,9 +728,21 @@ describe('the route page section', () => {
     await waitFor(() => expect(maps.at(-1)!.marked).toHaveLength(2)) // the two beats, not the reach between
     await userEvent.unhover(row)
     await waitFor(() => expect(maps.at(-1)!.marked).toBeNull())
+    expect(maps.at(-1)!.look ?? null).toBeNull() // hovering moves nothing
     await userEvent.click(row)
     await userEvent.unhover(row)
     await waitFor(() => expect(maps.at(-1)!.marked).toHaveLength(2))
+    // the map is to show both beats, from the first's start to the last's end
+    const look = maps.at(-1)!.look!
+    expect(look.line).toEqual(maps.at(-1)!.marked!.flatMap((m) => m.geometry.coordinates))
+    // another moment pointed at, between the beats: they stay marked, the map stays where it is
+    await userEvent.click(document.querySelectorAll('.topic-table tbody tr:not(.topic-table-day)')[1]!)
+    expect(maps.at(-1)!.marked).toHaveLength(2)
+    expect(maps.at(-1)!.look).toBe(look)
+    // tapped again: gone, though the button keeps the focus
+    await userEvent.click(row)
+    await waitFor(() => expect(maps.at(-1)!.marked).toBeNull())
+    expect(maps.at(-1)!.look).toBe(look)
   })
 
   it("to the map: the line by level, the topic's markers at the table's places (a listed alert in its label), the boat with the topic's badge (0.18)", async () => {

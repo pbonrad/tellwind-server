@@ -92,6 +92,20 @@ export interface TimeChartProps {
    * Monotone, so it never goes above or below the values. For forecasts only: measured values keep their straight lines.
    */
   smooth?: boolean
+  /** A dashed horizontal line one series is measured against, e.g. the least wind to sail with. */
+  limit?: ChartLimit
+}
+
+/**
+ * A level drawn across the plot with its name (2026-12-27, owner's wish: the hours with too little wind were hatched,
+ * which said neither what nor why). Between it and the series `key` (one with an `area`), where that lies under it, a
+ * light fill; not outside the passage. In the series' colour (owner's report: in grey it looked like the departure's line).
+ */
+export interface ChartLimit {
+  key: string
+  /** In the axis's units. */
+  value: number
+  label: string
 }
 
 export interface ChartArrows {
@@ -112,42 +126,15 @@ export interface ChartDecoration {
   outside?: [number, number]
   marked?: Array<[number, number]>
   /**
-   * Time ranges hatched in a calm colour (`--note`): a route's sailing notes, a beat or too little wind (2026-12-17;
-   * hatched, owner's report: a flat grey read like the hours before departure and after arrival): a beat `rising`
-   * ("/"), too little wind `falling` ("\\"), so the two tell apart (owner's decision).
+   * Time ranges as a bar along the bottom, named, in a calm colour (`--note`): the hours of a beat (2026-12-27, owner's
+   * decision; hatched over the whole height before).
    */
-  noted?: Array<{ from: number; to: number; hatch: 'rising' | 'falling' }>
+  noted?: Array<{ from: number; to: number; label: string }>
 }
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
 /** `#rrggbb` + alpha → `rgba(...)` (canvas can't use color-mix). */
-/** Diagonal lines in a colour, as a fill (sailing notes on a route's charts, 2026-12-17); null where unsupported. */
-function hatch(ctx: CanvasRenderingContext2D, color: string, falling = false): CanvasPattern | null {
-  const step = Math.round(7 * devicePixelRatio)
-  const tile = document.createElement('canvas')
-  tile.width = tile.height = step
-  const c = tile.getContext('2d')
-  if (!c) return null
-  c.strokeStyle = color
-  c.lineWidth = Math.max(1, devicePixelRatio)
-  // falling ("\\"): the tile mirrored
-  if (falling) {
-    c.translate(step, 0)
-    c.scale(-1, 1)
-  }
-  c.beginPath()
-  // one diagonal per tile, and its ends in the corners, so the lines join across tiles
-  c.moveTo(0, step)
-  c.lineTo(step, 0)
-  c.moveTo(-1, 1)
-  c.lineTo(1, -1)
-  c.moveTo(step - 1, step + 1)
-  c.lineTo(step + 1, step - 1)
-  c.stroke()
-  return ctx.createPattern(tile, 'repeat')
-}
-
 function withAlpha(hex: string, alpha: number): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex)
   if (!m) return hex
@@ -193,7 +180,7 @@ export const barPaths =
  * in knots, crosshair shared with charts of the same `syncKey`. Rebuilt when the theme or the
  * series change; data updates go in place.
  */
-export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange, cursorAt, arrows, right, barSeconds = 3600, onPan, holdScale = false, smooth = false }: TimeChartProps) {
+export function TimeChart({ data, series, range, height = 150, syncKey, onHover, label, formatX, step = yStep, decorate, yRange, cursorAt, arrows, right, barSeconds = 3600, onPan, holdScale = false, smooth = false, limit }: TimeChartProps) {
   const box = useRef<HTMLDivElement>(null)
   const plot = useRef<uPlot | undefined>(undefined)
   const scheme = useColorScheme()
@@ -220,6 +207,9 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
   const rightRef = useRef(right)
   rightRef.current = right
   const withRight = right !== undefined
+  const limitRef = useRef(limit)
+  limitRef.current = limit
+  const limitKey = limit?.key
   const seriesKey = series.map((s) => `${s.key}:${s.colorVar}:${s.area ? 1 : 0}:${s.band ? 1 : 0}:${s.bars ? 1 : 0}:${s.right ? 1 : 0}`).join('|')
 
   /** uPlot's columns: x, then per series its line and, with a band, its min and max edges. */
@@ -245,6 +235,8 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     const grid = cssVar('--border')
     const font = `11px ${cssVar('--font') || 'system-ui'}`
     let ready = false
+    // the area under the series the limit is for, as last drawn
+    let limited: Path2D | null = null
     // when a pointer (mouse, pen, finger) last really moved or pressed on the chart: the cursor follows only that.
     // While the page scrolls under a resting pointer (a tapped alert brings the charts into view), Chrome sends
     // enter, leave and mouse events without either, which moved or cleared the tapped moment (CI's phone test,
@@ -353,6 +345,7 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
             ...(s.right ? { scale: 'y2' } : {}),
             // not on whole pixels: between points minutes apart the rounding would make the curve wobble
             ...(smooth && !s.bars ? { paths: uPlot.paths.spline!(), pxAlign: 0 } : {}),
+            ...(s.key === limitKey ? { paths: keepArea(smooth ? uPlot.paths.spline!() : uPlot.paths.linear!(), (area) => (limited = area)) } : {}),
             ...(s.dashed ? { dash: [6, 5] } : {}),
             ...(s.faint ? { stroke: withAlpha(color, 0.6), width: 1.5, dash: [4, 4] } : {}),
           }
@@ -385,7 +378,11 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
         setCursor: [(u) => (ready && real.recent() && gesture?.state !== 'pan' ? onHoverRef.current?.(u.cursor.idx ?? null) : undefined)],
         // behind everything else: shaded parts, marked ranges, dashed lines
         drawClear: [(u) => drawDecoration(u, decorateRef.current)],
-        draw: [(u) => drawArrows(u, arrowsRef.current)],
+        draw: [
+          (u) => drawNotes(u, decorateRef.current),
+          (u) => drawLimit(u, limitRef.current, limited, 1 + columns.indexOf(limitKey ?? ''), cssVar(series.find((s) => s.key === limitKey)?.colorVar ?? '--series-1'), decorateRef.current?.outside),
+          (u) => drawArrows(u, arrowsRef.current),
+        ],
       },
     }
     const u = new uPlot(opts, toAligned(data), el)
@@ -457,13 +454,13 @@ export function TimeChart({ data, series, range, height = 150, syncKey, onHover,
     }
     // data updates are handled below; rebuild only for theme, series, size or sync changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scheme, seriesKey, height, syncKey, withArrows, withRight, smooth])
+  }, [scheme, seriesKey, height, syncKey, withArrows, withRight, smooth, limitKey])
 
   // data
   useEffect(() => {
     plot.current?.setData(toAligned(data))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, range[0], range[1], decorate, arrows, holdScale])
+  }, [data, range[0], range[1], decorate, arrows, holdScale, limit?.value, limit?.label])
 
   // the crosshair from outside: only when it isn't already there (the pointer's own moves come back as `cursorAt`)
   // On the next frame: a chart built in this same render (a topic switch together with the hour) sets its scales
@@ -528,6 +525,92 @@ function drawArrows(u: uPlot, a: ChartArrows | undefined) {
   ctx.restore()
 }
 
+/** A series' path builder that also hands out the area under its line. */
+const keepArea =
+  (build: uPlot.Series.PathBuilder, keep: (area: Path2D | null) => void): uPlot.Series.PathBuilder =>
+  (u, i, from, to) => {
+    const paths = build(u, i, from, to)
+    keep(paths?.fill instanceof Path2D ? paths.fill : null)
+    return paths
+  }
+
+/** Small words on the plot, on a rim of the surface's colour so they read over a line. */
+function drawWords(ctx: CanvasRenderingContext2D, words: string, x: number, y: number, color = cssVar('--muted')) {
+  ctx.font = `${11 * devicePixelRatio}px ${cssVar('--font') || 'system-ui'}`
+  ctx.lineJoin = 'round'
+  ctx.setLineDash([])
+  ctx.lineWidth = 3 * devicePixelRatio
+  ctx.strokeStyle = cssVar('--surface')
+  ctx.strokeText(words, x, y)
+  ctx.fillStyle = color
+  ctx.fillText(words, x, y)
+}
+
+/** The decoration's `noted` hours: a bar along the bottom of the plot, its name over it where it fits. */
+function drawNotes(u: uPlot, d: ChartDecoration | undefined) {
+  if (!d?.noted?.length) return
+  const { left, top, width, height } = u.bbox
+  const dpr = devicePixelRatio
+  const x = (v: number) => Math.min(left + width, Math.max(left, u.valToPos(v, 'x', true)))
+  const ctx = u.ctx
+  const bar = 5 * dpr
+  ctx.save()
+  ctx.textBaseline = 'alphabetic'
+  ctx.textAlign = 'left'
+  for (const n of d.noted) {
+    const [from, to] = [x(n.from), x(n.to)]
+    ctx.fillStyle = cssVar('--note')
+    ctx.fillRect(from, top + height - bar, Math.max(2, to - from), bar)
+    ctx.font = `${11 * dpr}px ${cssVar('--font') || 'system-ui'}`
+    if (ctx.measureText(n.label).width + 4 * dpr <= to - from) drawWords(ctx, n.label, from + 4 * dpr, top + height - bar - 4 * dpr)
+  }
+  ctx.restore()
+}
+
+/** The limit's line and name, and the light fill between it and its series where that lies under it (`ChartLimit`). */
+function drawLimit(u: uPlot, limit: ChartLimit | undefined, area: Path2D | null, series: number, color: string, inside: [number, number] | undefined) {
+  if (!limit) return
+  const { left, top, width, height } = u.bbox
+  const dpr = devicePixelRatio
+  const y = Math.round(u.valToPos(limit.value, 'y', true)) + 0.5
+  if (y < top || y > top + height) return
+  const ctx = u.ctx
+  const x = (v: number) => Math.min(left + width, Math.max(left, u.valToPos(v, 'x', true)))
+  if (area) {
+    // under the limit, where the series has values, less the area under its line
+    const xs = u.data[0] as number[]
+    const values = u.data[series] ?? []
+    const known = new Path2D()
+    const [from, to] = inside ? [x(inside[0]), x(inside[1])] : [left, left + width]
+    for (let i = 1; i < xs.length; i++) {
+      if (values[i] == null || values[i - 1] == null) continue
+      const [a, b] = [Math.max(from, x(xs[i - 1]!)), Math.min(to, x(xs[i]!))]
+      if (b > a) known.rect(a, y, b - a, top + height - y)
+    }
+    const above = new Path2D()
+    above.rect(left - width, top - height, 3 * width, 3 * height)
+    above.addPath(area)
+    ctx.save()
+    ctx.clip(above, 'evenodd')
+    ctx.fillStyle = withAlpha(color, 0.3)
+    ctx.fill(known)
+    ctx.restore()
+  }
+  ctx.save()
+  ctx.strokeStyle = color
+  ctx.lineWidth = dpr
+  ctx.setLineDash([6 * dpr, 4 * dpr])
+  ctx.beginPath()
+  ctx.moveTo(left, y)
+  ctx.lineTo(left + width, y)
+  ctx.stroke()
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'alphabetic'
+  // at the passage's end: the hours after it may be anything
+  drawWords(ctx, limit.label, (inside ? x(inside[1]) : left + width) - 4 * dpr, y - 4 * dpr, color)
+  ctx.restore()
+}
+
 function drawDecoration(u: uPlot, d: ChartDecoration | undefined) {
   if (!d) return
   const { left, top, width, height } = u.bbox
@@ -539,15 +622,6 @@ function drawDecoration(u: uPlot, d: ChartDecoration | undefined) {
     const [a, b] = [x(d.outside[0]), x(d.outside[1])]
     if (a > left) ctx.fillRect(left, top, a - left, height)
     if (b < left + width) ctx.fillRect(b, top, left + width - b, height)
-  }
-  if (d.noted?.length) {
-    const color = withAlpha(cssVar('--note') || '#64748b', 0.25)
-    for (const n of d.noted) {
-      const pattern = hatch(ctx, color, n.hatch === 'falling')
-      if (!pattern) continue
-      ctx.fillStyle = pattern
-      ctx.fillRect(x(n.from), top, Math.max(2, x(n.to) - x(n.from)), height)
-    }
   }
   if (d.marked?.length) {
     ctx.fillStyle = withAlpha(cssVar('--warning'), 0.22)

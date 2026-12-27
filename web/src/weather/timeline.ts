@@ -15,16 +15,15 @@ export interface TimelineSample {
 /** Half an hour either side of a note's run: its samples are an hour apart. */
 const NOTE_PAD_MS = 1_800_000
 
-/** A sailing note's hours on a chart (ms) and which one: a beat hatched "/", too little wind "\\". */
+/** The hours of a beat on a chart (ms). */
 export interface NoteWindow {
   from: number
   to: number
-  kind: 'upwind' | 'lightWind'
 }
 
 /**
- * The hours the topic's sailing notes cover (a beat, too little wind; 2026-12-17): hatched calm on the charts only,
- * each kind its own way (owner's decision). Half an hour either side, but where two notes follow each other their
+ * The hours the topic's beats cover, on the charts only (too little wind needs none: the chart's `limit` line shows it,
+ * 2026-12-27). Half an hour either side, but where two notes (also too little wind) follow each other their
  * margins meet half way (owner's report: they looked as if both held there, the map shows they don't). Alerts mark
  * no hours on the charts, the table, the tiles or the map's badges (2026-12-17, owner's decision: the level's colour
  * and the alert list say it; tapping an alert shows its moment and stretches).
@@ -32,14 +31,15 @@ export interface NoteWindow {
 export function noteWindows(warnings: RouteRatingWarning[], topic: Topic): NoteWindow[] {
   const runs = warnings
     .filter((w) => topicOfWarning(w.kind) === topic && isSailingNote(w.kind))
-    .map((w) => ({ from: Date.parse(w.from), to: Date.parse(w.to), kind: w.kind as NoteWindow['kind'] }))
+    .map((w) => ({ from: Date.parse(w.from), to: Date.parse(w.to), kind: w.kind }))
     .sort((a, b) => a.from - b.from)
-  return runs.map((r, i) => {
+  return runs.flatMap((r, i) => {
+    if (r.kind !== 'upwind') return []
     const before = runs[i - 1]
     const after = runs[i + 1]
     const from = before && before.to <= r.from ? Math.max(r.from - NOTE_PAD_MS, (before.to + r.from) / 2) : r.from - NOTE_PAD_MS
     const to = after && r.to <= after.from ? Math.min(r.to + NOTE_PAD_MS, (r.to + after.from) / 2) : r.to + NOTE_PAD_MS
-    return { from, to, kind: r.kind }
+    return [{ from, to }]
   })
 }
 

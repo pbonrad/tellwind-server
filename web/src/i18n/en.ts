@@ -813,6 +813,8 @@ export const en = {
   'alert.sunriseArrival': 'Arrival before sunrise ({sunrise})',
   'alert.sunsetArrival': 'Arrival after sunset ({sunset})',
   'alert.darkArrivalPolar': 'Arrival in the polar night',
+  'chart.leastWind': '{wind} to sail',
+  'chart.upwind': 'Upwind',
   'alert.upwind': 'Upwind for {distance}',
   'alert.strongCurrent': 'Current stronger than the boat',
   'alert.lightWind': 'Little wind for {distance}',

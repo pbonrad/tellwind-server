@@ -16,9 +16,12 @@ function useStacked(): boolean {
   return stacked
 }
 
+/** Whether the page has its map above the rest and scrolls as a whole (phones). */
+export const mapAbove = (): boolean => window.matchMedia?.(STACKED).matches ?? false
+
 /** On phones the map may be scrolled away above the list whose row was tapped: the page goes back up to it; not where it is in view. */
 export function scrollToMap(map: MapLibreMap): void {
-  if (!window.matchMedia(STACKED).matches) return
+  if (!mapAbove()) return
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   map.getContainer().closest('.boat-map')?.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
 }

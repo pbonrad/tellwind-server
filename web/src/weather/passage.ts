@@ -15,8 +15,10 @@ export interface PassageMap {
   expected: ExpectedBoat | null
   /** The line by how demanding each stretch is (0.18); null: the line as it is. */
   levels: LevelStretch[] | null
-  /** The stretches of the alert hovered, or tapped while its moment shows (2026-12-17); each run of a merged one. */
+  /** The stretches of the alert hovered or tapped, else of those the moment shown lies in (`useAlertMarks`). */
   marked: MarkedStretch[] | null
+  /** What the map is to show, a new object per tap on an alert: all of its stretches (2026-12-27). */
+  look?: { line: number[][] } | null
   /** The chosen topic's markers along the line (0.18). */
   badges: MapBadge[] | null
   /** The mouse on the line (2026-12-18): the moment there shows, as on the chart; `reach` in m (0.20). */

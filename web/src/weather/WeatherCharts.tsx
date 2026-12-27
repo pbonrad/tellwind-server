@@ -1,9 +1,10 @@
-import { niceMax, smallStep, TimeChart, type ChartArrows, type ChartDecoration, type ChartSeries, type RightAxis } from '../charts/TimeChart.tsx'
+import { niceMax, smallStep, TimeChart, type ChartArrows, type ChartDecoration, type ChartLimit, type ChartSeries, type RightAxis } from '../charts/TimeChart.tsx'
 import type { ChartData } from '../charts/series.ts'
-import { boatLengthUnit, convert, formatLocale, toDisplay, unitOf } from '../format/units.ts'
+import { boatLengthUnit, convert, format, formatLocale, toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { bandOf, pointOfSail, sideOf, splitBySide } from './pointOfSail.ts'
 import type { Topic } from './topics.ts'
+import { KNOT, LIGHT_WIND_KN } from './WeatherOverview.tsx'
 
 const WIND: ChartSeries[] = [
   { key: 'wind', label: t('weather.wind'), colorVar: '--series-1', area: true },
@@ -234,6 +235,7 @@ export function WeatherCharts({
             {...(c.yRange ? { yRange: c.yRange } : {})}
             {...(arrows && n === 0 ? { arrows } : {})}
             {...(c.right ? { right: c.right } : {})}
+            {...(c.limit ? { limit: c.limit } : {})}
             {...(onPan ? { onPan } : {})}
             holdScale={holdScale}
             smooth={smooth}
@@ -256,6 +258,7 @@ interface ChartSpec {
   right?: RightAxis
   step?: (top: number) => number
   yRange?: (min: number | null, max: number | null) => [number, number]
+  limit?: ChartLimit
   /** The signed wind angle's column: one legend for both side lines. */
   angle?: string
   /** Decimals in the legend (default 1). */
@@ -270,6 +273,7 @@ function chartsOf(data: ChartData, topic: Topic | undefined): ChartSpec[] {
     series: [...(has('gusts') ? WIND : WIND.slice(0, 1)), ...(has('modelWind') ? [MODEL_WIND] : [])],
     unit: unitOf('windSpeed'),
   }
+  const leastWind = toDisplay('windSpeed', LIGHT_WIND_KN * KNOT)
   const waves: ChartSpec = { title: t('weather.waves'), series: WAVES, unit: boatLengthUnit(), step: smallStep }
   const angle: ChartSpec = { title: t('pointOfSail.title'), series: angleSeries('angle'), unit: '°', angle: 'angle', ...ANGLE_AXIS }
   const specs: ChartSpec[] = (() => {
@@ -279,7 +283,8 @@ function chartsOf(data: ChartData, topic: Topic | undefined): ChartSpec[] {
       case 'wind':
         // the angle to the course in the table and on the map, no chart of its own (owner's wish, 0.18; a track's
         // measured angle too, 2026-12-18)
-        return [wind]
+        // the least wind to sail with, always in sight (2026-12-27); for the wind itself, not the gusts, as in the Sail index
+        return [{ ...wind, limit: { key: 'wind', value: leastWind, label: t('chart.leastWind', { wind: format('windSpeed', LIGHT_WIND_KN * KNOT, 0) }) }, yRange: (_min, max) => [0, niceMax(Math.max(max ?? 0, leastWind))] }]
       case 'waves':
         return [waves]
       case 'current':

@@ -175,7 +175,7 @@ function Neighbours({ base, track }: { base: string; track: TrackDetail }) {
 
 /** What a tab's `PassageMap` gives `BoatMap` (the track page and share pages). */
 export function passageMapProps(m: PassageMap) {
-  return { expected: m.expected, levels: m.levels, marked: m.marked, badges: m.badges, onLineAt: m.onHover ?? undefined }
+  return { expected: m.expected, levels: m.levels, marked: m.marked, look: m.look ?? null, badges: m.badges, onLineAt: m.onHover ?? undefined }
 }
 
 type TrackTab = 'boat' | 'weather' | 'way'

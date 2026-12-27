@@ -1,21 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Position, RouteRatingWarning, TrackDetail, TrackWeather as TrackWeatherAnswer, TrackWeatherSample } from '../api/schema.gen.ts'
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import type { Position, TrackDetail, TrackWeather as TrackWeatherAnswer, TrackWeatherSample } from '../api/schema.gen.ts'
 import type { ExpectedBoat, MapBadge } from '../map/BoatMap.tsx'
 import { CurrentCredit, WeatherCredit } from '../components/WeatherCredit.tsx'
 import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { shortEndName } from '../dashboard/values.ts'
 import { t } from '../i18n/index.ts'
 import { nearestAlong, positionAlong } from '../map/geometry.ts'
-import { AlertsList, alertKey, mergeAlerts, SHOWN_ELSEWHERE } from '../weather/AlertsList.tsx'
+import { AlertsList } from '../weather/AlertsList.tsx'
 import { HarbourTides } from '../weather/HarbourTides.tsx'
 import { PassageCharts } from '../weather/PassageCharts.tsx'
 import { PassageLoading } from '../weather/PassageLoading.tsx'
-import { alertLabel, alertsAt, alertStretch, levelStretches, sampleAlong, type PassageMap } from '../weather/passage.ts'
+import { alertLabel, alertsAt, levelStretches, sampleAlong, type PassageMap } from '../weather/passage.ts'
 import { topicBadge } from '../weather/badges.ts'
 import { markerSamples } from '../weather/timeline.ts'
 import { TopicPanel } from '../weather/TopicPanel.tsx'
 import { TopicTable } from '../weather/TopicTable.tsx'
 import { topicSummary, type Topic } from '../weather/topics.ts'
+import { useAlertMarks } from '../weather/useAlertMarks.ts'
 import { useTopicPanel, type TopicSource } from '../weather/useTopicPanel.ts'
 import { RatingBadge, TopicTiles } from '../weather/WeatherOverview.tsx'
 import { routeDecoration } from '../planned/RouteWeatherCharts.tsx'
@@ -63,26 +64,13 @@ export function TrackWeather({
     () => (data ? { values: data.timeline.map((s) => s.weather), warnings: data.rating.warnings, timeline: data.timeline } : null),
     [data],
   )
-  const { topic, enabled, chooseTopic, hovered, setHovered, pickedKey, pickAlert, notes, panel } = useTopicPanel(topicSource)
+  const view = useTopicPanel(topicSource)
+  const { topic, enabled, chooseTopic, hovered, setHovered, pickedKey, notes, panel } = view
   // the line by level: the timeline's samples are the points the level was worked out over
   const passage = useMemo(() => (data ? { points: data.timeline, reverse: false } : null), [data])
   const levels = useMemo(() => (passage ? levelStretches(passage, line, track.distance) : null), [passage, line, track.distance])
-  const [hoverRuns, setHoverRuns] = useState<RouteRatingWarning[] | null>(null)
-  const [pickedRuns, setPickedRuns] = useState<RouteRatingWarning[] | null>(null)
-  useEffect(() => {
-    setHoverRuns(null)
-    setPickedRuns(null)
-  }, [data])
-  const listed = useMemo(() => (data ? mergeAlerts(data.rating.warnings.filter((w) => !SHOWN_ELSEWHERE.has(w.kind))) : []), [data])
   const moment = timeline && hovered !== null ? timeline[hovered] : undefined
-  const inAlerts = useMemo(() => (passage && moment ? alertsAt(passage, listed, moment) : []), [passage, listed, moment])
-  const atKeys = useMemo(() => new Set(inAlerts.map((a) => alertKey(a.alert))), [inAlerts])
-  const momentRuns = useMemo(() => (inAlerts.length ? inAlerts.flatMap((a) => a.runs) : null), [inAlerts])
-  const markRuns = hoverRuns ?? (pickedKey ? pickedRuns : null) ?? momentRuns
-  const marked = useMemo(
-    () => (passage && markRuns ? markRuns.flatMap((w) => alertStretch(passage, w, line, track.distance)) : null),
-    [passage, markRuns, line, track.distance],
-  )
+  const { listed, inAlerts, atKeys, marked, look, onPick, onMark } = useAlertMarks({ warnings: data?.rating.warnings, passage, line, length: track.distance, moment, panel: view })
   const markers = useMemo(() => (data ? markerSamples(data) : []), [data])
   // the chosen topic at the marker places (the table's rows), on the track's own line
   const badges = useMemo((): MapBadge[] | null => {
@@ -112,9 +100,9 @@ export function TrackWeather({
   }, [])
   useEffect(
     () => {
-      onMap({ expected, levels, marked, badges, onHover })
+      onMap({ expected, levels, marked, look, badges, onHover })
     },
-    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label, moment?.ts], // eslint-disable-line react-hooks/exhaustive-deps
+    [levels, marked, look, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label, moment?.ts], // eslint-disable-line react-hooks/exhaustive-deps
   )
   // the map's level line, markers and boat go when the tab does
   useEffect(() => () => onMap({ expected: null, levels: null, marked: null, badges: null, onHover: null }), []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -143,11 +131,8 @@ export function TrackWeather({
               warnings={data.rating.warnings}
               picked={pickedKey}
               at={atKeys}
-              onPick={(w, key) => {
-                pickAlert(w, key)
-                setPickedRuns(w.runs)
-              }}
-              onMark={setHoverRuns}
+              onPick={onPick}
+              onMark={onMark}
             />
           }
         />

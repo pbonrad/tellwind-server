@@ -83,7 +83,7 @@ export function RouteWeather({
     () => ({ line: route.geometry.coordinates, length: route.distance, reverse: data?.reverse ?? false }),
     [route, data?.reverse],
   )
-  const view = usePassageView({ data, path, onMap, pinned: passage.row })
+  const view = usePassageView({ data, path, onMap, pinned: passage.row, chosen: `${departText}|${reverse}` })
   const { setHovered } = view
 
   const [from, to] = reverse ? [route.end, route.start] : [route.start, route.end]

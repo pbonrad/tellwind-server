@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import type { Position, RouteRatingWarning, RouteWeather } from '../api/schema.gen.ts'
+import type { Position, RouteWeather } from '../api/schema.gen.ts'
 import { CurrentCredit, WeatherCredit } from '../components/WeatherCredit.tsx'
 import { formatWeekdayTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
@@ -7,14 +7,15 @@ import type { ExpectedBoat, MapBadge } from '../map/BoatMap.tsx'
 import { alongNearest, positionAlong } from '../map/geometry.ts'
 import { RouteWeatherCharts } from '../planned/RouteWeatherCharts.tsx'
 import { forecastStopsAt } from '../planned/routeWeather.ts'
-import { AlertsList, alertKey, mergeAlerts, SHOWN_ELSEWHERE } from './AlertsList.tsx'
+import { AlertsList } from './AlertsList.tsx'
 import { topicBadge } from './badges.ts'
 import { HarbourTides } from './HarbourTides.tsx'
-import { alertLabel, alertsAt, alertStretch, levelStretches, sampleAlong, type PassageMap } from './passage.ts'
+import { alertLabel, alertsAt, levelStretches, sampleAlong, type PassageMap } from './passage.ts'
 import { markerSamples } from './timeline.ts'
 import { TopicPanel } from './TopicPanel.tsx'
 import { TopicTable } from './TopicTable.tsx'
 import { topicSummary, type Topic } from './topics.ts'
+import { useAlertMarks } from './useAlertMarks.ts'
 import { useTopicPanel, type TopicSource } from './useTopicPanel.ts'
 import { RatingBadge, TopicTiles } from './WeatherOverview.tsx'
 
@@ -44,11 +45,14 @@ export function usePassageView({
   path,
   onMap,
   pinned,
+  chosen,
 }: {
   data: PassageAnswer | undefined
   path: PassageLine
   onMap: (m: PassageMap) => void
   pinned?: RefObject<HTMLElement | null>
+  /** The departure and direction chosen by hand; another one unmarks a tapped alert. */
+  chosen?: string
 }) {
   const { line, length, reverse, ahead = false } = path
   const source = useMemo<TopicSource | null>(
@@ -57,35 +61,15 @@ export function usePassageView({
     [data],
   )
   const panel = useTopicPanel(source, pinned)
-  const { topic, hovered, setHovered, pickedKey } = panel
+  const { topic, hovered, setHovered } = panel
   const passage = useMemo(() => (data ? { points: data.points, reverse } : null), [data, reverse])
   const levels = useMemo(() => {
     if (!passage) return null
     const stretches = levelStretches(passage, line, length)
     return ahead ? stretches.map((s) => ({ ...s, properties: { ...s.properties, ahead } })) : stretches
   }, [passage, line, length, ahead])
-  // an alert's stretches on the map (2026-12-17, owner's wish): while hovered (or focused), else the tapped one's while
-  // its moment shows; a merged alert marks each of its runs, never the gaps between them
-  const [hoverRuns, setHoverRuns] = useState<RouteRatingWarning[] | null>(null)
-  const [pickedRuns, setPickedRuns] = useState<RouteRatingWarning[] | null>(null)
-  // a new answer (another departure or direction) has other alerts
-  useEffect(() => {
-    setHoverRuns(null)
-    setPickedRuns(null)
-  }, [data])
-  // the alerts the list shows (merged), for the marks on the map's badges and the moment's
-  const listed = useMemo(() => (data ? mergeAlerts(data.rating.warnings.filter((w) => !SHOWN_ELSEWHERE.has(w.kind))) : []), [data])
-  // the listed alerts the moment shown lies in (2026-12-18, owner's wish): their rows lit, the runs holding it marked
-  // on the map when no alert is hovered or tapped, and a mark on the outlined boat's badge
   const at = data && hovered !== null ? data.timeline[hovered] : undefined
-  const inAlerts = useMemo(() => (passage && at ? alertsAt(passage, listed, at) : []), [passage, listed, at])
-  const atKeys = useMemo(() => new Set(inAlerts.map((a) => alertKey(a.alert))), [inAlerts])
-  const momentRuns = useMemo(() => (inAlerts.length ? inAlerts.flatMap((a) => a.runs) : null), [inAlerts])
-  const markRuns = hoverRuns ?? (pickedKey ? pickedRuns : null) ?? momentRuns
-  const marked = useMemo(
-    () => (passage && markRuns ? markRuns.flatMap((w) => alertStretch(passage, w, line, length)) : null),
-    [passage, markRuns, line, length],
-  )
+  const { listed, inAlerts, atKeys, marked, look, onPick, onMark } = useAlertMarks({ warnings: data?.rating.warnings, passage, line, length, moment: at, panel, chosen })
   // the chosen topic at the marker places (the table's rows), on the route's own line
   const badges = useMemo((): MapBadge[] | null => {
     if (!data || !passage) return null
@@ -119,11 +103,11 @@ export function usePassageView({
   const windAt = at?.ts ?? data?.depart ?? null
   useEffect(
     () => {
-      onMap({ expected, levels, marked, badges, onHover, at: windAt })
+      onMap({ expected, levels, marked, look, badges, onHover, at: windAt })
     },
-    [levels, marked, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label, at?.ts, windAt], // eslint-disable-line react-hooks/exhaustive-deps
+    [levels, marked, look, badges, expected?.position.latitude, expected?.position.longitude, badge?.label, alert?.label, at?.ts, windAt], // eslint-disable-line react-hooks/exhaustive-deps
   )
-  return { ...panel, atKeys, setHoverRuns, setPickedRuns }
+  return { ...panel, atKeys, onPick, onMark }
 }
 
 type View = ReturnType<typeof usePassageView>
@@ -143,11 +127,8 @@ export function PassageOverview({ answer, view, compact = false }: { answer: Pas
         warnings={answer.rating.warnings}
         picked={view.pickedKey}
         at={view.atKeys}
-        onPick={(w, key) => {
-          view.pickAlert(w, key)
-          view.setPickedRuns(w.runs)
-        }}
-        onMark={view.setHoverRuns}
+        onPick={view.onPick}
+        onMark={view.onMark}
       />
       <TopicTiles summary={summary} topic={view.topic} onTopic={view.chooseTopic} enabled={view.enabled} label={t('routeWeather.extremes')} />
     </div>
