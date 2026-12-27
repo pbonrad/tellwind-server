@@ -1,4 +1,4 @@
-import type { Chamber, Notice, Opening, RegisterObject, RegisterSource } from './register.ts'
+import { metresApart, type Chamber, type Notice, type Opening, type RegisterObject, type RegisterSource } from './register.ts'
 
 /**
  * Rijkswaterstaat's Fairway Information Services (vaarweginformatie.nl): bridges with their openings, locks with their
@@ -9,6 +9,8 @@ const PAGE = 500
 const TIMEOUT_MS = 60_000
 /** Kinds of openings that do not move: fixed, and covered over. */
 const FIXED = new Set(['VST', 'OKW'])
+/** A notice is on an opening or bridge this near its place (m). */
+const NOTICED_M = 30
 /** Not there (yet, or any more). */
 const ABSENT = new Set(['RUINED', 'PLANNED_CONSTRUCTION', 'UNDER_CONSTRUCTION', 'REMOVED'])
 /** The register's own words, sentence by sentence, for a lock that is no way through; a condition (wind, level) is none. */
@@ -63,8 +65,14 @@ export const isForSmall = (note: string | undefined): boolean => /\bbestemd voor
 
 export const isOpen = (note: string | undefined): boolean => (note ?? '').split(/\.(?!\d)|\n/).some((sentence) => NORMALLY_OPEN.test(sentence))
 
-/** The register's lists as this server keeps them. Dutch ones only: the others have no VIN code and few details. */
-export function objectsOf(raw: { bridges: Raw[]; openings: Raw[]; locks: Raw[]; chambers: Raw[] }): RegisterObject[] {
+/**
+ * The register's lists as this server keeps them. Dutch ones only: the others have no VIN code and few details.
+ * `notices`: those under way. While a bridge is out of order the register may say that it cannot open (2026-12-27, the
+ * Buitenhuizerbrug, for months): one that is made to move and has a notice of no service opens and is out of service, not fixed.
+ */
+export function objectsOf(raw: { bridges: Raw[]; openings: Raw[]; locks: Raw[]; chambers: Raw[] }, notices: Pick<Notice, 'effect' | 'places'>[] = []): RegisterObject[] {
+  const idle = notices.filter((n) => n.effect === 'noService').flatMap((n) => n.places)
+  const noticed = (at: [number, number]) => idle.some((p) => metresApart(p, at) <= NOTICED_M)
   const byParent = (list: Raw[]) => {
     const found = new Map<number, Raw[]>()
     for (const r of list) if (r.ParentId !== undefined && !ABSENT.has(r.Condition ?? '')) found.set(r.ParentId, [...(found.get(r.ParentId) ?? []), r])
@@ -77,18 +85,21 @@ export function objectsOf(raw: { bridges: Raw[]; openings: Raw[]; locks: Raw[]; 
     const position = middle(placesOf(b.Geometry))
     if (!b.VinCode || !position || ABSENT.has(b.Condition ?? '')) continue
     const own = openings.get(b.Id) ?? []
-    const list: Opening[] = own.map((o) => ({
-      ref: String(o.Id),
-      at: middle(placesOf(o.Geometry)) ?? position,
-      clearance: metres(o.ClearanceHeightClosed),
-      clearanceOpen: metres(o.ClearanceHeightOpened),
-      width: metres(o.Width),
-      // one that was made to move and is not worked any more is fixed
-      opens: b.CanOpen !== false && !FIXED.has(o.Type ?? ''),
-    }))
+    const list: Opening[] = own.map((o) => {
+      const at = middle(placesOf(o.Geometry)) ?? position
+      return {
+        ref: String(o.Id),
+        at,
+        clearance: metres(o.ClearanceHeightClosed),
+        clearanceOpen: metres(o.ClearanceHeightOpened),
+        width: metres(o.Width),
+        // one that was made to move and is not worked any more is fixed; its kind has to be known where only a notice speaks for it
+        opens: !FIXED.has(o.Type ?? '') && (b.CanOpen !== false || (!!o.Type && (noticed(at) || noticed(position)))),
+      }
+    })
     out.push({
       source: 'nl', ref: `bridge-${b.Id}`, kind: 'bridge', name: text(b.Name), position,
-      details: { phone: text(b.PhoneNumber), note: text([b.Note, ...own.filter((o) => own.length === 1 || !FIXED.has(o.Type ?? '')).map((o) => o.Note)].filter(Boolean).join(' ')), opens: b.CanOpen === true, openings: list },
+      details: { phone: text(b.PhoneNumber), note: text([b.Note, ...own.filter((o) => own.length === 1 || !FIXED.has(o.Type ?? '')).map((o) => o.Note)].filter(Boolean).join(' ')), opens: b.CanOpen === true || (b.CanOpen === false && list.some((o) => o.opens)), openings: list },
     })
   }
   for (const l of raw.locks) {
@@ -143,17 +154,21 @@ export function netherlands(url = NETHERLANDS_URL, get: typeof fetch = fetch): R
       if (!page.Result.length || out.length >= page.TotalCount) return out
     }
   }
+  const notices = async (from: Date, until: Date, signal?: AbortSignal): Promise<Notice[]> => {
+    const query = `ntsTypes=FTM&validFrom=${from.getTime()}&validUntil=${until.getTime()}&limitationGroup=BLOCKED`
+    return noticesOf(await json<RawNotice[]>(`/frp/api/messages/nts/summaries?${query}`, signal))
+  }
   return {
     id: 'nl',
     bounds: [3.2, 50.7, 7.3, 53.8],
     async objects(signal) {
       const { GeoGeneration: generation } = await json<{ GeoGeneration: number }>('/wfswms/dataservice/1.4/geogeneration', signal)
       const [bridges, openings, locks, chambers] = await Promise.all(['bridge', 'opening', 'lock', 'chamber'].map((type) => all(generation, type, signal)))
-      return objectsOf({ bridges: bridges!, openings: openings!, locks: locks!, chambers: chambers! })
+      const now = new Date()
+      // undocumented (docs/layout.md): without it the bridges are as the lists say
+      const begun = (await notices(now, new Date(now.getTime() + 86_400_000), signal).catch(() => [])).filter((n) => n.from <= now)
+      return objectsOf({ bridges: bridges!, openings: openings!, locks: locks!, chambers: chambers! }, begun)
     },
-    async notices(from, until, signal) {
-      const query = `ntsTypes=FTM&validFrom=${from.getTime()}&validUntil=${until.getTime()}&limitationGroup=BLOCKED`
-      return noticesOf(await json<RawNotice[]>(`/frp/api/messages/nts/summaries?${query}`, signal))
-    },
+    notices,
   }
 }

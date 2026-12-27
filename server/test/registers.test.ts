@@ -54,6 +54,24 @@ describe('the Dutch register', () => {
     expect(objects[1]!.details.openings![0]!.clearance).toBeNull()
   })
 
+  it('a bridge out of order stays one that opens, whatever the register says of it meanwhile (2026-12-27, Buitenhuizerbrug)', () => {
+    const bridge = { Id: 7, VinCode: 'x', Name: 'Kapotte brug', Geometry: point(5.55, 53), CanOpen: false }
+    const spans = [
+      { Id: 71, ParentId: 7, ParentGeoType: 'bridge', Type: 'BC', Geometry: point(5.551, 53), ClearanceHeightClosed: 6.82 },
+      { Id: 72, ParentId: 7, ParentGeoType: 'bridge', Type: 'VST', Geometry: point(5.5505, 53), ClearanceHeightClosed: 6.21 },
+    ]
+    const notice = { limitationCode: 'NOSERV', startDate: at('2026-02-05'), locationName: 'Doorvaartopening 1 (beweegbaar) Kapotte brug', location: [{ lon: 5.551, lat: 53 }] }
+    const read = (raw: object[], list = spans) => objectsOf({ bridges: [bridge], openings: list, locks: [], chambers: [] }, noticesOf(raw))
+    const [broken] = read([notice])
+    expect(broken!.details).toMatchObject({ opens: true, openings: [{ ref: '71', opens: true }, { ref: '72', opens: false }] })
+    // and the notice is told
+    expect(placeNotices(noticesOf([notice]), [broken!])).toMatchObject([{ ref: 'bridge-7', part: '', effect: 'noService' }])
+    // not worked any more, a notice of something else or elsewhere, a fixed one, one of unknown kind: fixed
+    for (const raw of [[], [{ ...notice, limitationCode: 'OBSTRU' }], [{ ...notice, location: [{ lon: 5.56, lat: 53 }] }]]) expect(read(raw)[0]!.details.opens).toBe(false)
+    expect(read([notice], [{ ...spans[1]!, Geometry: point(5.551, 53) }])[0]!.details.opens).toBe(false)
+    expect(read([notice], [{ ...spans[0]!, Type: undefined as unknown as string }])[0]!.details.opens).toBe(false)
+  })
+
   it('a chamber for small vessels, in the register\'s words', () => {
     expect(isForSmall('Puntdeuren. De Noordersluis is in principe bestemd voor het schutten van kleine schepen.')).toBe(true)
     expect(isForSmall('Na elke uitvaart staat de sluis bij aanbod van pleziervaart max 30 minuten open.')).toBe(false)
@@ -196,6 +214,11 @@ describe('the server\'s copy', () => {
     expect(asked.slice(first).every((u) => u.includes('/nts/'))).toBe(true)
     await registers.refresh(hours(24 * 7))
     expect(asked.some((u, i) => i > first && u.endsWith('geogeneration'))).toBe(true)
+    // as migration 0072 sets it: read again at once
+    await pool.query("UPDATE waterway_sources SET objects_at = 'epoch'")
+    const again = asked.length
+    await registers.refresh(hours(24 * 7 + 0.1))
+    expect(asked.slice(again).some((u) => u.endsWith('geogeneration'))).toBe(true)
 
     const closures = await closuresOf(pool, [{ source: 'nl', ref: 'bridge-1' }], hours(24 * 7))
     expect(closures.get('nl:bridge-1')).toMatchObject([{ effect: 'noService', until: null }])
