@@ -241,11 +241,12 @@
 }
 .wind-scale {
   display: grid;
+  padding-right: 2.6em; /* the unit's place, "km/h" the longest */
   gap: 1px;
 }
 .wind-scale-bar {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 2px;
   height: 6px;
 }
@@ -264,7 +265,7 @@
   transform: translateX(-50%);
 }
 .wind-scale-labels .wind-scale-unit {
-  right: 0;
+  right: -2.6em;
   transform: none;
 }
 .wind-credit,

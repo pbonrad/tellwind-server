@@ -213,7 +213,7 @@ export function WindOverlay({ map, boatId, hours = 48, at = null }: { map: MapLi
     }
   }, [map, field, shownHour])
 
-  // the scale: five colours, the bucket limits between them in the user's wind unit
+  // the scale: the colours, the bucket limits between them in the user's wind unit
   const scale = useMemo(() => {
     const breaks = WIND_BREAKS.map((b) => String(Math.round(toDisplay('windSpeed', b))))
     const unit = unitOf('windSpeed')

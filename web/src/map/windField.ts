@@ -37,17 +37,13 @@ export function sampleWind(f: WindField, hour: number, lat: number, lon: number)
   return u === null || v === null ? null : { u, v }
 }
 
+/** Speed buckets (m/s, lower bounds of the 2nd…7th) by Beaufort: F0–2, F3, F4, F5, F6, F7, gale (F8+). */
+export const WIND_BREAKS = [3.4, 5.5, 8, 10.8, 13.9, 17.2] as const
 /**
- * Speed buckets (m/s, lower bounds of the 2nd…5th) by Beaufort: light (F0–2), moderate (F3–4), fresh (F5),
- * strong (F6–7), gale (F8+).
+ * Windy's order of colours (owner's wish 2026-12-27: shades of one orange all looked the same): blue, teal, green,
+ * yellow, orange-red, crimson, purple; darker than Windy's, since the lines are drawn on light maps.
  */
-export const WIND_BREAKS = [3.4, 8, 10.8, 17.2] as const
-/**
- * One hue, light → dark (orange: apart from the blue track line and the blue water; maps are always light).
- * Checked with the dataviz validator as an ordinal ramp on every map's land, parks and water (bright's
- * water #aecfe2 is the darkest): the lightest step clears 2:1 on all of them.
- */
-export const WIND_COLORS = ['#e05a1a', '#c24a12', '#a23c0d', '#802f0a', '#5c2106'] as const
+export const WIND_COLORS = ['#4a5fc1', '#0b7c93', '#23852b', '#a87400', '#d9480f', '#b8124f', '#6a1b9a'] as const
 
 export function windBucket(speed: number): number {
   let i = 0

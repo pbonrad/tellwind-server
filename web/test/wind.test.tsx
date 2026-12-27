@@ -37,7 +37,7 @@ describe('wind field', () => {
   })
 
   it('Beaufort buckets and the hour now', () => {
-    expect([0, 3.3, 3.4, 9, 12, 25].map(windBucket)).toEqual([0, 0, 1, 2, 3, 4])
+    expect([0, 3.3, 3.4, 6, 9, 12, 15, 25].map(windBucket)).toEqual([0, 0, 1, 2, 3, 4, 5, 6])
     expect(currentHour(field.times, Date.parse('2026-06-21T10:40:00Z'))).toBe(0)
     expect(currentHour(field.times, Date.parse('2026-06-21T11:05:00Z'))).toBe(1)
     expect(currentHour(field.times, Date.parse('2026-06-21T09:00:00Z'))).toBe(0)
