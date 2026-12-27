@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Position, RouteRatingWarning, RouteWeather } from '../api/schema.gen.ts'
-import { WeatherCredit } from '../components/WeatherCredit.tsx'
+import { CurrentCredit, WeatherCredit } from '../components/WeatherCredit.tsx'
 import { formatWeekdayTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
 import type { ExpectedBoat, MapBadge } from '../map/BoatMap.tsx'
@@ -192,6 +192,7 @@ export function PassageDetails({
           <>
             {' '}
             <WeatherCredit source="open-meteo" />
+            {topic === 'current' ? <> · <CurrentCredit /></> : null}
           </>
         )}
       </p>

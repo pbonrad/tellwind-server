@@ -99,7 +99,7 @@ export async function storeObservation(
       reading.source, kind, s?.height ?? null, s?.direction ?? null, s?.period ?? null, s?.swellHeight ?? null,
       s?.swellDirection ?? null, s?.swellPeriod ?? null, w.seaTemperature,
       w.waterCurrent?.drift ?? null, w.waterCurrent?.set ?? null, w.seaLevel, s?.peakPeriod ?? null,
-      w.seaLevelLater ?? false,
+      w.marineLater ?? false,
     ],
   )
   return (res.rowCount ?? 0) > 0

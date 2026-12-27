@@ -18,6 +18,11 @@ import { SeascapeTiles } from './seascape/tiles.ts'
 import { Lakes } from './seascape/waters.ts'
 import { netherlandsSoundings } from './soundings/netherlands.ts'
 import { Soundings } from './soundings/soundings.ts'
+import { TidalConstants } from './currents/constants.ts'
+import { CurrentForecast } from './currents/forecast.ts'
+import { rijkswaterstaat } from './currents/matroos.ts'
+import { loadConstants, readyMade } from './currents/ready-made.ts'
+import { CurrentWeather } from './currents/service.ts'
 import { TideGauges } from './tides/gauges.ts'
 import { WaterLevels } from './tides/levels.ts'
 import { TidalWeather } from './tides/service.ts'
@@ -49,7 +54,20 @@ const tides = {
   water: lakes && ((lat: number, lon: number) => lakes.at(lat, lon)),
   log: { warn: (obj: object, msg: string) => app.log.warn(obj, msg) },
 }
-const weather = config.simulatedWeather ? new SimulatedWeather() : openMeteo && gauges ? new TidalWeather(openMeteo, gauges, tides) : openMeteo
+// its currents by Rijkswaterstaat's where that reaches (currents/); what was worked out before they arrived is worked out again
+const currentsArrived = () => {
+  routeForecasts?.forget()
+  app.live.notifyAll()
+}
+const withCurrents =
+  openMeteo && config.currentsEnabled
+    ? new CurrentWeather(openMeteo, {
+        forecast: new CurrentForecast({ pool, sources: [readyMade(), rijkswaterstaat()], onStored: currentsArrived, log: tides.log }),
+        constants: new TidalConstants({ pool, load: loadConstants, onStored: currentsArrived, log: tides.log }),
+        ...tides,
+      })
+    : openMeteo
+const weather = config.simulatedWeather ? new SimulatedWeather() : withCurrents && gauges ? new TidalWeather(withCurrents, gauges, tides) : withCurrents
 // and with the wind's part, when a route has enough water
 const levels = gauges && new WaterLevels({ pool, gauges, model: openMeteo, ...tides })
 const external = { ...(geocoder ? { geocoder } : {}), ...(weather ? { weather } : {}) }
@@ -96,6 +114,7 @@ if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
 if (!config.seamapEnabled) app.log.info('SEAMAP_ENABLED=false: no bridges and locks along routes')
 if (config.seamapEnabled && !config.registersEnabled) app.log.info('REGISTERS_ENABLED=false: no official registers of bridges and locks')
 if (weather && !config.simulatedWeather && !config.tidesEnabled) app.log.info('TIDES_ENABLED=false: tides from Open-Meteo, an hour or more off in places')
+if (weather && !config.simulatedWeather && !config.currentsEnabled) app.log.info('CURRENTS_ENABLED=false: currents from Open-Meteo, far off near the coast')
 if (!config.depthsEnabled) app.log.info('DEPTHS_ENABLED=false: no depths along routes')
 if (config.depthsEnabled && !config.soundingsEnabled) app.log.info('SOUNDINGS_ENABLED=false: no official soundings')
 if (config.routingEnabled && !config.depthsEnabled) app.log.warn('ROUTING_ENABLED needs the depths (DEPTHS_ENABLED=false): no suggested routes')

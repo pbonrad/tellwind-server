@@ -79,7 +79,7 @@ describe('tides from gauges', () => {
     const { weather } = tidal([HERE])
     const now = await new WeatherNow(weather).at(HARBOUR.lat, HARBOUR.lon)
     expect(now.current.seaLevel).toBeCloseTo(1, 2)
-    expect(now.current).not.toHaveProperty('seaLevelLater')
+    expect(now.current).not.toHaveProperty('marineLater')
     expect(now.tide!.trend).toBe('falling')
     expect(Math.abs(Date.parse(now.tide!.high!.ts) - (T0 + M2)) / 60_000).toBeLessThan(5)
     expect(now.tide!.high!.height).toBeCloseTo(1, 1)
@@ -140,7 +140,7 @@ describe('tides from gauges', () => {
     const a = api([HERE], state)
     let now = T0
     const weather = new TidalWeather(openMeteo(), gauges(a, () => now))
-    expect((await weather.current(HARBOUR.lat, HARBOUR.lon)).values).toMatchObject({ seaLevel: null, seaLevelLater: true })
+    expect((await weather.current(HARBOUR.lat, HARBOUR.lon)).values).toMatchObject({ seaLevel: null, marineLater: true })
     expect((await weather.forecast(HARBOUR.lat, HARBOUR.lon)).hours[0]).toMatchObject({ seaLevel: null, windSpeed: 5 })
     expect(a.calls).toHaveLength(1)
     // what is stored for good is asked for again later
@@ -179,7 +179,7 @@ describe('tides from gauges', () => {
     const boat = await upsertBoat(pool, 'urn:mrn:signalk:uuid:00000000-0000-4000-8000-000000000001')
     const id = String((boat as { id?: unknown }).id ?? boat)
     const at = new Date(T0)
-    await storeObservation(pool, id, at, HARBOUR.lat, HARBOUR.lon, reading(at, { seaLevel: null, seaLevelLater: true }), 'live')
+    await storeObservation(pool, id, at, HARBOUR.lat, HARBOUR.lon, reading(at, { seaLevel: null, marineLater: true }), 'live')
     const { weather } = tidal([HERE])
     expect(await fillMarineHistory(pool, weather)).toMatchObject({ updated: 1 })
     expect((await pool.query('SELECT sea_level FROM weather_observations')).rows[0].sea_level).toBeCloseTo(1, 2)

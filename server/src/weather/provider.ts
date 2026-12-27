@@ -23,8 +23,8 @@ export interface Waves {
 /**
  * The water's flow at a place (release 0.13.1), as Signal K names it (`environment.current`): `drift` = speed
  * (m/s), `set` = the direction it flows **to** (rad, true; unlike wind and waves, which give where they come
- * from). A model of about 8 km (Open-Meteo: currents with tides and wave drift): an estimate, poor in narrow
- * coastal waters.
+ * from). Rijkswaterstaat's model or the tide where they reach (currents/), else Open-Meteo's of about 8 km (with tides and
+ * wave drift): an estimate, poor in narrow coastal waters.
  */
 export interface WaterCurrent {
   drift: number | null
@@ -58,8 +58,8 @@ export interface WeatherValues {
   waterCurrent: WaterCurrent | null
   /** Sea level above mean sea level (m), tides included; null on land. */
   seaLevel: number | null
-  /** The tide gauges could not be asked: stored without a sea level, which `marine` fills in later. */
-  seaLevelLater?: boolean
+  /** The tide gauges or the tidal currents could not be asked: stored as it is, `marine` fills them in later. */
+  marineLater?: boolean
 }
 
 /** Values plus where they came from; `raw` is kept with a stored observation. */

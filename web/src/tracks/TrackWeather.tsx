@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Position, RouteRatingWarning, TrackDetail, TrackWeather as TrackWeatherAnswer, TrackWeatherSample } from '../api/schema.gen.ts'
 import type { ExpectedBoat, MapBadge } from '../map/BoatMap.tsx'
-import { WeatherCredit } from '../components/WeatherCredit.tsx'
+import { CurrentCredit, WeatherCredit } from '../components/WeatherCredit.tsx'
 import { WeatherUnavailable } from '../components/WeatherUnavailable.tsx'
 import { shortEndName } from '../dashboard/values.ts'
 import { t } from '../i18n/index.ts'
@@ -172,6 +172,7 @@ export function TrackWeather({
                 <WeatherCredit source={s} />
               </span>
             ))}
+          {topic === 'current' && data.sources.includes('open-meteo') ? <> · <CurrentCredit /></> : null}
         </p>
       </div>
     </section>

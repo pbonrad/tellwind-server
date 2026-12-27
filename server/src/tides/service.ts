@@ -108,7 +108,7 @@ export class TidalWeather implements WeatherService {
       return { ...reading, values: { ...values, seaLevel: seaLevel! } }
     } catch (err) {
       this.#failed(err)
-      return { ...reading, values: { ...values, seaLevel: null, seaLevelLater: true } }
+      return { ...reading, values: { ...values, seaLevel: null, marineLater: true } }
     }
   }
 

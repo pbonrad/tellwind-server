@@ -429,6 +429,11 @@ export class RouteForecasts {
     this.#now = now
   }
 
+  /** Better currents have arrived (currents/): worked out anew when asked again. */
+  forget(): void {
+    this.#cache.clear()
+  }
+
   forecast(points: RoutePoint[]): Promise<RouteForecast> {
     const k = createHash('sha256')
       .update(points.map((p) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join(';'))

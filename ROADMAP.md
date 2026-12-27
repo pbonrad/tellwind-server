@@ -548,7 +548,7 @@ Decided and built 2026-12-25.
 - Newer depths in Dutch waters: Rijkswaterstaat's own soundings of the channels go before the older survey (the Boontjes, the Slenk).
 - Everywhere: a buoyed fairway is trusted over a survey that shows the channel beside it.
 
-Open: suggested routes that take the tide into account all the way (since 0.36.2 only near a harbour too shallow at the lowest tide); tidal streams, which still come from the ocean model.
+Open: suggested routes that take the tide into account all the way (since 0.36.2 only near a harbour too shallow at the lowest tide); arrows for the currents on the map (their data since 2026-12-27: Rijkswaterstaat's model on the Dutch coast, in the German Bight and the Channel, elsewhere still the ocean model).
 
 ## Clearer forecast and warnings - Release 0.36.1 (tellwind-server)
 

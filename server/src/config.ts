@@ -78,6 +78,8 @@ export interface Config {
   /** The tide from Open Waters' tide gauges (0.36.0) instead of Open-Meteo's ocean model. On unless `TIDES_ENABLED=false`. */
   tidesEnabled: boolean
   tidesUrl: string
+  /** Currents from Rijkswaterstaat's model where it reaches (currents/) instead of Open-Meteo's. On unless `CURRENTS_ENABLED=false`. */
+  currentsEnabled: boolean
 }
 
 export type TrustProxy = boolean | number | string[]
@@ -149,6 +151,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     routingEnabled: bool(env.ROUTING_ENABLED, false),
     tidesEnabled: bool(env.TIDES_ENABLED, true),
     tidesUrl: tilesUrl('TIDES_URL', env.TIDES_URL, DEFAULT_TIDES_URL),
+    currentsEnabled: bool(env.CURRENTS_ENABLED, true),
   }
 }
 

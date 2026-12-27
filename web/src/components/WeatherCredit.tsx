@@ -15,6 +15,15 @@ export function WeatherCredit({ source }: { source: WeatherObservation['source']
   )
 }
 
+/** The credit of the currents where Rijkswaterstaat's model reaches (server `currents/`; the ready-made files are CC BY 4.0), under the current's charts. */
+export function CurrentCredit() {
+  return (
+    <a href="https://github.com/marcelrv/signalk-router-data" target="_blank" rel="noopener noreferrer">
+      {t('weather.creditCurrent')}
+    </a>
+  )
+}
+
 /** The tide gauges' credit (0.36.0; Slackwater, mostly TICON-4: CC BY, some of it non-commercial), where the tide is shown. */
 export function TideCredit() {
   return (
