@@ -254,7 +254,7 @@ const plannedRoute = (way: Partial<OnTheWay> = {}): PlannedRoute =>
   }) as PlannedRoute
 const bound = (over: Partial<Destination> = {}): Destination => ({
   routeId: '9', reverse: false, setAt: '2026-06-01T08:00:00Z', place: { name: 'Northport', country: 'DE' }, position: north(10), home: false,
-  along: 4 * NM, distance: 6 * NM, eta: '2026-06-01T10:47:00Z', asOf: '2026-06-01T09:35:00Z', stops: [],
+  along: 4 * NM, distance: 6 * NM, eta: '2026-06-01T10:47:00Z', asOf: '2026-06-01T09:35:00Z', stops: [], speed: 6 * NM / 4320, closed: null,
   line: { type: 'LineString', coordinates: [[10, 54 + 4 / 60], [10, 54 + 10 / 60]] }, ...over,
 })
 const forecastAt = (i: number, level: number) => {
@@ -285,7 +285,7 @@ const routeWeather = (): RouteWeather => {
 }
 const aheadWeather = (over: Partial<DestinationWeather> = {}): DestinationWeather => ({ ...routeWeather(), routeId: '9', asOf: '2026-06-01T09:35:00Z', ownSpeed: true, from: 4 * NM, ...over })
 const departures = (): RouteDepartures => {
-  const one = (depart: string, arrive: string) => ({ depart, arrive, level: 1, dark: 'day' as const, departDark: false, departLight: 'day' as const, broken: false, water: null, mostWater: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true })
+  const one = (depart: string, arrive: string) => ({ depart, arrive, level: 1, dark: 'day' as const, departDark: false, departLight: 'day' as const, broken: false, water: null, mostWater: null, wait: 0, closed: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true })
   return {
     reverse: false, speed: 3, daylightOnly: true, departDaylight: false, enoughWater: false, settledFor: null, forecastEnd: '2026-06-08T09:00:00Z', source: 'open-meteo', simulated: false,
     departures: [one('2026-06-02T06:00:00Z', '2026-06-02T08:00:00Z'), one('2026-06-02T07:00:00Z', '2026-06-02T09:00:00Z')],
@@ -778,7 +778,7 @@ describe('the way ahead (0.28)', () => {
   it('On the way: what comes after a lock is later by the time it takes (0.37)', async () => {
     const lock = { id: '5', name: 'Sluis', mappedName: 'Sluis', position: north(6), distance: 6 * NM, osmId: 5, osmType: 'node', open: false, unused: false } as unknown as OnTheWay['locks'][number]
     // 6 nm in 60 min, and 20 at the lock 2 nm ahead: there after 20 min, at the bridge 3 nm ahead after 50
-    const destination = bound({ eta: '2026-06-01T10:55:00Z', stops: [{ kind: 'lock', distance: 2 * NM, seconds: 1200, ids: ['5'] }] })
+    const destination = bound({ eta: '2026-06-01T10:55:00Z', speed: NM / 600, stops: [{ kind: 'lock', along: 2 * NM, ts: '2026-06-01T09:55:00Z', seconds: 1200, wait: 0, closed: null, heldBy: null, onCall: [], ids: ['5'] }] })
     renderDashboard(dashboard({ destination }), BOAT, { route: plannedRoute({ bridges: [bridge('2', 7)], locks: [lock] }), url: '/boats/7?tab=passage' })
     await userEvent.click(await screen.findByRole('button', { name: 'On the way' }))
     const rows = within(await screen.findByRole('region', { name: 'On the way' })).getAllByRole('listitem')

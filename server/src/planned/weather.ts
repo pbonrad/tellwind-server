@@ -5,7 +5,7 @@ import type { ForecastHour, ForecastSeries, WeatherService, WeatherSource } from
 import { isTidal, tideTurns, type TideTurn } from '../weather/tide.ts'
 import { GUST_KN, rate, type RatingDto } from '../weather/rating.ts'
 import type { WeatherAlertSettings } from '../weather/warnings.ts'
-import { plainClock, type Clock, type Pace } from './pace.ts'
+import { closedAt, plainClock, type Clock, type Pace } from './pace.ts'
 
 /**
  * The weather along a planned route (release 0.16, owner's decisions): from a departure and a speed, when the
@@ -358,7 +358,8 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
   const end = passing.at(-1)
   const { rating, levels } = rate(
     passing.map((x) => ({ ts: x.ts, along: x.along, course: x.direction, weather: x.weather })),
-    end && { ts: new Date(arrive).toISOString(), along: distance, ...end.position },
+    // closed on the way (0.37): it doesn't arrive then, so nothing about the light there
+    closedAt(pace) ? undefined : end && { ts: new Date(arrive).toISOString(), along: distance, ...end.position },
     pace.against && {
       from: new Date(depart + pace.at(pace.against.from) * 1000).toISOString(),
       to: new Date(depart + pace.at(pace.against.to) * 1000).toISOString(),
@@ -392,7 +393,7 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
     // and where it waits at a lock or bridge the time it gets there and goes on
     for (const s of pace.stops) {
       const there = depart + pace.at(s.along) * 1000
-      for (const t of [there, there + s.seconds * 1000]) if (t > depart && t < arrive - 1 && t >= first && t <= last && !times.some((x) => Math.abs(x - t) < 1000)) times.push(t)
+      for (const t of [there, there + (s.wait + s.seconds) * 1000]) if (t > depart && t < arrive - 1 && t >= first && t <= last && !times.some((x) => Math.abs(x - t) < 1000)) times.push(t)
     }
     times.sort((x, y) => x - y)
     for (const t of times) {

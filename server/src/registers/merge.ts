@@ -65,7 +65,7 @@ export class Listed {
 
 /** A register's bridge as the map would have it: one for each opening. */
 export function bridgeCandidates(o: RegisterObject): (Candidate & { details: BridgeDetails })[] {
-  const { openings = [], opens = null, note, phone } = o.details
+  const { openings = [], opens = null, note, phone, vhf = null } = o.details
   const list = openings.length ? openings : [{ ref: '', at: o.position, clearance: null, clearanceOpen: null, width: null, opens }]
   return list.map((p) => ({
     kind: 'bridge',
@@ -78,7 +78,7 @@ export function bridgeCandidates(o: RegisterObject): (Candidate & { details: Bri
       clearance: p.clearance,
       clearanceOpen: p.clearanceOpen,
       width: p.width,
-      vhf: null,
+      vhf,
       openingHours: null,
       note,
       osmType: null,
@@ -116,7 +116,7 @@ export function withRegister(mapped: Candidate[], listed: Listed): Candidate[] {
     const kind = known.map((c) => c.details as BridgeDetails).find((d) => d.opens === true && d.category)?.category
     const linked = known.find((c) => c.osmId !== null)
     own.forEach((c, k) => {
-      c.details.vhf = first('vhf')
+      c.details.vhf ??= first('vhf')
       c.details.openingHours = first('openingHours')
       if (c.details.opens && kind) c.details.category = kind
       // once: features of one OpenStreetMap object count as the same
@@ -216,6 +216,6 @@ export function lockFromRegister(found: Found, listed: Listed): Found {
   const { anchor } = found.details as LockDetails
   const o = listed.lock(anchor ?? [found.position.longitude, found.position.latitude])
   if (!o) return found
-  const { phone, note, unused, open } = o.details
-  return { ...found, name: o.name ?? found.name, details: { ...found.details, phone, note, register: { source: o.source, ref: o.ref, parts: partsOf(o).length }, ...(unused ? { unused } : {}), ...(open ? { open } : {}) } }
+  const { phone, note, unused, open, vhf } = o.details
+  return { ...found, name: o.name ?? found.name, details: { ...found.details, phone, note, ...(vhf ? { vhf } : {}), register: { source: o.source, ref: o.ref, parts: partsOf(o).length }, ...(unused ? { unused } : {}), ...(open ? { open } : {}) } }
 }

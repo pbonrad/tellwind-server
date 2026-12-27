@@ -36,7 +36,7 @@ const dep = (h: number, v: Partial<DepartureDto> = {}): DepartureDto => ({
   departDark: false,
   departLight: 'day',
   water: null,
-  mostWater: null,
+  mostWater: null, wait: 0, closed: null,
   broken: false,
   upwind: 0,
   lightWind: 0,

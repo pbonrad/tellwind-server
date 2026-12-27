@@ -12,6 +12,7 @@ import { t, tn } from '../i18n/index.ts'
 import { errorText, Loading } from '../pages/misc.tsx'
 import { countryName, FlaggedName } from '../stats/flags.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
+import { closedOnTheWay } from './closed.ts'
 import { useDestinationSentence, useDestinations, useRemoveDestination, useSetDestination } from './queries.ts'
 
 /**
@@ -26,6 +27,7 @@ export function DestinationRow({
   route,
   level,
   stops = [],
+  closed,
 }: {
   destination: SharedDestination
   now: Date
@@ -37,6 +39,8 @@ export function DestinationRow({
   level?: ReactNode
   /** Owner and crew: the locks and bridges ahead that the ETA counts (0.37). */
   stops?: Destination['stops'] | undefined
+  /** Owner and crew: why there is no ETA. */
+  closed?: Destination['closed'] | undefined
 }) {
   const count = (kind: 'lock' | 'bridge') => stops.filter((s) => s.kind === kind).length
   const [locks, bridges] = offline ? [0, 0] : [count('lock'), count('bridge')]
@@ -60,7 +64,7 @@ export function DestinationRow({
         )}
         {action}
       </span>
-      {d.eta ? <span className="end-time">{t('destination.eta', { time: formatEta(d.eta, now) })}</span> : null}
+      {d.eta ? <span className="end-time">{t('destination.eta', { time: formatEta(d.eta, now) })}</span> : closed && !offline ? <span className="end-time route-closed">{closedOnTheWay(closed, now)}</span> : null}
       {details.length ? (
         <span className="destination-details muted">
           {details.join(' · ')}
@@ -124,6 +128,7 @@ export function UnderwayDestination({
       route={{ boatId, routeId: destination.routeId }}
       level={level}
       stops={destination.stops}
+      closed={destination.closed}
     />
   ) : (
     <li className="destination-row">

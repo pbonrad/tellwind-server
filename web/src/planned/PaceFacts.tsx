@@ -17,6 +17,12 @@ export function PaceFacts({ pace, opening }: { pace: RoutePace; opening: boolean
     ...(locks.count ? [{ text: tn('pace.locks', locks.count), seconds: locks.seconds }] : []),
     ...(bridges.count ? [{ text: tn('pace.bridges', bridges.count), seconds: bridges.seconds }] : []),
   ]
+  const waits = pace.stops.filter((s) => s.wait >= 60)
+  if (waits.length) {
+    const kinds = new Set(waits.map((s) => s.kind))
+    const text = kinds.size > 1 ? t('pace.waitsBoth') : tn(kinds.has('lock') ? 'pace.waitsLock' : 'pace.waitsBridge', waits.length)
+    facts.push({ text, seconds: waits.reduce((sum, s) => sum + s.wait, 0) })
+  }
   const uncounted = opening && !pace.airHeight
   if (!facts.length && !uncounted) return null
   return (

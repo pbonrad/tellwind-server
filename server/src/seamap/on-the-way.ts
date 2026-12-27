@@ -62,8 +62,9 @@ export interface LockDto {
   mappedName: string | null
   position: { latitude: number; longitude: number }
   distance: number
-  /** From an official register (0.34). */
+  /** From an official register (0.34; the VHF channel 0.37). */
   phone: string | null
+  vhf: string | null
   note: string | null
   /** Not worked for boats passing through. */
   unused: boolean
@@ -325,7 +326,7 @@ function dtoOf(all: Row[], airHeight: number | null, closures: Closures): OnTheW
   const bridges = features.filter((r) => r.kind === 'bridge').map((r) => bridge(r, airHeight, closures))
   const locks = features
     .filter((r) => r.kind === 'lock')
-    .map((r) => ({ id: r.id, name: r.corrected_name ?? r.name, mappedName: r.name, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m, phone: r.details.phone ?? null, note: r.details.note ?? null, unused: r.details.unused ?? false, open: r.details.open ?? false, closure: closures.get(r.id) ?? null }))
+    .map((r) => ({ id: r.id, name: r.corrected_name ?? r.name, mappedName: r.name, position: { latitude: r.lat, longitude: r.lon }, distance: r.distance_m, phone: r.details.phone ?? null, vhf: r.details.vhf ?? null, note: r.details.note ?? null, unused: r.details.unused ?? false, open: r.details.open ?? false, closure: closures.get(r.id) ?? null }))
   const removed = all
     .filter((r) => r.hidden && (r.kind === 'bridge' || r.kind === 'lock'))
     .map((r) => ({ id: r.id, kind: r.kind as 'bridge' | 'lock', name: r.corrected_name ?? r.name, distance: r.distance_m }))

@@ -51,7 +51,8 @@ says how long the boat has been under way.
 <img src="screenshots/notification-outlook.png" alt="To Sønderborg: Sustained. Blue Haven: gusts up to 27 kn, upwind for 6.5 nm. There in about 9 hours." width="440">
 
 **Says** how demanding the passage is (Easy, Light, Sustained, Demanding or Dangerous), up to three things to expect,
-and how long until arrival. [All the phrases](#phrases-for-the-forecast-on-the-way) are listed below.
+and how long until arrival. If a lock or bridge on the way will be closed for more than two hours when the boat gets there, it says that
+instead of the arrival. [All the phrases](#phrases-for-the-forecast-on-the-way) are listed below.
 
 **Comes** right after leaving with a destination set, or when a destination is set or changed under way.
 

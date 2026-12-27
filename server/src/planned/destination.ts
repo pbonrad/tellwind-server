@@ -2,6 +2,7 @@ import { getCurrentTrack, getLatest, type LatestDto, type TrackDto } from '../ap
 import { mergeDetails } from '../boats/details.ts'
 import type { Pool, PoolClient } from '../db.ts'
 import { HttpError } from '../errors.ts'
+import { openingWindows } from '../registers/hours.ts'
 import { onTheWay } from '../seamap/on-the-way.ts'
 import type { LatLon } from '../tracks/geo.ts'
 import type { Place } from '../tracks/geocode.ts'
@@ -10,9 +11,9 @@ import { DEFAULT_TRACK_PARAMS, type TrackParams } from '../tracks/params.ts'
 import { getBoatStatus, type BoatStatus } from '../tracks/status.ts'
 import { nextLegs } from '../trips/legs.ts'
 import { directed, ROUTE_COLUMNS, type RouteRow } from './line.ts'
-import type { Stop } from './pace.ts'
-import { arrivalRadius, averageSpeed, etaAt, locate, MIN_SPEED, NEAR_ROUTE, type OnRoute } from './progress.ts'
-import { stopPlaces, stopsOf } from './stops.ts'
+import { closedAt, steadyPace, type Stop } from './pace.ts'
+import { arrivalRadius, averageSpeed, locate, MIN_SPEED, NEAR_ROUTE, type OnRoute } from './progress.ts'
+import { stopDto, stopPlaces, stopsOf, type StopDto } from './stops.ts'
 
 /**
  * The destination (release 0.15): an end of one of the boat's planned routes, chosen by owner or crew,
@@ -26,7 +27,7 @@ export interface SharedDestinationDto {
   home: boolean
   /** Along the route (m); null more than 5 nm off the route, and while the boat is offline under way. */
   distance: number | null
-  /** Only under way, on the route and at 1 kn or more. */
+  /** Only under way, on the route and at 1 kn or more; null too where a lock or bridge is closed on the way (0.37). */
   eta: string | null
   /** The way still ahead, from the boat; only under way and on the route. */
   line: { type: 'LineString'; coordinates: number[][] } | null
@@ -39,8 +40,12 @@ export interface DestinationDto extends SharedDestinationDto {
   reverse: boolean
   /** How far along the route the boat is (m, in the direction sailed); null whenever `distance` is. */
   along: number | null
-  /** The locks and opening bridges ahead that the ETA counts, `distance` = m along the route still to sail to each; empty without an ETA. */
-  stops: Array<{ kind: Stop['kind']; distance: number; seconds: number; ids: string[] }>
+  /** The locks and opening bridges ahead, `along` = m along the route still to sail to each; empty without a speed. */
+  stops: StopDto[]
+  /** What the ETA goes by (m/s); null while there is nothing to go by. */
+  speed: number | null
+  /** Why there is no ETA: a lock or bridge not worked when the boat gets there, for longer than it waits (0.37); `until` null: not within a year. */
+  closed: { until: string | null } | null
   setAt: string
 }
 
@@ -240,21 +245,26 @@ async function underWay(
   if (!d) return null
   const { line, to } = directed(d, d.reverse)
   const base = { routeId: d.id, reverse: d.reverse, setAt: d.set_at.toISOString(), ...to }
-  const none = { ...base, along: null, distance: null, eta: null, line: null, asOf: null, stops: [] }
+  const none = { ...base, along: null, distance: null, eta: null, line: null, asOf: null, stops: [], speed: null, closed: null }
   const only = (destination: DestinationDto) => ({ destination, stops: [], speed: null })
   if (!position) return only(none)
   const sailed = d.sailed !== null && d.slat !== null && d.slon !== null ? { start: { lat: d.slat, lon: d.slon }, sailed: d.sailed } : null
   const here = locateBoat(line, d.distance_m, at(position), sailed)
   if (here.offset > NEAR_ROUTE) return only(none)
-  if (!status.moving) return only({ ...base, along: here.along, distance: here.remaining, eta: null, line: null, asOf: position.ts, stops: [] })
+  if (!status.moving) return only({ ...base, along: here.along, distance: here.remaining, eta: null, line: null, asOf: position.ts, stops: [], speed: null, closed: null })
   const offline = status.state === 'offline'
   // the locks and opening bridges take time (0.37, owner's decision 2026-12-27), as on a planned passage; none until the worker has looked.
   // Without the current: on sailed tracks it made the ETA no better
   const way = await onTheWay(pool, d.id, mergeDetails(d.own ?? {}, d.reported ?? {}).details)
   const all = stopsOf(way, d.distance_m, { reverse: d.reverse })
-  const stops = stopsOf(way, d.distance_m, { reverse: d.reverse, from: here.along })
+  const stops = stopsOf(way, d.distance_m, { reverse: d.reverse, from: here.along, windows: await openingWindows(pool, d.id) })
   const speed = await speedUnderWay(pool, boatId, new Date(position.ts), track, stopPlaces(way, all))
-  const eta = etaAt(new Date(position.ts), here.remaining, speed, stops.reduce((sum, s) => sum + s.seconds, 0))
+  const depart = Date.parse(position.ts)
+  // off the route's line the boat first sails back to it
+  const back = Math.max(0, here.remaining - (d.distance_m - here.along))
+  const pace = speed === null || speed < MIN_SPEED ? null : steadyPace(here.remaining, speed, stops.map((s) => ({ ...s, along: s.along + back })), depart)
+  const closed = pace && closedAt(pace)
+  const eta = pace && !closed ? new Date(depart + pace.seconds * 1000) : null
   const destination = {
     ...base,
     along: offline ? null : here.along,
@@ -262,7 +272,9 @@ async function underWay(
     eta: eta?.toISOString() ?? null,
     line: { type: 'LineString', coordinates: here.line.map(([lon, lat]) => [Number(lon!.toFixed(6)), Number(lat!.toFixed(6))]) } satisfies DestinationDto['line'],
     asOf: position.ts,
-    stops: eta ? stops.map((s) => ({ kind: s.kind, distance: s.along, seconds: s.seconds, ids: s.ids })) : [],
+    stops: pace ? pace.stops.map((s) => stopDto({ ...s, along: s.along - back }, depart, pace.at(s.along))) : [],
+    speed: pace ? speed : null,
+    closed: closed ? { until: closed.closed!.until === null ? null : new Date(closed.closed!.until).toISOString() } : null,
   }
   return { destination, stops, speed }
 }
@@ -284,7 +296,7 @@ export interface WayAhead {
   speed: number | null
   /** The locks and opening bridges ahead, from where the boat is along the route. */
   stops: Stop[]
-  /** The ETA as the dashboard shows it; null without a speed. */
+  /** The ETA as the dashboard shows it; null without a speed, or where something is closed on the way. */
   eta: Date | null
 }
 

@@ -3429,7 +3429,7 @@ components:
       additionalProperties: false
       description: >-
         What the current, locks and bridges do to the time of a planned passage (0.37); already in every time of `RouteWeather`. Rough:
-        queues, opening times and closures are not in it.
+        queues and closures are not in it; the wait for an opening of up to 2 h is, where a register has the times.
       required: [current, currentKnown, locks, bridges, stops, way, airHeight]
       properties:
         current: { type: integer, description: 's the current adds to the time under way; below 0: saves' }
@@ -3439,18 +3439,32 @@ components:
         stops:
           type: array
           description: In the order passed. A lock with the bridges at it is one, and so are opening bridges within 500 m.
-          items:
-            type: object
-            additionalProperties: false
-            required: [kind, along, ts, seconds, ids]
-            properties:
-              kind: { type: string, enum: [lock, bridge] }
-              along: { type: number, description: m from the departure }
-              ts: { type: string, format: date-time, description: When the boat gets there; it goes on `seconds` later. }
-              seconds: { type: integer }
-              ids: { type: array, items: { type: string }, description: 'The bridges and locks it stands for, as in `onTheWay`.' }
+          items: { $ref: '#/components/schemas/RouteStop' }
         way: { type: string, enum: ['ready', 'pending', 'off'], description: 'Whether the locks and bridges are known; pending: not looked up yet, off: SEAMAP_ENABLED=false.' }
         airHeight: { type: boolean, description: 'The air height is known; without it no bridge counts.' }
+
+    RouteStop:
+      type: object
+      additionalProperties: false
+      description: A lock (with the bridges at it) or an opening bridge on the way, as the boat finds it when it gets there (0.37).
+      required: [kind, along, ts, seconds, wait, closed, heldBy, onCall, ids]
+      properties:
+        kind: { type: string, enum: [lock, bridge] }
+        along: { type: number, description: 'm along the route from the departure; under way from the boat' }
+        ts: { type: string, format: date-time, description: When the boat gets there; it goes on `wait` + `seconds` later. }
+        seconds: { type: integer, description: What it takes. }
+        wait: { type: integer, minimum: 0, description: 's until it is worked, by an official register; 0 also where its times are not known.' }
+        closed: { oneOf: [{ $ref: '#/components/schemas/RouteClosed' }, { type: 'null' }], description: 'Not worked, for longer than the 2 h a boat waits: no time after it means anything.' }
+        heldBy: { type: [string, 'null'], description: 'Which of `ids` it waits for or is closed.' }
+        onCall: { type: array, items: { type: string }, description: 'Those of `ids` worked only when called.' }
+        ids: { type: array, items: { type: string }, description: 'The bridges and locks it stands for, as in `onTheWay`.' }
+
+    RouteClosed:
+      type: object
+      additionalProperties: false
+      required: [until]
+      properties:
+        until: { type: [string, 'null'], format: date-time, description: 'The next opening; null: not within a year.' }
 
     RoutePaceStops:
       type: object
@@ -3507,7 +3521,7 @@ components:
     RouteDeparture:
       type: object
       additionalProperties: false
-      required: [depart, arrive, level, dark, departDark, departLight, broken, upwind, lightWind, sailIndex, water, mostWater, covered]
+      required: [depart, arrive, level, dark, departDark, departLight, broken, upwind, lightWind, sailIndex, water, mostWater, wait, closed, covered]
       properties:
         depart: { type: string, format: date-time }
         arrive: { type: string, format: date-time }
@@ -3521,6 +3535,17 @@ components:
         sailIndex: { type: number, minimum: 0, maximum: 1, description: 'The Sail index: the share of the way neither upwind nor in too little wind (each point counted once).' }
         water: { type: [string, 'null'], enum: [enough, tight, shallow, null], description: 'The water along the way at this departure, as RouteWater (0.36); shallow: too little somewhere; null: not known, or a place without a tide is too shallow at any departure.' }
         mostWater: { type: [number, 'null'], description: 'm, where no departure has even just enough water: the least depth on the way at the departures round a high water with the most (as RouteWater `most`); else null.' }
+        wait: { type: integer, minimum: 0, description: 's waited for locks and bridges to be worked (0.37); already in `arrive`.' }
+        closed:
+          description: A lock or bridge not worked when the boat gets there, for longer than it waits (0.37); then `arrive` means little, and it is suggested last.
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [kind, until]
+              properties:
+                kind: { type: string, enum: [lock, bridge] }
+                until: { type: [string, 'null'], format: date-time, description: 'The next opening; null: not within a year.' }
         covered: { type: boolean, description: 'The forecast reaches to the arrival; never suggested otherwise.' }
 
     RouteDepartures:
@@ -4597,9 +4622,10 @@ components:
 
     RouteLock:
       type: object
-      required: [id, name, mappedName, position, distance, phone, note, unused, open, closure]
+      required: [id, name, mappedName, position, distance, phone, vhf, note, unused, open, closure]
       properties:
         phone: { type: [string, 'null'], description: From an official register (0.34). }
+        vhf: { type: [string, 'null'], description: 'The VHF channel, from an official register (0.37).' }
         closure: { oneOf: [{ $ref: '#/components/schemas/WayClosure' }, { type: 'null' }], description: "Out of service or closed, now or within 30 days, by an official register (0.34); always null for a track." }
         note: { type: [string, 'null'], description: "The register's note, in its own language." }
         unused: { type: boolean, description: By the register not worked for boats passing through. }
@@ -4710,7 +4736,7 @@ components:
         position: { $ref: '#/components/schemas/Position' }
         home: { type: boolean, description: The boat's home harbour. }
         distance: { type: [number, 'null'], description: "m along the route; null more than 5 nm off the route, and while the boat is offline under way." }
-        eta: { type: [string, 'null'], format: date-time, description: "From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn." }
+        eta: { type: [string, 'null'], format: date-time, description: "From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn, and where a lock or bridge on the way is closed when it gets there (0.37)." }
         line:
           description: The way still ahead, from the boat; null while the boat lies still or is off the route.
           oneOf:
@@ -4720,7 +4746,7 @@ components:
 
     Destination:
       type: object
-      required: [routeId, reverse, setAt, place, position, home, along, distance, eta, line, asOf, stops]
+      required: [routeId, reverse, setAt, place, position, home, along, distance, eta, line, asOf, stops, speed, closed]
       properties:
         routeId: { type: string }
         reverse: { type: boolean }
@@ -4730,7 +4756,7 @@ components:
         position: { $ref: '#/components/schemas/Position' }
         home: { type: boolean, description: The boat's home harbour. }
         distance: { type: [number, 'null'], description: "m along the route; null more than 5 nm off the route, and while the boat is offline under way." }
-        eta: { type: [string, 'null'], format: date-time, description: "From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn." }
+        eta: { type: [string, 'null'], format: date-time, description: "From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn, and where a lock or bridge on the way is closed when it gets there (0.37)." }
         line:
           description: The way still ahead, from the boat; null while the boat lies still or is off the route.
           oneOf:
@@ -4739,15 +4765,10 @@ components:
         asOf: { type: [string, 'null'], format: date-time, description: "The fix that distance, ETA and line start from." }
         stops:
           type: array
-          description: "The locks (each with the bridges at it) and opening bridges ahead that the ETA counts (0.37), in the order sailed; empty without an ETA."
-          items:
-            type: object
-            required: [kind, distance, seconds, ids]
-            properties:
-              kind: { type: string, enum: [lock, bridge] }
-              distance: { type: number, description: m along the route still to sail to it. }
-              seconds: { type: integer }
-              ids: { type: array, items: { type: string }, description: "The bridges and locks it stands for (`OnTheWay` ids)." }
+          description: The locks and opening bridges ahead (0.37), in the order sailed; empty without a speed.
+          items: { $ref: '#/components/schemas/RouteStop' }
+        speed: { type: [number, 'null'], description: 'What the ETA goes by (m/s); null while there is nothing to go by.' }
+        closed: { oneOf: [{ $ref: '#/components/schemas/RouteClosed' }, { type: 'null' }], description: 'Why there is no ETA: a lock or bridge not worked when the boat gets there, for longer than it waits (0.37).' }
 
     SaveOutcome:
       type: string

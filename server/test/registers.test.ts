@@ -19,7 +19,7 @@ const plane = (lon0: number, lat0: number, unit = 46): Plane => {
 const point = (lon: number, lat: number) => `POINT (${lon} ${lat})`
 const square = (lon: number, lat: number) => `POLYGON ((${lon - 0.0002} ${lat - 0.0001}, ${lon + 0.0002} ${lat - 0.0001}, ${lon + 0.0002} ${lat + 0.0001}, ${lon - 0.0002} ${lat + 0.0001}, ${lon - 0.0002} ${lat - 0.0001}))`
 const bridges = [
-  { Id: 1, VinCode: 'x', Name: 'Dorpsbrug (Brug 12)', Geometry: point(5.5, 53), CanOpen: true, PhoneNumber: '0900 1', Condition: 'CONSTRUCTED' },
+  { Id: 1, VinCode: 'x', Name: 'Dorpsbrug (Brug 12)', Geometry: point(5.5, 53), CanOpen: true, OperatingTimesId: 700, PhoneNumber: '0900 1', Condition: 'CONSTRUCTED' },
   { Id: 2, VinCode: 'x', Name: 'Hoge brug', Geometry: point(5.51, 53), CanOpen: false },
   { Id: 3, VinCode: 'x', Name: 'Oude brug', Geometry: point(5.52, 53), CanOpen: true, Condition: 'RUINED' },
   { Id: 4, Name: 'Brücke im Ausland', Geometry: point(7, 53), CanOpen: false },
@@ -179,10 +179,13 @@ describe('the server\'s copy', () => {
     await pool.end()
   })
 
+  const radio = [{ Id: 90, ParentId: 1, ParentGeoType: 'bridge', VhfChannels: ['20'] }, { Id: 91, ParentId: 1, ParentGeoType: 'berth', VhfChannels: ['9'] }]
+  const day = { OperatingTimes: [{ FromTime: '06:00', ToTime: '22:00' }] }
+  const times = [{ Id: 700, NormalSchedules: [{ From: '--01-01', Mon: day, Tue: day, Wed: day, Thu: day, Fri: day, Sat: day, Sun: day }], HolidaySchedules: [], ExceptionSchedules: [] }]
   const asked: string[] = []
   const get = (async (url: string) => {
     asked.push(url)
-    const list = { bridge: bridges, opening: openings, lock: locks, chamber: chambers }[/\/(\w+)\?/.exec(url)?.[1] ?? '']
+    const list = { bridge: bridges, opening: openings, lock: locks, chamber: chambers, radiocallinpoint: radio, operatingtimes: times }[/\/(\w+)\?/.exec(url)?.[1] ?? '']
     const body = url.endsWith('geogeneration') ? { GeoGeneration: 7 } : url.includes('/nts/') ? notices : { TotalCount: list!.length, Result: list }
     return new Response(JSON.stringify(body))
   }) as unknown as typeof fetch
@@ -205,6 +208,8 @@ describe('the server\'s copy', () => {
     await route(5.48)
     await registers.refresh(NOW)
     expect(await objectsIn(pool, [5, 52, 6, 54])).toHaveLength(4)
+    expect((await objectsIn(pool, [5, 52, 6, 54])).map((o) => [o.ref, o.details.vhf, o.details.hours])).toContainEqual(['bridge-1', '20', '700'])
+    expect((await pool.query('SELECT ref, zone FROM waterway_schedules')).rows).toEqual([{ ref: '700', zone: 'Europe/Amsterdam' }])
     // the route past the new bridges is looked at again, the other is not
     expect(await checked()).toBe(1)
     const first = asked.length

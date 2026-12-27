@@ -24,9 +24,9 @@ export type NotifyEvent =
   /** Release 0.23: under way into another country (ISO 3166-1 alpha-2; notify/watch.ts). */
   | { kind: 'borderCrossed'; from: string; to: string; destination?: Place | null; ahead?: Ahead }
   /** What to expect on the way to the destination, right after leaving (notify/passage-alerts.ts). */
-  | { kind: 'passageOutlook'; place: Place | null; level: number; warnings: RatingWarningDto[]; arrive: Date }
+  | { kind: 'passageOutlook'; place: Place | null; level: number; warnings: RatingWarningDto[]; arrive: Date | null }
   /** The forecast for the rest of the way got worse: a higher level (`raised`) or new alerts. */
-  | { kind: 'passageWorse'; place: Place | null; level: number; raised: boolean; warnings: RatingWarningDto[]; arrive?: Date }
+  | { kind: 'passageWorse'; place: Place | null; level: number; raised: boolean; warnings: RatingWarningDto[]; arrive?: Date | null }
 
 /** Whether the boat lies still (missing: not known), and where. */
 export interface Whereabouts {

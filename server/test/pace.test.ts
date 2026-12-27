@@ -97,6 +97,16 @@ describe('the passage\'s clock (owner 2026-12-27)', () => {
     expect(passage(points, s, { reverse: false, speed, depart: new Date(NOW) }).rating.level).toBe(rating.level)
   })
 
+  it('closed on the way (0.37): it does not arrive, so nothing about the light there', () => {
+    const points = straight(10)
+    const s = series(points, () => null)
+    const dark = (stops: Stop[]) =>
+      Array.from({ length: 24 }, (_, h) => passage(points, s, { reverse: false, speed, depart: new Date(NOW + h * HOUR), clock: routeClock(points, s, { speed, reverse: false, stops }) }))
+        .filter((p) => p.rating.warnings.some((w) => w.kind === 'darkArrival')).length
+    expect(dark([lock(5 * NM)])).toBeGreaterThan(0)
+    expect(dark([{ ...lock(5 * NM), hours: [{ id: 'l', windows: [] }] }])).toBe(0)
+  })
+
   it('past the end of the forecast the plain speed', () => {
     const points = straight(20)
     const s = series(points, () => [1.5, NORTH], 2) // one hour of it

@@ -1,7 +1,7 @@
 import { sailingOf as windOnCourse, type RatingValues } from '../weather/rating.ts'
 import type { ForecastSeries } from '../weather/provider.ts'
 import { darkAt, lightOf, type Light } from '../weather/sun.ts'
-import type { Clock } from './pace.ts'
+import { closedAt, type Clock } from './pace.ts'
 import type { WaterKind } from './water.ts'
 import { passage, type Passage, type RoutePoint } from './weather.ts'
 
@@ -17,6 +17,7 @@ import { passage, type Passage, type RoutePoint } from './weather.ts'
  */
 
 const HOUR = 3_600_000
+const isoOf = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString())
 
 /** Arriving in daylight, in the twilight before sunrise or after sunset, or after dark (the rating's `darkArrival`). */
 export type ArrivalLight = Light
@@ -50,6 +51,10 @@ export interface DepartureDto extends SailIndexDto {
   water: WaterKind | null
   /** Where no departure has even just enough: the least depth on the way (m) at those with the most water; else null. */
   mostWater: number | null
+  /** What the boat waits for locks and bridges to be worked (s; 0.37), already in the arrival. */
+  wait: number
+  /** A lock or bridge not worked when it gets there, for longer than it waits; `until` null: not within a year. Suggested last (owner's decision 2026-12-27). */
+  closed: { kind: 'lock' | 'bridge'; until: string | null } | null
   /** The forecast reaches to the arrival; else the passage is rated only in part and never suggested. */
   covered: boolean
 }
@@ -97,12 +102,13 @@ export interface SuggestOptions {
 export const DEFAULT_SUGGEST: SuggestOptions = { daylightOnly: true, departDaylight: false, enoughWater: true }
 
 /**
- * Better first: Easy and Light, then each harder level; within that the Sail index in 10 % steps, then a broken sea,
+ * Better first: nothing closed on the way (0.37), then Easy and Light, then each harder level; within that the Sail index in 10 % steps, then a broken sea,
  * then the exact index, then earlier. The light at departure and arrival is no part of it (owner's decision
  * 2026-12-19): the daylight filters decide that.
  */
 export function compareDepartures(a: DepartureDto, b: DepartureDto): number {
   return (
+    Number(a.closed !== null) - Number(b.closed !== null) ||
     tier(a) - tier(b) ||
     sailStep(b) - sailStep(a) ||
     Number(a.broken) - Number(b.broken) ||
@@ -165,7 +171,8 @@ export function departures(
   for (let t = Math.max(first, Math.ceil(opts.now / HOUR) * HOUR); t <= last; t += HOUR) {
     const p = passage(points, series, { depart: new Date(t), speed: opts.speed, reverse: opts.reverse, from: opts.from ?? 0, ...(opts.clock ? { clock: opts.clock } : {}), rateOnly: true })
     const setOut = p.points[0]?.position
-    const { rating } = p
+    const { rating, pace } = p
+    const closed = closedAt(pace)
     const departLight = setOut ? lightOf(darkAt(setOut.latitude, setOut.longitude, t), t) : 'day'
     const night = rating.warnings.find((w) => w.kind === 'darkArrival')
     out.push({
@@ -179,6 +186,8 @@ export function departures(
       ...sailIndexOf(p),
       water: opts.water?.(t) ?? null,
       mostWater: opts.mostWater?.(t) ?? null,
+      wait: pace.stops.reduce((sum, s) => sum + s.wait, 0),
+      closed: closed && { kind: closed.kind, until: isoOf(closed.closed!.until) },
       covered: rating.level !== null && rating.coveredUntil === null,
     })
   }
@@ -193,7 +202,7 @@ export function bestWindows(list: DepartureDto[], n = BEST_WINDOWS, opts: Sugges
   const runs: DepartureDto[][] = []
   let run: DepartureDto[] = []
   const alike = (a: DepartureDto, b: DepartureDto) =>
-    Date.parse(b.depart) - Date.parse(a.depart) === HOUR && tier(a) === tier(b) && sailStep(a) === sailStep(b) && a.broken === b.broken && a.water === b.water && (a.mostWater === null) === (b.mostWater === null)
+    Date.parse(b.depart) - Date.parse(a.depart) === HOUR && tier(a) === tier(b) && sailStep(a) === sailStep(b) && a.broken === b.broken && a.water === b.water && a.closed?.until === b.closed?.until && (a.mostWater === null) === (b.mostWater === null)
   for (const d of list) {
     if (!suggestable(d, opts)) {
       // it breaks the run

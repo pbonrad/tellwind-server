@@ -1,5 +1,6 @@
 import type { Pool } from '../db.ts'
 import { distances } from '../geo/line.ts'
+import type { Schedule } from './hours.ts'
 
 /**
  * Official registers of bridges and locks (release 0.34, owner's decision 2026-12-25, for the Netherlands; more countries as
@@ -30,6 +31,10 @@ export interface Chamber {
 
 export interface RegisterDetails {
   phone: string | null
+  /** VHF channel (0.37). */
+  vhf?: string
+  /** Its schedule (`Schedule.ref`), where the register has one (0.37). */
+  hours?: string
   /** In the register's language. */
   note: string | null
   openings?: Opening[]
@@ -74,6 +79,8 @@ export interface RegisterSource {
   /** west, south, east, north */
   bounds: [number, number, number, number]
   objects(signal?: AbortSignal): Promise<RegisterObject[]>
+  /** The opening times the objects name (0.37). */
+  schedules?(signal?: AbortSignal): Promise<Schedule[]>
   /** Those between two times. */
   notices(from: Date, until: Date, signal?: AbortSignal): Promise<Notice[]>
 }
@@ -221,7 +228,7 @@ export class WaterwayRegisters {
   }
 
   async #renew(source: RegisterSource, now: Date): Promise<void> {
-    const { rows } = await this.#pool.query<{ objects_at: Date | null; notices_at: Date | null }>('SELECT objects_at, notices_at FROM waterway_sources WHERE source = $1', [source.id])
+    const { rows } = await this.#pool.query<{ objects_at: Date | null; notices_at: Date | null; schedules_at: Date | null }>('SELECT objects_at, notices_at, schedules_at FROM waterway_sources WHERE source = $1', [source.id])
     const due = (at: Date | null | undefined, every: number) => !at || now.getTime() - at.getTime() >= every
     const fresh = due(rows[0]?.objects_at, OBJECTS_EVERY_MS)
     if (fresh) await storeObjects(this.#pool, source.id, await source.objects(), now)
@@ -229,6 +236,8 @@ export class WaterwayRegisters {
       const notices = await source.notices(now, new Date(now.getTime() + AHEAD_MS))
       await storeClosures(this.#pool, source.id, placeNotices(notices, await objectsIn(this.#pool, source.bounds, source.id)), now)
     }
+    // last: without them all else is there, and they are tried again the next time
+    if (source.schedules && due(rows[0]?.schedules_at, OBJECTS_EVERY_MS)) await storeSchedules(this.#pool, source.id, await source.schedules(), now)
   }
 }
 
@@ -266,6 +275,20 @@ export async function storeObjects(pool: Pool, source: string, objects: Register
   } finally {
     client.release()
   }
+}
+
+/** Replaces a source's opening times. */
+export async function storeSchedules(pool: Pool, source: string, schedules: Schedule[], now: Date): Promise<void> {
+  const { rows } = await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM waterway_schedules WHERE source = $1', [source])
+  if (!schedules.length || schedules.length < rows[0]!.n * LEAST_SHARE) throw new Error(`register ${source}: only ${schedules.length} schedules`)
+  await pool.query(
+    `WITH new AS (SELECT e->>'ref' AS ref, e->>'zone' AS zone, e->'hours' AS hours FROM jsonb_array_elements($2::jsonb) AS e),
+          gone AS (DELETE FROM waterway_schedules WHERE source = $1 AND ref NOT IN (SELECT ref FROM new)),
+          noted AS (INSERT INTO waterway_sources (source, schedules_at) VALUES ($1, $3) ON CONFLICT (source) DO UPDATE SET schedules_at = $3)
+     INSERT INTO waterway_schedules (source, ref, zone, hours) SELECT $1, ref, zone, hours FROM new
+         ON CONFLICT (source, ref) DO UPDATE SET zone = excluded.zone, hours = excluded.hours`,
+    [source, JSON.stringify(schedules), now],
+  )
 }
 
 export async function storeClosures(pool: Pool, source: string, closures: ClosureRow[], now: Date): Promise<void> {

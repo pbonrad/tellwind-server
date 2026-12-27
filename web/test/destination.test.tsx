@@ -53,7 +53,7 @@ describe('destination', () => {
   })
 
   it('says which locks and bridges the ETA counts; not while offline', () => {
-    const stop = (kind: 'lock' | 'bridge', distance: number) => ({ kind, distance, seconds: 600, ids: [`${kind}${distance}`] })
+    const stop = (kind: 'lock' | 'bridge', distance: number) => ({ kind, along: distance, ts: '2026-06-01T11:00:00Z', seconds: 600, wait: 0, closed: null, heldBy: null, onCall: [], ids: [`${kind}${distance}`] })
     const stops = [stop('lock', 1), stop('lock', 2), stop('bridge', 3)]
     const { unmount } = wrap(<DestinationRow destination={d} now={NOW} offline={false} stops={stops} />)
     expect(screen.getByRole('listitem')).toHaveTextContent('12.5 nm to go · 2 locks · 1 bridge')
@@ -62,8 +62,14 @@ describe('destination', () => {
     expect(screen.getByRole('listitem')).not.toHaveTextContent('lock')
   })
 
+  it('closed on the way: said in place of the ETA (0.37)', () => {
+    wrap(<DestinationRow destination={{ ...d, eta: null }} now={NOW} offline={false} closed={{ until: '2026-06-02T04:00:00Z' }} />)
+    expect(screen.getByRole('listitem')).toHaveTextContent(/Closed on the way until \w{3} \d\d:\d\d/)
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('ETA')
+  })
+
   it('the destination name leads from the dashboard to its route, moored and under way', () => {
-    const own = { ...d, routeId: '7', reverse: false, along: 0, stops: [], setAt: '2026-06-01T09:00:00Z' }
+    const own = { ...d, routeId: '7', reverse: false, along: 0, stops: [], speed: 3, closed: null, setAt: '2026-06-01T09:00:00Z' }
     wrap(
       <>
         <UnderwayDestination boatId="1" destination={own} now={NOW} offline={false} onEdit={() => {}} />

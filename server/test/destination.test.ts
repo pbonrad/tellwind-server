@@ -6,7 +6,7 @@ import { createKey, upsertBoat } from '../src/keys.ts'
 import { expectedDuration } from '../src/planned/history.ts'
 import { previewRoutes } from '../src/planned/routes.ts'
 import { parseRoutes } from '../src/planned/parse.ts'
-import { arrivalRadius, averageSpeed, etaAt, locate } from '../src/planned/progress.ts'
+import { arrivalRadius, averageSpeed, locate } from '../src/planned/progress.ts'
 import { createShare } from '../src/shares/shares.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { KIEL } from '../src/sim/voyage.ts'
@@ -72,12 +72,7 @@ describe('on a route (pure)', () => {
     expect(expectedDuration([100, 200, 300, 401])?.medianSeconds).toBe(250)
   })
 
-  it('ETA, none below 1 kn; a smaller arrival circle on short routes', () => {
-    const now = new Date('2026-06-01T10:00:00Z')
-    expect(etaAt(now, 10 * NM, 5 * KNOT)?.getTime()).toBeCloseTo(now.getTime() + 120 * MIN, -4)
-    expect(etaAt(now, 10 * NM, 0.9 * KNOT)).toBeNull()
-    expect(etaAt(now, 10 * NM, null)).toBeNull()
-    expect(etaAt(now, 10 * NM, 5 * KNOT, 1200)?.getTime()).toBeCloseTo(now.getTime() + 140 * MIN, -4)
+  it('a smaller arrival circle on short routes', () => {
     expect([arrivalRadius(20 * NM), arrivalRadius(2 * NM), arrivalRadius(500)]).toEqual([NM, NM / 2, 300])
   })
 })
@@ -301,7 +296,7 @@ describe('destination (API)', () => {
 
     const { destination } = await dashboard()
     expect(destination.stops.map((s: any) => [s.kind, s.seconds, s.ids.length])).toEqual([['lock', 1200, 2], ['bridge', 600, 1]])
-    expect(destination.stops.map((s: any) => Math.round(s.distance / NM))).toEqual([3, 8])
+    expect(destination.stops.map((s: any) => Math.round(s.along / NM))).toEqual([3, 8])
     expect(Math.abs(Date.parse(destination.eta) - Date.parse(plain.eta) - 30 * MIN)).toBeLessThan(2 * MIN)
     // the weather ahead goes by the same clock
     const ahead = (await req('/destination/weather')).body as any
@@ -310,8 +305,43 @@ describe('destination (API)', () => {
     // the same way on a route drawn from the other end
     await set(back, true)
     const other = (await dashboard()).destination
-    expect(other.stops.map((s: any) => [s.kind, Math.round(s.distance / NM)])).toEqual([['lock', 3], ['bridge', 8]])
+    expect(other.stops.map((s: any) => [s.kind, Math.round(s.along / NM)])).toEqual([['lock', 3], ['bridge', 8]])
     expect(Math.abs(Date.parse(other.eta) - Date.parse(destination.eta))).toBeLessThan(MIN)
+  })
+
+  it('a lock closed for longer than the boat waits (0.37): no ETA but until when; a short wait is in it; share pages say neither', async () => {
+    const tripId = await createTrip(pool, boatId, { title: 'Now', start: new Date(Date.now() - 180 * MIN).toISOString(), end: new Date(Date.now() + 600 * MIN).toISOString() })
+    const { token } = await createShare(pool, boatId, { tripId }, null)
+    await store(recent(125, 0, 0), recent(120, 0, 0))
+    const id = await addRoute(at(0), at(20))
+    await pool.query(`INSERT INTO route_features (route_id, kind, name, position, distance_m, details) VALUES ($1, 'lock', 'Here', ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, $4, '{"register": {"source": "nl", "ref": "lock-1", "parts": 1}}')`, [id, ...at(10), 10 * NM])
+    await pool.query('UPDATE planned_routes SET features_checked_at = now()')
+    await pool.query(`INSERT INTO waterway_objects (source, ref, kind, name, position, details) VALUES ('nl', 'lock-1', 'lock', 'Here', ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, '{"phone": null, "note": null, "hours": "7"}')`, at(10))
+    await set(id)
+    await store(...sail(5, 0, 14)) // 7 nm at 6 kn: at the lock in half an hour
+    const plain = (await dashboard()).destination
+    expect(plain).toMatchObject({ closed: null, stops: [{ wait: 0, closed: null }] })
+
+    // worked once a day for an hour, `minutes` from now on
+    const opens = async (minutes: number) => {
+      const t = new Date(Date.now() + minutes * MIN)
+      const from = t.getUTCHours() * 60 + t.getUTCMinutes()
+      const hours = { seasons: [{ from: '01-01', days: Array(7).fill([[from, from + 60, 'yes']]) }], holidays: [], dates: [] }
+      await pool.query(`INSERT INTO waterway_schedules (source, ref, zone, hours) VALUES ('nl', '7', 'UTC', $1) ON CONFLICT (source, ref) DO UPDATE SET hours = excluded.hours`, [JSON.stringify(hours)])
+    }
+    await opens(85)
+    const waits = (await dashboard()).destination
+    expect(waits.stops[0].wait / 60).toBeGreaterThan(50)
+    expect(Date.parse(waits.eta) - Date.parse(plain.eta)).toBeCloseTo(waits.stops[0].wait * 1000, -4)
+    expect(Date.parse(((await req('/destination/weather')).body as any).arrive)).toBeCloseTo(Date.parse(waits.eta), -4)
+
+    await opens(300)
+    const shut = (await dashboard()).destination
+    expect(shut).toMatchObject({ eta: null, closed: { until: expect.any(String) }, stops: [{ kind: 'lock', wait: 0, closed: { until: shut.closed.until } }] })
+    expect(shut.distance).toBeGreaterThan(0)
+    const shared = ((await call(url, '/api/v1/shared/{token}', { params: { token } })).body as any).destination
+    expect(shared.eta).toBeNull()
+    expect(Object.keys(shared).sort()).toEqual(['asOf', 'distance', 'eta', 'home', 'line', 'place', 'position'])
   })
 
   it('a stop short of it keeps the destination', async () => {

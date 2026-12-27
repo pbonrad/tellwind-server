@@ -358,7 +358,7 @@ function PanelTabs({
       onCorrect={(featureId, change) => correctWay.mutateAsync({ featureId, change })}
       subject="ahead"
       timeAt={timeAhead(d.destination, now)}
-      takes={new Map(d.destination?.stops.map((s) => [s.ids[0]!, s.seconds]))}
+      stops={d.destination?.stops}
     />
   )
   if (d.mooring) {
@@ -656,14 +656,14 @@ function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMa
   )
 }
 
-/** When the boat gets to what is that far ahead (m), at the ETA's own speed and after the locks and bridges before it; undefined without an ETA (moored, too slow). */
-function timeAhead(d: Dashboard['destination'], now: Date): ((distance: number) => string) | undefined {
-  if (!d?.eta || !d.asOf || !d.distance) return undefined
+/** When the boat gets to what is that far ahead (m), at the ETA's own speed and after the locks and bridges before it; undefined without one (moored, too slow); null past one that is closed. */
+function timeAhead(d: Dashboard['destination'], now: Date): ((distance: number) => string | null) | undefined {
+  if (!d?.speed || !d.asOf || !d.distance) return undefined
   const from = Date.parse(d.asOf)
-  const { stops } = d
-  const waiting = (before: number) => stops.reduce((ms, s) => (s.distance < before ? ms + s.seconds * 1000 : ms), 0)
-  const perMetre = (Date.parse(d.eta) - from - waiting(Infinity)) / d.distance
-  return (distance) => formatEtaAbout(new Date(from + distance * perMetre + waiting(distance)), now)
+  const { stops, speed } = d
+  const closed = stops.find((s) => s.closed)
+  const waiting = (before: number) => stops.reduce((ms, s) => (s.along < before ? ms + (s.wait + s.seconds) * 1000 : ms), 0)
+  return (distance) => (closed && distance > closed.along ? null : formatEtaAbout(new Date(from + (distance / speed) * 1000 + waiting(distance)), now))
 }
 
 const isUnderway = (track: Track, state: Status['state']) => !track.ended && (state === 'sailing' || state === 'motoring')

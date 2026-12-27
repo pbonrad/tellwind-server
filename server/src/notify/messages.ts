@@ -206,7 +206,7 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
     // the passage: how long from now, as the other messages (the server knows no time zone)
     case 'passageOutlook': {
       const alerts = alertsText(event.warnings, now, false)
-      const there = `There ${inAbout(event.arrive.getTime() - now.getTime())}.`
+      const there = event.arrive ? `There ${inAbout(event.arrive.getTime() - now.getTime())}.` : 'A lock or bridge on the way is closed when you get there.'
       return m(
         event.place ? `To ${event.place.name}: ${levelName(event.level)}` : `${boatName}: ${levelName(event.level)} passage`,
         passageBody(boatName, event.place, alerts ? `${alerts}. ${there}` : there),

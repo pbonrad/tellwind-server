@@ -221,8 +221,7 @@ function RouteWay({ boat, route, passage, ...list }: { boat: BoatWithStatus; rou
         return ms === null ? null : formatClock(new Date(ms), depart)
       },
       timesFor: data.reverse ? t('way.timesFrom', { place: shortEndName(route.end), when }) : t('way.times', { when }),
-      // a lock or bridge says how long it takes, with those beside it: the first one's id stands for them all
-      takes: new Map(data.pace.stops.map((s) => [s.ids[0]!, s.seconds])),
+      stops: data.pace.stops,
     }
   }, [data, route.end])
   return <OnTheWay {...list} {...times} />

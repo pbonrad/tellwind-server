@@ -100,6 +100,8 @@ export interface RockDetails {
 /** A lock's chamber (the one nearest the line): a point inside it, [longitude, latitude]. */
 export interface LockDetails {
   anchor?: [number, number]
+  /** From an official register (0.37). */
+  vhf?: string | null
   /** From an official register (registers/, 0.34). */
   phone?: string | null
   note?: string | null

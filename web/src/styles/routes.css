@@ -69,6 +69,15 @@
   position: absolute;
   inset: -10px -6px;
 }
+/* the closure on the way is wider than an ETA: the details run on under it, beside the level */
+.destination-row:has(.route-closed) .destination-details {
+  grid-row: 2;
+  grid-column: 2 / -1;
+  padding-right: 9rem;
+}
+.destination-row:has(.route-closed) .destination-level {
+  grid-row: 2;
+}
 .destination-row .end-time {
   justify-self: end; /* also over a wider level */
   font-size: 0.9rem;
@@ -1338,6 +1347,20 @@
 }
 .way-verdict[data-tone='alert'] {
   color: var(--danger);
+  font-weight: 600;
+}
+/* how the boat finds it by its opening times (0.37) */
+.way-found {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.way-found[data-tone='alert'],
+.route-closed {
+  color: var(--danger);
+}
+.route-closed {
+  margin: 0;
   font-weight: 600;
 }
 .way-closure {

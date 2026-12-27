@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon.tsx'
 import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
 import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
+import { arrivalText } from './closed.ts'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { alertText, alertWhen, mergeAlerts, SHOWN_ELSEWHERE } from '../weather/AlertsList.tsx'
 import { LevelBadge, LevelButton, SailIndexBadge } from '../weather/WeatherOverview.tsx'
@@ -163,7 +164,7 @@ function Window({ window, best }: { window: RouteDepartures['best'][number] | un
         <LevelBadge level={best.level} />
         <SailIndexBadge value={best} />
       </span>
-      <span className="next-passage-note muted">{[leaves(best), t('departures.arrives', { when: formatWeekdayTime(best.arrive) }), waterNote(best)].filter(Boolean).join(' · ')}</span>
+      <span className="next-passage-note muted">{[leaves(best), arrivalText(best), waterNote(best)].filter(Boolean).join(' · ')}</span>
     </>
   )
 }
@@ -198,7 +199,7 @@ export function BestWindow({ boat, routeId, reverse, back, children }: { boat: U
         <>
           <span className="muted leg-window-arrives">
             {leaves(best) ? `${leaves(best)} · ` : ''}
-            {t('departures.arrives', { when: dayKey(best.arrive) === dayKey(window.to) ? formatTime(best.arrive) : formatWeekdayTime(best.arrive) })}
+            {arrivalText(best, dayKey(best.arrive) === dayKey(window.to) ? formatTime(best.arrive) : formatWeekdayTime(best.arrive))}
             {waterNote(best) ? ` · ${waterNote(best)}` : ''}
           </span>
           <span className="trip-track-badges">

@@ -24,7 +24,8 @@ import type { Depths } from '../seascape/along.ts'
 import { besideOf, depthsOf, drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
 import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
-import { stopsOf } from './stops.ts'
+import { openingWindows } from '../registers/hours.ts'
+import { stopDto, stopsOf } from './stops.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
 import { AHEAD_MS, alwaysTight, mostWaterAt, routeWater, settlesFor, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
 import { backInTime, secondsTo, suggestedStops } from './suggested.ts'
@@ -231,11 +232,11 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
    */
   const clockOf = async (boat: Boat, id: string, points: ReturnType<typeof routePoints>, series: RouteForecast['series'] | null, choice: { speed: number; reverse: boolean; from: number }) => {
     const way = seamap ? await onTheWay(pool, id, boat.details) : WAY_OFF
-    return { way, clock: routeClock(points, series, { ...choice, stops: stopsOf(way, points.at(-1)?.along ?? 0, choice) }) }
+    const windows = way.status === 'ready' ? await openingWindows(pool, id) : undefined
+    return { way, clock: routeClock(points, series, { ...choice, stops: stopsOf(way, points.at(-1)?.along ?? 0, { ...choice, ...(windows ? { windows } : {}) }) }) }
   }
   /** What the current, locks and bridges do to the passage's time, as `RoutePace`. */
   const paceDto = (p: Pace, depart: Date, way: OnTheWayDto, airHeight: number | null) => {
-    const ts = (along: number) => new Date(depart.getTime() + p.at(along) * 1000).toISOString()
     const of = (kind: 'lock' | 'bridge') => {
       const stops = p.stops.filter((s) => s.kind === kind)
       return { count: stops.length, seconds: stops.reduce((sum, s) => sum + s.seconds, 0) }
@@ -245,7 +246,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       currentKnown: p.known,
       locks: of('lock'),
       bridges: of('bridge'),
-      stops: p.stops.map((s) => ({ kind: s.kind, along: s.along, ts: ts(s.along), seconds: s.seconds, ids: s.ids })),
+      stops: p.stops.map((s) => stopDto(s, depart.getTime(), p.at(s.along))),
       way: way.status === 'underway' ? 'pending' : way.status,
       airHeight: airHeight !== null,
     }

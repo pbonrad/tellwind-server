@@ -514,7 +514,7 @@ export type RouteWeather = {
   simulated: boolean
 }
 
-/** What the current, locks and bridges do to the time of a planned passage (0.37); already in every time of `RouteWeather`. Rough: queues, opening times and closures are not in it. */
+/** What the current, locks and bridges do to the time of a planned passage (0.37); already in every time of `RouteWeather`. Rough: queues and closures are not in it; the wait for an opening of up to 2 h is, where a register has the times. */
 export type RoutePace = {
   /** s the current adds to the time under way; below 0: saves */
   current: number
@@ -523,20 +523,37 @@ export type RoutePace = {
   locks: RoutePaceStops
   bridges: RoutePaceStops
   /** In the order passed. A lock with the bridges at it is one, and so are opening bridges within 500 m. */
-  stops: {
-    kind: "lock" | "bridge"
-    /** m from the departure */
-    along: number
-    /** When the boat gets there; it goes on `seconds` later. */
-    ts: string
-    seconds: number
-    /** The bridges and locks it stands for, as in `onTheWay`. */
-    ids: string[]
-  }[]
+  stops: RouteStop[]
   /** Whether the locks and bridges are known; pending: not looked up yet, off: SEAMAP_ENABLED=false. */
   way: "ready" | "pending" | "off"
   /** The air height is known; without it no bridge counts. */
   airHeight: boolean
+}
+
+/** A lock (with the bridges at it) or an opening bridge on the way, as the boat finds it when it gets there (0.37). */
+export type RouteStop = {
+  kind: "lock" | "bridge"
+  /** m along the route from the departure; under way from the boat */
+  along: number
+  /** When the boat gets there; it goes on `wait` + `seconds` later. */
+  ts: string
+  /** What it takes. */
+  seconds: number
+  /** s until it is worked, by an official register; 0 also where its times are not known. */
+  wait: number
+  /** Not worked, for longer than the 2 h a boat waits: no time after it means anything. */
+  closed: RouteClosed | null
+  /** Which of `ids` it waits for or is closed. */
+  heldBy: string | null
+  /** Those of `ids` worked only when called. */
+  onCall: string[]
+  /** The bridges and locks it stands for, as in `onTheWay`. */
+  ids: string[]
+}
+
+export type RouteClosed = {
+  /** The next opening; null: not within a year. */
+  until: string | null
 }
 
 export type RoutePaceStops = {
@@ -609,6 +626,14 @@ export type RouteDeparture = {
   water: "enough" | "tight" | "shallow" | null
   /** m, where no departure has even just enough water: the least depth on the way at the departures round a high water with the most (as RouteWater `most`); else null. */
   mostWater: number | null
+  /** s waited for locks and bridges to be worked (0.37); already in `arrive`. */
+  wait: number
+  /** A lock or bridge not worked when the boat gets there, for longer than it waits (0.37); then `arrive` means little, and it is suggested last. */
+  closed: null | {
+    kind: "lock" | "bridge"
+    /** The next opening; null: not within a year. */
+    until: string | null
+  }
   /** The forecast reaches to the arrival; never suggested otherwise. */
   covered: boolean
 }
@@ -1472,6 +1497,8 @@ export type WayClosure = {
 export type RouteLock = {
   /** From an official register (0.34). */
   phone: string | null
+  /** The VHF channel, from an official register (0.37). */
+  vhf: string | null
   /** Out of service or closed, now or within 30 days, by an official register (0.34); always null for a track. */
   closure: WayClosure | null
   /** The register's note, in its own language. */
@@ -1574,7 +1601,7 @@ export type SharedDestination = {
   home: boolean
   /** m along the route; null more than 5 nm off the route, and while the boat is offline under way. */
   distance: number | null
-  /** From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn. */
+  /** From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn, and where a lock or bridge on the way is closed when it gets there (0.37). */
   eta: string | null
   /** The way still ahead, from the boat; null while the boat lies still or is off the route. */
   line: null | LineString
@@ -1594,21 +1621,18 @@ export type Destination = {
   home: boolean
   /** m along the route; null more than 5 nm off the route, and while the boat is offline under way. */
   distance: number | null
-  /** From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn. */
+  /** From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn, and where a lock or bridge on the way is closed when it gets there (0.37). */
   eta: string | null
   /** The way still ahead, from the boat; null while the boat lies still or is off the route. */
   line: null | LineString
   /** The fix that distance, ETA and line start from. */
   asOf: string | null
-  /** The locks (each with the bridges at it) and opening bridges ahead that the ETA counts (0.37), in the order sailed; empty without an ETA. */
-  stops: {
-    kind: "lock" | "bridge"
-    /** m along the route still to sail to it. */
-    distance: number
-    seconds: number
-    /** The bridges and locks it stands for (`OnTheWay` ids). */
-    ids: string[]
-  }[]
+  /** The locks and opening bridges ahead (0.37), in the order sailed; empty without a speed. */
+  stops: RouteStop[]
+  /** What the ETA goes by (m/s); null while there is nothing to go by. */
+  speed: number | null
+  /** Why there is no ETA: a lock or bridge not worked when the boat gets there, for longer than it waits (0.37). */
+  closed: RouteClosed | null
 }
 
 /** `updated` = a newer version of a known route; `unchanged` = the same line is stored already. */

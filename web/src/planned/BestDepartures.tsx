@@ -4,6 +4,7 @@ import type { RouteDeparture, RouteDepartures, RouteWater } from '../api/schema.
 import { dayKey, formatTime, formatWeekdayDay, formatWeekdayTime } from '../format/time.ts'
 import { format, formatDuration } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
+import { arrivalText } from './closed.ts'
 import { KNOT, LevelBadge, LIGHT_WIND_KN, percent, SailIndexBadge, sailReasons } from '../weather/WeatherOverview.tsx'
 import { useRouteDepartures } from './queries.ts'
 import { depthText } from '../map/OnTheWay.tsx'
@@ -228,8 +229,8 @@ function Suggestions({ data, departAt, onChoose }: { data: RouteDepartures; depa
         // how long first: it differs with the tide (owner's decision 2026-12-27: shown, never ranked by); the arrival before
         // the notes on the light, so that it is never the part cut off
         const rest = [
-          formatDuration((Date.parse(best.arrive) - Date.parse(best.depart)) / 1000),
-          t('departures.arrives', { when: formatWeekdayTime(best.arrive) }),
+          best.closed ? null : formatDuration((Date.parse(best.arrive) - Date.parse(best.depart)) / 1000),
+          arrivalText(best),
           leaves(best),
           ...notes(best).slice(1),
         ].filter(Boolean)
@@ -306,7 +307,7 @@ function DepartureStrip({
             {[...day.hours].map(([h, d]) => {
               const chosen = hourOf(d.depart) === shown
               const rest = [
-                d.covered ? t('departures.arrives', { when: formatWeekdayTime(d.arrive) }) : t('departures.notCovered'),
+                d.covered || d.closed ? arrivalText(d) : t('departures.notCovered'),
                 leaves(d),
                 ...notes(d),
                 ...reasons(d),
@@ -423,6 +424,8 @@ function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: numbe
   }
   const left = leaves(d)
   if (left) lines.push({ text: left })
+  if (d.closed) lines.push({ text: arrivalText(d) })
+  else if (d.wait >= 60) lines.push({ text: t('closed.waits', { time: formatDuration(d.wait) }) })
   if (d.dark === 'dark') lines.push({ text: t('departures.afterDark') })
   else if (d.dark === 'sunrise') lines.push({ text: t('departures.beforeSunrise') })
   else if (d.dark === 'sunset') lines.push({ text: t('departures.afterSunset') })
@@ -432,7 +435,7 @@ function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: numbe
   return (
     <div ref={ref} className="departure-tip" style={{ top: y }} aria-hidden="true">
       <strong className="departure-tip-when">
-        {d.covered ? t('departures.tipWhen', { depart: formatWeekdayTime(d.depart), arrive: formatWeekdayTime(d.arrive) }) : formatWeekdayTime(d.depart)}
+        {d.covered && !d.closed ? t('departures.tipWhen', { depart: formatWeekdayTime(d.depart), arrive: formatWeekdayTime(d.arrive) }) : formatWeekdayTime(d.depart)}
       </strong>
       <LevelBadge level={d.level} />
       <ul>

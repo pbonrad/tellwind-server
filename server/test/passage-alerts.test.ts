@@ -150,6 +150,11 @@ describe('passage messages', () => {
     expect([0.2, 1, 36].map((h) => inAbout(h * HOUR))).toEqual(['within the hour', 'in about 1 hour', 'in about 1½ days'])
   })
 
+  it('closed on the way for longer than the boat waits (0.37): that instead of an arrival', () => {
+    const { body } = messageFor('Blue Haven', { kind: 'passageOutlook', place, level: 2, warnings: [warning('thunder')], arrive: null }, undefined, NOW)
+    expect(body).toBe('Blue Haven: thunderstorms. A lock or bridge on the way is closed when you get there.')
+  })
+
   it('both open the Passage tab; never for visitors', () => {
     expect([linkQuery('passageOutlook'), linkQuery('passageWorse')]).toEqual(['?tab=passage', '?tab=passage'])
     expect(VISITOR_KINDS).not.toContain('passageOutlook')

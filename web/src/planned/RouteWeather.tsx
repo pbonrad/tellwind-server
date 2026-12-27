@@ -15,6 +15,7 @@ import { useDebounced } from '../tracks/TracksPage.tsx'
 import type { PassageMap } from '../weather/passage.ts'
 import { PassageLoading } from '../weather/PassageLoading.tsx'
 import { PassageDetails, PassageOverview, usePassageView, type PassageLine } from '../weather/PassageView.tsx'
+import { closedOnTheWay } from './closed.ts'
 import { PaceFacts } from './PaceFacts.tsx'
 import { BestDepartures } from './BestDepartures.tsx'
 import { DeparturePicker } from './DeparturePicker.tsx'
@@ -311,6 +312,7 @@ function Passage({
   /** There are bridges that open on the way. */
   opening: boolean
 }) {
+  const closed = answer.pace.stops.find((s) => s.closed)?.closed
   return (
     <div className="route-passage">
       {/* ⇅ beside the two ends sails the other way, as in map apps (0.18.1, owner's decision) */}
@@ -324,7 +326,7 @@ function Passage({
           <li>
             <PinIcon kind={reverse ? 'start' : 'end'} home={to.home} />
             <span className="route-passage-place">{shortEndName(to)}</span>
-            <strong className="route-passage-when">{t('routeWeather.arrives', { when: formatWeekdayTime(answer.arrive) })}</strong>
+            <strong className="route-passage-when">{closed ? null : t('routeWeather.arrives', { when: formatWeekdayTime(answer.arrive) })}</strong>
           </li>
         </ol>
         <button type="button" className="route-swap" onClick={onSwap} aria-label={swapLabel} title={swapLabel}>
@@ -332,13 +334,16 @@ function Passage({
         </button>
       </div>
       <p className="route-passage-facts muted">
-        {t('routeWeather.summary', {
-          distance: formatDistance(answer.distance),
-          duration: formatDuration((Date.parse(answer.arrive) - Date.parse(answer.depart)) / 1000),
-        })}
+        {closed
+          ? formatDistance(answer.distance)
+          : t('routeWeather.summary', {
+              distance: formatDistance(answer.distance),
+              duration: formatDuration((Date.parse(answer.arrive) - Date.parse(answer.depart)) / 1000),
+            })}
         {' · '}
         <PlanningSpeed boat={boat} />
       </p>
+      {closed ? <p className="route-closed">{closedOnTheWay(closed, new Date(answer.depart))}</p> : null}
       <PaceFacts pace={answer.pace} opening={opening} />
       {/* under a hairline: the level, the alerts, the tiles */}
       <PassageOverview answer={answer} view={view} />

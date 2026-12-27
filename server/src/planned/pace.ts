@@ -1,4 +1,5 @@
 import { KNOT } from '../tracks/params.ts'
+import type { Window } from '../registers/hours.ts'
 import type { ForecastSeries } from '../weather/provider.ts'
 import type { RoutePoint } from './weather.ts'
 
@@ -32,7 +33,52 @@ export interface Stop {
   seconds: number
   /** The bridges and locks it stands for (`OnTheWayDto` ids). */
   ids: string[]
+  /** When each of them is worked, those whose times are known (0.37). */
+  hours?: { id: string; windows: Window[] }[]
 }
+
+/**
+ * Longer than this (s) the boat does not wait for an opening (owner's decision 2026-12-27): the time is not counted, and the passage
+ * is said to end there.
+ */
+export const MOST_WAIT_S = 2 * 3600
+
+/** How a boat finds a lock or bridge when it gets there. */
+export interface Found {
+  /** s until all of it is worked, 0 without a need to wait. */
+  wait: number
+  /** Not worked, and not before a wait too long to count; `until` (ms) null: not within a year. */
+  closed: { until: number | null } | null
+  /** The one that keeps it waiting or is closed. */
+  heldBy: string | null
+  /** Those worked only when called. */
+  onCall: string[]
+}
+
+/** At `ms`. A lock and the bridges at it are passed when all of them are worked. */
+export function findAt(stop: Pick<Stop, 'hours'>, ms: number): Found {
+  const hours = stop.hours ?? []
+  const next = (windows: Window[], t: number) => windows.find((w) => w.to > t)
+  let at = ms
+  let heldBy: string | null = null
+  // one may close while the boat waits for the other: until none moves it on
+  for (let round = 0; round < 20; round++) {
+    const before = at
+    for (const { id, windows } of hours) {
+      const w = next(windows, at)
+      if (!w) return { wait: 0, closed: { until: null }, heldBy: id, onCall: [] }
+      if (w.from <= at) continue
+      at = w.from
+      heldBy = id
+    }
+    if (at === before) break
+  }
+  const onCall = hours.filter(({ windows }) => next(windows, at)?.call).map((h) => h.id)
+  const wait = Math.round((at - ms) / 1000)
+  return wait > MOST_WAIT_S ? { wait: 0, closed: { until: at }, heldBy, onCall: [] } : { wait, closed: null, heldBy, onCall: [...new Set(onCall)] }
+}
+
+export type PassedStop = Stop & Found
 
 export interface Pace {
   /** From the departure to the arrival, stops included. */
@@ -47,7 +93,7 @@ export interface Pace {
   known: number
   /** Where the current is as strong as the boat or stronger (m): from the first such place to the last; null: nowhere. */
   against: { from: number; to: number } | null
-  stops: Stop[]
+  stops: PassedStop[]
 }
 
 export interface Clock {
@@ -95,7 +141,8 @@ interface Cell {
   a: number
   b: number
   f: number
-  stop: number
+  /** The locks and bridges at its end. */
+  stops: number[]
 }
 
 const turned = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
@@ -124,7 +171,7 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
     let at = start
     for (const to of new Set(edges)) {
       const f = ((at + to) / 2 - a.along) / (b.along - a.along)
-      cells.push({ from: at, to, course: (f < 0.5 ? a : b).course, a: a.i, b: b.i, f, stop: stops.reduce((sum, s) => (s.along > at && s.along <= to ? sum + s.seconds : sum), 0) })
+      cells.push({ from: at, to, course: (f < 0.5 ? a : b).course, a: a.i, b: b.i, f, stops: stops.flatMap((s, i) => (s.along > at && s.along <= to ? [i] : [])) })
       at = to
     }
   }
@@ -173,6 +220,7 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
       const alongs = [0]
       const times = [0]
       let known = 0
+      const there: Found[] = []
       let against: Pace['against'] = null
       /** Sails cells i … j-1 from `start` (s) with a net sideways drift of `net`; kept only the last time round. */
       const sail = (i: number, j: number, start: number, net: number, keep: boolean) => {
@@ -199,8 +247,11 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
             alongs.push(left > 1e-6 ? c.to - left : c.to)
             times.push(t)
           }
-          if (c.stop) {
-            t += c.stop
+          if (c.stops.length) {
+            for (const i of c.stops) {
+              there[i] = findAt(stops[i]!, depart + t * 1000)
+              t += there[i]!.wait + stops[i]!.seconds
+            }
             if (keep) {
               alongs.push(c.to)
               times.push(t)
@@ -216,7 +267,8 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
         for (let round = 0; round < 3; round++) ({ net } = sail(i, j, t, net, false))
         t = sail(i, j, t, net, true).t
       })
-      const waiting = stops.reduce((sum, s) => sum + s.seconds, 0)
+      const passed = stops.map((s, i): PassedStop => ({ ...s, ...(there[i] ?? findAt(s, depart + t * 1000)) }))
+      const waiting = passed.reduce((sum, s) => sum + s.seconds + s.wait, 0)
       const read = (xs: number[], ys: number[], x: number) => {
         if (x <= 0) return 0
         let [lo, hi] = [0, xs.length - 1]
@@ -238,11 +290,18 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
         current: t - waiting - distance / speed,
         known: distance > 0 ? Math.min(1, known / distance) : 0,
         against,
-        stops,
+        stops: passed,
       }
     },
   }
 }
+
+/** The first place on the way that is not worked before a wait too long to count; null: none. */
+export const closedAt = (p: Pick<Pace, 'stops'>): PassedStop | null => p.stops.find((s) => s.closed) ?? null
+
+/** At one speed, with the locks and bridges `stops` (m from where the boat sets out), leaving at `depart` (ms). */
+export const steadyPace = (distance: number, speed: number, stops: Stop[], depart: number): Pace =>
+  routeClock([0, distance].map((along) => ({ lat: 0, lon: 0, along, bearing: 0 })), null, { speed, reverse: false, stops }).leave(depart)
 
 /** One speed all the way. */
 export function plainClock(distance: number, speed: number, current = false): Clock {

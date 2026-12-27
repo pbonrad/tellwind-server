@@ -1,11 +1,12 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteArea, RouteBorder, RouteBreakwater, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLand, RouteLock, RouteRock, WayClosure, WayCorrection } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteArea, RouteBorder, RouteBreakwater, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLand, RouteLock, RouteRock, RouteStop, WayClosure, WayCorrection } from '../api/schema.gen.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { OnRequest } from '../components/OnRequest.tsx'
 import { formatBoatLength, formatDepth, formatDistance, formatDuration, formatNear } from '../format/units.ts'
 import { formatDay } from '../format/time.ts'
 import { t, tn } from '../i18n/index.ts'
+import { foundAt } from '../planned/closed.ts'
 import { countryName, Flag } from '../stats/flags.tsx'
 import { BORDER_ZOOM, type WayMarker, type WayMarkersOptions } from './WayMarkers.tsx'
 
@@ -143,9 +144,10 @@ function harbourKind(h: RouteHarbour): string {
  * "Too low: 1.65 m, fixed", "Clearance 5.15 m", "Clearance not mapped", "Lock"; a harbour's kind and end, "Marina ·
  * start". `inRow`: a bridge that must open says so by the badge on its icon (owner's wish), "5.15 m closed · VHF 18".
  */
-export function verdictText(item: Item, inRow = false): string {
+export function verdictText(item: Item, inRow = false, withVhf = true): string {
   if (item.kind === 'harbour') return `${harbourKind(item)} · ${t(item.end === 'start' ? 'way.atStart' : 'way.atEnd')}`
-  if (item.kind === 'lock') return t(item.open ? 'way.openLock' : 'way.lock')
+  const vhf = withVhf && (item.kind === 'bridge' || item.kind === 'lock') && item.vhf ? ` · ${t('way.vhf', { channel: item.vhf })}` : ''
+  if (item.kind === 'lock') return `${t(item.open ? 'way.openLock' : 'way.lock')}${vhf}`
   if (item.kind === 'border') return t('way.border')
   if (item.kind === 'land') return t('way.land.for', { length: formatDistance(item.length) })
   if (item.kind === 'breakwater') return [item.name, t('way.breakwater.hint')].filter(Boolean).join(' · ')
@@ -161,7 +163,6 @@ export function verdictText(item: Item, inRow = false): string {
     const off = t(item.count > 1 ? 'way.rock.nearest' : 'way.rock.off', { off: formatNear(item.off) })
     return item.depth === null ? off : `${off} · ${t(item.depth <= 0 ? 'way.rock.dry' : 'way.rock.depth', { depth: depthText(item.depth) })}`
   }
-  const vhf = item.vhf ? ` · ${t('way.vhf', { channel: item.vhf })}` : ''
   switch (item.verdict) {
     case 'fits':
       return t('way.fits', { clearance: formatBoatLength(item.clearance) })
@@ -254,10 +255,11 @@ function BridgeFacts({ bridge }: { bridge: RouteBridge }) {
 }
 
 /** Out of service, a lock not worked for passing boats, and the phone number: `link` where it can be one (not in a row, itself a button). */
-function RegisterFacts({ item, link }: { item: Item; link: boolean }) {
+function RegisterFacts({ item, link, stops: found }: { item: Item; link: boolean; stops?: RouteStop[] | undefined }) {
   if (item.kind !== 'bridge' && item.kind !== 'lock') return null
   const stop = stops(item)
-  const phone = item.kind === 'lock' || item.opens ? item.phone : null
+  // on call its number stands there already
+  const phone = (item.kind === 'lock' || item.opens) && !isOnCall(item, found) ? item.phone : null
   return (
     <>
       {item.kind === 'lock' && item.unused ? <span className="way-verdict way-closure" data-tone="alert">{t('way.unusedLock')}</span> : null}
@@ -266,6 +268,38 @@ function RegisterFacts({ item, link }: { item: Item; link: boolean }) {
       {item.kind === 'lock' && item.note ? <span className="muted way-facts way-closure">{item.note}</span> : null}
       {phone ? <span className="muted way-facts way-closure">{link ? <a href={`tel:${phone.replace(/[^+\d]/g, '')}`}>{t('way.phone', { phone })}</a> : t('way.phone', { phone })}</span> : null}
     </>
+  )
+}
+
+const isOnCall = (item: Item, found: RouteStop[] | undefined) => {
+  const there = foundAt(found, item.id)
+  return !!there && 'call' in there
+}
+
+/** A row's verdict with the time it takes: a lock's and the bridges' at it once, on the first. On call the VHF channel stands there. */
+function rowText(item: Item, found: RouteStop[] | undefined): string {
+  const what = verdictText(item, true, !isOnCall(item, found))
+  const stop = found?.find((s) => s.ids[0] === item.id)
+  return stop ? t('way.takes', { what, time: formatDuration(stop.seconds) }) : what
+}
+
+const rowTone = (item: Item, found: RouteStop[] | undefined): WayMarker['tone'] => {
+  const there = foundAt(found, item.id)
+  return there && 'tone' in there && there.tone === 'alert' ? 'alert' : toneOf(item)
+}
+
+/** How the boat finds it by its opening times (0.37): "Opens 18:00, 50 min wait", "Closed until Tue 06:00", "On call: VHF 20 · 0900 1". */
+function FoundThere({ item, stops: found }: { item: Item; stops: RouteStop[] | undefined }) {
+  const there = foundAt(found, item.id)
+  if (!there || (item.kind !== 'bridge' && item.kind !== 'lock')) return null
+  if ('call' in there) {
+    const ways = [item.vhf ? t('way.vhf', { channel: item.vhf }) : null, item.phone].filter(Boolean).join(' · ')
+    return <span className="way-found">{ways ? `${t('closed.onCall')}: ${ways}` : t('closed.onCall')}</span>
+  }
+  return (
+    <span className="way-found" data-tone={there.tone}>
+      {there.text}
+    </span>
   )
 }
 
@@ -408,7 +442,7 @@ export function OnTheWay({
   subject = 'route',
   timeAt,
   timesFor,
-  takes,
+  stops: found,
   passing,
 }: {
   way: OnTheWayData
@@ -428,8 +462,8 @@ export function OnTheWay({
   timeAt?: ((distance: number) => string | null) | undefined
   /** A route's times: the line above the list that says for which departure they are. Its destination has one too. */
   timesFor?: string | undefined
-  /** How long a lock (with the bridges at it) or an opening bridge takes (s), by its id. */
-  takes?: ReadonlyMap<string, number> | undefined
+  /** How the boat finds the locks and opening bridges, and how long they take (0.37). */
+  stops?: RouteStop[] | undefined
   /** The depths are those at a departure (0.36.0), or at the lowest tide: a switch between the two. */
   passing?: { label: string; lowest: boolean; onLowest: (lowest: boolean) => void } | undefined
 }) {
@@ -482,22 +516,23 @@ export function OnTheWay({
                   <button
                     type="button"
                     className={`way-row${item.id === highlighted ? ' highlighted' : ''}`}
-                    data-tone={toneOf(item)}
+                    data-tone={rowTone(item, found)}
                     onPointerEnter={() => onHighlight(item.id)}
                     onPointerLeave={() => onHighlight(null)}
                     onFocus={() => onHighlight(item.id)}
                     onBlur={() => onHighlight(null)}
                     onClick={() => onOpen(item.id)}
                   >
-                    <WayIcon item={item} />
+                    <WayIcon item={item} tone={rowTone(item, found)} />
                     <span className="way-main">
                       <span className="way-name">
                         <Name item={item} />
                       </span>
                       <span className="way-verdict" data-tone={toneOf(item)}>
-                        {takes?.has(item.id) ? t('way.takes', { what: verdictText(item, true), time: formatDuration(takes.get(item.id)) }) : verdictText(item, true)}
+                        {rowText(item, found)}
                       </span>
-                      <RegisterFacts item={item} link={false} />
+                      <FoundThere item={item} stops={found} />
+                      <RegisterFacts item={item} link={false} stops={found} />
                       {item.kind === 'bridge' && subject !== 'drawing' ? <BridgeFacts bridge={item} /> : null}
                     </span>
                     <span className="way-distance muted">
@@ -531,9 +566,9 @@ export function OnTheWay({
 }
 
 /** A row's round icon; a bridge that must open has a badge on it. */
-function WayIcon({ item }: { item: Item }) {
+function WayIcon({ item, tone = toneOf(item) }: { item: Item; tone?: WayMarker['tone'] }) {
   return (
-    <span className="way-icon" data-tone={toneOf(item)}>
+    <span className="way-icon" data-tone={tone}>
       <Icon name={iconOf(item)} size={18} />
       {item.kind === 'bridge' && item.verdict === 'mustOpen' ? (
         <span className="way-badge" data-tone="open">

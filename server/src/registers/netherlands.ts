@@ -1,8 +1,9 @@
+import type { Holiday, Hours, Schedule, Slot } from './hours.ts'
 import { metresApart, type Chamber, type Notice, type Opening, type RegisterObject, type RegisterSource } from './register.ts'
 
 /**
  * Rijkswaterstaat's Fairway Information Services (vaarweginformatie.nl): bridges with their openings, locks with their
- * chambers, and the notices to skippers that put one out of service. No key.
+ * chambers, their opening times and VHF channels, and the notices to skippers that put one out of service. No key.
  */
 export const NETHERLANDS_URL = 'https://www.vaarweginformatie.nl'
 const PAGE = 500
@@ -31,6 +32,8 @@ interface Raw {
   CanOpen?: boolean
   ParentId?: number
   ParentGeoType?: string
+  OperatingTimesId?: number
+  VhfChannels?: string[]
   Type?: string
   Width?: number
   GateWidth?: number
@@ -70,7 +73,7 @@ export const isOpen = (note: string | undefined): boolean => (note ?? '').split(
  * `notices`: those under way. While a bridge is out of order the register may say that it cannot open (2026-12-27, the
  * Buitenhuizerbrug, for months): one that is made to move and has a notice of no service opens and is out of service, not fixed.
  */
-export function objectsOf(raw: { bridges: Raw[]; openings: Raw[]; locks: Raw[]; chambers: Raw[] }, notices: Pick<Notice, 'effect' | 'places'>[] = []): RegisterObject[] {
+export function objectsOf(raw: { bridges: Raw[]; openings: Raw[]; locks: Raw[]; chambers: Raw[]; radio?: Raw[] }, notices: Pick<Notice, 'effect' | 'places'>[] = []): RegisterObject[] {
   const idle = notices.filter((n) => n.effect === 'noService').flatMap((n) => n.places)
   const noticed = (at: [number, number]) => idle.some((p) => metresApart(p, at) <= NOTICED_M)
   const byParent = (list: Raw[]) => {
@@ -80,6 +83,11 @@ export function objectsOf(raw: { bridges: Raw[]; openings: Raw[]; locks: Raw[]; 
   }
   const openings = byParent(raw.openings.filter((o) => o.ParentGeoType === 'bridge'))
   const chambers = byParent(raw.chambers)
+  const channels = new Map<string, string>((raw.radio ?? []).flatMap((r) => (r.VhfChannels?.length ? [[`${r.ParentGeoType}-${r.ParentId}`, r.VhfChannels.join(', ')] as const] : [])))
+  const more = (ref: string, r: Raw) => {
+    const vhf = channels.get(ref)
+    return { ...(vhf ? { vhf } : {}), ...(r.OperatingTimesId ? { hours: String(r.OperatingTimesId) } : {}) }
+  }
   const out: RegisterObject[] = []
   for (const b of raw.bridges) {
     const position = middle(placesOf(b.Geometry))
@@ -99,7 +107,7 @@ export function objectsOf(raw: { bridges: Raw[]; openings: Raw[]; locks: Raw[]; 
     })
     out.push({
       source: 'nl', ref: `bridge-${b.Id}`, kind: 'bridge', name: text(b.Name), position,
-      details: { phone: text(b.PhoneNumber), note: text([b.Note, ...own.filter((o) => own.length === 1 || !FIXED.has(o.Type ?? '')).map((o) => o.Note)].filter(Boolean).join(' ')), opens: b.CanOpen === true || (b.CanOpen === false && list.some((o) => o.opens)), openings: list },
+      details: { ...more(`bridge-${b.Id}`, b), phone: text(b.PhoneNumber), note: text([b.Note, ...own.filter((o) => own.length === 1 || !FIXED.has(o.Type ?? '')).map((o) => o.Note)].filter(Boolean).join(' ')), opens: b.CanOpen === true || (b.CanOpen === false && list.some((o) => o.opens)), openings: list },
     })
   }
   for (const l of raw.locks) {
@@ -115,10 +123,63 @@ export function objectsOf(raw: { bridges: Raw[]; openings: Raw[]; locks: Raw[]; 
     const unused = isUnused(l.Note) || (own.length > 0 && own.every((c) => isUnused(c.Note)))
     out.push({
       source: 'nl', ref: `lock-${l.Id}`, kind: 'lock', name: text(l.Name), position,
-      details: { phone: text(l.PhoneNumber), note: text([l.Note, ...(own.length === 1 ? [own[0]!.Note] : [])].filter(Boolean).join(' ')), chambers: list, ...(unused ? { unused } : {}), ...(open ? { open } : {}) },
+      details: { ...more(`lock-${l.Id}`, l), phone: text(l.PhoneNumber), note: text([l.Note, ...(own.length === 1 ? [own[0]!.Note] : [])].filter(Boolean).join(' ')), chambers: list, ...(unused ? { unused } : {}), ...(open ? { open } : {}) },
     })
   }
   return out
+}
+
+interface RawTimes {
+  OperatingTimes?: { FromTime: string; ToTime: string; Recommendation?: string; Note?: string }[]
+}
+export interface RawSchedule {
+  Id: number
+  NormalSchedules?: ({ From: string } & { [day in (typeof DAYS)[number]]?: RawTimes })[]
+  HolidaySchedules?: (RawTimes & { Holiday: string; OffsetDays?: number })[]
+  ExceptionSchedules?: (RawTimes & { ValidOnDay?: string })[]
+}
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
+const HOLIDAYS = new Set<string>(['NEW_YEAR', 'GOOD_FRIDAY', 'EASTER', 'KINGS_DAY', 'LIBERATION_DAY', 'ASCENSION', 'PENTECOST', 'CHRISTMAS'] satisfies Holiday[])
+/**
+ * What the register's codes mean for a leisure boat, by the words its own page has for them ("Alleen op afroep", "Uitsluitend voor beroepsvaart"
+ * …); null: not worked for it. Those for one direction count as worked: which way that is, is not said. Another code: the times are not known.
+ */
+const HOW: Record<string, Slot[2] | null> = {
+  GEEN: null, BERP: null, BVAF: null, BSCH: null,
+  VERZ: 'call', FACO: 'call',
+  ZELF: 'yes', RECR: 'yes', KONV: 'yes', OPEN: 'yes', ETAA: 'yes',
+  KAN: 'yes', ZUID: 'yes', HAR: 'yes', STDU: 'yes', AFVT: 'yes', OPVT: 'yes', AFSC: 'yes', OPSC: 'yes',
+}
+/** The same said in words. */
+const NO_SERVICE = /^geen bediening/i
+
+/** The opening times as this server keeps them; without those that have none, or say something not known here. */
+export function schedulesOf(raw: RawSchedule[]): Schedule[] {
+  return raw.flatMap((s) => {
+    let known = true
+    const slots = (t: RawTimes | undefined): Slot[] =>
+      (t?.OperatingTimes ?? []).flatMap((o): Slot[] => {
+        const how = o.Recommendation === undefined ? 'yes' : HOW[o.Recommendation]
+        const [from, to] = [o.FromTime, o.ToTime].map((v) => (/^\d\d:\d\d$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : NaN)) as [number, number]
+        if (how === undefined || Number.isNaN(from + to)) known = false
+        if (!how || NO_SERVICE.test(o.Note ?? '') || from === to) return []
+        // "23:59" is the day's end, and an end before the beginning is the next day's
+        return [[from, to === 1439 ? 1440 : to < from ? to + 1440 : to, how]]
+      })
+    const day = (v: string | undefined) => /^(?:--|(\d{4})-)(\d\d-\d\d)$/.exec(v ?? '')?.slice(1).filter(Boolean).join('-')
+    const hours: Hours = {
+      seasons: (s.NormalSchedules ?? []).flatMap((n) => {
+        const from = day(n.From)
+        return from ? [{ from, days: DAYS.map((d) => slots(n[d])) }] : []
+      }),
+      holidays: (s.HolidaySchedules ?? []).flatMap((h) => (HOLIDAYS.has(h.Holiday) && h.OperatingTimes?.length ? [{ day: h.Holiday as Holiday, offset: h.OffsetDays ?? 0, slots: slots(h) }] : [])),
+      dates: (s.ExceptionSchedules ?? []).flatMap((e) => {
+        const on = day(e.ValidOnDay)
+        return on && e.OperatingTimes?.length ? [{ day: on, slots: slots(e) }] : []
+      }),
+    }
+    return known && hours.seasons.length ? [{ ref: String(s.Id), zone: 'Europe/Amsterdam', hours }] : []
+  })
 }
 
 interface RawNotice {
@@ -163,11 +224,15 @@ export function netherlands(url = NETHERLANDS_URL, get: typeof fetch = fetch): R
     bounds: [3.2, 50.7, 7.3, 53.8],
     async objects(signal) {
       const { GeoGeneration: generation } = await json<{ GeoGeneration: number }>('/wfswms/dataservice/1.4/geogeneration', signal)
-      const [bridges, openings, locks, chambers] = await Promise.all(['bridge', 'opening', 'lock', 'chamber'].map((type) => all(generation, type, signal)))
+      const [bridges, openings, locks, chambers, radio] = await Promise.all(['bridge', 'opening', 'lock', 'chamber', 'radiocallinpoint'].map((type) => all(generation, type, signal)))
       const now = new Date()
       // undocumented (docs/layout.md): without it the bridges are as the lists say
       const begun = (await notices(now, new Date(now.getTime() + 86_400_000), signal).catch(() => [])).filter((n) => n.from <= now)
-      return objectsOf({ bridges: bridges!, openings: openings!, locks: locks!, chambers: chambers! }, begun)
+      return objectsOf({ bridges: bridges!, openings: openings!, locks: locks!, chambers: chambers!, radio: radio! }, begun)
+    },
+    async schedules(signal) {
+      const { GeoGeneration: generation } = await json<{ GeoGeneration: number }>('/wfswms/dataservice/1.4/geogeneration', signal)
+      return schedulesOf((await all(generation, 'operatingtimes', signal)) as unknown as RawSchedule[])
     },
     notices,
   }

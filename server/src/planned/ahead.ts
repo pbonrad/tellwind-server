@@ -3,7 +3,7 @@ import type { Pool } from '../db.ts'
 import type { Place } from '../tracks/geocode.ts'
 import type { RatingDto } from '../weather/rating.ts'
 import { wayAhead, type WayAhead } from './destination.ts'
-import { routeClock } from './pace.ts'
+import { closedAt, routeClock } from './pace.ts'
 import { getRoute } from './routes.ts'
 import { DEFAULT_PLANNING_SPEED, passage, routePoints, type PassageOptions, type RouteForecasts, type RoutePoint } from './weather.ts'
 
@@ -29,7 +29,8 @@ export interface PassageAhead {
   /** The destination's name; null where unknown. */
   place: Place | null
   position: { latitude: number; longitude: number }
-  arrive: Date
+  /** null: a lock or bridge is not worked when the boat gets there, for longer than it waits (0.37). */
+  arrive: Date | null
   rating: RatingDto
 }
 
@@ -45,5 +46,5 @@ export async function passageAhead(pool: Pool, forecasts: RouteForecasts, boatId
   const first = series.times[0]
   if (!first) throw new Error('empty forecast')
   const p = passage(points, series, { ...aheadOptions(way, points, first, planningSpeedOf(rows[0]?.details ?? {})), rateOnly: true })
-  return { routeId: way.routeId, reverse: way.reverse, place: way.place, position: way.position, arrive: p.arrive, rating: p.rating }
+  return { routeId: way.routeId, reverse: way.reverse, place: way.place, position: way.position, arrive: closedAt(p.pace) ? null : p.arrive, rating: p.rating }
 }

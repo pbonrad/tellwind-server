@@ -87,10 +87,6 @@ export function locate(route: number[][], boat: LatLon, expected: number, length
   }
 }
 
-/** When the boat gets there at `speed` (m/s) from where it was at `from`, with the time locks and bridges take (s); null when it is too slow to tell. */
-export const etaAt = (from: Date, distance: number, speed: number | null, stops = 0): Date | null =>
-  speed === null || speed < MIN_SPEED ? null : new Date(from.getTime() + (distance / speed + stops) * 1000)
-
 /** A record under way: where it began and ended, over how long (s), and its average speed over ground (m/s). */
 export interface SpeedRecord {
   from: LatLon | null

@@ -241,7 +241,7 @@ All boat data is stored only on your server. Two kinds of outside services are u
   `SEAMAP_ENABLED=false` to switch this off. (Borders come from a country map in the image: nothing is
   asked for them.)
 - **Rijkswaterstaat** (vaarweginformatie.nl, the official Dutch register of bridges and locks): when a route or track lies in the
-  Netherlands, the server fetches the whole list once a week (about 7 MB) and what is out of service once an hour (about 0.3 MB). It asks
+  Netherlands, the server fetches the whole list with the opening times and VHF channels once a week (about 7 MB) and what is out of service once an hour (about 0.3 MB). It asks
   for the whole country, never for where the boat is. Set `REGISTERS_ENABLED=false` to switch this off.
 - **Rijkswaterstaat's soundings** (rijkswaterstaatdata.nl, open data): for planned and suggested routes in Dutch waters the server reads the
   parts of the public depth files around them (some 100 KB a tile of 6 nm, again after 30 days), which shows roughly where a route
@@ -663,13 +663,14 @@ Good to know:
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
   50) and takes the forecast for that hour there. The planning speed is your speed through the water: the forecast current is
   added to it, a lock (with the bridges at it) counts 20 minutes and a bridge that has to open for your air height 10. A line
-  under the arrival says what each of them does (*Current saves 12 min, 1 lock takes 20 min*). All of it is rough: waiting and
-  opening times are not in it, and wind and boat speed can shift an arrival by half an hour. Where the current is as strong as
+  under the arrival says what each of them does (*Current saves 12 min, 1 lock takes 20 min*). In the Netherlands the official opening times count too: a wait of up to
+  two hours is in the arrival time. Is a bridge or lock closed for longer when you get there, the page says until when
+  (*Closed on the way until Tue 06:00*) instead of an arrival. All of it is rough: queues are not in it, and wind and boat speed can shift an arrival by half an hour. Where the current is as strong as
   the boat, an alert says so.
   - **Best departures:** a button above the passage opens up to three suggested windows and a strip with every
     hour of the forecast as a departure, coloured by its level, a row per day. Easy and Light passages come first (they
     count the same), then Sustained and harder ones; the level itself says how demanding the passage is and doesn't
-    change. A suggestion that leaves in the dark, before sunrise or after sunset says so. Each hour also gets a **Sail index**: the share of the way that is neither upwind (a beat) nor with too
+    change. A suggestion that leaves in the dark, before sunrise or after sunset says so. Departures that would find a bridge or lock closed for more than two hours come last and say so. Each hour also gets a **Sail index**: the share of the way that is neither upwind (a beat) nor with too
     little wind (under 7 kn), each stretch counted once. It is 100 % when neither comes up and 0 % when the whole way is
     one or the other, so 10 nm becalmed on a 100 nm passage is 90 %. A beat can be sailed, only slower; the hover card
     and the alerts list the miles behind the number. Within the levels, the higher Sail index comes first, in steps of
@@ -758,7 +759,8 @@ Good to know:
   details): *Fits under*, must open (an amber badge on its icon, with the closed clearance and VHF
   channel), *Too low* (a fixed bridge
   lower than the air height) or just the clearance when Tellwind can't tell; then its kind, width,
-  the clearance when open, opening hours and notes where mapped. The same bridges and locks are
+  the clearance when open, opening hours and notes where mapped. In the Netherlands it also says how you find a bridge or lock when you get
+  there: *Opens 18:00, 50 min wait*, *Closed until Tue 06:00*, or *On call* with the VHF channel and phone number to ask for it. The same bridges and locks are
   markers on the route's map on every tab (red: too low, amber: must open); pointing at a row
   outlines its marker, and a click on a row or marker opens the details on the map, a row also zooms in on its place. A fixed bridge
   lower than the air height puts a red line above the tabs and a warning sign on the route in the
@@ -839,7 +841,8 @@ Good to know:
   Tellwind never makes a route the destination by itself). Under way the dashboard shows the
   destination with a hollow pin, the estimated time of arrival, the time and the distance to go
   (from the boat along the route to its end; the ETA uses the average speed of the last hour, plus 20 minutes
-  for each lock and 10 for each bridge that has to open), and
+  for each lock and 10 for each bridge that has to open, and in the Netherlands the wait for their opening times; closed for
+  more than two hours, it says until when instead of an ETA), and
   the way ahead dashed on the map. More than 5 nm off the route it shows only the name. While the
   boat is offline the route and ETA stay, marked with their time, and the distance is hidden.
   Arriving (lying still within 1 nm of the end, less for short routes) clears the destination;
@@ -1367,7 +1370,7 @@ Set these in `.env`:
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
 | `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks, and where routes cross land: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
-| `REGISTERS_ENABLED` | `true` | Official registers of bridges and locks, so far the Netherlands (Rijkswaterstaat): bridges missing on the map, heights, phone numbers and what is out of service. Fetched only when a route or track lies there; needs `SEAMAP_ENABLED` |
+| `REGISTERS_ENABLED` | `true` | Official registers of bridges and locks, so far the Netherlands (Rijkswaterstaat): bridges missing on the map, heights, opening times, VHF channels, phone numbers and what is out of service. Fetched only when a route or track lies there; needs `SEAMAP_ENABLED` |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
 | `SOUNDINGS_ENABLED` | `true` | Official soundings on top of those depths, so far the Netherlands (Rijkswaterstaat): newer, above all in channels. Fetched only for routes there; needs `DEPTHS_ENABLED` |
 | `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no traffic separation, tides or bridges missing on the map, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |

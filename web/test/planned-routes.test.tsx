@@ -292,7 +292,7 @@ describe('bridges and locks along a route (0.22)', () => {
       bridge('1', 'Kornwerderzand, brug in de A-7', 12_800, { category: 'opening', opens: true, clearance: 5.15, width: 15.74, vhf: '18', verdict: 'mustOpen' }),
       bridge('3', 'Molenbrug', 40_000, { category: 'fixed', opens: false, clearance: 1.65, verdict: 'tooLow', note: 'geen doorvaart' }),
     ],
-    locks: [{ id: '2', name: 'Grote Lorentzsluis', mappedName: 'Grote Lorentzsluis', position: at(53.2), distance: 13_300, phone: null, note: null, unused: false, open: false, closure: null }],
+    locks: [{ id: '2', name: 'Grote Lorentzsluis', mappedName: 'Grote Lorentzsluis', position: at(53.2), distance: 13_300, phone: null, vhf: null, note: null, unused: false, open: false, closure: null }],
     harbours: [harbour('5', null, 'fishing', 'end', 60_000), harbour('4', 'Noorderhaven', 'marina', 'start', 0)],
     removed: [],
   })
@@ -469,7 +469,7 @@ describe('changing a route on the map', () => {
   const at = { latitude: 54.5, longitude: 10.2 }
   const low: RouteBridge = { id: 'bridge:1', name: 'Low bridge', mappedName: 'Low bridge', position: at, distance: 1852, osmId: 1, osmType: 'way', category: 'fixed', opens: false, clearance: 3, clearanceOpen: null, width: null, vhf: null, openingHours: null, note: null, phone: null, openingAside: null, closure: null, verdict: 'tooLow' }
   const passes: OnTheWayData = {
-    status: 'ready', bridges: [low], locks: [{ id: 'lock:1', name: 'Big lock', mappedName: 'Big lock', position: at, distance: 3704, phone: null, note: null, unused: false, open: false, closure: null }], removed: [], tooLow: 1,
+    status: 'ready', bridges: [low], locks: [{ id: 'lock:1', name: 'Big lock', mappedName: 'Big lock', position: at, distance: 3704, phone: null, vhf: null, note: null, unused: false, open: false, closure: null }], removed: [], tooLow: 1,
     harbours: [
       { id: 'harbour:1', name: 'Kiel', category: 'marina', end: 'start', position: at, distance: 0, osmId: 2, osmType: 'way' },
       { id: 'harbour:2', name: 'Marstal', category: 'marina', end: 'end', position: at, distance: 55_000, osmId: 3, osmType: 'way' },
