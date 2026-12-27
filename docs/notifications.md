@@ -41,7 +41,7 @@ device shows them in its own style.
 <img src="screenshots/notification-departed.png" alt="Blue Haven left Laboe. To Sønderborg, 45 nm to go. For visitors: To Sønderborg, 45 nm, there in about 9 hours." width="440">
 
 **Says** where the boat left from, where it is going and how far that is. Visitors also read when it will be there, at
-its speed so far; owner and crew get that from the [outlook](#what-to-expect-on-the-passage). Without a destination it
+its speed so far and with the locks and opening bridges on the way; owner and crew get that from the [outlook](#what-to-expect-on-the-passage). Without a destination it
 says how long the boat has been under way.
 
 **Comes** once a track has begun, after about 0.25 nm. Moving to another berth never counts.

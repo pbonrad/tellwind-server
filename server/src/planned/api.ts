@@ -300,7 +300,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   })
 
   // the weather on the way still ahead (0.28; owner and crew, never share pages): from the boat's last fix at its own
-  // speed, as the ETA (whose speed has the present current in it, so without the planned passage's clock); the planning speed when that is unknown or below 1 kn. The forecast is the route page's
+  // speed and with the locks and bridges ahead, as the ETA (whose speed has the present current in it, so without the forecast's); the planning speed when that is unknown or below 1 kn. The forecast is the route page's
   app.get('/api/v1/boats/:boatId/destination/weather', auth, async (req) => {
     const boat = await boatFor(req)
     const way = await wayAhead(pool, boat.id)

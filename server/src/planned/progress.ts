@@ -87,6 +87,36 @@ export function locate(route: number[][], boat: LatLon, expected: number, length
   }
 }
 
-/** When the boat gets there at `speed` (m/s) from where it was at `from`; null when it is too slow to tell. */
-export const etaAt = (from: Date, distance: number, speed: number | null): Date | null =>
-  speed === null || speed < MIN_SPEED ? null : new Date(from.getTime() + (distance / speed) * 1000)
+/** When the boat gets there at `speed` (m/s) from where it was at `from`, with the time locks and bridges take (s); null when it is too slow to tell. */
+export const etaAt = (from: Date, distance: number, speed: number | null, stops = 0): Date | null =>
+  speed === null || speed < MIN_SPEED ? null : new Date(from.getTime() + (distance / speed + stops) * 1000)
+
+/** A record under way: where it began and ended, over how long (s), and its average speed over ground (m/s). */
+export interface SpeedRecord {
+  from: LatLon | null
+  to: LatLon | null
+  seconds: number
+  sog: number
+}
+
+/** This near a lock or an opening bridge (m) the boat slows down, waits and gets going again. */
+const AT_STOP = 500
+/** An average speed needs this much sailing (s). */
+const SPEED_MIN_DATA = 10 * 60
+
+/**
+ * The average speed of `records`, without the time spent at `places`:
+ * the way ahead counts its locks and bridges by themselves (owner's decision 2026-12-27; replayed on 32 sailed tracks, the ETA was
+ * off by 57 instead of 74 minutes where there were any). With less than 10 minutes of sailing elsewhere all of it; null with less than that.
+ */
+export function averageSpeed(records: SpeedRecord[], places: LatLon[]): number | null {
+  const mean = (list: SpeedRecord[]) => {
+    const seconds = list.reduce((sum, r) => sum + r.seconds, 0)
+    return seconds >= SPEED_MIN_DATA ? list.reduce((sum, r) => sum + r.sog * r.seconds, 0) / seconds : null
+  }
+  const sailing = records.filter((r) => {
+    const [a, b] = [r.from ?? r.to, r.to ?? r.from]
+    return !a || !b || !places.some((p) => locate([[a.lon, a.lat], [b.lon, b.lat]], p, 0).offset <= AT_STOP)
+  })
+  return mean(sailing) ?? mean(records)
+}

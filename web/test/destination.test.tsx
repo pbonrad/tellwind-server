@@ -20,7 +20,7 @@ function proposal(name: string, country: string, reverse: boolean, distance: num
 }
 
 function wrap(ui: React.ReactNode) {
-  render(
+  return render(
     <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter>
         <ul>{ui}</ul>
@@ -52,8 +52,18 @@ describe('destination', () => {
     expect(row).toHaveTextContent('2 h 30 min · 12.5 nm to go')
   })
 
+  it('says which locks and bridges the ETA counts; not while offline', () => {
+    const stop = (kind: 'lock' | 'bridge', distance: number) => ({ kind, distance, seconds: 600, ids: [`${kind}${distance}`] })
+    const stops = [stop('lock', 1), stop('lock', 2), stop('bridge', 3)]
+    const { unmount } = wrap(<DestinationRow destination={d} now={NOW} offline={false} stops={stops} />)
+    expect(screen.getByRole('listitem')).toHaveTextContent('12.5 nm to go · 2 locks · 1 bridge')
+    unmount()
+    wrap(<DestinationRow destination={{ ...d, distance: null }} now={NOW} offline stops={stops} />)
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('lock')
+  })
+
   it('the destination name leads from the dashboard to its route, moored and under way', () => {
-    const own = { ...d, routeId: '7', reverse: false, along: 0, setAt: '2026-06-01T09:00:00Z' }
+    const own = { ...d, routeId: '7', reverse: false, along: 0, stops: [], setAt: '2026-06-01T09:00:00Z' }
     wrap(
       <>
         <UnderwayDestination boatId="1" destination={own} now={NOW} offline={false} onEdit={() => {}} />

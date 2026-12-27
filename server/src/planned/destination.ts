@@ -1,6 +1,8 @@
 import { getCurrentTrack, getLatest, type LatestDto, type TrackDto } from '../api/queries.ts'
+import { mergeDetails } from '../boats/details.ts'
 import type { Pool, PoolClient } from '../db.ts'
 import { HttpError } from '../errors.ts'
+import { onTheWay } from '../seamap/on-the-way.ts'
 import type { LatLon } from '../tracks/geo.ts'
 import type { Place } from '../tracks/geocode.ts'
 import { withTrackLock } from '../tracks/lock.ts'
@@ -8,7 +10,9 @@ import { DEFAULT_TRACK_PARAMS, type TrackParams } from '../tracks/params.ts'
 import { getBoatStatus, type BoatStatus } from '../tracks/status.ts'
 import { nextLegs } from '../trips/legs.ts'
 import { directed, ROUTE_COLUMNS, type RouteRow } from './line.ts'
-import { arrivalRadius, etaAt, locate, MIN_SPEED, NEAR_ROUTE, type OnRoute } from './progress.ts'
+import type { Stop } from './pace.ts'
+import { arrivalRadius, averageSpeed, etaAt, locate, MIN_SPEED, NEAR_ROUTE, type OnRoute } from './progress.ts'
+import { stopPlaces, stopsOf } from './stops.ts'
 
 /**
  * The destination (release 0.15): an end of one of the boat's planned routes, chosen by owner or crew,
@@ -35,6 +39,8 @@ export interface DestinationDto extends SharedDestinationDto {
   reverse: boolean
   /** How far along the route the boat is (m, in the direction sailed); null whenever `distance` is. */
   along: number | null
+  /** The locks and opening bridges ahead that the ETA counts, `distance` = m along the route still to sail to each; empty without an ETA. */
+  stops: Array<{ kind: Stop['kind']; distance: number; seconds: number; ids: string[] }>
   setAt: string
 }
 
@@ -207,8 +213,19 @@ export async function getDestination(
   position: LatestDto['position'],
   track: TrackDto | null,
 ): Promise<DestinationDto | null> {
-  const { rows } = await pool.query<RouteRow & { reverse: boolean; set_at: Date; fix_ts: Date; sailed: number | null; slat: number | null; slon: number | null }>(
-    `SELECT ${ROUTE_COLUMNS}, d.reverse, d.set_at, d.fix_ts, s.sailed, s.slat, s.slon
+  return (await underWay(pool, boatId, status, position, track))?.destination ?? null
+}
+
+/** The destination, with the stops ahead and the boat's own speed (m/s) while it is under way on its route. */
+async function underWay(
+  pool: Pool,
+  boatId: string,
+  status: Pick<BoatStatus, 'state' | 'moving'>,
+  position: LatestDto['position'],
+  track: TrackDto | null,
+): Promise<{ destination: DestinationDto; stops: Stop[]; speed: number | null } | null> {
+  const { rows } = await pool.query<RouteRow & { own: Record<string, unknown> | null; reported: Record<string, unknown> | null; reverse: boolean; set_at: Date; fix_ts: Date; sailed: number | null; slat: number | null; slon: number | null }>(
+    `SELECT ${ROUTE_COLUMNS}, b.details AS own, b.signalk_details AS reported, d.reverse, d.set_at, d.fix_ts, s.sailed, s.slat, s.slon
        FROM boat_destinations d JOIN planned_routes r ON r.id = d.route_id JOIN boats b ON b.id = d.boat_id
        LEFT JOIN LATERAL (
          -- every track since it was set, the one it was set on included: stops on the way don't start over
@@ -223,22 +240,31 @@ export async function getDestination(
   if (!d) return null
   const { line, to } = directed(d, d.reverse)
   const base = { routeId: d.id, reverse: d.reverse, setAt: d.set_at.toISOString(), ...to }
-  const none = { ...base, along: null, distance: null, eta: null, line: null, asOf: null }
-  if (!position) return none
+  const none = { ...base, along: null, distance: null, eta: null, line: null, asOf: null, stops: [] }
+  const only = (destination: DestinationDto) => ({ destination, stops: [], speed: null })
+  if (!position) return only(none)
   const sailed = d.sailed !== null && d.slat !== null && d.slon !== null ? { start: { lat: d.slat, lon: d.slon }, sailed: d.sailed } : null
   const here = locateBoat(line, d.distance_m, at(position), sailed)
-  if (here.offset > NEAR_ROUTE) return none
-  if (!status.moving) return { ...base, along: here.along, distance: here.remaining, eta: null, line: null, asOf: position.ts }
+  if (here.offset > NEAR_ROUTE) return only(none)
+  if (!status.moving) return only({ ...base, along: here.along, distance: here.remaining, eta: null, line: null, asOf: position.ts, stops: [] })
   const offline = status.state === 'offline'
-  const eta = etaAt(new Date(position.ts), here.remaining, await speedUnderWay(pool, boatId, new Date(position.ts), track))
-  return {
+  // the locks and opening bridges take time (0.37, owner's decision 2026-12-27), as on a planned passage; none until the worker has looked.
+  // Without the current: on sailed tracks it made the ETA no better
+  const way = await onTheWay(pool, d.id, mergeDetails(d.own ?? {}, d.reported ?? {}).details)
+  const all = stopsOf(way, d.distance_m, { reverse: d.reverse })
+  const stops = stopsOf(way, d.distance_m, { reverse: d.reverse, from: here.along })
+  const speed = await speedUnderWay(pool, boatId, new Date(position.ts), track, stopPlaces(way, all))
+  const eta = etaAt(new Date(position.ts), here.remaining, speed, stops.reduce((sum, s) => sum + s.seconds, 0))
+  const destination = {
     ...base,
     along: offline ? null : here.along,
     distance: offline ? null : here.remaining,
     eta: eta?.toISOString() ?? null,
-    line: { type: 'LineString', coordinates: here.line.map(([lon, lat]) => [Number(lon!.toFixed(6)), Number(lat!.toFixed(6))]) },
+    line: { type: 'LineString', coordinates: here.line.map(([lon, lat]) => [Number(lon!.toFixed(6)), Number(lat!.toFixed(6))]) } satisfies DestinationDto['line'],
     asOf: position.ts,
+    stops: eta ? stops.map((s) => ({ kind: s.kind, distance: s.along, seconds: s.seconds, ids: s.ids })) : [],
   }
+  return { destination, stops, speed }
 }
 
 /** The way still ahead of a boat under way (0.28), for the weather along it. */
@@ -256,33 +282,40 @@ export interface WayAhead {
   asOf: Date
   /** The boat's own speed (m/s), as for the ETA; null when unknown or below 1 kn. */
   speed: number | null
+  /** The locks and opening bridges ahead, from where the boat is along the route. */
+  stops: Stop[]
+  /** The ETA as the dashboard shows it; null without a speed. */
+  eta: Date | null
 }
 
 /** The way ahead to the destination; why there is none otherwise: no destination, or not under way on its route. */
 export async function wayAhead(pool: Pool, boatId: string, now = new Date()): Promise<WayAhead | 'no_destination' | 'not_underway'> {
   const [status, latest, track] = await Promise.all([getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, now), getLatest(pool, boatId), getCurrentTrack(pool, boatId, now)])
-  const d = await getDestination(pool, boatId, status, latest?.position ?? null, track)
-  if (!d) return 'no_destination'
+  const under = await underWay(pool, boatId, status, latest?.position ?? null, track)
+  if (!under) return 'no_destination'
+  const { destination: d, speed, stops } = under
   if (!status.moving || d.along === null || d.distance === null || !d.asOf) return 'not_underway'
   const asOf = new Date(d.asOf)
-  const speed = await speedUnderWay(pool, boatId, asOf, track)
-  return { routeId: d.routeId, reverse: d.reverse, place: d.place, position: d.position, along: d.along, remaining: d.distance, asOf, speed: speed !== null && speed >= MIN_SPEED ? speed : null }
+  return { routeId: d.routeId, reverse: d.reverse, place: d.place, position: d.position, along: d.along, remaining: d.distance, asOf, speed: speed !== null && speed >= MIN_SPEED ? speed : null, stops, eta: d.eta ? new Date(d.eta) : null }
 }
 
 const SPEED_WINDOW = 60 * 60 // s
-const SPEED_MIN_DATA = 10 * 60 // s
 
-/** Average speed (m/s) of the last hour under way; with less than 10 minutes of it the track's average. */
-async function speedUnderWay(pool: Pool, boatId: string, until: Date, track: TrackDto | null): Promise<number | null> {
+/** Average speed (m/s) of the last hour under way, without the time at locks and bridges (`places`); with less than 10 minutes of it the track's average. */
+async function speedUnderWay(pool: Pool, boatId: string, until: Date, track: TrackDto | null, places: LatLon[]): Promise<number | null> {
   if (!track || Date.parse(track.end.ts) < until.getTime()) return null // moving, but no track yet
   const from = new Date(Math.max(until.getTime() - SPEED_WINDOW * 1000, Date.parse(track.start.ts)))
-  const { rows } = await pool.query<{ seconds: number | null; speed: number | null }>(
-    `SELECT sum(interval_seconds)::float8 AS seconds, sum(sog * interval_seconds) / nullif(sum(interval_seconds), 0) AS speed
-       FROM records WHERE boat_id = $1 AND ts > $2 AND ts <= $3 AND sog IS NOT NULL AND NOT position_outlier AND NOT is_hidden(boat_id, ts)`,
+  const { rows } = await pool.query<{ seconds: number; sog: number; lat: number | null; lon: number | null; lat0: number | null; lon0: number | null }>(
+    `SELECT * FROM (
+       SELECT ts, interval_seconds::float8 AS seconds, sog, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lon,
+              lag(ST_Y(position::geometry)) OVER w AS lat0, lag(ST_X(position::geometry)) OVER w AS lon0
+         FROM records WHERE boat_id = $1 AND ts >= $2::timestamptz - interval '15 minutes' AND ts <= $3 AND NOT position_outlier AND NOT is_hidden(boat_id, ts)
+       WINDOW w AS (ORDER BY ts)) r
+      WHERE ts > $2 AND sog IS NOT NULL`,
     [boatId, from, until],
   )
-  const r = rows[0]
-  return r?.speed != null && (r.seconds ?? 0) >= SPEED_MIN_DATA ? r.speed : track.avgSpeed
+  const point = (lat: number | null, lon: number | null) => (lat === null || lon === null ? null : { lat, lon })
+  return averageSpeed(rows.map((r) => ({ from: point(r.lat0, r.lon0), to: point(r.lat, r.lon), seconds: r.seconds, sog: r.sog })), places) ?? track.avgSpeed
 }
 
 /**

@@ -3,11 +3,12 @@ import type { Pool } from '../db.ts'
 import type { Place } from '../tracks/geocode.ts'
 import type { RatingDto } from '../weather/rating.ts'
 import { wayAhead, type WayAhead } from './destination.ts'
+import { routeClock } from './pace.ts'
 import { getRoute } from './routes.ts'
 import { DEFAULT_PLANNING_SPEED, passage, routePoints, type PassageOptions, type RouteForecasts, type RoutePoint } from './weather.ts'
 
 /**
- * The passage still ahead as `passage` takes it (0.28): from the boat's last fix at its own speed, as the ETA; the
+ * The passage still ahead as `passage` takes it (0.28): from the boat's last fix at its own speed and with the locks and bridges ahead, as the ETA; the
  * planning speed when that is unknown or below 1 kn. The dashboard's Ahead view and the passage notifications both
  * use it, so they say the same.
  */
@@ -17,7 +18,9 @@ export function aheadOptions(way: WayAhead, points: RoutePoint[], firstHour: Dat
   const back = Math.max(0, way.remaining - ((points.at(-1)?.along ?? 0) - way.along))
   // a fix from before the forecast's first hour: still that hour's weather (up to half an hour, see `passage`)
   const depart = new Date(Math.max(way.asOf.getTime() + (back / speed) * 1000, firstHour.getTime() - 29 * 60_000))
-  return { depart, speed, reverse: way.reverse, from: way.along }
+  // the ETA's speed has the present current in it: no current here, but the locks and bridges
+  const clock = routeClock(points, null, { speed, reverse: way.reverse, from: way.along, stops: way.stops })
+  return { depart, speed, reverse: way.reverse, from: way.along, clock }
 }
 
 export interface PassageAhead {

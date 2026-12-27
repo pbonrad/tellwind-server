@@ -254,7 +254,7 @@ const plannedRoute = (way: Partial<OnTheWay> = {}): PlannedRoute =>
   }) as PlannedRoute
 const bound = (over: Partial<Destination> = {}): Destination => ({
   routeId: '9', reverse: false, setAt: '2026-06-01T08:00:00Z', place: { name: 'Northport', country: 'DE' }, position: north(10), home: false,
-  along: 4 * NM, distance: 6 * NM, eta: '2026-06-01T10:47:00Z', asOf: '2026-06-01T09:35:00Z',
+  along: 4 * NM, distance: 6 * NM, eta: '2026-06-01T10:47:00Z', asOf: '2026-06-01T09:35:00Z', stops: [],
   line: { type: 'LineString', coordinates: [[10, 54 + 4 / 60], [10, 54 + 10 / 60]] }, ...over,
 })
 const forecastAt = (i: number, level: number) => {
@@ -773,6 +773,18 @@ describe('the way ahead (0.28)', () => {
     expect(await screen.findByText('Looking up the forecast for the way ahead…')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Weather ahead/ })).toBeNull() // no level beside the ETA either
     expect(screen.getByTestId('map')).toHaveAttribute('data-levels', '')
+  })
+
+  it('On the way: what comes after a lock is later by the time it takes (0.37)', async () => {
+    const lock = { id: '5', name: 'Sluis', mappedName: 'Sluis', position: north(6), distance: 6 * NM, osmId: 5, osmType: 'node', open: false, unused: false } as unknown as OnTheWay['locks'][number]
+    // 6 nm in 60 min, and 20 at the lock 2 nm ahead: there after 20 min, at the bridge 3 nm ahead after 50
+    const destination = bound({ eta: '2026-06-01T10:55:00Z', stops: [{ kind: 'lock', distance: 2 * NM, seconds: 1200, ids: ['5'] }] })
+    renderDashboard(dashboard({ destination }), BOAT, { route: plannedRoute({ bridges: [bridge('2', 7)], locks: [lock] }), url: '/boats/7?tab=passage' })
+    await userEvent.click(await screen.findByRole('button', { name: 'On the way' }))
+    const rows = within(await screen.findByRole('region', { name: 'On the way' })).getAllByRole('listitem')
+    const minutes = (row: HTMLElement) => Number(/about (?:\w{3} )?(\d+):(\d\d)$/.exec(row.textContent!)![1]) * 60 + Number(/:(\d\d)$/.exec(row.textContent!)![1])
+    expect(rows[0]).toHaveTextContent('20 min')
+    expect((minutes(rows[1]!) - minutes(rows[0]!) + 1440) % 1440).toBe(30)
   })
 
   it('On the way: only what is ahead with the distance to go, its warning on every tab, the harbour at the destination pin', async () => {

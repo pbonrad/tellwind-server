@@ -521,7 +521,7 @@ Good to know:
     - *Passage:* the way to the destination and the track so far, with a switch:
       - *So far* is where and when the track started, and the weather it has had.
       - *On the way* lists the bridges, locks and borders still ahead, with the distance to go and about when you get
-        there at the present speed. The nearest fixed bridge lower than the boat's air height is also announced above the
+        there, at the present speed and with the time the locks and opening bridges before it take. The nearest fixed bridge lower than the boat's air height is also announced above the
         tabs, with its name, distance and clearance. Not for navigation.
       - *Ahead*, open first, reads like a planned route's weather (level, alerts, a tile and chart per topic, the way on
         the map coloured by level), from the boat's last position at its own speed, or at your planning speed while
@@ -838,7 +838,8 @@ Good to know:
   checkbox *Sail to …* (off unless you tick it:
   Tellwind never makes a route the destination by itself). Under way the dashboard shows the
   destination with a hollow pin, the estimated time of arrival, the time and the distance to go
-  (from the boat along the route to its end; the ETA uses the average speed of the last hour), and
+  (from the boat along the route to its end; the ETA uses the average speed of the last hour, plus 20 minutes
+  for each lock and 10 for each bridge that has to open), and
   the way ahead dashed on the map. More than 5 nm off the route it shows only the name. While the
   boat is offline the route and ETA stay, marked with their time, and the distance is hidden.
   Arriving (lying still within 1 nm of the end, less for short routes) clears the destination;

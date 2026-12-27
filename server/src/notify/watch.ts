@@ -175,8 +175,7 @@ export async function watchBoats(
 async function aheadOf(pool: Pool, boatId: string, now: Date): Promise<{ destination: Place | null; ahead: Ahead } | null> {
   const way = await wayAhead(pool, boatId, now)
   if (typeof way === 'string') return null
-  const arrive = way.speed === null ? null : new Date(way.asOf.getTime() + (way.remaining / way.speed) * 1000)
-  return { destination: way.place, ahead: { distance: way.remaining, arrive } }
+  return { destination: way.place, ahead: { distance: way.remaining, arrive: way.eta } }
 }
 
 /** The track that ended where the boat lies now; null when its newest one ended before `after` (silent on the way in). */

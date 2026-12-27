@@ -1574,7 +1574,7 @@ export type SharedDestination = {
   home: boolean
   /** m along the route; null more than 5 nm off the route, and while the boat is offline under way. */
   distance: number | null
-  /** From the average speed of the last hour; null while the boat lies still, is off the route or slower than 1 kn. */
+  /** From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn. */
   eta: string | null
   /** The way still ahead, from the boat; null while the boat lies still or is off the route. */
   line: null | LineString
@@ -1594,12 +1594,21 @@ export type Destination = {
   home: boolean
   /** m along the route; null more than 5 nm off the route, and while the boat is offline under way. */
   distance: number | null
-  /** From the average speed of the last hour; null while the boat lies still, is off the route or slower than 1 kn. */
+  /** From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn. */
   eta: string | null
   /** The way still ahead, from the boat; null while the boat lies still or is off the route. */
   line: null | LineString
   /** The fix that distance, ETA and line start from. */
   asOf: string | null
+  /** The locks (each with the bridges at it) and opening bridges ahead that the ETA counts (0.37), in the order sailed; empty without an ETA. */
+  stops: {
+    kind: "lock" | "bridge"
+    /** m along the route still to sail to it. */
+    distance: number
+    seconds: number
+    /** The bridges and locks it stands for (`OnTheWay` ids). */
+    ids: string[]
+  }[]
 }
 
 /** `updated` = a newer version of a known route; `unchanged` = the same line is stored already. */

@@ -6,7 +6,7 @@ import { createKey, upsertBoat } from '../src/keys.ts'
 import { expectedDuration } from '../src/planned/history.ts'
 import { previewRoutes } from '../src/planned/routes.ts'
 import { parseRoutes } from '../src/planned/parse.ts'
-import { arrivalRadius, etaAt, locate } from '../src/planned/progress.ts'
+import { arrivalRadius, averageSpeed, etaAt, locate } from '../src/planned/progress.ts'
 import { createShare } from '../src/shares/shares.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { KIEL } from '../src/sim/voyage.ts'
@@ -77,7 +77,23 @@ describe('on a route (pure)', () => {
     expect(etaAt(now, 10 * NM, 5 * KNOT)?.getTime()).toBeCloseTo(now.getTime() + 120 * MIN, -4)
     expect(etaAt(now, 10 * NM, 0.9 * KNOT)).toBeNull()
     expect(etaAt(now, 10 * NM, null)).toBeNull()
+    expect(etaAt(now, 10 * NM, 5 * KNOT, 1200)?.getTime()).toBeCloseTo(now.getTime() + 140 * MIN, -4)
     expect([arrivalRadius(20 * NM), arrivalRadius(2 * NM), arrivalRadius(500)]).toEqual([NM, NM / 2, 300])
+  })
+})
+
+describe('the speed under way (pure)', () => {
+  const leg = (from: number, to: number, knots: number, minutes = 5) => ({ from: boatAt(from), to: boatAt(to), seconds: minutes * 60, sog: knots * KNOT })
+
+  it('without the time at a lock; all of it with too little sailing elsewhere; none with too little at all', () => {
+    const sailed = [leg(0, 0.5, 6), leg(0.5, 1, 6), leg(1, 1.5, 6)]
+    const locked = [leg(1.5, 2, 3), leg(2, 2, 0), leg(2, 2, 0)]
+    expect(averageSpeed([...sailed, ...locked], [boatAt(2)])! / KNOT).toBeCloseTo(6, 5)
+    expect(averageSpeed([...sailed, ...locked], [])! / KNOT).toBeCloseTo(3.5, 5)
+    expect(averageSpeed([sailed[0]!, ...locked], [boatAt(2)])! / KNOT).toBeCloseTo(2.25, 5)
+    expect(averageSpeed([sailed[0]!], [])).toBeNull()
+    // a record that passed the lock between two fixes
+    expect(averageSpeed([leg(0, 1, 6, 10), leg(1, 3, 2, 10)], [boatAt(2)])! / KNOT).toBeCloseTo(6, 5)
   })
 })
 
@@ -263,6 +279,39 @@ describe('destination (API)', () => {
     await pool.query("UPDATE ingest_batches SET received_at = now() - interval '1 hour'") // offline
     expect(await ahead()).toMatchObject({ status: 409, body: { error: 'not_underway' } })
     expect((await dashboard()).destination.along).toBeNull()
+  })
+
+  it('locks and opening bridges ahead are in the ETA (0.37), those behind are not', async () => {
+    await store(recent(125, 0, 0), recent(120, 0, 0))
+    const [out, back] = [await addRoute(at(0), at(20)), await addRoute(at(20), at(0))]
+    const place = (routeId: string, kind: string, north: number, distance: number, details: object) =>
+      pool.query(`INSERT INTO route_features (route_id, kind, name, position, distance_m, details) VALUES ($1, $2, 'Here', ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6)`, [routeId, kind, ...at(north), distance * NM, JSON.stringify(details)])
+    for (const [id, along] of [[out, (n: number) => n], [back, (n: number) => 20 - n]] as const) {
+      await place(id, 'lock', 3, along(3), {})
+      await place(id, 'lock', 10, along(10), {})
+      await place(id, 'bridge', 10.1, along(10.1), { opens: true, clearance: 3 })
+      await place(id, 'bridge', 15, along(15), { opens: true, clearance: 3 })
+    }
+    await req('/details', { method: 'PATCH', body: { airHeight: 17 } })
+    await set(out)
+    await store(...sail(5, 0, 14)) // 7 nm at 6 kn
+    const plain = (await dashboard()).destination
+    expect(plain.stops).toEqual([]) // the worker has not looked yet
+    await pool.query('UPDATE planned_routes SET features_checked_at = now()')
+
+    const { destination } = await dashboard()
+    expect(destination.stops.map((s: any) => [s.kind, s.seconds, s.ids.length])).toEqual([['lock', 1200, 2], ['bridge', 600, 1]])
+    expect(destination.stops.map((s: any) => Math.round(s.distance / NM))).toEqual([3, 8])
+    expect(Math.abs(Date.parse(destination.eta) - Date.parse(plain.eta) - 30 * MIN)).toBeLessThan(2 * MIN)
+    // the weather ahead goes by the same clock
+    const ahead = (await req('/destination/weather')).body as any
+    expect(Math.abs(Date.parse(ahead.arrive) - Date.parse(destination.eta))).toBeLessThan(5000)
+
+    // the same way on a route drawn from the other end
+    await set(back, true)
+    const other = (await dashboard()).destination
+    expect(other.stops.map((s: any) => [s.kind, Math.round(s.distance / NM)])).toEqual([['lock', 3], ['bridge', 8]])
+    expect(Math.abs(Date.parse(other.eta) - Date.parse(destination.eta))).toBeLessThan(MIN)
   })
 
   it('a stop short of it keeps the destination', async () => {

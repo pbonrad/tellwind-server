@@ -454,9 +454,7 @@ export function OnTheWay({
           </button>
         </div>
       ) : null}
-      {subject === 'ahead' ? (
-        <p className="muted way-hint">{t(timeAt ? 'way.aheadHintTimes' : 'way.aheadHint')}</p>
-      ) : underway ? (
+      {underway ? (
         underway
       ) : track ? (
         items.length ? null : <p className="muted">{t('way.noneTrack')}</p>

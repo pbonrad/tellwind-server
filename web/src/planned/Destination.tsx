@@ -8,7 +8,7 @@ import { shortEndName } from '../dashboard/values.ts'
 import { formatEta } from '../format/eta.ts'
 import { formatClock } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import { errorText, Loading } from '../pages/misc.tsx'
 import { countryName, FlaggedName } from '../stats/flags.tsx'
 import type { BackState } from '../tracks/TrackPage.tsx'
@@ -25,6 +25,7 @@ export function DestinationRow({
   action,
   route,
   level,
+  stops = [],
 }: {
   destination: SharedDestination
   now: Date
@@ -34,7 +35,11 @@ export function DestinationRow({
   route?: { boatId: string; routeId: string }
   /** Owner and crew: how demanding the way ahead is (0.28). */
   level?: ReactNode
+  /** Owner and crew: the locks and bridges ahead that the ETA counts (0.37). */
+  stops?: Destination['stops'] | undefined
 }) {
+  const count = (kind: 'lock' | 'bridge') => stops.filter((s) => s.kind === kind).length
+  const [locks, bridges] = offline ? [0, 0] : [count('lock'), count('bridge')]
   const left = d.eta && !offline ? (Date.parse(d.eta) - now.getTime()) / 1000 : 0
   const details = [
     left >= 60 ? formatDuration(left) : null,
@@ -60,6 +65,8 @@ export function DestinationRow({
         <span className="destination-details muted">
           {details.join(' · ')}
           {left >= 60 || d.distance !== null ? ` ${t('destination.toGo')}` : ''}
+          {locks ? ` · ${tn('destination.locks', locks)}` : ''}
+          {bridges ? ` · ${tn('destination.bridges', bridges)}` : ''}
         </span>
       ) : null}
       {level ? <span className="destination-level">{level}</span> : null}
@@ -116,6 +123,7 @@ export function UnderwayDestination({
       action={<EditButton onClick={onEdit} />}
       route={{ boatId, routeId: destination.routeId }}
       level={level}
+      stops={destination.stops}
     />
   ) : (
     <li className="destination-row">

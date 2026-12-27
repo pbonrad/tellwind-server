@@ -4710,7 +4710,7 @@ components:
         position: { $ref: '#/components/schemas/Position' }
         home: { type: boolean, description: The boat's home harbour. }
         distance: { type: [number, 'null'], description: "m along the route; null more than 5 nm off the route, and while the boat is offline under way." }
-        eta: { type: [string, 'null'], format: date-time, description: "From the average speed of the last hour; null while the boat lies still, is off the route or slower than 1 kn." }
+        eta: { type: [string, 'null'], format: date-time, description: "From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn." }
         line:
           description: The way still ahead, from the boat; null while the boat lies still or is off the route.
           oneOf:
@@ -4720,7 +4720,7 @@ components:
 
     Destination:
       type: object
-      required: [routeId, reverse, setAt, place, position, home, along, distance, eta, line, asOf]
+      required: [routeId, reverse, setAt, place, position, home, along, distance, eta, line, asOf, stops]
       properties:
         routeId: { type: string }
         reverse: { type: boolean }
@@ -4730,13 +4730,24 @@ components:
         position: { $ref: '#/components/schemas/Position' }
         home: { type: boolean, description: The boat's home harbour. }
         distance: { type: [number, 'null'], description: "m along the route; null more than 5 nm off the route, and while the boat is offline under way." }
-        eta: { type: [string, 'null'], format: date-time, description: "From the average speed of the last hour; null while the boat lies still, is off the route or slower than 1 kn." }
+        eta: { type: [string, 'null'], format: date-time, description: "From the average speed of the last hour, with the time the locks and opening bridges ahead take; null while the boat lies still, is off the route or slower than 1 kn." }
         line:
           description: The way still ahead, from the boat; null while the boat lies still or is off the route.
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/LineString'
         asOf: { type: [string, 'null'], format: date-time, description: "The fix that distance, ETA and line start from." }
+        stops:
+          type: array
+          description: "The locks (each with the bridges at it) and opening bridges ahead that the ETA counts (0.37), in the order sailed; empty without an ETA."
+          items:
+            type: object
+            required: [kind, distance, seconds, ids]
+            properties:
+              kind: { type: string, enum: [lock, bridge] }
+              distance: { type: number, description: m along the route still to sail to it. }
+              seconds: { type: integer }
+              ids: { type: array, items: { type: string }, description: "The bridges and locks it stands for (`OnTheWay` ids)." }
 
     SaveOutcome:
       type: string

@@ -44,7 +44,7 @@ A house replaces the boat symbol in the home harbour.
 <img src="screenshots/widget-under-way.png" alt="Sailing to Marstal: ETA 13:30, 14 nm to go, 6.2 kn, wind west 14 kn. Without a destination: sailing from Kiel, 23 nm sailed" width="548">
 
 **With a destination set**, the widget shows the estimated arrival, the distance to go and how much of the route is
-done. An arrival tomorrow or later also names the day.
+done. The arrival counts the locks and opening bridges on the way. An arrival tomorrow or later also names the day.
 
 **Without a destination** it shows the distance sailed.
 

@@ -1,4 +1,5 @@
 import type { OnTheWayDto } from '../seamap/on-the-way.ts'
+import type { LatLon } from '../tracks/geo.ts'
 import type { Stop } from './pace.ts'
 
 /**
@@ -13,6 +14,12 @@ export const LOCK_S = 20 * 60
 export const BRIDGE_S = 10 * 60
 /** Bridges this near a lock (m) are in its time, and those this near the first of a group open together. */
 export const TOGETHER_M = 500
+
+/** Where they are: a boat under way there is not sailing at its usual speed. */
+export const stopPlaces = (way: Pick<OnTheWayDto, 'locks' | 'bridges'>, stops: Stop[]): LatLon[] => {
+  const ids = new Set(stops.flatMap((s) => s.ids))
+  return [...way.locks, ...way.bridges].filter((x) => ids.has(x.id)).map((x) => ({ lat: x.position.latitude, lon: x.position.longitude }))
+}
 
 /** `length`: the route's; `from`: where the boat sets out, in the direction sailed (m). */
 export function stopsOf(way: Pick<OnTheWayDto, 'locks' | 'bridges'>, length: number, opts: { reverse: boolean; from?: number }): Stop[] {
