@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon.tsx'
 import type { RouteDeparture, RouteDepartures, RouteWater } from '../api/schema.gen.ts'
 import { dayKey, formatTime, formatWeekdayDay, formatWeekdayTime } from '../format/time.ts'
-import { format } from '../format/units.ts'
+import { format, formatDuration } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { KNOT, LevelBadge, LIGHT_WIND_KN, percent, SailIndexBadge, sailReasons } from '../weather/WeatherOverview.tsx'
 import { useRouteDepartures } from './queries.ts'
@@ -225,7 +225,14 @@ function Suggestions({ data, departAt, onChoose }: { data: RouteDepartures; depa
         const to = across ? formatWeekdayTime(w.to) : formatTime(w.to)
         const when = w.from === w.to ? formatWeekdayTime(w.from) : t('departures.window', { from: formatWeekdayTime(w.from), to })
         // the Sail index beside the level (owner's decision 2026-12-20), not again in the notes
-        const rest = [leaves(best), t('departures.arrives', { when: formatWeekdayTime(best.arrive) }), ...notes(best).slice(1)].filter(Boolean)
+        // how long first: it differs with the tide (owner's decision 2026-12-27: shown, never ranked by); the arrival before
+        // the notes on the light, so that it is never the part cut off
+        const rest = [
+          formatDuration((Date.parse(best.arrive) - Date.parse(best.depart)) / 1000),
+          t('departures.arrives', { when: formatWeekdayTime(best.arrive) }),
+          leaves(best),
+          ...notes(best).slice(1),
+        ].filter(Boolean)
         return (
           <li key={w.best}>
             <button

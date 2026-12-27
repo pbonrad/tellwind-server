@@ -33,7 +33,7 @@ const ROUTES = [route('1', 'Kiel', 'Bagenkop'), route('2', 'Marstal', 'Bagenkop'
 function leg(routeId: string, reverse: boolean, state: LegState, gap = false, trackIds: string[] = []): TripLeg {
   const r = ROUTES.find((x) => x.id === routeId)!
   const [from, to] = reverse ? [r.end, r.start] : [r.start, r.end]
-  return { routeId, reverse, from, to, distance: r.distance, geometry: r.geometry, gap, state, trackIds, sailedAt: trackIds.length ? '2026-06-02T08:00:00Z' : null }
+  return { routeId, reverse, from, to, distance: r.distance, stopSeconds: 0, geometry: r.geometry, gap, state, trackIds, sailedAt: trackIds.length ? '2026-06-02T08:00:00Z' : null }
 }
 
 function trip(legs: TripLeg[], start = Date.now() + 100 * DAY, days = 20): TripDetail {

@@ -147,6 +147,11 @@ describe('trip legs (API)', () => {
     expect(plan.distance / NM).toBeCloseTo(30, 0)
     expect(((await req('/trips')).body as any).trips[0].plan).toEqual(plan)
 
+    // the time at locks and bridges (0.37), on the trip's own page
+    await pool.query(`INSERT INTO route_features (route_id, kind, name, position, distance_m, details) VALUES ($1, 'lock', 'Here', ST_GeogFromText('POINT(10 54.1)'), 11000, '{}')`, [cb])
+    await pool.query('UPDATE planned_routes SET features_checked_at = now()')
+    expect((await trip(id)).legs.map((l: any) => l.stopSeconds)).toEqual([0, 1200, 0])
+
     // turned round and shortened: the list is replaced
     const second = (await put(id, [[ab, true], [cd, false]])).body as any
     expect(second.legs.map((l: any) => l.gap)).toEqual([false, true])

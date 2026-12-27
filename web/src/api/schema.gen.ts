@@ -417,7 +417,7 @@ export type RouteRating = {
 
 /**
  * An alert over a stretch of the passage (0.18). In order of importance (0.18.1): those that count first, then
- * thunder, upwind, gusts, lightWind, shortChop from astern, rain, visibility, darkArrival; within each by time.
+ * thunder, strongCurrent, upwind, gusts, lightWind, shortChop from astern, rain, visibility, darkArrival; within each by time.
  */
 export type RouteRatingWarning = {
   /**
@@ -427,15 +427,17 @@ export type RouteRatingWarning = {
    * rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise; `afterDusk` tells the twilight from the dark),
    * upwind (2026-12-17: the true wind under 45° off the bow, so the course needs tacking), lightWind (sustained
    * wind under 7 kn); these two only for stretches of at least 2 nm, never counted in the level.
+   * strongCurrent (0.37, planned passages only): where the current leaves the boat less than 0.5 kn over ground, from the first such
+   * place to the last; the times count on 0.5 kn there. No peak, never counted in the level.
    */
-  kind: "wind" | "sea" | "windAgainstTide" | "shortChop" | "gusts" | "thunder" | "rain" | "visibility" | "darkArrival" | "upwind" | "lightWind"
+  kind: "wind" | "sea" | "windAgainstTide" | "shortChop" | "gusts" | "thunder" | "rain" | "visibility" | "darkArrival" | "upwind" | "lightWind" | "strongCurrent"
   /** The first passing time with it (the arrival for darkArrival). */
   from: string
   to: string
   /** m from the departure; not shown yet, kept for marking the stretch on a map (0.19, weather on tracks). */
   fromAlong: number
   toAlong: number
-  /** The strongest value (Signal K units; the lowest for visibility, lightWind and upwind, whose value is the wind's angle off the bow in rad); null for thunder and darkArrival. */
+  /** The strongest value (Signal K units; the lowest for visibility, lightWind and upwind, whose value is the wind's angle off the bow in rad); null for thunder, darkArrival and strongCurrent. */
   peak: number | null
   /** When it is reached; for darkArrival the sunset before the arrival (null in a polar night). */
   peakAt: string | null
@@ -518,15 +520,6 @@ export type RoutePace = {
   current: number
   /** The share of the way with a forecast of the current; elsewhere (lakes, canals, past the forecast) it counts as none. */
   currentKnown: number
-  /** Where the current leaves the boat less than 0.5 kn over ground, from the first such place to the last (reckoned with 0.5 kn there); else null. */
-  against: {
-    /** m from the departure */
-    fromAlong: number
-    /** m from the departure */
-    toAlong: number
-    from: string
-    to: string
-  } | null
   locks: RoutePaceStops
   bridges: RoutePaceStops
   /** In the order passed. A lock with the bridges at it is one, and so are opening bridges within 500 m. */
@@ -1725,6 +1718,8 @@ export type TripLeg = {
   to: LegEnd
   /** m */
   distance: number
+  /** The time its locks and opening bridges take, as in `RoutePace` (0.37); 0 while they are not known. */
+  stopSeconds: number
   /** In the direction sailed. */
   geometry: LineString
   /** It starts elsewhere than the leg before ended. */

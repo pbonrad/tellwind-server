@@ -48,6 +48,7 @@ export function TripLegs({ boat, trip, tracks, onHover }: { boat: UserBoat; trip
   const base = `/boats/${encodeURIComponent(boat.id)}`
   const back = { back: { to: `${base}/trips/${encodeURIComponent(trip.id)}`, label: trip.title } } satisfies BackState
   const speed = boat.planningSpeed ?? DEFAULT_PLANNING_SPEED
+  const stopSeconds = legs.reduce((sum, l) => sum + l.stopSeconds, 0)
   const close = () => {
     setOpen(null)
     editor.stop()
@@ -68,7 +69,8 @@ export function TripLegs({ boat, trip, tracks, onHover }: { boat: UserBoat; trip
             {planProgress(plan)}
             <span className="muted">
               {' · '}
-              {t('legs.duration', { duration: formatDuration(plan.distance / speed) })}
+              {/* no current: a leg has no departure time (owner's decision 2026-12-27) */}
+              {t(stopSeconds ? 'legs.durationStops' : 'legs.duration', { duration: formatDuration(plan.distance / speed + stopSeconds) })}
               {legs.length > 1 ? ` · ${t('legs.longest', { distance: formatDistance(Math.max(...legs.map((l) => l.distance))) })}` : null}
             </span>
           </p>

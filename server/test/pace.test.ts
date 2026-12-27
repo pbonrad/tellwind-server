@@ -90,6 +90,11 @@ describe('the passage\'s clock (owner 2026-12-27)', () => {
     expect(p.against!.from).toBeGreaterThan(2 * NM)
     expect(p.against!.to).toBeLessThanOrEqual(4 * NM)
     expect(p.at(3.1 * NM) - p.at(3 * NM)).toBeCloseTo((0.1 * NM) / LEAST_SPEED, 0)
+    // the passage's alert: from when to when, and it does not make the passage harder
+    const { rating } = passage(points, s, { reverse: false, speed, depart: new Date(NOW), clock: routeClock(points, s, { speed, reverse: false }) })
+    const alert = rating.warnings.find((w) => w.kind === 'strongCurrent')
+    expect(alert).toMatchObject({ fromAlong: p.against!.from, toAlong: p.against!.to, from: new Date(NOW + p.at(p.against!.from) * 1000).toISOString(), counts: false, peak: null })
+    expect(passage(points, s, { reverse: false, speed, depart: new Date(NOW) }).rating.level).toBe(rating.level)
   })
 
   it('past the end of the forecast the plain speed', () => {

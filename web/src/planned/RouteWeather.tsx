@@ -15,10 +15,11 @@ import { useDebounced } from '../tracks/TracksPage.tsx'
 import type { PassageMap } from '../weather/passage.ts'
 import { PassageLoading } from '../weather/PassageLoading.tsx'
 import { PassageDetails, PassageOverview, usePassageView, type PassageLine } from '../weather/PassageView.tsx'
+import { PaceFacts } from './PaceFacts.tsx'
 import { BestDepartures } from './BestDepartures.tsx'
 import { DeparturePicker } from './DeparturePicker.tsx'
 import { useNowMinute } from './now.ts'
-import type { PassageChoice } from './passageChoice.ts'
+import { passageQuery, type PassageChoice } from './passageChoice.ts'
 import { useRouteWeather } from './queries.ts'
 import type { RouteWeatherChoice } from './routeWeather.ts'
 import { WaterCard } from './WaterCard.tsx'
@@ -86,11 +87,8 @@ export function RouteWeather({
   // while dragging, the departure under the pointer (written as the stepper would set it, so letting go asks nothing new)
   const dragged = Date.parse(departAt) + dragHours * 3_600_000
   const dragDepart = dragged <= Date.now() ? null : (fromLocalInput(toLocalInput(new Date(dragged))) ?? null)
-  const choice: RouteWeatherChoice = {
-    reverse,
-    depart: dragging ? dragDepart : (departText && fromLocalInput(departText)) || null,
-    speed: boat.planningSpeed ?? DEFAULT_PLANNING_SPEED,
-  }
+  const set = passageQuery(boat, passage)
+  const choice: RouteWeatherChoice = dragging ? { ...set, depart: dragDepart } : set
   // a string, so the same choice is the same value (an object would be new on every render); while dragging the
   // departure under the pointer is asked for once it rests for the same moment (owner's wish: the curves fill in)
   const asked = useDebounced(JSON.stringify(choice), 300)
@@ -177,6 +175,7 @@ export function RouteWeather({
             swapLabel={t('routeWeather.directionSwap', { direction: directionLabel(reverse), other: directionLabel(!reverse) })}
             boat={boat}
             view={view}
+            opening={route.onTheWay?.bridges.some((b) => b.opens) ?? false}
           />
           <PassageDetails
             answer={data}
@@ -299,6 +298,7 @@ function Passage({
   swapLabel,
   boat,
   view,
+  opening,
 }: {
   answer: RouteWeatherAnswer
   from: RouteEnd
@@ -308,6 +308,8 @@ function Passage({
   swapLabel: string
   boat: UserBoat
   view: ReturnType<typeof usePassageView>
+  /** There are bridges that open on the way. */
+  opening: boolean
 }) {
   return (
     <div className="route-passage">
@@ -337,6 +339,7 @@ function Passage({
         {' · '}
         <PlanningSpeed boat={boat} />
       </p>
+      <PaceFacts pace={answer.pace} opening={opening} />
       {/* under a hairline: the level, the alerts, the tiles */}
       <PassageOverview answer={answer} view={view} />
     </div>

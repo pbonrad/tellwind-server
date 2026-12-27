@@ -2,6 +2,7 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { engineDto, engineJoin, listTracksWithin, type EngineSplitDto, type TrackDto } from '../api/queries.ts'
 import type { Place } from '../tracks/geocode.ts'
+import type { BoatSize } from '../seamap/on-the-way.ts'
 import { legsOf, planOf, type TripLegDto, type TripPlanDto } from './legs.ts'
 
 export type TripState = 'planned' | 'current' | 'past'
@@ -142,12 +143,13 @@ export async function getTrip(
   boatId: string,
   tripId: string,
   now = new Date(),
+  boat?: BoatSize,
 ): Promise<(TripDto & { tracks: TrackDto[]; legs: TripLegDto[] }) | undefined> {
   if (!ID.test(tripId)) return undefined
   const { rows } = await pool.query<Row>(`${SELECT} WHERE tr.boat_id = $1 AND tr.id = $2`, [boatId, tripId])
   const r = rows[0]
   if (!r) return undefined
-  const [tracks, plans] = await Promise.all([listTracksWithin(pool, boatId, r.start_ts, r.end_ts, 'full', now), legsOf(pool, boatId, [r], now)])
+  const [tracks, plans] = await Promise.all([listTracksWithin(pool, boatId, r.start_ts, r.end_ts, 'full', now), legsOf(pool, boatId, [r], now, boat)])
   const legs = plans.get(r.id)
   return { ...dto(r, now, legs), tracks, legs: legs ?? [] }
 }

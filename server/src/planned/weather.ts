@@ -359,6 +359,12 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
   const { rating, levels } = rate(
     passing.map((x) => ({ ts: x.ts, along: x.along, course: x.direction, weather: x.weather })),
     end && { ts: new Date(arrive).toISOString(), along: distance, ...end.position },
+    pace.against && {
+      from: new Date(depart + pace.at(pace.against.from) * 1000).toISOString(),
+      to: new Date(depart + pace.at(pace.against.to) * 1000).toISOString(),
+      fromAlong: pace.against.from,
+      toAlong: pace.against.to,
+    },
   )
   const rows: RouteWeatherPointDto[] = passing.map((x, k) => ({ ...x, level: levels[k] ?? null }))
 

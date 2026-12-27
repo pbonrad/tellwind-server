@@ -3,6 +3,8 @@ import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { directed, ROUTE_COLUMNS, type RouteRow } from '../planned/line.ts'
 import { arrivalRadius, locate, NEAR_ROUTE } from '../planned/progress.ts'
+import { stopsOf } from '../planned/stops.ts'
+import { onTheWay, type BoatSize } from '../seamap/on-the-way.ts'
 import { haversine } from '../tracks/geo.ts'
 import type { Place } from '../tracks/geocode.ts'
 
@@ -33,6 +35,8 @@ export interface TripLegDto extends LegInput {
   from: LegEnd
   to: LegEnd
   distance: number
+  /** The time its locks and opening bridges take (s, planned/stops.ts); 0 while not known, and where nobody asked (`legsOf`). */
+  stopSeconds: number
   /** In the direction sailed. */
   geometry: { type: 'LineString'; coordinates: number[][] }
   /** It starts elsewhere than the leg before ended. */
@@ -56,7 +60,7 @@ export interface TripPlanDto {
 }
 
 /** What a share link shows of the plan, where it allows it: neither the routes nor the boat's tracks behind the legs. */
-export type SharedLegDto = Omit<TripLegDto, 'routeId' | 'reverse' | 'trackIds' | 'sailedAt'>
+export type SharedLegDto = Omit<TripLegDto, 'routeId' | 'reverse' | 'stopSeconds' | 'trackIds' | 'sailedAt'>
 
 export interface LegTrack {
   id: string
@@ -150,12 +154,16 @@ async function boundFor(pool: Pool, boatId: string): Promise<Position | null> {
   return rows[0] ? { latitude: rows[0].lat, longitude: rows[0].lon } : null
 }
 
-/** The legs of these trips of one boat, by trip id; trips without legs are missing. */
+/**
+ * The legs of these trips of one boat, by trip id; trips without legs are missing. `boat`: with the time their locks and
+ * bridges take for it (the trip's own page only; no current, as a leg has no departure: owner's decision 2026-12-27).
+ */
 export async function legsOf(
   pool: Pool,
   boatId: string,
   trips: Array<{ id: string; start_ts: Date; end_ts: Date }>,
   now = new Date(),
+  boat?: BoatSize,
 ): Promise<Map<string, TripLegDto[]>> {
   const out = new Map<string, TripLegDto[]>()
   if (!trips.length) return out
@@ -167,12 +175,18 @@ export async function legsOf(
   )
   const planned = new Map<string, typeof rows>()
   for (const r of rows) planned.set(r.trip_id, [...(planned.get(r.trip_id) ?? []), r])
+  const stopSeconds = new Map<string, number>()
+  if (boat) {
+    for (const r of new Map(rows.map((x) => [x.id, x])).values()) {
+      stopSeconds.set(r.id, stopsOf(await onTheWay(pool, r.id, boat), r.distance_m, { reverse: false }).reduce((sum, s) => sum + s.seconds, 0))
+    }
+  }
   for (const trip of trips) {
     const own = planned.get(trip.id)
     if (!own) continue
     const legs = own.map((r) => {
       const { line, from, to } = directed(r, r.reverse)
-      return { routeId: r.id, reverse: r.reverse, from, to, distance: r.distance_m, geometry: { type: 'LineString' as const, coordinates: line } }
+      return { routeId: r.id, reverse: r.reverse, from, to, distance: r.distance_m, stopSeconds: stopSeconds.get(r.id) ?? 0, geometry: { type: 'LineString' as const, coordinates: line } }
     })
     const all = trip.start_ts > now ? [] : await tripTracks(pool, boatId, trip.start_ts, trip.end_ts, now)
     const tracks = all.filter((t) => t.finished)

@@ -41,6 +41,8 @@ export function alertText(w: RouteRatingWarning): string {
     case 'upwind':
       // the wind on the course (2026-12-17, owner's wish: lean, the distance only; the wind chart shows the angle)
       return t('alert.upwind', { distance: format('distance', w.distance ?? null) })
+    case 'strongCurrent':
+      return t('alert.strongCurrent')
     case 'lightWind':
       // lean like the beat (owner's wish 2026-12-17): the distance only; the wind chart shows how little
       return t('alert.lightWind', { distance: format('distance', w.distance ?? null) })
@@ -125,9 +127,10 @@ const ALWAYS_SHOWN = 3
 
 /**
  * Whether an alert is always shown: it sets or raises the level, or it is thunder (sailor review: never folded), or
- * a beat (2026-12-17: "can I sail it?" is the owner's first question, never folded away).
+ * a beat (2026-12-17: "can I sail it?" is the owner's first question, never folded away), or a current as strong as the
+ * boat (0.37: it hardly gets on there).
  */
-export const mustShow = (w: RouteRatingWarning) => w.counts || w.kind === 'thunder' || w.kind === 'upwind'
+export const mustShow = (w: RouteRatingWarning) => w.counts || w.kind === 'thunder' || w.kind === 'strongCurrent' || w.kind === 'upwind'
 
 /** An alert in a few words for the folded line: "visibility 0.5 nm", "chop from astern", "arrival after dark". */
 export function alertShort(w: RouteRatingWarning): string {

@@ -117,6 +117,7 @@ export type RatingWarningKind =
   | 'darkArrival'
   | 'upwind'
   | 'lightWind'
+  | 'strongCurrent'
 
 export interface RatingWarningDto {
   kind: RatingWarningKind
@@ -413,19 +414,21 @@ function runsOf(samples: RatingSample[], rule: Rule, lengths: number[]): RatingW
 
 /**
  * The order alerts are read in (0.18.1, sailor review, owner's decision): those that set or raise the level first,
- * then thunderstorms (never folded away), a beat (2026-12-17: the question "can I sail it?" right after them), gusts,
+ * then thunderstorms (never folded away), a current as strong as the boat (2026-12-27), a beat (2026-12-17: the question "can I sail it?" right after them), gusts,
  * too little wind, short chop from astern, rain, visibility, an arrival after dark; within each by time.
  */
-const ORDER: RatingWarningKind[] = ['thunder', 'upwind', 'gusts', 'lightWind', 'shortChop', 'rain', 'visibility', 'darkArrival']
+const ORDER: RatingWarningKind[] = ['thunder', 'strongCurrent', 'upwind', 'gusts', 'lightWind', 'shortChop', 'rain', 'visibility', 'darkArrival']
 const importance = (w: RatingWarningDto) => (w.counts ? 0 : 1 + ORDER.indexOf(w.kind))
 
 /**
  * The level and alerts over a passage's samples (in order), and each sample's own level. `arrival`: when and
- * where the boat arrives, for the darkness alert (needs no forecast).
+ * where the boat arrives, for the darkness alert (needs no forecast). `against`: where the current is as strong as the
+ * boat (planned/pace.ts), an alert that never counts in the level.
  */
 export function rate(
   samples: RatingSample[],
   arrival?: { ts: string; along: number; latitude: number; longitude: number },
+  against?: Pick<RatingWarningDto, 'from' | 'to' | 'fromAlong' | 'toAlong'> | null,
 ): { rating: RatingDto; levels: Array<number | null> } {
   const covered = samples.filter((s) => s.weather)
   const max = (xs: Array<number | null>) => xs.reduce<number | null>((m, x) => (x === null ? m : m === null ? x : Math.max(m, x)), null)
@@ -459,6 +462,7 @@ export function rate(
       })
     }
   }
+  if (against) warnings.push({ kind: 'strongCurrent', ...against, peak: null, peakAt: null, counts: false })
   warnings.sort((a, b) => importance(a) - importance(b) || Date.parse(a.from) - Date.parse(b.from))
   return {
     rating: { level, setBy: level === null ? null : setByOf(rated, level), windLevel: wind, seaLevel: sea, broken, coveredUntil, warnings },

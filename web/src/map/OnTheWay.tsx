@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteArea, RouteBorder, RouteBreakwater, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLand, RouteLock, RouteRock, WayClosure, WayCorrection } from '../api/schema.gen.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
-import { formatBoatLength, formatDepth, formatDistance, formatNear } from '../format/units.ts'
+import { formatBoatLength, formatDepth, formatDistance, formatDuration, formatNear } from '../format/units.ts'
 import { formatDay } from '../format/time.ts'
 import { t, tn } from '../i18n/index.ts'
 import { countryName, Flag } from '../stats/flags.tsx'
@@ -10,7 +10,7 @@ import { BORDER_ZOOM, type WayMarker, type WayMarkersOptions } from './WayMarker
 
 /**
  * What a planned route passes (release 0.22, owner's decisions 2026-12-18): its bridges and locks in route order, each
- * bridge's clearance against the boat's air height, the distance from the start (no times at them). The same items
+ * bridge's clearance against the boat's air height, the distance from the start and (0.37) when the boat gets there. The same items
  * are markers on the route's map with a pop-up; pointing at a row raises its marker, a click opens its pop-up. From
  * OpenStreetMap: may be incomplete or old, so the tab says to check the chart (not for navigation). The harbours at
  * the start and end come first and last, with their name and kind only (owner's decision 2026-12-18).
@@ -384,6 +384,8 @@ export function OnTheWay({
   onCorrect,
   subject = 'route',
   timeAt,
+  timesFor,
+  takes,
   passing,
 }: {
   way: OnTheWayData
@@ -396,8 +398,15 @@ export function OnTheWay({
   onCorrect?: (id: string, change: WayCorrection) => Promise<unknown>
   /** `drawing`: beside a line being drawn (2026-12-24): short, and nothing said when there is nothing. */
   subject?: 'route' | 'track' | 'ahead' | 'drawing'
-  /** Under way: when the boat gets to what is that far ahead (m). A route has no times (owner's decision, 0.22). */
-  timeAt?: ((distance: number) => string) | undefined
+  /**
+   * When the boat gets to what is that far ahead (under way), or that far along the route at a departure (0.37, owner's
+   * decision 2026-12-27); null: no time there.
+   */
+  timeAt?: ((distance: number) => string | null) | undefined
+  /** A route's times: the line above the list that says for which departure they are. Its destination has one too. */
+  timesFor?: string | undefined
+  /** How long a lock (with the bridges at it) or an opening bridge takes (s), by its id. */
+  takes?: ReadonlyMap<string, number> | undefined
   /** The depths are those at a departure (0.36.0), or at the lowest tide: a switch between the two. */
   passing?: { label: string; lowest: boolean; onLowest: (lowest: boolean) => void } | undefined
 }) {
@@ -441,6 +450,7 @@ export function OnTheWay({
           {t('way.noAirHeight')} {owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : null}
         </p>
       ) : null}
+      {timesFor && items.length ? <p className="muted way-hint">{timesFor}</p> : null}
       {items.length ? (
         <ol className="way-list">
           {items.map((item) => (
@@ -465,15 +475,15 @@ export function OnTheWay({
                         <Name item={item} />
                       </span>
                       <span className="way-verdict" data-tone={toneOf(item)}>
-                        {verdictText(item, true)}
+                        {takes?.has(item.id) ? t('way.takes', { what: verdictText(item, true), time: formatDuration(takes.get(item.id)) }) : verdictText(item, true)}
                       </span>
                       <RegisterFacts item={item} link={false} />
                       {item.kind === 'bridge' && subject !== 'drawing' ? <BridgeFacts bridge={item} /> : null}
                     </span>
                     <span className="way-distance muted">
                       {item.kind === 'harbour' && item.end === 'start' ? '' : formatDistance(item.distance)}
-                      {/* the destination's own time is the ETA above the tabs */}
-                      {timeAt && item.kind !== 'harbour' ? <span className="way-time">{timeAt(item.distance)}</span> : null}
+                      {/* under way the destination's own time is the ETA above the tabs */}
+                      {timeAt && (timesFor || item.kind !== 'harbour') ? <span className="way-time">{timeAt(item.distance)}</span> : null}
                     </span>
                   </button>
                   {onCorrect && (item.kind === 'bridge' || item.kind === 'lock') ? (

@@ -5,6 +5,7 @@ import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { useDebounced } from '../tracks/TracksPage.tsx'
 import { useNowMinute } from './now.ts'
 import { useRouteWater } from './queries.ts'
+import type { RouteWeatherChoice } from './routeWeather.ts'
 import { QUARTER } from './water.ts'
 
 /** The water is worked out for departures this far ahead (ms); a little less than the server's week, so that none is refused. */
@@ -28,6 +29,13 @@ export function usePassageChoice(startReverse = false, startPlan: { depart: stri
   const [departText, setDepartText] = useState(() => (startPlan?.depart && Date.parse(startPlan.depart) > Date.now() ? toLocalInput(startPlan.depart) : ''))
   return { reverse, setReverse, departText, setDepartText }
 }
+
+/** What the route's weather is asked for with that passage: the same for both tabs, so they share one answer. */
+export const passageQuery = (boat: Pick<UserBoat, 'planningSpeed'>, { reverse, departText }: Pick<PassageChoice, 'reverse' | 'departText'>): RouteWeatherChoice => ({
+  reverse,
+  depart: (departText && fromLocalInput(departText)) || null,
+  speed: boat.planningSpeed ?? DEFAULT_PLANNING_SPEED,
+})
 
 /** "Now" by the quarter of an hour, the server's own step. */
 export const quarterOf = (now: Date) => new Date(Math.floor(now.getTime() / QUARTER) * QUARTER).toISOString()

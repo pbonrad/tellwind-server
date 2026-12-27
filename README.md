@@ -658,7 +658,11 @@ Good to know:
   arrows; past the forecast the page says how far it reaches). The passage shows when the boat leaves and arrives at the boat's planning speed, which the
   owner sets in Settings → Boat (the boat's average under way is shown there as a hint; 5 kn until
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
-  50) and takes the forecast for that hour there.
+  50) and takes the forecast for that hour there. The planning speed is your speed through the water: the forecast current is
+  added to it, a lock (with the bridges at it) counts 20 minutes and a bridge that has to open for your air height 10. A line
+  under the arrival says what each of them does (*Current saves 12 min, 1 lock takes 20 min*). All of it is rough: waiting and
+  opening times are not in it, and wind and boat speed can shift an arrival by half an hour. Where the current is as strong as
+  the boat, an alert says so.
   - **Best departures:** a button above the passage opens up to three suggested windows and a strip with every
     hour of the forecast as a departure, coloured by its level, a row per day. Easy and Light passages come first (they
     count the same), then Sustained and harder ones; the level itself says how demanding the passage is and doesn't
@@ -747,7 +751,7 @@ Good to know:
 - **On the way** (a route's tab between *Weather* and *History*): the bridges and locks along the
   route from [OpenStreetMap](https://www.openstreetmap.org) through
   [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles, in route order with the distance
-  from the start. Each bridge shows its clearance against the boat's air height (Settings → Boat →
+  from the start and about when you get there, for the departure chosen under *Weather*. Each bridge shows its clearance against the boat's air height (Settings → Boat →
   details): *Fits under*, must open (an amber badge on its icon, with the closed clearance and VHF
   channel), *Too low* (a fixed bridge
   lower than the air height) or just the clearance when Tellwind can't tell; then its kind, width,
@@ -1023,7 +1027,7 @@ you want to sail them:
   can also import a route there, or use *Add to trip* (the flag) on a route's page.
 - Where no route leads from one leg to the next, the list says so. *Add leg* puts a route at the end, *Edit order* moves it to its place.
 - *Edit order* moves legs up and down, turns them round or removes them, right in the list.
-- The page sums up the legs, the distance, the time at your planning speed and the longest leg. The
+- The page sums up the legs, the distance, about how long it takes at your planning speed with the locks and bridges (without the current, as a leg has no departure yet) and the longest leg. The
   map shows the way still ahead dashed.
 
 Legs have an order, but no days. Once the trip is on:

@@ -3322,12 +3322,12 @@ components:
       additionalProperties: false
       description: |
         An alert over a stretch of the passage (0.18). In order of importance (0.18.1): those that count first, then
-        thunder, upwind, gusts, lightWind, shortChop from astern, rain, visibility, darkArrival; within each by time.
+        thunder, strongCurrent, upwind, gusts, lightWind, shortChop from astern, rain, visibility, darkArrival; within each by time.
       required: [kind, from, to, fromAlong, toAlong, peak, peakAt, counts]
       properties:
         kind:
           type: string
-          enum: [wind, sea, windAgainstTide, shortChop, gusts, thunder, rain, visibility, darkArrival, upwind, lightWind]
+          enum: [wind, sea, windAgainstTide, shortChop, gusts, thunder, rain, visibility, darkArrival, upwind, lightWind, strongCurrent]
           description: |
             wind ≥ 22 kn, sea ≥ 1.25 m, windAgainstTide (a current flowing 120° or more from where the wind blows
             to: ≥ 1 kn under a wind of ≥ 15 kn, or ≥ 2 kn under ≥ 10 kn), shortChop (waves ≥ 1 m, height / peak
@@ -3335,11 +3335,13 @@ components:
             rain ≥ 4 mm in an hour, visibility under 1 nm, darkArrival (the arrival between sunset and sunrise; `afterDusk` tells the twilight from the dark),
             upwind (2026-12-17: the true wind under 45° off the bow, so the course needs tacking), lightWind (sustained
             wind under 7 kn); these two only for stretches of at least 2 nm, never counted in the level.
+            strongCurrent (0.37, planned passages only): where the current leaves the boat less than 0.5 kn over ground, from the first such
+            place to the last; the times count on 0.5 kn there. No peak, never counted in the level.
         from: { type: string, format: date-time, description: The first passing time with it (the arrival for darkArrival). }
         to: { type: string, format: date-time }
         fromAlong: { type: number, minimum: 0, description: 'm from the departure; not shown yet, kept for marking the stretch on a map (0.19, weather on tracks).' }
         toAlong: { type: number, minimum: 0 }
-        peak: { type: [number, 'null'], description: 'The strongest value (Signal K units; the lowest for visibility, lightWind and upwind, whose value is the wind''s angle off the bow in rad); null for thunder and darkArrival.' }
+        peak: { type: [number, 'null'], description: 'The strongest value (Signal K units; the lowest for visibility, lightWind and upwind, whose value is the wind''s angle off the bow in rad); null for thunder, darkArrival and strongCurrent.' }
         peakAt: { type: [string, 'null'], format: date-time, description: 'When it is reached; for darkArrival the sunset before the arrival (null in a polar night).' }
         counts: { type: boolean, description: 'It sets or raises the level (wind, sea, wind against tide, short chop that is not following; gusts where they raise a place''s level above its sustained wind and sea, 0.19.1).' }
         wind: { type: [number, 'null'], minimum: 0, description: 'gusts only (0.18.1): the mean wind (m/s) where the gusts peak; null where unknown.' }
@@ -3428,20 +3430,10 @@ components:
       description: >-
         What the current, locks and bridges do to the time of a planned passage (0.37); already in every time of `RouteWeather`. Rough:
         queues, opening times and closures are not in it.
-      required: [current, currentKnown, against, locks, bridges, stops, way, airHeight]
+      required: [current, currentKnown, locks, bridges, stops, way, airHeight]
       properties:
         current: { type: integer, description: 's the current adds to the time under way; below 0: saves' }
         currentKnown: { type: number, minimum: 0, maximum: 1, description: 'The share of the way with a forecast of the current; elsewhere (lakes, canals, past the forecast) it counts as none.' }
-        against:
-          type: [object, 'null']
-          additionalProperties: false
-          description: Where the current leaves the boat less than 0.5 kn over ground, from the first such place to the last (reckoned with 0.5 kn there); else null.
-          required: [fromAlong, toAlong, from, to]
-          properties:
-            fromAlong: { type: number, description: m from the departure }
-            toAlong: { type: number, description: m from the departure }
-            from: { type: string, format: date-time }
-            to: { type: string, format: date-time }
         locks: { $ref: '#/components/schemas/RoutePaceStops' }
         bridges: { $ref: '#/components/schemas/RoutePaceStops' }
         stops:
@@ -4918,13 +4910,14 @@ components:
     TripLeg:
       type: object
       description: A planned route of a trip, in the direction it is to be sailed.
-      required: [routeId, reverse, from, to, distance, geometry, gap, state, trackIds, sailedAt]
+      required: [routeId, reverse, from, to, distance, stopSeconds, geometry, gap, state, trackIds, sailedAt]
       properties:
         routeId: { type: string }
         reverse: { type: boolean, description: Sailed from the route's end to its start. }
         from: { $ref: '#/components/schemas/LegEnd' }
         to: { $ref: '#/components/schemas/LegEnd' }
         distance: { type: number, description: m }
+        stopSeconds: { type: integer, minimum: 0, description: 'The time its locks and opening bridges take, as in `RoutePace` (0.37); 0 while they are not known.' }
         geometry: { $ref: '#/components/schemas/LineString', description: In the direction sailed. }
         gap: { type: boolean, description: It starts elsewhere than the leg before ended. }
         state: { $ref: '#/components/schemas/LegState' }

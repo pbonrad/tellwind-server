@@ -30,6 +30,7 @@ export function topicOfWarning(kind: RouteRatingWarning['kind']): Topic | null {
     case 'shortChop':
       return 'waves'
     case 'windAgainstTide':
+    case 'strongCurrent':
       return 'current'
     case 'rain':
     case 'thunder':

@@ -71,7 +71,7 @@ function answer(pts: RouteWeatherPoint[], timeline: RouteWeatherSample[] = []): 
     harbourTides: { departure: null, arrival: null },
     rating: { level: 2, setBy: null, windLevel: 2, seaLevel: 2, broken: false, coveredUntil: null, warnings: [] },
     sailIndex: null,
-    pace: { current: 0, currentKnown: 0, against: null, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true },
+    pace: { current: 0, currentKnown: 0, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true },
     source: 'open-meteo', simulated: false,
   }
 }
@@ -966,7 +966,7 @@ describe('the route page section', () => {
     const sail = rows[1]!.querySelector('.sail-index-badge')!
     expect(sail.textContent).toBe('Sail index 30 %')
     expect(sail.getAttribute('title')).toBe('Sail index 30 % · 4.0 nm upwind · 3.0 nm with little wind')
-    expect(rows[1]!.querySelector('.best-departure-notes')!.textContent).toBe(`leaves in the dark · arrives ${formatWeekdayTime(at(8))} · arrives after sunset`)
+    expect(rows[1]!.querySelector('.best-departure-notes')!.textContent).toBe(`2 h 00 min · arrives ${formatWeekdayTime(at(8))} · leaves in the dark · arrives after sunset`)
     // the miles stay for the details: the cell's label (and its hover card) says why not all of the way is sailed
     expect(askedDepartures[0]!.get('speed')).toBe(String(Math.round(6 * KNOT * 1e4) / 1e4))
     // the strip: a cell per hour, by level; the forecast ends before the last one arrives

@@ -280,7 +280,7 @@ const routeWeather = (): RouteWeather => {
       ],
     },
     sailIndex: { sailIndex: 0.8, upwind: 0, lightWind: NM },
-    pace: { current: 0, currentKnown: 0, against: null, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true }, source: 'open-meteo', simulated: false,
+    pace: { current: 0, currentKnown: 0, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true }, source: 'open-meteo', simulated: false,
   }
 }
 const aheadWeather = (over: Partial<DestinationWeather> = {}): DestinationWeather => ({ ...routeWeather(), routeId: '9', asOf: '2026-06-01T09:35:00Z', ownSpeed: true, from: 4 * NM, ...over })

@@ -241,7 +241,6 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     return {
       current: Math.round(p.current),
       currentKnown: p.known,
-      against: p.against && { fromAlong: p.against.from, toAlong: p.against.to, from: ts(p.against.from), to: ts(p.against.to) },
       locks: of('lock'),
       bridges: of('bridge'),
       stops: p.stops.map((s) => ({ kind: s.kind, along: s.along, ts: ts(s.along), seconds: s.seconds, ids: s.ids })),

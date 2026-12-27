@@ -171,8 +171,9 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     return { ...track, shares: shares.map((r) => shareDto(r, baseUrl(req))), ...neighbours, ...(way ? { onTheWay: way } : {}) }
   }
 
-  async function tripDetail(req: FastifyRequest, boatId: string, tripId: string) {
-    const trip = await getTrip(pool, boatId, tripId)
+  async function tripDetail(req: FastifyRequest, boat: UserBoatDto, tripId: string) {
+    const boatId = boat.id
+    const trip = await getTrip(pool, boatId, tripId, new Date(), opts.seamap === false ? undefined : boat.details)
     if (!trip) return undefined
     const shares = (await listShares(pool, boatId, { tripId })).map((r) => shareDto(r, baseUrl(req)))
     return { ...trip, shares }
@@ -622,12 +623,12 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const boat = await boatFor(req)
     const input = validBody<TripInput>(validateTripInput, req.body)
     const id = await createTrip(pool, boat.id, input)
-    return reply.code(201).send(await tripDetail(req, boat.id, id))
+    return reply.code(201).send(await tripDetail(req, boat, id))
   })
 
   app.get('/api/v1/boats/:boatId/trips/:tripId', auth, async (req) => {
     const boat = await boatFor(req)
-    const trip = await tripDetail(req, boat.id, (req.params as { tripId: string }).tripId)
+    const trip = await tripDetail(req, boat, (req.params as { tripId: string }).tripId)
     if (!trip) throw new HttpError(404, 'not_found', 'Unknown trip')
     return trip
   })
@@ -638,7 +639,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
     const input = validBody<Partial<TripInput>>(validateTripUpdate, req.body)
     if (!(await updateTrip(pool, boat.id, tripId, input))) throw new HttpError(404, 'not_found', 'Unknown trip')
     hub.notify(boat.id) // shared pages of this trip may change (window, title)
-    return (await tripDetail(req, boat.id, tripId))!
+    return (await tripDetail(req, boat, tripId))!
   })
 
   // the planned routes the trip is made of, as one list in order (owner's decisions 2026-12-23)
@@ -649,7 +650,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise
       throw new HttpError(404, 'not_found', 'Unknown trip')
     }
     hub.notify(boat.id) // shared pages may show them
-    return (await tripDetail(req, boat.id, tripId))!
+    return (await tripDetail(req, boat, tripId))!
   })
 
   app.delete('/api/v1/boats/:boatId/trips/:tripId', auth, async (req, reply) => {

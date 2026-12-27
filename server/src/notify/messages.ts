@@ -61,6 +61,8 @@ function alertText(w: RatingWarningDto): string | null {
       return w.afterDusk === false ? 'arrival after sunset' : 'arrival after dark'
     case 'upwind':
       return `upwind for ${nm(w.distance)}`
+    case 'strongCurrent':
+      return 'current stronger than the boat'
     case 'lightWind':
       return `little wind for ${nm(w.distance)}`
     case 'rain':
