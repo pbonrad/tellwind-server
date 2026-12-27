@@ -570,14 +570,19 @@ Decided and built 2026-12-26.
 - *On the way*: depths read "For 1.5 nm, mostly 1.1 m, dry in places"; a road's two carriageways are one bridge.
 - Weather warnings give the hours when gusts or thunderstorms really start and end, no longer up to 3 hours late; the forecast marks every tile they touch.
 
-## Currents on the map - not released yet (tellwind-server)
+## Currents and passage times - Release 0.37.0 (tellwind-server)
 
 Decided and built 2026-12-27.
 
-- Currents from Rijkswaterstaat's model on the Dutch coast, in the German Bight and the Channel, elsewhere still the ocean model.
+- Currents from Rijkswaterstaat's model on the Dutch coast, the east coast of the UK, in the German Bight and the Channel, elsewhere still the ocean model.
 - Arrows on the map of the dashboard and planned routes, after Navionics: filled by how strong the current is compared with that tide's strongest, dashed by the tide alone, a click opens the day.
 - The Current chart dashes the hours for which only the rough ocean model is left.
 - Older tracks in the Wadden Sea and the Zeeland delta get the tidal current instead of the ocean model's.
+- Passage times count the current, locks and opening bridges, in the Netherlands also their opening times; the ETA under way counts the locks and bridges.
+- Suggested routes: the way round a bridge or lock out of service beside the short way, the time of each, inside wide buoyed fairways on the starboard side.
+- A route being drawn is judged at high water; the departure stands above the route page's tabs and counts for *On the way* too.
+- The wind chart has a line at the least wind to sail with and a bar for the hours upwind; a tap on an alert shows its stretches on the map.
+- The wind on the map in seven colours from blue to purple.
 
 ## Computed routes
 
