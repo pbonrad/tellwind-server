@@ -2,11 +2,11 @@ import type { MouseEvent } from 'react'
 import type { PlannedRoute, RouteDepth, RouteWater } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { shortEndName } from '../dashboard/values.ts'
-import { dayKey, formatTime, formatWeekdayTime } from '../format/time.ts'
+import { dayKey, formatTime, formatWeekday, formatWeekdayTime } from '../format/time.ts'
 import { formatBoatLength, formatDepth, formatDistance, formatNear } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { depthText } from '../map/OnTheWay.tsx'
-import { alwaysAlike, nextEnough, nextMost, partsOf, QUARTER, waterAt, windowsOn, type WaterPart, type WaterWindow } from './water.ts'
+import { alwaysAlike, barStart, nextEnough, nextMost, partsOf, QUARTER, waterAt, windowsFrom, windowsOn, type WaterPart, type WaterWindow } from './water.ts'
 
 /** A shallow place this close to an end of the route (m) is "near" it; else its distance is given. */
 const NEAR_END_M = 3 * 1852
@@ -87,7 +87,7 @@ const shallowAhead = (route: PlannedRoute, reverse: boolean, from: number) =>
 
 /**
  * Whether there is enough water at the chosen departure, and when there is (0.36.0, owner's decisions 2026-12-25): a bar with
- * that day's departures (enough, just enough, too little); no times, depth or place in words beside it, the whole box opens the shallowest place in "On the way" instead (owner, 2026-12-27). Too little all week: those with
+ * the departures of 24 hours from now on (`barStart`; enough, just enough, too little); no times, depth or place in words beside it, the whole box opens the shallowest place in "On the way" instead (owner, 2026-12-27). Too little all week: those with
  * the most water, hatched, as the skipper may know better that it fits (owner, 2026-12-26). In place of the box saying that the
  * route is too shallow at the lowest tide. Too shallow where there is no tide: only that, no times. Nothing where the departure makes no difference. By the forecast, not for navigation.
  */
@@ -113,7 +113,7 @@ export function WaterCard({
   const open = spot === undefined ? undefined : () => onShow(spot)
   return (
     <Card kind={kind} title={title} text={words} onShow={open}>
-      {differs ? <DayBar parts={partsOf(passage.water!)} at={Date.parse(passage.departAt)} onChoose={onChoose} onMiss={passage.water!.windows.length ? undefined : open} /> : null}
+      {differs ? <HoursBar start={barStart(passage.water!, Date.parse(passage.departAt))} parts={partsOf(passage.water!)} at={Date.parse(passage.departAt)} onChoose={onChoose} onMiss={passage.water!.windows.length ? undefined : open} /> : null}
     </Card>
   )
 }
@@ -152,16 +152,16 @@ function spanText(w: Pick<WaterWindow, 'from' | 'to'>, weekday: boolean): string
 }
 
 /**
- * The departures of the day: blue enough, light blue just enough, hatched the most there is, empty too little, a mark at the chosen one. A tap on such a
+ * The departures of 24 hours: blue enough, light blue just enough, hatched the most there is, empty too little, a mark at the chosen one. A tap on such a
  * part leaves then; for the mouse and touch only, the stepper above does the same for everyone.
  */
-function DayBar({ parts, at, onChoose, onMiss }: { parts: WaterPart[]; at: number; onChoose: (iso: string) => void; /** A tap beside the parts: as on the box around it. None on a week with enough water, where it is a near miss. */ onMiss?: (() => void) | undefined }) {
-  const day = new Date(at)
-  const midnight = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()
+function HoursBar({ start, parts, at, onChoose, onMiss }: { start: number; parts: WaterPart[]; at: number; onChoose: (iso: string) => void; /** A tap beside the parts: as on the box around it. None on a week with enough water, where it is a near miss. */ onMiss?: (() => void) | undefined }) {
+  // the clock's quarters of the day, midnight as the day that begins; by the calendar, as a day may have 23 or 25 hours
+  const marks = Array.from({ length: 25 }, (_, h) => h).filter((h) => new Date(start + h * 3_600_000).getHours() % 6 === 0)
   const pick = (e: MouseEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     if (!box.width) return
-    const t = midnight + Math.floor((((e.clientX - box.left) / box.width) * 86_400_000) / QUARTER) * QUARTER
+    const t = start + Math.floor((((e.clientX - box.left) / box.width) * 86_400_000) / QUARTER) * QUARTER
     const w = parts.find((x) => t >= Date.parse(x.from) && t <= Date.parse(x.to))
     if (w) onChoose(new Date(t).toISOString())
     else onMiss?.()
@@ -169,15 +169,18 @@ function DayBar({ parts, at, onChoose, onMiss }: { parts: WaterPart[]; at: numbe
   return (
     <div className="water-day" aria-hidden="true">
       <div className="water-bar" onClick={pick}>
-        <WaterParts day={day} parts={parts} />
-        <b style={{ left: `${((at - midnight) / 86_400_000) * 100}%` }} />
+        <Parts windows={windowsFrom(start, parts)} />
+        <b style={{ left: `${(Math.max(0, at - start) / 86_400_000) * 100}%` }} />
       </div>
       <div className="water-hours muted">
-        {[0, 6, 12, 18, 24].map((h) => (
-          <span key={h} style={{ left: `${(h / 24) * 100}%` }}>
-            {String(h).padStart(2, '0')}
-          </span>
-        ))}
+        {marks.map((h) => {
+          const time = new Date(start + h * 3_600_000)
+          return (
+            <span key={h} data-end={h === 0 ? 'first' : h === 24 ? 'last' : undefined} style={{ left: `${(h / 24) * 100}%` }}>
+              {time.getHours() === 0 ? formatWeekday(time) : String(time.getHours()).padStart(2, '0')}
+            </span>
+          )
+        })}
       </div>
     </div>
   )
@@ -185,5 +188,8 @@ function DayBar({ parts, at, onChoose, onMiss }: { parts: WaterPart[]; at: numbe
 
 /** The parts of one day with water, over its whole width. */
 export function WaterParts({ day, parts }: { day: Date; parts: WaterPart[] }) {
-  return windowsOn(day, parts).map((w) => <i key={w.from} data-kind={w.kind} style={{ left: `${w.from * 100}%`, width: `${(w.to - w.from) * 100}%` }} />)
+  return <Parts windows={windowsOn(day, parts)} />
+}
+function Parts({ windows }: { windows: ReturnType<typeof windowsOn> }) {
+  return windows.map((w) => <i key={w.from} data-kind={w.kind} style={{ left: `${w.from * 100}%`, width: `${(w.to - w.from) * 100}%` }} />)
 }

@@ -29,7 +29,7 @@ try {
     waterways: marks ? (wanted, signal) => marks.get(wanted, new Date(), signal, WATERWAYS_ZOOM) : undefined,
     register: marks ? (box) => listingsIn(pool, box, job.from, job.speed) : undefined,
   })
-  let answer: SuggestedRoutes = { status: found.status, routes: [], moved: [0, 0], highWater: 'highWater' in found && !!found.highWater, detour: null, blockers: ('blockers' in found && found.blockers) || [] }
+  let answer: SuggestedRoutes = { status: found.status, routes: [], moved: [0, 0], detour: null, blockers: ('blockers' in found && found.blockers) || [] }
   if ('routes' in found) {
     const depths = new Depths(tiles, seamap)
     const routes = []

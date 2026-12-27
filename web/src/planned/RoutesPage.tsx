@@ -161,7 +161,7 @@ function Done({ boatId, imported, onClose }: { boatId: string; imported: Importe
 }
 
 const routeWarning = (route: PlannedRoute) =>
-  [route.crossesLand ? landWarning(route.crossesLand) : null, route.crossesBreakwaters ? breakwaterWarning(route.crossesBreakwaters) : null, route.tooLow ? tn('way.tooLowWarning', route.tooLow) : null, route.tooShallow ? shallowWarning(route.tooShallow) : null].filter(Boolean).join(' ')
+  [route.crossesLand ? landWarning(route.crossesLand) : null, route.crossesBreakwaters ? breakwaterWarning(route.crossesBreakwaters) : null, route.tooLow ? tn('way.tooLowWarning', route.tooLow) : null, route.tooShallow ? shallowWarning() : null].filter(Boolean).join(' ')
 
 function RouteCard({ route, to }: { route: PlannedRoute; to: string }) {
   const origin = routeOrigin(route)

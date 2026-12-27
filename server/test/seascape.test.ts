@@ -8,8 +8,8 @@ import { SeamapTiles, tileSource } from '../src/seamap/tiles.ts'
 import { distances, part } from '../src/geo/line.ts'
 import { landAlong } from '../src/seamap/land.ts'
 import { dropFeet, Depths, stretches, type DepthSamples } from '../src/seascape/along.ts'
-import { correctionFor, lowWaterAt, Surveys } from '../src/seascape/datum.ts'
-import { besideOf, checkPendingDepths, depthsOf } from '../src/seascape/routes.ts'
+import { correctionFor, highWaterRise, lowWaterAt, Surveys } from '../src/seascape/datum.ts'
+import { besideOf, checkPendingDepths, depthsAtHighWater, depthsOf } from '../src/seascape/routes.ts'
 import { decodeDepths, DRYING, LAND, SeascapeTiles, UNKNOWN } from '../src/seascape/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
@@ -86,6 +86,36 @@ describe('what is tight or too shallow along a line', () => {
     expect(kinds(two)).toEqual(['shallow'])
     const line = [[5, 53], [5.0369, 53]]
     expect(depthsOf(spot(1), line, 1.83, harbour)).toMatchObject({ tooShallow: 0, stretches: [{ kind: 'unsure', depth: 1.4 }] })
+  })
+
+  it('a line being drawn is judged at an ordinary high water: what the tide solves, and how much of it (owner, 2026-12-27)', () => {
+    // south of Ameland; the IJsselmeer's correction tells a lake
+    const line = [[5.6, 53.4], [5.6377, 53.4]]
+    const rise = highWaterRise(53.4, 5.6, 20) / 100
+    expect(rise).toBeGreaterThan(1.8)
+    expect(rise).toBeLessThan(3)
+    const at = (spot: number, uncertainty = 20) => {
+      const s = samples([...many(40, 6), ...many(8, spot), ...many(52, 6)])
+      return depthsAtHighWater({ ...s, uncertainty: s.depths.map(() => uncertainty) }, line, 1.5)
+    }
+    const kinds = (d: ReturnType<typeof at>) => d.stretches.map((s) => s.kind)
+    // 0.6 m at the lowest tide: 0.9 m of tide; tight then only: nothing
+    expect(at(0.6)).toMatchObject({ tooShallow: 0, tide: 0.9, stretches: [{ kind: 'tide', depth: 0.6 }] })
+    expect(at(1.7)).toMatchObject({ tooShallow: 0, tide: null, stretches: [] })
+    // too shallow even at high water: with the depth there is then
+    const flat = at(-2)
+    expect(flat).toMatchObject({ tide: null, stretches: [{ kind: 'shallow', highWater: true }] })
+    expect(flat.stretches[0]!.depth).toBeCloseTo(rise - 2, 1)
+    expect(flat.tooShallow).toBeGreaterThan(150)
+    // without a tide as ever
+    expect(kinds(at(0.6, 10))).toEqual(['shallow'])
+    expect(at(0.6, 10).stretches[0]!.highWater).toBeUndefined()
+    expect(kinds(at(1.7, 10))).toEqual(['tight'])
+    expect(highWaterRise(52.8, 5.35, 10)).toBe(0)
+    // a shoal's slopes belong to it
+    const shoal = samples([...many(40, 6), ...many(4, 0.6), ...many(8, -2), ...many(4, 0.6), ...many(44, 6)])
+    expect(kinds(depthsAtHighWater({ ...shoal, uncertainty: shoal.depths.map(() => 20) }, line, 1.5))).toEqual(['shallow'])
+    expect(depthsAtHighWater(shoal, line, null)).toMatchObject({ status: 'no_draft', tide: null, stretches: [] })
   })
 
   it('the same samples with another draft', () => {
@@ -426,7 +456,13 @@ describe('depths and rocks on a route\'s page', () => {
   it('a line being drawn: its depths and rocks at once; tiles out of reach leave the bridges', async () => {
     await setDraft(1.9)
     const check = async (at: string, coordinates: number[][]) => (await call(at, CHECK, { cookie, method: 'POST', body: { coordinates }, params: { boatId } })).body as any
-    expect((await check(url, WADDEN)).depths).toMatchObject({ status: 'ready', stretches: [{ kind: 'shallow' }] })
+    // over the flats, for 1.9 m too shallow even at high water; for a dinghy the tide solves it
+    const flats = (await check(url, WADDEN)).depths
+    expect(flats).toMatchObject({ status: 'ready', stretches: [{ kind: 'shallow', highWater: true }, { kind: 'shallow', highWater: true }] })
+    expect(flats.tooShallow).toBeGreaterThan(1852)
+    await setDraft(0.4)
+    expect((await check(url, WADDEN)).depths).toMatchObject({ tooShallow: 0, tide: expect.any(Number), stretches: expect.arrayContaining([expect.objectContaining({ kind: 'tide' })]) })
+    await setDraft(1.9)
     expect((await check(url, BESIDE_DIKE)).depths).toMatchObject({ status: 'ready', stretches: [] })
     expect((await check(url, KIEL)).rocks.length).toBeGreaterThan(0)
     expect((await pool.query('SELECT 1 FROM route_depths')).rowCount).toBe(0)

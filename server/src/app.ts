@@ -61,7 +61,7 @@ declare module 'fastify' {
 
 export interface AppDeps {
   config: Pick<Config, 'logLevel' | 'trustProxy' | 'maxBodyBytes' | 'rateLimitPerMinute'> &
-    Partial<Pick<Config, 'apiDocs' | 'importMaxBytes' | 'maxSpeedKnots' | 'notifyUrls' | 'seamapEnabled'>>
+    Partial<Pick<Config, 'apiDocs' | 'importMaxBytes' | 'maxSpeedKnots' | 'notifyUrls' | 'seamapEnabled' | 'simulatedWeather'>>
   pool: Pool
   /** `false` silences logging (tests); a stream captures it (tests that inspect logs). */
   logger?: boolean | Writable
@@ -257,6 +257,8 @@ export function buildApp({
   void app.register(importRoutes, { ...imports, maxBytes: config.importMaxBytes ?? 64 * 1024 * 1024 })
   void app.register(signalkImportRoutes, { ...imports, onSearch: (boatId: string) => hub.notify(boatId) }) // the waiting plugin
   void app.register(plannedRoutes, {
+    // simulated weather (never in production) asks no service: the browser tests share one user
+    ...(config.simulatedWeather ? { routeWeatherPerMinute: 600 } : {}),
     pool,
     ...(geocoder ? { geocoder } : {}),
     onWorkDue: (boatId: string) => onIngested?.(boatId), // the worker: place names

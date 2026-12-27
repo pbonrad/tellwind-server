@@ -1245,6 +1245,7 @@
   margin: 0 0 var(--space-2);
 }
 .way-notes {
+  margin-top: var(--space-2);
   font-size: 0.875rem;
 }
 .way-list {
@@ -1580,10 +1581,10 @@
   position: absolute;
   transform: translateX(-50%);
 }
-.water-hours span:first-child {
+.water-hours span[data-end='first'] {
   transform: none;
 }
-.water-hours span:last-child {
+.water-hours span[data-end='last'] {
   transform: translateX(-100%);
 }
 .departure-water {
@@ -1596,19 +1597,6 @@
   width: 14px;
   height: 5px;
   border-radius: 2px;
-}
-.way-tide {
-  display: flex;
-  margin-bottom: var(--space-2);
-}
-.way-tide button {
-  flex: 1;
-  min-height: 36px;
-}
-@media (pointer: coarse) {
-  .way-tide button {
-    min-height: 44px;
-  }
 }
 /* the best departures (2026-12-19): suggested windows, then every departure hour coloured by level */
 .best-departures {
@@ -2185,6 +2173,14 @@
   display: block;
   flex-basis: 100%;
   color: var(--danger);
+}
+/* no alarm: enough water at high water */
+.editor-tide {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  font-weight: 600;
 }
 /* bridges, locks and borders of the line as drawn; faint while a changed line is checked */
 .editor-way[data-stale] {

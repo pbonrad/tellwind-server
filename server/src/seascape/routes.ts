@@ -1,6 +1,7 @@
 import type { Pool } from '../db.ts'
 import { distances, part } from '../geo/line.ts'
-import { BESIDE_M, OUTER_M, stretches, type Beside, type Depths, type DepthSamples, type Stretch } from './along.ts'
+import { believed, BESIDE_M, JOIN_M, OUTER_M, stretches, unsureAt, type Beside, type Depths, type DepthSamples, type Stretch } from './along.ts'
+import { highWaterRise } from './datum.ts'
 
 /**
  * Depths along planned routes (release 0.33), beside their bridges and locks: worked out by the worker once per line
@@ -9,17 +10,21 @@ import { BESIDE_M, OUTER_M, stretches, type Beside, type Depths, type DepthSampl
  */
 export interface DepthDto {
   id: string
-  kind: Stretch['kind']
+  /** tide: too shallow at the lowest tide, enough at an ordinary high water (a line being drawn or suggested). */
+  kind: Stretch['kind'] | 'tide'
   /** From the route's start along its line to where it begins (m), and how long it is. */
   distance: number
   length: number
-  /** Least depth at the lowest tide (m, 0 or less: falls dry), and where. */
+  /** Least depth at the lowest tide (m, 0 or less: falls dry), at an ordinary high water with `highWater`, and where. */
   depth: number
   /** Half of the stretch is deeper than this (m). */
   usual: number
   position: { latitude: number; longitude: number }
   /** The stretch's line. */
   line: [number, number][]
+  highWater?: true
+  /** kind tide: how much of it is needed (m). */
+  tide?: number
 }
 
 export interface RouteDepths {
@@ -30,6 +35,8 @@ export interface RouteDepths {
   noDepth: number
   /** How much of it is too shallow (m). */
   tooShallow: number
+  /** A line being drawn or suggested, judged at high water: how much higher than at the lowest tide the water has to stand (m); null: no more. */
+  tide?: number | null
 }
 
 const empty = (status: RouteDepths['status']): RouteDepths => ({ status, stretches: [], noDepth: 0, tooShallow: 0 })
@@ -84,6 +91,52 @@ export function depthsOf(samples: DepthSamples, line: number[][], draft: number 
   }
 }
 
+/**
+ * The same of a line being drawn or suggested (owner, 2026-12-27: whether it can be sailed at all, not at every tide): where there is a tide,
+ * at an ordinary high water. Too shallow is only what is so even then; what the tide solves says how much of it is needed, and tight
+ * water there is none. Nothing says that there is enough at one departure for all of them: that is the saved route's (planned/water.ts).
+ */
+export function depthsAtHighWater(samples: DepthSamples, line: number[][], draft: number | null, beside: Beside[] = []): RouteDepths {
+  const low = depthsOf(samples, line, draft, beside)
+  if (draft === null) return { ...low, tide: null }
+  const { length, depths, uncertainty } = samples
+  const need = Math.round(draft * 100)
+  const step = depths.length > 1 ? length / (depths.length - 1) : 0
+  const along = distances(line)
+  const counts = believed(samples, draft, beside)
+  const unsure = unsureAt(samples, draft, beside)
+  const rise = depths.map((d, i) => {
+    if (d === null || !counts(i)) return 0
+    const [lon, lat] = part(line, along, i * step, i * step)[0]!
+    return highWaterRise(lat!, lon!, uncertainty[i]!)
+  })
+  /** The stretches of some samples alone: `depth` gives theirs (cm), null leaves one out. */
+  const only = (depth: (d: number, i: number) => number | null) =>
+    depthsOf({ length, uncertainty, depths: depths.map((d, i) => (d === null || !counts(i) ? null : (depth(d, i) ?? DEEP))) }, line, draft).stretches
+  const high = (d: number, i: number) => d + rise[i]!
+  const marks = only((d, i) => (unsure[i] || (rise[i] && high(d, i) >= need) ? null : high(d, i))).map((s) => (riseIn(s) ? { ...s, highWater: true as const } : s))
+  const shallow = marks.filter((s) => s.kind === 'shallow')
+  const doubtful = only((d, i) => (unsure[i] && high(d, i) < need ? high(d, i) : null)).filter((s) => s.kind === 'shallow').map((s) => ({ ...s, id: `unsure:${s.id}`, kind: 'unsure' as const }))
+  const solved = only((d, i) => (!unsure[i] && rise[i] && d < need && high(d, i) >= need ? d : null)).filter((s) => s.kind === 'shallow')
+  // the slopes of a shoal that stays too shallow are no news of their own
+  const slope = (s: DepthDto) => shallow.some((r) => s.distance - (r.distance + r.length) < JOIN_M && r.distance - (s.distance + s.length) < JOIN_M)
+  const tide = solved.filter((s) => !slope(s)).map((s) => ({ ...s, id: `tide:${s.id}`, kind: 'tide' as const, tide: needed(draft, s.depth) }))
+  return {
+    ...low,
+    stretches: [...marks, ...doubtful, ...tide].sort((a, b) => a.distance - b.distance),
+    tooShallow: shallow.reduce((sum, s) => sum + Math.round(s.length), 0),
+    tide: solved.length ? needed(draft, Math.min(...solved.map((s) => s.depth))) : null,
+  }
+
+  function riseIn(s: DepthDto) {
+    return rise.some((r, i) => r > 0 && i * step >= s.distance && i * step <= s.distance + s.length)
+  }
+}
+/** Deeper than any draft needs (cm). */
+const DEEP = 100_000
+/** How much tide a depth at the lowest tide needs (m): rather a little more than too little. */
+const needed = (draft: number, depth: number) => Math.ceil((draft - depth) * 10 - 1e-6) / 10
+
 interface Row {
   id: string
   length_m: number
@@ -132,7 +185,7 @@ export async function drawnDepths(depths: Depths, line: number[][], draft: numbe
     const samples = await Promise.race([depths.along(line, signal), late])
     if (!samples) return empty('pending')
     const beside = await way.then(besideOf, () => [])
-    return depthsOf(samples, line, draft, beside)
+    return depthsAtHighWater(samples, line, draft, beside)
   } catch (err) {
     if (signal.aborted) return empty('pending')
     onError(err as Error)

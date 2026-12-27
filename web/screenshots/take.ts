@@ -296,15 +296,15 @@ async function main() {
       await page.locator('a.track-card', { hasText: 'Bagenkop' }).first().click()
       await page.getByRole('tab', { name: 'Weather' }).click()
       await page.locator('.topic-panel .u-over').waitFor()
-      // the side panel scrolled so the passage (its two ends, then the level) sits just under the pinned departure
+      // the side panel scrolled so the passage (its two ends, then the level) sits just under the departure
       await page.evaluate(() => {
         const passage = document.querySelector('.route-passage')!
         let box = passage.parentElement
         while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement
         if (!box) return
-        // where the departure will stick once the panel has scrolled (its sticky `top` under the panel's top)
+        // the departure is above the tabs: over the panel where that scrolls, else pinned at its top
         const controls = document.querySelector('.route-weather-controls')!
-        const pinned = box.getBoundingClientRect().top + (parseFloat(getComputedStyle(controls).top) || 0) + controls.getBoundingClientRect().height
+        const pinned = box.getBoundingClientRect().top + (box.contains(controls) ? controls.getBoundingClientRect().height : 0)
         box.scrollTop += passage.getBoundingClientRect().top - pinned - 12
         // … and further where the chart would not fit above the action bar
         const chart = document.querySelector('.topic-panel .uplot')!

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate } from 'react-router'
 import { isApiError } from '../api/client.ts'
-import type { OnTheWay as OnTheWayData, PlannedRoute, Position, PassedBridge, RouteDepth, RouteSuggestion, SuggestedRoute, SuggestionBlocker, UserBoat } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, PlannedRoute, Position, PassedBridge, RouteDepth, RouteDepths, RouteSuggestion, SuggestedRoute, SuggestionBlocker, UserBoat } from '../api/schema.gen.ts'
 import { useSession } from '../app/session.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
@@ -132,7 +132,6 @@ function together(answers: RouteSuggestion[], whole: [start: boolean, end: boole
   return {
     ...last,
     status: all.length && answers.some((a) => a.status === 'shallow') ? 'shallow' : last.status,
-    tide: answers.reduce<number | null>((most, a) => (a.tide === null ? most : Math.max(most ?? 0, a.tide)), null),
     detour: detours.length ? { longer: detours.reduce((sum, d) => sum + d.longer, 0), blockers: detours.flatMap((d) => d.blockers) } : null,
     moved: { start: whole[0] ? answers[0]!.moved.start : 0, end: whole[1] ? last.moved.end : 0 },
     routes: all.length
@@ -154,6 +153,7 @@ function together(answers: RouteSuggestion[], whole: [start: boolean, end: boole
               stretches: all.flatMap((r) => r.depths.stretches),
               noDepth: all.reduce((sum, r) => sum + r.depths.noDepth, 0),
               tooShallow: all.reduce((sum, r) => sum + r.depths.tooShallow, 0),
+              tide: all.reduce<number | null>((most, r) => (r.depths.tide == null ? most : Math.max(most ?? 0, r.depths.tide)), null),
             },
           },
         ]
@@ -614,17 +614,20 @@ function bridgeNames(bridges: Pick<PassedBridge, 'name' | 'clearance'>[]): strin
 }
 const MOST_NAMED = 3
 
-/** "46.2 nm · entry prohibited · 2 locks · too shallow for 0.3 nm · tight for 1.1 nm" */
+/** What the depths come to in a line, never for how long (owner, 2026-12-27): "too shallow", or how much tide it needs where the tide solves it. */
+const waterText = (depths: RouteDepths | undefined) => (depths?.tooShallow ? t('editor.way.shallow') : depths?.tide ? t('editor.way.tide', { tide: formatDepth(depths.tide) }) : null)
+const tightText = (depths: RouteDepths | undefined) => (depths?.stretches.some((d) => d.kind === 'tight') ? t('editor.way.tight') : null)
+
+/** "46.2 nm · entry prohibited · 2 locks · too shallow · tight" */
 function suggestedText(route: SuggestedRoute): string {
   const { coordinates, depths, clearOfRocks, prohibited } = route
-  const tight = depths.stretches.reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
   return [
     formatDistance(lengthOf(coordinates as Point[])), // as the total above, not the server's by a hair
     prohibited ? t('suggest.withProhibited') : null,
     clearOfRocks === 0 ? t('suggest.withRocks') : null,
     ...passesText(route),
-    depths.tooShallow ? t('editor.way.shallow', { length: formatDistance(depths.tooShallow) }) : null,
-    tight ? t('editor.way.tight', { length: formatDistance(tight) }) : null,
+    waterText(depths),
+    tightText(depths),
   ]
     .filter((p) => p !== null)
     .join(' · ')
@@ -682,7 +685,7 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   const unknown = route?.passes?.bridges.filter((b) => b.verdict === 'unknown') ?? []
   const notes = [
     s.same ? t('suggest.same') : null,
-    answer.status !== 'shallow' ? null : answer.tide === null ? t('suggest.shallow') : t('suggest.highWater', { tide: formatDepth(answer.tide) }),
+    answer.status === 'shallow' ? t('suggest.shallow') : null,
     routes.length === 1 && answer.detour ? detourText(answer.detour) : null,
     route?.prohibited ? t('suggest.prohibited') : null,
     moved.start >= MOVED_FAR_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
@@ -787,20 +790,19 @@ function SaveButtons({ editor, short = false }: { editor: RouteEditor; short?: b
   )
 }
 
-/** "Crosses land for 0.5 nm · 3 bridges, 1 too low · 1 lock · too shallow for 1.2 nm"; the harbours or borders only where there is nothing else (owner's decision: they are in the list). */
+/** "Crosses land for 0.5 nm · 3 bridges, 1 too low · 1 lock · needs 0.8 m of tide"; the harbours or borders only where there is nothing else (owner's decision: they are in the list). */
 function waySummary({ bridges, locks, borders, harbours, tooLow, rocks = [], land = [], breakwaters = [], areas = [], depths }: OnTheWayData): string {
   // one that normally stands open is none to wait at
   const counted = locks.filter((l) => !l.open).length
   const within = (entry: 'closed' | 'limited') => areas.reduce((sum, a) => (a.entry === entry ? sum + a.length : sum), 0)
-  const tight = (depths?.stretches ?? []).reduce((sum, d) => (d.kind === 'tight' ? sum + d.length : sum), 0)
   const parts = [
     land.length ? t('editor.way.land', { length: formatDistance(land.reduce((sum, l) => sum + l.length, 0)) }) : null,
     breakwaters.length ? tn('editor.way.breakwaters', breakwaters.length) : null,
     within('closed') ? t('editor.way.closed', { length: formatDistance(within('closed')) }) : null,
-    depths?.tooShallow ? t('editor.way.shallow', { length: formatDistance(depths.tooShallow) }) : null,
+    waterText(depths),
     bridges.length ? `${tn('editor.way.bridges', bridges.length)}${tooLow ? `, ${t('editor.way.tooLow', { count: String(tooLow) })}` : ''}` : null,
     counted ? tn('editor.way.locks', counted) : null,
-    tight ? t('editor.way.tight', { length: formatDistance(tight) }) : null,
+    tightText(depths),
     within('limited') ? t('editor.way.limited', { length: formatDistance(within('limited')) }) : null,
     rocks.length ? tn('editor.way.rocks', rocks.reduce((sum, r) => sum + r.count, 0)) : null,
   ].filter((p) => p !== null)
@@ -860,6 +862,12 @@ function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }
             </>
           ) : (
             <>
+              {found.depths?.tide && !found.depths.tooShallow ? (
+                <p className="editor-tide">
+                  <Icon name="depth" size={16} />
+                  {t('way.depth.needsTide', { tide: formatDepth(found.depths.tide) })}
+                </p>
+              ) : null}
               <WayWarning way={found} closures={editor.suggest?.state !== 'found'} onShow={onOpen} />
               {list}
             </>

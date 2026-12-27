@@ -90,11 +90,18 @@ describe('the times in "On the way" (0.37)', () => {
         <OnTheWay way={way} airHeight={null} owner highlighted={null} onHighlight={() => {}} onOpen={() => {}} subject={subject} timeAt={(d) => (d ? `at ${d}` : null)} {...more} />
       </MemoryRouter>,
     )
-  it('a route: every place and the destination, how long the lock takes, and for which departure', () => {
-    show('route', { timesFor: 'Times are rough, for leaving Mon 08:00.', stops: [stop({})] })
-    expect(screen.getByText('Times are rough, for leaving Mon 08:00.')).toBeTruthy()
+  it('a route: when it leaves at its start, every place and the destination, how long the lock takes', () => {
+    show('route', { leaving: { end: 'start', when: 'Mon 08:00' }, stops: [stop({})] })
+    expect(screen.queryByText(/Leaving/)).toBeNull()
     expect(screen.getByText('Lock · about 20 min')).toBeTruthy()
-    expect([...document.querySelectorAll('.way-time')].map((e) => e.textContent)).toEqual(['', 'at 5000', 'at 10000'])
+    expect([...document.querySelectorAll('.way-time')].map((e) => e.textContent)).toEqual(['Mon 08:00', 'at 5000', 'at 10000'])
+  })
+  it('sailed from its end: the departure is there; without a harbour at that end it is above the list', () => {
+    const { unmount } = show('route', { leaving: { end: 'end', when: 'Mon 08:00' }, timeAt: (d: number) => (d < 10_000 ? `at ${d}` : null) })
+    expect([...document.querySelectorAll('.way-time')].map((e) => e.textContent)).toEqual(['at 0', 'at 5000', 'Mon 08:00'])
+    unmount()
+    show('route', { leaving: { end: 'start', when: 'Mon 08:00' }, way: { ...way, harbours: [way.harbours[1]!] } })
+    expect(screen.getByText('Leaving Mon 08:00')).toBeTruthy()
   })
   it('closed when it gets there, a wait, on call with VHF and phone, each once (0.37)', () => {
     const lock = { ...way.locks[0]!, vhf: '20', phone: '0900 1' }

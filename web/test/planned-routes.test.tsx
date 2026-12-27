@@ -518,7 +518,7 @@ describe('suggested routes (0.33)', () => {
   const depths = (tooShallow: number) => ({ status: 'ready', stretches: [], noDepth: 0, tooShallow })
   const recommended = { kind: 'recommended', coordinates: [[10.2, 54.35], [10.4, 54.5], [10.2, 54.85]], distance: 85_192, seconds: 34_000, closures: [], clearOfRocks: 100, prohibited: false, passes: { canals: 0, locks: [], bridges: [] }, depths: depths(0) }
   const shortest = { kind: 'shortest', coordinates: [[10.2, 54.35], [10.1, 54.6], [10.2, 54.85]], distance: 53_152, seconds: 21_000, closures: [], clearOfRocks: 100, prohibited: false, passes: { canals: 0, locks: [], bridges: [] }, depths: depths(5371) }
-  const answer = (over: object = {}) => ({ status: 200, body: { status: 'ok', draft: 1.9, airHeight: 17, blockers: [], detour: null, tide: null, routes: [recommended], moved: { start: 0, end: 0 }, ...over } })
+  const answer = (over: object = {}) => ({ status: 200, body: { status: 'ok', draft: 1.9, airHeight: 17, blockers: [], detour: null, routes: [recommended], moved: { start: 0, end: 0 }, ...over } })
   const draw = async (answers: typeof suggestions, on = true) => {
     suggestRoutes = on
     suggestions = answers
@@ -556,13 +556,6 @@ describe('suggested routes (0.33)', () => {
     // taken back: not asked again by itself
     await new Promise((resolve) => setTimeout(resolve, 600))
     expect(points()).toHaveLength(2)
-  })
-
-  it('a harbour reached at high water only: how much tide it needs, not just "too shallow" (owner, 2026-12-26)', async () => {
-    draft = 1.9
-    await draw([answer({ status: 'shallow', tide: 3.9 })])
-    expect(await screen.findByText(/Only at high water: it needs about 3.9 m more water/)).toHaveTextContent(/Weather tab shows when/)
-    expect(screen.queryByText(/No way is deep enough/)).toBeNull()
   })
 
   const broken = { kind: 'bridge', name: 'Dorpsbrug', clearance: 1.2, closure: { effect: 'noService', from: '2026-02-05T08:00:00Z', until: null } }
@@ -807,7 +800,7 @@ describe('suggested routes (0.33)', () => {
     draft = 1.9
     await draw([answer({ routes: [recommended, shortest] })])
     const choice = within(await screen.findByRole('group', { name: 'Suggested routes' }))
-    expect(choice.getAllByRole('button').map((b) => b.textContent)).toEqual([expect.stringMatching(/^Recommended9 h 30 min[\d.]+ nm$/), expect.stringMatching(/^Shortest5 h 50 min[\d.]+ nm · too shallow for 2.9 nm$/)])
+    expect(choice.getAllByRole('button').map((b) => b.textContent)).toEqual([expect.stringMatching(/^Recommended9 h 30 min[\d.]+ nm$/), expect.stringMatching(/^Shortest5 h 50 min[\d.]+ nm · too shallow$/)])
     expect(choice.getByRole('button', { name: /Recommended/ })).toHaveAttribute('aria-pressed', 'true')
     expect(map.props!.edit!.others).toEqual([shortest.coordinates])
     fireEvent.click(choice.getByRole('button', { name: /Shortest/ }))
@@ -835,7 +828,7 @@ describe('suggested routes (0.33)', () => {
     await draw([answer({ routes: [{ ...recommended, clearOfRocks: 0, prohibited: true }, shortest] })])
     const cards = within(await screen.findByRole('group', { name: 'Suggested routes' }))
     expect(cards.getByRole('button', { name: /Recommended/ })).toHaveTextContent(/entry prohibited · close to rocks/)
-    expect(cards.getByRole('button', { name: /Shortest/ })).toHaveTextContent(/too shallow for 2.9 nm/)
+    expect(cards.getByRole('button', { name: /Shortest/ })).toHaveTextContent(/too shallow$/)
     expect(screen.getByText(/no way round it was found/)).toBeInTheDocument()
   })
 

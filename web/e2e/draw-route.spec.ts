@@ -215,12 +215,10 @@ test('too shallow water is marked on the route\'s page and while it is drawn', a
   try {
     await page.goto(`/boats/${boat}/routes/${id}?tab=way`)
     const list = page.getByRole('region', { name: 'On the way' })
-    // by departure (0.36.0): the simulated tide says when, so no box about the lowest tide; its marks a tap away
-    const tide = list.getByRole('group', { name: 'Depths at' })
+    // by departure (0.36.0): the simulated tide says when, so no box about the lowest tide
     // the worker looks the depths up after saving
-    await expect(tide).toBeVisible({ timeout: 30_000 })
-    await expect(tide.getByRole('button', { name: 'Leaving now' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByRole('alert').filter({ hasText: 'shallower than the boat’s draft' })).toHaveCount(0)
+    await expect(list).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('alert').filter({ hasText: 'Too shallow' })).toHaveCount(0)
     if (process.env.WATER_SHOT) {
       await page.screenshot({ path: `${process.env.WATER_SHOT}-way-${page.viewportSize()!.width}.png` })
       await page.goto(`/boats/${boat}/routes/${id}?plan=1`)
@@ -229,17 +227,14 @@ test('too shallow water is marked on the route\'s page and while it is drawn', a
       await page.screenshot({ path: `${process.env.WATER_SHOT}-weather-${page.viewportSize()!.width}.png`, fullPage: true })
       await page.goto(`/boats/${boat}/routes/${id}?tab=way`)
     }
-    await tide.getByRole('button', { name: 'Lowest tide' }).click()
-    await expect(list.getByRole('button', { name: /^Too shallow/ })).toBeVisible()
-    await list.getByRole('button', { name: /^Too shallow/ }).click()
-    await expect(page.locator('.way-popup')).toContainText('falls dry', { ignoreCase: true })
-    await page.keyboard.press('Escape')
+    await expect(list.getByRole('button', { name: 'Lowest tide' })).toHaveCount(0)
 
     await page.goto(`/boats/${boat}/routes/${id}?edit=1`)
-    const summary = page.getByRole('button', { name: /^Too shallow for/ })
+    const summary = page.locator('.editor-way-summary')
     if (phone) await expect(summary).toBeVisible()
-    else await expect(list.getByRole('button', { name: /^Too shallow/ })).toBeVisible()
-    await expect(page.locator('.map-way-marker[data-tone="alert"]')).toHaveCount(1)
+    else await expect(list.getByRole('button', { name: /^Too shallow/ }).first()).toBeVisible()
+    // over the flats too shallow even at high water
+    await expect(page.locator('.map-way-marker[data-tone="alert"]').first()).toBeVisible()
   } finally {
     await page.request.delete(`${api}/routes/${id}`, { headers })
     await page.request.patch(`${api}/details`, { headers, data: { draft: details?.draft ?? null } })

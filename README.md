@@ -636,8 +636,8 @@ Good to know:
     moved or added by hand stay, and the new way goes through them; delete one with the bin if it is in the way. *Calculate again* does without them, and so does the ring once the route was saved and opened again. The point is now fixed and drawn as a ring; moved again, the ring is paler until you tap *Route through here* once more. It is saved with the route, and *Calculate again* goes through it. A route can have up to 25.
     One on land or in too shallow water moves to the nearest water that fits. Places too far apart for one suggestion can be joined this way.
   - A start or end in a harbour too shallow for the boat at the lowest tide: the way there is worked out for high water. Within 5 nm of it the line
-    no longer goes round water that is only a little too shallow, but still avoids flats that fall dry where it can. It says how much more water than at the lowest tide
-    the way needs; it stays marked as too shallow, and once saved the Weather tab shows when there is enough, which may be on few days or never.
+    no longer goes round water that is only a little too shallow, but still avoids flats that fall dry where it can. It says how much tide
+    the way needs; once saved the Weather tab shows when there is enough, which may be on few days or never.
   - Near the start and the end it leads past red and white safe water buoys, which often mark the entrance of a channel, where that is hardly longer. It does
     not weave out through a row of buoys of one colour and back, into the ships' channel, where it can stay on one side.
   - It keeps off land, breakwaters, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
@@ -687,7 +687,7 @@ Good to know:
     it the departure.
   - **Enough water:** where the tide decides whether the boat gets through, a card under the departure says so: *Enough water*
     (half a metre more than the boat's draft, plus how far the depths may be off), *Just enough water* (at least the draft) or *Too little water*;
-    with too little or just enough, a tap on the card opens the shallowest place on the map and under *On the way*, with the depth. Its bar shows the day's departures, dark blue enough, light blue just enough, empty too little; a tap on a blue part
+    with too little or just enough, a tap on the card opens the shallowest place on the map and under *On the way*, with the depth. Its bar shows the departures of the next 24 hours (for a later departure the 24 hours after them, and so on), dark blue enough, light blue just enough, empty too little; a tap on a blue part
     sets the departure. It looks a week ahead, every quarter of an hour, at the boat's planning speed: the depth at the
     lowest tide plus the tide of the gauges nearby (up to 20 km) and what the wind adds or takes. It needs the draft, and does not know waiting times at locks.
     With too little water all week it shows when there is the most, hatched: surveys can be wrong, and you may know the place better.
@@ -779,10 +779,12 @@ Good to know:
   further out a position belongs to no country. Not for navigation, and no legal statement.
 - **Depths and rocks on the way:** the same tab lists where a planned route is *Too shallow* (less water than the
   boat's draft at the lowest tide) or *Tight* (less than half a metre more than that, plus how far the depth may be off), with the
-  least depth and for how long, and marks these stretches on the route's line: red dashes and orange. *Tight* does not say that
-  the boat fits. In tidal waters the marks show the depths when the boat passes at the chosen departure, *Lowest tide* above the list
-  the least there can be. Where the water by departure is not known, too shallow water puts a red line above the tabs; the warning sign in the routes list always means the lowest tide. It needs the draft
+  least depth, and marks these stretches on the route's line: red dashes and orange. *Tight* does not say that
+  the boat fits. In tidal waters the marks show the depths when the boat passes at the chosen departure.
+  Where the water by departure is not known, too shallow water puts a red line above the tabs; the warning sign in the routes list always means the lowest tide. It needs the draft
   (Settings → Boat → details). While you draw a route the marks follow about a second after each change.
+  A line being drawn is judged at an ordinary high water where there is a tide: *Too shallow, even at high water* is red; where the tide solves it, it only says
+  *Needs 0.8 m of tide* (above the lowest tide, with nothing to spare under the keel). Whether one departure has enough all along is on the saved route's Weather tab.
   Mapped rocks and wrecks within 100 m of the line are listed too, unless they are mapped 2 m or more deeper than the
   draft. Mapped *obstructions* are only on the map, as it hardly ever says what they are. Many rocks are not mapped at all: no entry does not mean safe.
   The depths come from public surveys through [Open Waters Seascape](https://openwaters.io/charts/seascape/). Surveys that

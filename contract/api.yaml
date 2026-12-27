@@ -4290,13 +4290,13 @@ components:
 
     RouteSuggestion:
       type: object
-      required: [status, draft, airHeight, routes, blockers, detour, tide, moved]
+      required: [status, draft, airHeight, routes, blockers, detour, moved]
       properties:
         status:
           type: string
           enum: [pending, ok, shallow, no_way, no_water, too_far]
           description: >-
-            shallow: no way without too shallow water, the routes go through it as briefly as possible; no_way: the places lie in separate
+            shallow: no way without too shallow water (even at an ordinary high water), the routes go through it as briefly as possible; no_way: the places lie in separate
             waters (a dam between them, or a bridge too low: `blockers`); no_water: no large enough water within 2 nm of one of them; too_far: more than about
             60 to 100 nm apart.
         draft: { type: number, description: "m, the boat's draft it was worked out for" }
@@ -4317,11 +4317,6 @@ components:
                 longer: { type: number, description: m }
                 blockers: { type: array, minItems: 1, maxItems: 3, items: { $ref: '#/components/schemas/SuggestionBlocker' } }
             - type: 'null'
-        tide:
-          type: [number, 'null']
-          description: >-
-            m, how much higher than at the lowest tide the water has to stand for the first route, which leads to or from a harbour too shallow
-            at the lowest tide and was worked out for high water (status shallow); else null. With several parts asked for one by one, of this part.
         moved:
           type: object
           description: How far (m) each end lies from where it was asked for; the way between is not part of the route.
@@ -4458,6 +4453,11 @@ components:
         stretches: { type: array, items: { $ref: '#/components/schemas/RouteDepth' } }
         noDepth: { type: number, description: 'm of the line without a known depth (harbours, canals, gaps in the surveys, between the marks of a channel that a survey is too coarse to show, or shows beside them)' }
         tooShallow: { type: number, description: 'm of the line that are too shallow' }
+        tide:
+          type: [number, 'null']
+          description: >-
+            Only of a line being drawn or suggested, which is judged at an ordinary high water where there is a tide (0.37): m, how much higher than at the
+            lowest tide the water has to stand where it is too shallow then and enough at high water; null: nowhere. Does not say that one departure has enough all along.
 
     RouteWater:
       type: object
@@ -4537,14 +4537,17 @@ components:
         id: { type: string }
         kind:
           type: string
-          enum: [tight, shallow, unsure]
+          enum: [tight, shallow, unsure, tide]
           description: >-
             At the lowest tide: shallow (less than the draft); unsure (the same for less than 100 m within 1 km of the harbour at an end, by a survey
             that is not an official sounding: no alarm, not in tooShallow, no part of the water by departure); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may
-            be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits.
+            be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. A line being drawn or suggested, where there is
+            a tide: shallow and unsure even at an ordinary high water (`highWater`), tide (too shallow at the lowest tide, enough then), never tight.
         distance: { type: number, description: "m from the start along the line to where it begins" }
         length: { type: number, description: m }
         depth: { type: number, description: 'm, the least depth at the lowest tide; 0 or less: falls dry' }
+        highWater: { type: boolean, description: 'The depths are those at an ordinary high water.' }
+        tide: { type: number, description: 'Of kind tide: m, how much higher than at the lowest tide the water has to stand.' }
         usual: { type: number, description: 'm at the lowest tide: half of the stretch is deeper than this' }
         position: { $ref: '#/components/schemas/Position' }
         line:

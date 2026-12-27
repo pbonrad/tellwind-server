@@ -18,8 +18,6 @@ export interface SuggestedRoutes {
   routes: (SuggestedRoute & { samples: DepthSamples })[]
   /** How far each end was moved (m). */
   moved: [number, number]
-  /** One of the harbours is too shallow at the lowest tide, the way there worked out for high water. */
-  highWater: boolean
   /** What the first route goes round, where that is much longer. */
   detour: Detour | null
   /** No way: the bridges and locks that close it, where that is why. */

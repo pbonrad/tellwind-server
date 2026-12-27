@@ -214,7 +214,7 @@ describe('suggested routes (0.33)', () => {
     set(flat, 0, grid.width - 1, grid.height - 1, -170)
     set(flat, ay - 1, bx + 2, ay + 1, -150)
     const found = await suggestOn(grid, from!, to!, { draft: 1.8 })
-    expect(found).toMatchObject({ status: 'shallow', highWater: true })
+    expect(found).toMatchObject({ status: 'shallow' })
     const { line, length } = 'routes' in found ? found.routes[0]! : { line: [], length: Infinity }
     expect(length / distances([from!, to!])[1]!).toBeLessThan(1.02)
     expect(depthsOf(grid, line)).toContain(120)

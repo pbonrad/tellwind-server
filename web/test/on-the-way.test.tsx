@@ -23,7 +23,7 @@ const way = (): OnTheWayData => ({
   removed: [],
 })
 
-const show = (data: OnTheWayData, subject: 'route' | 'track' = 'track') =>
+const show = (data: OnTheWayData, subject: 'route' | 'track' | 'drawing' = 'track') =>
   render(
     <MemoryRouter>
       <OnTheWay way={data} airHeight={null} owner highlighted={null} onHighlight={() => {}} onOpen={() => {}} subject={subject} />
@@ -204,14 +204,14 @@ describe('depths and rocks along a planned route (0.33)', () => {
   const rock = { id: '20', types: ['rock' as const], count: 1, name: null, off: 40, position: at(53.2), distance: 12_000, depth: 1.5 }
   const text = () => document.body.textContent!
 
-  it('rows in the order of the line with the least depth, rounded down, and for how long', () => {
+  it('rows in the order of the line with the least depth, rounded down, not for how long (owner, 2026-12-27)', () => {
     show({ ...shoals([stretch('a', 'shallow', 2000, 1852, 1.86), stretch('b', 'tight', 20_000, 926, 2.1), stretch('c', 'shallow', 30_000, 1852, -0.4)]), rocks: [rock] }, 'route')
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Too shallowFor 1.0 nm, down to 1.8 m1.1 nm',
+      'Too shallowDown to 1.8 m1.1 nm',
       expect.stringContaining('Molenbrug'),
       'Rock40 m from the line · mapped at 1.5 m6.5 nm',
-      'TightFor 0.50 nm, down to 2.1 m10.8 nm',
-      'Too shallowFor 1.0 nm, falls dry16.2 nm',
+      'TightDown to 2.1 m10.8 nm',
+      'Too shallowFalls dry16.2 nm',
     ])
     expect(text()).toContain('Depths approximate, check them on a chart.')
     expect(text()).not.toContain('Open Waters')
@@ -223,20 +223,34 @@ describe('depths and rocks along a planned route (0.33)', () => {
   it('unsure in a harbour: orange and a row, no warning (owner, 2026-12-27)', () => {
     const data = shoals([stretch('a', 'unsure', 57_096, 25, 1.36)])
     show(data, 'route')
-    expect(text()).toContain('Depth in the harbour uncertainFor 25 m, check it on a chart')
+    expect(text()).toContain('Depth in the harbour uncertainCheck it on a chart')
     expect(wayMarkers(data).find((m) => m.id === 'a')!.tone).toBe('open')
     cleanup()
     render(<WayWarning way={{ ...data, tooLow: 0 }} onShow={() => {}} />)
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('one shallow spot does not speak for miles: the usual depth beside the least', () => {
-    show(shoals([stretch('a', 'shallow', 2000, 3704, 0.14, 1.41), stretch('b', 'shallow', 9000, 1852, -0.4, 1.1), stretch('c', 'tight', 20_000, 1852, 1.9, 2.2)]), 'route')
-    expect(text()).toContain('For 2.0 nm, mostly 1.4 m, down to 0.1 m')
-    expect(text()).toContain('For 1.0 nm, mostly 1.1 m, dry in places')
-    expect(text()).toContain('For 1.0 nm, down to 1.9 m')
-    show(shoals([stretch('d', 'shallow', 2000, 2778, 0.04, 1.1)]), 'route')
-    expect(text()).toContain('For 1.5 nm, mostly 1.1 m, dry in places') // not "0.0 m"
+  it('a line being drawn (owner, 2026-12-27): how much tide it needs, without alarm or mark on the map; red only where high water is not enough', () => {
+    const tide = { ...stretch('a', 'tide', 2000, 3704, 0.4), tide: 1.5 }
+    const quiet = shoals([tide], { tide: 1.5 })
+    show(quiet, 'drawing')
+    expect(text()).toContain('Needs tide1.5 m')
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(text()).toContain('Judged at an ordinary high water')
+    expect(wayMarkers(quiet).find((m) => m.id === 'a')).toMatchObject({ tone: 'plain', marker: false })
+    expect(badStretches(quiet)).toEqual([])
+    cleanup()
+    const red = shoals([tide, { ...stretch('b', 'shallow', 9000, 1852, 0.7), highWater: true }], { tide: 1.5 })
+    show(red, 'drawing')
+    expect(text()).toContain('Too shallow0.7 m at high water')
+    expect(badStretches(red)).toHaveLength(1)
+    cleanup()
+    render(<WayWarning way={red} onShow={() => {}} />)
+    expect(screen.getByRole('alert').textContent).toContain('Too shallow, even at high water.')
+    cleanup()
+    // a lake
+    render(<WayWarning way={shoals([stretch('b', 'shallow', 9000, 1852, 0.7)], { tide: null })} onShow={() => {}} />)
+    expect(screen.getByRole('alert').textContent).toContain('Too shallow for the boat.')
   })
 
   it('restricted areas: prohibited red with a warning, restricted amber with a hint; on the line too', () => {
@@ -276,27 +290,21 @@ describe('depths and rocks along a planned route (0.33)', () => {
     expect(wayMarkers(data, undefined, true).map((m) => m.id)).toEqual(['a', '1'])
   })
 
-  it('a switch between the depths at the departure and at the lowest tide (0.36.0); no box where the water by departure is known', async () => {
-    const onLowest = vi.fn()
+  it('the depths at the departure (0.36.0), no switch to the lowest tide (2026-12-27); no box where the water by departure is known', () => {
     const data = shoals([stretch('a', 'shallow', 2000, 1000, 1)])
-    const props = { way: data, airHeight: null, owner: true, highlighted: null, onHighlight: () => {}, onOpen: () => {} }
-    const { rerender } = render(<MemoryRouter><OnTheWay {...props} passing={{ label: 'Leaving Thu 08:00', lowest: false, onLowest }} /></MemoryRouter>)
-    expect(screen.getByRole('button', { name: 'Leaving Thu 08:00' }).getAttribute('aria-pressed')).toBe('true')
+    render(<MemoryRouter><OnTheWay way={data} airHeight={null} owner highlighted={null} onHighlight={() => {}} onOpen={() => {}} passing /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(text()).toContain('Depths when you pass')
-    await userEvent.click(screen.getByRole('button', { name: 'Lowest tide' }))
-    expect(onLowest).toHaveBeenCalledWith(true)
-    rerender(<MemoryRouter><OnTheWay {...props} passing={{ label: 'Leaving Thu 08:00', lowest: true, onLowest }} /></MemoryRouter>)
-    expect(text()).toContain('Depths at lowest tide')
+    expect(screen.queryByRole('button', { name: 'Lowest tide' })).toBeNull()
     cleanup()
     render(<WayWarning way={data} shallows={false} onShow={() => {}} />)
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('the warning names how much is too shallow and leads to the first such stretch', () => {
+  it('the warning leads to the first such stretch', () => {
     const onShow = vi.fn()
     const { rerender, container } = render(<WayWarning way={shoals([stretch('t', 'tight', 0, 600, 2), stretch('a', 'shallow', 2000, 1852, 1)])} onShow={onShow} />)
-    expect(screen.getByRole('alert').textContent).toContain('1.0 nm of this route is shallower than the boat’s draft at lowest tide.')
+    expect(screen.getByRole('alert').textContent).toContain('Too shallow for the boat at lowest tide.')
     fireEvent.click(screen.getByRole('button', { name: 'Show' }))
     expect(onShow).toHaveBeenCalledWith('a')
     rerender(<WayWarning way={shoals([stretch('t', 'tight', 0, 600, 2)])} onShow={onShow} />)
@@ -343,7 +351,7 @@ describe('depths and rocks along a planned route (0.33)', () => {
     const data = { ...shoals([stretch('a', 'shallow', 2000, 1852, 1)]), land: [land, { ...land, id: 'm', distance: 9000, length: 178 }] }
     const onShow = vi.fn()
     render(<WayWarning way={data} onShow={onShow} />)
-    expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([expect.stringContaining('1.5 nm of this route crosses land.'), expect.stringContaining('shallower')])
+    expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([expect.stringContaining('1.5 nm of this route crosses land.'), expect.stringContaining('Too shallow')])
     fireEvent.click(screen.getAllByRole('button', { name: 'Show' })[0]!)
     expect(onShow).toHaveBeenCalledWith('l')
     cleanup()

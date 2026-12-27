@@ -19,9 +19,23 @@ export const alwaysAlike = (w: RouteWater): boolean => !!w.always || (w.windows.
 
 /** The windows on one local day, as shares of it (0..1). `day`: any time on it. */
 export function windowsOn(day: Date, windows: WaterPart[]): Array<{ kind: WaterPart['kind']; from: number; to: number }> {
-  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()
+  return windowsFrom(new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime(), windows)
+}
+
+/** The same for the 24 hours from `start` (ms). */
+export function windowsFrom(start: number, windows: WaterPart[]): Array<{ kind: WaterPart['kind']; from: number; to: number }> {
   const share = (t: number) => Math.min(1, Math.max(0, (t - start) / DAY))
   return windows.map((w) => ({ kind: w.kind, from: share(Date.parse(w.from)), to: share(Date.parse(w.to) + QUARTER) })).filter((w) => w.to > w.from)
+}
+
+/**
+ * Where the card's 24 hours begin (ms) for a departure: the hour it is now, never the past (owner, 2026-12-27: at 23:00 the
+ * day was no use); a later departure is on the next 24 hours, and so on, so that the bar stands still while the time is stepped.
+ */
+export function barStart(w: Pick<RouteWater, 'from'>, at: number): number {
+  // the first departure looked at is the quarter after now
+  const first = new Date(Date.parse(w.from) - QUARTER + 1).setMinutes(0, 0, 0)
+  return first + Math.max(0, Math.floor((at - first) / DAY)) * DAY
 }
 
 /** What the best departures make do with where none has enough, as the server's `settlesFor`. */

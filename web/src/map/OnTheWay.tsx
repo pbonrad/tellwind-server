@@ -21,7 +21,7 @@ import { BORDER_ZOOM, type WayMarker, type WayMarkersOptions } from './WayMarker
  * Bridges and locks can be renamed and removed (wrong, or listed twice), for the whole boat, and removed ones restored
  * (owner's decisions 2026-12-18; `onCorrect`, server seamap/corrections.ts).
  * 0.33: a planned route also where the water is tight or too shallow for the draft at the lowest tide, and mapped rocks near the
- * line (owner's decisions 2026-12-24); since 0.36.0 the depths when the boat passes at the chosen departure (`passing`). They mark, they never say that the boat fits.
+ * line (owner's decisions 2026-12-24); since 0.36.0 the depths when the boat passes at the chosen departure (`passing`); a line being drawn is judged at an ordinary high water (0.37). They mark, they never say that the boat fits.
  * 0.34: from an official register (so far the Dutch one) the phone number and what is out of service, now or soon: shown, the route stays (owner, 2026-12-25).
  */
 type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'land' } & RouteLand) | ({ kind: 'area' } & RouteArea) | ({ kind: 'breakwater' } & RouteBreakwater) | ({ kind: 'depth'; tight: boolean; /** Too shallow only by a survey, at a harbour: orange as well, no alarm (owner, 2026-12-27). */ unsure: boolean } & Omit<RouteDepth, 'kind'>)
@@ -83,7 +83,7 @@ const nameOf = (item: Item): string => {
   if (item.kind === 'land') return t('way.land')
   if (item.kind === 'breakwater') return t('way.breakwater')
   if (item.kind === 'area') return t(`way.area.${item.entry}`)
-  if (item.kind === 'depth') return t(item.unsure ? 'way.depth.unsure' : item.tight ? 'way.depth.tight' : 'way.depth.shallow')
+  if (item.kind === 'depth') return t(item.tide !== undefined ? 'way.depth.tide' : item.unsure ? 'way.depth.unsure' : item.tight ? 'way.depth.tight' : 'way.depth.shallow')
   if (item.kind === 'rock') return item.name ?? rockName(item)
   return item.name ?? t(UNNAMED[item.kind])
 }
@@ -125,8 +125,6 @@ function areaKinds({ categories }: RouteArea): string[] {
   return known.filter((k) => categories.includes(k)).map((k) => t(`way.area.kind.${k}`))
 }
 
-/** The usual depth is worth a word where the least one is this much less (m). */
-const MOSTLY_FROM_M = 0.5
 /** Less (m) would read "0.0 m": called dry. */
 const DRY_M = 0.1
 
@@ -156,9 +154,11 @@ export function verdictText(item: Item, inRow = false, withVhf = true): string {
     return text[0]!.toUpperCase() + text.slice(1)
   }
   if (item.kind === 'depth') {
-    if (item.unsure) return t('way.depth.unsureFor', { length: formatNear(item.length) })
-    const mostly = item.usual - Math.max(0, item.depth) >= MOSTLY_FROM_M ? 'Mostly' : ''
-    return t(`way.depth.${item.depth < DRY_M ? 'dry' : 'least'}${mostly}`, { depth: depthText(item.depth), usual: depthText(item.usual), length: formatDistance(item.length) })
+    // not for how long (owner, 2026-12-27)
+    if (item.tide !== undefined) return formatDepth(item.tide)
+    if (item.unsure) return t('way.depth.check')
+    if (item.depth < DRY_M) return t(item.highWater ? 'way.depth.dryHigh' : 'way.depth.dry')
+    return t(item.highWater ? 'way.depth.leastHigh' : 'way.depth.least', { depth: depthText(item.depth) })
   }
   if (item.kind === 'rock') {
     const off = t(item.count > 1 ? 'way.rock.nearest' : 'way.rock.off', { off: formatNear(item.off) })
@@ -204,7 +204,7 @@ const toneOf = (item: Item): WayMarker['tone'] => {
   if (item.kind === 'bridge') return item.verdict === 'tooLow' ? 'alert' : item.verdict === 'mustOpen' ? 'open' : 'plain'
   if (item.kind === 'land' || item.kind === 'breakwater') return 'alert'
   if (item.kind === 'area') return item.entry === 'closed' ? 'alert' : 'open'
-  if (item.kind === 'depth') return item.tight ? 'open' : 'alert'
+  if (item.kind === 'depth') return item.tide !== undefined ? 'plain' : item.tight ? 'open' : 'alert'
   return item.kind === 'rock' ? 'open' : 'plain'
 }
 
@@ -221,7 +221,8 @@ export function wayMarkers(way: OnTheWayData, ends?: { start: Position; end: Pos
     position: item.kind === 'harbour' ? (ends?.[item.end] ?? item.position) : item.position,
     tone: toneOf(item),
     label: `${nameOf(item)}: ${verdictText(item)}`,
-    marker: item.kind !== 'harbour',
+    // what the tide solves has no mark on the map (owner, 2026-12-27)
+    marker: item.kind !== 'harbour' && !(item.kind === 'depth' && item.tide !== undefined),
     ...(item.kind === 'harbour' ? { pin: item.end } : {}),
     ...(item.kind === 'depth' || item.kind === 'land' || item.kind === 'area' ? { line: item.line } : {}),
     ...(item.kind === 'border' ? { zoom: BORDER_ZOOM } : {}),
@@ -230,7 +231,7 @@ export function wayMarkers(way: OnTheWayData, ends?: { start: Position; end: Pos
 
 /** What is drawn over a planned route's line: tight, unsure or entry restricted (orange), too shallow, land or entry prohibited (red dashes). */
 export const badStretches = (way: OnTheWayData | null | undefined): Pick<RouteDepth, 'kind' | 'line'>[] | null =>
-  way ? [...(way.depths?.stretches ?? []), ...(way.land ?? []).map((l) => ({ kind: 'shallow' as const, line: l.line })), ...(way.areas ?? []).map((a) => ({ kind: a.entry === 'closed' ? ('shallow' as const) : ('tight' as const), line: a.line }))] : null
+  way ? [...(way.depths?.stretches ?? []).filter((d) => d.kind !== 'tide'), ...(way.land ?? []).map((l) => ({ kind: 'shallow' as const, line: l.line })), ...(way.areas ?? []).map((a) => ({ kind: a.entry === 'closed' ? ('shallow' as const) : ('tight' as const), line: a.line }))] : null
 
 /** A bridge's kind as people say it: "Bascule bridge", "Fixed bridge"; none when not mapped. */
 function categoryText(b: RouteBridge): string | null {
@@ -343,8 +344,8 @@ function WarningBox({ role, text, onShow }: { role: 'alert' | 'note'; text: stri
 }
 
 /**
- * The route page: "1.4 nm of this route crosses land.", "1 fixed bridge on this route is lower than the boat's air height.", "1.2 nm of this route are shallower
- * than the boat's draft at the lowest tide." `onShow` gets the first such bridge or stretch.
+ * The route page: "1.4 nm of this route crosses land.", "1 fixed bridge on this route is lower than the boat's air height.", "Too shallow for the boat at
+ * lowest tide.", of a line being drawn "Too shallow, even at high water." `onShow` gets the first such bridge or stretch.
  */
 export function WayWarning({ way, shallows = true, closures = true, onShow }: { way: OnTheWayData | null | undefined; /** The too shallow stretches too (not where the water by departure is known, 0.36.0). */ shallows?: boolean; /** What is out of service too (not where a suggestion says so already). */ closures?: boolean; onShow: (id: string | null) => void }) {
   const shallow = way?.depths?.stretches.find((d) => d.kind === 'shallow')
@@ -361,13 +362,13 @@ export function WayWarning({ way, shallows = true, closures = true, onShow }: { 
         <WarningBox role="alert" text={tn('way.tooLowWarning', way.tooLow)} onShow={() => onShow(way.bridges.find((b) => b.verdict === 'tooLow')?.id ?? null)} />
       ) : null}
       {shut[0] ? <WarningBox role="alert" text={tn('way.closure.warning', shut.length)} onShow={() => onShow(shut[0]!.id)} /> : null}
-      {shallow && shallows ? <WarningBox role="alert" text={shallowWarning(way!.depths!.tooShallow)} onShow={() => onShow(shallow.id)} /> : null}
+      {shallow && shallows ? <WarningBox role="alert" text={shallow.highWater ? t('way.depth.warningHigh') : way!.depths!.tide === undefined ? shallowWarning() : t('way.depth.warningAlways')} onShow={() => onShow(shallow.id)} /> : null}
     </>
   )
 }
 
-/** How much of a route is too shallow, in words (its page, the routes list). */
-export const shallowWarning = (metres: number) => t('way.depth.warning', { length: formatDistance(metres) })
+/** That a route is too shallow at the lowest tide, in words (its page, the routes list). */
+export const shallowWarning = () => t('way.depth.warning')
 
 export const landWarning = (metres: number) => t('way.land.warning', { length: formatDistance(metres) })
 
@@ -386,7 +387,7 @@ function DepthHints({ depths, owner }: { depths: RouteDepths; owner: boolean }) 
   return null
 }
 
-/** What is to be said once about the list, above it, in a line; how it was made and from what on request (owner, 2026-12-27). */
+/** What is to be said once about the list, below it, in a line; how it was made and from what on request (owner, 2026-12-27). */
 function WayNotes({ way, items, subject, then }: { way: OnTheWayData; items: Item[]; subject: 'route' | 'ahead' | 'drawing'; /** The depths are those at a departure. */ then: boolean }) {
   const depths = way.depths?.status === 'ready'
   const off = way.status === 'off'
@@ -395,7 +396,7 @@ function WayNotes({ way, items, subject, then }: { way: OnTheWayData; items: Ite
   const found = items.some((i) => i.kind !== 'harbour' && i.kind !== 'border')
   const lead = found || way.status !== 'ready' ? null : depths ? t(items.length ? 'way.nothingElse' : 'way.nothing') : subject === 'route' ? t('way.none') : null
   const details = [
-    ...(depths ? [t(then ? 'way.depth.hintThen' : 'way.depth.hint'), t('way.depth.rocks')] : []),
+    ...(depths ? [t(then ? 'way.depth.hintThen' : way.depths!.tide === undefined ? 'way.depth.hint' : 'way.depth.hintHigh'), t('way.depth.rocks')] : []),
     ...(way.depths && way.depths.noDepth >= NO_DEPTH_FROM_M ? [t('way.depth.noneWhy')] : []),
     ...(off ? [] : [t(subject === 'drawing' ? 'editor.way.source' : 'way.source')]),
     ...(way.depths ? [t('way.depth.source')] : []),
@@ -442,9 +443,9 @@ export function OnTheWay({
   onCorrect,
   subject = 'route',
   timeAt,
-  timesFor,
+  leaving,
   stops: found,
-  passing,
+  passing = false,
 }: {
   way: OnTheWayData
   airHeight: number | null
@@ -461,12 +462,12 @@ export function OnTheWay({
    * decision 2026-12-27); null: no time there.
    */
   timeAt?: ((distance: number) => string | null) | undefined
-  /** A route's times: the line above the list that says for which departure they are. Its destination has one too. */
-  timesFor?: string | undefined
+  /** A route's times: when it sets out and from which end, at that harbour's row (owner, 2026-12-27), or above the list where there is none. Its destination has a time too. */
+  leaving?: { end: 'start' | 'end'; when: string } | undefined
   /** How the boat finds the locks and opening bridges, and how long they take (0.37). */
   stops?: RouteStop[] | undefined
-  /** The depths are those at a departure (0.36.0), or at the lowest tide: a switch between the two. */
-  passing?: { label: string; lowest: boolean; onLowest: (lowest: boolean) => void } | undefined
+  /** The depths are those at the departure (0.36.0), not at the lowest tide. No switch between the two (owner, 2026-12-27). */
+  passing?: boolean
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const track = subject === 'track'
@@ -479,16 +480,6 @@ export function OnTheWay({
   if (underway && !items.length) return underway
   return (
     <section className="way" aria-label={t('tabs.way')}>
-      {passing ? (
-        <div className="segmented way-tide" role="group" aria-label={t('way.depthsAt')}>
-          <button type="button" aria-pressed={!passing.lowest} onClick={() => passing.onLowest(false)}>
-            {passing.label}
-          </button>
-          <button type="button" aria-pressed={passing.lowest} onClick={() => passing.onLowest(true)}>
-            {t('way.lowestTide')}
-          </button>
-        </div>
-      ) : null}
       {underway ? (
         underway
       ) : track ? (
@@ -499,13 +490,12 @@ export function OnTheWay({
         <p className="muted way-hint">{t('way.off')}</p>
       ) : null}
       {way.depths ? <DepthHints depths={way.depths} owner={owner} /> : null}
-      {track ? null : <WayNotes way={way} items={items} subject={subject} then={!!passing && !passing.lowest} />}
       {!track && airHeight === null && way.bridges.length ? (
         <p className="muted way-hint">
           {t('way.noAirHeight')} {owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : null}
         </p>
       ) : null}
-      {timesFor && items.length ? <p className="muted way-hint">{timesFor}</p> : null}
+      {leaving && items.length && !items.some((i) => i.kind === 'harbour' && i.end === leaving.end) ? <p className="muted way-hint">{t('way.leaving', { when: leaving.when })}</p> : null}
       {items.length ? (
         <ol className="way-list">
           {items.map((item) => (
@@ -539,7 +529,7 @@ export function OnTheWay({
                     <span className="way-distance muted">
                       {item.kind === 'harbour' && item.end === 'start' ? '' : formatDistance(item.distance)}
                       {/* under way the destination's own time is the ETA above the tabs */}
-                      {timeAt && (timesFor || item.kind !== 'harbour') ? <span className="way-time">{timeAt(item.distance)}</span> : null}
+                      {timeAt && (leaving || item.kind !== 'harbour') ? <span className="way-time">{item.kind === 'harbour' && item.end === leaving?.end ? leaving.when : timeAt(item.distance)}</span> : null}
                     </span>
                   </button>
                   {onCorrect && (item.kind === 'bridge' || item.kind === 'lock') ? (
@@ -560,6 +550,8 @@ export function OnTheWay({
         </ol>
       ) : null}
       {way.depths && way.depths.noDepth >= NO_DEPTH_FROM_M ? <p className="muted way-no-depth">{t('way.depth.none', { length: formatDistance(way.depths.noDepth) })}</p> : null}
+      {/* below the list (owner, 2026-12-27) */}
+      {track ? null : <WayNotes way={way} items={items} subject={subject} then={passing} />}
       {onCorrect && way.removed.length ? <Removed removed={way.removed} onRestore={(id) => onCorrect(id, { hidden: false })} /> : null}
       {track ? <p className="muted way-source">{t('way.source')}</p> : null}
     </section>

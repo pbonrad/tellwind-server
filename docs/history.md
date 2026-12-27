@@ -481,6 +481,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Enough water on the route page (0.36.0, 2026-12-25; owner's decisions on pictures): a card under the departure instead of the box about the lowest tide; a blue bar
   under each day of the best departures rather than dimming alone; only hours with enough water suggested, not just enough; the marks follow the departure.
   No button with the next times, no "if you leave by …" and no depth and place on the card (owner, 2026-12-27): the bar, the map and "On the way" show it.
+  The bar shows 24 hours from now on, not the calendar day (owner, 2026-12-27: at 23:00 it was all past); a later departure is on the 24 hours after them, and so on.
 - Too little water on the dashboard's "Leaving now" (0.36.0, owner, 2026-12-25): in words beside the next destination on every tab; how much, where and the next time with enough on
   the Passage tab, where just enough is said too. Enough is not mentioned.
 - Never enough water (owner, 2026-12-26: "I might know better that it fits"): the times with the most water are shown and suggested, tide by tide with their depth, still called
@@ -526,6 +527,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Depths at harbours (owner, 2026-12-27: any harbour has to be checked anyhow, so no big red warning): a shallow stretch under 100 m within 1 km of the harbour at an end is orange and "Depth in the
   harbour uncertain", without a warning, where only a survey shows it. Found at Harlingen, where Rijkswaterstaat's soundings stop in the entrance at 6 m and the old survey goes on with 1.4 m. An official
   sounding, a longer stretch (a bar before the entrance) and everything further out stay red. Of the 21 routes in the dev database only that mark changed.
+- "On the way" of a route (owner, 2026-12-27): no line "Times are rough, for leaving …", the departure stands at the harbour the boat leaves from; no switch to the depths at the
+  lowest tide, always those at the chosen departure where they are known; "Depths approximate, check them on a chart" below the list.
+  Nowhere in the list and its warnings for how long it is too shallow or tight ("too much information that does not really help me").
+- A line being drawn or suggested is judged at an ordinary high water (owner, 2026-12-27, on pictures: "I want to see if I can sail it"): red only where it is too shallow even then or
+  where there is no tide; what the tide solves says "Needs 2.0 m of tide", without alarm or mark on the map; tight in tidal water is not said. Ordinary: half as far above mean sea level as
+  the lowest tide lies below it, checked against 64 gauges from Portugal to Denmark (their average high water: 0.65 in the middle, 5 of them under 0.47). Suggested routes likewise.
+- The departure's row above the route page's tabs (owner, 2026-12-27), since it also decides the depths and times in "On the way"; also over History, so that the tabs don't jump.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

@@ -42,7 +42,7 @@ export interface SuggestedRoute {
 
 export type Suggestion =
   /** shallow: no way without too shallow water. `moved`: how far each end lies from where it was asked for (m). */
-  | { status: 'ok' | 'shallow'; routes: SuggestedRoute[]; moved: [number, number]; /** Worked out for high water: a harbour too shallow at the lowest tide (highwater.ts). */ highWater?: true; detour?: Detour }
+  | { status: 'ok' | 'shallow'; routes: SuggestedRoute[]; moved: [number, number]; detour?: Detour }
   /** no_way: separate waters (a dam, a bridge too low, a lock not worked: `blockers`); no_water: none near an end; too_far: beyond the largest area. */
   | { status: 'no_way' | 'no_water' | 'too_far'; blockers?: Blocker[] }
 
@@ -167,8 +167,8 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OnGrid, 
       if (tidal.length && costs === THROUGH_RED && !raised) {
         const high = atHighWater(grid, found.line, tidal.map((end) => found.line.at(-end)!), opts.draft)
         const there = high && (await searchOn(high, from, to, opts, canals, register, closing, true))
-        // at the lowest tide it stays too shallow
-        if (there && 'routes' in there.found) return { ...there, found: { ...there.found, status: 'shallow', highWater: true } }
+        // a harbour too shallow at the lowest tide (highwater.ts): so it stays then
+        if (there && 'routes' in there.found) return { ...there, found: { ...there.found, status: 'shallow' } }
       }
       const best = await search.pastSafeWater(await search.unwoven(found, ends, costs, last), ends, costs, last)
       const routes = [best]

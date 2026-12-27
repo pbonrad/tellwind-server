@@ -1210,7 +1210,7 @@ export type RouteSuggestionInput = {
 }
 
 export type RouteSuggestion = {
-  /** shallow: no way without too shallow water, the routes go through it as briefly as possible; no_way: the places lie in separate waters (a dam between them, or a bridge too low: `blockers`); no_water: no large enough water within 2 nm of one of them; too_far: more than about 60 to 100 nm apart. */
+  /** shallow: no way without too shallow water (even at an ordinary high water), the routes go through it as briefly as possible; no_way: the places lie in separate waters (a dam between them, or a bridge too low: `blockers`); no_water: no large enough water within 2 nm of one of them; too_far: more than about 60 to 100 nm apart. */
   status: "pending" | "ok" | "shallow" | "no_way" | "no_water" | "too_far"
   /** m, the boat's draft it was worked out for */
   draft: number
@@ -1225,8 +1225,6 @@ export type RouteSuggestion = {
     longer: number
     blockers: SuggestionBlocker[]
   } | null
-  /** m, how much higher than at the lowest tide the water has to stand for the first route, which leads to or from a harbour too shallow at the lowest tide and was worked out for high water (status shallow); else null. With several parts asked for one by one, of this part. */
-  tide: number | null
   /** How far (m) each end lies from where it was asked for; the way between is not part of the route. */
   moved: {
     start: number
@@ -1339,6 +1337,8 @@ export type RouteDepths = {
   noDepth: number
   /** m of the line that are too shallow */
   tooShallow: number
+  /** Only of a line being drawn or suggested, which is judged at an ordinary high water where there is a tide (0.37): m, how much higher than at the lowest tide the water has to stand where it is too shallow then and enough at high water; null: nowhere. Does not say that one departure has enough all along. */
+  tide?: number | null
 }
 
 /** When there is enough water along a planned route (0.36). Approximate: not for navigation, and enough does not say that the boat fits. pending: its depths are not worked out yet; no_draft: the boat's draft is not known; no_tide: a shallow place has no tide gauge near enough; failed: the gauges are out of reach. Only ready says anything about departures. */
@@ -1407,14 +1407,18 @@ export type RouteWater = {
 
 export type RouteDepth = {
   id: string
-  /** At the lowest tide: shallow (less than the draft); unsure (the same for less than 100 m within 1 km of the harbour at an end, by a survey that is not an official sounding: no alarm, not in tooShallow, no part of the water by departure); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. */
-  kind: "tight" | "shallow" | "unsure"
+  /** At the lowest tide: shallow (less than the draft); unsure (the same for less than 100 m within 1 km of the harbour at an end, by a survey that is not an official sounding: no alarm, not in tooShallow, no part of the water by departure); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. A line being drawn or suggested, where there is a tide: shallow and unsure even at an ordinary high water (`highWater`), tide (too shallow at the lowest tide, enough then), never tight. */
+  kind: "tight" | "shallow" | "unsure" | "tide"
   /** m from the start along the line to where it begins */
   distance: number
   /** m */
   length: number
   /** m, the least depth at the lowest tide; 0 or less: falls dry */
   depth: number
+  /** The depths are those at an ordinary high water. */
+  highWater?: boolean
+  /** Of kind tide: m, how much higher than at the lowest tide the water has to stand. */
+  tide?: number
   /** m at the lowest tide: half of the stretch is deeper than this */
   usual: number
   position: Position

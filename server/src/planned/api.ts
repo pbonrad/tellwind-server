@@ -21,7 +21,7 @@ import type { WaterwayRegisters } from '../registers/register.ts'
 import { closedOn, type Blocker } from '../routing/suggest.ts'
 import type { Suggester } from '../routing/suggester.ts'
 import type { Depths } from '../seascape/along.ts'
-import { besideOf, depthsOf, drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
+import { besideOf, depthsAtHighWater, drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
 import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { openingWindows } from '../registers/hours.ts'
@@ -488,7 +488,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
         return 'busy' as const
       })
     if (found === 'busy') throw new HttpError(503, 'unavailable', 'No route could be worked out now', { 'Retry-After': '30' })
-    if (found === 'pending') return { status: 'pending', draft, airHeight, routes: [], blockers: [], detour: null, tide: null, moved: { start: 0, end: 0 } }
+    if (found === 'pending') return { status: 'pending', draft, airHeight, routes: [], blockers: [], detour: null, moved: { start: 0, end: 0 } }
     const places = (line: [number, number][]) => line.map((p) => p.map((v) => Number(v.toFixed(6))))
     /** Its bridges and locks as "On the way" counts them (with the boat's corrections), so that both say the same; the search's own when that takes too long. */
     const said = ({ kind, name, clearance, closure }: Blocker) => ({ kind, name, clearance, closure })
@@ -498,7 +498,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
         const stops = suggestedStops(way, passed, length)
         return { seconds: Math.round(secondsTo(length, speed, stops)), closures: closedOn(route).map(said), inTime: backInTime(route, speed, stops, new Date()) }
       }
-      const depths = (beside = [] as Parameters<typeof depthsOf>[3]) => depthsOf(samples, line, draft, beside)
+      const depths = (beside = [] as Parameters<typeof depthsAtHighWater>[3]) => depthsAtHighWater(samples, line, draft, beside)
       if (!passed) return { passes: null, depths: depths(), ...timed(null) }
       const canals = Math.round(passed.canals)
       const own = { canals, locks: passed.locks, bridges: passed.bridges.map(({ name, verdict, clearance }) => ({ name, verdict, clearance })) }
@@ -519,16 +519,13 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     })
     // back in service by the time the boat gets there: no reason to go round
     if (routes[1]?.route.kind === 'short' && routes[1].inTime) routes.reverse()
-    const shallows = routes[0]?.route.depths.stretches.filter((s) => s.kind === 'shallow').map((s) => s.depth) ?? []
     return {
-      // looked for through shallow water, but the lines found stay clear of it
+      // looked for through shallow water, but the lines found stay clear of it, or the tide solves it
       status: found.status === 'shallow' && asked.every((a) => !a.depths.tooShallow) ? 'ok' : found.status,
       draft,
       airHeight,
       blockers: found.blockers.map(said),
       detour: found.detour && { longer: Math.round(found.detour.longer), blockers: found.detour.blockers.map(said) },
-      // rather a little more than too little
-      tide: found.highWater && shallows.length ? Math.ceil((draft - Math.min(...shallows)) * 10 - 1e-6) / 10 : null,
       routes: routes.map((r) => r.route),
       moved: { start: Math.round(found.moved[0]), end: Math.round(found.moved[1]) },
     }

@@ -18,15 +18,16 @@ import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { EndRow } from '../tracks/TrackOverview.tsx'
 import { backFrom } from '../tracks/TrackPage.tsx'
 import { RouteCourse } from './Course.tsx'
+import { DepartureRow } from './DepartureRow.tsx'
 import { apartTooLittle, EditorBars, EditorPanel, LeaveGuard, MapWorking, useRouteEditor } from './RouteEditor.tsx'
 import { DestinationMenu } from './Destination.tsx'
 import { badStretches, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import { useWayOpened } from '../map/WayMarkers.tsx'
 import { RouteHistory } from './RouteHistory.tsx'
 import { RouteWeather, type RouteWeatherMap } from './RouteWeather.tsx'
-import { passageQuery, usePassageChoice, usePassageWater, type PassageChoice } from './passageChoice.ts'
+import { useDeparture, usePassageChoice, usePassageWater, type PassageChoice } from './passageChoice.ts'
 import { passingTimes } from './passingTimes.ts'
-import { useCorrectRouteWay, useDeleteRoute, useRoute, useRouteWeather, useUpdateRoute } from './queries.ts'
+import { useCorrectRouteWay, useDeleteRoute, useRoute, useUpdateRoute } from './queries.ts'
 import { routeTitle } from './text.ts'
 import { AddToTrip } from '../trips/AddToTrip.tsx'
 import { useTrips } from '../trips/queries.ts'
@@ -58,13 +59,12 @@ export function RoutePage() {
   const [startPlan] = useState(() => (params.get('plan') === '1' ? { depart: params.get('depart') } : null))
   const passage = usePassageChoice(startReverse, startPlan)
   const { water, settled } = usePassageWater(boat, route, passage)
-  // the depths when the boat passes at the chosen departure (0.36.0), unless the lowest tide is asked for
-  const [lowest, setLowest] = useState(false)
+  // the depths when the boat passes at the chosen departure (0.36.0)
   const passing = water?.status === 'ready' && route?.onTheWay?.depths?.stretches.length ? water.passing : null
   const way = useMemo(() => {
     const all = route?.onTheWay
-    return all?.depths && passing && !lowest ? { ...all, depths: { ...all.depths, stretches: passing.stretches, tooShallow: passing.tooShallow } } : all
-  }, [route, passing, lowest])
+    return all?.depths && passing ? { ...all, depths: { ...all.depths, stretches: passing.stretches, tooShallow: passing.tooShallow } } : all
+  }, [route, passing])
   const asked = params.get('tab')
   const tab: RouteTab = asked === 'history' ? 'history' : asked === 'way' && way ? 'way' : 'weather'
   // the bridge or lock pointed at in the list, and the one whose pop-up is open
@@ -84,7 +84,6 @@ export function RoutePage() {
   const saveEnd = (which: 'startPlace' | 'endPlace') => (place: PlaceInput | null) => update.mutateAsync({ [which]: place })
   // the depths at the departure, as the water card has them
   const showWater = (id: string) => {
-    setLowest(false)
     selectTab('way')
     show(id)
   }
@@ -156,6 +155,7 @@ export function RoutePage() {
               setOpened(id)
             }}
           />
+          <DepartureRow boat={boat} route={route} passage={passage} />
           <Tabs
             tabs={[
               { key: 'weather' as const, label: t('tabs.weather'), content: () => <RouteWeather boat={boat} route={route} onMap={setWeatherMap} passage={passage} water={water} onShowWay={showWater} startOpen={!!startPlan} /> },
@@ -170,7 +170,7 @@ export function RoutePage() {
                           route={route}
                           passage={passage}
                           way={way}
-                          passing={passing ? { label: passage.departText ? t('way.leaving', { when: formatWeekdayTime(passing.depart) }) : t('way.leavingNow'), lowest, onLowest: setLowest } : undefined}
+                          passing={!!passing}
                           airHeight={boat.details.airHeight}
                           owner={boat.role === 'owner'}
                           highlighted={highlighted}
@@ -216,20 +216,20 @@ export function RoutePage() {
 
 /** "On the way" with the times at the departure chosen on the Weather tab (0.37), from the same answer; without one no times. */
 function RouteWay({ boat, route, passage, ...list }: { boat: BoatWithStatus; route: PlannedRoute; passage: PassageChoice } & ComponentProps<typeof OnTheWay>) {
-  const { data } = useRouteWeather(boat.id, route.id, passageQuery(boat, passage))
+  const { data } = useDeparture(boat, route, passage).query
   const times = useMemo(() => {
     if (!data) return {}
     const at = passingTimes(data)
-    const [when, depart] = [formatWeekdayTime(data.depart), new Date(data.depart)]
+    const depart = new Date(data.depart)
     return {
       timeAt: (distance: number) => {
         const ms = at(distance)
         return ms === null ? null : formatClock(new Date(ms), depart)
       },
-      timesFor: data.reverse ? t('way.timesFrom', { place: shortEndName(route.end), when }) : t('way.times', { when }),
+      leaving: { end: data.reverse ? ('end' as const) : ('start' as const), when: formatWeekdayTime(data.depart) },
       stops: data.pace.stops,
     }
-  }, [data, route.end])
+  }, [data])
   return <OnTheWay {...list} {...times} />
 }
 

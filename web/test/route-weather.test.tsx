@@ -8,6 +8,7 @@ import { createQueryClient } from '../src/app/session.ts'
 import { applyUnits } from '../src/format/units.ts'
 import { dayKey, formatDay, formatTime, formatWeekdayTime, formatWeekdayDay } from '../src/format/time.ts'
 import { usePassageChoice } from '../src/planned/passageChoice.ts'
+import { DepartureRow } from '../src/planned/DepartureRow.tsx'
 import { RouteWeather } from '../src/planned/RouteWeather.tsx'
 import { hourOk, pickerDays } from '../src/planned/DeparturePicker.tsx'
 import { routeChartData, routeDecoration } from '../src/planned/RouteWeatherCharts.tsx'
@@ -501,9 +502,15 @@ describe('the route page section', () => {
       }),
     )
   }
-  /** The page keeps the departure (0.36.0); here a stand-in for it. */
+  /** The page keeps the departure (0.36.0) and has its row above the tabs; here a stand-in for it. */
   function Page({ startPlan, water, ...props }: { boat: BoatWithStatus; onMap: (m: RouteWeatherMap) => void; startPlan: { depart: string | null } | null; water?: RouteWater | undefined }) {
-    return <RouteWeather {...props} route={route} passage={usePassageChoice(false, startPlan)} water={water} onShowWay={() => {}} startOpen={!!startPlan} />
+    const passage = usePassageChoice(false, startPlan)
+    return (
+      <>
+        <DepartureRow boat={props.boat} route={route} passage={passage} />
+        <RouteWeather {...props} route={route} passage={passage} water={water} onShowWay={() => {}} startOpen={!!startPlan} />
+      </>
+    )
   }
   const show = (b: BoatWithStatus = boat, onMap: (m: RouteWeatherMap) => void = () => {}, startPlan: { depart: string | null } | null = null, water?: RouteWater) =>
     render(
