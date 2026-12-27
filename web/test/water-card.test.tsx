@@ -12,7 +12,7 @@ const D0 = new Date(2026, 11, 31).getTime()
 const at = (h: number) => new Date(D0 + h * HOUR).toISOString()
 
 const water = (more: Partial<RouteWater> = {}): RouteWater => ({
-  status: 'ready', reverse: false, speed: 2.5, from: at(0), to: at(168), always: null, decides: { distance: 10_900, position: { latitude: 53.46, longitude: 6.2 }, depth: 0.4 }, atBest: null, most: [], windUntil: null, passing: null,
+  status: 'ready', reverse: false, speed: 2.5, current: true, from: at(0), to: at(168), always: null, decides: { distance: 10_900, position: { latitude: 53.46, longitude: 6.2 }, depth: 0.4 }, atBest: null, most: [], windUntil: null, passing: null,
   windows: [
     { from: at(0), to: at(5.75), kind: 'enough' },
     { from: at(10.25), to: at(11.5), kind: 'tight' },

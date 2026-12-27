@@ -2336,7 +2336,8 @@ paths:
         with the high and low water around the departure and the arrival (0.18). `rating` (0.18): how
         demanding the passage is (1 easy … 5 dangerous, OhMyWind's route complexity) and its alerts (gusts
         from 26 kn and thunder whatever the boat's moored warning settings, which `settings` reports). The forecast for a route's points is
-        fetched once an hour; other directions, departures and speeds use it. At most 30 requests a minute per user.
+        fetched once an hour; other directions, departures and speeds use it. `speed` is through the water (0.37): the forecast's
+        current, and 20 min per lock and 10 min per bridge that must open, count in every time (`pace`). At most 30 requests a minute per user.
       parameters:
         - { name: reverse, in: query, schema: { type: boolean, default: false }, description: 'Sailed from the end to the start.' }
         - { name: from, in: query, schema: { type: number, minimum: 0, default: 0 }, description: 'Set out this far along the route (m, in the direction sailed; 0.28): a boat that stopped on the way.' }
@@ -2412,7 +2413,7 @@ paths:
         When there is enough water along a planned route (0.36; owner and crew, never on share pages; a forecast from public surveys,
         not for navigation): every quarter of an hour of the coming week as a departure at `speed`, with the depths at the lowest
         tide plus how high the water stands when the boat passes, from tide gauges and, as far as the forecast goes, the wind.
-        Waiting at locks or for the tide is not known. At most 60 requests a minute per user. 503 with DEPTHS_ENABLED or TIDES_ENABLED=false.
+        The current, locks and bridges count as in the weather along the route (0.37); queues at locks and waiting for the tide are not known. At most 60 requests a minute per user. 503 with DEPTHS_ENABLED or TIDES_ENABLED=false.
       parameters:
         - { name: reverse, in: query, schema: { type: boolean, default: false }, description: 'Sailed from the end to the start.' }
         - { name: from, in: query, schema: { type: number, minimum: 0, default: 0 }, description: 'Set out this far along the route (m, in the direction sailed).' }
@@ -3392,13 +3393,13 @@ components:
     RouteWeather:
       type: object
       additionalProperties: false
-      required: [reverse, from, depart, arrive, speed, distance, forecastEnd, settings, points, timeline, harbourTides, rating, sailIndex, source, simulated]
+      required: [reverse, from, depart, arrive, speed, distance, forecastEnd, settings, points, timeline, harbourTides, rating, sailIndex, pace, source, simulated]
       properties:
         reverse: { type: boolean }
         from: { type: number, minimum: 0, description: 'Where along the route the passage starts (m, in the direction sailed; 0.28): 0, or the boat under way. Every `along` counts from there.' }
         depart: { type: string, format: date-time }
         arrive: { type: string, format: date-time }
-        speed: { type: number, description: m/s }
+        speed: { type: number, description: 'm/s through the water' }
         distance: { type: number, description: m }
         forecastEnd: { type: string, format: date-time, description: The last forecast hour. }
         settings: { $ref: '#/components/schemas/WeatherAlertSettings' }
@@ -3417,8 +3418,55 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/PassageSailIndex'
+        pace: { $ref: '#/components/schemas/RoutePace' }
         source: { type: string, enum: [open-meteo, simulated] }
         simulated: { type: boolean }
+
+    RoutePace:
+      type: object
+      additionalProperties: false
+      description: >-
+        What the current, locks and bridges do to the time of a planned passage (0.37); already in every time of `RouteWeather`. Rough:
+        queues, opening times and closures are not in it.
+      required: [current, currentKnown, against, locks, bridges, stops, way, airHeight]
+      properties:
+        current: { type: integer, description: 's the current adds to the time under way; below 0: saves' }
+        currentKnown: { type: number, minimum: 0, maximum: 1, description: 'The share of the way with a forecast of the current; elsewhere (lakes, canals, past the forecast) it counts as none.' }
+        against:
+          type: [object, 'null']
+          additionalProperties: false
+          description: Where the current leaves the boat less than 0.5 kn over ground, from the first such place to the last (reckoned with 0.5 kn there); else null.
+          required: [fromAlong, toAlong, from, to]
+          properties:
+            fromAlong: { type: number, description: m from the departure }
+            toAlong: { type: number, description: m from the departure }
+            from: { type: string, format: date-time }
+            to: { type: string, format: date-time }
+        locks: { $ref: '#/components/schemas/RoutePaceStops' }
+        bridges: { $ref: '#/components/schemas/RoutePaceStops' }
+        stops:
+          type: array
+          description: In the order passed. A lock with the bridges at it is one, and so are opening bridges within 500 m.
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, along, ts, seconds, ids]
+            properties:
+              kind: { type: string, enum: [lock, bridge] }
+              along: { type: number, description: m from the departure }
+              ts: { type: string, format: date-time, description: When the boat gets there; it goes on `seconds` later. }
+              seconds: { type: integer }
+              ids: { type: array, items: { type: string }, description: 'The bridges and locks it stands for, as in `onTheWay`.' }
+        way: { type: string, enum: ['ready', 'pending', 'off'], description: 'Whether the locks and bridges are known; pending: not looked up yet, off: SEAMAP_ENABLED=false.' }
+        airHeight: { type: boolean, description: 'The air height is known; without it no bridge counts.' }
+
+    RoutePaceStops:
+      type: object
+      additionalProperties: false
+      required: [count, seconds]
+      properties:
+        count: { type: integer, minimum: 0 }
+        seconds: { type: integer, minimum: 0, description: The time they take together. }
 
     DestinationWeather:
       type: object
@@ -4376,11 +4424,12 @@ components:
         When there is enough water along a planned route (0.36). Approximate: not for navigation, and enough does not say that the boat fits.
         pending: its depths are not worked out yet; no_draft: the boat's draft is not known; no_tide: a shallow place has no tide gauge
         near enough; failed: the gauges are out of reach. Only ready says anything about departures.
-      required: [status, reverse, speed, from, to, windows, always, decides, atBest, most, windUntil, passing]
+      required: [status, reverse, speed, current, from, to, windows, always, decides, atBest, most, windUntil, passing]
       properties:
         status: { type: string, enum: [ready, pending, no_draft, no_tide, failed] }
         reverse: { type: boolean }
-        speed: { type: number, description: m/s }
+        speed: { type: number, description: 'm/s through the water' }
+        current: { type: boolean, description: 'The current counts in when the boat passes, as in the weather along the route (0.37); false: its forecast could not be had.' }
         from: { type: string, format: date-time, description: The first departure looked at. }
         to: { type: string, format: date-time, description: The last departure looked at. }
         windows:

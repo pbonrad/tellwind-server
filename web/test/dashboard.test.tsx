@@ -279,7 +279,8 @@ const routeWeather = (): RouteWeather => {
         { kind: 'thunder', from: points[2]!.ts, to: points[2]!.ts, fromAlong: 4 * NM, toAlong: 4 * NM, peak: null, peakAt: points[2]!.ts, counts: true },
       ],
     },
-    sailIndex: { sailIndex: 0.8, upwind: 0, lightWind: NM }, source: 'open-meteo', simulated: false,
+    sailIndex: { sailIndex: 0.8, upwind: 0, lightWind: NM },
+    pace: { current: 0, currentKnown: 0, against: null, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true }, source: 'open-meteo', simulated: false,
   }
 }
 const aheadWeather = (over: Partial<DestinationWeather> = {}): DestinationWeather => ({ ...routeWeather(), routeId: '9', asOf: '2026-06-01T09:35:00Z', ownSpeed: true, from: 4 * NM, ...over })
@@ -960,7 +961,7 @@ describe('mooring mode', () => {
     const later = (from: string, h: number) => new Date(Date.parse(from) + h * 3_600_000).toISOString()
     const spot = (kind: 'shallow' | 'tight', depth: number) => ({ id: 'd', kind, distance: 9.5 * NM, length: 324, depth, usual: depth, position: north(9.5), line: [[10, 54.15], [10, 54.16]] })
     const water = (kind: 'shallow' | 'tight' | 'enough') => (from: string): RouteWater => ({
-      status: 'ready', reverse: false, speed: 2.5, from, to: later(from, 168), always: null, decides: null, atBest: null, most: [], windUntil: null,
+      status: 'ready', reverse: false, speed: 2.5, current: true, from, to: later(from, 168), always: null, decides: null, atBest: null, most: [], windUntil: null,
       windows: [...(kind === 'shallow' ? [] : [{ from, to: later(from, 1), kind }]), { from: later(from, 48), to: later(from, 50), kind: 'enough' }],
       passing: { depart: from, tooShallow: 324, stretches: kind === 'enough' ? [] : [spot(kind, kind === 'shallow' ? 1.37 : 2)] },
     })

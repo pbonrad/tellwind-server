@@ -491,7 +491,7 @@ export type RouteWeather = {
   from: number
   depart: string
   arrive: string
-  /** m/s */
+  /** m/s through the water */
   speed: number
   /** m */
   distance: number
@@ -507,8 +507,49 @@ export type RouteWeather = {
   rating: RouteRating
   /** The passage's Sail index, as the best departures rank by it; null unless the forecast rates the whole passage. */
   sailIndex: null | PassageSailIndex
+  pace: RoutePace
   source: "open-meteo" | "simulated"
   simulated: boolean
+}
+
+/** What the current, locks and bridges do to the time of a planned passage (0.37); already in every time of `RouteWeather`. Rough: queues, opening times and closures are not in it. */
+export type RoutePace = {
+  /** s the current adds to the time under way; below 0: saves */
+  current: number
+  /** The share of the way with a forecast of the current; elsewhere (lakes, canals, past the forecast) it counts as none. */
+  currentKnown: number
+  /** Where the current leaves the boat less than 0.5 kn over ground, from the first such place to the last (reckoned with 0.5 kn there); else null. */
+  against: {
+    /** m from the departure */
+    fromAlong: number
+    /** m from the departure */
+    toAlong: number
+    from: string
+    to: string
+  } | null
+  locks: RoutePaceStops
+  bridges: RoutePaceStops
+  /** In the order passed. A lock with the bridges at it is one, and so are opening bridges within 500 m. */
+  stops: {
+    kind: "lock" | "bridge"
+    /** m from the departure */
+    along: number
+    /** When the boat gets there; it goes on `seconds` later. */
+    ts: string
+    seconds: number
+    /** The bridges and locks it stands for, as in `onTheWay`. */
+    ids: string[]
+  }[]
+  /** Whether the locks and bridges are known; pending: not looked up yet, off: SEAMAP_ENABLED=false. */
+  way: "ready" | "pending" | "off"
+  /** The air height is known; without it no bridge counts. */
+  airHeight: boolean
+}
+
+export type RoutePaceStops = {
+  count: number
+  /** The time they take together. */
+  seconds: number
 }
 
 /** `RouteWeather` for the way still ahead of the boat (0.28). */
@@ -1272,8 +1313,10 @@ export type RouteDepths = {
 export type RouteWater = {
   status: "ready" | "pending" | "no_draft" | "no_tide" | "failed"
   reverse: boolean
-  /** m/s */
+  /** m/s through the water */
   speed: number
+  /** The current counts in when the boat passes, as in the weather along the route (0.37); false: its forecast could not be had. */
+  current: boolean
   /** The first departure looked at. */
   from: string
   /** The last departure looked at. */

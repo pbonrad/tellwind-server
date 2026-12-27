@@ -260,7 +260,7 @@ describe('how high the water stands at a place', () => {
       const depart = new Date(now + DAY).toISOString()
       const { status, body } = await get({ depart, speed: '2.5' })
       expect(status).toBe(200)
-      expect(body).toMatchObject({ status: 'ready', speed: 2.5, passing: { depart } })
+      expect(body).toMatchObject({ status: 'ready', speed: 2.5, current: true, passing: { depart } })
       expect((body as { windows: unknown[] }).windows.length).toBeGreaterThan(5)
       // the best departures know it
       const best = await call(server.url, '/api/v1/boats/{boatId}/routes/{routeId}/departures', { cookie, params: { boatId: boat.id, routeId: rows[0]!.id }, query: { daylight: 'false', speed: '2.5' } })

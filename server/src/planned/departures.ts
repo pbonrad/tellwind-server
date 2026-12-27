@@ -1,6 +1,7 @@
 import { sailingOf as windOnCourse, type RatingValues } from '../weather/rating.ts'
 import type { ForecastSeries } from '../weather/provider.ts'
 import { darkAt, lightOf, type Light } from '../weather/sun.ts'
+import type { Clock } from './pace.ts'
 import type { WaterKind } from './water.ts'
 import { passage, type Passage, type RoutePoint } from './weather.ts'
 
@@ -155,14 +156,14 @@ export function sailIndexOver(
 export function departures(
   points: RoutePoint[],
   series: ForecastSeries,
-  opts: { speed: number; reverse: boolean; from?: number; now: number; water?: (depart: number) => WaterKind | null; mostWater?: (depart: number) => number | null },
+  opts: { speed: number; reverse: boolean; from?: number; now: number; clock?: Clock; water?: (depart: number) => WaterKind | null; mostWater?: (depart: number) => number | null },
 ): DepartureDto[] {
   const first = series.times[0]?.getTime()
   const last = series.times.at(-1)?.getTime()
   if (first === undefined || last === undefined) return []
   const out: DepartureDto[] = []
   for (let t = Math.max(first, Math.ceil(opts.now / HOUR) * HOUR); t <= last; t += HOUR) {
-    const p = passage(points, series, { depart: new Date(t), speed: opts.speed, reverse: opts.reverse, from: opts.from ?? 0, rateOnly: true })
+    const p = passage(points, series, { depart: new Date(t), speed: opts.speed, reverse: opts.reverse, from: opts.from ?? 0, ...(opts.clock ? { clock: opts.clock } : {}), rateOnly: true })
     const setOut = p.points[0]?.position
     const { rating } = p
     const departLight = setOut ? lightOf(darkAt(setOut.latitude, setOut.longitude, t), t) : 'day'

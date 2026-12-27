@@ -469,7 +469,10 @@ describe('GET …/routes/{routeId}/weather', () => {
     expect(body.points.length).toBeGreaterThan(20)
     expect(body.points[0].position).toEqual({ latitude: 54.35, longitude: 10.15 })
     expect(body.points.every((p: any) => p.weather !== null)).toBe(true)
-    expect(Date.parse(body.arrive) - Date.parse(body.depart)).toBeCloseTo((body.distance / DEFAULT_PLANNING_SPEED) * 1000, -3)
+    expect(Date.parse(body.arrive) - Date.parse(body.depart)).toBeCloseTo((body.distance / DEFAULT_PLANNING_SPEED + body.pace.current) * 1000, -4)
+    // the simulator has a current everywhere (0.37); the locks and bridges are not looked up yet
+    expect(body.pace).toMatchObject({ current: expect.any(Number), currentKnown: 1, against: null, locks: { count: 0, seconds: 0 }, stops: [], way: 'pending', airHeight: false })
+    expect(body.pace.current).not.toBe(0)
     // the simulator's tide (±0.4 m, 0.18): high and low water at both harbours
     expect(body.harbourTides.departure.before ?? body.harbourTides.departure.after).toMatchObject({ kind: expect.stringMatching(/^(high|low)$/) })
     expect(body.harbourTides.arrival).not.toBeNull()
@@ -500,11 +503,34 @@ describe('GET …/routes/{routeId}/weather', () => {
     expect(half.distance).toBeCloseTo(whole.distance / 2, 3)
     expect(half.points[0].along).toBe(0)
     expect(half.timeline.some((s: any) => s.phase === 'before')).toBe(false)
-    expect(Date.parse(half.arrive) - Date.parse(half.depart)).toBeCloseTo((Date.parse(whole.arrive) - Date.parse(whole.depart)) / 2, -4)
+    expect(Date.parse(half.arrive) - Date.parse(half.depart)).toBeCloseTo((half.distance / DEFAULT_PLANNING_SPEED + half.pace.current) * 1000, -4)
     const past = await ask({ from: '99999999' })
     expect(past.status).toBe(200)
     expect((past.body as any).arrive).toBe((past.body as any).depart)
     for (const from of ['-1', 'x']) expect((await ask({ from })).status, from).toBe(400)
+  })
+
+  it('locks and bridges take time (0.37): in the arrival, the departures and the way back', async () => {
+    const before = (await ask()).body as any
+    const at = async (kind: string, distance: number, details: object) => (await pool.query<{ id: string }>(
+      `INSERT INTO route_features (route_id, kind, name, position, distance_m, details) VALUES ($1, $2, 'Here', ST_GeogFromText('POINT(10.3 54.5)'), $3, $4) RETURNING id::text`, [routeId, kind, distance, JSON.stringify(details)])).rows[0]!.id
+    const lock = await at('lock', 10_000, {})
+    const beside = await at('bridge', 10_200, { opens: true, clearance: 3 })
+    await at('bridge', 20_000, { opens: true, clearance: 3 })
+    await at('bridge', 21_000, { opens: false, clearance: 30 })
+    await pool.query('UPDATE planned_routes SET features_checked_at = now()')
+    // without an air height no bridge counts
+    expect(((await ask()).body as any).pace).toMatchObject({ way: 'ready', airHeight: false, locks: { count: 1, seconds: 1200 }, bridges: { count: 0, seconds: 0 } })
+    await call(url, '/api/v1/boats/{boatId}/details', { cookie, method: 'PATCH', params: { boatId }, body: { airHeight: 17 } })
+    const body = (await ask()).body as any
+    expect(body.pace).toMatchObject({ airHeight: true, locks: { count: 1, seconds: 1200 }, bridges: { count: 1, seconds: 600 }, stops: [{ kind: 'lock', ids: [lock, beside] }, { kind: 'bridge' }] })
+    expect(body.pace.stops[0].along).toBeCloseTo(10_000, 0)
+    expect(Date.parse(body.arrive) - Date.parse(body.depart)).toBeCloseTo((body.distance / DEFAULT_PLANNING_SPEED + body.pace.current + 1800) * 1000, -4)
+    expect(Date.parse(body.arrive)).toBeGreaterThan(Date.parse(before.arrive) + 20 * 60_000)
+    const list = (await call(url, '/api/v1/boats/{boatId}/routes/{routeId}/departures', { cookie, params: { boatId, routeId } })).body as any
+    const depart = list.departures[5].depart
+    expect(((await ask({ depart })).body as any).arrive).toBe(list.departures[5].arrive)
+    expect(((await ask({ reverse: 'true' })).body as any).pace.stops.map((s: any) => s.kind)).toEqual(['bridge', 'lock'])
   })
 
   it('past the forecast: its own code and the forecast\'s end (0.18.1)', async () => {

@@ -5,6 +5,7 @@ import type { ForecastHour, ForecastSeries, WeatherService, WeatherSource } from
 import { isTidal, tideTurns, type TideTurn } from '../weather/tide.ts'
 import { GUST_KN, rate, type RatingDto } from '../weather/rating.ts'
 import type { WeatherAlertSettings } from '../weather/warnings.ts'
+import { plainClock, type Clock, type Pace } from './pace.ts'
 
 /**
  * The weather along a planned route (release 0.16, owner's decisions): from a departure and a speed, when the
@@ -174,6 +175,11 @@ export interface PassageOptions {
    */
   from?: number
   /**
+   * When the boat is where, with the current, locks and bridges (planned/pace.ts), made for the same points, speed, direction
+   * and `from`; without one the speed all the way.
+   */
+  clock?: Clock
+  /**
    * Only the arrival, the points and the rating (best departures, 2026-12-19): no timeline, no harbour tides, for
    * rating every hour of the forecast at once.
    */
@@ -190,6 +196,8 @@ export interface Passage {
   harbourTides: { departure: HarbourTideDto | null; arrival: HarbourTideDto | null }
   /** How demanding the passage is and its alerts (0.18), over the passing times at the points. */
   rating: RatingDto
+  /** The clock it went by. */
+  pace: Pace
 }
 
 function valuesDto(h: ForecastHour): RouteWeatherValuesDto {
@@ -319,7 +327,8 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
   }
   const depart = opts.depart.getTime()
   const distance = length - from
-  const arrive = depart + (distance / opts.speed) * 1000
+  const pace = (opts.clock ?? plainClock(distance, opts.speed)).leave(depart)
+  const arrive = depart + pace.seconds * 1000
   // the weather at point i at a time: between the two forecast hours around it (0.18.1), the nearest hour at the
   // forecast's edges (half an hour either side) or where the other is missing
   const weatherAt = (i: number, at: number): RouteWeatherValuesDto | null => {
@@ -336,7 +345,7 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
   }
 
   const passing = sailed.map(({ p, i, along, direction }) => {
-    const ts = depart + (along / opts.speed) * 1000
+    const ts = depart + pace.at(along) * 1000
     const weather = weatherAt(i, ts)
     return {
       along: Math.max(0, along),
@@ -356,7 +365,7 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
   // hourly samples (and the departure and arrival): the position by distance sailed, the weather between the
   // two points around it (2026-12-26, owner's decision: the nearest point's made the charts jump at the full hours)
   const timeline: RouteWeatherSampleDto[] = []
-  if (opts.rateOnly) return { arrive: new Date(arrive), distance, points: rows, timeline, harbourTides: { departure: null, arrival: null }, rating }
+  if (opts.rateOnly) return { arrive: new Date(arrive), distance, points: rows, timeline, harbourTides: { departure: null, arrival: null }, rating, pace }
   const first = series.times[0]?.getTime()
   const last = series.times.at(-1)?.getTime()
   if (first !== undefined && last !== undefined && sailed.length) {
@@ -374,10 +383,15 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
       const t = Date.parse(x.ts)
       if (x.weather && t > depart && t < arrive - 1 && t >= first && t <= last && !times.includes(t)) times.push(t)
     }
+    // and where it waits at a lock or bridge the time it gets there and goes on
+    for (const s of pace.stops) {
+      const there = depart + pace.at(s.along) * 1000
+      for (const t of [there, there + s.seconds * 1000]) if (t > depart && t < arrive - 1 && t >= first && t <= last && !times.some((x) => Math.abs(x - t) < 1000)) times.push(t)
+    }
     times.sort((x, y) => x - y)
     for (const t of times) {
       const phase = t < depart ? 'before' : t > arrive ? 'after' : 'passage'
-      const along = phase === 'before' ? 0 : phase === 'after' ? distance : ((t - depart) / 1000) * opts.speed
+      const along = phase === 'before' ? 0 : phase === 'after' ? distance : pace.alongAt((t - depart) / 1000)
       // the stretch between two points the boat is on (a passing time's own point exactly)
       let j = sailed.findIndex((x) => x.along >= along - 0.01) // the ISO time drops a fraction of a ms
       if (j < 0) j = sailed.length - 1
@@ -404,7 +418,7 @@ export function passage(points: RoutePoint[], series: ForecastSeries, opts: Pass
     departure: setOut ? harbourTide(series.times, series.points[setOut.i], depart) : null,
     arrival: landfall ? harbourTide(series.times, series.points[landfall.i], arrive) : null,
   }
-  return { arrive: new Date(arrive), distance, points: rows, timeline, harbourTides, rating }
+  return { arrive: new Date(arrive), distance, points: rows, timeline, harbourTides, rating, pace }
 }
 
 /** The forecast for a route's points, kept for an hour (Open-Meteo's models change hourly). */

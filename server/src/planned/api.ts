@@ -11,6 +11,7 @@ import { aheadOptions } from './ahead.ts'
 import { startCourse, stopCourse } from './course.ts'
 import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, wayAhead, type DestinationProblem } from './destination.ts'
 import { routeHistory } from './history.ts'
+import { routeClock, type Pace } from './pace.ts'
 import { clean, MAX_POINTS_PER_ROUTE, parseRoutes, type ParsedRoute } from './parse.ts'
 import { correctFeature, wayChange, type WayChange } from '../seamap/corrections.ts'
 import { breakwaterCounts, drawnOnTheWay, onTheWay, landLengths, tooLowCounts, WAY_OFF, type OnTheWayDto } from '../seamap/on-the-way.ts'
@@ -22,6 +23,7 @@ import type { Depths } from '../seascape/along.ts'
 import { besideOf, depthsOf, drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
 import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
+import { stopsOf } from './stops.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
 import { AHEAD_MS, alwaysTight, mostWaterAt, routeWater, settlesFor, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type PassageOptions, type RouteForecast, type RouteForecasts } from './weather.ts'
@@ -221,10 +223,37 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     return { points, forecast, end }
   }
 
+  /**
+   * When the boat is where, at the choice's speed: the same for the weather, the departures and the water. With the locks and
+   * bridges of "On the way" once they are known; `series` null: without the current.
+   */
+  const clockOf = async (boat: Boat, id: string, points: ReturnType<typeof routePoints>, series: RouteForecast['series'] | null, choice: { speed: number; reverse: boolean; from: number }) => {
+    const way = seamap ? await onTheWay(pool, id, boat.details) : WAY_OFF
+    return { way, clock: routeClock(points, series, { ...choice, stops: stopsOf(way, points.at(-1)?.along ?? 0, choice) }) }
+  }
+  /** What the current, locks and bridges do to the passage's time, as `RoutePace`. */
+  const paceDto = (p: Pace, depart: Date, way: OnTheWayDto, airHeight: number | null) => {
+    const ts = (along: number) => new Date(depart.getTime() + p.at(along) * 1000).toISOString()
+    const of = (kind: 'lock' | 'bridge') => {
+      const stops = p.stops.filter((s) => s.kind === kind)
+      return { count: stops.length, seconds: stops.reduce((sum, s) => sum + s.seconds, 0) }
+    }
+    return {
+      current: Math.round(p.current),
+      currentKnown: p.known,
+      against: p.against && { fromAlong: p.against.from, toAlong: p.against.to, from: ts(p.against.from), to: ts(p.against.to) },
+      locks: of('lock'),
+      bridges: of('bridge'),
+      stops: p.stops.map((s) => ({ kind: s.kind, along: s.along, ts: ts(s.along), seconds: s.seconds, ids: s.ids })),
+      way: way.status === 'underway' ? 'pending' : way.status,
+      airHeight: airHeight !== null,
+    }
+  }
+
   /** The passage and its weather as `RouteWeather`; `from`: where along the route it starts (under way). */
   const routeWeather = (points: ReturnType<typeof routePoints>, forecast: RouteForecast, end: Date, opts: PassageOptions) => {
     const p = passage(points, forecast.series, opts)
-    return {
+    const answer = {
       reverse: opts.reverse,
       from: opts.from ?? 0,
       depart: opts.depart.toISOString(),
@@ -243,6 +272,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       source: forecast.source,
       simulated: forecast.source === 'simulated',
     }
+    return { answer, pace: p.pace }
   }
 
   app.get(`${base}/:routeId/weather`, auth, async (req) => {
@@ -262,11 +292,14 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     // rated (0.18.1, QA review Q2, owner's decision)
     const first = forecast.series.times[0]!
     if (depart.getTime() < first.getTime()) depart = first
-    return routeWeather(points, forecast, end, { depart, speed, reverse, from: Math.min(from, points.at(-1)?.along ?? 0) })
+    const choice = { speed, reverse, from: Math.min(from, points.at(-1)?.along ?? 0) }
+    const { clock, way } = await clockOf(boat, routeId(req), points, forecast.series, choice)
+    const { answer, pace } = routeWeather(points, forecast, end, { depart, ...choice, clock })
+    return { ...answer, pace: paceDto(pace, depart, way, boat.details.airHeight) }
   })
 
   // the weather on the way still ahead (0.28; owner and crew, never share pages): from the boat's last fix at its own
-  // speed, as the ETA; the planning speed when that is unknown or below 1 kn. The forecast is the route page's
+  // speed, as the ETA (whose speed has the present current in it, so without the planned passage's clock); the planning speed when that is unknown or below 1 kn. The forecast is the route page's
   app.get('/api/v1/boats/:boatId/destination/weather', auth, async (req) => {
     const boat = await boatFor(req)
     const way = await wayAhead(pool, boat.id)
@@ -274,7 +307,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     if (way === 'not_underway') throw new HttpError(409, 'not_underway', 'The boat is not under way on its route')
     const { points, forecast, end } = await routeForecast(req, boat.id, way.routeId)
     return {
-      ...routeWeather(points, forecast, end, aheadOptions(way, points, forecast.series.times[0]!, boat.planningSpeed)),
+      ...routeWeather(points, forecast, end, aheadOptions(way, points, forecast.series.times[0]!, boat.planningSpeed)).answer,
       routeId: way.routeId,
       asOf: way.asOf.toISOString(),
       ownSpeed: way.speed !== null,
@@ -294,7 +327,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     }
     const { points, forecast, end } = await routeForecast(req, boat.id)
     const now = Date.now()
-    const water = opts.depths && opts.waterLevels ? await waterOf(req, boat, opts.waterLevels, { speed, reverse, from, depart: null, now }) : null
+    const { clock } = await clockOf(boat, routeId(req), points, forecast.series, { speed, reverse, from })
+    const water = opts.depths && opts.waterLevels ? await waterOf(req, boat, opts.waterLevels, { speed, reverse, from, depart: null, now, clock }) : null
     const byWater = enoughWater !== 'false' && water?.status === 'ready' && !water.always && !alwaysTight(water)
     const suggest = {
       daylightOnly: daylight !== 'false',
@@ -303,7 +337,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       enoughWater: byWater,
       settledFor: byWater ? settlesFor(water) : null,
     }
-    const list = departures(points, forecast.series, { speed, reverse, from, now, ...(water ? { water: (t: number) => waterAt(water, t), mostWater: (t: number) => (water.always ? null : mostWaterAt(water, t)) } : {}) })
+    const list = departures(points, forecast.series, { speed, reverse, from, now, clock, ...(water ? { water: (t: number) => waterAt(water, t), mostWater: (t: number) => (water.always ? null : mostWaterAt(water, t)) } : {}) })
     return {
       reverse,
       speed,
@@ -331,11 +365,16 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const now = Date.now()
     const depart = asked === undefined ? null : new Date(asked)
     if (depart && !(depart.getTime() >= now - DEPART_PAST_MS && depart.getTime() <= now + AHEAD_MS)) throw new HttpError(400, 'bad_request', 'depart: a time from an hour ago to a week ahead')
-    if (!(await getRoute(pool, boat.id, routeId(req)))) throw unknown()
+    const route = await getRoute(pool, boat.id, routeId(req))
+    if (!route) throw unknown()
     const wait = waterLimit.hit(currentUser(req).id)
     if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
     if (!opts.depths || !opts.waterLevels) throw new HttpError(503, 'unavailable', 'Depths or tides are not available', { 'Retry-After': '60' })
-    return waterOf(req, boat, opts.waterLevels, { ...choice, depart, now })
+    // without the forecast the water is still worth knowing: at the plain speed, and the answer says so
+    const points = routePoints(route.geometry.coordinates, route.distance)
+    const forecast = await opts.routeForecasts?.forecast(points).catch((err: Error) => void req.log.warn({ err: { message: err.message } }, 'currents for the water along a route failed'))
+    const { clock } = await clockOf(boat, route.id, points, forecast?.series ?? null, choice)
+    return waterOf(req, boat, opts.waterLevels, { ...choice, depart, now, clock })
   })
 
   app.patch(`${base}/:routeId`, auth, async (req) => {

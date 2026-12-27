@@ -71,6 +71,7 @@ function answer(pts: RouteWeatherPoint[], timeline: RouteWeatherSample[] = []): 
     harbourTides: { departure: null, arrival: null },
     rating: { level: 2, setBy: null, windLevel: 2, seaLevel: 2, broken: false, coveredUntil: null, warnings: [] },
     sailIndex: null,
+    pace: { current: 0, currentKnown: 0, against: null, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true },
     source: 'open-meteo', simulated: false,
   }
 }
@@ -1024,7 +1025,7 @@ describe('the route page section', () => {
       depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, water, mostWater: null,
     }))
     const water: RouteWater = {
-      status: 'ready', reverse: false, speed: 3, from: at(0), to: at(167), always: null, decides: null, atBest: null, most: [], windUntil: null, passing: null,
+      status: 'ready', reverse: false, speed: 3, current: true, from: at(0), to: at(167), always: null, decides: null, atBest: null, most: [], windUntil: null, passing: null,
       windows: [{ from: at(1), to: at(1.75), kind: 'tight' }, { from: at(2), to: at(2.75), kind: 'enough' }],
     }
     serve(answer(points(3)), 200, { ...noDepartures, enoughWater: true, departures, best: [{ from: at(2), to: at(2), best: at(2) }] })
@@ -1053,7 +1054,7 @@ describe('the route page section', () => {
       depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, water: 'shallow', mostWater,
     }))
     const water: RouteWater = {
-      status: 'ready', reverse: false, speed: 3, from: at(0), to: at(167), always: null, decides: null, atBest: 1.62, windUntil: null, passing: null, windows: [],
+      status: 'ready', reverse: false, speed: 3, current: true, from: at(0), to: at(167), always: null, decides: null, atBest: 1.62, windUntil: null, passing: null, windows: [],
       most: [{ from: at(0.75), to: at(1.25), best: at(1), depth: 1.62, depths: [1.6, 1.62, 1.6] }],
     }
     serve(answer(points(3)), 200, { ...noDepartures, enoughWater: true, settledFor: 'most', departures, best: [{ from: at(1), to: at(1), best: at(1) }] })
