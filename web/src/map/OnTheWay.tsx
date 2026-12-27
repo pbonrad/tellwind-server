@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteArea, RouteBorder, RouteBreakwater, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLand, RouteLock, RouteRock, WayClosure, WayCorrection } from '../api/schema.gen.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
+import { OnRequest } from '../components/OnRequest.tsx'
 import { formatBoatLength, formatDepth, formatDistance, formatDuration, formatNear } from '../format/units.ts'
 import { formatDay } from '../format/time.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -310,12 +311,12 @@ function WarningBox({ role, text, onShow }: { role: 'alert' | 'note'; text: stri
  * The route page: "1.4 nm of this route crosses land.", "1 fixed bridge on this route is lower than the boat's air height.", "1.2 nm of this route are shallower
  * than the boat's draft at the lowest tide." `onShow` gets the first such bridge or stretch.
  */
-export function WayWarning({ way, shallows = true, onShow }: { way: OnTheWayData | null | undefined; /** The too shallow stretches too (not where the water by departure is known, 0.36.0). */ shallows?: boolean; onShow: (id: string | null) => void }) {
+export function WayWarning({ way, shallows = true, closures = true, onShow }: { way: OnTheWayData | null | undefined; /** The too shallow stretches too (not where the water by departure is known, 0.36.0). */ shallows?: boolean; /** What is out of service too (not where a suggestion says so already). */ closures?: boolean; onShow: (id: string | null) => void }) {
   const shallow = way?.depths?.stretches.find((d) => d.kind === 'shallow')
   const land = way?.land?.[0]
   const breakwaters = way?.breakwaters ?? []
   const closed = (way?.areas ?? []).filter((a) => a.entry === 'closed')
-  const shut = way ? wayItems(way).filter((i) => stops(i) === 'now') : []
+  const shut = way && closures ? wayItems(way).filter((i) => stops(i) === 'now') : []
   return (
     <>
       {land ? <WarningBox role="alert" text={landWarning(way!.land!.reduce((sum, l) => sum + l.length, 0))} onShow={() => onShow(land.id)} /> : null}
@@ -337,8 +338,8 @@ export const landWarning = (metres: number) => t('way.land.warning', { length: f
 
 export const breakwaterWarning = (count: number) => tn('way.breakwater.warning', count)
 
-/** What is to be said once about the depths, above the list. */
-function DepthHints({ depths, owner, then }: { depths: RouteDepths; owner: boolean; then: boolean }) {
+/** Why there are no depths. */
+function DepthHints({ depths, owner }: { depths: RouteDepths; owner: boolean }) {
   if (depths.status === 'pending' || depths.status === 'failed') return <p className="muted way-hint">{t(`way.depth.${depths.status}`)}</p>
   if (depths.status === 'no_draft') {
     return (
@@ -347,7 +348,29 @@ function DepthHints({ depths, owner, then }: { depths: RouteDepths; owner: boole
       </p>
     )
   }
-  return <p className="muted way-hint">{t(then ? 'way.depth.hintThen' : 'way.depth.hint')}</p>
+  return null
+}
+
+/** What is to be said once about the list, above it, in a line; how it was made and from what on request (owner, 2026-12-27). */
+function WayNotes({ way, items, subject, then }: { way: OnTheWayData; items: Item[]; subject: 'route' | 'ahead' | 'drawing'; /** The depths are those at a departure. */ then: boolean }) {
+  const depths = way.depths?.status === 'ready'
+  const off = way.status === 'off'
+  // the switched-off bridges and locks have their own line, and there is no source
+  if (off && !depths) return null
+  const found = items.some((i) => i.kind !== 'harbour' && i.kind !== 'border')
+  const lead = found || way.status !== 'ready' ? null : depths ? t(items.length ? 'way.nothingElse' : 'way.nothing') : subject === 'route' ? t('way.none') : null
+  const details = [
+    ...(depths ? [t(then ? 'way.depth.hintThen' : 'way.depth.hint'), t('way.depth.rocks')] : []),
+    ...(way.depths && way.depths.noDepth >= NO_DEPTH_FROM_M ? [t('way.depth.noneWhy')] : []),
+    ...(off ? [] : [t(subject === 'drawing' ? 'editor.way.source' : 'way.source')]),
+    ...(way.depths ? [t('way.depth.source')] : []),
+    ...(then ? [`${t('weather.creditTide')}.`] : []),
+  ]
+  return (
+    <OnRequest className="way-hint way-notes" details={details}>
+      {lead || !depths ? [lead, t('way.check')].filter((x) => x !== null).join(' ') : t('way.depth.approx')}
+    </OnRequest>
+  )
 }
 
 /** Less of a line without a known depth is not worth a word (m): every route starts in a harbour. */
@@ -441,10 +464,9 @@ export function OnTheWay({
         pending
       ) : way.status === 'off' ? (
         <p className="muted way-hint">{t('way.off')}</p>
-      ) : subject === 'drawing' || way.bridges.length + way.locks.length ? null : (
-        <p className="muted">{t('way.none')}</p>
-      )}
-      {way.depths ? <DepthHints depths={way.depths} owner={owner} then={!!passing && !passing.lowest} /> : null}
+      ) : null}
+      {way.depths ? <DepthHints depths={way.depths} owner={owner} /> : null}
+      {track ? null : <WayNotes way={way} items={items} subject={subject} then={!!passing && !passing.lowest} />}
       {!track && airHeight === null && way.bridges.length ? (
         <p className="muted way-hint">
           {t('way.noAirHeight')} {owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : null}
@@ -505,9 +527,7 @@ export function OnTheWay({
       ) : null}
       {way.depths && way.depths.noDepth >= NO_DEPTH_FROM_M ? <p className="muted way-no-depth">{t('way.depth.none', { length: formatDistance(way.depths.noDepth) })}</p> : null}
       {onCorrect && way.removed.length ? <Removed removed={way.removed} onRestore={(id) => onCorrect(id, { hidden: false })} /> : null}
-      <p className="muted way-source">
-        {way.status === 'off' ? null : t(subject === 'drawing' ? 'editor.way.source' : 'way.source')} {way.depths ? t('way.depth.source') : null} {passing && !passing.lowest ? `${t('weather.creditTide')}.` : null}
-      </p>
+      {track ? <p className="muted way-source">{t('way.source')}</p> : null}
     </section>
   )
 }

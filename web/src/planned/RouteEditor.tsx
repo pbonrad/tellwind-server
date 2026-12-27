@@ -576,15 +576,22 @@ function blockedText(blockers: RouteSuggestion['blockers'], airHeight: number | 
   return tn('suggest.blocked', bridges.length, { names: bridgeNames(bridges), height: formatBoatLength(airHeight) })
 }
 
-/** "Dorpsbrug out of service": since when and until when is in "On the way". */
-const closedText = ({ name, kind, closure }: SuggestionBlocker) => t(`suggest.out.${closure!.effect}`, { name: name ?? t(kind === 'lock' ? 'way.unnamedLock' : 'suggest.aBridge') })
+/** "Dorpsbrug out of service", "7 bridges out of service": which, since when and until when is in "On the way" (owner, 2026-12-27). */
+function closedText(closures: SuggestionBlocker[]): string {
+  if (closures.length === 1) {
+    const { name, kind, closure } = closures[0]!
+    return t(`suggest.out.${closure!.effect}`, { name: name ?? t(kind === 'lock' ? 'way.unnamedLock' : 'suggest.aBridge') })
+  }
+  const kinds = new Set(closures.map((c) => c.kind))
+  return t(`suggest.out.${kinds.size > 1 ? 'both' : kinds.has('lock') ? 'locks' : 'bridges'}`, { count: String(closures.length) })
+}
 
 /** "15.6 nm longer: Dorpsbrug (9.16 m) is too low" */
 function detourText({ longer, blockers }: NonNullable<RouteSuggestion['detour']>): string {
   const [bridges, locks] = [blockers.filter((b) => b.kind === 'bridge'), blockers.filter((b) => b.kind === 'lock')]
   const names = [bridges.length ? bridgeNames(bridges) : null, ...locks.map((b) => b.name ?? t('way.unnamedLock'))].filter((n) => n !== null).join(', ')
   const why = blockers.every((b) => b.closure)
-    ? blockers.map(closedText).join(', ')
+    ? closedText(blockers)
     : blockers.some((b) => b.closure) || (bridges.length && locks.length)
       ? t('suggest.closedForBoat', { names })
       : bridges.length
@@ -623,40 +630,8 @@ function suggestedText(route: SuggestedRoute): string {
     .join(' · ')
 }
 
-/** What on a route is out of service now, a line each. */
-const Closures = ({ route }: { route: SuggestedRoute }) =>
-  route.closures.map((c, i) => (
-    <span key={i} className="route-closed">
-      {closedText(c)}
-    </span>
-  ))
-
-/** An end moved less than this (m) is the grid's rounding, not worth a word; from the second on it is said at once, not only under "Details". */
-const MOVED_FROM_M = 100
+/** An end moved less than this (m) is not worth a word: the map shows it. */
 const MOVED_FAR_M = 926
-/** Less than this in canals (m) is a lock and its approach. */
-const CANALS_FROM_M = 1000
-
-/** What to know about any suggestion, in one line; the rest on request (owner, 2026-12-27: too much text to take in). */
-function SuggestionDetails({ draft, details }: { /** null: beside one point, the general notes came with the whole route. */ draft: number | null; details: string[] }) {
-  const [open, setOpen] = useState(false)
-  if (draft === null && !details.length) return null
-  return (
-    <div className="muted editor-hint">
-      {draft === null ? null : t('suggest.note', { draft: formatBoatLength(draft) })}{' '}
-      <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {t(open ? 'suggest.less' : 'suggest.details')}
-      </button>
-      {open ? (
-        <ul className="editor-details">
-          {[...details, ...(draft === null ? [] : [t('suggest.keepsOff'), t('suggest.notKnown')])].map((d) => (
-            <li key={d}>{d}</li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  )
-}
 
 /** "Suggest a route" between two points, and what to know about the one suggested; one of two is chosen here or on the map. */
 function SuggestRoute({ editor }: { editor: RouteEditor }) {
@@ -702,27 +677,20 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
       </>
     )
   }
-  const { routes, moved, draft, airHeight } = answer
+  const { routes, moved, airHeight } = answer
   const route = routes[s.chosen]
-  const ends = [
-    { off: moved.start, text: t('suggest.movedStart', { distance: formatDistance(moved.start) }) },
-    { off: moved.end, text: t('suggest.movedEnd', { distance: formatDistance(moved.end) }) },
-  ]
   const unknown = route?.passes?.bridges.filter((b) => b.verdict === 'unknown') ?? []
   const notes = [
     s.same ? t('suggest.same') : null,
     answer.status !== 'shallow' ? null : answer.tide === null ? t('suggest.shallow') : t('suggest.highWater', { tide: formatDepth(answer.tide) }),
     routes.length === 1 && answer.detour ? detourText(answer.detour) : null,
     route?.prohibited ? t('suggest.prohibited') : null,
-    ...ends.map((e) => (e.off >= MOVED_FAR_M ? e.text : null)),
-    s.movedThrough >= MOVED_FROM_M ? t('suggest.movedThrough', { distance: formatDistance(s.movedThrough) }) : null,
+    moved.start >= MOVED_FAR_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
+    moved.end >= MOVED_FAR_M ? t('suggest.movedEnd', { distance: formatDistance(moved.end) }) : null,
+    s.movedThrough >= MOVED_FAR_M ? t('suggest.movedThrough', { distance: formatDistance(s.movedThrough) }) : null,
     route?.clearOfRocks === 0 ? t('suggest.rocksNear') : route?.clearOfRocks === null ? t('suggest.rocksUnknown') : null,
     unknown.length ? t('suggest.checkHeight', { names: bridgeNames(unknown) }) : null,
     route?.passes === null ? t('suggest.noPasses') : null,
-  ].filter((n) => n !== null)
-  const details = [
-    ...ends.map((e) => (e.off >= MOVED_FROM_M && e.off < MOVED_FAR_M ? e.text : null)),
-    (route?.passes?.canals ?? 0) >= CANALS_FROM_M ? t('suggest.canals', { distance: formatDistance(route!.passes!.canals) }) : null,
   ].filter((n) => n !== null)
   return (
     <div className="editor-suggested">
@@ -733,13 +701,13 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
               <strong>{t(`suggest.${r.kind}`)}</strong>
               <strong className="editor-time">{timeText(r.seconds)}</strong>
               <span>{suggestedText(r)}</span>
-              <Closures route={r} />
+              {r.closures.length ? <span className="route-closed">{closedText(r.closures)}</span> : null}
             </button>
           ))}
         </div>
       ) : null}
       {routes.length === 1 && route?.closures.length ? (
-        <p className="editor-closed">{route.kind === 'short' ? <span className="route-closed">{t('suggest.noWayRound', { closed: route.closures.map(closedText).join(', ') })}</span> : <Closures route={route} />}</p>
+        <p className="editor-closed route-closed">{route.kind === 'short' ? t('suggest.noWayRound', { closed: closedText(route.closures) }) : closedText(route.closures)}</p>
       ) : null}
       {notes.length ? (
         <div className="editor-note" role="status">
@@ -754,7 +722,6 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
           {t('suggest.noAirHeight')} {s.owner ? <Link to="/settings">{t('way.setAirHeight')}</Link> : null}
         </p>
       ) : null}
-      <SuggestionDetails draft={s.part ? null : draft} details={details} />
     </div>
   )
 }
@@ -893,7 +860,7 @@ function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }
             </>
           ) : (
             <>
-              <WayWarning way={found} onShow={onOpen} />
+              <WayWarning way={found} closures={editor.suggest?.state !== 'found'} onShow={onOpen} />
               {list}
             </>
           )}
@@ -956,7 +923,7 @@ export function EditorPanel({ editor }: { editor: RouteEditor }) {
     <div className="dash-panel">
       <div className="tab-panel track-panel editor-panel">
         <HowToCreate editor={editor} />
-        <Head editor={editor} />
+        <Head editor={editor} credit />
         <p className="muted editor-hint">{hintOf(editor)}</p>
         <StartFromBoat editor={editor} />
         <SuggestRoute editor={editor} />

@@ -337,6 +337,7 @@ describe('bridges and locks along a route (0.22)', () => {
     act(() => map.props!.way!.onOpen('1'))
     expect(map.props?.way).toMatchObject({ opened: '1', look: 2 })
     // said once under the list, not in every pop-up
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(screen.getAllByText(/Not for navigation: check the chart and the almanac\./)).toHaveLength(1)
   })
 
@@ -545,7 +546,8 @@ describe('suggested routes (0.33)', () => {
     expect(calls.filter((c) => c.path.endsWith('/suggest')).map((c) => c.body)).toEqual(Array(2).fill({ from: { longitude: 10.2, latitude: 54.35 }, to: { longitude: 10.2, latitude: 54.85 } }))
     expect(map.props!.edit!.suggested).toBe(1)
     expect(map.props!.edit!.others).toEqual([])
-    expect(screen.getByText(/Suggested for 1.90? m draft. Check it on a chart/)).toBeInTheDocument()
+    // no general words about suggestions (owner, 2026-12-27)
+    expect(screen.queryByText(/Suggested for|Details/)).toBeNull()
     expect(screen.queryByRole('group', { name: 'Suggested routes' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
@@ -589,6 +591,10 @@ describe('suggested routes (0.33)', () => {
     cleanup()
     await draw([answer({ routes: [{ ...recommended, kind: 'short', closures: [broken] }] })])
     expect(await screen.findByText('Dorpsbrug out of service, no way round found')).toBeInTheDocument()
+    cleanup()
+    // several: how many, their names are in the list
+    await draw([answer({ routes: [{ ...recommended, kind: 'short', closures: [broken, { ...broken, name: 'Molenbrug' }] }] })])
+    expect(await screen.findByText('2 bridges out of service, no way round found')).toBeInTheDocument()
   })
 
   it('what is on the way is looked up for the suggested route only, not for the straight line while it is worked out (owner, 2026-12-25)', async () => {
@@ -831,25 +837,18 @@ describe('suggested routes (0.33)', () => {
     expect(cards.getByRole('button', { name: /Recommended/ })).toHaveTextContent(/entry prohibited · close to rocks/)
     expect(cards.getByRole('button', { name: /Shortest/ })).toHaveTextContent(/too shallow for 2.9 nm/)
     expect(screen.getByText(/no way round it was found/)).toBeInTheDocument()
-    // on request (owner, 2026-12-27)
-    expect(screen.queryByText(/Not known: opening hours/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
-    expect(screen.getByText(/Not known: opening hours, traffic separation, tides, weather/)).toBeInTheDocument()
   })
 
   const bridge = (name: string | null, verdict: string, clearance: number | null) => ({ name, verdict, clearance })
   const blocker = (kind: 'bridge' | 'lock', name: string, clearance: number | null) => ({ kind, name, clearance })
   const passes = { canals: 48_000, locks: [{ name: 'Nieuwe Meersluis' }], bridges: [bridge('Hefbrug Boskoop', 'mustOpen', 2.5), bridge('Alphensebrug', 'mustOpen', 1.9), bridge('Old Bridge', 'unknown', null)] }
 
-  it('names those of unknown height and says on request that canals may have more (0.34)', async () => {
+  it('names those of unknown height (0.34)', async () => {
     draft = 1.9
     await draw([answer({ routes: [{ ...recommended, passes }], moved: { start: 230, end: 0 } })])
     expect(await screen.findByText(/Check the height of Old Bridge: it is not on the map/)).toBeInTheDocument()
-    expect(screen.queryByText(/in canals/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
-    expect(screen.getByText(/25.9 nm in canals: bridges and depths may be missing/)).toBeInTheDocument()
-    // a little off is worth a line on request, not at once
-    expect(screen.getByText(/^Starts 0.1\d? nm from your first point/).tagName).toBe('LI')
+    // a little off is not worth a word
+    expect(screen.queryByText(/^Starts/)).toBeNull()
     expect(screen.queryByText(/bridges are not checked/)).toBeNull()
   })
 
@@ -859,7 +858,6 @@ describe('suggested routes (0.33)', () => {
     const cards = within(await screen.findByRole('group', { name: 'Suggested routes' }))
     expect(cards.getByRole('button', { name: /Shortest/ })).toHaveTextContent(/nm · 1 lock · 2 bridges · 1 bridge of unknown height · too shallow/)
     expect(cards.getByRole('button', { name: /Recommended/ })).not.toHaveTextContent(/lock|bridge/)
-    expect(screen.queryByText(/in canals/)).toBeNull()
   })
 
   it('says when bridges were not checked: no air height, or nothing could be looked up (0.34)', async () => {

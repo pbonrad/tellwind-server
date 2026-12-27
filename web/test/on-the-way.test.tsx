@@ -213,6 +213,9 @@ describe('depths and rocks along a planned route (0.33)', () => {
       'TightFor 0.50 nm, down to 2.1 m10.8 nm',
       'Too shallowFor 1.0 nm, falls dry16.2 nm',
     ])
+    expect(text()).toContain('Depths approximate, check them on a chart.')
+    expect(text()).not.toContain('Open Waters')
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(text()).toContain('No entry does not mean safe')
     expect(text()).toContain('Open Waters: Seascape')
   })
@@ -269,6 +272,7 @@ describe('depths and rocks along a planned route (0.33)', () => {
     const props = { way: data, airHeight: null, owner: true, highlighted: null, onHighlight: () => {}, onOpen: () => {} }
     const { rerender } = render(<MemoryRouter><OnTheWay {...props} passing={{ label: 'Leaving Thu 08:00', lowest: false, onLowest }} /></MemoryRouter>)
     expect(screen.getByRole('button', { name: 'Leaving Thu 08:00' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(text()).toContain('Depths when you pass')
     await userEvent.click(screen.getByRole('button', { name: 'Lowest tide' }))
     expect(onLowest).toHaveBeenCalledWith(true)
@@ -289,11 +293,28 @@ describe('depths and rocks along a planned route (0.33)', () => {
     expect(container.textContent).toBe('')
   })
 
+  it('nothing found: one line, the rest on request (owner, 2026-12-27); without depths only bridges and locks are spoken of', () => {
+    const none = { ...shoals([]), bridges: [], locks: [], harbours: [] }
+    show(none, 'route')
+    expect(text()).toBe('Nothing found on this route. Check it on a chart. Details')
+    cleanup()
+    show({ ...none, borders: way().borders }, 'route')
+    expect(text()).toContain('Nothing else found on this route. Check it on a chart.')
+    cleanup()
+    const { depths: _, ...without } = none
+    show(without, 'route')
+    expect(text()).toBe('No bridges or locks found. Check it on a chart. Details')
+    cleanup()
+    // still being looked up: nothing is said to be missing
+    show({ ...none, status: 'pending' }, 'route')
+    expect(text()).not.toContain('found')
+  })
+
   it('says what is not known: no draft, no depth, depths or bridges not there yet, bridges switched off', () => {
     show(shoals([], { status: 'no_draft', noDepth: 3704 }), 'route')
     expect(text()).toContain('Without the boat’s draft, depths are not checked.')
     expect(screen.getAllByRole('link').some((a) => a.getAttribute('href') === '/settings')).toBe(true)
-    expect(text()).toContain('No depth known for 2.0 nm of this route')
+    expect(text()).toContain('Depth unknown for 2.0 nm.')
     cleanup()
     show(shoals([], { status: 'pending' }), 'route')
     expect(text()).toContain('Looking up the depths')

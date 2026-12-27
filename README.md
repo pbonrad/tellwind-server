@@ -650,7 +650,6 @@ Good to know:
     lock's chambers apart, it takes the one for small vessels (IJmuiden, Oranjesluizen), and it never goes past "no entry" buoys. Canals narrower than the boat's beam and 6 m are
     left out, and boats over 4 m high keep out of canals under 20 m wide where they can, because **many town bridges are missing on the map**.
     If a low bridge is why there is no way, the page names it, and also where it makes the way at least 3 nm and a fifth longer.
-  - *Details* under a suggestion says what it keeps off, what it does not know, how much of it is in canals and how far its ends lie from your points.
   - Each suggestion says about how long it takes: at your planning speed, with 20 minutes for a lock and 10 for a bridge to open, without the current.
   - Is a bridge or lock on the way out of service (official data, so far the Netherlands)? Then you get both where the difference is large: the *Way round* and
     the *Short way*, with what is out of service and until when. The way round comes first, unless the bridge works again before you would get there. Is there no way round, or is that out of service somewhere too, you get the short way alone, and it says so.
@@ -786,7 +785,7 @@ Good to know:
   draft. Mapped *obstructions* are only on the map, as it hardly ever says what they are. Many rocks are not mapped at all: no entry does not mean safe.
   The depths come from public surveys through [Open Waters Seascape](https://openwaters.io/charts/seascape/). Surveys that
   measure from mean sea level are taken down to the lowest tide; lakes such as the IJsselmeer have none, only their
-  changing level (0.3 m). *No depth known for …* adds up what the surveys don't show: most harbours and canals, and water beside
+  changing level (0.3 m). *Depth unknown for …* adds up what the surveys don't show: most harbours and canals, and water beside
   the shore where a survey is too coarse, and too little water right beside a lock (500 m, and on from there where it ends within another kilometre: its outer harbour) or bridge (300 m) and in the harbour a route starts or ends in (its last 500 m), where nearly every survey shows some. Dredged channels and entrances can look shallower than they are.
   In the Netherlands Rijkswaterstaat's own soundings go before these surveys where there are any: channels move, and are dredged. Shallow soundings right beside a mapped breakwater, its stones under water, count only where the line itself runs over them: keep clear of its ends. Elsewhere, where
   a fairway on the map lies between its red and green marks and the survey shows the deep water beside them, no depth counts as known. For planning, not for navigation: check the chart.
