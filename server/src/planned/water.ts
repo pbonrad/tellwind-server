@@ -1,6 +1,6 @@
 import type { Pool } from '../db.ts'
 import { distances, part } from '../geo/line.ts'
-import { believed, JOIN_M, SHORTEST_TIGHT_M, SPARE_M, type Beside, type DepthSamples } from '../seascape/along.ts'
+import { believed, JOIN_M, SHORTEST_TIGHT_M, SPARE_M, unsureAt, type Beside, type DepthSamples } from '../seascape/along.ts'
 import { correctionFor, isTideless, lowWaterAt, TIDELESS_M } from '../seascape/datum.ts'
 import { depthsOf, storedDepths, type DepthDto } from '../seascape/routes.ts'
 import type { Levels } from '../tides/levels.ts'
@@ -11,7 +11,7 @@ import { plainClock, type Clock, type Pace } from './pace.ts'
  * When there is enough water along a planned route (0.36.0): every quarter of an hour of the coming week as a departure, and at each
  * shallow place the depth at the lowest tide plus how high the water stands above that when the boat passes, by the passage's clock (planned/pace.ts).
  * Only places that are tight or too shallow at the lowest tide, or could be with an offshore wind, are looked at, by the rules of
- * seascape/along.ts (nothing beside locks, bridges and harbours, nor where it is tight for less than 100 m). Lakes and seas without a tide keep
+ * seascape/along.ts (nothing beside locks, bridges and harbours, nor what is unsure there, nor where it is tight for less than 100 m). Lakes and seas without a tide keep
  * their lowest level: no departure changes them, so they are no part of the windows, and one that is too shallow is told apart (`always`; owner 2026-12-25).
  * Queues at a lock and waiting for the tide are not known. A forecast from old surveys, never for navigation: it does not say that the boat fits.
  */
@@ -123,7 +123,8 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
   const ahead = (at: number) => ((reverse ? length - at : at) - from) * scale
 
   const counts = believed(samples, draft, beside)
-  const believes = (i: number) => counts(i) && i * step >= BERTH_M && length - i * step >= BERTH_M
+  const unsure = unsureAt(samples, draft, beside)
+  const believes = (i: number) => counts(i) && !unsure[i] && i * step >= BERTH_M && length - i * step >= BERTH_M
   const spare = (i: number) => need + SPARE_M * 100 + uncertainty[i]!
   const brief = new Uint8Array(depths.length)
   for (let i = 0, a = -1, b = -1; i <= depths.length; i++) {
@@ -248,7 +249,9 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
   function passingAt({ at: depart, pace }: { at: number; pace: Pace }): RouteWaterDto['passing'] {
     const then = depths.map((d, i) => (!believes(i) || ahead(i * step) < 0 ? null : matters(i) ? Math.round(d! + riseAt(placed[i]!, depart + pace.at(ahead(i * step)) * 1000)) : d!))
     const { stretches, tooShallow } = depthsOf({ length, depths: then, uncertainty }, line, draft)
-    return { depart: iso(depart), stretches, tooShallow }
+    // what is unsure is so at any tide: as at the lowest
+    const doubtful = depthsOf(samples, line, draft, beside).stretches.filter((s) => s.kind === 'unsure' && ahead(s.distance) >= 0)
+    return { depart: iso(depart), stretches: [...stretches, ...doubtful].sort((a, b) => a.distance - b.distance), tooShallow }
   }
 }
 

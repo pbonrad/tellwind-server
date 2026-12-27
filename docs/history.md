@@ -523,6 +523,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   tidal constants reach). The Current chart dashes rough hours: kept.
 - Suggested routes in wide buoyed fairways (owner, 2026-12-27, Den Helder to Harlingen): on the starboard side, inside the buoys, rather than outside. This replaces the rule of 0.33 that a small boat
   stays out of the fairway for ships (the Elbe). No short cut through a gully behind a bank, and not behind the first buoy of a channel (BO 1 off Kornwerderzand).
+- Depths at harbours (owner, 2026-12-27: any harbour has to be checked anyhow, so no big red warning): a shallow stretch under 100 m within 1 km of the harbour at an end is orange and "Depth in the
+  harbour uncertain", without a warning, where only a survey shows it. Found at Harlingen, where Rijkswaterstaat's soundings stop in the entrance at 6 m and the old survey goes on with 1.4 m. An official
+  sounding, a longer stretch (a bar before the entrance) and everything further out stay red. Of the 21 routes in the dev database only that mark changed.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

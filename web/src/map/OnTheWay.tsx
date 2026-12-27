@@ -24,7 +24,7 @@ import { BORDER_ZOOM, type WayMarker, type WayMarkersOptions } from './WayMarker
  * line (owner's decisions 2026-12-24); since 0.36.0 the depths when the boat passes at the chosen departure (`passing`). They mark, they never say that the boat fits.
  * 0.34: from an official register (so far the Dutch one) the phone number and what is out of service, now or soon: shown, the route stays (owner, 2026-12-25).
  */
-type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'land' } & RouteLand) | ({ kind: 'area' } & RouteArea) | ({ kind: 'breakwater' } & RouteBreakwater) | ({ kind: 'depth'; tight: boolean } & Omit<RouteDepth, 'kind'>)
+type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'land' } & RouteLand) | ({ kind: 'area' } & RouteArea) | ({ kind: 'breakwater' } & RouteBreakwater) | ({ kind: 'depth'; tight: boolean; /** Too shallow only by a survey, at a harbour: orange as well, no alarm (owner, 2026-12-27). */ unsure: boolean } & Omit<RouteDepth, 'kind'>)
 
 /** The start harbour before anything at the same distance, the end harbour after. */
 const rank = (item: Item) => (item.kind === 'harbour' ? (item.end === 'start' ? 0 : 2) : 1)
@@ -36,7 +36,7 @@ function depthItems(depths: RouteDepths | undefined): Item[] {
   const all = depths?.stretches ?? []
   const edge = (d: RouteDepth) =>
     d.kind === 'tight' && d.length < EDGE.length && all.some((s) => s.kind === 'shallow' && s.distance - (d.distance + d.length) < EDGE.apart && d.distance - (s.distance + s.length) < EDGE.apart)
-  return all.filter((d) => !edge(d)).map((d) => ({ ...d, kind: 'depth' as const, tight: d.kind === 'tight' }))
+  return all.filter((d) => !edge(d)).map((d) => ({ ...d, kind: 'depth' as const, tight: d.kind !== 'shallow', unsure: d.kind === 'unsure' }))
 }
 
 export function wayItems(way: OnTheWayData): Item[] {
@@ -83,7 +83,7 @@ const nameOf = (item: Item): string => {
   if (item.kind === 'land') return t('way.land')
   if (item.kind === 'breakwater') return t('way.breakwater')
   if (item.kind === 'area') return t(`way.area.${item.entry}`)
-  if (item.kind === 'depth') return t(item.tight ? 'way.depth.tight' : 'way.depth.shallow')
+  if (item.kind === 'depth') return t(item.unsure ? 'way.depth.unsure' : item.tight ? 'way.depth.tight' : 'way.depth.shallow')
   if (item.kind === 'rock') return item.name ?? rockName(item)
   return item.name ?? t(UNNAMED[item.kind])
 }
@@ -156,6 +156,7 @@ export function verdictText(item: Item, inRow = false, withVhf = true): string {
     return text[0]!.toUpperCase() + text.slice(1)
   }
   if (item.kind === 'depth') {
+    if (item.unsure) return t('way.depth.unsureFor', { length: formatNear(item.length) })
     const mostly = item.usual - Math.max(0, item.depth) >= MOSTLY_FROM_M ? 'Mostly' : ''
     return t(`way.depth.${item.depth < DRY_M ? 'dry' : 'least'}${mostly}`, { depth: depthText(item.depth), usual: depthText(item.usual), length: formatDistance(item.length) })
   }
@@ -227,7 +228,7 @@ export function wayMarkers(way: OnTheWayData, ends?: { start: Position; end: Pos
   }))
 }
 
-/** What is drawn over a planned route's line: tight or entry restricted (orange), too shallow, land or entry prohibited (red dashes). */
+/** What is drawn over a planned route's line: tight, unsure or entry restricted (orange), too shallow, land or entry prohibited (red dashes). */
 export const badStretches = (way: OnTheWayData | null | undefined): Pick<RouteDepth, 'kind' | 'line'>[] | null =>
   way ? [...(way.depths?.stretches ?? []), ...(way.land ?? []).map((l) => ({ kind: 'shallow' as const, line: l.line })), ...(way.areas ?? []).map((a) => ({ kind: a.entry === 'closed' ? ('shallow' as const) : ('tight' as const), line: a.line }))] : null
 

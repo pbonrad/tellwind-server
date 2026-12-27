@@ -62,6 +62,14 @@ describe('when a route has enough water (pure)', () => {
     expect(past.decides).toBeNull()
   })
 
+  it('what is unsure at a harbour is no part of the windows, and marked at every departure', async () => {
+    const s = samples(bar(9.2, 9.2, -100))
+    const harbour = [{ at: 10_000, reach: 500, harbour: true as const }]
+    const w = await along({ ...s, sounded: s.depths.map(() => false) }, { depart: new Date(NOW) }, levelsAt, harbour)
+    expect(w).toMatchObject({ windows: [{ from: w.from, to: w.to, kind: 'enough' }], always: null, passing: { tooShallow: 0, stretches: [{ kind: 'unsure' }] } })
+    expect((await along({ ...s, sounded: s.depths.map(() => true) }, {}, levelsAt, harbour)).windows).toEqual([])
+  })
+
   it('never, always, and a lake that keeps its level', async () => {
     const never = await along(samples(bar(6, 6.3, -100)))
     expect(never.windows).toEqual([])

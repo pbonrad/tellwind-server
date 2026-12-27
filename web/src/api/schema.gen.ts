@@ -1407,8 +1407,8 @@ export type RouteWater = {
 
 export type RouteDepth = {
   id: string
-  /** At the lowest tide: shallow (less than the draft); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. */
-  kind: "tight" | "shallow"
+  /** At the lowest tide: shallow (less than the draft); unsure (the same for less than 100 m within 1 km of the harbour at an end, by a survey that is not an official sounding: no alarm, not in tooShallow, no part of the water by departure); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. */
+  kind: "tight" | "shallow" | "unsure"
   /** m from the start along the line to where it begins */
   distance: number
   /** m */

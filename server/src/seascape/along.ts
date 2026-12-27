@@ -25,6 +25,7 @@ import { LOOKS, NONE } from '../soundings/soundings.ts'
  * Nor beside a lock or a bridge, nor at an end that lies in a harbour (owner, 2026-12-25): walls and gates make nearly every one look
  * too shallow. An end anywhere else keeps its marks: there a shoal is worth knowing. Where they are is only
  * known on reading (`Beside`).
+ * unsure: a short shallow stretch a little further out, by a survey alone (`unsureAt`; owner, 2026-12-27: no red alarm for it).
  * Not for navigation: the surveys are coarse and some are old, and a rock may be missing.
  */
 export const SAMPLE_M = 25
@@ -59,6 +60,8 @@ export interface DepthSamples {
   uncertainty: number[]
   /** Between the marks of a channel, where the survey is too coarse to show one, or shows it elsewhere. */
   marked?: boolean[]
+  /** From an official sounding; missing or empty: not known. */
+  sounded?: boolean[]
   /** Official soundings could not be had: worth another look later. */
   incomplete?: boolean
 }
@@ -69,14 +72,19 @@ export interface Beside {
   reach: number
   /** Too little water that goes on from there is not believed either where it ends within so much more: a coarse survey fades out towards a lock's outer harbour (owner, 2026-12-25: 1.1 km before the Stevinsluis). Longer it is a shoal. */
   outer?: number | null
+  /** The harbour at an end: a short shallow stretch a little further out is unsure (`unsureAt`). */
+  harbour?: true
 }
 export const BESIDE_M = { lock: 500, bridge: 300, harbour: 500 }
 export const OUTER_M = 1000
+/** Shallow for less than this within so much more of a harbour at an end (1 km from where the line leaves it) is unsure (m). */
+const UNSURE = { shorter: 100, further: 500 }
 /** The survey shows a channel elsewhere than its marks where the water within so far (m) of them is so much deeper (cm). */
 const MOVED = { near: 200, deeper: 200 }
 
 export interface Stretch {
-  kind: 'tight' | 'shallow'
+  /** unsure: too shallow by a survey that is not believed at a harbour (`unsureAt`). */
+  kind: 'tight' | 'shallow' | 'unsure'
   /** Metres from the line's start. */
   from: number
   to: number
@@ -245,7 +253,8 @@ export class Depths {
     const parts = Math.max(1, Math.ceil(length / SAMPLE_M))
     const size = 2 ** DEPTH_ZOOM * N
     const marked: boolean[] = []
-    const out: DepthSamples = { length, depths: [], uncertainty: [], marked, ...(sounded.complete ? {} : { incomplete: true }) }
+    const official: boolean[] = []
+    const out: DepthSamples = { length, depths: [], uncertainty: [], marked, sounded: official, ...(sounded.complete ? {} : { incomplete: true }) }
     const cells: number[] = []
     let leg = 1
     let paused = performance.now()
@@ -285,6 +294,7 @@ export class Depths {
       }
       cells.push(0)
       marked.push(false)
+      official.push(isSounded)
       const none = () => {
         out.depths.push(null)
         out.uncertainty.push(0)
@@ -385,6 +395,48 @@ export function believed(samples: DepthSamples, draft: number, beside: Beside[] 
   return (i) => depths[i] != null && !((!!samples.marked?.[i] || near[i] === 1) && little(i))
 }
 
+/** Runs of samples, those less than JOIN_M apart as one; never across a `blocked` one. */
+function runsOf(n: number, step: number, is: (i: number) => boolean, blocked: (i: number) => boolean = () => false): [number, number][] {
+  const out: [number, number][] = []
+  let apart = true
+  for (let i = 0; i < n; i++) {
+    if (blocked(i)) apart = true
+    else if (is(i)) {
+      const last = out[out.length - 1]
+      if (last && !apart && (i - last[1] - 1) * step < JOIN_M) last[1] = i
+      else out.push([i, i])
+      apart = false
+    }
+  }
+  return out
+}
+
+/**
+ * Samples that are too shallow for less than 100 m within 1 km of the harbour at an end, by a survey alone (owner, 2026-12-27: Harlingen, where the
+ * official soundings end in the entrance at 6 m and an old survey goes on with 1.4): marked, but no alarm and no part of the
+ * water by departure. An official sounding is believed there too, and a longer stretch: the bar before a harbour.
+ */
+export function unsureAt(samples: DepthSamples, draft: number, beside: Beside[] = []): Uint8Array {
+  const { length, depths, sounded } = samples
+  const n = depths.length
+  const unsure = new Uint8Array(n)
+  const harbours = beside.filter((b) => b.harbour)
+  if (!harbours.length || n < 2 || !sounded?.length) return unsure
+  const step = length / (n - 1)
+  const need = Math.round(draft * 100)
+  const counts = believed(samples, draft, beside)
+  const shallow = (i: number) => depths[i] != null && depths[i]! < need && counts(i)
+  for (const [a, b] of runsOf(n, step, shallow)) {
+    if ((b - a + 1) * step >= UNSURE.shorter) continue
+    if (!harbours.some(({ at, reach }) => Math.max(Math.abs(a * step - at), Math.abs(b * step - at)) <= reach + UNSURE.further)) continue
+    let official = false
+    for (let i = a; i <= b; i++) official ||= shallow(i) && sounded[i] !== false
+    if (official) continue
+    for (let i = a; i <= b; i++) if (shallow(i)) unsure[i] = 1
+  }
+  return unsure
+}
+
 /** Where the water is tight or too shallow for a draft (m), in route order, and how much of the line has no depth (m). */
 export function stretches(samples: DepthSamples, draft: number, beside: Beside[] = []): { stretches: Stretch[]; noDepth: number } {
   const { length, depths, uncertainty } = samples
@@ -392,33 +444,22 @@ export function stretches(samples: DepthSamples, draft: number, beside: Beside[]
   const step = n > 1 ? length / (n - 1) : 0
   const need = Math.round(draft * 100)
   const counts = believed(samples, draft, beside)
+  const unsure = unsureAt(samples, draft, beside)
   const kindOf = (i: number): Stretch['kind'] | null => {
     const d = depths[i]
     if (d == null || !counts(i)) return null
-    return d < need ? 'shallow' : d < need + SPARE_M * 100 + uncertainty[i]! ? 'tight' : null
+    return d < need ? (unsure[i] ? 'unsure' : 'shallow') : d < need + SPARE_M * 100 + uncertainty[i]! ? 'tight' : null
   }
   const kinds = depths.map((_, i) => kindOf(i))
   // each sample stands for half a step to both sides
   const from = (i: number) => Math.max(0, (i - 0.5) * step)
   const to = (i: number) => Math.min(length, (i + 0.5) * step)
-  const runs = (kind: Stretch['kind'], taken: Uint8Array | null): [number, number][] => {
-    const out: [number, number][] = []
-    let blocked = true
-    for (let i = 0; i < n; i++) {
-      if (taken?.[i]) blocked = true
-      else if (kinds[i] === kind) {
-        const last = out[out.length - 1]
-        if (last && !blocked && from(i) - to(last[1]) < JOIN_M) last[1] = i
-        else out.push([i, i])
-        blocked = false
-      }
-    }
-    return out
-  }
-  const shallow = runs('shallow', null)
+  const runs = (kind: Stretch['kind'], taken?: Uint8Array) => runsOf(n, step, (i) => kinds[i] === kind, (i) => !!taken?.[i])
+  const shallow = runs('shallow')
+  const doubtful = runs('unsure')
   // what a too shallow stretch covers is not tight as well
   const taken = new Uint8Array(n)
-  for (const [a, b] of shallow) taken.fill(1, a, b + 1)
+  for (const [a, b] of [...shallow, ...doubtful]) taken.fill(1, a, b + 1)
   const tight = runs('tight', taken).filter(([a, b]) => to(b) - from(a) >= SHORTEST_TIGHT_M)
   const stretch = (kind: Stretch['kind'], [a, b]: [number, number]): Stretch => {
     let at = a
@@ -428,7 +469,7 @@ export function stretches(samples: DepthSamples, draft: number, beside: Beside[]
   }
   const missing = depths.reduce((sum: number, _, i) => (!counts(i) ? sum + to(i) - from(i) : sum), 0)
   return {
-    stretches: [...shallow.map((r) => stretch('shallow', r)), ...tight.map((r) => stretch('tight', r))].sort((a, b) => a.from - b.from),
+    stretches: [...shallow.map((r) => stretch('shallow', r)), ...doubtful.map((r) => stretch('unsure', r)), ...tight.map((r) => stretch('tight', r))].sort((a, b) => a.from - b.from),
     noDepth: missing,
   }
 }

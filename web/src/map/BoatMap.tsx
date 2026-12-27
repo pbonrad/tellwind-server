@@ -331,7 +331,7 @@ function addOverlay(
       id: 'shoal-tight',
       type: 'line',
       source: 'shoals',
-      filter: ['==', ['get', 'kind'], 'tight'],
+      filter: ['!=', ['get', 'kind'], 'shallow'],
       layout: { 'line-cap': 'butt', 'line-join': 'round' },
       paint: { 'line-color': DEPTH_COLORS.tight, 'line-width': 4.5 },
     })

@@ -9,7 +9,7 @@ import { distances, part } from '../src/geo/line.ts'
 import { landAlong } from '../src/seamap/land.ts'
 import { dropFeet, Depths, stretches, type DepthSamples } from '../src/seascape/along.ts'
 import { correctionFor, lowWaterAt, Surveys } from '../src/seascape/datum.ts'
-import { besideOf, checkPendingDepths } from '../src/seascape/routes.ts'
+import { besideOf, checkPendingDepths, depthsOf } from '../src/seascape/routes.ts'
 import { decodeDepths, DRYING, LAND, SeascapeTiles, UNKNOWN } from '../src/seascape/tiles.ts'
 import { BackgroundWorker } from '../src/worker.ts'
 import { call, login } from './helpers/api.ts'
@@ -62,7 +62,30 @@ describe('what is tight or too shallow along a line', () => {
     expect(stretches(s, 1.9, besideOf(way)).stretches.map((x) => Math.round(x.from))).toEqual([0])
     expect(stretches(s, 1.9, besideOf({ ...way, harbours: [{ distance: 0 }, ...way.harbours] }))).toMatchObject({ stretches: [], noDepth: 475 })
     // from where the line leaves it, not from the berth
-    expect(besideOf({ ...way, harbours: [{ distance: 0, end: 'start', within: 300 }, { distance: 1475, end: 'end', within: 200 }] })).toEqual([{ at: 150, reach: 650 }, { at: 1375, reach: 600 }])
+    expect(besideOf({ ...way, harbours: [{ distance: 0, end: 'start', within: 300 }, { distance: 1475, end: 'end', within: 200 }] })).toEqual([{ at: 150, reach: 650, harbour: true }, { at: 1375, reach: 600, harbour: true }])
+  })
+
+  it('a short shallow stretch within 1 km of the harbour at an end is unsure where only a survey shows it (owner, 2026-12-27, Harlingen)', () => {
+    const spot = (n: number, sounded = false, from = 60) => {
+      const s = samples([...many(from, 6), ...many(n, 1.4), ...many(100 - from - n, 6)]) // the harbour at 2475 m, believed up to 1975
+      return { ...s, sounded: s.depths.map((_, i) => i < from || sounded) }
+    }
+    const harbour = besideOf({ locks: [], bridges: [], harbours: [{ distance: 2475, end: 'end' }] })
+    const kinds = (s: DepthSamples, beside = harbour) => stretches(s, 1.83, beside).stretches.map((x) => x.kind)
+    expect(kinds(spot(1))).toEqual(['unsure'])
+    expect(kinds(spot(3))).toEqual(['unsure'])
+    // 100 m long, officially sounded, further out, no harbour there, or not known where the depths are from: too shallow
+    expect(kinds(spot(4))).toEqual(['shallow'])
+    expect(kinds(spot(1, true))).toEqual(['shallow'])
+    expect(kinds(spot(1, false, 58))).toEqual(['shallow'])
+    expect(kinds(spot(1), besideOf({ locks: [{ distance: 2475 }], bridges: [], harbours: [] }))).toEqual(['shallow'])
+    expect(kinds({ ...spot(1), sounded: [] })).toEqual(['shallow'])
+    // part of a longer shoal with gaps of less than 200 m
+    const two = spot(1)
+    two.depths[66] = 140
+    expect(kinds(two)).toEqual(['shallow'])
+    const line = [[5, 53], [5.0369, 53]]
+    expect(depthsOf(spot(1), line, 1.83, harbour)).toMatchObject({ tooShallow: 0, stretches: [{ kind: 'unsure', depth: 1.4 }] })
   })
 
   it('the same samples with another draft', () => {

@@ -1632,6 +1632,8 @@ export const en = {
   // depths and rocks along a planned route (0.33); tight never says that the boat fits
   'way.depth.tight': 'Tight',
   'way.depth.shallow': 'Too shallow',
+  'way.depth.unsure': 'Depth in the harbour uncertain',
+  'way.depth.unsureFor': 'For {length}, check it on a chart',
   'way.depth.least': 'For {length}, down to {depth}',
   'way.depth.dry': 'For {length}, falls dry',
   'way.depth.leastMostly': 'For {length}, mostly {usual}, down to {depth}',

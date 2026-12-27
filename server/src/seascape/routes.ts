@@ -41,13 +41,13 @@ export const besideOf = (way: { locks: { distance: number }[]; bridges: { distan
   ...way.locks.map((l) => ({ at: l.distance, reach: BESIDE_M.lock, outer: OUTER_M })),
   ...way.bridges.map((b) => ({ at: b.distance, reach: BESIDE_M.bridge })),
   // 500 m from where the line leaves the harbour, not from the berth (2026-12-26, Seaport Marina, IJmuiden: its entrance is 510 m from one)
-  ...way.harbours.map(({ distance, end, within = 0 }) => ({ at: distance + ((end === 'end' ? -1 : 1) * within) / 2, reach: BESIDE_M.harbour + within / 2 })),
+  ...way.harbours.map(({ distance, end, within = 0 }) => ({ at: distance + ((end === 'end' ? -1 : 1) * within) / 2, reach: BESIDE_M.harbour + within / 2, harbour: true as const })),
 ]
 /** The same of routes, in SQL: `r` is the route. */
 const WITHIN = "coalesce((f.details->>'within')::float8, 0)"
 const BESIDE = `(SELECT coalesce(json_agg(CASE f.kind
                      WHEN 'lock' THEN json_build_object('at', f.distance_m, 'reach', ${BESIDE_M.lock}, 'outer', ${OUTER_M})
-                     WHEN 'harbour' THEN json_build_object('at', f.distance_m + CASE f.details->>'end' WHEN 'end' THEN -0.5 ELSE 0.5 END * ${WITHIN}, 'reach', ${BESIDE_M.harbour} + ${WITHIN} / 2)
+                     WHEN 'harbour' THEN json_build_object('at', f.distance_m + CASE f.details->>'end' WHEN 'end' THEN -0.5 ELSE 0.5 END * ${WITHIN}, 'reach', ${BESIDE_M.harbour} + ${WITHIN} / 2, 'harbour', true)
                      ELSE json_build_object('at', f.distance_m, 'reach', ${BESIDE_M.bridge}) END), '[]')
                    FROM route_features f WHERE f.route_id = r.id AND f.kind IN ('lock', 'bridge', 'harbour')) AS beside`
 
@@ -90,14 +90,15 @@ interface Row {
   depths: (number | null)[]
   uncertainty: number[]
   marked: boolean[]
+  sounded: boolean[]
   beside: Beside[]
 }
-const samplesOf = (r: Row): DepthSamples => ({ length: r.length_m, depths: r.depths, uncertainty: r.uncertainty, marked: r.marked })
+const samplesOf = (r: Row): DepthSamples => ({ length: r.length_m, depths: r.depths, uncertainty: r.uncertainty, marked: r.marked, sounded: r.sounded })
 
 /** A route's depths as they were worked out; null until the worker has looked at its line as it is. */
 export async function storedDepths(pool: Pool, routeId: string): Promise<{ samples: DepthSamples; line: number[][]; beside: Beside[] } | null> {
   const { rows } = await pool.query<Row & { line: { coordinates: number[][] } }>(
-    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked, ${BESIDE}, ST_AsGeoJSON(r.geom::geometry, 7)::json AS line
+    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked, d.sounded, ${BESIDE}, ST_AsGeoJSON(r.geom::geometry, 7)::json AS line
        FROM planned_routes r JOIN route_depths d ON d.route_id = r.id AND d.geom_hash = r.geom_hash WHERE r.id = $1`,
     [routeId],
   )
@@ -116,7 +117,7 @@ export async function shallowParts(pool: Pool, routeIds: string[], draft: number
   if (draft === null || !routeIds.length) return new Map()
   // most routes have none: their samples stay in the database
   const { rows } = await pool.query<Row>(
-    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked, ${BESIDE}
+    `SELECT r.id::text, d.length_m, d.depths, d.uncertainty, d.marked, d.sounded, ${BESIDE}
        FROM planned_routes r JOIN route_depths d ON d.route_id = r.id AND d.geom_hash = r.geom_hash
       WHERE r.id = ANY($1::bigint[]) AND (SELECT min(v) FROM unnest(d.depths) AS v) < $2`,
     [routeIds, Math.round(draft * 100)],
@@ -152,11 +153,11 @@ export async function checkPendingDepths(pool: Pool, depths: Depths, limit = 5):
     const s = await depths.along(r.line.coordinates)
     // only for the line it was worked out for; the route may be gone or changed meanwhile (then it is still due)
     await pool.query(
-      `INSERT INTO route_depths (route_id, geom_hash, length_m, depths, uncertainty, marked, retry_at)
-       SELECT id, geom_hash, $3, $4::smallint[], $5::smallint[], $6::boolean[], CASE WHEN $7 THEN now() + interval '1 hour' END FROM planned_routes WHERE id = $1 AND geom_hash = $2 FOR SHARE
+      `INSERT INTO route_depths (route_id, geom_hash, length_m, depths, uncertainty, marked, retry_at, sounded)
+       SELECT id, geom_hash, $3, $4::smallint[], $5::smallint[], $6::boolean[], CASE WHEN $7 THEN now() + interval '1 hour' END, $8::boolean[] FROM planned_routes WHERE id = $1 AND geom_hash = $2 FOR SHARE
        ON CONFLICT (route_id) DO UPDATE SET geom_hash = EXCLUDED.geom_hash, length_m = EXCLUDED.length_m,
-              depths = EXCLUDED.depths, uncertainty = EXCLUDED.uncertainty, marked = EXCLUDED.marked, retry_at = EXCLUDED.retry_at, checked_at = now()`,
-      [r.id, r.hash, s.length, s.depths, s.uncertainty, s.marked ?? [], s.incomplete ?? false],
+              depths = EXCLUDED.depths, uncertainty = EXCLUDED.uncertainty, marked = EXCLUDED.marked, retry_at = EXCLUDED.retry_at, sounded = EXCLUDED.sounded, checked_at = now()`,
+      [r.id, r.hash, s.length, s.depths, s.uncertainty, s.marked ?? [], s.incomplete ?? false, s.sounded ?? []],
     )
     boats.add(r.boat_id)
   }

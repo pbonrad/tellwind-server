@@ -220,6 +220,16 @@ describe('depths and rocks along a planned route (0.33)', () => {
     expect(text()).toContain('Open Waters: Seascape')
   })
 
+  it('unsure in a harbour: orange and a row, no warning (owner, 2026-12-27)', () => {
+    const data = shoals([stretch('a', 'unsure', 57_096, 25, 1.36)])
+    show(data, 'route')
+    expect(text()).toContain('Depth in the harbour uncertainFor 25 m, check it on a chart')
+    expect(wayMarkers(data).find((m) => m.id === 'a')!.tone).toBe('open')
+    cleanup()
+    render(<WayWarning way={{ ...data, tooLow: 0 }} onShow={() => {}} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('one shallow spot does not speak for miles: the usual depth beside the least', () => {
     show(shoals([stretch('a', 'shallow', 2000, 3704, 0.14, 1.41), stretch('b', 'shallow', 9000, 1852, -0.4, 1.1), stretch('c', 'tight', 20_000, 1852, 1.9, 2.2)]), 'route')
     expect(text()).toContain('For 2.0 nm, mostly 1.4 m, down to 0.1 m')
