@@ -60,6 +60,7 @@ export function useRouteWeather(boatId: string, routeId: string, choice: RouteWe
     placeholderData: keepPreviousData,
     staleTime: 10 * 60_000,
     refetchInterval: choice.depart ? false : 10 * 60_000,
+    refetchOnWindowFocus: !choice.depart, // the interval skips hidden pages; so also below
     // 503 / 429 / 400 won't change on a quick retry
     retry: (count, err) => count < 1 && !(err instanceof ApiError),
   })
@@ -77,6 +78,7 @@ export function useDestinationWeather(boatId: string, d: Pick<Destination, 'rout
     placeholderData: (last) => (last && last.routeId === d.routeId && last.reverse === d.reverse ? last : undefined),
     staleTime: 10 * 60_000,
     refetchInterval: 10 * 60_000,
+    refetchOnWindowFocus: true,
     retry: (count, err) => count < 1 && !(err instanceof ApiError),
   })
 }
@@ -99,6 +101,7 @@ export function useRouteDepartures(
     placeholderData: keepPreviousData,
     staleTime: 10 * 60_000,
     refetchInterval: 10 * 60_000,
+    refetchOnWindowFocus: true,
     retry: (count, err) => count < 1 && !(err instanceof ApiError),
   })
 }

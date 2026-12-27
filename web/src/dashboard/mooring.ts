@@ -31,6 +31,8 @@ export function useWeatherNow(source: WeatherSource, place: { latitude: number; 
     queryFn: ({ signal }) => weatherNow(source, signal),
     staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
+    // the interval skips hidden pages: back after a while, old weather is fetched again at once
+    refetchOnWindowFocus: true,
     // an answer (503: no weather service or it failed; 404) won't change on a quick retry: the next refetch
     retry: (count, err) => count < 1 && !(err instanceof ApiError),
   })
