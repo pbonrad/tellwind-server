@@ -207,11 +207,12 @@ export class Router {
     if (closed(d) || this.blocked[i]) return 0
     const away = this.#away[i]!
     // between marks the shore beside says nothing: that is where the way is (Lemmer, along the dyke)
-    const shore = (this.marked[i] ? 0 : costs.shore * (1 - away / this.#far)) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0) - (this.marked[i] ? MARKED_LESS : 0) + SLOW_COST[this.slow[i]!]!
+    const guided = this.marked[i] || this.slow[i] === IN_FAIRWAY
+    const shore = (guided ? 0 : costs.shore * (1 - away / this.#far)) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0) - (this.marked[i] ? MARKED_LESS : 0) + SLOW_COST[this.slow[i]!]!
     if (d === UNKNOWN) return UNKNOWN_COST + shore
     if (d === DOUBTFUL) return DOUBTFUL_COST + shore
     // between marks the way is known
-    const deeper = this.marked[i] ? 0 : costs.deeper * (this.#deeper[i]! / (DEEPER.enough * 100)) ** 2
+    const deeper = guided ? 0 : costs.deeper * (this.#deeper[i]! / (DEEPER.enough * 100)) ** 2
     if (d < this.#draft) return costs.red ? costs.red[0] + (costs.red[1] * (this.#draft - d)) / 100 + shore + deeper : 0
     const raised = this.grid.raised?.[i]
     // there at high water: the shallower for the way in, the dearer

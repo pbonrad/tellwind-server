@@ -4,6 +4,7 @@ import { atHighWater } from '../src/routing/highwater.ts'
 import { Router } from '../src/routing/router.ts'
 import { RECOMMENDED } from '../src/routing/rules.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
+import { fairwayCells } from '../src/seamap/fairway-areas.ts'
 import { tileSource } from '../src/seamap/tiles.ts'
 import { DRYING, LAND, UNKNOWN } from '../src/seascape/tiles.ts'
 import { distances, nearestOn } from '../src/geo/line.ts'
@@ -216,6 +217,53 @@ describe('suggested routes (0.33)', () => {
       expect(await crossed(false, bend)).toBeGreaterThan(0)
       expect(await crossed(true, bend)).toBe(0)
     }
+  })
+
+  /** A fairway mapped as an area, by its corners in cells. */
+  const mapped = (grid: Grid, corners: [number, number][]) => [
+    vectorTile([{ layer: 'seamark', type: 3, points: [...corners, corners[0]!].map(([x, y]) => grid.placeAt(x, y)), properties: { type: 'fairway' } }], 11, 1055, 668),
+  ]
+  /** How much of the route lies inside it (m), and how long the route is. */
+  const insideOf = async (grid: Grid, corners: [number, number][], from: [number, number], to: [number, number], known = true, seamap?: NonNullable<Parameters<typeof suggestOn>[3]['seamap']>) => {
+    const tiles = mapped(grid, corners)
+    const found = await suggestOn(grid, at(grid, ...from), at(grid, ...to), { draft: 1.9, ...(seamap ? { seamap } : {}) }, known ? tiles : [])
+    const line = 'routes' in found ? found.routes[0]!.line : []
+    const cells = fairwayCells(tiles, 11, grid)
+    let sum = 0
+    for (let k = 1; k < line.length; k++) {
+      const [a, b] = [line[k - 1]!, line[k]!]
+      for (let t = 0; t < 1000; t++) if (cells.has(grid.cellAt(a[0] + ((b[0] - a[0]) * t) / 1000, a[1] + ((b[1] - a[1]) * t) / 1000))) sum += distances([a, b])[1]! / 1000
+    }
+    return { inside: sum, length: distances(line).at(-1)! }
+  }
+
+  it('a fairway mapped as an area: no detour to one in open water, but one near shallows (Helsinki and the IJsselmeer, 2026-12-28)', async () => {
+    const [from, to]: [number, number][] = [[20, 128], [235, 128]]
+    const south = (y: number): [number, number][] => [[30, y], [225, y], [225, y + 10], [30, y + 10]]
+    const open = water(() => {})
+    expect(fairwayCells(mapped(open, south(144)), 11, open).size).toBe(195 * 10)
+    expect((await insideOf(open, south(144), from!, to!)).inside).toBeLessThan(500)
+    const banks = water((set) => set(20, 162, 235, 172, 50))
+    expect((await insideOf(banks, south(144), from!, to!, false)).inside).toBeLessThan(500)
+    expect((await insideOf(banks, south(144), from!, to!)).inside).toBeGreaterThan(5000)
+  })
+
+  it('stays on a mapped fairway through a bend where the short cut saves little (Roompot, 2026-12-28)', async () => {
+    // from the west to its middle, 10 cells south of the straight way, and on to the east
+    const bend: [number, number][] = [[60, 122], [128, 132], [196, 122], [196, 130], [128, 140], [60, 130]]
+    const { inside, length } = await insideOf(water(() => {}), bend, [64, 126], [192, 126])
+    // but for a cell at its corner; straight it is 0.42
+    expect(inside / length).toBeGreaterThan(0.85)
+  })
+
+  it('stays in a mapped fairway past the cardinal marks on its edge (Helsinki, Den Helder, 2026-12-28)', async () => {
+    // shallows beside it, the marks' dangerous side towards the fairway: before, the line went round behind them
+    const banks = water((set) => set(20, 162, 235, 172, 50))
+    const marks = [90, 128, 166].map((x) => at(banks, x, 143))
+    const seamap: NonNullable<Parameters<typeof suggestOn>[3]['seamap']> = async (ids) =>
+      ids.map((t) => vectorTile(marks.map((p) => ({ layer: 'seamark' as const, type: 1 as const, points: [p], properties: { type: 'buoy_cardinal', category: 'north' } })), 14, t.x, t.y))
+    const { inside, length } = await insideOf(banks, [[30, 144], [225, 144], [225, 154], [30, 154]], [32, 149], [223, 149], true, seamap)
+    expect(inside / length).toBeGreaterThan(0.95)
   })
 
   it('water of unknown depth and doubtful water: used for an entrance, not as a shortcut', async () => {

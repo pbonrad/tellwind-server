@@ -558,8 +558,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - No side of a fairway (owner, 2026-12-28: "we use the routes in both directions … being inside the channel might work for both directions and is good enough for the planning"): replaces the starboard side of
   2026-12-27. Inside the buoys, and the skipper keeps to starboard. There and back a route is the same line, as it is always worked out from its western end (`suggestOn`); only the traffic in a separation scheme
   may tell the two apart. The route test asks five trips both ways.
-- A corner cut outside of one red buoy (owner, 2026-12-28, Den Helder to Harlingen): marks of a row count together up to 2000 m apart, 1300 before (`MARK_ROW`); there the next one is 1800 m on. The route test
+- A corner cut outside of one red buoy (owner, 2026-12-28, Den Helder to Harlingen): marks of a row count together up to 3200 m apart, 1300 before (`MARK_ROW`); there the next one is 1800 m on. The route test
   records the buoys of wide fairways a line passes on the outside between two on the inside (`outside`) and reports a new one.
+- Fairways mapped as areas (owner, 2026-12-28: "fairways are even marked on the maps, can't we make use of those as well?"): "the shortest route using the fairway as much as possible", and one stays on a fairway where that is not
+  much longer. Up to about 15 % longer near land and shallows, 5 % in open water: at 8 % Markermeer to Texel went out to a junction of ships' lanes north of Enkhuizen, 0.35 nm longer, too much (owner); at none it ran right beside the
+  fairway. A corner cut outside of one and back within 3 nm is taken back where that costs at most 500 m (Roompot, a red buoy passed outside). Off Helsinki the line stays in the fairway all the way (owner: "I would rather stay in
+  the fairway"): what kept it out were the zones around its own buoys and cardinal marks, which no longer count inside a fairway near a danger. At Enkhuizen the bend through the Naviduct stays: the straight
+  Krabbersgatsluis is for commercial shipping only, at most 6 m high (Dutch register). A row of marks not crossed out and back: up to 1.5 nm (1 before), 500 m longer (250).
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

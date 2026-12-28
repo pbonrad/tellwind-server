@@ -1,7 +1,8 @@
-import { closed, DOUBTFUL } from './grid.ts'
+import { closed, distanceFrom, DOUBTFUL } from './grid.ts'
 import { SPARE_M } from '../seascape/along.ts'
+import { legOver } from './draw.ts'
 import type { Router } from './router.ts'
-import { BEHIND_BANK, FAIRWAY_M, IN_FAIRWAY } from './rules.ts'
+import { BEHIND_BANK, FAIRWAY_M, IN_FAIRWAY, LEFT, OPEN_FAIRWAY } from './rules.ts'
 
 /** From one gate of a wide fairway to the next (seamap/channels.ts). */
 export interface WideLeg {
@@ -37,11 +38,76 @@ export class Fairways {
   readonly #inside = new Map<number, Leg>()
   /** Cells in a gully, with a bank between them and the nearest leg. */
   readonly #behind = new Map<number, Leg>()
+  /** Cells inside a fairway mapped as an area, of any width (seamap/fairway-areas.ts), and those of them near a danger. */
+  readonly #mapped: Set<number>
+  readonly #near: Set<number>
 
   /** `draft` in m. */
-  constructor(router: Router, draft: number) {
+  constructor(router: Router, draft: number, mapped: Set<number>) {
     this.#router = router
     this.#draft = draft * 100
+    this.#mapped = mapped
+    this.#near = mapped.size ? this.#nearDanger(mapped) : mapped
+  }
+
+  /** Where a line leaves these areas and is soon back in one (`LEFT`): for each place the cells right outside of the edge there, and how long the line is outside (m). */
+  leftBy(line: [number, number][]): { edge: number[]; long: number }[] {
+    const { width, height, cellM } = this.#router.grid
+    if (!this.#mapped.size) return []
+    const found: { cells: number[]; long: number }[] = []
+    let out: { cells: number[]; long: number } | null = null
+    for (const { cell, long } of this.#along(line)) {
+      if (!this.#mapped.has(cell)) {
+        out?.cells.push(cell)
+        if (out) out.long += long
+        continue
+      }
+      if (out && out.long > LEFT.off && out.long <= LEFT.hop) found.push(out)
+      out = { cells: [], long: 0 }
+    }
+    // the edge may run on past the places it was crossed at
+    const more = Math.ceil(LEFT.beside / cellM)
+    return found.map(({ cells: way, long }) => {
+      const [xs, ys] = [way.map((i) => i % width), way.map((i) => Math.floor(i / width))]
+      const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b))
+      const most = (v: number[]) => v.reduce((a, b) => Math.max(a, b))
+      const edge: number[] = []
+      for (let y = Math.max(1, least(ys) - more); y <= Math.min(height - 2, most(ys) + more); y++) {
+        for (let x = Math.max(1, least(xs) - more); x <= Math.min(width - 2, most(xs) + more); x++) {
+          const i = y * width + x
+          if (!this.#mapped.has(i) && [-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1].some((by) => this.#mapped.has(i + by))) edge.push(i)
+        }
+      }
+      return { edge, long }
+    })
+  }
+
+  /** Mapped as a fairway. */
+  maps = (cell: number) => this.#mapped.has(cell)
+
+  /** Mapped as a fairway, near a danger: its marks and the shore beside say where the way is, not what to keep off. */
+  guides = (cell: number) => this.#near.has(cell)
+
+  /** How far a line runs outside of these areas (m). */
+  outside(line: [number, number][]): number {
+    return this.#along(line).reduce((sum, { cell, long }) => sum + (this.#mapped.has(cell) ? 0 : long), 0)
+  }
+
+  /** The cells of a line, and how much of it (m) each stands for. */
+  #along(line: [number, number][]): { cell: number; long: number }[] {
+    const { grid } = this.#router
+    return line.slice(1).flatMap((b, k) => {
+      const { length, parts, cellAt } = legOver(grid, line[k]!, b)
+      return Array.from({ length: parts }, (_, i) => ({ cell: cellAt(i), long: (length * grid.cellM) / parts }))
+    })
+  }
+
+  /** Those with land or water too shallow for the boat within `FAIRWAY_M.danger`. */
+  #nearDanger(cells: Set<number>): Set<number> {
+    const { depth, width, height, cellM } = this.#router.grid
+    const away = distanceFrom(width, height, (i) => closed(depth[i]!) || depth[i]! < this.#draft, 255)
+    const reach = Math.min(254, (FAIRWAY_M.danger / cellM) * 10)
+    return new Set([...cells].filter((i) => away[i]! <= reach))
   }
 
   /** The fairways there are; nothing happens when they are the ones known. */
@@ -113,6 +179,7 @@ export class Fairways {
     const { slow, marked, grid } = this.#router
     const enough = this.#draft + SPARE_M * 100
     for (const [i, leg] of this.#inside) if (leg.along && !slow[i] && !marked[i] && grid.depth[i]! >= enough) slow[i] = IN_FAIRWAY
+    for (const i of this.#mapped) if (!slow[i] && !marked[i] && grid.depth[i]! >= enough) slow[i] = this.#near.has(i) ? IN_FAIRWAY : OPEN_FAIRWAY
     // a route that only crosses the fairway is no way beside it (IJsselmeer: south of the Vrouwezand)
     for (const [i, leg] of this.#behind) if (leg.along && !slow[i] && !marked[i]) slow[i] = BEHIND_BANK
   }

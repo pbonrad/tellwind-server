@@ -158,7 +158,7 @@ async function outsideOn(line, tiles) {
     const outside = across.every((o) => u[0] * way(o.place)[0] + u[1] * way(o.place)[1] < 0)
     return [[m.place, { m, at: along[near.k] + (along[near.k + 1] - along[near.k]) * near.t, outside, say: `${m.side === 'port' ? 'red' : 'green'} ${m.place.map((v) => v.toFixed(4)).join()} ${Math.round(near.off)} m` }]]
   }))
-  const pairs = ['port', 'starboard'].flatMap((s) => rowOf([...known.values()].filter(({ m }) => m.side === s).map(({ m }) => m.place), 2000))
+  const pairs = ['port', 'starboard'].flatMap((s) => rowOf([...known.values()].filter(({ m }) => m.side === s).map(({ m }) => m.place), 3200))
   const beside = (p) => pairs.flatMap(([a, b]) => (a === p ? [b] : b === p ? [a] : [])).filter((o) => known.has(o))
   return [...known].flatMap(([place, { at, outside, say }]) => {
     if (!outside) return []

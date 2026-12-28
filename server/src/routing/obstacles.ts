@@ -70,17 +70,19 @@ export class Obstacles {
   /** Buoys for pleasure craft beside a fairway, kept as clear of as piles, and passed on the fairway's side. */
   readonly sport = new Map<string, ReturnType<typeof sportBuoysIn>[number]>()
   #rowsKnown: SportRows | null = null
+  /** Cells right outside of a mapped fairway a line better does not leave (`Fairways.leftBy`). */
+  edges: number[] = []
   /** The cells inside the marks around a shoal. */
   readonly #shoals: Set<number>
 
-  /** `marks`: the cardinal marks of the whole area; `fairways`: its wide fairways, null: only those in the tiles read. */
-  constructor(router: Router, opts: { seamap?: GetSeamap | undefined; draft: number; signal?: AbortSignal | undefined }, asked: readonly number[], canals: Canals | null, marks: Cardinal[], fairways: WideLeg[] | null) {
+  /** `marks`: the cardinal marks of the whole area; `fairways`: its wide fairways, null: only those in the tiles read; `inFairways`: the cells of those mapped as areas. */
+  constructor(router: Router, opts: { seamap?: GetSeamap | undefined; draft: number; signal?: AbortSignal | undefined }, asked: readonly number[], canals: Canals | null, marks: Cardinal[], fairways: WideLeg[] | null, inFairways: Set<number>) {
     this.#router = router
     this.#opts = opts
     this.#asked = asked
     this.#canals = canals
     this.#shoals = insideShoals(router.grid, marks)
-    this.fairways = new Fairways(router, opts.draft)
+    this.fairways = new Fairways(router, opts.draft, inFairways)
     this.#allFairways = fairways !== null
     if (fairways) this.fairways.set(fairways)
   }
@@ -233,11 +235,13 @@ export class Obstacles {
     const rays = Math.ceil(far * Math.PI)
     const laterals = [...this.laterals.values()]
     const near = [...marks.map((m) => ({ ...m, room: ROOM_M.cardinal / cellM })), ...laterals.map((l) => ({ ...grid.positionOf(...l.place), room: (oppositeOf(l, laterals) ? ROOM_M.lateral : ROOM_M.fairway) / cellM }))]
+    const beside = ROOM_M.lateral / cellM
     for (const { room, ...m } of near) {
       for (let y = Math.max(0, Math.floor(m.y - room)); y <= Math.min(height - 1, m.y + room); y++) {
         for (let x = Math.max(0, Math.floor(m.x - room)); x <= Math.min(width - 1, m.x + room); x++) {
           const cell = y * width + x
-          if (Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y) < room && !slow[cell] && !marked[cell] && !open(cell)) slow[cell] = 2
+          const off = Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y)
+          if (off < (this.fairways.guides(cell) ? Math.min(room, beside) : room) && !slow[cell] && !marked[cell] && !open(cell)) slow[cell] = 2
         }
       }
     }
@@ -255,6 +259,7 @@ export class Obstacles {
         last = { x, y }
       }
     }
+    for (const cell of this.edges) if (slow[cell] !== 1 && !marked[cell] && !open(cell)) slow[cell] = IN_ROW
     for (const m of marks) {
       const others = marks.filter((o) => o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 2 * far)
       for (let k = 0; k <= rays; k++) {
@@ -264,7 +269,8 @@ export class Obstacles {
           if (x < 0 || y < 0 || x >= width || y >= height) break
           const cell = Math.floor(y) * width + Math.floor(x)
           if (this.#land.has(cell)) break
-          if (marked[cell] || others.some((o) => Math.hypot(o.x - x, o.y - y) < off) || open(cell)) continue
+          // what it warns of lies before the fairway beside it, not in it (off Helsinki, Den Helder)
+          if (marked[cell] || this.fairways.guides(cell) || others.some((o) => Math.hypot(o.x - x, o.y - y) < off) || open(cell)) continue
           slow[cell] = 1
         }
       }

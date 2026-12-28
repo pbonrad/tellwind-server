@@ -644,7 +644,7 @@ Good to know:
     not weave out through a row of buoys of one colour and back, into the ships' channel, where it can stay on one side.
   - It keeps off land, breakwaters, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
     cardinal marks on their named side, and goes round a shoal with such marks around it unless that is far. Between a channel's red and green marks it may go where a coarse survey shows too little water;
-    in a wide buoyed fairway, such as the Texelstroom or the Elbe, it stays inside the buoys. There and back it is the same line, so it does **not** tell you which side to keep to: that is up to you on the water. It takes no short cut through an unmarked gully behind a bank beside one, unless the way round is far.
+    in a wide buoyed fairway, such as the Texelstroom or the Elbe, it stays inside the buoys. It also uses fairways marked on the map as an area, and stays in one where that is hardly longer. There and back it is the same line, so it does **not** tell you which side to keep to: that is up to you on the water. It takes no short cut through an unmarked gully behind a bank beside one, unless the way round is far.
   - Beside some Dutch fairways, as in Amsterdam, a row of red-white or green-white buoys marks a lane for pleasure craft. The route
     stays inside such a row, keeps clear of its buoys and does not leave it for a short cut. Many of these buoys are only out from April to September; the route keeps to them all year.
   - It goes round traffic separation schemes where that is at most a tenth and 3 nm longer, with a mile to spare where there is room; otherwise it crosses the lanes at about a right angle, and it never follows one.

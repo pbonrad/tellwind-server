@@ -2,6 +2,7 @@ import { distances, part } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import type { Closure, Listing } from '../registers/register.ts'
 import { cardinalsIn, safeWaterIn, wideFairwaysIn, type Cardinal } from '../seamap/channels.ts'
+import { fairwayCells } from '../seamap/fairway-areas.ts'
 import { schemesIn } from '../seamap/schemes.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
 import type { GetSeamap } from '../seascape/along.ts'
@@ -14,7 +15,7 @@ import { Obstacles } from './obstacles.ts'
 import { Router } from './router.ts'
 import { Schemes } from './schemes.ts'
 import { atHighWater } from './highwater.ts'
-import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, RECOMMENDED, SAFE_WATER, SCHEME, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, SLOPE_RED, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
+import { CHANNELS_M, LASTS, LEFT, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, RECOMMENDED, SAFE_WATER, SCHEME, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, SLOPE_RED, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
 
 /**
  * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
@@ -176,7 +177,7 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
       return end !== null && cell === asked[end] ? ([from, to][end]!.slice(0, 2) as [number, number]) : grid.placeOf(cell)
     })
   const network = canals ? new Canals(router, canals, { airHeight: opts.airHeight ?? null, beam: opts.beam ?? null }, register, closing) : null
-  const search = new Search(router, opts, places, asked, network, cardinalsIn(canals ?? [], WATERWAYS_ZOOM), canals && wideFairwaysIn(canals, WATERWAYS_ZOOM))
+  const search = new Search(router, opts, places, asked, network, cardinalsIn(canals ?? [], WATERWAYS_ZOOM), canals && wideFairwaysIn(canals, WATERWAYS_ZOOM), canals ? fairwayCells(canals, WATERWAYS_ZOOM, grid) : new Set())
   await search.findChannels(from, to)
   // rather through shallow water than right past rocks or through an area with entry prohibited (sailor review, 2026-12-24: Stralsund to Vitte)
   for (const last of LASTS) {
@@ -194,7 +195,7 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
         // a harbour too shallow at the lowest tide (highwater.ts): so it stays then
         if (there && 'routes' in there.found) return { ...there, found: { ...there.found, status: 'shallow' } }
       }
-      const best = await search.pastSafeWater(await search.unwoven(found, ends, costs, last), ends, costs, last)
+      const best = await search.pastSafeWater(await search.staying(await search.unwoven(found, ends, costs, last), ends, costs, last), ends, costs, last)
       const routes = [best]
       const enough = savesEnough(best.length)
       // straight across land it would not save enough: not looked for
@@ -214,6 +215,13 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
   }
   const blockers = nothing === 'no_way' && !closing ? await search.blockers() : []
   return { found: { status: nothing, ...(blockers.length ? { blockers } : {}) } }
+}
+
+/** By how much a line changes its course, all corners together (degrees). */
+function turning(line: [number, number][]): number {
+  const across = Math.cos((line[0]![1] * Math.PI) / 180)
+  const courses = line.slice(1).map((b, k) => Math.atan2((b[0] - line[k]![0]) * across, b[1] - line[k]![1]))
+  return courses.slice(1).reduce((sum, c, k) => sum + Math.abs(Math.atan2(Math.sin(c - courses[k]!), Math.cos(c - courses[k]!))), 0) * (180 / Math.PI)
 }
 
 /** Routes one after the other as one. */
@@ -250,13 +258,13 @@ class Search {
   readonly #asked: [number, number]
   readonly #places: (cells: number[]) => [number, number][]
 
-  constructor(router: Router, opts: Omit<SuggestOptions, 'tiles' | 'waterways'>, places: (cells: number[]) => [number, number][], asked: [number, number], canals: Canals | null, marks: Cardinal[], fairways: WideLeg[] | null) {
+  constructor(router: Router, opts: Omit<SuggestOptions, 'tiles' | 'waterways'>, places: (cells: number[]) => [number, number][], asked: [number, number], canals: Canals | null, marks: Cardinal[], fairways: WideLeg[] | null, inFairways: Set<number>) {
     this.#router = router
     this.#opts = opts
     this.#places = places
     this.#asked = asked
     this.#canals = canals
-    this.#obstacles = new Obstacles(router, opts, asked, canals, marks, fairways)
+    this.#obstacles = new Obstacles(router, opts, asked, canals, marks, fairways, inFairways)
     this.#drawing = new Drawing(router, this.#obstacles, places, canals)
   }
 
@@ -343,6 +351,26 @@ class Search {
     return best
   }
 
+  /** The same route inside the mapped fairways it leaves for a short cut (`LEFT`), each where there is such a way. */
+  async staying(found: SuggestedRoute, ends: [number, number], costs: Costs, last: Last): Promise<SuggestedRoute> {
+    const obstacles = this.#obstacles
+    let best = found
+    const left = (line: [number, number][]) => obstacles.fairways.outside(line)
+    const tried = new Set<number>()
+    for (let n = 0; n < LEFT.most; n++) {
+      // the longest first; a line held at one place may slip out beside it
+      const next = obstacles.fairways.leftBy(best.line).filter(({ edge }) => edge.some((cell) => !tried.has(cell))).sort((a, b) => b.long - a.long)[0]
+      if (!next) break
+      for (const cell of next.edge) tried.add(cell)
+      const known = obstacles.edges
+      obstacles.edges = [...known, ...next.edge]
+      const other = await this.route('recommended', ends, costs, last)
+      if (other && this.#noWorse(other, best) && other.length <= best.length + MARK_ROW.longer && left(other.line) < left(best.line) - LEFT.off && this.#weaves(other.line) <= this.#weaves(best.line) && turning(other.line) <= turning(best.line) + LEFT.turn) best = other
+      else obstacles.edges = known
+    }
+    return best
+  }
+
   /** How many legs between marks of a row a line crosses that it would better not. */
   #weaves(line: [number, number][]): number {
     const obstacles = this.#obstacles
@@ -379,6 +407,8 @@ class Search {
       })
       const rest = Math.min(near.along, whole - near.along)
       if (near.off < off[0] || near.off > off[1] || rest < least || rest > within) continue
+      // in a mapped fairway the line has found the way in already (Ketelmeer)
+      if (this.#obstacles.fairways.maps(grid.cellAt(near.place[0]!, near.place[1]!))) continue
       const share = beside / near.off
       const cell = grid.cellAt(mark[0] + (near.place[0]! - mark[0]) * share, mark[1] + (near.place[1]! - mark[1]) * share)
       const old = legs[near.leg]!
