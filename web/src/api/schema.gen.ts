@@ -1244,7 +1244,7 @@ export type SuggestionBlocker = {
 }
 
 export type SuggestedRoute = {
-  /** shortest: at least 3 nm and 20 % shorter, through tight or too shallow water. round and short (0.37): the way round a bridge or lock out of service now, and the way through it; the way round comes first unless all of them are back before a boat setting out now gets there. short alone: there is no way round. */
+  /** shortest: at least 3 nm and 20 % shorter, through tight or too shallow water. round and short (0.37): the way round a bridge or lock out of service now, and the way through it; the way round comes first unless all of them are back before a boat setting out now gets there. short alone: there is no way round. Also (0.38) short first, then round: a coarse survey shows the short way as too shallow for a few hundred metres beside land, where it is worth little, and the way round is much longer. */
   kind: "recommended" | "shortest" | "round" | "short"
   /** [longitude, latitude] */
   coordinates: number[][]

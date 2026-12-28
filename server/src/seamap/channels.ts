@@ -101,7 +101,13 @@ export function oppositeOf(mark: Lateral, among: Lateral[]): Lateral | null {
 }
 
 /** The safe water marks in these tiles (red and white): the entrance or the middle of a channel. */
-export function safeWaterIn(tiles: Tile[]): [number, number][] {
+export const safeWaterIn = (tiles: Tile[]): [number, number][] => pointsIn(tiles, /^(buoy|beacon)_safe_water$/)
+
+/** The isolated danger marks in these tiles (black and red): each stands on or right beside what it marks, with deep water all round. */
+export const isolatedIn = (tiles: Tile[]): [number, number][] => pointsIn(tiles, /^(buoy|beacon)_isolated_danger$/)
+
+/** The places of the marks whose type is like that. */
+function pointsIn(tiles: Tile[], types: RegExp): [number, number][] {
   const found = new Map<string, [number, number]>()
   for (const t of tiles) {
     if (!t.data) continue
@@ -109,7 +115,7 @@ export function safeWaterIn(tiles: Tile[]): [number, number][] {
       const layer = new VectorTile(new PbfReader(t.data)).layers.seamark
       for (let i = 0; layer && i < layer.length; i++) {
         const f = layer.feature(i)
-        if (f.type !== 1 || !/^(buoy|beacon)_safe_water$/.test(String(f.properties.type ?? f.properties['seamark:type']))) continue
+        if (f.type !== 1 || !types.test(String(f.properties.type ?? f.properties['seamark:type']))) continue
         const { geometry } = f.toGeoJSON(t.x, t.y, SEAMAP_ZOOM)
         if (geometry.type !== 'Point') continue
         const [lon, lat] = geometry.coordinates as [number, number]

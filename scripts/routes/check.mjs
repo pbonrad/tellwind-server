@@ -92,18 +92,30 @@ async function suggest(name) {
   for (const r of found.routes ?? []) {
     const along = stretches(await new Depths(tiles, seamap).along(r.line), draft).stretches
     const sum = (kind) => Math.round(along.reduce((m, d) => (d.kind === kind ? m + d.to - d.from : m), 0))
-    const land = landAlong(r.line, await seamap(tilesAlong(r.line, 150, 14)))
+    const beside = await seamap(tilesAlong(r.line, 150, 14))
+    const land = landAlong(r.line, beside)
+    const broken = await brokenOn(r.line, beside)
     routes.push({
       kind: r.kind, nm: +(r.length / 1852).toFixed(2), rocks: r.clearOfRocks, prohibited: r.prohibited,
       shallow: sum('shallow'), tight: sum('tight'), land: Math.round(land.reduce((m, l) => m + l.to - l.from, 0)),
       locks: r.passed?.locks.map((l) => l.name) ?? null,
       bridges: r.passed?.bridges.map((b) => `${b.name} (${b.verdict})`) ?? null,
+      ...(broken ? { broken } : {}),
       line: r.line.map((p) => p.map((v) => +v.toFixed(6))),
     })
   }
   // what the way goes round, and how much longer it is
   const { detour } = found
   return { seconds, result: { status: found.status, ...(detour ? { detour: { nm: +(detour.longer / 1852).toFixed(2), by: detour.blockers.map((b) => b.name) } } : {}), routes } }
+}
+
+/** Rules of the marks a line breaks, whatever is expected of it: isolated danger marks closer than rocks are kept (m). */
+async function brokenOn(line, tiles) {
+  const { isolatedIn } = await source('seamap/channels.ts')
+  const { nearestOn } = await source('geo/line.ts')
+  const off = (p) => Math.min(...line.slice(1).map((b, k) => nearestOn(line[k], b, p).off))
+  const isolated = [...new Set(isolatedIn(tiles).map(off).filter((m) => m < 95).map(Math.round))].sort((a, b) => a - b)
+  return isolated.length ? { isolated } : null
 }
 
 /** How far two lines lie apart at most (m), and where. */
@@ -136,7 +148,7 @@ function differences(was, is) {
     const { off, at } = apart(old.line, r.line)
     return [
       `${r.kind}: ${Math.round(off)} m apart${off >= 1 ? ` at ${at[1]}, ${at[0]}` : ''}, points ${old.line.length} → ${r.line.length}`,
-      ...['nm', 'rocks', 'prohibited', 'shallow', 'tight', 'land', 'locks', 'bridges'].flatMap((k) => (JSON.stringify(old[k]) === JSON.stringify(r[k]) ? [] : [`${k} ${JSON.stringify(old[k])} → ${JSON.stringify(r[k])}`])),
+      ...['nm', 'rocks', 'prohibited', 'shallow', 'tight', 'land', 'locks', 'bridges', 'broken'].flatMap((k) => (JSON.stringify(old[k]) === JSON.stringify(r[k]) ? [] : [`${k} ${JSON.stringify(old[k])} → ${JSON.stringify(r[k])}`])),
     ]
   }))
 }
@@ -164,7 +176,10 @@ if (!isMainThread) {
   } catch {
     // the first run
   }
-  const queue = [...names]
+  // the longest first, so that none is left to run by itself at the end
+  const routes = read(new URL('routes.json', import.meta.url))
+  const far = (n) => Math.hypot(routes[n].to[0] - routes[n].from[0], routes[n].to[1] - routes[n].from[1])
+  const queue = [...names].sort((a, b) => far(b) - far(a))
   const done = {}
   let changed = 0
   let total = 0
@@ -179,11 +194,11 @@ if (!isMainThread) {
       total += seconds
       const diff = differences(expected[name], result)
       if (diff.length) changed++
-      console.log(`${diff.length ? '✗' : '✓'} ${name.padEnd(22)} ${seconds.toFixed(1).padStart(5)} s  ${result.status}, ${result.routes.map((r) => `${r.nm} nm, ${r.line.length} points`).join(' | ')}${diff.map((d) => `\n    ${d}`).join('')}`)
+      console.log(`${diff.length ? '✗' : '✓'} ${name.padEnd(22)} ${seconds.toFixed(1).padStart(5)} s  ${result.status}, ${result.routes.map((r) => `${r.nm} nm, ${r.line.length} points`).join(' | ')}${result.routes.map((r) => (r.broken ? `\n    ! ${r.kind} breaks ${JSON.stringify(r.broken)}` : '')).join('')}${diff.map((d) => `\n    ${d}`).join('')}`)
     }
   }
-  // each takes up to 350 MB: not on every core
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(4, availableParallelism() >> 1)) }, next))
+  // each takes up to 350 MB and a core: two stay free
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(6, availableParallelism() - 2)) }, next))
   console.log(`${names.length - changed} of ${names.length} as expected, ${total.toFixed(0)} s of searching`)
   if (accept) {
     const all = { ...expected, ...done }

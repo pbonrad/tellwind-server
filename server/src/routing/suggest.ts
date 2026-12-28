@@ -5,16 +5,16 @@ import { cardinalsIn, safeWaterIn, wideFairwaysIn, type Cardinal } from '../seam
 import { schemesIn } from '../seamap/schemes.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
 import type { GetSeamap } from '../seascape/along.ts'
-import type { SeascapeTiles } from '../seascape/tiles.ts'
+import { UNKNOWN, type SeascapeTiles } from '../seascape/tiles.ts'
 import { Canals, type Passed } from './canals.ts'
 import type { WideLeg } from './fairways.ts'
 import { Drawing, enters, legOver } from './draw.ts'
-import { areaAround, depthGrid, type Area, type Grid } from './grid.ts'
+import { areaAround, closed, depthGrid, type Area, type Grid } from './grid.ts'
 import { Obstacles } from './obstacles.ts'
 import { Router } from './router.ts'
 import { Schemes } from './schemes.ts'
 import { atHighWater } from './highwater.ts'
-import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, RECOMMENDED, SAFE_WATER, SCHEME, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
+import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, RECOMMENDED, SAFE_WATER, SCHEME, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, SLOPE_RED, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
 
 /**
  * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
@@ -29,7 +29,7 @@ import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, 
  * A suggestion to check on a chart, never for navigation: no tide, no traffic schemes.
  */
 export interface SuggestedRoute {
-  /** round and short: the way round something out of service, and the one through it. */
+  /** round and short: the way round something out of service, and the one through it; or round a coarse survey's slope beside land, and over it. */
   kind: 'recommended' | 'shortest' | 'round' | 'short'
   line: [number, number][]
   /** m */
@@ -180,7 +180,11 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OnGrid, 
       // straight across land it would not save enough: not looked for
       const least = distances([best.line[0]!, best.line.at(-1)!])[1]! * 0.99
       const short = best.length - least < enough ? null : await search.route('shortest', ends, SHORTEST, last)
-      if (short && best.length - short.length >= enough) routes.push(short)
+      if (short && best.length - short.length >= enough) {
+        const over = costs === RECOMMENDED ? await search.overSlope(short, best, last) : null
+        if (over) routes.splice(0, 1, { ...over, kind: 'short' }, { ...best, kind: 'round' })
+        else routes.push(short)
+      }
       const moved = (end: 0 | 1, place: number[]) => (ends[end] === asked[end] ? 0 : distances([place, router.placeOf(ends[end])])[1]!)
       return {
         found: { status: costs === RECOMMENDED ? 'ok' : 'shallow', routes, moved: [moved(0, from), moved(1, to)] },
@@ -365,6 +369,35 @@ class Search {
       legs = legs.toSpliced(near.leg, 1, { from: old.from, to: cell, route: there }, { from: cell, to: old.to, route: on })
     }
     return legs.length > 1 ? together(legs.map((l) => l.route)) : found
+  }
+
+  /** The way that is too shallow by no more than a coarse survey's slope beside land or water of unknown depth (`SLOPE_RED`), where it saves enough; null: it is none. */
+  async overSlope(short: SuggestedRoute, best: SuggestedRoute, last: Last): Promise<SuggestedRoute | null> {
+    if (!this.#onSlope(short.line, best.line)) return null
+    // with the room the shortest one does without
+    const ends = this.ends(THROUGH_RED, last)
+    const way = typeof ends === 'string' ? null : await this.route('recommended', ends, THROUGH_RED, last)
+    if (!way || way.prohibited || (way.clearOfRocks ?? 0) < (best.clearOfRocks ?? 0)) return null
+    return best.length - way.length >= savesEnough(best.length) && this.#onSlope(way.line, best.line) ? way : null
+  }
+
+  /** Counted is what the way round does not lead through as well, as in a harbour. */
+  #onSlope(line: [number, number][], round: [number, number][]): boolean {
+    const { grid, isRed } = this.#router
+    const { width, height, depth, coarse, cellM } = grid
+    const reach = Math.round(SLOPE_RED.near / cellM)
+    const slope = (i: number) => {
+      if (!coarse[i]) return false
+      const [x, y] = [i % width, Math.floor(i / width)]
+      for (let cy = Math.max(0, y - reach); cy <= Math.min(height - 1, y + reach); cy++) {
+        for (let cx = Math.max(0, x - reach); cx <= Math.min(width - 1, x + reach); cx++) {
+          const d = depth[cy * width + cx]!
+          if (closed(d) || d === UNKNOWN) return true
+        }
+      }
+      return false
+    }
+    return (this.#shallow(line) - this.#shallow(round)) * cellM <= SLOPE_RED.most && !enters(grid, line, (i) => isRed(i) && !slope(i))
   }
 
   /** How much of a line lies in too shallow water (cells). */

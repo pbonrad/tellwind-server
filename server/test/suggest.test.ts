@@ -6,7 +6,8 @@ import { RECOMMENDED } from '../src/routing/rules.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
 import { tileSource } from '../src/seamap/tiles.ts'
 import { DRYING, LAND, UNKNOWN } from '../src/seascape/tiles.ts'
-import { distances } from '../src/geo/line.ts'
+import { distances, nearestOn } from '../src/geo/line.ts'
+import { vectorTile } from './helpers/shapes.ts'
 
 /** Suggested routes (0.33) on made-up waters of 256 × 256 cells of 46 m, 10 m deep unless drawn otherwise. */
 const water = (draw: (set: (x0: number, y0: number, x1: number, y1: number, depth: number) => void) => void): Grid => {
@@ -152,6 +153,41 @@ describe('suggested routes (0.33)', () => {
     expect(two.routes[1]!.length).toBeCloseTo(distances(two.routes[1]!.line).at(-1)!, 3)
     const near = water((set) => set(118, 0, 138, 135, 150))
     expect((await go(near)).routes).toHaveLength(1)
+  })
+
+  it('too shallow by a coarse survey only, for a little way beside land: the short way first, the way round second (Lefkas, 2026-12-28)', async () => {
+    const gap = (coarse: boolean) => {
+      const grid = water((set) => {
+        set(118, 0, 138, 235, LAND)
+        set(118, 20, 138, 24, 1000)
+        set(118, 20, 124, 24, 100)
+      })
+      return { ...grid, coarse: grid.coarse.fill(coarse ? 1 : 0) }
+    }
+    const kinds = async (grid: Grid) => {
+      const found = await go(grid, [100, 22], [156, 22])
+      expect(found.status).toBe('ok')
+      return found.routes.map((r) => [r.kind, depthsOf(grid, r.line).includes(100)])
+    }
+    // seven cells of 28 m
+    expect(await kinds(gap(true))).toEqual([['short', true], ['round', false]])
+    expect(await kinds(gap(false))).toEqual([['recommended', false], ['shortest', true]])
+    // a bar out in the open as well: gone round
+    const bar = gap(true)
+    for (let y = 0; y <= 100; y++) bar.depth.fill(100, y * bar.width + 103, y * bar.width + 118)
+    expect((await kinds(bar))[0]).toEqual(['recommended', false])
+  })
+
+  it('keeps as far from an isolated danger mark as from a mapped rock (Norway and Sweden, 2026-12-28)', async () => {
+    const grid = water(() => {})
+    const [a, b] = [at(grid, 20, 128), at(grid, 235, 128)]
+    const mark: [number, number] = [(a[0] + b[0]) / 2, a[1]]
+    for (const type of ['buoy_isolated_danger', 'beacon_isolated_danger']) {
+      const { routes } = await go(grid, [20, 128], [235, 128], { seamap: async (ids) => ids.map((t) => vectorTile([{ layer: 'seamark', type: 1, points: [mark], properties: { type } }], 14, t.x, t.y)) })
+      const { line, clearOfRocks } = routes[0]!
+      expect(clearOfRocks).toBe(100)
+      expect(Math.min(...line.slice(1).map((p, k) => nearestOn(line[k]!, p, mark).off))).toBeGreaterThan(95)
+    }
   })
 
   it('water of unknown depth and doubtful water: used for an entrance, not as a shortcut', async () => {

@@ -1,7 +1,7 @@
 import { distances, nearestOn } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import { breakwatersIn } from '../seamap/breakwaters.ts'
-import { alternatesIn, cardinalsIn, channelsIn, gatesIn, lateralsIn, oppositeOf, wideFairwaysIn, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
+import { alternatesIn, cardinalsIn, channelsIn, gatesIn, isolatedIn, lateralsIn, oppositeOf, wideFairwaysIn, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landEdgesIn, landIn } from '../seamap/land.ts'
 import { ROCK_SPARE_M } from '../seamap/on-the-way.ts'
@@ -338,6 +338,8 @@ export class Obstacles {
         const at = grid.positionOf(lon, lat)
         this.#rocks.set(`${lon.toFixed(5)},${lat.toFixed(5)}`, at)
       }
+      // a danger nobody mapped by itself, as most in Norway and Sweden (owner, 2026-12-28)
+      for (const place of isolatedIn([t])) this.#rocks.set(place.map((v) => v.toFixed(5)).join(), grid.positionOf(...place))
       for (const { large, place } of structuresIn(t)) {
         const key = place.map((v) => v.toFixed(5)).join()
         if (!large) this.piles.set(key, place)

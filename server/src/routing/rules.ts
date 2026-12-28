@@ -94,6 +94,11 @@ export const CHANGE_COST = 0.7
 
 /** The shortest is offered when it saves at least this much. */
 export const SAVES = { metres: 5556, share: 0.2 }
+/**
+ * Too shallow by a coarse survey only, for at most so much more than the way round (`most`, m), and with land, drying ground or water of unknown depth so `near` (m): its slope from there may not
+ * exist, as in "On the way" (`dropFeet`, seascape/along.ts). Such a way goes first where it saves as much, the one round it second (owner, 2026-12-28: the Lefkas canal, 27 nm, not 42 round the island).
+ */
+export const SLOPE_RED = { most: 500, near: 300 } as const
 /** How much shorter than one of `length` another way has to be. */
 export const savesEnough = (length: number) => Math.max(SAVES.metres, length * SAVES.share)
 /** A way round is explained by at most so many bridges and locks; behind more of them there is no way for this boat, and nothing is said. */
