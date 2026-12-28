@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { append, cleaned, fixedPoints, insertAfter, lengthOf, middleAfter, movedOf, movePoint, redo, removePoint, reroute, sameLine, select, startDrawing, throughOf, undo, type Point } from '../src/planned/editLine.ts'
+import { append, cleaned, endPart, fixedPoints, insertAfter, lengthOf, middleAfter, movedOf, movePoint, redo, removePoint, reroute, sameLine, select, startDrawing, throughOf, undo, type Point } from '../src/planned/editLine.ts'
 
 const A: Point = [10, 54]
 const B: Point = [10, 54.1]
@@ -93,6 +93,22 @@ describe('drawing a line', () => {
     expect(again.byHand).toEqual([])
     expect(fixedPoints(undo(again), 1)).toEqual([0, 1, 2])
     expect(removePoint(d, 1).byHand).toEqual([wet])
+  })
+
+  it('an end moved: only the part beside it, further back the further it was moved (owner, 2026-12-28)', () => {
+    // a point every 0.6 nm
+    const line = Array.from({ length: 21 }, (_, i): Point => [10, 54 + i / 100])
+    const end = line[20]!
+    const moved = movePoint(startDrawing(line), 20, [10.002, 54.2])
+    expect(endPart(moved, 'end', end)).toEqual([18, 20])
+    expect(endPart(movePoint(startDrawing(line), 20, [10.1, 54.2]), 'end', end)![0]).toBeLessThan(14)
+    expect(endPart(movePoint(startDrawing(line), 20, [11, 54.2]), 'end', end)).toEqual([0, 20])
+    expect(endPart(movePoint(startDrawing(line), 0, [10.002, 54]), 'start', line[0]!)).toEqual([0, 2])
+    // never past a point set by hand or one to pass
+    expect(endPart(movePoint(movePoint(startDrawing(line), 19, [10.001, 54.19]), 20, [10.1, 54.2]), 'end', end)).toEqual([19, 20])
+    expect(endPart(movePoint(startDrawing(line, [line[19]!]), 20, [10.1, 54.2]), 'end', end)).toEqual([19, 20])
+    // moved onto the point before it: no way to look for
+    expect(endPart(movePoint(startDrawing([A, B]), 1, [10, 54.0001]), 'end', B)).toBeNull()
   })
 
   it('length and half way', () => {

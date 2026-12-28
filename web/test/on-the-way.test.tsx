@@ -236,7 +236,7 @@ describe('depths and rocks along a planned route (0.33)', () => {
     show(quiet, 'drawing')
     expect(text()).toContain('Needs tide1.5 m')
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
-    expect(text()).toContain('Judged at an ordinary high water')
+    expect(text()).toContain('Judged at the highest water of the coming week')
     expect(wayMarkers(quiet).find((m) => m.id === 'a')).toMatchObject({ tone: 'plain', marker: false })
     expect(badStretches(quiet)).toEqual([])
     cleanup()

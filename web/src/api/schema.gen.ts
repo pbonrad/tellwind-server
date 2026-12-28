@@ -1337,7 +1337,7 @@ export type RouteDepths = {
   noDepth: number
   /** m of the line that are too shallow */
   tooShallow: number
-  /** Only of a line being drawn or suggested, which is judged at an ordinary high water where there is a tide (0.37): m, how much higher than at the lowest tide the water has to stand where it is too shallow then and enough at high water; null: nowhere. Does not say that one departure has enough all along. */
+  /** Only of a line being drawn or suggested, which is judged at the coming week's highest water where there is a tide (0.37; by the tide gauges, else an estimate): m, how much higher than at the lowest tide the water has to stand where it is too shallow then and enough at high water; null: nowhere. Does not say that one departure has enough all along. */
   tide?: number | null
 }
 
@@ -1407,7 +1407,7 @@ export type RouteWater = {
 
 export type RouteDepth = {
   id: string
-  /** At the lowest tide: shallow (less than the draft); unsure (the same for less than 100 m within 1 km of the harbour at an end, by a survey that is not an official sounding: no alarm, not in tooShallow, no part of the water by departure); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. A line being drawn or suggested, where there is a tide: shallow and unsure even at an ordinary high water (`highWater`), tide (too shallow at the lowest tide, enough then), never tight. */
+  /** At the lowest tide: shallow (less than the draft); unsure (the same for less than 100 m within 1 km of the harbour at an end, by a survey that is not an official sounding: no alarm, not in tooShallow, no part of the water by departure); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. A line being drawn or suggested, where there is a tide: shallow and unsure even at the coming week's highest water (`highWater`), tide (too shallow at the lowest tide, enough then), never tight. */
   kind: "tight" | "shallow" | "unsure" | "tide"
   /** m from the start along the line to where it begins */
   distance: number
@@ -1415,7 +1415,7 @@ export type RouteDepth = {
   length: number
   /** m, the least depth at the lowest tide; 0 or less: falls dry */
   depth: number
-  /** The depths are those at an ordinary high water. */
+  /** The depths are those at the coming week's highest water, or an ordinary high water where no tide gauge is near. */
   highWater?: boolean
   /** Of kind tide: m, how much higher than at the lowest tide the water has to stand. */
   tide?: number

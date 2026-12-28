@@ -20,14 +20,14 @@ import { LONGEST_LINE_M, tooLong } from '../geo/line.ts'
 import type { WaterwayRegisters } from '../registers/register.ts'
 import { closedOn, type Blocker } from '../routing/suggest.ts'
 import type { Suggester } from '../routing/suggester.ts'
-import type { Depths } from '../seascape/along.ts'
+import type { Depths, DepthSamples } from '../seascape/along.ts'
 import { besideOf, depthsAtHighWater, drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'
 import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { openingWindows } from '../registers/hours.ts'
 import { stopDto, stopsOf } from './stops.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
-import { AHEAD_MS, alwaysTight, mostWaterAt, routeWater, settlesFor, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
+import { AHEAD_MS, alwaysTight, highestWater, mostWaterAt, routeWater, settlesFor, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
 import { backInTime, secondsTo, suggestedStops } from './suggested.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type PassageOptions, type RouteForecast, type RouteForecasts } from './weather.ts'
 import { PLANNING_SPEED } from '../boats/details.ts'
@@ -355,6 +355,11 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     }
   })
 
+  /** The highest water of the coming week along a line being drawn or suggested; undefined: no gauges, the estimate counts. */
+  const highestOf = (line: number[][], draft: number | null) => {
+    const levels = opts.waterLevels
+    return levels && draft !== null ? (samples: DepthSamples) => highestWater(samples, line, draft, levels) : undefined
+  }
   const waterOf = (req: FastifyRequest, boat: { details: { draft: number | null } }, levels: LevelsAt, choice: WaterChoice) =>
     routeWater(pool, routeId(req), boat.details.draft, levels, choice, (err) => req.log.warn({ err: { message: err.message } }, 'water along a route failed'))
 
@@ -455,7 +460,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       const passed = seamap ? drawnOnTheWay(pool, opts.seamapTiles!, boat.id, line, boat.details, stop.signal) : Promise.resolve(WAY_OFF)
       const [way, depths] = await Promise.all([
         passed,
-        opts.depths ? drawnDepths(opts.depths, line, boat.details.draft, passed, stop.signal, failed) : undefined,
+        opts.depths ? drawnDepths(opts.depths, line, boat.details.draft, passed, stop.signal, failed, highestOf(line, boat.details.draft)) : undefined,
       ])
       return { ...way, ...(depths ? { depths } : {}) }
     } catch (err) {
@@ -494,11 +499,13 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     const said = ({ kind, name, clearance, closure }: Blocker) => ({ kind, name, clearance, closure })
     const passes = async (route: (typeof found.routes)[number]) => {
       const { line, passed, samples, length } = route
+      // the estimate rather than wait long for the gauges
+      const riseAt = await Promise.race([highestOf(line, draft)?.(samples), new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), PASSES_MS).unref())])
       const timed = (way: Parameters<typeof suggestedStops>[0]) => {
         const stops = suggestedStops(way, passed, length)
         return { seconds: Math.round(secondsTo(length, speed, stops)), closures: closedOn(route).map(said), inTime: backInTime(route, speed, stops, new Date()) }
       }
-      const depths = (beside = [] as Parameters<typeof depthsAtHighWater>[3]) => depthsAtHighWater(samples, line, draft, beside)
+      const depths = (beside = [] as Parameters<typeof depthsAtHighWater>[3]) => depthsAtHighWater(samples, line, draft, beside, riseAt)
       if (!passed) return { passes: null, depths: depths(), ...timed(null) }
       const canals = Math.round(passed.canals)
       const own = { canals, locks: passed.locks, bridges: passed.bridges.map(({ name, verdict, clearance }) => ({ name, verdict, clearance })) }

@@ -4456,7 +4456,7 @@ components:
         tide:
           type: [number, 'null']
           description: >-
-            Only of a line being drawn or suggested, which is judged at an ordinary high water where there is a tide (0.37): m, how much higher than at the
+            Only of a line being drawn or suggested, which is judged at the coming week's highest water where there is a tide (0.37; by the tide gauges, else an estimate): m, how much higher than at the
             lowest tide the water has to stand where it is too shallow then and enough at high water; null: nowhere. Does not say that one departure has enough all along.
 
     RouteWater:
@@ -4542,11 +4542,11 @@ components:
             At the lowest tide: shallow (less than the draft); unsure (the same for less than 100 m within 1 km of the harbour at an end, by a survey
             that is not an official sounding: no alarm, not in tooShallow, no part of the water by departure); tight (less than the draft + 0.5 m + how far the correction to the lowest tide may
             be wrong, up to about 1 m where only a tide model is known). Tight does not say that the boat fits. A line being drawn or suggested, where there is
-            a tide: shallow and unsure even at an ordinary high water (`highWater`), tide (too shallow at the lowest tide, enough then), never tight.
+            a tide: shallow and unsure even at the coming week's highest water (`highWater`), tide (too shallow at the lowest tide, enough then), never tight.
         distance: { type: number, description: "m from the start along the line to where it begins" }
         length: { type: number, description: m }
         depth: { type: number, description: 'm, the least depth at the lowest tide; 0 or less: falls dry' }
-        highWater: { type: boolean, description: 'The depths are those at an ordinary high water.' }
+        highWater: { type: boolean, description: "The depths are those at the coming week's highest water, or an ordinary high water where no tide gauge is near." }
         tide: { type: number, description: 'Of kind tide: m, how much higher than at the lowest tide the water has to stand.' }
         usual: { type: number, description: 'm at the lowest tide: half of the stretch is deeper than this' }
         position: { $ref: '#/components/schemas/Position' }

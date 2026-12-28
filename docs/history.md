@@ -542,6 +542,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - The departure's row above the route page's tabs (owner, 2026-12-27), since it also decides the depths and times in "On the way"; also over History, so that the tabs don't jump.
 - A switch for tide gauges and current arrows (owner, 2026-12-28: they must not cover important seamarks), one for both; replaces "always on" of 2026-12-27. On until switched off,
   remembered in the browser.
+- An end of a route moved while editing (owner, 2026-12-28: it was not calculated again and showed many alerts; "sometimes this impacts only the last mile"): only the part beside it is worked out
+  again by itself, for a suggested and a saved route; the rest of the line stays. Points between the ends still calculate nothing until *Route through here*.
+- Red while planning, gone once saved (owner, 2026-12-28): the estimate of an ordinary high water was up to 0.9 m lower than what the gauges give the saved route. A line being drawn or suggested is
+  now judged by the same gauges, at the highest water of the coming week, and without the 100 m at the berths; the estimate only where no gauge is near.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

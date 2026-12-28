@@ -632,6 +632,7 @@ Good to know:
   then tap the start and the end (another tap moves the end; after points set by hand, their first and last count). The first time in an area takes up to half a minute, while depths and marks are fetched; then a few seconds. The line
   goes into the drawing, to change, save or undo; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
   *Calculate again* on a route's page, or beside Undo and Redo while changing it, suggests a new line between its start and end; the old one stays until you save.
+  - **Another start or end:** drag it to its new place. The part beside it is worked out again by itself, further back the further you moved it; the rest of the line, points to pass and points set by hand stay. Undo takes the new part back.
   - **Another way:** drag the line to where you want to pass. That moves only this point, and nothing is calculated. Then tap the ring beside it,
     *Route through here*: the way up to the next fixed point on each side (the start, the end or another such point) is worked out again. Points you
     moved or added by hand stay, and the new way goes through them; delete one with the bin if it is in the way. *Calculate again* does without them, and so does the ring once the route was saved and opened again. The point is now fixed and drawn as a ring; moved again, the ring is paler until you tap *Route through here* once more. It is saved with the route, and *Calculate again* goes through it. A route can have up to 25.
@@ -787,7 +788,7 @@ Good to know:
   the boat fits. In tidal waters the marks show the depths when the boat passes at the chosen departure.
   Where the water by departure is not known, too shallow water puts a red line above the tabs; the warning sign in the routes list always means the lowest tide. It needs the draft
   (Settings → Boat → details). While you draw a route the marks follow about a second after each change.
-  A line being drawn is judged at an ordinary high water where there is a tide: *Too shallow, even at high water* is red; where the tide solves it, it only says
+  A line being drawn is judged at the highest water of the coming week where there is a tide (by the tide gauges the saved route's times come from, an estimate where none is near): *Too shallow, even at high water* is red; where the tide solves it, it only says
   *Needs 0.8 m of tide* (above the lowest tide, with nothing to spare under the keel). Whether one departure has enough all along is on the saved route's Weather tab.
   Mapped rocks and wrecks within 100 m of the line are listed too, unless they are mapped 2 m or more deeper than the
   draft. Mapped *obstructions* are only on the map, as it hardly ever says what they are. Many rocks are not mapped at all: no entry does not mean safe.

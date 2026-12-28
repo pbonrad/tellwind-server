@@ -13,7 +13,9 @@ import type { WayMarkersOptions } from '../map/WayMarkers.tsx'
 import { errorText } from '../pages/misc.tsx'
 import {
   append,
+  APART_M,
   cleaned,
+  endPart,
   fixedPoints,
   insertAfter,
   lengthOf,
@@ -33,6 +35,7 @@ import {
   throughOf,
   undo,
   type Drawing,
+  type End,
   type Point,
 } from './editLine.ts'
 import { useChangeLine, useCourse, useDrawnWay, useDrawRoute, useRoutes, useSuggestRoute, type DrawnWay } from './queries.ts'
@@ -93,7 +96,7 @@ interface Suggest {
   answer: RouteSuggestion | null
   /** For a line that is there already; `same`: the suggestion is its line. */
   again: boolean
-  /** Only the way beside one point ("Route through here") was worked out, or could not be. */
+  /** Only the way beside one point ("Route through here", or an end moved) was worked out, or could not be. */
   part: boolean
   /** How far a point to pass was moved (m). */
   movedThrough: number
@@ -163,6 +166,10 @@ function together(answers: RouteSuggestion[], whole: [start: boolean, end: boole
 
 const START = 'new'
 
+/** Ends moved since the way to them was worked out, with where they were. */
+type Stretched = Partial<Record<End, Point>>
+const NONE: Stretched = {}
+
 /** A new route set point by point, or suggested between two (owner's wish 2026-12-24: chosen before the first point); remembered in this browser. */
 type How = 'manual' | 'automatic'
 const HOW_KEY = 'tellwind.newRoute'
@@ -185,10 +192,10 @@ function storedHow(): How {
  */
 export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDone: () => void, fresh?: { boat: Position | null }, again = false): RouteEditor | null {
   const key = route?.id ?? (fresh ? START : null)
-  const [state, setState] = useState<{ key: string; route: PlannedRoute | null; from: Drawing; drawing: Drawing; suggestion: Suggestion | null; suggested: number } | null>(null)
+  const [state, setState] = useState<{ key: string; route: PlannedRoute | null; from: Drawing; drawing: Drawing; suggestion: Suggestion | null; suggested: number; stretched: Stretched } | null>(null)
   if ((state?.key ?? null) !== key) {
     const drawing = startDrawing(route?.geometry.coordinates, route?.through)
-    setState(key === null ? null : { key, route, from: drawing, drawing, suggestion: null, suggested: 0 })
+    setState(key === null ? null : { key, route, from: drawing, drawing, suggestion: null, suggested: 0, stretched: NONE })
   }
   const full = useFull()
   const navigate = useNavigate()
@@ -202,7 +209,16 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     const ends = [...(home ? [home] : []), ...(routes ?? []).flatMap((r) => [r.start.position, r.end.position])]
     return [...new Map(ends.map((p) => rounded([p.longitude, p.latitude])).map((p) => [p.join(), p])).values()]
   }, [home, routes])
-  const change = useCallback((to: (d: Drawing) => Drawing) => setState((s) => s && { ...s, drawing: to(s.drawing) }), [])
+  // Undo above all: back at a moved end nothing is worked out by itself again
+  const change = useCallback(
+    (to: (d: Drawing) => Drawing) =>
+      setState((s) => {
+        if (!s) return s
+        const drawing = to(s.drawing)
+        return { ...s, drawing, stretched: drawing.points === s.drawing.points ? s.stretched : NONE }
+      }),
+    [],
+  )
   const drawing = state?.drawing
   const suggested = state?.suggested ?? 0
   const line = useMemo(() => cleaned(drawing?.points ?? []), [drawing?.points])
@@ -221,13 +237,27 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const automatic = canSuggest && !route && how === 'automatic'
   /** The way can be worked out: for a route that is there, or a new one made automatically. */
   const canWork = canSuggest && boat.details.draft !== null && (!!route || automatic)
+  const stretched = state?.stretched ?? NONE
+  const move = useCallback(
+    (i: number, to: Point, byKey = false) =>
+      setState((s) => {
+        if (!s) return s
+        const { points } = s.drawing
+        const drawing = movePoint(s.drawing, i, to, byKey)
+        const end: End | null = i === 0 ? 'start' : i === points.length - 1 ? 'end' : null
+        // a new route of two points is suggested as a whole
+        const stretches = canWork && end && drawing !== s.drawing && (points.length > 2 || (s.route && points.length === 2))
+        return { ...s, drawing, stretched: stretches ? { ...s.stretched, [end]: s.stretched[end] ?? points[i]! } : s.stretched }
+      }),
+    [canWork],
+  )
   const working = suggestRoute.isPending && !!search.current && !search.current.signal.aborted
   const through = useMemo(() => (drawing ? throughOf(drawing) : []), [drawing])
   const moved = useMemo(() => (drawing ? movedOf(drawing) : []), [drawing])
   const selected = drawing?.selected ?? null
   const canPass = canWork && !working && (through.length < MOST_THROUGH || (selected !== null && through.includes(selected)))
   const twoOnly = automatic && boat.details.draft !== null
-  const askNow = useRef<(index?: number) => void>(() => {})
+  const askNow = useRef<(index?: number, end?: End) => void>(() => {})
   const map = useMemo(
     () => ({
       points: drawing?.points ?? [],
@@ -237,8 +267,8 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       // automatic has a start and an end: another tap moves the end
       onAppend: (at: Point) => change((d) => (twoOnly && d.points.length === 2 ? movePoint(d, 1, at) : append(d, at))),
       onInsert: (i: number, at: Point) => change((d) => insertAfter(d, i, at)),
-      onMove: (i: number, to: Point) => change((d) => movePoint(d, i, to)),
-      onNudge: (i: number, to: Point) => change((d) => movePoint(d, i, to, true)),
+      onMove: (i: number, to: Point) => move(i, to),
+      onNudge: (i: number, to: Point) => move(i, to, true),
       onSelect: (i: number | null) => change((d) => select(d, i)),
       onRemove: (i: number) => change((d) => removePoint(d, i)),
       others: otherLines,
@@ -248,7 +278,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       moved,
       onThrough: canPass ? (i: number) => askNow.current(i) : undefined,
     }),
-    [drawing, snapTo, full, change, others, otherLines, suggested, choose, twoOnly, through, moved, canPass],
+    [drawing, snapTo, full, change, move, others, otherLines, suggested, choose, twoOnly, through, moved, canPass],
   )
   useEffect(() => {
     left.current = false
@@ -274,13 +304,14 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   }, [way, line])
   // on the line as it was: gone while it changes
   const shoals = useMemo(() => (drawnWay.stale ? null : badStretches(way)), [drawnWay.stale, way])
-  /** Of a route its ends and the points to pass count, whatever lies between them; with `index` ("Route through here") only the way beside that point, by way of the points set by hand. */
-  const ask = (index?: number) => {
+  /** Of a route its ends and the points to pass count, whatever lies between them; with `index` ("Route through here") only the way beside that point, by way of the points set by hand; with `end` only the part beside that end, moved. */
+  const ask = (index?: number, end?: End) => {
     if (!drawing || line.length < 2) return
-    const at = fixedPoints(drawing, index)
+    const at = end ? endPart(drawing, end, stretched[end]!) : fixedPoints(drawing, index)
+    if (!at) return
     const last = drawing.points.length - 1
     const whole: [boolean, boolean] = [at[0] === 0, at.at(-1) === last]
-    const part = index !== undefined
+    const part = index !== undefined || !!end
     search.current?.abort()
     const stop = new AbortController()
     search.current = stop
@@ -289,16 +320,18 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       {
         onSuccess: (answers) => {
           if (stop.signal.aborted) return
-          const answer = answers.length === 1 ? answers[0]! : together(answers, whole)
+          const answer = answers.length === 1 && !part ? answers[0]! : together(answers, whole)
           const movedThrough = Math.max(0, ...answers.slice(0, -1).map((a) => a.moved.end))
           // two to choose from only between two places: with more the way is chosen already
-          const ways = answers.length === 1 ? answer.routes.map((r) => [r]) : answer.routes.length ? [answers.map((a) => a.routes[0]!)] : []
+          const ways = answers.length === 1 && !part ? answer.routes.map((r) => [r]) : answer.routes.length ? [answers.map((a) => a.routes[0]!)] : []
           setState((s) => {
             if (!s) return s
             const drawn = ways.map((w) => reroute(s.drawing, at, w.map((r) => r.coordinates.map(rounded)), index))
+            // the moved end stays selected: the next arrow key moves it on
+            if (end && drawn[0] && s.drawing.selected === (end === 'end' ? last : 0)) drawn[0].selected = end === 'end' ? drawn[0].points.length - 1 : 0
             const suggestion = { asked: line, part, movedThrough, answer, lines: drawn.map((d) => d.points) }
             // beside one point the map stays where the user has it
-            return { ...s, suggestion, ...(drawn[0] ? { drawing: drawn[0], suggested: s.suggested + (part ? 0 : 1) } : {}) }
+            return { ...s, suggestion, stretched: end ? { ...s.stretched, [end]: undefined } : NONE, ...(drawn[0] ? { drawing: drawn[0], suggested: s.suggested + (part ? 0 : 1) } : {}) }
           })
         },
       },
@@ -307,13 +340,20 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   askNow.current = ask
   useEffect(() => {
     const two = line.length === 2 ? line.join(' ') : ''
-    if (!automatic || boat.details.draft === null || !two || tried.current === two) return
+    if (!automatic || boat.details.draft === null || !two || tried.current === two || chosen >= 0) return
     const timer = setTimeout(() => {
       tried.current = two
       askNow.current()
     }, SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [automatic, boat.details.draft, line])
+  }, [automatic, boat.details.draft, line, chosen])
+  // an end moved: the straight line to it says little and crosses land and shallows (owner, 2026-12-28)
+  useEffect(() => {
+    const end = stretched.end ? 'end' : stretched.start ? 'start' : null
+    if (!canWork || !end) return
+    const timer = setTimeout(() => askNow.current(undefined, end), SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [canWork, stretched, line])
   const askAgain = again && canSuggest && boat.details.draft !== null && state?.key === key && !!route && !apartTooLittle(line, passed)
   const asked = useRef<string | null>(null)
   useEffect(() => {
@@ -403,6 +443,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       stop: () => {
         search.current?.abort()
         suggestRoute.reset()
+        setState((s) => s && { ...s, stretched: NONE })
       },
       choose,
     },
@@ -468,7 +509,7 @@ export function LeaveGuard({ editor }: { editor: RouteEditor }) {
 export const apartTooLittle = (line: readonly (readonly number[])[], through: readonly (readonly number[])[] = []): boolean => {
   if (through.length) return false
   const [a, b] = [line[0], line.at(-1)]
-  return line.length < 2 || lengthOf([[a![0]!, a![1]!], [b![0]!, b![1]!]]) < 200
+  return line.length < 2 || lengthOf([[a![0]!, a![1]!], [b![0]!, b![1]!]]) < APART_M
 }
 
 const hintOf = ({ drawing: { points, selected }, route, how, map }: RouteEditor): string =>

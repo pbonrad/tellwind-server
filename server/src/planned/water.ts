@@ -1,8 +1,8 @@
 import type { Pool } from '../db.ts'
 import { distances, part } from '../geo/line.ts'
-import { believed, JOIN_M, SHORTEST_TIGHT_M, SPARE_M, unsureAt, type Beside, type DepthSamples } from '../seascape/along.ts'
-import { correctionFor, isTideless, lowWaterAt, TIDELESS_M } from '../seascape/datum.ts'
-import { depthsOf, storedDepths, type DepthDto } from '../seascape/routes.ts'
+import { BERTH_M, believed, JOIN_M, SHORTEST_TIGHT_M, SPARE_M, unsureAt, type Beside, type DepthSamples } from '../seascape/along.ts'
+import { correctionFor, highWaterRise, isTideless, lowWaterAt, TIDELESS_M } from '../seascape/datum.ts'
+import { depthsOf, storedDepths, type DepthDto, type RiseAt } from '../seascape/routes.ts'
 import type { Levels } from '../tides/levels.ts'
 import { TIDAL_M } from '../tides/gauges.ts'
 import { plainClock, type Clock, type Pace } from './pace.ts'
@@ -22,8 +22,6 @@ export const AHEAD_MS = 7 * 86_400_000
 const CURVE_MS = 10 * MINUTE
 /** Samples so close together (m) are passed at the same time and count as one, the shallowest. */
 const BLOCK_M = 250
-/** The berth itself (m): on the depth tiles a route's ends often lie on the quay. */
-const BERTH_M = 100
 /** A wind off the land may take the water this far below the lowest tide (cm). */
 const BELOW_CM = 100
 /** Departures with this much less water (cm) than a tide's best still count as its most, and those half an hour either side of it. */
@@ -253,6 +251,40 @@ export async function waterAlong(samples: DepthSamples, line: number[][], beside
     const doubtful = depthsOf(samples, line, draft, beside).stretches.filter((s) => s.kind === 'unsure' && ahead(s.distance) >= 0)
     return { depart: iso(depart), stretches: [...stretches, ...doubtful].sort((a, b) => a.distance - b.distance), tooShallow }
   }
+}
+
+/**
+ * How high the water comes in the coming week where a line has less than the draft, by the gauges a saved route's departures are judged with: a line
+ * being drawn is not called too shallow where that then finds enough (owner, 2026-12-28). The estimate where no gauge is near or none answers.
+ */
+export async function highestWater(samples: DepthSamples, line: number[][], draft: number, levelsAt: LevelsAt, now = Date.now()): Promise<RiseAt> {
+  const { length, depths, uncertainty } = samples
+  const need = Math.round(draft * 100)
+  const step = depths.length > 1 ? length / (depths.length - 1) : 0
+  const along = distances(line)
+  const first = Math.ceil(now / CURVE_MS) * CURVE_MS
+  const times = Array.from({ length: AHEAD_MS / CURVE_MS + 1 }, (_, k) => first + k * CURVE_MS)
+  const keyOf = (lat: number, lon: number, sea: boolean) => `${lat.toFixed(2)},${lon.toFixed(2)},${sea}`
+  const highest = new Map<string, Promise<number | null>>()
+  const look = async (lat: number, lon: number, sea: boolean): Promise<number | null> => {
+    const low = lowWaterAt(lat, lon)
+    if (!low || low.value < TIDELESS_M) return null
+    if (2 * low.value < TIDAL_M) return 0
+    const levels = await levelsAt(lat, lon, times, sea).catch(() => 'unknown' as const)
+    if (levels === 'unknown') return null
+    if (levels === 'tideless') return 0
+    const margin = sea ? correctionFor(low, false)!.cm - low.value * 100 : 0
+    return Math.round((Math.max(...levels.levels) + low.value) * 100 + margin)
+  }
+  depths.forEach((d, i) => {
+    if (d === null || d >= need || isTideless(uncertainty[i]!)) return
+    const [lon, lat] = part(line, along, i * step, i * step)[0]!
+    const sea = uncertainty[i]! > 0
+    const key = keyOf(lat, lon, sea)
+    if (!highest.has(key)) highest.set(key, look(lat, lon, sea))
+  })
+  const known = new Map(await Promise.all([...highest].map(async ([key, cm]) => [key, await cm] as const)))
+  return (lat, lon, unsure) => (isTideless(unsure) ? 0 : (known.get(keyOf(lat, lon, unsure > 0)) ?? highWaterRise(lat, lon, unsure)))
 }
 
 /** The departures round each tide's most water, from the least depth on the way (cm) at every one. */

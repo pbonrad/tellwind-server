@@ -56,6 +56,8 @@ export const SPARE_M = 0.5
 export const JOIN_M = 200
 /** Tight for less than this is left out; too shallow never. */
 export const SHORTEST_TIGHT_M = 100
+/** The berth itself (m): on the depth tiles a route's ends often lie on the quay. */
+export const BERTH_M = 100
 
 export interface DepthSamples {
   /** The line's length (m); the samples lie evenly along it, the first at its start, the last at its end. */

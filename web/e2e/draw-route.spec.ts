@@ -347,6 +347,19 @@ test('a route is suggested between two points, taken back with one undo, and sav
     const kept = (await (await page.request.get(`${api}/routes/${saved}`)).json()) as { through?: number[][]; geometry: { coordinates: number[][] } }
     expect(kept.through).toHaveLength(1)
     expect(kept.geometry.coordinates).toContainEqual(kept.through![0])
+    // the end moved: the way to it is worked out again by itself (owner, 2026-12-28), one undo takes only that back
+    await page.goto(`/boats/${boat}/routes/${saved}?edit=1`)
+    const counted = await total.innerText()
+    const asked = page.waitForResponse((r) => r.url().endsWith('/routes/suggest'), { timeout: 30_000 })
+    await page.getByRole('button', { name: /^Point \d+$/ }).last().press('Enter')
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowDown')
+    expect((await asked).ok()).toBe(true)
+    await expect(page.locator('.editor-working, .map-working')).toHaveCount(0, { timeout: 30_000 })
+    await expect(total).not.toHaveText(counted)
+    await shot('end-moved')
+    await page.getByRole('button', { name: 'Undo' }).press('Enter')
+    await page.getByRole('button', { name: 'Undo' }).press('Enter')
+    await expect(total).toHaveText(counted)
     // moved again: paler until its way is worked out there
     await page.goto(`/boats/${boat}/routes/${saved}?edit=1`)
     await page.getByRole('button', { name: /the route has to pass it$/ }).press('Enter')

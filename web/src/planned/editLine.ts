@@ -95,6 +95,36 @@ export function fixedPoints(d: Pick<Drawing, 'points' | 'through' | 'byHand'>, i
   return [before, ...between, after]
 }
 
+/** The way to a moved end is worked out again from at least so far back (m) … */
+const BACK_M = 1852
+/** … or so many times as far as it was moved. */
+const BACK_TIMES = 2
+/** Places nearer than this (m) have no way between them to look for. */
+export const APART_M = 200
+
+export type End = 'start' | 'end'
+
+/**
+ * What is worked out again once an end was moved away from `from`: only the part beside it (owner, 2026-12-28), further back
+ * the further it was moved, and never past a point to pass or one set by hand. Null: nothing to look for.
+ */
+export function endPart(d: Pick<Drawing, 'points' | 'through' | 'byHand'>, end: End, from: Point): [number, number] | null {
+  const { points } = d
+  const last = points.length - 1
+  if (last < 1) return null
+  const [own, other, inward] = end === 'end' ? [last, 0, -1] : [0, last, 1]
+  const back = Math.max(BACK_M, BACK_TIMES * lengthOf([from, points[own]!]))
+  const through = throughOf(d)
+  let i = own + inward
+  let along = lengthOf([from, points[i]!])
+  while (i !== other && along < back && !through.includes(i) && !d.byHand.some((p) => same(p, points[i]))) {
+    along += lengthOf([points[i]!, points[i + inward]!])
+    i += inward
+  }
+  if (lengthOf([points[i]!, points[own]!]) < APART_M) return null
+  return end === 'end' ? [i, own] : [own, i]
+}
+
 /**
  * The line with new ways between fixed points: `ways[k]` from point `at[k]` to `at[k + 1]`. Those points stay what they
  * are, where the ways have them (on the nearest water that fits), and `pass` is one to pass from now on; whatever else lay

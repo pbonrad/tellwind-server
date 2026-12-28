@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { mostWater, mostWaterAt, settlesFor, waterAlong, waterAt as waterAtDeparture, type LevelsAt, type WaterChoice } from '../src/planned/water.ts'
+import { highestWater, mostWater, mostWaterAt, settlesFor, waterAlong, waterAt as waterAtDeparture, type LevelsAt, type WaterChoice } from '../src/planned/water.ts'
 import { stretches, type Depths, type DepthSamples } from '../src/seascape/along.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { correctionFor, lowWaterAt } from '../src/seascape/datum.ts'
 import { TideGauges } from '../src/tides/gauges.ts'
+import { depthsAtHighWater } from '../src/seascape/routes.ts'
 import { WaterLevels } from '../src/tides/levels.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, testPool } from './helpers/db.ts'
@@ -68,6 +69,23 @@ describe('when a route has enough water (pure)', () => {
     const w = await along({ ...s, sounded: s.depths.map(() => false) }, { depart: new Date(NOW) }, levelsAt, harbour)
     expect(w).toMatchObject({ windows: [{ from: w.from, to: w.to, kind: 'enough' }], always: null, passing: { tooShallow: 0, stretches: [{ kind: 'unsure' }] } })
     expect((await along({ ...s, sounded: s.depths.map(() => true) }, {}, levelsAt, harbour)).windows).toEqual([])
+  })
+
+  it('a line being drawn is judged by the same gauges: red only where no departure of the week has enough (owner, 2026-12-28)', async () => {
+    const drawn = async (s: DepthSamples, levels = levelsAt) => depthsAtHighWater(s, LINE, 1.8, [], await highestWater(s, LINE, 1.8, levels, NOW))
+    const [fits, never] = [samples(bar(6, 6.3, 0)), samples(bar(6, 6.3, -300))]
+    // 1.5 m more than the astronomical tide of the others: only a gauge knows
+    const high: LevelsAt = async (_lat, _lon, times) => ({ levels: times.map((t) => tide(t) + 1.5), windUntil: null })
+    expect((await along(fits, {}, high)).windows.length).toBeGreaterThan(0)
+    expect(await drawn(fits, high)).toMatchObject({ tooShallow: 0, tide: 1.8, stretches: [{ kind: 'tide' }] })
+    expect((await along(never, {}, high)).windows).toEqual([])
+    expect(await drawn(never, high)).toMatchObject({ stretches: [{ kind: 'shallow', highWater: true }] })
+    // no tide there; no gauge, or none that answers: the estimate
+    expect(await drawn(fits, async () => 'tideless')).toMatchObject({ stretches: [{ kind: 'shallow' }] })
+    expect(await drawn(never, async () => 'unknown')).toEqual(depthsAtHighWater(never, LINE, 1.8))
+    expect(await drawn(never, () => Promise.reject(new Error('down')))).toEqual(depthsAtHighWater(never, LINE, 1.8))
+    // the berth, as for a saved route
+    expect((await drawn(samples((km) => (km > 9.95 ? -300 : 500)))).stretches).toEqual([])
   })
 
   it('never, always, and a lake that keeps its level', async () => {

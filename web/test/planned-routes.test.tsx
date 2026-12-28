@@ -12,7 +12,7 @@ import type { TrackDetail } from '../src/api/schema.gen.ts'
 import { NO_DETAILS } from './boat.ts'
 
 // the map's last props: the route's bridges and locks as markers (0.22)
-const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null; look?: number; onOpen: (id: string | null) => void } | null; edit?: { suggested?: number; points: number[][]; others?: number[][][]; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; through?: number[]; onThrough?: (index: number) => void; onMove: (index: number, to: [number, number]) => void; onOther?: (index: number) => void } | null } }))
+const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null; look?: number; onOpen: (id: string | null) => void } | null; edit?: { suggested?: number; selected?: number | null; points: number[][]; others?: number[][][]; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; through?: number[]; onThrough?: (index: number) => void; onMove: (index: number, to: [number, number]) => void; onOther?: (index: number) => void } | null } }))
 vi.mock('../src/map/BoatMap.tsx', () => ({
   BoatMap: (props: typeof map.props) => {
     map.props = props
@@ -713,6 +713,35 @@ describe('suggested routes (0.33)', () => {
     expect(suggestCalls(calls).slice(2)).toEqual([[S, W], [W, E]])
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(calls.find((c) => c.path.endsWith('/routes/1/line'))).toMatchObject({ body: { through: [W] } }))
+  })
+
+  it('an end moved: only the part beside it is worked out again, by itself; Undo lets it be (owner, 2026-12-28)', async () => {
+    draft = 1.9
+    suggestRoutes = true
+    const [P, Q, N, b] = [[10.2, 54.6], [10.2, 54.8], [10.22, 54.85], [10.21, 54.83]]
+    const saved: PlannedRoute = { ...route('1', de('Kiel'), de('Marstal')), pointCount: 4, geometry: { type: 'LineString', coordinates: [S, P, Q, E] as [number, number][] } }
+    suggestions = [part(Q, b, N)]
+    const calls = fakeServer([saved])
+    open('/boats/1/routes/1?edit=1')
+    await screen.findByRole('list', { name: 'Points' })
+    act(() => map.props!.edit!.onMove(3, N as [number, number]))
+    expect(points()).toEqual([S, P, Q, N])
+    await waitFor(() => expect(points()).toEqual([S, P, Q, b, N]))
+    expect(suggestCalls(calls)).toEqual([[Q, N]])
+    expect(map.props!.edit!.selected).toBe(4)
+    expect(map.props!.edit!.suggested).toBe(0) // the map stays
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(points()).toEqual([S, P, Q, N])
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(suggestCalls(calls)).toHaveLength(1)
+    // both ends in one go: one after the other
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    const T = [10.23, 54.35]
+    suggestions = [part(Q, b, N), part(T, [10.21, 54.4], P)]
+    act(() => map.props!.edit!.onMove(0, T as [number, number]))
+    act(() => map.props!.edit!.onMove(3, N as [number, number]))
+    await waitFor(() => expect(points()).toEqual([T, [10.21, 54.4], P, Q, b, N]), { timeout: 3000 })
+    expect(suggestCalls(calls).slice(1)).toEqual([[Q, N], [T, P]])
   })
 
   it('the ring keeps the points moved by hand beside it; "Calculate again" goes without them (owner, 2026-12-25)', async () => {

@@ -1,6 +1,6 @@
 import type { Pool } from '../db.ts'
 import { distances, part } from '../geo/line.ts'
-import { believed, BESIDE_M, JOIN_M, OUTER_M, stretches, unsureAt, type Beside, type Depths, type DepthSamples, type Stretch } from './along.ts'
+import { believed, BERTH_M, BESIDE_M, JOIN_M, OUTER_M, stretches, unsureAt, type Beside, type Depths, type DepthSamples, type Stretch } from './along.ts'
 import { highWaterRise } from './datum.ts'
 
 /**
@@ -91,24 +91,29 @@ export function depthsOf(samples: DepthSamples, line: number[][], draft: number 
   }
 }
 
+/** How much higher (cm) the water stands at high water than a depth at the lowest tide says, by its uncertainty; 0: no tide. */
+export type RiseAt = (lat: number, lon: number, uncertainty: number) => number
+
 /**
  * The same of a line being drawn or suggested (owner, 2026-12-27: whether it can be sailed at all, not at every tide): where there is a tide,
- * at an ordinary high water. Too shallow is only what is so even then; what the tide solves says how much of it is needed, and tight
+ * at the highest water of the coming week by the gauges (`riseAt`, planned/water.ts `highestWater`), else at an ordinary high water. The berth is
+ * left out, as for a saved route (owner, 2026-12-28: red while planning, gone once saved). Too shallow is only what is so even then; what the tide solves says how much of it is needed, and tight
  * water there is none. Nothing says that there is enough at one departure for all of them: that is the saved route's (planned/water.ts).
  */
-export function depthsAtHighWater(samples: DepthSamples, line: number[][], draft: number | null, beside: Beside[] = []): RouteDepths {
+export function depthsAtHighWater(samples: DepthSamples, line: number[][], draft: number | null, beside: Beside[] = [], riseAt: RiseAt = highWaterRise): RouteDepths {
   const low = depthsOf(samples, line, draft, beside)
   if (draft === null) return { ...low, tide: null }
   const { length, depths, uncertainty } = samples
   const need = Math.round(draft * 100)
   const step = depths.length > 1 ? length / (depths.length - 1) : 0
   const along = distances(line)
-  const counts = believed(samples, draft, beside)
+  const believes = believed(samples, draft, beside)
+  const counts = (i: number) => believes(i) && i * step >= BERTH_M && length - i * step >= BERTH_M
   const unsure = unsureAt(samples, draft, beside)
   const rise = depths.map((d, i) => {
     if (d === null || !counts(i)) return 0
     const [lon, lat] = part(line, along, i * step, i * step)[0]!
-    return highWaterRise(lat!, lon!, uncertainty[i]!)
+    return riseAt(lat!, lon!, uncertainty[i]!)
   })
   /** The stretches of some samples alone: `depth` gives theirs (cm), null leaves one out. */
   const only = (depth: (d: number, i: number) => number | null) =>
@@ -179,13 +184,15 @@ export async function shallowParts(pool: Pool, routeIds: string[], draft: number
 }
 
 /** The depths of a line being drawn, `beside` once its locks and bridges are known (none when they cannot be had): pending once `signal` is aborted, failed (and `onError`) when tiles are out of reach. */
-export async function drawnDepths(depths: Depths, line: number[][], draft: number | null, way: Promise<Parameters<typeof besideOf>[0]>, signal: AbortSignal, onError: (err: Error) => void): Promise<RouteDepths> {
+export async function drawnDepths(depths: Depths, line: number[][], draft: number | null, way: Promise<Parameters<typeof besideOf>[0]>, signal: AbortSignal, onError: (err: Error) => void, highest?: (samples: DepthSamples) => Promise<RiseAt>): Promise<RouteDepths> {
   const late = new Promise<null>((resolve) => signal.addEventListener('abort', () => resolve(null), { once: true }))
   try {
     const samples = await Promise.race([depths.along(line, signal), late])
     if (!samples) return empty('pending')
     const beside = await way.then(besideOf, () => [])
-    return depthsAtHighWater(samples, line, draft, beside)
+    const riseAt = highest && (await Promise.race([highest(samples), late]))
+    if (riseAt === null) return empty('pending')
+    return depthsAtHighWater(samples, line, draft, beside, riseAt)
   } catch (err) {
     if (signal.aborted) return empty('pending')
     onError(err as Error)

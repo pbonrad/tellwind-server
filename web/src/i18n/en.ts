@@ -1647,7 +1647,7 @@ export const en = {
   'way.depth.approx': 'Depths approximate, check them on a chart.',
   'way.depth.hint': 'Depths at lowest tide, corrected.',
   'way.depth.hintMap': 'In tidal waters the Sea chart often shows more: its depths are not taken down to the lowest tide.',
-  'way.depth.hintHigh': 'Judged at an ordinary high water where there is a tide. Tide needed: above the lowest tide, with nothing to spare under the keel. Once saved, its Weather tab shows when there is enough.',
+  'way.depth.hintHigh': 'Judged at the highest water of the coming week where there is a tide. Tide needed: above the lowest tide, with nothing to spare under the keel. Once saved, its Weather tab shows when there is enough.',
   'way.depth.hintThen': 'Depths when you pass, by the tide and wind forecast.',
   'way.depth.rocks': 'Rocks only where mapped. No entry does not mean safe.',
   'way.leaving': 'Leaving {when}',
