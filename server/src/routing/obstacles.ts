@@ -141,6 +141,7 @@ export class Obstacles {
         }
       }
     }
+    this.#router.schemes?.block(blocked)
     for (const i of ends) if (i < blocked.length) blocked[i] = 0
     this.price(costs)
   }

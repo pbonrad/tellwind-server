@@ -160,6 +160,15 @@ export const THIN_LAND = 1.5
 /** Areas with entry restricted are read whole, so that the search goes round them at once: at most so many tiles. */
 export const MOST_AREA_TILES = 200
 
+// ---- Traffic separation schemes (schemes.ts) ----
+
+/**
+ * Owner, 2026-12-28: gone round where that is at most this `share` longer, and no more than `longer` (m); else crossed right across.
+ * On top in a lane or zone, times the square of the cosine between course and traffic: `along` it, and `against` it in a lane: a line may be some 25° off a right angle rather than turn before each lane and back again (owner, 2026-12-28; at 6 and 12 it zigzagged off IJmuiden).
+ * `beside`: rather so far from them (m), at `near` on top: little, or a long way beside one is dearer than across it (owner, 2026-12-28: out of IJmuiden south of its scheme; at 1 a route went north, 3.5 nm longer). `turn`: a corner inside one, as if so much longer (m). `widest`: a lane has a zone or a boundary this near (m) on one side.
+ */
+export const SCHEME = { share: 0.1, longer: 5556, along: 1, against: 6, beside: 1852, near: 0.25, turn: 1852, widest: 9260 } as const
+
 // ---- How the line is drawn (draw.ts) ----
 
 /** A corner more has to save this much: the course is changed only where that is worth it (owner, 2026-12-25; 100 before: in and out between marks west of Den Oever). */

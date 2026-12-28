@@ -547,6 +547,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Red while planning, gone once saved (owner, 2026-12-28): the estimate of an ordinary high water was up to 0.9 m lower than what the gauges give the saved route. A line being drawn or suggested is
   now judged by the same gauges, at the highest water of the coming week, and without the 100 m at the berths; the estimate only where no gauge is near.
 - Import and Export look the same on Tracks and Routes (owner, 2026-12-28): the short words, on a phone both as icons; "Export all" is gone, it still means all of them.
+- Traffic separation schemes in suggested routes (owner, 2026-12-28): gone round where that is at most 10 % longer, no more than 3 nm; else crossed at about a right angle. Never along a lane, not
+  even with the traffic, and 1 nm of room beside them and at their ends where there is any. Out of IJmuiden to the west: south of the scheme (owner), by the weight of that margin, not by a rule for the place.
+  A line may be some 25° off a right angle rather than zigzag between lanes that do not run parallel. In "On the way" one entry for each scheme, "Traffic lanes" and for how long, nothing more (owner). Before, 6 of 10 trips crossed a lane more than 30° off, IJmuiden to Lowestoft against the traffic.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

@@ -871,7 +871,7 @@ function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }
       </p>
     )
   }
-  const found = way && (way.bridges.length + way.locks.length + way.harbours.length + way.borders.length + (way.rocks?.length ?? 0) + (way.land?.length ?? 0) + (way.breakwaters?.length ?? 0) + (way.areas?.length ?? 0) + (way.depths?.stretches.length ?? 0) || way.depths?.status === 'no_draft') ? way : null
+  const found = way && (way.bridges.length + way.locks.length + way.harbours.length + way.borders.length + (way.rocks?.length ?? 0) + (way.land?.length ?? 0) + (way.breakwaters?.length ?? 0) + (way.areas?.length ?? 0) + (way.lanes?.length ?? 0) + (way.depths?.stretches.length ?? 0) || way.depths?.status === 'no_draft') ? way : null
   const alert = !!found && (found.tooLow > 0 || !!found.land?.length || !!found.breakwaters?.length || !!found.areas?.some((a) => a.entry === 'closed') || !!found.depths?.tooShallow)
   const noDepths = !stale && way?.depths?.status === 'failed'
   const list = found ? <OnTheWay way={found} airHeight={airHeight} owner={owner} highlighted={highlighted} onHighlight={onHighlight} onOpen={onOpen} subject="drawing" /> : null

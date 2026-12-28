@@ -27,5 +27,11 @@
   "granville-jersey": { "from": [-1.62, 48.825], "to": [-2.12, 49.165], "why": "between Chausey and Les Minquiers: two shoals, not one" },
   "lymington-cherbourg": { "from": [-1.503, 50.735], "to": [-1.62, 49.66], "draft": 1.83, "beam": 4.03, "why": "in by the entrance, not over the breakwater, which the map has as a strip of land" },
   "cuxhaven-helgoland-south": { "from": [8.71, 53.88], "to": [7.897, 54.172], "draft": 1.83, "beam": 4.03, "why": "between red 6 and green 1 and 3, not through the prohibited area beside them" },
-  "marstal-hojestene": { "from": [10.52456, 54.85507], "to": [10.47265, 55.01145], "draft": 1.83, "beam": 4.03, "why": "Højestene Løb between its marks, not along their outside" }
+  "marstal-hojestene": { "from": [10.52456, 54.85507], "to": [10.47265, 55.01145], "draft": 1.83, "beam": 4.03, "why": "Højestene Løb between its marks, not along their outside" },
+  "dover-boulogne": { "from": [1.335, 51.105], "to": [1.55, 50.745], "why": "across the Dover Strait's lanes at a right angle, not partly against the traffic" },
+  "ramsgate-dunkirk": { "from": [1.44, 51.325], "to": [2.34, 51.065], "why": "three lanes that do not run parallel, each about right across" },
+  "norderney-helgoland": { "from": [7.13, 53.72], "to": [7.91, 54.165], "why": "round the end of the Jade approach's scheme with room to spare, not through it" },
+  "newlyn-scilly": { "from": [-5.53, 50.1], "to": [-6.28, 49.91], "why": "round the scheme off Land's End, not through it" },
+  "warnemuende-klintholm": { "from": [12.08, 54.2], "to": [12.465, 54.935], "why": "beside the Kadetrinne, not along its lanes" },
+  "ijmuiden-lowestoft": { "from": [4.558, 52.459], "to": [1.78, 52.47], "why": "out of IJmuiden south of its traffic separation scheme, then across the lanes" }
 }

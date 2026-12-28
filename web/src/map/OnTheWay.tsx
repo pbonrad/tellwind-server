@@ -24,7 +24,7 @@ import { BORDER_ZOOM, type WayMarker, type WayMarkersOptions } from './WayMarker
  * line (owner's decisions 2026-12-24); since 0.36.0 the depths when the boat passes at the chosen departure (`passing`); a line being drawn is judged at an ordinary high water (0.37). They mark, they never say that the boat fits.
  * 0.34: from an official register (so far the Dutch one) the phone number and what is out of service, now or soon: shown, the route stays (owner, 2026-12-25).
  */
-type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'land' } & RouteLand) | ({ kind: 'area' } & RouteArea) | ({ kind: 'breakwater' } & RouteBreakwater) | ({ kind: 'depth'; tight: boolean; /** Too shallow only by a survey, at a harbour: orange as well, no alarm (owner, 2026-12-27). */ unsure: boolean } & Omit<RouteDepth, 'kind'>)
+type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'land' } & RouteLand) | ({ kind: 'area' } & RouteArea) | ({ kind: 'lanes' } & RouteLand) | ({ kind: 'breakwater' } & RouteBreakwater) | ({ kind: 'depth'; tight: boolean; /** Too shallow only by a survey, at a harbour: orange as well, no alarm (owner, 2026-12-27). */ unsure: boolean } & Omit<RouteDepth, 'kind'>)
 
 /** The start harbour before anything at the same distance, the end harbour after. */
 const rank = (item: Item) => (item.kind === 'harbour' ? (item.end === 'start' ? 0 : 2) : 1)
@@ -49,6 +49,7 @@ export function wayItems(way: OnTheWayData): Item[] {
     ...(way.land ?? []).map((l) => ({ kind: 'land' as const, ...l })),
     ...(way.breakwaters ?? []).map((b) => ({ kind: 'breakwater' as const, ...b })),
     ...(way.areas ?? []).map((a) => ({ kind: 'area' as const, ...a })),
+    ...(way.lanes ?? []).map((l) => ({ kind: 'lanes' as const, ...l })),
     ...depthItems(way.depths),
   ].sort((a, b) => (rank(a) !== 1 || rank(b) !== 1 ? rank(a) - rank(b) : 0) || a.distance - b.distance)
 }
@@ -56,13 +57,13 @@ export function wayItems(way: OnTheWayData): Item[] {
 /**
  * What of a route's bridges, locks and borders is still ahead of the boat (0.28, the dashboard's tab): in the order
  * sailed, `distance` = what is left to sail to each, the destination's harbour last. `along`: how far the boat is, in
- * the direction sailed. Without rocks, depths, land, breakwaters and restricted areas: under way those would come close to navigation.
+ * the direction sailed. Without rocks, depths, land, breakwaters, restricted areas and traffic lanes: under way those would come close to navigation.
  */
 export function wayStillAhead(way: OnTheWayData, { length, along, reverse }: { length: number; along: number; reverse: boolean }): OnTheWayData {
   const ahead = <T extends { distance: number }>(items: T[]) =>
     items.map((x) => ({ ...x, distance: (reverse ? length - x.distance : x.distance) - along })).filter((x) => x.distance > 0)
   const bridges = ahead(way.bridges)
-  const { rocks: _rocks, depths: _depths, land: _land, breakwaters: _breakwaters, areas: _areas, ...rest } = way
+  const { rocks: _rocks, depths: _depths, land: _land, breakwaters: _breakwaters, areas: _areas, lanes: _lanes, ...rest } = way
   return {
     ...rest,
     bridges,
@@ -83,6 +84,7 @@ const nameOf = (item: Item): string => {
   if (item.kind === 'land') return t('way.land')
   if (item.kind === 'breakwater') return t('way.breakwater')
   if (item.kind === 'area') return t(`way.area.${item.entry}`)
+  if (item.kind === 'lanes') return t('way.lanes')
   if (item.kind === 'depth') return t(item.tide !== undefined ? 'way.depth.tide' : item.unsure ? 'way.depth.unsure' : item.tight ? 'way.depth.tight' : 'way.depth.shallow')
   if (item.kind === 'rock') return item.name ?? rockName(item)
   return item.name ?? t(UNNAMED[item.kind])
@@ -97,7 +99,7 @@ function rockName({ types, count }: RouteRock): string {
 /** A depth rounded down: 1.86 m must not read as 1.9 m beside a draft of 1.9 m. */
 export const depthText = (m: number) => formatDepth(Math.floor(m * 10 + 1e-6) / 10)
 
-const ICONS: Record<Item['kind'], IconName> = { bridge: 'bridge', lock: 'lock', harbour: 'anchor', border: 'trips', rock: 'rock', depth: 'depth', land: 'land', breakwater: 'breakwater', area: 'restricted' }
+const ICONS: Record<Item['kind'], IconName> = { bridge: 'bridge', lock: 'lock', harbour: 'anchor', border: 'trips', rock: 'rock', depth: 'depth', land: 'land', breakwater: 'breakwater', area: 'restricted', lanes: 'lanes' }
 /** A bridge that opens has its own icon (both leaves raised); fixed ones and those not known keep the arch. */
 const iconOf = (item: Item): IconName => (item.kind === 'bridge' && item.opens ? 'bridgeOpening' : ICONS[item.kind])
 
@@ -148,6 +150,8 @@ export function verdictText(item: Item, inRow = false, withVhf = true): string {
   if (item.kind === 'lock') return `${t(item.open ? 'way.openLock' : 'way.lock')}${vhf}`
   if (item.kind === 'border') return t('way.border')
   if (item.kind === 'land') return t('way.land.for', { length: formatDistance(item.length) })
+  // no more than that (owner, 2026-12-28)
+  if (item.kind === 'lanes') return t('way.area.for', { length: formatDistance(item.length) })
   if (item.kind === 'breakwater') return [item.name, t('way.breakwater.hint')].filter(Boolean).join(' · ')
   if (item.kind === 'area') {
     const text = [item.name, ...areaKinds(item), t('way.area.for', { length: formatDistance(item.length) }).toLowerCase()].filter(Boolean).join(', ')
@@ -211,10 +215,10 @@ const toneOf = (item: Item): WayMarker['tone'] => {
 /**
  * Harbours get no marker of their own (the route's pins mark them, owner's decision): the pin at their end and their
  * row open their pop-up, at the pin (`ends`: the route's start and end).
- * `brief`: beside the weather only land, breakwaters, prohibited areas and the too shallow stretches, no rocks: the line has its colours there.
+ * `brief`: beside the weather only land, breakwaters, prohibited areas and the too shallow stretches, no rocks, no traffic lanes: the line has its colours there.
  */
 export function wayMarkers(way: OnTheWayData, ends?: { start: Position; end: Position }, brief = false): WayMarker[] {
-  const items = wayItems(way).filter((i) => !brief || (i.kind !== 'rock' && !(i.kind === 'depth' && i.tight) && !(i.kind === 'area' && i.entry === 'limited')))
+  const items = wayItems(way).filter((i) => !brief || (i.kind !== 'rock' && i.kind !== 'lanes' && !(i.kind === 'depth' && i.tight) && !(i.kind === 'area' && i.entry === 'limited')))
   return items.map((item) => ({
     id: item.id,
     icon: iconOf(item),
@@ -224,7 +228,7 @@ export function wayMarkers(way: OnTheWayData, ends?: { start: Position; end: Pos
     // what the tide solves has no mark on the map (owner, 2026-12-27)
     marker: item.kind !== 'harbour' && !(item.kind === 'depth' && item.tide !== undefined),
     ...(item.kind === 'harbour' ? { pin: item.end } : {}),
-    ...(item.kind === 'depth' || item.kind === 'land' || item.kind === 'area' ? { line: item.line } : {}),
+    ...(item.kind === 'depth' || item.kind === 'land' || item.kind === 'area' || item.kind === 'lanes' ? { line: item.line } : {}),
     ...(item.kind === 'border' ? { zoom: BORDER_ZOOM } : {}),
   }))
 }

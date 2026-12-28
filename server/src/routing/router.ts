@@ -2,6 +2,7 @@ import FlatQueue from 'flatqueue'
 import { SPARE_M } from '../seascape/along.ts'
 import { UNKNOWN } from '../seascape/tiles.ts'
 import { closed, deepestAround, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
+import type { Schemes } from './schemes.ts'
 import { Walls } from './walls.ts'
 import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, HIGH_WATER_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, PORT_SIDE, SHORE_M, SLOW_COST, STARBOARD_SIDE, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
 
@@ -67,6 +68,8 @@ export class Router {
   barredCost = [0, 0, 0, 0, 0]
   /** Breakwaters: no step and no line crosses one. */
   readonly walls: Walls
+  /** Traffic separation schemes: what they cost depends on the course. */
+  schemes: Schemes | null = null
   readonly #draft: number
   /** What each cell costs in the last `search` (−1: not asked for yet), for what is worked out from its way. */
   readonly #known: Float64Array
@@ -294,6 +297,7 @@ export class Router {
           if (!second) continue
           if (k >= 8) c = c / 2 + (first + second) / 4
         }
+        if (this.schemes) c += this.schemes.extra(j, dx, dy)
         const g = cost[i]! + length * c
         if (g < cost[j]! && !(near && this.#stepWalled(i, j, STEPS[k]!))) {
           cost[j] = g
@@ -340,11 +344,12 @@ export class Router {
       const most = straight + Math.min(straight * 0.01, 2) + 0.5
       if (this.walled(path[a]!, path[b]!)) return false
       const clean = before[b + 1]! === before[a]!
+      const [p, q] = [this.positionOf(path[a]!), this.positionOf(path[b]!)]
       let sum = 0
       return this.#walk(path[a]!, path[b]!, (i, length) => {
         const c = this.costOf(i, costs)
         if (!c || (clean && doubtful(i))) return false
-        sum += c * length
+        sum += (c + (this.schemes?.extra(i, q.x - p.x, q.y - p.y) ?? 0)) * length
         return sum <= most
       })
     }

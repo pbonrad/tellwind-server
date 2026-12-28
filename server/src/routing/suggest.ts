@@ -2,6 +2,7 @@ import { distances, part } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import type { Closure, Listing } from '../registers/register.ts'
 import { cardinalsIn, safeWaterIn, wideFairwaysIn, type Cardinal } from '../seamap/channels.ts'
+import { schemesIn } from '../seamap/schemes.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
 import type { GetSeamap } from '../seascape/along.ts'
 import type { SeascapeTiles } from '../seascape/tiles.ts'
@@ -11,8 +12,9 @@ import { Drawing, enters, legOver } from './draw.ts'
 import { areaAround, depthGrid, type Area, type Grid } from './grid.ts'
 import { Obstacles } from './obstacles.ts'
 import { Router } from './router.ts'
+import { Schemes } from './schemes.ts'
 import { atHighWater } from './highwater.ts'
-import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, RECOMMENDED, SAFE_WATER, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
+import { CHANNELS_M, LASTS, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, RECOMMENDED, SAFE_WATER, SCHEME, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
 
 /**
  * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
@@ -143,6 +145,7 @@ async function explained({ found, detour }: Searched): Promise<Suggestion> {
 /** `closing`: nothing out of service is passed. */
 async function searchOn(grid: Grid, from: number[], to: number[], opts: OnGrid, canals: Tile[] | null, register: Listing[] | undefined, closing: boolean, raised = false): Promise<Searched> {
   const router = new Router(grid, opts.draft)
+  router.schemes = canals && Schemes.on(grid, schemesIn(canals, WATERWAYS_ZOOM))
   const asked: [number, number] = [grid.cellAt(from[0]!, from[1]!), grid.cellAt(to[0]!, to[1]!)]
   if (asked[0] < 0 || asked[1] < 0) return { found: { status: 'too_far' } }
   let nothing: 'no_way' | 'no_water' = 'no_way'
@@ -162,8 +165,9 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OnGrid, 
       const ends = search.ends(costs, last)
       nothing = ends === 'none' ? 'no_water' : 'no_way'
       if (typeof ends === 'string') continue
-      const found = await search.route('recommended', ends, costs, last)
-      if (!found) continue
+      const crossing = await search.route('recommended', ends, costs, last)
+      if (!crossing) continue
+      const found = await search.roundSchemes(crossing, ends, costs, last)
       if (tidal.length && costs === THROUGH_RED && !raised) {
         const high = atHighWater(grid, found.line, tidal.map((end) => found.line.at(-end)!), opts.draft)
         const there = high && (await searchOn(high, from, to, opts, canals, register, closing, true))
@@ -277,6 +281,19 @@ class Search {
       }
     }
     return null
+  }
+
+  /** The same route round the traffic separation schemes it crosses, each where that is hardly longer (`SCHEME`); those stay closed. */
+  async roundSchemes(found: SuggestedRoute, ends: [number, number], costs: Costs, last: Last): Promise<SuggestedRoute> {
+    const { schemes } = this.#router
+    let best = found
+    for (const scheme of schemes?.crossedBy(found.line) ?? []) {
+      schemes!.closed.add(scheme)
+      const round = await this.route('recommended', ends, costs, last)
+      if (round && this.#noWorse(round, found) && round.length <= found.length + Math.min(found.length * SCHEME.share, SCHEME.longer)) best = round
+      else schemes!.closed.delete(scheme)
+    }
+    return best
   }
 
   /** The same route on one side of a row of marks it weaves through (`MARK_ROW`), where there is such a way. */

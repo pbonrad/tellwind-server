@@ -270,6 +270,15 @@ describe('depths and rocks along a planned route (0.33)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('0.50 nm of this route lies in an area where entry is prohibited.')
   })
 
+  it('traffic lanes: how long, nothing more; not beside the weather, nor under way', () => {
+    const data = { ...shoals([]), lanes: [{ id: '40', distance: 8000, length: 18520, position: at(53.1), line: [[5.3, 53], [5.31, 53]] as [number, number][] }] }
+    show(data, 'route')
+    expect(text()).toContain('Traffic lanesFor 10.0 nm')
+    expect(wayMarkers(data).find((m) => m.id === '40')).toMatchObject({ icon: 'lanes', tone: 'plain' })
+    expect(wayMarkers(data, undefined, true).some((m) => m.id === '40')).toBe(false)
+    expect(wayStillAhead(data, { length: 40_000, along: 0, reverse: false }).lanes).toBeUndefined()
+  })
+
   it('several rocks are one row with the nearest; one without a mapped depth says none', () => {
     show({ ...shoals([]), rocks: [{ ...rock, count: 4, depth: null }, { ...rock, id: '21', count: 2, types: ['rock', 'wreck'], depth: 0 }] }, 'route')
     expect(text()).toContain('4 rocksThe nearest 40 m from the line6.5 nm')

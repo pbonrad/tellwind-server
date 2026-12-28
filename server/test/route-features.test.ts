@@ -297,8 +297,8 @@ describe('bridges and locks along a route', () => {
     const first = await importRoute(KORNWERDERZAND)
     await checkPendingRoutes(pool, tiles)
     const count = fetched.length
-    // the line's four, and one more within 300 m of an end (for its harbour)
-    expect(count).toBe(5)
+    // the line's four, and one more within 300 m of an end (for its harbour); and the nine at zoom 11 within 5 nm (for traffic lanes)
+    expect(count).toBe(5 + 9)
     const second = await importRoute([...KORNWERDERZAND].reverse().slice(0, 3))
     await checkPendingRoutes(pool, tiles)
     expect(fetched).toHaveLength(count)

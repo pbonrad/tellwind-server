@@ -5,7 +5,7 @@ import type { Canals } from './canals.ts'
 import type { Grid } from './grid.ts'
 import type { Obstacles } from './obstacles.ts'
 import type { Router } from './router.ts'
-import { CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, LEAST_COST, MOST_ROUNDS, ROOM_M, STRAIGHT_M, TURNS, type Costs } from './rules.ts'
+import { CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, LEAST_COST, MOST_ROUNDS, ROOM_M, SCHEME, STRAIGHT_M, TURNS, type Costs } from './rules.ts'
 
 /** One place in so many along a leg is looked at first. */
 const GLANCE = 12
@@ -273,15 +273,17 @@ export class Drawing {
     const legsCost = points.map((b, k) => (k ? this.#legCost(points[k - 1]!, b, costs, Infinity) : null))
     const doubtful = [0]
     for (const c of legsCost.slice(1)) doubtful.push(doubtful.at(-1)! + (c?.doubtful ?? 0))
+    /** A corner there, inside a traffic separation scheme dearer: it is crossed in one go. */
+    const turn = points.map((p) => corner + (this.#router.schemes?.inside(p) ? SCHEME.turn / this.#router.grid.cellM : 0))
     const best = [0, ...points.slice(1).map(() => Infinity)]
     const from = points.map((_, k) => k - 1)
     for (let b = 1; b < points.length; b++) {
       for (let a = b - 1; a >= 0; a--) {
         const next = a === b - 1
-        const leg = next ? legsCost[b]! : this.#legCost(points[a]!, points[b]!, costs, best[b]! - best[a]! - corner)
+        const leg = next ? legsCost[b]! : this.#legCost(points[a]!, points[b]!, costs, best[b]! - best[a]! - turn[b]!)
         const cost = leg && (next || leg.doubtful <= (doubtful[b]! - doubtful[a]!) * 1.01) ? leg.cost : null
         // from one point to the next always goes, as the search found it
-        const total = best[a]! + (cost ?? (next ? AS_FOUND : Infinity)) + corner
+        const total = best[a]! + (cost ?? (next ? AS_FOUND : Infinity)) + turn[b]!
         if (total < best[b]!) [best[b], from[b]] = [total, a]
       }
     }
@@ -375,13 +377,14 @@ export class Drawing {
     }
     /** The channels this line may lie in, looked for once needed. */
     let here: Leg[] | null = null
+    const [p, q] = [router.grid.positionOf(...a), router.grid.positionOf(...b)]
     let sum = 0
     let doubtful = 0
     for (let k = 0; k <= parts; k++) {
       const i = cellAt(k)
       const c = router.costThen(i, costs)
       if (!c) return null
-      sum += (c * length) / (parts + 1)
+      sum += ((c + (length ? (router.schemes?.extra(i, q.x - p.x, q.y - p.y) ?? 0) : 0)) * length) / (parts + 1)
       // even if the rest cost as little as any water
       if (sum + ((parts - k) * length * LEAST_COST) / (parts + 1) > most) return null
       if (!router.needsChannel(i)) continue

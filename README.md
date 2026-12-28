@@ -645,6 +645,8 @@ Good to know:
   - It keeps off land, breakwaters, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
     cardinal marks on their named side, and goes round a shoal with such marks around it unless that is far. Between a channel's red and green marks it may go where a coarse survey shows too little water;
     in a wide buoyed fairway, such as the Texelstroom or the Elbe, it keeps to the starboard side, inside the buoys. It takes no short cut through an unmarked gully behind a bank beside one, unless the way round is far.
+  - It goes round traffic separation schemes where that is at most a tenth and 3 nm longer, with a mile to spare where there is room; otherwise it crosses the lanes at about a right angle, and it never follows one.
+    The rule is about the boat's heading: across a tide, steer at right angles to the traffic, even if the boat then leaves the line. Only schemes on the map count.
   - Where there is no way deep enough it shows the one with the least shallow water, in red; only where there is no other way at all does it cross an area with entry prohibited, and it says so. An end in a shallow place or a small harbour basin moves to the nearest water that fits, and the page says so.
   - It goes through locks, along canals and under bridges, for the boat's air height (Settings → Boat → details; without it bridges are not checked): never
     under a fixed bridge that is too low, round one of unknown height where that is not far, and through the span that opens. The page counts the locks and the
@@ -806,6 +808,7 @@ Good to know:
 - **Crosses a breakwater:** a red warning, with each place in the list, where a planned route crosses a breakwater, mole, groyne or
   training wall mapped in OpenStreetMap, also while you draw and in the routes list. Depth surveys often don't show them, and some
   lie just under water. Piers are not checked. No entry does not mean clear.
+- **Traffic lanes:** the list shows where a planned route crosses the lanes of a traffic separation scheme mapped in OpenStreetMap, and for how long. No entry does not mean that there are none.
 - **Restricted areas:** the list shows where a planned route lies in an area with *Entry prohibited* (red, with a warning) or
   *Restricted entry* (orange: closed at certain times or only with permission, such as firing ranges and seal sanctuaries), with
   its name and what it is for. When such an area is closed is not mapped: check it before you go. Areas that only restrict
