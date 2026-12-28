@@ -118,7 +118,7 @@ export function TracksPage() {
             <span className="button-label">{t('tracks.import')}</span>
           </Link>
         ) : null}
-        {months.data.length && !selecting ? <ExportMenu boatId={boat.id} all label={t('tracks.exportAll')} /> : null}
+        {months.data.length && !selecting ? <ExportMenu boatId={boat.id} all hint={t('tracks.exportHint')} /> : null}
         {months.data.length ? (
           selecting ? (
             <button type="button" className="button-quiet" onClick={stopSelecting}>

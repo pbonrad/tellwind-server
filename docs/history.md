@@ -546,6 +546,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   again by itself, for a suggested and a saved route; the rest of the line stays. Points between the ends still calculate nothing until *Route through here*.
 - Red while planning, gone once saved (owner, 2026-12-28): the estimate of an ordinary high water was up to 0.9 m lower than what the gauges give the saved route. A line being drawn or suggested is
   now judged by the same gauges, at the highest water of the coming week, and without the 100 m at the berths; the estimate only where no gauge is near.
+- Import and Export look the same on Tracks and Routes (owner, 2026-12-28): the short words, on a phone both as icons; "Export all" is gone, it still means all of them.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

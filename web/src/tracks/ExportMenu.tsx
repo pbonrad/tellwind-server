@@ -25,13 +25,13 @@ export const exportUrl = (boatId: string, target: ExportTarget, format: string) 
     },
   })
 
-/** "Export" button (or `label`) with the four formats; each is a plain download link. */
+/** "Export" button (`hint`: its tooltip) with the four formats; each is a plain download link. */
 export function ExportMenu({
   boatId,
   disabled = false,
-  label = t('export.button'),
+  hint = t('export.button'),
   ...target
-}: { boatId: string; disabled?: boolean; label?: string } & ExportTarget) {
+}: { boatId: string; disabled?: boolean; hint?: string } & ExportTarget) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -54,15 +54,15 @@ export function ExportMenu({
         className="button-secondary"
         aria-expanded={open}
         aria-controls={id}
-        title={label}
+        title={hint}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name="download" size={18} />
-        <span className="button-label">{label}</span>
+        <span className="button-label">{t('export.button')}</span>
       </button>
       {open ? (
-        <div className="menu-popover" id={id} role="group" aria-label={label}>
+        <div className="menu-popover" id={id} role="group" aria-label={t('export.button')}>
           {FORMATS.map((f) => (
             <a key={f.format} href={exportUrl(boatId, target, f.format)} download onClick={() => setOpen(false)}>
               <span className="menu-option">{t(f.label)}</span>

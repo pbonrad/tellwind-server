@@ -44,17 +44,18 @@ export function RoutesPage() {
     else next.delete(key)
     setParams(next, { replace: true })
   }
-  const importButton = (
+  const importButton = (className: string) => (
     <button
       type="button"
-      className="button-primary"
+      className={className}
+      title={t('routes.importTitle')}
       onClick={() => {
         setDone(null)
         setImporting(true)
       }}
     >
       <Icon name="imports" size={18} />
-      {t('routes.import')}
+      <span className="button-label">{t('routes.import')}</span>
     </button>
   )
 
@@ -71,12 +72,12 @@ export function RoutesPage() {
         <h1>{t('nav.routes')}</h1>
         {routes.data.length ? (
           <div className="page-head-actions">
-            {drawLink}
-            <a className="button-secondary routes-export" href={urlFor('exportRoutes', { params: { boatId: boat.id } })} download title={t('routes.exportHint')}>
+            {importButton('button-secondary')}
+            <a className="button-secondary" href={urlFor('exportRoutes', { params: { boatId: boat.id } })} download title={t('routes.exportHint')}>
               <Icon name="download" size={18} />
-              <span>{t('routes.exportAll')}</span>
+              <span className="button-label">{t('export.button')}</span>
             </a>
-            {importButton}
+            {drawLink}
           </div>
         ) : null}
       </div>
@@ -87,7 +88,7 @@ export function RoutesPage() {
           <h2>{t('routes.none')}</h2>
           <p className="muted">{t('routes.noneText')}</p>
           <p className="actions">
-            {importButton} {drawLink}
+            {importButton('button-primary')} {drawLink}
           </p>
         </div>
       ) : (

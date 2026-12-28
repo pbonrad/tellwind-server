@@ -349,7 +349,7 @@ describe('track list', () => {
     fakeServer()
     renderApp('/boats/1/tracks')
     await screen.findAllByRole('link', { name: /Rendsburg/ })
-    await userEvent.click(screen.getByRole('button', { name: 'Export all' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }))
     const json = screen.getByRole('link', { name: /^Tellwind JSON/ })
     const url = new URL(json.getAttribute('href')!, 'http://x')
     expect([url.searchParams.get('format'), url.searchParams.get('all'), url.searchParams.get('tracks')]).toEqual(['json', 'true', null])

@@ -183,8 +183,9 @@
 .tracks-page {
   max-width: 52rem;
 }
-/* pinned under the top bar, so "Select" (and Import, Export all) stay at hand far down the list */
+/* pinned under the top bar, so "Select" (and Import, Export) stay at hand far down the list */
 .tracks-head {
+  gap: var(--space-2);
   position: sticky;
   top: var(--topbar-height);
   z-index: 6;
@@ -192,7 +193,7 @@
   padding-block: var(--space-2);
   background: var(--bg);
 }
-/* Export all stands at the right: its menu opens to the left, or it left a phone's screen (UX review U5) */
+/* Export stands at the right: its menu opens to the left, or it left a phone's screen (UX review U5) */
 .tracks-head .menu-popover {
   right: 0;
   left: auto;
@@ -606,27 +607,19 @@ a.track-card:hover {
     padding-inline: var(--space-3);
   }
 }
-@media (max-width: 440px) {
-  /* Import keeps its word: next to Export all's icon an arrow alone is ambiguous (review U1) */
-  .tracks-head :not(.tracks-import) > .button-label {
+/* a phone's header, Tracks and Routes alike: Import and Export both as icons (owner, 2026-12-28; before, Import kept its word) */
+@media (max-width: 560px) {
+  .tracks-head > .button-secondary,
+  .tracks-head > .menu > .button-secondary {
+    padding-inline: var(--space-3);
+  }
+  .page-head .button-label {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
-  }
-  .tracks-head {
-    gap: var(--space-2);
-  }
-  .tracks-head .button-secondary,
-  .tracks-head .button-quiet {
-    padding-inline: var(--space-2);
-  }
-}
-@media (max-width: 350px) {
-  .tracks-import > svg {
-    display: none;
   }
 }
 .track-actions .menu-popover {
@@ -672,9 +665,6 @@ a.track-card:hover {
 }
 .tracks-import {
   margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   text-decoration: none;
 }
 
