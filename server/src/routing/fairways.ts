@@ -1,7 +1,7 @@
 import { closed, DOUBTFUL } from './grid.ts'
 import { SPARE_M } from '../seascape/along.ts'
 import type { Router } from './router.ts'
-import { BEHIND_BANK, FAIRWAY_M, PORT_SIDE, STARBOARD_SIDE } from './rules.ts'
+import { BEHIND_BANK, FAIRWAY_M, IN_FAIRWAY } from './rules.ts'
 
 /** From one gate of a wide fairway to the next (seamap/channels.ts). */
 export interface WideLeg {
@@ -19,22 +19,22 @@ interface Leg {
   dy: number
   length: number
   half: number
-  /** 1: the route goes from a to b, −1: the other way, 0: not known (yet). */
-  heading: -1 | 0 | 1
+  /** The route goes along it. */
+  along: boolean
 }
 
 /**
- * Fairways too wide for a channel (0.37, owner, 2026-12-27): on their starboard side, not outside of them as before
- * (Den Helder to Harlingen: through an unmarked gully beside the Texelstroom). Which side that is, a line found tells (`follow`): it is searched
- * again. A gully that a bank parts from such a fairway is dear however deep: gullies move, and nobody marks them.
+ * Fairways too wide for a channel (0.37, owner, 2026-12-27): inside the buoys rather than outside of them
+ * (Den Helder to Harlingen: through an unmarked gully beside the Texelstroom), on no side in particular: a route is sailed both ways, and keeping to starboard
+ * is the skipper's (owner, 2026-12-28). A line found tells which ones the route goes along (`follow`): it is searched again. A gully that a bank parts from such a fairway is dear however deep: gullies move, and nobody marks them.
  */
 export class Fairways {
   readonly #router: Router
   readonly #draft: number
   #known = ''
   #legs: Leg[] = []
-  /** Cells between the marks: the nearest leg, and whether they lie to starboard of its middle from a to b. */
-  readonly #inside = new Map<number, { leg: Leg; starboard: boolean }>()
+  /** Cells between the marks, and the nearest leg. */
+  readonly #inside = new Map<number, Leg>()
   /** Cells in a gully, with a bank between them and the nearest leg. */
   readonly #behind = new Map<number, Leg>()
 
@@ -62,7 +62,7 @@ export class Fairways {
         const i = this.#cellAt(p.x + (dx * k) / length, p.y + (dy * k) / length)
         if (i < 0 || closed(depth[i]!)) return []
       }
-      return length ? [{ ax: p.x, ay: p.y, dx, dy, length, half: half / cellM, heading: 0 as const }] : []
+      return length ? [{ ax: p.x, ay: p.y, dx, dy, length, half: half / cellM, along: false }] : []
     })
     const nearest = new Map<number, { leg: Leg; off: number; x: number; y: number }>()
     const reach = FAIRWAY_M.beside / cellM
@@ -80,8 +80,7 @@ export class Fairways {
     }
     for (const [i, { leg, off, x, y }] of nearest) {
       const [cx, cy] = [(i % width) + 0.5, Math.floor(i / width) + 0.5]
-      // y grows to the south
-      if (off <= leg.half) this.#inside.set(i, { leg, starboard: leg.dx * (cy - leg.ay) - leg.dy * (cx - leg.ax) > 0 })
+      if (off <= leg.half) this.#inside.set(i, leg)
       else {
         // a gully has one on its far side as well: behind the Vrouwezand the IJsselmeer is open
         const [dx, dy] = [(x - cx) / off, (y - cy) / off]
@@ -113,22 +112,19 @@ export class Fairways {
   price(): void {
     const { slow, marked, grid } = this.#router
     const enough = this.#draft + SPARE_M * 100
-    for (const [i, { leg, starboard }] of this.#inside) {
-      // rather in the middle than over shallow water to starboard
-      if (leg.heading && !slow[i] && !marked[i] && grid.depth[i]! >= enough) slow[i] = starboard === leg.heading > 0 ? STARBOARD_SIDE : PORT_SIDE
-    }
+    for (const [i, leg] of this.#inside) if (leg.along && !slow[i] && !marked[i] && grid.depth[i]! >= enough) slow[i] = IN_FAIRWAY
     // a route that only crosses the fairway is no way beside it (IJsselmeer: south of the Vrouwezand)
-    for (const [i, leg] of this.#behind) if (leg.heading && !slow[i] && !marked[i]) slow[i] = BEHIND_BANK
+    for (const [i, leg] of this.#behind) if (leg.along && !slow[i] && !marked[i]) slow[i] = BEHIND_BANK
   }
 
-  /** Learns from a line which way it goes along each fairway, or beside it; true: something new, search again. */
+  /** Learns from a line which fairways it goes along, or beside; true: something new, search again. */
   follow(line: [number, number][]): boolean {
     const { grid } = this.#router
     const reach = FAIRWAY_M.beside / grid.cellM
     const at = line.map((p) => grid.positionOf(...p))
     let found = false
     for (const leg of this.#legs) {
-      if (leg.heading) continue
+      if (leg.along) continue
       let along = 0
       for (let k = 1; k < at.length; k++) {
         const [p, q] = [at[k - 1]!, at[k]!]
@@ -142,7 +138,7 @@ export class Fairways {
       }
       // one that only crosses it says nothing
       if (Math.abs(along) < leg.length * FAIRWAY_M.along) continue
-      leg.heading = along > 0 ? 1 : -1
+      leg.along = true
       found = true
     }
     return found

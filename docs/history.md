@@ -553,9 +553,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Suggested routes all over Europe (owner, 2026-12-28: "does this work properly at least across Europe?"): 15 trips from Finland to Greece added to `scripts/routes/routes.json`; the check names marks a line passes
   against their rule, expected or not. Isolated danger marks count as rocks (Stavanger to Haugesund passed one at 24 m): 0.05 nm longer. A short stretch only a coarse survey shows as too shallow beside land no longer
   sends the boat 15 nm round (Lefkas): the short way first and marked, the way round second. Points: as many as the route needs, not more than required (owner).
-- Buoys for pleasure craft (owner, 2026-12-28: "like in the channel of Amsterdam where there are extra buoys for sport"): the lane between them and the fairway is preferred on its own course, the row is not
-  crossed out and back. Before, the line on the Buiten-IJ passed three of them at 11 to 13 m. Only lanes up to 300 m wide: at 900 the Hollandsch Diep did not get better and the Buiten-IJ got worse. The season is not
-  considered (a route is planned in winter for the summer). Six Dutch trips added to the route test, which names such buoys touched and rows crossed out and back.
+- Buoys for pleasure craft (owner, 2026-12-28: "like in the channel of Amsterdam where there are extra buoys for sport"): a route stays inside their row and does not cross it out and back. Before, the line on
+  the Buiten-IJ passed three of them at 11 to 13 m. The season is not considered (a route is planned in winter for the summer). Five Dutch trips added to the route test, which names such buoys touched and rows crossed out and back.
+- No side of a fairway (owner, 2026-12-28: "we use the routes in both directions … being inside the channel might work for both directions and is good enough for the planning"): replaces the starboard side of
+  2026-12-27. Inside the buoys, and the skipper keeps to starboard. There and back a route is the same line, as it is always worked out from its western end (`suggestOn`); only the traffic in a separation scheme
+  may tell the two apart. The route test asks five trips both ways.
+- A corner cut outside of one red buoy (owner, 2026-12-28, Den Helder to Harlingen): marks of a row count together up to 2000 m apart, 1300 before (`MARK_ROW`); there the next one is 1800 m on. The route test
+  records the buoys of wide fairways a line passes on the outside between two on the inside (`outside`) and reports a new one.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

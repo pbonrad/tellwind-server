@@ -65,7 +65,7 @@ export function sportRowsIn(tiles: Tile[], zoom: number): SportRows {
 }
 
 /** Neighbours in a row: from each mark the nearest one, and the nearest one the other way; both have to agree. */
-function rowOf(marks: Place[], most: number): [Place, Place][] {
+export function rowOf(marks: Place[], most: number): [Place, Place][] {
   const [latM, lonM] = perDegree(marks[0]?.[1] ?? 0)
   const next = marks.map((m) => {
     const near = marks

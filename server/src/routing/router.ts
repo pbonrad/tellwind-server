@@ -5,7 +5,7 @@ import { closed, deepestAround, distanceFrom, DOUBTFUL, type Grid } from './grid
 import type { Lanes } from './lanes.ts'
 import type { Schemes } from './schemes.ts'
 import { Walls } from './walls.ts'
-import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, HIGH_WATER_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, PORT_SIDE, SHORE_M, SLOW_COST, STARBOARD_SIDE, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
+import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, HIGH_WATER_COST, IN_FAIRWAY, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
 
 /**
  * The search for a route on a grid (release 0.33): A* in sixteen directions (in eight, a way round
@@ -71,7 +71,7 @@ export class Router {
   readonly walls: Walls
   /** Traffic separation schemes: what they cost depends on the course. */
   schemes: Schemes | null = null
-  /** Lanes for pleasure craft: likewise. */
+  /** Rows of buoys for pleasure craft. */
   lanes: Lanes | null = null
   readonly #draft: number
   /** What each cell costs in the last `search` (−1: not asked for yet), for what is worked out from its way. */
@@ -179,11 +179,11 @@ export class Router {
   }
 
   /** On top by `slow` for a line of the network. */
-  slowCostOf = (i: number) => (this.slow[i] === BESIDE_WALL || this.slow[i] === PORT_SIDE || this.slow[i]! >= STARBOARD_SIDE ? 0 : SLOW_COST[this.slow[i]!]!)
+  slowCostOf = (i: number) => (this.slow[i] === BESIDE_WALL || this.slow[i]! >= IN_FAIRWAY ? 0 : SLOW_COST[this.slow[i]!]!)
 
-  /** On top of `costOf` by the course (`dx`, `dy`, y to the south). */
+  /** On top of `costOf` in a scheme, by the course (`dx`, `dy`, y to the south), and at the rows of buoys for pleasure craft. */
   courseCost(i: number, dx: number, dy: number): number {
-    return dx || dy ? (this.schemes?.extra(i, dx, dy) ?? 0) + (this.lanes?.extra(i, dx, dy) ?? 0) : 0
+    return dx || dy ? (this.schemes?.extra(i, dx, dy) ?? 0) + (this.lanes?.extra(i) ?? 0) : 0
   }
 
   /** What a cell costs per cell of length; 0: closed. */

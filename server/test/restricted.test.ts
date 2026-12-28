@@ -231,7 +231,7 @@ describe('restricted areas (0.33)', () => {
     expect(closed).toMatchObject({ routes: [{ prohibited: true }] })
   })
 
-  it('a wide fairway: on its starboard side, whichever way (owner, 2026-12-27)', async () => {
+  it('a wide fairway: inside its buoys, the same line there and back (owner, 2026-12-28)', async () => {
     const g = grid()
     const mark = (x: number, y: number, category: string, id: number) => box(g, x, y, x, y, { osm_id: id, 'seamark:type': 'buoy_lateral', 'seamark:buoy_lateral:category': category })
     // 900 m wide, from west to east, port to the north
@@ -252,11 +252,11 @@ describe('restricted areas (0.33)', () => {
       const found = await suggestOn(g, at(g, ...from), at(g, ...to), { draft: 1.9, seamap: serve(rows) })
       return 'routes' in found ? found.routes[0]!.line : []
     }
-    // 8.7 km, the ends in the middle: eastwards to the south of it, back to the north, never outside
-    const [east, west] = [await go([25, 128], [215, 128]), await go([215, 128], [25, 128])]
-    expect(inside(east, 127, 138)).toBeGreaterThan(6000)
-    expect(inside(west, 118, 129)).toBeGreaterThan(6000)
-    for (const line of [east, west]) expect(inside(line, 0, 118) + inside(line, 138, 256)).toBeLessThan(50)
+    const [east, west] = [await go([25, 124], [215, 134]), await go([215, 134], [25, 124])]
+    expect(inside(east, 0, 118) + inside(east, 138, 256)).toBeLessThan(50)
+    // nothing pulls it to a side
+    expect(distances(east).at(-1)!).toBeLessThan(distances([east[0]!, east.at(-1)!])[1]! * 1.002)
+    expect(west).toEqual(east.toReversed())
   })
 
   it('a deep gully behind a bank beside a wide fairway: not for a short cut (Den Helder to Harlingen, 2026-12-27)', async () => {

@@ -555,13 +555,15 @@ describe('not through a row of buoys and back (owner, 2026-12-26: the red ones o
     expect(line.at(-1)).toEqual(to)
     return Math.min(...line.map((p) => grid.positionOf(...p).y))
   }
-  const row = (from: number, to: number) => Array.from({ length: Math.floor((to - from) / 25) + 1 }, (_, k) => red(from + 25 * k, 124))
+  const row = (from: number, to: number, apart = 25) => Array.from({ length: Math.floor((to - from) / apart) + 1 }, (_, k) => red(from + apart * k, 124))
 
   it('a short hop round the outside of a buoy is left out; miles along the outside are not', async () => {
     // out into the deep water beside the shelf without buoys, and back
     const short = shelf(119, 131)
     expect(await lineOver(short, [], [105, 145])).toBeLessThan(124)
     expect(await lineOver(short, row(75, 175), [105, 145])).toBeGreaterThan(124)
+    // the next one 1.8 km on, as in the Texelstroom (owner, 2026-12-28)
+    expect(await lineOver(short, row(86, 164, 39), [105, 145])).toBeGreaterThan(124)
     const long = shelf(60, 190)
     expect(await lineOver(long, [])).toBeLessThan(124)
     expect(await lineOver(long, row(35, 215))).toBeLessThan(124)

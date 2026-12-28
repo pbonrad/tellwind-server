@@ -45,21 +45,20 @@ export const BESIDE_CHANNEL_M = 150
 export const MARKED_LESS = 0.15
 /** The least any cell can cost. */
 export const LEAST_COST = 1 - MARKED_LESS
-/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; on the port side of a wide fairway; right beside a breakwater; between two marks of a row the line wove through; on the starboard side of a wide fairway; behind a bank beside one. */
-export const SLOW_COST = [0, 5, 1.5, 0.1, 1.5, 3, -MARKED_LESS, 1.5]
+/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; right beside a breakwater; between two marks of a row the line wove through; in a wide fairway; behind a bank beside one. */
+export const SLOW_COST = [0, 5, 1.5, 1.5, 3, -MARKED_LESS, 1.5]
 /** A canal's line does not pay it, as dams along its banks are mapped as groynes (the Ringvaart at the Kagerplassen). */
-export const BESIDE_WALL = 4
-export const IN_ROW = 5
+export const BESIDE_WALL = 3
+export const IN_ROW = 4
 /**
- * A wide fairway is sailed on its starboard side (owner, 2026-12-27: rather there than outside of it; before, a small boat stayed
- * outside, as beside the Elbe). Lines of canals and fairways on the map pay none of the three.
+ * Rather in a wide fairway than outside of it (owner, 2026-12-27; before, a small boat stayed outside, as beside the Elbe), as between the marks of a
+ * narrow one, and on no side of it (2026-12-28). Lines of canals and fairways on the map pay neither.
  */
-export const PORT_SIDE = 3
-export const STARBOARD_SIDE = 6
-export const BEHIND_BANK = 7
+export const IN_FAIRWAY = 5
+export const BEHIND_BANK = 6
 /**
  * Such a fairway counts up to so far `beside` its marks (m): there a gully behind a bank too shallow for the boat is dear, one with another bank at most so far (`gully`) on its other side,
- * and a line that goes on for this share of a leg `along` it tells which side is starboard.
+ * where a line goes on for this share of a leg `along` it.
  */
 export const FAIRWAY_M = { beside: 2500, gully: 1500, along: 0.3 } as const
 /** Beside land means nearer than this. */
@@ -132,9 +131,10 @@ export const SAFE_WATER = { off: [100, 1000], within: 9260, least: 300, longer: 
 /**
  * Red or green marks up to `apart` (m) from the next one of their colour, those of a fairway too wide for pairs, are a row. A line that crosses one row
  * out and back within `hop` (m; for longer it follows the row's other side: Stavoren to Lemmer) is searched again with it dear to cross (owner, 2026-12-26: off Harwich, round the outside of a red buoy into the ships' channel);
- * taken where it is at most so much `longer` (m) and has no more too shallow water. Dear for every line, 15 of the 27 known routes changed, some for the worse.
+ * `apart` was 1300 until 2026-12-28: in the Texelstroom the next red buoy is 1800 m on, and a line cut the corner outside of one (owner).
+ * Taken where it is at most so much `longer` (m) and has no more too shallow water. Dear for every line, 15 of the 27 known routes changed, some for the worse.
  */
-export const MARK_ROW = { apart: 1300, hop: 1852, longer: 250 } as const
+export const MARK_ROW = { apart: 2000, hop: 1852, longer: 250 } as const
 
 // ---- Marks, structures and areas (obstacles.ts) ----
 
@@ -178,9 +178,9 @@ export const SCHEME = { share: 0.1, longer: 5556, along: 1, against: 6, beside: 
 
 /**
  * Owner, 2026-12-28 (Amsterdam). A lane is `narrowest` to `widest` (m) between the fairway's own row and the one for pleasure craft, whose buoys stand up to `next` apart; the marks of the other colour, up to
- * `across`, tell on which side the fairway lies. On top: in the `fairway` up to `beside` the lane, on the lane's course; in the lane `against` it; and up to `outside` its row, of which the first `row` cells are the row itself: about a kilometre for each time it is crossed.
+ * `across`, tell on which side the fairway lies. On top: up to `outside` its row, of which the first `row` cells are the row itself: about a kilometre for each time it is crossed. Lane and fairway cost the same.
  */
-export const SPORT = { next: 1000, narrowest: 40, widest: 300, across: 1500, beside: 300, outside: 150, row: 1.5, cost: { fairway: 0.5, against: 1.5, outside: 1.5, row: 15 } } as const
+export const SPORT = { next: 1000, narrowest: 40, widest: 300, across: 1500, outside: 150, row: 1.5, cost: { outside: 1.5, row: 15 } } as const
 
 // ---- How the line is drawn (draw.ts) ----
 

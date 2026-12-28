@@ -8,46 +8,38 @@ interface At {
 }
 
 const IN = 1
-const FAIRWAY = 2
-const OUTSIDE = 3
-const ROW = 4
+const OUTSIDE = 2
+const ROW = 3
 
 /**
  * Lanes for pleasure craft on the grid (0.38, owner, 2026-12-28: the extra buoys for sport in Amsterdam): between a fairway's own red or green buoys and a row of red-white or
- * green-white ones outside of them (seamap/sport.ts). Each is sailed with its row to starboard, so what water costs there depends on the course,
- * as with traffic lanes (schemes.ts): in the lane nothing, in the fairway beside it a little, in the lane the wrong way and outside of the row more,
- * and to cross the row a lot: once to a harbour behind it, not out and back for a short cut.
- * How much water there is, the depths say: a lane too shallow is dearer than the fairway.
+ * green-white ones outside of them (seamap/sport.ts). They cost what the fairway costs: a route is sailed both ways, so it says nothing about the side (owner, 2026-12-28).
+ * What counts is the row: water outside of it is dear, and to cross it a lot: once to a harbour behind it, not out and back for a short cut.
  */
 export class Lanes {
   readonly #kind: Uint8Array
-  /** By cell and side of the fairway: the course its lane is sailed on, 0: none. A fairway may have one on both sides. */
-  readonly #leg: [Uint16Array, Uint16Array]
-  readonly #ux = [0]
-  readonly #uy = [0]
   readonly #grid: Grid
+  #rows = 0
 
   /** null: there are none here. */
   static on(grid: Grid, rows: SportRows): Lanes | null {
     const lanes = rows.sides.some((s) => s.sport.length) ? new Lanes(grid, rows) : null
-    return lanes && lanes.#ux.length > 1 ? lanes : null
+    return lanes && lanes.#rows ? lanes : null
   }
 
   private constructor(grid: Grid, rows: SportRows) {
     this.#grid = grid
-    const cells = grid.width * grid.height
-    this.#kind = new Uint8Array(cells)
-    this.#leg = [new Uint16Array(cells), new Uint16Array(cells)]
+    this.#kind = new Uint8Array(grid.width * grid.height)
     const at = (p: [number, number]) => grid.positionOf(...p)
     rows.sides.forEach(({ sport, main }, side) => {
       const across = rows.sides[1 - side]!.marks.map(at)
       const own = main.map(([a, b]) => [at(a), at(b)] as const)
-      for (const [a, b] of sport) this.#row(at(a), at(b), own, across, side as 0 | 1)
+      for (const [a, b] of sport) this.#row(at(a), at(b), own, across)
     })
   }
 
   /** The cells beside the way from one buoy of a row to the next. */
-  #row(a: At, b: At, main: (readonly [At, At])[], across: At[], side: 0 | 1): void {
+  #row(a: At, b: At, main: (readonly [At, At])[], across: At[]): void {
     const { width, height, cellM } = this.#grid
     const length = Math.hypot(b.x - a.x, b.y - a.y)
     if (!length) return
@@ -64,20 +56,15 @@ export class Lanes {
     // away from the fairway
     const sign = dx * (other.y - a.y) - dy * (other.x - a.x) > 0 ? 1 : -1
     const [ox, oy] = [dy * sign, -dx * sign]
-    /** With the row to starboard; y grows to the south. */
-    const leg = this.#ux.push(oy) - 1
-    this.#uy.push(-ox)
+    this.#rows++
     const near = main.filter((l) => l.some((p) => Math.hypot(p.x - middle.x, p.y - middle.y) < length + (SPORT.widest + SPORT.next) / cellM))
     const set = (x: number, y: number, kind: number) => {
       const [cx, cy] = [Math.floor(x), Math.floor(y)]
       if (cx < 0 || cy < 0 || cx >= width || cy >= height) return
       const cell = cy * width + cx
       const known = this.#kind[cell]!
-      // the lane goes before the fairway beside it, and outside of one row may lie inside of another
-      if (kind >= OUTSIDE ? known && !(kind === ROW && known === OUTSIDE) : known === IN && kind !== IN) return
-      if (kind < OUTSIDE && known >= OUTSIDE) this.#leg[0][cell] = this.#leg[1][cell] = 0
-      this.#kind[cell] = kind
-      this.#leg[side][cell] = leg
+      // outside of one row may lie inside of another
+      if (known !== IN && !(kind === OUTSIDE && known === ROW)) this.#kind[cell] = kind
     }
     const parts = Math.ceil(length * 2)
     for (let k = 0; k <= parts; k++) {
@@ -86,7 +73,6 @@ export class Lanes {
       for (let v = 0.5; v <= SPORT.outside / cellM; v += 0.5) set(p.x + ox * v, p.y + oy * v, v <= SPORT.row ? ROW : OUTSIDE)
       if (wide === null) continue
       for (let v = 0.25; v < wide; v += 0.5) set(p.x - ox * v, p.y - oy * v, IN)
-      for (let v = wide; v <= wide + SPORT.beside / cellM; v += 0.5) set(p.x - ox * v, p.y - oy * v, FAIRWAY)
     }
   }
 
@@ -105,22 +91,10 @@ export class Lanes {
     return best * cellM >= SPORT.narrowest && best * cellM <= SPORT.widest ? best : null
   }
 
-  /** On top of what a cell costs for its length, on a course (`dx`, `dy`, y to the south) of any length. */
-  extra(cell: number, dx: number, dy: number): number {
+  /** On top of what a cell costs for its length. */
+  extra(cell: number): number {
     const kind = this.#kind[cell]
-    if (!kind) return 0
-    if (kind === OUTSIDE) return SPORT.cost.outside
-    if (kind === ROW) return SPORT.cost.row
-    const length = Math.hypot(dx, dy)
-    let most = 0
-    for (const legs of this.#leg) {
-      const leg = legs[cell]!
-      if (!leg) continue
-      const cos = (dx * this.#ux[leg]! + dy * this.#uy[leg]!) / length
-      const cost = kind === FAIRWAY ? Math.max(0, cos) * SPORT.cost.fairway : Math.max(0, -cos) * SPORT.cost.against
-      if (cost > most) most = cost
-    }
-    return most
+    return kind === ROW ? SPORT.cost.row : kind === OUTSIDE ? SPORT.cost.outside : 0
   }
 
   /** Whether a lane for pleasure craft leads there. */

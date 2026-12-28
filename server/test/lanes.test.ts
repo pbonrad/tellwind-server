@@ -29,27 +29,14 @@ function water(lane: number) {
 }
 
 describe('lanes for pleasure craft', () => {
-  it('are sailed with their row to starboard, rather than the fairway beside them', () => {
+  it('cost what the fairway costs; their row is dear to cross, and so is the water outside of it', () => {
     const { grid, rows, at } = water(200)
     const lanes = Lanes.on(grid, rows)!
-    const [lane, fairway] = [at(-250), at(0)]
-    expect(lanes.isLane(lane)).toBe(true)
-    expect(lanes.isLane(fairway)).toBe(false)
-    // east: the green buoys to the south are to starboard
-    expect(lanes.extra(lane, 1, 0)).toBeCloseTo(0)
-    expect(lanes.extra(fairway, 1, 0)).toBeCloseTo(SPORT.cost.fairway)
-    // west: the other way round
-    expect(lanes.extra(lane, -1, 0)).toBeCloseTo(SPORT.cost.against)
-    expect(lanes.extra(fairway, -1, 0)).toBeCloseTo(0)
-  })
-
-  it('their row is dear to cross on any course, and so is the water outside of it', () => {
-    const { grid, rows, at } = water(200)
-    const lanes = Lanes.on(grid, rows)!
-    const across = Array.from({ length: 30 }, (_, k) => lanes.extra(at(-300 - k * 10), 0, 1))
-    expect(Math.max(...across)).toBe(SPORT.cost.row)
-    expect(lanes.extra(at(-450), 1, 0)).toBe(SPORT.cost.outside)
-    expect(lanes.extra(at(-800), 1, 0)).toBe(0)
+    expect([lanes.isLane(at(-250)), lanes.isLane(at(0))]).toEqual([true, false])
+    expect([lanes.extra(at(-250)), lanes.extra(at(0))]).toEqual([0, 0])
+    expect(Math.max(...Array.from({ length: 30 }, (_, k) => lanes.extra(at(-300 - k * 10))))).toBe(SPORT.cost.row)
+    expect(lanes.extra(at(-450))).toBe(SPORT.cost.outside)
+    expect(lanes.extra(at(-800))).toBe(0)
   })
 
   it('none where the rows are too near or too far apart, but the row counts', () => {
@@ -57,7 +44,7 @@ describe('lanes for pleasure craft', () => {
       const { grid, rows, at } = water(wide)
       const lanes = Lanes.on(grid, rows)!
       expect(lanes.isLane(at(-150 - wide / 2)), `${wide} m`).toBe(false)
-      expect(lanes.extra(at(-150 - wide - 125), 1, 0)).toBe(SPORT.cost.outside)
+      expect(lanes.extra(at(-150 - wide - 125))).toBe(SPORT.cost.outside)
     }
   })
 

@@ -112,9 +112,29 @@ async function canalTiles(area: Area, { waterways, signal }: SuggestOptions): Pr
 }
 
 type OnGrid = Omit<SuggestOptions, 'tiles' | 'waterways' | 'register'>
+/** `back`: the boat goes from `to` to `from`. */
+type OneWay = OnGrid & { back: boolean }
 
-/** The same on a grid that is there (tests). `canals`: the Seamap tiles of its area at zoom 11. */
+/**
+ * The same on a grid that is there (tests). `canals`: the Seamap tiles of its area at zoom 11. A route is saved once and sailed both ways (owner, 2026-12-28), so there and back it is the same line:
+ * always worked out from its western end. Only the traffic in a separation scheme tells the two apart.
+ */
 export async function suggestOn(grid: Grid, from: number[], to: number[], opts: OnGrid, canals: Tile[] | null = null, register?: Listing[]): Promise<Suggestion> {
+  const back = from[0]! > to[0]! || (from[0] === to[0] && from[1]! > to[1]!)
+  if (!back) return fromWest(grid, from, to, { ...opts, back }, canals, register)
+  const found = await fromWest(grid, to, from, { ...opts, back }, canals, register)
+  if (!('routes' in found)) return found.blockers ? { ...found, blockers: found.blockers.toReversed() } : found
+  const { detour, moved } = found
+  return { ...found, routes: found.routes.map(turned), moved: [moved[1], moved[0]], ...(detour ? { detour: { ...detour, blockers: detour.blockers.toReversed() } } : {}) }
+}
+
+/** The same route the other way. */
+function turned(route: SuggestedRoute): SuggestedRoute {
+  const { passed: p, line } = route
+  return { ...route, line: line.toReversed(), passed: p && { ...p, locks: p.locks.toReversed(), bridges: p.bridges.toReversed(), closedLocks: p.closedLocks.toReversed() } }
+}
+
+async function fromWest(grid: Grid, from: number[], to: number[], opts: OneWay, canals: Tile[] | null, register: Listing[] | undefined): Promise<Suggestion> {
   const through = await searchOn(grid, from, to, opts, canals, register, false)
   const short = 'routes' in through.found ? through.found.routes[0]! : null
   const blockers = short ? closedOn(short) : []
@@ -143,9 +163,9 @@ async function explained({ found, detour }: Searched): Promise<Suggestion> {
 }
 
 /** `closing`: nothing out of service is passed. */
-async function searchOn(grid: Grid, from: number[], to: number[], opts: OnGrid, canals: Tile[] | null, register: Listing[] | undefined, closing: boolean, raised = false): Promise<Searched> {
+async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, canals: Tile[] | null, register: Listing[] | undefined, closing: boolean, raised = false): Promise<Searched> {
   const router = new Router(grid, opts.draft)
-  router.schemes = canals && Schemes.on(grid, schemesIn(canals, WATERWAYS_ZOOM))
+  router.schemes = canals && Schemes.on(grid, schemesIn(canals, WATERWAYS_ZOOM), opts.back)
   const asked: [number, number] = [grid.cellAt(from[0]!, from[1]!), grid.cellAt(to[0]!, to[1]!)]
   if (asked[0] < 0 || asked[1] < 0) return { found: { status: 'too_far' } }
   let nothing: 'no_way' | 'no_water' = 'no_way'
@@ -272,7 +292,7 @@ class Search {
         if (obstacles.marks !== before.marks && lines.some((l) => enters(grid, l, (i) => slow[i]! > 0))) continue
         if (lines.some((l) => this.#crossesBlocked(l))) continue
         if (this.#router.walls.count !== before.walls && lines.some((l) => this.#crossesWall(l))) continue
-        // now it is known which side of a wide fairway is starboard
+        // now it is known which wide fairways it goes along
         if (obstacles.fairways.follow(line)) continue
         const needed = drawing.needed(line, onNet)
         return {

@@ -159,7 +159,7 @@ const GATES = { next: 2500, cos: Math.cos((40 * Math.PI) / 180) }
 /**
  * The ways from gate to gate: a red and a green mark across from each other, however far it is to the next pair (off Gedser half
  * a mile and more; owner, 2026-12-24). Too far apart to say that shallow water between them is a channel: only that it is
- * rather sailed there than alongside. `wide`: a fairway for ships instead, `FAIRWAY_M` wide, on whose starboard side a route goes (routing/fairways.ts).
+ * rather sailed there than alongside. `wide`: a fairway for ships instead, `FAIRWAY_M` wide, which a route rather goes inside of (routing/fairways.ts).
  */
 export function gatesIn(tiles: Tile[], wide = false, zoom = SEAMAP_ZOOM): { a: [number, number]; b: [number, number]; half: number }[] {
   const { port, starboard } = marksIn(tiles, zoom)

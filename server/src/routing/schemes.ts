@@ -27,17 +27,20 @@ export class Schemes {
   /** Each leg's direction, the way its traffic goes. */
   readonly #ux = [0]
   readonly #uy = [0]
+  /** −1: the line is worked out from its end (suggest.ts), the boat goes the other way. */
+  readonly #sign: 1 | -1
   /** Schemes a route must go round. */
   readonly closed = new Set<number>()
 
   /** null: there are none here. */
-  static on(grid: Grid, mapped: MappedSchemes): Schemes | null {
+  static on(grid: Grid, mapped: MappedSchemes, back = false): Schemes | null {
     if (!mapped.lanes.length) return null
-    const schemes = new Schemes(grid, mapped)
+    const schemes = new Schemes(grid, mapped, back)
     return schemes.#ux.length > 1 ? schemes : null
   }
 
-  private constructor(grid: Grid, mapped: MappedSchemes) {
+  private constructor(grid: Grid, mapped: MappedSchemes, back: boolean) {
+    this.#sign = back ? -1 : 1
     this.#grid = grid
     const cells = grid.width * grid.height
     this.#leg = new Uint16Array(cells)
@@ -179,7 +182,7 @@ export class Schemes {
     if (!kind) return 0
     if (kind === BESIDE) return SCHEME.near
     const leg = this.#leg[cell]!
-    const cos = (dx * this.#ux[leg]! + dy * this.#uy[leg]!) / Math.hypot(dx, dy)
+    const cos = (this.#sign * (dx * this.#ux[leg]! + dy * this.#uy[leg]!)) / Math.hypot(dx, dy)
     return cos * cos * (cos < 0 && kind === LANE ? SCHEME.against : SCHEME.along)
   }
 

@@ -72,6 +72,9 @@ describe('traffic separation schemes', () => {
     const cell = 100 * grid.width + 140
     expect(schemes.extra(cell, 0, 1)).toBeGreaterThan(schemes.extra(cell, 0, -1))
     expect(schemes.extra(cell, 1, 0)).toBeCloseTo(0, 2)
+    // worked out from its end: the boat goes the other way
+    const back = Schemes.on(grid, schemesIn(lanes(grid, 255), 11), true)!
+    expect(back.extra(cell, 0, 1)).toBe(schemes.extra(cell, 0, -1))
   })
 
   it('do not count a lane with nothing beside it, as on inland water', async () => {
