@@ -365,6 +365,18 @@ describe('the weather with these currents', () => {
     const { points } = await weather(null, [[4, 0], [5, 0], [6, 0]]).series([{ lat: 53, lon: 5 }], 3)
     expect(points[0]!.map((h) => h && h.waterCurrent!.drift)).toEqual([4, null, 6])
   })
+  it('when better currents arrive only those are worked out again, the forecast is not asked for twice in an hour', async () => {
+    let [asked, now] = [0, T0]
+    let flows: Answer<CurrentForecast> = null
+    const counted = { ...openMeteo, series: (...a: Parameters<typeof openMeteo.series>) => (asked++, openMeteo.series(...a)) }
+    const w = new CurrentWeather(counted, { forecast: { at: async () => flows }, constants: { at: async () => null }, now: () => now })
+    const first = async () => (await w.series([{ lat: 53, lon: 5 }], 3)).points[0]![0]!.waterCurrent!.drift
+    expect(await first()).toBe(9)
+    flows = [[1, 0], [2, 0], [3, 0]]
+    expect([await first(), asked]).toEqual([1, 1])
+    now += 3_600_000
+    expect([await first(), asked]).toEqual([1, 2])
+  })
   it('what is stored for good waits for the tidal currents', async () => {
     const down = weather(null, new Error('down'))
     await expect(down.marine([{ lat: 53, lon: 5, at: new Date(T0) }])).rejects.toThrow('down')

@@ -19,13 +19,20 @@ export interface CurrentOptions {
   /** What water lies at a place; none: DEPTHS_ENABLED=false, lakes are not known. */
   water?: ((lat: number, lon: number) => Promise<Water>) | undefined
   log?: { warn(obj: object, msg: string): void } | undefined
+  now?: () => number
 }
 
 type Model = WaterCurrent | null
 
+const HOUR = 3_600_000
+/** Forecasts along routes kept as Open-Meteo gave them. */
+const SERIES_KEPT = 50
+
 export class CurrentWeather implements WeatherService {
   readonly #service: WeatherService
   readonly #opts: CurrentOptions
+  /** By points: when better currents arrive only those are worked out again, a long route's forecast costs 130 calls. */
+  readonly #series = new Map<string, { hour: number; value: Promise<ForecastSeries> }>()
 
   constructor(service: WeatherService, opts: CurrentOptions) {
     this.#service = service
@@ -71,7 +78,7 @@ export class CurrentWeather implements WeatherService {
   }
 
   async series(points: Array<{ lat: number; lon: number }>, hours: number): Promise<ForecastSeries> {
-    const series = await this.#service.series(points, hours)
+    const series = await this.#raw(points, hours)
     return {
       ...series,
       points: await Promise.all(
@@ -81,6 +88,22 @@ export class CurrentWeather implements WeatherService {
         }),
       ),
     }
+  }
+
+  /** The service's own answer, kept until the next full hour (its forecast starts at the hour asked). Failures are not kept. */
+  #raw(points: Array<{ lat: number; lon: number }>, hours: number): Promise<ForecastSeries> {
+    const key = `${hours} ${points.map((p) => `${p.lat},${p.lon}`).join(';')}`
+    const hour = Math.floor((this.#opts.now ?? Date.now)() / HOUR)
+    for (const [k, s] of this.#series) if (s.hour !== hour) this.#series.delete(k)
+    const known = this.#series.get(key)
+    if (known) return known.value
+    const value = this.#service.series(points, hours)
+    this.#series.set(key, { hour, value })
+    value.catch(() => {
+      if (this.#series.get(key)?.value === value) this.#series.delete(key)
+    })
+    if (this.#series.size > SERIES_KEPT) this.#series.delete(this.#series.keys().next().value!)
+    return value
   }
 
   async #reading(lat: number, lon: number, reading: WeatherReading, wait: boolean): Promise<WeatherReading> {

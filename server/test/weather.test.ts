@@ -378,7 +378,7 @@ describe('current and sea level for older observations (0.13.1)', () => {
   it('stops at the budget and backs off after a failure; the rows stay pending', async () => {
     await oldObservations(['2025-06-01T08:00:00Z'])
     const l = log()
-    let error: Error = new BudgetExceeded('history')
+    let error: Error = new BudgetExceeded('history', 'hour')
     const service = {
       ...fakeService(() => sample),
       async marine(): Promise<never> {

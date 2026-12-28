@@ -47,7 +47,7 @@ const owmKey = config.openWeatherMapApiKey
 const geocoder = owmKey ? new OpenWeatherMapGeocoder(owmKey) : config.simulatedWeather ? new SimulatedGeocoder() : undefined
 // weather: test data in development, else Open-Meteo unless switched off
 const seascape = config.depthsEnabled ? SeascapeTiles.from(pool, config.seascapeTilesUrl, config.soundingsEnabled ? new Soundings(pool, [netherlandsSoundings()]) : undefined) : undefined
-const openMeteo = config.weatherService === 'open-meteo' ? new OpenMeteo({ apiKey: config.openMeteoApiKey, budget: new CallBudget(config.openMeteoCallsPerDay) }) : undefined
+const openMeteo = config.weatherService === 'open-meteo' ? new OpenMeteo({ apiKey: config.openMeteoApiKey, budget: new CallBudget(config.openMeteoCallsPerDay, { log: { warn: (obj, msg) => app.log.warn(obj, msg) } }) }) : undefined
 // its tide is replaced by that of tide gauges (tides/)
 const lakes = seascape && new Lakes(seascape)
 const gauges = config.tidesEnabled && !config.simulatedWeather ? new TideGauges({ pool, url: config.tidesUrl }) : undefined

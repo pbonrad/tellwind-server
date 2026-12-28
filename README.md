@@ -1270,8 +1270,10 @@ Sources: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos); for the Wadden Sea a
 
 **Terms and limits:** Open-Meteo's free API needs no key and is free for **non-commercial use**
 only ([terms](https://open-meteo.com/en/terms)): up to 10,000 calls a day. The server counts its
-calls and stays below `OPEN_METEO_CALLS_PER_DAY` (live weather first; history and the wind map
-wait for the next hour or day). For commercial use, take one of Open-Meteo's plans and set
+calls and stays below `OPEN_METEO_CALLS_PER_DAY`: planned routes, the wind map and the history each
+have a share of their own and wait for the next minute, hour or day once it is used, and some is kept
+for the live weather. A route of 50 nm or more costs about 130 calls an hour while it is looked at.
+The log says which limit was reached (`Open-Meteo call budget: refused`). For commercial use, take one of Open-Meteo's plans and set
 `OPEN_METEO_API_KEY`. The data is licensed CC BY 4.0, so the web app credits "Weather data by
 Open-Meteo.com" wherever it shows it. After a failed call, the server waits 5 minutes before trying
 again. Weather recorded with OpenWeatherMap before 0.13 stays as it was.

@@ -255,18 +255,63 @@ describe('Open-Meteo client', () => {
 })
 
 describe('call budget', () => {
-  it('counts per minute, hour and day; uses have shares', () => {
+  it('costs what Open-Meteo says (its X-RateLimit-Cost, 2026-12-28)', () => {
+    expect(callCost(1, 17)).toBeCloseTo(1.7)
+    expect(callCost(5, 15)).toBeCloseTo(7.5)
+    expect(callCost(5, 2)).toBe(5)
+    expect(callCost(1, 1, 365)).toBeCloseTo(2.607, 3)
+    expect(callCost(1, 1, 9)).toBe(1)
+  })
+
+  const LONG_ROUTE = { weather: callCost(50, 15), marine: callCost(50, 11) }
+
+  it('several long routes and a full wind map fit in a minute, the live weather keeps its part', () => {
     let now = 0
-    const b = new CallBudget(1000, () => now) // 60 a minute, 500 an hour
-    expect(callCost(2, 14)).toBeCloseTo(2.8)
-    b.take(25, 'history')
-    expect(b.allows(5, 'history')).toBe(true)
-    expect(b.allows(6, 'history')).toBe(false) // 30 = half of the minute
-    expect(b.allows(35, 'current')).toBe(true)
-    expect(() => b.take(36, 'current')).toThrow(BudgetExceeded)
-    expect(b.allows(1, 'wind')).toBe(false) // 18 = 30 % of the minute, already used
+    const b = new CallBudget(10_000, { now: () => now })
+    for (let i = 0; i < 7; i++) b.take(LONG_ROUTE, 'route')
+    expect(() => b.take(LONG_ROUTE, 'route')).toThrow('(route, limit per minute)')
+    expect(b.allows({ weather: 60, marine: 60 }, 'current')).toBe(true)
     now += 60_000
-    expect(b.allows(30, 'history')).toBe(true)
+    b.take({ weather: 256 }, 'wind')
+    expect(b.allows(LONG_ROUTE, 'route')).toBe(true)
+  })
+
+  it('a history fill leaves the routes, the wind and the live weather their day', () => {
+    let now = 0
+    const b = new CallBudget(10_000, { now: () => now })
+    const spend = (use: 'history' | 'route' | 'wind' | 'current') => {
+      let n = 0
+      for (now = 0; now < 86_400_000; now += 60_000) if (b.allows({ weather: 10 }, use)) (b.take({ weather: 10 }, use), (n += 10))
+      return n
+    }
+    // one after the other over the same day
+    expect([spend('history'), spend('route'), spend('wind')]).toEqual([2500, 3500, 2500])
+    now = 86_399_999
+    expect(b.allows({ weather: 100 }, 'current')).toBe(true)
+    expect(b.allows({ weather: 1 }, 'route')).toBe(false)
+    now += 1
+    expect(b.allows({ weather: 1 }, 'route')).toBe(true)
+  })
+
+  it('books all or nothing, and logs a refusal once per window with what was used', () => {
+    let now = 0
+    const logged: object[] = []
+    const b = new CallBudget(1000, { now: () => now, log: { warn: (o) => logged.push(o) } }) // 60 a minute
+    b.take({ marine: 50 }, 'route')
+    for (let i = 0; i < 2; i++) expect(() => b.take({ weather: 20, marine: 20 }, 'route')).toThrow(BudgetExceeded)
+    expect(logged).toEqual([{ use: 'route', limit: 'minute marine', of: 60, asked: 20, used: { current: 0, wind: 0, history: 0, route: 50 } }])
+    b.take({ weather: 54 }, 'route') // nothing of the refused ones was booked
+    now += 60_000
+    b.take({ weather: 20, marine: 20 }, 'route')
+  })
+
+  it('a route whose sea part does not fit is refused, not answered without waves', async () => {
+    const f = fakeFetch({})
+    const budget = new CallBudget(1000)
+    budget.take({ marine: 50 }, 'route')
+    const points = Array.from({ length: 10 }, (_, i) => ({ lat: 54 + i, lon: 10 }))
+    await expect(new OpenMeteo({ fetch: f.fn, budget }).series(points, 1)).rejects.toBeInstanceOf(BudgetExceeded)
+    expect(f.urls).toEqual([])
   })
 })
 

@@ -19,7 +19,7 @@ export const WIND_MAX_SIDE = 16
 /**
  * Points per call to the service (Open-Meteo's MAX_LOCATIONS). Each chunk is kept as soon as it arrives,
  * so when the call budget stops a large grid part way, the calls already made are not lost: the next
- * request fetches only the rest (a full 16 × 16 grid is more than the wind's share of a minute).
+ * request fetches only the rest (a full 16 × 16 grid is 256 calls, about half a minute's share).
  */
 export const WIND_CHUNK = 50
 const MAX_ENTRIES = 20_000

@@ -39,7 +39,7 @@ describe('wind fields', () => {
       async wind(points: Array<{ lat: number; lon: number }>, hours: number): Promise<WindField> {
         asked.push(points.length)
         if (fail) throw new Error('Open-Meteo forecast failed: HTTP 429')
-        if (points.length > allowance) throw new BudgetExceeded('wind')
+        if (points.length > allowance) throw new BudgetExceeded('wind', 'minute')
         allowance -= points.length
         return sim.wind(points, hours)
       },
