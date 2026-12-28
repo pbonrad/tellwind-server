@@ -23,6 +23,8 @@ const SEAMAP = new URL('./fixtures/seamap', import.meta.url).href
 const BESIDE_DIKE = [[5.12, 52.95], [5.33, 53.055]]
 /** On its other side: the Wadden Sea from Kornwerderzand towards Harlingen, over the flats. */
 const WADDEN = [[5.33, 53.085], [5.39, 53.17]]
+/** Off Harwich, ending 5 m deep beside the piers of the town (owner, 2026-12-28). */
+const HARWICH = [[1.2890128, 51.9502236], [1.2867263, 51.9489772]]
 const KORNWERDERZAND = [[5.333, 53.079], [5.3351, 53.0739], [5.3369, 53.0693], [5.342, 53.06]]
 /** Past mapped rocks in the Kiel Fjord. */
 const KIEL = [[10.2015, 54.447], [10.1988, 54.458]]
@@ -194,7 +196,7 @@ describe('down to the lowest tide', () => {
     const surveys = new Surveys(tiles)
     expect(surveys.at(53.09, 5.33)).toEqual({ lowWater: false, cell: 0 }) // Wadden Sea: Vaklodingen over EMODnet
     expect(surveys.at(53.98, 8.4).lowWater).toBe(true) // off Cuxhaven: EMODnet and the German waterways
-    expect(surveys.at(48.658, -2.06)).toEqual({ lowWater: true, cell: 0 }) // the channel off Saint-Malo: Litto3D over EMODnet
+    expect(surveys.at(48.658, -2.06)).toEqual({ lowWater: true, cell: 0, fine: true }) // the channel off Saint-Malo: Litto3D over EMODnet
     expect(surveys.at(0, 0)).toEqual({ lowWater: false, cell: 450 }) // no survey: the world's ocean map, on mean sea level
     expect(new Surveys([{ x: 131, y: 82, data: new Uint8Array([7, 7]) }]).at(53.09, 5.33)).toEqual({ lowWater: false, cell: 450 })
   })
@@ -229,6 +231,31 @@ describe('depths along real lines', () => {
     expect([LAND, DRYING, UNKNOWN]).toEqual([32_767, 32_766, 32_765])
     expect(await decodeDepths(new Uint8Array([1, 2, 3]))).toBeNull()
     expect(await decodeDepths(data.slice(0, data.length / 2))).toBeNull()
+  })
+
+  it('a pier beside the line is no water that falls dry on it: a detailed survey gets a second look in finer tiles', async () => {
+    const s = await depths.along(HARWICH)
+    expect(fetched.filter((f) => f.startsWith('13/'))).toEqual(['13/4125/2707'])
+    expect(brief(s, 1.8)).toEqual([])
+    expect(s.depths.at(-1)).toBeGreaterThan(200)
+    expect(s.incomplete).toBeUndefined()
+
+    // without the finer tile, or with it out of reach: as the coarser one says, and in the second case worth another look
+    const without = async (fine: () => Promise<null>) => {
+      await resetData(pool)
+      return reader(async (z, x, y) => (z === 13 ? fine() : files(z, x, y))).along(HARWICH)
+    }
+    const missing = await without(async () => null)
+    expect(brief(missing, 1.8)).toMatchObject([['shallow', expect.any(Number), expect.any(Number), -2.03]])
+    expect(missing.incomplete).toBeUndefined()
+    expect(await without(() => Promise.reject(new Error('offline')))).toEqual({ ...missing, incomplete: true })
+  })
+
+  it('what is shallow under the line stays so on a second look', async () => {
+    // over the head of the pier
+    const over = await depths.along([[1.2878, 51.9500], [1.2882, 51.9488]])
+    expect(fetched.some((f) => f.startsWith('13/'))).toBe(true)
+    expect(brief(over, 1.8).map((x) => x[0])).toContain('shallow')
   })
 
   it('the IJsselmeer right beside the Afsluitdijk is a lake: no tide taken off, nothing marked', async () => {

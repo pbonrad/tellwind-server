@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib'
 import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { mercatorX, mercatorY, type Tile } from '../geo/tiles.ts'
-import { OVERVIEW_ZOOM } from './tiles.ts'
+import { FINE_ZOOM, OVERVIEW_ZOOM } from './tiles.ts'
 import { areaOf, inside, type Area } from '../seamap/land.ts'
 
 /**
@@ -147,6 +147,7 @@ export function correctionFor(low: LowWater | null, inLake: boolean): Correction
 interface Surveyed {
   lowWater: boolean
   cell: number
+  fine: boolean
   extent: number
   area: Area
 }
@@ -174,6 +175,8 @@ export interface Survey {
   lowWater: boolean
   /** How far apart its depths lie (m); 0: closer than a depth tile's pixels. */
   cell: number
+  /** Detailed enough for a second look at `FINE_ZOOM`. */
+  fine?: true
 }
 
 /** Official soundings (soundings/): close together, at the national level. */
@@ -202,7 +205,7 @@ export class Surveys {
     const areas = this.#tiles.get(`${Math.floor(x)}/${Math.floor(y)}`) ?? []
     const here = areas.filter((a) => inside(a.area, (x - Math.floor(x)) * a.extent, (y - Math.floor(y)) * a.extent))
     if (!here.length) return OCEAN
-    return { lowWater: here.every((a) => a.lowWater), cell: Math.min(...here.map((a) => a.cell)) }
+    return { lowWater: here.every((a) => a.lowWater), cell: Math.min(...here.map((a) => a.cell)), ...(here.some((a) => a.fine) && { fine: true as const }) }
   }
 }
 
@@ -211,7 +214,7 @@ function areasOf(data: Uint8Array): Surveyed[] {
     const layer = new VectorTile(new PbfReader(data)).layers.coverage
     return Array.from({ length: layer?.length ?? 0 }, (_, i) => {
       const f = layer!.feature(i)
-      return { lowWater: LOW_WATER_SURVEYS.has(String(f.properties.source_id)), cell: cellOf(Number(f.properties.source_maxzoom)), extent: f.extent, area: areaOf(f) }
+      return { lowWater: LOW_WATER_SURVEYS.has(String(f.properties.source_id)), cell: cellOf(Number(f.properties.source_maxzoom)), fine: Number(f.properties.source_maxzoom) >= FINE_ZOOM, extent: f.extent, area: areaOf(f) }
     })
   } catch {
     return []

@@ -9,11 +9,14 @@ import { TileCache, tileSource, type Tile, type TileId, type TileSource } from '
  * (ODbL, "© Open Waters: Seascape, © OpenStreetMap contributors"). Two kinds of tiles are read:
  * - depths: lossless WebP of 512 × 512 pixels, the depth in the colours. Zoom 11 (23 m a pixel in the Netherlands) for the
  *   line, zoom 8 to tell lakes from the sea (waters.ts). Coarser zooms keep the shallowest value;
+ *   Zoom 13 for a second look at a few places (along.ts);
  * - coverage: which survey a depth comes from (vector tiles, zoom 8), for its reference level (datum.ts).
  * Kept in `seascape_tiles` and `seascape_coverage` for 180 days; an old one is used when it cannot be fetched again.
  */
 export const DEFAULT_SEASCAPE_URL = 'https://tiles.openwaters.io/seascape'
 export const DEPTH_ZOOM = 11
+/** A second look where a detailed survey reads too little beside a line (along.ts): 6 m a pixel in England, about 28 KB a tile. */
+export const FINE_ZOOM = 13
 /** The zoom of the tiles that tell lakes from the sea, and of the coverage tiles. */
 export const OVERVIEW_ZOOM = 8
 export const TILE_PIXELS = 512

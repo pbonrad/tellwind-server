@@ -536,6 +536,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Too little wind and beats on the wind chart (owner, 2026-12-27: the hatching said neither what nor why): a thin dashed line at 7 kn in the blue of the wind (grey looked like the departure's line), always there, "7 kn to sail", with a light fill down to the
   wind (not the gusts) where it is under it; a beat's hours are a bar along the bottom, "Upwind", as it depends on the angle. No hatching any more. A tap on an alert moves the map to all of
   its stretches and marks them until it is tapped again or another departure or direction is chosen (on phones the map comes into view, not the charts); hovering only marks.
+- Depths beside piers (owner, 2026-12-28, Harwich: the Sea chart showed 8 m where Tellwind said "falls dry"): a detailed survey gets a second look in finer tiles, only 10 m either side of
+  the line. Compared on 9 passages in England, Germany and Brittany and the known routes: all real shoals stay, their edges shrink. "Details" says that the Sea chart's depths are not
+  taken down to the lowest tide.
 - The departure's row above the route page's tabs (owner, 2026-12-27), since it also decides the depths and times in "On the way"; also over History, so that the tabs don't jump.
 
 ## Phases

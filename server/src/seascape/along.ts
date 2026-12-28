@@ -5,7 +5,7 @@ import { channelsIn, inChannels, inLegs, markedFairways } from '../seamap/channe
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
 import { correctionFor, lowWaterAt, NO_CORRECTION, SOUNDED, Surveys, TIDELESS_M, type LowWater, type Survey } from './datum.ts'
 import { distances, LONGEST_LINE_M, part, perDegree } from '../geo/line.ts'
-import { decodeDepths, DEPTH_ZOOM, DRYING, LAND, OVERVIEW_ZOOM, TILE_PIXELS as N, UNKNOWN, type SeascapeTiles } from './tiles.ts'
+import { decodeDepths, DEPTH_ZOOM, DRYING, FINE_ZOOM, LAND, OVERVIEW_ZOOM, TILE_PIXELS as N, UNKNOWN, type SeascapeTiles } from './tiles.ts'
 import { Lakes } from './waters.ts'
 import { LOOKS, NONE } from '../soundings/soundings.ts'
 
@@ -25,6 +25,8 @@ import { LOOKS, NONE } from '../soundings/soundings.ts'
  * Nor beside a lock or a bridge, nor at an end that lies in a harbour (owner, 2026-12-25): walls and gates make nearly every one look
  * too shallow. An end anywhere else keeps its marks: there a shoal is worth knowing. Where they are is only
  * known on reading (`Beside`).
+ * Too little water beside the line in a detailed survey gets a second look in finer tiles, within 10 m of the line (`#lookAgain`; owner,
+ * 2026-12-28: a pier 30 m beside the line at Harwich made 5 m of water "falls dry").
  * unsure: a short shallow stretch a little further out, by a survey alone (`unsureAt`; owner, 2026-12-27: no red alarm for it).
  * Not for navigation: the surveys are coarse and some are old, and a rock may be missing.
  */
@@ -32,6 +34,10 @@ export const SAMPLE_M = 25
 const NEAR_M = 25
 /** The same of official soundings, which show a channel's banks where they are: 25 m reach them everywhere in one 100 m wide (the Boontjes). */
 const SOUNDED_NEAR_M = 10
+/** The same of the second look in a detailed survey's finer tiles. */
+const FINE_NEAR_M = 10
+/** The second look is for slopes and walls: water this much deeper (cm) close by, or land. On a flat it would say the same. */
+const SLOPE_CM = 100
 /**
  * Beside the line a depth of a fine survey (0.36.3; before only a sounding) this near to a mapped breakwater does not count: its stones under water, not the
  * way past it (owner, 2026-12-25: the exit of Lelystad Haven, 3.5 m under the line and marked as 0.8). Under the line it counts as ever.
@@ -158,6 +164,29 @@ function offLeg([ax, ay]: number[], [bx, by]: number[], x: number, y: number): n
   const t = size ? Math.max(0, Math.min(1, ((x - ax!) * dx + (y - ay!) * dy) / size)) : 0
   return Math.hypot(x - ax! - t * dx, y - ay! - t * dy)
 }
+/** The cells within `r` of a piece of the line (all in cells), and whether the line runs over each. */
+function* cellsNear(points: number[][], r: number): Generator<{ x: number; y: number; isUnder: boolean }> {
+  const [xs, ys] = [points.map((p) => p[0]!), points.map((p) => p[1]!)]
+  const under = new Set<string>()
+  points.forEach((q, i) => {
+    const p = points[Math.max(0, i - 1)]!
+    for (let n = 0; n <= SAMPLE_M; n++) under.add(`${Math.floor(p[0]! + ((q[0]! - p[0]!) * n) / SAMPLE_M)}/${Math.floor(p[1]! + ((q[1]! - p[1]!) * n) / SAMPLE_M)}`)
+  })
+  for (let y = Math.floor(Math.min(...ys) - r); y <= Math.floor(Math.max(...ys) + r); y++) {
+    for (let x = Math.floor(Math.min(...xs) - r); x <= Math.floor(Math.max(...xs) + r); x++) {
+      const isUnder = under.has(`${x}/${y}`)
+      if (isUnder || points.some((q, i) => offLeg(points[Math.max(0, i - 1)]!, q, x + 0.5, y + 0.5) <= r)) yield { x, y, isUnder }
+    }
+  }
+}
+
+/** A sample that gets a second look: the line around it, what was taken off its depth (cm), whether there is a tide. */
+interface Suspect {
+  k: number
+  piece: [number, number][]
+  correction: number
+  tide: boolean
+}
 /** The server answers others at least this often while a line is looked at. */
 const PAUSE_MS = 25
 
@@ -222,27 +251,17 @@ export class Depths {
       const across = N * LOOKS
       const points = piece.map(([lon, lat]) => [mercatorX(lon, size) * LOOKS, mercatorY(lat, size) * LOOKS])
       const r = (SOUNDED_NEAR_M / metres) * LOOKS
-      const [xs, ys] = [points.map((p) => p[0]!), points.map((p) => p[1]!)]
-      const under = new Set<string>()
-      points.forEach((q, i) => {
-        const p = points[Math.max(0, i - 1)]!
-        for (let n = 0; n <= SAMPLE_M; n++) under.add(`${Math.floor(p[0]! + ((q[0]! - p[0]!) * n) / SAMPLE_M)}/${Math.floor(p[1]! + ((q[1]! - p[1]!) * n) / SAMPLE_M)}`)
-      })
       let least = NONE
-      for (let y = Math.floor(Math.min(...ys) - r); y <= Math.floor(Math.max(...ys) + r); y++) {
-        for (let x = Math.floor(Math.min(...xs) - r); x <= Math.floor(Math.max(...xs) + r); x++) {
-          const isUnder = under.has(`${x}/${y}`)
-          if (!isUnder && !points.some((q, i) => offLeg(points[Math.max(0, i - 1)]!, q, x + 0.5, y + 0.5) <= r)) continue
-          const [tx, ty] = [Math.floor(x / across), Math.floor(y / across)]
-          const key = `${tx}/${ty}`
-          let tile = looks.get(key)
-          if (tile === undefined) {
-            looks.set(key, (tile = sounded.tiles.has(key) ? await sounded.looks(key) : null))
-            if (looks.size > UNPACKED) looks.delete(looks.keys().next().value!)
-          }
-          const v = tile?.[(y - ty * across) * across + x - tx * across] ?? NONE
-          if (v < least && (isUnder || !stones(mercatorLon((x + 0.5) / LOOKS, size), mercatorLat((y + 0.5) / LOOKS, size)))) least = v
+      for (const { x, y, isUnder } of cellsNear(points, r)) {
+        const [tx, ty] = [Math.floor(x / across), Math.floor(y / across)]
+        const key = `${tx}/${ty}`
+        let tile = looks.get(key)
+        if (tile === undefined) {
+          looks.set(key, (tile = sounded.tiles.has(key) ? await sounded.looks(key) : null))
+          if (looks.size > UNPACKED) looks.delete(looks.keys().next().value!)
         }
+        const v = tile?.[(y - ty * across) * across + x - tx * across] ?? NONE
+        if (v < least && (isUnder || !stones(mercatorLon((x + 0.5) / LOOKS, size), mercatorLat((y + 0.5) / LOOKS, size)))) least = v
       }
       return least
     }
@@ -256,6 +275,7 @@ export class Depths {
     const official: boolean[] = []
     const out: DepthSamples = { length, depths: [], uncertainty: [], marked, sounded: official, ...(sounded.complete ? {} : { incomplete: true }) }
     const cells: number[] = []
+    const suspects: Suspect[] = []
     let leg = 1
     let paused = performance.now()
     for (let k = 0; k <= parts; k++) {
@@ -331,15 +351,20 @@ export class Depths {
       /** The foot of a breakwater beside the line. A coarse survey does not show one. */
       const isStones = (x: number, y: number) => !survey.cell && stones(mercatorLon(x + 0.5, size), mercatorLat(y + 0.5, size)) && !under(x, y)
       const r = NEAR_M / metres
+      let most = here === DRYING ? 0 : here
+      let isWall = here === DRYING
       for (let y = Math.floor(py - r); !isSounded && y <= Math.floor(py + r); y++) {
         for (let x = Math.floor(px - r); x <= Math.floor(px + r); x++) {
           const v = await pixel(x, y)
+          isWall ||= v === LAND || v === DRYING
           if (v === LAND || v === UNKNOWN || (v === DRYING && !tide)) continue
           const cm = v === DRYING ? 0 : v
+          most = Math.max(most, cm)
           if (cm < least && !isStones(x, y)) least = cm
         }
       }
       const depth = least - correction.cm
+      if (survey.fine && !isSounded && depth < BELIEVED_CM && (isWall || most - least >= SLOPE_CM)) suspects.push({ k, piece: around(), correction: correction.cm, tide })
       // a fine survey may be older than the marks: the channel it shows close beside them has moved (0.36.0, the Slenk)
       if (!survey.cell && !isSounded && depth < BELIEVED_CM && marks?.(lon, lat)) {
         const reach = MOVED.near / metres
@@ -359,9 +384,55 @@ export class Depths {
       out.depths.push(depth)
       out.uncertainty.push(correction.uncertainty)
     }
+    if (suspects.length) await this.#lookAgain(out, suspects, stones, signal)
     dropSpecks(out, cells, length / parts)
     dropFeet(out, cells, length / parts)
     return out
+  }
+
+  /**
+   * The depths of some samples from finer tiles, the least within `FINE_NEAR_M` of the line: only ever more than before. The coarser tiles keep the
+   * shallowest value of each pixel, so a pier 30 m off is water that falls dry right beside the line. A sample stays as it is where the
+   * line itself runs over anything but known water; out of reach all do, and the line is worth another look later.
+   */
+  async #lookAgain(out: DepthSamples, suspects: Suspect[], stones: (lon: number, lat: number) => boolean, signal?: AbortSignal): Promise<void> {
+    const wanted = new Map<string, TileId>()
+    for (const { piece } of suspects) for (const t of tilesAlong(piece, 2 * FINE_NEAR_M, FINE_ZOOM)) wanted.set(`${t.x}/${t.y}`, t)
+    let found: Map<string, Uint8Array | null>
+    try {
+      found = new Map((await this.#tiles.depths(FINE_ZOOM, [...wanted.values()], signal)).map((t) => [`${t.x}/${t.y}`, t.data]))
+    } catch {
+      signal?.throwIfAborted()
+      out.incomplete = true
+      return
+    }
+    const size = 2 ** FINE_ZOOM * N
+    const open = new Map<string, Int16Array | null>()
+    for (const { k, piece, correction, tide } of suspects) {
+      const points = piece.map(([lon, lat]) => [mercatorX(lon, size), mercatorY(lat, size)])
+      const r = FINE_NEAR_M / (perDegree(piece[0]![1])[1] * (360 / size))
+      let least = Infinity
+      for (const { x, y, isUnder } of cellsNear(points, r)) {
+        const [tx, ty] = [Math.floor(x / N), Math.floor(y / N)]
+        const key = `${tx}/${ty}`
+        let tile = open.get(key)
+        if (tile === undefined) {
+          signal?.throwIfAborted()
+          const data = found.get(key)
+          open.set(key, (tile = data ? await decodeDepths(data) : null))
+          if (open.size > DECODED) open.delete(open.keys().next().value!)
+        }
+        const v = tile?.[(y - ty * N) * N + x - tx * N] ?? UNKNOWN
+        const isWater = v < UNKNOWN || (v === DRYING && tide)
+        if (isUnder && !isWater) {
+          least = Infinity
+          break
+        }
+        const cm = v === DRYING ? 0 : v
+        if (isWater && cm < least && (isUnder || !stones(mercatorLon(x + 0.5, size), mercatorLat(y + 0.5, size)))) least = cm
+      }
+      if (least < Infinity) out.depths[k] = Math.max(out.depths[k]!, least - correction)
+    }
   }
 }
 

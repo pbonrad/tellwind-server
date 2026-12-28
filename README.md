@@ -247,7 +247,7 @@ All boat data is stored only on your server. Two kinds of outside services are u
   parts of the public depth files around them (some 100 KB a tile of 6 nm, again after 30 days), which shows roughly where a route
   lies. Set `SOUNDINGS_ENABLED=false` to switch this off.
 - **Open Waters Seascape** (depths along planned routes): the server fetches the depth tiles along each planned route,
-  also while it is drawn (about 13 KB a tile of 6 nm, fetched again after 180 days). Set `DEPTHS_ENABLED=false` to switch this off.
+  also while it is drawn (about 13 KB a tile of 6 nm, and 28 KB for 1.5 nm where a second look is needed; fetched again after 180 days). Set `DEPTHS_ENABLED=false` to switch this off.
   With `ROUTING_ENABLED=true` it also fetches the depth and sea chart tiles of the whole area between two places when you ask
   for a suggested route there.
 
@@ -793,6 +793,8 @@ Good to know:
   measure from mean sea level are taken down to the lowest tide; lakes such as the IJsselmeer have none, only their
   changing level (0.3 m). *Depth unknown for …* adds up what the surveys don't show: most harbours and canals, and water beside
   the shore where a survey is too coarse, and too little water right beside a lock (500 m, and on from there where it ends within another kilometre: its outer harbour) or bridge (300 m) and in the harbour a route starts or ends in (its last 500 m), where nearly every survey shows some. A short shallow stretch (under 100 m) a little further out, within 1 km of that harbour, is marked orange as *Depth in the harbour uncertain* without a warning, unless an official sounding shows it. Dredged channels and entrances can look shallower than they are.
+  Where a detailed survey shows too little water beside the line, a finer look counts only what lies within 10 m of it: a pier 30 m away is no shallow water.
+  The Sea chart often shows more depth in tidal waters than the marks: its depths are not taken down to the lowest tide.
   In the Netherlands Rijkswaterstaat's own soundings go before these surveys where there are any: channels move, and are dredged. Shallow soundings right beside a mapped breakwater, its stones under water, count only where the line itself runs over them: keep clear of its ends. Elsewhere, where
   a fairway on the map lies between its red and green marks and the survey shows the deep water beside them, no depth counts as known. For planning, not for navigation: check the chart.
 - **Crosses land:** a red warning when 50 m or more of a planned route lie on land, with each such stretch in the list and in red

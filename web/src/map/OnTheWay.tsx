@@ -396,7 +396,7 @@ function WayNotes({ way, items, subject, then }: { way: OnTheWayData; items: Ite
   const found = items.some((i) => i.kind !== 'harbour' && i.kind !== 'border')
   const lead = found || way.status !== 'ready' ? null : depths ? t(items.length ? 'way.nothingElse' : 'way.nothing') : subject === 'route' ? t('way.none') : null
   const details = [
-    ...(depths ? [t(then ? 'way.depth.hintThen' : way.depths!.tide === undefined ? 'way.depth.hint' : 'way.depth.hintHigh'), t('way.depth.rocks')] : []),
+    ...(depths ? [t(then ? 'way.depth.hintThen' : way.depths!.tide === undefined ? 'way.depth.hint' : 'way.depth.hintHigh'), t('way.depth.hintMap'), t('way.depth.rocks')] : []),
     ...(way.depths && way.depths.noDepth >= NO_DEPTH_FROM_M ? [t('way.depth.noneWhy')] : []),
     ...(off ? [] : [t(subject === 'drawing' ? 'editor.way.source' : 'way.source')]),
     ...(way.depths ? [t('way.depth.source')] : []),
