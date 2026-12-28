@@ -645,6 +645,8 @@ Good to know:
   - It keeps off land, breakwaters, water shallower than the draft at the lowest tide, areas with entry prohibited, rocks (100 m where it can) and wind farms, and passes
     cardinal marks on their named side, and goes round a shoal with such marks around it unless that is far. Between a channel's red and green marks it may go where a coarse survey shows too little water;
     in a wide buoyed fairway, such as the Texelstroom or the Elbe, it keeps to the starboard side, inside the buoys. It takes no short cut through an unmarked gully behind a bank beside one, unless the way round is far.
+  - Beside some Dutch fairways, as in Amsterdam, a row of red-white or green-white buoys marks a lane for pleasure craft. Where that lane is 40 to 300 m wide and deep enough the route
+    prefers it, on the side it is meant for, and it does not leave such a row for a short cut. Many of these buoys are only out from April to September; the route keeps to them all year.
   - It goes round traffic separation schemes where that is at most a tenth and 3 nm longer, with a mile to spare where there is room; otherwise it crosses the lanes at about a right angle, and it never follows one.
     The rule is about the boat's heading: across a tide, steer at right angles to the traffic, even if the boat then leaves the line. Only schemes on the map count.
   - Where there is no way deep enough it shows the one with the least shallow water, in red; only where there is no other way at all does it cross an area with entry prohibited, and it says so. An end in a shallow place or a small harbour basin moves to the nearest water that fits, and the page says so.
@@ -657,7 +659,7 @@ Good to know:
   - Each suggestion says about how long it takes: at your planning speed, with 20 minutes for a lock and 10 for a bridge to open, without the current.
   - Is a bridge or lock on the way out of service (official data, so far the Netherlands)? Then you get both where the difference is large: the *Way round* and
     the *Short way*, with what is out of service and until when. The way round comes first, unless the bridge works again before you would get there. Is there no way round, or is that out of service somewhere too, you get the short way alone, and it says so.
-  - It does **not** know tides and streams, the weather, opening hours, bridges and canals missing on the map or traffic separation schemes, and goes at most about 100 nm.
+  - It does **not** know tides and streams, the weather, opening hours, bridges, canals and traffic separation schemes missing on the map, and goes at most about 100 nm.
     Depths and marks may be wrong, missing or out of date. A first draft for planning, not for navigation: check every line on a chart.
 - **Weather along the route** (a route's page, owner and crew; never on share pages): the page has
   three tabs under the route's name, ends and distance, *Weather* (open first), *On the way* and *History*. Choose the direction
@@ -1387,7 +1389,7 @@ Set these in `.env`:
 | `REGISTERS_ENABLED` | `true` | Official registers of bridges and locks, so far the Netherlands (Rijkswaterstaat): bridges missing on the map, heights, opening times, VHF channels, phone numbers and what is out of service. Fetched only when a route or track lies there; needs `SEAMAP_ENABLED` |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
 | `SOUNDINGS_ENABLED` | `true` | Official soundings on top of those depths, so far the Netherlands (Rijkswaterstaat): newer, above all in channels. Fetched only for routes there; needs `DEPTHS_ENABLED` |
-| `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no traffic separation, tides or bridges missing on the map, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
+| `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no tides, and no bridges or traffic separation schemes missing on the map, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
 
 ### Images and updates
 

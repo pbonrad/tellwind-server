@@ -48,5 +48,11 @@
   "it-venezia-chioggia": { "from": [12.43, 45.42], "to": [12.32, 45.23], "why": "few marks, a lagoon" },
   "it-olbia-maddalena": { "from": [9.55, 40.92], "to": [9.41, 41.21], "why": "islands and rocks" },
   "gr-piraeus-aegina": { "from": [23.62, 37.93], "to": [23.42, 37.75], "why": "open sea, few marks" },
-  "gr-lefkas-ithaki": { "from": [20.72, 38.8], "to": [20.72, 38.37], "why": "through the Lefkas canal to the south, not 15 nm more round the island for a few hundred metres of a coarse survey" }
+  "gr-lefkas-ithaki": { "from": [20.72, 38.8], "to": [20.72, 38.37], "why": "through the Lefkas canal to the south, not 15 nm more round the island for a few hundred metres of a coarse survey" },
+  "amsterdam-markermeer": { "from": [4.955, 52.3825], "to": [5.07, 52.4], "why": "out by the Buiten-IJ: inside the red-white buoys for pleasure craft, on the starboard side" },
+  "willemstad-moerdijk": { "from": [4.437, 51.7], "to": [4.6, 51.685], "why": "Hollandsch Diep: the lane for pleasure craft beside the ships' fairway" },
+  "moerdijk-willemstad": { "from": [4.6, 51.685], "to": [4.437, 51.7], "why": "the same the other way: the lane on the other side" },
+  "ketelmeer": { "from": [5.77, 52.59], "to": [5.6, 52.62], "why": "buoys for pleasure craft" },
+  "harderwijk-elburg": { "from": [5.62, 52.355], "to": [5.815, 52.455], "why": "Veluwemeer: a narrow buoyed channel through shallow water" },
+  "muiden-spakenburg": { "from": [5.075, 52.335], "to": [5.375, 52.265], "airHeight": 11, "why": "Gooimeer and Eemmeer: buoyed channels" }
 }

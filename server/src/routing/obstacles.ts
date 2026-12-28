@@ -6,6 +6,7 @@ import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landEdgesIn, landIn } from '../seamap/land.ts'
 import { ROCK_SPARE_M } from '../seamap/on-the-way.ts'
 import { areasAt, openAtTimes, restrictedIn } from '../seamap/restricted.ts'
+import { sportBuoysIn, sportRowsIn, type SportRows } from '../seamap/sport.ts'
 import { structuresIn } from '../seamap/structures.ts'
 import { SEAMAP_ZOOM, tilesAlong } from '../seamap/tiles.ts'
 import type { GetSeamap } from '../seascape/along.ts'
@@ -13,6 +14,7 @@ import { UNKNOWN } from '../seascape/tiles.ts'
 import type { Canals } from './canals.ts'
 import { Fairways, type WideLeg } from './fairways.ts'
 import { closed as shut } from './grid.ts'
+import { Lanes } from './lanes.ts'
 import type { Router } from './router.ts'
 import { AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, IN_ROW, MARK_ROW, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
 import { insideShoals } from './shoals.ts'
@@ -65,6 +67,9 @@ export class Obstacles {
   /** Tiles were out of reach: rocks are not known. */
   failed = false
   #areaTiles = 0
+  /** Buoys for pleasure craft beside a fairway, kept as clear of as piles, and passed on the fairway's side. */
+  readonly sport = new Map<string, ReturnType<typeof sportBuoysIn>[number]>()
+  #rowsKnown: SportRows | null = null
   /** The cells inside the marks around a shoal. */
   readonly #shoals: Set<number>
 
@@ -82,7 +87,7 @@ export class Obstacles {
 
   /** How many marks and structures are known. */
   get marks(): number {
-    return this.cardinals.size + this.laterals.size + this.#structures.size + this.piles.size
+    return this.cardinals.size + this.laterals.size + this.#structures.size + this.piles.size + this.sport.size
   }
 
   /** What the canals cost, with what is closed now. */
@@ -189,6 +194,7 @@ export class Obstacles {
         }
       }
     }
+    this.#router.lanes?.mark(marked)
     // one channel's inside may lie beside another
     for (let i = 0; i < inside.length; i++) if (inside[i]) beside[i] = 0
   }
@@ -340,6 +346,7 @@ export class Obstacles {
       }
       // a danger nobody mapped by itself, as most in Norway and Sweden (owner, 2026-12-28)
       for (const place of isolatedIn([t])) this.#rocks.set(place.map((v) => v.toFixed(5)).join(), grid.positionOf(...place))
+      for (const s of sportBuoysIn([t], SEAMAP_ZOOM)) this.sport.set(s.place.map((v) => v.toFixed(5)).join(), s)
       for (const { large, place } of structuresIn(t)) {
         const key = place.map((v) => v.toFixed(5)).join()
         if (!large) this.piles.set(key, place)
@@ -360,8 +367,15 @@ export class Obstacles {
     for (const c of cardinalsIn(tiles)) this.cardinals.set(c.place.map((v) => v.toFixed(5)).join(), c)
     const channels = channelsIn(this.read)
     const gates = [...gatesIn(this.read), ...alternatesIn(this.read).map((g) => ({ ...g, byTurns: true }))]
+    // from these tiles: those at zoom 11 leave out some of their buoys
+    const rows = this.sport.size ? sportRowsIn(this.read, SEAMAP_ZOOM) : null
+    const lanes = JSON.stringify(rows) !== JSON.stringify(this.#rowsKnown)
+    if (lanes) {
+      this.#rowsKnown = rows
+      this.#router.lanes = rows && Lanes.on(grid, rows)
+    }
     if (!this.#allFairways) this.fairways.set(wideFairwaysIn(this.read))
-    if (JSON.stringify([channels, gates]) === JSON.stringify([this.channels, this.#gates])) return
+    if (!lanes && JSON.stringify([channels, gates]) === JSON.stringify([this.channels, this.#gates])) return
     this.channels = channels
     this.#gates = gates
     this.#open()

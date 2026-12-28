@@ -190,6 +190,34 @@ describe('suggested routes (0.33)', () => {
     }
   })
 
+  it('a row of buoys for pleasure craft outside a fairway is not crossed out and back for a short cut (Buiten-IJ, 2026-12-28)', async () => {
+    const grid = water(() => {})
+    // a fairway of 300 m that bends to the north and back, with room for pleasure craft south of its green buoys
+    const row = (south: number, bend: number) => Array.from({ length: 9 }, (_, k) => at(grid, 84 + k * 11, Math.round(128 - bend * Math.sin((k * Math.PI) / 8) + south / grid.cellM)))
+    const seamap = (extra: boolean, bend: number): NonNullable<Parameters<typeof suggestOn>[3]['seamap']> => async (ids) =>
+      ids.map((t) =>
+        vectorTile(
+          ([[-400, 'port'], [-100, 'starboard'], ...(extra ? [[100, 'danger_left']] : [])] as [number, string][]).flatMap(([south, category]) =>
+            row(south, bend).map((p) => ({ layer: 'seamark' as const, type: 1 as const, points: [p], properties: { type: 'buoy_lateral', category } })),
+          ),
+          14,
+          t.x,
+          t.y,
+        ),
+      )
+    const crossed = async (extra: boolean, bend: number) => {
+      const outer = row(100, bend)
+      const { line } = (await go(grid, [20, 128], [235, 128], { seamap: seamap(extra, bend) })).routes[0]!
+      const side = (p: number[], q: number[], r: number[]) => Math.sign((q[0]! - p[0]!) * (r[1]! - p[1]!) - (q[1]! - p[1]!) * (r[0]! - p[0]!))
+      return outer.slice(1).filter((q, i) => line.slice(1).some((b, k) => side(outer[i]!, q, line[k]!) !== side(outer[i]!, q, b) && side(line[k]!, b, outer[i]!) !== side(line[k]!, b, q))).length
+    }
+    // the flatter one: along the row, it slipped round the outside of the buoy at the top
+    for (const bend of [25, 14]) {
+      expect(await crossed(false, bend)).toBeGreaterThan(0)
+      expect(await crossed(true, bend)).toBe(0)
+    }
+  })
+
   it('water of unknown depth and doubtful water: used for an entrance, not as a shortcut', async () => {
     for (const code of [UNKNOWN, DOUBTFUL]) {
       const entrance = water((set) => {

@@ -5,7 +5,7 @@ import type { Canals } from './canals.ts'
 import type { Grid } from './grid.ts'
 import type { Obstacles } from './obstacles.ts'
 import type { Router } from './router.ts'
-import { CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, LEAST_COST, MOST_ROUNDS, ROOM_M, SCHEME, STRAIGHT_M, TURNS, type Costs } from './rules.ts'
+import { CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, LEAST_COST, MOST_ROUNDS, ROOM_M, SCHEME, SPORT, STRAIGHT_M, TURNS, type Costs } from './rules.ts'
 
 /** One place in so many along a leg is looked at first. */
 const GLANCE = 12
@@ -292,12 +292,12 @@ export class Drawing {
     return { line: out.reverse(), cost: best.at(-1)! }
   }
 
-  /** Piles, cardinal marks, and red and green ones that are not a channel's own: a channel that is followed keeps clear of those. */
+  /** Piles, buoys for pleasure craft, cardinal marks, and red and green ones that are not a channel's own: a channel that is followed keeps clear of those. */
   #foreignMarks(): [number, number][] {
-    const { channels, laterals, cardinals, piles } = this.#obstacles
+    const { channels, laterals, cardinals, piles, sport } = this.#obstacles
     const own = new Set(channels.flatMap((c) => c.marks.map((m) => m.place.map((v) => v.toFixed(5)).join())))
     const foreign = [...laterals].filter(([key]) => !own.has(key)).map(([, l]) => l.place)
-    return [...piles.values(), ...[...cardinals.values()].map((c) => c.place), ...foreign]
+    return [...piles.values(), ...[...sport.values()].map((s) => s.place), ...[...cardinals.values()].map((c) => c.place), ...foreign]
   }
 
   /** A line's points and the places between them where it may turn (`TURNS`), also right `besideMarks` it comes too close to. */
@@ -315,11 +315,12 @@ export class Drawing {
     }
     if (!besideMarks) return points
     // where it comes too close to a mark, a place to turn a little further out: on the same side of a cardinal mark,
-    // on the channel's side of a red or green one
+    // on the channel's side of a red or green one, or one for pleasure craft
     const [latM, lonM] = perDegree(line[0]![1])
     const laterals = [...this.#obstacles.laterals.values()]
     const cardinals = new Set([...this.#obstacles.cardinals.values()].map((c) => c.place))
     const across = new Map(laterals.map((l) => [l.place, oppositeOf(l, laterals)?.place] as const))
+    for (const s of this.#obstacles.sport.values()) across.set(s.place, oppositeOf(s, laterals, SPORT.across)?.place)
     for (const place of this.#clear) {
       let near = { k: 0, off: CARDINAL_ROUND.channel * 1.5, t: 0 }
       for (let k = 1; k < points.length; k++) {
@@ -384,7 +385,7 @@ export class Drawing {
       const i = cellAt(k)
       const c = router.costThen(i, costs)
       if (!c) return null
-      sum += ((c + (length ? (router.schemes?.extra(i, q.x - p.x, q.y - p.y) ?? 0) : 0)) * length) / (parts + 1)
+      sum += ((c + router.courseCost(i, q.x - p.x, q.y - p.y)) * length) / (parts + 1)
       // even if the rest cost as little as any water
       if (sum + ((parts - k) * length * LEAST_COST) / (parts + 1) > most) return null
       if (!router.needsChannel(i)) continue

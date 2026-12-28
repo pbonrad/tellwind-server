@@ -109,13 +109,34 @@ async function suggest(name) {
   return { seconds, result: { status: found.status, ...(detour ? { detour: { nm: +(detour.longer / 1852).toFixed(2), by: detour.blockers.map((b) => b.name) } } : {}), routes } }
 }
 
-/** Rules of the marks a line breaks, whatever is expected of it: isolated danger marks closer than rocks are kept (m). */
+/** Where a line crosses the rows of red-white or green-white buoys for pleasure craft out and back within a mile (m from its start). */
+async function sportOn(line) {
+  const { sportBuoysIn, sportRowsIn } = await source('seamap/sport.ts')
+  const { tilesAlong } = await source('geo/tiles.ts')
+  const { distances, nearestOn } = await source('geo/line.ts')
+  const tiles = await all(tilesAlong(line, 700, 14), (t) => `seamap/14/${t.x}/${t.y}.pbf`)
+  const rows = sportRowsIn(tiles, 14)
+  const along = distances(line)
+  const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+  const touched = sportBuoysIn(tiles, 14).map(({ place }) => Math.min(...line.slice(1).map((b, k) => nearestOn(line[k], b, place).off))).filter((m) => m < 20).map(Math.round)
+  const hops = rows.sides.flatMap(({ sport }) => {
+    const at = sport.flatMap(([p, q]) => line.slice(1).flatMap((b, k) => {
+      const [u, v] = [side(p, q, line[k]), side(p, q, b)]
+      return u * v < 0 && side(line[k], b, p) * side(line[k], b, q) < 0 ? [along[k] + ((along[k + 1] - along[k]) * u) / (u - v)] : []
+    })).sort((a, b) => a - b)
+    return at.filter((x, k) => k && x - at[k - 1] < 1852).map(Math.round)
+  })
+  return { hops, touched }
+}
+
+/** Rules of the marks a line breaks, whatever is expected of it: isolated danger marks closer than rocks are kept (m), rows of buoys for pleasure craft crossed out and back, and such buoys touched (`sportOn`). */
 async function brokenOn(line, tiles) {
   const { isolatedIn } = await source('seamap/channels.ts')
   const { nearestOn } = await source('geo/line.ts')
   const off = (p) => Math.min(...line.slice(1).map((b, k) => nearestOn(line[k], b, p).off))
   const isolated = [...new Set(isolatedIn(tiles).map(off).filter((m) => m < 95).map(Math.round))].sort((a, b) => a - b)
-  return isolated.length ? { isolated } : null
+  const found = Object.entries({ isolated, ...(await sportOn(line)) }).filter(([, v]) => v.length)
+  return found.length ? Object.fromEntries(found) : null
 }
 
 /** How far two lines lie apart at most (m), and where. */
@@ -200,6 +221,8 @@ if (!isMainThread) {
   // each takes up to 350 MB and a core: two stay free
   await Promise.all(Array.from({ length: Math.max(1, Math.min(6, availableParallelism() - 2)) }, next))
   console.log(`${names.length - changed} of ${names.length} as expected, ${total.toFixed(0)} s of searching`)
+  // for a look at the lines before they are accepted
+  writeFileSync(new URL('last.json', CACHE), JSON.stringify(done))
   if (accept) {
     const all = { ...expected, ...done }
     writeFileSync(EXPECTED, `{\n${known.filter((n) => all[n]).map((n) => `${JSON.stringify(n)}: ${JSON.stringify(all[n])}`).join(',\n')}\n}\n`)

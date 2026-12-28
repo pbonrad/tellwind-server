@@ -174,6 +174,14 @@ export const MOST_AREA_TILES = 200
  */
 export const SCHEME = { share: 0.1, longer: 5556, along: 1, against: 6, beside: 1852, near: 0.25, turn: 1852, widest: 9260 } as const
 
+// ---- Lanes for pleasure craft (lanes.ts) ----
+
+/**
+ * Owner, 2026-12-28 (Amsterdam). A lane is `narrowest` to `widest` (m) between the fairway's own row and the one for pleasure craft, whose buoys stand up to `next` apart; the marks of the other colour, up to
+ * `across`, tell on which side the fairway lies. On top: in the `fairway` up to `beside` the lane, on the lane's course; in the lane `against` it; and up to `outside` its row, of which the first `row` cells are the row itself: about a kilometre for each time it is crossed.
+ */
+export const SPORT = { next: 1000, narrowest: 40, widest: 300, across: 1500, beside: 300, outside: 150, row: 1.5, cost: { fairway: 0.5, against: 1.5, outside: 1.5, row: 15 } } as const
+
 // ---- How the line is drawn (draw.ts) ----
 
 /** A corner more has to save this much: the course is changed only where that is worth it (owner, 2026-12-25; 100 before: in and out between marks west of Den Oever). */

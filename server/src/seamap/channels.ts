@@ -83,8 +83,8 @@ export function cardinalsIn(tiles: Tile[], zoom = SEAMAP_ZOOM): Cardinal[] {
 }
 
 /** The red and green marks in these tiles. */
-export function lateralsIn(tiles: Tile[]): Lateral[] {
-  const marks = marksIn(tiles)
+export function lateralsIn(tiles: Tile[], zoom = SEAMAP_ZOOM): Lateral[] {
+  const marks = marksIn(tiles, zoom)
   return (['port', 'starboard'] as const).flatMap((side) => marks[side].map((place) => ({ side, place })))
 }
 
@@ -94,9 +94,9 @@ export interface Lateral {
 }
 
 /** The mark of the other colour across the channel; null: none near enough. */
-export function oppositeOf(mark: Lateral, among: Lateral[]): Lateral | null {
+export function oppositeOf(mark: Lateral, among: Lateral[], most = WIDEST_M): Lateral | null {
   const metres = (m: Lateral) => distances([mark.place, m.place])[1]!
-  const others = among.filter((m) => m.side !== mark.side && metres(m) <= WIDEST_M)
+  const others = among.filter((m) => m.side !== mark.side && metres(m) <= most)
   return others.length ? others.reduce((a, b) => (metres(b) < metres(a) ? b : a)) : null
 }
 

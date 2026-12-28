@@ -2,6 +2,7 @@ import FlatQueue from 'flatqueue'
 import { SPARE_M } from '../seascape/along.ts'
 import { UNKNOWN } from '../seascape/tiles.ts'
 import { closed, deepestAround, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
+import type { Lanes } from './lanes.ts'
 import type { Schemes } from './schemes.ts'
 import { Walls } from './walls.ts'
 import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, HIGH_WATER_COST, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, PORT_SIDE, SHORE_M, SLOW_COST, STARBOARD_SIDE, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
@@ -70,6 +71,8 @@ export class Router {
   readonly walls: Walls
   /** Traffic separation schemes: what they cost depends on the course. */
   schemes: Schemes | null = null
+  /** Lanes for pleasure craft: likewise. */
+  lanes: Lanes | null = null
   readonly #draft: number
   /** What each cell costs in the last `search` (−1: not asked for yet), for what is worked out from its way. */
   readonly #known: Float64Array
@@ -178,6 +181,11 @@ export class Router {
   /** On top by `slow` for a line of the network. */
   slowCostOf = (i: number) => (this.slow[i] === BESIDE_WALL || this.slow[i] === PORT_SIDE || this.slow[i]! >= STARBOARD_SIDE ? 0 : SLOW_COST[this.slow[i]!]!)
 
+  /** On top of `costOf` by the course (`dx`, `dy`, y to the south). */
+  courseCost(i: number, dx: number, dy: number): number {
+    return dx || dy ? (this.schemes?.extra(i, dx, dy) ?? 0) + (this.lanes?.extra(i, dx, dy) ?? 0) : 0
+  }
+
   /** What a cell costs per cell of length; 0: closed. */
   costOf(i: number, costs: Costs): number {
     const bar = this.barred[i]!
@@ -233,6 +241,7 @@ export class Router {
     const queue = new FlatQueue<number>()
     const net = this.#network
     const cells = this.cells
+    const byCourse = this.schemes !== null || this.lanes !== null
     /** Where a point was reached from; and a cell reached from a point. */
     const before = new Int32Array(net?.x.length ?? 0)
     const entered = new Map<number, number>()
@@ -297,7 +306,7 @@ export class Router {
           if (!second) continue
           if (k >= 8) c = c / 2 + (first + second) / 4
         }
-        if (this.schemes) c += this.schemes.extra(j, dx, dy)
+        if (byCourse) c += this.courseCost(j, dx, dy)
         const g = cost[i]! + length * c
         if (g < cost[j]! && !(near && this.#stepWalled(i, j, STEPS[k]!))) {
           cost[j] = g
@@ -349,7 +358,7 @@ export class Router {
       return this.#walk(path[a]!, path[b]!, (i, length) => {
         const c = this.costOf(i, costs)
         if (!c || (clean && doubtful(i))) return false
-        sum += (c + (this.schemes?.extra(i, q.x - p.x, q.y - p.y) ?? 0)) * length
+        sum += (c + this.courseCost(i, q.x - p.x, q.y - p.y)) * length
         return sum <= most
       })
     }

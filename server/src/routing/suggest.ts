@@ -261,12 +261,13 @@ class Search {
           return drawn
         })
         const onNet = pieces.filter((p) => p.onNet).map((p) => p.path)
-        const before = { toll: this.#tollOf(onNet, lines), channels: obstacles.channels, limited: obstacles.limited.size, marks: obstacles.marks, walls: this.#router.walls.count }
+        const before = { toll: this.#tollOf(onNet, lines), channels: obstacles.channels, limited: obstacles.limited.size, marks: obstacles.marks, lanes: this.#router.lanes, walls: this.#router.walls.count }
         await obstacles.look(line, TILE_BUFFER_M)
         for (const points of onNet) this.#canals!.checkAlong(points)
         obstacles.block(radius, ends, costs)
         // what the tiles showed may lead elsewhere: once more
         if (this.#tollOf(onNet, lines) > before.toll + 1) continue
+        if (this.#router.lanes !== before.lanes) continue
         if (obstacles.channels !== before.channels || obstacles.limited.size !== before.limited) continue
         if (obstacles.marks !== before.marks && lines.some((l) => enters(grid, l, (i) => slow[i]! > 0))) continue
         if (lines.some((l) => this.#crossesBlocked(l))) continue
