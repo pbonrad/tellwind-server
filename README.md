@@ -62,6 +62,7 @@ trips, look back with statistics, and export them as a readable logbook.
   or falls; a click opens the day's curve with high and low water.
 - **Current arrows on the map:** on the dashboard and planned routes, along the Dutch coast and the east coast of the UK, in the German Bight and the Channel, arrows point where the water
   flows, each as full as the current is of that tide's strongest, with its speed; a click opens the day. A forecast, not for navigation.
+  The waves button on the map hides tide gauges and arrows, for a clear view of the seamarks.
 - **Suggested routes** (switched off by default): pick a start and an end, and Tellwind suggests a way for the boat's draft at the
   lowest tide: off land, rocks, wind farms and prohibited areas, on the right side of cardinal marks, through marked channels.
   One line, or two to choose from. It goes through locks and canals and under bridges the boat fits or that open. A harbour too shallow at the lowest tide is reached at high water, and it says how much tide that needs. A first draft to change and check on a chart.
@@ -702,6 +703,7 @@ Good to know:
     charts; with the wind on, at the hour on its slider. It is as full as the current is of the strongest of the same tide, the speed stands beside it, and a dash means slack
     water. A click shows when it is strongest and when it turns, and the day's curve. Only where the Dutch models reach and the current gets to half a knot that day; zoom in for more of
     them. After about 2 days the forecast ends: in the Wadden Sea and the Zeeland delta the arrows are then dashed, by the tide alone, without the wind; elsewhere there are none.
+    The waves button at the right of the map hides the gauges and the arrows, for example where they cover seamarks, and shows them again; this browser remembers it.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,
     dangerous), the level of its worst stretch: each place along the route gets the strongest of
     its wind (bands at 11, 17, 22 and 28 kn, i.e. from force 4, 5, 6 and 7), its gusts (bands

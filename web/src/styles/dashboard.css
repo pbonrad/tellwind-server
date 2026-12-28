@@ -273,8 +273,9 @@
   margin: 0;
   color: var(--muted);
 }
-/* the wind overlay's own button, above the "Map" button (dashboard only) */
-.map-wind-toggle {
+/* the wind overlay's own button above the "Map" button, the tides' beside it: a phone's map has no room for a third above (dashboard and route page) */
+.map-wind-toggle,
+.map-tides-toggle {
   position: absolute;
   right: 10px;
   bottom: 74px;
@@ -282,6 +283,9 @@
   justify-content: center;
   width: 32px;
   padding: 0;
+}
+.map-tides-toggle {
+  right: 50px;
 }
 /* full screen: under the zoom buttons; the map then covers the whole window, clear of notches */
 .map-fullscreen-toggle {

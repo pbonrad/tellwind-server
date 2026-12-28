@@ -56,6 +56,39 @@ export function setDrawMapStyle(style: MapStyleKey): void {
   }
 }
 
+const TIDES_KEY = 'tellwind.mapTides'
+
+function readTides(): boolean {
+  try {
+    return localStorage.getItem(TIDES_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+let tides = readTides()
+
+/** The tide gauges and current arrows on the map: shown until switched off in this browser (they may cover seamarks). */
+export function setMapTides(value: boolean): void {
+  tides = value
+  try {
+    localStorage.setItem(TIDES_KEY, value ? 'on' : 'off')
+  } catch {
+    // storage disabled: lasts until the page is left
+  }
+  for (const l of listeners) l()
+}
+
+/** Re-reads storage (tests). */
+export function reloadMapTides(): void {
+  tides = readTides()
+  for (const l of listeners) l()
+}
+
+export function useMapTides(): boolean {
+  return useSyncExternalStore(subscribe, () => tides, () => true)
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => listeners.delete(listener)

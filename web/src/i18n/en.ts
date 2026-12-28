@@ -862,6 +862,8 @@ export const en = {
   'map.scrollMac': 'Use ⌘ + scroll to zoom the map',
   'map.scrollWindows': 'Use Ctrl + scroll to zoom the map',
   'map.scrollTouch': 'Use two fingers to move the map',
+  'map.tides': 'Tides and currents',
+  'map.tidesHint': 'Tide gauges and current arrows on the map',
   'map.wind': 'Wind',
   'map.windHint': 'Wind over the map, the next 48 hours',
   'map.windAt': 'Wind {time}',

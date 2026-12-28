@@ -77,6 +77,8 @@ export function useClosing(map: MapLibreMap, isOpen: boolean, onClose: () => voi
   useEffect(() => {
     if (aside) calls.current.onClose()
   }, [aside])
+  // taken off the map while open (switched off, drawing begins): no panel is open any more
+  useEffect(() => () => calls.current.onOpen(false), [])
 }
 
 /** The day shown, with the one before and after; `from`: its midnight. */

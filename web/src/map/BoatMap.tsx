@@ -33,7 +33,7 @@ import { BADGE_GAP, BOAT_BADGE_GAP, badgeOffset, badgePlaces, badgeRect, boatBad
 import { formatWeekdayTime } from '../format/time.ts'
 import { addBorders } from './borders.ts'
 import { scrollToMap, usePageScroll } from './pageScroll.ts'
-import { drawMapStyle, setDrawMapStyle, setMapStyle, useMapStyle } from './mapPreference.ts'
+import { drawMapStyle, setDrawMapStyle, setMapStyle, setMapTides, useMapStyle, useMapTides } from './mapPreference.ts'
 import { DEPTH_COLORS, LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
 
 // The worker is bundled as a file of its own (/assets/…): served by this server like the app.
@@ -715,6 +715,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   seamarksRef.current = seamarks
   const [ready, setReady] = useState(false)
   const windOn = useWindOverlay()
+  const tidesOn = useMapTides()
   const [userFull, setFull] = useState(false)
   const full = edit ? edit.full || userFull : userFull
   const editRef = useRef(!!edit)
@@ -1215,6 +1216,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
         </div>
       ) : null}
       {controls ? <FullscreenToggle full={full} fixed={!!edit?.full} onChange={(on) => setFull(on)} onResize={resized} /> : null}
+      {controls && gauges && !edit ? <TidesToggle /> : null}
       {controls && wind && !edit ? <WindToggle /> : null}
       {controls ? (
         <StyleMenu
@@ -1231,8 +1233,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       ) : null}
       {wind && !edit && windOn && ready && mapRef.current ? <WindOverlay map={mapRef.current} boatId={wind.boatId} hours={wind.hours} at={wind.at} onHour={setWindHour} /> : null}
       {edit && ready && mapRef.current ? <LineEditor map={mapRef.current} {...edit} /> : null}
-      {gauges && !edit && controls && ready && mapRef.current ? <TideGauges map={mapRef.current} {...gauges} pins={gaugePins} relayout={relayoutGauges} aside={way?.opened ?? (panel === 'current' ? panel : null)} onOpen={openPanel('gauge')} onPlaced={() => relayoutCurrents.current()} /> : null}
-      {gauges && !edit && controls && ready && mapRef.current ? (
+      {gauges && tidesOn && !edit && controls && ready && mapRef.current ? <TideGauges map={mapRef.current} {...gauges} pins={gaugePins} relayout={relayoutGauges} aside={way?.opened ?? (panel === 'current' ? panel : null)} onOpen={openPanel('gauge')} onPlaced={() => relayoutCurrents.current()} /> : null}
+      {gauges && tidesOn && !edit && controls && ready && mapRef.current ? (
         <CurrentArrows map={mapRef.current} {...gauges} at={windHour ?? wind?.at ?? gauges.at ?? null} onLine={(r) => onLines(mapRef.current!, r)} relayout={relayoutCurrents} aside={way?.opened ?? (panel === 'gauge' ? panel : null)} onOpen={openPanel('current')} />
       ) : null}
       {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} aside={!!edit} onLook={() => changeMode('look')} {...way} /> : null}
@@ -1296,6 +1298,23 @@ export function WindToggle() {
       onClick={() => setWindOverlay(!on)}
     >
       <Icon name="wind" size={18} />
+    </button>
+  )
+}
+
+/** The tide gauges and current arrows on or off, one press (owner's wish: they may cover seamarks); remembered in this browser. */
+export function TidesToggle() {
+  const on = useMapTides()
+  return (
+    <button
+      type="button"
+      className="map-button map-tides-toggle"
+      aria-pressed={on}
+      aria-label={t('map.tides')}
+      title={t('map.tidesHint')}
+      onClick={() => setMapTides(!on)}
+    >
+      <Icon name="waves" size={18} />
     </button>
   )
 }
