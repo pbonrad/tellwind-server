@@ -50,14 +50,32 @@ const size = (a: P) => Math.hypot(a.x, a.y)
 const cosBetween = (a: P, b: P) => dot(a, b) / (size(a) * size(b) || 1)
 const middle = (a: P, b: P): P => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 
-/** The side a lateral mark is on in the direction of buoyage; a preferred channel's mark counts for that channel. */
+/** The categories of a lateral mark: at sea by the direction of buoyage, on rivers (CEVNI) by the bank, right is red. */
+const SIDES: Record<string, 'port' | 'starboard'> = {
+  port: 'port',
+  preferred_channel_starboard: 'port',
+  waterway_right: 'port',
+  channel_right: 'port',
+  harbour_right: 'port',
+  starboard: 'starboard',
+  preferred_channel_port: 'starboard',
+  waterway_left: 'starboard',
+  channel_left: 'starboard',
+  harbour_left: 'starboard',
+}
+const RIVER = /^(waterway|channel|harbour)_/
+
+/** The side a lateral mark is on in the direction of buoyage; a preferred channel's mark counts for that channel. A river's mark painted for the other side says nothing; one without a category goes by its colour. */
 function sideOf(p: Record<string, unknown>): 'port' | 'starboard' | null {
   const type = p['seamark:type'] ?? p.type
   if (type !== 'buoy_lateral' && type !== 'beacon_lateral') return null
   const category = p[`seamark:${type}:category`] ?? p[`${type}:category`] ?? p.category
-  if (category === 'port' || category === 'preferred_channel_starboard') return 'port'
-  if (category === 'starboard' || category === 'preferred_channel_port') return 'starboard'
-  return null
+  const colours = String(p[`seamark:${type}:colour`] ?? p.color ?? '').split(/[;_]/)
+  const [red, green] = [colours.includes('red'), colours.includes('green')]
+  const painted = red === green ? null : red ? 'port' : 'starboard'
+  if (!category) return painted
+  const side = SIDES[String(category)] ?? null
+  return RIVER.test(String(category)) && painted && painted !== side ? null : side
 }
 
 type Side = 'port' | 'starboard' | 'north' | 'east' | 'south' | 'west'
@@ -85,12 +103,16 @@ export function cardinalsIn(tiles: Tile[], zoom = SEAMAP_ZOOM): Cardinal[] {
 /** The red and green marks in these tiles. */
 export function lateralsIn(tiles: Tile[], zoom = SEAMAP_ZOOM): Lateral[] {
   const marks = marksIn(tiles, zoom)
-  return (['port', 'starboard'] as const).flatMap((side) => marks[side].map((place) => ({ side, place })))
+  const like = (category: RegExp) => new Set(pointsIn(tiles, (type, p) => /_lateral$/.test(type) && category.test(String(p[`seamark:${type}:category`] ?? p[`${type}:category`] ?? p.category)), zoom).map(String))
+  const [harbours, junctions] = [like(/^harbour_/), like(/^preferred_/)]
+  return (['port', 'starboard'] as const).flatMap((side) => marks[side].map((place) => ({ side, place, ...(harbours.has(String(place)) ? { at: 'harbour' as const } : junctions.has(String(place)) ? { at: 'junction' as const } : {}) })))
 }
 
 export interface Lateral {
   side: 'port' | 'starboard'
   place: [number, number]
+  /** At a harbour's entrance; where two channels part, for the other one a mark of the other side. */
+  at?: 'harbour' | 'junction'
 }
 
 /** The mark of the other colour across the channel; null: none near enough. */
@@ -101,13 +123,13 @@ export function oppositeOf(mark: Lateral, among: Lateral[], most = WIDEST_M): La
 }
 
 /** The safe water marks in these tiles (red and white): the entrance or the middle of a channel. */
-export const safeWaterIn = (tiles: Tile[]): [number, number][] => pointsIn(tiles, /^(buoy|beacon)_safe_water$/)
+export const safeWaterIn = (tiles: Tile[]): [number, number][] => pointsIn(tiles, (type) => /^(buoy|beacon)_safe_water$/.test(type))
 
 /** The isolated danger marks in these tiles (black and red): each stands on or right beside what it marks, with deep water all round. */
-export const isolatedIn = (tiles: Tile[]): [number, number][] => pointsIn(tiles, /^(buoy|beacon)_isolated_danger$/)
+export const isolatedIn = (tiles: Tile[]): [number, number][] => pointsIn(tiles, (type) => /^(buoy|beacon)_isolated_danger$/.test(type))
 
-/** The places of the marks whose type is like that. */
-function pointsIn(tiles: Tile[], types: RegExp): [number, number][] {
+/** The places of such marks. */
+function pointsIn(tiles: Tile[], is: (type: string, p: Record<string, unknown>) => boolean, zoom = SEAMAP_ZOOM): [number, number][] {
   const found = new Map<string, [number, number]>()
   for (const t of tiles) {
     if (!t.data) continue
@@ -115,8 +137,8 @@ function pointsIn(tiles: Tile[], types: RegExp): [number, number][] {
       const layer = new VectorTile(new PbfReader(t.data)).layers.seamark
       for (let i = 0; layer && i < layer.length; i++) {
         const f = layer.feature(i)
-        if (f.type !== 1 || !types.test(String(f.properties.type ?? f.properties['seamark:type']))) continue
-        const { geometry } = f.toGeoJSON(t.x, t.y, SEAMAP_ZOOM)
+        if (f.type !== 1 || !is(String(f.properties['seamark:type'] ?? f.properties.type), f.properties)) continue
+        const { geometry } = f.toGeoJSON(t.x, t.y, zoom)
         if (geometry.type !== 'Point') continue
         const [lon, lat] = geometry.coordinates as [number, number]
         found.set(`${lon.toFixed(5)},${lat.toFixed(5)}`, [lon, lat])

@@ -59,7 +59,7 @@ export function sportRowsIn(tiles: Tile[], zoom: number): SportRows {
   return {
     sides: (['port', 'starboard'] as const).map((side) => {
       const [own, others] = [sport, main].map((all) => all.filter((m) => m.side === side).map((m) => m.place)) as [Place[], Place[]]
-      return { sport: rowOf(own, NEXT_M.sport), main: rowOf(others, NEXT_M.main), marks: [...own, ...others] }
+      return { sport: roundCorners(rowOf(own, NEXT_M.sport), NEXT_M.sport), main: rowOf(others, NEXT_M.main), marks: [...own, ...others] }
     }),
   }
 }
@@ -77,4 +77,25 @@ export function rowOf(marks: Place[], most: number): [Place, Place][] {
     return [first, back].flatMap((o) => (o ? [o.k] : []))
   })
   return marks.flatMap((m, i) => next[i]!.filter((k) => k > i && next[k]!.includes(i)).map((k): [Place, Place] => [m, marks[k]!]))
+}
+
+/** Rows whose ends stand near each other are one that turns a corner there, often at a cardinal mark: the one off Trintelhaven goes on to the dam (owner, 2026-12-28). */
+export function roundCorners(pairs: [Place, Place][], most: number): [Place, Place][] {
+  const beside = new Map<Place, Place[]>()
+  for (const [a, b] of pairs) for (const [p, q] of [[a, b], [b, a]] as const) beside.set(p, [...(beside.get(p) ?? []), q])
+  const rowWith = (from: Place) => {
+    const row = new Set([from])
+    for (const p of row) for (const q of beside.get(p)!) row.add(q)
+    return row
+  }
+  const ends = [...beside].filter(([, next]) => next.length === 1).map(([p]) => ({ p, row: rowWith(p) }))
+  const nearest = ends.map(({ p, row }) => {
+    const [latM, lonM] = perDegree(p[1])
+    const off = (q: Place) => Math.hypot((q[0] - p[0]) * lonM, (q[1] - p[1]) * latM)
+    return ends.filter((o) => !row.has(o.p) && off(o.p) <= most).sort((x, y) => off(x.p) - off(y.p))[0]?.p
+  })
+  return [...pairs, ...ends.flatMap(({ p }, i): [Place, Place][] => {
+    const k = ends.findIndex((o) => o.p === nearest[i])
+    return k > i && nearest[k] === p ? [[p, ends[k]!.p]] : []
+  })]
 }

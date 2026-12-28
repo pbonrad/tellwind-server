@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon.tsx'
 import { formatBoatLength, formatDepth, formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { LineEditorOptions } from '../map/LineEditor.tsx'
-import { badStretches, closureText, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
+import { badStretches, closureText, goneRound, OnTheWay, WayDetails, wayMarkers, WayWarning } from '../map/OnTheWay.tsx'
 import type { WayMarkersOptions } from '../map/WayMarkers.tsx'
 import { errorText } from '../pages/misc.tsx'
 import {
@@ -835,7 +835,7 @@ function SaveButtons({ editor, short = false }: { editor: RouteEditor; short?: b
 function waySummary({ bridges, locks, borders, harbours, tooLow, rocks = [], land = [], breakwaters = [], areas = [], depths }: OnTheWayData): string {
   // one that normally stands open is none to wait at
   const counted = locks.filter((l) => !l.open).length
-  const within = (entry: 'closed' | 'limited') => areas.reduce((sum, a) => (a.entry === entry ? sum + a.length : sum), 0)
+  const within = (entry: 'closed' | 'limited') => areas.reduce((sum, a) => (a.entry === entry && !goneRound(a) ? sum + a.length : sum), 0)
   const parts = [
     land.length ? t('editor.way.land', { length: formatDistance(land.reduce((sum, l) => sum + l.length, 0)) }) : null,
     breakwaters.length ? tn('editor.way.breakwaters', breakwaters.length) : null,

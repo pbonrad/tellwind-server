@@ -584,6 +584,20 @@ Decided and built 2026-12-27.
 - The wind chart has a line at the least wind to sail with and a bar for the hours upwind; a tap on an alert shows its stretches on the map.
 - The wind on the map in seven colours from blue to purple.
 
+## Better suggested routes - Release 0.38.0 (tellwind-server)
+
+Decided and built 2026-12-28.
+
+- Suggested routes keep to the middle of fairways, marked on the map or by buoys, with few turns, and are the same line there and back. The starboard side of 0.37 is gone.
+- They go round traffic separation schemes, or cross them at a right angle; *On the way* lists traffic lanes.
+- They go round rows of buoys that mark off a shoal, swimming areas and marine farms, and use the lanes for pleasure craft beside a fairway.
+- River and harbour marks count like those at sea; isolated danger marks are kept clear of.
+- 57 known routes all over Europe are checked after every change.
+- A switch on the map for tide gauges and current arrows.
+- Route editor: a moved start or end is worked out again by itself.
+
+Later: small buoys very close together (the Schlei), signs at locks, the Kiel Canal's daytime rule for pleasure craft.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, enough water by departure in 0.36.0. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".

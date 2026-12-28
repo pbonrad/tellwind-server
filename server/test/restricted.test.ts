@@ -86,6 +86,15 @@ describe('restricted areas (0.33)', () => {
     expect(restrictionOf({ 'seamark:type': 'harbour', access: 'no' })).toBeNull()
   })
 
+  it('swimming areas and marine farms, whatever they say of entry (0.38)', () => {
+    const farm = { 'seamark:type': 'marine_farm', 'seamark:marine_farm:category': 'oysters_mussels' }
+    expect(restrictionOf(farm)).toEqual({ entry: 'limited', name: null, categories: ['marine_farm'] })
+    expect(restrictionOf({ ...farm, 'seamark:marine_farm:restriction': 'no_entry' })?.entry).toBe('closed')
+    expect(restrictionOf({ 'seamark:type': 'restricted_area', 'seamark:restricted_area:category': 'swimming_area' })?.entry).toBe('limited')
+    // to stay out of the way of others is not ours to judge
+    expect(restrictionOf({ 'seamark:type': 'restricted_area', category: 'kite_surfing' })).toBeNull()
+  })
+
   // 1055/668 at zoom 11 is 8440…8447 / 5344…5351 at zoom 14
   const grid = (): Grid => {
     const g = emptyGrid({ x: 1055, y: 668, columns: 1, rows: 1 })
@@ -133,6 +142,14 @@ describe('restricted areas (0.33)', () => {
     const range = await go([box(g, 60, 20, 200, 250, area('restricted_entry', 'military', 1))])
     expect(range.inside).toBeGreaterThan(5000)
     expect(range.cells).toBeCloseTo(215, 0)
+  })
+
+  it('round a marine farm, but along a channel marked through it (Oosterschelde, 0.38)', async () => {
+    const g = grid()
+    const farm = box(g, 100, 90, 140, 250, { osm_id: 1, 'seamark:type': 'marine_farm' })
+    expect(await go([farm])).toMatchObject({ inside: 0 })
+    const buoys = [94, 102, 110, 118, 126, 134, 142].flatMap((x) => ([[125, 'port'], [131, 'starboard']] as const).map(([y, category]) => box(g, x, y, x, y, { osm_id: x * 1000 + y, 'seamark:type': 'buoy_lateral', 'seamark:buoy_lateral:category': category })))
+    expect((await go([farm, ...buoys])).inside).toBeGreaterThan(1500)
   })
 
   it('round a wind farm, not between its turbines; along a marked channel between its marks, in deep water too', async () => {

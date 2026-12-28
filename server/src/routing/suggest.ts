@@ -1,7 +1,7 @@
 import { distances, part } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import type { Closure, Listing } from '../registers/register.ts'
-import { cardinalsIn, safeWaterIn, wideFairwaysIn, type Cardinal } from '../seamap/channels.ts'
+import { cardinalsIn, safeWaterIn, wideFairwaysIn, type Cardinal, type Lateral } from '../seamap/channels.ts'
 import { fairwayCells } from '../seamap/fairway-areas.ts'
 import { schemesIn } from '../seamap/schemes.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
@@ -195,7 +195,10 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
         // a harbour too shallow at the lowest tide (highwater.ts): so it stays then
         if (there && 'routes' in there.found) return { ...there, found: { ...there.found, status: 'shallow' } }
       }
-      const best = await search.pastSafeWater(await search.staying(await search.unwoven(found, ends, costs, last), ends, costs, last), ends, costs, last)
+      let best = found
+      for (const step of ['unwoven', 'roundRows', 'unwoven', 'staying', 'tidied', 'pastSafeWater'] as const) {
+        best = await search[step](best, ends, costs, last)
+      }
       const routes = [best]
       const enough = savesEnough(best.length)
       // straight across land it would not save enough: not looked for
@@ -341,13 +344,49 @@ class Search {
       const known = obstacles.woven
       obstacles.woven = [...known, ...rows]
       const other = await this.route('recommended', ends, costs, last)
-      if (!other || !this.#noWorse(other, best) || other.length > found.length + MARK_ROW.longer || this.#weaves(other.line) >= this.#weaves(best.line)) {
+      if (!other || !this.#noWorse(other, best) || other.length > found.length + MARK_ROW.longer || this.#weaves(other.line) >= this.#weaves(best.line) || this.#longRows(other.line).length > this.#longRows(best.line).length) {
         obstacles.woven = known
         break
       }
       best = other
     }
     if (best === found) obstacles.woven = before
+    return best
+  }
+
+  /** The same route round the rows of marks it crosses, each once, where there is a way hardly longer: what they stand round is not cut across (the Vrouwezand before Stavoren, 2026-12-28). */
+  async roundRows(found: SuggestedRoute, ends: [number, number], costs: Costs, last: Last): Promise<SuggestedRoute> {
+    const obstacles = this.#obstacles
+    let best = found
+    const tried = new Set<string>()
+    const key = (m: { place: [number, number] }) => m.place.join()
+    for (let n = 0; n < MARK_ROW.rows; n++) {
+      const row = this.#longRows(best.line).filter((pairs) => !pairs.some(([a]) => tried.has(key(a)))).sort((a, b) => b.length - a.length)[0]
+      if (!row) break
+      const known = obstacles.round
+      const most = found.length + Math.min(MARK_ROW.most, Math.max(MARK_ROW.longer, found.length * MARK_ROW.round))
+      let pairs = row
+      let fine: SuggestedRoute | null = null
+      // more of the row is known with each line
+      for (let k = 0; k < MARK_ROW.looks; k++) {
+        for (const p of pairs) for (const m of p) tried.add(key(m))
+        obstacles.round = [...obstacles.round, ...pairs]
+        const other = await this.route('recommended', ends, costs, last)
+        if (!other || other.length > most) break
+        const on = obstacles.rowsAcross(other.line).find((r) => r.some(([a, b]) => tried.has(key(a)) || tried.has(key(b))) && r.some(([a]) => !tried.has(key(a))))
+        if (!on) {
+          if (this.#noWorse(other, best) && this.#tight(other.line) <= this.#tight(best.line) + 1 && !obstacles.rowsAcross(other.line).some((r) => r.some(([a]) => row.some(([b]) => a === b))) && this.#longRows(other.line).length <= this.#longRows(best.line).length && this.#weaves(other.line, MARK_ROW.least) <= this.#weaves(best.line, MARK_ROW.least)) fine = other
+          break
+        }
+        pairs = on
+      }
+      if (fine) {
+        // the others it goes round now as well: no later search is to go back across them
+        obstacles.round = [...obstacles.round, ...this.#longRows(best.line).flat()]
+        best = fine
+      }
+      else obstacles.round = known
+    }
     return best
   }
 
@@ -359,24 +398,64 @@ class Search {
     const tried = new Set<number>()
     for (let n = 0; n < LEFT.most; n++) {
       // the longest first; a line held at one place may slip out beside it
-      const next = obstacles.fairways.leftBy(best.line).filter(({ edge }) => edge.some((cell) => !tried.has(cell))).sort((a, b) => b.long - a.long)[0]
+      const next = obstacles.fairways.leftBy(best.line, [...obstacles.laterals.values()].map((l) => l.place)).filter(({ edge }) => edge.some((cell) => !tried.has(cell))).sort((a, b) => b.long - a.long)[0]
       if (!next) break
       for (const cell of next.edge) tried.add(cell)
       const known = obstacles.edges
       obstacles.edges = [...known, ...next.edge]
       const other = await this.route('recommended', ends, costs, last)
-      if (other && this.#noWorse(other, best) && other.length <= best.length + MARK_ROW.longer && left(other.line) < left(best.line) - LEFT.off && this.#weaves(other.line) <= this.#weaves(best.line) && turning(other.line) <= turning(best.line) + LEFT.turn) best = other
+      if (other && this.#noWorse(other, best) && other.length <= found.length + MARK_ROW.longer && left(other.line) < left(best.line) - LEFT.off && this.#weaves(other.line) <= this.#weaves(best.line) && turning(other.line) <= turning(best.line) + LEFT.turn && this.#acrossAgain(other.line) <= this.#acrossAgain(best.line)) best = other
       else obstacles.edges = known
     }
     return best
   }
 
+  /**
+   * The same route in the middle of the fairways it goes along, mapped or between buoys, with few turns (owner, 2026-12-28: it is sailed both ways). The line as it is, not searched again:
+   * with what the tiles have shown by then a search may go elsewhere far off (Marsdiep). Not where it is worse, leaves a fairway or leads between marks of a row.
+   */
+  async tidied(found: SuggestedRoute, ends: [number, number], costs: Costs, { radii }: Last): Promise<SuggestedRoute> {
+    const { fairways } = this.#obstacles
+    const radius = found.clearOfRocks ?? radii.at(-1)!
+    this.#obstacles.block(radius, ends, costs)
+    const line = this.#drawing.throughFairways(found.line, costs)
+    if (line === found.line) return found
+    await this.#obstacles.look(line, TILE_BUFFER_M)
+    this.#obstacles.block(radius, ends, costs)
+    const other = { ...found, line, length: distances(line).at(-1)! }
+    const legs = line.slice(1).map((b, k): [number, number][] => [line[k]!, b]).filter(([a, b]) => !found.line.some((p, k) => p === a && found.line[k + 1] === b))
+    // as much of it inside as before; a longer way outside of all is no fault
+    const inside = (l: [number, number][], outside: number) => distances(l).at(-1)! - outside
+    const fine = !legs.some((l) => this.#crossesBlocked(l) || this.#crossesWall(l)) && this.#noWorse(other, found)
+      && inside(line, fairways.outside(line)) >= inside(found.line, fairways.outside(found.line)) - LEFT.off && inside(line, fairways.course(line).outside) >= inside(found.line, fairways.course(found.line).outside) - LEFT.off && this.#weaves(line) <= this.#weaves(found.line) && this.#acrossAgain(line) <= this.#acrossAgain(found.line)
+    return fine ? other : found
+  }
+
+  /** The rows of marks a line crosses that are worth going round (`MARK_ROW.least`). */
+  #longRows(line: [number, number][]): ReturnType<Obstacles['rowsAcross']> {
+    const apart = (a: Lateral, b: Lateral) => distances([a.place, b.place])[1]!
+    const all = [...this.#obstacles.laterals.values()]
+    // one side of a fairway, most of its marks with the other colour across: crossed on the way to a harbour behind it (the Texelstroom off Oudeschild)
+    const ofFairway = (r: [Lateral, Lateral][]) => {
+      const marks = [...new Set(r.flat())]
+      return marks.filter((m) => all.some((o) => o.side !== m.side && o.place !== m.place && apart(o, m) <= MARK_ROW.across)).length >= marks.length / 2
+    }
+    return this.#obstacles.rowsAcross(line).filter((r) => !ofFairway(r) && r.filter(([a, b]) => apart(a, b) <= MARK_ROW.close).length >= MARK_ROW.least && r.some(([a]) => r.some(([, b]) => apart(a, b) >= MARK_ROW.long)))
+  }
+
+  /** How many of the rows gone round (`roundRows`) a line crosses. */
+  #acrossAgain(line: [number, number][]): number {
+    const { round } = this.#obstacles
+    return round.length ? this.#longRows(line).filter((r) => r.some(([a, b]) => round.some(([c, d]) => a === c && b === d))).length : 0
+  }
+
   /** How many legs between marks of a row a line crosses that it would better not. */
-  #weaves(line: [number, number][]): number {
+  #weaves(line: [number, number][], least = 1): number {
     const obstacles = this.#obstacles
     const known = obstacles.woven
     obstacles.woven = []
-    const n = obstacles.wovenBy(line).length
+    const rows = least > 1 ? obstacles.rowsAcross(line).filter((r) => r.length >= least) : null
+    const n = obstacles.wovenBy(line).filter(([a, b]) => !rows || rows.some((r) => r.some(([c, d]) => c === a && d === b))).length
     obstacles.woven = known
     return n
   }
@@ -452,11 +531,17 @@ class Search {
   }
 
   /** How much of a line lies in too shallow water (cells). */
-  #shallow(line: [number, number][]): number {
+  #shallow = (line: [number, number][]) => this.#where(line, this.#router.isRed)
+
+  /** How much in water only just deep enough, or too shallow (cells). */
+  #tight = (line: [number, number][]) => this.#where(line, this.#router.isTight)
+
+  /** How much of a line leads through such cells (cells). */
+  #where(line: [number, number][], is: (cell: number) => boolean): number {
     let sum = 0
     for (let k = 1; k < line.length; k++) {
       const { length, parts, cellAt } = legOver(this.#router.grid, line[k - 1]!, line[k]!)
-      for (let i = 0; i <= parts; i++) if (this.#router.isRed(cellAt(i))) sum += length / (parts + 1)
+      for (let i = 0; i <= parts; i++) if (is(cellAt(i))) sum += length / (parts + 1)
     }
     return sum
   }

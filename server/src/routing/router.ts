@@ -1,11 +1,11 @@
 import FlatQueue from 'flatqueue'
 import { SPARE_M } from '../seascape/along.ts'
-import { UNKNOWN } from '../seascape/tiles.ts'
+import { DRYING, UNKNOWN } from '../seascape/tiles.ts'
 import { closed, deepestAround, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
 import type { Lanes } from './lanes.ts'
 import type { Schemes } from './schemes.ts'
 import { Walls } from './walls.ts'
-import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, HIGH_WATER_COST, IN_FAIRWAY, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
+import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, DRIES_M, HIGH_WATER_COST, IN_FAIRWAY, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
 
 /**
  * The search for a route on a grid (release 0.33): A* in sixteen directions (in eight, a way round
@@ -81,6 +81,10 @@ export class Router {
   readonly #far: number
   /** How much deeper the water close by is (cm), as far as it matters. */
   readonly #deeper: Int16Array
+  /** The same as far as it matters in open water. */
+  readonly #deeperOut: Int16Array
+  /** Within `DEEPER.near` of a marked channel. */
+  #besideMarked: Uint8Array
   /** Cells, then the network's points. */
   #cost: Float32Array
   /** The step into a cell; −1: from a point of the network. */
@@ -97,9 +101,13 @@ export class Router {
     this.#far = Math.min(255, Math.round((SHORE_M / grid.cellM) * 10))
     this.#away = distanceFrom(grid.width, grid.height, (i) => closed(grid.depth[i]!) || grid.depth[i]! < this.#draft, this.#far)
     const cells = grid.width * grid.height
-    const enough = this.#draft + (SPARE_M + DEEPER.enough) * 100
-    this.#deeper = deepestAround(grid, Math.round(DEEPER.near / grid.cellM), enough)
-    for (let i = 0; i < cells; i++) this.#deeper[i]! -= Math.min(enough, Math.max(0, grid.depth[i]!))
+    const deeperBy = (metres: number) => {
+      const enough = this.#draft + (SPARE_M + metres) * 100
+      return deepestAround(grid, Math.round(DEEPER.near / grid.cellM), enough).map((d, i) => d - Math.min(enough, Math.max(0, grid.depth[i]!)))
+    }
+    this.#deeper = deeperBy(DEEPER.channel)
+    this.#deeperOut = deeperBy(DEEPER.open)
+    this.#besideMarked = new Uint8Array(cells)
     this.blocked = new Uint8Array(cells)
     this.channel = new Uint8Array(cells)
     this.beside = new Uint8Array(cells)
@@ -212,7 +220,7 @@ export class Router {
     if (d === UNKNOWN) return UNKNOWN_COST + shore
     if (d === DOUBTFUL) return DOUBTFUL_COST + shore
     // between marks the way is known
-    const deeper = guided ? 0 : costs.deeper * (this.#deeper[i]! / (DEEPER.enough * 100)) ** 2
+    const deeper = guided ? 0 : costs.deeper * Math.min(this.#deeper[i]! / (DEEPER.channel * 100), this.#besideMarked[i] || this.grid.coarse[i] ? 1 : this.#deeperOut[i]! / (DEEPER.open * 100)) ** 2
     if (d < this.#draft) return costs.red ? costs.red[0] + (costs.red[1] * (this.#draft - d)) / 100 + shore + deeper : 0
     const raised = this.grid.raised?.[i]
     // there at high water: the shallower for the way in, the dearer
@@ -222,11 +230,33 @@ export class Router {
     return costs.tight[0] + ((costs.tight[1] - costs.tight[0]) * (this.#draft + spare - d)) / spare + shore + deeper
   }
 
+  /** Once the marked channels are known, or others. */
+  markedAnew(): void {
+    const { width, height, cellM } = this.grid
+    const reach = Math.min(255, Math.round((DEEPER.near / cellM) * 10))
+    this.#besideMarked = distanceFrom(width, height, (i) => !!this.marked[i], reach).map((v) => (v < reach ? 1 : 0))
+  }
+
   /** Whether the water here is too shallow for the draft. */
   isRed = (i: number) => this.grid.depth[i]! < this.#draft
 
+  /** Whether it is only just deep enough, or not even that. */
+  isTight = (i: number) => this.grid.depth[i]! < this.#draft + SPARE_M * 100
+
   /** How much water is missing for the draft (m), where the survey is fine enough to tell. */
   missing = (i: number) => (this.grid.coarse[i] ? 0 : Math.max(0, this.#draft - this.grid.depth[i]!) / 100)
+
+  /** The same only with water enough for the boat right beside it; on a bank falling dry, how high nobody says, all of the draft and `DRIES_M`. */
+  missingBeside = (i: number): number => {
+    const { depth, coarse, width } = this.grid
+    const missing = coarse[i] ? 0 : depth[i] === DRYING ? this.#draft / 100 + DRIES_M : this.missing(i)
+    if (!missing) return 0
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
+      const d = depth[i + y * width + x]
+      if (d !== undefined && d >= this.#draft && d < DOUBTFUL) return missing
+    }
+    return 0
+  }
 
   /** Whether a channel is needed here: too shallow, closed or not known without it. */
   needsChannel = (i: number) => this.isRed(i) || this.grid.depth[i]! >= DOUBTFUL

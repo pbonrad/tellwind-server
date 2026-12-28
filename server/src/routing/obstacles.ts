@@ -5,7 +5,7 @@ import { alternatesIn, cardinalsIn, channelsIn, gatesIn, isolatedIn, lateralsIn,
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landEdgesIn, landIn } from '../seamap/land.ts'
 import { ROCK_SPARE_M } from '../seamap/on-the-way.ts'
-import { areasAt, openAtTimes, restrictedIn } from '../seamap/restricted.ts'
+import { areasAt, openAtTimes, passableIn, restrictedIn } from '../seamap/restricted.ts'
 import { sportBuoysIn, sportRowsIn, type SportRows } from '../seamap/sport.ts'
 import { structuresIn } from '../seamap/structures.ts'
 import { SEAMAP_ZOOM, tilesAlong } from '../seamap/tiles.ts'
@@ -16,7 +16,7 @@ import { Fairways, type WideLeg } from './fairways.ts'
 import { closed as shut } from './grid.ts'
 import { Lanes } from './lanes.ts'
 import type { Router } from './router.ts'
-import { AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, IN_ROW, MARK_ROW, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
+import { ACROSS_ROW, AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, IN_ROW, MARK_ROW, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
 import { insideShoals } from './shoals.ts'
 
 interface Rock {
@@ -46,16 +46,22 @@ export class Obstacles {
   /** Which prohibited areas each of those cells lies in. */
   readonly #closedBy = new Map<number, (number | null)[]>()
   readonly limited = new Set<number>()
+  /** Those of them in swimming areas and marine farms only: no matter in a marked channel or a fairway. */
+  readonly #passable = new Set<number>()
   /** The last resort: through a prohibited area rather than no way at all ("On the way" says so). */
   through = false
   readonly cardinals = new Map<string, Cardinal>()
   readonly piles = new Map<string, [number, number]>()
   readonly #structures = new Map<string, Rock>()
   readonly laterals = new Map<string, Lateral>()
+  /** Those where channels part, as marks of the other side. */
+  readonly #junctions = new Map<string, Lateral>()
   /** Every tile read, for the channels: their marks may lie in several. */
   readonly read: Tile[] = []
   /** Neighbours in rows of marks that are dear to cross: the line found without would weave through them. */
   woven: [Lateral, Lateral][] = []
+  /** Rows to go round, though crossed only once. */
+  round: [Lateral, Lateral][] = []
   /** Replaced, never changed, once the tiles show others. */
   channels: Channel[] = []
   /** From gate to gate, where marks stand too far apart for a channel, and between those that stand by turns. */
@@ -103,12 +109,12 @@ export class Obstacles {
 
   /** Everything known on the grid: closed as far as `radius` (m) round rocks, dearer beside marks; and what the canals cost with it. */
   block(radius: number, ends: [number, number], costs: Costs): void {
-    const { grid, blocked, slow } = this.#router
+    const { grid, blocked, slow, marked, channel } = this.#router
     const { width, height, cellM } = grid
     blocked.fill(0)
     for (const i of this.#land) blocked[i] = 1
     slow.fill(0)
-    for (const i of this.limited) slow[i] = 1
+    for (const i of this.limited) if (!this.#passable.has(i) || !(marked[i] || channel[i] || this.fairways.maps(i))) slow[i] = 1
     const around = this.#around()
     for (const i of this.closed) {
       if (this.through || around.has(i)) slow[i] = 1
@@ -197,6 +203,7 @@ export class Obstacles {
       }
     }
     this.#router.lanes?.mark(marked)
+    this.#router.markedAnew()
     // one channel's inside may lie beside another
     for (let i = 0; i < inside.length; i++) if (inside[i]) beside[i] = 0
   }
@@ -245,7 +252,7 @@ export class Obstacles {
         }
       }
     }
-    for (const [a, b] of this.woven) {
+    for (const [[a, b], dear] of [...this.round.map((r) => [r, ACROSS_ROW] as const), ...this.woven.map((r) => [r, IN_ROW] as const)]) {
       const [p, q] = [grid.positionOf(...a.place), grid.positionOf(...b.place)]
       const parts = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) * 3)
       let last: { x: number; y: number } | null = null
@@ -254,7 +261,7 @@ export class Obstacles {
         if (x < 0 || y < 0 || x >= width || y >= height) continue
         // without gaps: no step leads through between two of its cells that meet at a corner
         for (const cell of last && last.x !== x && last.y !== y ? [y * width + x, last.y * width + x] : [y * width + x]) {
-          if (slow[cell] !== 1 && !marked[cell] && !open(cell)) slow[cell] = IN_ROW
+          if (dear === ACROSS_ROW || (slow[cell] !== ACROSS_ROW && slow[cell] !== 1 && !marked[cell] && !open(cell))) slow[cell] = dear
         }
         last = { x, y }
       }
@@ -275,21 +282,50 @@ export class Obstacles {
         }
       }
     }
-    for (const cell of this.#router.walls.cells) if (!slow[cell] && !marked[cell]) slow[cell] = BESIDE_WALL
+    for (const cell of this.#router.walls.cells) if (!slow[cell] && !marked[cell] && !this.fairways.maps(cell)) slow[cell] = BESIDE_WALL
     this.fairways.price()
   }
 
-  /** Neighbours in a row of marks of one colour (`MARK_ROW`): each is one of the two nearest to the other. Two that both have one of the other colour across are a channel's; a row goes on up to its first one (off Kornwerderzand, 2026-12-27: behind BO 1). */
+  /** Neighbours in a row of marks of one colour (`MARK_ROW`): each is one of the two nearest to the other. Two that both have one of the other colour across are a channel's; a row goes on up to its first one (off Kornwerderzand, 2026-12-27: behind BO 1).
+   * A mark where channels part ends the rows of both colours; those of a harbour's entrance belong to none (off Stavoren, 2026-12-28). */
   #rows(): [Lateral, Lateral][] {
-    const all = [...this.laterals.values()]
+    const all = [...this.laterals.values()].filter((l) => l.at !== 'harbour')
     const paired = all.map((l) => oppositeOf(l, all) !== null)
     const apart = (a: Lateral, b: Lateral) => distances([a.place, b.place])[1]!
     const next = all.map((l) => all.flatMap((o, k) => (o !== l && o.side === l.side && apart(o, l) <= MARK_ROW.apart ? [{ k, off: apart(o, l) }] : [])).sort((a, b) => a.off - b.off).slice(0, 2).map(({ k }) => k))
-    return all.flatMap((l, i) => next[i]!.filter((k) => k > i && next[k]!.includes(i) && !(paired[i] && paired[k])).map((k): [Lateral, Lateral] => [l, all[k]!]))
+    const pairs = all.flatMap((l, i) => next[i]!.filter((k) => k > i && next[k]!.includes(i) && !(paired[i] && paired[k])).map((k): [Lateral, Lateral] => [l, all[k]!]))
+    const known = new Map<Lateral, number>()
+    for (const l of pairs.flat()) known.set(l, (known.get(l) ?? 0) + 1)
+    for (const [key, l] of this.laterals) {
+      if (l.at !== 'junction') continue
+      const others = all.filter((o) => o.side !== l.side && apart(o, l) <= MARK_ROW.close)
+      if (!others.length) continue
+      const nearest = others.reduce((a, b) => (apart(b, l) < apart(a, l) ? b : a))
+      if (known.get(nearest) !== 1) continue
+      if (!this.#junctions.has(key)) this.#junctions.set(key, { ...l, side: nearest.side })
+      pairs.push([nearest, this.#junctions.get(key)!])
+    }
+    return pairs
   }
 
   /** The rows of marks a line crosses out and back within `MARK_ROW.hop`, but for those known (`woven`). */
   wovenBy(line: [number, number][]): [Lateral, Lateral][] {
+    const { pairs, crossings, whole } = this.#crossings(line)
+    const hops = (row: Lateral) => {
+      const there = (crossings.get(row) ?? []).sort((x, y) => x - y)
+      return there.some((x, k) => k > 0 && x - there[k - 1]! <= MARK_ROW.hop)
+    }
+    return pairs.filter(([a, b]) => hops(whole(a)) && !this.woven.some(([c, d]) => c === a && d === b))
+  }
+
+  /** The rows of marks a line crosses, each whole. */
+  rowsAcross(line: [number, number][]): [Lateral, Lateral][][] {
+    const { pairs, crossings, whole } = this.#crossings(line)
+    return [...crossings.keys()].map((row) => pairs.filter(([a]) => whole(a) === row))
+  }
+
+  /** The rows, and where a line crosses each (m from its start). */
+  #crossings(line: [number, number][]) {
     const { grid } = this.#router
     const pairs = this.#rows()
     const row = new Map<Lateral, Lateral>()
@@ -311,11 +347,7 @@ export class Obstacles {
         crossings.set(whole(a), [...(crossings.get(whole(a)) ?? []), here])
       })
     }
-    const hops = (row: Lateral) => {
-      const there = (crossings.get(row) ?? []).sort((x, y) => x - y)
-      return there.some((x, k) => k > 0 && x - there[k - 1]! <= MARK_ROW.hop)
-    }
-    return pairs.filter(([a, b]) => hops(whole(a)) && !this.woven.some(([c, d]) => c === a && d === b))
+    return { pairs, crossings, whole }
   }
 
   /** Reads the tiles along a line that were not read yet. */
@@ -399,7 +431,10 @@ export class Obstacles {
       if (area?.entry === 'closed') {
         this.closed.add(cell)
         this.#closedBy.set(cell, all.filter((a) => a.entry === 'closed').map((a) => a.osmId))
-      } else if (area && !openAtTimes(area)) this.limited.add(cell)
+      } else if (area && !openAtTimes(area)) {
+        this.limited.add(cell)
+        if (all.every(passableIn)) this.#passable.add(cell)
+      }
     }
     return found.areas.flatMap(({ box }) => [
       ...(box[0] <= 0 ? [{ x: tile.x - 1, y: tile.y }] : []),

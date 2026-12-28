@@ -565,6 +565,27 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   fairway. A corner cut outside of one and back within 3 nm is taken back where that costs at most 500 m (Roompot, a red buoy passed outside). Off Helsinki the line stays in the fairway all the way (owner: "I would rather stay in
   the fairway"): what kept it out were the zones around its own buoys and cardinal marks, which no longer count inside a fairway near a danger. At Enkhuizen the bend through the Naviduct stays: the straight
   Krabbersgatsluis is for commercial shipping only, at most 6 m high (Dutch register). A row of marks not crossed out and back: up to 1.5 nm (1 before), 500 m longer (250).
+- River marks, swimming areas and marine farms (owner, 2026-12-28, "more rules that we should follow"): red and green marks of rivers and harbours, and those mapped without a category, count like the ones at sea.
+  Suggested routes go round swimming areas and marine farms where there is a way, but along a channel marked through one; dear, not closed, as the map seldom prohibits anything there.
+- Straight before Enkhuizen (owner, 2026-12-28: "could we straighten the route before Enkhuizen when using the fairways?"): two corners in open water become one where the next leg goes on past its corner, here earlier into the
+  fairway, and the way costs no more than a corner is worth (`BEND`). Only 1 km or more from marks and not in fairways: everywhere, 50 of the 55 known routes changed, some to the outside of a buoy.
+- **In the middle of the fairway, everywhere** (owner, 2026-12-28: "we anyhow decided to plan the routes in the middle of the fairway as they are used in both directions"): with as few turns as possible, in fairways
+  mapped as areas and between buoys alone, ships' fairways too (the Elbe, where the line ran along the green buoys). North of the locks at Enkhuizen: one turn, one straight leg to KG 9, then north, as the owner drew it.
+  On the finished line the corners in a fairway move to its middle, a sharp turn being dearer than a gentle one, and a leg over 1.5 km may turn once more where that brings it back (`Drawing.throughFairways`, `FAIRWAY_TURNS`);
+  the shore, a breakwater and deeper water beside say nothing there, too shallow water, rocks and closed areas as everywhere. At most 3 % or 500 m longer for a stretch. Before and after, off the middle: Den Helder to Harlingen
+  39 to 13 %, Lelystad to Urk 36 to 12 %. Of the 55 known routes only 14 use fairways mapped as areas, nearly all Dutch; elsewhere the buoys tell. Tried and dropped: the price of the edge in the search itself (leaving the
+  fairway became attractive, Helsinki), and searching once more for it (what the tiles had shown by then led elsewhere at the Marsdiep, 1 km longer). `Search.tidied` keeps the line as it was where the new one is worse or leaves a fairway.
+- Hamford Water (owner, 2026-12-28, Harwich to Titchmarsh Marina, "this should not happen"): the line of a river on the map lies on a bank that falls dry, the channel right beside. Too shallow water on a mapped line cost
+  more only for fairways, and a bank falling dry counted as deep. Now rivers too where there is water enough right beside (`missingBeside`, `DRIES_M`), and a join over open water is never cheaper than that water.
+  Moerdijk to Dordrecht now takes the buoyed Beneden Merwede and not the shallow Wantij.
+- A row of buoys for pleasure craft by itself (owner, 2026-12-28, Lelystad to Stavoren, "a bad idea"): the green-white ones from Enkhuizen round to Trintelhaven had no red marks opposite and were left out, and the line cut through behind
+  the cardinal mark at their corner. Such a row counts too now, dear to cross (`Lanes`), and goes on round a corner (`roundCorners`). One bend in open water moves in as far as the way allows (`BEND.inwards`): the turn is at the mark.
+- Compared with routes the owner made in Navionics (2026-12-28, 17 routes, not in the repository: they are the owner's own): with today's rules most are within 2 % of their length. What made Tellwind's longer or odd was not the buoys but the
+  rule "rather in deeper water": on the IJsselmeer and Markermeer 4 m counted as dear because 5.5 m lay near. In open water it now stops mattering sooner (`DEEPER.open`); beside marked channels and on coarse surveys it stays
+  as it was, or lines led over banks (Lowestoft, Saint-Malo).
+- Round rows of buoys (owner, 2026-12-28, Lelystad to Stavoren, "but this should not happen"): the red and the green row round the Vrouwezand were crossed, once each, which "not out and back" does not catch. Now such a row is gone round where
+  that is at most a tenth longer, there by the red-green buoy where both meet. Not rows that are one side of a fairway: then the way to a harbour behind it (Oudeschild) went round outside of the next buoy.
+- No detour to a ships' lane in open water (owner, 2026-12-28, north of the Houtribsluis and of Enkhuizen, "too much"): a line is brought back into a mapped fairway only near a danger or beside red or green buoys.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

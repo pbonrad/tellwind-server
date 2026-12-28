@@ -83,7 +83,7 @@ const nameOf = (item: Item): string => {
   if (item.kind === 'border') return `${sideName(item.from)} → ${sideName(item.to)}`
   if (item.kind === 'land') return t('way.land')
   if (item.kind === 'breakwater') return t('way.breakwater')
-  if (item.kind === 'area') return t(`way.area.${item.entry}`)
+  if (item.kind === 'area') return t(`way.area.${goneRound(item) ?? item.entry}`)
   if (item.kind === 'lanes') return t('way.lanes')
   if (item.kind === 'depth') return t(item.tide !== undefined ? 'way.depth.tide' : item.unsure ? 'way.depth.unsure' : item.tight ? 'way.depth.tight' : 'way.depth.shallow')
   if (item.kind === 'rock') return item.name ?? rockName(item)
@@ -120,6 +120,9 @@ function Name({ item }: { item: Item }) {
     </span>
   )
 }
+
+/** Swimming areas and marine farms (0.38): suggested routes go round them, but the map prohibits nothing there. */
+export const goneRound = ({ entry, categories }: RouteArea) => (entry === 'limited' ? (['swimming_area', 'marine_farm'] as const).find((k) => categories.includes(k)) : undefined)
 
 /** What a restricted area is for, where it is mapped and known here. */
 function areaKinds({ categories }: RouteArea): string[] {
@@ -325,7 +328,7 @@ export function WayDetails({ way, id, subject = 'route' }: { way: OnTheWayData; 
       </p>
       <RegisterFacts item={item} link />
       {item.kind === 'bridge' ? <BridgeFacts bridge={item} /> : null}
-      {item.kind === 'area' && item.entry === 'limited' ? <p className="muted way-facts">{t('way.area.limitedHint')}</p> : null}
+      {item.kind === 'area' && item.entry === 'limited' && !goneRound(item) ? <p className="muted way-facts">{t('way.area.limitedHint')}</p> : null}
       {(item.kind === 'bridge' || item.kind === 'lock') && item.name !== item.mappedName ? (
         <p className="muted way-facts">{item.mappedName ? t('way.mappedAs', { name: item.mappedName }) : t('way.mappedUnnamed')}</p>
       ) : null}

@@ -29,9 +29,10 @@ export const SHORTEST: Costs = { canal: 1.05, tight: [1, 1.05], red: [1.6, 1.5],
  * Rather in deep water when that is close by (`near`), than over a shoal or between rocks where the depth is just enough: off
  * Saint-Malo. Measured against the water around, so that a lake of much the same depth all over (IJsselmeer) is not
  * gone round: it grows with the square, a metre more hardly counts.
- * `enough`: more than this below the draft and what is kept from it is no better.
+ * More than this below the draft and what is kept from it is no better: `channel` m beside a marked channel and where the survey is coarse,
+ * `open` m in open water, where more water under the keel is no reason for a longer way (owner, 2026-12-28, Lelystad to Stavoren); never dearer than by the first.
  */
-export const DEEPER = { near: 500, enough: 3 }
+export const DEEPER = { near: 500, channel: 3, open: 1.5 }
 
 /** Water of unknown depth, and water shallow only because a coarse survey lies beside land (`DOUBTFUL`, grid.ts). */
 export const UNKNOWN_COST = 2
@@ -50,11 +51,13 @@ export const MARKED_LESS = 0.15
 export const OPEN_LESS = 0.05
 /** The least any cell can cost. */
 export const LEAST_COST = 1 - MARKED_LESS
-/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; right beside a breakwater; between two marks of a row the line wove through; in a wide fairway; behind a bank beside one; in a fairway in open water. */
-export const SLOW_COST = [0, 5, 1.5, 1.5, 3, -MARKED_LESS, 1.5, -OPEN_LESS]
+/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; right beside a breakwater; between two marks of a row the line wove through; in a wide fairway; behind a bank beside one; in a fairway in open water; across a row of marks to go round. */
+export const SLOW_COST = [0, 5, 1.5, 1.5, 3, -MARKED_LESS, 1.5, -OPEN_LESS, 40]
 /** A canal's line does not pay it, as dams along its banks are mapped as groynes (the Ringvaart at the Kagerplassen). */
 export const BESIDE_WALL = 3
 export const IN_ROW = 4
+/** Between two marks of a row the line would cross, though only once: about two kilometres. */
+export const ACROSS_ROW = 8
 /**
  * Rather in a wide fairway than outside of it (owner, 2026-12-27; before, a small boat stayed outside, as beside the Elbe), as between the marks of a
  * narrow one, and on no side of it (2026-12-28). Lines of canals and fairways on the map pay neither.
@@ -65,8 +68,9 @@ export const OPEN_FAIRWAY = 7
 /**
  * Such a fairway counts up to so far `beside` its marks (m): there a gully behind a bank too shallow for the boat is dear, one with another bank at most so far (`gully`) on its other side, where a line goes on for this share of a leg `along` it.
  * One mapped as an area counts as much where land or water too shallow for the boat is this near (`danger`), the way among skerries and banks; in open water less (`OPEN_LESS`).
+ * Its middle is where going on from the edge leads less than so many cells further from it for each cell (`climb`).
  */
-export const FAIRWAY_M = { beside: 2500, gully: 1500, along: 0.3, danger: 1000 } as const
+export const FAIRWAY_M = { beside: 2500, gully: 1500, along: 0.3, danger: 1000, climb: 0.5 } as const
 /** Beside land means nearer than this. */
 export const SHORE_M = 300
 
@@ -138,15 +142,18 @@ export const SAFE_WATER = { off: [100, 1000], within: 9260, least: 300, longer: 
  * Red or green marks up to `apart` (m) from the next one of their colour, those of a fairway too wide for pairs, are a row. A line that crosses one row
  * out and back within `hop` (m; for longer it follows the row's other side: Stavoren to Lemmer) is searched again with it dear to cross (owner, 2026-12-26: off Harwich, round the outside of a red buoy into the ships' channel);
  * `apart` was 1300 until 2026-12-28: in the Texelstroom the next red buoy is 1800 m on, and a line cut the corner outside of one (owner), off Helsinki 3 km; `hop` 1852 and `longer` 250: a bend cut over 2.6 km (Harlingen to Terschelling).
+ * One crossed only once is gone round as well (`Search.roundRows`, owner, 2026-12-28: the Vrouwezand before Stavoren), where that is at most this share longer (`round`), always up to `longer`, never over `most` (m). Up to so many
+ * `rows` for each route, each searched up to so many times (`looks`), as every line shows more of it. Only a row with `least` pairs of marks up to `close` (m) apart that reaches over `long` (m): marks among islands are none (Nynäshamn, Olbia).
+ * One side of a fairway, most of its marks with the other colour within `across` (m), is crossed to a harbour behind it (Oudeschild).
  * Taken where it is at most so much `longer` (m) and has no more too shallow water. Dear for every line, 15 of the 27 known routes changed, some for the worse.
  */
-export const MARK_ROW = { apart: 3200, hop: 2778, longer: 500 } as const
+export const MARK_ROW = { apart: 3200, hop: 2778, longer: 500, round: 0.1, most: 3000, looks: 3, rows: 3, least: 3, close: 1500, long: 2000, across: 1500 } as const
 /**
  * On a fairway mapped as an area a route stays in it where that is not much longer (owner, 2026-12-28): a line that leaves one and is back in one within `hop` (m), more than `off` (m) long outside, is
  * searched again with its edge there dear to cross, by the same terms as a row of marks. Up to `most` such places for each route, the longest first; dear up to `beside` (m) further
- * along the edge, or the line slips out there. Not taken with more than `turn` degrees of turning in all: no bump for it (Lemmer). It finds what the rows miss: the last buoy before a harbour (Roompot), other channels' marks in between (Helsinki).
+ * along the edge, or the line slips out there. Only near a danger at both ends, or with a red or green mark within `marks` (m) of the part outside: a ships' lane in open water without buoys is no reason to keep to it (Houtribsluis). Not taken with more than `turn` degrees of turning in all: no bump for it (Lemmer). It finds what the rows miss: the last buoy before a harbour (Roompot), other channels' marks in between (Helsinki).
  */
-export const LEFT = { hop: 5556, off: 150, beside: 500, turn: 45, most: 4 } as const
+export const LEFT = { hop: 5556, off: 150, beside: 500, turn: 55, most: 4, marks: 750 } as const
 
 // ---- Marks, structures and areas (obstacles.ts) ----
 
@@ -200,6 +207,14 @@ export const SPORT = { next: 1000, narrowest: 40, widest: 300, across: 1500, out
 export const CORNER_M = 250
 /** Near its corners a line may turn anywhere: a place to do so this often, up to this far from them; elsewhere so many over its whole length. Beside a cardinal mark at so many times its `ROOM_M`: the legs from there pass nearer than the corner. */
 export const TURNS = { every: 40, corner: 200, along: 100, room: 1.2 }
+/** A bend this far (m) from every red, green or cardinal mark is in open water: two corners there become one, looked for this often and this far (m) past the next one; one alone moves in towards the straight way, in so many steps (`inwards`), at most so much `dearer`; one that saves less than `spared` goes. */
+export const BEND = { marks: 1000, every: 100, far: 1000, inwards: 20, dearer: 1.05, spared: 1.02 }
+/**
+ * In the middle of a fairway (owner, 2026-12-28): each corner in one, at most `most` at a time, may move up to `cells` to a place near its middle (at most `middle` of the way to its edge; one of every few cells, `every`, the nearest `places`),
+ * and a leg along the edge costs so much more (`edge`), none of it in the middle. A leg longer than `leg` (m) may turn at up to `parts` - 1 places on its way too (`extra`: places for each).
+ * At most this share `longer`, or as much as past a row of marks where that is more.
+ */
+export const FAIRWAY_TURNS = { cells: 26, most: 8, edge: 0.4, middle: 0.2, every: 3, places: 80, extra: 25, leg: 1500, parts: 4, longer: 0.03 }
 /** A line is made straighter at most so often: each time it finds new places to turn on the straighter one. */
 export const MOST_ROUNDS = 5
 /** A canal's line needs no more points than keep it this near: few enough to edit, and for a plotter. */
@@ -217,6 +232,8 @@ export const JOINED = 3
  * older one (the Slenk, 2026-12-25). At 16 no line got better than at 8.
  */
 export const FAIRWAY_SHALLOW = 8
+/** A bank falling dry counts as this much higher than the lowest tide (m): never the way with water enough right beside it (Hamford Water, 2026-12-28). */
+export const DRIES_M = 3
 /** A canal has to be so much wider than the boat; a boat whose beam is not known counts as `BEAM_M` wide. */
 export const WIDER_M = 6
 export const BEAM_M = 4

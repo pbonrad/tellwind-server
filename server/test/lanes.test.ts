@@ -48,9 +48,12 @@ describe('lanes for pleasure craft', () => {
     }
   })
 
-  it('none without such buoys, or without the other side of the fairway', () => {
-    const { grid, rows } = water(200)
+  it('none without such buoys; without the other side of the fairway the row alone is dear to cross (Trintelhaven, 2026-12-28)', () => {
+    const { grid, rows, at } = water(200)
     expect(Lanes.on(grid, { sides: [] })).toBeNull()
-    expect(Lanes.on(grid, { sides: [{ sport: [], main: [], marks: [] }, rows.sides[1]!] })).toBeNull()
+    const lanes = Lanes.on(grid, { sides: [{ sport: [], main: [], marks: [] }, rows.sides[1]!] })!
+    expect(lanes.extra(at(-350))).toBe(SPORT.cost.row)
+    // on neither side of it more
+    expect([lanes.extra(at(-200)), lanes.extra(at(-550)), lanes.isLane(at(-250))]).toEqual([0, 0, false])
   })
 })

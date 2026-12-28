@@ -270,6 +270,17 @@ describe('depths and rocks along a planned route (0.33)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('0.50 nm of this route lies in an area where entry is prohibited.')
   })
 
+  it('swimming areas and marine farms by their name, no word of permission (0.38)', () => {
+    const farm = { id: '32', name: null, entry: 'limited' as const, categories: ['marine_farm'], distance: 4000, length: 926, position: at(53.1), line: [[5.3, 53], [5.31, 53]] }
+    const data = { ...shoals([]), areas: [farm, { ...farm, id: '33', categories: ['swimming_area'], distance: 6000 }] }
+    show(data, 'route')
+    expect(text()).toContain('Marine farmFor 0.50 nm')
+    expect(text()).toContain('Swimming areaFor 0.50 nm')
+    cleanup()
+    render(<WayDetails way={data} id="32" />)
+    expect(screen.queryByText(/only with permission/)).toBeNull()
+  })
+
   it('traffic lanes: how long, nothing more; not beside the weather, nor under way', () => {
     const data = { ...shoals([]), lanes: [{ id: '40', distance: 8000, length: 18520, position: at(53.1), line: [[5.3, 53], [5.31, 53]] as [number, number][] }] }
     show(data, 'route')

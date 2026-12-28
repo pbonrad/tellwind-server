@@ -126,7 +126,7 @@ export class Canals {
       const [p, q] = [this.#grid.positionOf(...a), this.#grid.positionOf(...b)]
       const parts = Math.max(1, Math.ceil(apart(p, q)))
       for (let k = 0; k <= parts; k++) {
-        for (const { way } of this.net.near({ x: p.x + ((q.x - p.x) * k) / parts, y: p.y + ((q.y - p.y) * k) / parts }, half)) if (this.net.ways[way]!.fairway) this.#marked.add(way)
+        for (const { way } of this.net.near({ x: p.x + ((q.x - p.x) * k) / parts, y: p.y + ((q.y - p.y) * k) / parts }, half)) this.#marked.add(way)
       }
     }
   }
@@ -524,9 +524,11 @@ export class Canals {
         this.#cost[way] = Infinity
         return
       }
-      const factor = w.line < 0 ? JOINED : this.#narrow.has(way) ? NARROW : costs.canal
-      // through open water the depths decide, not a line on the map alone: channels move. Where marks agree with it, they do
-      const missing = water && w.fairway && !this.#marked.has(way) ? this.#router.missing(cell) : 0
+      // a join over open water never cheaper than that water: no way out and back over two of them (Hamford Water, 2026-12-28)
+      const factor = w.line < 0 ? Math.max(JOINED, water ? this.#router.costOf(cell, costs) : 0) : this.#narrow.has(way) ? NARROW : costs.canal
+      // through open water the depths decide, not a line on the map alone, fairway or river: channels move. Where marks agree with it, they do
+      // a river's line only with water enough right beside: elsewhere it may be the only way (the Biesbosch)
+      const missing = this.#marked.has(way) ? 0 : water && w.fairway ? this.#router.missing(cell) : this.#router.missingBeside(cell)
       // never cheaper than water just deep enough beside it (before Den Oever, 2026-12-25)
       const shallow = missing ? Math.max(costs.tight[1] + costs.edge, FAIRWAY_SHALLOW * missing) : 0
       this.#cost[way] = (w.length * (factor + shallow + slowCostOf(cell) + (extra || (w.line >= 0 && onLines.has(this.#doors.get(cell)!)) ? 0 : (barredCost[bar] ?? 0))) + extra) / cellM

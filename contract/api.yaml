@@ -4420,8 +4420,8 @@ components:
         entry:
           type: string
           enum: [closed, limited]
-          description: 'closed: entry prohibited; limited: only at certain times or with permission (when is not mapped)'
-        categories: { type: array, items: { type: string }, description: 'As mapped: military, firing, nature_reserve, bird_sanctuary, seal_sanctuary, safety …' }
+          description: 'closed: entry prohibited; limited: only at certain times or with permission (when is not mapped), or a swimming area or marine farm (nothing prohibited on the map)'
+        categories: { type: array, items: { type: string }, description: 'As mapped: military, firing, nature_reserve, bird_sanctuary, seal_sanctuary, safety, swimming_area, marine_farm …' }
         distance: { type: number, description: "m from the start along the line to where it begins" }
         length: { type: number, description: m }
         position: { $ref: '#/components/schemas/Position', description: The middle of the stretch. }

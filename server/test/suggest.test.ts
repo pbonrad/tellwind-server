@@ -219,6 +219,53 @@ describe('suggested routes (0.33)', () => {
     }
   })
 
+  it('a row of green-white buoys by itself, round a corner at a cardinal mark, is gone round, not cut through; one turn close to the corner (Trintelhaven, 2026-12-28)', async () => {
+    const grid = water((set) => set(0, 100, 60, 156, LAND))
+    // from the land out to the corner in the east and back, some 700 m from one to the next
+    const arm = (dir: number) => Array.from({ length: 5 }, (_, k): [number, number] => at(grid, 64 + k * 15, 128 + dir * (52 - k * 11)))
+    const corner = at(grid, 131, 128)
+    const seamap: NonNullable<Parameters<typeof suggestOn>[3]['seamap']> = async (ids) =>
+      ids.map((t) => vectorTile([
+        ...[...arm(1), ...arm(-1)].map((p) => ({ layer: 'seamark' as const, type: 1 as const, points: [p], properties: { type: 'buoy_lateral', category: 'danger_left' } })),
+        { layer: 'seamark' as const, type: 1 as const, points: [corner], properties: { type: 'buoy_cardinal', category: 'east' } },
+      ], 14, t.x, t.y))
+    const { line } = (await go(grid, [105, 20], [105, 236], { seamap })).routes[0]!
+    const cells = line.map((p) => grid.positionOf(...p))
+    const crossing = cells.slice(1).flatMap((b, k) => {
+      const c = cells[k]!
+      return (c.y - 128) * (b.y - 128) <= 0 ? [c.x + ((b.x - c.x) * (128 - c.y)) / (b.y - c.y || 1)] : []
+    })
+    expect(Math.min(...crossing)).toBeGreaterThan(131)
+    expect(Math.max(...crossing)).toBeLessThan(145)
+    expect(line.length).toBeLessThanOrEqual(4)
+    // into it, to a place inside: crossed once
+    expect((await go(grid, [105, 20], [80, 128], { seamap })).status).toBe('ok')
+  })
+
+  it('in the middle between buoys, not along the ones on the inside of the bend (Elbe, 2026-12-28)', async () => {
+    // red and green buoys, 14 cells either side of the middle of a fairway that bends to the north and back, shallow beside it
+    const middle = (x: number) => 150 - 30 * Math.sin(((x - 30) * Math.PI) / 195)
+    const grid = water((set) => {
+      for (let x = 30; x < 225; x++) {
+        set(x, Math.round(middle(x)) + 16, x, Math.round(middle(x)) + 32, 50)
+        set(x, Math.round(middle(x)) - 32, x, Math.round(middle(x)) - 16, 50)
+      }
+    })
+    const buoys = Array.from({ length: 14 }, (_, k) => 30 + k * 15).flatMap((x) => [['port', -14], ['starboard', 14]].map(([category, off]) => ({ place: at(grid, x, Math.round(middle(x)) + Number(off)), category: String(category) })))
+    const { line } = (await go(grid, [32, 150], [223, 150], {
+      seamap: async (ids) => ids.map((t) => vectorTile(buoys.map(({ place, category }) => ({ layer: 'seamark' as const, type: 1 as const, points: [place], properties: { type: 'buoy_lateral', category } })), 14, t.x, t.y)),
+    })).routes[0]!
+    // how far off the middle in all, in cells; the ends lie on it
+    const cells = line.map((p) => grid.positionOf(...p))
+    const off = cells.slice(1).flatMap((b, k) => Array.from({ length: Math.ceil(b.x - cells[k]!.x) }, (_, i) => {
+      const t = i / (b.x - cells[k]!.x)
+      const [x, y] = [cells[k]!.x + i, cells[k]!.y + (b.y - cells[k]!.y) * t]
+      return Math.abs(y - middle(x))
+    }))
+    expect(off.reduce((x, y) => x + y) / off.length).toBeLessThan(4)
+    expect(line.length).toBeLessThan(6)
+  })
+
   /** A fairway mapped as an area, by its corners in cells. */
   const mapped = (grid: Grid, corners: [number, number][]) => [
     vectorTile([{ layer: 'seamark', type: 3, points: [...corners, corners[0]!].map(([x, y]) => grid.placeAt(x, y)), properties: { type: 'fairway' } }], 11, 1055, 668),
@@ -234,7 +281,7 @@ describe('suggested routes (0.33)', () => {
       const [a, b] = [line[k - 1]!, line[k]!]
       for (let t = 0; t < 1000; t++) if (cells.has(grid.cellAt(a[0] + ((b[0] - a[0]) * t) / 1000, a[1] + ((b[1] - a[1]) * t) / 1000))) sum += distances([a, b])[1]! / 1000
     }
-    return { inside: sum, length: distances(line).at(-1)! }
+    return { inside: sum, length: distances(line).at(-1)!, line }
   }
 
   it('a fairway mapped as an area: no detour to one in open water, but one near shallows (Helsinki and the IJsselmeer, 2026-12-28)', async () => {
@@ -251,9 +298,94 @@ describe('suggested routes (0.33)', () => {
   it('stays on a mapped fairway through a bend where the short cut saves little (Roompot, 2026-12-28)', async () => {
     // from the west to its middle, 10 cells south of the straight way, and on to the east
     const bend: [number, number][] = [[60, 122], [128, 132], [196, 122], [196, 130], [128, 140], [60, 130]]
-    const { inside, length } = await insideOf(water(() => {}), bend, [64, 126], [192, 126])
+    const open = water(() => {})
+    const buoys = [100, 128, 156].map((x) => at(open, x, x === 128 ? 131 : 127))
+    const seamap: NonNullable<Parameters<typeof suggestOn>[3]['seamap']> = async (ids) =>
+      ids.map((t) => vectorTile(buoys.map((p) => ({ layer: 'seamark' as const, type: 1 as const, points: [p], properties: { type: 'buoy_lateral', category: 'port' } })), 14, t.x, t.y))
+    const { inside, length } = await insideOf(open, bend, [64, 126], [192, 126], true, seamap)
     // but for a cell at its corner; straight it is 0.42
     expect(inside / length).toBeGreaterThan(0.85)
+    // a ships' lane without red and green buoys, no shallows near: straight on (north of the Houtribsluis, 2026-12-28)
+    const lane = await insideOf(open, bend, [64, 126], [192, 126])
+    expect(lane.line).toHaveLength(2)
+  })
+
+  it('plenty of water under the keel: straight on, though it is deeper close by (IJsselmeer, 2026-12-28)', async () => {
+    // 2 m to spare all the way; a channel 1.5 m deeper bends away to the north and back
+    const lake = water((set) => {
+      set(0, 0, 255, 255, 420)
+      for (let x = 20; x <= 235; x++) set(x, Math.round(120 - 18 * Math.sin(((x - 20) * Math.PI) / 215)), x, Math.round(128 - 18 * Math.sin(((x - 20) * Math.PI) / 215)), 570)
+    })
+    expect((await go(lake)).routes[0]!.line).toHaveLength(2)
+  })
+
+  describe('two rows of buoys that meet at a red-green one, round a shoal (the Vrouwezand before Stavoren, 2026-12-28)', () => {
+    // red ones to the east, green ones to the north-east, 13 cells (600 m) apart; the shoal between is deep enough for the boat
+    const tip: [number, number] = [70, 128]
+    const red = Array.from({ length: 9 }, (_, k): [number, number] => [80 + k * 13, 137 + Math.min(k, 3) * 6])
+    const green = Array.from({ length: 7 }, (_, k): [number, number] => [77 + k * 8, 118 - k * 10])
+    const seamap = (grid: Grid): NonNullable<Parameters<typeof suggestOn>[3]['seamap']> => {
+      const mark = (category: string) => (p: [number, number]) => ({ layer: 'seamark' as const, type: 1 as const, points: [at(grid, ...p)], properties: { type: 'buoy_lateral', category } })
+      const marks = [...red.map(mark('port')), ...green.map(mark('starboard')), mark('preferred_channel_port')(tip)]
+      return async (ids) => ids.map((t) => vectorTile(marks, 14, t.x, t.y))
+    }
+    /** Where a line crosses the row of a colour, the tip's gap with it. */
+    const crossed = (grid: Grid, line: [number, number][], row: [number, number][]) => {
+      const cells = line.map((p) => grid.positionOf(...p))
+      const side = (p: number[], q: number[], x: number, y: number) => Math.sign((q[0]! - p[0]!) * (y - p[1]!) - (q[1]! - p[1]!) * (x - p[0]!))
+      const all = [tip, ...row].map(([x, y]): [number, number] => [x + 0.5, y + 0.5])
+      return all.slice(1).filter((q, i) => cells.slice(1).some((b, k) => {
+        const [a, p] = [cells[k]!, all[i]!]
+        return side(p, q, a.x, a.y) !== side(p, q, b.x, b.y) && side([a.x, a.y], [b.x, b.y], p[0]!, p[1]!) !== side([a.x, a.y], [b.x, b.y], q[0]!, q[1]!)
+      })).length
+    }
+
+    it('goes round the tip, not across both, where that is hardly longer', async () => {
+      // the green ones end at the shore
+      const grid = water((set) => set(118, 20, 200, 66, LAND))
+      const { line } = (await go(grid, [100, 235], [96, 30], { seamap: seamap(grid) })).routes[0]!
+      expect([crossed(grid, line, red), crossed(grid, line, green)]).toEqual([0, 0])
+    })
+
+    it('to a place between them: across one, once', async () => {
+      const grid = water(() => {})
+      const { line } = (await go(grid, [150, 235], [150, 110], { seamap: seamap(grid) })).routes[0]!
+      expect([crossed(grid, line, red), crossed(grid, line, green)]).toEqual([1, 0])
+    })
+  })
+
+  it('straight over the edge of a buoyed fairway to a harbour behind it, not round its last buoy (Oudeschild, 2026-12-28)', async () => {
+    const grid = water(() => {})
+    const row = (category: string, y: number) => Array.from({ length: 9 }, (_, k) => ({ layer: 'seamark' as const, type: 1 as const, points: [at(grid, 68 + k * 13, y)], properties: { type: 'buoy_lateral', category } }))
+    const marks = [...row('port', 128), ...row('starboard', 104)]
+    const { line } = (await go(grid, [76, 116], [76, 200], { seamap: async (ids) => ids.map((t) => vectorTile(marks, 14, t.x, t.y)) })).routes[0]!
+    // the row ends at x 68
+    for (const p of line) expect(grid.positionOf(...p).x).toBeGreaterThan(70)
+  })
+
+  it('few turns in the bend of a mapped fairway, and not along its edge (Enkhuizen north of the locks, 2026-12-28)', async () => {
+    // it bends round shallows in several short steps, their corners on its inner side
+    const inner: [number, number][] = [[40, 200], [90, 160], [110, 140], [122, 120], [128, 100], [130, 40]]
+    const outer: [number, number][] = [[146, 40], [144, 104], [137, 127], [122, 150], [100, 172], [48, 214]]
+    const banks = water((set) => {
+      inner.slice(1).forEach(([x, y], k) => {
+        const [a, b] = inner[k]!
+        for (let i = 0; i <= 60; i++) set(20, Math.round(b + ((y - b) * i) / 60) - 6, Math.round(a + ((x - a) * i) / 60) - 4, Math.round(b + ((y - b) * i) / 60) - 3, 50)
+      })
+    })
+    const { inside, length, line } = await insideOf(banks, [...inner, ...outer], [50, 201], [138, 45])
+    expect(inside / length).toBeGreaterThan(0.95)
+    expect(line).toHaveLength(4)
+  })
+
+  it('no bend in open water that a straight leg spares (the Markermeer before Enkhuizen, 2026-12-28)', async () => {
+    const banks = water((set) => {
+      set(119, 182, 147, 222, 50)
+      set(110, 166, 157, 197, 50)
+    })
+    const { routes } = await go(banks, [128, 235], [128, 20])
+    // round them with one corner, not two
+    expect(routes[0]!.line).toHaveLength(3)
   })
 
   it('stays in a mapped fairway past the cardinal marks on its edge (Helsinki, Den Helder, 2026-12-28)', async () => {

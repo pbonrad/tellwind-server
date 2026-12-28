@@ -8,7 +8,7 @@ import { breakwatersAlong } from '../src/seamap/breakwaters.ts'
 import { landAlong } from '../src/seamap/land.ts'
 import { tilesAlong } from '../src/seamap/tiles.ts'
 import { overOtherWater } from '../src/seamap/other-water.ts'
-import { LAND } from '../src/seascape/tiles.ts'
+import { DRYING, LAND } from '../src/seascape/tiles.ts'
 import { vectorTile, type Shape } from './helpers/shapes.ts'
 
 /** One search over open water and canals (0.34), on 256 × 256 cells of 46 m: two seas with land between, and what the tiles draw on it. */
@@ -108,6 +108,24 @@ describe('suggested routes through canals (0.34)', () => {
       expect(over.ys.length).toBeGreaterThan(20)
       expect(Math.max(...over.ys)).toBeLessThan(130)
     }
+  })
+
+  it('a river drawn over a bank that falls dry, deep water right beside: by the deep water; where there is none, along the river (Hamford Water, 2026-12-28)', async () => {
+    const river: Shape = { ...short, properties: { category: 'river' } }
+    const banks = (deep: boolean) => {
+      const grid = seas()
+      grid.coarse.fill(0)
+      for (let y = 118; y <= 134; y++) grid.depth.fill(DRYING, y * grid.width + 100, y * grid.width + 151)
+      if (deep) for (let y = 125; y <= 126; y++) grid.depth.fill(400, y * grid.width + 100, y * grid.width + 151)
+      return grid
+    }
+    const beside = await go(banks(true), [river])
+    expect(beside.status).toBe('ok')
+    expect(Math.max(...beside.ys)).toBeLessThan(127)
+    expect(beside.route!.passed!.canals).toBe(0)
+    const only = await go(banks(false), [river])
+    expect(only.status).toBe('ok')
+    expect(Math.min(...only.ys)).toBeGreaterThan(127.5)
   })
 
   it('a canal\'s bends of a few metres are no points of the route where there is water on both sides; where there is not, or at a bridge, they stay', async () => {
@@ -540,11 +558,11 @@ describe('past the safe water marks near the ends (owner, 2026-12-26: Pye End)',
 
 describe('not through a row of buoys and back (owner, 2026-12-26: the red ones off Harwich)', () => {
   const red = (x: number, y: number): Shape => ({ layer: 'seamark', type: 1, points: [[x, y]], properties: { type: 'buoy_lateral', category: 'port' } })
-  /** Deep, with a shallower shelf, its edge just north of a row of red buoys (y 124); deep again at both ends. 46 m a cell. */
-  const shelf = (from: number, to: number) => {
+  /** Deep, with a shallower shelf (`depth`, cm), its edge just north of a row of red buoys (y 124), too wide to go round to the south; deep again at both ends. 46 m a cell. */
+  const shelf = (from: number, to: number, depth: number) => {
     const grid = emptyGrid({ x: X, y: Y, columns: 1, rows: 1 })
     grid.depth.fill(1000)
-    for (let y = 122; y <= 145; y++) grid.depth.fill(260, y * grid.width + from, y * grid.width + to + 1)
+    for (let y = 122; y <= 210; y++) grid.depth.fill(depth, y * grid.width + from, y * grid.width + to + 1)
     return grid
   }
   const lineOver = async (grid: Grid, marks: Shape[], ends = [30, 220]) => {
@@ -559,12 +577,12 @@ describe('not through a row of buoys and back (owner, 2026-12-26: the red ones o
 
   it('a short hop round the outside of a buoy is left out; miles along the outside are not', async () => {
     // out into the deep water beside the shelf without buoys, and back
-    const short = shelf(119, 131)
+    const short = shelf(119, 131, 260)
     expect(await lineOver(short, [], [105, 145])).toBeLessThan(124)
     expect(await lineOver(short, row(75, 175), [105, 145])).toBeGreaterThan(124)
     // the next one 1.8 km on, as in the Texelstroom (owner, 2026-12-28)
     expect(await lineOver(short, row(86, 164, 39), [105, 145])).toBeGreaterThan(124)
-    const long = shelf(60, 190)
+    const long = shelf(60, 190, 230)
     expect(await lineOver(long, [])).toBeLessThan(124)
     expect(await lineOver(long, row(35, 215))).toBeLessThan(124)
   })

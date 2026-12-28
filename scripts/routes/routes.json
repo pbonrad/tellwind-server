@@ -53,5 +53,7 @@
   "willemstad-moerdijk": { "from": [4.437, 51.7], "to": [4.6, 51.685], "why": "Hollandsch Diep: a wide lane for pleasure craft beside the ships' fairway" },
   "ketelmeer": { "from": [5.77, 52.59], "to": [5.6, 52.62], "why": "buoys for pleasure craft" },
   "harderwijk-elburg": { "from": [5.62, 52.355], "to": [5.815, 52.455], "why": "Veluwemeer: a narrow buoyed channel through shallow water" },
-  "muiden-spakenburg": { "from": [5.075, 52.335], "to": [5.375, 52.265], "airHeight": 11, "why": "Gooimeer and Eemmeer: buoyed channels" }
+  "muiden-spakenburg": { "from": [5.075, 52.335], "to": [5.375, 52.265], "airHeight": 11, "why": "Gooimeer and Eemmeer: buoyed channels" },
+  "uk-harwich-titchmarsh": { "from": [1.287, 51.949], "to": [1.26, 51.8645], "why": "Hamford Water: the river on the map lies on a bank that falls dry, the deep channel right beside (owner, 2026-12-28)" },
+  "lelystad-stavoren": { "from": [5.408, 52.5015], "to": [5.36, 52.876], "why": "round the row of green-white buoys off Trintelhaven, by its east cardinal mark, not through it (owner, 2026-12-28)" }
 }

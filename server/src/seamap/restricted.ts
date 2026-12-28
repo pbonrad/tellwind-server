@@ -11,6 +11,7 @@ import { SEAMAP_ZOOM } from './tiles.ts'
  * IJsselmeer, or forbid anchoring, fishing or dredging. Those are no news here.
  * - `closed`: entry prohibited (no_entry, entry_prohibited, no_boating …, access=no)
  * - `limited`: restricted_entry, only at certain times or with permission (firing ranges, seal sanctuaries). When is not mapped.
+ *   Also swimming areas and marine farms (mussels, oysters, fish; 0.38) without an entry of their own: better gone round, though the map prohibits nothing.
  * May be missing or out of date: not for navigation.
  */
 export type Entry = 'closed' | 'limited'
@@ -24,7 +25,7 @@ export interface RestrictedArea {
   categories: string[]
 }
 
-const TYPES = ['restricted_area', 'military_area']
+const TYPES = ['restricted_area', 'military_area', 'marine_farm']
 const CLOSED = ['no_entry', 'entry_prohibited', 'prohibited_entry', 'no_boating', 'no_navigation', 'navigation_prohibited']
 const LIMITED = ['restricted_entry', 'entry_restricted']
 
@@ -40,14 +41,19 @@ export function restrictionOf(p: Record<string, unknown>): Omit<RestrictedArea, 
   if (!TYPES.includes(type)) return null
   const list = (v: unknown) => (typeof v === 'string' ? v.split(';').map((x) => x.trim()).filter(Boolean) : [])
   const says = [...list(p[`seamark:${type}:restriction`]), ...list(p.restriction)]
-  const entry = says.some((r) => CLOSED.includes(r)) || p.access === 'no' ? 'closed' : says.some((r) => LIMITED.includes(r)) ? 'limited' : null
+  const farm = type === 'marine_farm'
+  const categories = [...new Set([...list(p[`seamark:${type}:category`]), ...list(p.category)])]
+  const entry = says.some((r) => CLOSED.includes(r)) || p.access === 'no' ? 'closed' : says.some((r) => LIMITED.includes(r)) || farm || categories.includes('swimming_area') ? 'limited' : null
   if (!entry) return null
   const name = p['seamark:name'] ?? p.name
-  return { entry, name: typeof name === 'string' && name ? name : null, categories: [...new Set([...list(p[`seamark:${type}:category`]), ...list(p.category)])] }
+  return { entry, name: typeof name === 'string' && name ? name : null, categories: farm ? ['marine_farm'] : categories }
 }
 
 /** Firing ranges and the like: open to boats whenever they are not in use, and often miles wide. */
 export const openAtTimes = (a: RestrictedArea) => a.entry === 'limited' && a.categories.some((c) => c === 'military' || c === 'firing')
+
+/** Swimming areas and marine farms: gone round, but not where a channel is marked through one (Oosterschelde). */
+export const passableIn = (a: RestrictedArea) => a.entry === 'limited' && a.categories.some((c) => c === 'swimming_area' || c === 'marine_farm')
 
 export interface TileAreas {
   extent: number

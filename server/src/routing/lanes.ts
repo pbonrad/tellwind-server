@@ -51,10 +51,9 @@ export class Lanes {
       const d = Math.hypot(p.x - middle.x, p.y - middle.y)
       if (d < off) [off, other] = [d, p]
     }
-    if (!other) return
     const [dx, dy] = [(b.x - a.x) / length, (b.y - a.y) / length]
-    // away from the fairway
-    const sign = dx * (other.y - a.y) - dy * (other.x - a.x) > 0 ? 1 : -1
+    // away from the fairway; a row by itself, round an area (Trintelhaven, 2026-12-28), says only that it is not crossed out and back
+    const sign = !other || dx * (other.y - a.y) - dy * (other.x - a.x) > 0 ? 1 : -1
     const [ox, oy] = [dy * sign, -dx * sign]
     this.#rows++
     const near = main.filter((l) => l.some((p) => Math.hypot(p.x - middle.x, p.y - middle.y) < length + (SPORT.widest + SPORT.next) / cellM))
@@ -69,6 +68,10 @@ export class Lanes {
     const parts = Math.ceil(length * 2)
     for (let k = 0; k <= parts; k++) {
       const p = { x: a.x + (dx * length * k) / parts, y: a.y + (dy * length * k) / parts }
+      if (!other) {
+        for (let v = -SPORT.row; v <= SPORT.row; v += 0.5) set(p.x + ox * v, p.y + oy * v, ROW)
+        continue
+      }
       const wide = this.#toMain(p, -ox, -oy, near)
       for (let v = 0.5; v <= SPORT.outside / cellM; v += 0.5) set(p.x + ox * v, p.y + oy * v, v <= SPORT.row ? ROW : OUTSIDE)
       if (wide === null) continue

@@ -5,7 +5,7 @@ import type { Canals } from './canals.ts'
 import type { Grid } from './grid.ts'
 import type { Obstacles } from './obstacles.ts'
 import type { Router } from './router.ts'
-import { CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, LEAST_COST, MOST_ROUNDS, ROOM_M, SCHEME, SPORT, STRAIGHT_M, TURNS, type Costs } from './rules.ts'
+import { BEND, CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, FAIRWAY_TURNS, LEAST_COST, MARK_ROW, MOST_ROUNDS, ROOM_M, SCHEME, SPORT, STRAIGHT_M, TURNS, type Costs } from './rules.ts'
 
 /** One place in so many along a leg is looked at first. */
 const GLANCE = 12
@@ -257,7 +257,168 @@ export class Drawing {
       if (best.cost - next.cost < CORNER_M / 2 / this.#router.grid.cellM) break
       best = next
     }
-    return best.line
+    return this.#sparingBends(best.line, costs)
+  }
+
+  /**
+   * In the middle of fairways, mapped or between buoys, with few turns (owner, 2026-12-28: a route is sailed both ways; Enkhuizen north of the locks had four corners where two do): the corners in one
+   * move to its middle, and the fewest and cheapest are taken (`FAIRWAY_TURNS`). No leg runs further outside than the ones it takes the place of, so that no buoy is passed on the outside.
+   */
+  throughFairways(line: [number, number][], costs: Costs): [number, number][] {
+    const { grid } = this.#router
+    const { fairways } = this.#obstacles
+    fairways.between(this.#obstacles.channels)
+    const inside = (p: [number, number]) => {
+      const { x, y } = grid.positionOf(...p)
+      return fairways.offAt(x, y) !== null
+    }
+    // there the middle says where to go, not the shore or deeper water beside
+    const inFairway = { ...costs, shore: 0, edge: 0, deeper: 0 }
+    this.#clear = this.#foreignMarks()
+    let moved = false
+    const out = [...line]
+    // a leg that only the search found, as through a lock, stays as it is
+    const sails = (k: number) => this.#legCost(out[k]!, out[k + 1]!, costs, Infinity) !== null
+    for (let from = 1; from < out.length - 1; from++) {
+      if (!inside(out[from]!) || !sails(from - 1) || !sails(from)) continue
+      let to = from
+      while (to + 1 < out.length - 1 && to - from < FAIRWAY_TURNS.most && inside(out[to + 1]!) && sails(to + 1)) to++
+      const old = out.slice(from - 1, to + 2)
+      // a long leg may turn on its way as well, where that brings it back to the middle
+      const long = old.flatMap((p, k): [number, number][] => {
+        const b = old[k + 1]
+        const parts = b ? Math.min(FAIRWAY_TURNS.parts, Math.floor(distances([p, b])[1]! / FAIRWAY_TURNS.leg)) : 1
+        return [p, ...Array.from({ length: Math.max(0, parts - 1) }, (_, i): [number, number] => [p[0] + ((b![0] - p[0]) * (i + 1)) / parts, p[1] + ((b![1] - p[1]) * (i + 1)) / parts]).filter(inside)]
+      })
+      const better = this.#fewestTurns(old, long, inFairway)
+      if (better && distances(better).at(-1)! <= distances(old).at(-1)! + Math.max(MARK_ROW.longer, distances(old).at(-1)! * FAIRWAY_TURNS.longer)) {
+        out.splice(from - 1, old.length, ...better)
+        moved = true
+      }
+      from += (better ?? old).length - 2
+    }
+    return moved ? out : line
+  }
+
+  /** The same way between the ends of a line with its corners moved, or fewer of them; null: none is better. */
+  #fewestTurns(old: [number, number][], line: [number, number][], costs: Costs): [number, number][] | null {
+    const { grid } = this.#router
+    const { fairways } = this.#obstacles
+    const corner = CORNER_M / grid.cellM
+    const last = line.length - 1
+    const { cells } = FAIRWAY_TURNS
+    // each corner with the places round it; the ends stay
+    const places = line.map((p, k) => {
+      if (k === 0 || k === last) return [p]
+      const at = grid.positionOf(...p)
+      // the one nearest to the middle of every few cells
+      const near = new Map<number, { place: [number, number]; far: number; off: number }>()
+      for (let y = -cells; y <= cells; y++) {
+        for (let x = -cells; x <= cells; x++) {
+          const middle = fairways.offAt(Math.floor(at.x) + x + 0.5, Math.floor(at.y) + y + 0.5)
+          if (!middle) continue
+          // of a mapped one the cells near its middle, between buoys the middle itself
+          const place = grid.placeAt(middle.x, middle.y)
+          const off = fairways.maps(grid.cellAt(...place)) ? middle.off : 0
+          const block = Math.floor((y + cells) / FAIRWAY_TURNS.every) * 1000 + Math.floor((x + cells) / FAIRWAY_TURNS.every)
+          if (off <= FAIRWAY_TURNS.middle && off < (near.get(block)?.off ?? Infinity)) near.set(block, { place, far: Math.hypot(x, y), off })
+        }
+      }
+      return [p, ...[...near.values()].sort((a, b) => a.far - b.far).slice(0, old.includes(p) ? FAIRWAY_TURNS.places : FAIRWAY_TURNS.extra).map((n) => n.place)]
+    })
+    // a leg no more outside of it than the ones it takes the place of, and through no more doubtful water
+    const left = [0]
+    const doubtful = [0]
+    for (const [k, b] of line.slice(1).entries()) doubtful.push(doubtful[k]! + (this.#legCost(line[k]!, b, costs, Infinity)?.doubtful ?? 0))
+    line.slice(1).forEach((b, k) => left.push(left[k]! + fairways.course([line[k]!, b]).outside))
+    const stays = (a: Step, at: [number, number], k: number) => fairways.course([a.at, at]).outside <= left[k]! - left[a.k]! + 1
+    interface Step { at: [number, number]; k: number; cost: number; from: Step | null }
+    const steps: Step[] = [{ at: line[0]!, k: 0, cost: 0, from: null }]
+    const edge = (a: [number, number], b: [number, number]) => (fairways.course([a, b]).beside / grid.cellM) * FAIRWAY_TURNS.edge
+    /** A sharp turn at `b` is dearer than a gentle one. */
+    const turn = (a: [number, number] | undefined, b: [number, number], c: [number, number]) => {
+      if (!a) return 0
+      const [p, q, r] = [grid.positionOf(...a), grid.positionOf(...b), grid.positionOf(...c)]
+      const by = Math.abs(Math.atan2(r.y - q.y, r.x - q.x) - Math.atan2(q.y - p.y, q.x - p.x))
+      return corner * (Math.min(by, 2 * Math.PI - by) / (Math.PI / 2)) ** 2
+    }
+    const now = old.slice(1).reduce((sum, b, k) => sum + (this.#legCost(old[k]!, b, costs, Infinity)?.cost ?? Infinity) + edge(old[k]!, b) + turn(old[k - 1], old[k]!, b) + corner, 0)
+    let best: Step | null = null
+    for (let k = 1; k <= last; k++) {
+      const next: Step[] = []
+      for (const at of places[k]!) {
+        let found: Step | null = null
+        for (const s of steps) {
+          const most: number = Math.min(found?.cost ?? Infinity, best?.cost ?? Infinity, now) - s.cost - corner - turn(s.from?.at, s.at, at)
+          const leg: { cost: number; doubtful: number } | null = most > 0 ? this.#legCost(s.at, at, costs, most) : null
+          if (!leg || leg.cost >= most || leg.doubtful > (doubtful[k]! - doubtful[s.k]!) * 1.01) continue
+          const cost = leg.cost + edge(s.at, at)
+          if (cost < most && stays(s, at, k)) found = { at, k, cost: s.cost + cost + corner + turn(s.from?.at, s.at, at), from: s }
+        }
+        if (found) next.push(found)
+      }
+      if (k === last) best = next[0] ?? null
+      steps.push(...next)
+    }
+    if (!best || best.cost >= now - 0.01) return null
+    const out: [number, number][] = []
+    for (let s: Step | null = best; s; s = s.from) out.push(s.at)
+    return out.reverse()
+  }
+
+  /**
+   * Without the bends in open water that a straight leg spares (owner, 2026-12-28, the Markermeer before Enkhuizen): `#natural` turns only at places on
+   * the line, this one also where the next leg, or the last one, would go on past its corner. Only bends well away from marks and fairways (`BEND`), whose lines are
+   * right as they are, and where the way costs no more than a corner is worth.
+   */
+  #sparingBends(line: [number, number][], costs: Costs): [number, number][] {
+    const { grid } = this.#router
+    const { laterals, cardinals, fairways } = this.#obstacles
+    const marks = [...laterals.values(), ...cardinals.values()].map((m) => m.place)
+    const open = (p: [number, number]) => !fairways.maps(grid.cellAt(...p)) && marks.every((m) => distances([m, p])[1]! > BEND.marks)
+    const cost = (points: [number, number][], by = costs) => points.slice(1).reduce((sum, b, k) => sum + (this.#legCost(points[k]!, b, by, Infinity)?.cost ?? Infinity), 0)
+    /** So far past `b`, coming from `a`. */
+    const past = (a: [number, number], b: [number, number]) => {
+      const f = BEND.every / (distances([a, b])[1]! || Infinity)
+      return Array.from({ length: BEND.far / BEND.every }, (_, i): [number, number] => [b[0] + (b[0] - a[0]) * f * (i + 1), b[1] + (b[1] - a[1]) * f * (i + 1)])
+    }
+    const out = [...line]
+    for (let k = 1; k + 2 < out.length; k++) {
+      const [a, b, c, d] = out.slice(k - 1, k + 3) as [[number, number], [number, number], [number, number], [number, number]]
+      if (!open(b) && !open(c)) continue
+      let best = { cost: cost([a, b, c, d]) + CORNER_M / grid.cellM, at: null as [number, number] | null }
+      if (best.cost === Infinity) continue
+      for (const at of [...(open(b) ? past(d, c) : []), ...(open(c) ? past(a, b) : [])]) {
+        const other = cost([a, at, d])
+        if (other < best.cost) best = { cost: other, at }
+      }
+      if (best.at) out.splice(k--, 2, best.at)
+    }
+    // a bend that saves next to nothing, as a little further along a ships' lane, is no reason for a point
+    for (let k = 1; k + 1 < out.length; k++) {
+      const [a, b, c] = out.slice(k - 1, k + 2) as [[number, number], [number, number], [number, number]]
+      const now = open(b) ? cost([a, b, c]) : Infinity
+      if (now < Infinity && cost([a, c]) <= now * BEND.spared + CORNER_M / grid.cellM) out.splice(k--, 1)
+    }
+    // one bend as far in as the way allows, like a string pulled tight round what it goes round (Trintelhaven, 2026-12-28): a little deeper water is no reason to turn later, but hardly dearer in all
+    const plain = { ...costs, deeper: 0 }
+    for (let k = 1; k + 1 < out.length; k++) {
+      const [a, b, c] = out.slice(k - 1, k + 2) as [[number, number], [number, number], [number, number]]
+      if (!open(b)) continue
+      const most = cost([a, b, c]) * BEND.dearer
+      let best = { cost: cost([a, b, c], plain) - CORNER_M / 2 / grid.cellM, at: null as [number, number] | null }
+      if (best.cost === Infinity) continue
+      const { inwards } = BEND
+      for (let u = 0; u < inwards; u++) {
+        for (let v = 0; u + v < inwards; v++) {
+          const at: [number, number] = [b[0] + ((a[0] - b[0]) * u + (c[0] - b[0]) * v) / inwards, b[1] + ((a[1] - b[1]) * u + (c[1] - b[1]) * v) / inwards]
+          const other = u + v ? cost([a, at, c], plain) : Infinity
+          if (other < best.cost && cost([a, at, c]) <= most) best = { cost: other, at }
+        }
+      }
+      if (best.at) out[k] = best.at
+    }
+    return out
   }
 
   /**

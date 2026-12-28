@@ -12,16 +12,26 @@ export interface WideLeg {
   half: number
 }
 
-interface Leg {
-  /** In cells. */
+/** The middle of a fairway from one gate to the next, in cells. */
+interface Middle {
   ax: number
   ay: number
   dx: number
   dy: number
-  length: number
   half: number
+}
+
+interface Leg extends Middle {
+  length: number
   /** The route goes along it. */
   along: boolean
+}
+
+/** The nearest place on a leg's middle, and how far off it is (cells). */
+function beside({ ax, ay, dx, dy }: Middle, x: number, y: number): { off: number; x: number; y: number } {
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
+  const at = { x: ax + t * dx, y: ay + t * dy }
+  return { ...at, off: Math.hypot(at.x - x, at.y - y) }
 }
 
 /**
@@ -41,6 +51,10 @@ export class Fairways {
   /** Cells inside a fairway mapped as an area, of any width (seamap/fairway-areas.ts), and those of them near a danger. */
   readonly #mapped: Set<number>
   readonly #near: Set<number>
+  /** Of all of them, how far off the middle; worked out once needed. */
+  #off: Map<number, number> | null = null
+  /** Cells between buoys and right beside, outside of the mapped ones, with the legs there. */
+  readonly #buoyed = new Map<number, Middle[]>()
 
   /** `draft` in m. */
   constructor(router: Router, draft: number, mapped: Set<number>) {
@@ -51,19 +65,22 @@ export class Fairways {
   }
 
   /** Where a line leaves these areas and is soon back in one (`LEFT`): for each place the cells right outside of the edge there, and how long the line is outside (m). */
-  leftBy(line: [number, number][]): { edge: number[]; long: number }[] {
+  leftBy(line: [number, number][], marks: [number, number][]): { edge: number[]; long: number }[] {
     const { width, height, cellM } = this.#router.grid
     if (!this.#mapped.size) return []
     const found: { cells: number[]; long: number }[] = []
-    let out: { cells: number[]; long: number } | null = null
+    // a ships' lane in open water without red and green buoys is no reason to keep to it (owner, 2026-12-28: north of the Houtribsluis)
+    const at = marks.map((m) => this.#router.grid.positionOf(...m))
+    const guided = (cells: number[]) => cells.some((i) => at.some((m) => Math.hypot((i % width) + 0.5 - m.x, Math.floor(i / width) + 0.5 - m.y) * cellM <= LEFT.marks))
+    let out: { cells: number[]; long: number; near: boolean } | null = null
     for (const { cell, long } of this.#along(line)) {
       if (!this.#mapped.has(cell)) {
         out?.cells.push(cell)
         if (out) out.long += long
         continue
       }
-      if (out && out.long > LEFT.off && out.long <= LEFT.hop) found.push(out)
-      out = { cells: [], long: 0 }
+      if (out && out.long > LEFT.off && out.long <= LEFT.hop && ((out.near && this.#near.has(cell)) || guided(out.cells))) found.push(out)
+      out = { cells: [], long: 0, near: this.#near.has(cell) }
     }
     // the edge may run on past the places it was crossed at
     const more = Math.ceil(LEFT.beside / cellM)
@@ -93,6 +110,60 @@ export class Fairways {
     return this.#along(line).reduce((sum, { cell, long }) => sum + (this.#mapped.has(cell) ? 0 : long), 0)
   }
 
+  /** The channels between buoys, besides the wide ones of `set`: the way of a line leads along them too (`offAt`). */
+  between(channels: { line: [number, number][]; half: number[] }[]): void {
+    const { grid } = this.#router
+    const { width, height, cellM } = grid
+    this.#buoyed.clear()
+    const legs = channels.flatMap(({ line, half }) => half.map((side, k) => {
+      const [p, q] = [grid.positionOf(...line[k]!), grid.positionOf(...line[k + 1]!)]
+      return { ax: p.x, ay: p.y, dx: q.x - p.x, dy: q.y - p.y, half: side / cellM }
+    }))
+    for (const leg of [...legs, ...this.#legs]) {
+      const more = leg.half + 1
+      for (let y = Math.max(0, Math.floor(Math.min(leg.ay, leg.ay + leg.dy) - more)); y <= Math.min(height - 1, Math.max(leg.ay, leg.ay + leg.dy) + more); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(leg.ax, leg.ax + leg.dx) - more)); x <= Math.min(width - 1, Math.max(leg.ax, leg.ax + leg.dx) + more); x++) {
+          const i = y * width + x
+          if (this.#mapped.has(i) || beside(leg, x + 0.5, y + 0.5).off > more) continue
+          const known = this.#buoyed.get(i)
+          if (known) known.push(leg)
+          else this.#buoyed.set(i, [leg])
+        }
+      }
+    }
+  }
+
+  /** How far off the middle of a fairway a place is (in cells), 0 to 1, and the middle there; null outside of all. */
+  offAt(x: number, y: number): { off: number; x: number; y: number } | null {
+    const cell = this.#cellAt(x, y)
+    if (this.#mapped.has(cell)) return { off: (this.#off ??= this.#offMiddle()).get(cell)!, x, y }
+    let best: { off: number; x: number; y: number } | null = null
+    for (const leg of this.#buoyed.get(cell) ?? []) {
+      const at = beside(leg, x, y)
+      if (at.off <= leg.half && at.off / leg.half < (best?.off ?? Infinity)) best = { ...at, off: at.off / leg.half }
+    }
+    return best
+  }
+
+  /** How far a line runs off the middle of fairways, mapped or buoyed (all of it along the edge, none of it in the middle), and how far outside of them (m). */
+  course(line: [number, number][]): { beside: number; outside: number } {
+    const { grid } = this.#router
+    const sum = { beside: 0, outside: 0 }
+    line.slice(1).forEach((b, k) => {
+      const [p, q] = [grid.positionOf(...line[k]!), grid.positionOf(...b)]
+      const length = Math.hypot(q.x - p.x, q.y - p.y)
+      const parts = Math.max(1, Math.ceil(length * 2))
+      for (let i = 0; i < parts; i++) {
+        const t = (i + 0.5) / parts
+        const at = this.offAt(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t)
+        const long = (length * grid.cellM) / parts
+        if (at) sum.beside += at.off * long
+        else sum.outside += long
+      }
+    })
+    return sum
+  }
+
   /** The cells of a line, and how much of it (m) each stands for. */
   #along(line: [number, number][]): { cell: number; long: number }[] {
     const { grid } = this.#router
@@ -108,6 +179,27 @@ export class Fairways {
     const away = distanceFrom(width, height, (i) => closed(depth[i]!) || depth[i]! < this.#draft, 255)
     const reach = Math.min(254, (FAIRWAY_M.danger / cellM) * 10)
     return new Set([...cells].filter((i) => away[i]! <= reach))
+  }
+
+  /**
+   * How far off its middle each cell of a mapped one is: 0 there, towards 1 at its edge. The middle is where going on from the edge leads hardly further from it (`FAIRWAY_M.climb`), however wide the
+   * fairway is there: a narrow one that opens into a wide one keeps its own.
+   */
+  #offMiddle(): Map<number, number> {
+    const { width, height } = this.#router.grid
+    if (!this.#mapped.size) return new Map()
+    const off = distanceFrom(width, height, (i) => !this.#mapped.has(i), 255)
+    /** For each cell, how far from the edge its middle is. */
+    const middle = new Map<number, number>()
+    for (const i of [...this.#mapped].sort((a, b) => off[b]! - off[a]!)) {
+      let [best, to]: [number, number] = [FAIRWAY_M.climb, i]
+      for (const [step, by] of [[1, 10], [-1, 10], [width, 10], [-width, 10], [width + 1, 14], [width - 1, 14], [1 - width, 14], [-1 - width, 14]] as const) {
+        const climb = ((off[i + step] ?? 0) - off[i]!) / by
+        if (climb > best) [best, to] = [climb, i + step]
+      }
+      middle.set(i, middle.get(to) ?? off[i]!)
+    }
+    return new Map([...middle].map(([i, m]) => [i, 1 - off[i]! / m]))
   }
 
   /** The fairways there are; nothing happens when they are the ones known. */

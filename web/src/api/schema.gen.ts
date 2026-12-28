@@ -1301,9 +1301,9 @@ export type RouteBreakwater = {
 export type RouteArea = {
   id: string
   name: string | null
-  /** closed: entry prohibited; limited: only at certain times or with permission (when is not mapped) */
+  /** closed: entry prohibited; limited: only at certain times or with permission (when is not mapped), or a swimming area or marine farm (nothing prohibited on the map) */
   entry: "closed" | "limited"
-  /** As mapped: military, firing, nature_reserve, bird_sanctuary, seal_sanctuary, safety … */
+  /** As mapped: military, firing, nature_reserve, bird_sanctuary, seal_sanctuary, safety, swimming_area, marine_farm … */
   categories: string[]
   /** m from the start along the line to where it begins */
   distance: number

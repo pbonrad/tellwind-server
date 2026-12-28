@@ -1690,6 +1690,8 @@ export const en = {
   'way.lanes': 'Traffic lanes',
   'way.area.closed': 'Entry prohibited',
   'way.area.limited': 'Restricted entry',
+  'way.area.swimming_area': 'Swimming area',
+  'way.area.marine_farm': 'Marine farm',
   'way.area.for': 'For {length}',
   'way.area.limitedHint': 'Closed at certain times, or only with permission. When is not mapped: check it before you go.',
   'way.area.warning': '{length} of this route lies in an area where entry is prohibited.',

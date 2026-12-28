@@ -57,6 +57,17 @@ describe('marked channels (0.33)', () => {
     for (const m of starboard) expect(leftOf(line, m)).toBeLessThan(-15)
   })
 
+  it('river marks, right is red, and marks without a category by their colour (0.38)', () => {
+    const of = (left: Record<string, string>, right: Record<string, string>, type = 'buoy_lateral') =>
+      channelsIn([vectorTile([[0, left] as const, [60, right] as const].flatMap(([x, p]) => [0, 150, 300].map((y): Shape => ({ layer: 'seamark', type: 1, points: [at([x, y])], properties: { type, ...p } }))), 14, 8671, 5193)]).length
+    for (const kind of ['waterway', 'channel', 'harbour']) expect(of({ category: `${kind}_right`, color: 'red' }, { category: `${kind}_left`, color: 'green' })).toBe(1)
+    expect(of({ category: 'waterway_right', color: 'grey' }, { category: 'waterway_left', color: 'grey' }, 'beacon_lateral')).toBe(1)
+    expect(of({ color: 'red' }, { color: 'green' })).toBe(1)
+    // one painted for the other side, or neither: says nothing
+    expect(of({ category: 'waterway_right', color: 'green' }, { category: 'waterway_left', color: 'green' })).toBe(0)
+    expect(of({ color: 'yellow' }, { color: 'green' })).toBe(0)
+  })
+
   it('land between the pairs cuts it', () => {
     const rows = [[[0, 0], [0, 300], [0, 600]], [[60, 0], [60, 300], [60, 600]]] as const
     expect(lines(between(rows[0] as never, rows[1] as never, (_, y) => y > 400 && y < 430))).toEqual([[[30, -60], [30, 0], [30, 300], [30, 360]]])
