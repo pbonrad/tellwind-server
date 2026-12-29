@@ -982,7 +982,7 @@ describe('mooring mode', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Leaving now: ?Too little water$/ }))
     const card = await screen.findByRole('region', { name: 'Next passage' })
     await waitFor(() => expect(card).toHaveTextContent('Too little water1.3 m for 0.17 nm near Northport, the boat draws 1.8 m'))
-    const link = within(card).getByRole('link', { name: /^Enough water \w{3},? / })
+    const link = within(card).getByRole('link', { name: /^Leave \w{3},? .* for enough water$/ })
     const asked = new URL(otherRequests.find((r) => r.includes('/water'))!.slice(4), 'http://localhost').searchParams.get('depart')!
     expect(new URL(link.getAttribute('href')!, 'http://localhost').searchParams.get('depart')).toBe(later(asked, 48))
     cleanup()
@@ -994,7 +994,7 @@ describe('mooring mode', () => {
     // never enough all week: the next time with the most (owner 2026-12-26)
     const never = (from: string): RouteWater => ({ ...water('shallow')(from), windows: [], atBest: 1.62, most: [{ from: later(from, 48), to: later(from, 48.5), best: later(from, 48.25), depth: 1.62, depths: [1.6, 1.62, 1.6] }] })
     renderDashboard(moored({ destination }), draft, { route: deep, water: never, url: '/boats/7?tab=passage' })
-    const most = await screen.findByRole('link', { name: /^Most water .*, 1\.6 m$/ })
+    const most = await screen.findByRole('link', { name: /^Leave .* for the most water, 1\.6 m$/ })
     const now = new URL(otherRequests.findLast((r) => r.includes('/water'))!.slice(4), 'http://localhost').searchParams.get('depart')!
     expect(new URL(most.getAttribute('href')!, 'http://localhost').searchParams.get('depart')).toBe(later(now, 48.25))
     cleanup()

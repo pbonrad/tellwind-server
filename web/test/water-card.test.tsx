@@ -78,7 +78,7 @@ describe('the water card (0.36.0)', () => {
   it('too little: only that and the bar, the box opens the place in "On the way" (owner 2026-12-27); how much, for how long and where for the dashboard', () => {
     const w = water({ passing: passing(8, [spot('tight', 1.9), spot('shallow', 1.37)]) })
     show(w, 8)
-    expect(card()!.textContent).toMatch(/^Too little waterThu/)
+    expect(card()!.textContent).toMatch(/^Too little waterLeaveThu/)
     expect(says(w, 8).text).toBe('1.3 m for 0.17 nm near Schiermonnikoog, the boat draws 1.8 m')
     fireEvent.click(screen.getByRole('button', { name: 'On the way' }))
     expect(onShow).toHaveBeenCalledWith('shallow')
@@ -96,12 +96,12 @@ describe('the water card (0.36.0)', () => {
     const far = { ...route, distance: 40_000 }
     const w = water({ passing: passing(10.5, [spot('tight', 2.04, 18_520)]) })
     show(w, 10.5, { route: far })
-    expect(card()!.textContent).toMatch(/^Just enough waterThu/)
+    expect(card()!.textContent).toMatch(/^Just enough waterLeaveThu/)
     expect(says(w, 10.5, far).text).toBe('2.0 m 10.0 nm from Lauwersoog, 0.2 m under the keel')
   })
   it('enough: only that, the bar says until when; a tap on a blue part of the bar leaves then', () => {
     show(water(), 12)
-    expect(card()!.textContent).toMatch(/^Enough waterThu/)
+    expect(card()!.textContent).toMatch(/^Enough waterLeaveThu/)
     expect(screen.queryByRole('button')).toBeNull()
     const bar = document.querySelector<HTMLElement>('.water-bar')!
     bar.getBoundingClientRect = () => ({ left: 0, width: 240 }) as DOMRect
@@ -124,7 +124,7 @@ describe('the water card (0.36.0)', () => {
     ]
     const never = water({ windows: [], atBest: 1.62, most, passing: passing(8, [spot('shallow', 0.9)]) })
     show(never, 8)
-    expect(card()!.textContent).toMatch(/^Too little water all weekThu/)
+    expect(card()!.textContent).toMatch(/^Too little water all weekLeaveThu/)
     expect(says(never, 8).text).toBe('0.9 m at this departure. At best 1.6 m near Schiermonnikoog, the boat draws 1.8 m')
     expect(document.querySelectorAll('.water-bar i[data-kind="most"]')).toHaveLength(1)
     // a tap on the hatched part leaves then, beside it opens the place as the rest of the box
@@ -135,15 +135,15 @@ describe('the water card (0.36.0)', () => {
     expect(onShow).not.toHaveBeenCalled()
     fireEvent.click(bar, { clientX: 200 })
     expect(onShow).toHaveBeenCalledWith('shallow')
-    expect(next(never, 8)).toEqual({ depart: at(12), text: `Most water ${formatTime(at(11.5))}–${formatTime(at(12.5))}, 1.6 m` })
+    expect(next(never, 8)).toEqual({ depart: at(12), text: `Leave ${formatTime(at(11.5))}–${formatTime(at(12.5))} for the most water, 1.6 m` })
     expect(next(never, 12)).toBeUndefined()
-    expect(next(never, 14)!.text).toBe(`Most water ${formatWeekdayTime(at(24))}–${formatTime(at(25))}, 1.5 m`)
+    expect(next(never, 14)!.text).toBe(`Leave ${formatWeekdayTime(at(24))}–${formatTime(at(25))} for the most water, 1.5 m`)
   })
   it('never more than just enough: the next times with that', () => {
     const tight = water({ windows: [{ from: at(10), to: at(12), kind: 'tight' }] })
-    expect(next(tight, 8)!.text).toBe(`Just enough water ${formatTime(at(10))}–${formatTime(at(12))}`)
+    expect(next(tight, 8)!.text).toBe(`Leave ${formatTime(at(10))}–${formatTime(at(12))} for just enough water`)
     expect(next(tight, 11)).toBeUndefined()
-    expect(next(water(), 18)!.text).toBe(`Enough water ${formatWeekdayTime(at(24))}–${formatTime(at(30))}`)
+    expect(next(water(), 18)!.text).toBe(`Leave ${formatWeekdayTime(at(24))}–${formatTime(at(30))} for enough water`)
   })
   it('all week too little; no gauge near; nothing where it makes no difference or is not known', () => {
     show(water({ windows: [], atBest: 1.62 }), 8)

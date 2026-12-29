@@ -1528,6 +1528,17 @@
 .water-card[data-kind='shallow'] :is(.water-card-head > svg, strong) {
   color: var(--danger);
 }
+/* the bar's times are departures, not when the boat is at the shallow place: said beside it */
+.water-day {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+.water-card .water-leave {
+  align-self: center;
+  font-size: 0.8rem;
+  line-height: 12px;
+}
 .water-bar {
   position: relative;
   z-index: 1;
@@ -1570,6 +1581,7 @@
   box-shadow: 0 0 0 1.5px var(--surface);
 }
 .water-hours {
+  grid-column: 2;
   position: relative;
   height: 14px;
   margin-top: 3px;

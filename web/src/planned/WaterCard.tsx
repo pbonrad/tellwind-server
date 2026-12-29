@@ -168,6 +168,7 @@ function HoursBar({ start, parts, at, onChoose, onMiss }: { start: number; parts
   }
   return (
     <div className="water-day" aria-hidden="true">
+      <span className="water-leave muted">{t('water.leave')}</span>
       <div className="water-bar" onClick={pick}>
         <Parts windows={windowsFrom(start, parts)} />
         <b style={{ left: `${(Math.max(0, at - start) / 86_400_000) * 100}%` }} />
