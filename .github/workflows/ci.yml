@@ -40,6 +40,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
 
+      - name: Website builds, without dead links or missing pictures
+        run: npm run site
+
       - name: Upload contract matches the plugin (signalk-tellwind, main)
         run: npm run check:contract -- --remote
 

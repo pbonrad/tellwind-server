@@ -39,7 +39,7 @@ npm run cli -w server -- key list | key revoke <id|prefix> | boat add [<signalkI
 npm run cli -w server -- notify test [<url>]   # test message to NOTIFY_URLS
 npm run cli -w server -- boat owner <boat> <username> | boat clear <boat> [--yes]   # clear: delete a boat's data, keep boat + keys (dry run without --yes)
 # <boat> = number from `boat list` or Signal K id; new boats belong to --user, default the only user (else error)
-npm run simulate -- list | day-trip | lock | week | passage | live [--speed 60] | moored [--harbour kiel --minutes 60]   # Demo Boat test data
+npm run simulate -- list | day-trip | lock | week | funen | passage | live [--speed 60] | moored [--harbour kiel --minutes 60]   # Demo Boat test data
 npm run demo:up [-- --local-plugin ../signalk-tellwind]   # Signal K + plugin in Docker → dev server
 npm run demo:down | demo:reset
 npm run dev:web          # Vite dev server :5173, proxies /api to :3000 (no changeOrigin: same-origin check passes)
@@ -47,6 +47,8 @@ npm run gen:api          # contract/api.yaml → web/src/api/schema.gen.ts (type
 npm run check:sim-routes # simulator harbours/routes on the water (Chrome + OpenFreeMap tiles); new routes: scripts/sim-routes/build.mjs
 npm run check:routes     # 57 known suggested routes all over Europe against scripts/routes/expected.json, about two minutes; `!` = a rule of the marks broken (`-- <name>`; `-- --accept` after looking at a wanted change); after every change of server/src/routing/ or seamap/
 npm run screenshots      # docs/screenshots/*.png for README and docs/autopilot.md; `-- course` = only those whose name starts so (simulator data only; own server :3400 + DB tellwind_screenshots)
+npm run screenshots -- live-   # the website's first screen (map and wind instrument), on another passage: only in a run of its own
+npm run site             # the website → site/dist (fails on dead links, anchors and missing screenshots)
 npm run e2e              # Playwright (needs db:up + build; DB tellwind_e2e; PLAYWRIGHT_CHANNEL=chrome locally)
 npm run review:env       # review server for /role-review (simulator data only; :3500, DB tellwind_review, sails live until Ctrl-C; -- --state home: moored at the home berth; --state offline: there, silent since yesterday; --port 3501: a second one beside it)
 ```
@@ -58,6 +60,7 @@ production) → typecheck, contract check against the plugin's GitHub main, test
 production stack with the app built from the commit (`docker-compose.build.yml`) and smoke-tests readyz,
 /api/docs answering 404 (no API reference in production), a web app deep link, CLI key creation and a gzip upload; the test job also runs the Playwright tests; publish job (pushes only, after both) builds amd64+arm64 and
 pushes `ghcr.io/pbonrad/tellwind-server` (`edge` from main; `X.Y.Z`, `X.Y`, `X`, `latest` from tags `vX.Y.Z`).
+`.github/workflows/pages.yml` publishes the website (`site/`, https://pbonrad.github.io/tellwind-server/) on pushes to main that touch it, `docs/`, the README or the icons.
 `.github/dependabot.yml`: weekly npm, Dockerfile, compose and Actions updates (no Node, @types/node or PostgreSQL majors).
 Releases: bump versions, push main and wait for its CI to pass, then tag `vX.Y.Z`, push the tag, and once its image is
 published a GitHub release with notes (`gh release create`). (v0.14.0 was tagged before CI had passed: no image exists.)
@@ -72,6 +75,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 - What the course does together with an autopilot, for skippers: [docs/autopilot.md](docs/autopilot.md). Keep it in step with the plugin's `course.ts` and `advance.ts`.
 - Every notification with its text and rules, for users: [docs/notifications.md](docs/notifications.md). Keep it in step with `server/src/notify/`; redraw its pictures with `npm run screenshots:notifications` when a text changes.
 - What the iPhone widget and the watch Shortcut show, for users: [docs/widget.md](docs/widget.md). Keep it in step with `server/src/widget/status.ts` and `web/src/settings/widget-script.js`; redraw its pictures with `npm run screenshots:widget` when either changes.
+- The website: [site/](site/), built by `scripts/site/build.mjs`. Its own pages are in `site/pages/`; the guides come from `docs/*.md` and the list of outside services from the README's *Privacy* section, never written twice. Keep its claims in step with the README. Very little text (start page at most 250 words, pages about 300), and the look "a passage on a sea chart": the track line runs through every page (owner, 2026-12-29).
 - Owner's decisions by phase and release (settled, do not re-litigate): [docs/history.md](docs/history.md).
 
 ## Invariants

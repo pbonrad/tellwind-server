@@ -1,0 +1,183 @@
+<!--
+title: Tellwind: your logbook writes itself
+description: An automatic logbook, a live view of your boat and passage planning by weather, tide and current. On your own server.
+-->
+<!-- The track runs through all stops: each piece leaves its stop where the next one takes it up (x = 56, 30, 60 …). -->
+<section class="stop berth">
+  <svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs><path id="coast-a" d="M-5-5H45C42 6 47 15 44 26C42 35 48 41 45.5 51C43.5 58 38 60 38.5 68C39 74 33 75 28 80C22 87 9 80-5 84Z"/></defs>
+    <use href="#coast-a" class="depth d3"/><use href="#coast-a" class="depth d2"/><use href="#coast-a" class="depth d1"/>
+    <use href="#coast-a" class="land"/>
+    <path class="case" d="M38.5 68C45 69 50 74 53 82S56 94 56 100"/>
+    <path class="track planned" d="M38.5 68C45 69 50 74 53 82S56 94 56 100"/>
+  </svg>
+  <svg class="pin" viewBox="0 0 32 42" aria-hidden="true"><path d="M16 1a15 15 0 0 1 15 15c0 11-15 25-15 25S1 27 1 16A15 15 0 0 1 16 1Z"/><path class="house" d="M8.5 16 16 9.5l7.5 6.5h-2v6.5h-11V16Z"/></svg>
+  <div class="words">
+    <svg class="narrow" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <defs><path id="coast-n" d="M-9-9H109V79C96 76 88 84 74 86S52 80 40 87S16 99-9 92Z"/></defs>
+      <use href="#coast-n" class="depth d3"/><use href="#coast-n" class="depth d2"/><use href="#coast-n" class="depth d1"/><use href="#coast-n" class="land"/>
+    </svg>
+    <h1>Your logbook writes itself.</h1>
+    <p>See your boat live, plan the next passage and let the family follow. All on your own server.</p>
+    <p class="go"><a href="#day">See how a day on board looks</a></p>
+  </div>
+  <figure class="screen">
+    <svg class="edge" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true"><path class="track planned" d="M20 0C24 30 24 60 20 100"/></svg>
+    <img class="map" src="{{root}}screenshots/live-map.png" alt="The boat on the map, off the island of Ærø: its track so far, and dashed the way still ahead" loading="eager">
+    <picture>
+      <source srcset="{{root}}screenshots/live-dial-dark.png" media="(prefers-color-scheme: dark)">
+      <img class="dial" src="{{root}}screenshots/live-dial-light.png" alt="The wind instrument with boat speed, depth, true wind and heading" loading="eager">
+    </picture>
+  </figure>
+  <i class="snd" style="left:47%;top:90%">3<sub>4</sub></i><i class="snd" style="left:66%;top:93%">8<sub>1</sub></i><i class="snd" style="left:81%;top:88%">12</i><i class="snd" style="left:93%;top:95%">14</i>
+</section>
+
+<section class="stop plan" id="day">
+  <svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs><path id="coast-b" d="M-5 24C4 22 6 30 11 34S13 44 9 50S12 62 6 68S0 75-5 77Z"/></defs>
+    <use href="#coast-b" class="depth d3"/><use href="#coast-b" class="depth d2"/><use href="#coast-b" class="depth d1"/>
+    <use href="#coast-b" class="land"/>
+    <path class="case" d="M56 0C56 10 48 11 41 14S30 26 29 42S30 80 30 100"/>
+    <path class="track level2" d="M56 0C56 10 48 11 41 14S30 26 29 42"/>
+    <path class="track level3" d="M29 42C28.5 50 28.75 59.5 29.125 69.5"/>
+    <path class="track level2" d="M29.125 69.5C29.5 79.5 30 90 30 100"/>
+  </svg>
+  <svg class="edge" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true"><path class="track level2" d="M20 0C20 16 11 26 11 46"/><path class="track level3" d="M11 46C11 56 13.25 64.5 15.5 73"/><path class="track level2" d="M15.5 73C17.75 81.5 20 90 20 100"/></svg>
+  <div class="words">
+    <p class="log"><time>07:30</time> Coffee, forecast</p>
+    <h2>Leave at nine or at noon?</h2>
+    <p>Tellwind rates every hour of the week for your route, by wind, waves and daylight.</p>
+    <p class="go"><a href="{{root}}planning/">How to plan a passage</a></p>
+  </div>
+  <figure class="card">
+    <picture>
+      <source srcset="{{root}}screenshots/departures-one-dark.png" media="(prefers-color-scheme: dark)">
+      <img src="{{root}}screenshots/departures-one-light.png" alt="The suggested departure with its level, how long the passage takes and when it arrives">
+    </picture>
+    <picture class="week">
+      <source srcset="{{root}}screenshots/departures-week-dark.png" media="(prefers-color-scheme: dark)">
+      <img src="{{root}}screenshots/departures-week-light.png" alt="Every hour of the week as a coloured square, from easy (green) to demanding (orange)">
+    </picture>
+    <figcaption>Every hour of the week. Green is easy, orange is not.</figcaption>
+  </figure>
+  <i class="snd" style="left:20%;top:22%">5<sub>2</sub></i><i class="snd" style="left:22%;top:64%">4<sub>6</sub></i><i class="snd" style="left:56%;top:91%">11</i><i class="snd" style="left:93%;top:18%">17</i><i class="snd" style="left:95%;top:74%">13</i>
+</section>
+
+<section class="stop water">
+  <svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs><path id="shoal" d="M9 34C10 22 24 23 33 25S50 22 53 32S56 50 54 62S50 86 40 89S22 86 14 80S5 48 9 34Z"/></defs>
+    <use href="#shoal" class="depth d3"/><use href="#shoal" class="depth d2"/><use href="#shoal" class="depth d1 full"/>
+    <path class="case" d="M30 0C30 9 38 9 47 10S63 18 64 34S66 70 63 82S60 94 60 100"/>
+    <path class="track level2" d="M30 0C30 9 38 9 47 10S63 18 64 34S66 70 63 82S60 94 60 100"/>
+  </svg>
+  <svg class="narrow" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs><path id="shoal-n" d="M-9 13C8 8 24 7 42 10S78 15 109 9V88C90 93 74 95 56 91S20 86-9 93Z"/></defs>
+    <use href="#shoal-n" class="depth d3"/><use href="#shoal-n" class="depth d2"/><use href="#shoal-n" class="depth d1"/>
+  </svg>
+  <svg class="edge" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true"><path class="case" d="M20 0C20 20 29 32 29 50S20 84 20 100"/><path class="track level2" d="M20 0C20 20 29 32 29 50S20 84 20 100"/></svg>
+  <div class="words">
+    <p class="log"><time>08:15</time> Low water</p>
+    <h2>Will there be enough water?</h2>
+    <p>Tellwind shows when to leave, and when the current is with you.</p>
+    <p class="go"><a href="{{root}}tides/">Tide and currents</a></p>
+  </div>
+  <figure class="tide">
+    <picture>
+      <source srcset="{{root}}screenshots/gauge-dark.png" media="(prefers-color-scheme: dark)">
+      <img src="{{root}}screenshots/gauge-light.png" alt="A tide gauge on the map: 1.2 m and rising, with the day's curve of high and low water">
+    </picture>
+  </figure>
+  <!-- east cardinal: the shoal lies to its west, the track passes east of it -->
+  <svg class="buoy" viewBox="0 0 24 60" aria-hidden="true"><path class="k" d="M12 0 18 8H6ZM12 19 18 11H6Z"/><path class="k" d="M11 19h2v5h-2Z"/><path class="k" d="M8 24h8v9H8ZM8 42h8v10H8Z"/><path class="y" d="M8 33h8v9H8Z"/><circle class="k" cx="12" cy="55" r="3"/></svg>
+  <svg class="rose" viewBox="-100 -100 200 200" aria-hidden="true"><circle r="96"/><circle r="78"/><path class="ticks" d="M0.0 -78.0L0.0 -70.0M6.8 -77.7L6.4 -73.7M13.5 -76.8L12.2 -68.9M20.2 -75.3L19.2 -71.5M26.7 -73.3L23.9 -65.8M33.0 -70.7L31.3 -67.1M39.0 -67.5L35.0 -60.6M44.7 -63.9L42.4 -60.6M50.1 -59.8L45.0 -53.6M55.2 -55.2L52.3 -52.3M59.8 -50.1L53.6 -45.0M63.9 -44.7L60.6 -42.4M67.5 -39.0L60.6 -35.0M70.7 -33.0L67.1 -31.3M73.3 -26.7L65.8 -23.9M75.3 -20.2L71.5 -19.2M76.8 -13.5L68.9 -12.2M77.7 -6.8L73.7 -6.4M78.0 -0.0L70.0 -0.0M77.7 6.8L73.7 6.4M76.8 13.5L68.9 12.2M75.3 20.2L71.5 19.2M73.3 26.7L65.8 23.9M70.7 33.0L67.1 31.3M67.5 39.0L60.6 35.0M63.9 44.7L60.6 42.4M59.8 50.1L53.6 45.0M55.2 55.2L52.3 52.3M50.1 59.8L45.0 53.6M44.7 63.9L42.4 60.6M39.0 67.5L35.0 60.6M33.0 70.7L31.3 67.1M26.7 73.3L23.9 65.8M20.2 75.3L19.2 71.5M13.5 76.8L12.2 68.9M6.8 77.7L6.4 73.7M0.0 78.0L0.0 70.0M-6.8 77.7L-6.4 73.7M-13.5 76.8L-12.2 68.9M-20.2 75.3L-19.2 71.5M-26.7 73.3L-23.9 65.8M-33.0 70.7L-31.3 67.1M-39.0 67.5L-35.0 60.6M-44.7 63.9L-42.4 60.6M-50.1 59.8L-45.0 53.6M-55.2 55.2L-52.3 52.3M-59.8 50.1L-53.6 45.0M-63.9 44.7L-60.6 42.4M-67.5 39.0L-60.6 35.0M-70.7 33.0L-67.1 31.3M-73.3 26.7L-65.8 23.9M-75.3 20.2L-71.5 19.2M-76.8 13.5L-68.9 12.2M-77.7 6.8L-73.7 6.4M-78.0 0.0L-70.0 0.0M-77.7 -6.8L-73.7 -6.4M-76.8 -13.5L-68.9 -12.2M-75.3 -20.2L-71.5 -19.2M-73.3 -26.7L-65.8 -23.9M-70.7 -33.0L-67.1 -31.3M-67.5 -39.0L-60.6 -35.0M-63.9 -44.7L-60.6 -42.4M-59.8 -50.1L-53.6 -45.0M-55.2 -55.2L-52.3 -52.3M-50.1 -59.8L-45.0 -53.6M-44.7 -63.9L-42.4 -60.6M-39.0 -67.5L-35.0 -60.6M-33.0 -70.7L-31.3 -67.1M-26.7 -73.3L-23.9 -65.8M-20.2 -75.3L-19.2 -71.5M-13.5 -76.8L-12.2 -68.9M-6.8 -77.7L-6.4 -73.7"/><path class="needle" d="M0-74 7 0H-7Z"/><path d="M0 74 7 0H-7Z"/><path d="M-60 0H60"/><text y="-81" text-anchor="middle">N</text></svg>
+  <p class="note">For planning, not for navigation. Check the route on a chart.</p>
+  <i class="snd" style="left:30%;top:31%">0<sub>3</sub></i><i class="snd" style="left:46%;top:84%">0<sub>8</sub></i><i class="snd" style="left:20%;top:80%">1<sub>2</sub></i><i class="snd" style="left:71%;top:20%">7<sub>5</sub></i><i class="snd" style="left:76%;top:88%">8<sub>4</sub></i><i class="snd" style="left:93%;top:88%">10</i>
+</section>
+
+<section class="stop sail">
+  <svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <path class="track engine" d="M60 0C60 8 61 14 62 20"/>
+    <path class="track" d="M62 20C64 32 65 44 64 58S56 84 56 100"/>
+  </svg>
+  <svg class="edge" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true"><path class="track engine" d="M20 0C20 7 18 13 16 20"/><path class="track" d="M16 20C10 40 26 76 20 100"/></svg>
+  <figure class="wide">
+    <img src="{{root}}screenshots/trip-desktop-light.png" alt="A week round the Danish island of Funen: every track on one map, with distance, time under way and how much was sailed">
+  </figure>
+  <div class="words">
+    <p class="log"><time>09:10</time> Cast off</p>
+    <h2>Nobody wrote this down.</h2>
+    <p>Track, wind, miles sailed and motored: recorded, even without internet.</p>
+    <p class="go"><a href="{{root}}logbook/">What your logbook remembers</a></p>
+  </div>
+  <i class="snd" style="left:76%;top:12%">15</i><i class="snd" style="left:90%;top:84%">21</i><i class="snd" style="left:71%;top:92%">18</i>
+</section>
+
+<section class="stop sky">
+  <svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <path class="track" d="M56 0C56 9 41 7 38 20S37 62 38 78S56 88 56 100"/>
+  </svg>
+  <svg class="edge" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true"><path class="track" d="M20 0C30 24 12 60 20 100"/></svg>
+  <div class="words">
+    <p class="log"><time>11:30</time> Clouds in the west</p>
+    <h2>Is that coming our way?</h2>
+    <p>The forecast for where you are, and for where you will be in three hours.</p>
+    <p class="go"><a href="{{root}}weather/">Weather on the water</a></p>
+  </div>
+  <figure class="wide">
+    <img src="{{root}}screenshots/weather-desktop-light.png" alt="The forecast wind as moving streaks over the map, beside it the weather at the boat and the hours to come">
+  </figure>
+  <i class="snd" style="left:9%;top:14%">22</i><i class="snd" style="left:24%;top:86%">24</i>
+</section>
+
+<section class="stop kin">
+  <svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <path class="track" d="M56 0C56 18 40 20 37 40S50 80 50 100"/>
+  </svg>
+  <svg class="edge" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true"><path class="track" d="M20 0C24 30 12 70 20 100"/></svg>
+  <div class="words">
+    <p class="log"><time>13:00</time> Phone buzzes</p>
+    <h2>“Where are you now?”</h2>
+    <p>Send one link, and they can see for themselves. No account needed.</p>
+    <p class="go"><a href="{{root}}family/">What your family sees</a></p>
+  </div>
+  <figure class="phone">
+    <img src="{{root}}screenshots/share-phone-light.png" alt="A shared day sail on a phone: live, sailing, with the boat on the map" width="300">
+  </figure>
+  <i class="snd" style="left:12%;top:24%">19</i><i class="snd" style="left:22%;top:70%">16</i><i class="snd" style="left:94%;top:30%">12</i>
+</section>
+
+<section class="stop moored">
+  <svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs><path id="coast-c" d="M-5 88C8 84 16 92 27 90S40 82 47 84S50 91 54 90S62 80 72 82S88 90 105 80V109H-5Z"/></defs>
+    <use href="#coast-c" class="depth d3"/><use href="#coast-c" class="depth d2"/><use href="#coast-c" class="depth d1"/><use href="#coast-c" class="land"/>
+    <path class="case" d="M50 0C50 24 46 50 48 68C49 77 50 82 50 88"/><path class="track" d="M50 0C50 24 46 50 48 68"/><path class="track engine" d="M48 68C49 77 50 82 50 88"/>
+  </svg>
+  <svg class="narrow" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs><path id="coast-d" d="M-9 95C10 91 24 96 42 95S78 91 109 94V109H-9Z"/></defs>
+    <use href="#coast-d" class="depth d3"/><use href="#coast-d" class="depth d2"/><use href="#coast-d" class="depth d1"/><use href="#coast-d" class="land"/>
+  </svg>
+  <svg class="edge" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true"><path class="track" d="M20 0C16 30 26 60 20 84"/><path class="track engine" d="M20 84V94"/></svg>
+  <svg class="pin end" viewBox="0 0 32 42" aria-hidden="true"><path d="M16 1a15 15 0 0 1 15 15c0 11-15 25-15 25S1 27 1 16A15 15 0 0 1 16 1Z"/><circle cx="16" cy="16" r="5.5"/></svg>
+  <div class="words">
+    <p class="log"><time>16:45</time> Moored</p>
+    <h2>Arrived. They already know.</h2>
+    <figure class="told"><img src="{{root}}screenshots/notification-arrived.png" alt="Notification: Blue Haven arrived in Sønderborg, 46 nm in 9 hours"></figure>
+    <p class="go"><a href="{{root}}notifications/">What Tellwind tells you</a> · <a href="{{root}}widget/">On your Home Screen</a></p>
+  </div>
+  <div class="words later">
+    <p class="log"><time>January</time> Snow on the cover</p>
+    <h2>Remember that day in July?</h2>
+    <figure class="again"><img src="{{root}}screenshots/replay-desktop-light.png" alt="Replay of a track: the boat halfway along its route, with the instruments of that moment"></figure>
+    <p class="go"><a href="{{root}}logbook/#replay">Sail it again, or make a video</a></p>
+  </div>
+</section>
+
+<section class="ashore">
+  <h2>What you need</h2>
+  <ul>
+    <li><b>On board:</b> Signal K, or just a phone</li>
+    <li><b>Ashore:</b> a small server with Docker</li>
+    <li><b>In front of it:</b> a domain with HTTPS</li>
+  </ul>
+  <p class="go"><a href="{{root}}on-board/">Does it fit my boat?</a> · <a href="https://github.com/pbonrad/tellwind-server#installation">Installation guide</a> · <a href="{{root}}privacy/">Where your data stays</a></p>
+</section>

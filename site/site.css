@@ -1,0 +1,261 @@
+/*
+ * The website is one passage on a drawn sea chart: land, shallows and depth contours are the page's ground, the track
+ * runs through it. Track, engine and level colours are the app's (web/src/styles/theme.css); the chart's are its own.
+ */
+@font-face { font-family: Cabin; font-weight: 400; font-display: swap; src: url(fonts/cabin-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: Cabin; font-weight: 400; font-style: italic; font-display: swap; src: url(fonts/cabin-latin-400-italic.woff2) format('woff2'); }
+@font-face { font-family: Cabin; font-weight: 700; font-display: swap; src: url(fonts/cabin-latin-700-normal.woff2) format('woff2'); }
+
+:root {
+  color-scheme: light dark;
+  --deep: #ffffff;
+  --d3: #e6f3fa;
+  --d2: #cbe7f4;
+  --d1: #a9d7ec;
+  --contour: #6fa9c4;
+  --land: #f3e0a8;
+  --coast: #6d5c33;
+  --ink: #17303f;
+  --soft: #4a626f;
+  --sounding: #6b8796;
+  --note: #a01464; /* a chart's magenta: links and notes */
+  --track: #0b5cad;
+  --engine: #60a5fa;
+  --level-2: #65a30d;
+  --level-3: #eab308;
+  --case: #ffffff;
+  --frame: #17303f;
+  --yellow: #f5c400;
+  --edge: clamp(22px, 5vw, 84px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --deep: #0b1720;
+    --d3: #0f2230;
+    --d2: #133044;
+    --d1: #1a4159;
+    --contour: #346783;
+    --land: #3a3323;
+    --coast: #9a8656;
+    --ink: #e4edf1;
+    --soft: #a9bcc6;
+    --sounding: #6d8b9b;
+    --note: #f08cc0;
+    --track: #5aa7f0;
+    --engine: #9cc9f8;
+    --case: #0b1720;
+    --frame: #4a6675;
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--deep); color: var(--ink); font: 400 1.1875rem/1.5 Cabin, 'Gill Sans', 'Trebuchet MS', sans-serif; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--note); text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--note); outline-offset: 3px; }
+h1, h2, h3 { line-height: 1.06; letter-spacing: -.012em; text-wrap: balance; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: var(--edge); top: 8px; z-index: 9; background: var(--deep); padding: 6px 10px; }
+
+.top { position: absolute; z-index: 5; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 22px var(--edge); }
+.mark { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.375rem; color: var(--ink); text-decoration: none; }
+.top nav { display: flex; gap: 26px; font-size: 1.0625rem; }
+.top nav a { color: var(--ink); text-decoration: none; padding: 4px 0; }
+.top nav a:hover, .top nav a[aria-current] { box-shadow: 0 2px 0 var(--note); }
+
+/* --- the chart */
+.stop { position: relative; display: grid; grid-template-columns: repeat(24, 1fr); padding: 0 var(--edge); isolation: isolate; }
+svg { display: block; }
+.chart, .edge, .narrow { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; }
+.edge, .narrow { display: none; }
+/* by class alone: inside <use> no selector sees the svg around it */
+.land, .depth, .track, .case, [id^='coast'], [id^='shoal'] { vector-effect: non-scaling-stroke; }
+.land { fill: var(--land); stroke: var(--coast); stroke-width: 1.5; }
+.depth { stroke-linejoin: round; fill: none; }
+.d3 { stroke: var(--d3); stroke-width: 230; }
+.d2 { stroke: var(--d2); stroke-width: 130; }
+.d1 { stroke: var(--d1); stroke-width: 50; }
+.water .d3 { fill: var(--d3); stroke-width: 110; }
+.water .d2 { fill: var(--d2); stroke-width: 48; }
+.water .d1 { fill: var(--d1); stroke: var(--contour); stroke-width: 1.5; stroke-dasharray: 2 5; stroke-linecap: round; }
+.track, .case { fill: none; stroke-width: 6; stroke-linecap: butt; }
+.case { stroke: var(--case); stroke-width: 12; }
+.track { stroke: var(--track); }
+.track.planned { stroke-dasharray: 16 9; }
+.track.engine { stroke: var(--engine); }
+.track.level2 { stroke: var(--level-2); }
+.track.level3 { stroke: var(--level-3); }
+.snd { position: absolute; z-index: -1; color: var(--sounding); font-size: 1.0625rem; user-select: none; }
+.snd sub { font-size: .7em; vertical-align: -.35em; margin-left: 1px; }
+
+/* --- a stop's words */
+.words p { margin: 0; }
+.words h2 { font-size: clamp(2rem, 3.5vw, 3.125rem); margin: 0 0 16px; }
+.log { font-style: italic; color: var(--soft); margin-bottom: 10px !important; }
+.log time { font-style: normal; font-weight: 700; color: var(--ink); margin-right: .35em; }
+.go { margin-top: 20px !important; font-weight: 700; }
+.note { color: var(--note); font-style: italic; font-size: 1rem; line-height: 1.35; margin: 0; }
+figure { margin: 0; }
+figcaption { font-style: italic; color: var(--soft); font-size: 1rem; margin-top: 10px; }
+.screen img, .card picture, .tide img, .wide img, .phone img, .again img, .way figure img { border: 1px solid var(--frame); }
+
+.berth { min-height: max(700px, 56vw); align-content: start; padding-right: 0; }
+.berth .words { grid-column: 1 / 10; padding-top: clamp(130px, 13vw, 200px); }
+.berth h1 { font-size: clamp(2.75rem, 5.3vw, 5rem); margin: 0 0 22px; max-width: 7.5em; }
+.berth .words p { max-width: 19em; }
+.berth .screen { grid-column: 14 / -1; margin: 92px var(--edge) 0 0; position: relative; }
+.map { width: 100%; aspect-ratio: 1.2; object-fit: cover; object-position: 50% 8%; }
+.dial { position: absolute; width: 50%; left: -20%; bottom: 19%; }
+.pin { position: absolute; left: 38.5%; top: 68%; width: 34px; translate: -50% -97%; }
+.pin path { fill: #6d28d9; stroke: #fff; stroke-width: 1.5; }
+.pin .house { fill: #fff; stroke: none; }
+
+.plan { padding-top: 110px; padding-bottom: 90px; align-items: center; }
+.plan .words { grid-column: 9 / 16; }
+.plan .card { grid-column: 17 / 24; max-width: 420px; }
+.card picture { display: block; background: #fff; padding: 12px 14px; }
+.card .week { margin-top: 14px; }
+/* without the key's second row (Sail index, end of the forecast): the planning page explains those */
+.week img { aspect-ratio: 724 / 400; object-fit: cover; object-position: top; }
+@media (prefers-color-scheme: dark) { .card picture { background: #152230; } }
+
+.water { padding-top: 190px; padding-bottom: 170px; align-items: center; }
+.water .words { grid-column: 3 / 9; padding-right: 28px; }
+.water .tide { grid-column: 9 / 14; }
+.tide { width: 100%; max-width: 360px; }
+.buoy { position: absolute; left: 57.5%; top: 40%; width: 22px; }
+.k { fill: #16181a; } .y { fill: var(--yellow); }
+@media (prefers-color-scheme: dark) { .k { stroke: #8fa6b2; stroke-width: .8; } }
+.water .note { position: absolute; left: 75%; top: 70%; width: 13em; }
+.rose { position: absolute; left: 75%; top: 22%; width: min(17vw, 260px); }
+.rose * { fill: none; stroke: var(--note); stroke-width: .8; }
+.rose text, .rose .needle { fill: var(--note); stroke: none; font-size: 15px; font-style: italic; }
+
+.sail { padding: 90px 0 90px; align-items: center; }
+.sail .wide { grid-column: 1 / 14; margin-left: var(--edge); }
+.sail .words { grid-column: 18 / 24; }
+.sky { padding: 130px 0 120px; align-items: center; }
+.sky .words { grid-column: 2 / 9; padding-left: 16px; padding-right: 24px; }
+.sky .wide { grid-column: 12 / -1; margin-right: var(--edge); }
+.kin { padding-top: 70px; padding-bottom: 70px; align-items: center; }
+.kin .words { grid-column: 12 / 18; }
+.kin .phone { grid-column: 19 / 24; }
+.phone { max-width: 300px; }
+.moored { padding-top: 80px; padding-bottom: 300px; }
+.moored .words { grid-column: 2 / 11; }
+.moored .later { grid-column: 15 / 25; }
+.told, .again { margin: 22px 0 0; }
+/* the first of the picture's two messages */
+.told img { width: 460px; max-width: calc(100% + 32px); margin-left: -16px; aspect-ratio: 880 / 134; object-fit: cover; object-position: 0 25.5%; clip-path: inset(1px 3.5% round 14px); }
+.pin.end { left: 50%; top: 88%; }
+.pin.end path { fill: #c2410c; } .pin.end circle { fill: #fff; }
+.ashore { background: var(--land); padding: 24px var(--edge) 90px; }
+.ashore h2 { font-size: clamp(2rem, 3.5vw, 3.125rem); margin: 0 0 18px; }
+.ashore ul { list-style: none; padding: 0; margin: 0; }
+.ashore li { padding: 4px 0; }
+
+.foot { padding: 48px var(--edge) 56px; border-top: 1px solid var(--contour); font-size: 1.0625rem; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 26px 0; }
+.small { font-size: .9375rem; color: var(--soft); max-width: 60em; margin: 0; }
+.small a { color: inherit; }
+/* a chart's scale bar */
+.scale { display: flex; width: 300px; height: 8px; border: 1px solid var(--ink); background: linear-gradient(90deg, var(--ink) 33.3%, transparent 0 66.6%, var(--ink) 0); position: relative; margin-bottom: 40px; }
+.scale span { position: absolute; top: 12px; font-size: .875rem; font-style: italic; }
+.scale span:nth-child(1) { left: 0; } .scale span:nth-child(2) { left: 33%; } .scale span:nth-child(3) { left: 66%; } .scale span:nth-child(4) { left: 99%; white-space: nowrap; }
+
+/* --- the guides: a stretch of coast on top, then calm reading */
+.guide { padding: 0 var(--edge) 80px; }
+.guide > * { max-width: 42rem; margin-left: auto; margin-right: auto; }
+.guide > * > img, .guide > img { max-width: 100%; }
+.guide img { margin-bottom: 22px; }
+.guide h1 { font-size: clamp(2.5rem, 5vw, 4rem); padding-top: clamp(130px, 13vw, 180px); margin-top: 0; margin-bottom: 28px; }
+.guide h2 { font-size: 2rem; margin-top: 64px; margin-bottom: 14px; }
+.guide h3 { font-size: 1.4375rem; margin-top: 36px; margin-bottom: 8px; }
+.guide p, .guide ul, .guide ol { margin-top: 0; margin-bottom: 18px; }
+.guide li { margin-bottom: 7px; }
+.guide blockquote { color: var(--note); font-style: italic; border: solid var(--note); border-width: 1px 0; padding: 14px 0 0; margin-top: 28px; margin-bottom: 28px; }
+.guide .table { overflow-x: auto; margin-top: 20px; margin-bottom: 32px; }
+table { border-collapse: collapse; width: 100%; font-size: 1.0625rem; line-height: 1.4; }
+th, td { text-align: left; vertical-align: top; padding: 11px 22px 11px 0; border-top: 1px solid var(--contour); min-width: 6.5em; }
+th:last-child, td:last-child { padding-right: 0; }
+thead th { border: 0; padding-bottom: 7px; font-weight: 400; font-style: italic; color: var(--soft); }
+td:first-child { font-weight: 700; }
+code { font-size: .88em; overflow-wrap: anywhere; }
+.shore { position: absolute; z-index: -1; inset: 0 0 auto; width: 100%; height: 300px; }
+.shore.small { display: none; }
+
+/* --- the other pages: the track runs down beside the words, a ring at every heading */
+.way { padding: clamp(150px, 15vw, 210px) var(--edge) 80px; max-width: 1500px; }
+.way header { padding-left: 84px; }
+.way h1 { font-size: clamp(2.75rem, 5.3vw, 5rem); margin: 0 0 14px; }
+.lead { font-size: 1.4375rem; line-height: 1.4; max-width: 26em; margin: 0 0 64px; }
+.way section { position: relative; display: grid; grid-template-columns: minmax(0, 25rem) minmax(0, 1fr); gap: 0 clamp(28px, 5vw, 80px); padding: 0 0 84px 84px; scroll-margin-top: 24px; }
+.way section::before { content: ''; position: absolute; left: 21px; top: 18px; bottom: -18px; width: 6px; background: var(--track); }
+.planned section::before { background: repeating-linear-gradient(var(--track) 0 16px, transparent 0 25px); }
+.level section::before { background: var(--level-2); }
+.level section:nth-of-type(2)::before { background: var(--level-3); }
+.way section:last-of-type::before { bottom: 40px; }
+.say > h2::before { content: ''; position: absolute; left: 13px; top: 8px; width: 22px; height: 22px; border-radius: 50%; border: 5px solid var(--track); background: var(--deep); }
+.say h2 { font-size: clamp(1.75rem, 2.7vw, 2.375rem); margin: 0 0 14px; }
+.say p { margin: 0 0 14px; }
+.say .table { width: min(46rem, calc(100vw - 2 * var(--edge) - 84px)); overflow-x: auto; margin: 6px 0 22px; }
+.say table th:first-child { border-bottom-width: 1px; border-bottom-color: var(--contour); }
+.say.all { grid-column: 1 / -1; max-width: 46rem; }
+.slim { max-width: 440px; }
+.styles { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.styles p { font-size: 1rem; line-height: 1.35; margin: 8px 0 0; }
+.styles figcaption { grid-column: 1 / -1; margin: 0; }
+summary { cursor: pointer; font-weight: 700; color: var(--note); }
+details li { margin-bottom: 10px; }
+.onward { padding-left: 84px; margin: 0; font-weight: 700; display: flex; flex-wrap: wrap; gap: 10px 34px; }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* --- phones and small tablets: the track runs down the left edge */
+@media (max-width: 860px) {
+  body { font-size: 1.125rem; }
+  .top { padding: 14px 18px; flex-wrap: wrap; gap: 4px 20px; }
+  .top nav { gap: 2px 16px; font-size: 1rem; flex-wrap: wrap; }
+  .stop, .berth { display: block; padding: 0 18px 0 64px; min-height: 0; }
+  .plan .chart, .water .chart { display: none; }
+  .edge { display: block; width: 40px; left: 12px; }
+  .plan { padding-top: 56px; padding-bottom: 56px; }
+  .water { padding-top: 120px; padding-bottom: 120px; }
+  .narrow { display: block; }
+  .snd, .buoy, .rose { display: none; }
+  .berth { padding: 0; }
+  .berth .chart { display: none; }
+  .berth .words { position: relative; padding: 146px 18px 84px; }
+  .berth h1 { font-size: clamp(2.75rem, 13vw, 4rem); }
+  .berth .screen { position: relative; margin: 0; padding: 8px 18px 40px 64px; }
+  .berth .screen .edge { top: -24px; height: calc(100% + 24px); }
+  .map { aspect-ratio: 1; }
+  .dial { position: relative; left: auto; bottom: auto; width: 82%; margin: 12px 0 0 auto; }
+  .pin { display: none; }
+  .water .words { padding-right: 0; }
+  .plan .card, .water .tide, .stop .wide, .stop .phone { margin: 28px 0 0; }
+  .sail .chart, .sky .chart, .kin .chart, .moored .chart { display: none; }
+  .sail, .sky, .kin { padding: 56px 0 56px 64px; }
+  .sail { display: flex; flex-direction: column-reverse; align-items: stretch; }
+  .stop.sail .words, .stop.sky .words, .stop.kin .words { padding: 0 18px 0 0; }
+  .stop .phone { max-width: 280px; }
+  .moored { padding: 56px 18px 150px 64px; }
+  .moored .later { margin-top: 64px; }
+  .pin.end { display: block; left: 32px; top: 94%; }
+  .shore { display: none; } .shore.small { display: block; height: 270px; }
+  .way, .guide { padding-top: 172px; } .way { padding-left: 18px; padding-right: 18px; padding-bottom: 56px; }
+  .guide h1 { padding-top: 0; }
+  /* a whole desktop screen would be too small to read: its panel, with a piece of the map */
+  .stop .wide img, .again img, .way figure:not([class]) img, .way .mid img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: right; }
+  .way .mid img { object-position: center; } .way #statistics img { object-position: 12%; }
+  .way header, .onward { padding-left: 46px; }
+  .way section { display: block; padding: 0 0 60px 46px; }
+  .way section::before { left: 8px; } .say > h2::before { left: 0; top: 6px; }
+  .way figure { margin-top: 20px; }
+  .say .table { width: 100%; }
+  th, td { min-width: 4.5em; padding-right: 14px; }
+  .styles { gap: 16px 12px; }
+  .water .note { position: static; margin-top: 24px; width: auto; }
+}

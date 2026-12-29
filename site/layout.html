@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="{{url}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{url}}">
+<meta property="og:image" content="{{base}}screenshots/dashboard-desktop-light.png">
+<meta property="og:image:alt" content="Tellwind's dashboard: the boat under way on the map, with its instruments">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{{root}}favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{root}}apple-touch-icon.png">
+<link rel="preload" href="{{root}}fonts/cabin-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{root}}site.css">
+</head>
+<body class="page-{{name}}">
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="mark" href="{{root}}"><img src="{{root}}favicon.svg" alt="" width="30" height="30">Tellwind</a>
+  <nav aria-label="Pages">
+    <a href="{{root}}planning/">Planning</a>
+    <a href="{{root}}weather/">Weather</a>
+    <a href="{{root}}tides/">Tides</a>
+    <a href="{{root}}logbook/">Logbook</a>
+    <a href="{{root}}family/">Family</a>
+    <a href="{{root}}on-board/">On board</a>
+    <a href="https://github.com/pbonrad/tellwind-server">GitHub</a>
+  </nav>
+</header>
+<main id="content">
+{{body}}
+</main>
+<footer class="foot">
+  <div class="scale" aria-hidden="true"><span>0</span><span>1</span><span>2</span><span>3 nm</span></div>
+  <p class="foot-links">
+    <a href="{{root}}notifications/">Notifications</a>
+    <a href="{{root}}widget/">Widget and watch</a>
+    <a href="{{root}}autopilot/">Autopilot</a>
+    <a href="{{root}}privacy/">Your data</a>
+    <a href="https://github.com/pbonrad/tellwind-server/releases">Releases</a>
+    <a href="https://github.com/pbonrad/signalk-tellwind">Signal K plugin</a>
+    <a href="https://github.com/pbonrad/tellwind-server/blob/main/LICENSE">Apache-2.0</a>
+  </p>
+  <p class="small">Tellwind is for planning, reviewing and the logbook, not for navigation. The chart on this page is drawn, and the boat in the pictures is a simulated one.
+  Maps © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://openmaptiles.org">OpenMapTiles</a>; seamarks © <a href="https://www.openseamap.org">OpenSeaMap</a>; sea chart © <a href="https://openwaters.io/charts/seamap/">Open Waters</a>.</p>
+</footer>
+</body>
+</html>

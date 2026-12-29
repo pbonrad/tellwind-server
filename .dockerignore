@@ -10,3 +10,4 @@ server/test
 *.log
 .DS_Store
 docs
+site

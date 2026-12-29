@@ -9,6 +9,8 @@ records every trip your boat makes from its Signal K server (or, without one, fr
 board), shows where it is and how it sails right now, and lets family and friends follow along
 with a link. Your data stays on your server.
 
+**See it on the [website](https://pbonrad.github.io/tellwind-server/)**, with a day on board in pictures.
+
 There is nothing to write down: each track becomes a logbook entry by itself, with departure and
 arrival, times, distance, speed, wind, weather and how much was sailed or motored. Group them into
 trips, look back with statistics, and export them as a readable logbook.
@@ -149,7 +151,7 @@ trips, look back with statistics, and export them as a readable logbook.
 
 </details>
 
-<sub>Simulator data (the Demo Boat sailing out of Kiel), made with `npm run screenshots`. Maps ©
+<sub>Simulator data (the Demo Boat sailing round Funen), made with `npm run screenshots`. Maps ©
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenFreeMap](https://openfreemap.org),
 [OpenMapTiles](https://openmaptiles.org); seamarks © [OpenSeaMap](https://www.openseamap.org).</sub>
 
@@ -220,7 +222,7 @@ batteries needs the plugin. See [Recording with phones](#recording-with-phones).
 
 ### Privacy
 
-All boat data is stored only on your server. Two kinds of outside services are used:
+All boat data is stored only on your server. Tellwind asks these outside services for maps, weather, tides and depths:
 - **Map tiles** from [OpenFreeMap](https://openfreemap.org),
   [OpenSeaMap](https://www.openseamap.org) and, for the sea chart,
   [Open Waters](https://openwaters.io/charts/seamap/) and [VersaTiles](https://versatiles.org),
@@ -1566,6 +1568,7 @@ npm run simulate -- list                  # scenarios and routes
 npm run simulate -- day-trip              # yesterday: Kiel → lighthouse → lunch in Laboe → Kiel
 npm run simulate -- lock                  # Kiel Canal with a 40-min wait at the Holtenau lock (two tracks to merge)
 npm run simulate -- week                  # a week of harbour hopping Kiel → Denmark → Kiel, with rest days
+npm run simulate -- funen                 # a week round the Danish island of Funen, from Svendborg and back
 npm run simulate -- passage               # Kiel → Oslo, about 3 days non-stop
 npm run simulate -- live --speed 60       # sail now, one 1-minute record per second; the instruments follow the route
 npm run simulate -- week --reset          # delete the Demo Boat's data first (the boat and its URL stay)

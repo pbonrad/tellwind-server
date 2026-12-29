@@ -1,0 +1,41 @@
+<!--
+title: What you need for Tellwind
+description: Signal K or just a phone on board, a small server with Docker ashore, and a domain with HTTPS.
+-->
+{{shore}}
+<article class="way sailed">
+<header>
+  <h1>What you need</h1>
+  <p class="lead">Less than you think. You may already have it on board.</p>
+</header>
+<section>
+  <div class="say">
+    <h2>On board: one of these</h2>
+    <div class="table" tabindex="0"><table>
+    <thead><tr><th></th><th>Signal K</th><th>Just a phone</th></tr></thead>
+    <tr><th>Track, speed, course</th><td>Yes</td><td>Yes</td></tr>
+    <tr><th>Wind, depth, heel, batteries</th><td>Yes, what your instruments send</td><td>No</td></tr>
+    <tr><th>Without internet</th><td>Keeps recording, sends later</td><td>Uses the phone’s mobile data</td></tr>
+    <tr><th>You install</th><td>The plugin <i>Tellwind Logger</i></td><td><i>Traccar Client</i> or <i>OwnTracks</i>, both free</td></tr>
+    </table></div>
+  </div>
+</section>
+<section>
+  <div class="say">
+    <h2>Signal K may be there already</h2>
+    <p><b>Victron GX</b>, such as the Cerbo GX, with Venus OS Large. Victron does not support this, and slower models can be overloaded.</p>
+    <p><b>OpenPlotter</b> or <b>Bareboat Necessities</b> on a Raspberry Pi.</p>
+    <p><b>HALPI2</b> from Hat Labs.</p>
+    <p>Otherwise <a href="https://signalk.org/installation/">it installs</a> on a Raspberry Pi, Linux, macOS, Windows or in Docker.</p>
+  </div>
+</section>
+<section>
+  <div class="say">
+    <h2>Ashore</h2>
+    <p>A server that is always on, at home or rented, with Linux and Docker Compose 2.24 or newer. Intel, AMD and ARM all work.</p>
+    <p>A domain with HTTPS that the boat and your family can reach.</p>
+    <p>A free OpenWeatherMap key, if you want place names on your tracks. Weather needs no key.</p>
+  </div>
+</section>
+<p class="onward"><a href="https://github.com/pbonrad/tellwind-server#installation">Installation guide: five steps</a> <a href="{{root}}privacy/">Where your data stays</a></p>
+</article>

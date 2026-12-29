@@ -11,6 +11,13 @@ export const HARBOURS = {
   sonderborg: { lat: 54.9099, lon: 9.7853 },
   bagenkop: { lat: 54.7535, lon: 10.6745 },
   oslo: { lat: 59.903, lon: 10.73 },
+  svendborg: { lat: 55.0565, lon: 10.617 },
+  nyborg: { lat: 55.3061, lon: 10.7883 },
+  kerteminde: { lat: 55.4515, lon: 10.668 },
+  bogense: { lat: 55.5692, lon: 10.0793 },
+  middelfart: { lat: 55.493, lon: 9.729 },
+  assens: { lat: 55.2715, lon: 9.883 },
+  faaborg: { lat: 55.093, lon: 10.235 },
 } satisfies Record<string, LatLon>
 
 const H = HARBOURS
@@ -109,6 +116,72 @@ export const ROUTES: Record<string, { from: LatLon; via: LatLon[] }> = {
       { lat: 59.5426, lon: 10.5834 }, { lat: 59.5754, lon: 10.6259 }, { lat: 59.6598, lon: 10.6156 },
       { lat: 59.6825, lon: 10.608 }, { lat: 59.7426, lon: 10.5735 }, { lat: 59.8278, lon: 10.6043 },
       { lat: 59.8291, lon: 10.6053 }, { lat: 59.8862, lon: 10.6735 }, H.oslo,
+    ],
+  },
+  // round the island of Funen, one after the other (scenario `funen`)
+  'svendborg-nyborg': {
+    from: H.svendborg,
+    via: [
+      { lat: 55.0552, lon: 10.6387 }, { lat: 55.0363, lon: 10.6514 }, { lat: 55.0316, lon: 10.6647 },
+      { lat: 55.0276, lon: 10.6719 }, { lat: 55.0299, lon: 10.7603 }, { lat: 55.0639, lon: 10.7767 },
+      { lat: 55.1021, lon: 10.8026 }, { lat: 55.1399, lon: 10.8302 },
+      { lat: 55.19, lon: 10.8345 }, { lat: 55.24, lon: 10.8315 }, { lat: 55.2847, lon: 10.8198 },
+      { lat: 55.3046, lon: 10.7902 }, { lat: 55.3052, lon: 10.7883 }, H.nyborg,
+    ],
+  },
+  'nyborg-kerteminde': {
+    from: H.nyborg,
+    via: [
+      { lat: 55.3052, lon: 10.7883 }, { lat: 55.3046, lon: 10.7902 }, { lat: 55.2832, lon: 10.8269 },
+      { lat: 55.2849, lon: 10.875 }, { lat: 55.3132, lon: 10.8665 }, { lat: 55.3466, lon: 10.8626 },
+      { lat: 55.38, lon: 10.8601 }, { lat: 55.4041, lon: 10.8055 }, { lat: 55.4283, lon: 10.7373 },
+      H.kerteminde,
+    ],
+  },
+  'kerteminde-bogense': {
+    from: H.kerteminde,
+    via: [
+      { lat: 55.4684, lon: 10.7177 }, { lat: 55.4846, lon: 10.7787 }, { lat: 55.4999, lon: 10.8404 },
+      { lat: 55.5467, lon: 10.7745 }, { lat: 55.5964, lon: 10.6885 }, { lat: 55.6449, lon: 10.6002 },
+      { lat: 55.6498, lon: 10.4757 }, { lat: 55.6638, lon: 10.3325 }, { lat: 55.6799, lon: 10.19 },
+      { lat: 55.6482, lon: 10.1521 }, { lat: 55.609, lon: 10.1148 }, H.bogense,
+    ],
+  },
+  'bogense-middelfart': {
+    from: H.bogense,
+    via: [
+      { lat: 55.5692, lon: 10.0798 }, { lat: 55.572, lon: 10.0736 }, { lat: 55.5632, lon: 9.9923 },
+      { lat: 55.5584, lon: 9.8963 }, { lat: 55.555, lon: 9.8001 }, { lat: 55.5427, lon: 9.7535 },
+      { lat: 55.5161, lon: 9.7406 }, { lat: 55.5197, lon: 9.6793 }, { lat: 55.5101, lon: 9.6748 },
+      { lat: 55.4921, lon: 9.7053 }, H.middelfart,
+    ],
+  },
+  'middelfart-assens': {
+    from: H.middelfart,
+    via: [
+      { lat: 55.4678, lon: 9.7135 }, { lat: 55.4297, lon: 9.7239 }, { lat: 55.3849, lon: 9.728 },
+      { lat: 55.34, lon: 9.7301 }, { lat: 55.3248, lon: 9.7495 }, { lat: 55.3085, lon: 9.7751 },
+      { lat: 55.2926, lon: 9.8014 }, H.assens,
+    ],
+  },
+  'assens-faaborg': {
+    from: H.assens,
+    via: [
+      { lat: 55.2658, lon: 9.8762 }, { lat: 55.2486, lon: 9.8634 }, { lat: 55.2049, lon: 9.8897 },
+      { lat: 55.1526, lon: 9.9111 }, { lat: 55.1, lon: 9.9301 }, { lat: 55.0867, lon: 9.9886 },
+      { lat: 55.0753, lon: 10.0591 }, { lat: 55.0649, lon: 10.1301 }, { lat: 55.0664, lon: 10.1856 },
+      { lat: 55.0577, lon: 10.2093 }, { lat: 55.0649, lon: 10.2208 }, { lat: 55.0808, lon: 10.2326 },
+      H.faaborg,
+    ],
+  },
+  'faaborg-svendborg': {
+    from: H.faaborg,
+    via: [
+      { lat: 55.0812, lon: 10.2642 }, { lat: 55.0657, lon: 10.2955 }, { lat: 55.0496, lon: 10.3261 },
+      { lat: 55.0483, lon: 10.3605 }, { lat: 55.0401, lon: 10.3864 }, { lat: 55.0323, lon: 10.4181 },
+      { lat: 55.025, lon: 10.4501 },
+      { lat: 55.027, lon: 10.5473 }, { lat: 55.0424, lon: 10.5855 }, { lat: 55.053, lon: 10.6171 },
+      H.svendborg,
     ],
   },
 }
@@ -212,6 +285,16 @@ export const SCENARIOS: Record<string, Scenario> = {
         .stayUntil(at(d(5), 8))
         .sail('bagenkop-kiel', 6.5)
         .stayUntil(at(d(6), 18)).records // rest day in Kiel
+    },
+  },
+  funen: {
+    description: 'Once round the island of Funen (DK) in a week, from Svendborg and back, seven day sails',
+    daysAgo: 7,
+    build: (day, o) => {
+      const trip = new Itinerary(at(day, 7), H.svendborg, o)
+      const legs = ['svendborg-nyborg', 'nyborg-kerteminde', 'kerteminde-bogense', 'bogense-middelfart', 'middelfart-assens', 'assens-faaborg', 'faaborg-svendborg']
+      legs.forEach((leg, i) => trip.stayUntil(at(new Date(day.getTime() + i * DAY), 8)).sail(leg, 5.5))
+      return trip.stayUntil(at(new Date(day.getTime() + (legs.length - 1) * DAY), 20)).records
     },
   },
   passage: {

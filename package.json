@@ -1,7 +1,7 @@
 {
   "name": "tellwind",
   "private": true,
-  "description": "Tellwind: follow the boat \u2014 server and web app",
+  "description": "Tellwind: follow the boat — server and web app",
   "license": "Apache-2.0",
   "workspaces": [
     "server",
@@ -15,6 +15,7 @@
     "screenshots": "node web/screenshots/take.ts",
     "screenshots:notifications": "node web/screenshots/notifications.ts",
     "screenshots:widget": "node web/screenshots/widget.ts",
+    "site": "node scripts/site/build.mjs",
     "review:env": "node web/review/env.ts",
     "gen:api": "npm run gen:api -w web",
     "dev:web": "npm run dev -w web",
@@ -30,5 +31,8 @@
   },
   "engines": {
     "node": ">=24.2"
+  },
+  "devDependencies": {
+    "marked": "^18.4.5"
   }
 }

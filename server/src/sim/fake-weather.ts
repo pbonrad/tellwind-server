@@ -267,6 +267,13 @@ const PLACES: Record<keyof typeof HARBOURS, Place> = {
   sonderborg: { name: 'Sønderborg', country: 'DK' },
   bagenkop: { name: 'Bagenkop', country: 'DK' },
   oslo: { name: 'Oslo', country: 'NO' },
+  svendborg: { name: 'Svendborg', country: 'DK' },
+  nyborg: { name: 'Nyborg', country: 'DK' },
+  kerteminde: { name: 'Kerteminde', country: 'DK' },
+  bogense: { name: 'Bogense', country: 'DK' },
+  middelfart: { name: 'Middelfart', country: 'DK' },
+  assens: { name: 'Assens', country: 'DK' },
+  faaborg: { name: 'Faaborg', country: 'DK' },
 }
 
 /** Place names for test data: the nearest simulator harbour within `maxDistance` (m), else none (at sea). */

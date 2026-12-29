@@ -56,7 +56,7 @@ show it.
 
 ![The dashboard under way: the route ahead on the map with a ring at the next waypoint, and the Course section above the wind instrument](screenshots/course-desktop-light.png)
 
-The ring on the map marks the next waypoint, here the turning point off Kiel. The badge says what the instruments
+The ring on the map marks the next waypoint, here the next turn off Svendborg. The badge says what the instruments
 follow, and the time below it is when the boat last reported; it does so about once a minute, and at once when
 something changes. If the last report is more than 5 minutes old, the distance and time disappear.
 

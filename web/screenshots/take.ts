@@ -5,8 +5,8 @@
  *   npm run build && npm run screenshots [-- course …]   # only those whose name starts so
  *
  * Starts its own server (port 3400, database `tellwind_screenshots` next to the test databases,
- * simulated weather), uploads yesterday's day trip (the boat back at its berth: mooring mode), then
- * sails the Demo Boat live out of Kiel and photographs the app while it is under way. Needs `npm run db:up` and a browser
+ * simulated weather), uploads a week round Funen (the boat back at its berth in Svendborg: mooring mode), then
+ * sails the Demo Boat live towards Nyborg and photographs the app while it is under way. Needs `npm run db:up` and a browser
  * (`npx playwright install chromium`, or PLAYWRIGHT_CHANNEL=chrome).
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
@@ -21,6 +21,8 @@ const OUT = join(ROOT, 'docs/screenshots')
 const PORT = 3400
 const BASE = `http://127.0.0.1:${PORT}`
 const ONLY = process.argv.slice(2)
+/** `-- live-`: the close-ups of the website's first screen, on another passage than all the others (so in a run of their own). */
+const CLOSE_UPS = ONLY.length > 0 && ONLY.every((o) => o.startsWith('live-'))
 const USER = { name: 'skipper', password: 'screenshots-only-123' }
 
 const dbUrl = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://tellwind:tellwind@127.0.0.1:5432/tellwind_test')
@@ -88,7 +90,7 @@ async function ownerApi() {
 
 type Track = { start: { ts: string }; end: { ts: string } }
 
-/** A trip around last week's harbour hopping, and today's day sail shared with a link. */
+/** A trip of last week's sail round Funen, and today's day sail shared with a link. */
 async function tripsAndShare(): Promise<{ boatId: string; weekTripId: string; sharePath: string }> {
   const call = await ownerApi()
   const { boats } = await call<{ boats: Array<{ id: string }> }>('GET', '/boats')
@@ -98,8 +100,8 @@ async function tripsAndShare(): Promise<{ boatId: string; weekTripId: string; sh
     'GET',
     `/boats/${boatId}/tracks?from=${new Date(now - 30 * 864e5).toISOString()}&to=${new Date(now + 864e5).toISOString()}`,
   )
-  // the week ended before yesterday's day trip
-  const week = tracks.filter((t) => Date.parse(t.end.ts) < now - 36 * 3600_000)
+  // the week ended yesterday, today's track is under way
+  const week = tracks.filter((t) => t.end.ts < new Date(now).toISOString().slice(0, 10))
   const first = Math.min(...week.map((t) => Date.parse(t.start.ts)))
   const last = Math.max(...week.map((t) => Date.parse(t.end.ts)))
   const day = (ms: number, end = false) => {
@@ -108,32 +110,32 @@ async function tripsAndShare(): Promise<{ boatId: string; weekTripId: string; sh
     return d.toISOString()
   }
   const weekTrip = await call<{ id: string }>('POST', `/boats/${boatId}/trips`, {
-    title: 'Danish South Sea',
-    description: 'A week of harbour hopping from Kiel: Marstal, Sønderborg, Bagenkop and back, with a rest day in Marstal.',
+    title: 'Round Funen',
+    description: 'Once round the island in seven days: up the Great Belt, west along the north coast and home between the islands.',
     start: day(first),
     end: day(last, true),
   })
   const today = await call<{ id: string }>('POST', `/boats/${boatId}/trips`, {
-    title: 'Day sail to Laboe',
+    title: 'Day sail to Nyborg',
     description: '',
     start: day(now),
-    end: day(now, true),
+    end: day(now + 6 * 3600_000, true), // taken in the evening, the sail goes on past midnight
   })
   const share = await call<{ url: string }>('POST', `/boats/${boatId}/trips/${today.id}/shares`, { expiresAt: null, trackDetails: true })
   return { boatId, weekTripId: weekTrip.id, sharePath: new URL(share.url).pathname }
 }
 
 /**
- * The Demo Boat's details and its home harbour: the simulator's Kiel berth, where the week and
+ * The Demo Boat's details and its home harbour: the simulator's Svendborg berth, where the week and
  * today's sail start (house pins on the maps). Set directly: the app takes the position from the
  * boat while it lies there, and the boat is out sailing by now.
  */
 async function boatDetails(boatId: string) {
   const call = await ownerApi()
-  await call('PATCH', `/boats/${boatId}/details`, { model: 'Hallberg-Rassy 31', yearBuilt: 1985, homePort: 'Kiel', length: 9.4, beam: 3.18, draft: 1.5 })
+  await call('PATCH', `/boats/${boatId}/details`, { model: 'Hallberg-Rassy 31', yearBuilt: 1985, homePort: 'Svendborg', length: 9.4, beam: 3.18, draft: 1.5 })
   const c = new pg.Client({ connectionString: env.DATABASE_URL })
   await c.connect()
-  await c.query('UPDATE boats SET home_position = ST_MakePoint($2, $3)::geography, home_set_at = now() WHERE id = $1', [boatId, 10.1483, 54.3288])
+  await c.query('UPDATE boats SET home_position = ST_MakePoint($2, $3)::geography, home_set_at = now() WHERE id = $1', [boatId, 10.617, 55.0565])
   await c.end()
 }
 
@@ -162,9 +164,8 @@ async function main() {
   procs.push(server)
   try {
     await waitFor(`${BASE}/readyz`)
-    // yesterday's trip (tracks, place names), then sail now
-    node(['server/src/sim/cli.ts', 'week', '--url', BASE])
-    node(['server/src/sim/cli.ts', 'day-trip', '--url', BASE])
+    // the week until yesterday (tracks, place names), then sail now
+    node(['server/src/sim/cli.ts', 'funen', '--url', BASE])
     await sleep(6000) // tracks and place names
     const boatId = (await (await ownerApi())<{ boats: Array<{ id: string }> }>('GET', '/boats')).boats[0]!.id
     await boatDetails(boatId)
@@ -177,12 +178,13 @@ async function main() {
       act: (page: Page) => Promise<void> = async () => {},
       fullPage = false,
       visitor = false,
-      /** Only this part of the page, with a little room around it. */
-      part?: string,
+      /** Only this part of the page, with a little room around it, or exactly this piece of it. */
+      part?: string | ((page: Page) => Promise<{ x: number; y: number; width: number; height: number }>),
     ) => {
       if (ONLY.length && !ONLY.some((o) => name.startsWith(o))) return
+      if (name.startsWith('live-') && !CLOSE_UPS) return // `npm run screenshots -- live-`
       const ctx = await browser.newContext(context)
-      // the boat sails 60 times as fast, so the dashboard asks for the way ahead with every fix, once a second: a few
+      // the boat sails 40 times as fast, so the dashboard asks for the way ahead with every fix, once a second: a few
       // pictures used up the server's 30 a minute and the next ones had no level. One answer lasts 5 s (5 min sailed)
       await ctx.route(/\/destination\/weather/, async (route) => {
         if (!ahead || Date.now() - ahead.at > 5000) {
@@ -195,8 +197,8 @@ async function main() {
       const page = await ctx.newPage()
       if (!visitor) await open(page)
       await act(page)
-      const box = part ? await page.locator(part).boundingBox() : null
-      const clip = box ? { clip: { x: box.x - 16, y: box.y - 12, width: box.width + 32, height: box.height + 24 } } : {}
+      const box = typeof part === 'string' ? await page.locator(part).boundingBox() : null
+      const clip = typeof part === 'function' ? { clip: await part(page) } : box ? { clip: { x: box.x - 16, y: box.y - 12, width: box.width + 32, height: box.height + 24 } } : {}
       await page.screenshot({ path: join(OUT, `${name}.png`), fullPage, ...clip })
       await ctx.close()
       console.log(`  docs/screenshots/${name}.png`)
@@ -212,11 +214,11 @@ async function main() {
 
     const live = spawn(
       process.execPath,
-      ['server/src/sim/cli.ts', 'live', '--url', BASE, '--route', 'kiel-lighthouse-laboe', '--speed', '60'],
+      ['server/src/sim/cli.ts', 'live', '--url', BASE, ...(CLOSE_UPS ? ['--route', 'marstal-sonderborg', '--speed', '120'] : ['--route', 'svendborg-nyborg', '--speed', '40'])],
       { cwd: ROOT, env, stdio: 'ignore' },
     )
     procs.push(live)
-    await sleep(55_000) // under way for a while: a track, weather, history
+    await sleep(CLOSE_UPS ? 55_000 : 82_000) // under way for a while: a track, weather, history; at this speed it is still sailing for the last picture
     const { weekTripId, sharePath } = await tripsAndShare()
 
     // the course on the instruments (docs/autopilot.md): on the way out, before the turning point
@@ -237,6 +239,18 @@ async function main() {
     await reportCourse((r) => (following = r))
     await shot('dashboard-desktop-light', { ...desktop, colorScheme: 'light' })
     await shot('dashboard-desktop-dark', { ...desktop, colorScheme: 'dark' })
+    // close-ups for the website's first screen (site/): the boat and its track on the map (the same in light and dark), and
+    // the wind instrument
+    const piece = (selector: string) => async (page: Page) => (await page.locator(selector).first().boundingBox())!
+    await shot('live-map', { ...near, deviceScaleFactor: 2 }, async (page) => {
+      await page.getByRole('button', { name: 'Follow boat' }).click()
+      await page.waitForTimeout(3500)
+    }, false, false, async (page) => {
+      const map = (await page.locator('.maplibregl-canvas').first().boundingBox())! // the boat is in its centre
+      return { x: map.x + map.width / 2 - 250, y: map.y + map.height / 2 - 230, width: 500, height: 520 }
+    })
+    for (const colorScheme of ['light', 'dark'] as const)
+      await shot(`live-dial-${colorScheme}`, { ...near, deviceScaleFactor: 2, colorScheme }, instruments, false, false, piece('.instruments'))
     await shot('ahead-desktop-dark', { ...desktop, colorScheme: 'dark' }, async (page) => {
       await page.getByRole('tab', { name: 'Passage' }).click()
       await page.getByRole('region', { name: 'Weather ahead' }).waitFor()
@@ -249,7 +263,7 @@ async function main() {
       await page.locator('.map-wind-toggle').click() // the forecast has a Wind button too
       await page.getByRole('slider').waitFor()
       await page.waitForTimeout(2500)
-      // the map moves with every fix, about once a second at 60 times the speed, and clears the wind each time:
+      // the map moves with every fix, about once a second at 40 times the speed, and clears the wind each time:
       // wait for a moment when it is drawn
       await page.waitForFunction(() => {
         const c = document.querySelector<HTMLCanvasElement>('.wind-canvas')
@@ -334,7 +348,7 @@ async function main() {
       await airHeight(null) // the other pictures are without
     })
     // enough water by departure and a tide gauge (0.36): the simulator's tide over the flats of the Wadden Sea off Harlingen
-    await shot('route-tide-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
+    const toKornwerderzand = async (page: Page) => {
       const call = await ownerApi()
       const { boats } = await call<{ boats: Array<{ id: string }> }>('GET', '/boats')
       const boat = `/boats/${boats[0]!.id}`
@@ -349,12 +363,60 @@ async function main() {
       await page.locator('.gauge-line').waitFor()
       await page.waitForTimeout(3500)
       await call('DELETE', `${boat}/routes/${route.id}`)
-    })
+    }
+    await shot('route-tide-desktop-light', { ...desktop, colorScheme: 'light' }, toKornwerderzand)
+    // the gauge's curve alone, for the website
+    for (const colorScheme of ['light', 'dark'] as const)
+      await shot(`gauge-${colorScheme}`, { ...near, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme }, toKornwerderzand, false, false, piece('.maplibregl-popup-content'))
+    // when to leave with the current (0.39), for the website (site/): Harlingen to Terschelling, water and current both
+    // matter; the page, and the departure cards alone, close up
+    const toTerschelling = async (page: Page, look: (page: Page) => Promise<void>) => {
+      const call = await ownerApi()
+      const { boats } = await call<{ boats: Array<{ id: string }> }>('GET', '/boats')
+      const boat = `/boats/${boats[0]!.id}`
+      const { route } = await call<{ route: { id: string } }>('POST', `${boat}/routes/drawn`, { coordinates: [[5.4, 53.175], [5.3974, 53.1779], [5.3903, 53.1783], [5.3473, 53.1881], [5.3246, 53.1894], [5.3095, 53.1951], [5.3026, 53.2013], [5.3019, 53.2116], [5.2916, 53.2223], [5.2697, 53.2317], [5.2072, 53.2317], [5.19, 53.2399], [5.1811, 53.2498], [5.1662, 53.3174], [5.1674, 53.321], [5.1687, 53.3226], [5.1708, 53.3239], [5.1734, 53.3252], [5.1831, 53.3307], [5.1934, 53.3442], [5.225, 53.3549], [5.2271, 53.3561], [5.2264, 53.3565]] })
+      try {
+        await call('PATCH', `${boat}/routes/${route.id}`, { startPlace: { name: 'Harlingen', country: 'NL' }, endPlace: { name: 'Terschelling', country: 'NL' } })
+        const tomorrow = new Date()
+        tomorrow.setDate(tomorrow.getDate() + 1)
+        tomorrow.setHours(9, 0, 0, 0)
+        await page.goto(`${BASE}${boat}/routes/${route.id}?plan=1&depart=${encodeURIComponent(tomorrow.toISOString())}`)
+        await page.locator('.water-card').waitFor({ timeout: 60_000 })
+        await page.locator('.departure-cell').first().waitFor({ timeout: 60_000 })
+        await page.waitForTimeout(3500)
+        await look(page)
+      } finally {
+        await call('DELETE', `${boat}/routes/${route.id}`)
+      }
+    }
+    await shot('route-current-desktop-light', { ...near, viewport: { width: 1440, height: 900 } }, (page) => toTerschelling(page, async () => {}))
+    // the same water in the four map styles, for the website
+    for (const style of ['nautical', 'standard', 'seamap', 'satellite'])
+      await shot(`style-${style}`, { ...near, viewport: { width: 1440, height: 900 } }, async (page) => {
+        await page.evaluate((s) => localStorage.setItem('tellwind.mapStyle', s), style)
+        await toTerschelling(page, async () => page.waitForTimeout(3000))
+      }, false, false, async () => ({ x: 118, y: 64, width: 480, height: 360 }))
+    // tall enough that nothing of the card lies under the buttons at the bottom
+    await shot('departures-light', { ...near, viewport: { width: 1280, height: 1500 }, deviceScaleFactor: 2 }, (page) => toTerschelling(page, async () => {}), false, false, '.best-departures')
+    // for the website's start page: one suggestion by daylight, and the week without the filters' dimming
+    for (const colorScheme of ['light', 'dark'] as const) {
+      const context = { ...near, viewport: { width: 1280, height: 1500 }, deviceScaleFactor: 2, colorScheme }
+      await shot(`departures-one-${colorScheme}`, context, (page) => toTerschelling(page, async () => {}), false, false, async (page) =>
+        (await page.locator('.best-departure').filter({ hasNotText: 'dark' }).first().boundingBox())!)
+      await shot(`departures-week-${colorScheme}`, context, (page) => toTerschelling(page, async () => {
+        for (const name of ['With the current', 'Arrive in daylight', 'With enough water']) {
+          const filter = page.locator('.best-departures-filters').getByRole('button', { name })
+          if ((await filter.count()) && (await filter.getAttribute('aria-pressed')) === 'true') await filter.click()
+        }
+        await page.mouse.move(5, 5)
+        await page.waitForTimeout(1500)
+      }), false, false, piece('.departure-strip'))
+    }
     // a track's Weather tab (0.20): like a route's, the line by level with the topic's markers; the panel scrolled to
     // the tabs, pointing at the wind chart puts the outlined boat on the map
     await shot('track-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.getByRole('link', { name: 'Tracks' }).first().click()
-      await page.locator('a.track-card', { hasText: 'Marstal' }).first().click()
+      await page.locator('a.track-card', { hasText: 'Kerteminde' }).first().click()
       await page.getByRole('region', { name: 'Summary' }).waitFor()
       await page.getByRole('tab', { name: 'Weather' }).click()
       await page.locator('.track-weather .u-over').first().waitFor()
@@ -370,7 +432,7 @@ async function main() {
     })
     await shot('replay-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.getByRole('link', { name: 'Tracks' }).first().click()
-      await page.locator('a.track-card', { hasText: 'Marstal' }).first().click()
+      await page.locator('a.track-card', { hasText: 'Kerteminde' }).first().click()
       await page.getByRole('link', { name: 'Replay' }).click()
       // halfway: the boat out on the water, the rest of the route dashed ahead
       const time = page.getByLabel('Time in the track')
@@ -380,7 +442,7 @@ async function main() {
     })
     await shot('trip-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
       await page.goto(`${BASE}/boats/${boatId}/trips/${weekTripId}`)
-      await page.getByRole('heading', { name: 'Danish South Sea', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Round Funen', level: 1 }).waitFor()
       await page.waitForTimeout(3500)
     })
     await shot('stats-desktop-light', { ...desktop, colorScheme: 'light' }, async (page) => {
@@ -405,7 +467,7 @@ async function main() {
       { ...phone, colorScheme: 'light' },
       async (page) => {
         await page.goto(BASE + sharePath)
-        await page.getByRole('heading', { name: 'Day sail to Laboe', level: 1 }).waitFor()
+        await page.getByRole('heading', { name: 'Day sail to Nyborg', level: 1 }).waitFor()
         await page.waitForTimeout(3500)
       },
       false,

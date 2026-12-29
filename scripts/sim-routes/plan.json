@@ -1,5 +1,5 @@
 {
- "_comment": "Guides for build.mjs: rough harbour positions (moved to the nearest water), points in open water the routes pass, and per route the guides and options (clearM: distance kept from the shore; canals: draw canal lines as water; landCost: allow crossing a lock gate; refine: false = no second pass). The committed routes also had manual steps: laboe-kiel = kiel-laboe reversed, kiel-laboe takes the Laboe harbour entrance of kiel-lighthouse-laboe, holtenau-rendsburg ends where it leaves the canal (that point is the Rendsburg harbour).",
+ "_comment": "Guides for build.mjs: rough harbour positions (moved to the nearest water), points in open water the routes pass, and per route the guides and options (clearM: distance kept from the shore; canals: draw canal lines as water; landCost: allow crossing a lock gate; refine: false = no second pass). The committed routes also had manual steps: laboe-kiel = kiel-laboe reversed, kiel-laboe takes the Laboe harbour entrance of kiel-lighthouse-laboe, holtenau-rendsburg ends where it leaves the canal (that point is the Rendsburg harbour). The routes round Funen (svendborg-nyborg to faaborg-svendborg): points closer than 20 m to the line dropped, legs over 6 km slightly bowed.",
  "harbours": {
   "kiel": {
    "lat": 54.329,
@@ -32,6 +32,34 @@
   "oslo": {
    "lat": 59.903,
    "lon": 10.73
+  },
+  "svendborg": {
+   "lat": 55.0565,
+   "lon": 10.617
+  },
+  "nyborg": {
+   "lat": 55.3065,
+   "lon": 10.789
+  },
+  "kerteminde": {
+   "lat": 55.4515,
+   "lon": 10.668
+  },
+  "bogense": {
+   "lat": 55.569,
+   "lon": 10.079
+  },
+  "middelfart": {
+   "lat": 55.493,
+   "lon": 9.729
+  },
+  "assens": {
+   "lat": 55.2715,
+   "lon": 9.883
+  },
+  "faaborg": {
+   "lat": 55.093,
+   "lon": 10.235
   }
  },
  "points": {
@@ -70,6 +98,50 @@
   "drobak": {
    "lat": 59.66,
    "lon": 10.615
+  },
+  "thuroE": {
+   "lat": 55.03,
+   "lon": 10.76
+  },
+  "lundeborg": {
+   "lat": 55.14,
+   "lon": 10.83
+  },
+  "knuds": {
+   "lat": 55.285,
+   "lon": 10.875
+  },
+  "romso": {
+   "lat": 55.5,
+   "lon": 10.84
+  },
+  "hoved": {
+   "lat": 55.645,
+   "lon": 10.6
+  },
+  "aebelo": {
+   "lat": 55.68,
+   "lon": 10.19
+  },
+  "strib": {
+   "lat": 55.555,
+   "lon": 9.8
+  },
+  "baago": {
+   "lat": 55.34,
+   "lon": 9.73
+  },
+  "helnaes": {
+   "lat": 55.1,
+   "lon": 9.93
+  },
+  "lyo": {
+   "lat": 55.065,
+   "lon": 10.13
+  },
+  "skaro": {
+   "lat": 55.025,
+   "lon": 10.45
   }
  },
  "routes": {
@@ -147,6 +219,64 @@
    "opts": {
     "clearM": 800
    }
+  },
+  "svendborg-nyborg": {
+   "guides": [
+    "svendborg",
+    "thuroE",
+    "lundeborg",
+    "knuds",
+    "nyborg"
+   ]
+  },
+  "nyborg-kerteminde": {
+   "guides": [
+    "nyborg",
+    "knuds",
+    {
+     "lat": 55.38,
+     "lon": 10.86
+    },
+    "kerteminde"
+   ]
+  },
+  "kerteminde-bogense": {
+   "guides": [
+    "kerteminde",
+    "romso",
+    "hoved",
+    "aebelo",
+    "bogense"
+   ]
+  },
+  "bogense-middelfart": {
+   "guides": [
+    "bogense",
+    "strib",
+    "middelfart"
+   ]
+  },
+  "middelfart-assens": {
+   "guides": [
+    "middelfart",
+    "baago",
+    "assens"
+   ]
+  },
+  "assens-faaborg": {
+   "guides": [
+    "assens",
+    "helnaes",
+    "lyo",
+    "faaborg"
+   ]
+  },
+  "faaborg-svendborg": {
+   "guides": [
+    "faaborg",
+    "skaro",
+    "svendborg"
+   ]
   }
  }
 }
