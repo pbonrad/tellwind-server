@@ -75,18 +75,22 @@ interface Pixel {
 }
 /** An arrow with its speed beside it (px from the place), whichever way it points. */
 const REACH = { left: 20, right: 66, up: 20, down: 20 }
-/** Arrows are at least so far apart (px). */
-const APART = 100
+/** Arrows are at least so far apart (px): zoomed out they all say nearly the same, close up the current changes within a short way. */
+const APART = { far: 125, close: 100 }
+/** Up to the first zoom `far`, from the second on `close`, in between evenly. */
+const APART_ZOOM = [10, 11] as const
+/** `narrow`: a phone's map has room for few, so always `close`. */
+export const apartAt = (zoom: number, narrow = false) => narrow ? APART.close : APART.far - (APART.far - APART.close) * Math.min(1, Math.max(0, (zoom - APART_ZOOM[0]) / (APART_ZOOM[1] - APART_ZOOM[0])))
 export const arrowRect = (p: Pixel): Rect => ({ x0: p.x - REACH.left, y0: p.y - REACH.up, x1: p.x + REACH.right, y1: p.y + REACH.down })
 
-/** Which arrows are shown: the first ones first (the strongest), clear of each other, of what else is on the map and of its lines, on water. `first`: always (its panel is open). */
-export function arrowsThatFit(arrows: (Pixel & { id: string })[], size: { width: number; height: number }, taken: Rect[], onLine: (r: Rect) => boolean, first: string | null = null, onWater: (p: Pixel) => boolean = () => true): Set<string> {
+/** Which arrows are shown: the first ones first (the strongest), `apart` px from each other, clear of what else is on the map and of its lines, on water. `first`: always (its panel is open). */
+export function arrowsThatFit(arrows: (Pixel & { id: string })[], size: { width: number; height: number }, apart: number, taken: Rect[], onLine: (r: Rect) => boolean, first: string | null = null, onWater: (p: Pixel) => boolean = () => true): Set<string> {
   const shown: Pixel[] = []
   const ids = new Set<string>()
   for (const a of [...arrows].sort((x, y) => Number(y.id === first) - Number(x.id === first))) {
     const r = arrowRect(a)
     if (a.id !== first) {
-      if (shown.some((o) => Math.hypot(o.x - a.x, o.y - a.y) < APART)) continue
+      if (shown.some((o) => Math.hypot(o.x - a.x, o.y - a.y) < apart)) continue
       // those outside count for the distance, so that moving the map changes nothing in it
       const outside = r.x1 < 0 || r.y1 < 0 || r.x0 > size.width || r.y0 > size.height
       if (!outside && (taken.some((o) => overlaps(o, r)) || onLine(r) || !onWater(a))) continue

@@ -5,7 +5,7 @@ import { ApiError } from '../src/api/client.ts'
 import type { CurrentPlace } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { areaOf, CurrentPanel } from '../src/map/CurrentArrows.tsx'
-import { alongDay, arrowsThatFit, directionOf, flowAt, tideAt, tideOnly } from '../src/map/currentArrows.ts'
+import { alongDay, apartAt, arrowsThatFit, directionOf, flowAt, tideAt, tideOnly } from '../src/map/currentArrows.ts'
 import { keepAsking } from '../src/map/keepAsking.ts'
 import { midnight } from '../src/map/tideCurve.ts'
 import { weatherChartData } from '../src/weather/WeatherCharts.tsx'
@@ -67,12 +67,20 @@ describe('which arrows are shown', () => {
   const arrow = (id: string, x: number, y: number) => ({ id, x, y })
   it('the strongest first, clear of each other, of other markers and of the line', () => {
     const all = [arrow('a', 100, 100), arrow('b', 150, 100), arrow('c', 300, 100), arrow('pin', 500, 100), arrow('line', 100, 400), arrow('out', 900, 100)]
-    const fit = (first?: string) => [...arrowsThatFit(all, size, [{ x0: 540, y0: 90, x1: 560, y1: 110 }], (r) => r.y0 > 300, first)].sort()
+    const fit = (first?: string) => [...arrowsThatFit(all, size, 100, [{ x0: 540, y0: 90, x1: 560, y1: 110 }], (r) => r.y0 > 300, first)].sort()
     expect(fit()).toEqual(['a', 'c', 'out'])
     // not on land
-    expect([...arrowsThatFit(all, size, [], () => false, null, (p) => p.x < 300)]).not.toContain('c')
+    expect([...arrowsThatFit(all, size, 100, [], () => false, null, (p) => p.x < 300)]).not.toContain('c')
     // the one whose panel is open stays
     expect(fit('b')).toEqual(['b', 'c', 'out'])
+  })
+  it('further apart zoomed out than close up', () => {
+    expect([8, 10, 10.5, 11, 15].map((zoom) => apartAt(zoom))).toEqual([125, 125, 112.5, 100, 100])
+    // a phone's map has room for few
+    expect(apartAt(8, true)).toBe(100)
+    const two = [arrow('a', 100, 100), arrow('b', 220, 100)]
+    expect([...arrowsThatFit(two, size, apartAt(9), [], () => false)]).toEqual(['a'])
+    expect([...arrowsThatFit(two, size, apartAt(12), [], () => false)]).toEqual(['a', 'b'])
   })
   it('asks for whole parts of squares, from zoom 9 on, never for more than the server gives', () => {
     const map = (zoom: number, w: number, s: number, e: number, n: number) => ({ getZoom: () => zoom, getBounds: () => ({ getWest: () => w, getSouth: () => s, getEast: () => e, getNorth: () => n }) }) as unknown as Parameters<typeof areaOf>[0]

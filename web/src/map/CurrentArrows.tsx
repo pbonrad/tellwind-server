@@ -10,7 +10,7 @@ import { format, toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { useNowMinute } from '../planned/now.ts'
 import type { Rect } from './badgePlacement.ts'
-import { alongDay, arrowsThatFit, directionOf, flowAt, SLACK, speedOf, tideAt, tideOnly, type Steps } from './currentArrows.ts'
+import { alongDay, apartAt, arrowsThatFit, directionOf, flowAt, SLACK, speedOf, tideAt, tideOnly, type Steps } from './currentArrows.ts'
 import { keepAsking } from './keepAsking.ts'
 import { DayChart, LEFT, PanelDays, PanelFrame, RIGHT, TOP, useClosing, xOf } from './MapPanel.tsx'
 import { DOCK_BELOW_PX } from './PointWeather.tsx'
@@ -143,7 +143,7 @@ export function CurrentArrows({ map, boatId, at = null, onLine, relayout, aside,
       const { x, y } = map.project([place.position.longitude, place.position.latitude])
       return { id, x, y }
     })
-    const fit = arrowsThatFit(here, { width: container.clientWidth, height: container.clientHeight }, others, onLine, openId, (p) => onWater(map, p))
+    const fit = arrowsThatFit(here, { width: container.clientWidth, height: container.clientHeight }, apartAt(map.getZoom(), container.clientWidth < DOCK_BELOW_PX), others, onLine, openId, (p) => onWater(map, p))
     const left: HTMLElement[] = []
     for (const [id, { marker }] of markers.current) {
       const el = marker.getElement()
