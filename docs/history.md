@@ -589,6 +589,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - When to leave with the current (0.39.0, 2026-12-29; owner's idea, after the departure tables for the Wadden Sea; built as in the pictures approved): always one box for water and current,
   two bars where both matter, the lock before the tidal part by name, a filter in the best departures (on at first), and a line on the dashboard. It must work on a route that is tidal only in part (owner: Lelystad to Texel).
   Quicker departures still do not rank higher.
+  - The dashboard's next passage in one line each for water, current and alerts (owner, 2026-12-29: "pretty messy"): "Leave 21:15 for enough water", "With the current from 11:45",
+    the alerts by name. Depth, place, minutes and values are on the route's page.
   - Worked out for the route and the speed, no table: those published are copyrighted and for fixed routes. Compared with one for the Wadden Sea (a week, 5 kn, 31 entries): 27 of its times take at most 15 min longer than the fastest
     here. The others are 27 to 38 min longer, each 2 to 3 h earlier: Den Helder to Harlingen and Kornwerderzand, Terschelling to Harlingen, Vlieland to Den Helder outside. Why is not known; for the
     first two Rijkswaterstaat's forecast gives our times, within a quarter of an hour or so.
