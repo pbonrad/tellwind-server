@@ -2391,12 +2391,40 @@ paths:
         - { name: daylight, in: query, schema: { type: boolean, default: true }, description: 'Suggest only departures arriving in daylight (not after sunset); the others stay listed.' }
         - { name: departDaylight, in: query, schema: { type: boolean, default: false }, description: 'Suggest only departures in daylight where the boat sets out; the others stay listed.' }
         - { name: enoughWater, in: query, schema: { type: boolean, default: true }, description: 'Suggest only departures with enough water on the way (0.36), not just enough; where the water is not known they stay.' }
+        - { name: withCurrent, in: query, schema: { type: boolean, default: true }, description: 'Suggest only departures with the current (0.39), as `getRouteCurrent`; where it makes no difference, or none is left (`noneWithCurrent`), the others stay.' }
       responses:
         '200':
           description: Every departure hour and the best windows.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RouteDepartures' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/boats/{boatId}/routes/{routeId}/current:
+    parameters:
+      - { $ref: '#/components/parameters/boatId' }
+      - { name: routeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRouteCurrent
+      description: |
+        When to leave to have the current with the boat (0.39; owner and crew, never on share pages; for planning, not for navigation): every
+        quarter of an hour of the forecast as a departure at `speed`, compared with the fastest one of its tide. Lakes and canals count as
+        without a current, so a route that is tidal only in part counts too. Empty where the current makes less than 20 minutes or is known from an ocean
+        model only. Uses the same forecast as the weather along the route and counts against the same 30 requests a minute per user.
+      parameters:
+        - { name: reverse, in: query, schema: { type: boolean, default: false }, description: 'Sailed from the end to the start.' }
+        - { name: from, in: query, schema: { type: number, minimum: 0, default: 0 }, description: 'Set out this far along the route (m, in the direction sailed).' }
+        - { name: speed, in: query, schema: { type: number, minimum: 0.5, maximum: 25 }, description: "m/s through the water; default the boat's planning speed, else 5 kn." }
+      responses:
+        '200':
+          description: The departures with the current.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteCurrent' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3521,7 +3549,7 @@ components:
     RouteDeparture:
       type: object
       additionalProperties: false
-      required: [depart, arrive, level, dark, departDark, departLight, broken, upwind, lightWind, sailIndex, water, mostWater, wait, closed, covered]
+      required: [depart, arrive, level, dark, departDark, departLight, broken, upwind, lightWind, sailIndex, water, mostWater, current, wait, closed, covered]
       properties:
         depart: { type: string, format: date-time }
         arrive: { type: string, format: date-time }
@@ -3535,6 +3563,16 @@ components:
         sailIndex: { type: number, minimum: 0, maximum: 1, description: 'The Sail index: the share of the way neither upwind nor in too little wind (each point counted once).' }
         water: { type: [string, 'null'], enum: [enough, tight, shallow, null], description: 'The water along the way at this departure, as RouteWater (0.36); shallow: too little somewhere; null: not known, or a place without a tide is too shallow at any departure.' }
         mostWater: { type: [number, 'null'], description: 'm, where no departure has even just enough water: the least depth on the way at the departures round a high water with the most (as RouteWater `most`); else null.' }
+        current:
+          description: How the current suits this departure (0.39), as RouteCurrent; null where it makes no difference or is not known well enough.
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [fair, longer]
+              properties:
+                fair: { type: boolean, description: 'With the current: hardly longer than the fastest departure of its tide.' }
+                longer: { type: integer, minimum: 0, description: 's longer than that one.' }
         wait: { type: integer, minimum: 0, description: 's waited for locks and bridges to be worked (0.37); already in `arrive`.' }
         closed:
           description: A lock or bridge not worked when the boat gets there, for longer than it waits (0.37); then `arrive` means little, and it is suggested last.
@@ -3551,7 +3589,7 @@ components:
     RouteDepartures:
       type: object
       additionalProperties: false
-      required: [reverse, speed, daylightOnly, departDaylight, enoughWater, settledFor, forecastEnd, departures, best, source, simulated]
+      required: [reverse, speed, daylightOnly, departDaylight, enoughWater, settledFor, withCurrent, noneWithCurrent, forecastEnd, departures, best, source, simulated]
       properties:
         reverse: { type: boolean }
         speed: { type: number, description: m/s }
@@ -3559,6 +3597,8 @@ components:
         departDaylight: { type: boolean, description: 'Only departures in daylight are suggested.' }
         enoughWater: { type: boolean, description: 'Only departures with enough water are suggested (0.36); false also where the water is not known, or at every departure just enough or too little in a place without a tide.' }
         settledFor: { type: [string, 'null'], enum: [tight, most, null], description: 'With `enoughWater`, where no departure of the week has enough: those with just enough are suggested (tight), or where there are none either those with the most water (most); else null.' }
+        withCurrent: { type: boolean, description: 'Only departures with the current are suggested (0.39); false also where it makes no difference.' }
+        noneWithCurrent: { type: boolean, description: 'Asked for only those with the current, but none of them passes the other filters: suggested without it.' }
         forecastEnd: { type: string, format: date-time, description: The last forecast hour. }
         departures: { type: array, items: { $ref: '#/components/schemas/RouteDeparture' }, description: 'Every whole hour, in order.' }
         best:
@@ -4465,6 +4505,49 @@ components:
           description: >-
             Only of a line being drawn or suggested, which is judged at the coming week's highest water where there is a tide (0.37; by the tide gauges, else an estimate): m, how much higher than at the
             lowest tide the water has to stand where it is too shallow then and enough at high water; null: nowhere. Does not say that one departure has enough all along.
+
+    RouteCurrent:
+      type: object
+      additionalProperties: false
+      description: When to leave along a planned route to have the current with the boat (0.39). Approximate, for planning, not for navigation.
+      required: [reverse, speed, from, longer, lock, windows]
+      properties:
+        reverse: { type: boolean }
+        speed: { type: number, description: 'm/s through the water' }
+        from: { type: [string, 'null'], format: date-time, description: 'The first departure of `longer`; null: nothing to say.' }
+        longer:
+          type: array
+          description: By quarters of an hour from `from`, s longer than the fastest departure of that tide (waiting for a lock not counted); null not known.
+          items: { type: [integer, 'null'], minimum: 0 }
+        lock:
+          description: The last lock before the current begins, where being in time counts; null without one.
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: [string, 'null'] }
+        windows:
+          type: array
+          description: The departures with the current, at most 15 minutes longer than the fastest of their tide, in order.
+          items:
+            type: object
+            additionalProperties: false
+            required: [from, to, atLock]
+            properties:
+              from: { type: string, format: date-time, description: The first departure. }
+              to: { type: string, format: date-time, description: The last departure (a quarter of an hour). }
+              atLock:
+                description: When the boat gets to `lock`, leaving first and last.
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    additionalProperties: false
+                    required: [from, to]
+                    properties:
+                      from: { type: string, format: date-time }
+                      to: { type: string, format: date-time }
 
     RouteWater:
       type: object

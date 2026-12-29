@@ -51,6 +51,8 @@ export interface DepartureDto extends SailIndexDto {
   water: WaterKind | null
   /** Where no departure has even just enough: the least depth on the way (m) at those with the most water; else null. */
   mostWater: number | null
+  /** With the current (`current.ts`, 0.39), and how much longer than the fastest departure of that tide (s); null: it makes no difference, or is not known. */
+  current: { fair: boolean; longer: number } | null
   /** What the boat waits for locks and bridges to be worked (s; 0.37), already in the arrival. */
   wait: number
   /** A lock or bridge not worked when it gets there, for longer than it waits; `until` null: not within a year. Suggested last (owner's decision 2026-12-27). */
@@ -97,6 +99,8 @@ export interface SuggestOptions {
   enoughWater: boolean
   /** Where none in the week has enough: those with just enough, else round each tide's most water (owner's decision 2026-12-26). */
   settledFor?: 'tight' | 'most' | null
+  /** Suggest only departures with the current (owner's decision 2026-12-29); where it makes no difference they stay. */
+  withCurrent?: boolean
 }
 
 export const DEFAULT_SUGGEST: SuggestOptions = { daylightOnly: true, departDaylight: false, enoughWater: true }
@@ -119,7 +123,7 @@ export function compareDepartures(a: DepartureDto, b: DepartureDto): number {
 
 /** Whether a departure may be suggested: the forecast reaches its arrival, and (when asked) it departs and arrives in daylight and has enough water. */
 export const suggestable = (d: DepartureDto, opts: SuggestOptions = DEFAULT_SUGGEST) =>
-  d.covered && (!opts.daylightOnly || d.dark === 'day') && (!opts.departDaylight || !d.departDark) && (!opts.enoughWater || waterDoes(d, opts.settledFor ?? null))
+  d.covered && (!opts.daylightOnly || d.dark === 'day') && (!opts.departDaylight || !d.departDark) && (!opts.enoughWater || waterDoes(d, opts.settledFor ?? null)) && (!opts.withCurrent || !d.current || d.current.fair)
 
 const waterDoes = (d: DepartureDto, settledFor: 'tight' | 'most' | null) =>
   d.water === null || d.water === 'enough' || (settledFor === 'tight' && d.water === 'tight') || (settledFor === 'most' && d.mostWater !== null)
@@ -162,7 +166,7 @@ export function sailIndexOver(
 export function departures(
   points: RoutePoint[],
   series: ForecastSeries,
-  opts: { speed: number; reverse: boolean; from?: number; now: number; clock?: Clock; water?: (depart: number) => WaterKind | null; mostWater?: (depart: number) => number | null },
+  opts: { speed: number; reverse: boolean; from?: number; now: number; clock?: Clock; water?: (depart: number) => WaterKind | null; mostWater?: (depart: number) => number | null; current?: (depart: number) => DepartureDto['current'] },
 ): DepartureDto[] {
   const first = series.times[0]?.getTime()
   const last = series.times.at(-1)?.getTime()
@@ -186,6 +190,7 @@ export function departures(
       ...sailIndexOf(p),
       water: opts.water?.(t) ?? null,
       mostWater: opts.mostWater?.(t) ?? null,
+      current: opts.current?.(t) ?? null,
       wait: pace.stops.reduce((sum, s) => sum + s.wait, 0),
       closed: closed && { kind: closed.kind, until: isoOf(closed.closed!.until) },
       covered: rating.level !== null && rating.coveredUntil === null,

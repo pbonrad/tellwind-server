@@ -17,6 +17,7 @@ import { closedOnTheWay } from './closed.ts'
 import { PaceFacts } from './PaceFacts.tsx'
 import { BestDepartures } from './BestDepartures.tsx'
 import { useDeparture, type PassageChoice } from './passageChoice.ts'
+import { useRouteCurrent } from './queries.ts'
 import { WaterCard } from './WaterCard.tsx'
 
 /** What the route's weather gives the page's map. */
@@ -79,6 +80,7 @@ export function RouteWeather({
   // the hours the charts are being dragged by (2026-12-19, see `onPan` below)
   const dragging = passage.drag !== null
   const data = query.data
+  const { data: current } = useRouteCurrent(boat.id, route.id, choice)
   const path = useMemo<PassageLine>(
     () => ({ line: route.geometry.coordinates, length: route.distance, reverse: data?.reverse ?? false }),
     [route, data?.reverse],
@@ -119,7 +121,7 @@ export function RouteWeather({
           className={query.isPlaceholderData && !dragging ? 'route-weather-body updating' : 'route-weather-body'}
           aria-busy={query.isFetching}
         >
-          <WaterCard water={water} route={route} draft={boat.details.draft} reverse={reverse} departAt={previewAt} onChoose={depart} onShow={onShowWay} />
+          <WaterCard water={water} current={current} route={route} draft={boat.details.draft} reverse={reverse} departAt={previewAt} onChoose={depart} onShow={onShowWay} />
           {/* every departure hour and the best windows (2026-12-19): a tap sets the departure, as the stepper would */}
           <BestDepartures
             boatId={boat.id}

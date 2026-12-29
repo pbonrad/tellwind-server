@@ -586,6 +586,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Round rows of buoys (owner, 2026-12-28, Lelystad to Stavoren, "but this should not happen"): the red and the green row round the Vrouwezand were crossed, once each, which "not out and back" does not catch. Now such a row is gone round where
   that is at most a tenth longer, there by the red-green buoy where both meet. Not rows that are one side of a fairway: then the way to a harbour behind it (Oudeschild) went round outside of the next buoy.
 - No detour to a ships' lane in open water (owner, 2026-12-28, north of the Houtribsluis and of Enkhuizen, "too much"): a line is brought back into a mapped fairway only near a danger or beside red or green buoys.
+- When to leave with the current (0.39.0, 2026-12-29; owner's idea, after the departure tables for the Wadden Sea; built as in the pictures approved): always one box for water and current,
+  two bars where both matter, the lock before the tidal part by name, a filter in the best departures (on at first), and a line on the dashboard. It must work on a route that is tidal only in part (owner: Lelystad to Texel).
+  Quicker departures still do not rank higher.
+  - Worked out for the route and the speed, no table: those published are copyrighted and for fixed routes. Compared with one for the Wadden Sea (a week, 5 kn, 31 entries): 27 of its times take at most 15 min longer than the fastest
+    here. The others are 27 to 38 min longer, each 2 to 3 h earlier: Den Helder to Harlingen and Kornwerderzand, Terschelling to Harlingen, Vlieland to Den Helder outside. Why is not known; for the
+    first two Rijkswaterstaat's forecast gives our times, within a quarter of an hour or so.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

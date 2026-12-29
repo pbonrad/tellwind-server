@@ -598,6 +598,15 @@ Decided and built 2026-12-28.
 
 Later: small buoys very close together (the Schlei), signs at locks, the Kiel Canal's daytime rule for pleasure craft.
 
+## When to leave with the current - Release 0.39.0 (tellwind-server)
+
+Decided and built 2026-12-29.
+
+- A planned route shows when to leave to have the current with the boat, and how much longer it takes at another time; also where only part of the way is tidal, with the time to be at the lock.
+- One box for water and current, a filter *With the current* in the best departures, and a line on the dashboard for leaving now.
+
+Later: the same for any date weeks ahead, for planning trips (the tidal constants allow it in the Wadden Sea and the Zeeland delta).
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, enough water by departure in 0.36.0. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".

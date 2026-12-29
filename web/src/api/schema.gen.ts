@@ -626,6 +626,13 @@ export type RouteDeparture = {
   water: "enough" | "tight" | "shallow" | null
   /** m, where no departure has even just enough water: the least depth on the way at the departures round a high water with the most (as RouteWater `most`); else null. */
   mostWater: number | null
+  /** How the current suits this departure (0.39), as RouteCurrent; null where it makes no difference or is not known well enough. */
+  current: null | {
+    /** With the current: hardly longer than the fastest departure of its tide. */
+    fair: boolean
+    /** s longer than that one. */
+    longer: number
+  }
   /** s waited for locks and bridges to be worked (0.37); already in `arrive`. */
   wait: number
   /** A lock or bridge not worked when the boat gets there, for longer than it waits (0.37); then `arrive` means little, and it is suggested last. */
@@ -650,6 +657,10 @@ export type RouteDepartures = {
   enoughWater: boolean
   /** With `enoughWater`, where no departure of the week has enough: those with just enough are suggested (tight), or where there are none either those with the most water (most); else null. */
   settledFor: "tight" | "most" | null
+  /** Only departures with the current are suggested (0.39); false also where it makes no difference. */
+  withCurrent: boolean
+  /** Asked for only those with the current, but none of them passes the other filters: suggested without it. */
+  noneWithCurrent: boolean
   /** The last forecast hour. */
   forecastEnd: string
   /** Every whole hour, in order. */
@@ -1341,6 +1352,33 @@ export type RouteDepths = {
   tooShallow: number
   /** Only of a line being drawn or suggested, which is judged at the coming week's highest water where there is a tide (0.37; by the tide gauges, else an estimate): m, how much higher than at the lowest tide the water has to stand where it is too shallow then and enough at high water; null: nowhere. Does not say that one departure has enough all along. */
   tide?: number | null
+}
+
+/** When to leave along a planned route to have the current with the boat (0.39). Approximate, for planning, not for navigation. */
+export type RouteCurrent = {
+  reverse: boolean
+  /** m/s through the water */
+  speed: number
+  /** The first departure of `longer`; null: nothing to say. */
+  from: string | null
+  /** By quarters of an hour from `from`, s longer than the fastest departure of that tide (waiting for a lock not counted); null not known. */
+  longer: (number | null)[]
+  /** The last lock before the current begins, where being in time counts; null without one. */
+  lock: null | {
+    name: string | null
+  }
+  /** The departures with the current, at most 15 minutes longer than the fastest of their tide, in order. */
+  windows: {
+    /** The first departure. */
+    from: string
+    /** The last departure (a quarter of an hour). */
+    to: string
+    /** When the boat gets to `lock`, leaving first and last. */
+    atLock: null | {
+      from: string
+      to: string
+    }
+  }[]
 }
 
 /** When there is enough water along a planned route (0.36). Approximate: not for navigation, and enough does not say that the boat fits. pending: its depths are not worked out yet; no_draft: the boat's draft is not known; no_tide: a shallow place has no tide gauge near enough; failed: the gauges are out of reach. Only ready says anything about departures. */
@@ -3829,9 +3867,30 @@ export interface Operations {
       departDaylight?: boolean
       /** Suggest only departures with enough water on the way (0.36), not just enough; where the water is not known they stay. */
       enoughWater?: boolean
+      /** Suggest only departures with the current (0.39), as `getRouteCurrent`; where it makes no difference, or none is left (`noneWithCurrent`), the others stay. */
+      withCurrent?: boolean
     }
     body: never
     response: RouteDepartures
+    responseKind: 'json'
+  }
+  getRouteCurrent: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/routes/{routeId}/current'
+    params: {
+      boatId: string
+      routeId: string
+    }
+    query: {
+      /** Sailed from the end to the start. */
+      reverse?: boolean
+      /** Set out this far along the route (m, in the direction sailed). */
+      from?: number
+      /** m/s through the water; default the boat's planning speed, else 5 kn. */
+      speed?: number
+    }
+    body: never
+    response: RouteCurrent
     responseKind: 'json'
   }
   getRouteWater: {
@@ -4151,6 +4210,7 @@ export const operations = {
   exportRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/export', responseKind: 'text' },
   getRouteWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/weather', responseKind: 'json' },
   getRouteDepartures: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/departures', responseKind: 'json' },
+  getRouteCurrent: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/current', responseKind: 'json' },
   getRouteWater: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/water', responseKind: 'json' },
   getRoute: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'json' },
   deleteRoute: { method: 'DELETE', path: '/api/v1/boats/{boatId}/routes/{routeId}', responseKind: 'none' },

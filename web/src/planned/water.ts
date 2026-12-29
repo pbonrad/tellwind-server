@@ -23,7 +23,7 @@ export function windowsOn(day: Date, windows: WaterPart[]): Array<{ kind: WaterP
 }
 
 /** The same for the 24 hours from `start` (ms). */
-export function windowsFrom(start: number, windows: WaterPart[]): Array<{ kind: WaterPart['kind']; from: number; to: number }> {
+export function windowsFrom<K extends string>(start: number, windows: Array<{ kind: K; from: string; to: string }>): Array<{ kind: K; from: number; to: number }> {
   const share = (t: number) => Math.min(1, Math.max(0, (t - start) / DAY))
   return windows.map((w) => ({ kind: w.kind, from: share(Date.parse(w.from)), to: share(Date.parse(w.to) + QUARTER) })).filter((w) => w.to > w.from)
 }

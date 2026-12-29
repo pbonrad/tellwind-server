@@ -26,6 +26,7 @@ import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { openingWindows } from '../registers/hours.ts'
 import { stopDto, stopsOf } from './stops.ts'
+import { currentAt, currentTimes, lockBefore } from './current.ts'
 import { bestWindows, departures, sailIndexOf } from './departures.ts'
 import { AHEAD_MS, alwaysTight, highestWater, mostWaterAt, routeWater, settlesFor, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
 import { backInTime, secondsTo, suggestedStops } from './suggested.ts'
@@ -233,7 +234,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   const clockOf = async (boat: Boat, id: string, points: ReturnType<typeof routePoints>, series: RouteForecast['series'] | null, choice: { speed: number; reverse: boolean; from: number }) => {
     const way = seamap ? await onTheWay(pool, id, boat.details) : WAY_OFF
     const windows = way.status === 'ready' ? await openingWindows(pool, id) : undefined
-    return { way, clock: routeClock(points, series, { ...choice, stops: stopsOf(way, points.at(-1)?.along ?? 0, { ...choice, ...(windows ? { windows } : {}) }) }) }
+    const stops = stopsOf(way, points.at(-1)?.along ?? 0, { ...choice, ...(windows ? { windows } : {}) })
+    return { way, stops, clock: routeClock(points, series, { ...choice, stops }) }
   }
   /** What the current, locks and bridges do to the passage's time, as `RoutePace`. */
   const paceDto = (p: Pace, depart: Date, way: OnTheWayDto, airHeight: number | null) => {
@@ -319,12 +321,12 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   // every whole hour of the forecast as a departure, and the best windows (2026-12-19, owner's decisions: Easy and
   // Light first, then the sail, daylight at the arrival, no broken sea, the fewest miles upwind or becalmed; any hour;
   // `daylight`: suggest only those arriving in daylight; `enoughWater` (0.36): only those with enough water on the way,
-  // or the next best where none has: `settledFor`)
+  // or the next best where none has: `settledFor`; `withCurrent` (0.39): only those with the current, unless that leaves none)
   app.get(`${base}/:routeId/departures`, auth, async (req) => {
     const boat = await boatFor(req)
     const { speed, reverse, from } = passageChoice(req, boat)
-    const { daylight, departDaylight, enoughWater } = req.query as { daylight?: string; departDaylight?: string; enoughWater?: string }
-    for (const [name, v] of [['daylight', daylight], ['departDaylight', departDaylight], ['enoughWater', enoughWater]] as const) {
+    const { daylight, departDaylight, enoughWater, withCurrent } = req.query as { daylight?: string; departDaylight?: string; enoughWater?: string; withCurrent?: string }
+    for (const [name, v] of [['daylight', daylight], ['departDaylight', departDaylight], ['enoughWater', enoughWater], ['withCurrent', withCurrent]] as const) {
       if (v !== undefined && v !== 'true' && v !== 'false') throw new HttpError(400, 'bad_request', `${name}: true or false`)
     }
     const { points, forecast, end } = await routeForecast(req, boat.id)
@@ -339,7 +341,12 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       enoughWater: byWater,
       settledFor: byWater ? settlesFor(water) : null,
     }
-    const list = departures(points, forecast.series, { speed, reverse, from, now, clock, ...(water ? { water: (t: number) => waterAt(water, t), mostWater: (t: number) => (water.always ? null : mostWaterAt(water, t)) } : {}) })
+    const current = currentTimes(clock, now, end.getTime())
+    const list = departures(points, forecast.series, { speed, reverse, from, now, clock, ...(current ? { current: (t: number) => currentAt(current, t) } : {}), ...(water ? { water: (t: number) => waterAt(water, t), mostWater: (t: number) => (water.always ? null : mostWaterAt(water, t)) } : {}) })
+    // enough water, the light and the current may never come together: then the others count, and the answer says so
+    const byCurrent = withCurrent !== 'false' && list.some((d) => d.current)
+    const fair = byCurrent ? bestWindows(list, undefined, { ...suggest, withCurrent: true }) : []
+    const best = fair.length ? fair : bestWindows(list, undefined, suggest)
     return {
       reverse,
       speed,
@@ -349,9 +356,32 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       settledFor: suggest.settledFor,
       forecastEnd: end.toISOString(),
       departures: list,
-      best: bestWindows(list, undefined, suggest),
+      best,
+      withCurrent: fair.length > 0,
+      noneWithCurrent: byCurrent && !fair.length && best.length > 0,
       source: forecast.source,
       simulated: forecast.source === 'simulated',
+    }
+  })
+
+  // when to leave to have the current with the boat (0.39): over the forecast the weather holds, no further call
+  app.get(`${base}/:routeId/current`, auth, async (req) => {
+    const boat = await boatFor(req)
+    const { speed, reverse, from } = passageChoice(req, boat)
+    const { points, forecast, end } = await routeForecast(req, boat.id)
+    const choice = { speed, reverse, from: Math.min(from, points.at(-1)?.along ?? 0) }
+    const { clock, stops, way } = await clockOf(boat, routeId(req), points, forecast.series, choice)
+    const times = currentTimes(clock, Date.now(), end.getTime())
+    const lock = times && lockBefore(points, forecast.series, stops, choice)
+    const iso = (ms: number) => new Date(ms).toISOString()
+    const there = (depart: number) => iso(depart + clock.leave(depart).at(lock!.along) * 1000)
+    return {
+      reverse,
+      speed,
+      from: times && iso(times.from),
+      longer: times?.longer ?? [],
+      lock: lock && { name: way.locks.find((l) => lock.ids.includes(l.id))?.name ?? null },
+      windows: (times?.windows ?? []).map((w) => ({ from: iso(w.from), to: iso(w.to), atLock: lock && { from: there(w.from), to: there(w.to) } })),
     }
   })
 

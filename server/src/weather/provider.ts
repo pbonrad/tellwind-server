@@ -31,6 +31,8 @@ export interface WaterCurrent {
   set: number | null
   /** Open-Meteo's, for hours that the better forecast at this place doesn't reach (currents/). */
   rough?: boolean
+  /** Along a route: Open-Meteo's, not the better ones of currents/; too poor near the coast to say when to leave. */
+  ocean?: boolean
 }
 
 /** One moment's weather at a place, as stored in `weather_observations`. */

@@ -1,17 +1,18 @@
-import type { MouseEvent } from 'react'
-import type { PlannedRoute, RouteDepth, RouteWater } from '../api/schema.gen.ts'
+import { Fragment, type MouseEvent } from 'react'
+import type { PlannedRoute, RouteCurrent, RouteDepth, RouteWater } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { shortEndName } from '../dashboard/values.ts'
-import { dayKey, formatTime, formatWeekday, formatWeekdayTime } from '../format/time.ts'
+import { formatWeekday } from '../format/time.ts'
 import { formatBoatLength, formatDepth, formatDistance, formatNear } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { depthText } from '../map/OnTheWay.tsx'
+import { currentSays, startText, type CurrentSays } from './current.ts'
 import { alwaysAlike, barStart, nextEnough, nextMost, partsOf, QUARTER, waterAt, windowsFrom, windowsOn, type WaterPart, type WaterWindow } from './water.ts'
 
 /** A shallow place this close to an end of the route (m) is "near" it; else its distance is given. */
 const NEAR_END_M = 3 * 1852
 
-type Says = { kind: 'enough' | 'tight' | 'shallow'; title: string; /** Empty where there is enough. The card leaves it out where the tide decides (the box opens "On the way" instead), the dashboard shows it. */ text: string; /** The shallowest place at this departure, as in "On the way". */ spot?: string | undefined; /** For the dashboard, which has no bar: the next departures with enough, or with the most there is, where this one has too little: when to leave, and that in words. */ next?: { depart: string; text: string } | undefined; /** The departures differ: worth a look at the day. */ differs?: boolean }
+type Says = { kind: 'enough' | 'tight' | 'shallow'; title: string; /** Only what no departure changes: elsewhere the bar says when, and "On the way" where and how deep. */ text: string; /** The shallowest place at this departure, as in "On the way". */ spot?: string | undefined; /** For the dashboard, which has no bar: the next departures with enough, or with the most there is, where this one has too little: when to leave, and the one line it shows. */ next?: { depart: string; text: string } | undefined; /** The departures differ: worth a look at the day. */ differs?: boolean }
 
 /**
  * The water at a departure in words (0.36.0), for the route's page and the dashboard's "Leaving now". Null where nothing is to
@@ -35,38 +36,24 @@ export function waterSays({ water, route, draft, reverse, from = 0, departAt }: 
   const at = Date.parse(departAt)
   const kind = waterAt(water, at)
   if (!kind) return null
-  const draftText = draftOf(draft)
   // the marks of another departure say nothing about this one, while its own are on their way
   const asked = water.passing && Math.abs(Date.parse(water.passing.depart) - at) < QUARTER ? water.passing : null
   if (!water.windows.length) {
-    const depth = water.atBest === null ? null : depthText(water.atBest)
-    const where = water.decides ? placeOf(water.decides.distance) : ''
-    // the tides differ: how much there is at this one, too
-    const then = shallowest(asked?.stretches, 'shallow')
-    const now = then && depthText(then.depth) !== depth ? `${then.depth <= 0 ? t('water.neverDry') : t('water.neverNow', { depth: depthText(then.depth) })} ` : ''
     const most = nextMost(water, at)
     return {
       kind: 'shallow',
       title: t('water.never'),
-      text: depth === null ? t('water.draft', { draft: draftText }) : now + t('water.neverText', { depth, where, draft: draftText }),
-      spot: then?.id,
-      next: most && { depart: most.best, text: t('water.nextMost', { when: spanText(most, dayKey(most.from) !== dayKey(departAt)), depth: depthText(most.depth) }) },
+      text: '',
+      spot: shallowest(asked?.stretches, 'shallow')?.id,
+      next: most && { depart: most.best, text: t('water.never') },
       differs: water.most.length > 0,
     }
   }
   const spot = kind === 'enough' ? undefined : shallowest(asked?.stretches, kind)
-  const text =
-    kind === 'enough'
-      ? ''
-      : !spot
-        ? t('water.draft', { draft: draftText })
-        : kind === 'tight'
-          ? t('water.tightText', { depth: depthText(spot.depth), where: placeOf(spot.distance), spare: formatDepth(Math.max(0, Math.floor(spot.depth * 10 + 1e-6) / 10 - draft)) })
-          : t(spot.depth <= 0 ? 'water.dryText' : 'water.shallowText', { depth: depthText(spot.depth), length: formatDistance(spot.length), where: placeOf(spot.distance), draft: draftText })
   const enough = kind === 'enough' ? undefined : nextEnough(water, at)
   // just enough now, and never better: nothing to wait for
-  const next = enough && enough.kind !== kind ? { depart: enough.from, text: t(enough.kind === 'tight' ? 'water.nextTight' : 'water.next', { when: spanText(enough, dayKey(enough.from) !== dayKey(departAt)) }) } : undefined
-  return { kind, title: t(`water.${kind}`), text, spot: spot?.id, next, differs: true }
+  const next = enough && enough.kind !== kind ? { depart: enough.from, text: t(enough.kind === 'tight' ? 'water.nextTight' : 'water.next', { when: startText(enough.from, departAt) }) } : undefined
+  return { kind, title: t(`water.${kind}`), text: '', spot: spot?.id, next, differs: true }
 
   /** "near Schiermonnikoog", or how far on: from the end the boat leaves. */
   function placeOf(distance: number): string {
@@ -90,12 +77,17 @@ const shallowAhead = (route: PlannedRoute, reverse: boolean, from: number) =>
  * the departures of 24 hours from now on (`barStart`; enough, just enough, too little); no times, depth or place in words beside it, the whole box opens the shallowest place in "On the way" instead (owner, 2026-12-27). Too little all week: those with
  * the most water, hatched, as the skipper may know better that it fits (owner, 2026-12-26). In place of the box saying that the
  * route is too shallow at the lowest tide. Too shallow where there is no tide: only that, no times. Nothing where the departure makes no difference. By the forecast, not for navigation.
+ *
+ * Since 0.39 also whether the current is with the boat (owner's decisions 2026-12-29 on pictures): always one box; a line of words for each
+ * of the two that matters, and where both do two bars over the same hours, so that it shows which of them holds the boat back.
  */
 export function WaterCard({
   onChoose,
   onShow,
+  current,
   ...passage
 }: {
+  current?: RouteCurrent | undefined
   water: RouteWater | undefined
   route: PlannedRoute
   draft: number | null
@@ -106,59 +98,74 @@ export function WaterCard({
   onShow: (id: string) => void
 }) {
   const says = waterSays(passage)
-  if (!says) return null
-  const { kind, title, text, spot, differs } = says
-  // the bar says when, the map and "On the way" where and how deep; in words only what no tide changes
-  const words = passage.water!.status === 'ready' && !passage.water!.always ? '' : text
+  const flow = currentSays(current, passage.departAt)
+  if (!says && !flow) return null
+  const { water } = passage
+  const spot = says?.spot
   const open = spot === undefined ? undefined : () => onShow(spot)
+  const at = Date.parse(passage.departAt)
+  const bars: Bar[] = [
+    ...(says?.differs ? [{ label: t('current.barWater'), parts: partsOf(water!), onMiss: water!.windows.length ? undefined : open }] : []),
+    ...(flow ? [{ label: t('current.barCurrent'), parts: current!.windows.map(({ from, to }) => ({ kind: 'current' as const, from, to })) }] : []),
+  ]
   return (
-    <Card kind={kind} title={title} text={words} onShow={open}>
-      {differs ? <HoursBar start={barStart(passage.water!, Date.parse(passage.departAt))} parts={partsOf(passage.water!)} at={Date.parse(passage.departAt)} onChoose={onChoose} onMiss={passage.water!.windows.length ? undefined : open} /> : null}
-    </Card>
+    <section className="water-card" data-kind={says?.kind} aria-label={t(!flow ? 'water.label' : says ? 'current.withWater' : 'current.label')}>
+      {says ? (
+        <div className="water-card-head">
+          <Icon name={says.kind === 'enough' ? 'waves' : 'depth'} size={22} />
+          <div aria-live="polite">
+            <strong>{says.title}</strong>
+            {says.text ? <span className="muted">{says.text}</span> : null}
+          </div>
+          {open ? (
+            // its area is the whole box (CSS), the bars lie above it
+            <button type="button" className="water-card-open" onClick={open} aria-label={t('tabs.way')} title={t('tabs.way')}>
+              <Icon name="chevron" size={16} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {flow ? <CurrentLine says={flow} /> : null}
+      {bars.length ? <HoursBars start={barStart({ from: says?.differs ? water!.from : current!.from! }, at)} bars={bars} at={at} onChoose={onChoose} /> : null}
+    </section>
+  )
+}
+
+function CurrentLine({ says }: { says: CurrentSays }) {
+  return (
+    <div className="water-card-head current-line" data-fair={says.fair}>
+      <Icon name="flow" size={22} />
+      <div aria-live="polite">
+        <strong>{says.title}</strong>
+        {says.lock ? <span className="muted">{says.lock}</span> : null}
+      </div>
+    </div>
   )
 }
 
 /** As the depths beside it, 1.85 m to the centimetre. */
 const draftOf = (draft: number) => (Math.abs(draft * 10 - Math.round(draft * 10)) < 1e-6 ? formatDepth(draft) : formatBoatLength(draft))
 
-function Card({ kind, title, text, onShow, children }: { kind: 'enough' | 'tight' | 'shallow'; title: string; text: string; onShow?: (() => void) | undefined; children?: React.ReactNode }) {
-  return (
-    <section className="water-card" data-kind={kind} aria-label={t('water.label')}>
-      <div className="water-card-head">
-        <Icon name={kind === 'enough' ? 'waves' : 'depth'} size={22} />
-        <div aria-live="polite">
-          <strong>{title}</strong>
-          {text ? <span className="muted">{text}</span> : null}
-        </div>
-        {onShow ? (
-          // its area is the whole box (CSS), the bar lies above it
-          <button type="button" className="water-card-open" onClick={onShow} aria-label={t('tabs.way')} title={t('tabs.way')}>
-            <Icon name="chevron" size={16} />
-          </button>
-        ) : null}
-      </div>
-      {children}
-    </section>
-  )
-}
-
 const shallowest = (list: RouteDepth[] | undefined, kind: RouteDepth['kind']) =>
   list?.filter((s) => s.kind === kind).reduce<RouteDepth | undefined>((least, s) => (!least || s.depth < least.depth ? s : least), undefined)
 
-/** "11:45–17:00", with the weekdays where it is another day. */
-function spanText(w: Pick<WaterWindow, 'from' | 'to'>, weekday: boolean): string {
-  const across = dayKey(w.from) !== dayKey(w.to)
-  return t('departures.window', { from: weekday || across ? formatWeekdayTime(w.from) : formatTime(w.from), to: across ? formatWeekdayTime(w.to) : formatTime(w.to) })
+interface Bar {
+  label: string
+  parts: Part[]
+  /** A tap beside the parts: as on the box around it. None on a week with enough water, where it is a near miss. */
+  onMiss?: (() => void) | undefined
 }
+type Part = Pick<WaterPart, 'from' | 'to'> & { kind: WaterPart['kind'] | 'current' }
 
 /**
- * The departures of 24 hours: blue enough, light blue just enough, hatched the most there is, empty too little, a mark at the chosen one. A tap on such a
- * part leaves then; for the mouse and touch only, the stepper above does the same for everyone.
+ * The departures of 24 hours: blue enough, light blue just enough, hatched the most there is, empty too little; green with the current; a mark at the chosen one. A tap on such a
+ * part leaves then; for the mouse and touch only, the stepper above does the same for everyone. A single bar is called "Leave", two say what they
+ * are and "Leave" stands at the hours: they are departures.
  */
-function HoursBar({ start, parts, at, onChoose, onMiss }: { start: number; parts: WaterPart[]; at: number; onChoose: (iso: string) => void; /** A tap beside the parts: as on the box around it. None on a week with enough water, where it is a near miss. */ onMiss?: (() => void) | undefined }) {
+function HoursBars({ start, bars, at, onChoose }: { start: number; bars: Bar[]; at: number; onChoose: (iso: string) => void }) {
   // the clock's quarters of the day, midnight as the day that begins; by the calendar, as a day may have 23 or 25 hours
   const marks = Array.from({ length: 25 }, (_, h) => h).filter((h) => new Date(start + h * 3_600_000).getHours() % 6 === 0)
-  const pick = (e: MouseEvent<HTMLElement>) => {
+  const pick = (e: MouseEvent<HTMLElement>, { parts, onMiss }: Bar) => {
     const box = e.currentTarget.getBoundingClientRect()
     if (!box.width) return
     const t = start + Math.floor((((e.clientX - box.left) / box.width) * 86_400_000) / QUARTER) * QUARTER
@@ -166,13 +173,19 @@ function HoursBar({ start, parts, at, onChoose, onMiss }: { start: number; parts
     if (w) onChoose(new Date(t).toISOString())
     else onMiss?.()
   }
+  const two = bars.length > 1
   return (
-    <div className="water-day" aria-hidden="true">
-      <span className="water-leave muted">{t('water.leave')}</span>
-      <div className="water-bar" onClick={pick}>
-        <Parts windows={windowsFrom(start, parts)} />
-        <b style={{ left: `${(Math.max(0, at - start) / 86_400_000) * 100}%` }} />
-      </div>
+    <div className="water-day" data-bars={bars.length} aria-hidden="true">
+      {bars.map((bar) => (
+        <Fragment key={bar.label}>
+          <span className="water-leave muted">{two ? bar.label : t('water.leave')}</span>
+          <div className="water-bar" onClick={(e) => pick(e, bar)}>
+            <Parts windows={windowsFrom(start, bar.parts)} />
+            <b style={{ left: `${(Math.max(0, at - start) / 86_400_000) * 100}%` }} />
+          </div>
+        </Fragment>
+      ))}
+      {two ? <span className="water-leave muted">{t('water.leave')}</span> : null}
       <div className="water-hours muted">
         {marks.map((h) => {
           const time = new Date(start + h * 3_600_000)
@@ -191,6 +204,6 @@ function HoursBar({ start, parts, at, onChoose, onMiss }: { start: number; parts
 export function WaterParts({ day, parts }: { day: Date; parts: WaterPart[] }) {
   return <Parts windows={windowsOn(day, parts)} />
 }
-function Parts({ windows }: { windows: ReturnType<typeof windowsOn> }) {
+function Parts({ windows }: { windows: Array<{ kind: Part['kind']; from: number; to: number }> }) {
   return windows.map((w) => <i key={w.from} data-kind={w.kind} style={{ left: `${w.from * 100}%`, width: `${(w.to - w.from) * 100}%` }} />)
 }

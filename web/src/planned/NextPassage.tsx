@@ -7,12 +7,13 @@ import { t } from '../i18n/index.ts'
 import { DEFAULT_PLANNING_SPEED } from '../settings/PlanningCard.tsx'
 import { arrivalText } from './closed.ts'
 import type { BackState } from '../tracks/TrackPage.tsx'
-import { alertText, alertWhen, mergeAlerts, SHOWN_ELSEWHERE } from '../weather/AlertsList.tsx'
+import { alertBrief, mergeAlerts, SHOWN_ELSEWHERE } from '../weather/AlertsList.tsx'
 import { LevelBadge, LevelButton, SailIndexBadge } from '../weather/WeatherOverview.tsx'
 import { leaves, storedFilters, waterNote } from './BestDepartures.tsx'
 import { useNowMinute } from './now.ts'
 import { quarterOf } from './passageChoice.ts'
-import { useRoute, useRouteDepartures, useRouteWater, useRouteWeather } from './queries.ts'
+import { currentSays, startText } from './current.ts'
+import { useRoute, useRouteCurrent, useRouteDepartures, useRouteWater, useRouteWeather } from './queries.ts'
 import { waterSays } from './WaterCard.tsx'
 
 /** Alerts the card shows at most: the rest is on the route page. */
@@ -81,14 +82,15 @@ export function NextPassage({ boat, destination: d }: { boat: UserBoat; destinat
   const weather = useLeavingNow(boat, d)
   const { departures, window, best } = useBestWindow(boat, d.routeId, passageOf(boat, d))
   const now = weather.data
-  const water = <WaterNow boat={boat} destination={d} back={{ back: { to: `/boats/${encodeURIComponent(boat.id)}`, label: t('nav.dashboard') } }} />
-  const alerts = now ? mergeAlerts(now.rating.warnings.filter((w) => !SHOWN_ELSEWHERE.has(w.kind))).slice(0, MAX_ALERTS) : []
   const dashboard = `/boats/${encodeURIComponent(boat.id)}`
+  const back = { back: { to: dashboard, label: t('nav.dashboard') } }
+  const water = <WaterNow boat={boat} destination={d} back={back} />
+  const alerts = now ? mergeAlerts(now.rating.warnings.filter((w) => !SHOWN_ELSEWHERE.has(w.kind))).slice(0, MAX_ALERTS) : []
   return (
     <section className="next-passage" aria-label={t('nextPassage.title')}>
       <div className="next-passage-head">
         <h2 className="section-label">{t('nextPassage.title')}</h2>
-        <PlanLink to={planTo(boat.id, d.routeId, d.reverse, best?.depart)} back={{ back: { to: dashboard, label: t('nav.dashboard') } }} />
+        <PlanLink to={planTo(boat.id, d.routeId, d.reverse, best?.depart)} back={back} />
       </div>
       {now ? (
         <dl className="next-passage-facts">
@@ -99,11 +101,8 @@ export function NextPassage({ boat, destination: d }: { boat: UserBoat; destinat
               {now.sailIndex ? <SailIndexBadge value={now.sailIndex} /> : null}
             </span>
             {water}
-            {alerts.map((a) => (
-              <span key={`${a.kind}-${a.counts}`} className="next-passage-note muted">
-                {[alertText(a), alertWhen(a)].filter(Boolean).join(' · ')}
-              </span>
-            ))}
+            <CurrentNow boat={boat} destination={d} back={back} />
+            {alerts.length ? <span className="next-passage-note muted">{alerts.map(alertBrief).join(' · ')}</span> : null}
           </dd>
           {departures.data ? (
             <>
@@ -126,23 +125,42 @@ export function NextPassage({ boat, destination: d }: { boat: UserBoat; destinat
   )
 }
 
-/** Too little or just enough water to leave now, and the next departures with enough: there, on the route's page. */
+/** Too little or just enough water to leave now, in one line (owner 2026-12-29): when to leave for enough, there, on the route's page. */
 function WaterNow({ boat, destination: d, back }: { boat: UserBoat; destination: Destination; back: BackState }) {
   const water = useWaterNow(boat, d)
   if (!water) return null
+  // just enough is no reason to wait, but the line leads to where there is more
+  const text = water.next && water.kind === 'shallow' ? water.next.text : water.title
   return (
-    <span className="next-passage-water" data-kind={water.kind}>
-      <Icon name="depth" size={18} />
-      <span>
-        <strong>{water.title}</strong>
-        {/* narrow: a number stays with its unit */}
-        <span className="next-passage-note muted">{water.text.replace(/(\d) (?=[a-z]{1,2}\b)/g, '$1\u00a0')}</span>
-        {water.next ? (
-          <Link className="next-passage-note" to={planTo(boat.id, d.routeId, d.reverse, water.next.depart)} state={back}>
-            {water.next.text}
-          </Link>
-        ) : null}
-      </span>
+    <span className="next-passage-line next-passage-note" data-kind={water.kind}>
+      <Icon name="depth" size={16} />
+      {water.next ? (
+        <Link to={planTo(boat.id, d.routeId, d.reverse, water.next.depart)} state={back}>
+          {text}
+        </Link>
+      ) : (
+        <span>{text}</span>
+      )}
+    </span>
+  )
+}
+
+/** Leaving now against the current (0.39), in one line: from when it is with the boat, how much it costs is on the route's page; nothing while it is. */
+function CurrentNow({ boat, destination: d, back }: { boat: UserBoat; destination: Destination; back: BackState }) {
+  const departAt = quarterOf(useNowMinute())
+  const says = currentSays(useRouteCurrent(boat.id, d.routeId, passageOf(boat, d)).data, departAt)
+  if (!says || says.fair) return null
+  const from = says.next?.from
+  return (
+    <span className="next-passage-line next-passage-note">
+      <Icon name="flow" size={16} />
+      {from ? (
+        <Link to={planTo(boat.id, d.routeId, d.reverse, from)} state={back}>
+          {t('current.withFrom', { from: startText(from, departAt) })}
+        </Link>
+      ) : (
+        says.title
+      )}
     </span>
   )
 }
@@ -150,7 +168,7 @@ function WaterNow({ boat, destination: d, back }: { boat: UserBoat; destination:
 /** The best window of a route's forecast, with the filters chosen on its page. */
 function useBestWindow(boat: UserBoat, routeId: string, passage: { reverse: boolean; speed: number; from?: number }) {
   const [filters] = useState(() => storedFilters(boat.id, routeId))
-  const departures = useRouteDepartures(boat.id, routeId, { ...passage, daylight: filters.arrive, departDaylight: filters.depart, enoughWater: filters.water })
+  const departures = useRouteDepartures(boat.id, routeId, { ...passage, daylight: filters.arrive, departDaylight: filters.depart, enoughWater: filters.water, withCurrent: filters.current })
   const window = departures.data?.best[0]
   return { departures, window, best: window && departures.data?.departures.find((x) => x.depart === window.best) }
 }

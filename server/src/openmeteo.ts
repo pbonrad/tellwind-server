@@ -434,7 +434,8 @@ export class OpenMeteo implements WeatherService {
             if (i < 0) return null
             const row = rowAt(h, i)
             const j = mh && Array.isArray(mh.time) ? mh.time.indexOf(sec) : -1
-            return { ...valuesFrom(row, j >= 0 ? rowAt(mh, j) : undefined, t), precipitation: ratio(row.precipitation_probability) }
+            const values = valuesFrom(row, j >= 0 ? rowAt(mh, j) : undefined, t)
+            return { ...values, waterCurrent: values.waterCurrent && { ...values.waterCurrent, ocean: true }, precipitation: ratio(row.precipitation_probability) }
           }),
         )
       })

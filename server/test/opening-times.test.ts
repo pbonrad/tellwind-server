@@ -106,7 +106,7 @@ describe('getting there (0.37)', () => {
   it('a departure that finds a bridge closed is suggested last, however easy', () => {
     const d = (h: number, over: Partial<DepartureDto>): DepartureDto => ({
       depart: new Date(NOW + h * HOUR).toISOString(), arrive: new Date(NOW + (h + 3) * HOUR).toISOString(), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false,
-      sailIndex: 1, upwind: 0, lightWind: 0, water: null, mostWater: null, wait: 0, closed: null, covered: true, ...over,
+      sailIndex: 1, upwind: 0, lightWind: 0, water: null, mostWater: null, current: null, wait: 0, closed: null, covered: true, ...over,
     })
     const closed = { kind: 'bridge' as const, until: '2027-07-15T04:00:00Z' }
     const best = bestWindows([d(0, { level: 3 }), d(1, { closed }), d(2, { closed })])

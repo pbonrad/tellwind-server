@@ -90,10 +90,10 @@ export function useDestinationWeather(boatId: string, d: Pick<Destination, 'rout
 export function useRouteDepartures(
   boatId: string,
   routeId: string,
-  choice: { reverse: boolean; speed: number; daylight: boolean; departDaylight: boolean; enoughWater: boolean; from?: number },
+  choice: { reverse: boolean; speed: number; daylight: boolean; departDaylight: boolean; enoughWater: boolean; withCurrent: boolean; from?: number },
   enabled = true,
 ) {
-  const query = { reverse: choice.reverse, speed: Math.round(choice.speed * 1e4) / 1e4, daylight: choice.daylight, departDaylight: choice.departDaylight, enoughWater: choice.enoughWater, ...(choice.from ? { from: Math.round(choice.from) } : {}) }
+  const query = { reverse: choice.reverse, speed: Math.round(choice.speed * 1e4) / 1e4, daylight: choice.daylight, departDaylight: choice.departDaylight, enoughWater: choice.enoughWater, withCurrent: choice.withCurrent, ...(choice.from ? { from: Math.round(choice.from) } : {}) }
   return useQuery({
     enabled,
     queryKey: ['routeDepartures', boatId, routeId, query],
@@ -119,6 +119,19 @@ export function useRouteWater(boatId: string, routeId: string, choice: RouteWeat
     placeholderData: (last, lastQuery) => (lastQuery?.queryKey[2] === routeId && last?.reverse === query.reverse ? last : undefined),
     staleTime: 10 * 60_000,
     refetchInterval: (q) => (q.state.data?.status === 'pending' ? 10_000 : q.state.error ? false : 10 * 60_000),
+    retry: (count, err) => count < 1 && !(err instanceof ApiError),
+  })
+}
+
+/** When the current is with the boat (0.39), for every departure of the forecast at once: stepping the departure asks nothing new. */
+export function useRouteCurrent(boatId: string, routeId: string, choice: { reverse: boolean; speed: number; from?: number }) {
+  const { depart: _, ...query } = routeWeatherQuery({ ...choice, depart: null })
+  return useQuery({
+    queryKey: ['routeCurrent', boatId, routeId, query],
+    queryFn: ({ signal }) => api('getRouteCurrent', { params: { boatId, routeId }, query, signal }),
+    staleTime: 10 * 60_000,
+    refetchInterval: 10 * 60_000,
+    refetchOnWindowFocus: true,
     retry: (count, err) => count < 1 && !(err instanceof ApiError),
   })
 }

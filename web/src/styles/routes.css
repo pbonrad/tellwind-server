@@ -1571,6 +1571,22 @@
   background: repeating-linear-gradient(135deg, var(--series-1) 0 2px, var(--surface) 2px 5px);
   box-shadow: inset 0 0 0 1px var(--series-1);
 }
+/* with the current: green beside the water's blue, not the levels' greens */
+.water-card {
+  --current: color-mix(in srgb, var(--series-1) 40%, var(--series-2));
+}
+.water-bar > i[data-kind='current'] {
+  background: var(--current);
+}
+.water-card .current-line[data-fair] > svg {
+  color: var(--current);
+}
+.water-card .current-line[data-fair='false'] > svg {
+  color: var(--warning);
+}
+.water-card .current-line strong {
+  color: var(--text);
+}
 .water-bar > b {
   position: absolute;
   inset-block: -4px;
@@ -1580,11 +1596,19 @@
   background: var(--text);
   box-shadow: 0 0 0 1.5px var(--surface);
 }
+/* two bars: as far apart as the mark sticks out */
+.water-day[data-bars='2'] {
+  row-gap: var(--space-2);
+}
 .water-hours {
   grid-column: 2;
   position: relative;
   height: 14px;
   margin-top: 3px;
+}
+/* on a line with "Leave" */
+.water-day[data-bars='2'] .water-hours {
+  margin-top: 0;
 }
 .water-card .water-hours {
   font-size: 0.7rem;

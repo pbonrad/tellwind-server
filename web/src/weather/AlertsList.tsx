@@ -49,6 +49,22 @@ export function alertText(w: RouteRatingWarning): string {
   }
 }
 
+/** An alert by name, without its values and times: the dashboard's next passage (2026-12-29, owner: too much there); the route's page has the rest. */
+export function alertBrief(w: RouteRatingWarning): string {
+  switch (w.kind) {
+    case 'windAgainstTide':
+    case 'visibility':
+    case 'darkArrival':
+    case 'upwind':
+    case 'lightWind':
+      return t(`alert.brief.${w.kind}`)
+    case 'shortChop':
+      return t('alert.brief.shortChop')
+    default:
+      return alertText(w)
+  }
+}
+
 /**
  * When, in one short time: the worst moment ("Wed 14:40"; owner's decision in 0.18.1: ranges and "2 times, worst at
  * …" took a line of their own; the chart shades how long it lasts). None for an arrival after dark: the passage

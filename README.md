@@ -58,6 +58,8 @@ trips, look back with statistics, and export them as a readable logbook.
   it, and areas where entry is prohibited or restricted, also while you draw. Approximate, for planning, not for navigation.
 - **Enough water by the tide:** in tidal waters a planned route says whether there is enough water at the departure you chose and when there is, by
   tide gauges and the wind forecast, and the best departures leave out hours with too little. A forecast, not for navigation.
+- **When to leave with the current:** a planned route shows when to leave to have the current with you, and how much longer it takes at
+  another time, also where only part of the way is tidal. For planning, not for navigation.
 - **Tide gauges on the map:** on the dashboard and planned routes, a symbol where there is a tide shows how high the water is and whether it rises
   or falls; a click opens the day's curve with high and low water.
 - **Current arrows on the map:** on the dashboard and planned routes, along the Dutch coast and the east coast of the UK, in the German Bight and the Channel, arrows point where the water
@@ -550,7 +552,7 @@ Good to know:
     With a next destination there is a *Passage* tab between them: how demanding leaving now would be, the best
     window, *Plan departure* to the route's page (its best departures unfolded, the suggested one chosen), and the bridges, locks and borders on the way; the map then shows the
     whole way. The level of leaving now also stands beside the next destination on every tab,
-    and so does *Too little water* where the tide leaves too little for the boat's draft; the tab says how much there is, where, and when there is enough.
+    and so does *Too little water* where the tide leaves too little for the boat's draft; the tab says when to leave for enough, and from when the current is with you.
     A boat that went offline while under way keeps its track on the dashboard.
   - **Wind on the map:** the wind button on the dashboard's map (owner and crew, not on share
     pages) turns it on and off. It draws the forecast wind around the shown area as moving
@@ -686,6 +688,8 @@ Good to know:
     Where the water depends on the departure a third one, *With enough water* (on), leaves out hours with too little or just enough,
     and a blue bar under each day shows when there is enough (light blue: just enough). Where no departure of the week has enough, it suggests those with just enough,
     or else those with the most water (hatched), and says how much there is.
+    Where the current makes a difference there is *With the current* (on) too: only departures that take at most about 15 minutes longer than the fastest one of that
+    tide. The order stays the same: quicker is not better. If none of those passes the other filters, departures without it are suggested, and it says so.
     Hours whose passage the forecast doesn't reach to the end are hatched and never suggested. A minus marks an hour
     with a Sail index under 50 %, the colour staying the level; on a computer, the pointer over an hour shows its
     arrival, level, Sail index and why. The suggestions and the passage card show the Sail index beside the level, as
@@ -700,6 +704,10 @@ Good to know:
     Lakes and seas without a tide have no part in the times: a place too shallow there is named, whenever the boat leaves.
     Nothing is shown where the departure makes no difference. Without a gauge nearby it only says what is too shallow at the lowest tide. Surveys can be old and banks
     move: a forecast for planning, not for navigation.
+  - **With the current:** where the current makes 20 minutes or more between a good and a bad departure, the same card says *With the current*, or how
+    much longer the passage takes, with the good times to leave in green. Where the water matters too, each has its own bar over the same hours.
+    Only the tidal part of a route counts: from Lelystad to Texel the card also says when to be at the Stevinsluis, whatever your speed on the lake. In the Wadden Sea and
+    the Zeeland delta it looks a week ahead, elsewhere on Rijkswaterstaat's currents two days; where only the ocean model is left it says nothing.
   - **Tide gauges** on the map (also on the dashboard, there for now): the bar is as full as the water stands between the lowest and the highest tide at the
     chosen departure, the arrow says whether it rises or falls. Zoom in where they are missing. A click shows the height, the next high or low water and
     the day's curve; point at the curve to read it, the arrows go to another day. Heights are above the lowest tide, so add them to the

@@ -2329,21 +2329,17 @@ button.weather-warning:hover {
 .next-passage-note {
   font-size: 0.85rem;
 }
-/* too little or just enough water to leave now (0.36.0) */
-.next-passage-water {
+/* leaving now: too little water (0.36.0), against the current (0.39), a line each */
+.next-passage-line {
   display: flex;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-1);
 }
-.next-passage-water > svg {
+.next-passage-line > svg {
   flex: none;
-  margin-top: 1px;
   color: var(--warning);
 }
-.next-passage-water > span > * {
-  display: block;
-  width: fit-content;
-}
-.next-passage-water[data-kind='shallow'] :is(svg, strong) {
+.next-passage-line[data-kind='shallow'] > svg {
   color: var(--danger);
 }
 .level-button.next-destination-water {

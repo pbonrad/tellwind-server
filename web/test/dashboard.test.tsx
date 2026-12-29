@@ -3,7 +3,7 @@ import { act, cleanup, render, renderHook, screen, waitFor, within } from '@test
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Boat, Dashboard, Destination, DestinationWeather, OnTheWay, PlannedRoute, RouteDepartures, RouteWeather, Track, TrackWeather, UserBoat, WeatherNow, RouteWater } from '../src/api/schema.gen.ts'
+import type { Boat, Dashboard, Destination, DestinationWeather, OnTheWay, PlannedRoute, RouteCurrent, RouteDepartures, RouteWeather, Track, TrackWeather, UserBoat, WeatherNow, RouteWater } from '../src/api/schema.gen.ts'
 import { useConnection } from '../src/app/connection.ts'
 import { createQueryClient } from '../src/app/session.ts'
 import { DashboardPage, Instruments } from '../src/dashboard/DashboardPage.tsx'
@@ -285,9 +285,9 @@ const routeWeather = (): RouteWeather => {
 }
 const aheadWeather = (over: Partial<DestinationWeather> = {}): DestinationWeather => ({ ...routeWeather(), routeId: '9', asOf: '2026-06-01T09:35:00Z', ownSpeed: true, from: 4 * NM, ...over })
 const departures = (): RouteDepartures => {
-  const one = (depart: string, arrive: string) => ({ depart, arrive, level: 1, dark: 'day' as const, departDark: false, departLight: 'day' as const, broken: false, water: null, mostWater: null, wait: 0, closed: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true })
+  const one = (depart: string, arrive: string) => ({ depart, arrive, level: 1, dark: 'day' as const, departDark: false, departLight: 'day' as const, broken: false, water: null, mostWater: null, current: null, wait: 0, closed: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true })
   return {
-    reverse: false, speed: 3, daylightOnly: true, departDaylight: false, enoughWater: false, settledFor: null, forecastEnd: '2026-06-08T09:00:00Z', source: 'open-meteo', simulated: false,
+    reverse: false, speed: 3, daylightOnly: true, departDaylight: false, enoughWater: false, settledFor: null, withCurrent: false, noneWithCurrent: false, forecastEnd: '2026-06-08T09:00:00Z', source: 'open-meteo', simulated: false,
     departures: [one('2026-06-02T06:00:00Z', '2026-06-02T08:00:00Z'), one('2026-06-02T07:00:00Z', '2026-06-02T09:00:00Z')],
     best: [{ from: '2026-06-02T06:00:00Z', to: '2026-06-02T07:00:00Z', best: '2026-06-02T06:00:00Z' }],
   }
@@ -306,7 +306,7 @@ let otherRequests: string[] = []
 function renderDashboard(
   data: Dashboard | (() => Response),
   boat: Boat | UserBoat = BOAT,
-  opts: { weatherNow?: WeatherNow | 'unavailable'; url?: string; route?: PlannedRoute; water?: (from: string) => RouteWater; ahead?: DestinationWeather | 'not_underway' } = {},
+  opts: { weatherNow?: WeatherNow | 'unavailable'; url?: string; route?: PlannedRoute; current?: () => RouteCurrent; water?: (from: string) => RouteWater; ahead?: DestinationWeather | 'not_underway' } = {},
 ) {
   seriesRequests = []
   otherRequests = []
@@ -339,6 +339,7 @@ function renderDashboard(
         otherRequests.push(`GET ${url.pathname}${url.search}`)
         return json(url.pathname.endsWith('/weather') ? routeWeather() : departures())
       }
+      if (/\/routes\/[^/]+\/current$/.test(url.pathname)) return json(opts.current?.() ?? { reverse: false, speed: 2.5, from: null, longer: [], lock: null, windows: [] })
       if (/\/routes\/[^/]+\/water$/.test(url.pathname) && opts.water) {
         otherRequests.push(`GET ${url.pathname}${url.search}`)
         return json(opts.water(url.searchParams.get('depart')!))
@@ -966,7 +967,7 @@ describe('mooring mode', () => {
     await waitFor(() => expect(otherRequests.filter((r) => r.includes('from=7408') && r.includes('reverse=true'))).toHaveLength(2))
   })
 
-  it('too little water to leave now (0.36.0): beside the level on every tab, how much and when there is enough on Passage', async () => {
+  it('too little water to leave now (0.36.0): beside the level on every tab, one line with when to leave on Passage', async () => {
     const destination = bound({ along: 0, distance: 10 * NM, eta: null, line: null })
     const draft = { ...BOAT, details: { ...NO_DETAILS.details, draft: 1.8 } }
     const deep = plannedRoute({ depths: { status: 'ready', tooShallow: 324, stretches: [], unknown: [] } as unknown as OnTheWay['depths'] })
@@ -981,20 +982,19 @@ describe('mooring mode', () => {
     // on the Weather tab already; a tap opens Passage
     await userEvent.click(await screen.findByRole('button', { name: /^Leaving now: ?Too little water$/ }))
     const card = await screen.findByRole('region', { name: 'Next passage' })
-    await waitFor(() => expect(card).toHaveTextContent('Too little water1.3 m for 0.17 nm near Northport, the boat draws 1.8 m'))
-    const link = within(card).getByRole('link', { name: /^Leave \w{3},? .* for enough water$/ })
+    const link = await within(card).findByRole('link', { name: /^Leave \w{3},? .* for enough water$/ })
     const asked = new URL(otherRequests.find((r) => r.includes('/water'))!.slice(4), 'http://localhost').searchParams.get('depart')!
     expect(new URL(link.getAttribute('href')!, 'http://localhost').searchParams.get('depart')).toBe(later(asked, 48))
     cleanup()
     // just enough: only on Passage
     renderDashboard(moored({ destination }), draft, { route: deep, water: water('tight'), url: '/boats/7?tab=passage' })
-    await waitFor(() => expect(screen.getByRole('region', { name: 'Next passage' })).toHaveTextContent('Just enough water2.0 m near Northport, 0.2 m under the keel'))
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Next passage' })).toHaveTextContent('Just enough water'))
     expect(screen.queryByRole('button', { name: /enough water/ })).toBeNull()
     cleanup()
     // never enough all week: the next time with the most (owner 2026-12-26)
     const never = (from: string): RouteWater => ({ ...water('shallow')(from), windows: [], atBest: 1.62, most: [{ from: later(from, 48), to: later(from, 48.5), best: later(from, 48.25), depth: 1.62, depths: [1.6, 1.62, 1.6] }] })
     renderDashboard(moored({ destination }), draft, { route: deep, water: never, url: '/boats/7?tab=passage' })
-    const most = await screen.findByRole('link', { name: /^Leave .* for the most water, 1\.6 m$/ })
+    const most = await screen.findByRole('link', { name: 'Too little water all week' })
     const now = new URL(otherRequests.findLast((r) => r.includes('/water'))!.slice(4), 'http://localhost').searchParams.get('depart')!
     expect(new URL(most.getAttribute('href')!, 'http://localhost').searchParams.get('depart')).toBe(later(now, 48.25))
     cleanup()
@@ -1003,6 +1003,22 @@ describe('mooring mode', () => {
     await waitFor(() => expect(otherRequests.some((r) => r.includes('/water'))).toBe(true))
     await waitFor(() => expect(screen.getByRole('region', { name: 'Next passage' })).toHaveTextContent('Best window'))
     expect(screen.queryByText(/(enough|little) water/i)).toBeNull()
+  })
+
+  it('leaving now against the current (0.39): from when it is with the boat; with it no word', async () => {
+    const destination = bound({ along: 0, distance: 10 * NM, eta: null, line: null })
+    const quarter = Math.floor(Date.now() / 900_000) * 900_000
+    const at = (h: number) => new Date(quarter + h * 3_600_000).toISOString()
+    const flow = (longer: number, from: number) => (): RouteCurrent => ({ reverse: false, speed: 2.5, from: at(0), longer: Array.from({ length: 96 }, () => longer), lock: null, windows: [{ from: at(from), to: at(from + 3), atLock: null }] })
+    renderDashboard(moored({ destination }), BOAT, { route: plannedRoute({}), current: flow(3600, 6), url: '/boats/7?tab=passage' })
+    const card = await screen.findByRole('region', { name: 'Next passage' })
+    await waitFor(() => expect(card).toHaveTextContent(/With the current from/))
+    const link = within(card).getByRole('link', { name: /^With the current from / })
+    expect(new URL(link.getAttribute('href')!, 'http://localhost').searchParams.get('depart')).toBe(at(6))
+    cleanup()
+    renderDashboard(moored({ destination }), BOAT, { route: plannedRoute({}), current: flow(0, 0), url: '/boats/7?tab=passage' })
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Next passage' })).toHaveTextContent('Best window'))
+    expect(screen.queryByText(/the current/)).toBeNull()
   })
 
   it('online: the instruments without their age; a remembered History tab under way opens Weather moored', async () => {

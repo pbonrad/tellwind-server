@@ -91,6 +91,8 @@ export interface Pace {
   current: number
   /** The share of the way whose current is known, 0..1. */
   known: number
+  /** The share of the way whose current is only the ocean model's (`WaterCurrent.ocean`), 0..1. */
+  ocean: number
   /** Where the current is as strong as the boat or stronger (m): from the first such place to the last; null: nowhere. */
   against: { from: number; to: number } | null
   stops: PassedStop[]
@@ -114,19 +116,26 @@ export interface ClockOptions {
 }
 
 /** The currents of a series as [east, north] (m/s) by point and hour, NaN where unknown; every departure reads them. */
-const flows = new WeakMap<ForecastSeries, Float64Array[]>()
-function flowsOf(series: ForecastSeries): Float64Array[] {
+const flows = new WeakMap<ForecastSeries, Flows[]>()
+interface Flows {
+  at: Float64Array
+  /** 1 where it is the ocean model's, by hour. */
+  ocean: Uint8Array
+}
+function flowsOf(series: ForecastSeries): Flows[] {
   let known = flows.get(series)
   if (!known) {
     known = series.points.map((hours) => {
       const out = new Float64Array(series.times.length * 2).fill(NaN)
+      const ocean = new Uint8Array(series.times.length)
       hours.forEach((h, k) => {
-        const { drift, set } = h?.waterCurrent ?? {}
+        const { drift, set, ocean: model } = h?.waterCurrent ?? {}
         if (drift == null || set == null) return
         out[2 * k] = drift * Math.sin(set)
         out[2 * k + 1] = drift * Math.cos(set)
+        if (model) ocean[k] = 1
       })
-      return out
+      return { at: out, ocean }
     })
     flows.set(series, known)
   }
@@ -155,7 +164,7 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
   const { speed } = opts
   const stops = (opts.stops ?? []).filter((s) => s.along > 0 && s.along <= distance).sort((a, b) => a.along - b.along)
   const flow = series?.times.length ? flowsOf(series) : null
-  if (!stops.length && !flow?.some((f) => f.some((v) => !Number.isNaN(v)))) return plainClock(distance, speed, flow !== null)
+  if (!stops.length && !flow?.some((f) => f.at.some((v) => !Number.isNaN(v)))) return plainClock(distance, speed, flow !== null)
 
   const way = points
     .map((p, i) => ({ i, along: (opts.reverse ? length - p.along : p.along) - from, course: opts.reverse ? p.bearing + Math.PI : p.bearing }))
@@ -189,6 +198,7 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
   const hours = series?.times.length ?? 0
   /** The current at a time (ms) between two hours and two points; the one that is known where the other is not. */
   const found: [number, number] = [0, 0]
+  let foundOcean = false
   const flowAt = (c: Cell, t: number): boolean => {
     if (!flow) return false
     const x = (t - first) / HOUR
@@ -196,13 +206,15 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
     if (x < 0 || x > hours - 1) return false
     const g = x - k
     let [weight, east, north] = [0, 0, 0]
+    foundOcean = false
     for (const [i, w] of [[c.a, 1 - c.f], [c.b, c.f]] as const) {
-      const at = flow[i]
-      if (!at) continue
+      if (!flow[i]) continue
+      const { at, ocean } = flow[i]
       for (const [h, v] of [[k, 1 - g], [k + 1, g]] as const) {
         const share = w * v
         if (share <= 0 || h >= hours || Number.isNaN(at[2 * h]!)) continue
         weight += share
+        if (ocean[h]) foundOcean = true
         east += share * at[2 * h]!
         north += share * at[2 * h + 1]!
       }
@@ -220,6 +232,7 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
       const alongs = [0]
       const times = [0]
       let known = 0
+      let ocean = 0
       const there: Found[] = []
       let against: Pace['against'] = null
       /** Sails cells i … j-1 from `start` (s) with a net sideways drift of `net`; kept only the last time round. */
@@ -243,6 +256,7 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
             left -= d
             if (!keep) continue
             if (flowing) known += d
+            if (flowing && foundOcean) ocean += d
             if (over < LEAST_SPEED) against = { from: against?.from ?? c.to - left - d, to: c.to - left }
             alongs.push(left > 1e-6 ? c.to - left : c.to)
             times.push(t)
@@ -289,6 +303,7 @@ export function routeClock(points: RoutePoint[], series: ForecastSeries | null, 
         alongAt: (seconds) => read(times, alongs, seconds),
         current: t - waiting - distance / speed,
         known: distance > 0 ? Math.min(1, known / distance) : 0,
+        ocean: distance > 0 ? Math.min(1, ocean / distance) : 0,
         against,
         stops: passed,
       }
@@ -311,6 +326,7 @@ export function plainClock(distance: number, speed: number, current = false): Cl
     alongAt: (seconds) => seconds * speed,
     current: 0,
     known: 0,
+    ocean: 0,
     against: null,
     stops: [],
   }
