@@ -497,6 +497,7 @@ function drawArrows(u: uPlot, a: ChartArrows | undefined) {
   const [text, muted] = [cssVar('--text'), cssVar('--muted')]
   const ctx = u.ctx
   ctx.save()
+  ctx.setLineDash([]) // uPlot leaves the last series' dashes on the canvas: they broke up the arrows
   ctx.lineWidth = 1.6 * dpr
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
