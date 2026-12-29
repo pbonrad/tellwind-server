@@ -1495,11 +1495,14 @@
   background: none;
   color: var(--muted);
 }
-/* the whole box is the button; the bar lies above it */
+/* the whole line of the water is the button, not the current's or the bar (owner, 2026-12-29) */
+.water-card-head:has(.water-card-open) {
+  position: relative;
+}
 .water-card-open::after {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: -8px -8px -4px;
   border-radius: 8px;
 }
 .water-card-open:focus-visible {
@@ -1507,15 +1510,17 @@
 }
 .water-card-open:focus-visible::after {
   outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 @media (hover: hover) {
-  .water-card:has(.water-card-open:hover) {
-    border-color: var(--muted);
+  .water-card-open:hover {
+    color: var(--text);
   }
 }
+/* not bold: the colour and the icon say it (owner, 2026-12-29) */
 .water-card strong {
   display: block;
+  font-weight: 500;
   line-height: 1.35;
 }
 .water-card .muted {
@@ -1584,8 +1589,39 @@
 .water-card .current-line[data-fair='false'] > svg {
   color: var(--warning);
 }
+.water-card[data-kind] .current-line strong,
 .water-card .current-line strong {
   color: var(--text);
+}
+/* words, not a frame: the box stays calm; a finger gets more than the line. */
+.current-best {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.current-is-best {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  align-self: flex-start;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.current-best::before {
+  content: '';
+  position: absolute;
+  inset: -4px -8px -8px;
+}
+.current-best:hover {
+  text-decoration: underline;
 }
 .water-bar > b {
   position: absolute;

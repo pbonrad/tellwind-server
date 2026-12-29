@@ -60,8 +60,8 @@ trips, look back with statistics, and export them as a readable logbook.
   it, and areas where entry is prohibited or restricted, also while you draw. Approximate, for planning, not for navigation.
 - **Enough water by the tide:** in tidal waters a planned route says whether there is enough water at the departure you chose and when there is, by
   tide gauges and the wind forecast, and the best departures leave out hours with too little. A forecast, not for navigation.
-- **When to leave with the current:** a planned route shows when to leave to have the current with you, and how much longer it takes at
-  another time, also where only part of the way is tidal. For planning, not for navigation.
+- **When to leave with the current:** a planned route shows when to leave to have the current with you, and how much time it
+  saves or costs, also where only part of the way is tidal. For planning, not for navigation.
 - **Tide gauges on the map:** on the dashboard and planned routes, a symbol where there is a tide shows how high the water is and whether it rises
   or falls; a click opens the day's curve with high and low water.
 - **Current arrows on the map:** on the dashboard and planned routes, along the Dutch coast and the east coast of the UK, in the German Bight and the Channel, arrows point where the water
@@ -673,7 +673,7 @@ Good to know:
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
   50) and takes the forecast for that hour there. The planning speed is your speed through the water: the forecast current is
   added to it, a lock (with the bridges at it) counts 20 minutes and a bridge that has to open for your air height 10. A line
-  under the arrival says what each of them does (*Current saves 12 min, 1 lock takes 20 min*). In the Netherlands the official opening times count too: a wait of up to
+  under the arrival says what each of them does (*Current saves 12 min, 1 lock takes 20 min*; the current in the card above where the departure matters for it). In the Netherlands the official opening times count too: a wait of up to
   two hours is in the arrival time. Is a bridge or lock closed for longer when you get there, the page says until when
   (*Closed on the way until Tue 06:00*) instead of an arrival. All of it is rough: queues are not in it, and wind and boat speed can shift an arrival by half an hour. Where the current is as strong as
   the boat, an alert says so.
@@ -706,8 +706,9 @@ Good to know:
     Lakes and seas without a tide have no part in the times: a place too shallow there is named, whenever the boat leaves.
     Nothing is shown where the departure makes no difference. Without a gauge nearby it only says what is too shallow at the lowest tide. Surveys can be old and banks
     move: a forecast for planning, not for navigation.
-  - **With the current:** where the current makes 20 minutes or more between a good and a bad departure, the same card says *With the current*, or how
-    much longer the passage takes, with the good times to leave in green. Where the water matters too, each has its own bar over the same hours.
+  - **With the current:** where the current makes 20 minutes or more between a good and a bad departure, the same card says what it does to
+    your passage (*Current saves 25 min*), with a green arrow at a good departure and the good times to leave in green; a tap on the bar leaves then. A button leaves at the best one (*Best 17:15*), the fastest
+    of its tide in the hours shown, where the water matters too the fastest with enough of it. Where the water matters too, each has its own bar over the same hours.
     Only the tidal part of a route counts: from Lelystad to Texel the card also says when to be at the Stevinsluis, whatever your speed on the lake. In the Wadden Sea and
     the Zeeland delta it looks a week ahead, elsewhere on Rijkswaterstaat's currents two days; where only the ocean model is left it says nothing.
   - **Tide gauges** on the map (also on the dashboard, there for now): the bar is as full as the water stands between the lowest and the highest tide at the

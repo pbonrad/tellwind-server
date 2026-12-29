@@ -589,6 +589,13 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - When to leave with the current (0.39.0, 2026-12-29; owner's idea, after the departure tables for the Wadden Sea; built as in the pictures approved): always one box for water and current,
   two bars where both matter, the lock before the tidal part by name, a filter in the best departures (on at first), and a line on the dashboard. It must work on a route that is tidal only in part (owner: Lelystad to Texel).
   Quicker departures still do not rank higher.
+  - The best departure for the current as a button in that box, "Best 17:15" (owner, same day: "I really want to have the best though I know there are other good ones"): the fastest of its tide in the 24 hours shown, also
+    beside a good departure, only with enough water where that matters.
+  - The box calmer (owner, same day: "too much information on that box"): a place too shallow without a tide is one line that opens it in "On the way", without depth, length and draft; the best
+    departure is blue words, no frame.
+  - Only the line of the water opens "On the way", no longer the whole box (owner, same day): the rest of it has taps of its own.
+  - What the current does to the passage in that box (owner, same day: "then you have all together"): "Current saves 25 min", compared with no current, in place of "40 min longer by the current" there and no longer under the
+    arrival too; the arrow's colour says whether the departure is a good one. The whole bar can be tapped, not only its coloured parts (owner: "really strange that only parts are clickable").
   - The dashboard's next passage in one line each for water, current and alerts (owner, 2026-12-29: "pretty messy"): "Leave 21:15 for enough water", "With the current from 11:45",
     the alerts by name. Depth, place, minutes and values are on the route's page.
   - Worked out for the route and the speed, no table: those published are copyrighted and for fixed routes. Compared with one for the Wadden Sea (a week, 5 kn, 31 entries): 27 of its times take at most 15 min longer than the fastest

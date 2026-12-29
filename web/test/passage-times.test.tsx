@@ -16,8 +16,8 @@ const pace = (more: Partial<RoutePace> = {}): RoutePace => ({
   current: 0, currentKnown: 1, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true, ...more,
 })
 
-const text = (p: RoutePace, opening = false) => {
-  const { container } = render(<PaceFacts pace={p} opening={opening} />)
+const text = (p: RoutePace, opening = false, currentAbove = false) => {
+  const { container } = render(<PaceFacts pace={p} opening={opening} currentAbove={currentAbove} />)
   const out = [...container.querySelectorAll('li')].map((l) => l.textContent)
   cleanup()
   return out
@@ -27,6 +27,10 @@ describe('what adds to the time (0.37)', () => {
   it('the current that saves or costs, locks and bridges, each with its time', () => {
     expect(text(pace({ current: -720, locks: { count: 1, seconds: 1200 }, bridges: { count: 2, seconds: 1200 } }))).toEqual(['Current saves 12 min', '1 lock takes 20 min', '2 bridges take 20 min'])
     expect(text(pace({ current: 3900, locks: { count: 2, seconds: 2400 }, bridges: { count: 1, seconds: 600 } }))).toEqual(['Current costs 1 h 05 min', '2 locks take 40 min', '1 bridge takes 10 min'])
+  })
+  it('the current only once: not here where the box above says it (owner, 2026-12-29)', () => {
+    expect(text(pace({ current: -720, locks: { count: 1, seconds: 1200 } }), false, true)).toEqual(['1 lock takes 20 min'])
+    expect(text(pace({ current: -720 }), false, true)).toEqual([])
   })
   it('nothing where nothing counts; bridges that open without an air height say so', () => {
     expect(text(pace({ current: 299 }))).toEqual([])

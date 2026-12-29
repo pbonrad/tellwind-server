@@ -14,6 +14,7 @@ import type { PassageMap } from '../weather/passage.ts'
 import { PassageLoading } from '../weather/PassageLoading.tsx'
 import { PassageDetails, PassageOverview, usePassageView, type PassageLine } from '../weather/PassageView.tsx'
 import { closedOnTheWay } from './closed.ts'
+import { currentSays } from './current.ts'
 import { PaceFacts } from './PaceFacts.tsx'
 import { BestDepartures } from './BestDepartures.tsx'
 import { useDeparture, type PassageChoice } from './passageChoice.ts'
@@ -111,6 +112,8 @@ export function RouteWeather({
   const shiftSeconds = !data || !(pending || dragging) ? 0 : (Date.parse(previewAt) - Date.parse(data.depart)) / 1000
   const directionLabel = (r: boolean) => (r ? `${shortEndName(route.end)} → ${shortEndName(route.start)}` : `${shortEndName(route.start)} → ${shortEndName(route.end)}`)
 
+  // the bar's hours may reach past the forecast
+  const onBar = (iso: string) => depart(forecastEnd && Date.parse(iso) > Date.parse(forecastEnd) ? forecastEnd : iso)
   const depart = (iso: string) => setDepartText(Date.parse(iso) <= Date.now() ? '' : toLocalInput(new Date(iso)))
 
   return (
@@ -121,7 +124,7 @@ export function RouteWeather({
           className={query.isPlaceholderData && !dragging ? 'route-weather-body updating' : 'route-weather-body'}
           aria-busy={query.isFetching}
         >
-          <WaterCard water={water} current={current} route={route} draft={boat.details.draft} reverse={reverse} departAt={previewAt} onChoose={depart} onShow={onShowWay} />
+          <WaterCard water={water} current={current} pace={data.pace.current} route={route} draft={boat.details.draft} reverse={reverse} departAt={previewAt} onChoose={onBar} onShow={onShowWay} />
           {/* every departure hour and the best windows (2026-12-19): a tap sets the departure, as the stepper would */}
           <BestDepartures
             boatId={boat.id}
@@ -142,6 +145,7 @@ export function RouteWeather({
             swapLabel={t('routeWeather.directionSwap', { direction: directionLabel(reverse), other: directionLabel(!reverse) })}
             boat={boat}
             view={view}
+            currentAbove={currentSays(current, previewAt) !== null}
             opening={route.onTheWay?.bridges.some((b) => b.opens) ?? false}
           />
           <PassageDetails
@@ -190,6 +194,7 @@ function Passage({
   boat,
   view,
   opening,
+  currentAbove,
 }: {
   answer: RouteWeatherAnswer
   from: RouteEnd
@@ -201,6 +206,8 @@ function Passage({
   view: ReturnType<typeof usePassageView>
   /** There are bridges that open on the way. */
   opening: boolean
+  /** What the current does is said in the box above. */
+  currentAbove: boolean
 }) {
   const closed = answer.pace.stops.find((s) => s.closed)?.closed
   return (
@@ -234,7 +241,7 @@ function Passage({
         <PlanningSpeed boat={boat} />
       </p>
       {closed ? <p className="route-closed">{closedOnTheWay(closed, new Date(answer.depart))}</p> : null}
-      <PaceFacts pace={answer.pace} opening={opening} />
+      <PaceFacts pace={answer.pace} opening={opening} currentAbove={currentAbove} />
       {/* under a hairline: the level, the alerts, the tiles */}
       <PassageOverview answer={answer} view={view} />
     </div>
