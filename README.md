@@ -1282,7 +1282,8 @@ Some gauges are free for **non-commercial use** only, as Open-Meteo is.
 48 hours ahead); in the Wadden Sea and the Zeeland delta later days and past tracks have the tidal current, which knows no wind. Compared with measurements
 at five Dutch stations over two weeks in December 2026 the model was within about 0.2 to 0.45 kn and 20 minutes; at Den Helder the strongest currents came out too weak.
 In the western Baltic, the Belts and the southern Kattegat it comes from the German BSH's model (points 0.5 nm apart, tide, wind and density, the mean of the upper 5 m, 3 days ahead). Compared with
-11 current meters over ten days in December 2026 it was within about 0.4 to 0.5 kn in the Belts. In the narrow Sound between Køge Bugt and Kullen it was up to 0.9 kn off, so Tellwind has no arrows there.
+11 current meters over ten days in December 2026 it was within about 0.4 to 0.5 kn in the Belts. In the narrow Sound between Køge Bugt and Kullen it was up to 0.9 kn off, and Open-Meteo's is no better,
+so Tellwind shows no current there and passage times count none.
 Outside the Netherlands, so also on the UK coast, Rijkswaterstaat's model has not been compared with measurements, and rivers and backwaters there can be missing.
 Everywhere else, and there after the forecast's end, it comes from Open-Meteo's ocean model (about 8 km apart), which
 says itself that it is not suitable for coastal navigation: at Den Helder and in the Ems it flowed the wrong way half of the time. In harbours, narrow channels and

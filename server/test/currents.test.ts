@@ -546,6 +546,16 @@ describe('the weather with these currents', () => {
     expect(await drifts(weather(null, 'far'))).toEqual([null, null, null])
     expect(await drifts(weather(null, tide, 'unknown'))).toEqual([4, 5, 6])
   })
+  it('none in the narrow Sound, not even Open-Meteo’s; beside it as elsewhere', async () => {
+    const w = weather(null, null)
+    const at = async (lat: number, lon: number) => (await w.forecast(lat, lon)).hours.map((h) => h.waterCurrent?.drift ?? null)
+    expect(await at(55.53, 12.72)).toEqual([null, null, null]) // Drogden
+    expect(await at(56.04, 12.62)).toEqual([null, null, null]) // Helsingborg
+    expect(await at(55.3, 12.72)).toEqual([9, 9, 9])
+    expect(await at(55.53, 13.3)).toEqual([9, 9, 9])
+    expect((await w.series([{ lat: 55.53, lon: 12.72 }], 3)).points[0]!.map((h) => h && h.waterCurrent)).toEqual([null, null, null])
+    expect((await w.marine([{ lat: 55.53, lon: 12.72, at: new Date(T0) }]))[0]).toMatchObject({ waterCurrent: null, seaLevel: 1 })
+  })
   it('along a route, hours without a forecast stay empty', async () => {
     const { points } = await weather(null, [[4, 0], [5, 0], [6, 0]]).series([{ lat: 53, lon: 5 }], 3)
     expect(points[0]!.map((h) => h && h.waterCurrent!.drift)).toEqual([4, null, 6])

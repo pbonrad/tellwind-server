@@ -1,5 +1,6 @@
 import type { Water } from '../seascape/waters.ts'
 import type { Forecast, ForecastSeries, HistoryPoint, MarineValues, WaterCurrent, WeatherReading, WeatherService, WindField } from '../weather/provider.ts'
+import { inSound } from './bsh.ts'
 import type { TidalConstants } from './constants.ts'
 import type { CurrentForecast } from './forecast.ts'
 import type { Flow } from './grid.ts'
@@ -11,6 +12,7 @@ import type { Flow } from './grid.ts'
  * 1. Rijkswaterstaat's forecast (forecast.ts), 48 hours ahead; in the western Baltic BSH's, 3 days (bsh.ts)
  * 2. the tidal current from constants (constants.ts), in the Wadden Sea and the Zeeland delta
  * 3. Open-Meteo's
+ * In the narrow Sound there is none: every model compared is too far off there (bsh.ts).
  * On land and in lakes beside tidal water there is none, rather than the one of the water next to it. Estimates, never for navigation.
  */
 export interface CurrentOptions {
@@ -125,6 +127,7 @@ export class CurrentWeather implements WeatherService {
 
   async #currents(lat: number, lon: number, dates: Date[], model: Model[], wait: boolean): Promise<{ currents: Model[]; later: boolean }> {
     const none = { currents: model.map(() => null), later: false }
+    if (inSound(lat, lon)) return none
     const times = dates.map((d) => d.getTime())
     const forecast = await this.#opts.forecast.at(lat, lon, times)
     if (forecast === 'dry') return none

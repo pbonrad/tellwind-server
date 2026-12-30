@@ -2,7 +2,7 @@ import { bunzip2 } from './bzip2.ts'
 import type { CurrentSource } from './forecast.ts'
 import { ftpFolder } from './ftp.ts'
 import { readGrib1 } from './grib1.ts'
-import { SQUARE, type CurrentGrid, type SquareId } from './grid.ts'
+import { SQUARE, squareAt, type CurrentGrid, type SquareId } from './grid.ts'
 import { joined } from './matroos.ts'
 
 /**
@@ -31,6 +31,8 @@ const AREAS = [
 const within = ({ x, y }: SquareId, w: { x: number; y: number; nx: number; ny: number }) => x >= w.x && x < w.x + w.nx && y >= w.y && y < w.y + w.ny
 /** The Sound from Køge Bugt to Kullen, 12.4 to 13.2° E and 55.4 to 56.3° N. */
 const SOUND = { x: 62, y: 554, nx: 4, ny: 9 }
+/** Where no model at hand is good enough, Open-Meteo's neither: no current at all (service.ts; owner's decision 2026-12-30). */
+export const inSound = (lat: number, lon: number): boolean => within(squareAt(lat, lon), SOUND)
 
 export function bsh(folder: typeof ftpFolder = ftpFolder): CurrentSource {
   return {
