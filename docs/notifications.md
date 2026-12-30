@@ -33,32 +33,36 @@ device shows them in its own style.
 - **New ones replace old ones** only where they belong together: "arrived" replaces "left", "online again" replaces
   "offline", and a newer message about the same thing replaces the older one. Through ntfy and Apprise all of them stay.
 - **If a message can't be sent**, for example because the internet connection is down, Tellwind tries again for about two
-  hours, only where it failed. A weather warning is dropped once its worst time has passed.
+  hours, only where it failed. If your device can't be reached, the message waits for up to 12 hours. A weather warning is dropped
+  once its worst time has passed.
+- **Times** are clock times in your device's own time zone, with the weekday when it is another day: "around 17:00",
+  "around Thu 02:00". They stay right when a message reaches you late. Through ntfy and Apprise they need the setting
+  `NOTIFY_TIME_ZONE`; without it those say "in about 5 hours".
 - **Places** are given by name. Without a known name the text does without it.
 
 ## The boat leaves
 
-<img src="screenshots/notification-departed.png" alt="Blue Haven left Laboe. To Sønderborg, 45 nm to go. For visitors: To Sønderborg, 45 nm, there in about 9 hours." width="440">
+<img src="screenshots/notification-departed.png" alt="Blue Haven left Laboe. At 08:45. To Sønderborg, 45 nm to go. For visitors: To Sønderborg, 45 nm, there around 18:00." width="440">
 
-**Says** where the boat left from, where it is going and how far that is. Visitors also read when it will be there, at
+**Says** when the boat left and from where, where it is going and how far that is. Visitors also read when it will be there, at
 its speed so far and with the locks and opening bridges on the way; owner and crew get that from the [outlook](#what-to-expect-on-the-passage). Without a destination it
-says how long the boat has been under way.
+only says when and where from.
 
 **Comes** once a track has begun, after about 0.25 nm. Moving to another berth never counts.
 
 ## What to expect on the passage
 
-<img src="screenshots/notification-outlook.png" alt="To Sønderborg: Sustained. Blue Haven: gusts up to 27 kn, upwind for 6.5 nm. There in about 9 hours." width="440">
+<img src="screenshots/notification-outlook.png" alt="To Sønderborg: Sustained. Blue Haven: gusts up to 27 kn, upwind for 6.5 nm. There around 18:00." width="440">
 
 **Says** how demanding the passage is (Easy, Light, Sustained, Demanding or Dangerous), up to three things to expect,
-and how long until arrival. If a lock or bridge on the way will be closed for more than two hours when the boat gets there, it says that
+and when the boat will be there. If a lock or bridge on the way will be closed for more than two hours when the boat gets there, it says that
 instead of the arrival. [All the phrases](#phrases-for-the-forecast-on-the-way) are listed below.
 
 **Comes** right after leaving with a destination set, or when a destination is set or changed under way.
 
 ## The forecast on the way gets worse
 
-<img src="screenshots/notification-worse.png" alt="To Sønderborg: now Demanding. Blue Haven: wind up to 26 kn, gusts up to 33 kn, in about 5 hours." width="440">
+<img src="screenshots/notification-worse.png" alt="To Sønderborg: now Demanding. Blue Haven: wind up to 26 kn, gusts up to 33 kn, around 14:00." width="440">
 
 **Says** the new level, or "forecast worse" if the level stayed the same, then the reason and when to expect it.
 If no single alert is behind it, it says when the boat will be there.
@@ -82,9 +86,9 @@ comes when the forecast eases.
 
 ## The boat enters another country
 
-<img src="screenshots/notification-border.png" alt="Blue Haven is in Denmark. 12 nm to go to Sønderborg." width="440">
+<img src="screenshots/notification-border.png" alt="Blue Haven is in Denmark. At 16:06, 12 nm to go to Sønderborg." width="440">
 
-**Says** which country the boat is in now and how far it still has to go. Without a destination it says which country it
+**Says** which country the boat is in now, since when, and how far it still has to go. Without a destination it says which country it
 came from.
 
 **Comes** under way, on land borders and at sea where another country's waters begin, about 12 nm from the coast.
@@ -92,17 +96,17 @@ Afterwards it stays quiet for 30 minutes, for rivers that run along a border.
 
 ## The boat arrives
 
-<img src="screenshots/notification-arrived.png" alt="Blue Haven arrived in Sønderborg. 46 nm in 9 hours." width="440">
+<img src="screenshots/notification-arrived.png" alt="Blue Haven arrived in Sønderborg. At 18:06, 46 nm in 9 hours." width="440">
 
-**Says** where the boat is now, how far it sailed and how long that took.
+**Says** where the boat is now, when it got there, how far it sailed and how long that took.
 
 **Comes** when the boat lies still again or someone marks it as moored, also if it goes offline right on arrival.
 
 ## The boat goes offline
 
-<img src="screenshots/notification-offline.png" alt="Blue Haven is offline. Last seen moored in Laboe, 10 minutes ago. House battery 71 % (12.8 V), starter battery 12.7 V." width="440">
+<img src="screenshots/notification-offline.png" alt="Blue Haven is offline. Last seen moored in Laboe at 08:50. House battery 71 % (12.8 V), starter battery 12.7 V." width="440">
 
-**Says** whether the boat was moored (and where) or under way when last seen, how long ago that was, and the last values
+**Says** whether the boat was moored (and where) or under way when last seen, at what time that was, and the last values
 of up to two batteries.
 
 **Comes** when the next upload is overdue: after 10 minutes at the usual 5-minute interval, or after 30 minutes for a
@@ -118,9 +122,9 @@ phone. It means that Tellwind hears nothing, which is often just a lost connecti
 
 ## A battery is low
 
-<img src="screenshots/notification-battery.png" alt="Blue Haven: house battery low. 28 %, 12.1 V. Moored in Laboe." width="440">
+<img src="screenshots/notification-battery.png" alt="Blue Haven: house battery low. 28 %, 12.1 V at 09:00. Moored in Laboe." width="440">
 
-**Says** which battery, its charge and voltage, and where the boat lies. The name is the one Signal K uses.
+**Says** which battery, its charge and voltage and when they were measured, and where the boat lies. The name is the one Signal K uses.
 
 **Comes** once per battery, while the boat is online:
 
@@ -132,7 +136,7 @@ phone. It means that Tellwind hears nothing, which is often just a lost connecti
 
 ## Weather warning
 
-<img src="screenshots/notification-weather.png" alt="Gusts up to 31 kn SW. Blue Haven, Sønderborg: strongest in about 6 hours." width="440">
+<img src="screenshots/notification-weather.png" alt="Gusts up to 31 kn SW. Blue Haven, Sønderborg: strongest around 15:00." width="440">
 
 **Says** how strong the gusts get, from where and when, or when the first thunderstorm is due.
 
@@ -147,7 +151,7 @@ arrive or the boat goes offline, it comes then.
 ## Phrases for the forecast on the way
 
 The outlook and "gets worse" use the same phrases, at most three in one message. "Gets worse" also says when, such as
-"in about 5 hours", except for the arrival. If all of them come at the same time, it says so once.
+"around 14:00", except for the arrival. If all of them come at the same time, it says so once.
 
 | Phrase (example) | Used for | Can cause "gets worse" |
 |---|---|---|

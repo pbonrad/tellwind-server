@@ -9,20 +9,20 @@ import type { WeatherWarningDto } from '../weather/warnings.ts'
 export type NotifyEvent =
   /** `batteries`: as last reported, those with a state of charge first. */
   | ({ kind: 'offline'; lastSeenAt: Date | null; batteries?: BatteryState[] } & Whereabouts)
-  /** `offlineSince`: the last upload before it went offline. */
-  | ({ kind: 'online'; offlineSince?: Date | null } & Whereabouts)
+  /** `offlineSince`: the last upload before it went offline; `at`: when it was found back online. */
+  | ({ kind: 'online'; offlineSince?: Date | null; at?: Date } & Whereabouts)
   /** `since`: when the track began; `ahead`: only with a destination and near its route. */
   | { kind: 'departed'; place: Place | null; destination?: Place | null; since?: Date; ahead?: Ahead }
-  /** `sailed`: the track that ended here. */
-  | { kind: 'arrived'; place: Place | null; sailed?: { distance: number; ms: number } }
-  /** `stateOfCharge` (ratio) when the battery reports one, else its `voltage` (sailor review S14). */
-  | ({ kind: 'batteryLow'; battery: string; stateOfCharge: number | null; voltage?: number | null } & Whereabouts)
+  /** `sailed`: the track that ended here, `at` its end. */
+  | { kind: 'arrived'; place: Place | null; at?: Date; sailed?: { distance: number; ms: number } }
+  /** `stateOfCharge` (ratio) when the battery reports one, else its `voltage` (sailor review S14); `at`: when that was measured. */
+  | ({ kind: 'batteryLow'; at?: Date; battery: string; stateOfCharge: number | null; voltage?: number | null } & Whereabouts)
   /** `stronger`: told before in this spell, the gusts are now forecast much stronger. */
   | { kind: 'weather'; warning: WeatherWarningDto; place?: Place | null; stronger?: boolean }
   /** Release 0.15: left without a destination while visitors follow a share link (notify/watch.ts). */
   | { kind: 'noDestination' }
-  /** Release 0.23: under way into another country (ISO 3166-1 alpha-2; notify/watch.ts). */
-  | { kind: 'borderCrossed'; from: string; to: string; destination?: Place | null; ahead?: Ahead }
+  /** Release 0.23: under way into another country (ISO 3166-1 alpha-2; notify/watch.ts). `at`: the newest record's time. */
+  | { kind: 'borderCrossed'; at?: Date; from: string; to: string; destination?: Place | null; ahead?: Ahead }
   /** What to expect on the way to the destination, right after leaving (notify/passage-alerts.ts). */
   | { kind: 'passageOutlook'; place: Place | null; level: number; warnings: RatingWarningDto[]; arrive: Date | null }
   /** The forecast for the rest of the way got worse: a higher level (`raised`) or new alerts. */

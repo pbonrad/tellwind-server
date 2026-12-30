@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium } from '@playwright/test'
+import { zoneClock } from '../../server/src/notify/clock.ts'
 import type { NotifyEvent } from '../../server/src/notify/events.ts'
 import { messageFor } from '../../server/src/notify/messages.ts'
 import type { RatingWarningDto } from '../../server/src/weather/rating.ts'
@@ -16,7 +17,8 @@ import type { WeatherWarningDto } from '../../server/src/weather/warnings.ts'
 const ROOT = resolve(import.meta.dirname, '../..')
 const OUT = join(ROOT, 'docs/screenshots')
 const BOAT = 'Blue Haven'
-const NOW = new Date('2026-06-13T09:00:00Z')
+/** 09:00 on board. */
+const NOW = new Date('2026-06-13T07:00:00Z')
 const KNOT = 1852 / 3600
 const NM = 1852
 const inHours = (h: number) => new Date(NOW.getTime() + h * 3600_000)
@@ -33,9 +35,9 @@ const weather = (kind: WeatherWarningDto['kind'], hours: number, gust: number): 
 }
 
 const outlook: NotifyEvent = { kind: 'passageOutlook', place, level: 3, warnings: [alert('gusts', 5, { peak: 27 * KNOT }), alert('upwind', 2, { distance: 6.5 * NM })], arrive: inHours(9) }
-const thunder: NotifyEvent = { kind: 'passageWorse', place, level: 3, raised: false, warnings: [alert('thunder', 4)] }
-const border: NotifyEvent = { kind: 'borderCrossed', from: 'DE', to: 'DK', destination: place, ahead: { distance: 12 * NM, arrive: null } }
-const arrived: NotifyEvent = { kind: 'arrived', place, sailed: { distance: 46 * NM, ms: 9 * 3600_000 } }
+const thunder: NotifyEvent = { kind: 'passageWorse', place, level: 3, raised: false, warnings: [alert('thunder', 7)] }
+const border: NotifyEvent = { kind: 'borderCrossed', from: 'DE', to: 'DK', at: inHours(7.1), destination: place, ahead: { distance: 12 * NM, arrive: null } }
+const arrived: NotifyEvent = { kind: 'arrived', place, at: inHours(9.1), sailed: { distance: 46 * NM, ms: 9 * 3600_000 } }
 const since = inHours(-0.25)
 const left: NotifyEvent = { kind: 'departed', place: laboe, destination: place, since, ahead: { distance: 45 * NM, arrive: inHours(9) } }
 const moored = { moored: true, place: laboe }
@@ -59,7 +61,7 @@ const PICTURES: Record<string, Array<[caption: string, event: NotifyEvent, visit
   'no-destination': [['', { kind: 'noDestination' }]],
   border: [
     ['With a destination set', border],
-    ['Without a destination', { kind: 'borderCrossed', from: 'DE', to: 'DK' }],
+    ['Without a destination', { kind: 'borderCrossed', from: 'DE', to: 'DK', at: inHours(7.1) }],
   ],
   arrived: [
     ['Place known by name', arrived],
@@ -71,8 +73,8 @@ const PICTURES: Record<string, Array<[caption: string, event: NotifyEvent, visit
   ],
   online: [['', { kind: 'online', offlineSince: inHours(-3), ...moored }]],
   battery: [
-    ['A battery that reports its charge', { kind: 'batteryLow', battery: 'house', stateOfCharge: 0.28, voltage: 12.1, ...moored }],
-    ['A battery that reports only its voltage', { kind: 'batteryLow', battery: 'starter', stateOfCharge: null, voltage: 11.8, ...moored }],
+    ['A battery that reports its charge', { kind: 'batteryLow', battery: 'house', stateOfCharge: 0.28, voltage: 12.1, at: NOW, ...moored }],
+    ['A battery that reports only its voltage', { kind: 'batteryLow', battery: 'starter', stateOfCharge: null, voltage: 11.8, at: NOW, ...moored }],
   ],
   weather: [
     ['Gusts', weather('gusts', 6, 31)],
@@ -85,7 +87,7 @@ const DAY: Array<[time: string, event: NotifyEvent]> = [['now', arrived], ['2 h 
 const icon = readFileSync(join(ROOT, 'web/public/favicon.svg'), 'utf8')
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)
 const banner = (event: NotifyEvent, time = 'now', visitor = false) => {
-  const m = messageFor(BOAT, event, undefined, NOW, visitor)
+  const m = messageFor(BOAT, event, undefined, NOW, visitor, zoneClock('Europe/Berlin', NOW))
   return `<div class="n">${icon}<div><time>${time}</time><b>${esc(m.title)}</b><span>${esc(m.body)}</span></div></div>`
 }
 const page = (body: string) => `<!doctype html><meta charset="utf-8"><style>

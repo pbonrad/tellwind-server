@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import { generateRequestDetails, generateVAPIDKeys } from 'web-push'
 import type { Pool } from '../db.ts'
 import { type Audience, linkQuery, VISITOR_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
+import { deviceClock } from './clock.ts'
 import { messageFor } from './messages.ts'
 import { RetryQueue } from './retry.ts'
 
@@ -41,11 +42,22 @@ export function vapidSubject(origin: string): string {
 /** What the service worker (web/public/sw.js) shows. */
 export interface PushPayload {
   title: string
+  /** With relative times: for a service worker from before `clock`. */
   body: string
+  /** The same with moments in braces, which the service worker writes as clock times (clock.ts). */
+  clock?: string
   /** Opened on a click: a path on the app's own origin. */
   url: string
   /** Same tag = replaces the earlier notification (e.g. offline → online). */
   tag: string
+}
+
+/** How long the push service keeps a message for a device it can't reach (s). */
+const PUSH_TTL = 12 * 3600
+/** A weather warning is of no use once its worst time has passed; a few minutes at least, for a device that sleeps. */
+export function ttlFor(event: NotifyEvent, now: Date): number {
+  if (event.kind !== 'weather') return PUSH_TTL
+  return Math.round(Math.min(PUSH_TTL, Math.max(600, (Date.parse(event.warning.peakAt) - now.getTime()) / 1000)))
 }
 
 export type PushResult = 'sent' | 'gone' | 'failed'
@@ -57,10 +69,11 @@ export async function pushTo(
   keys: VapidKeys,
   fetchFn: typeof fetch = fetch,
   urgency: 'normal' | 'high' = 'normal',
+  ttl = PUSH_TTL,
 ): Promise<PushResult> {
   const req = generateRequestDetails({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(payload), {
     vapidDetails: { subject: vapidSubject(sub.origin), publicKey: keys.publicKey, privateKey: keys.privateKey },
-    TTL: 12 * 3600,
+    TTL: ttl,
     urgency,
   })
   try {
@@ -147,8 +160,13 @@ export class WebPush implements Dispatcher {
   async #sendTo(boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience, only: string | null = null): Promise<{ reached: string[]; failed: string[] }> {
     const reached: string[] = []
     const failed: string[] = []
+    const now = new Date()
+    const text = (visitor: boolean) => {
+      const m = messageFor(boat.name, event, undefined, now, visitor)
+      return { title: m.title, body: m.body, clock: messageFor(boat.name, event, undefined, now, visitor, deviceClock).body }
+    }
     const deliver = async (subs: SubRow[], payload: PushPayload) => {
-      const results = await this.deliver(subs, payload, urgency)
+      const results = await this.deliver(subs, payload, urgency, ttlFor(event, now))
       results.forEach((r, i) => (r === 'failed' ? failed : reached).push(subs[i]!.id))
     }
     const { rows } = await this.#pool.query<SubRow>(
@@ -159,31 +177,30 @@ export class WebPush implements Dispatcher {
                OR EXISTS (SELECT 1 FROM boat_crew c WHERE c.boat_id = s.boat_id AND c.user_id = s.user_id))`,
       [boat.id, event.kind, audience?.kind ?? null, audience?.on ?? null, only],
     )
-    const m = messageFor(boat.name, event, undefined)
-    const urgency = m.priority === 'high' ? 'high' : 'normal'
+    const urgency = messageFor(boat.name, event, undefined, now).priority === 'high' ? 'high' : 'normal'
     const tag = tagOf(boat.id, event)
-    if (rows.length) await deliver(rows, { title: m.title, body: m.body, url: `/boats/${boat.id}${linkQuery(event.kind)}`, tag })
+    if (rows.length) await deliver(rows, { ...text(false), url: `/boats/${boat.id}${linkQuery(event.kind)}`, tag })
     if (!VISITOR_KINDS.includes(event.kind)) return { reached, failed }
     const visitors = await this.#pool.query<SubRow & { token: string }>(
       `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin, l.token ${VISITOR_SHARES} AND ($4::bigint IS NULL OR s.id = $4)`,
-      [boat.id, event.kind, new Date(), only],
+      [boat.id, event.kind, now, only],
     )
     const byToken = new Map<string, SubRow[]>()
     for (const v of visitors.rows) byToken.set(v.token, [...(byToken.get(v.token) ?? []), v])
-    const forVisitors = messageFor(boat.name, event, undefined, undefined, true)
-    for (const [token, subs] of byToken) await deliver(subs, { title: forVisitors.title, body: forVisitors.body, url: `/share/${token}`, tag })
+    const forVisitors = text(true)
+    for (const [token, subs] of byToken) await deliver(subs, { ...forVisitors, url: `/share/${token}`, tag })
     return { reached, failed }
   }
 
   /** Sends to the given subscriptions; also used for visitors and test messages. */
-  async deliver(rows: SubRow[], payload: PushPayload, urgency: 'normal' | 'high' = 'normal'): Promise<PushResult[]> {
+  async deliver(rows: SubRow[], payload: PushPayload, urgency: 'normal' | 'high' = 'normal', ttl = PUSH_TTL): Promise<PushResult[]> {
     const keys = await vapidKeys(this.#pool)
     return Promise.all(
       rows.map(async (s) => {
         // checked again: a host name may point into the server's network by now (internal = dropped like a gone one)
         const check = await this.checkEndpoint(s.endpoint)
         const result: PushResult =
-          check === 'internal' ? 'gone' : check === 'unresolved' ? 'failed' : await pushTo({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth }, origin: s.origin }, payload, keys, this.#fetch, urgency)
+          check === 'internal' ? 'gone' : check === 'unresolved' ? 'failed' : await pushTo({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth }, origin: s.origin }, payload, keys, this.#fetch, urgency, ttl)
         if (result === 'gone') {
           await this.#pool.query('DELETE FROM push_subscriptions WHERE id = $1', [s.id])
           this.#log.info({ subscription: s.id }, 'push subscription gone')

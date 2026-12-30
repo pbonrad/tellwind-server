@@ -1,4 +1,5 @@
 import type { Message } from './channels/index.ts'
+import { type Clock, roughly } from './clock.ts'
 import { KNOT } from '../tracks/params.ts'
 import type { RatingWarningDto, RatingWarningKind } from '../weather/rating.ts'
 import type { BatteryState, NotifyEvent, Whereabouts } from './events.ts'
@@ -77,9 +78,9 @@ const LOWEST: ReadonlySet<RatingWarningKind> = new Set(['visibility', 'upwind', 
 /**
  * The passage's alerts in words, one per kind (its worst place; a beat's and a calm's distances added up), in the
  * order given (by importance), but gusts before short chop, and thunderstorms always among those that fit (sailor
- * review 2026-12-23). `when`: with the time to it, said once where it is the same for all.
+ * review 2026-12-23). `when`: writes the time of each, said once where it is the same for all; null: no times.
  */
-function alertsText(warnings: RatingWarningDto[], now: Date, when: boolean): string {
+function alertsText(warnings: RatingWarningDto[], when: ((at: Date) => string) | null): string {
   const byKind = new Map<RatingWarningKind, RatingWarningDto>()
   for (const w of warnings) {
     const m = byKind.get(w.kind)
@@ -97,7 +98,7 @@ function alertsText(warnings: RatingWarningDto[], now: Date, when: boolean): str
   const said = alerts
     .flatMap((w) => {
       const text = alertText(w)
-      const time = when && w.kind !== 'darkArrival' ? inAbout(Date.parse(w.peakAt ?? w.from) - now.getTime()) : null
+      const time = when && w.kind !== 'darkArrival' ? when(new Date(w.peakAt ?? w.from)) : null
       return text ? [{ text, time }] : []
     })
     .slice(0, MAX_ALERTS)
@@ -151,8 +152,9 @@ const flag = (code: string) => (/^[A-Z]{2}$/.test(code) ? String.fromCodePoint(.
  * only what the title doesn't (owner's decision 2026-12-24); there is always one: ntfy and Apprise need it. Places by
  * name only, like routes in the web app (owner's decision: no country codes). `url`: the page it links to, if any.
  * `visitor`: for a share page's visitors, who get no passage outlook: "left" says when the boat will be there.
+ * `clock`: writes times as on a clock ("at 14:05", clock.ts); without one they are relative ("in about 5 hours").
  */
-export function messageFor(boatName: string, event: NotifyEvent, url: string | undefined, now = new Date(), visitor = false): Message {
+export function messageFor(boatName: string, event: NotifyEvent, url: string | undefined, now = new Date(), visitor = false, clock?: Clock): Message {
   const m = (title: string, body: string, priority: Message['priority'], tags: string[]): Message => ({
     title,
     body,
@@ -160,11 +162,19 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
     tags,
     ...(url ? { url } : {}),
   })
+  /** What is still to come: "around 17:00" (now at the earliest), "in about 5 hours". */
+  const around = (at: Date) => (clock ? `around ${clock(new Date(Math.max(now.getTime(), roughly(at).getTime())))}` : inAbout(at.getTime() - now.getTime()))
+  /** When it happened: "at 14:05"; null without a clock. */
+  const at = (when: Date | undefined) => (clock && when ? `at ${clock(when)}` : null)
   switch (event.kind) {
     case 'offline': {
       // where it lies and how the batteries were: whether someone has to go and look (sailor review)
       const where = whereText(event)
-      const seen = event.lastSeenAt ? `Last seen ${where ? `${where}, ` : ''}${duration(now.getTime() - event.lastSeenAt.getTime())} ago.` : 'Nothing received yet.'
+      const seen = !event.lastSeenAt
+        ? 'Nothing received yet.'
+        : clock
+          ? `Last seen ${where ? `${where} ` : ''}at ${clock(event.lastSeenAt)}.`
+          : `Last seen ${where ? `${where}, ` : ''}${duration(now.getTime() - event.lastSeenAt.getTime())} ago.`
       const batteries = (event.batteries ?? []).slice(0, MAX_BATTERIES).map(batteryText).join(', ')
       return m(
         `${boatName} is offline`,
@@ -174,17 +184,18 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
       )
     }
     case 'online': {
-      const away = event.offlineSince ? `Was offline for ${duration(now.getTime() - event.offlineSince.getTime())}.` : 'Data is coming in again.'
+      const away = event.offlineSince ? `Was offline for ${duration((event.at ?? now).getTime() - event.offlineSince.getTime())}.` : 'Data is coming in again.'
       return m(`${boatName} is online again`, `${away}${whereSentence(event)}`, 'low', ['satellite'])
     }
     case 'departed': {
       const { destination, ahead, since } = event
-      const arrive = visitor && ahead?.arrive ? `there ${inAbout(ahead.arrive.getTime() - now.getTime())}` : null
+      const arrive = visitor && ahead?.arrive ? `there ${around(ahead.arrive)}` : null
       const toGo = ahead ? `${nm(ahead.distance)}${arrive ? '' : ' to go'}` : null
       const way = [destination ? `to ${destination.name}` : null, toGo, arrive].filter((x) => x !== null).join(', ')
+      const started = at(since)
       return m(
         event.place ? `${boatName} left ${event.place.name}` : `${boatName} is under way`,
-        way ? `${capital(way)}.` : since ? (event.place ? `Under way for ${duration(now.getTime() - since.getTime())}.` : `Started ${duration(now.getTime() - since.getTime())} ago.`) : 'The boat started moving.',
+        started ? `${event.place ? capital(started) : `Started ${started}`}.${way ? ` ${capital(way)}.` : ''}` : way ? `${capital(way)}.` : since ? (event.place ? `Under way for ${duration(now.getTime() - since.getTime())}.` : `Started ${duration(now.getTime() - since.getTime())} ago.`) : 'The boat started moving.',
         'default',
         ['sailboat'],
       )
@@ -196,17 +207,18 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
         'low',
         ['round_pushpin'],
       )
-    case 'borderCrossed':
+    case 'borderCrossed': {
+      const text = event.ahead ? `${nm(event.ahead.distance)} to go${event.destination ? ` to ${event.destination.name}` : ''}` : `coming from ${country(event.from)}`
       return m(
         `${boatName} is in ${country(event.to)} ${flag(event.to)}`,
-        event.ahead ? `${nm(event.ahead.distance)} to go${event.destination ? ` to ${event.destination.name}` : ''}.` : `Coming from ${country(event.from)}.`,
+        `${capital([at(event.at), text].filter((x) => x !== null).join(', '))}.`,
         'default',
         ['world_map'],
       )
-    // the passage: how long from now, as the other messages (the server knows no time zone)
+    }
     case 'passageOutlook': {
-      const alerts = alertsText(event.warnings, now, false)
-      const there = event.arrive ? `There ${inAbout(event.arrive.getTime() - now.getTime())}.` : 'A lock or bridge on the way is closed when you get there.'
+      const alerts = alertsText(event.warnings, null)
+      const there = event.arrive ? `There ${around(event.arrive)}.` : 'A lock or bridge on the way is closed when you get there.'
       return m(
         event.place ? `To ${event.place.name}: ${levelName(event.level)}` : `${boatName}: ${levelName(event.level)} passage`,
         passageBody(boatName, event.place, alerts ? `${alerts}. ${there}` : there),
@@ -215,8 +227,8 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
       )
     }
     case 'passageWorse': {
-      const alerts = alertsText(event.warnings, now, true)
-      const there = event.arrive ? `there ${inAbout(event.arrive.getTime() - now.getTime())}` : 'the forecast for the rest of the way got worse'
+      const alerts = alertsText(event.warnings, around)
+      const there = event.arrive ? `there ${around(event.arrive)}` : 'the forecast for the rest of the way got worse'
       return m(
         `${event.place ? `To ${event.place.name}` : boatName}: ${event.raised ? `now ${levelName(event.level)}` : 'forecast worse'}`,
         passageBody(boatName, event.place, `${alerts || there}.`),
@@ -224,19 +236,22 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
         ['warning', 'compass'],
       )
     }
-    case 'arrived':
+    case 'arrived': {
+      const text = event.sailed ? `${nm(event.sailed.distance)} in ${duration(event.sailed.ms)}` : 'the boat lies still'
       return m(
         event.place ? `${boatName} arrived in ${event.place.name}` : `${boatName} has stopped`,
-        event.sailed ? `${nm(event.sailed.distance)} in ${duration(event.sailed.ms)}.` : 'The boat lies still.',
+        `${capital([at(event.at), text].filter((x) => x !== null).join(', '))}.`,
         'default',
         ['anchor'],
       )
+    }
     case 'batteryLow': {
       const charge = event.stateOfCharge === null ? null : `${Math.round(event.stateOfCharge * 100)} %`
       const volts = event.voltage == null ? null : `${event.voltage.toFixed(1)} V`
+      const measured = at(event.at)
       return m(
         `${boatName}: ${batteryName(event.battery)} low`,
-        `${[charge, volts].filter((x) => x !== null).join(', ')}.${whereSentence(event)}`,
+        `${[charge, volts].filter((x) => x !== null).join(', ')}${measured ? ` ${measured}` : ''}.${whereSentence(event)}`,
         'high',
         ['battery'],
       )
@@ -244,7 +259,7 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
     case 'weather': {
       // short: a phone's or Mac's banner shows about 30 characters of the title and two lines of the body
       const w = event.warning
-      const when = inAbout(Date.parse(w.kind === 'thunder' ? w.from : w.peakAt) - now.getTime())
+      const when = around(new Date(w.kind === 'thunder' ? w.from : w.peakAt))
       const who = event.place ? `${boatName}, ${event.place.name}` : boatName
       const gust = w.gust === null ? null : `${Math.round(w.gust / (1852 / 3600))} kn${w.direction === null ? '' : ` ${compass(w.direction)}`}`
       return w.kind === 'gusts'

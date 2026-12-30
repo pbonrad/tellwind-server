@@ -172,13 +172,16 @@ describe('notification step (worker)', () => {
     if (arrived?.kind !== 'arrived') throw new Error('not arrived')
     expect(arrived.sailed!.distance / 1852).toBeCloseTo(4.6, 0)
     expect(arrived.sailed!.ms / MIN).toBeGreaterThan(50)
+    // when it got there, not when it was noticed
+    expect((Date.now() - arrived.at!.getTime()) / MIN).toBeGreaterThan(0.9)
+    expect((Date.now() - arrived.at!.getTime()) / MIN).toBeLessThan(10)
     const since = async () => (await pool.query('SELECT offline_since FROM boat_alerts WHERE boat_id = $1', [boatId])).rows[0].offline_since as Date | null
     expect(await step([], new Date(Date.now() + 20 * MIN))).toMatchObject([{ kind: 'offline', moored: true }])
     const from = await since()
     expect(from).toBeInstanceOf(Date)
     await step([], new Date(Date.now() + 40 * MIN))
     expect(await since()).toEqual(from) // still the same outage
-    expect(await step([recent(0, 8500, 0)])).toMatchObject([{ kind: 'online', moored: true, offlineSince: from }])
+    expect(await step([recent(0, 8500, 0)])).toMatchObject([{ kind: 'online', moored: true, offlineSince: from, at: expect.any(Date) }])
     expect(await since()).toBeNull()
   })
 

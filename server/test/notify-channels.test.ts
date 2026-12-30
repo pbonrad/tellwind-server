@@ -5,6 +5,8 @@ import { loadConfig, ConfigError } from '../src/config.ts'
 import { parseChannel, splitUrls } from '../src/notify/channels/index.ts'
 import type { Pool } from '../src/db.ts'
 import type { NotifyEvent } from '../src/notify/events.ts'
+import { deviceClock, zoneClock } from '../src/notify/clock.ts'
+import { ttlFor } from '../src/notify/push.ts'
 import { duration, messageFor } from '../src/notify/messages.ts'
 import { RetryQueue } from '../src/notify/retry.ts'
 import { dashboardUrl, ServerChannels } from '../src/notify/server-channels.ts'
@@ -191,6 +193,46 @@ describe('messages', () => {
     const border = { kind: 'borderCrossed', from: 'DE', to: 'NL' } as const
     expect(say(border)).toMatchObject({ title: 'Blue Haven is in the Netherlands 🇳🇱', body: 'Coming from Germany.' })
     expect(say({ ...border, destination: { name: 'Delfzijl', country: 'NL' }, ahead: { distance: 12 * 1852, arrive: null } }).body).toBe('12 nm to go to Delfzijl.')
+  })
+  it('with a clock: the time it happened or is expected, right also when the message comes late (2026-12-30)', () => {
+    const place = { name: 'Kiel', country: 'DE' }
+    const hours = (h: number) => new Date(now.getTime() + h * 3600_000)
+    const say = (event: NotifyEvent, visitor = false) => messageFor('Blue Haven', event, undefined, now, visitor, zoneClock('Europe/Berlin', now)).body
+    const left = { kind: 'departed', place, destination: { name: 'Laboe', country: 'DE' }, since: hours(-0.25), ahead: { distance: 45 * 1852, arrive: hours(9.03) } } as const
+    expect(say(left)).toBe('At 13:45. To Laboe, 45 nm to go.')
+    expect(say(left, true)).toBe('At 13:45. To Laboe, 45 nm, there around 23:00.')
+    expect(say({ ...left, ahead: { ...left.ahead, arrive: hours(12) } }, true)).toContain('there around Tue 02:00.')
+    expect(say({ kind: 'departed', place: null, since: hours(-0.25) })).toBe('Started at 13:45.')
+    expect(say({ kind: 'departed', place, since: hours(-0.25) })).toBe('At 13:45.')
+    expect(say({ kind: 'departed', place })).toBe('The boat started moving.')
+    expect(say({ kind: 'arrived', place, at: hours(-0.1), sailed: { distance: 46 * 1852, ms: 9 * 3600_000 } })).toBe('At 13:54, 46 nm in 9 hours.')
+    expect(say({ kind: 'arrived', place })).toBe('The boat lies still.')
+    expect(say({ kind: 'borderCrossed', from: 'DE', to: 'NL', at: now })).toBe('At 14:00, coming from Germany.')
+    expect(say({ kind: 'offline', lastSeenAt: hours(-0.2), moored: true, place })).toBe('Last seen moored in Kiel at 13:48.')
+    expect(say({ kind: 'offline', lastSeenAt: hours(-24) })).toBe('Last seen at Sun 14:00.')
+    expect(say({ kind: 'batteryLow', battery: 'house', stateOfCharge: 0.28, voltage: 12.08, at: now, moored: true, place })).toBe('28 %, 12.1 V at 14:00. Moored in Kiel.')
+    const gusts = (h: number): NotifyEvent => ({ kind: 'weather', place, warning: { kind: 'gusts', from: hours(h).toISOString(), to: hours(h + 1).toISOString(), peakAt: hours(h).toISOString(), gust: 15, direction: null } })
+    expect(say(gusts(5))).toBe('Blue Haven, Kiel: strongest around 19:00.')
+    expect(say(gusts(-0.5))).toBe('Blue Haven, Kiel: strongest around 14:00.') // never a time that is over
+    // tried again two hours later: still three hours offline
+    expect(messageFor('Blue Haven', { kind: 'online', offlineSince: hours(-3), at: now }, undefined, hours(2)).body).toBe('Was offline for 3 hours.')
+    // Web Push: the device writes it
+    expect(messageFor('Blue Haven', gusts(5), undefined, now, false, deviceClock).body).toBe('Blue Haven, Kiel: strongest around {2026-06-01T17:00:00.000Z}.')
+    // the push service drops a warning once its worst time is over
+    expect([5, 20, -1].map((h) => ttlFor(gusts(h), now))).toEqual([5 * 3600, 12 * 3600, 600])
+    expect(ttlFor({ kind: 'arrived', place }, now)).toBe(12 * 3600)
+  })
+  it('the day only when it is another one, the date from six days away', () => {
+    const clock = zoneClock('Europe/Berlin', new Date('2026-06-01T21:50:00Z')) // Mon 23:50
+    expect(clock(new Date('2026-06-01T21:55:00Z'))).toBe('23:55')
+    expect(clock(new Date('2026-06-01T22:05:00Z'))).toBe('Tue 00:05')
+    expect(clock(new Date('2026-06-09T12:00:00Z'))).toBe('Tue 9 Jun 14:00')
+  })
+  it('NOTIFY_TIME_ZONE must be one', () => {
+    const env = { DATABASE_URL: 'postgres://x' }
+    expect(loadConfig({ ...env, NOTIFY_TIME_ZONE: 'Europe/Berlin' }).notifyTimeZone).toBe('Europe/Berlin')
+    expect(loadConfig({ ...env, NOTIFY_TIME_ZONE: '' }).notifyTimeZone).toBeUndefined()
+    expect(() => loadConfig({ ...env, NOTIFY_TIME_ZONE: 'Kiel' })).toThrow(ConfigError)
   })
   it('durations', () => {
     expect(duration(60_000)).toBe('1 minute')

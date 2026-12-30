@@ -98,7 +98,7 @@ worker = new BackgroundWorker({
   pool,
   log: app.log.child({ component: 'worker' }),
   dispatchers: [
-    new ServerChannels({ pool, channels, publicUrl: config.publicUrl, log: app.log.child({ component: 'notify' }) }),
+    new ServerChannels({ pool, channels, publicUrl: config.publicUrl, timeZone: config.notifyTimeZone, log: app.log.child({ component: 'notify' }) }),
     new WebPush({ pool, log: app.log.child({ component: 'push' }) }),
   ],
   // tracks, weather and places may have changed: refresh open dashboards

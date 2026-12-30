@@ -50,6 +50,8 @@ export interface Config {
   setupCode: string | undefined
   /** Server channels for notifications (ntfy, Apprise API; release 0.14), checked at start. They hold secrets: never log them. */
   notifyUrls: string[]
+  /** The time zone of the clock times in ntfy and Apprise messages (e.g. Europe/Berlin); unset: "in about 5 hours". Devices use their own. */
+  notifyTimeZone: string | undefined
   /** The address people open Tellwind at (e.g. https://blue-haven.de), for links in server notifications. */
   publicUrl: string | undefined
   /**
@@ -143,6 +145,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     simulatedWeather: simulatedWeather(env),
     setupCode: setupCode(env.SETUP_CODE),
     notifyUrls: notifyUrls(env.NOTIFY_URLS),
+    notifyTimeZone: timeZone('NOTIFY_TIME_ZONE', env.NOTIFY_TIME_ZONE),
     publicUrl: publicUrl(env.PUBLIC_URL),
     seamapEnabled: bool(env.SEAMAP_ENABLED, true),
     seamapTilesUrl: tilesUrl('SEAMAP_TILES_URL', env.SEAMAP_TILES_URL, DEFAULT_SEAMAP_URL),
@@ -197,6 +200,17 @@ function notifyUrls(value: string | undefined): string[] {
     }
   })
   return urls
+}
+
+function timeZone(name: string, value: string | undefined): string | undefined {
+  const v = value?.trim()
+  if (!v) return undefined
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: v })
+  } catch {
+    throw new ConfigError(`${name} must be a time zone like Europe/Berlin`)
+  }
+  return v
 }
 
 function publicUrl(value: string | undefined): string | undefined {

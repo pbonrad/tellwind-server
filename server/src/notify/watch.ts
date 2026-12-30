@@ -131,7 +131,7 @@ export async function watchBoats(
       const quiet = boat.border_notified_at !== null && opts.now.getTime() - boat.border_notified_at.getTime() < BORDER_QUIET_MS
       const crossed = boat.country !== null && snapshot.underWay && !quiet
       await pool.query(`UPDATE boat_alerts SET country = $2${crossed ? ', border_notified_at = $3' : ''} WHERE boat_id = $1`, crossed ? [boat.id, here, opts.now] : [boat.id, here])
-      if (crossed) events.push({ kind: 'borderCrossed', from: boat.country!, to: here })
+      if (crossed) events.push({ kind: 'borderCrossed', from: boat.country!, to: here, ...(lastRecordAt ? { at: lastRecordAt } : {}) })
     }
     // the way to the destination: only for the events that say it, one look for both
     const ahead = events.some((e) => e.kind === 'departed' || e.kind === 'borderCrossed') ? await aheadOf(pool, boat.id, opts.now) : null
@@ -158,9 +158,16 @@ export async function watchBoats(
       } else if (event.kind === 'arrived') {
         event.place = await placeHere()
         const sailed = lastRecordAt && (await sailedTo(pool, boat.id, new Date(lastRecordAt.getTime() - opts.params.maxGap)))
-        if (sailed) event.sailed = sailed
+        if (sailed) {
+          event.sailed = { distance: sailed.distance, ms: sailed.ms }
+          event.at = sailed.end
+        }
       } else if (event.kind === 'offline' || event.kind === 'online' || event.kind === 'batteryLow') {
-        if (event.kind === 'online') event.offlineSince = boat.offline_since
+        if (event.kind === 'online') {
+          event.offlineSince = boat.offline_since
+          event.at = opts.now
+        }
+        if (event.kind === 'batteryLow' && lastRecordAt) event.at = lastRecordAt
         if (snapshot.moving !== null) event.moored = !snapshot.moving
         if (event.moored) event.place = await placeHere()
       }
@@ -179,13 +186,13 @@ async function aheadOf(pool: Pool, boatId: string, now: Date): Promise<{ destina
 }
 
 /** The track that ended where the boat lies now; null when its newest one ended before `after` (silent on the way in). */
-async function sailedTo(pool: Pool, boatId: string, after: Date): Promise<{ distance: number; ms: number } | null> {
+async function sailedTo(pool: Pool, boatId: string, after: Date): Promise<{ distance: number; ms: number; end: Date } | null> {
   const { rows } = await pool.query<{ distance: number; start: Date; end: Date }>(
     'SELECT distance_m AS distance, start_ts AS start, end_ts AS end FROM tracks WHERE boat_id = $1 ORDER BY start_ts DESC LIMIT 1',
     [boatId],
   )
   const t = rows[0]
-  return t && t.end >= after ? { distance: t.distance, ms: t.end.getTime() - t.start.getTime() } : null
+  return t && t.end >= after ? { distance: t.distance, ms: t.end.getTime() - t.start.getTime(), end: t.end } : null
 }
 
 /**

@@ -1390,6 +1390,8 @@ PUBLIC_URL=https://tellwind.example.org                                  # links
   boat on the server (usually one).
 - With `PUBLIC_URL` the messages link to the boat's dashboard (weather warnings to its Weather tab);
   without it there is no link.
+- With `NOTIFY_TIME_ZONE` (such as `Europe/Berlin`) they give clock times ("there around 17:00"), which stay right when a
+  message comes late; without it they say "in about 9 hours". Phones and computers with Web Push always show their own time.
 - Try it: `docker compose exec app node server/dist/cli.js notify test` (or with a URL to test one
   before putting it into `.env`).
 
@@ -1440,6 +1442,7 @@ Set these in `.env`:
 | `OPEN_METEO_API_KEY` | | Key of a paid Open-Meteo plan (commercial use); unset = the free API |
 | `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |
+| `NOTIFY_TIME_ZONE` | | Time zone of the clock times in ntfy and Apprise messages, such as `Europe/Berlin`. Unset = relative times ("in about 5 hours") |
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
 | `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks, and where routes cross land: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
 | `REGISTERS_ENABLED` | `true` | Official registers of bridges and locks, so far the Netherlands (Rijkswaterstaat): bridges missing on the map, heights, opening times, VHF channels, phone numbers and what is out of service. Fetched only when a route or track lies there; needs `SEAMAP_ENABLED` |

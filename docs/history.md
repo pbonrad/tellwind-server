@@ -618,6 +618,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   provider. A key of its own, not the widget's: it reads more. No OAuth: Claude accepts an API key; assistants that insist on a login are left out.
 
 ## Phases
+- Clock times in notifications (owner, 2026-12-30; replaces "in about 5 hours" of 0.31.0): a push service may hold a message for hours, and "arrived" and "left" never said when. The server sends the moment and each device
+  writes it in its own time zone; ntfy and Apprise need `NOTIFY_TIME_ZONE`, else they keep the relative times. The weekday on another day, never "tomorrow". A weather warning also expires at the push service once its worst time is over.
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
 (+ weather recording) · 4 read API, login, live dashboard events · 5 trips, sharing, settings, merge/delete
 tracks, exports + imports (GPX, Tellwind JSON, maybe CSV; undoable per import), statistics · 6 web app.

@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from '../db.ts'
 import type { Channel } from './channels/index.ts'
 import { type Audience, linkQuery, NOTIFY_KINDS, OFF_UNTIL_CHOSEN, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
+import { zoneClock } from './clock.ts'
 import { messageFor } from './messages.ts'
 import { tagOf } from './push.ts'
 import { RetryQueue } from './retry.ts'
@@ -28,13 +29,15 @@ export class ServerChannels implements Dispatcher {
   readonly #pool: Pool
   readonly #channels: Channel[]
   readonly #publicUrl: string | undefined
+  readonly #timeZone: string | undefined
   readonly #log: Pick<FastifyBaseLogger, 'warn'>
   readonly #retries = new RetryQueue((key) => this.#log.warn({ notification: key }, 'notification given up'))
 
-  constructor(opts: { pool: Pool; channels: Channel[]; publicUrl: string | undefined; log: Pick<FastifyBaseLogger, 'warn'> }) {
+  constructor(opts: { pool: Pool; channels: Channel[]; publicUrl: string | undefined; timeZone?: string | undefined; log: Pick<FastifyBaseLogger, 'warn'> }) {
     this.#pool = opts.pool
     this.#channels = opts.channels
     this.#publicUrl = opts.publicUrl
+    this.#timeZone = opts.timeZone
     this.#log = opts.log
   }
 
@@ -63,7 +66,9 @@ export class ServerChannels implements Dispatcher {
   async #sendTo(channel: Channel, boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience): Promise<'sent' | 'failed' | 'skipped'> {
     const chosen = await getNotifyEvents(this.#pool, boat.id)
     if (!chosen[event.kind] || (audience && chosen[audience.kind] !== audience.on)) return 'skipped'
-    const message = messageFor(boat.name, event, dashboardUrl(this.#publicUrl, boat.id, event.kind))
+    const now = new Date()
+    const clock = this.#timeZone ? zoneClock(this.#timeZone, now) : undefined
+    const message = messageFor(boat.name, event, dashboardUrl(this.#publicUrl, boat.id, event.kind), now, false, clock)
     try {
       await channel.send(message)
       return 'sent'
