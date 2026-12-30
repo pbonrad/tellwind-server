@@ -332,8 +332,9 @@ export function useChangeLine(boatId: string, routeId: string) {
     mutationFn: (body: RouteLineUpdate) => api('changeRouteLine', { params: { boatId, routeId }, body }),
     onSuccess: (route) => {
       client.setQueryData(keys.route(boatId, routeId), route)
-      // the forecasts are for the old line, and shown while the new ones load: away with them
-      for (const key of ['routeWeather', 'routeDepartures']) client.removeQueries({ queryKey: [key, boatId, routeId] })
+      // the forecasts and the water are for the old line, and shown while the new ones load: away with them. Reset, not
+      // removed: the page asks for the water while the line is edited too, and would keep the old answer (its marks off the new line)
+      for (const key of ['routeWeather', 'routeDepartures', 'routeWater', 'routeCurrent']) void client.resetQueries({ queryKey: [key, boatId, routeId] })
       client.removeQueries({ queryKey: ['destinationWeather', boatId] })
       invalidateRoutes(client, boatId)
     },

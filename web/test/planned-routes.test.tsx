@@ -3,7 +3,7 @@ import { cleanup, act, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { OnTheWay as OnTheWayData, Place, PlannedRoute, RouteBridge, RouteHarbour, RoutePreview } from '../src/api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, Place, PlannedRoute, RouteBridge, RouteDepth, RouteHarbour, RoutePreview } from '../src/api/schema.gen.ts'
 import { routes as appRoutes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
 import { routeMatches, routeOrigin, routeTitle } from '../src/planned/text.ts'
@@ -12,7 +12,7 @@ import type { TrackDetail } from '../src/api/schema.gen.ts'
 import { NO_DETAILS } from './boat.ts'
 
 // the map's last props: the route's bridges and locks as markers (0.22)
-const map = vi.hoisted(() => ({ props: null as null | { way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null; look?: number; onOpen: (id: string | null) => void } | null; edit?: { suggested?: number; selected?: number | null; points: number[][]; others?: number[][][]; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; through?: number[]; onThrough?: (index: number) => void; onMove: (index: number, to: [number, number]) => void; onOther?: (index: number) => void } | null } }))
+const map = vi.hoisted(() => ({ props: null as null | { shoals?: Array<{ line: number[][] }> | null; way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null; look?: number; onOpen: (id: string | null) => void } | null; edit?: { suggested?: number; selected?: number | null; points: number[][]; others?: number[][][]; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; through?: number[]; onThrough?: (index: number) => void; onMove: (index: number, to: [number, number]) => void; onOther?: (index: number) => void } | null } }))
 vi.mock('../src/map/BoatMap.tsx', () => ({
   BoatMap: (props: typeof map.props) => {
     map.props = props
@@ -43,6 +43,8 @@ let suggestions: Array<{ status: number; body: unknown }> = []
 /** What the server says to a changed line; null: it takes it. */
 let checkAnswer: { status: number; body: unknown } = { status: 200, body: null }
 let changeAnswer: { status: number; body: unknown } | null = null
+/** The water at a departure; null: none (404), 'waiting': no answer yet. */
+let waterAnswer: object | 'waiting' | null = null
 
 function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = [], ends: object[] = []) {
   const calls: Array<{ method: string; path: string; body: unknown }> = []
@@ -74,6 +76,7 @@ function fakeServer(routes: PlannedRoute[], preview: RoutePreview[] = [], ends: 
         return json(201, { outcome: 'added', route: drawn })
       }
       if (p.endsWith('/line')) return changeAnswer ? json(changeAnswer.status, changeAnswer.body) : json(200, { ...routes[0], updatedAt: '2026-06-02T10:00:00Z' })
+      if (p.endsWith('/water') && waterAnswer) return waterAnswer === 'waiting' ? new Promise<Response>(() => {}) : json(200, waterAnswer)
       if (p.endsWith('/routes') && method === 'POST') {
         const added = route('9', de('Laboe'), de('Schleimünde'))
         routes.unshift(added)
@@ -430,6 +433,37 @@ describe('changing a route on the map', () => {
     fireEvent.click(button('Save'))
     await waitFor(() => expect(router.state.location.search).toBe(''))
     expect(calls.find((c) => c.path.endsWith('/routes/1/line'))).toMatchObject({ method: 'PUT', body: { coordinates: [[10.2, 54.35], [10.2, 54.85]], updatedAt: '2026-06-01T10:00:00Z' } })
+  })
+
+  it('the too shallow stretch of the line before is gone once the new one is saved (owner, 2026-12-30)', async () => {
+    const old: RouteDepth = { id: 'depth:1', kind: 'shallow', distance: 1852, length: 200, depth: 1.5, usual: 1.7, position: { latitude: 54.4, longitude: 10.2 }, line: [[10.2, 54.4], [10.2, 54.402]] }
+    const withDepths = (stretches: RouteDepth[]): PlannedRoute => ({ ...three(), onTheWay: { status: 'ready', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0, depths: { status: 'ready', noDepth: 0, tooShallow: stretches.length * 200, stretches } } })
+    // the new line has a mark too, elsewhere: only then the page looks at the water at the departure
+    const fresh: RouteDepth = { ...old, id: 'depth:2', kind: 'tight', position: { latitude: 54.7, longitude: 10.2 }, line: [[10.2, 54.7], [10.2, 54.702]] }
+    waterAnswer = {
+      status: 'ready', reverse: false, speed: 2.5, current: false, from: '2026-06-01T10:00:00Z', to: '2026-06-08T10:00:00Z', always: null, decides: null, atBest: null, windUntil: null, windows: [],
+      passing: { stretches: [old], tooShallow: 200 },
+    }
+    try {
+      const routes = [withDepths([old])]
+      fakeServer(routes)
+      open('/boats/1/routes/1?tab=way')
+      expect(await screen.findByText('Too shallow')).toBeInTheDocument()
+      await waitFor(() => expect(map.props!.shoals).toMatchObject([{ line: old.line }]))
+      await new Promise((resolve) => setTimeout(resolve, 50)) // the water at the departure is in
+      fireEvent.click(button('Edit route'))
+      expect(await screen.findByRole('list', { name: 'Points' })).toBeInTheDocument()
+      routes[0] = withDepths([fresh]) // the new line, as the server has it from now on
+      waterAnswer = 'waiting' // the new line's water takes its time: the old one's must not stand in for it
+      removeSecond()
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      fireEvent.click(await screen.findByRole('tab', { name: /On the way/ }))
+      await waitFor(() => expect(map.props!.edit).toBeNull())
+      expect(map.props!.shoals).toMatchObject([{ line: fresh.line }])
+      expect(screen.queryByText('Too shallow')).toBeNull()
+    } finally {
+      waterAnswer = null
+    }
   })
 
   it('a route stored on board can only be saved as a new one, and the page says why', async () => {
