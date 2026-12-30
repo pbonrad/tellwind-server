@@ -830,8 +830,8 @@ Good to know:
   lie just under water. Piers are not checked. No entry does not mean clear.
 - **Ships' routes:** the list shows where a planned route crosses them, and for how long: a traffic separation scheme by its name where that is sure (*Off Texel TSS*),
   a *Shipping route* (a clearway or recommended route, no separation scheme) and a *Deep-water route*. *Traffic lanes* are lanes mapped in OpenStreetMap of which nothing more is known.
-  What a lane is comes from official data in the image, so far for Dutch waters, and deep-water routes around the UK too. No entry does not mean that there are none: check the chart.
-  Sources: Rijkswaterstaat (CC0), and UK Hydrographic Office: contains public sector information, licensed under the
+  What a lane is comes from official data in the image, so far for Dutch, British and French waters; elsewhere it stays *Traffic lanes*. No entry does not mean that there are none: check the chart.
+  Sources: Rijkswaterstaat (CC0); Shom, *Dispositifs de séparation du trafic* ([Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)); UK Hydrographic Office: contains public sector information, licensed under the
   [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), from the UK Hydrographic Office.
 - **Restricted areas:** the list shows where a planned route lies in an area with *Entry prohibited* (red, with a warning) or
   *Restricted entry* (orange: closed at certain times or only with permission, such as firing ranges and seal sanctuaries), with

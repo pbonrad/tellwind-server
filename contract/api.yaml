@@ -4323,7 +4323,7 @@ components:
           type: array
           description: >-
             Where the line lies in ships' routes: the traffic lanes of a separation scheme with the zones between them, clearways and recommended routes, and deep-water routes: one for each crossed, in order along it; not for tracks (0.38).
-            Lanes from OpenStreetMap, what they are from official data (so far for Dutch waters, deep-water routes around the UK too): none does not mean that there are none.
+            Lanes from OpenStreetMap, what they are from official data (so far for Dutch, British and French waters): none does not mean that there are none.
           items: { $ref: '#/components/schemas/RouteLanes' }
         depths: { $ref: '#/components/schemas/RouteDepths' }
 

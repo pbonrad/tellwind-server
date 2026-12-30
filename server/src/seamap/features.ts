@@ -12,7 +12,7 @@ import { landAlong } from './land.ts'
 import { overOtherWater } from './other-water.ts'
 import { restrictedAlong } from './restricted.ts'
 import { LANES_WITHIN_M, lanesAlong } from './schemes.ts'
-import { withDeepWater } from './ship-routes.ts'
+import { withOfficial } from './ship-routes.ts'
 import { WATERWAYS_ZOOM } from './waterways.ts'
 import { SEAMAP_ZOOM, tilesAlong, type SeamapTiles, type TileId } from './tiles.ts'
 
@@ -607,7 +607,7 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   const land = opts.planned ? landAlong(line, fetched) : []
   const breakwaters = opts.planned ? breakwatersAlong(line, fetched) : []
   const areas = opts.planned ? restrictedAlong(line, fetched) : []
-  const lanes = opts.planned ? withDeepWater(line, lanesAlong(line, await tiles.get(tilesAlong(line, LANES_WITHIN_M, WATERWAYS_ZOOM), new Date(), opts.signal, WATERWAYS_ZOOM), WATERWAYS_ZOOM)) : []
+  const lanes = opts.planned ? withOfficial(line, lanesAlong(line, await tiles.get(tilesAlong(line, LANES_WITHIN_M, WATERWAYS_ZOOM), new Date(), opts.signal, WATERWAYS_ZOOM), WATERWAYS_ZOOM)) : []
   const rows: FeatureRow[] = [
     ...[...found, ...rocksOf(near)].map((f) => ({ kind: f.kind, osmId: f.osmId, name: f.name, lon: f.position.longitude, lat: f.position.latitude, along: f.along, details: f.details })),
     ...harbours.map(harbourRow),

@@ -609,9 +609,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   - The level and Sail index stay in the passage card too, with their explanation.
 - Currents from the German BSH in the western Baltic (2026-12-30; owner: "I want arrows everywhere if possible", which replaces "none where the Dutch models don't reach"): only where a comparison with
   measurements holds, so not in the narrow Sound (no arrows, and no current of Open-Meteo's in passage times either: owner, same day). Copernicus passed on open coasts and in the Belts, not at Den Helder or in the Sound: later, with a login in `.env` (owner's idea), behind the national models.
-- What the "Traffic lanes" really are (2026-12-30; owner's question whether a scheme was missing from IJmuiden to Lowestoft: none of its four was one): official data names them, first for Dutch waters, France, the UK and the
+- What the "Traffic lanes" really are (2026-12-30; owner's question whether a scheme was missing from IJmuiden to Lowestoft: none of its four was one): official data names them, for Dutch, British and French waters, the
   Baltic next. One title "Shipping route" for clearways and recommended routes, a scheme by its name, deep-water routes listed ("we have good data"), suggested routes unchanged.
-  Checked with some 870 made-up crossings of every lane from the Belgian coast to the German Bight. OpenStreetMap carries North Hinder North and Off Vlieland on beyond their ends; there the official data goes first.
+  Checked with some 1,200 made-up crossings of every lane from Ireland and Ushant to the German Bight. OpenStreetMap carries North Hinder North and Off Vlieland on beyond their ends; there the official data goes first.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
