@@ -4,14 +4,15 @@ import { currentUser, requireUser } from '../auth/routes.ts'
 import type { Pool } from '../db.ts'
 import { HttpError } from '../errors.ts'
 import { RateLimiter } from '../rate-limit.ts'
+import type { TidalAtlas } from './atlas.ts'
 import type { TidalConstants } from './constants.ts'
 import type { CurrentForecast } from './forecast.ts'
-import type { Flow } from './grid.ts'
+import { SQUARE, type Flow } from './grid.ts'
 
 /**
  * The current arrows on the map (owner's decisions 2026-12-27, after Navionics): where to draw them and how the water flows there over
  * a day, so that the web app turns and fills them for any moment without asking again. Only where Rijkswaterstaat's or BSH's model
- * reaches: by its forecast, for the other hours by the tide alone where there are constants. Never for navigation.
+ * reaches: by its forecast, for the other hours by the tide alone where there are constants; and by the tide alone where SHOM's atlas reaches (atlas.ts). Never for navigation.
  */
 export interface Area {
   west: number
@@ -32,14 +33,26 @@ export interface CurrentMapSource {
 }
 
 /** The forecast, then the tide alone. */
-export function currentMap(forecast: CurrentForecast, constants: Pick<TidalConstants, 'at'>): CurrentMapSource {
+export function currentMap(forecast: Pick<CurrentForecast, 'at' | 'span' | 'places'>, constants: Pick<TidalConstants, 'at'>, atlas?: Pick<TidalAtlas, 'at' | 'places'>): CurrentMapSource {
   return {
-    places: (area, parts) => forecast.places(area, parts),
+    places: async (area, parts) => {
+      const { places, pending } = await forecast.places(area, parts)
+      // where the two meet, none of the atlas's right beside one of the forecast's
+      const [w, h] = [(SQUARE.lon / parts) * 0.75, (SQUARE.lat / parts) * 0.75]
+      const more = (atlas?.places(area, parts) ?? []).filter((a) => !places.some((p) => Math.abs(p.lon - a.lon) < w && Math.abs(p.lat - a.lat) < h))
+      return { places: [...places, ...more], pending }
+    },
     flows: async (lat, lon, times) => {
+      // waits for the day's high waters: a few small answers, then kept; none when they cannot be had
+      const byAtlas = async (at: number[]) => {
+        const flows = await atlas?.at(lat, lon, at, true).catch(() => null)
+        return Array.isArray(flows) ? flows : null
+      }
       const [ours, span] = await Promise.all([forecast.at(lat, lon, times, true), forecast.span(lat, lon)])
-      if (ours === 'dry' || !ours) return { flows: times.map(() => null), forecast: null }
+      if (ours === 'dry' || !ours) return { flows: (await byAtlas(times)) ?? times.map(() => null), forecast: null }
       const open = times.filter((_, i) => !ours[i])
-      const tide = open.length ? await constants.at(lat, lon, open) : null
+      const known = open.length ? await constants.at(lat, lon, open) : null
+      const tide = open.length && !Array.isArray(known) ? await byAtlas(open) : known
       const later = new Map(Array.isArray(tide) ? open.map((t, i) => [t, tide[i]!]) : [])
       return { flows: ours.map((f, i) => f ?? later.get(times[i]!) ?? null), forecast: span }
     },

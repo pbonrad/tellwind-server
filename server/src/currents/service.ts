@@ -1,6 +1,7 @@
 import type { Water } from '../seascape/waters.ts'
 import type { Forecast, ForecastSeries, HistoryPoint, MarineValues, WaterCurrent, WeatherReading, WeatherService, WindField } from '../weather/provider.ts'
 import { inSound } from './bsh.ts'
+import type { TidalAtlas } from './atlas.ts'
 import type { TidalConstants } from './constants.ts'
 import type { CurrentForecast } from './forecast.ts'
 import type { Flow } from './grid.ts'
@@ -11,13 +12,16 @@ import type { Flow } from './grid.ts'
  * of the time, Rijkswaterstaat's model in 1 hour of about 1300; that one is within 0.2 to 0.45 kn and 20 minutes. So, for each hour:
  * 1. Rijkswaterstaat's forecast (forecast.ts), 48 hours ahead; in the western Baltic BSH's, 3 days (bsh.ts)
  * 2. the tidal current from constants (constants.ts), in the Wadden Sea and the Zeeland delta
- * 3. Open-Meteo's
+ * 3. the tidal current from SHOM's atlas (atlas.ts), from the Channel Islands to Brest and off the English coast west of 2° W
+ * 4. Open-Meteo's
  * In the narrow Sound there is none: every model compared is too far off there (bsh.ts).
  * On land and in lakes beside tidal water there is none, rather than the one of the water next to it. Estimates, never for navigation.
  */
 export interface CurrentOptions {
   forecast: Pick<CurrentForecast, 'at'>
   constants: Pick<TidalConstants, 'at'>
+  /** None without the tide gauges (TIDES_ENABLED=false). */
+  atlas?: Pick<TidalAtlas, 'at'> | undefined
   /** What water lies at a place; none: DEPTHS_ENABLED=false, lakes are not known. */
   water?: ((lat: number, lon: number) => Promise<Water>) | undefined
   log?: { warn(obj: object, msg: string): void } | undefined
@@ -129,10 +133,20 @@ export class CurrentWeather implements WeatherService {
     const none = { currents: model.map(() => null), later: false }
     if (inSound(lat, lon)) return none
     const times = dates.map((d) => d.getTime())
-    const forecast = await this.#opts.forecast.at(lat, lon, times)
-    if (forecast === 'dry') return none
+    const found = await this.#opts.forecast.at(lat, lon, times)
+    const dry = found === 'dry'
+    const forecast = dry ? null : found
     if (forecast?.every((f) => f)) return { currents: forecast.map((f) => currentOf(f!)), later: false }
-    const tide = await this.#opts.constants.at(lat, lon, times, wait)
+    const tide = dry ? null : await this.#opts.constants.at(lat, lon, times, wait)
+    if (!Array.isArray(tide)) {
+      // also where the forecast has no water: its model ends in the middle of the Alderney Race
+      const atlas = (await this.#opts.atlas?.at(lat, lon, times, wait)) ?? null
+      const later = tide === 'later' || atlas === 'later'
+      if (Array.isArray(atlas)) return { currents: atlas.map((a, i) => currentOf(forecast?.[i] ?? a)), later }
+      if (dry || (atlas === 'dry' && !forecast)) return { ...none, later }
+      // Open-Meteo's until the high waters are here
+      if (atlas === 'later') return { currents: model.map((m, i) => (forecast?.[i] ? currentOf(forecast[i]!) : m)), later }
+    }
     // the constants' points lie on the other side of a dike too
     const water = Array.isArray(tide) && !forecast ? await (this.#opts.water?.(lat, lon) ?? 'unknown') : 'sea'
     if (tide === 'far' && !forecast) return none

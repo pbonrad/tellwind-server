@@ -78,7 +78,7 @@ export interface Config {
   /** The tide from Open Waters' tide gauges (0.36.0) instead of Open-Meteo's ocean model. On unless `TIDES_ENABLED=false`. */
   tidesEnabled: boolean
   tidesUrl: string
-  /** Currents from Rijkswaterstaat's and BSH's models where they reach (currents/) instead of Open-Meteo's. On unless `CURRENTS_ENABLED=false`. */
+  /** Currents from Rijkswaterstaat's and BSH's models and Shom's atlas where they reach (currents/) instead of Open-Meteo's. On unless `CURRENTS_ENABLED=false`. */
   currentsEnabled: boolean
 }
 

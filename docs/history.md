@@ -609,6 +609,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   - The level and Sail index stay in the passage card too, with their explanation.
 - Currents from the German BSH in the western Baltic (2026-12-30; owner: "I want arrows everywhere if possible", which replaces "none where the Dutch models don't reach"): only where a comparison with
   measurements holds, so not in the narrow Sound (no arrows, and no current of Open-Meteo's in passage times either: owner, same day). Copernicus passed on open coasts and in the Belts, not at Den Helder or in the Sound: later, with a login in `.env` (owner's idea), behind the national models.
+- Currents from the Channel Islands to Brest and off the English coast west of 2° W from the French Shom's tidal atlas (2026-12-30), kept in the repository (about 4 MB, owner). Compared with ships and drifting buoys first; Biscay did not
+  pass and is not in it. The tide alone: no share of the wind added (owner, after seeing passages before and after; Open-Meteo's adds about 2 % of it).
+  Arrows by the tide alone are paler with the usual outline, no longer dashed (owner's choice of three): off France all of them are.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

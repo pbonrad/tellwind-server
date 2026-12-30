@@ -1520,8 +1520,8 @@ paths:
       operationId: getCurrents
       description: |
         Where to draw current arrows in an area and how the water flows there each hour of a day (owner and crew, not on share pages), the
-        strongest first, at most 300: only where Rijkswaterstaat's and BSH's models reach and the current gets to 0.5 kn that day. The places
-        are the same for every moment. The largest area is 6° × 4° up to zoom 9.5, half of it a zoom further in and so on. Never waits for data:
+        strongest first, at most 300: only where Rijkswaterstaat's and BSH's models or Shom's tidal atlas reach and the current gets to 0.5 kn that day. The places
+        are the same for every moment. The largest area is 6° × 4° up to zoom 9.5, half of it a zoom further in and so on. Never waits for a forecast:
         `pending` says that more is on its way, ask again. Empty when the server has none (`CURRENTS_ENABLED`). A forecast, not for
         navigation. At most 120 requests a minute per user.
       parameters:

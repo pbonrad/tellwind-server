@@ -9,3 +9,7 @@ unchanged, CC BY 4.0. Chart datum below MSL: Shom BathyElli and Références Alt
 Etalab 2.0); SDFI DKLAT, DKMSL and NSGI NLLAT2018, NLGEO2018 (CC BY 4.0); EOT20, Hart-Davis et al. 2021, DGFI-TUM,
 https://doi.org/10.17882/79489 (CC BY 4.0); TICON-3, Hart-Davis et al. 2022,
 https://doi.org/10.1594/PANGAEA.951610 (CC BY 4.0).
+
+server/data/shom.gz: tidal currents, from Shom, 2026, Atlas de courants de marée 2D,
+https://doi.org/10.17183/ATLASCOURANTS2D_NETCDF (Licence Ouverte Etalab 2.0), cut to the areas and half hours needed
+by scripts/currents/shom.py.
