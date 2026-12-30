@@ -38,8 +38,8 @@ export interface ApiKeyInfo {
   boatSignalkId: string | null
   prefix: string
   label: string | null
-  /** signalk = the plugin's key; phone = a tracker app's (label = the phone's name). */
-  kind: 'signalk' | 'phone' | 'routes'
+  /** signalk = the plugin's key; phone = a tracker app's (label = the phone's name); the others see user-keys.ts. */
+  kind: 'signalk' | 'phone' | 'routes' | 'widget' | 'mcp'
   createdAt: Date
   lastUsedAt: Date | null
   revokedAt: Date | null

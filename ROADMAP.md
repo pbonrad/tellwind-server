@@ -607,6 +607,12 @@ Decided and built 2026-12-29.
 
 Later: the same for any date weeks ahead, for planning trips (the tidal constants allow it in the Wadden Sea and the Zeeland delta).
 
+## Ask an AI about the boat (tellwind-server)
+
+Decided and built 2026-12-30, for the release after 0.40.0. An MCP connection for Claude and other assistants: the boat's status and its tracks, read-only, place names only.
+
+Later, if wanted: statistics per year, planned routes with their weather, a login with OAuth for assistants that don't take a key.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, enough water by departure in 0.36.0. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".

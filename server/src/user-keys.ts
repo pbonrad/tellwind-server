@@ -6,9 +6,10 @@ import { generateToken, hashToken } from './keys.ts'
  * - `routes` (release 0.15): an iOS Shortcut sending planned routes with POST /api/v1/route-upload; it can add or
  *   update routes and set the destination, nothing else.
  * - `widget`: the status widget and the watch Shortcut, reading GET /api/v1/boat-status, nothing else.
+ * - `mcp`: an AI assistant asking through POST /api/v1/mcp; it reads the status and the tracks, nothing else.
  * A key works only for its own kind, and only while its user is the boat's owner or crew and not deactivated.
  */
-export type UserKeyKind = 'routes' | 'widget'
+export type UserKeyKind = 'routes' | 'widget' | 'mcp'
 
 export interface UserKeyDto {
   prefix: string

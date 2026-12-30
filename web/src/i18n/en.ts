@@ -116,6 +116,14 @@ export const en = {
   'widget.newOnce':
     'Copy the script now: the key is shown only this once. Paste it into a new script in Scriptable. In a Shortcut, use the key as the header "Authorization" with the value "Bearer " followed by the key. Do not pass the script or the Shortcut on: both hold your key.',
   'widget.endsText': 'Your current key stops working at once: widgets and Shortcuts using it need the new key.',
+  'mcp.title': 'AI assistants',
+  'mcp.text':
+    'Ask Claude or another AI assistant about the boat: “How far did we sail last week?” The key can only read. The assistant’s provider sees the boat’s status and your tracks, with place names and descriptions but no coordinates.',
+  'mcp.guide': 'How to set it up',
+  'mcp.address': 'Address',
+  'mcp.command': 'Command for Claude Code, with your key',
+  'mcp.newOnce': 'Copy it now: it is shown only this once. Enter the address and the key in your assistant, and nowhere else.',
+  'mcp.endsText': 'Your current key stops working at once: assistants using it can no longer ask about the boat until they have a new key.',
   'routesKey.title': 'Send routes from other apps',
   'routesKey.text':
     'Share a route from Navionics or another app straight to Tellwind, for example with an iOS Shortcut: it sends the file to one of these addresses with your personal key. The second address also makes the route the destination.',

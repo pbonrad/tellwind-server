@@ -27,6 +27,7 @@ import { TrackTides } from './tracks/weather.ts'
 import { routeUpload } from './planned/upload.ts'
 import { userKeyRoutes } from './user-key-routes.ts'
 import { widgetRoutes } from './widget/routes.ts'
+import { mcpRoutes } from './mcp/routes.ts'
 import { phoneRoutes } from './phones/routes.ts'
 import { LiveHub } from './live/hub.ts'
 import type { WaterwayRegisters } from './registers/register.ts'
@@ -289,6 +290,12 @@ export function buildApp({
   })
   void app.register(userKeyRoutes, { pool })
   void app.register(widgetRoutes, {
+    pool,
+    ...(geocoder ? { geocoder } : {}),
+    ...(weatherNow ? { weatherNow } : {}),
+    rateLimitPerMinute: config.rateLimitPerMinute,
+  })
+  void app.register(mcpRoutes, {
     pool,
     ...(geocoder ? { geocoder } : {}),
     ...(weatherNow ? { weatherNow } : {}),
