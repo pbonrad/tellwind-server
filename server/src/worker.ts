@@ -11,6 +11,7 @@ import { clearArrived } from './planned/destination.ts'
 import type { RouteForecasts } from './planned/weather.ts'
 import { checkPendingRoutes, checkPendingTracks } from './seamap/features.ts'
 import type { WaterwayRegisters } from './registers/register.ts'
+import type { BalticRoutes } from './seamap/helcom.ts'
 import type { SeamapTiles } from './seamap/tiles.ts'
 import type { Depths } from './seascape/along.ts'
 import { checkPendingDepths } from './seascape/routes.ts'
@@ -27,7 +28,7 @@ import type { WeatherService } from './weather/provider.ts'
 /** Finished tracks looked at for bridges, locks, harbours and borders per run (0.23). */
 export const TRACKS_PER_RUN = 3
 
-type Step = 'weather' | 'history' | 'marine' | 'geocode' | 'warnings' | 'passage' | 'registers' | 'seamap' | 'depths'
+type Step = 'weather' | 'history' | 'marine' | 'geocode' | 'warnings' | 'passage' | 'registers' | 'shipRoutes' | 'seamap' | 'depths'
 
 export interface BackgroundWorkerOptions {
   pool: Pool
@@ -53,6 +54,8 @@ export interface BackgroundWorkerOptions {
   seamap?: SeamapTiles
   /** Official registers of bridges and locks (0.34); none (`REGISTERS_ENABLED=false`): not fetched. */
   registers?: Pick<WaterwayRegisters, 'refresh'>
+  /** Ships' routes in the Baltic (seamap/helcom.ts); none (`SHIP_ROUTES_ENABLED=false`): not fetched. */
+  shipRoutes?: Pick<BalticRoutes, 'refresh'>
   /** Reads the depths along planned routes (0.33); none (`DEPTHS_ENABLED=false`): not looked up. */
   depths?: Depths
   /** Bridges and locks of these boats' routes or tracks were worked out (to refresh open route and track pages). */
@@ -99,6 +102,7 @@ export class BackgroundWorker {
   readonly #pausedUntil = new Map<Step, number>()
   readonly #seamap: SeamapTiles | undefined
   readonly #registers: BackgroundWorkerOptions['registers']
+  readonly #shipRoutes: BackgroundWorkerOptions['shipRoutes']
   readonly #depths: Depths | undefined
   readonly #onRoutesChecked: BackgroundWorkerOptions['onRoutesChecked']
   #timer: NodeJS.Timeout | undefined
@@ -126,6 +130,7 @@ export class BackgroundWorker {
       : undefined
     this.#seamap = opts.seamap
     this.#registers = opts.registers
+    this.#shipRoutes = opts.shipRoutes
     this.#depths = opts.depths
     this.#onRoutesChecked = opts.onRoutesChecked
   }
@@ -240,6 +245,7 @@ export class BackgroundWorker {
     if (!this.#seamap) return
     // first: what changed there is looked at again below
     if (this.#registers) await this.#external('registers', now, () => this.#registers!.refresh(now))
+    if (this.#shipRoutes) await this.#external('shipRoutes', now, () => this.#shipRoutes!.refresh(now))
     const seamap = this.#seamap
     const boats = await this.#external('seamap', now, async () => {
       const all: string[] = []

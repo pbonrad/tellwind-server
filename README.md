@@ -251,6 +251,9 @@ All boat data is stored only on your server. Tellwind asks these outside service
 - **Rijkswaterstaat** (vaarweginformatie.nl, the official Dutch register of bridges and locks): when a route or track lies in the
   Netherlands, the server fetches the whole list with the opening times and VHF channels once a week (about 7 MB) and what is out of service once an hour (about 0.3 MB). It asks
   for the whole country, never for where the boat is. Set `REGISTERS_ENABLED=false` to switch this off.
+- **HELCOM** (maps.helcom.fi, the Baltic Marine Environment Protection Commission; *IMO ships routeing guide*, for non-commercial use only): once a planned route
+  lies in the Baltic, the server fetches the whole list of ships' routes there (about 0.1 MB, twice a year), never for a position. It tells what the lanes are, not for navigation. Set
+  `SHIP_ROUTES_ENABLED=false` to switch this off: lanes there are then *Traffic lanes*.
 - **Rijkswaterstaat's soundings** (rijkswaterstaatdata.nl, open data): for planned and suggested routes in Dutch waters the server reads the
   parts of the public depth files around them (some 100 KB a tile of 6 nm, again after 30 days), which shows roughly where a route
   lies. Set `SOUNDINGS_ENABLED=false` to switch this off.
@@ -829,8 +832,8 @@ Good to know:
   training wall mapped in OpenStreetMap, also while you draw and in the routes list. Depth surveys often don't show them, and some
   lie just under water. Piers are not checked. No entry does not mean clear.
 - **Ships' routes:** the list shows where a planned route crosses them, and for how long: a traffic separation scheme by its name where that is sure (*Off Texel TSS*),
-  a *Shipping route* (a clearway or recommended route, no separation scheme) and a *Deep-water route*. *Traffic lanes* are lanes mapped in OpenStreetMap of which nothing more is known.
-  What a lane is comes from official data in the image, so far for Dutch, British and French waters; elsewhere it stays *Traffic lanes*. No entry does not mean that there are none: check the chart.
+  a *Shipping route* (a clearway, recommended or two-way route, no separation scheme) and a *Deep-water route*. *Traffic lanes* are lanes mapped in OpenStreetMap of which nothing more is known.
+  What a lane is comes from official data, so far for Dutch, British and French waters (in the image) and the Baltic (fetched, see *Privacy*); elsewhere it stays *Traffic lanes*. No entry does not mean that there are none: check the chart.
   Sources: Rijkswaterstaat (CC0); Shom, *Dispositifs de séparation du trafic* ([Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)); UK Hydrographic Office: contains public sector information, licensed under the
   [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), from the UK Hydrographic Office.
 - **Restricted areas:** the list shows where a planned route lies in an area with *Entry prohibited* (red, with a warning) or
@@ -1412,6 +1415,7 @@ Set these in `.env`:
 | `PUBLIC_URL` | | The address you open Tellwind at (e.g. `https://tellwind.example.org`): notifications link to the dashboard only when it is set |
 | `SEAMAP_ENABLED` | `true` | Bridges and locks along planned routes and tracks, and where routes cross land: the server fetches [Open Waters Seamap](https://openwaters.io/charts/seamap/) tiles along each route and finished track. `false` = nothing is fetched and route and track pages have no *On the way* tab |
 | `REGISTERS_ENABLED` | `true` | Official registers of bridges and locks, so far the Netherlands (Rijkswaterstaat): bridges missing on the map, heights, opening times, VHF channels, phone numbers and what is out of service. Fetched only when a route or track lies there; needs `SEAMAP_ENABLED` |
+| `SHIP_ROUTES_ENABLED` | `true` | Names and kinds of the ships' routes in the Baltic, from HELCOM (for non-commercial use only). Fetched only once a planned route lies there; needs `SEAMAP_ENABLED` |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
 | `SOUNDINGS_ENABLED` | `true` | Official soundings on top of those depths, so far the Netherlands (Rijkswaterstaat): newer, above all in channels. Fetched only for routes there; needs `DEPTHS_ENABLED` |
 | `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no tides, and no bridges or traffic separation schemes missing on the map, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |

@@ -611,6 +611,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   measurements holds, so not in the narrow Sound (no arrows, and no current of Open-Meteo's in passage times either: owner, same day). Copernicus passed on open coasts and in the Belts, not at Den Helder or in the Sound: later, with a login in `.env` (owner's idea), behind the national models.
 - What the "Traffic lanes" really are (2026-12-30; owner's question whether a scheme was missing from IJmuiden to Lowestoft: none of its four was one): official data names them, for Dutch, British and French waters, the
   Baltic next. One title "Shipping route" for clearways and recommended routes, a scheme by its name, deep-water routes listed ("we have good data"), suggested routes unchanged.
+- The Baltic (owner, 2026-12-30): the server fetches HELCOM's list, non-commercial, as nothing open covers the Belts, the Sound and the Kadetrinne. Two-way routes are listed as "Shipping route" too.
   Checked with some 1,200 made-up crossings of every lane from Ireland and Ushant to the German Bight. OpenStreetMap carries North Hinder North and Off Vlieland on beyond their ends; there the official data goes first.
 
 ## Phases

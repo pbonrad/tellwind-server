@@ -8,10 +8,10 @@ type Place = [number, number]
  * What a ships' route really is (owner, 2026-12-30: IJmuiden to Lowestoft showed four "Traffic lanes" and none was a scheme's). OpenStreetMap tags
  * clearways and recommended routes as lanes of a separation scheme too, so it says where a lane lies, and official data what it is; deep-water routes,
  * of which it has only the edges, come from the official data alone. In the image (`server/data/ship-routes.json.gz`, built by `scripts/ship-routes/build.mjs`):
- * Rijkswaterstaat's for Dutch waters, the UK Hydrographic Office's and Shom's for British and French ones. May be out of date: not for navigation.
+ * Rijkswaterstaat's for Dutch waters, the UK Hydrographic Office's and Shom's for British and French ones; the Baltic's are fetched (helcom.ts). May be out of date: not for navigation.
  */
 export interface ShipRoute {
-  /** A traffic separation scheme, a clearway or recommended route, a deep-water route; null: no official data. */
+  /** A traffic separation scheme, a clearway, recommended or two-way route, a deep-water route; null: no official data. */
   type: 'scheme' | 'shipping' | 'deep' | null
   /** The scheme's, without "TSS"; null: not known, or several meet there. */
   name: string | null
@@ -22,8 +22,8 @@ export interface ShipRoutes {
   edges: { type: 'scheme' | 'shipping'; line: Place[] }[]
   /** Separation zones with their rings (even-odd). */
   zones: { name: string | null; rings: Place[][] }[]
-  /** The lanes and zones of schemes as areas, where a country has them. */
-  areas: { name: string | null; rings: Place[][] }[]
+  /** The lanes and zones of schemes as areas, where a country has them, and two-way routes (`shipping`). */
+  areas: { type: 'scheme' | 'shipping'; name: string | null; rings: Place[][] }[]
   /** Deep-water routes, each a polygon's rings; parts may touch or lie over each other. */
   deep: Place[][][]
 }
@@ -107,8 +107,10 @@ export function shipRouteAt(stretch: { middle: Place; line: Place[] }, lanes: Pl
     return { type: 'scheme', name: all.length === 1 ? all[0]! : null }
   }
   const length = along.at(-1)!
-  const areas = official.areas.map((a) => ({ name: a.name, share: within(line, along, a.rings).reduce((sum, w) => sum + w.to - w.from, 0) / length }))
-  if (areas.reduce((sum, a) => sum + a.share, 0) >= AREAS.most) return scheme(areas.filter((a) => a.share >= AREAS.named).map((a) => a.name))
+  const areas = official.areas.map((a) => ({ type: a.type, name: a.name, share: within(line, along, a.rings).reduce((sum, w) => sum + w.to - w.from, 0) / length }))
+  const shareOf = (type: 'scheme' | 'shipping') => areas.reduce((sum, a) => sum + (a.type === type ? a.share : 0), 0)
+  if (shareOf('scheme') >= AREAS.most) return scheme(areas.filter((a) => a.type === 'scheme' && a.share >= AREAS.named).map((a) => a.name))
+  if (shareOf('shipping') >= AREAS.most) return { type: 'shipping', name: null }
   const crossed = official.zones.filter((z) => within(line, along, z.rings).length)
   if (crossed.length) return scheme(crossed.map((z) => z.name))
   const lane = lanes.map((l) => passing(middle, l)).reduce((a, b) => (b.off < a.off ? b : a), { off: Infinity, direction: 0 })
@@ -153,8 +155,8 @@ function joined<T extends { from: number; to: number }>(stretches: T[], join: (i
 }
 
 /**
- * The lanes along a line, in order, with what only the official data knows: schemes without a lane on the map (the Corsica Channel), and the
- * deep-water routes. Where a deep-water route and a lane both lie, it is the deep-water route.
+ * The lanes along a line, in order, with what only the official data knows: schemes without a lane on the map (the Corsica Channel), two-way
+ * routes and deep-water routes. Where a deep-water route and a lane both lie, it is the deep-water route.
  */
 export function withOfficial(line: number[][], lanes: Stretch[], official: ShipRoutes = shipRoutes()): Stretch[] {
   const along = distances(line)
@@ -166,11 +168,13 @@ export function withOfficial(line: number[][], lanes: Stretch[], official: ShipR
     middle: part(line, along, (from + to) / 2, (from + to) / 2)[0]!,
     line: part(line, along, from, to),
   })
-  const schemes = joined(official.areas.flatMap((a) => within(line, along, a.rings).map((w) => ({ ...w, names: [a.name] }))), (into, next) => (into.names = [...into.names, ...next.names]))
-    .filter((s) => s.to - s.from >= SLIVER_M && !lanes.some((l) => l.from < s.to + SLIVER_M && l.to > s.from - SLIVER_M))
-    .map((s) => stretch(s.from, s.to, { type: 'scheme', name: new Set(s.names).size === 1 ? s.names[0]! : null }))
+  const only = (type: 'scheme' | 'shipping', known: Stretch[]) =>
+    joined(official.areas.filter((a) => a.type === type).flatMap((a) => within(line, along, a.rings).map((w) => ({ ...w, names: [a.name] }))), (into, next) => (into.names = [...into.names, ...next.names]))
+      .filter((s) => s.to - s.from >= SLIVER_M && !known.some((l) => l.from < s.to + SLIVER_M && l.to > s.from - SLIVER_M))
+      .map((s) => stretch(s.from, s.to, { type, name: new Set(s.names).size === 1 ? s.names[0]! : null }))
+  const mapped = [...lanes, ...only('scheme', lanes)]
   const deep = joined(official.deep.flatMap((rings) => within(line, along, rings)))
-  const beside = [...lanes, ...schemes].flatMap((l) => {
+  const beside = [...mapped, ...only('shipping', mapped)].flatMap((l) => {
     const over = deep.filter((d) => d.to > l.from && d.from < l.to)
     if (!over.length) return [l]
     const starts = [l.from, ...over.map((d) => d.to)]

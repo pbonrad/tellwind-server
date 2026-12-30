@@ -37,10 +37,12 @@ describe('what lanes are', () => {
   })
 
   it('a scheme by its areas where most of the stretch lies in them', () => {
-    const area = (name: string | null, west: number, east: number) => ({ name, rings: box(west, east) })
+    const area = (name: string | null, west: number, east: number, type: 'scheme' | 'shipping' = 'scheme') => ({ type, name, rings: box(west, east) })
     expect(at({ areas: [area('Off Casquets', 4, 4.04), area('Off Casquets', 4.06, 4.1)], edges: [edge('shipping', upright(4)), edge('shipping', upright(4.1))] })).toEqual({ type: 'scheme', name: 'Off Casquets' })
     expect(at({ areas: [area('Off Casquets', 4, 4.04)] })).toEqual({ type: null, name: null })
     expect(at({ areas: [area('Off Casquets', 4, 4.09), area('Sunk East', 4.095, 4.2)] })).toEqual({ type: 'scheme', name: 'Off Casquets' })
+    // two-way routes
+    expect(at({ areas: [area(null, 4, 4.1, 'shipping')] })).toEqual({ type: 'shipping', name: null })
     expect(at({ areas: [area('Off Casquets', 4, 4.05), area('Sunk East', 4.05, 4.2)] })).toEqual({ type: 'scheme', name: null })
   })
 
@@ -76,10 +78,12 @@ describe('deep-water routes', () => {
   })
 
   it('and schemes without a lane on the map, never one beside a lane', () => {
-    const areas = [{ name: 'Corsica Channel', rings: box(4, 4.04) }, { name: 'Corsica Channel', rings: box(4.04, 4.1) }]
+    const areas = [{ type: 'scheme' as const, name: 'Corsica Channel', rings: box(4, 4.04) }, { type: 'scheme' as const, name: 'Corsica Channel', rings: box(4.04, 4.1) }]
     const schemes = (lanes: Stretch[]) => withOfficial(line, lanes, official({ areas })).map((s) => [s.type, s.name])
     expect(schemes([])).toEqual([['scheme', 'Corsica Channel']])
     expect(schemes([lane(4.05, 4.2)])).toEqual([['shipping', null]])
+    const twoWay = { type: 'shipping' as const, name: null, rings: box(4.3, 4.4) }
+    expect(withOfficial(line, [], official({ areas: [...areas, twoWay] })).map((s) => s.type)).toEqual(['scheme', 'shipping'])
   })
 
   it('a route that starts, or turns, in one', () => {

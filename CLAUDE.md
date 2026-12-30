@@ -100,6 +100,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
   Seascape (`seascape/`, `DEPTHS_ENABLED`; test tiles in `server/test/fixtures/seascape`, `SEASCAPE_TILES_URL`), taken down to the lowest tide with
   `server/data/msl-lat.gz`. They mark a route and never say that the boat fits; not under way (dashboard) and not on share pages.
   Official soundings go before Seascape's depths where a country has them (`soundings/`, `SOUNDINGS_ENABLED`; the Netherlands so far): an addition only, everything works without them.
+  What ships' lanes are: official data in the image (`server/data/ship-routes.json.gz`), in the Baltic HELCOM's, fetched (`seamap/helcom.ts`, `SHIP_ROUTES_ENABLED`; non-commercial, never into the repository; off in tests, e2e and screenshots).
   Official registers of bridges and locks (`registers/`, `REGISTERS_ENABLED`; the Netherlands so far) go before the map's: never a single bridge or lock in the code;
   a closure is shown; a suggested route goes round it where there is a way, and the much shorter one through it is offered beside it (owner, 2026-12-27). Both off in tests, e2e and screenshots (`REGISTERS_ENABLED=false`, `SOUNDINGS_ENABLED=false`).
   Suggested routes (`routing/`, `ROUTING_ENABLED`, off by default) use the same tiles: "suggested, check it on a chart", never "safe", never the destination by themselves.

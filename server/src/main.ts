@@ -12,6 +12,7 @@ import { RouteForecasts } from './planned/weather.ts'
 import { BackgroundWorker } from './worker.ts'
 import { netherlands } from './registers/netherlands.ts'
 import { WaterwayRegisters } from './registers/register.ts'
+import { BalticRoutes } from './seamap/helcom.ts'
 import { SeamapTiles, tileSource } from './seamap/tiles.ts'
 import { Depths } from './seascape/along.ts'
 import { SeascapeTiles } from './seascape/tiles.ts'
@@ -105,6 +106,7 @@ worker = new BackgroundWorker({
   // bridges and locks along routes (0.22): only when switched on
   ...(seamapTiles ? { seamap: seamapTiles } : {}),
   ...(registers ? { registers } : {}),
+  ...(config.shipRoutesEnabled ? { shipRoutes: new BalticRoutes(pool) } : {}),
   onRoutesChecked: (boats) => boats.forEach((b) => app.live.notify(b)),
   ...external,
   ...shared,
@@ -116,6 +118,7 @@ if (!owmKey && !config.simulatedWeather) app.log.warn('OPENWEATHERMAP_API_KEY no
 if (!weather) app.log.warn('WEATHER_SERVICE=off: no weather')
 if (!config.seamapEnabled) app.log.info('SEAMAP_ENABLED=false: no bridges and locks along routes')
 if (config.seamapEnabled && !config.registersEnabled) app.log.info('REGISTERS_ENABLED=false: no official registers of bridges and locks')
+if (config.seamapEnabled && !config.shipRoutesEnabled) app.log.info('SHIP_ROUTES_ENABLED=false: ships\' routes in the Baltic only as OpenStreetMap has them')
 if (weather && !config.simulatedWeather && !config.tidesEnabled) app.log.info('TIDES_ENABLED=false: tides from Open-Meteo, an hour or more off in places')
 if (weather && !config.simulatedWeather && !config.currentsEnabled) app.log.info('CURRENTS_ENABLED=false: currents from Open-Meteo, far off near the coast')
 if (!config.depthsEnabled) app.log.info('DEPTHS_ENABLED=false: no depths along routes')

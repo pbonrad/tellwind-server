@@ -1214,7 +1214,7 @@ export type OnTheWay = {
   breakwaters?: RouteBreakwater[]
   /** Where the line lies for 50 m or more in an area with entry prohibited or restricted, in order along it; not for tracks (0.33). From OpenStreetMap; other restrictions (anchoring, fishing, nature reserves open to boats) are left out. */
   areas?: RouteArea[]
-  /** Where the line lies in ships' routes: the traffic lanes of a separation scheme with the zones between them, clearways and recommended routes, and deep-water routes: one for each crossed, in order along it; not for tracks (0.38). Lanes from OpenStreetMap, what they are from official data (so far for Dutch, British and French waters): none does not mean that there are none. */
+  /** Where the line lies in ships' routes: the traffic lanes of a separation scheme with the zones between them, clearways, recommended and two-way routes, and deep-water routes: one for each crossed, in order along it; not for tracks (0.38). Lanes from OpenStreetMap, what they are from official data (so far for Dutch, British and French waters and the Baltic): none does not mean that there are none. */
   lanes?: RouteLanes[]
   depths?: RouteDepths
 }

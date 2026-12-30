@@ -137,6 +137,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   (overlapping lines reuse them), fetched again after 30 days; `data` NULL = no such tile. Holds no boat data.
 - `waterway_objects`, `waterway_closures`, `waterway_sources` (migration 0057, 0.34): official registers of bridges and locks (registers/),
   what of them is out of service (`part`: one opening or chamber, '' = all; `until_ts` NULL = until further notice) and when each was fetched. The same for all boats, no boat data.
+- `ship_routes` (migration 0078): ships' routes the server fetches itself, one row for each source (so far `helcom`, the Baltic), `data` as `ShipRoutes` in `seamap/ship-routes.ts`. The same for all boats, no boat data.
 - `waterway_schedules` (migration 0073, 0.37): a register's opening times by its own number (`waterway_objects.details.hours` names it), `hours` as in
   `registers/hours.ts`, in local time of `zone`; `waterway_sources.schedules_at` = when they were fetched.
 - `seascape_tiles`, `seascape_coverage` (migration 0052): Seascape's depth tiles (zoom 11 and 8, and 13 for a second look, 0075) and which survey they come from (zoom 8), the same

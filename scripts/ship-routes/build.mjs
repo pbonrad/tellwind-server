@@ -7,8 +7,8 @@
  * Sources, all open data, none for navigation:
  * - Rijkswaterstaat, "Scheepvaart verkeersscheidingsstelsel Noordzee" (CC0, PDOK): the edges of lanes, clearways and recommended
  *   routes, and the separation zones with their scheme's name. Edited 2013 and 2016, no updates planned.
- * - UK Hydrographic Office, "Ships Routeing Measures" (Open Government Licence v3.0, renewed once a year): lanes and zones of the schemes, deep-water routes.
- * - Shom, "Dispositifs de séparation du trafic" (Licence Ouverte 2.0): lanes and zones of the schemes the British data does not have.
+ * - UK Hydrographic Office, "Ships Routeing Measures" (Open Government Licence v3.0, renewed once a year): lanes and zones of the schemes, two-way and deep-water routes.
+ * - Shom, "Dispositifs de séparation du trafic" (Licence Ouverte 2.0): lanes and zones of the schemes the British data does not have, two-way routes.
  *
  * A description or name it does not know stops the build: look at it and add it below, never guess.
  */
@@ -77,11 +77,14 @@ const SCHEMES_ABROAD = {
   'TSS Sunk East': 'Sunk East',
   'TSS Sunk North': 'Sunk North',
   'TSS Sunk South': 'Sunk South',
+  // two-way routes, shown without a name
+  'Long Sand Head Two-way route': null,
+  "Mesures d'organisation du trafic dans les Bouches de Bonifacio": null,
   "Dispositif de Séparation du Trafic au large de l'Ile d'Ouessant": 'Off Ushant',
   'Dispositif de séparation du trafic au large des Casquets': 'Off Casquets',
   'Dispositif de séparation du trafic du Canal de Corse': 'Corsica Channel',
-  // one name for all from Dover to North Hinder: by where the middle lies; those between, around West Hinder, stay without
-  'Dispositif de séparation du trafic Dans le Pas de Calais et les eaux adjacentes': ([lon, lat]) => (lon < 2 ? 'Dover Strait' : lat > 51.6 ? 'North Hinder South' : null),
+  // one name for all from Dover to North Hinder: by where the middle lies
+  'Dispositif de séparation du trafic Dans le Pas de Calais et les eaux adjacentes': ([lon, lat]) => (lon < 2 ? 'Dover Strait' : lat > 51.6 ? 'North Hinder South' : lat < 51.4 ? 'At West Hinder' : null),
 }
 
 /**
@@ -110,7 +113,7 @@ async function read(url) {
 const round = (line) => line.map(([lon, lat]) => [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5])
 const polygons = ({ type, coordinates }) => (type === 'Polygon' ? [coordinates] : coordinates).map((rings) => rings.map(round))
 
-const [lines, zoned, british, ...french] = await Promise.all([read(`${DUTCH}begrenzing/items?f=json&limit=1000`), read(`${DUTCH}seperatiezones/items?f=json&limit=1000`), read(BRITISH), read(`${FRENCH}tsslpt`), read(`${FRENCH}tsezne`)])
+const [lines, zoned, british, twoWay, ...french] = await Promise.all([read(`${DUTCH}begrenzing/items?f=json&limit=1000`), read(`${DUTCH}seperatiezones/items?f=json&limit=1000`), read(BRITISH), read(`${FRENCH}twrtpt`), read(`${FRENCH}tsslpt`), read(`${FRENCH}tsezne`)])
 
 const active = lines.filter((f) => f.properties.status === 'Actief' && !ABROAD.includes(f.properties.systeem))
 const edges = active.flatMap((f) => {
@@ -130,13 +133,13 @@ const zones = zoned.flatMap((f) => {
   return polygons(f.geometry).map((rings) => ({ name: SCHEMES[name.trim()], rings }))
 })
 
-const abroad = (features, name) =>
+const abroad = (features, name, type = 'scheme') =>
   features.flatMap((f) => {
     const what = f.properties[name].trim()
     if (!(what in SCHEMES_ABROAD)) throw new Error(`Unknown scheme: "${what}"`)
     const scheme = SCHEMES_ABROAD[what]
     const middle = (rings) => [0, 1].map((k) => (Math.min(...rings[0].map((p) => p[k])) + Math.max(...rings[0].map((p) => p[k]))) / 2)
-    return scheme === undefined ? [] : polygons(f.geometry).map((rings) => ({ name: typeof scheme === 'function' ? scheme(middle(rings)) : scheme, rings }))
+    return scheme === undefined ? [] : polygons(f.geometry).map((rings) => ({ type, name: type === 'shipping' ? null : typeof scheme === 'function' ? scheme(middle(rings)) : scheme, rings }))
   })
 const inside = ([x, y], rings) => rings.flatMap((r) => r.slice(1).map((b, i) => [r[i], b])).filter(([a, b]) => a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]).length % 2 === 1
 /** Whether most of a polygon lies in others: of a grid of places in it, more than half do. */
@@ -147,7 +150,7 @@ const covered = ({ rings }, others) => {
   return places.filter((p) => others.some((o) => inside(p, o.rings))).length > places.length / 2
 }
 const known = abroad(british.filter((f) => /^Traffic Separation (Scheme Lanes|Zones)$/.test(f.properties.feature_ty)), 'inform')
-const areas = [...known, ...abroad(french.flat(), 'nom').filter((a) => !covered(a, known))]
+const areas = [...known, ...abroad(french.flat(), 'nom').filter((a) => !covered(a, known)), ...abroad(british.filter((f) => f.properties.feature_ty === 'Two-way Routes'), 'inform', 'shipping'), ...abroad(twoWay, 'nom', 'shipping')]
 if (known.length < 80 || areas.length === known.length) throw new Error(`Only ${known.length} British and ${areas.length - known.length} French areas`)
 
 const side = (what) => {
@@ -176,4 +179,4 @@ if (deep.length < 10) throw new Error(`Only ${deep.length} deep-water routes`)
 
 const out = path.resolve(import.meta.dirname, '../../server/data/ship-routes.json.gz')
 fs.writeFileSync(out, zlib.gzipSync(JSON.stringify({ edges, zones, areas, deep }), { level: 9 }))
-console.log(`${out}: ${edges.length} edges, ${zones.length} zones, ${known.length} British and ${areas.length - known.length} French areas, ${deep.length} deep-water areas, ${Math.round(fs.statSync(out).size / 1024)} kB`)
+console.log(`${out}: ${edges.length} edges, ${zones.length} zones, ${known.length} British and ${areas.length - known.length} French areas and two-way routes, ${deep.length} deep-water areas, ${Math.round(fs.statSync(out).size / 1024)} kB`)

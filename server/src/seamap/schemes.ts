@@ -2,7 +2,7 @@ import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { distances, part, perDegree } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
-import { sameWater, shipRouteAt, type ShipRoute } from './ship-routes.ts'
+import { sameWater, shipRouteAt, shipRoutes, type ShipRoute } from './ship-routes.ts'
 
 type Place = [number, number]
 
@@ -74,7 +74,7 @@ function crossing([a, b]: Leg, [c, d]: Leg): number | null {
  * long), with the separation zones between them; in order along it. Lanes as in routing/schemes.ts. What each really is, official data says where it knows
  * (ship-routes.ts): a clearway beside a scheme is an entry of its own.
  */
-export function lanesAlong(line: number[][], tiles: Tile[], zoom: number): LanesStretch[] {
+export function lanesAlong(line: number[][], tiles: Tile[], zoom: number, official = shipRoutes()): LanesStretch[] {
   const mapped = schemesIn(tiles, zoom)
   if (!mapped.lanes.length) return []
   const along = distances(line)
@@ -130,7 +130,7 @@ export function lanesAlong(line: number[][], tiles: Tile[], zoom: number): Lanes
     } else if (zone && !inZone(p)) zone = false
   }
   const stretch = ({ from, to }: { from: number; to: number }) => ({ from, to, middle: part(line, along, (from + to) / 2, (from + to) / 2)[0]! as Place, line: part(line, along, from, to) as Place[] })
-  const known = (s: ReturnType<typeof stretch>) => shipRouteAt(s, mapped.lanes)
+  const known = (s: ReturnType<typeof stretch>) => shipRouteAt(s, mapped.lanes, official)
   const crossings: { from: number; to: number; type: ShipRoute['type'] }[] = []
   for (const r of runs) {
     const { type } = known(stretch(r))
