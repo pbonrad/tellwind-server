@@ -149,6 +149,25 @@ export function strongest(g: CurrentGrid, { x, y }: SquareId, parts: number): { 
   return [...best.values()].map((k) => ({ lat: digits(g.lat0 + Math.floor(k / g.nx) * g.dy), lon: digits(g.lon0 + (k % g.nx) * g.dx) }))
 }
 
+/**
+ * A newer forecast that has not begun yet (BSH's of the afternoon begins the next day), with the hours until then from the one before it, up to half a
+ * day back. As it is where they do not fit together.
+ */
+export function withEarlier(before: CurrentGrid, g: CurrentGrid, now: number): CurrentGrid {
+  const same = (['lon0', 'lat0', 'dx', 'dy', 'nx', 'ny'] as const).every((k) => before[k] === g[k])
+  const from = Math.max(before.from, Math.floor(now / HOUR) * HOUR - 12 * HOUR)
+  if (!same || from >= g.from || before.from + before.hours * HOUR < g.from) return g
+  const size = g.nx * g.ny
+  const [skipped, added] = [(from - before.from) / HOUR, (g.from - from) / HOUR]
+  const join = (old: Int16Array, next: Int16Array) => {
+    const out = new Int16Array((added + g.hours) * size)
+    out.set(old.subarray(skipped * size, (skipped + added) * size))
+    out.set(next, added * size)
+    return out
+  }
+  return { ...g, from, hours: added + g.hours, u: join(before.u, g.u), v: join(before.v, g.v) }
+}
+
 const [deflated, inflated] = [promisify(deflate), promisify(inflate)]
 export async function pack(g: CurrentGrid): Promise<{ shape: GridShape; data: Buffer }> {
   const { u, v, ...shape } = g

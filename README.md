@@ -239,6 +239,8 @@ All boat data is stored only on your server. Tellwind asks these outside service
   of the currents there and around the part of the map shown, at most every 6 hours: for the Wadden Sea and the Zeeland delta one file for the whole area from GitHub (15 to 25 MB, prepared by
   [signalk-router-data](https://github.com/marcelrv/signalk-router-data)), elsewhere blocks of 1° by 0.5° from noos.matroos.rws.nl (about 20 MB each). Never for a position. Set
   `CURRENTS_ENABLED=false` to switch this off, the arrows on the map with it.
+- **BSH's currents** (Germany's hydrographic office): the same in the western Baltic, the Belts and the southern Kattegat: files for a whole area from ftp.bsh.de by FTP (3 to 40 MB
+  a time, at most twice a day). Never for a position. A firewall that blocks FTP leaves Open-Meteo's currents there. The same switch.
 - **OpenWeatherMap** (place names): only if you set a key. The server then sends it the start and
   end positions of tracks.
 - **Open Waters Seamap** (bridges and locks along routes and tracks): the server fetches the map tiles
@@ -715,7 +717,7 @@ Good to know:
   - **The current** is there where it makes 20 minutes or more between a good and a bad departure: what it saves (*−22 min*) or costs (*+35 min*) on
     your passage compared with none, and the good times to leave in violet, at most about 15 minutes longer than the fastest of that tide.
     Only the tidal part of a route counts: from Lelystad to Texel the box also says when to be at the Stevinsluis, whatever your speed on the lake. In the Wadden Sea and
-    the Zeeland delta it looks a week ahead, elsewhere on Rijkswaterstaat's currents two days; where only the ocean model is left it says nothing.
+    the Zeeland delta it looks a week ahead, elsewhere two days on Rijkswaterstaat's currents, three on BSH's in the western Baltic; where only the ocean model is left it says nothing.
   - **Tide gauges** on the map (also on the dashboard, there for now): the bar is as full as the water stands between the lowest and the highest tide at the
     chosen departure, the arrow says whether it rises or falls. Zoom in where they are missing. A click shows the height, the next high or low water and
     the day's curve; point at the curve to read it, the arrows go to another day. Heights are above the lowest tide, so add them to the
@@ -1279,13 +1281,15 @@ Some gauges are free for **non-commercial use** only, as Open-Meteo is.
 **The current is an estimate.** On the Dutch coast, the east coast of the UK (up to about Aberdeen), in the German Bight and the Channel it comes from Rijkswaterstaat's model (points about 270 m apart, tide and wind,
 48 hours ahead); in the Wadden Sea and the Zeeland delta later days and past tracks have the tidal current, which knows no wind. Compared with measurements
 at five Dutch stations over two weeks in December 2026 the model was within about 0.2 to 0.45 kn and 20 minutes; at Den Helder the strongest currents came out too weak.
-Outside the Netherlands, so also on the UK coast, it has not been compared with measurements, and rivers and backwaters there can be missing.
-Everywhere else, and there after 48 hours, it comes from Open-Meteo's ocean model (about 8 km apart), which
+In the western Baltic, the Belts and the southern Kattegat it comes from the German BSH's model (points 0.5 nm apart, tide, wind and density, the mean of the upper 5 m, 3 days ahead). Compared with
+11 current meters over ten days in December 2026 it was within about 0.4 to 0.5 kn in the Belts. In the narrow Sound between Køge Bugt and Kullen it was up to 0.9 kn off, so Tellwind has no arrows there.
+Outside the Netherlands, so also on the UK coast, Rijkswaterstaat's model has not been compared with measurements, and rivers and backwaters there can be missing.
+Everywhere else, and there after the forecast's end, it comes from Open-Meteo's ocean model (about 8 km apart), which
 says itself that it is not suitable for coastal navigation: at Den Helder and in the Ems it flowed the wrong way half of the time. In harbours, narrow channels and
 estuaries the real current can differ a lot from any of them. The web app says so when you hover over *Current*. Tide and current are stored with
 the weather, so the history has them too. The first time a place is looked at Open-Meteo's or the tidal current is shown for a moment, until the forecast has been fetched; the arrows on the map appear once it has.
 Older tracks in the Wadden Sea and the delta get their currents again by the tide; elsewhere they keep Open-Meteo's, since Rijkswaterstaat keeps its forecasts for about two weeks only.
-Sources: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos); for the Wadden Sea and the delta processed by signalk-router-data, CC BY 4.0.
+Sources: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos); for the Wadden Sea and the delta processed by signalk-router-data, CC BY 4.0; Bundesamt für Seeschifffahrt und Hydrographie (BSH), CC BY 4.0, cut to the hours and areas needed.
 
 **After updating to 0.36.0** the server works out the stored sea levels again in the background, 100 at a time.
 
@@ -1396,7 +1400,7 @@ Set these in `.env`:
 | `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): names the start and end places of tracks and the home harbour. Optional. |
 | `WEATHER_SERVICE` | `open-meteo` | `open-meteo` = weather from [Open-Meteo](https://open-meteo.com) (no key, non-commercial use); `off` = no weather |
 | `TIDES_ENABLED` | `true` | High and low water from [Open Waters](https://openwaters.io/tides/database)' tide gauges (partly for non-commercial use only). `false` = from Open-Meteo's ocean model, an hour or more off in places such as the Wadden Sea, there are no tide gauges on the map, and planned routes don't say when there is enough water |
-| `CURRENTS_ENABLED` | `true` | Currents from Rijkswaterstaat's model on the Dutch coast, the east coast of the UK, in the German Bight and the Channel, fetched only where a boat, a route or the map shown needs them. `false` = from Open-Meteo's ocean model, far off near the coast, and no current arrows on the map |
+| `CURRENTS_ENABLED` | `true` | Currents from Rijkswaterstaat's model on the Dutch coast, the east coast of the UK, in the German Bight and the Channel, and from BSH's in the western Baltic and the Belts, fetched only where a boat, a route or the map shown needs them. `false` = from Open-Meteo's ocean model, far off near the coast, and no current arrows on the map |
 | `OPEN_METEO_API_KEY` | | Key of a paid Open-Meteo plan (commercial use); unset = the free API |
 | `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |

@@ -8,7 +8,7 @@ import type { Flow } from './grid.ts'
  * The weather service with better currents. Open-Meteo's ocean model (8 km) is no good inshore. Compared on 2026-12-27 with
  * measurements of two weeks at five stations, hours with at least 0.5 kn: at Den Helder and in the Ems it flowed the wrong way half
  * of the time, Rijkswaterstaat's model in 1 hour of about 1300; that one is within 0.2 to 0.45 kn and 20 minutes. So, for each hour:
- * 1. Rijkswaterstaat's forecast (forecast.ts), 48 hours ahead
+ * 1. Rijkswaterstaat's forecast (forecast.ts), 48 hours ahead; in the western Baltic BSH's, 3 days (bsh.ts)
  * 2. the tidal current from constants (constants.ts), in the Wadden Sea and the Zeeland delta
  * 3. Open-Meteo's
  * On land and in lakes beside tidal water there is none, rather than the one of the water next to it. Estimates, never for navigation.

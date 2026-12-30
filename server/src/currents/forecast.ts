@@ -1,5 +1,5 @@
 import type { Pool } from '../db.ts'
-import { cut, flowsAt, pack, SQUARE, squareAt, strongest, unpack, type CurrentGrid, type Flow, type GridShape, type SquareId } from './grid.ts'
+import { cut, flowsAt, pack, SQUARE, squareAt, strongest, unpack, withEarlier, type CurrentGrid, type Flow, type GridShape, type SquareId } from './grid.ts'
 
 /**
  * The forecast currents, in squares kept in the database. Asking never waits for the services they come from: it answers with what is
@@ -10,8 +10,17 @@ export interface CurrentSource {
   name: string
   /** The block a square is fetched with; null: not covered. */
   block(square: SquareId): string | null
-  /** A block's forecast (null: the model has nothing there) and the squares it fills. Throws when it cannot be had. */
-  load(block: string, now: number): Promise<{ grid: CurrentGrid | null; whole: { x: number; y: number; nx: number; ny: number } }>
+  /**
+   * A block's forecast (null: the model has nothing there) and the squares it fills. Throws when it cannot be had. `run` names the forecast; asked
+   * again with that of the last time, a source may answer 'unchanged' instead of fetching the same one.
+   */
+  load(block: string, now: number, run?: string): Promise<{ grid: CurrentGrid | null | 'unchanged'; whole: Squares; run?: string }>
+}
+interface Squares {
+  x: number
+  y: number
+  nx: number
+  ny: number
 }
 
 const HOUR = 3_600_000
@@ -47,6 +56,8 @@ export class CurrentForecast {
   readonly #places = new Map<string, { until: number; places: Place[] }>()
   readonly #waiting = new Map<string, { id: SquareId; weather: boolean }>()
   readonly #paused = new Map<string, number>()
+  /** The forecast stored last, by source and block. */
+  readonly #runs = new Map<string, string>()
   #working: Promise<void> | undefined
 
   constructor(opts: ForecastOptions) {
@@ -155,8 +166,17 @@ export class CurrentForecast {
       const block = source.block(id)
       if (block === null || (this.#paused.get(source.name) ?? 0) > this.#now()) continue
       try {
-        const { grid, whole } = await source.load(block, this.#now())
-        if (await this.#store(grid, whole)) this.#opts.onStored?.()
+        const key = `${source.name} ${block}`
+        let { grid, whole, run } = await source.load(block, this.#now(), this.#runs.get(key))
+        if (grid === 'unchanged') {
+          if (await this.#keep(whole)) return
+          ;({ grid, whole, run } = await source.load(block, this.#now()))
+          if (grid === 'unchanged') throw new Error('Currents: no forecast to keep')
+        }
+        this.#runs.delete(key)
+        const stored = await this.#store(grid, whole)
+        if (run) this.#runs.set(key, run)
+        if (stored) this.#opts.onStored?.()
         return
       } catch (err) {
         this.#paused.set(source.name, this.#now() + PAUSE_MS)
@@ -165,13 +185,32 @@ export class CurrentForecast {
     }
   }
 
+  /** The same forecast is still the newest; false: some of its squares are not there. */
+  async #keep(whole: Squares): Promise<boolean> {
+    const { rowCount } = await this.#opts.pool.query('UPDATE current_squares SET fetched_at = $5 WHERE x >= $1 AND x < $2 AND y >= $3 AND y < $4', [whole.x, whole.x + whole.nx, whole.y, whole.y + whole.ny, new Date(this.#now())])
+    if (rowCount !== whole.nx * whole.ny) return false
+    this.#eachOf(whole, (key) => {
+      this.#memory.delete(key)
+      this.#waiting.delete(key)
+    })
+    return true
+  }
+
+  #eachOf(whole: Squares, each: (key: string) => void): void {
+    for (let y = whole.y; y < whole.y + whole.ny; y++) for (let x = whole.x; x < whole.x + whole.nx; x++) each(`${x}/${y}`)
+  }
+
   /** Whether the weather waited for any of it. */
-  async #store(grid: CurrentGrid | null, whole: { x: number; y: number; nx: number; ny: number }): Promise<boolean> {
+  async #store(grid: CurrentGrid | null, whole: Squares): Promise<boolean> {
     let weather = false
     const at = new Date(this.#now())
     for (let y = whole.y; y < whole.y + whole.ny; y++) {
       for (let x = whole.x; x < whole.x + whole.nx; x++) {
-        const part = grid && cut(grid, { x, y })
+        let part = grid && cut(grid, { x, y })
+        if (part && part.from > this.#now()) {
+          const before = await this.#read({ x, y })
+          if (before?.grid) part = withEarlier(before.grid, part, this.#now())
+        }
         const packed = part && (await pack(part))
         await this.#opts.pool.query(
           `INSERT INTO current_squares (x, y, grid, data, fetched_at) VALUES ($1, $2, $3, $4, $5)

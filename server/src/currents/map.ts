@@ -10,7 +10,7 @@ import type { Flow } from './grid.ts'
 
 /**
  * The current arrows on the map (owner's decisions 2026-12-27, after Navionics): where to draw them and how the water flows there over
- * a day, so that the web app turns and fills them for any moment without asking again. Only where Rijkswaterstaat's model
+ * a day, so that the web app turns and fills them for any moment without asking again. Only where Rijkswaterstaat's or BSH's model
  * reaches: by its forecast, for the other hours by the tide alone where there are constants. Never for navigation.
  */
 export interface Area {

@@ -5,16 +5,19 @@ import { NONE, type CurrentGrid } from './grid.ts'
  * grid from the south-west, simply packed, with a bitmap for land. Anything else throws.
  */
 const HOUR = 3_600_000
-const pause = () => new Promise<void>((go) => setImmediate(go))
+export const pause = () => new Promise<void>((go) => setImmediate(go))
 /** GRIB writes a negative number as its sign and its amount. */
-const signed16 = (v: number) => (v & 0x8000 ? -(v & 0x7fff) : v)
+export const signed16 = (v: number) => (v & 0x8000 ? -(v & 0x7fff) : v)
 const signed32 = (v: number) => (v & 0x8000_0000 ? -(v & 0x7fff_ffff) : v)
-const MOST_POINTS = 1_000_000
+export const MOST_POINTS = 1_000_000
 const MOST_HOURS = 200
+/** An hour's speeds towards the east and the north. */
+export type Hours = Map<number, { u?: Int16Array; v?: Int16Array }>
+type Shape = Omit<CurrentGrid, 'u' | 'v' | 'from' | 'hours'>
 
 export async function readGrib(file: Buffer): Promise<CurrentGrid> {
-  let shape: Omit<CurrentGrid, 'u' | 'v' | 'from' | 'hours'> | undefined
-  const hours = new Map<number, { u?: Int16Array; v?: Int16Array }>()
+  let shape: Shape | undefined
+  const hours: Hours = new Map()
   for (let at = 0; at < file.length; ) {
     if (file.toString('latin1', at, at + 4) !== 'GRIB' || file[at + 7] !== 2) throw new Error('Currents: not a GRIB2 file')
     const end = at + Number(file.readBigUInt64BE(at + 8))
@@ -50,13 +53,18 @@ export async function readGrib(file: Buffer): Promise<CurrentGrid> {
     // 25 MB in one go would hold up every other request
     await pause()
   }
+  return assembled(shape, hours)
+}
+
+/** One grid of the hours read; throws when one is missing. */
+export function assembled(shape: Shape | undefined, hours: Hours): CurrentGrid {
   const times = [...hours.keys()].sort((a, b) => a - b)
-  if (!shape || times.length < 2 || times.length > MOST_HOURS || times.some((t, i) => t !== times[0]! + i * HOUR)) throw new Error('Currents: hours are missing in the GRIB2 file')
+  if (!shape || times.length < 2 || times.length > MOST_HOURS || times.some((t, i) => t !== times[0]! + i * HOUR)) throw new Error('Currents: hours are missing in the GRIB file')
   const size = shape.nx * shape.ny
   const grid: CurrentGrid = { ...shape, from: times[0]!, hours: times.length, u: new Int16Array(size * times.length), v: new Int16Array(size * times.length) }
   times.forEach((t, h) => {
     const { u, v } = hours.get(t)!
-    if (!u || !v) throw new Error('Currents: one direction is missing in the GRIB2 file')
+    if (!u || !v) throw new Error('Currents: one direction is missing in the GRIB file')
     grid.u.set(u, h * size)
     grid.v.set(v, h * size)
   })
@@ -69,19 +77,23 @@ function values(s5: Buffer, s6: Buffer, s7: Buffer, size: number): Int16Array {
   const reference = s5.readFloatBE(11)
   const scale = 2 ** signed16(s5.readUInt16BE(15))
   const tens = 10 ** signed16(s5.readUInt16BE(17))
-  const bits = s5[19]!
-  if (bits > 24 || s6.length < 6 + size / 8 || s7.length < 5 + (count * bits) / 8) throw new Error('Currents: GRIB2 values are missing')
+  return unpacked(s6.subarray(6), s7.subarray(5), { bits: s5[19]!, count, size }, (packed) => (reference + packed * scale) / tens)
+}
+
+/** Simply packed values in m/s, `count` of them, as mm/s in the places the bitmap marks. */
+export function unpacked(bitmap: Buffer, data: Buffer, { bits, count, size }: { bits: number; count: number; size: number }, value: (packed: number) => number): Int16Array {
+  if (bits > 24 || bitmap.length < size / 8 || data.length < (count * bits) / 8) throw new Error('Currents: GRIB values are missing')
   const out = new Int16Array(size).fill(NONE)
   // `held`: the bits read and not yet used, `have` of them
-  let [byte, have, held, n] = [5, 0, 0, 0]
+  let [byte, have, held, n] = [0, 0, 0, 0]
   for (let i = 0; i < size; i++) {
-    if (!(s6[6 + (i >> 3)]! & (0x80 >> (i & 7)))) continue
-    if (n++ >= count) throw new Error('Currents: GRIB2 bitmap and values differ')
-    for (; have < bits; have += 8) held = held * 256 + s7[byte++]!
+    if (!(bitmap[i >> 3]! & (0x80 >> (i & 7)))) continue
+    if (n++ >= count) throw new Error('Currents: GRIB bitmap and values differ')
+    for (; have < bits; have += 8) held = held * 256 + data[byte++]!
     have -= bits
     const packed = Math.floor(held / 2 ** have)
     held -= packed * 2 ** have
-    out[i] = Math.max(-32_000, Math.min(32_000, Math.round(((reference + packed * scale) / tens) * 1000)))
+    out[i] = Math.max(-32_000, Math.min(32_000, Math.round(value(packed) * 1000)))
   }
   return out
 }

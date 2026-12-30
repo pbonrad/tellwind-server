@@ -1,8 +1,14 @@
+import { readFileSync } from 'node:fs'
+import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { strToU8, zipSync } from 'fflate'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { bsh, newest } from '../src/currents/bsh.ts'
+import { bunzip2 } from '../src/currents/bzip2.ts'
 import { flows, TidalConstants } from '../src/currents/constants.ts'
 import { CurrentForecast, FRESH_MS, type CurrentSource } from '../src/currents/forecast.ts'
+import { ftpFolder } from '../src/currents/ftp.ts'
 import { readGrib } from '../src/currents/grib.ts'
+import { readGrib1 } from '../src/currents/grib1.ts'
 import { cut, flowsAt, NONE, pack, squareAt, strongest, unpack, type CurrentGrid } from '../src/currents/grid.ts'
 import { waves } from '../src/currents/harmonics.ts'
 import { joined, readNetcdf, rijkswaterstaat } from '../src/currents/matroos.ts'
@@ -199,6 +205,139 @@ describe('the files', () => {
   })
 })
 
+describe('BSH’s files', () => {
+  /** Two days of a 4 by 3 grid with land in one corner: 0.5 m/s to the east on the first, 1 on the second, 0.25 to the south. */
+  const file = (day: string) => readFileSync(new URL(`fixtures/currents/day${day}.grb.bz2`, import.meta.url))
+  const packed = Buffer.from(
+    'QlpoOTFBWSZTWfxpeiEAAZd/////////////////////////////////////////////wAJ8ABZJAAAAAAAAAAATAAAAAAAAAAAJgAAAAAAAAAAAAAAAAABMBMGSaEwEwTTAAATTTAAAAATABMDQAAAAJpkwAAAEwAAAAAAAAAAAAAATCZEmAAmAAJgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANPKqVNBoDQA0AaADQ0yZAAaMQNAAZGQaMExAZNDIA0ZGmjQyAA0AaAGmgAaaBk0MmmjQDQAA0aBixGLEIEQjAUqkBINKLIwFCkjIJEpaIxjBBEFSimmEEYwVGAIyJIwjBBjRI00n02LAWIBZCWLEYpAViRRUkYjSq0wFjAgJSS7tiWICgiwUVRaoIyMZCCMIwSII0JESMFSLFgUqUgSMiIRYU0ESMBBSgSCgsBYxkQVAEaWiJEogtFQVERoIChTClQIxg0UEY0EZBFpKBYKwgKlAIDFY0qwaSI0CUMgRjEiBAgiMgSEEECFDQkBQjVNMiwiNRSmEBJCBSBCBI8VoGf6DoVl0PRA4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/QEFCQ0RFRkdISUpLTE1O+6eoKKkpqiqrK6ws/haW1xdXl8IwegIIxgAAMYUAAxAvcGwgg0MBsrMztDS1NbY2tze4OLk5ujq7O7w8vT2+fl9/T8//uAgYKDhIWGh4iJiouMjZKTlJWWl5iZmpucnZ6foKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr/AwcLDxMXGx8jJysvMzc7P0NHS09TV1tfY2drb3N3e3+Dh4uPk5ebnhOjo6err7O3u7/Dx8vPv8PH++Xn6fIF6zH+9vf/i7kinChIfjS9EIQlpoOTFBWSZTWSaKAjQAAAKBgA4BiAAgACIYaDAHAphdyRThQkCaKAjQ',
+    'base64',
+  )
+
+  it('bzip2: long runs, a second file behind the first, damaged ones refused', async () => {
+    const all = await bunzip2(packed, 10_000)
+    expect(all.length).toBe(1000 + 256 + 4 + 8 + 700 + 6)
+    expect([all.subarray(0, 1000).every((v) => v === 97), [...all.subarray(1000, 1256)].every((v, i) => v === i)]).toEqual([true, true])
+    expect(all.toString('latin1', 1256, 1268)).toBe('bbbbcccccccc')
+    expect(all.toString('latin1', all.length - 6)).toBe('second')
+    await expect(bunzip2(packed, 1500)).rejects.toThrow('too large')
+    await expect(bunzip2(packed.subarray(0, 200), 10_000)).rejects.toThrow('cannot be read')
+    const damaged = Buffer.from(packed)
+    damaged[300]! ^= 4
+    await expect(bunzip2(damaged, 10_000)).rejects.toThrow('Currents')
+    await expect(bunzip2(Buffer.from('<html>'), 10_000)).rejects.toThrow('cannot be read')
+  })
+  it('GRIB1: the full hours of the quarters', async () => {
+    const raw = await bunzip2(file('00'), 100_000)
+    const g = await readGrib1(raw)
+    expect([g.nx, g.ny, g.lon0, g.lat0, g.from, g.hours]).toEqual([4, 3, 9.507, 54.704, T0 + HOUR, 24])
+    expect(g.dx).toBeCloseTo(0.014)
+    expect([...g.u.subarray(0, 4)]).toEqual([500, 500, 500, NONE])
+    expect(g.v[12 * 23]).toBe(-250)
+    await expect(readGrib1(raw.subarray(0, 1000))).rejects.toThrow('cut off')
+    await expect(readGrib1(raw.subarray(0, (raw.length / 192) * 15))).rejects.toThrow('direction')
+    await expect(readGrib1(grib(grid(5, 53, 3, 3, 2, () => 1)))).rejects.toThrow('not a GRIB1')
+  })
+  it('which area serves a place: the small ones first, not the Sound, the Elbe or beyond', () => {
+    const s = bsh()
+    const at = (lat: number, lon: number) => s.block(squareAt(lat, lon))
+    // Great Belt, Kiel, Travemünde, Stralsund, Aarhus, Flensburg
+    expect([at(55.34, 11.02), at(54.38, 10.18), at(53.98, 10.9), at(54.33, 13.12), at(56.15, 10.3), at(54.82, 9.45)]).toEqual(['blt', 'kbu', 'mbu', 'rgn', 'wb', 'wb'])
+    // Helsingør, Drogden; Hamburg, Cuxhaven, Gotland
+    expect([at(56.04, 12.65), at(55.53, 12.71), at(53.54, 9.8), at(53.9, 8.7), at(57.5, 18.5)]).toEqual([null, null, null, null, null])
+  })
+  it('the latest file for each day from today on', () => {
+    const names = ['2026053100_01', '2026060100_00', '2026060100_01', '2026060100_02', '2026060112_01', '2026053100_00'].map((n) => `Current_blt_${n}.grb.bz2`)
+    const short = (l: string[]) => l.map((n) => n.slice(12, 25))
+    expect(short(newest([...names, 'Current_kbu_2026060112_00.grb.bz2', 'README'], 'blt', T0 + 5 * HOUR))).toEqual(['2026060100_00', '2026060112_01', '2026060100_02'])
+    expect(short(newest(names, 'blt', T0 + 30 * HOUR))).toEqual(['2026060112_01', '2026060100_02'])
+    expect(() => newest(names, 'blt', T0 + 80 * HOUR)).toThrow('no forecast')
+  })
+  it('the days in one, and the same forecast not fetched twice', async () => {
+    const got: string[] = []
+    const s = bsh((async (_url, work) =>
+      work({
+        names: async () => ['Current_blt_2026060100_00.grb.bz2', 'Current_blt_2026060100_01.grb.bz2'],
+        get: async (name) => (got.push(name), file(name.slice(23, 25))),
+      })) as typeof ftpFolder)
+    const first = await s.load('blt', T0 + 6 * HOUR)
+    const g = first.grid as CurrentGrid
+    expect([g.from, g.hours, g.u[0], g.u[12 * 47]]).toEqual([T0 + HOUR, 48, 500, 1000])
+    expect((await s.load('blt', T0 + 13 * HOUR, first.run)).grid).toBe('unchanged')
+    expect(got).toHaveLength(2)
+  })
+})
+
+describe('the FTP client', () => {
+  let server: Server | undefined
+  const sockets = new Set<Socket>()
+  afterEach(async () => {
+    for (const s of sockets) s.destroy()
+    await new Promise((done) => (server ? server.close(done) : done(null)))
+  })
+  /** A small FTP server; `answer` gives the data of a command, or what goes wrong. */
+  async function serve(answer: (command: string) => Buffer | 'refuse' | 'silent' | 'broken' | 'slow', heard: string[] = []): Promise<string> {
+    const listen = (s: Server) => new Promise<number>((done) => s.listen(0, '127.0.0.1', () => done((s.address() as AddressInfo).port)))
+    server = createServer((control) => {
+      sockets.add(control)
+      control.on('error', () => {})
+      let data: Promise<Socket>
+      control.write('220-Welcome\r\n220-331 is only text\r\n220 \r\n')
+      control.on('data', async (part) => {
+        const command = part.toString().trim()
+        heard.push(command)
+        const verb = command.split(' ')[0]!
+        if (verb === 'USER') return control.write('331 Password\r\n')
+        if (verb === 'PASS') return control.write('230 In\r\n')
+        if (verb === 'TYPE') return control.write('200 Binary\r\n')
+        if (verb === 'CWD') return control.write('250 There\r\n')
+        if (verb === 'EPSV') {
+          const passive = createServer()
+          data = new Promise((done) => passive.once('connection', (s) => (sockets.add(s), s.on('error', () => {}), passive.close(), done(s))))
+          return control.write(`229 Extended Passive Mode (|||${await listen(passive)}|)\r\n`)
+        }
+        const body = answer(command)
+        if (body === 'refuse') return control.write('550 No such file\r\n')
+        control.write('150 Here it comes\r\n')
+        if (body === 'silent') return
+        const s = await data
+        if (body === 'slow') {
+          for (let i = 0; i < 12; i++) {
+            s.write('part')
+            await new Promise((done) => setTimeout(done, 100))
+          }
+          return s.end(() => control.write('226 Done\r\n'))
+        }
+        if (body === 'broken') return s.end('half', () => control.write('426 Broken off\r\n'))
+        s.end(body, () => control.write('226 Done\r\n'))
+      })
+    })
+    return `ftp://127.0.0.1:${await listen(server)}/currents/`
+  }
+
+  it('lists and reads', async () => {
+    const heard: string[] = []
+    const url = await serve((c) => Buffer.from(c === 'NLST' ? 'a.bz2\r\nb.bz2\r\n' : 'x'.repeat(200_000)), heard)
+    const [names, size] = await ftpFolder(url, async (f) => [await f.names(), (await f.get('a.bz2', 200_000)).length], { timeoutMs: 5000 })
+    expect([names, size]).toEqual([['a.bz2', 'b.bz2'], 200_000])
+    expect(heard).toEqual(['USER anonymous', 'PASS anonymous', 'TYPE I', 'CWD /currents/', 'EPSV', 'NLST', 'EPSV', 'RETR a.bz2'])
+  })
+  it('fails on a file that is missing, too large, broken off or never comes', async () => {
+    const url = await serve((c) => (c.endsWith('large') ? Buffer.alloc(50_000) : c.endsWith('silent') ? 'silent' : c.endsWith('slow') ? 'slow' : c.endsWith('broken') ? 'broken' : 'refuse'))
+    const get = (name: string, silentMs = 5000) => ftpFolder(url, (f) => f.get(name, 10_000), { timeoutMs: 10_000, silentMs })
+    await expect(get('none')).rejects.toThrow('FTP 550')
+    await expect(get('large')).rejects.toThrow('too large')
+    await expect(get('broken')).rejects.toThrow('FTP 426')
+    await expect(get('silent', 500)).rejects.toThrow('does not answer')
+    // slower than that altogether, but never silent for so long
+    expect((await get('slow', 700)).toString()).toBe('part'.repeat(12))
+    await expect(ftpFolder(url, (f) => f.get('silent', 10_000), { timeoutMs: 200 })).rejects.toThrow('too slow')
+    await expect(get('x\r\nDELE y')).rejects.toThrow('not an FTP command')
+  })
+  it('fails when nobody is there', async () => {
+    await expect(ftpFolder('ftp://127.0.0.1:1/', (f) => f.names(), { timeoutMs: 2000 })).rejects.toThrow('ECONNREFUSED')
+  })
+})
+
 describe('the forecast', () => {
   let pool: Pool
   beforeAll(async () => void (pool = await testPool()))
@@ -217,10 +356,16 @@ describe('the forecast', () => {
 
   it('answers with what is there and fetches in the background, once for a whole block', async () => {
     const s = source()
+    // it comes only once both have been answered, however busy the computer
+    const { load } = s
+    let come = () => {}
+    const answered = new Promise<void>((done) => (come = done))
+    s.load = async (...a) => (await answered, load(...a))
     let [now, arrived] = [T0, 0]
     const options = { pool, sources: [s], now: () => now, onStored: () => arrived++ }
     const f = new CurrentForecast(options)
     expect(await Promise.all([f.at(53.05, 5.1, [T0]), f.at(53.15, 5.3, [T0])])).toEqual([null, null])
+    come()
     await f.idle()
     expect([s.calls, arrived]).toEqual([1, 1])
     expect(await f.at(53.15, 5.3, [T0, T0 + 60 * HOUR])).toEqual([[0.5, 0], null])
@@ -237,6 +382,45 @@ describe('the forecast', () => {
     await again.at(53.05, 5.1, [T0])
     await again.idle()
     expect(s.calls).toBe(2)
+  })
+  it('an unchanged forecast is kept for another while, fetched again when a square of it is gone', async () => {
+    const asked: (string | undefined)[] = []
+    const s: CurrentSource = {
+      name: 'a',
+      block: ({ x }) => (x === 25 ? 'a' : null),
+      load: async (_b, _n, run) => (asked.push(run), { grid: run ? 'unchanged' : grid(5, 53, 21, 21, 49, () => 0.5), whole: { x: 25, y: 530, nx: 1, ny: 2 }, run: 'one' }),
+    }
+    let now = T0
+    const f = new CurrentForecast({ pool, sources: [s], now: () => now })
+    const ask = async () => {
+      await f.at(53.05, 5.1, [T0])
+      await f.idle()
+    }
+    await ask()
+    now += FRESH_MS + 1
+    await ask()
+    await ask()
+    expect(asked).toEqual([undefined, 'one'])
+    now += FRESH_MS + 1
+    await pool.query('DELETE FROM current_squares WHERE y = 531')
+    await ask()
+    expect(asked).toEqual([undefined, 'one', 'one', undefined])
+    expect(await f.at(53.15, 5.1, [T0])).toEqual([[0.5, 0]])
+  })
+  it('a newer forecast that begins tomorrow leaves today as it was', async () => {
+    let now = T0
+    const s: CurrentSource = {
+      name: 'a',
+      block: () => 'a',
+      load: async () => ({ grid: { ...grid(5, 53, 21, 11, 49, () => (now === T0 ? 0.5 : 1)), from: now === T0 ? T0 : T0 + 25 * HOUR }, whole: { x: 25, y: 530, nx: 1, ny: 1 } }),
+    }
+    const f = new CurrentForecast({ pool, sources: [s], now: () => now })
+    await f.at(53.05, 5.1, [T0])
+    await f.idle()
+    now = T0 + 20 * HOUR
+    await f.at(53.05, 5.1, [T0])
+    await f.idle()
+    expect(await f.at(53.05, 5.1, [7, 8, 24, 25, 60].map((h) => T0 + h * HOUR))).toEqual([null, [0.5, 0], [0.5, 0], [1, 0], [1, 0]])
   })
   it('the places in an area: those that are there, the others are on their way', async () => {
     const s = source()
@@ -281,7 +465,8 @@ describe('the forecast', () => {
     }) as typeof fetch)
     expect([squareAt(53.55, 6.1), squareAt(48.33, -4.6), squareAt(54.42, 10.2), squareAt(36, 25)].map((q) => s.block(q))).toEqual(['6/107', null, null, null])
     const { grid: g, whole } = await s.load('6/107', T0 + 2 * HOUR)
-    expect([g!.from, g!.hours, whole]).toEqual([T0 - 12 * HOUR, 61, { x: 30, y: 535, nx: 5, ny: 5 }])
+    const g61 = g as CurrentGrid
+    expect([g61.from, g61.hours, whole]).toEqual([T0 - 12 * HOUR, 61, { x: 30, y: 535, nx: 5, ny: 5 }])
     expect(asked.map((u) => u.searchParams.get('from'))).toEqual([null, '202605311200', '202606010000', '202606011200', '202606020000', '202606021200'])
     expect(asked.slice(1, 3).map((u) => u.searchParams.get('anal'))).toEqual([null, '202606010000'])
   })
@@ -298,7 +483,7 @@ describe('the forecast', () => {
   it('the ready-made files: only squares wholly in them, none once they are old', async () => {
     const s = readyMade((async () => new Response(new Uint8Array(grib(grid(4.55, 52.88, 5, 3, 3, () => 0.4))))) as typeof fetch)
     expect([squareAt(53.3, 5.1), squareAt(53.71, 5.1), squareAt(52.95, 4.56), squareAt(51.65, 3.1), squareAt(52.4, 4.5)].map((q) => s.block(q))).toEqual(['wadden', null, null, 'delta', null])
-    expect((await s.load('wadden', T0 + HOUR)).grid!.hours).toBe(3)
+    expect(((await s.load('wadden', T0 + HOUR)).grid as CurrentGrid).hours).toBe(3)
     await expect(s.load('wadden', T0 + 40 * HOUR)).rejects.toThrow('old')
   })
 

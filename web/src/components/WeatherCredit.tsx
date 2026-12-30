@@ -15,12 +15,18 @@ export function WeatherCredit({ source }: { source: WeatherObservation['source']
   )
 }
 
-/** The credit of the currents where Rijkswaterstaat's model reaches (server `currents/`; the ready-made files are CC BY 4.0), under the current's charts. */
+/** The credits of the currents where Rijkswaterstaat's and BSH's models reach (server `currents/`; the ready-made files and BSH's are CC BY 4.0), under the current's charts. */
 export function CurrentCredit() {
   return (
-    <a href="https://github.com/marcelrv/signalk-router-data" target="_blank" rel="noopener noreferrer">
-      {t('weather.creditCurrent')}
-    </a>
+    <>
+      <a href="https://github.com/marcelrv/signalk-router-data" target="_blank" rel="noopener noreferrer">
+        {t('weather.creditCurrent')}
+      </a>
+      {' · '}
+      <a href="https://www.bsh.de/EN/DATA/Predictions/Currents/Surface_currents_for_sailors/surface_currents_for_sailors_node.html" target="_blank" rel="noopener noreferrer">
+        {t('weather.creditCurrentBsh')}
+      </a>
+    </>
   )
 }
 

@@ -607,6 +607,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   - "Best" now counts all four and replaces the fastest with the current (decided 2026-12-29): the best hour of these 24 by the ranking and filters of the best departures; none where no hour passes, rather
     than the least bad. With the weekday where it is another day than the chosen one.
   - The level and Sail index stay in the passage card too, with their explanation.
+- Currents from the German BSH in the western Baltic (2026-12-30; owner: "I want arrows everywhere if possible", which replaces "none where the Dutch models don't reach"): only where a comparison with
+  measurements holds, so not in the narrow Sound. Copernicus passed on open coasts and in the Belts, not at Den Helder or in the Sound: later, with a login in `.env` (owner's idea), behind the national models.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
