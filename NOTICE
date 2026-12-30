@@ -13,3 +13,8 @@ https://doi.org/10.1594/PANGAEA.951610 (CC BY 4.0).
 server/data/shom.gz: tidal currents, from Shom, 2026, Atlas de courants de marée 2D,
 https://doi.org/10.17183/ATLASCOURANTS2D_NETCDF (Licence Ouverte Etalab 2.0), cut to the areas and half hours needed
 by scripts/currents/shom.py.
+
+server/data/german-bight.gz: tidal constants of the current along the German North Sea coast, worked out by
+scripts/currents/german-bight.py from "Modelled currents of the operational circulation model of BSH in the German Bight
+and the western Baltic Sea (horizontal resolution ca. 900 m), 2026", Bundesamt für Seeschifffahrt und Hydrographie
+(BSH), https://gdi.bsh.de, CC BY 4.0.

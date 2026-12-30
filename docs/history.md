@@ -624,6 +624,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Currents from the Channel Islands to Brest and off the English coast west of 2° W from the French Shom's tidal atlas (2026-12-30), kept in the repository (about 4 MB, owner). Compared with ships and drifting buoys first; Biscay did not
   pass and is not in it. The tide alone: no share of the wind added (owner, after seeing passages before and after; Open-Meteo's adds about 2 % of it).
   Arrows by the tide alone are paler with the usual outline, no longer dashed (owner's choice of three): off France all of them are.
+- The tide alone along the German coast after the 48-hour forecast (2026-12-30; owner: "could we use the tide everywhere even though wind is not included"): worked out from BSH's archive and compared with a meter, a shore radar and the model first.
+  Within 5 nm of the coast only, as Open-Meteo is as good further out. Holland's coast and the eastern Channel are open: Rijkswaterstaat keeps past forecasts for about two weeks only.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

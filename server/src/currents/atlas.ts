@@ -11,8 +11,7 @@ import { SQUARE, type Flow } from './grid.ts'
  * Open-Meteo is 1 to 1.4 kn off; Biscay did not pass and is not in it. Never for navigation.
  */
 export type Port = 'brest' | 'cherbourg'
-export interface AtlasGrid {
-  port: Port
+export interface GridShape {
   lon0: number
   lat0: number
   dx: number
@@ -21,6 +20,9 @@ export interface AtlasGrid {
   ny: number
   /** Cells with water: their number among those; −1: none, or not at every hour. */
   cells: Int32Array
+}
+export interface AtlasGrid extends GridShape {
+  port: Port
   wet: number
   steps: number
   /** cm/s, by coefficient (neaps, springs), step and wet cell. */
@@ -98,7 +100,7 @@ export function highWaters(from: number, step: number, levels: number[]): { at: 
 type Corner = { k: number; w: number }
 
 /** The wet cells around a place and what each counts for, beside land the nearest alone; 'dry': none; null: not within the grid. */
-function around(g: AtlasGrid, lat: number, lon: number): Corner[] | 'dry' | null {
+export function around(g: GridShape, lat: number, lon: number): Corner[] | 'dry' | null {
   const [fx, fy] = [(lon - g.lon0) / g.dx, (lat - g.lat0) / g.dy]
   if (fx < 0 || fy < 0 || fx > g.nx - 1 || fy > g.ny - 1) return null
   const [i, j] = [Math.min(g.nx - 2, Math.floor(fx)), Math.min(g.ny - 2, Math.floor(fy))]

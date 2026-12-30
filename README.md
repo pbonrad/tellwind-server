@@ -726,8 +726,8 @@ Good to know:
     move: a forecast for planning, not for navigation.
   - **The current** is there where it makes 20 minutes or more between a good and a bad departure: what it saves (*−22 min*) or costs (*+35 min*) on
     your passage compared with none, and the good times to leave in violet, at most about 15 minutes longer than the fastest of that tide.
-    Only the tidal part of a route counts: from Lelystad to Texel the box also says when to be at the Stevinsluis, whatever your speed on the lake. In the Wadden Sea and
-    the Zeeland delta it looks a week ahead, elsewhere two days on Rijkswaterstaat's currents, three on BSH's in the western Baltic, a week from the Channel Islands to Brest; where only the ocean model is left it says nothing.
+    Only the tidal part of a route counts: from Lelystad to Texel the box also says when to be at the Stevinsluis, whatever your speed on the lake. In the Wadden Sea,
+    the Zeeland delta and along the German coast it looks a week ahead, elsewhere two days on Rijkswaterstaat's currents, three on BSH's in the western Baltic, a week from the Channel Islands to Brest; where only the ocean model is left it says nothing.
   - **Tide gauges** on the map (also on the dashboard, there for now): the bar is as full as the water stands between the lowest and the highest tide at the
     chosen departure, the arrow says whether it rises or falls. Zoom in where they are missing. A click shows the height, the next high or low water and
     the day's curve; point at the curve to read it, the arrows go to another day. Heights are above the lowest tide, so add them to the
@@ -735,7 +735,7 @@ Good to know:
   - **Current arrows** on the map (also on the dashboard, there for now): each points where the water flows at the chosen departure, or at the moment you point at in the
     charts; with the wind on, at the hour on its slider. It is as full as the current is of the strongest of the same tide, the speed stands beside it, and a dash means slack
     water. A click shows when it is strongest and when it turns, and the day's curve. Only where the Dutch, German and French models reach and the current gets to half a knot that day; zoom in for more of
-    them. A paler arrow is the tide alone, without the wind: always from the Channel Islands to Brest, and in the Wadden Sea and the Zeeland delta once the forecast ends, after about 2 days; elsewhere there are none then.
+    them. A paler arrow is the tide alone, without the wind: always from the Channel Islands to Brest, and in the Wadden Sea, the Zeeland delta and within 5 nm of the German coast once the forecast ends, after about 2 days; elsewhere there are none then.
     The waves button at the right of the map hides the gauges and the arrows, for example where they cover seamarks, and shows them again; this browser remembers it.
   - **Level:** the passage gets a level from 1 to 5 (easy, light, sustained, demanding,
     dangerous), the level of its worst stretch: each place along the route gets the strongest of
@@ -1320,6 +1320,9 @@ at five Dutch stations over two weeks in December 2026 the model was within abou
 In the western Baltic, the Belts and the southern Kattegat it comes from the German BSH's model (points 0.5 nm apart, tide, wind and density, the mean of the upper 5 m, 3 days ahead). Compared with
 11 current meters over ten days in December 2026 it was within about 0.4 to 0.5 kn in the Belts. In the narrow Sound between Køge Bugt and Kullen it was up to 0.9 kn off, and Open-Meteo's is no better,
 so Tellwind shows no current there and passage times count none.
+Along the German North Sea coast, from the Ems to Amrum and up to 5 nm off the coast and its flats, later days have the tidal current too, worked out from a year of BSH's model (points about 900 m apart). It knows no wind: in December 2026, with up to
+29 kn, it was within about 0.2 kn of that model. Compared with the only current meter there, at Eemshaven, it was about 0.5 kn off and 20 minutes late, where Open-Meteo was 1.4 to 1.7 kn off and flowed the wrong way half of the time. The Jade, the Weser, the Elbe
+and the channels between the islands have not been compared with measurements. Not up the Elbe beyond Cuxhaven or the Weser beyond Bremerhaven.
 From the Channel Islands to Brest, and off the English coast west of 2° W as far as the Lizard, it is the tidal current of the French hydrographic office's atlas (Shom; points 250 m apart off Brest, 500 m in southern Finistère,
 2 km in the Channel), for any day, by the high water at the gauges of Brest and Cherbourg. It knows no wind. Compared with ships and drifting buoys it was within about 0.35 to 0.5 kn, in the Alderney Race, the Chenal du Four,
 the Fromveur and the Raz de Sein 0.5 to 0.9 kn, where Open-Meteo was 1 to 1.4 kn off. Portland Race and the overfalls off Start Point and the Lizard are too small for it, and south of the Raz de Sein it soon ends.
@@ -1330,7 +1333,7 @@ says itself that it is not suitable for coastal navigation: at Den Helder and in
 estuaries the real current can differ a lot from any of them. The web app says so when you hover over *Current*. Tide and current are stored with
 the weather, so the history has them too. The first time a place is looked at Open-Meteo's or the tidal current is shown for a moment, until the forecast has been fetched; the arrows on the map appear once it has.
 Older tracks in the Wadden Sea and the delta get their currents again by the tide; elsewhere they keep Open-Meteo's, since Rijkswaterstaat keeps its forecasts for about two weeks only.
-Sources: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos); for the Wadden Sea and the delta processed by signalk-router-data, CC BY 4.0; Bundesamt für Seeschifffahrt und Hydrographie (BSH), CC BY 4.0, cut to the hours and areas needed; Shom, 2026, Atlas de courants de marée 2D (doi.org/10.17183/ATLASCOURANTS2D_NETCDF), Licence Ouverte 2.0, cut to the areas and half hours needed.
+Sources: Rijkswaterstaat / Deltares DCSM-FM (NOOS Matroos); for the Wadden Sea and the delta processed by signalk-router-data, CC BY 4.0; Bundesamt für Seeschifffahrt und Hydrographie (BSH), CC BY 4.0, cut to the hours and areas needed, and *Modelled currents in the German Bight and the western Baltic Sea* 2026, from which the tide was worked out; Shom, 2026, Atlas de courants de marée 2D (doi.org/10.17183/ATLASCOURANTS2D_NETCDF), Licence Ouverte 2.0, cut to the areas and half hours needed.
 
 **After updating to 0.36.0** the server works out the stored sea levels again in the background, 100 at a time.
 
@@ -1443,7 +1446,7 @@ Set these in `.env`:
 | `OPENWEATHERMAP_API_KEY` | | [OpenWeatherMap](https://openweathermap.org/api) key (free tier): names the start and end places of tracks and the home harbour. Optional. |
 | `WEATHER_SERVICE` | `open-meteo` | `open-meteo` = weather from [Open-Meteo](https://open-meteo.com) (no key, non-commercial use); `off` = no weather |
 | `TIDES_ENABLED` | `true` | High and low water from [Open Waters](https://openwaters.io/tides/database)' tide gauges (partly for non-commercial use only). `false` = from Open-Meteo's ocean model, an hour or more off in places such as the Wadden Sea, there are no tide gauges on the map, and planned routes don't say when there is enough water |
-| `CURRENTS_ENABLED` | `true` | Currents from Rijkswaterstaat's model on the Dutch coast, the east coast of the UK, in the German Bight and the Channel, and from BSH's in the western Baltic and the Belts, fetched only where a boat, a route or the map shown needs them; from the Channel Islands to Brest the tidal current of Shom's atlas in the image (needs `TIDES_ENABLED`). `false` = from Open-Meteo's ocean model, far off near the coast, and no current arrows on the map |
+| `CURRENTS_ENABLED` | `true` | Currents from Rijkswaterstaat's model on the Dutch coast, the east coast of the UK, in the German Bight and the Channel, and from BSH's in the western Baltic and the Belts, fetched only where a boat, a route or the map shown needs them; along the German coast, for later days, the tidal current from the image; from the Channel Islands to Brest that of Shom's atlas in the image (needs `TIDES_ENABLED`). `false` = from Open-Meteo's ocean model, far off near the coast, and no current arrows on the map |
 | `OPEN_METEO_API_KEY` | | Key of a paid Open-Meteo plan (commercial use); unset = the free API |
 | `OPEN_METEO_CALLS_PER_DAY` | `10000` | Open-Meteo calls a day the server may make (per hour half of it, per minute 6 %) |
 | `NOTIFY_URLS` | | Server notifications, separated by commas: [ntfy](https://ntfy.sh) (`ntfys://host/topic`, `ntfy://topic` = ntfy.sh, `user:password@` or `?token=`) and [Apprise API](https://github.com/caronc/apprise-api) (`apprises://host/key`) for Telegram, e-mail and the rest. Every boat on the server. Test: `cli notify test` |

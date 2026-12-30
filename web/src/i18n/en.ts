@@ -909,7 +909,7 @@ export const en = {
   'current.unavailable': 'The current is not available.',
   'current.note': 'By the tide and wind forecast, not for navigation.',
   'current.noteTide': 'By the tide alone, without the wind, not for navigation.',
-  'current.credit': 'Rijkswaterstaat / Deltares, signalk-router-data; Belts, western Baltic: BSH; Channel Islands to Brest: Shom',
+  'current.credit': 'Rijkswaterstaat / Deltares, signalk-router-data; German coast, Belts, western Baltic: BSH; Channel Islands to Brest: Shom',
   'current.rough': 'rough',
   'gauge.kind': 'Tide gauge',
   'gauge.kindAt': 'Tide gauge · {when}',

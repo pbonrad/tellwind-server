@@ -11,7 +11,7 @@ import type { Flow } from './grid.ts'
  * measurements of two weeks at five stations, hours with at least 0.5 kn: at Den Helder and in the Ems it flowed the wrong way half
  * of the time, Rijkswaterstaat's model in 1 hour of about 1300; that one is within 0.2 to 0.45 kn and 20 minutes. So, for each hour:
  * 1. Rijkswaterstaat's forecast (forecast.ts), 48 hours ahead; in the western Baltic BSH's, 3 days (bsh.ts)
- * 2. the tidal current from constants (constants.ts), in the Wadden Sea and the Zeeland delta
+ * 2. the tidal current from constants, in the Wadden Sea and the Zeeland delta (constants.ts) and along the German coast (bight.ts)
  * 3. the tidal current from SHOM's atlas (atlas.ts), from the Channel Islands to Brest and off the English coast west of 2° W
  * 4. Open-Meteo's
  * In the narrow Sound there is none: every model compared is too far off there (bsh.ts).

@@ -94,7 +94,8 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 - Units are converted only in `web/src/format/units.ts`; all UI text lives in `web/src/i18n/`.
 - Weather comes from Open-Meteo, the tide from Open Waters' tide gauges (`tides/`, `TIDES_ENABLED`; its data never into the repository, some of it is
   non-commercial), currents from Rijkswaterstaat's model where it reaches and BSH's in the western Baltic (`currents/`, `CURRENTS_ENABLED`; never into the repository, no page waits for them; the arrows on the map never show Open-Meteo's), from the Channel Islands to Brest the tide alone from Shom's atlas
-  (`server/data/shom.gz`, built by `scripts/currents/shom.py`, `currents/atlas.ts`; no wind added: owner, 2026-12-30); OpenWeatherMap is used for place names only; bridges and locks along routes and
+  (`server/data/shom.gz`, built by `scripts/currents/shom.py`, `currents/atlas.ts`; no wind added: owner, 2026-12-30), after the forecast within 5 nm of the German coast the tide alone too
+  (`server/data/german-bight.gz`, built by `scripts/currents/german-bight.py`, `currents/bight.ts`); OpenWeatherMap is used for place names only; bridges and locks along routes and
   tracks from Open Waters Seamap tiles the server fetches (`seamap/`, `SEAMAP_ENABLED`); borders from the bundled
   Natural Earth map on land and Marine Regions at sea (`server/data/countries.json.gz`, `waters.json.gz`, `geo/countries.ts`; the maps' sea borders
   come from the same build, `scripts/countries/waters.mjs`), never an online lookup. Tests, e2e and screenshots read the tiles
