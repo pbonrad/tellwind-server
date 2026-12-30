@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { bestWindows, compareDepartures, departures, sailIndexOf, suggestable, type DepartureDto } from '../src/planned/departures.ts'
+import { bestWindows, compareDepartures, departures, rankDepartures, sailIndexOf, suggestable, type DepartureDto } from '../src/planned/departures.ts'
 import { alwaysTight, waterAt } from '../src/planned/water.ts'
 import { DEFAULT_PLANNING_SPEED, passage, routePoints, type RoutePoint } from '../src/planned/weather.ts'
 import { SimulatedWeather } from '../src/sim/fake-weather.ts'
@@ -46,6 +46,13 @@ const dep = (h: number, v: Partial<DepartureDto> = {}): DepartureDto => ({
 })
 
 describe('ranking departures (pure)', () => {
+  it('a place for each that may be suggested, by the same rules; none for the others or with a lock closed on the way', () => {
+    const list = [dep(0, { level: 3 }), dep(1, { sailIndex: 0.6 }), dep(2), dep(3, { dark: 'dark' }), dep(4, { closed: { kind: 'lock', until: null } }), dep(5, { covered: false }), dep(6, { current: { fair: false, longer: 3000 } })]
+    const ranks = (withCurrent: boolean) => rankDepartures(list, { daylightOnly: true, departDaylight: false, enoughWater: true, withCurrent }).map((d) => d.rank)
+    expect(ranks(true)).toEqual([3, 2, 1, null, null, null, null])
+    expect(ranks(false)).toEqual([4, 3, 1, null, null, null, 2])
+    expect(rankDepartures(list).find((d) => d.rank === 1)!.depart).toBe(bestWindows(list)[0]!.best)
+  })
   it('the group first, then the Sail index in 10 % steps, a broken sea, the exact index, then earlier; never the light (owner\'s decisions 2026-12-19/20)', () => {
     const sorted = (xs: DepartureDto[]) => [...xs].sort(compareDepartures).map((d) => (Date.parse(d.depart) - NOW) / HOUR)
     expect(sorted([dep(0, { level: 3 }), dep(1, { level: 2, dark: 'dark', broken: true, upwind: 9 * NM, sailIndex: 0.1 })])).toEqual([1, 0])

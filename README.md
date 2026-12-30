@@ -62,6 +62,7 @@ trips, look back with statistics, and export them as a readable logbook.
   tide gauges and the wind forecast, and the best departures leave out hours with too little. A forecast, not for navigation.
 - **When to leave with the current:** a planned route shows when to leave to have the current with you, and how much time it
   saves or costs, also where only part of the way is tidal. For planning, not for navigation.
+- **One box for the departure:** the level, how much of the way you can sail, the water and the current over the next 24 hours, one line each, and the best hour to leave.
 - **Tide gauges on the map:** on the dashboard and planned routes, a symbol where there is a tide shows how high the water is and whether it rises
   or falls; a click opens the day's curve with high and low water.
 - **Current arrows on the map:** on the dashboard and planned routes, along the Dutch coast and the east coast of the UK, in the German Bight and the Channel, arrows point where the water
@@ -673,7 +674,7 @@ Good to know:
   set). Tellwind works out when the boat passes points every mile or more along the route (at most
   50) and takes the forecast for that hour there. The planning speed is your speed through the water: the forecast current is
   added to it, a lock (with the bridges at it) counts 20 minutes and a bridge that has to open for your air height 10. A line
-  under the arrival says what each of them does (*Current saves 12 min, 1 lock takes 20 min*; the current in the card above where the departure matters for it). In the Netherlands the official opening times count too: a wait of up to
+  under the arrival says what each of them does (*Current saves 12 min, 1 lock takes 20 min*; the current in the box above where the departure matters for it). In the Netherlands the official opening times count too: a wait of up to
   two hours is in the arrival time. Is a bridge or lock closed for longer when you get there, the page says until when
   (*Closed on the way until Tue 06:00*) instead of an arrival. All of it is rough: queues are not in it, and wind and boat speed can shift an arrival by half an hour. Where the current is as strong as
   the boat, an alert says so.
@@ -697,19 +698,23 @@ Good to know:
     arrival, level, Sail index and why. The suggestions and the passage card show the Sail index beside the level, as
     important as it, as a wind icon with the percentage; the miles behind it show on hover (the alerts list them too). A tap on a window or an hour makes
     it the departure.
-  - **Enough water:** where the tide decides whether the boat gets through, a card under the departure says so: *Enough water*
-    (half a metre more than the boat's draft, plus how far the depths may be off), *Just enough water* (at least the draft) or *Too little water*;
-    with too little or just enough, a tap on the card opens the shallowest place on the map and under *On the way*, with the depth. Its bar, *Leave*, shows when to leave (not when the boat is at the shallow place) in the next 24 hours (for a later departure the 24 hours after them, and so on), dark blue enough, light blue just enough, empty too little; a tap on a blue part
-    sets the departure. It looks a week ahead, every quarter of an hour, at the boat's planning speed: the depth at the
+  - **The box under the departure** shows the next 24 hours as departures (for a later one the 24 hours after them, and so on), a line each for the
+    level, the Sail index, the water and the current, with what it is at your departure at the end of each: *Light, 80 %, Enough, −22 min*. One mark through
+    all of them is your departure; a tap anywhere on the lines leaves then. Amber or red is what speaks against it. Water and current are only there where the
+    departure matters for them, so on a lake the box has two lines.
+    *Best 10:00* leaves at the best of these hours, ranked and filtered as the best departures below: by level, then the Sail index, with enough water, with the
+    current and arriving in daylight, as your filters say. It is not always the fastest. Where no hour passes the filters there is none.
+  - **Enough water** is half a metre more than the boat's draft, plus how far the depths may be off (dark blue); *Just enough* is at least the draft (light blue), else it is
+    *Too little*; with either a tap on the word opens the shallowest place on the map and under *On the way*, with the depth. The line shows when to leave, not when the boat is
+    at the shallow place. It looks a week ahead, every quarter of an hour, at the boat's planning speed: the depth at the
     lowest tide plus the tide of the gauges nearby (up to 20 km) and what the wind adds or takes. It needs the draft, and does not know waiting times at locks.
     With too little water all week it shows when there is the most, hatched: surveys can be wrong, and you may know the place better.
-    Lakes and seas without a tide have no part in the times: a place too shallow there is named, whenever the boat leaves.
-    Nothing is shown where the departure makes no difference. Without a gauge nearby it only says what is too shallow at the lowest tide. Surveys can be old and banks
+    Lakes and seas without a tide have no part in the times: a place too shallow there is named above the lines, whenever the boat leaves.
+    Without a gauge nearby it only says what is too shallow at the lowest tide. Surveys can be old and banks
     move: a forecast for planning, not for navigation.
-  - **With the current:** where the current makes 20 minutes or more between a good and a bad departure, the same card says what it does to
-    your passage (*Current saves 25 min*), with a green arrow at a good departure and the good times to leave in green; a tap on the bar leaves then. A button leaves at the best one (*Best 17:15*), the fastest
-    of its tide in the hours shown, where the water matters too the fastest with enough of it. Where the water matters too, each has its own bar over the same hours.
-    Only the tidal part of a route counts: from Lelystad to Texel the card also says when to be at the Stevinsluis, whatever your speed on the lake. In the Wadden Sea and
+  - **The current** is there where it makes 20 minutes or more between a good and a bad departure: what it saves (*−22 min*) or costs (*+35 min*) on
+    your passage compared with none, and the good times to leave in violet, at most about 15 minutes longer than the fastest of that tide.
+    Only the tidal part of a route counts: from Lelystad to Texel the box also says when to be at the Stevinsluis, whatever your speed on the lake. In the Wadden Sea and
     the Zeeland delta it looks a week ahead, elsewhere on Rijkswaterstaat's currents two days; where only the ocean model is left it says nothing.
   - **Tide gauges** on the map (also on the dashboard, there for now): the bar is as full as the water stands between the lowest and the highest tide at the
     chosen departure, the arrow says whether it rises or falls. Zoom in where they are missing. A click shows the height, the next high or low water and

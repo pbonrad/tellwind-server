@@ -601,6 +601,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   - Worked out for the route and the speed, no table: those published are copyrighted and for fixed routes. Compared with one for the Wadden Sea (a week, 5 kn, 31 entries): 27 of its times take at most 15 min longer than the fastest
     here. The others are 27 to 38 min longer, each 2 to 3 h earlier: Den Helder to Harlingen and Kornwerderzand, Terschelling to Harlingen, Vlieland to Den Helder outside. Why is not known; for the
     first two Rijkswaterstaat's forecast gives our times, within a quarter of an hour or so.
+- One box for everything the departure decides (2026-12-30; owner's idea 2026-12-29, "then you have all information together", built as in the pictures approved): level, Sail index, water and
+  current as a line each over the same 24 hours, one mark through them. No titles, icons or badges in it (owner: "do we really need to put enough water and current as big as titles?"): a small value
+  at the end of each line, a colour only for what is wrong. The current is violet, its green was too near the levels'.
+  - "Best" now counts all four and replaces the fastest with the current (decided 2026-12-29): the best hour of these 24 by the ranking and filters of the best departures; none where no hour passes, rather
+    than the least bad. With the weekday where it is another day than the chosen one.
+  - The level and Sail index stay in the passage card too, with their explanation.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

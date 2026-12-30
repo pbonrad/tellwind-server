@@ -7,7 +7,7 @@ import { t } from '../i18n/index.ts'
 import { arrivalText } from './closed.ts'
 import { longerText } from './current.ts'
 import { KNOT, LevelBadge, LIGHT_WIND_KN, percent, SailIndexBadge, sailReasons } from '../weather/WeatherOverview.tsx'
-import { useRouteDepartures } from './queries.ts'
+import type { useRouteDepartures } from './queries.ts'
 import { depthText } from '../map/OnTheWay.tsx'
 import { alwaysAlike, partsOf, settlesFor, type WaterPart } from './water.ts'
 import { WaterParts } from './WaterCard.tsx'
@@ -39,6 +39,20 @@ export function storedFilters(boatId: string, routeId: string): DepartureFilters
     return DEFAULT_FILTERS
   }
 }
+
+/** The route's filters, for the suggestions and for "Best" in the box above: one choice. */
+export function useDepartureFilters(boatId: string, routeId: string) {
+  const [filters, setFilters] = useState(() => storedFilters(boatId, routeId))
+  const toggle = (key: keyof DepartureFilters) => {
+    const next = { ...filters, [key]: !filters[key] }
+    setFilters(next)
+    storeFilters(boatId, routeId, next)
+  }
+  return { filters, toggle }
+}
+
+/** What the server is asked for by them. */
+export const askedBy = (f: DepartureFilters) => ({ daylight: f.arrive, departDaylight: f.depart, enoughWater: f.water, withCurrent: f.current })
 
 function storeFilters(boatId: string, routeId: string, f: DepartureFilters) {
   try {
@@ -76,48 +90,37 @@ const low = (d: RouteDeparture) => d.covered && d.sailIndex < LOW_SAIL_INDEX
 /**
  * The best departures (2026-12-19, owner's decisions): closed at first, a one-line button (owner's wish: it takes too
  * much room otherwise); opened, up to three suggested windows, best first, and a strip with every departure hour of
- * the forecast coloured by the passage's level, a row per day. Asked for only once opened. A tap on either sets the
+ * the forecast coloured by the passage's level, a row per day. A tap on either sets the
  * departure. Easy and Light first (the same), then Sustained and harder; within that the Sail index (the share of
  * the way neither upwind nor becalmed) in 10 % steps, then no broken sea (the server ranks them, the level is never
  * changed; owner's decisions 2026-12-20). Two filters, "Depart in daylight" and "Arrive in daylight", leave the others out of the
  * suggestions. By the forecast: for planning, not for navigation.
  */
 export function BestDepartures({
-  boatId,
-  routeId,
-  reverse,
-  speed,
+  query,
+  filters,
+  toggle,
   departAt,
   startOpen = false,
   water,
   onChoose,
 }: {
-  boatId: string
-  routeId: string
-  reverse: boolean
+  /** The page's: the box above shows the same hours. */
+  query: ReturnType<typeof useRouteDepartures>
   /** Unfolded at first: opened with "Plan departure". */
   startOpen?: boolean
   /** The departures with enough water (0.36.0), or with the most where there is never enough: a bar under each day where they differ. */
   water?: RouteWater | undefined
-  /** m/s */
-  speed: number
   /** The departure shown (now, chosen or dragged to). */
   departAt: string
   onChoose: (iso: string) => void
-}) {
+} & ReturnType<typeof useDepartureFilters>) {
   const [open, setOpen] = useState(startOpen)
   // how they are ranked, behind an ⓘ (owner's wish: no paragraph of text in the way)
   const [explained, setExplained] = useState(false)
-  const [filters, setFilters] = useState(() => storedFilters(boatId, routeId))
   const id = useId()
-  const query = useRouteDepartures(boatId, routeId, { reverse, speed, daylight: filters.arrive, departDaylight: filters.depart, enoughWater: filters.water, withCurrent: filters.current }, open)
   const parts = water?.status === 'ready' && !alwaysAlike(water) ? partsOf(water) : null
   const settled = water && parts ? settlesFor(water) : null
-  const toggle = (key: keyof DepartureFilters) => {
-    const next = { ...filters, [key]: !filters[key] }
-    setFilters(next)
-    storeFilters(boatId, routeId, next)
-  }
   const data = query.data
   const tidal = data?.departures.some((d) => d.current) ?? false
   return (

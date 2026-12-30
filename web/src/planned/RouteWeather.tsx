@@ -16,10 +16,10 @@ import { PassageDetails, PassageOverview, usePassageView, type PassageLine } fro
 import { closedOnTheWay } from './closed.ts'
 import { currentSays } from './current.ts'
 import { PaceFacts } from './PaceFacts.tsx'
-import { BestDepartures } from './BestDepartures.tsx'
+import { askedBy, BestDepartures, useDepartureFilters } from './BestDepartures.tsx'
 import { useDeparture, type PassageChoice } from './passageChoice.ts'
-import { useRouteCurrent } from './queries.ts'
-import { WaterCard } from './WaterCard.tsx'
+import { useRouteCurrent, useRouteDepartures } from './queries.ts'
+import { DepartureCard } from './DepartureCard.tsx'
 
 /** What the route's weather gives the page's map. */
 export type RouteWeatherMap = PassageMap
@@ -82,6 +82,8 @@ export function RouteWeather({
   const dragging = passage.drag !== null
   const data = query.data
   const { data: current } = useRouteCurrent(boat.id, route.id, choice)
+  const { filters, toggle } = useDepartureFilters(boat.id, route.id)
+  const departures = useRouteDepartures(boat.id, route.id, { reverse, speed: choice.speed, ...askedBy(filters) })
   const path = useMemo<PassageLine>(
     () => ({ line: route.geometry.coordinates, length: route.distance, reverse: data?.reverse ?? false }),
     [route, data?.reverse],
@@ -124,13 +126,12 @@ export function RouteWeather({
           className={query.isPlaceholderData && !dragging ? 'route-weather-body updating' : 'route-weather-body'}
           aria-busy={query.isFetching}
         >
-          <WaterCard water={water} current={current} pace={data.pace.current} route={route} draft={boat.details.draft} reverse={reverse} departAt={previewAt} onChoose={onBar} onShow={onShowWay} />
-          {/* every departure hour and the best windows (2026-12-19): a tap sets the departure, as the stepper would */}
+          <DepartureCard departures={departures.data} answer={data} water={water} current={current} route={route} draft={boat.details.draft} reverse={reverse} departAt={previewAt} onChoose={onBar} onShow={onShowWay} />
+          {/* every departure hour and the best windows of the week (2026-12-19): a tap sets the departure, as the stepper would */}
           <BestDepartures
-            boatId={boat.id}
-            routeId={route.id}
-            reverse={reverse}
-            speed={choice.speed}
+            query={departures}
+            filters={filters}
+            toggle={toggle}
             departAt={previewAt}
             startOpen={startOpen}
             water={water}

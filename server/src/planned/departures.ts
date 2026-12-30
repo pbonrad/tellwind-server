@@ -200,6 +200,16 @@ export function departures(
 }
 
 /**
+ * Each departure's place among those that may be suggested, 1 the best, by the same rules as the windows; null for the others. For
+ * the best of any part of the week (the route page's box shows 24 hours; owner, 2026-12-29: nothing there rather than the least
+ * bad, so none with a lock or bridge closed on the way either, which the windows only put last).
+ */
+export function rankDepartures<D extends DepartureDto>(list: D[], opts: SuggestOptions = DEFAULT_SUGGEST): Array<D & { rank: number | null }> {
+  const ranks = new Map(list.filter((d) => suggestable(d, opts) && !d.closed).sort(compareDepartures).map((d, i) => [d, i + 1]))
+  return list.map((d) => ({ ...d, rank: ranks.get(d) ?? null }))
+}
+
+/**
  * Runs of neighbouring suggestable departures alike in tier (Easy and Light together), Sail index step, broken sea and water, ranked by the best
  * departure in each; the best `n`.
  */

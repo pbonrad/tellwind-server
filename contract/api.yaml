@@ -3549,7 +3549,7 @@ components:
     RouteDeparture:
       type: object
       additionalProperties: false
-      required: [depart, arrive, level, dark, departDark, departLight, broken, upwind, lightWind, sailIndex, water, mostWater, current, wait, closed, covered]
+      required: [depart, arrive, level, dark, departDark, departLight, broken, upwind, lightWind, sailIndex, water, mostWater, current, wait, closed, covered, rank]
       properties:
         depart: { type: string, format: date-time }
         arrive: { type: string, format: date-time }
@@ -3585,6 +3585,7 @@ components:
                 kind: { type: string, enum: [lock, bridge] }
                 until: { type: [string, 'null'], format: date-time, description: 'The next opening; null: not within a year.' }
         covered: { type: boolean, description: 'The forecast reaches to the arrival; never suggested otherwise.' }
+        rank: { type: [integer, 'null'], minimum: 1, description: 'Its place among the departures that pass the filters asked for, 1 the best, ranked as `best`; null: left out by them, or a lock or bridge is closed on the way.' }
 
     RouteDepartures:
       type: object

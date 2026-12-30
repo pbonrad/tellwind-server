@@ -9,7 +9,7 @@ import { arrivalText } from './closed.ts'
 import type { BackState } from '../tracks/TrackPage.tsx'
 import { alertBrief, mergeAlerts, SHOWN_ELSEWHERE } from '../weather/AlertsList.tsx'
 import { LevelBadge, LevelButton, SailIndexBadge } from '../weather/WeatherOverview.tsx'
-import { leaves, storedFilters, waterNote } from './BestDepartures.tsx'
+import { askedBy, leaves, storedFilters, waterNote } from './BestDepartures.tsx'
 import { useNowMinute } from './now.ts'
 import { quarterOf } from './passageChoice.ts'
 import { currentSays, startText } from './current.ts'
@@ -168,7 +168,7 @@ function CurrentNow({ boat, destination: d, back }: { boat: UserBoat; destinatio
 /** The best window of a route's forecast, with the filters chosen on its page. */
 function useBestWindow(boat: UserBoat, routeId: string, passage: { reverse: boolean; speed: number; from?: number }) {
   const [filters] = useState(() => storedFilters(boat.id, routeId))
-  const departures = useRouteDepartures(boat.id, routeId, { ...passage, daylight: filters.arrive, departDaylight: filters.depart, enoughWater: filters.water, withCurrent: filters.current })
+  const departures = useRouteDepartures(boat.id, routeId, { ...passage, ...askedBy(filters) })
   const window = departures.data?.best[0]
   return { departures, window, best: window && departures.data?.departures.find((x) => x.depart === window.best) }
 }

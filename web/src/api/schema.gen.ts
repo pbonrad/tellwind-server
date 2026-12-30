@@ -643,6 +643,8 @@ export type RouteDeparture = {
   }
   /** The forecast reaches to the arrival; never suggested otherwise. */
   covered: boolean
+  /** Its place among the departures that pass the filters asked for, 1 the best, ranked as `best`; null: left out by them, or a lock or bridge is closed on the way. */
+  rank: number | null
 }
 
 export type RouteDepartures = {

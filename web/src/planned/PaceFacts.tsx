@@ -8,16 +8,19 @@ const CURRENT_FROM_S = 5 * 60
 /** What the current does to the time, compared with none; null: not worth a word. */
 const currentFact = (current: number) => (Math.abs(current) >= CURRENT_FROM_S ? { text: t(current < 0 ? 'pace.saves' : 'pace.costs'), seconds: Math.abs(current) } : null)
 
-/** The same as one line, for the box with the water and the current. */
+/** The same as one line, for the box with everything the departure decides. */
 export function currentText(current: number): string {
   const fact = currentFact(current)
   return fact ? `${fact.text} ${formatDuration(fact.seconds)}` : t('current.noDifference')
 }
 
+/** As short as it gets, at the end of its line there: "−22 min", "+1 h 05 min". */
+export const currentShort = (current: number): string => `${current < 0 && currentFact(current) ? '−' : currentFact(current) ? '+' : '±'}${formatDuration(currentFact(current) ? Math.abs(current) : 0)}`
+
 /**
  * What the current, locks and bridges do to the passage's time, under the arrival (owner's decision 2026-12-27: always there
  * when something counts, without a tap); nothing where nothing does. `opening`: bridges on the way open, so without an air
- * height it says that they are not counted. `currentAbove`: the box with the water and the current says what that does (owner, 2026-12-29).
+ * height it says that they are not counted. `currentAbove`: the box above says what that does (owner, 2026-12-29).
  */
 export function PaceFacts({ pace, opening, currentAbove = false }: { pace: RoutePace; opening: boolean; currentAbove?: boolean }) {
   const { current, locks, bridges } = pace

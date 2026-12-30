@@ -27,7 +27,7 @@ import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes
 import { openingWindows } from '../registers/hours.ts'
 import { stopDto, stopsOf } from './stops.ts'
 import { currentAt, currentTimes, lockBefore } from './current.ts'
-import { bestWindows, departures, sailIndexOf } from './departures.ts'
+import { bestWindows, departures, rankDepartures, sailIndexOf } from './departures.ts'
 import { AHEAD_MS, alwaysTight, highestWater, mostWaterAt, routeWater, settlesFor, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
 import { backInTime, secondsTo, suggestedStops } from './suggested.ts'
 import { DEFAULT_PLANNING_SPEED, passage, ROUTE_ALERT, routePoints, type PassageOptions, type RouteForecast, type RouteForecasts } from './weather.ts'
@@ -355,7 +355,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
       enoughWater: suggest.enoughWater,
       settledFor: suggest.settledFor,
       forecastEnd: end.toISOString(),
-      departures: list,
+      // the filters as asked for: the windows may do without the current, the best of a day never
+      departures: rankDepartures(list, { ...suggest, withCurrent: byCurrent }),
       best,
       withCurrent: fair.length > 0,
       noneWithCurrent: byCurrent && !fair.length && best.length > 0,

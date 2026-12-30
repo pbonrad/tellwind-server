@@ -939,7 +939,7 @@ describe('the route page section', () => {
     const depart = new Date(Math.ceil(Date.now() / HOUR) * HOUR + 3 * HOUR).toISOString()
     const best = { from: depart, to: depart, best: depart }
     const departure: RouteDeparture = {
-      depart, arrive: new Date(Date.parse(depart) + 2 * HOUR).toISOString(), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, water: null, mostWater: null, current: null, wait: 0, closed: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true,
+      depart, arrive: new Date(Date.parse(depart) + 2 * HOUR).toISOString(), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, water: null, mostWater: null, current: null, wait: 0, closed: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, rank: null,
     }
     serve(answer(points(3)), 200, { ...noDepartures, departures: [departure], best: [best] })
     const { unmount } = show(undefined, undefined, { depart })
@@ -957,7 +957,7 @@ describe('the route page section', () => {
     const first = Math.ceil(Date.now() / HOUR) * HOUR + 2 * HOUR
     const at = (h: number) => new Date(first + h * HOUR).toISOString()
     const dep = (h: number, v: Partial<RouteDeparture> = {}): RouteDeparture => ({
-      depart: at(h), arrive: new Date(first + (h + 2) * HOUR).toISOString(), level: h < 3 ? 4 : h < 6 ? 1 : 3, dark: 'day', departDark: false, departLight: 'day', broken: false, water: null, mostWater: null, current: null, wait: 0, closed: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, ...v,
+      depart: at(h), arrive: new Date(first + (h + 2) * HOUR).toISOString(), level: h < 3 ? 4 : h < 6 ? 1 : 3, dark: 'day', departDark: false, departLight: 'day', broken: false, water: null, mostWater: null, current: null, wait: 0, closed: null, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, rank: null, ...v,
     })
     const departures = Array.from({ length: 30 }, (_, h) => dep(h, h === 29 ? { covered: false } : h === 6 ? { departDark: true, departLight: 'dark', dark: 'sunset', upwind: 4 * NM, lightWind: 3 * NM, sailIndex: 0.3 } : {}))
     serve(answer(points(3)), 200, { ...noDepartures, departures, best: [{ from: at(3), to: at(5), best: at(3) }, { from: at(6), to: at(28), best: at(6) }] })
@@ -966,7 +966,7 @@ describe('the route page section', () => {
     const toggle = await screen.findByRole('button', { name: 'Best departures' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     await screen.findByText(/^Arrives/)
-    expect(askedDepartures).toHaveLength(0)
+    expect(askedDepartures).toHaveLength(1) // for the box above, the same hours (2026-12-29)
     expect(document.querySelector('.departure-strip')).toBeNull()
     await userEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
@@ -1043,7 +1043,7 @@ describe('the route page section', () => {
     const at = (h: number) => new Date(first + h * HOUR).toISOString()
     const kinds = ['shallow', 'tight', 'enough', null] as const
     const departures = kinds.map((water, h): RouteDeparture => ({
-      depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, water, mostWater: null, current: null, wait: 0, closed: null,
+      depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, rank: null, water, mostWater: null, current: null, wait: 0, closed: null,
     }))
     const water: RouteWater = {
       status: 'ready', reverse: false, speed: 3, current: true, from: at(0), to: at(167), always: null, decides: null, atBest: null, most: [], windUntil: null, passing: null,
@@ -1072,7 +1072,7 @@ describe('the route page section', () => {
     const first = Math.ceil(Date.now() / HOUR) * HOUR
     const at = (h: number) => new Date(first + h * HOUR).toISOString()
     const departures = [{ fair: true, longer: 0 }, { fair: false, longer: 4080 }, null].map((current, h): RouteDeparture => ({
-      depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, water: null, mostWater: null, current, wait: 0, closed: null,
+      depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, rank: null, water: null, mostWater: null, current, wait: 0, closed: null,
     }))
     const best = [{ from: at(0), to: at(0), best: at(0) }]
     serve(answer(points(3)), 200, { ...noDepartures, withCurrent: true, departures, best })
@@ -1099,7 +1099,7 @@ describe('the route page section', () => {
     const first = Math.ceil(Date.now() / HOUR) * HOUR
     const at = (h: number) => new Date(first + h * HOUR).toISOString()
     const departures = [null, 1.62, null].map((mostWater, h): RouteDeparture => ({
-      depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, water: 'shallow', mostWater, current: null, wait: 0, closed: null,
+      depart: at(h), arrive: at(h + 2), level: 1, dark: 'day', departDark: false, departLight: 'day', broken: false, upwind: 0, lightWind: 0, sailIndex: 1, covered: true, rank: null, water: 'shallow', mostWater, current: null, wait: 0, closed: null,
     }))
     const water: RouteWater = {
       status: 'ready', reverse: false, speed: 3, current: true, from: at(0), to: at(167), always: null, decides: null, atBest: 1.62, windUntil: null, passing: null, windows: [],
