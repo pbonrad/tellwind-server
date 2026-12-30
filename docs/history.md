@@ -601,15 +601,16 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   - Worked out for the route and the speed, no table: those published are copyrighted and for fixed routes. Compared with one for the Wadden Sea (a week, 5 kn, 31 entries): 27 of its times take at most 15 min longer than the fastest
     here. The others are 27 to 38 min longer, each 2 to 3 h earlier: Den Helder to Harlingen and Kornwerderzand, Terschelling to Harlingen, Vlieland to Den Helder outside. Why is not known; for the
     first two Rijkswaterstaat's forecast gives our times, within a quarter of an hour or so.
-- One box for everything the departure decides (2026-12-30; owner's idea 2026-12-29, "then you have all information together", built as in the pictures approved): level, Sail index, water and
+- One box for everything the departure decides (0.40.0, 2026-12-30; owner's idea 2026-12-29, "then you have all information together", built as in the pictures approved): level, Sail index, water and
   current as a line each over the same 24 hours, one mark through them. No titles, icons or badges in it (owner: "do we really need to put enough water and current as big as titles?"): a small value
   at the end of each line, a colour only for what is wrong. The current is violet, its green was too near the levels'.
   - "Best" now counts all four and replaces the fastest with the current (decided 2026-12-29): the best hour of these 24 by the ranking and filters of the best departures; none where no hour passes, rather
     than the least bad. With the weekday where it is another day than the chosen one.
   - The level and Sail index stay in the passage card too, with their explanation.
-- Currents from the German BSH in the western Baltic (2026-12-30; owner: "I want arrows everywhere if possible", which replaces "none where the Dutch models don't reach"): only where a comparison with
+- Currents from the German BSH in the western Baltic (0.40.0, 2026-12-30; owner: "I want arrows everywhere if possible", which replaces "none where the Dutch models don't reach"): only where a comparison with
   measurements holds, so not in the narrow Sound (no arrows, and no current of Open-Meteo's in passage times either: owner, same day). Copernicus passed on open coasts and in the Belts, not at Den Helder or in the Sound: later, with a login in `.env` (owner's idea), behind the national models.
-- What the "Traffic lanes" really are (2026-12-30; owner's question whether a scheme was missing from IJmuiden to Lowestoft: none of its four was one): official data names them, for Dutch, British and French waters, the
+  Released before the forecast's days 2 and 3 were compared with BSH's archive (owner, 2026-12-30); that comparison is possible from 2 January 2027.
+- What the "Traffic lanes" really are (0.40.0, 2026-12-30; owner's question whether a scheme was missing from IJmuiden to Lowestoft: none of its four was one): official data names them, for Dutch, British and French waters, the
   Baltic next. One title "Shipping route" for clearways and recommended routes, a scheme by its name, deep-water routes listed ("we have good data"), suggested routes unchanged.
 - The Baltic (owner, 2026-12-30): the server fetches HELCOM's list, non-commercial, as nothing open covers the Belts, the Sound and the Kadetrinne. Two-way routes are listed as "Shipping route" too.
   Checked with some 1,200 made-up crossings of every lane from Ireland and Ushant to the German Bight. OpenStreetMap carries North Hinder North and Off Vlieland on beyond their ends; there the official data goes first.

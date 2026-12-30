@@ -607,6 +607,15 @@ Decided and built 2026-12-29.
 
 Later: the same for any date weeks ahead, for planning trips (the tidal constants allow it in the Wadden Sea and the Zeeland delta).
 
+## Everything for the departure, currents in the Baltic - Release 0.40.0 (tellwind-server)
+
+Decided and built 2026-12-29 and 2026-12-30.
+
+- One box under a route's departure: level, Sail index, water and current as four lines over the next 24 hours, and the best of these hours for all of them.
+- Currents in the western Baltic, the Belts and the southern Kattegat from the German BSH, three days ahead; none in the narrow Sound.
+- *On the way* says what ships' lanes are: a scheme by its name, a shipping route or a deep-water route, in Dutch, British and French waters and the Baltic.
+- A website.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, enough water by departure in 0.36.0. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
