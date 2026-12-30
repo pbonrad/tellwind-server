@@ -828,7 +828,11 @@ Good to know:
 - **Crosses a breakwater:** a red warning, with each place in the list, where a planned route crosses a breakwater, mole, groyne or
   training wall mapped in OpenStreetMap, also while you draw and in the routes list. Depth surveys often don't show them, and some
   lie just under water. Piers are not checked. No entry does not mean clear.
-- **Traffic lanes:** the list shows where a planned route crosses the lanes of a traffic separation scheme mapped in OpenStreetMap, and for how long. No entry does not mean that there are none.
+- **Ships' routes:** the list shows where a planned route crosses them, and for how long: a traffic separation scheme by its name where that is sure (*Off Texel TSS*),
+  a *Shipping route* (a clearway or recommended route, no separation scheme) and a *Deep-water route*. *Traffic lanes* are lanes mapped in OpenStreetMap of which nothing more is known.
+  What a lane is comes from official data in the image, so far for Dutch waters, and deep-water routes around the UK too. No entry does not mean that there are none: check the chart.
+  Sources: Rijkswaterstaat (CC0), and UK Hydrographic Office: contains public sector information, licensed under the
+  [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), from the UK Hydrographic Office.
 - **Restricted areas:** the list shows where a planned route lies in an area with *Entry prohibited* (red, with a warning) or
   *Restricted entry* (orange: closed at certain times or only with permission, such as firing ranges and seal sanctuaries), with
   its name and what it is for. When such an area is closed is not mapped: check it before you go. Areas that only restrict

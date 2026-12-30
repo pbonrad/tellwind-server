@@ -281,13 +281,19 @@ describe('depths and rocks along a planned route (0.33)', () => {
     expect(screen.queryByText(/only with permission/)).toBeNull()
   })
 
+  const lanes = (type: 'scheme' | 'shipping' | 'deep' | null, name: string | null = null, id = '40') => ({ id, distance: 8000, length: 18520, position: at(53.1), line: [[5.3, 53], [5.31, 53]] as [number, number][], type, name })
   it('traffic lanes: how long, nothing more; not beside the weather, nor under way', () => {
-    const data = { ...shoals([]), lanes: [{ id: '40', distance: 8000, length: 18520, position: at(53.1), line: [[5.3, 53], [5.31, 53]] as [number, number][] }] }
+    const data = { ...shoals([]), lanes: [lanes(null)] }
     show(data, 'route')
     expect(text()).toContain('Traffic lanesFor 10.0 nm')
     expect(wayMarkers(data).find((m) => m.id === '40')).toMatchObject({ icon: 'lanes', tone: 'plain' })
     expect(wayMarkers(data, undefined, true).some((m) => m.id === '40')).toBe(false)
     expect(wayStillAhead(data, { length: 40_000, along: 0, reverse: false }).lanes).toBeUndefined()
+  })
+
+  it('ships\' routes by what they are, a scheme by its name where it is sure', () => {
+    show({ ...shoals([]), lanes: [lanes('shipping', null, '41'), lanes('deep', null, '42'), lanes('scheme', 'Off Texel', '43'), lanes('scheme', null, '44')] }, 'route')
+    for (const title of ['Shipping route', 'Deep-water route', 'Off Texel TSS', 'Traffic lanes']) expect(text()).toContain(`${title}For 10.0 nm`)
   })
 
   it('several rocks are one row with the nearest; one without a mapped depth says none', () => {

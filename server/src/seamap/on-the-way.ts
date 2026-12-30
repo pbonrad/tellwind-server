@@ -1,6 +1,7 @@
 import type { Pool } from '../db.ts'
 import { closureOf, closuresOf, keyOf, type Effect } from '../registers/register.ts'
 import { DEFAULT_TRACK_PARAMS } from '../tracks/params.ts'
+import type { ShipRoute } from './ship-routes.ts'
 import { correctionJoin, FEATURE_OWNER, type FeatureTable } from './corrections.ts'
 import type { SeamapTiles } from './tiles.ts'
 import { featuresAlong, TRACK_FEATURES_KEY, TRACK_START_KEY, type FeatureRow, type BridgeDetails, type HarbourDetails, type LockDetails, type RegisterRef, type RockDetails, type RockType } from './features.ts'
@@ -139,6 +140,9 @@ export interface BreakwaterDto {
 }
 
 /** Where a planned route lies in an area with entry prohibited (`closed`) or restricted (`limited`), 0.33. */
+/** What ships' route it is: null = lanes only OpenStreetMap knows. `name`: a scheme's, where it is sure. */
+export interface LanesDto extends LandDto, ShipRoute {}
+
 export interface AreaDto extends LandDto {
   name: string | null
   entry: Entry
@@ -163,8 +167,8 @@ export interface OnTheWayDto {
   breakwaters?: BreakwaterDto[]
   /** Routes only (0.33). */
   areas?: AreaDto[]
-  /** Routes only (0.38): the lanes of a traffic separation scheme, one for each scheme crossed. */
-  lanes?: LandDto[]
+  /** Routes only (0.38): the ships' routes it crosses, one entry for each. */
+  lanes?: LanesDto[]
   /** Routes only (0.33); absent: DEPTHS_ENABLED=false. */
   depths?: RouteDepths
 }
@@ -185,7 +189,7 @@ interface Row {
   lat: number
   lon: number
   distance_m: number
-  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end' | 'within'>> & Partial<RockDetails> & Partial<Pick<LockDetails, 'unused' | 'open'>> & { from?: string; to?: string; length?: number; line?: [number, number][]; entry?: Entry; categories?: string[] }
+  details: Partial<BridgeDetails> & Partial<Pick<HarbourDetails, 'end' | 'within'>> & Partial<RockDetails> & Partial<Pick<LockDetails, 'unused' | 'open'>> & { from?: string; to?: string; length?: number; line?: [number, number][]; entry?: Entry; categories?: string[]; route?: LanesDto['type'] }
   /** The boat's correction: its name (null: as mapped) and whether removed. */
   corrected_name: string | null
   hidden: boolean
@@ -314,6 +318,11 @@ const landOf = (rows: Row[], kind: 'land' | 'area' | 'lanes' = 'land'): LandDto[
     .filter((r) => r.kind === kind)
     .map((r) => ({ id: r.id, distance: r.distance_m, length: r.details.length ?? 0, position: { latitude: r.lat, longitude: r.lon }, line: r.details.line ?? [] }))
 
+const lanesOf = (rows: Row[]): LanesDto[] => {
+  const lanes = rows.filter((r) => r.kind === 'lanes')
+  return landOf(rows, 'lanes').map((l, i) => ({ ...l, type: lanes[i]!.details.route ?? null, name: lanes[i]!.name }))
+}
+
 const breakwatersOf = (rows: Row[]): BreakwaterDto[] =>
   rows.filter((r) => r.kind === 'breakwater').map((r) => ({ id: r.id, name: r.name, distance: r.distance_m, position: { latitude: r.lat, longitude: r.lon } }))
 
@@ -353,7 +362,7 @@ export async function onTheWay(pool: Pool, routeId: string, boat: BoatSize): Pro
   const { rows } = await pool.query<{ checked: boolean }>('SELECT features_checked_at IS NOT NULL AS checked FROM planned_routes WHERE id = $1', [routeId])
   if (!rows[0]?.checked) return { status: 'pending', ...EMPTY }
   const all = await rowsOf(pool, 'route_features', [routeId])
-  return { ...dtoOf(all, boat.airHeight, await closuresFor(pool, all)), rocks: rocksOf(all, boat.draft), land: landOf(all), breakwaters: breakwatersOf(all), areas: areasOf(all), lanes: landOf(all, 'lanes') }
+  return { ...dtoOf(all, boat.airHeight, await closuresFor(pool, all)), rocks: rocksOf(all, boat.draft), land: landOf(all), breakwaters: breakwatersOf(all), areas: areasOf(all), lanes: lanesOf(all) }
 }
 
 /**
@@ -406,7 +415,7 @@ export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: stri
       ORDER BY f.distance_m, f.id`,
     [boatId, JSON.stringify(found.rows.map((r, i) => ({ ...r, id: ids[i] })))],
   )
-  return { ...dtoOf(rows, boat.airHeight, await closuresFor(pool, rows)), rocks: rocksOf(rows, boat.draft), land: landOf(rows), breakwaters: breakwatersOf(rows), areas: areasOf(rows), lanes: landOf(rows, 'lanes') }
+  return { ...dtoOf(rows, boat.airHeight, await closuresFor(pool, rows)), rocks: rocksOf(rows, boat.draft), land: landOf(rows), breakwaters: breakwatersOf(rows), areas: areasOf(rows), lanes: lanesOf(rows) }
 }
 
 /** The answer when bridges and locks are switched off: only the depths. */

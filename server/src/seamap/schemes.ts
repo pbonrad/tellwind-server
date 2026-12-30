@@ -2,6 +2,7 @@ import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { distances, part, perDegree } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
+import { sameWater, shipRouteAt, type ShipRoute } from './ship-routes.ts'
 
 type Place = [number, number]
 
@@ -46,7 +47,8 @@ const SAMPLE_M = 100
 /** Between two lanes without a mapped zone between them: still the same crossing (m). */
 const JOIN_LANES_M = 1000
 
-export interface LanesStretch {
+/** `type` null: only OpenStreetMap knows it. */
+export interface LanesStretch extends ShipRoute {
   /** From the line's start along it (m). */
   from: number
   to: number
@@ -69,7 +71,8 @@ function crossing([a, b]: Leg, [c, d]: Leg): number | null {
 
 /**
  * Where a line ([lon, lat]) lies in the lanes of traffic separation schemes ("On the way", 0.38; owner, 2026-12-28: one entry for a scheme, only for how
- * long), with the separation zones between them; in order along it. Lanes as in routing/schemes.ts.
+ * long), with the separation zones between them; in order along it. Lanes as in routing/schemes.ts. What each really is, official data says where it knows
+ * (ship-routes.ts): a clearway beside a scheme is an entry of its own.
  */
 export function lanesAlong(line: number[][], tiles: Tile[], zoom: number): LanesStretch[] {
   const mapped = schemesIn(tiles, zoom)
@@ -113,17 +116,32 @@ export function lanesAlong(line: number[][], tiles: Tile[], zoom: number): Lanes
     })
   const parts = Math.max(1, Math.ceil(length / SAMPLE_M))
   const step = length / parts
-  const runs: { from: number; to: number }[] = []
+  /** Each lane by itself; `joined`: the same crossing as the one before. */
+  const runs: { from: number; to: number; joined: boolean }[] = []
   /** Since the last lane there was nothing but zones. */
   let zone = false
   for (let k = 0; k < parts; k++) {
     const p = flat(part(line, along, (k + 0.5) * step, (k + 0.5) * step)[0]!)
     if (inLane(p)) {
       const last = runs.at(-1)
-      if (last && (zone || k * step - last.to <= JOIN_LANES_M)) last.to = (k + 1) * step
-      else runs.push({ from: k * step, to: (k + 1) * step })
+      if (last && k * step - last.to < step / 2) last.to = (k + 1) * step
+      else runs.push({ from: k * step, to: (k + 1) * step, joined: last !== undefined && (zone || k * step - last.to <= JOIN_LANES_M) })
       zone = true
     } else if (zone && !inZone(p)) zone = false
   }
-  return runs.map((r) => ({ ...r, middle: part(line, along, (r.from + r.to) / 2, (r.from + r.to) / 2)[0]! as Place, line: part(line, along, r.from, r.to) as Place[] }))
+  const stretch = ({ from, to }: { from: number; to: number }) => ({ from, to, middle: part(line, along, (from + to) / 2, (from + to) / 2)[0]! as Place, line: part(line, along, from, to) as Place[] })
+  const known = (s: ReturnType<typeof stretch>) => shipRouteAt(s, mapped.lanes)
+  const crossings: { from: number; to: number; type: ShipRoute['type'] }[] = []
+  for (const r of runs) {
+    const { type } = known(stretch(r))
+    const last = crossings.at(-1)
+    if (last && r.joined && sameWater(last.type, type)) {
+      last.to = r.to
+      last.type ??= type
+    } else crossings.push({ from: r.from, to: r.to, type })
+  }
+  return crossings.map((c) => {
+    const s = stretch(c)
+    return { ...s, ...known(s) }
+  })
 }

@@ -1214,8 +1214,8 @@ export type OnTheWay = {
   breakwaters?: RouteBreakwater[]
   /** Where the line lies for 50 m or more in an area with entry prohibited or restricted, in order along it; not for tracks (0.33). From OpenStreetMap; other restrictions (anchoring, fishing, nature reserves open to boats) are left out. */
   areas?: RouteArea[]
-  /** Where the line lies in the traffic lanes of a separation scheme, with the zones between them: one for each scheme crossed, in order along it; not for tracks (0.38). From OpenStreetMap: none does not mean that there are none. */
-  lanes?: RouteLand[]
+  /** Where the line lies in ships' routes: the traffic lanes of a separation scheme with the zones between them, clearways and recommended routes, and deep-water routes: one for each crossed, in order along it; not for tracks (0.38). Lanes from OpenStreetMap, what they are from official data (so far for Dutch waters, deep-water routes around the UK too): none does not mean that there are none. */
+  lanes?: RouteLanes[]
   depths?: RouteDepths
 }
 
@@ -1301,6 +1301,22 @@ export type RouteLand = {
   position: Position
   /** The stretch's line, [longitude, latitude]. */
   line: number[][]
+}
+
+export type RouteLanes = {
+  id: string
+  /** m from the start along the line to where it begins */
+  distance: number
+  /** m */
+  length: number
+  /** The middle of the stretch. */
+  position: Position
+  /** The stretch's line, [longitude, latitude]. */
+  line: number[][]
+  /** scheme: a traffic separation scheme; shipping: a clearway or recommended route, no scheme; deep: a deep-water route. null: lanes on OpenStreetMap that no official data tells more about. */
+  type: "scheme" | "shipping" | "deep" | null
+  /** The scheme's name without "TSS" ("Off Texel"); null: not known, or several meet there. */
+  name: string | null
 }
 
 export type RouteBreakwater = {

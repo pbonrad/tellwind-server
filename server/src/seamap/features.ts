@@ -12,6 +12,7 @@ import { landAlong } from './land.ts'
 import { overOtherWater } from './other-water.ts'
 import { restrictedAlong } from './restricted.ts'
 import { LANES_WITHIN_M, lanesAlong } from './schemes.ts'
+import { withDeepWater } from './ship-routes.ts'
 import { WATERWAYS_ZOOM } from './waterways.ts'
 import { SEAMAP_ZOOM, tilesAlong, type SeamapTiles, type TileId } from './tiles.ts'
 
@@ -606,7 +607,7 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   const land = opts.planned ? landAlong(line, fetched) : []
   const breakwaters = opts.planned ? breakwatersAlong(line, fetched) : []
   const areas = opts.planned ? restrictedAlong(line, fetched) : []
-  const lanes = opts.planned ? lanesAlong(line, await tiles.get(tilesAlong(line, LANES_WITHIN_M, WATERWAYS_ZOOM), new Date(), opts.signal, WATERWAYS_ZOOM), WATERWAYS_ZOOM) : []
+  const lanes = opts.planned ? withDeepWater(line, lanesAlong(line, await tiles.get(tilesAlong(line, LANES_WITHIN_M, WATERWAYS_ZOOM), new Date(), opts.signal, WATERWAYS_ZOOM), WATERWAYS_ZOOM)) : []
   const rows: FeatureRow[] = [
     ...[...found, ...rocksOf(near)].map((f) => ({ kind: f.kind, osmId: f.osmId, name: f.name, lon: f.position.longitude, lat: f.position.latitude, along: f.along, details: f.details })),
     ...harbours.map(harbourRow),
@@ -614,7 +615,7 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
     ...land.map((l) => ({ kind: 'land' as const, osmId: null, name: null, lon: l.middle[0], lat: l.middle[1], along: l.from, details: { length: l.to - l.from, line: l.line } })),
     ...breakwaters.map((b) => ({ kind: 'breakwater' as const, osmId: b.osmId, name: b.name, lon: b.position[0], lat: b.position[1], along: b.along, details: {} })),
     ...areas.map((a) => ({ kind: 'area' as const, osmId: a.osmId, name: a.name, lon: a.middle[0], lat: a.middle[1], along: a.from, details: { entry: a.entry, categories: a.categories, length: a.to - a.from, line: a.line } })),
-    ...lanes.map((l) => ({ kind: 'lanes' as const, osmId: null, name: null, lon: l.middle[0], lat: l.middle[1], along: l.from, details: { length: l.to - l.from, line: l.line } })),
+    ...lanes.map((l) => ({ kind: 'lanes' as const, osmId: null, name: l.name, lon: l.middle[0], lat: l.middle[1], along: l.from, details: { length: l.to - l.from, line: l.line, route: l.type } })),
   ]
   return {
     rows,

@@ -4322,9 +4322,9 @@ components:
         lanes:
           type: array
           description: >-
-            Where the line lies in the traffic lanes of a separation scheme, with the zones between them: one for each scheme crossed, in order along it; not for tracks (0.38).
-            From OpenStreetMap: none does not mean that there are none.
-          items: { $ref: '#/components/schemas/RouteLand' }
+            Where the line lies in ships' routes: the traffic lanes of a separation scheme with the zones between them, clearways and recommended routes, and deep-water routes: one for each crossed, in order along it; not for tracks (0.38).
+            Lanes from OpenStreetMap, what they are from official data (so far for Dutch waters, deep-water routes around the UK too): none does not mean that there are none.
+          items: { $ref: '#/components/schemas/RouteLanes' }
         depths: { $ref: '#/components/schemas/RouteDepths' }
 
     RouteSuggestionInput:
@@ -4442,6 +4442,27 @@ components:
           minItems: 2
           description: The stretch's line, [longitude, latitude].
           items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
+
+    RouteLanes:
+      type: object
+      required: [id, distance, length, position, line, type, name]
+      properties:
+        id: { type: string }
+        distance: { type: number, description: "m from the start along the line to where it begins" }
+        length: { type: number, description: m }
+        position: { $ref: '#/components/schemas/Position', description: The middle of the stretch. }
+        line:
+          type: array
+          minItems: 2
+          description: The stretch's line, [longitude, latitude].
+          items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
+        type:
+          type: [string, 'null']
+          enum: [scheme, shipping, deep, null]
+          description: >-
+            scheme: a traffic separation scheme; shipping: a clearway or recommended route, no scheme; deep: a deep-water route. null: lanes on
+            OpenStreetMap that no official data tells more about.
+        name: { type: [string, 'null'], description: "The scheme's name without \"TSS\" (\"Off Texel\"); null: not known, or several meet there." }
 
     RouteBreakwater:
       type: object

@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteArea, RouteBorder, RouteBreakwater, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLand, RouteLock, RouteRock, RouteStop, WayClosure, WayCorrection } from '../api/schema.gen.ts'
+import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteArea, RouteBorder, RouteBreakwater, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLand, RouteLanes, RouteLock, RouteRock, RouteStop, WayClosure, WayCorrection } from '../api/schema.gen.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { OnRequest } from '../components/OnRequest.tsx'
 import { formatBoatLength, formatDepth, formatDistance, formatDuration, formatNear } from '../format/units.ts'
@@ -24,7 +24,7 @@ import { BORDER_ZOOM, type WayMarker, type WayMarkersOptions } from './WayMarker
  * line (owner's decisions 2026-12-24); since 0.36.0 the depths when the boat passes at the chosen departure (`passing`); a line being drawn is judged at an ordinary high water (0.37). They mark, they never say that the boat fits.
  * 0.34: from an official register (so far the Dutch one) the phone number and what is out of service, now or soon: shown, the route stays (owner, 2026-12-25).
  */
-type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'land' } & RouteLand) | ({ kind: 'area' } & RouteArea) | ({ kind: 'lanes' } & RouteLand) | ({ kind: 'breakwater' } & RouteBreakwater) | ({ kind: 'depth'; tight: boolean; /** Too shallow only by a survey, at a harbour: orange as well, no alarm (owner, 2026-12-27). */ unsure: boolean } & Omit<RouteDepth, 'kind'>)
+type Item = ({ kind: 'bridge' } & RouteBridge) | ({ kind: 'lock' } & RouteLock) | ({ kind: 'harbour' } & RouteHarbour) | ({ kind: 'border' } & RouteBorder) | ({ kind: 'rock' } & RouteRock) | ({ kind: 'land' } & RouteLand) | ({ kind: 'area' } & RouteArea) | ({ kind: 'lanes' } & RouteLanes) | ({ kind: 'breakwater' } & RouteBreakwater) | ({ kind: 'depth'; tight: boolean; /** Too shallow only by a survey, at a harbour: orange as well, no alarm (owner, 2026-12-27). */ unsure: boolean } & Omit<RouteDepth, 'kind'>)
 
 /** The start harbour before anything at the same distance, the end harbour after. */
 const rank = (item: Item) => (item.kind === 'harbour' ? (item.end === 'start' ? 0 : 2) : 1)
@@ -84,7 +84,7 @@ const nameOf = (item: Item): string => {
   if (item.kind === 'land') return t('way.land')
   if (item.kind === 'breakwater') return t('way.breakwater')
   if (item.kind === 'area') return t(`way.area.${goneRound(item) ?? item.entry}`)
-  if (item.kind === 'lanes') return t('way.lanes')
+  if (item.kind === 'lanes') return item.type === 'scheme' && item.name ? t('way.lanes.scheme', { name: item.name }) : item.type === 'shipping' || item.type === 'deep' ? t(`way.lanes.${item.type}`) : t('way.lanes')
   if (item.kind === 'depth') return t(item.tide !== undefined ? 'way.depth.tide' : item.unsure ? 'way.depth.unsure' : item.tight ? 'way.depth.tight' : 'way.depth.shallow')
   if (item.kind === 'rock') return item.name ?? rockName(item)
   return item.name ?? t(UNNAMED[item.kind])
