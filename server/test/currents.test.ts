@@ -556,6 +556,12 @@ describe('the weather with these currents', () => {
     expect((await w.series([{ lat: 55.53, lon: 12.72 }], 3)).points[0]!.map((h) => h && h.waterCurrent)).toEqual([null, null, null])
     expect((await w.marine([{ lat: 55.53, lon: 12.72, at: new Date(T0) }]))[0]).toMatchObject({ waterCurrent: null, seaLevel: 1 })
   })
+  it('none in a lake that only Open-Meteo knows, as the middle of the IJsselmeer; its own where the water cannot be looked up', async () => {
+    expect(await drifts(weather(null, null, 'lake'))).toEqual([null, null, null])
+    expect(await drifts(weather(null, null, 'unknown'))).toEqual([9, 9, 9])
+    const down = new CurrentWeather(openMeteo, { forecast: { at: async () => null }, constants: { at: async () => null }, water: async () => { throw new Error('down') } })
+    expect(await drifts(down)).toEqual([9, 9, 9])
+  })
   it('along a route, hours without a forecast stay empty', async () => {
     const { points } = await weather(null, [[4, 0], [5, 0], [6, 0]]).series([{ lat: 53, lon: 5 }], 3)
     expect(points[0]!.map((h) => h && h.waterCurrent!.drift)).toEqual([4, null, 6])

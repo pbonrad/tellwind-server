@@ -13,7 +13,7 @@ import type { Flow } from './grid.ts'
  * 2. the tidal current from constants (constants.ts), in the Wadden Sea and the Zeeland delta
  * 3. Open-Meteo's
  * In the narrow Sound there is none: every model compared is too far off there (bsh.ts).
- * On land and in lakes beside tidal water there is none, rather than the one of the water next to it. Estimates, never for navigation.
+ * In lakes, and on land beside tidal water, there is none, rather than the one of the water next to it. Estimates, never for navigation.
  */
 export interface CurrentOptions {
   forecast: Pick<CurrentForecast, 'at'>
@@ -137,6 +137,8 @@ export class CurrentWeather implements WeatherService {
     const water = Array.isArray(tide) && !forecast ? await (this.#opts.water?.(lat, lon) ?? 'unknown') : 'sea'
     if (tide === 'far' && !forecast) return none
     if (water === 'lake' || water === 'inland') return none
+    // Open-Meteo's reaches into lakes where neither is known, as in the middle of the IJsselmeer; without the depths it stays
+    if (tide === null && !forecast && model.some((m) => m) && (await this.#opts.water?.(lat, lon).catch(() => 'unknown')) === 'lake') return none
     return {
       currents: model.map((m, i) => {
         const flow = forecast?.[i] ?? (Array.isArray(tide) ? tide[i] : null)
