@@ -46,6 +46,8 @@ trips, look back with statistics, and export them as a readable logbook.
 - **Widget and Apple Watch:** the boat on the Home Screen or Lock Screen of an iPhone or iPad: where it lies,
   the wind and the gusts to come, or the time of arrival. A Shortcut tells the same on an Apple Watch
   ([how](#widget-and-apple-watch)).
+- **Ask an AI:** connect Claude or another assistant and ask "How far did we sail last week?"; it can only read
+  ([how](#ask-an-ai-about-the-boat)).
 - **Routes and course with Signal K:** Tellwind and the boat's Signal K server share their routes,
   both ways. If you allow it on board, Tellwind starts the course to your destination on the
   instruments, such as a chart plotter on NMEA 2000, and the dashboard shows the next waypoint.
@@ -261,6 +263,8 @@ All boat data is stored only on your server. Tellwind asks these outside service
   also while it is drawn (about 13 KB a tile of 6 nm, and 28 KB for 1.5 nm where a second look is needed; fetched again after 180 days). Set `DEPTHS_ENABLED=false` to switch this off.
   With `ROUTING_ENABLED=true` it also fetches the depth and sea chart tiles of the whole area between two places when you ask
   for a suggested route there.
+- **An AI assistant**, only if you [connect one](https://github.com/pbonrad/tellwind-server#ask-an-ai-about-the-boat): your server sends nothing by itself; the assistant asks it, and what it
+  reads (status, tracks with places and descriptions, no coordinates) goes to its provider.
 
 Nothing else is contacted, and the app has no tracking or analytics.
 
@@ -334,7 +338,7 @@ curl https://tellwind.example.com/readyz      # {"status":"ok"} when the databas
 **Behind Authelia (or another login proxy).** Tellwind has its own login, so a login proxy in
 front is optional. If you use one, let these paths through without its login. Tellwind protects
 them itself: share links with their random token, uploads with the boat's, phones' and routes keys,
-the widget with its own.
+the widget and AI assistants with their own.
 - **Share links:** `/share/…`, `/api/v1/shared/…`, `/assets/…` and the icons (`/favicon.svg`,
   `/manifest.webmanifest`, `/apple-touch-icon.png`, `/icon-*.png`); for visitors' notifications
   also `/sw.js` and `/api/v1/push/key`.
@@ -343,6 +347,7 @@ the widget with its own.
   other apps; the rule matches the query string too). The plugin, the phone apps and a Shortcut can't
   log in to a proxy, and the plugin stops uploading after a 401 until it is set up again.
 - **Widget and Apple Watch:** `/api/v1/boat-status` (the rule matches the query string too).
+- **AI assistants:** `/api/v1/mcp`.
 
 With Authelia, put these rules in `access_control` **above** the rule that protects the domain
 (the first match wins):
@@ -366,6 +371,7 @@ access_control:
         - '^/api/v1/owntracks$'
         - '^/api/v1/route-upload([?].*)?$'
         - '^/api/v1/boat-status([?].*)?$'
+        - '^/api/v1/mcp$'
     - domain: 'tellwind.example.com'
       policy: one_factor   # or two_factor
 ```
@@ -1245,6 +1251,28 @@ moored in Kiel. Wind SW 12 kn, gusts up to 31 kn in about 12 hours. Data from 4 
 The key can only read this status, which names places but holds no coordinates. **Do not pass the script or the
 Shortcut on:** both hold your key. **Replace key** in Settings makes the old one useless.
 Anyone who can see your Lock Screen can read a widget there.
+
+### Ask an AI about the boat
+
+Connect Claude, or another AI assistant that speaks MCP (Model Context Protocol) and can send a key, and ask it:
+- "Where is the boat, and is there wind coming tonight?"
+- "How far did we sail last week, and how much of it under engine?"
+- "When were we last in Marstal?"
+
+It can read the boat's status, as the [widget](#widget-and-apple-watch) shows it, and your tracks: times, places, distance,
+speed, wind, level and description. It can change nothing, and it gets no coordinates. For planning, reviewing and the
+logbook, not for navigation.
+
+Create a key in **Settings → Connections**, card **AI assistants** (owner and crew each have their own). Then:
+- **Claude** (web, desktop and phone): add a custom connector with the *Address* from the card. As authentication choose
+  **API key**, sent as *Authorization: Bearer*, and enter the key. Claude's servers ask yours, so it must be reachable from
+  the internet with HTTPS on port 443.
+- **Claude Code:** run the command the card shows with the new key. Your computer asks, so a server in your home network
+  or VPN works too.
+- **Other assistants:** the address, and a header `Authorization` with the value `Bearer ` followed by the key. Those that
+  only accept a login with OAuth don't work.
+
+What the assistant reads goes to its provider (see [Privacy](#privacy)). **Replace key** or **Remove key** ends it at once.
 
 ### Weather
 

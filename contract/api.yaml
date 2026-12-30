@@ -1901,6 +1901,50 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/boats/{boatId}/mcp-key:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: getMcpKey
+      description: The logged-in user's key for AI assistants asking about this boat (owner and crew, each their own).
+      responses:
+        '200':
+          description: The key, or null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key]
+                properties:
+                  key:
+                    oneOf:
+                      - type: 'null'
+                      - $ref: '#/components/schemas/ApiKey'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createMcpKey
+      description: A new key for `POST /api/v1/mcp`; the user's old one for this boat stops working. The key is returned only in this response.
+      responses:
+        '201':
+          description: The new key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, key]
+                properties:
+                  token: { type: string, pattern: '^tw_', description: 'The key; shown once.' }
+                  key: { $ref: '#/components/schemas/ApiKey' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteMcpKey
+      description: Ends the user's key for this boat.
+      responses:
+        '204': { description: Removed, or there was none. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/boat-status:
     get:
       operationId: getBoatStatus
@@ -1924,6 +1968,43 @@ paths:
               schema: { type: string }
         '401': { $ref: '#/components/responses/WidgetError' }
         '429': { $ref: '#/components/responses/WidgetError' }
+
+  /api/v1/mcp:
+    post:
+      operationId: mcp
+      security: []
+      description: |
+        The Model Context Protocol (streamable HTTP, without sessions) for AI assistants: the tools `get_boat_status` and
+        `list_tracks`, both read-only. `Authorization: Bearer <mcp key>` (Settings, card "AI assistants"); the key decides
+        which boat is meant. Place names, never coordinates. Not for navigation. At most 64 KiB a request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: A JSON-RPC message of the protocol. }
+      responses:
+        '200':
+          description: The JSON-RPC answer; as a one-event stream for clients of the protocol's older versions.
+          content:
+            application/json:
+              schema: { type: object }
+            text/event-stream:
+              schema: { type: string }
+        '202': { description: 'A notification, accepted; no body.' }
+        '400': { $ref: '#/components/responses/McpError' }
+        '401': { $ref: '#/components/responses/McpError' }
+        '403': { $ref: '#/components/responses/McpError' }
+        '404': { $ref: '#/components/responses/McpError' }
+        '406': { $ref: '#/components/responses/McpError' }
+        '413': { $ref: '#/components/responses/McpError' }
+        '415': { $ref: '#/components/responses/McpError' }
+        '429': { $ref: '#/components/responses/McpError' }
+    get:
+      operationId: mcpStream
+      security: []
+      description: There are no streams to open; DELETE (ending a session) answers the same.
+      responses:
+        '405': { $ref: '#/components/responses/McpError' }
 
   /api/v1/route-upload:
     post:
@@ -2797,6 +2878,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
         text/plain:
           schema: { type: string }
+    McpError:
+      description: Refused by Tellwind (`Error`) or by the protocol (a JSON-RPC error).
+      content:
+        application/json:
+          schema: { type: object }
     BadRequest:
       description: Invalid parameters.
       content:

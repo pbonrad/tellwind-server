@@ -13,6 +13,7 @@ import { CopyField } from './CopyField.tsx'
 const OPERATIONS = {
   routes: { get: 'getRoutesKey', create: 'createRoutesKey', remove: 'deleteRoutesKey' },
   widget: { get: 'getWidgetKey', create: 'createWidgetKey', remove: 'deleteWidgetKey' },
+  mcp: { get: 'getMcpKey', create: 'createMcpKey', remove: 'deleteMcpKey' },
 } as const
 
 const keyOf = (kind: keyof typeof OPERATIONS, boatId: string) => ['userKey', kind, boatId] as const

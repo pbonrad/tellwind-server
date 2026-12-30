@@ -3625,6 +3625,45 @@ export interface Operations {
     response: void
     responseKind: 'none'
   }
+  getMcpKey: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/mcp-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      key: null | ApiKey
+    }
+    responseKind: 'json'
+  }
+  createMcpKey: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/mcp-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      /** The key; shown once. */
+      token: string
+      key: ApiKey
+    }
+    responseKind: 'json'
+  }
+  deleteMcpKey: {
+    method: 'DELETE'
+    path: '/api/v1/boats/{boatId}/mcp-key'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
   getBoatStatus: {
     method: 'GET'
     path: '/api/v1/boat-status'
@@ -3635,6 +3674,24 @@ export interface Operations {
     }
     body: never
     response: WidgetStatus
+    responseKind: 'json'
+  }
+  mcpStream: {
+    method: 'GET'
+    path: '/api/v1/mcp'
+    params: {}
+    query: {}
+    body: never
+    response: void
+    responseKind: 'none'
+  }
+  mcp: {
+    method: 'POST'
+    path: '/api/v1/mcp'
+    params: {}
+    query: {}
+    body: { [key: string]: unknown }
+    response: { [key: string]: unknown }
     responseKind: 'json'
   }
   uploadRoutes: {
@@ -4208,7 +4265,12 @@ export const operations = {
   getWidgetKey: { method: 'GET', path: '/api/v1/boats/{boatId}/widget-key', responseKind: 'json' },
   createWidgetKey: { method: 'POST', path: '/api/v1/boats/{boatId}/widget-key', responseKind: 'json' },
   deleteWidgetKey: { method: 'DELETE', path: '/api/v1/boats/{boatId}/widget-key', responseKind: 'none' },
+  getMcpKey: { method: 'GET', path: '/api/v1/boats/{boatId}/mcp-key', responseKind: 'json' },
+  createMcpKey: { method: 'POST', path: '/api/v1/boats/{boatId}/mcp-key', responseKind: 'json' },
+  deleteMcpKey: { method: 'DELETE', path: '/api/v1/boats/{boatId}/mcp-key', responseKind: 'none' },
   getBoatStatus: { method: 'GET', path: '/api/v1/boat-status', responseKind: 'json' },
+  mcpStream: { method: 'GET', path: '/api/v1/mcp', responseKind: 'none' },
+  mcp: { method: 'POST', path: '/api/v1/mcp', responseKind: 'json' },
   uploadRoutes: { method: 'POST', path: '/api/v1/route-upload', responseKind: 'text' },
   setDestination: { method: 'PUT', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
   removeDestination: { method: 'DELETE', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },

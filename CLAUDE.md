@@ -85,6 +85,7 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
 - Migrations are append-only: never edit an applied migration, add a new file.
 - Anything that may change a dashboard calls `app.live.notify(boatId)`.
 - Share pages never serve `electrical.*` values, a trip's planned legs unless the link shows them (`share_links.show_plan`, off by default; never which routes they are), the boat's position outside the shared window, the course on the instruments, MMSI or call sign, or owner-only weather warnings.
+- AI assistants (`mcp/`) only read, the status and tracks of the key's own boat, and never get coordinates or a track's line.
 - Tellwind never engages a pilot, never replaces or stops a plotter's course, starts nothing while the pilot is in Track mode
   or its mode is unknown (the plugin's setting `ignoreUnknownPilot` allows the latter, off by default),
   and only when course control is on in the plugin (off by default). It moves on to the next waypoint only with the plugin's `advanceWaypoints` (off by default), then in every pilot mode. Course commands expire (2 min). The plugin enforces all of it; the server never sends anything that asks for more.

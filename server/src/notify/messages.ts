@@ -31,7 +31,7 @@ export const batteryName = (id: string) => (/^\d+$/.test(id) ? `battery ${id}` :
 
 /** The levels' names, as the web app says them (`rating.label.*`). */
 const LEVELS = ['Easy', 'Light', 'Sustained', 'Demanding', 'Dangerous']
-const levelName = (level: number) => LEVELS[level - 1] ?? `Level ${level}`
+export const levelName = (level: number) => LEVELS[level - 1] ?? `Level ${level}`
 
 export const kn = (v: number | null) => `${Math.round((v ?? 0) / KNOT)} kn`
 export const nm = (v: number | null | undefined) => {

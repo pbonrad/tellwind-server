@@ -614,6 +614,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Baltic next. One title "Shipping route" for clearways and recommended routes, a scheme by its name, deep-water routes listed ("we have good data"), suggested routes unchanged.
 - The Baltic (owner, 2026-12-30): the server fetches HELCOM's list, non-commercial, as nothing open covers the Belts, the Sound and the Kadetrinne. Two-way routes are listed as "Shipping route" too.
   Checked with some 1,200 made-up crossings of every lane from Ireland and Ushant to the German Bight. OpenStreetMap carries North Hinder North and Off Vlieland on beyond their ends; there the official data goes first.
+- AI assistants (owner, 2026-12-30): an MCP connection that reads the status and the tracks; no statistics, nothing that changes anything. Place names only, no coordinates, as they would go to the assistant's
+  provider. A key of its own, not the widget's: it reads more. No OAuth: Claude accepts an API key; assistants that insist on a login are left out.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

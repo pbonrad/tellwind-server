@@ -616,6 +616,12 @@ Decided and built 2026-12-29 and 2026-12-30.
 - *On the way* says what ships' lanes are: a scheme by its name, a shipping route or a deep-water route, in Dutch, British and French waters and the Baltic.
 - A website.
 
+## Ask an AI about the boat (tellwind-server)
+
+Decided and built 2026-12-30, for the release after 0.40.0. An MCP connection for Claude and other assistants: the boat's status and its tracks, read-only, place names only.
+
+Later, if wanted: statistics per year, planned routes with their weather, a login with OAuth for assistants that don't take a key.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, enough water by departure in 0.36.0. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".

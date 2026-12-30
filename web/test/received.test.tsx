@@ -117,7 +117,7 @@ describe('settings in tabs', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Connections' }))
     expect(router.state.location.search).toBe('?tab=connections')
     // where the data comes from first, then the user's own keys
-    expect(screen.getAllByRole('region').map((r) => r.querySelector('h2')?.textContent).filter(Boolean)).toEqual(['Boat data', 'API key', 'Send routes from other apps', 'Widget and Apple Watch'])
+    expect(screen.getAllByRole('region').map((r) => r.querySelector('h2')?.textContent).filter(Boolean)).toEqual(['Boat data', 'API key', 'Send routes from other apps', 'Widget and Apple Watch', 'AI assistants'])
     fireEvent.click(screen.getByRole('tab', { name: 'Instruments' }))
     expect(router.state.location.search).toBe('?tab=instruments')
     expect(await screen.findByRole('region', { name: 'What the boat sends' })).toBeInTheDocument()

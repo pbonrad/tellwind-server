@@ -22,6 +22,7 @@ import { PlanningCard } from './PlanningCard.tsx'
 import { useCourse } from '../planned/queries.ts'
 import { RoutesKeyCard } from './RoutesKeyCard.tsx'
 import { WidgetCard } from './WidgetCard.tsx'
+import { McpCard } from './McpCard.tsx'
 import { EngineCard } from './EngineCard.tsx'
 import { ReceivedCard } from './ReceivedCard.tsx'
 import { useApiKey, useCreateBoat, useGenerateApiKey, useLiveSettings, useRenameBoat } from './queries.ts'
@@ -200,6 +201,7 @@ function Connections({ boat }: { boat: BoatWithStatus }) {
       {boat.source === 'phone' ? <PhonesCard boat={boat} /> : boat.role === 'owner' ? <ApiKeyCard boat={boat} /> : null}
       <RoutesKeyCard boat={boat} />
       <WidgetCard boat={boat} />
+      <McpCard boat={boat} />
     </>
   )
 }
